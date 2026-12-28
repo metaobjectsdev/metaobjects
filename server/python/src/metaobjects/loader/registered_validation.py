@@ -178,7 +178,7 @@ def _check_reference(
     if facet.target_sub_types is None:
         want_kind = " or ".join(article(t) for t in target_types)
     elif len(target_types) == 1:
-        want_kind = " or ".join(f"{target_types[0]}.{s}" for s in facet.target_sub_types)
+        want_kind = " or ".join(article(f"{target_types[0]}.{s}") for s in facet.target_sub_types)
     else:
         want_kind = (
             f"{' or '.join(article(t) for t in target_types)} of subtype "

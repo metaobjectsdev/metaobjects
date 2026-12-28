@@ -16,22 +16,13 @@ import java.util.Map;
  * {@code @intValueMap}: {@code {member: int}}).
  *
  * <p>Mirrors {@link PropertiesAttribute}'s role as an object-shaped key/value
- * attribute, but is backed by {@code Map<String, Integer>} rather than
- * {@code java.util.Properties} — {@code Properties} coerces every value to a
- * {@code String} on load, which would silently corrupt int fidelity on
- * canonical-JSON round-trip (TS/C#/Python all preserve real integers here).</p>
+ * attribute, constrained to {@code Map<String, Integer>} values for integer-backed
+ * maps such as {@code @intValueMap}.</p>
  *
  * <p>Declares {@link DataTypes#OBJECT} — the same data type {@link FilterAttribute}
- * uses for its object-shaped value — rather than {@link DataTypes#CUSTOM}. This
- * matters beyond typing: {@code CanonicalJsonSerializer#attrValueToJson} special-cases
- * {@code DataTypes.OBJECT} values that are a {@code Map} and serializes them via
- * {@code Gson.toJsonTree} (preserving integer values as JSON numbers); a
- * {@code DataTypes.CUSTOM} attribute falls through to {@code Object#toString()},
- * which would emit Java's {@code Map.toString()} form ({@code "{DRAFT=0}"}) — not
- * valid JSON. {@code PropertiesAttribute} gets away with {@code CUSTOM} only because
- * the serializer has a SEPARATE special case keyed on {@code instanceof Properties};
- * there is no such case for a plain {@code Map}, so this class must use
- * {@code DataTypes.OBJECT} to round-trip correctly.</p>
+ * and {@link PropertiesAttribute} use for object-shaped values — so
+ * {@code CanonicalJsonSerializer#attrValueToJson} serializes the map via
+ * {@code Gson.toJsonTree} (preserving integer values as JSON numbers).</p>
  *
  * <p>Generic shape check only here (object, every value an integer); a consumer
  * field type (field.enum) layers its own semantic content rules (key-set membership

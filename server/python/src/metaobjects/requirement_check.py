@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Callable, cast
 
 from metaobjects.library import library_packages
+from metaobjects.meta.core.renames.renamed_from import former_name_hints
 from metaobjects.meta.core.requirement.meta_requirement import MetaRequirement
 from metaobjects.meta.core.requirement.requirement_constants import (
     REQUIREMENT_DISPOSITION_DEFERRED,
@@ -637,6 +638,7 @@ def check_requirements(root: MetaData, scan: RequirementScan | None = None) -> l
     if not scan.addressed:
         return out  # opt-in by declaration — no requirements, nothing more to say
 
+    former_name_hint = former_name_hints(root)
     for item in scan.addressed:
         req, req_path = item.node, item.path
         architectural = req.sub_type == REQUIREMENT_SUBTYPE_ARCHITECTURAL
@@ -728,7 +730,10 @@ def check_requirements(root: MetaData, scan: RequirementScan | None = None) -> l
             if not resolved and req.requires_live_nodes():
                 # The did-you-mean hint answers an OBJECT that failed to resolve. When the
                 # object resolved and only the member is gone, name the member instead.
-                hint = did_you_mean_hint(root, owner) if node is None else _missing_member_hint(node, path)
+                # A name the model says was renamed has one answer, so it replaces the guesses.
+                hint = former_name_hint(f"'{ref}'.") or (
+                    did_you_mean_hint(root, owner) if node is None else _missing_member_hint(node, path)
+                )
                 out.append(
                     Diagnostic(
                         SEVERITY_ERROR,

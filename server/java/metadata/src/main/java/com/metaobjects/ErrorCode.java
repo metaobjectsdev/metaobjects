@@ -150,6 +150,12 @@ public enum ErrorCode {
     /** An attribute value fails its declared schema (type/range). */
     ERR_BAD_ATTR_VALUE,
 
+    /** A {@code @renamedFrom} old name is in use now, or two items claim it (ADR-0076). */
+    ERR_RENAMED_FROM_IN_USE,
+
+    /** A {@code @renamedFrom} old name belongs to another object: a move is not a rename (ADR-0076). */
+    ERR_RENAMED_FROM_OTHER_OWNER,
+
     /** A layout @defaultSortField names a field absent from the entity. */
     ERR_BAD_DEFAULT_SORT_FIELD,
 

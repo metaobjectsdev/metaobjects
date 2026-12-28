@@ -7,6 +7,10 @@ This pack's own changelog (ADR-0069). Its versions are its own; they never move 
 
 First version. TypeScript only.
 
+- **Requires core 1.4 (`>=1.4.0-0 <2.0.0`).** The range was `>=1.3.0 <2.0.0`; `-0` lets a 1.4.0 release candidate in.
+  Upgrading from `0.1.0-rc.1`: that build declares `@secret`, which core 1.4 registers itself, so on core 1.4 the
+  model fails to load (`attribute "secret" is already declared on "field.base"`). Move every pack you use to
+  `0.1.0-rc.2` or later in the same change as core.
 - **Breaking: `vault.infisical` and `scope.env` are retired (plan row CF).** Their last reader, the
   `cloudflare` emitter, reads `secrets.stores` now. A model that declares either fails to load with an
   error that names `secrets.stores` and points at `packs/cloudflare/CHANGELOG.md`. Also removed: the

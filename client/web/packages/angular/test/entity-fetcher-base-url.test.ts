@@ -1,10 +1,3 @@
-// Imports `../src/entity-fetcher.token.js` DIRECTLY, not the `../src/index.js` barrel.
-//
-// That is load-bearing, not stylistic. The barrel pulls in `currency-input.component.ts`,
-// whose standard Angular field decorators throw "not supported in JIT mode" under Bun —
-// a pre-existing failure that kills `angular-runtime.test.ts` at import time. Assertions
-// added to that file never execute and report as a pass, which is the same artefact as no
-// test. Importing the one module under test keeps these assertions real.
 import { describe, test, expect } from "bun:test";
 import { Injector } from "@angular/core";
 import {

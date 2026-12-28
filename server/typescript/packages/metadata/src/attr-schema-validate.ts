@@ -538,7 +538,7 @@ function validateNode(
         }
         const seen = new Map<string, string>();
         for (const [member, value] of Object.entries(map)) {
-          if (Array.isArray(value)) continue; // PropertiesAttr.validateValue already reported this
+          if (value === null || Array.isArray(value) || typeof value === "object") continue; // PropertiesAttr.validateValue already reported this
           if (typeof value !== "string" || value.length === 0) {
             bad(`member '${member}' must map to a non-empty string.`);
             continue;

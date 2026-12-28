@@ -148,6 +148,7 @@ it is wrong, unless the reference is shown to be wrong first.
 | `dangling-object-did-you-mean` | The hint when the short name exists in one other package, for a bare object reference and for a member reference whose owner does not resolve. The second message quotes the whole reference (`Invoice.total`) while its hint names the object (`Invoice`), not the member. |
 | `dangling-bare-name-in-two-packages` | A bare name that exists in two other packages binds neither. The hint lists both, `acme::billing::Order` first. |
 | `dangling-member-of-resolved-object` | The object resolves and its member does not: the hint names the object's resolution key and the missing member. |
+| `dangling-former-name` | Two references to old names, an object and a member (`@renamedFrom`, ADR-0076): each still errors, and the message gives the new name in place of the did-you-mean guesses. |
 | `dangling-member-first-missing-segment` | Two-segment member paths. The hint names the first segment that did not resolve and the node it was looked for under: once when the first segment resolves, once when it does not. |
 | `claim-on-root-template` | A root-level `template.prompt` is a claim target, by bare name and by qualified name. Coverage is measured over zero entities, so both counts are `0`. |
 | `claim-package-local` | A bare reference binds in the requirement's own package across two files, while an object of the same name exists in another package and is claimed there the same way. |

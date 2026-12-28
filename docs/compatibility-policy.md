@@ -60,7 +60,7 @@ work*. A release can move one without the other, and most releases move neither.
   against: a provider's `id`, `dependencies` and `registerTypes`; the registry's `register`,
   `extend` and `registerCommonAttrs`; and the provider definition file format
   ([ADR-0069](../spec/decisions/ADR-0069-independent-packs.md)). A pack's core range
-  (`>=1.3.0 <2.0.0`) means something because of this line.
+  (`>=1.4.0-0 <2.0.0`) means something because of this line.
 - **The generator-authoring surface** — what you write your own generator against, in
   four roles per port: the generator interface (including the one declaration of what a
   generator provides), the model walk, the code writer and the naming helpers. Each

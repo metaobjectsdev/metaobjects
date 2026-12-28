@@ -18,6 +18,7 @@ use crate::json::{js_display, js_number};
 use crate::node::{NodeId, Tree};
 use crate::registry::{AttrSchema, TypeDefinition};
 use crate::validate::field::{DbColumnType, parse_db_column_type};
+use crate::validate::renamed_from::ATTR_RENAMED_FROM;
 use crate::validate::structure::preorder;
 use crate::validate::util::{child_label, error_at};
 use crate::validate::{Ctx, Findings};
@@ -31,6 +32,7 @@ const SUB_ENUM: &str = "enum";
 const SUB_STRING: &str = "string";
 const ATTR_SUBTYPE_PROPERTIES: &str = "properties";
 const ATTR_SUBTYPE_STRINGARRAY: &str = "stringarray";
+const PROPERTIES_SCALAR_HINT: &str = "each value must be a single text, number or true/false";
 const A_VALUES: &str = "values";
 const A_COERCE_DEFAULT: &str = "coerceDefault";
 const A_DEFAULT: &str = "default";
@@ -99,10 +101,23 @@ fn validate_value(sub_type: &str, name: &str, value: &Value) -> Vec<String> {
                 return type_error(sub_type);
             };
             let mut errors = Vec::new();
+            // @renamedFrom has its own check, which says how to write several old names (ADR-0076).
+            if name == ATTR_RENAMED_FROM {
+                return errors;
+            }
             for (key, entry) in map {
-                if entry.is_array() {
+                let kind = if entry.is_null() {
+                    Some("empty (null)")
+                } else if entry.is_array() {
+                    Some("a list")
+                } else if entry.is_object() {
+                    Some("an object")
+                } else {
+                    None
+                };
+                if let Some(kind) = kind {
                     errors.push(format!(
-                        "attribute '@{name}' key '{key}' cannot be a list; each value must be a single text, number or true/false"
+                        "attribute '@{name}' key '{key}' cannot be {kind}; {PROPERTIES_SCALAR_HINT}"
                     ));
                 }
             }
@@ -358,7 +373,7 @@ fn check_enum(tree: &Tree, id: NodeId, out: &mut Findings) {
             }
             let mut seen: Vec<(&str, &str)> = Vec::new();
             for (member, value) in map {
-                if value.is_array() {
+                if value.is_null() || value.is_array() || value.is_object() {
                     continue;
                 }
                 match value.as_str().filter(|s| !s.is_empty()) {

@@ -23,12 +23,14 @@ import {
   NAMES_FILE_SUFFIX,
   packageToPath,
   rulesNamesOf,
+  systemJobsOf,
+  toPascalCase,
   warnUnplacedOperations,
   type EmittedFile,
   type GenContext,
   type Generator,
 } from "@metaobjectsdev/codegen-ts/engine";
-import { renderRulesNames } from "../templates/rules-names.js";
+import { renderRulesNames, renderSystemJobs } from "../templates/rules-names.js";
 import { isMetaObject, type MetaData, type MetaObject } from "@metaobjectsdev/metadata";
 
 export interface RulesNamesFileOpts {
@@ -47,7 +49,8 @@ export function rulesNamesFile(opts?: RulesNamesFileOpts): Generator {
     generate: (ctx: GenContext): EmittedFile[] => {
       const matches = (obj: MetaData): boolean => isMetaObject(obj) && ctx.matches(obj);
       warnUnplacedOperations(ctx, generator);
-      return rulesNamesOf(ctx.loadedRoot, { matches, filtered: opts?.filter !== undefined }).map((pkg) => {
+      const walkOpts = { matches, filtered: opts?.filter !== undefined };
+      const rulesFiles = rulesNamesOf(ctx.loadedRoot, walkOpts).map((pkg) => {
         // One file per PACKAGE, under the package's directory in either layout: under the flat
         // layout two packages would otherwise both write `rules.names.ts`. The `.names.ts`
         // suffix is what makes `meta verify --codegen` hold it fail-closed, like `<Entity>.names.ts`.
@@ -55,6 +58,12 @@ export function rulesNamesFile(opts?: RulesNamesFileOpts): Generator {
         const file = `rules${NAMES_FILE_SUFFIX}`;
         return { path: dir === "" ? file : `${dir}/${file}`, content: renderRulesNames(pkg) };
       });
+      const jobFiles = systemJobsOf(ctx.loadedRoot, walkOpts).map((sys) => {
+        const dir = packageToPath(sys.package);
+        const file = `${toPascalCase(sys.system)}Jobs${NAMES_FILE_SUFFIX}`;
+        return { path: dir === "" ? file : `${dir}/${file}`, content: renderSystemJobs(sys) };
+      });
+      return [...rulesFiles, ...jobFiles];
     },
   };
   if (opts?.filter) generator.filter = opts.filter;

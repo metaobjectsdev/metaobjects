@@ -39,6 +39,19 @@ export interface ReferenceFacet {
   readonly wrongSystemCode?: LoaderCode;
 }
 
+/**
+ * The name facet (spec/metamodel-definitions.md, "The name facet"): the attribute holds a
+ * NAME of the item it is written on (a column, a table, a topic), so the item's
+ * `@renamedFrom` may carry an old value of it. A provider definition carries it as `names`
+ * on a `type: "attr"` child, beside `ref`; the spec reader lowers it onto the attribute's
+ * `AttrSchema`.
+ */
+export interface NameFacet {
+  /** The full form of an old name: labels joined by dots (`schema.table.column`). An old
+   *  value has one part per label, and the labels are printed in the error. */
+  readonly form: string;
+}
+
 /** The types a facet's value may resolve to: `targetType` as a list. */
 export function referenceTargetTypes(facet: ReferenceFacet): readonly string[] {
   return typeof facet.targetType === "string" ? [facet.targetType] : facet.targetType;

@@ -20,6 +20,7 @@ import pytest
 
 from metaobjects import MetaDataLoader
 from metaobjects.core_types import core_providers
+from metaobjects.meta.core.object.append_only import APPEND_ONLY_CASCADE_DELETE_RULE
 from metaobjects.meta.meta_data import MetaData
 from metaobjects.model_rules import (
     MODEL_RULE_SEVERITY_ERROR,
@@ -177,6 +178,7 @@ def test_the_bundled_providers_register_their_rules_in_order() -> None:
     rules = model_rules_of(result.root)
     assert [(r.provider_id, r.rule.id) for r in rules] == [
         ("metaobjects-core-types", "credential-by-view"),
+        ("metaobjects-core-types", "append-only-cascade-delete"),
         ("metaobjects-db", "default-is-expression"),
         ("metaobjects-systems-core", "apis"),
         ("metaobjects-systems-core", "extracts"),
@@ -209,3 +211,16 @@ def test_a_finding_with_another_severity_fails_the_rule() -> None:
         )
     ]
     assert check.summary is not None and (check.summary.rules, check.summary.providers) == (1, 0)
+
+
+def test_the_append_only_cascade_delete_rule_flags_exactly_the_shared_cases(tmp_path: Path) -> None:
+    shared = json.loads((CORPUS / "append-only-cascade-delete.json").read_text(encoding="utf-8"))
+    (tmp_path / "meta.append-only.json").write_text(json.dumps(shared["model"]), encoding="utf-8")
+    loaded = MetaDataLoader.from_directory(str(tmp_path), strict=True)
+    assert not loaded.errors
+    findings = APPEND_ONLY_CASCADE_DELETE_RULE.check(loaded.root, ModelRuleContext())
+    actual = sorted(
+        f"{f.node.parent.name}.{f.node.name}" if f.node is not None else (f.path or "").rsplit("::", 1)[-1]
+        for f in findings
+    )
+    assert actual == shared["findings"]

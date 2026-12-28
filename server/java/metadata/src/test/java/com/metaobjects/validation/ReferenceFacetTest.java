@@ -1094,4 +1094,33 @@ public class ReferenceFacetTest {
         String manifest = RegistryManifest.emit(RegistryManifest.defaultLoaderRegistry());
         assertEquals(CORE_FACETS.size() + SYSTEMS_FACETS.size(), manifest.split("\"ref\"", -1).length - 1);
     }
+
+    @Test
+    public void singleTypeWithSubtypeKeepsIndefiniteArticle() {
+        Result missing = load(model("").replace("permit.rdb: { name: g1, resource: db }",
+            "permit.rdb: { name: g1, resource: Missing }"));
+        assertEquals(List.of("ERR_REF_UNRESOLVED"), codes(missing));
+        assertTrue(missing.errors().get(0).getMessage().contains("does not resolve to a resource.pg."));
+
+        Result wrong = load(model("").replace("permit.rdb: { name: g1, resource: db }",
+            "permit.rdb: { name: g1, resource: jobs }"));
+        assertEquals(List.of("ERR_REF_WRONG_KIND"), codes(wrong));
+        assertTrue(wrong.errors().get(0).getMessage().contains("not a resource.pg."));
+
+        MetaDataLoader core = new MetaDataLoader(LoaderOptions.create(false, false, true),
+            MetaDataLoader.SUBTYPE_MANUAL, "vowelRef");
+        core.setTypeRegistry(RegistryManifest.defaultLoaderRegistry());
+        Result vowel = load(core, """
+            metadata.root:
+              package: acme
+              children:
+                - system.software:
+                    name: S
+                    children:
+                      - app.job: { name: j, extracts: NoSuchObj }
+            """, MetaDataSource.MetaDataFormat.YAML);
+        assertEquals(List.of("ERR_REF_UNRESOLVED"), codes(vowel));
+        assertTrue(vowel.errors().get(0).getMessage()
+            .contains("does not resolve to an object.entity or an object.projection."));
+    }
 }

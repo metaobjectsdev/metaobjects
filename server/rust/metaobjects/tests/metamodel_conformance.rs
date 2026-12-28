@@ -17,6 +17,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+mod marked_name;
+use marked_name::register_marked_name;
+
 use metaobjects::errors::{MetaError, WARN_LEGACY};
 use metaobjects::json::{safe_whole_i64, to_js_pretty};
 use metaobjects::loader::Loader;
@@ -39,6 +42,7 @@ const DEFAULT_PROVIDERS: &[&str] = &[
     "metaobjects-requirements",
     "metaobjects-systems-core",
     "metaobjects-screens",
+    "metaobjects-renames",
 ];
 
 fn corpus() -> PathBuf {
@@ -74,7 +78,10 @@ fn register_briefing(r: &mut TypeRegistry) -> Result<(), MetaError> {
 
 fn register_custom_vocabulary(r: &mut TypeRegistry) -> Result<(), MetaError> {
     let mut def = TypeDefinition::new("layout", "picker", "");
-    def.attributes = vec![AttrSchema::simple("displayField", Some("string"), "")];
+    def.attributes = vec![
+        AttrSchema::simple("displayField", Some("string"), ""),
+        AttrSchema::simple("optionNotes", Some("properties"), ""),
+    ];
     def.child_rules = vec![ChildRule::wildcard("attr")];
     r.register(def)?;
     let mut labels = AttrSchema::simple("valueLabels", Some("string"), "");
@@ -121,6 +128,7 @@ fn provider(id: &str) -> Provider {
         "example-template-briefing" => Provider::new(id, core, "", register_briefing),
         "example-custom-vocabulary" => Provider::new(id, core, "", register_custom_vocabulary),
         "example-app-own-groups" => Provider::new(id, core, "", register_app_own_groups),
+        "example-marked-name" => Provider::new(id, core, "", register_marked_name),
         "cycle-a" => Provider::new(id, &["cycle-b"], "", noop),
         "cycle-b" => Provider::new(id, &["cycle-a"], "", noop),
         "depends-on-missing" => Provider::new(id, &["does-not-exist"], "", noop),

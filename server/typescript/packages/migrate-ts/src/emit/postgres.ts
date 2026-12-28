@@ -45,12 +45,13 @@ const STAGE_ORDER: Record<Change["kind"], number> = {
   "drop-fk": 1, "drop-check": 1,
   "create-table": 1,
   "drop-index": 1.5,
+  // Before the column changes, which name a renamed column as it is called afterwards.
+  "rename-column": 1.7,
   "add-column": 2, "drop-column": 2,
   "change-column-type": 2, "change-column-nullable": 2, "change-column-default": 2,
   "change-column-identity": 2,
   // After column changes (the identity exists), before anything that could read the name.
   "alter-sequence": 2.5,
-  "rename-column": 3,
   "change-comment": 3.5,
   "add-index": 4,
   "add-fk": 5,
@@ -59,7 +60,7 @@ const STAGE_ORDER: Record<Change["kind"], number> = {
   "create-view": 7, "replace-view": 7,
 };
 
-export function renderPostgres(changes: Change[]): EmitResult {
+export function renderPostgres(changes: Change[], appendOnlyTables?: ReadonlySet<string>): EmitResult {
   const sorted = [...changes].sort((a, b) => STAGE_ORDER[a.kind] - STAGE_ORDER[b.kind]);
   const upStmts: string[] = [];
   const downStmts: string[] = [];
@@ -72,7 +73,7 @@ export function renderPostgres(changes: Change[]): EmitResult {
   );
   for (const c of sorted) {
     const hazard = dataHazardOf(c, createdTables);
-    upStmts.push(hazard === undefined ? renderUp(c, recreated) : `${hazardComment(hazard)}\n${renderUp(c, recreated)}`);
+    upStmts.push(hazard === undefined ? renderUp(c, recreated, appendOnlyTables) : `${hazardComment(hazard)}\n${renderUp(c, recreated, appendOnlyTables)}`);
     downStmts.push(renderDown(c, recreatedDown));
   }
   // Down runs in reverse order (so creates undo correctly w.r.t. FKs).
@@ -88,13 +89,23 @@ export function renderPostgres(changes: Change[]): EmitResult {
       ...[...downStmts].reverse(), ...downHelpers.map(dropHelper),
     ].join("\n\n"),
     recreatedTables: new Set(), // postgres alters in place; no recreate-and-copy
-    notices: [...recreated].sort().map((k) => `view ${k}: dropped and recreated; its grants are carried over.`),
+    notices: [
+      ...[...recreated].sort().map((k) => `view ${k}: dropped and recreated; its grants are carried over.`),
+      ...replacedViewNotices(sorted),
+    ],
   };
 }
 
 /** The key a recreated view is tracked by: `<schema>.<name>`, the default schema spelled out. */
 function viewKey(name: string, schema: string | undefined): string {
   return `${schema ?? DEFAULT_DB_SCHEMA_POSTGRES}.${name}`;
+}
+
+/** A renamed view is a new view to Postgres, so the privileges on the old one do not follow it. */
+function replacedViewNotices(changes: readonly Change[]): string[] {
+  return changes.flatMap((c) => c.kind === "drop-view" && c.replacedBy !== undefined
+    ? [`view ${qualifiedDbName({ name: c.view, ...(c.schema !== undefined ? { schema: c.schema } : {}) })}: replaced by ${c.replacedBy}; grant its privileges again on the new view.`]
+    : []);
 }
 
 /**
@@ -224,15 +235,16 @@ function createSchemaStmts(sorted: readonly Change[]): string[] {
     const s =
       c.kind === "create-table" ? c.table.schema
       : c.kind === "create-view" ? (c.schema ?? c.view.schema)
+      : c.kind === "rename-table" && c.fromSchema !== undefined ? c.schema
       : undefined;
     if (s !== undefined && s !== DEFAULT_DB_SCHEMA_POSTGRES) schemas.add(s);
   }
   return [...schemas].sort().map((s) => `CREATE SCHEMA IF NOT EXISTS ${quote(s)};`);
 }
 
-function renderUp(c: Change, recreated: ReadonlySet<string> = new Set()): string {
+function renderUp(c: Change, recreated: ReadonlySet<string> = new Set(), appendOnlyTables?: ReadonlySet<string>): string {
   switch (c.kind) {
-    case "create-table":           return renderCreateTable(c.table);
+    case "create-table":           return renderCreateTable(c.table, appendOnlyTables);
     // #313 — every FORWARD drop is `IF EXISTS`. A committed chain must apply to a
     // VIRGIN database, and the diff legitimately proposes dropping an object that
     // exists in the live DB but was never created by any migration in the chain (a
@@ -341,7 +353,12 @@ function renderRenameColumn(c: Extract<Change, { kind: "rename-column" }>, dir: 
  */
 function renderRenameTable(c: Extract<Change, { kind: "rename-table" }>, dir: "up" | "down"): string {
   const up = dir === "up";
-  const table = `ALTER TABLE ${quoteQualified(up ? c.from : c.to, c.schema)} RENAME TO ${quote(up ? c.to : c.from)};`;
+  // A table that moves goes to its new schema under its old name first, then takes the new name.
+  const move = c.fromSchema === undefined ? [] : [
+    `ALTER TABLE ${quoteQualified(c.from, up ? c.fromSchema : c.schema)} SET SCHEMA ${quote((up ? c.schema : c.fromSchema) ?? DEFAULT_DB_SCHEMA_POSTGRES)};`,
+  ];
+  const rename = c.from === c.to ? []
+    : [`ALTER TABLE ${quoteQualified(up ? c.from : c.to, c.schema)} RENAME TO ${quote(up ? c.to : c.from)};`];
   const flip = (r: NameChange): NameChange => (up ? r : { from: r.to, to: r.from });
   const carried = [
     ...(c.constraintRenames ?? []).map(flip).map((r) =>
@@ -349,7 +366,7 @@ function renderRenameTable(c: Extract<Change, { kind: "rename-table" }>, dir: "u
     ...(c.indexRenames ?? []).map(flip).map((r) =>
       `ALTER INDEX ${quoteIndexQualified(r.from, c.schema)} RENAME TO ${quote(r.to)};`),
   ];
-  const lines = [table, ...carried];
+  const lines = [...move, ...rename, ...carried];
   return (up ? lines : [...lines].reverse()).join("\n\n");
 }
 
@@ -483,7 +500,7 @@ function renderDown(c: Change, recreated: ReadonlySet<string> = new Set()): stri
   }
 }
 
-function renderCreateTable(t: TableDescriptor): string {
+function renderCreateTable(t: TableDescriptor, appendOnlyTables?: ReadonlySet<string>): string {
   const colDefs = t.columns.map((c) => `  ${renderColumn(c)}`);
   if (t.primaryKey.length > 0) {
     colDefs.push(`  CONSTRAINT ${quote(t.primaryKeyName ?? t.name + "_pkey")} PRIMARY KEY (${t.primaryKey.map(quote).join(", ")})`);
@@ -492,8 +509,29 @@ function renderCreateTable(t: TableDescriptor): string {
     colDefs.push(`  CONSTRAINT ${quote(chk.name)} CHECK (${chk.expression})`);
   }
   const create = `CREATE TABLE ${quoteQualified(t.name, t.schema)} (\n${colDefs.join(",\n")}\n);`;
-  const comments = renderTableComments(t);
-  return comments.length === 0 ? create : `${create}\n${comments.join("\n")}`;
+  const parts = [create, ...renderTableComments(t)];
+  const key = `${t.schema ?? DEFAULT_DB_SCHEMA_POSTGRES}\u0000${t.name}`;
+  if (appendOnlyTables?.has(key)) {
+    const qualified = quoteQualified(t.name, t.schema);
+    const qualifiedLit = qualified.replace(/'/g, "''");
+    parts.push(
+      `-- append-only table ${qualified}: leave out UPDATE, DELETE and TRUNCATE from every non-owner role's rights (ADR-0074)\n` +
+        `DO $mo_append_only$\nDECLARE r record;\nBEGIN\n` +
+        `  REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ${qualified} FROM PUBLIC;\n` +
+        `  FOR r IN\n` +
+        `    SELECT DISTINCT quote_ident(pg_get_userbyid(a.grantee)) AS grantee\n` +
+        `    FROM pg_class c, aclexplode(c.relacl) a\n` +
+        `    WHERE c.oid = to_regclass('${qualifiedLit}')\n` +
+        `      AND a.grantee <> 0\n` +
+        `      AND a.grantee <> c.relowner\n` +
+        `      AND a.privilege_type IN ('UPDATE', 'DELETE', 'TRUNCATE')\n` +
+        `  LOOP\n` +
+        `    EXECUTE format('REVOKE UPDATE, DELETE, TRUNCATE ON TABLE ${qualifiedLit} FROM %s', r.grantee);\n` +
+        `  END LOOP;\n` +
+        `END\n$mo_append_only$;`,
+    );
+  }
+  return parts.join("\n");
 }
 
 function renderTableComments(t: TableDescriptor): string[] {

@@ -1,0 +1,10 @@
+{
+  "diagnostics": [
+    {
+      "severity": "warn",
+      "code": "WARN_RENAMED_FROM_STORED_JSON",
+      "path": "acme::crm::Address.postcode",
+      "message": "acme::crm::Address.postcode was renamed from \"zip\" or \"zipCode\" to \"postcode\". What is already stored keeps the old key, in: public.clients.home, public.suppliers.home. MetaObjects does not rewrite stored data; rewrite those keys yourself."
+    }
+  ]
+}

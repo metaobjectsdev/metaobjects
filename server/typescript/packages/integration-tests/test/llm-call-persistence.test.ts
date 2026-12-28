@@ -38,6 +38,7 @@ import {
 } from "@metaobjectsdev/runtime-ts";
 import { kyselyDriver } from "@metaobjectsdev/runtime-ts/drivers";
 
+import { pgPoolCloser } from "../src/pg-pool-close.ts";
 import { startPostgres } from "../src/postgres-container.ts";
 import { executeSql } from "../src/postgres-sql.ts";
 
@@ -126,15 +127,15 @@ describe("LLM call persistence — real Postgres round-trip", () => {
     const ddl = await ddlFor(root);
 
     const pgc = await startPostgres();
-    let kysely: Kysely<Record<string, never>> | null = null;
+    let closeKysely: (() => Promise<void>) | null = null;
     try {
       await executeSql(pgc.connectionUri, ddl);
 
-      kysely = new Kysely<Record<string, never>>({
-        dialect: new PostgresDialect({
-          pool: new Pool({ connectionString: pgc.connectionUri, options: "-c timezone=UTC" }),
-        }),
+      const pool = new Pool({ connectionString: pgc.connectionUri, options: "-c timezone=UTC" });
+      const kysely = new Kysely<Record<string, never>>({
+        dialect: new PostgresDialect({ pool }),
       });
+      closeKysely = pgPoolCloser(pool, () => kysely.destroy());
       const driver = kyselyDriver({ db: kysely as never, dialect: "postgres" });
       const om = new ObjectManager({ metadata: literalColumns(root), driver });
       const rec = new LlmCallDbRecorder(om, "ApiCall", {
@@ -174,11 +175,8 @@ describe("LLM call persistence — real Postgres round-trip", () => {
       expect(row.llmResponse).toBe('{"verdict":"approve","score":90}');
       // UUIDs are lowercased through the runtime.
       expect(row.traceId).toBe(TRACE_B1.toLowerCase());
-
-      await kysely.destroy();
-      kysely = null;
     } finally {
-      if (kysely !== null) await (kysely as Kysely<Record<string, never>>).destroy();
+      if (closeKysely !== null) await closeKysely();
       await pgc.stop();
     }
   }, { timeout: 60_000 });
@@ -191,15 +189,15 @@ describe("LLM call persistence — real Postgres round-trip", () => {
     const ddl = await ddlFor(root);
 
     const pgc = await startPostgres();
-    let kysely: Kysely<Record<string, never>> | null = null;
+    let closeKysely: (() => Promise<void>) | null = null;
     try {
       await executeSql(pgc.connectionUri, ddl);
 
-      kysely = new Kysely<Record<string, never>>({
-        dialect: new PostgresDialect({
-          pool: new Pool({ connectionString: pgc.connectionUri, options: "-c timezone=UTC" }),
-        }),
+      const pool = new Pool({ connectionString: pgc.connectionUri, options: "-c timezone=UTC" });
+      const kysely = new Kysely<Record<string, never>>({
+        dialect: new PostgresDialect({ pool }),
       });
+      closeKysely = pgPoolCloser(pool, () => kysely.destroy());
       const driver = kyselyDriver({ db: kysely as never, dialect: "postgres" });
       const om = new ObjectManager({ metadata: literalColumns(root), driver });
 
@@ -233,11 +231,8 @@ describe("LLM call persistence — real Postgres round-trip", () => {
       expect(back.voRequest).toEqual(voRequest);
       expect(back.voResponse).toEqual(voResponse);
       expect(back.status).toBe("ok");
-
-      await kysely.destroy();
-      kysely = null;
     } finally {
-      if (kysely !== null) await (kysely as Kysely<Record<string, never>>).destroy();
+      if (closeKysely !== null) await closeKysely();
       await pgc.stop();
     }
   }, { timeout: 60_000 });

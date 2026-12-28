@@ -1,19 +1,17 @@
 # no-mistakes gate configuration — metaobjects
 #
-# WHY THIS EXISTS. With no commands declared, the gate's test step is an AGENT choosing
-# "the smallest relevant tests" to run. This repository already has the answer committed:
-# `scripts/ci-local.sh` is the single definition of the checks, and every check workflow in
-# `.github/workflows/` is a thin wrapper over it.
+# WHY THIS EXISTS. The full tests of this repository run once: on GitHub, in the pull request's
+# required `pr-ci` check (`pr-ci.yml`). `scripts/ci-local.sh` is the single definition of the
+# checks, and every check workflow in `.github/workflows/` is a thin wrapper over it.
 #
 # THE SPLIT.
-#   test   build the TypeScript workspace, then `--affected`: the full suites of every language
-#          the branch changed, side by side when there are several (scripts/ci-lane-map.txt
-#          says which). A shared path (docs, fixtures, spec, scripts) adds only `ts-fast`.
+#   test   install and build the TypeScript workspace (`bun install && bun run build`), with no
+#          language test suites
 #   lint   `--only gates`, the one lane every change runs
-# `pr-ci.yml` runs the tests again on the pull request, with every language for a shared path
-# and with the docker suites that `--affected` leaves out, and branch protection requires it.
-# Running the changed languages here too means a failing test, also one that a fix round of the
-# validation caused, is found before the push.
+# The author already ran the narrow tests of the changed files while implementing. On the pull
+# request, `pr-ci.yml` runs every affected language and docker suite — and every language for a
+# shared path — and branch protection requires `pr-ci` to merge. A failure of a suite is found
+# there, and is fixed, never waived.
 #
 # ORDER IS LOAD-BEARING, and it is why `test` builds. The pipeline runs test BEFORE lint. The
 # `gates` section contains `site payload is true`, which spawns the `meta` CLI, and the CLI
@@ -23,8 +21,8 @@
 # the build from `test`, and do not merge the two steps into one `--quick`, which runs the
 # gates before the build.
 #
-# --strict-toolchains closes a SKIP hole in both: without it, a host that misses the toolchain
-# of a selected language (bun, mvn, uv, dotnet, cargo) SKIPS its steps and still reports GREEN.
+# --strict-toolchains closes a SKIP hole in `lint`: without it, a host that misses a toolchain
+# needed by a gate (bun, node, python3) SKIPS its steps and still reports GREEN.
 #
 # NOTE: this file must be at the repo ROOT as `.no-mistakes.yaml` (NOT under
 # .no-mistakes/), and repo commands are read from the DEFAULT BRANCH — so nothing here
@@ -32,11 +30,11 @@
 #
 # There is no `ci` section and none is needed: `no-mistakes status` reports this repository
 # as `ci_mode: local`, so the gate skips the CI step and monitors no forge checks. A
-# validation run that passes therefore says nothing about the docker suites or about a language
-# only a shared path can break: read the pull request's `pr-ci` check for those.
+# validation run that passes therefore confirms the build and the offline `gates` lane only:
+# read the pull request's `pr-ci` check on GitHub for the full language and docker suites.
 
 commands:
-  test: "bun install && bun run build && scripts/ci-local.sh --affected --strict-toolchains"
+  test: "bun install && bun run build"
   lint: "scripts/ci-local.sh --only gates --strict-toolchains"
 
 # The gate stops after review pass 2 and lists leftover findings in the PR body.
@@ -62,7 +60,7 @@ test:
   live_evidence: false
   base_attribution: true
   instructions: |
-    This repository ships libraries, a code generator and command line tools. There is no server or app to start. The test command already ran the full test suites of every port the change touches, and its output begins with the lanes it selected, so do not run them again. Drive the changed behavior directly instead: run the affected CLI command or generator on a small fixture from the fixtures directory, or the focused tests of the module the change touches. Keep to at most three scenarios and finish in about ten minutes. Report no-surface when the change has no runtime behavior, such as documentation, comments, CI configuration or metadata.
+    This repository ships libraries, a code generator and command line tools. There is no server or app to start. This validation run only builds the workspace and runs the lint gates; the author ran the narrow tests of the changed files while implementing, and GitHub's `pr-ci` check runs every affected suite, with docker, where branch protection requires it to merge. A failure of a suite is found there, and is fixed, never waived. Do not run `scripts/ci-local.sh --affected`, a full `scripts/ci-local.sh` run, or any whole language test suite here. Drive the changed behavior directly instead: run the affected CLI command or generator on a small fixture from the fixtures directory, or the focused tests of the changed files. Keep to at most three scenarios and finish in about ten minutes. Report no-surface when the change has no runtime behavior, such as documentation, comments, CI configuration or metadata.
   path_instructions:
     - path: "docs/**"
       instructions: |

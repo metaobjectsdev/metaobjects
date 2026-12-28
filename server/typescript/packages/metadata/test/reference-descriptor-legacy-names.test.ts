@@ -137,7 +137,7 @@ describe("reference descriptors set in code — the 1.3.6 names still work", () 
     // The subtype constraint came from the legacy name: the message says what the
     // value resolved to and what it must be — not a misleading "does not resolve".
     expect(errors[0]!.message).toContain('resolves to object.value "Money"');
-    expect(errors[0]!.message).toContain("not object.entity");
+    expect(errors[0]!.message).toContain("not an object.entity");
   });
 
   it("the same descriptor refuses a non-entity with its own error code", async () => {
@@ -146,7 +146,14 @@ describe("reference descriptors set in code — the 1.3.6 names still work", () 
     // The field-path split came from the legacy name: only the top-level owner is
     // resolved, and the message names the node the owner actually is.
     expect(errors[0]!.message).toContain('names ledger.stamp "Wax"');
-    expect(errors[0]!.message).toContain("not object.entity");
+    expect(errors[0]!.message).toContain("not an object.entity");
+  });
+
+  it("an unresolved single-type subtype reference keeps the indefinite article", async () => {
+    const missing = NON_ENTITY_MODEL.replace("owner: Wax.seal", "owner: Missing.id");
+    const errors = await loadWith(providerWith(LEGACY_DESCRIPTOR), missing);
+    expect(errors.map((e) => e.code)).toEqual([OWNER_CODE]);
+    expect(errors[0]!.message).toContain("does not resolve to an object.entity.");
   });
 
   it("both spellings with the same meaning are fine", async () => {

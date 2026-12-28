@@ -14,6 +14,12 @@ import { makeRenderContext } from "../src/render-context.js";
 import { buildPkMap } from "../src/pk-resolver.js";
 import { buildRelationMap } from "../src/relation-resolver.js";
 import type { GenContext } from "../src/generator.js";
+import { CodegenError } from "../src/errors.js";
+import {
+  buildAgentUiFieldDescriptor,
+  buildEntityUiDescriptor,
+} from "../src/templates/entity-ui-descriptor.js";
+import { VIEW_CONTEXT_FORM, VIEW_CONTEXT_GRID, viewForContext } from "../src/view-context.js";
 
 async function load(model: unknown): Promise<MetaRoot> {
   const res = await new MetaDataLoader().load([
@@ -26,12 +32,12 @@ async function load(model: unknown): Promise<MetaRoot> {
 // `includeUiTier` defaults TRUE here because every model below describes a project whose
 // suite emits forms and hooks; the page is gated on the RUN, not on the metadata, so the
 // helper has to state which run it is. The false case is its own test.
-function makeCtx(root: MetaRoot, apiPrefix = "", includeUiTier = true): GenContext {
+function makeCtx(root: MetaRoot, apiPrefix = "", includeUiTier = true, includeEntityModule = true): GenContext {
   return {
     entities: root.objects(),
     loadedRoot: root,
     matches: () => true,
-    config: { outDir: "/tmp", extStyle: "none", dbImport: "~/db", dialect: "sqlite", includeUiTier } as never,
+    config: { outDir: "/tmp", extStyle: "none", dbImport: "~/db", dialect: "sqlite", includeUiTier, includeEntityModule } as never,
     renderContext: makeRenderContext({
       dialect: "sqlite",
       loadedRoot: root,
@@ -50,8 +56,9 @@ async function emit(
   opts?: Parameters<typeof agentDocsFile>[0],
   apiPrefix = "",
   includeUiTier = true,
+  includeEntityModule = true,
 ): Promise<Map<string, string>> {
-  const files = await agentDocsFile(opts).generate(makeCtx(root, apiPrefix, includeUiTier));
+  const files = await agentDocsFile(opts).generate(makeCtx(root, apiPrefix, includeUiTier, includeEntityModule));
   return new Map(files.map((f) => [f.path, f.content]));
 }
 
@@ -614,6 +621,82 @@ describe("agent/schema.md — the claims it makes about the model", () => {
     }
   });
 
+  test("the Enums section leaves out the Constant column and sentence when the run has no entity generator", async () => {
+    const root = await load(SHAPES);
+    for (const opts of [{ schema: fleetSchema() }, undefined]) {
+      const page = (await emit(root, opts, "", true, false)).get("agent/schema.md") ?? "";
+      expect(page).toContain("| Field | Members | Storage |\n|---|---|---|\n");
+      expect(page).toContain("| `acme::fleet::Owner.tier` | `standard`, `fleet` | string-backed |");
+      expect(page).not.toContain("| Constant |");
+      expect(page).not.toContain("`<Constant>.enum.<member>`");
+    }
+  });
+
+  test("an inherited TPH discriminator enum is listed once, on its base", async () => {
+    const tph = await load({
+      "metadata.root": {
+        package: "acme::pay",
+        children: [
+          {
+            "object.entity": {
+              name: "Payment",
+              "@discriminator": "kind",
+              children: [
+                { "source.rdb": { "@table": "payments" } },
+                { "field.long": { name: "id", "@required": true } },
+                { "field.enum": { name: "kind", "@values": ["card", "bank"] } },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+              ],
+            },
+          },
+          {
+            "object.entity": {
+              name: "CardPayment",
+              extends: "Payment",
+              "@discriminatorValue": "card",
+              children: [{ "field.string": { name: "last4" } }],
+            },
+          },
+          {
+            "object.entity": {
+              name: "BankPayment",
+              extends: "Payment",
+              "@discriminatorValue": "bank",
+              children: [{ "field.string": { name: "routing" } }],
+            },
+          },
+        ],
+      },
+    });
+    const paySchema: AgentSchemaInput = {
+      dialect: "sqlite",
+      migrate: true,
+      tables: [
+        {
+          name: "payments",
+          columns: [
+            { name: "id", nullable: false },
+            { name: "kind", nullable: false },
+            { name: "last4", nullable: true },
+            { name: "routing", nullable: true },
+          ],
+          primaryKey: ["id"],
+          foreignKeys: [],
+          indexes: [],
+          checks: [],
+        },
+      ],
+      views: [],
+      provenance: new Map([["payments", "acme::pay::Payment"]]),
+      qualify: (t) => t.name,
+      columnType: (c) => (c.name === "id" ? "INTEGER" : "TEXT"),
+    };
+    const page = (await emit(tph, { schema: paySchema })).get("agent/schema.md") ?? "";
+    expect(page).toContain("| `acme::pay::Payment.kind` | `card`, `bank` | string-backed | `PaymentKindEnum` |");
+    expect(page).not.toContain("CardPayment.kind");
+    expect(page).not.toContain("BankPayment.kind");
+  });
+
   test("the Enums section does not promise a CHECK the database may not carry", async () => {
     const page = (await emit(await load(SHAPES), { schema: fleetSchema() })).get("agent/schema.md") ?? "";
     // The old copy said flatly "The column carries a `CHECK`, so a value outside the set
@@ -877,5 +960,171 @@ describe("agent/ui.md not written: advisory through ctx.warn", () => {
     const ctx: GenContext = { ...makeCtx(root, "", false), warn: (m) => warnings.push(m) };
     await agentDocsFile().generate(ctx);
     expect(warnings).toEqual([]);
+  });
+});
+
+describe("agent/ui.md — inherited field with two named views and no group.views", () => {
+  const MULTI_VIEW_MODEL = {
+    "metadata.root": {
+      package: "acme::shop",
+      children: [
+        {
+          "object.entity": {
+            name: "Tracked",
+            abstract: true,
+            children: [
+              {
+                "field.long": {
+                  name: "id",
+                  children: [
+                    { "view.text": { name: "plain" } },
+                    { "view.hotlink": { name: "link" } },
+                  ],
+                },
+              },
+              { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+            ],
+          },
+        },
+        // Inherits `id` (with `plain` + `link` views) via entity extends, declares NO group.views.
+        {
+          "object.entity": {
+            name: "Customer",
+            extends: "acme::shop::Tracked",
+            children: [
+              { "source.rdb": { "@table": "customers" } },
+              { "field.string": { name: "name", "@required": true } },
+            ],
+          },
+        },
+        // Inherits `id` via field-level extends, declares NO group.views.
+        {
+          "object.entity": {
+            name: "Invoice",
+            children: [
+              { "source.rdb": { "@table": "invoices" } },
+              { "field.long": { name: "id", extends: "acme::shop::Tracked.id" } },
+              { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+              { "field.string": { name: "number", "@required": true } },
+            ],
+          },
+        },
+        // Sibling that DOES declare group.views — keeps its exact single-view default behavior.
+        {
+          "object.entity": {
+            name: "Order",
+            extends: "acme::shop::Tracked",
+            children: [
+              { "source.rdb": { "@table": "orders" } },
+              { "field.string": { name: "reference", "@required": true } },
+              { "group.views": { name: "list", "@views": ["id", "id.link", "reference"] } },
+            ],
+          },
+        },
+      ],
+    },
+  };
+
+  test("agentDocsFile() generates agent pages and ui.md names both views for entities without group.views", async () => {
+    const root = await load(MULTI_VIEW_MODEL);
+    const files = await emit(root, undefined, "", true);
+    expect(files.has("agent/schema.md")).toBe(true);
+    const ui = files.get("agent/ui.md");
+    expect(ui).toBeDefined();
+
+    for (const entityKey of ["acme::shop::Customer", "acme::shop::Invoice"]) {
+      const start = ui!.indexOf(`## \`${entityKey}\``);
+      expect(start).toBeGreaterThan(-1);
+      const nextHeading = ui!.indexOf("\n## `", start + 1);
+      const section = nextHeading === -1 ? ui!.slice(start) : ui!.slice(start, nextHeading);
+      const idRow = section.split("\n").find((l) => l.startsWith("| `id` |"));
+      expect(idRow).toBeDefined();
+      const cells = idRow!.split("|").map((c) => c.trim());
+      // Control cell (index 3) names both declared views (`plain` and `link`) with their controls.
+      expect(cells[3]).toContain("plain");
+      expect(cells[3]).toContain("text");
+      expect(cells[3]).toContain("link");
+      expect(cells[3]).toContain("hotlink");
+      // HTML type cell (index 4) stays empty when no single form view is selected.
+      expect(cells[4]).toBe("");
+    }
+
+    // Order declares group.views, so its `id` row keeps the single default control (`text`).
+    const orderStart = ui!.indexOf("## `acme::shop::Order`");
+    expect(orderStart).toBeGreaterThan(-1);
+    const orderSection = ui!.slice(orderStart);
+    const orderIdRow = orderSection.split("\n").find((l) => l.startsWith("| `id` |"));
+    expect(orderIdRow).toBeDefined();
+    expect(orderIdRow!.split("|").map((c) => c.trim())[3]).toBe("`text`");
+
+    // Headless run (includeUiTier: false) also succeeds without throwing CodegenError.
+    const headlessFiles = await emit(root, undefined, "", false);
+    expect(headlessFiles.has("agent/schema.md")).toBe(true);
+    expect(headlessFiles.has("agent/ui.md")).toBe(false);
+  });
+
+  test("viewForContext and buildEntityUiDescriptor still throw CodegenError where a screen must choose one view", async () => {
+    const root = await load(MULTI_VIEW_MODEL);
+    const customer = root.objects().find((o) => o.name === "Customer")!;
+    const customerId = customer.fields().find((f) => f.name === "id")!;
+    expect(() => viewForContext(customerId, VIEW_CONTEXT_FORM, customer)).toThrow(CodegenError);
+    expect(() => viewForContext(customerId, VIEW_CONTEXT_GRID, customer)).toThrow(CodegenError);
+    expect(() => buildEntityUiDescriptor(customer, root)).toThrow(CodegenError);
+  });
+
+  test("two unnamed views without group.views still throw CodegenError in agentDocsFile()", async () => {
+    const unnamedModel = {
+      "metadata.root": {
+        package: "acme::shop",
+        children: [
+          {
+            "object.entity": {
+              name: "Broken",
+              children: [
+                { "source.rdb": { "@table": "broken" } },
+                {
+                  "field.string": {
+                    name: "title",
+                    children: [{ "view.text": {} }, { "view.textarea": {} }],
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    };
+    const root = await load(unnamedModel);
+    await expect(emit(root, undefined, "", true)).rejects.toThrow(CodegenError);
+  });
+
+  test("buildAgentUiFieldDescriptor rethrows unrelated CodegenError even when a field has multiple named views", async () => {
+    const root = await load(MULTI_VIEW_MODEL);
+    // Order declares group.views over `id` (`plain` + `link`), so `hasAmbiguousNamedViewsForContext`
+    // is false; an unrelated CodegenError from field metadata resolution must not be swallowed.
+    const order = root.objects().find((o) => o.name === "Order")!;
+    const orderId = order.fields().find((f) => f.name === "id")!;
+    const sentinel = new CodegenError("unrelated descriptor failure", { code: "ERR_TEST_SENTINEL" });
+    const throwingField = Object.create(orderId, {
+      validators: {
+        value: () => {
+          throw sentinel;
+        },
+      },
+    });
+    expect(() => buildAgentUiFieldDescriptor(throwingField, root, order)).toThrow(sentinel);
+
+    // Likewise on Customer (no group.views, two named views), a CodegenError from validators
+    // must propagate instead of being masked as named views.
+    const customer = root.objects().find((o) => o.name === "Customer")!;
+    const customerId = customer.fields().find((f) => f.name === "id")!;
+    const throwingCustomerField = Object.create(customerId, {
+      validators: {
+        value: () => {
+          throw sentinel;
+        },
+      },
+    });
+    expect(() => buildAgentUiFieldDescriptor(throwingCustomerField, root, customer)).toThrow(sentinel);
   });
 });

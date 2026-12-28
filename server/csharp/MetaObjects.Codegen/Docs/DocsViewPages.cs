@@ -552,6 +552,7 @@ public static class DocsViewPages
     private static bool FieldAcceptsSaveFromView(JsonObject node, JsonObject field, string mode)
     {
         if (Str(node["subType"]) == "projection") return false;
+        if (mode == "update" && AttrValue(node, "appendOnly") is JsonValue ao && ao.TryGetValue<bool>(out var appendOnly) && appendOnly) return false;
         if (DirectMembers(field, "origin").Count > 0) return false;
         if (AttrValue(field, "autoSet") is JsonValue av && av.TryGetValue<string>(out var autoSet)
             && (autoSet == "onCreate" || autoSet == "onUpdate")) return false;

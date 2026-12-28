@@ -67,7 +67,7 @@
         },
         {
           "typeSubType": "object.entity",
-          "attrs": "`@collectionName`, `@discriminator`, `@discriminatorValue`"
+          "attrs": "`@appendOnly`, `@collectionName`, `@discriminator`, `@discriminatorValue`"
         },
         {
           "typeSubType": "object.projection",
@@ -402,6 +402,16 @@
       ]
     },
     {
+      "id": "metaobjects-renames",
+      "hasDescription": true,
+      "description": "The rename record: the universal @renamedFrom attribute, accepted on every metatype.",
+      "hasOwns": false,
+      "hasUniversal": true,
+      "universal": "`@renamedFrom`",
+      "hasContributes": false,
+      "contributes": []
+    },
+    {
       "id": "metaobjects-reporting",
       "hasDescription": true,
       "description": "Reporting (FR-044): object.report, dimension / measure / segment on an entity, and @segment on origin.aggregate and origin.first.",
@@ -568,7 +578,7 @@
         },
         {
           "typeSubType": "app.job",
-          "attrs": "`@extracts`, `@onEvents`, `@onFiles`, `@onMessages`, `@provides`, `@schedule`"
+          "attrs": "`@extracts`, `@onEvents`, `@onFiles`, `@onMessages`, `@provides`, `@schedule`, `@timeZone`"
         },
         {
           "typeSubType": "app.service",

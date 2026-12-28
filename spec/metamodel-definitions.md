@@ -30,7 +30,7 @@ attribute: its `subType` is the attribute's value type (one, never a list), `max
 list-valued attribute sets `isArray: true`. Any other `type` declares a structural child, with
 full cardinality (`min`, `max`, `null` for unbounded) and one subtype, a list, or `*`. An
 attribute may also carry `default`, `allowedValues`, `ports` and `implementedIn`, and, when it
-is a reference, `ref`.
+is a reference, `ref`, or, when it holds a name of its own item, `names`.
 
 ## The reference facet
 
@@ -83,6 +83,38 @@ in the table's order: `targetType` (a string for one type, a sorted list for sev
 only when `true`), `within` (only when present), then `errorCode` and `wrongSystemCode` (each only when present). A registry with no facet writes the manifest it
 writes today, byte for byte, so a port can learn to read the facet before any definition file
 uses it.
+
+## The name facet
+
+Some attributes hold a **name of the item they are written on**: a field's `@column`, a source's
+`@table`, a topic an application's own provider registers. The `names` facet on the child entry
+says so. It sits beside `ref`, which says that the attribute holds a reference to another item.
+
+```json
+{ "type": "attr", "subType": "string", "name": "column", "min": 0, "max": 1,
+  "names": { "form": "schema.table.column" },
+  "description": "Physical column name for this field." }
+```
+
+| Key | Required | Meaning |
+|---|---|---|
+| `form` | yes | The full form of an old name: labels (letters and digits) joined by dots. An old value has one part for each label, and the loader prints the labels when a value has another number of parts. |
+
+The facet does one thing. It makes the attribute's name a legal key of `@renamedFrom` on that
+item (ADR-0076), and `form` is how an old value under that key is written. A provider's own
+attribute works the same way with no change to MetaObjects: a topic attribute that writes
+`"names": { "form": "topic" }` can be renamed with `"@renamedFrom": { "topic": "orders" }`.
+The key `name`, the item's own name, needs no mark.
+
+- Only on a single-valued attribute whose value type is `string`, and never together with `ref`.
+- In a `types` entry or an `extends` entry alike. A provider written in code sets the same
+  property on the attribute's schema.
+- The manifest writes `names` on an attribute only when the attribute has one, after `ref` and
+  before `description`.
+
+Marked in the core files: `@column` (`schema.table.column`), `@table` (`schema.table`), `@view`
+(`schema.view`) and `@collectionName` (`collection`). A name that nothing outside the model
+reads by its old value, such as `@sequenceName`, is not marked.
 
 ## How a reference is looked up
 

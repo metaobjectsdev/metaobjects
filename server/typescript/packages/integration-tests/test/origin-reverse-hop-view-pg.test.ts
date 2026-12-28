@@ -13,6 +13,7 @@ import { buildProjectionViews } from "@metaobjectsdev/codegen-ts";
 import { MetaDataLoader, InMemoryStringSource, type MetaRoot } from "@metaobjectsdev/metadata";
 import { Kysely, PostgresDialect, sql } from "kysely";
 import { Pool } from "pg";
+import { pgPoolCloser } from "../src/pg-pool-close.ts";
 import { startPostgres, type RunningPg } from "../src/postgres-container.ts";
 
 const META = {
@@ -51,21 +52,24 @@ const META = {
 
 let pg: RunningPg;
 let k: Kysely<Record<string, unknown>>;
+let closeK: (() => Promise<void>) | undefined;
 let root: MetaRoot;
 
 beforeAll(async () => {
   pg = await startPostgres();
+  const pool = new Pool({ connectionString: pg.connectionUri, max: 1 });
   k = new Kysely<Record<string, unknown>>({
-    dialect: new PostgresDialect({ pool: new Pool({ connectionString: pg.connectionUri, max: 1 }) }),
+    dialect: new PostgresDialect({ pool }),
   });
+  closeK = pgPoolCloser(pool, () => k.destroy());
   const loaded = await new MetaDataLoader().load([new InMemoryStringSource(JSON.stringify(META))]);
   expect(loaded.errors).toEqual([]);
   root = loaded.root;
 }, 120_000);
 
 afterAll(async () => {
-  await k.destroy();
-  await pg.stop();
+  await closeK?.();
+  await pg?.stop();
 }, 60_000);
 
 describe("origin @via over a reverse identity.reference hop (postgres)", () => {

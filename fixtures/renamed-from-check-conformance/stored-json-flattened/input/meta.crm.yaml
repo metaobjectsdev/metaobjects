@@ -1,0 +1,19 @@
+metadata.root:
+  package: acme::crm
+  children:
+    - object.value:
+        name: Address
+        children:
+        - field.string: { name: postcode, "@renamedFrom": { name: "acme::crm::Address.zip" } }
+        - field.object: { name: geo, "@objectRef": Geo }
+    - object.value:
+        name: Geo
+        children:
+        - field.double: { name: latitude, "@renamedFrom": { name: "acme::crm::Geo.lat" } }
+    - object.entity:
+        name: Client
+        children:
+        - source.rdb: { "@table": clients }
+        - field.long: { name: id }
+        - identity.primary: { name: id, "@fields": [id], "@generation": increment }
+        - field.object: { name: home, "@objectRef": Address, "@storage": flattened }

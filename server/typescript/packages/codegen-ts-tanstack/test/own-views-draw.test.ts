@@ -415,8 +415,7 @@ export const screens = defineScreens<ScreensModel>({
       rerender(renderAll(gridOnlyScreens));
       expect(container.querySelector('[data-surface="list"] [data-badge-version="grid-only"]')?.textContent).toBe("GRID:completed");
       expect(container.querySelector('[data-surface="form"] [data-badge-version="grid-only"]')).toBeNull();
-      const formStatusInput = container.querySelector('[data-surface="form"] input[name="status"]') as { value?: string } | null;
-      expect(formStatusInput?.value).toBe("completed");
+      expect(container.querySelector('[data-surface="form"] [data-entry="status"]')?.textContent).toContain("completed");
       expect(container.querySelector('[data-surface="record"] [data-badge-version="grid-only"]')).toBeNull();
       expect(container.querySelector('[data-surface="record"] [data-field="status"] dd')?.textContent).toBe("completed");
     } finally {
@@ -593,7 +592,7 @@ export const screens = defineScreens<ScreensModel>({
     }
   });
 
-  test("worked example StatusBadge renders an editable select on PurchaseForm and a span on list and record", async () => {
+  test("worked example StatusBadge renders the same span on list, form and record", async () => {
     const dir = scratchDir("own-views-example-badge-");
     try {
       const genDir = join(dir, "generated");
@@ -678,9 +677,7 @@ export const screens = defineScreens<ScreensModel>({
       );
       expect(container.querySelector('[data-surface="list"] span[data-badge="completed"]')?.textContent).toBe("completed");
       expect(container.querySelector('[data-surface="record"] span[data-badge="completed"]')?.textContent).toBe("completed");
-      const select = container.querySelector('[data-surface="form"] select[data-badge="completed"]') as unknown as { value: string } | null;
-      expect(select).not.toBeNull();
-      expect(select!.value).toBe("completed");
+      expect(container.querySelector('[data-surface="form"] span[data-badge="completed"]')?.textContent).toBe("completed");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -1093,7 +1090,7 @@ export const s3 = defineScreens<ScreensModel>({ fetcher, words: { "Purchase.arch
         id: "p-12",
         programId,
         amountCents: 4900,
-        status: "pending" as const,
+        status: "completed" as const,
         purchasedAt: "2026-12-25T10:00:00Z",
         promoNote: "WELCOME",
         createdAt: "2026-12-25T10:00:00Z",
@@ -1136,32 +1133,32 @@ export const s3 = defineScreens<ScreensModel>({ fetcher, words: { "Purchase.arch
       // List: column header + row action confirm dialog with values from the row (English).
       expect(view.container.querySelector('[data-surface="list"] thead')?.textContent).toContain("Amount");
       const refundBtnEn = [...view.container.querySelectorAll('[data-surface="list"] button')].find((b) =>
-        b.textContent?.includes("Refund Purchase"),
+        b.textContent?.includes("Refund"),
       )!;
       fireEvent.click(refundBtnEn);
-      await waitFor(() => expect(view.container.querySelector('[data-surface="list"] dialog')?.textContent).toContain("Refund purchase p-12 (pending)?"));
+      await waitFor(() => expect(view.container.querySelector('[data-surface="list"] dialog')?.textContent).toContain("Refund purchase p-12 (completed)?"));
 
       // Form: record-valued hint + saved notice (English).
       expect(view.container.querySelector('[data-surface="form"] .metaobjects-field-hint')?.textContent).toBe(
-        "Required while status is pending.",
+        "Required while status is completed.",
       );
       fireEvent.change(view.container.querySelector('[data-surface="form"] input[name="promoNote"]')!, { target: { value: "SPRING" } });
       fireEvent.submit(view.container.querySelector('[data-surface="form"] form')!);
       await waitFor(() =>
         expect(view.container.querySelector('[data-surface="form"] [data-notice="saved"]')?.textContent).toContain(
-          "Saved purchase p-12 (pending).",
+          "Saved purchase p-12 (completed).",
         ),
       );
 
       // Switch to French words table via ScreensProvider (no hand component, hook, or page).
       view.rerender(tree(frScreens));
       expect(view.container.querySelector('[data-surface="list"] thead')?.textContent).toContain("Montant");
-      expect(view.container.querySelector('[data-surface="list"] dialog')?.textContent).toContain("Rembourser l'achat p-12 (pending) ?");
+      expect(view.container.querySelector('[data-surface="list"] dialog')?.textContent).toContain("Rembourser l'achat p-12 (completed) ?");
       expect(view.container.querySelector('[data-surface="form"] .metaobjects-field-hint')?.textContent).toBe(
-        "Obligatoire tant que le statut est pending.",
+        "Obligatoire tant que le statut est completed.",
       );
       expect(view.container.querySelector('[data-surface="form"] [data-notice="saved"]')?.textContent).toContain(
-        "Achat p-12 enregistré (pending).",
+        "Achat p-12 enregistré (completed).",
       );
     } finally {
       rmSync(dir, { recursive: true, force: true });

@@ -304,13 +304,15 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   `@aliases` — hunt weak/absent generated docs and deprecation tracked only in code comments;
   these doc attrs flow into JSDoc / XML-doc / Postgres `COMMENT` / Mermaid doc-gen, and
   `@deprecated` / `@replacedBy` model lifecycle the codebase tracks by hand. (`@notes` is the
-  internal-only rationale slot — never emitted to user-facing doc-gen.)
+  internal-only rationale slot — never emitted to user-facing doc-gen.) `@renamedFrom` on any
+  item records its old name, so `meta migrate` keeps the data: hunt rename steps written by
+  hand in migrations.
 - *Layers: client.* **Forms, grids and hooks** — hunt hand-written form components, TanStack Query hooks and
   table column definitions over a modeled entity, whatever the backend: the client tiers are
   generated from the same model and call any port's generated routes.
 - *Layers: client.* **Record admin** — hunt hand-assembled list / create / edit admin screens per entity that
   the generated form and grid compose through the app's UI component map.
-- *Layers: client.* **Screens places, menus and routes** (`place.page` with `@opens`, `app.client @shell`) —
+- *Layers: docs, client.* **Screens places, menus and routes** (`place.page` with `@opens`, `app.client @shell`) —
   hunt manually assembled client route tables, navigation menus, and raw path strings linking
   between screens when the model declares its places and frame; `screens-routes` emits typed
   places, menus, `canOpen`, model-typed `useOpen`, and routes from the screen map.

@@ -95,6 +95,11 @@ pub const ERR_GROUP_NESTING_CYCLE: &str = "ERR_GROUP_NESTING_CYCLE";
 /// Screens flows: an `@opens` attribute names no place, or a place of an object that is not drawn.
 pub const ERR_PLACE_UNRESOLVED: &str = "ERR_PLACE_UNRESOLVED";
 
+/// ADR-0076: a `@renamedFrom` old name is in use now, or two items claim it.
+pub const ERR_RENAMED_FROM_IN_USE: &str = "ERR_RENAMED_FROM_IN_USE";
+/// ADR-0076: a member's `@renamedFrom` old name is a member of another item.
+pub const ERR_RENAMED_FROM_OTHER_OWNER: &str = "ERR_RENAMED_FROM_OTHER_OWNER";
+
 /// The code reported for a failure that carries none (a programming error in a
 /// provider definition, say).
 pub const ERR_UNKNOWN: &str = "ERR_UNKNOWN";
@@ -153,6 +158,8 @@ pub const ALL_CODES: &[&str] = &[
     ERR_TOKEN_NOT_HELD_BY_SYSTEM,
     ERR_GROUP_NESTING_CYCLE,
     ERR_PLACE_UNRESOLVED,
+    ERR_RENAMED_FROM_IN_USE,
+    ERR_RENAMED_FROM_OTHER_OWNER,
     ERR_UNKNOWN,
 ];
 

@@ -105,8 +105,10 @@ export const APP_ATTR_PROVIDES = "provides";
 export const APP_ATTR_PUBLIC = "public";
 /** `app.client @shell`. */
 export const APP_ATTR_SHELL = "shell";
-/** `app.job @schedule` — a five-field cron expression in UTC. */
+/** `app.job @schedule` — a five-field cron expression in the zone of `@timeZone` (UTC when absent). */
 export const APP_ATTR_SCHEDULE = "schedule";
+/** `app.job @timeZone` — the IANA time zone `@schedule` is read in; absent means UTC. */
+export const APP_ATTR_TIME_ZONE = "timeZone";
 /** `app.job @onMessages` — `resource.queue` nodes of the job's own system whose messages start it. */
 export const APP_ATTR_ON_MESSAGES = "onMessages";
 /** `app.job @onEvents` — `operation.event` nodes of any system whose arrival starts it. */

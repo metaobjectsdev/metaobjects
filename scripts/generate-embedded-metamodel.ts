@@ -74,6 +74,8 @@ const CONCEPT_DIRS: Record<string, string> = {
   object: "core/object",
   documentation: "core/documentation",
   index: "core/index",
+  // ADR-0076: @renamedFrom, the universal rename record
+  renames: "core/renames",
   // persistence/
   origin: "persistence/origin",
   source: "persistence/source",

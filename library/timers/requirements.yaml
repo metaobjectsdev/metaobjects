@@ -1,0 +1,61 @@
+# library/timers/requirements.yaml — what the timers read surface promises.
+metadata:
+  package: metaobjects::timers
+  children:
+    - requirement.functional:
+        name: timerReadSurface
+        level: 2
+        status: live
+        statement: A process exposes one guarded read address for its recorded call timings, filtered to the calls that matter.
+        counterexample: Timings recorded in process memory with no way to inspect them without a custom endpoint.
+        children:
+          - requirement.functional:
+              name: questionFilters
+              level: 4
+              status: live
+              statement: Callers narrow the answer with five optional filters covering zero rows, tail latency, call count, recent changes and result cap.
+              counterexample: An endpoint that dumps thousands of uncalled or trivial rows with no filter.
+              implementedBy: [TimerQuestion]
+              children:
+                - requirement.functional:
+                    name: filterFields
+                    level: 5
+                    status: live
+                    statement: The five filters are declared optional fields on TimerQuestion — includeZero, slowerThanMs, minCalls, changedSince and top.
+                    counterexample: Undocumented query parameters parsed outside the model.
+                    implementedBy: [TimerQuestion.includeZero, TimerQuestion.slowerThanMs, TimerQuestion.minCalls, TimerQuestion.changedSince, TimerQuestion.top]
+          - requirement.functional:
+              name: timerRowShape
+              level: 4
+              status: live
+              statement: Each reported row carries the full model name, kind, call and failure counts, total time, median, 95th percentile and slowest call.
+              counterexample: A timing row that reports only an average with no tail latency or failure count.
+              implementedBy: [TimerRow]
+              children:
+                - requirement.functional:
+                    name: rowMetrics
+                    level: 5
+                    status: live
+                    statement: Name, kind, calls, failed, totalMs, p50Ms, p95Ms and maxMs are declared fields of TimerRow.
+                    counterexample: Metrics returned under untyped map keys that drift from the model.
+                    implementedBy: [TimerRow.name, TimerRow.kind, TimerRow.calls, TimerRow.failed, TimerRow.totalMs, TimerRow.p50Ms, TimerRow.p95Ms, TimerRow.maxMs]
+          - requirement.functional:
+              name: guardedReadAddress
+              level: 4
+              status: partial
+              disposition: accepted
+              statement: One GET /timers query guarded by timers.read answers compact text or JSON, never resets counters, stays unregistered without a key and answers a wrong key with the same 404 as an unknown address.
+              counterexample: An unauthenticated timing endpoint, one that reveals its existence with 401/403, or one that zeroes counters on read.
+              implementedBy: [Timers]
+              notes: >-
+                The model declares GET /timers and timers.read. The constant-time key guard, unregistered-when-unset rule,
+                404 on wrong key, non-resetting read and text/JSON formatting live in @metaobjectsdev/runtime-ts for TypeScript;
+                other languages load this library and do not ship the answering runtime yet.
+              children:
+                - requirement.functional:
+                    name: timersQueryOperation
+                    level: 5
+                    status: live
+                    statement: The Timers API declares the timers query bound to GET /timers with input TimerQuestion, output TimerRow and permission timers.read.
+                    counterexample: A timing route whose path, input shape or permission is absent from the model.
+                    implementedBy: [Timers.timers]

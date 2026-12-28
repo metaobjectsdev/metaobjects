@@ -44,6 +44,7 @@ import { renderAgentSchemaPage } from "./agent-schema-page.js";
 import { renderAgentSchemaPageFromView } from "./docs-view-pages.js";
 import { buildDocsView } from "@metaobjectsdev/metadata";
 import { renderAgentUiPage } from "./agent-ui-page.js";
+import { renderAgentScreensPage } from "./agent-screens-page.js";
 import { renderAgentRequirementsPage } from "./agent-requirements-page.js";
 import type { AgentSchemaInput } from "./agent-schema-input.js";
 import { enumConstantNames } from "../enum-constant-names.js";
@@ -100,11 +101,13 @@ export const agentDocsFile = function agentDocsFile(opts?: AgentDocsFileOpts): G
       {
         // With no expected schema (no dialect, so no `meta migrate` either), the model-only
         // page every port writes, read off the docs view.
-        const enumConstants = enumConstantNames(ctx.loadedRoot, ctx.renderContext?.valueObjectEmittedName);
+        const enumConstants = ctx.config.includeEntityModule === true
+          ? enumConstantNames(ctx.loadedRoot, ctx.renderContext?.valueObjectEmittedName)
+          : undefined;
         const content = schemaInput !== undefined
           ? renderAgentSchemaPage(ctx.loadedRoot, schemaInput, columnNamingStrategy, {
               provider,
-              enumConstants,
+              ...(enumConstants !== undefined && { enumConstants }),
               ...(ctx.select !== undefined && { inScope: ctx.select }),
             })
           : renderAgentSchemaPageFromView(buildDocsView({ root: ctx.loadedRoot }), false, provider, ctx.select, enumConstants);
@@ -142,6 +145,10 @@ export const agentDocsFile = function agentDocsFile(opts?: AgentDocsFileOpts): G
           }
         }
       }
+
+      // ---- screens.md
+      const screens = renderAgentScreensPage(ctx.loadedRoot, ctx.inputRoot ?? ctx.projectRoot);
+      if (screens !== "") files.push({ path: `${dir}/screens.md`, content: screens });
 
       // ---- requirements.md
       const requirements = renderAgentRequirementsPage(ctx.loadedRoot, ctx.inLedger, provider);

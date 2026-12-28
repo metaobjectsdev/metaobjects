@@ -27,9 +27,16 @@ import {
   PAGE_OVERVIEW,
   PAGE_PROMPTS,
   PAGE_QUALITIES,
+  PAGE_SCREENS,
   PAGE_TRACE,
   Pages,
 } from "./pages.js";
+import {
+  defaultScreenMapScope,
+  filterScreenMapScope,
+  renderScreenMapSvg,
+  type ExplorerScreensData,
+} from "../screen-map-svg.js";
 
 /** The graph library the map, mini-maps and trace load, under a CDN-style base. */
 export const CYTOSCAPE_PATH = "cytoscape@3.30.2/dist/cytoscape.min.js";
@@ -79,6 +86,8 @@ export interface ExplorerCoreOptions {
   graph3dSrc: (relRoot: string) => string;
   /** Kept on every page's payload for an owned template that reads it. */
   assetBase: string;
+  /** Optional screens data (places, arrows, frames, objects, component bindings) for the Screens page. */
+  screens?: ExplorerScreensData;
 }
 
 export interface ExplorerCore {
@@ -109,6 +118,15 @@ export function createExplorer(opts: ExplorerCoreOptions): ExplorerCore {
   const head = tpl("explorer-head.mustache");
   const foot = tpl("explorer-foot.mustache");
   const legend = legendHtml(ix.hasClaims());
+  const hasScreens = opts.screens !== undefined && opts.screens.places.length > 0;
+  const navItems: readonly NavItem[] = hasScreens
+    ? [
+        NAV[0]!,
+        NAV[1]!,
+        { key: "screens", label: "Screens", href: PAGE_SCREENS },
+        ...NAV.slice(2),
+      ]
+    : NAV;
   const pages = new Map<string, () => string>();
 
   const page = (template: string, href: string, nav: string, pageTitle: string, data: () => Record<string, unknown>, graph = false): void => {
@@ -128,7 +146,7 @@ export function createExplorer(opts: ExplorerCoreOptions): ExplorerCore {
         graph3dSrc: opts.graph3dSrc(relRoot),
         needsGraph: graph,
         pageKey: nav,
-        nav: NAV.map((n) => ({ label: n.label, href: relHref(href, n.href), on: n.key === nav })),
+        nav: navItems.map((n) => ({ label: n.label, href: relHref(href, n.href), on: n.key === nav })),
         legendHtml: legend,
       };
       return render({ template: head + body + foot, payload, provider, format: "text" });
@@ -138,6 +156,9 @@ export function createExplorer(opts: ExplorerCoreOptions): ExplorerCore {
   // S1 and the indexes.
   page("explorer-overview.html.mustache", PAGE_OVERVIEW, "overview", "Overview", () => pagesModel.overview(opts.title));
   page("explorer-map.html.mustache", PAGE_MAP, "map", "Model map", () => pagesModel.map(), true);
+  if (hasScreens) {
+    page("explorer-screens.html.mustache", PAGE_SCREENS, "screens", "Screens", () => pagesModel.screens(opts.screens!));
+  }
   page("explorer-requirements.html.mustache", PAGE_FEATURES, "requirements", "Features", () => pagesModel.requirements(REQUIREMENT_SUBTYPE_FUNCTIONAL, PAGE_FEATURES));
   page("explorer-requirements.html.mustache", PAGE_QUALITIES, "requirements", "Qualities", () => pagesModel.requirements(REQUIREMENT_SUBTYPE_ARCHITECTURAL, PAGE_QUALITIES));
   page("explorer-matrix.html.mustache", PAGE_MATRIX, "matrix", "Matrix", () => pagesModel.matrix());
@@ -155,11 +176,11 @@ export function createExplorer(opts: ExplorerCoreOptions): ExplorerCore {
   for (const n of ix.others) page("explorer-node.html.mustache", pagesModel.objectPage(n), "map", n.name, () => pagesModel.node(n));
   for (const r of ix.requirements) page("explorer-requirement.html.mustache", pagesModel.reqPage(r), "requirements", pagesModel.reqLabel(r), () => pagesModel.requirement(r));
 
-  return { pages, graphData: () => graphData(ix, pagesModel) };
+  return { pages, graphData: () => graphData(ix, pagesModel, opts.screens) };
 }
 
 /** The data the map, mini-maps, trace and search read. Every value comes off the index. */
-function graphData(ix: ViewIndex, p: Pages): Record<string, unknown> {
+function graphData(ix: ViewIndex, p: Pages, screens?: ExplorerScreensData): Record<string, unknown> {
   const features = ix.features();
   const top = [...ix.objects, ...ix.templates];
   const nodes = top.map((n) => {
@@ -227,6 +248,42 @@ function graphData(ix: ViewIndex, p: Pages): Record<string, unknown> {
       k: `${p.reqPath(r)} ${r.node.id} ${p.reqLabel(r)} ${r.req.statement}`.toLowerCase(),
     });
   }
+  let screensPayload: Record<string, unknown> = {};
+  if (screens !== undefined && screens.places.length > 0) {
+    const screenSvgs: Record<string, string> = {};
+    const screenScopePlaces: Record<string, string[]> = {};
+    const screenScopeLabels: Record<string, string> = {};
+    const allSvg = renderScreenMapSvg(screens.places, screens.arrows, { ariaLabel: "Screen map (all screens)" });
+    screenSvgs[""] = allSvg;
+    screenScopePlaces[""] = screens.places.map((pl) => pl.name);
+    screenScopeLabels[""] = "All screens";
+    for (const f of screens.frames) {
+      const scoped = filterScreenMapScope(screens, f.id);
+      screenSvgs[f.id] = renderScreenMapSvg(scoped.places, scoped.arrows, { ariaLabel: `Screen map (${f.label})` });
+      screenScopePlaces[f.id] = scoped.places.map((pl) => pl.name);
+      screenScopeLabels[f.id] = `frame ${f.label}`;
+    }
+    for (const o of screens.objects) {
+      const scoped = filterScreenMapScope(screens, o.id);
+      screenSvgs[o.id] = renderScreenMapSvg(scoped.places, scoped.arrows, { ariaLabel: `Screen map (${o.label})` });
+      screenScopePlaces[o.id] = scoped.places.map((pl) => pl.name);
+      screenScopeLabels[o.id] = `object ${o.label}`;
+    }
+    screensPayload = {
+      screenSvgs,
+      screenScopePlaces,
+      screenScopeLabels,
+      screenDefaultScope: defaultScreenMapScope(screens),
+      screenTotal: screens.places.length,
+      screenLargeThreshold: screens.largeThreshold,
+    };
+    search.push({
+      t: "Screens",
+      s: `${screens.places.length} places · ${screens.arrows.length} arrows`,
+      h: PAGE_SCREENS,
+      k: `screens screen map places ${screens.places.map((pl) => `${pl.name} ${pl.label}`).join(" ")}`.toLowerCase(),
+    });
+  }
   return {
     nodes,
     // Every reference the view lists between two nodes on the map, labelled by the attribute
@@ -243,6 +300,7 @@ function graphData(ix: ViewIndex, p: Pages): Record<string, unknown> {
     search,
     hasClaims: ix.hasClaims(),
     requirementType: TYPE_REQUIREMENT,
+    ...screensPayload,
   };
 }
 

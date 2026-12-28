@@ -63,6 +63,7 @@ from .meta.core.object.object_constants import (
     OBJECT_ATTR_DISCRIMINATOR,
     OBJECT_ATTR_DISCRIMINATOR_VALUE,
     OBJECT_ATTR_COLLECTION_NAME,
+    OBJECT_ATTR_APPEND_ONLY,
     OBJECT_ATTR_OBJECT,
     OBJECT_ATTR_OBJECT_ADAPTER,
     OBJECT_ATTR_PROVIDED,
@@ -214,8 +215,10 @@ class _CoreProvider(Provider):
         registry.set_default_sub_type(TYPE_METADATA, SUBTYPE_ROOT)
         registry.set_default_sub_type(TYPE_OBJECT, OBJECT_SUBTYPE_ENTITY)
         from .meta.core.field.credential import CREDENTIAL_BY_VIEW_RULE
+        from .meta.core.object.append_only import APPEND_ONLY_CASCADE_DELETE_RULE
 
         registry.register_model_rule(CREDENTIAL_BY_VIEW_RULE)
+        registry.register_model_rule(APPEND_ONLY_CASCADE_DELETE_RULE)
 
 
 core_provider = _CoreProvider("metaobjects-core-types")
@@ -308,6 +311,8 @@ _OBJECT_COMMON_ATTRS = [
     # declares it on entity / projection / report; the strict per-subtype scoping
     # (apply_spec_descriptions) prunes it from the others.
     AttrSchema(name=OBJECT_ATTR_COLLECTION_NAME, value_type=ATTR_SUBTYPE_STRING, required=False),
+    # ADR-0074: @appendOnly on object.entity; strict per-subtype scoping prunes it from other subtypes.
+    AttrSchema(name=OBJECT_ATTR_APPEND_ONLY, value_type=ATTR_SUBTYPE_BOOLEAN, required=False),
     # @object / @objectAdapter: the JVM's native binding attrs, declared on object.base
     # in object.json and so kept on every subtype. Loaded and type-checked; unused here.
     AttrSchema(name=OBJECT_ATTR_OBJECT, value_type=ATTR_SUBTYPE_STRING, required=False),
@@ -1046,6 +1051,7 @@ from .meta.core.reporting.reporting_provider import reporting_provider  # noqa: 
 from .meta.core.requirement.requirements_provider import requirements_provider  # noqa: E402
 from .meta.core.systems.systems_provider import systems_provider  # noqa: E402
 from .meta.presentation.screens.screens_provider import screens_provider  # noqa: E402
+from .meta.core.renames.renames_provider import renames_provider  # noqa: E402
 
 core_providers: list[Provider] = [
     core_provider,
@@ -1067,6 +1073,8 @@ core_providers: list[Provider] = [
     systems_provider,
     # Screens (ADR-0075): view groups (`group.views`) and validators under `view.*`.
     screens_provider,
+    # The rename record (ADR-0076): the universal @renamedFrom attribute.
+    renames_provider,
 ]
 
 # #265 — the ids of the LIBRARY providers above, as a frozen set. Consulted by

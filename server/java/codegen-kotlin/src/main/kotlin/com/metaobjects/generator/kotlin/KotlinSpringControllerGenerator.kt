@@ -44,6 +44,7 @@ import com.metaobjects.generator.RunAware
 import com.metaobjects.generator.direct.MultiFileDirectGeneratorBase
 import com.metaobjects.identity.MetaIdentity
 import com.metaobjects.loader.MetaDataLoader
+import com.metaobjects.`object`.AppendOnly
 import com.metaobjects.`object`.MetaObject
 import com.metaobjects.query.FilterOps
 import com.metaobjects.source.MetaSource
@@ -113,6 +114,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
      * `exposedApi` generator arg (`<args><exposedApi>1</exposedApi></args>` in the pom).
      */
     protected fun exposedApi(): ExposedApi = ExposedApi.parse(getArg(ExposedApi.ARG_EXPOSED_API))
+
+    /** The Exposed table property name for [fieldName] in the active [exposedApi] mode. */
+    private fun colProp(fieldName: String): String = KotlinNaming.safeColumnProperty(fieldName, exposedApi())
 
     /**
      * The row cap of a served report's list route, from the `reportMaxRows` generator arg
@@ -322,11 +326,12 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
      * the table does not have.
      */
     private fun appendInsertReturningSaved(w: KotlinWriter, table: String, readObj: String, pkFieldName: String, columns: () -> Unit) {
-        val readBack = "$readObj.selectAll().where { $readObj.$pkFieldName eq newId }.single()"
+        val pkCol = colProp(pkFieldName)
+        val readBack = "$readObj.selectAll().where { $readObj.$pkCol eq newId }.single()"
         if (readObj != table) {
             w.open("val newId = $table.insert {")
             columns()
-            w.close("}[$table.$pkFieldName]")
+            w.close("}[$table.$pkCol]")
             w.line("val saved = $readBack")
             return
         }
@@ -338,7 +343,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.open("val saved = if (${ExposedImports.returningDialectCheck(api)}) {")
         w.line("$table.insertReturning(body = values).single()")
         w.reopen("} else {")
-        w.line("val newId = $table.insert(values)[$table.$pkFieldName]")
+        w.line("val newId = $table.insert(values)[$table.$pkCol]")
         w.line(readBack)
         w.close("}")
     }
@@ -946,12 +951,13 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         openTransactionBody(w, valueFree = creds.isNotEmpty())
         // #203/ADR-0045: capture one now() per temporal type so createdAt == updatedAt exactly.
         for ((expr, valName) in insertNowVal) w.line("val $valName = $expr")
+        val pkCol = colProp(pkFieldName)
         appendInsertReturningSaved(w, tableObjectName, readObj, pkFieldName) {
             // A `@generation: uuid` key is minted HERE, not left to the column's database default:
             // Exposed hands back `[Table.id]` only for a value it inserted or an autoIncrement
             // column, so a DB-defaulted uuid key read back as "id is not in record set" on every
             // driver that will not return it. Minting app-side is what the TS runtime does too.
-            if (uuidGeneratedPk(entity, pkFieldName)) w.line("it[${tableObjectName}.${pkFieldName}] = java.util.UUID.randomUUID()")
+            if (uuidGeneratedPk(entity, pkFieldName)) w.line("it[${tableObjectName}.${pkCol}] = java.util.UUID.randomUUID()")
             for (field in KotlinGenUtil.columnFields(entity)) {
                 // Program D: a field.object value-object jsonb column IS written on create — the
                 // DTO property is the typed VO (record / List<VO>) and the Exposed Column<VO> codec
@@ -964,7 +970,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 // increment/uuid key is the store's (or minted above) and is skipped.
                 if (field.name == pkFieldName) {
                     if (KotlinGenUtil.isAssignedPrimaryKeyField(field)) {
-                        w.line("it[${tableObjectName}.${field.name}] = dto.${field.name}")
+                        w.line("it[${tableObjectName}.${colProp(field.name)}] = dto.${field.name}")
                     }
                     continue
                 }
@@ -974,7 +980,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 // #203/ADR-0045: insert stamps onCreate+onUpdate @autoSet columns from the captured
                 // now() (the caller's value is ignored — never bound from the dto).
                 if (KotlinGenUtil.isAutoSetField(field)) {
-                    w.line("it[${tableObjectName}.${field.name}] = ${insertNowVal[KotlinTypeMapper.nowExpr(field)]}")
+                    w.line("it[${tableObjectName}.${colProp(field.name)}] = ${insertNowVal[KotlinTypeMapper.nowExpr(field)]}")
                     continue
                 }
                 // #484: a @formExclude / credential column is never bound from the request body.
@@ -992,143 +998,159 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 // jsonb-open-bag-roundtrip corpus). PATCH cannot (the raw-JsonNode path can't bind
                 // a JsonElement without surfacing the un-imported type the #179 guard forbids), so
                 // an open bag is a create-only column on the generated CRUD — see KNOWN_GAPS.
-                w.line(KotlinGenUtil.insertColumnLine("it", tableObjectName, field))
+                w.line(KotlinGenUtil.insertColumnLine("it", tableObjectName, field, api))
             }
         }
         w.line("ResponseEntity.status(HttpStatus.CREATED).body(${wireRow(shortName, creds, "saved")} as Any)")
         closeCheckedHandler(w, valueFree = creds.isNotEmpty())
         w.blank()
 
-        // PATCH + PUT — single handler (per API contract; same body shape both verbs).
-        // Both verbs MUST be expressed on one @RequestMapping with method=[PATCH, PUT].
-        // Stacking @PatchMapping + @PutMapping on the same method does NOT register both
-        // in Spring MVC — only one composed @RequestMapping per method is honored, so the
-        // other verb 405s. (Surfaced by the SP-F generated-controller HTTP lane.)
-        // FR-035 present-key tristate: bind the RAW JsonNode so absent-vs-null is visible.
-        // A non-object body, or an explicit null on a @required field, is a 400; an explicit
-        // null on a nullable field CLEARS it; an omitted field is untouched; a present value
-        // binds through the configured ObjectMapper (same codecs as create). An empty
-        // effective patch is a no-op read-back (avoids Exposed's empty-SET error).
-        // Settable columns are `patchSettableFields` (computed up top): scalar + value-object
-        // fields minus the PK, EXCLUDING map/jsonb-open-bag (an open bag is a create-only CRUD
-        // column — PATCH can't bind a kotlinx JsonElement; see KNOWN_GAPS). Program D: a present
-        // field.object VO binds via Jackson treeToValue and is validated in FULL (spec §0).
-        // When empty, no update{} block is emitted (an empty Exposed SET throws) — a no-op read-back.
-        w.line("@RequestMapping(value = [\"/{id}\"], method = [RequestMethod.PATCH, RequestMethod.PUT])")
-        openCheckedHandler(w, "fun update(@PathVariable id: $pkParamType, @RequestBody body: JsonNode$reqParam): ResponseEntity<Any>", updatePerm)
-        appendPatchHead(w, patchSettableFields, shortName, updateGroup)
-        val mustStampOnUpdate = onUpdateAutoSetFields.isNotEmpty()
-        if (hasPatchFields) {
-            // A present value that cannot bind to its column's Kotlin type (e.g. a JSON object
-            // for a String column) throws from treeToValue — map that to 400, not a 500. Catch
-            // the specific Jackson JsonMappingException so no unrelated exception is swallowed.
-            // FR-036: bind each PRESENT value into a typed local, then validate present NON-NULL
-            // values against the entity's field constraints (validator.validateValue) — a bind
-            // failure OR a constraint violation → 400 BEFORE the transaction opens. present-null on a
-            // @required field was already 400'd above; present-null on a nullable field clears it
-            // (no bind, no validation).
-            for (field in patchSettableFields) {
-                // The DATA-CLASS element type: a field.enum's materialized enum class; a
-                // field.object's referenced value-object record (Program D — bound via Jackson
-                // treeToValue into the VO / List<VO>); else the scalar Kotlin type — so the bound
-                // value matches the Exposed Column<E>. A VO type is emitted fully-qualified so the
-                // controller needs no extra import (mirrors the Exposed column codec).
-                val elem: String = if (field is ObjectField) {
-                    voElementTypeFqn(field, loader)
-                } else if (field is MapField) {
-                    "kotlin.collections.Map<kotlin.String, ${voMapValueTypeFqn(field, loader)}>"
-                } else {
-                    (KotlinTypeMapper.enumTypeName(field, entity, providedEnums) ?: KotlinTypeMapper.kotlinTypeName(field)).toString()
-                }
-                val ktType = if (field.isArrayType) "kotlin.collections.List<$elem>" else elem
-                val fn = field.name
-                val cap = capitalizeFirst(fn)
-                appendPatchFieldBinding(w, field, ktType, patchBindExpr(field, fn, ktType), "${shortName}::class.java")
-                appendViewValidatorsForField(w, field, updateGroup.viewValidatorsByField[fn], "v$cap", isUpdate = true, isNullableValue = true)
-                // Program D (spec §0): jakarta validateValue does NOT cascade @Valid into a nested
-                // value-object's constraints, so a present VO is validated EXPLICITLY —
-                // validator.validate(voElement) per element (single VO whole; array VO per element),
-                // 400 on any violation. (A present-null / cleared value is already handled above.)
-                if (field is MapField) {
-                    // Each map VALUE is a value object validated on its own (the keys are arbitrary text).
-                    w.line("if (v$cap != null) for ((k, el) in v$cap) issues.addViolations(validator.validate(el), \"$fn\", k)")
-                }
-                if (field is ObjectField) {
-                    if (field.isArrayType) {
-                        w.line("if (v$cap != null) v$cap.forEachIndexed { i, el -> issues.addViolations(validator.validate(el), \"$fn\", i) }")
+        val appendOnly = AppendOnly.isAppendOnly(entity, loader.root)
+        if (appendOnly) {
+            w.line("@RequestMapping(value = [\"/{id}\"], method = [RequestMethod.PATCH, RequestMethod.PUT, RequestMethod.DELETE])")
+            w.line("fun rejectItemWrite(): ResponseEntity<Any> = methodNotAllowed()").blank()
+            w.line("private fun methodNotAllowed(): ResponseEntity<Any> =")
+            w.indented {
+                w.open("ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).body(")
+                w.open("mapOf(")
+                w.line("\"error\" to \"method_not_allowed\",")
+                w.line("\"message\" to \"updates and deletes are not supported on an append-only entity.\",")
+                w.close(") as Any")
+                w.close(")")
+            }
+            w.blank()
+        } else {
+            // PATCH + PUT — single handler (per API contract; same body shape both verbs).
+            // Both verbs MUST be expressed on one @RequestMapping with method=[PATCH, PUT].
+            // Stacking @PatchMapping + @PutMapping on the same method does NOT register both
+            // in Spring MVC — only one composed @RequestMapping per method is honored, so the
+            // other verb 405s. (Surfaced by the SP-F generated-controller HTTP lane.)
+            // FR-035 present-key tristate: bind the RAW JsonNode so absent-vs-null is visible.
+            // A non-object body, or an explicit null on a @required field, is a 400; an explicit
+            // null on a nullable field CLEARS it; an omitted field is untouched; a present value
+            // binds through the configured ObjectMapper (same codecs as create). An empty
+            // effective patch is a no-op read-back (avoids Exposed's empty-SET error).
+            // Settable columns are `patchSettableFields` (computed up top): scalar + value-object
+            // fields minus the PK, EXCLUDING map/jsonb-open-bag (an open bag is a create-only CRUD
+            // column — PATCH can't bind a kotlinx JsonElement; see KNOWN_GAPS). Program D: a present
+            // field.object VO binds via Jackson treeToValue and is validated in FULL (spec §0).
+            // When empty, no update{} block is emitted (an empty Exposed SET throws) — a no-op read-back.
+            w.line("@RequestMapping(value = [\"/{id}\"], method = [RequestMethod.PATCH, RequestMethod.PUT])")
+            openCheckedHandler(w, "fun update(@PathVariable id: $pkParamType, @RequestBody body: JsonNode$reqParam): ResponseEntity<Any>", updatePerm)
+            appendPatchHead(w, patchSettableFields, shortName, updateGroup)
+            val mustStampOnUpdate = onUpdateAutoSetFields.isNotEmpty()
+            if (hasPatchFields) {
+                // A present value that cannot bind to its column's Kotlin type (e.g. a JSON object
+                // for a String column) throws from treeToValue — map that to 400, not a 500. Catch
+                // the specific Jackson JsonMappingException so no unrelated exception is swallowed.
+                // FR-036: bind each PRESENT value into a typed local, then validate present NON-NULL
+                // values against the entity's field constraints (validator.validateValue) — a bind
+                // failure OR a constraint violation → 400 BEFORE the transaction opens. present-null on a
+                // @required field was already 400'd above; present-null on a nullable field clears it
+                // (no bind, no validation).
+                for (field in patchSettableFields) {
+                    // The DATA-CLASS element type: a field.enum's materialized enum class; a
+                    // field.object's referenced value-object record (Program D — bound via Jackson
+                    // treeToValue into the VO / List<VO>); else the scalar Kotlin type — so the bound
+                    // value matches the Exposed Column<E>. A VO type is emitted fully-qualified so the
+                    // controller needs no extra import (mirrors the Exposed column codec).
+                    val elem: String = if (field is ObjectField) {
+                        voElementTypeFqn(field, loader)
+                    } else if (field is MapField) {
+                        "kotlin.collections.Map<kotlin.String, ${voMapValueTypeFqn(field, loader)}>"
                     } else {
-                        w.line("if (v$cap != null) issues.addViolations(validator.validate(v$cap), \"$fn\")")
+                        (KotlinTypeMapper.enumTypeName(field, entity, providedEnums) ?: KotlinTypeMapper.kotlinTypeName(field)).toString()
+                    }
+                    val ktType = if (field.isArrayType) "kotlin.collections.List<$elem>" else elem
+                    val fn = field.name
+                    val cap = capitalizeFirst(fn)
+                    appendPatchFieldBinding(w, field, ktType, patchBindExpr(field, fn, ktType), "${shortName}::class.java")
+                    appendViewValidatorsForField(w, field, updateGroup.viewValidatorsByField[fn], "v$cap", isUpdate = true, isNullableValue = true)
+                    // Program D (spec §0): jakarta validateValue does NOT cascade @Valid into a nested
+                    // value-object's constraints, so a present VO is validated EXPLICITLY —
+                    // validator.validate(voElement) per element (single VO whole; array VO per element),
+                    // 400 on any violation. (A present-null / cleared value is already handled above.)
+                    if (field is MapField) {
+                        // Each map VALUE is a value object validated on its own (the keys are arbitrary text).
+                        w.line("if (v$cap != null) for ((k, el) in v$cap) issues.addViolations(validator.validate(el), \"$fn\", k)")
+                    }
+                    if (field is ObjectField) {
+                        if (field.isArrayType) {
+                            w.line("if (v$cap != null) v$cap.forEachIndexed { i, el -> issues.addViolations(validator.validate(el), \"$fn\", i) }")
+                        } else {
+                            w.line("if (v$cap != null) issues.addViolations(validator.validate(v$cap), \"$fn\")")
+                        }
                     }
                 }
+                // Every issue found above is answered at once, before anything is written.
+                w.line("if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)")
             }
-            // Every issue found above is answered at once, before anything is written.
-            w.line("if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)")
-        }
-        openTransactionBody(w, valueFree = creds.isNotEmpty())
-        if (hasPatchFields) {
-            val settableNamesList = patchSettableFields.joinToString(", ") { "\"${it.name}\"" }
-            // #203/ADR-0045: with onUpdate @autoSet columns the update must run on EVERY patch
-            // (to bump them) — no "any present" guard; otherwise the guard keeps the update out
-            // when the caller sent no settable field (Exposed rejects an empty SET).
-            if (!mustStampOnUpdate) w.open("if (listOf($settableNamesList).any { body.has(it) }) {")
-            // Apply the already-bound + validated values. Columns are qualified (`Table.col`)
-            // so a field named like the `body`/`id` params can't shadow them.
-            w.open("${tableObjectName}.update({ ${tableObjectName}.${pkFieldName} eq id }) {")
-            // #203/ADR-0045: bump every onUpdate @autoSet column first (server-owned); onCreate
-            // columns are never touched on update (createdAt is immutable).
-            for (field in onUpdateAutoSetFields) {
-                w.line("it[${tableObjectName}.${field.name}] = ${KotlinTypeMapper.nowExpr(field)}")
-            }
-            for (field in patchSettableFields) {
-                val fn = field.name
-                val cap = capitalizeFirst(fn)
-                val col = "$tableObjectName.$fn"
-                if (KotlinGenUtil.isRequiredField(field)) {
-                    w.line("if (has$cap) it[$col] = v$cap!!")
-                } else {
-                    w.line("if (has$cap) { if (null$cap) it[$col] = null else it[$col] = v$cap }")
+            openTransactionBody(w, valueFree = creds.isNotEmpty())
+            if (hasPatchFields) {
+                val settableNamesList = patchSettableFields.joinToString(", ") { "\"${it.name}\"" }
+                // #203/ADR-0045: with onUpdate @autoSet columns the update must run on EVERY patch
+                // (to bump them) — no "any present" guard; otherwise the guard keeps the update out
+                // when the caller sent no settable field (Exposed rejects an empty SET).
+                if (!mustStampOnUpdate) w.open("if (listOf($settableNamesList).any { body.has(it) }) {")
+                // Apply the already-bound + validated values. Columns are qualified (`Table.col`)
+                // so a field named like the `body`/`id` params can't shadow them.
+                w.open("${tableObjectName}.update({ ${tableObjectName}.${pkCol} eq id }) {")
+                // #203/ADR-0045: bump every onUpdate @autoSet column first (server-owned); onCreate
+                // columns are never touched on update (createdAt is immutable).
+                for (field in onUpdateAutoSetFields) {
+                    w.line("it[${tableObjectName}.${colProp(field.name)}] = ${KotlinTypeMapper.nowExpr(field)}")
                 }
+                for (field in patchSettableFields) {
+                    val fn = field.name
+                    val cap = capitalizeFirst(fn)
+                    val col = "$tableObjectName.${colProp(fn)}"
+                    if (KotlinGenUtil.isRequiredField(field)) {
+                        w.line("if (has$cap) it[$col] = v$cap!!")
+                    } else {
+                        w.line("if (has$cap) { if (null$cap) it[$col] = null else it[$col] = v$cap }")
+                    }
+                }
+                w.close("}")
+                // Close the "any present" guard only when it was opened (see mustStampOnUpdate above).
+                if (!mustStampOnUpdate) w.close("}")
+            } else if (mustStampOnUpdate) {
+                // No caller-settable columns, but onUpdate @autoSet must still bump on every patch.
+                w.open("${tableObjectName}.update({ ${tableObjectName}.${pkCol} eq id }) {")
+                for (field in onUpdateAutoSetFields) {
+                    w.line("it[${tableObjectName}.${colProp(field.name)}] = ${KotlinTypeMapper.nowExpr(field)}")
+                }
+                w.close("}")
             }
-            w.close("}")
-            // Close the "any present" guard only when it was opened (see mustStampOnUpdate above).
-            if (!mustStampOnUpdate) w.close("}")
-        } else if (mustStampOnUpdate) {
-            // No caller-settable columns, but onUpdate @autoSet must still bump on every patch.
-            w.open("${tableObjectName}.update({ ${tableObjectName}.${pkFieldName} eq id }) {")
-            for (field in onUpdateAutoSetFields) {
-                w.line("it[${tableObjectName}.${field.name}] = ${KotlinTypeMapper.nowExpr(field)}")
-            }
-            w.close("}")
-        }
-        // #214: read the (possibly-updated) row back through the READ object so the response
-        // carries the derived fields; the write above targeted the write table.
-        w.line("val row = ${readObj}.selectAll().where { ${readObj}.${pkFieldName} eq id }.singleOrNull()")
-        w.line("if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
-        w.line("else ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
-        closeCheckedHandler(w, valueFree = creds.isNotEmpty())
-        w.blank()
+            // #214: read the (possibly-updated) row back through the READ object so the response
+            // carries the derived fields; the write above targeted the write table.
+            w.line("val row = ${readObj}.selectAll().where { ${readObj}.${pkCol} eq id }.singleOrNull()")
+            w.line("if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
+            w.line("else ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
+            closeCheckedHandler(w, valueFree = creds.isNotEmpty())
+            w.blank()
 
-        // DELETE — Exposed's `deleteWhere` is an extension fn on Table; the import
-        // above pulls it in. 204 No Content on success, 404 envelope on miss.
-        // The `eq` op must be resolved through SqlExpressionBuilder: deleteWhere's
-        // lambda receiver does NOT bring the comparison ops into scope on its own
-        // (unlike `selectAll().where { }`), so a bare `Table.id eq id` is an
-        // "Unresolved reference: eq" compile error. (Surfaced by the SP-F
-        // generated-controller HTTP lane; mirrors the hand-rolled reference server.)
-        w.line("@DeleteMapping(\"/{id}\")")
-        openTransactionHandler(w, "fun delete(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", deletePerm, valueFree = creds.isNotEmpty())
-        if (api == ExposedApi.V1) {
-            // issue #390: `eq` is a plain top-level import under 1.x — deleteWhere's lambda
-            // takes the table as an ordinary (unused) parameter, not an implicit receiver, so
-            // the `with(SqlExpressionBuilder)` wrapper 0.x needed is both unavailable and
-            // unnecessary (bare top-level `eq` resolves regardless of lambda receiver).
-            w.line("val deleted = ${tableObjectName}.deleteWhere { ${tableObjectName}.${pkFieldName} eq id }")
-        } else {
-            w.line("val deleted = ${tableObjectName}.deleteWhere { with(SqlExpressionBuilder) { ${tableObjectName}.${pkFieldName} eq id } }")
+            // DELETE — Exposed's `deleteWhere` is an extension fn on Table; the import
+            // above pulls it in. 204 No Content on success, 404 envelope on miss.
+            // The `eq` op must be resolved through SqlExpressionBuilder: deleteWhere's
+            // lambda receiver does NOT bring the comparison ops into scope on its own
+            // (unlike `selectAll().where { }`), so a bare `Table.id eq id` is an
+            // "Unresolved reference: eq" compile error. (Surfaced by the SP-F
+            // generated-controller HTTP lane; mirrors the hand-rolled reference server.)
+            w.line("@DeleteMapping(\"/{id}\")")
+            openTransactionHandler(w, "fun delete(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", deletePerm, valueFree = creds.isNotEmpty())
+            if (api == ExposedApi.V1) {
+                // issue #390: `eq` is a plain top-level import under 1.x — deleteWhere's lambda
+                // takes the table as an ordinary (unused) parameter, not an implicit receiver, so
+                // the `with(SqlExpressionBuilder)` wrapper 0.x needed is both unavailable and
+                // unnecessary (bare top-level `eq` resolves regardless of lambda receiver).
+                w.line("val deleted = ${tableObjectName}.deleteWhere { ${tableObjectName}.${pkCol} eq id }")
+            } else {
+                w.line("val deleted = ${tableObjectName}.deleteWhere { with(SqlExpressionBuilder) { ${tableObjectName}.${pkCol} eq id } }")
+            }
+            w.line("if (deleted == 0) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
+            w.line("else ResponseEntity.noContent().build<Any>()")
+            closeTransactionHandler(w, deletePerm, valueFree = creds.isNotEmpty())
         }
-        w.line("if (deleted == 0) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
-        w.line("else ResponseEntity.noContent().build<Any>()")
-        closeTransactionHandler(w, deletePerm, valueFree = creds.isNotEmpty())
 
         // FR-018 M:N traversal — GET /{id}/<relationName> exposes each
         // @cardinality:"many" + @through relationship as a sub-resource of the source,
@@ -1394,10 +1416,13 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         appendSortRules(w, shortName, sortRuleFields, RestSurfaceGate.declaredEntityTextSortCases(base))
         emitFilterPipeline(w, shortName, table, allowlistName, filterSpecs, keysetSpecs, identityFields, nonNullFields, creds)
 
+        val pkCol = colProp(pkFieldName)
+        val discCol = colProp(plan.discriminatorField)
+
         // rowTo<Base>: union ResultRow → data class
         w.line("/** GENERATED — map an Exposed ResultRow to the union $shortName data class. */")
         w.open("private fun rowTo${shortName}(row: ResultRow): $shortName = $shortName(")
-        for (field in scalarFields) w.line("${field.name} = row[$table.${field.name}],")
+        for (field in scalarFields) w.line("${field.name} = row[$table.${colProp(field.name)}],")
         w.close(")").blank()
         appendRedactor(w, shortName, creds, strips)
 
@@ -1443,7 +1468,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // polymorphic get
         w.line("@GetMapping(\"/{id}\")")
         openTransactionHandler(w, "fun get(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", baseGetPerm)
-        w.line("val row = $table.selectAll().where { $table.$pkFieldName eq id }.singleOrNull()")
+        w.line("val row = $table.selectAll().where { $table.$pkCol eq id }.singleOrNull()")
         w.indented { w.line("?: return@transaction ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)") }
         w.line("ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
         closeTransactionHandler(w, baseGetPerm)
@@ -1503,7 +1528,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.close("} else null")
             openTransactionBody(w)
             w.line("val whereOp = listWhere(listQuery, ${shortName}SearchColumns, ::${shortName}LeafOp)")
-            val discOpExpr = if (api == ExposedApi.V1) "$table.${plan.discriminatorField} eq $disc" else "with(SqlExpressionBuilder) { $table.${plan.discriminatorField} eq $disc }"
+            val discOpExpr = if (api == ExposedApi.V1) "$table.$discCol eq $disc" else "with(SqlExpressionBuilder) { $table.$discCol eq $disc }"
             w.line("val discOp = $discOpExpr")
             w.line("val baseWhere = if (whereOp != null) discOp and whereOp else discOp")
             w.line("val baseQ = $table.selectAll().where { baseWhere }")
@@ -1531,14 +1556,14 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 anyFileExport = true
                 val module = if (stPkg == pkg || stPkg.isEmpty()) "${stShort}Export" else "$stPkg.${stShort}Export"
                 appendEntityExportHandler(
-                    w, shortName, table, "export$sfx", module, "$table.${plan.discriminatorField} eq $disc", routeRules,
+                    w, shortName, table, "export$sfx", module, "$table.$discCol eq $disc", routeRules,
                 )
             }
 
             // per-subtype get
             w.line("@GetMapping(\"/$seg/{id}\")")
             openTransactionHandler(w, "fun get$sfx(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", stGetPerm)
-            w.line("val row = $table.selectAll().where { ($table.$pkFieldName eq id) and ($table.${plan.discriminatorField} eq $disc) }.singleOrNull()")
+            w.line("val row = $table.selectAll().where { ($table.$pkCol eq id) and ($table.$discCol eq $disc) }.singleOrNull()")
             w.indented { w.line("?: return@transaction ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)") }
             w.line("ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
             closeTransactionHandler(w, stGetPerm)
@@ -1603,11 +1628,11 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             // #203/ADR-0045: capture one now() per temporal type so createdAt == updatedAt exactly.
             for ((expr, valName) in insertNowVal) w.line("val $valName = $expr")
             appendInsertReturningSaved(w, table, table, pkFieldName) {
-                w.line("it[$table.${plan.discriminatorField}] = $disc")
+                w.line("it[$table.$discCol] = $disc")
                 // `@generation: uuid` key minted app-side — see the vanilla create.
-                if (uuidGeneratedPk(base, pkFieldName)) w.line("it[$table.$pkFieldName] = java.util.UUID.randomUUID()")
+                if (uuidGeneratedPk(base, pkFieldName)) w.line("it[$table.$pkCol] = java.util.UUID.randomUUID()")
                 // An ASSIGNED key is the caller's: write it from the body (the union DTO field is nullable).
-                if (assignedPk) w.line("it[$table.$pkFieldName] = dto.$pkFieldName!!")
+                if (assignedPk) w.line("it[$table.$pkCol] = dto.$pkFieldName!!")
                 // Only what THIS route's subtype may set on create: its effective (base + own)
                 // columns, never a readOnly or derived one and never a sibling subtype's column.
                 val stCreateAllowed = stCreateGroup.allowedFields
@@ -1621,16 +1646,17 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                     // DTO field is still nullable, so force non-null on create (create bodies for
                     // that subtype always supply it); nullable columns bind the nullable value as-is.
                     val colNonNull = baseFieldNames.contains(f) && KotlinGenUtil.isRequiredField(scalarFields.first { it.name == f })
+                    val col = "$table.${colProp(f)}"
                     // The database fills an absent one: naming the column would store NULL instead.
                     if (st.entity.metaFields.any { it.name == f && KotlinGenUtil.isDatabaseFilled(it) }) {
-                        w.line("dto.$f?.let { value -> it[$table.$f] = value }")
-                    } else if (colNonNull) w.line("it[$table.$f] = dto.$f!!")
-                    else w.line("it[$table.$f] = dto.$f")
+                        w.line("dto.$f?.let { value -> it[$col] = value }")
+                    } else if (colNonNull) w.line("it[$col] = dto.$f!!")
+                    else w.line("it[$col] = dto.$f")
                 }
                 // #203/ADR-0045: insert stamps onCreate+onUpdate @autoSet columns from the captured
                 // now() (the caller's dto value is ignored — never bound).
                 for (f in insertAutoSetFields) {
-                    w.line("it[$table.${f.name}] = ${insertNowVal[KotlinTypeMapper.nowExpr(f)]}")
+                    w.line("it[$table.${colProp(f.name)}] = ${insertNowVal[KotlinTypeMapper.nowExpr(f)]}")
                 }
             }
             w.line("ResponseEntity.status(HttpStatus.CREATED).body(${wireRow(shortName, creds, "saved")} as Any)")
@@ -1639,91 +1665,96 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
 
             // per-subtype update — FR-035/FR-036 present-key PATCH tristate (mirrors the vanilla
             // update handler), scoped to THIS subtype's own effective columns; discriminator immutable;
-            // 404 cross-subtype via the discriminator-scoped read-back. Bind the RAW JsonNode so
-            // absent-vs-null is visible: a non-object body, or an explicit null on a @required column
-            // (base or subtype), is a 400; an explicit null on a nullable column CLEARS it; an omitted
-            // column is untouched; a present value binds through the ObjectMapper (same codecs as
-            // create) and its present non-null value is validated via the jakarta Validator against the
-            // subtype's ANNOTATED <Sub>Validation shape (the folded union base data class is
-            // annotation-free — so an over-@maxLength present value is a 400, matching the vanilla
-            // path + the per-subtype create). Binding + validation run before the transaction
-            // opens. An empty effective patch skips the update{} (Exposed rejects an empty SET) — a
-            // no-op read-back.
-            w.line("@RequestMapping(value = [\"/$seg/{id}\"], method = [RequestMethod.PATCH, RequestMethod.PUT])")
-            openCheckedHandler(w, "fun update$sfx(@PathVariable id: $pkParamType, @RequestBody body: JsonNode$reqParam): ResponseEntity<Any>", stUpdatePerm)
-            appendPatchHead(w, stPatch, shortName, stUpdateGroup)
-            // #203/ADR-0045: mirrors the vanilla update handler's mustStampOnUpdate control flow —
-            // an onUpdate @autoSet column must bump on EVERY patch, so the "any present" guard is
-            // dropped when one exists (else the guard would keep a no-settable-field patch from
-            // bumping it); with no caller-settable columns at all, a standalone update{} still bumps.
-            val mustStampOnUpdate = onUpdateAutoSetFields.isNotEmpty()
-            if (stPatch.isNotEmpty()) {
-                for (field in stPatch) {
-                    // The union column's element type — a field.enum's materialized enum class resolved
-                    // with the BASE as owner (exactly as the union data class + table type the folded
-                    // column), NOT the wire String — so the bound value matches Exposed's Column<E?>.
-                    val elem = KotlinTypeMapper.enumTypeName(field, base, providedEnums) ?: KotlinTypeMapper.kotlinTypeName(field)
-                    val ktType = if (field.isArrayType) "kotlin.collections.List<$elem>" else "$elem"
-                    val fn = field.name
-                    val cap = capitalizeFirst(fn)
-                    appendPatchFieldBinding(w, field, ktType, patchBindExpr(field, fn, ktType), "$validationRef::class.java")
-                    appendViewValidatorsForField(w, field, stUpdateGroup.viewValidatorsByField[fn], "v$cap", isUpdate = true, isNullableValue = true)
-                }
-                w.line("if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)")
-            }
-            openTransactionBody(w, valueFree = creds.isNotEmpty())
-            if (stPatch.isNotEmpty()) {
-                val settableNamesList = stPatch.joinToString(", ") { "\"${it.name}\"" }
-                if (!mustStampOnUpdate) w.open("if (listOf($settableNamesList).any { body.has(it) }) {")
-                // Apply the already-bound + validated values, scoped to (pk eq id) and (disc eq value).
-                // Columns are qualified ($table.col) so a field named like the body/id params can't shadow.
-                w.open("$table.update({ ($table.$pkFieldName eq id) and ($table.${plan.discriminatorField} eq $disc) }) {")
-                // #203/ADR-0045: bump every onUpdate @autoSet column first (server-owned); onCreate
-                // columns are never touched on update (createdAt is immutable).
-                for (field in onUpdateAutoSetFields) {
-                    w.line("it[$table.${field.name}] = ${KotlinTypeMapper.nowExpr(field)}")
-                }
-                for (field in stPatch) {
-                    val fn = field.name
-                    val cap = capitalizeFirst(fn)
-                    val col = "$table.$fn"
-                    if (KotlinGenUtil.isRequiredField(field)) {
-                        w.line("if (has$cap) it[$col] = v$cap!!")
-                    } else {
-                        w.line("if (has$cap) { if (null$cap) it[$col] = null else it[$col] = v$cap }")
-                    }
-                }
-                w.close("}")
-                // Close the "any present" guard only when it was opened (see mustStampOnUpdate above).
-                if (!mustStampOnUpdate) w.close("}")
-            } else if (mustStampOnUpdate) {
-                // No caller-settable columns for this subtype, but onUpdate @autoSet must still bump.
-                w.open("$table.update({ ($table.$pkFieldName eq id) and ($table.${plan.discriminatorField} eq $disc) }) {")
-                for (field in onUpdateAutoSetFields) {
-                    w.line("it[$table.${field.name}] = ${KotlinTypeMapper.nowExpr(field)}")
-                }
-                w.close("}")
-            }
-            w.line("val row = $table.selectAll().where { ($table.$pkFieldName eq id) and ($table.${plan.discriminatorField} eq $disc) }.singleOrNull()")
-            w.line("if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
-            w.line("else ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
-            closeCheckedHandler(w, valueFree = creds.isNotEmpty())
-            w.blank()
-
-            // per-subtype delete (404 cross-subtype)
-            w.line("@DeleteMapping(\"/$seg/{id}\")")
-            openTransactionHandler(w, "fun delete$sfx(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", stDeletePerm, valueFree = creds.isNotEmpty())
-            if (api == ExposedApi.V1) {
-                // issue #390 — see the vanilla controller's delete() for why V1 drops the
-                // `with(SqlExpressionBuilder)` wrapper (bare top-level eq/and resolve here).
-                w.line("val deleted = $table.deleteWhere { ($table.$pkFieldName eq id) and ($table.${plan.discriminatorField} eq $disc) }")
+            if (AppendOnly.isAppendOnly(base, loader.root)) {
+                w.line("@RequestMapping(value = [\"/$seg/{id}\"], method = [RequestMethod.PATCH, RequestMethod.PUT, RequestMethod.DELETE])")
+                w.line("fun rejectItemWrite$sfx(): ResponseEntity<Any> = methodNotAllowed()").blank()
             } else {
-                w.line("val deleted = $table.deleteWhere { with(SqlExpressionBuilder) { ($table.$pkFieldName eq id) and ($table.${plan.discriminatorField} eq $disc) } }")
+                // 404 cross-subtype via the discriminator-scoped read-back. Bind the RAW JsonNode so
+                // absent-vs-null is visible: a non-object body, or an explicit null on a @required column
+                // (base or subtype), is a 400; an explicit null on a nullable column CLEARS it; an omitted
+                // column is untouched; a present value binds through the ObjectMapper (same codecs as
+                // create) and its present non-null value is validated via the jakarta Validator against the
+                // subtype's ANNOTATED <Sub>Validation shape (the folded union base data class is
+                // annotation-free — so an over-@maxLength present value is a 400, matching the vanilla
+                // path + the per-subtype create). Binding + validation run before the transaction
+                // opens. An empty effective patch skips the update{} (Exposed rejects an empty SET) — a
+                // no-op read-back.
+                w.line("@RequestMapping(value = [\"/$seg/{id}\"], method = [RequestMethod.PATCH, RequestMethod.PUT])")
+                openCheckedHandler(w, "fun update$sfx(@PathVariable id: $pkParamType, @RequestBody body: JsonNode$reqParam): ResponseEntity<Any>", stUpdatePerm)
+                appendPatchHead(w, stPatch, shortName, stUpdateGroup)
+                // #203/ADR-0045: mirrors the vanilla update handler's mustStampOnUpdate control flow —
+                // an onUpdate @autoSet column must bump on EVERY patch, so the "any present" guard is
+                // dropped when one exists (else the guard would keep a no-settable-field patch from
+                // bumping it); with no caller-settable columns at all, a standalone update{} still bumps.
+                val mustStampOnUpdate = onUpdateAutoSetFields.isNotEmpty()
+                if (stPatch.isNotEmpty()) {
+                    for (field in stPatch) {
+                        // The union column's element type — a field.enum's materialized enum class resolved
+                        // with the BASE as owner (exactly as the union data class + table type the folded
+                        // column), NOT the wire String — so the bound value matches Exposed's Column<E?>.
+                        val elem = KotlinTypeMapper.enumTypeName(field, base, providedEnums) ?: KotlinTypeMapper.kotlinTypeName(field)
+                        val ktType = if (field.isArrayType) "kotlin.collections.List<$elem>" else "$elem"
+                        val fn = field.name
+                        val cap = capitalizeFirst(fn)
+                        appendPatchFieldBinding(w, field, ktType, patchBindExpr(field, fn, ktType), "$validationRef::class.java")
+                        appendViewValidatorsForField(w, field, stUpdateGroup.viewValidatorsByField[fn], "v$cap", isUpdate = true, isNullableValue = true)
+                    }
+                    w.line("if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)")
+                }
+                openTransactionBody(w, valueFree = creds.isNotEmpty())
+                if (stPatch.isNotEmpty()) {
+                    val settableNamesList = stPatch.joinToString(", ") { "\"${it.name}\"" }
+                    if (!mustStampOnUpdate) w.open("if (listOf($settableNamesList).any { body.has(it) }) {")
+                    // Apply the already-bound + validated values, scoped to (pk eq id) and (disc eq value).
+                    // Columns are qualified ($table.col) so a field named like the body/id params can't shadow.
+                    w.open("$table.update({ ($table.$pkCol eq id) and ($table.$discCol eq $disc) }) {")
+                    // #203/ADR-0045: bump every onUpdate @autoSet column first (server-owned); onCreate
+                    // columns are never touched on update (createdAt is immutable).
+                    for (field in onUpdateAutoSetFields) {
+                        w.line("it[$table.${colProp(field.name)}] = ${KotlinTypeMapper.nowExpr(field)}")
+                    }
+                    for (field in stPatch) {
+                        val fn = field.name
+                        val cap = capitalizeFirst(fn)
+                        val col = "$table.${colProp(fn)}"
+                        if (KotlinGenUtil.isRequiredField(field)) {
+                            w.line("if (has$cap) it[$col] = v$cap!!")
+                        } else {
+                            w.line("if (has$cap) { if (null$cap) it[$col] = null else it[$col] = v$cap }")
+                        }
+                    }
+                    w.close("}")
+                    // Close the "any present" guard only when it was opened (see mustStampOnUpdate above).
+                    if (!mustStampOnUpdate) w.close("}")
+                } else if (mustStampOnUpdate) {
+                    // No caller-settable columns for this subtype, but onUpdate @autoSet must still bump.
+                    w.open("$table.update({ ($table.$pkCol eq id) and ($table.$discCol eq $disc) }) {")
+                    for (field in onUpdateAutoSetFields) {
+                        w.line("it[$table.${colProp(field.name)}] = ${KotlinTypeMapper.nowExpr(field)}")
+                    }
+                    w.close("}")
+                }
+                w.line("val row = $table.selectAll().where { ($table.$pkCol eq id) and ($table.$discCol eq $disc) }.singleOrNull()")
+                w.line("if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
+                w.line("else ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
+                closeCheckedHandler(w, valueFree = creds.isNotEmpty())
+                w.blank()
+
+                // per-subtype delete (404 cross-subtype)
+                w.line("@DeleteMapping(\"/$seg/{id}\")")
+                openTransactionHandler(w, "fun delete$sfx(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", stDeletePerm, valueFree = creds.isNotEmpty())
+                if (api == ExposedApi.V1) {
+                    // issue #390 — see the vanilla controller's delete() for why V1 drops the
+                    // `with(SqlExpressionBuilder)` wrapper (bare top-level eq/and resolve here).
+                    w.line("val deleted = $table.deleteWhere { ($table.$pkCol eq id) and ($table.$discCol eq $disc) }")
+                } else {
+                    w.line("val deleted = $table.deleteWhere { with(SqlExpressionBuilder) { ($table.$pkCol eq id) and ($table.$discCol eq $disc) } }")
+                }
+                w.line("if (deleted == 0) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
+                w.line("else ResponseEntity.noContent().build<Any>()")
+                closeTransactionHandler(w, stDeletePerm, valueFree = creds.isNotEmpty())
+                w.blank()
             }
-            w.line("if (deleted == 0) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
-            w.line("else ResponseEntity.noContent().build<Any>()")
-            closeTransactionHandler(w, stDeletePerm, valueFree = creds.isNotEmpty())
-            w.blank()
 
             // M:N traversal scoped to THIS subtype — every relationship it resolves,
             // inherited ones (e.g. a base-declared relationship) included.
@@ -1732,6 +1763,17 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                     w, pkg, table, pkFieldName, plan.discriminatorField, disc, seg, sfx, nav, pkParamType,
                     m2mHelperNames.getValue(nav),
                 )
+            }
+        }
+        if (AppendOnly.isAppendOnly(base, loader.root)) {
+            w.line("private fun methodNotAllowed(): ResponseEntity<Any> =")
+            w.indented {
+                w.open("ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).body(")
+                w.open("mapOf(")
+                w.line("\"error\" to \"method_not_allowed\",")
+                w.line("\"message\" to \"updates and deletes are not supported on an append-only entity.\",")
+                w.close(") as Any")
+                w.close(")")
             }
         }
         if (anyFileExport) appendJsonHelpers(w)
@@ -2432,7 +2474,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         val creds = nav.targetCredentialFields
         val capPlusOne = (maxLimit + 1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         w.line("val fetchLimit = requestedLimit ?: $capPlusOne")
-        val ordered = "$query.orderBy(${nav.targetTableObj}.${nav.targetPkField} to SortOrder.ASC)"
+        val ordered = "$query.orderBy(${nav.targetTableObj}.${colProp(nav.targetPkField)} to SortOrder.ASC)"
         val paged = if (api == ExposedApi.V1) {
             "$ordered.limit(fetchLimit).offset(effectiveOffset)"
         } else {
@@ -2442,7 +2484,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         if (creds.isNotEmpty()) w.open("stripCredentials(").line("objectMapper,")
         w.open("$targetType(")
         for (fname in nav.targetScalarFields) {
-            w.line("$fname = row[${nav.targetTableObj}.$fname],")
+            w.line("$fname = row[${nav.targetTableObj}.${colProp(fname)}],")
         }
         w.close(")${if (creds.isNotEmpty()) "," else ""}")
         if (creds.isNotEmpty()) {
@@ -2495,7 +2537,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         openCheckedHandler(w, "fun ${nav.relationName}$sfx(@PathVariable id: $pkParamType, @RequestParam(required = false) limit: String?, @RequestParam(required = false) offset: String?$reqParam): ResponseEntity<Any>", perm)
         appendM2mBounds(w, maxLimit)
         openTransactionBody(w)
-        w.open("if ($table.selectAll().where { ($table.$pkFieldName eq id) and ($table.$discField eq $discExpr) }.singleOrNull() == null) {")
+        w.open("if ($table.selectAll().where { ($table.${colProp(pkFieldName)} eq id) and ($table.${colProp(discField)} eq $discExpr) }.singleOrNull() == null) {")
         w.line("return@transaction ResponseEntity.ok(emptyList<Any>() as Any)")
         w.close("}")
         w.line("if (requestedLimit == 0) return@transaction ResponseEntity.ok(emptyList<Any>() as Any)")
@@ -3148,7 +3190,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         val reqParam = if (permission != null) ", request: HttpServletRequest" else ""
         w.line("@GetMapping(\"/{id}\")")
         openTransactionHandler(w, "fun get(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", permission)
-        w.line("val row = ${readObj}.selectAll().where { ${readObj}.${pkFieldName} eq id }.singleOrNull()")
+        w.line("val row = ${readObj}.selectAll().where { ${readObj}.${colProp(pkFieldName)} eq id }.singleOrNull()")
         w.indented { w.line("?: return@transaction ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)") }
         w.line("ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
         closeTransactionHandler(w, permission)

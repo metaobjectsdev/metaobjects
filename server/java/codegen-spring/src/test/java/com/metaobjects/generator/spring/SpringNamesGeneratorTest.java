@@ -986,4 +986,45 @@ public class SpringNamesGeneratorTest extends SharedRegistryTestBase {
             }
         }
     }
+
+    @Test
+    public void scheduledJobsEmitSystemJobsConstantsAndCompile() throws IOException {
+        String model = """
+            {
+              "metadata.root": { "package": "acme::parcels", "children": [
+                { "system.software": { "name": "Parcels", "children": [
+                  { "app.job": { "name": "manifestExport", "@schedule": "30 17 * * *", "@timeZone": "America/New_York" } },
+                  { "app.job": { "name": "nightlyCleanup", "@schedule": "0 3 * * *" } },
+                  { "app.job": { "name": "manualBackfill" } }
+                ] } }
+              ] }
+            }""";
+        Path outDir = tempFolder.newFolder().toPath();
+        Path workspace = tempFolder.newFolder().toPath();
+        MetaDataLoader loader = SpringTestFixtures.loadFixture(workspace, "parcels-jobs", model);
+        SpringNamesGenerator gen = new SpringNamesGenerator();
+        gen.setArgs(Map.of("outputDir", outDir.toString()));
+        gen.execute(loader);
+
+        Path jobsFile = outDir.resolve("acme/parcels/ParcelsJobs.java");
+        assertTrue("expected ParcelsJobs.java", Files.exists(jobsFile));
+        String src = Files.readString(jobsFile, StandardCharsets.UTF_8);
+        assertTrue(src, src.contains("public final class ParcelsJobs {"));
+        assertTrue(src, src.contains("public static final class ManifestExport {"));
+        assertTrue(src, src.contains("public static final String NAME = \"manifestExport\";"));
+        assertTrue(src, src.contains("public static final String SCHEDULE = \"30 17 * * *\";"));
+        assertTrue(src, src.contains("public static final String TIME_ZONE = \"America/New_York\";"));
+        assertTrue(src, src.contains("public static final class NightlyCleanup {"));
+        assertTrue(src, src.contains("public static final String TIME_ZONE = \"UTC\";"));
+        assertFalse(src, src.contains("ManualBackfill"));
+
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertNotNull(compiler);
+        DiagnosticCollector<JavaFileObject> diags = new DiagnosticCollector<>();
+        try (var fm = compiler.getStandardFileManager(diags, null, StandardCharsets.UTF_8)) {
+            Iterable<? extends JavaFileObject> units = fm.getJavaFileObjectsFromFiles(List.of(jobsFile.toFile()));
+            Boolean ok = compiler.getTask(null, fm, diags, List.of("-d", tempFolder.newFolder().toString()), null, units).call();
+            assertTrue("ParcelsJobs.java failed to compile: " + diags.getDiagnostics(), Boolean.TRUE.equals(ok));
+        }
+    }
 }

@@ -458,7 +458,7 @@ fn check_reference(
         (None, _) => all_types,
         (Some(subs), [one]) => subs
             .iter()
-            .map(|s| format!("{one}.{s}"))
+            .map(|s| article(&format!("{one}.{s}")))
             .collect::<Vec<_>>()
             .join(" or "),
         (Some(subs), _) => format!("{all_types} of subtype {}", subs.join(" or ")),

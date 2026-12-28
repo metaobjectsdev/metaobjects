@@ -22,3 +22,17 @@ export {
 export type { ExplorerSiteOptions, ExplorerSiteResult, ExplorerOutput, ExplorerModelInput } from "./explorer/site.js";
 export { createExplorer, CYTOSCAPE_ASSET, GRAPH3D_ASSET } from "./explorer/core.js";
 export type { ExplorerCore, ExplorerCoreOptions } from "./explorer/core.js";
+export {
+  SCREEN_MAP_LARGE_THRESHOLD,
+  renderScreenMapSvg,
+  filterScreenMapScope,
+  defaultScreenMapScope,
+} from "./screen-map-svg.js";
+export type {
+  ScreenMapSvgPlace,
+  ScreenMapSvgArrow,
+  ScreenMapSvgOptions,
+  ScreenMapScopeEntry,
+  ExplorerScreenPlace,
+  ExplorerScreensData,
+} from "./screen-map-svg.js";

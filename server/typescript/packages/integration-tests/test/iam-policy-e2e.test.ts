@@ -18,6 +18,7 @@ import { librarySources } from "@metaobjectsdev/metadata/library";
 import { generateCanonicalSchemaSql } from "../src/canonical-schema.ts";
 import { execScript, startLocalD1 } from "../src/query-scenario-d1.ts";
 import { startMysql, type MysqlContainerHandle } from "../src/mysql-container.ts";
+import { pgPoolCloser } from "../src/pg-pool-close.ts";
 import { startPostgres, type RunningPg } from "../src/postgres-container.ts";
 import { executeSql } from "../src/postgres-sql.ts";
 
@@ -313,10 +314,12 @@ describe("the generated policy on Postgres", () => {
     const dir = await generate(root, "postgres", "package");
     const client = new pgDriver.Client({ connectionString: pg.connectionUri });
     await client.connect();
+    let closePool: (() => Promise<void>) | undefined;
     try {
       writeDb(dir, pgDb(pg.connectionUri));
       const load = async (path: string): Promise<any> => import(pathToFileURL(join(dir, path)).href);
       const { db, pool } = await load("db.ts");
+      closePool = pgPoolCloser(pool);
       const { iamPolicy, seedPermissions } = await load("security/policy.ts");
       const { Permissions } = await load("security/permissions.ts");
       const { createShopService } = await load("acme/shop/service/index.ts");
@@ -357,8 +360,8 @@ describe("the generated policy on Postgres", () => {
         expect(await policy.allows("orders.pay", inAcme.actor)).toBe(true);
       });
       expect(await policy.allows("orders.pay", inAcme.actor)).toBe(false);
-      await pool.end();
     } finally {
+      await closePool?.();
       await client.end();
       rmSync(dir, { recursive: true, force: true });
     }

@@ -110,6 +110,7 @@ from .systems_constants import (
     APP_ATTR_PROVIDES,
     APP_ATTR_RUNS_AS,
     APP_ATTR_SCHEDULE,
+    APP_ATTR_TIME_ZONE,
     APP_SUBTYPE_CLIENT,
     APP_SUBTYPE_JOB,
     APP_SUBTYPE_SERVICE,
@@ -633,6 +634,9 @@ def _breach(cron: Cron, frequency: str, by: Optional[str]) -> Optional[str]:
     return None
 
 
+_UTC_TIME_ZONE = "UTC"
+
+
 def schedules_findings(root: MetaData) -> list[ModelRuleFinding]:
     out: list[ModelRuleFinding] = []
     for job in _own_jobs(root):
@@ -643,6 +647,9 @@ def schedules_findings(root: MetaData) -> list[ModelRuleFinding]:
         cron = read_cron(schedule).cron
         if cron is None:
             continue
+        zone = _string_attr(job, APP_ATTR_TIME_ZONE)
+        # An export's @availableBy is a UTC time and is not judged against a schedule in another zone (ADR-0070).
+        utc = zone is None or zone == _UTC_TIME_ZONE
         for api in _resolve_all(job, APP_ATTR_PROVIDES, TYPE_API):
             if api.sub_type != API_SUBTYPE_BATCH:
                 continue
@@ -655,7 +662,7 @@ def schedules_findings(root: MetaData) -> list[ModelRuleFinding]:
                     continue
                 raw = _string_attr(op, OPERATION_ATTR_AVAILABLE_BY) if op.sub_type == OPERATION_SUBTYPE_EXPORT else None
                 # A malformed @availableBy is the loader's to refuse; here it is read only in its own form.
-                by = raw if raw is not None and AVAILABLE_BY_PATTERNS[frequency].fullmatch(raw) else None
+                by = raw if utc and raw is not None and AVAILABLE_BY_PATTERNS[frequency].fullmatch(raw) else None
                 why = _breach(cron, frequency, by)
                 if why is None:
                     continue

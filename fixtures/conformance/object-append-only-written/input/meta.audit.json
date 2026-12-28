@@ -1,0 +1,28 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.entity": {
+          "name": "AuditEvent",
+          "@appendOnly": true,
+          "children": [
+            { "field.long": { "name": "id" } },
+            { "field.string": { "name": "message", "@required": true } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Note",
+          "children": [
+            { "field.long": { "name": "id" } },
+            { "field.string": { "name": "body", "@required": true } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+          ]
+        }
+      }
+    ]
+  }
+}

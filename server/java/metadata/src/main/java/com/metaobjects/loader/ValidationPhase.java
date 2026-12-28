@@ -193,6 +193,13 @@ public final class ValidationPhase {
             keyedByMessage.addAll(badValues);
             collected.addAll(badValues);
         });
+        // ADR-0076 — the five @renamedFrom checks, right after the attribute-schema passes.
+        pass(collected, () -> {
+            if (loader == null) return;
+            List<MetaDataException> renames = com.metaobjects.renames.RenamedFrom.validate(root, loader.getTypeRegistry());
+            keyedByMessage.addAll(renames);
+            collected.addAll(renames);
+        });
         pass(collected, () -> validateEnumValues(root));
         pass(collected, () -> validateFieldDefaults(root));
         pass(collected, () -> validateDbColumnType(root));

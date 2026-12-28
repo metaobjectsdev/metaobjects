@@ -93,3 +93,21 @@ describe("serializeSnapshot / parseSnapshot", () => {
       .toThrow(/missing a 'snapshot' object/);
   });
 });
+
+describe("the record of fixed rows", () => {
+  const rows = { "shop::OrderStatus": { key: ["code"], rows: [{ code: "open", label: "Open" }], deletes: [{ code: "lost" }] } };
+
+  test("goes through the committed file", () => {
+    expect(parseSnapshot(serializeSnapshot({ tables: [], views: [], rows })).rows).toEqual(rows);
+  });
+
+  test("is absent for a project without rows, and in a snapshot written before there were any", () => {
+    const text = serializeSnapshot({ tables: [], views: [] });
+    expect(text).not.toContain("rows");
+    for (const formatVersion of [4, SNAPSHOT_FORMAT_VERSION]) {
+      const read = parseSnapshot(JSON.stringify({ ...JSON.parse(text), formatVersion }));
+      expect(read.tables).toEqual([]);
+      expect(read.rows).toBeUndefined();
+    }
+  });
+});

@@ -14,6 +14,20 @@ model that uses none of the new names keeps its meaning), and the reporting feat
 Six changes still need action in an existing project, and several of them fail nothing when you
 skip them, so read the whole list before you regenerate.
 
+## Going from 1.0.x straight to 1.3 or later
+
+Do the steps on this page, and these two for a TypeScript project that owns generators:
+
+- **Eject each owned generator again** with `meta eject <name> --force` (`meta eject --list` shows
+  which copies you own), then make your own edits again in the new file. `meta gen` refuses a copy
+  that carries the markers 1.3 removed.
+- **Set `runtimeImport` if your tsconfig has `rootDir: "src"`.** The new copies of `entity` and
+  `routes` import an adapter in `codegen/runtime/`, outside `src`, and your own `tsc` then fails with
+  `TS6059`. Pass `runtimeImport: "@metaobjectsdev/runtime-ts"` to each generator that takes it.
+
+[Owned 1.2 generator copies](owned-generators-1.2-to-1.3.md) has the details, and applies to copies
+from 1.0 and 1.1 too.
+
 ## Before you start
 
 - **Upgrade every port together, because the failure is silent.** All five ports read

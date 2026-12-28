@@ -27,6 +27,7 @@ from .validate_source_escapes import validate_source_escapes
 from .prompt_payload_credential import credentials_reached_by
 from .validate_credentials import validate_credentials, validate_token_holds
 from .validate_groups import validate_groups
+from .validate_renamed_from import validate_renamed_from
 from .validate_places import validate_places
 from .validate_reporting import validate_reporting
 from .validate_rules import validate_rules
@@ -86,6 +87,7 @@ from ..meta.persistence.db.db_constants import (
 from ..meta.core.object.collection_names import collection_name_of
 from ..meta.core.object.meta_object import MetaObject
 from ..meta.core.relationship.meta_relationship import MetaRelationship
+from ..meta.core.renames.renames_constants import ATTR_RENAMED_FROM
 from ..meta.meta_data import MetaData
 from ..meta.persistence.source.meta_source import MetaSource
 from ..meta.persistence.source.source_constants import (
@@ -220,6 +222,8 @@ _TEMPLATE_SUBTYPE_ONLY_ATTRS: dict[str, frozenset[str]] = {
     tc.TEMPLATE_ATTR_TOOL_NAME: frozenset({tc.TEMPLATE_SUBTYPE_TOOLCALL}),
 }
 
+_PROPERTIES_SCALAR_HINT = "each value must be a single text, number or true/false"
+
 # ---------------------------------------------------------------------------
 # Public entry point
 # ---------------------------------------------------------------------------
@@ -244,6 +248,9 @@ def run_validations(
     consumers see something.
     """
     _validate_attr_schema(root, registry, errors, strict)
+    # ADR-0076 -- @renamedFrom: legal keys, full old names, none in use, none claimed twice,
+    # a member's old name in its own object.
+    validate_renamed_from(root, registry, errors)
     _validate_enum_values(root, errors)
     _validate_field_defaults(root, errors)
     _validate_db_column_type(root, errors)
@@ -641,14 +648,30 @@ def _validate_attr_schema(
                         )
                     )
                     continue  # type wrong — skip allowed_values check
-                if effective_value_type == ATTR_SUBTYPE_PROPERTIES and isinstance(raw_value, dict):
-                    list_keys = [k for k, v in raw_value.items() if isinstance(v, list)]
-                    if list_keys:
-                        for key in list_keys:
+                # @renamedFrom has its own check, which says how to write several old names (ADR-0076).
+                if (
+                    effective_value_type == ATTR_SUBTYPE_PROPERTIES
+                    and isinstance(raw_value, dict)
+                    and attr_node.name != ATTR_RENAMED_FROM
+                ):
+                    bad_entries = [
+                        (
+                            k,
+                            "empty (null)"
+                            if v is None
+                            else "a list"
+                            if isinstance(v, list)
+                            else "an object",
+                        )
+                        for k, v in raw_value.items()
+                        if v is None or isinstance(v, (list, dict))
+                    ]
+                    if bad_entries:
+                        for key, kind in bad_entries:
                             errors.append(
                                 MetaError(
                                     f"{_node_label(node)} attribute '@{attr_node.name}' key '{key}' "
-                                    f"cannot be a list; each value must be a single text, number or true/false",
+                                    f"cannot be {kind}; {_PROPERTIES_SCALAR_HINT}",
                                     ErrorCode.ERR_BAD_ATTR_VALUE,
                                     envelope=node.source,
                                 )
@@ -932,8 +955,8 @@ def _validate_enum_string_value_map(node: MetaData, errors: list[MetaError]) -> 
         bad(f"keys must exactly match '@{FIELD_ATTR_VALUES}' members ({'; '.join(parts)}).")
     seen: dict[str, str] = {}
     for member, value in raw.items():
-        if isinstance(value, list):
-            continue  # Check 2 already reported list value in properties map
+        if value is None or isinstance(value, (list, dict)):
+            continue  # Check 2 already reported null/list/object value in properties map
         if not isinstance(value, str) or value == "":
             bad(f"member {member!r} must map to a non-empty string.")
             continue

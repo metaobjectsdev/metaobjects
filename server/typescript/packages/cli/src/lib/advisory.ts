@@ -20,6 +20,7 @@
 // Discipline inherited from `anti-patterns.ts`: ADVISORY ONLY. Nothing here may
 // reach an exit code.
 
+import { WARN_PLACE_NO_COMPONENT, WARN_PLACE_UNREACHABLE } from "@metaobjectsdev/metadata";
 import { log } from "./log.js";
 import type { AntiPatternFinding } from "./anti-patterns.js";
 import type { BaseUrlFinding } from "./base-url-advisory.js";
@@ -120,6 +121,8 @@ export const RULE_REFERENTIAL_ACTION_CONFLICT = "overridden-referential-action";
 export const RULE_UNENFORCED_LIFECYCLE = "unenforced-lifecycle";
 export const RULE_ROUTES_UNGUARDED = "WARN_ROUTES_UNGUARDED";
 export const RULE_HIDDEN_FIELD_WRITABLE = "WARN_HIDDEN_FIELD_WRITABLE";
+export const RULE_PLACE_UNREACHABLE = WARN_PLACE_UNREACHABLE;
+export const RULE_PLACE_NO_COMPONENT = WARN_PLACE_NO_COMPONENT;
 export const RULE_TENANCY_PREFIX = "WARN_TENANT_";
 export const RULE_VIEW_SELECTS_STAR = "view-selects-star";
 // The self-cleanup rows (cleanup-advisory.ts). Spelled here too so the help lines below need
@@ -169,6 +172,16 @@ const ADVISORY_HELP: ReadonlyArray<{ matches: (rule: string) => boolean; line: (
     matches: (r) => r === RULE_HIDDEN_FIELD_WRITABLE,
     line: (n) =>
       `${n} view.hidden field(s) still accepted on API write — see antiPatterns.rows[] (rule "${RULE_HIDDEN_FIELD_WRITABLE}")`,
+  },
+  {
+    matches: (r) => r === RULE_PLACE_UNREACHABLE,
+    line: (n) =>
+      `${n} screen place(s) not reached by any arrow from a frame — see antiPatterns.rows[] (rule "${RULE_PLACE_UNREACHABLE}")`,
+  },
+  {
+    matches: (r) => r === RULE_PLACE_NO_COMPONENT,
+    line: (n) =>
+      `${n} written screen place(s) with no component bound in defineScreens({ pages }) — see antiPatterns.rows[] (rule "${RULE_PLACE_NO_COMPONENT}")`,
   },
   {
     matches: (r) => r.startsWith(RULE_TENANCY_PREFIX),
@@ -414,6 +427,19 @@ export function hiddenFieldWritableRows(
     file: f.file,
     line: 0,
     rule: RULE_HIDDEN_FIELD_WRITABLE,
+    construct: f.construct,
+    message: f.message,
+  }));
+}
+
+/** Screen-map advisories (`WARN_PLACE_UNREACHABLE`, `WARN_PLACE_NO_COMPONENT`), in the same row shape. */
+export function screenPlaceRows(
+  findings: readonly { rule: string; file: string; construct: string; message: string }[],
+): AdvisoryFindingRow[] {
+  return findings.map((f) => ({
+    file: f.file,
+    line: 0,
+    rule: f.rule,
     construct: f.construct,
     message: f.message,
   }));

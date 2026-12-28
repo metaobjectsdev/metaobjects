@@ -3,7 +3,7 @@ import { SUBTYPE_BASE, TYPE_ATTR } from "./shared/base-types.js";
 import { CHILD_RULE_WILDCARD } from "./shared/structural.js";
 import { type AttrSubType } from "./core/attr/attr-constants.js";
 import type { DataType } from "./data-type.js";
-import type { ReferenceDescriptor, ReferenceFacet, NodeValidator } from "./validation-types.js";
+import type { NameFacet, ReferenceDescriptor, ReferenceFacet, NodeValidator } from "./validation-types.js";
 import { MetaModelError } from "./errors.js";
 import type { ModelRule, RegisteredModelRule } from "./model-rules.js";
 
@@ -103,6 +103,11 @@ export interface AttrSchema {
    * value names another node, and says what that node must be. The loader enforces it.
    */
   ref?: ReferenceFacet;
+  /**
+   * The name facet (spec/metamodel-definitions.md): present when the attribute holds a
+   * name of the item it is written on, so `@renamedFrom` may carry an old value of it.
+   */
+  names?: NameFacet;
 }
 
 export interface TypeDefinition {
@@ -264,7 +269,8 @@ export class TypeRegistry {
       throw new MetaModelError(
         `Provider "${claimant}" declares attribute "${name}" on "${type}.${subType}", but provider ` +
           `"${commonOwner}" already registers it as a common attribute, which every node type accepts; ` +
-          `provider "${claimant}" cannot declare it again (ADR-0062)`,
+          `provider "${claimant}" cannot declare it again (ADR-0062). If "${commonOwner}" is part of ` +
+          `MetaObjects, MetaObjects now has this itself: remove yours.`,
         { code: "ERR_PROVIDER_ATTR_CONFLICT" },
       );
     }
@@ -283,7 +289,8 @@ export class TypeRegistry {
       if (sub === subType) {
         throw new MetaModelError(
           `TypeRegistry.extend: attribute "${name}" is already declared on "${type}.${subType}" ` +
-            `by provider "${owner}"; provider "${claimant}" cannot declare it again (ADR-0062)`,
+            `by provider "${owner}"; provider "${claimant}" cannot declare it again (ADR-0062). ` +
+            `If "${owner}" is part of MetaObjects, MetaObjects now has this itself: remove yours.`,
           { code: "ERR_PROVIDER_ATTR_CONFLICT" },
         );
       }
@@ -431,7 +438,8 @@ export class TypeRegistry {
       if (owner !== undefined && owner !== claimant) {
         throw new MetaModelError(
           `Provider "${claimant}" registers common attribute "${attr.name}", but provider "${owner}" ` +
-            `already registers it as a common attribute; provider "${claimant}" cannot declare it again (ADR-0062)`,
+            `already registers it as a common attribute; provider "${claimant}" cannot declare it again ` +
+            `(ADR-0062). If "${owner}" is part of MetaObjects, MetaObjects now has this itself: remove yours.`,
           { code: "ERR_PROVIDER_ATTR_CONFLICT" },
         );
       }
@@ -441,7 +449,8 @@ export class TypeRegistry {
         throw new MetaModelError(
           `Provider "${claimant}" registers common attribute "${attr.name}", which every node type accepts, ` +
             `but provider "${slotOwner}" already declares it on "${slot}"; provider "${claimant}" cannot ` +
-            `declare it again (ADR-0062)`,
+            `declare it again (ADR-0062). If "${slotOwner}" is part of MetaObjects, MetaObjects now has ` +
+            `this itself: remove yours.`,
           { code: "ERR_PROVIDER_ATTR_CONFLICT" },
         );
       }

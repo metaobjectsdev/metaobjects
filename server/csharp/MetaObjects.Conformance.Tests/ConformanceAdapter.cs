@@ -75,6 +75,7 @@ internal sealed class ExampleCustomVocabularyProvider : IMetaDataTypeProvider
             attributes: new List<AttrSchema>
             {
                 new AttrSchema("displayField", "string", Required: false, Description: "Field shown for each choice."),
+                new AttrSchema("optionNotes", "properties", Required: false, Description: "Optional note per option value."),
             }));
         registry.Extend("field", "string", attributes: new List<AttrSchema>
         {
@@ -126,6 +127,29 @@ internal sealed class ExampleAppOwnGroupsProvider : IMetaDataTypeProvider
                 new ChildRule("action", Structural.CHILD_RULE_WILDCARD, Structural.CHILD_RULE_WILDCARD, Min: 0, Max: null, MaxIsNull: true),
             });
         }
+    }
+}
+
+// Test-only — a project's own provider that marks an attribute as a name (ADR-0076,
+// renamed-from-provider-marked-attr): source.topic with @topic, whose names facet makes
+// `topic` a legal @renamedFrom key.
+internal sealed class ExampleMarkedNameProvider : IMetaDataTypeProvider
+{
+    public string Id => "example-marked-name";
+    public IReadOnlyList<string> Dependencies => new[] { "metaobjects-core-types" };
+
+    public void RegisterTypes(TypeRegistry registry)
+    {
+        registry.Register(new TypeDefinition(
+            typeId: new TypeId(BaseTypes.TYPE_SOURCE, "topic"),
+            description: "A message topic an object is read from — test-only.",
+            childRules: new List<ChildRule>(),
+            factory: (typeId, name) => new MetaSource(typeId, name),
+            attributes: new List<AttrSchema>
+            {
+                new AttrSchema("topic", "string", Required: true, Description: "The topic's name.",
+                    Names: new MetaObjects.Validation.NameFacet("topic")),
+            }));
     }
 }
 
@@ -217,6 +241,7 @@ public static class ConformanceAdapter
             ["metaobjects-requirements"]  = MetaObjects.Core.Requirement.RequirementsMetaDataProvider.Instance,
             ["metaobjects-systems-core"]  = MetaObjects.Core.Systems.SystemsMetaDataProvider.Instance,
             ["metaobjects-screens"]       = MetaObjects.Presentation.Screens.ScreensMetaDataProvider.Instance,
+            ["metaobjects-renames"]       = MetaObjects.Core.Renames.RenamesMetaDataProvider.Instance,
             ["metaobjects-prompt"]        = MetaObjects.Template.PromptMetaDataProvider.Instance,
             // Back-compat alias: pre-rename fixtures (and other ports' fixtures) still name the
             // provider "metaobjects-template"; map it to the renamed prompt provider — the same
@@ -226,6 +251,7 @@ public static class ConformanceAdapter
             ["example-template-briefing"] = new ExampleTemplateBriefingProvider(),
             ["example-custom-vocabulary"] = new ExampleCustomVocabularyProvider(),
             ["example-app-own-groups"]    = new ExampleAppOwnGroupsProvider(),
+            ["example-marked-name"]       = new ExampleMarkedNameProvider(),
             ["cycle-a"]                   = new NoopTestProvider("cycle-a", "cycle-b"),
             ["cycle-b"]                   = new NoopTestProvider("cycle-b", "cycle-a"),
             ["depends-on-missing"]        = new NoopTestProvider("depends-on-missing", "does-not-exist"),

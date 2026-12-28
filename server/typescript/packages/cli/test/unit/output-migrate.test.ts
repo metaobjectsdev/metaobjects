@@ -8,7 +8,6 @@ describe("formatMigrateResult", () => {
       displayUrl: "file:./local.db",
       changeCounts: { "add-column": 4, "rename-column": 1 },
       blocked: [],
-      ambiguous: [],
       writtenPaths: [
         ".metaobjects/migrations/20260512143200-add-user-shipping.up.sql",
         ".metaobjects/migrations/20260512143200-add-user-shipping.down.sql",
@@ -30,7 +29,6 @@ describe("formatMigrateResult", () => {
       displayUrl: "file:./local.db",
       changeCounts: {},
       blocked: [],
-      ambiguous: [],
       writtenPaths: [],
       dryRun: false,
     }, { isTTY: false });
@@ -45,7 +43,6 @@ describe("formatMigrateResult", () => {
       blocked: [
         { kind: "drop-column", description: "User.legacy_email", allowFlag: "drop-column" },
       ],
-      ambiguous: [],
       writtenPaths: [],
       dryRun: false,
     }, { isTTY: false });
@@ -56,34 +53,12 @@ describe("formatMigrateResult", () => {
     expect(out).toContain("No migration written");
   });
 
-  test("ambiguous changes listed with on-ambiguous hint", () => {
-    const out = formatMigrateResult({
-      dialect: "sqlite",
-      displayUrl: "file:./local.db",
-      changeCounts: {},
-      blocked: [],
-      ambiguous: [
-        {
-          kind: "possible-column-rename",
-          description: "User.email_addr → User.email",
-          hint: "column-set overlap 1.0",
-        },
-      ],
-      writtenPaths: [],
-      dryRun: false,
-    }, { isTTY: false });
-    expect(out).toContain("Ambiguous");
-    expect(out).toContain("email_addr");
-    expect(out).toContain("--on-ambiguous");
-  });
-
   test("dry-run header reads --dry-run", () => {
     const out = formatMigrateResult({
       dialect: "sqlite",
       displayUrl: "file:./local.db",
       changeCounts: { "add-column": 1 },
       blocked: [],
-      ambiguous: [],
       writtenPaths: [],
       dryRun: true,
     }, { isTTY: false });
@@ -94,7 +69,7 @@ describe("formatMigrateResult", () => {
 describe("migrateResultToData — data-hazard warnings", () => {
   const base = {
     dialect: "postgres" as const, displayUrl: "postgres://x", changeCounts: { "add-column": 1 },
-    blocked: [], ambiguous: [], writtenPaths: [], dryRun: true,
+    blocked: [], writtenPaths: [], dryRun: true,
   };
 
   test("structured output carries the warnings a text run prints on stderr", () => {

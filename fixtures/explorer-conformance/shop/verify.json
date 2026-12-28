@@ -96,13 +96,18 @@
       }
     ]
   },
+  "renames": {
+    "status": "ran",
+    "total": 0,
+    "rows": []
+  },
   "modelRules": {
     "status": "ran",
     "total": 0,
     "rows": []
   },
   "modelRulesCounts": {
-    "rules": 8,
+    "rules": 9,
     "providers": 4
   },
   "requirementCounts": {

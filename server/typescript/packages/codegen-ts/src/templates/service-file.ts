@@ -19,7 +19,7 @@
 // state, the before hook and the write. Reads open no write transaction and call no hooks. The mechanics are
 // `@metaobjectsdev/runtime-ts/service`; what runs, against which schema and table, is written here.
 
-import { OBJECT_SUBTYPE_VALUE, TYPE_FIELD, crudPermission, resolveColumnName, type MetaObject, type TenantScopedClass } from "@metaobjectsdev/metadata";
+import { OBJECT_SUBTYPE_VALUE, TYPE_FIELD, crudPermission, resolveColumnName, timersGenerateOf, type MetaObject, type TenantScopedClass } from "@metaobjectsdev/metadata";
 import { pkInfoOf } from "../pk-resolver.js";
 import { createBodySchema, createTakesNull, hasInsertRefinements } from "./zod-validators.js";
 import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
@@ -53,6 +53,11 @@ import { TsWriter, str } from "../writer/ts-writer.js";
 import { CodegenError } from "../errors.js";
 import { readsBuiltIns, stampsTenant, type TenantReferenceModel } from "../service-tenancy.js";
 import { formatPolymorphicColumnMap, formatSubtypeColumnMap, formatTargetColumnMap, tphColumnPlan } from "./tph-discriminator.js";
+
+/** Trailing timer argument for `inReadScope` / `inWriteTransaction` / `withoutTransaction` when `timers.generate` is true; empty when off. */
+function timerArg(ctx: RenderContext, name: string, op: string): string {
+  return timersGenerateOf(ctx.loadedRoot) ? `, { name: ${str(name)}, op: ${str(op)} }` : "";
+}
 
 /** One emitted file of the service or transport layer. */
 export interface ServiceFile {
@@ -404,7 +409,7 @@ function renderOperation(
             ";",
           );
           w.line(`return (await ${readOnlyList}(db, ${table}, query, spec)) as ${page}<${row}>;`);
-        }, "});");
+        }, `}${timerArg(ctx, obj.resolutionKey(), op)});`);
       },
     );
     return w.toString();
@@ -421,7 +426,7 @@ function renderOperation(
         w.line(`if (row === undefined) ${notFound}();`);
         emitRowCheck("row", "undefined", "db");
         w.line(`return row as ${row};`);
-      }, "});");
+      }, `}${timerArg(ctx, obj.resolutionKey(), op)});`);
     });
     return w.toString();
   }
@@ -462,7 +467,7 @@ function renderOperation(
             ";",
           );
           w.line(`return (await ${listRows}(db, ${src.read}, query, spec)) as ${listPage}<${row}>;`);
-        }, "});");
+        }, `}${timerArg(ctx, obj.resolutionKey(), op)});`);
       },
     );
     return w.toString();
@@ -480,7 +485,7 @@ function renderOperation(
         w.line(`if (row === undefined) ${notFound}();`);
         emitRowCheck("row", "undefined", "db");
         w.line(`return row as ${row};`);
-      }, "});");
+      }, `}${timerArg(ctx, obj.resolutionKey(), op)});`);
     });
     return w.toString();
   }
@@ -610,7 +615,7 @@ function renderOperation(
             );
           }
           w.line("return row;");
-        }, "});");
+        }, `}${timerArg(ctx, obj.resolutionKey(), op)});`);
       });
       return w.toString();
     }
@@ -673,7 +678,7 @@ function renderOperation(
             );
           }
           w.line("return row;");
-        }, "});");
+        }, `}${timerArg(ctx, obj.resolutionKey(), op)});`);
       },
     );
     return w.toString();
@@ -709,7 +714,7 @@ function renderOperation(
       w.line(
         emitWriteCall(w, runtime, `{ kind: "delete", entity: ${str(name)}, key: current.${e.keyField}, row: current, actor: opts.actor, at: new Date() }`, tenancy !== undefined),
       );
-    }, "});");
+    }, `}${timerArg(ctx, obj.resolutionKey(), op)});`);
   });
   return w.toString();
 }
@@ -789,9 +794,9 @@ function renderRelation(r: ServiceRelation, e: ServiceEntity, path: string, ctx:
         if (pkg.guarded) w.line(`await ${w.use("checkPermission", runtime)}(deps.policy, ${str(r.permission)}, opts.actor, undefined, undefined, db);`);
         if (scopes.length > 0) emitRequireTenant(w, runtime);
         w.line(`return (await ${w.use("m2mRelated", runtime)}(db, spec, id, ${scopeArg}, query)) as ${targetRow}[];`);
-      }, "});");
+      }, `}${timerArg(ctx, e.obj.resolutionKey(), r.name)});`);
     } else {
-      w.line(`return ${w.use("inReadScope", runtime)}(deps.db, opts.tx, async (db) => (await ${w.use("m2mRelated", runtime)}(db, spec, id, {}, query)) as ${targetRow}[]);`);
+      w.line(`return ${w.use("inReadScope", runtime)}(deps.db, opts.tx, async (db) => (await ${w.use("m2mRelated", runtime)}(db, spec, id, {}, query)) as ${targetRow}[]${timerArg(ctx, e.obj.resolutionKey(), r.name)});`);
     }
   });
   return w.toString();
@@ -932,7 +937,7 @@ function renderTransitionCommand(c: ServiceTransitionCommand, e: ServiceEntity, 
         );
       }
       w.line("return row;");
-    }, "});");
+    }, `}${timerArg(ctx, obj.resolutionKey(), t.name)});`);
   });
   return w.toString();
 }
@@ -1145,7 +1150,7 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
       w.line(commandEvent);
       if (outputIsTargetRow(op)) w.line(`return (await ${w.use("readOne", runtime)}(tx, ${table}, cond${colMapArg})) as ${row};`);
       else if (op.output !== undefined) w.line("return outcome;");
-    }, "});");
+    }, `}${timerArg(ctx, op.ownerName, op.name)});`);
   });
   return w.toString();
 }

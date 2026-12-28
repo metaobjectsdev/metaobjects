@@ -198,7 +198,16 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td></td>
 <td></td>
 <td>metaobjects-systems-core</td>
-<td>When the job runs, as a five-field cron expression in UTC (<code>0 3 * * *</code>). Absent (with no @onMessages, @onEvents or @onFiles) means it runs only when someone runs it.</td>
+<td>When the job runs, as a five-field cron expression in the zone of @timeZone, UTC when that is absent (<code>0 3 * * *</code>). Absent (with no @onMessages, @onEvents or @onFiles) means it runs only when someone runs it.</td>
+</tr>
+<tr>
+<td><code>@timeZone</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The IANA time zone @schedule is read in (<code>America/New_York</code>), so the job keeps its local hour when the clocks change. Absent: UTC. A platform that schedules in UTC only refuses any other zone. An export&#39;s @availableBy is a UTC time and is not checked against a schedule in another zone.</td>
 </tr>
 </tbody></table>
 <p><strong>Allowed children</strong></p>

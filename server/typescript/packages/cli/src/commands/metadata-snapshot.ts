@@ -122,7 +122,6 @@ export async function metadataSnapshotCommand(args: string[], cwd: string): Prom
       sources,
       ...(dependencies !== undefined ? { dependencies } : {}),
       ...(loaded.collection.tenancy !== undefined ? { tenancy: { version: BLOCK_VERSION, data: { ...loaded.collection.tenancy } } } : {}),
-      ...(loaded.collection.appendOnly !== undefined ? { appendOnly: { version: BLOCK_VERSION, data: { objects: [...loaded.collection.appendOnly] } } } : {}),
       ...(checks !== undefined ? { checks: { version: BLOCK_VERSION, data: checks.data } } : {}),
     },
   };

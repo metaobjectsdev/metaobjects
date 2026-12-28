@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { UiColumnFilterKind, UiColumnFilterSpec } from "@metaobjectsdev/runtime-web";
-import { draftToFilter, manySeparator, readDraft, type Draft, type Rule } from "./column-filter-value.js";
+import { draftToFilter, manySeparator, readDraft, rulesFor, type Draft, type Rule } from "./column-filter-value.js";
 
 const RULE_WORDS: Readonly<Record<Rule, string>> = {
   like: "starts with",
@@ -18,20 +18,8 @@ const RULE_WORDS: Readonly<Record<Rule, string>> = {
   filled: "is not empty",
 };
 
-const RULE_ORDER = Object.keys(RULE_WORDS) as readonly Rule[];
 const DAY_WORDS: Partial<Record<Rule, string>> = { gte: "from", lte: "until", gt: "after", lt: "before" };
 const DAY_KINDS: ReadonlySet<UiColumnFilterKind> = new Set(["date", "datetime", "instant", "time"]);
-
-function rulesFor(spec: UiColumnFilterSpec): Rule[] {
-  const has = (op: string): boolean => spec.ops.includes(op);
-  return RULE_ORDER.filter((rule) => {
-    if (rule === "between") return has("gte") && has("lte");
-    if (rule === "empty" || rule === "filled") return has("isNull");
-    // A closed list of values has no beginning to match on.
-    if (rule === "like" && spec.kind === "choice") return false;
-    return has(rule);
-  });
-}
 
 // A browser's number input hands over nothing for text that is not a number, so a number is typed
 // as text and this filter says what is wrong with it.

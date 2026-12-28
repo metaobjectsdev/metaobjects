@@ -59,6 +59,10 @@ fn manifest_attr(attr: &AttrSchema) -> Value {
     if let Some(r) = &attr.reference {
         m.insert("ref".into(), manifest_ref(r));
     }
+    // The name facet, only when the attr has one.
+    if let Some(n) = &attr.names {
+        m.insert("names".into(), json!({ "form": n.form }));
+    }
     m.insert("description".into(), json!(attr.description));
     for (key, val) in [
         ("rules", &attr.rules),

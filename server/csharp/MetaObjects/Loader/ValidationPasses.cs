@@ -12,6 +12,7 @@ using System.Text.RegularExpressions;
 using MetaObjects.Core.Attr;
 using MetaObjects.Core.Field;
 using MetaObjects.Core.Relationship;
+using MetaObjects.Core.Renames;
 using MetaObjects.Core.Requirement;
 using MetaObjects.Meta;
 using MetaObjects.Persistence.Source;
@@ -44,6 +45,8 @@ namespace MetaObjects.Loader;
 /// </remarks>
 public static partial class ValidationPasses
 {
+    private const string PropertiesScalarHint = "each value must be a single text, number or true/false";
+
     // -------------------------------------------------------------------------
     // Result types
     // -------------------------------------------------------------------------
@@ -2867,22 +2870,31 @@ public static partial class ValidationPasses
                 // Skip allowedValues check when type is already wrong.
                 continue;
             }
+            // @renamedFrom has its own check, which says how to write several old names (ADR-0076).
             if (effectiveValueType == ATTR_SUBTYPE_PROPERTIES
+                && attrName != RenamesConstants.ATTR_RENAMED_FROM
                 && value is IReadOnlyDictionary<string, object?> propsMap)
             {
-                bool hasListEntry = false;
+                bool hasNonScalarEntry = false;
                 foreach (var (key, entry) in propsMap)
                 {
-                    if (entry is IReadOnlyList<object?> or IReadOnlyList<string>)
+                    string? kind = entry switch
+                    {
+                        null => "empty (null)",
+                        IReadOnlyList<object?> or IReadOnlyList<string> => "a list",
+                        IReadOnlyDictionary<string, object?> => "an object",
+                        _ => null,
+                    };
+                    if (kind is not null)
                     {
                         errors.Add(new MetaError(
-                            $"{NodeLabel(node)} attribute '@{attrName}' key '{key}' cannot be a list; each value must be a single text, number or true/false",
+                            $"{NodeLabel(node)} attribute '@{attrName}' key '{key}' cannot be {kind}; {PropertiesScalarHint}",
                             ErrorCode.ERR_BAD_ATTR_VALUE,
                             Envelope: node.Source));
-                        hasListEntry = true;
+                        hasNonScalarEntry = true;
                     }
                 }
-                if (hasListEntry) continue;
+                if (hasNonScalarEntry) continue;
             }
 
             // Check 3: allowedValues membership.
@@ -4024,7 +4036,7 @@ public static partial class ValidationPasses
                     var seen = new Dictionary<string, string>(StringComparer.Ordinal);
                     foreach (var (member, value) in stringMap)
                     {
-                        if (value is IReadOnlyList<object?> or IReadOnlyList<string>) continue;
+                        if (value is null or IReadOnlyList<object?> or IReadOnlyList<string> or IReadOnlyDictionary<string, object?>) continue;
                         if (value is not string { Length: > 0 } stored)
                         {
                             Bad($"member '{member}' must map to a non-empty string.");

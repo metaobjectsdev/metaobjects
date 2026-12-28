@@ -113,6 +113,12 @@ describe("the permission list", () => {
     });
   }
 
+  test("holds no update or delete for an append-only entity", async () => {
+    const children = [{ "object.entity": { ...entity("Entry")["object.entity"], "@appendOnly": true } }];
+    const ledger = modelPermissionsOf(await load({ library: null, children }));
+    expect(ledger).toEqual(["create", "get", "list"].map((v) => `acme::shop.Entry.${v}`));
+  });
+
   test("reads a model whose tenancy does not classify every object", async () => {
     const tenancy: TenancySettings = { tenant: "metaobjects::iam::Group", shared: [], sharedDefaults: [], ownedBy: {} };
     expect(modelPermissionsOf(await load({ tenancy }))).toEqual(modelPermissionsOf(await load()));

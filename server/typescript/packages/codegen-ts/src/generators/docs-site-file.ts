@@ -23,6 +23,7 @@ import { generateExplorerSite, readPromptTexts, type ExplorerOutput } from "@met
 import type { EmittedFile, GenContext, Generator, GeneratorFactory } from "../generator.js";
 import { DOCS_TARGET_NAME } from "../docs-run.js";
 import { runDocsView } from "../docs-view-run.js";
+import { buildScreensDocData } from "../screens-places-walk.js";
 import { makeScratchDir, removeTree } from "../scratch-dir.js";
 
 /** The site lands here, under the target. */
@@ -147,12 +148,14 @@ async function explorerSite(ctx: GenContext, project: string, prefix: string, op
         "`meta eject docs-site` to own the explorer's theme.",
     );
   }
+  const screens = buildScreensDocData(ctx.loadedRoot, { view, projectRoot: project });
   return buildInScratch(prefix, (outDir) => generateExplorerSite({
     view,
     outDir,
     title: opts?.title ?? (basename(project) || "Metadata"),
     stamp: opts?.stamp ?? "",
     texts,
+    ...(screens.places.length > 0 && { screens }),
     ...(opts?.output !== undefined && { output: opts.output }),
     ...(opts?.assetBase !== undefined ? { assetBase: opts.assetBase } : {}),
     ...owned,

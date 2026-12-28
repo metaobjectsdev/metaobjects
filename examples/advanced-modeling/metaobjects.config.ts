@@ -11,7 +11,7 @@ import { barrel } from "./codegen/generators/barrel";
 // React form, record and typed screens-model codegen (PATTERN 2 — entity views and
 // PATTERN 5 — app-owned `view.badge` drawn from `src/screens.tsx`).
 import { formFile, recordFile, screensModelFile } from "@metaobjectsdev/codegen-ts-react";
-import { tanstackGrid } from "@metaobjectsdev/codegen-ts-tanstack";
+import { tanstackGrid, tanstackQuery } from "@metaobjectsdev/codegen-ts-tanstack";
 // Template/payload codegen (PATTERN 4 — LLM/document payloads).
 import {
   promptRender,
@@ -48,6 +48,8 @@ export default defineConfig({
     screensModelFile(),
     formFile({ screens: "../screens" }),
     tanstackGrid({ screens: "../screens" }),
+    // Typed hooks, and a function and a hook for each command and state change of a purchase.
+    tanstackQuery({ filter: (e) => e.name === "Purchase" }),
     recordFile({ filter: (e) => e.name === "Purchase", screens: "../screens" }),
     promptRender(),
     outputParser(),

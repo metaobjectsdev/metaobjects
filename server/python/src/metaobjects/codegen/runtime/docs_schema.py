@@ -177,6 +177,8 @@ def _cardinality_phrase(cardinality: Any, through: str | None) -> str:
 def _field_accepts_save_from_view(node: Json, field: Json, mode: str) -> bool:
     if node["subType"] == _SUBTYPE_PROJECTION:
         return False
+    if mode == "update" and _attr_value(node["attrs"], "appendOnly") is True:
+        return False
     if _direct_members(field, _TYPE_ORIGIN):
         return False
     auto_set = _attr_value(field["attrs"], "autoSet")

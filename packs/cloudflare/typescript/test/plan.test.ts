@@ -624,3 +624,25 @@ describe("volumes, which Cloudflare has none of", () => {
     expect(await problems("quizbowl", () => {}, withVolume(false))).toEqual([]);
   });
 });
+
+describe("schedule time zones, which Cloudflare runs in UTC only", () => {
+  const withZone = (zone: string): string => {
+    const yaml = yamlOf("waypost").replace(
+      '              schedule: "0 4 * * 1-5"\n',
+      `              schedule: "0 4 * * 1-5"\n              timeZone: ${zone}\n`,
+    );
+    expect(yaml).not.toBe(yamlOf("waypost"));
+    return yaml;
+  };
+
+  test("a non-UTC @timeZone is refused", async () => {
+    const found = await problems("waypost", () => {}, withZone("America/New_York"));
+    expect(found).toEqual([
+      'ERR_CLOUDFLARE_SCHEDULE: app.job Trips.sweep: Cloudflare runs schedules in UTC only, and @timeZone is "America/New_York": remove @timeZone and give @schedule in UTC, or run the job on a platform that keeps a zone',
+    ]);
+  });
+
+  test("an explicit UTC @timeZone is accepted", async () => {
+    expect(await problems("waypost", () => {}, withZone("UTC"))).toEqual([]);
+  });
+});

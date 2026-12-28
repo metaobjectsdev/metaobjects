@@ -172,6 +172,11 @@ export function inferDialect(url: string): Dialect {
     case "postgres":
     case "postgresql":
       return "postgres";
+    case "mysql":
+      throw new Error(
+        "URL scheme 'mysql' is not supported: MetaObjects does not own a MySQL schema, and the fixed rows in `rows/` " +
+          "load on Postgres, SQLite and D1 only. Supported: file, libsql, postgres, postgresql",
+      );
     default:
       throw new Error(
         `unrecognized URL scheme '${scheme}'; supported: file, libsql, postgres, postgresql`,

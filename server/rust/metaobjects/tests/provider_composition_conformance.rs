@@ -391,3 +391,29 @@ fn attr_ownership_corpus_names_each_owner() {
         failures.join("\n")
     );
 }
+
+#[test]
+fn attr_conflict_messages_carry_metaobjects_removal_hint() {
+    let cases = [
+        (
+            vec!["attr-conflict-base", "attr-conflict-clash"],
+            "attr-conflict-base",
+        ),
+        (vec!["common-owner", "common-clash"], "common-owner"),
+        (vec!["common-owner", "common-sub-clash"], "common-owner"),
+        (vec!["common-sub-owner", "common-late"], "common-sub-owner"),
+    ];
+    for (names, owner) in cases {
+        let providers: Vec<Provider> = names.into_iter().map(named_provider).collect();
+        let err = compose_registry(&providers).expect_err("expected conflict");
+        assert_eq!(err.code, "ERR_PROVIDER_ATTR_CONFLICT");
+        let hint = format!(
+            "If \"{owner}\" is part of MetaObjects, MetaObjects now has this itself: remove yours."
+        );
+        assert!(
+            err.message.contains(&hint),
+            "expected hint `{hint}` in message `{}`",
+            err.message
+        );
+    }
+}

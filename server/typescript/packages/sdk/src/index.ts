@@ -16,7 +16,7 @@
 // shows `resolveCollection`, the documented single authority for locating a project.
 
 // Config
-export { ConfigSchema, DEFAULT_CONFIG, loadConfig, setConfigWarningSink, splitUnknownTopLevelKeys, CONFIG_TOP_LEVEL_KEYS, saveConfig, AllowTokenEnum, physicalNamingFromConfig, wireFormatFromConfig, enumDefaultsFromConfig, rulesSettingsFromConfig, apiPaginationFromConfig, apiUnknownFieldsFromConfig, apiGuardFromConfig, apiRowCheckFromConfig, tenancyFromConfig, appendOnlyFromConfig, HAND_EDITS_POLICIES, type HandEditsPolicy } from "./config.js";
+export { ConfigSchema, DEFAULT_CONFIG, loadConfig, setConfigWarningSink, splitUnknownTopLevelKeys, CONFIG_TOP_LEVEL_KEYS, REMOVED_APPEND_ONLY_CONFIG_MESSAGE, saveConfig, AllowTokenEnum, physicalNamingFromConfig, wireFormatFromConfig, enumDefaultsFromConfig, rulesSettingsFromConfig, apiPaginationFromConfig, apiUnknownFieldsFromConfig, apiGuardFromConfig, apiRowCheckFromConfig, tenancyFromConfig, timersFromConfig, HAND_EDITS_POLICIES, type HandEditsPolicy } from "./config.js";
 export type { Config } from "./config.js";
 
 // Settings (ADR-0070, calls 5 and 13): `.metaobjects/settings.json`, read by TypeScript only,
@@ -168,6 +168,10 @@ export type { DiscoveredRoot } from "./discovery.js";
 // Collection — the single authority on where a project's metadata lives
 export { resolveCollection, REFERENCE_ID_PREFIX } from "./collection.js";
 export type { Collection } from "./collection.js";
+
+// Fixed rows — the `rows/` files beside the source roots, found and parsed
+export { loadRowsFiles, parseRowsText, ROWS_DIR } from "./rows-files.js";
+export type { LoadedRowsFile, RowsFiles } from "./rows-files.js";
 
 // DEPRECATED (removed in 2.0) — workspace discovery over the v0.3 package.meta.json
 // prototype. Nothing in the toolchain calls it; cross-repo sharing is FR-023.

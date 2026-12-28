@@ -45,6 +45,7 @@ export { renderHelper, type RenderHelperOpts } from "./render-helper-file.js";
 export { apiDocsFile, type ApiDocsFileOpts } from "./api-docs-file.js";
 export { metamodelDocsFile, type MetamodelDocsFileOpts } from "./metamodel-docs-file.js";
 export { docsSiteFile, type DocsSiteFileOpts } from "./docs-site-file.js";
+export { screenMapFile, type ScreenMapFileOpts } from "./screen-map-file.js";
 export {
   templateGenerator,
   type TemplateGeneratorOpts,

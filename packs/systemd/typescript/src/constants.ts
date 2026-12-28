@@ -33,6 +33,14 @@ export const HOST_LOCAL = "local";
 export const SCOPES = ["system", "user"] as const;
 export type Scope = (typeof SCOPES)[number];
 
+/** The default time zone of a job's schedule when `@timeZone` is absent. */
+export const DEFAULT_TIME_ZONE = "UTC";
+
+/** What `systemdFiles()` writes: the whole host tree, or only scheduled jobs' `.service` and `.timer` units. */
+export const WRITE_TREE = "tree";
+export const WRITE_JOB_UNITS = "job-units";
+export type SystemdWriteMode = typeof WRITE_TREE | typeof WRITE_JOB_UNITS;
+
 /** An app's settings this pack reads, beside the `tag` and `replicas` every platform shares. */
 export const APP_SETTING_TAG = "tag";
 export const APP_SETTING_REPLICAS = "replicas";

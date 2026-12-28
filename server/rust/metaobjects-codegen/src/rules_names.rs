@@ -32,13 +32,14 @@
 //! no crate, so a model without the rules vocabulary generates nothing here.
 
 use metaobjects::config::ApiGuardMode;
-use metaobjects::rules_names::{rules_names_of, shell_error_codes};
+use metaobjects::rules_names::{rules_names_of, shell_error_codes, system_jobs_of};
 use metaobjects::validate::util::ObjectIndex;
 use metaobjects_codegen::generator::{
     ERR_NAME_COLLISION, ERR_UNSUPPORTED, EmittedFile, GenContext, GenError, Generator,
 };
 use metaobjects_codegen::layers::rules::{
-    EntityNames, LifecycleNames, RULES_SUFFIX, RulesCrate, permission_variant, rules_crates_in,
+    EntityNames, LifecycleNames, RULES_SUFFIX, RulesCrate, SystemJobsNames, permission_variant,
+    rules_crates_in,
 };
 use metaobjects_codegen::names::{literal, pascal, type_ident};
 use metaobjects_codegen::plan::Plan;
@@ -47,7 +48,7 @@ use metaobjects_codegen::writer::{
 };
 
 /// Bump when the emitted text changes shape, so a stored skip key never survives it.
-const FORMAT: u32 = 2;
+const FORMAT: u32 = 3;
 
 /// The line every generated Rust file starts with.
 pub const BANNER: &str = concat!(
@@ -125,6 +126,11 @@ pub trait RulesNamesParts {
     fn business_errors(&self, w: &mut CodeWriter, c: &RulesCrate) {
         business_errors(w, c);
     }
+
+    /// One system's `<system>_jobs.rs` module file.
+    fn system_jobs_file(&self, sys: &SystemJobsNames) -> Result<String, GenError> {
+        system_jobs_file(sys)
+    }
 }
 
 /// The shipped [`RulesNamesParts::render`], through `parts`.
@@ -142,7 +148,10 @@ pub fn render<P: RulesNamesParts + ?Sized>(
             &ctx.collection.config.rules,
             &|_| true,
         );
-        if packages.is_empty() {
+        let systems = system_jobs_of(ctx.tree, ctx.root, &|key| {
+            !ctx.reference_nodes.contains(key) && ctx.collection.in_scope(key)
+        });
+        if packages.is_empty() && systems.is_empty() {
             return Ok(Vec::new());
         }
     }
@@ -177,6 +186,12 @@ pub fn render<P: RulesNamesParts + ?Sized>(
             format!("{name}/src/lib.rs"),
             parts.lib_file(&c)?,
         ));
+        for sys in &c.systems {
+            files.push(EmittedFile::new(
+                format!("{name}/src/{}.rs", sys.module),
+                parts.system_jobs_file(sys)?,
+            ));
+        }
     }
     Ok(files)
 }
@@ -229,16 +244,67 @@ pub fn lib_file<P: RulesNamesParts + ?Sized>(
     })
     .map_err(wrap)?;
     items.push(header);
-    items.push(item(|w| parts.shell_errors(w)).map_err(wrap)?);
-    for e in &c.entities {
-        items.push(item(|w| parts.entity_module(w, e)).map_err(wrap)?);
+    for sys in &c.systems {
+        items.push(
+            item(|w| {
+                w.line(format!("pub mod {};", sys.module));
+                w.line(format!("pub use {}::{};", sys.module, sys.enum_name));
+            })
+            .map_err(wrap)?,
+        );
     }
-    if !c.operations.is_empty() {
-        items.push(item(|w| parts.operations(w, c)).map_err(wrap)?);
+    if c.has_rules() {
+        items.push(item(|w| parts.shell_errors(w)).map_err(wrap)?);
+        for e in &c.entities {
+            items.push(item(|w| parts.entity_module(w, e)).map_err(wrap)?);
+        }
+        if !c.operations.is_empty() {
+            items.push(item(|w| parts.operations(w, c)).map_err(wrap)?);
+        }
+        items.push(item(|w| parts.permissions(w, c)).map_err(wrap)?);
+        items.push(item(|w| parts.business_errors(w, c)).map_err(wrap)?);
     }
-    items.push(item(|w| parts.permissions(w, c)).map_err(wrap)?);
-    items.push(item(|w| parts.business_errors(w, c)).map_err(wrap)?);
     Ok(file(BANNER, &items))
+}
+
+/// The shipped [`RulesNamesParts::system_jobs_file`].
+pub fn system_jobs_file(sys: &SystemJobsNames) -> Result<String, GenError> {
+    let variants: Vec<String> = sys.jobs.iter().map(|(_, v)| v.clone()).collect();
+    let body = item(|w| {
+        w.doc(&format!(
+            "Scheduled jobs of system `{}`: each job's name, cron schedule and time zone.",
+            sys.system
+        ));
+        closed_enum(w, &sys.enum_name, &variants, |w| {
+            match_fn(
+                w,
+                "The job's name in the model.",
+                "name(self) -> &'static str",
+                &sys.enum_name,
+                sys.jobs.iter().map(|(j, v)| (v.clone(), str_lit(&j.name))),
+            );
+            match_fn(
+                w,
+                "The job's cron schedule as declared (`@schedule`).",
+                "schedule(self) -> &'static str",
+                &sys.enum_name,
+                sys.jobs
+                    .iter()
+                    .map(|(j, v)| (v.clone(), str_lit(&j.schedule))),
+            );
+            match_fn(
+                w,
+                "The IANA time zone `@schedule` is read in (`\"UTC\"` when absent).",
+                "time_zone(self) -> &'static str",
+                &sys.enum_name,
+                sys.jobs
+                    .iter()
+                    .map(|(j, v)| (v.clone(), str_lit(&j.time_zone))),
+            );
+        });
+    })
+    .map_err(wrap)?;
+    Ok(file(BANNER, &[body]))
 }
 
 /// `pub enum <name> { A, B }` and the `impl` head with `ALL`; `body` adds the rest of the impl.

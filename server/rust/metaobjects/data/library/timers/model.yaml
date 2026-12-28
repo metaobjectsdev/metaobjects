@@ -1,0 +1,38 @@
+# library/timers/model.yaml — the CORE layer: one read address for in-process call timings.
+#
+# Adopters opt in via `libraries: ["timers"]` in .metaobjects/config.json.
+# Separate from `"timers": { "generate": true }`: works with hand-written `timed()` calls alone.
+# Declares no `source.rdb`, so opting in adds zero tables.
+metadata:
+  package: metaobjects::timers
+  children:
+    - object.value:
+        name: TimerQuestion            # the filters, all optional
+        children:
+          - field.boolean:   { name: includeZero }
+          - field.double:    { name: slowerThanMs }
+          - field.long:      { name: minCalls }
+          - field.timestamp: { name: changedSince }
+          - field.int:       { name: top }
+    - object.value:
+        name: TimerRow
+        children:
+          - field.string: { name: name }      # full model name
+          - field.string: { name: kind }      # list, create, a hand-written word
+          - field.long:   { name: calls }
+          - field.long:   { name: failed }
+          - field.double: { name: totalMs }
+          - field.double: { name: p50Ms }
+          - field.double: { name: p95Ms }
+          - field.double: { name: maxMs }
+    - api.operational:
+        name: Timers
+        children:
+          - operation.query:
+              name: timers
+              inputRef: TimerQuestion
+              outputRef: TimerRow
+              many: true
+              permission: timers.read
+              children:
+                - binding.rest: { method: GET, path: /timers }

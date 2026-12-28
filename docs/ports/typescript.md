@@ -582,15 +582,97 @@ objects, because they issue queries of their own. See [tenant scoping](../featur
 
 ### Rows that are only ever added
 
-`appendOnly` in the same file (preview) lists objects whose rows are never changed: every generator
-that writes data access leaves out their update, delete and transitions, and `routesFile()` and
-`routesFileHono()` refuse them. See [append-only objects](../features/audit.md#append-only-objects).
+`@appendOnly: true` on an `object.entity` (inherited via `extends`, ADR-0074) marks objects whose
+rows are never changed: every generator that writes data access leaves out their update, delete and
+transitions, `routesFile()` and `routesFileHono()` refuse them by name, the runtime `ObjectManager`
+refuses update and delete, generated database rights omit `UPDATE`, `DELETE` and `TRUNCATE`, and
+`meta verify --db` checks them. See [append-only objects](../features/audit.md#append-only-objects).
 
 ### Who changed what
 
 `auditEvents()` (stable name `audit-events`, preview) writes the service's write hook that records
 each change in the `audit` library's table, in the transaction of the change. It needs `entity` and
-`service`, and the table listed under `appendOnly`. See [audit history](../features/audit.md).
+`service`. `AuditEntry` already carries `appendOnly: true` in the `audit` library. See
+[audit history](../features/audit.md).
+
+### Call timers: the `timers` block
+
+Off by default. Adding `"timers": { "generate": true }` to `.metaobjects/config.json` emits call
+timers into generated TypeScript routes (`routesFile()`, `routesFileHono()`), services
+(`serviceFile()`) and queries (`queriesFile()`), at the shared mount, scope and query helpers they
+already call. Absent or `false` leaves generated code byte-identical. Nothing about timers is
+metadata.
+
+```json
+{
+  "timers": { "generate": true }
+}
+```
+
+Timers live in `@metaobjectsdev/runtime-ts` (and the zero-dependency subpath
+`@metaobjectsdev/runtime-ts/timers`). Each `(name, kind)` pair keeps one fixed-size record — calls,
+failures, total, fastest, slowest and 100 logarithmic buckets for `p50Ms`, `p95Ms` and `p99Ms` —
+capped at 10,000 distinct names per process with a single overflow row for any beyond the cap.
+A failing or throwing call is counted and its error passes through unchanged; timer internals never
+cause a call to fail. Reading via `getTimerSnapshot()` never resets counters.
+
+`timed()` adds about 0.16 microseconds (158 ns) to a synchronous call and 0.21 microseconds
+(213 ns) to an asynchronous one: the 5-round median overhead over an untimed baseline across
+1,000,000 sync and 200,000 async JIT-warmed calls on Bun 1.4.5, Linux x64, AMD Ryzen 9 9950X.
+
+Hand-written code can time any sync or async step in one line, whether `timers.generate` is on or
+off:
+
+```ts
+import { timed } from "@metaobjectsdev/runtime-ts";
+
+const quote = await timed("acme::shipping::Shipment", "priceCheck", () => priceOrder(order));
+```
+
+Pass the full name as a string so the row matches the generated rows, which use the
+fully qualified entity name. Passing the entity constant records under its short name, so two
+entities with the same short name share one row.
+
+### Reading timings: the `timers` library
+
+Opt into `"libraries": ["timers"]` in `.metaobjects/config.json` to add the `metaobjects::timers`
+read surface (`TimerQuestion`, `TimerRow`, and `GET /timers` on `api.operational` `Timers` with
+permission `timers.read`). It declares no tables and no new metadata words, loads in all six
+ports, and is independent of `"timers": { "generate": true }` — it works with hand-written
+`timed()` calls alone.
+
+Mount the TypeScript answering route with `mountTimersRoute` (`@metaobjectsdev/runtime-ts/fastify`)
+or `mountTimersRouteHono` (`@metaobjectsdev/runtime-ts/hono`), passing the **name** of the
+environment variable that holds a declared secret of the project (`credential.secret` or a
+`@secret: true` field on `object.settings`):
+
+```ts
+import { mountTimersRoute } from "@metaobjectsdev/runtime-ts/fastify";
+
+mountTimersRoute({ fastify: app, keyEnv: "TIMERS_KEY", prefix: "/api" });
+```
+
+When the variable named by `keyEnv` is unset or empty, the route is not registered at all, so the
+address does not exist. When it is set, callers send `Authorization: Bearer <key>`; a missing or
+wrong key is compared in constant time and answered through the framework's own 404 handler
+(byte-for-byte identical to any unknown address), and no key is ever logged. `createTimersGuard`
+exposes the same constant-time `timers.read` check for generated services or custom transports.
+
+Five optional query filters narrow the answer — `includeZero` (default `false`), `slowerThanMs`
+(95th percentile strictly above the threshold), `minCalls`, `changedSince` (ISO-8601 timestamp or
+UTC `HH:MM`), and `top` (default `50`, ordered by share of total time descending). An unknown
+filter or invalid value answers `400` (`invalid_filter_field` / `invalid_filter_value`). Reading
+never resets counters. Compact text (`text/plain; charset=utf-8`) is the default; send
+`Accept: application/json` for a `TimerRow[]` JSON array:
+
+```
+timers[20 of 1,230 with calls]{name,kind,calls,failed,p50ms,p95ms,share}:
+  quillhaven::parcels::ShipmentView,list,11520,23,210,1900,41%
+  quillhaven::parcels::Shipment,create,4310,4,88,240,18%
+  quillhaven::rates::Rates,rateLookup,3720,260,410,1200,15%
+since: 2026-12-27 12:04 (process start)   copy: 7c1e
+more: top=50 · slowerThanMs=500 · changedSince=13:55
+```
 
 ### Decimals and null members on the wire
 
@@ -993,7 +1075,7 @@ export default defineConfig({
 Generated `Author.routes.hono.ts`:
 
 ```ts
-// @generated by @metaobjectsdev/codegen-ts — Change the model and run meta gen. A hand edit is merged, but meta verify --codegen fails on it unless the project allows hand edits.
+// @generated by @metaobjectsdev/codegen-ts — Change the model and run meta gen. A hand edit is merged, but meta verify --codegen reports it, and fails on it if verify.handEdits is fail.
 import {
   Author,
   authors,

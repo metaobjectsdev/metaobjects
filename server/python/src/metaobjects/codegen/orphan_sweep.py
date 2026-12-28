@@ -26,9 +26,14 @@ part would look orphaned.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..meta.core.renames.renamed_from import old_names_of
+from ..meta.core.renames.renames_constants import RENAMED_FROM_KEY_NAME
+from ..meta.meta_data import MetaData
+from ..naming import strip_package
 from .overwrite_policy import (
     _load_hashes,
     _save_hashes,
@@ -195,13 +200,45 @@ def sweep_orphans(
     return result
 
 
-def refused_orphan_message(paths: list[str], owner: str = "metaobjects gen") -> str:
+def refused_orphan_message(
+    paths: list[str], owner: str = "metaobjects gen", root: MetaData | None = None
+) -> str:
     """The warning for edited orphans. The same wording as ``codegen-ts``'s
     ``refusedOrphanMessage``: it says what happened, why nothing was deleted, and the two
-    ways out, because an unexplained refusal invites deleting the file blind."""
+    ways out, because an unexplained refusal invites deleting the file blind. With the loaded
+    ``root``, a renamed object (``@renamedFrom``) is named for each file with its old name."""
     return (
         f"{owner}: {len(paths)} generated file(s) are no longer generated but have been "
         f"edited by hand, so they were NOT deleted: {', '.join(paths)}. Delete each one, or, "
         f"if what produced it was renamed, move your edits into the newly generated file "
         f"first and then delete it (regeneration cannot follow a rename)."
-    )
+    ) + ("" if root is None else _renamed_object_notes(paths, root))
+
+
+def _words_of(name: str) -> str:
+    """The words of an identifier or a file name: ``OrderLine.queries.ts`` and ``order_line``
+    share two."""
+    words = re.split(r"[^A-Za-z0-9]+", re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name))
+    return f" {' '.join(w for w in words if w).lower()} "
+
+
+def _renamed_object_notes(paths: list[str], root: MetaData) -> str:
+    """One sentence per renamed root-level object whose old name is in one of the file names. A
+    name holding two of them (``customer_order.py`` for ``Customer`` and ``CustomerOrder``)
+    counts for the longest."""
+    renamed = [
+        (
+            _words_of(strip_package(old[0])),
+            f" '{old[0]}' was renamed to '{node.resolution_key()}': "
+            "its files are now generated under that name.",
+        )
+        for node in root.children()
+        for old in old_names_of(node, RENAMED_FROM_KEY_NAME)
+    ]
+    notes: dict[str, None] = {}
+    for path in paths:
+        file = _words_of(path.rsplit("/", 1)[-1])
+        held = [(words, note) for words, note in renamed if words in file]
+        longest = max((len(words) for words, _ in held), default=0)
+        notes.update((note, None) for words, note in held if len(words) == longest)
+    return "".join(notes)

@@ -34,6 +34,7 @@ import { eq, inArray } from "drizzle-orm";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { pgPoolCloser } from "../src/pg-pool-close.ts";
 import { startPostgres, type RunningPg } from "../src/postgres-container.ts";
 
 /** The project setting `"naming": { "columns": "literal" }` (ADR-0058), set where the
@@ -94,6 +95,7 @@ function metaStringBacked(): string {
 let runningPg: RunningPg;
 let pool: Pool;
 let k: Kysely<any>;
+let closeK: (() => Promise<void>) | undefined;
 /** Shared with the generated-codec block below, which needs its own Drizzle pool
  *  against the SAME database the DDL was applied to. */
 let pg2Uri: string;
@@ -103,10 +105,11 @@ beforeAll(async () => {
   pg2Uri = runningPg.connectionUri;
   pool = new Pool({ connectionString: runningPg.connectionUri });
   k = new Kysely<any>({ dialect: new PostgresDialect({ pool }) });
+  closeK = pgPoolCloser(pool, () => k.destroy());
 }, 120_000);
 
 afterAll(async () => {
-  await k?.destroy();
+  await closeK?.();
   await runningPg?.stop();
 });
 
@@ -249,6 +252,7 @@ describe("int-backed field.enum — generated codec against real Postgres", () =
   let ordersTable: any;
   let gdb: any;
   let gpool: pg.Pool;
+  let closeGpool: (() => Promise<void>) | undefined;
 
   beforeAll(async () => {
     const here = dirname(fileURLToPath(import.meta.url));
@@ -276,11 +280,12 @@ describe("int-backed field.enum — generated codec against real Postgres", () =
     expect(ordersTable).toBeDefined();
 
     gpool = new pg.Pool({ connectionString: pg2Uri });
+    closeGpool = pgPoolCloser(gpool);
     gdb = drizzle(gpool);
   }, 180_000);
 
   afterAll(async () => {
-    await gpool?.end();
+    await closeGpool?.();
     rmSync(tmp, { recursive: true, force: true });
   });
 
@@ -496,6 +501,7 @@ describe("int-backed field.enum under TPH — real Postgres", () => {
   let q: any;          // the generated Auth.queries module
   let tphDb: any;      // Drizzle handle against the same database
   let tphPool: pg.Pool;
+  let closeTphPool: (() => Promise<void>) | undefined;
 
   beforeAll(async () => {
     const here = dirname(fileURLToPath(import.meta.url));
@@ -517,11 +523,12 @@ describe("int-backed field.enum under TPH — real Postgres", () => {
     // it is imported exactly as emitted.
     q = await import(pathToFileURL(join(tphTmp, "Auth.queries.ts")).href);
     tphPool = new pg.Pool({ connectionString: pg2Uri });
+    closeTphPool = pgPoolCloser(tphPool);
     tphDb = drizzle(tphPool);
   }, 180_000);
 
   afterAll(async () => {
-    await tphPool?.end();
+    await closeTphPool?.();
     rmSync(tphTmp, { recursive: true, force: true });
   });
 

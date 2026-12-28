@@ -59,6 +59,7 @@ import {
 import { is } from "drizzle-orm";
 import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
 import pg from "pg";
+import { pgPoolCloser } from "./pg-pool-close.ts";
 
 /** One foreign key, reduced to what the contract is about. Columns keep key order. */
 export interface Fk {
@@ -159,6 +160,7 @@ export function expectedForeignKeys(root: MetaRoot, strategy: ColumnNamingStrate
 /** What Postgres itself says the FKs are, straight from pg_catalog. */
 export async function actualForeignKeys(connectionUri: string, schema = "public"): Promise<Fk[]> {
   const pool = new pg.Pool({ connectionString: connectionUri });
+  const closePool = pgPoolCloser(pool);
   try {
     const { rows } = await pool.query<{ table: string; columns: string[]; ref_table: string; ref_columns: string[] }>(
       `SELECT src.relname AS table,
@@ -178,13 +180,14 @@ export async function actualForeignKeys(connectionUri: string, schema = "public"
       .map((r) => ({ table: r.table, columns: r.columns, refTable: r.ref_table, refColumns: r.ref_columns }))
       .sort((a, b) => fkKey(a).localeCompare(fkKey(b)));
   } finally {
-    await pool.end();
+    await closePool();
   }
 }
 
 /** What Postgres itself says the columns are, per table. */
 export async function actualColumns(connectionUri: string, schema = "public"): Promise<Map<string, Set<string>>> {
   const pool = new pg.Pool({ connectionString: connectionUri });
+  const closePool = pgPoolCloser(pool);
   try {
     const { rows } = await pool.query<{ table_name: string; column_name: string }>(
       `SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = $1`,
@@ -198,7 +201,7 @@ export async function actualColumns(connectionUri: string, schema = "public"): P
     }
     return out;
   } finally {
-    await pool.end();
+    await closePool();
   }
 }
 

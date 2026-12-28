@@ -618,9 +618,9 @@ public class PlantUMLWriter extends FileDirectWriter<PlantUMLWriter> {
         else if ( val instanceof Double ) {
             return val.toString();
         }
-        else if ( val instanceof Properties) {
+        else if ( val instanceof Map<?, ?> map ) {
             StringBuilder b = new StringBuilder();
-            for (Map.Entry<Object,Object> e : (((Properties) val).entrySet()) ) {
+            for (Map.Entry<?, ?> e : map.entrySet()) {
                 if ( b.length() > 0 ) b.append( ',' );
                 b.append( e.getKey() ).append(':').append( e.getValue() );
             }

@@ -29,8 +29,10 @@
     `400 filter.leading_wildcard_disallowed` (use `?search=` or remove the leading `%`).
   - The TypeScript web client (`@metaobjectsdev/runtime-web`, `@metaobjectsdev/tanstack`, and
     generated client hooks) exposes `sort` (single or multi-key), `withMore`, `withNext`, `after`,
-    `ListPageResponse`, and the `format` parameter in the filter query builder. Generated-output
-    change — regenerate to pick it up; three-way merge preserves hand edits.
+    `ListPageResponse`, and the `format` parameter in the filter query builder, and the generated
+    TypeScript `<Entity>Filter` type also gained `search` and `withCount` alongside those options,
+    with `format` accepting `"csv" | "json" | "xml"`. Generated-output change — regenerate to pick
+    it up; three-way merge preserves hand edits.
 
   Upgrading: in `MetaObjects.Codegen.Generators.RoutesGenerator` (C#), the removed protected
   helpers `NullsLargestSort` and `WriteListPage` are replaced by `WriteListQuery` and

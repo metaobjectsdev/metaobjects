@@ -626,7 +626,7 @@ pub fn client_item(
                 );
             }
             if let (Some((key_name, _)), Some(id)) = (&key, &id) {
-                if !route.read_only {
+                if !route.read_only && !route.append_only {
                     call(
                         w,
                         &format!(

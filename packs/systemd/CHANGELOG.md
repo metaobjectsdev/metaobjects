@@ -4,6 +4,16 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 ## [0.1.0] - unreleased
 
+- **Requires core 1.4 (`>=1.4.0-0 <2.0.0`).** The range was `>=1.3.0 <2.0.0`; `-0` lets a 1.4.0 release candidate in.
+  Upgrading: move every pack you use in the same change as core. `pack-config` `0.1.0-rc.1` does not load on core 1.4.
+
+- **New: `app.job @timeZone` and `write: "job-units"`.** A scheduled job with an IANA `@timeZone` (such as
+  `America/New_York`) writes that zone into its timer's `OnCalendar=` lines, timer comment and README so it keeps
+  its local hour across daylight-saving changes; unknown or wrong-case zone names are refused
+  (`ERR_SYSTEMD_SCHEDULE`). `systemdFiles({ write: "job-units" })` writes only each scheduled job's `.service`
+  and `.timer` units, marking `.release/release.env` optional for projects that deploy themselves (and refusing
+  `build.image` jobs with `ERR_SYSTEMD_SETTING`).
+
 - **New: an app gets the volumes its role is granted (`grant.volume`).** `<VOLUME>_PATH` holds the directory for a
   `build.command` and the mount path for a `build.image`; `access: read` becomes `ReadOnlyPaths=` or a read-only
   mount. A unit does not start while the directory is missing, so run the volume's `provision.sh` first. New

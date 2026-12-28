@@ -30,7 +30,7 @@
 // subtype segment in the path would be decorative. `sourceDiscriminator` adds a stage 0
 // that checks the source row's own discriminator first.
 
-import type { FastifyInstance, FastifyRequest, RouteShorthandOptions } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest, RouteShorthandOptions } from "fastify";
 import { m2mRelated, type M2mKeyColumns } from "../m2m-read.js";
 import { InvalidIdError } from "../read-only-read.js";
 import type { ColumnMap } from "../column-map.js";
@@ -40,6 +40,7 @@ import { withContractErrorHandler } from "./route-error-handler.js";
 import { evaluateRouteGuard, type RoutePolicy } from "../route-guard-policy.js";
 import { FilterParseError, parseM2mPage, type PageSize } from "./list-params.js";
 import { contractErrorCode } from "./util.js";
+import { timed } from "../timers.js";
 
 /** Permission guard for a Fastify M:N traversal mount (asks target entity's `list`). */
 export interface FastifyM2mGuard<P extends string = string, A = unknown> {
@@ -103,6 +104,8 @@ export interface M2mRouteOptions extends WireOptions {
   guard?: FastifyM2mGuard<any, any>;
   /** Project `api.pagination` setting (`maxLimit` governs the M:N ceiling; default 1000). */
   pagination?: PageSize;
+  /** Full model name (`pkg::Entity`) when `timers.generate` is true; absent disables timing. */
+  timerName?: string;
 }
 
 export function mountM2mRoute(opts: M2mRouteOptions): void {
@@ -114,7 +117,7 @@ export function mountM2mRoute(opts: M2mRouteOptions): void {
     : timestampWireMapped(opts.targetTable, opts.columnMap);
   const toWire = withWire(ts, opts);
 
-  opts.fastify.get(route, ro, async (req, reply) => {
+  const handler = async (req: FastifyRequest, reply: FastifyReply) => {
     if (opts.guard !== undefined) {
       const denied = await evaluateRouteGuard(opts.guard.policy, opts.guard.permission, await opts.guard.getActor(req));
       if (denied !== undefined) return reply.code(denied.status).send(denied.body);
@@ -130,5 +133,10 @@ export function mountM2mRoute(opts: M2mRouteOptions): void {
       }
       throw e;
     }
-  });
+  };
+  opts.fastify.get(
+    route,
+    ro,
+    opts.timerName === undefined ? handler : (req, reply) => timed(opts.timerName!, opts.relationName, () => handler(req, reply)),
+  );
 }

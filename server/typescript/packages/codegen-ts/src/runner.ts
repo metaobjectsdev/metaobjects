@@ -1572,7 +1572,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
         else list.push(relPath);
       }
       for (const [owner, paths] of byGenerator) {
-        warnings.push(refusedOrphanMessage(paths, owner));
+        warnings.push(refusedOrphanMessage(paths, owner, root));
       }
     }
     // `handEdits: "overwrite"` asked for these, so each is named on its own line: a

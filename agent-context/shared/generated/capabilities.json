@@ -1949,7 +1949,7 @@
         "docs-site"
       ],
       "notAGap": false,
-      "hunt": "`@description`, `@title`, `@summary`, `@notes`, `@deprecated`, `@replacedBy`, `@seeAlso`,\n`@aliases` — hunt weak/absent generated docs and deprecation tracked only in code comments;\nthese doc attrs flow into JSDoc / XML-doc / Postgres `COMMENT` / Mermaid doc-gen, and\n`@deprecated` / `@replacedBy` model lifecycle the codebase tracks by hand. (`@notes` is the\ninternal-only rationale slot — never emitted to user-facing doc-gen.)",
+      "hunt": "`@description`, `@title`, `@summary`, `@notes`, `@deprecated`, `@replacedBy`, `@seeAlso`,\n`@aliases` — hunt weak/absent generated docs and deprecation tracked only in code comments;\nthese doc attrs flow into JSDoc / XML-doc / Postgres `COMMENT` / Mermaid doc-gen, and\n`@deprecated` / `@replacedBy` model lifecycle the codebase tracks by hand. (`@notes` is the\ninternal-only rationale slot — never emitted to user-facing doc-gen.) `@renamedFrom` on any\nitem records its old name, so `meta migrate` keeps the data: hunt rename steps written by\nhand in migrations.",
       "layers": [
         "docs"
       ]
@@ -2067,12 +2067,14 @@
         "place.page"
       ],
       "generators": [
-        "screens-routes"
+        "screens-routes",
+        "screen-map"
       ],
       "whenMissing": "It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built menus and routes only where that client is in use.",
       "notAGap": false,
       "hunt": "**Screens places, menus and routes** (`place.page` with `@opens`, `app.client @shell`) —\nhunt manually assembled client route tables, navigation menus, and raw path strings linking\nbetween screens when the model declares its places and frame; `screens-routes` emits typed\nplaces, menus, `canOpen`, model-typed `useOpen`, and routes from the screen map.",
       "layers": [
+        "docs",
         "client"
       ]
     },

@@ -17,6 +17,7 @@ import { SCREENS_PROVIDER_ID } from "../src/presentation/screens/screens-provide
  *  the systems provider's (systems-rules.ts), and the screens provider's `groups` rule. */
 const CORE_RULES = [
   ["credential-by-view", "metaobjects-core-types"],
+  ["append-only-cascade-delete", "metaobjects-core-types"],
   [DEFAULT_IS_EXPRESSION_RULE_ID, "metaobjects-db"],
   ["apis", SYSTEMS_CORE_PROVIDER_ID],
   ["extracts", SYSTEMS_CORE_PROVIDER_ID],

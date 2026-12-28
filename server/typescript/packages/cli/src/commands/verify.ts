@@ -29,6 +29,7 @@ import {
   unenforcedLifecycleRows,
   routesUnguardedRows,
   hiddenFieldWritableRows,
+  screenPlaceRows,
   tenancyRows,
   starViewRows,
   advisoryHelpLines,
@@ -51,6 +52,11 @@ import { scanForStarViews, type ViewStarFinding } from "../lib/view-star-advisor
 import { scanForUnguardedRoutes, type UnguardedRoutesFinding } from "../lib/routes-unguarded-advisory.js";
 import { scanForTenancy, type TenancyFinding } from "../lib/tenancy-advisory.js";
 import { scanForWritableHiddenFields, type WritableHiddenFieldFinding } from "../lib/hidden-field-writable-advisory.js";
+import {
+  scanForUnboundWrittenPlaces,
+  scanForUnreachablePlaces,
+  type ScreenPlaceAdvisoryFinding,
+} from "../lib/screens-advisory.js";
 import { warnIfAgentContextMissesRequirements, warnIfAgentContextStale } from "../lib/agent-context-staleness.js";
 import { warnIfManifestIgnored } from "../lib/manifest-ignored-check.js";
 import { scanSourceForAntiPatterns } from "../lib/anti-patterns.js";
@@ -67,7 +73,7 @@ import { responseFindings } from "../lib/response-verify.js";
 import { loadMemoryOptionsFrom, loadMetaobjectsConfig, RemovedNamingConfigError, resolveGenCollection, resolveGenConfigDir } from "../lib/load-metaobjects-config.js";
 import { collectionLoadOptions } from "../lib/collection-load-options.js";
 import { schemaBuildOptions, type SchemaBuildOptions } from "../lib/schema-build-options.js";
-import { computeCodegenDrift } from "../lib/codegen-drift.js";
+import { computeCodegenDrift, generatorsReproduce } from "../lib/codegen-drift.js";
 import { computeGenInputs, decideVerifyNoDrift, isCi, withModel } from "../lib/gen-fingerprint.js";
 import { declaredGeneratorNames, isModelRefusal, modelHashTree, partitionGeneratorsOff, walkRequirements } from "@metaobjectsdev/codegen-ts";
 import { composeCatalog, packagedWiring } from "../lib/catalog.js";
@@ -97,6 +103,7 @@ import {
   type TestOutcome,
 } from "../lib/requirement-results.js";
 import { lintRequirements } from "../lib/requirement-lint.js";
+import { checkRenames } from "../lib/renames-check.js";
 import { checkRules, type RulesSummary } from "../lib/rules-check.js";
 import { checkModelRules, type ModelRulesSummary } from "../lib/model-rules-check.js";
 import { lintOverlays } from "../lib/overlay-lint.js";
@@ -105,6 +112,7 @@ import { lintDeprecatedReferences } from "../lib/deprecation-lint.js";
 import { lintDuplicateFields, lintReferenceFields } from "../lib/field-lint.js";
 import { FileSource } from "@metaobjectsdev/metadata/core";
 import { describeExprCanonPath, shadowSession, type ShadowSession } from "../lib/shadow.js";
+import { withCommittedOrigins } from "../lib/committed-origins.js";
 import { resolveD1Config, resolveMigrateConfig, type ResolvedMigrateConfig } from "../lib/config.js";
 import {
   buildWranglerExecuteArgs,
@@ -120,6 +128,8 @@ import { tokensToAllowOptions, describeChange } from "../lib/allow.js";
 import {
   computeDrift,
   computeDriftFromActual,
+  isModelRenameError,
+  type RenamedFromUse,
   collectUnmanagedNames,
   excludeFromSnapshot,
   scopedDiffInputs,
@@ -143,6 +153,7 @@ import {
   type SchemaSnapshot,
   introspectD1,
   parseD1Rows,
+  type RowsQuery,
   findWranglerConfig,
   parseWranglerConfig,
   resolveD1Binding,
@@ -214,6 +225,7 @@ import {
   scanUuidPlaces, uuidPlacesOf, UUID_SAMPLE_LIMIT, uuidValuesReport, type UuidColumnResult, type UuidScanDialect,
 } from "../lib/uuid-values-check.js";
 import { sql } from "kysely";
+import { verifyFixedRows } from "../lib/fixed-rows.js";
 
 // Loader error code (from @metaobjectsdev/metadata's ERROR_CODES) raised by the
 // ADR-0023 strict-attr check for an undeclared/typo'd own @attr. Not individually
@@ -538,6 +550,9 @@ export async function verifyCommand(
     skippedSection("the deprecated-reference lint did not run");
   let fieldSection: AdvisorySection<AdvisoryDiagnosticRow> =
     skippedSection("the field lint did not run");
+  // ADR-0076 — old names no tool here renames.
+  let renameSection: AdvisorySection<AdvisoryDiagnosticRow> =
+    skippedSection("the renames check did not run");
   // The ledger counts `meta verify` prints on every run. Undefined for a project
   // declaring no requirement.* node at all (opt-in by declaration) — the payload
   // then omits the block rather than reporting zeroes that would read as an empty
@@ -608,6 +623,10 @@ export async function verifyCommand(
   // Whitespace in a node's `name` — loads clean on every port, almost never meant.
   // Runs on every `meta verify`; warnings ONLY, never changes the exit code.
   runNameLintAdvisory();
+
+  // What a rename in the model leaves for a person to do (ADR-0076): an old name no tool here
+  // renames. Runs on every `meta verify`; warnings ONLY, never changes the exit code.
+  runRenamesAdvisory();
 
   // #305 — a node that depends (extends/@objectRef/@references/origin
   // @from/@of/@via) on a `deprecated` node. Runs on every `meta verify`;
@@ -681,6 +700,7 @@ export async function verifyCommand(
         names: nameSection,
         deprecations: deprecationSection,
         fields: fieldSection,
+        renames: renameSection,
         ...(rulesSection !== undefined ? { rules: rulesSection } : {}),
         ...(rulesSummary !== undefined ? { rulesCounts: rulesSummary } : {}),
         ...(modelRulesSection !== undefined ? { modelRules: modelRulesSection } : {}),
@@ -867,7 +887,7 @@ export async function verifyCommand(
           dialect,
           views: buildProjectionViews(root, { dialect }),
         });
-        governed = scopeExpectedSchema(built, schemaScope, importedOption(collection));
+        governed = scopeExpectedSchema(built, schemaScope, { prior: snapshot, ...importedOption(collection) });
       } catch (err) {
         if (isEnumLengthRefusal(err)) return refuseEnumLength(err);
         if (isDuplicateSqlNameError(err)) { log.error(`verify: ${err.message}`); return 1; }
@@ -1036,6 +1056,13 @@ export async function verifyCommand(
       return wrongExit;
     }
     return 0;
+  }
+
+  // -- renames nothing here applies (ADR-0076) --------------------------------
+  function runRenamesAdvisory(): void {
+    const found = checkRenames(root, collection.rulesSettings);
+    warnCapped(found.map(formatDiagnostic), flags.limit, { structured });
+    renameSection = ranSection(found.map((d) => toDiagnosticRow(d, "lint")));
   }
 
   // -- business rules (ADR-0066) ----------------------------------------------
@@ -1384,6 +1411,29 @@ export async function verifyCommand(
       // advisory only — never breaks verify.
     }
 
+    // Screen-map advisories: places not reached by any arrow from a frame (WARN_PLACE_UNREACHABLE)
+    // and written places with no component bound in defineScreens({ pages }) (WARN_PLACE_NO_COMPONENT).
+    // Advisory only — never fails the build.
+    let unreachablePlaces: ScreenPlaceAdvisoryFinding[] = [];
+    let unboundWrittenPlaces: ScreenPlaceAdvisoryFinding[] = [];
+    const screensFallbackDir = sourceRootsOf(collection)[0];
+    try {
+      unreachablePlaces = scanForUnreachablePlaces(root, {
+        skip: collection.imported,
+        fallbackFile: screensFallbackDir,
+      });
+    } catch {
+      // advisory only — never breaks verify.
+    }
+    try {
+      unboundWrittenPlaces = scanForUnboundWrittenPlaces(root, projectRoot, {
+        skip: collection.imported,
+        fallbackFile: screensFallbackDir,
+      });
+    } catch {
+      // advisory only — never breaks verify.
+    }
+
     // Self-cleanup: whole generator categories nothing uses, owned copies that are the shipped
     // reference, and literals that retype a generated name. Only with a loaded TypeScript config,
     // whose generator list and gen-state they read. Each is advisory, in its own try.
@@ -1512,6 +1562,8 @@ export async function verifyCommand(
       { rows: routesUnguardedRows(unguardedRoutes), header: () => `generated routes have no "api.guard" setting` },
       { rows: tenancyRows(tenancyFindings), header: (n) => `${n} key(s) tie the tenants of this project to one database` },
       { rows: hiddenFieldWritableRows(writableHiddenFields), header: (n) => `${n} view.hidden field(s) are still accepted on API write` },
+      { rows: screenPlaceRows(unreachablePlaces), header: (n) => `${n} screen place(s) are not reached by any arrow from a frame` },
+      { rows: screenPlaceRows(unboundWrittenPlaces), header: (n) => `${n} written screen place(s) have no component bound in defineScreens({ pages })` },
       {
         rows: unconsumed,
         header: (n) => `${n} generator categor(ies) whose output nothing outside generated code and tests imports`,
@@ -1864,6 +1916,9 @@ export async function verifyCommand(
         if (migrateConfig.format === "flyway") {
           actual = withoutFlywayHistory(actual);
         }
+        actual = await withCommittedOrigins(
+          actual, snapshotPath(resolvePath(projectRoot, migrateConfig.outDir), kysely.dialect),
+        );
         driftResult = await computeDriftFromActual(actual, kysely.dialect, root, {
           ...schema,
           allow,
@@ -1890,6 +1945,11 @@ export async function verifyCommand(
           return 1;
         }
         if (isEnumLengthRefusal(err)) return refuseEnumLength(err);
+        if (isModelRenameError(err)) {
+          schemaRunError = err.message;
+          log.error(`verify: ${err.message}`);
+          return 1;
+        }
         schemaRunError = `failed to introspect ${kysely.displayUrl}: ${describeError(err)}`;
         log.error(`verify: ${schemaRunError}`);
         return 1;
@@ -1940,7 +2000,18 @@ export async function verifyCommand(
         }
       }
 
-      return reportSchemaDrift(driftResult, [...ledgerDrift, ...snapshotDrift, ...functionDrift, ...roleDrift], kysely.displayUrl);
+      const live = kysely.db;
+      let rowsDrift: string[];
+      try {
+        rowsDrift = await checkFixedRows(kysely.dialect, expectedViews, actual,
+          async (q) => (await sql.raw<Record<string, unknown>>(q).execute(live)).rows);
+      } catch (err) {
+        schemaRunError = `failed to compare the fixed rows of ${kysely.displayUrl}: ${describeError(err)}`;
+        log.error(`verify: ${schemaRunError}`);
+        return 1;
+      }
+
+      return reportSchemaDrift(driftResult, [...ledgerDrift, ...snapshotDrift, ...functionDrift, ...roleDrift, ...rowsDrift], kysely.displayUrl);
     } finally {
       await shadow?.close();
       try {
@@ -1991,7 +2062,28 @@ export async function verifyCommand(
       return 1;
     }
 
-    return reportSchemaDrift(driftResult, ledgerDrift, displayUrl);
+    let rowsDrift: string[];
+    try {
+      rowsDrift = await checkFixedRows("d1", expectedViews, actual, async (q) => parseD1Rows(await d1Runner(q)));
+    } catch (err) {
+      log.error(`verify: failed to compare the fixed rows of ${displayUrl}: ${describeError(err)}`);
+      return 1;
+    }
+    return reportSchemaDrift(driftResult, [...ledgerDrift, ...rowsDrift], displayUrl);
+  }
+
+  /** The database against the project's `rows/` files. Returns what fails and prints the rest. */
+  async function checkFixedRows(
+    dialect: Dialect,
+    views: ReturnType<typeof buildProjectionViews>,
+    actual: SchemaSnapshot,
+    query: RowsQuery,
+  ): Promise<string[]> {
+    const built = buildExpectedSchemaWithProvenance(root, { ...schema, dialect, views });
+    const expected = scopeExpectedSchema(built, schemaScope, { prior: actual, ...importedOption(collection) }).snapshot;
+    const result = await verifyFixedRows({ collection, root, dialect, expected }, query);
+    for (const line of result?.lines ?? []) say(line);
+    return result?.failures ?? [];
   }
 
   /**
@@ -2251,8 +2343,21 @@ export async function verifyCommand(
 
     for (const line of schemaAdvisoryLines(driftResult.advisories)) log.warn(`verify: ${line}`);
 
+    // An old name may be deleted from the model once no database needs it, and only the person
+    // knows every database: each run answers for the one it was given.
+    for (const u of driftResult.renamedFrom) {
+      say(
+        `meta verify — @renamedFrom of ${u.item} (${u.key}: ${u.oldName}): ${displayUrl} ` +
+          (u.needed ? "still needs it; meta migrate renames it there." : "does not need it."),
+      );
+    }
+
     const changes = collapseViewPairs(driftResult.changes);
-    schemaDrift = { changes: changes.map(toSchemaDriftRow), findings: ledgerDrift };
+    schemaDrift = {
+      changes: changes.map(toSchemaDriftRow),
+      findings: ledgerDrift,
+      ...(driftResult.renamedFrom.length > 0 ? { renamedFrom: driftResult.renamedFrom } : {}),
+    };
     if (changes.length === 0 && ledgerDrift.length === 0) {
       say(`meta verify — schema in sync with ${displayUrl}.`);
       return 0;
@@ -2389,20 +2494,29 @@ export async function verifyCommand(
     // that regenerating would "fix" by changing the JSON the API writes. Name the setting.
     const stale = result.driftedFiles.length - result.handEditedNames.length -
       result.editedOrphans.length - result.outdatedNotes.length;
-    if (stale > 0) {
+    // Only the files that differ are rendered again; a setting that explains those is then
+    // confirmed over the complete output. `wire` changes content, never which files exist, so a
+    // missing or left-over file means no setting can match and nothing is rendered again.
+    if (stale > 0 && result.onlyContentDiffers) {
       const used = codegenRoot.wireFormat;
+      const drift = result;
+      const outdated = new Set(drift.outdatedNotes);
+      const differing = drift.driftedFiles.filter((file) => !outdated.has(file));
       const committed = await matchingWire(used, async (wire) => {
         codegenRoot.wireFormat = wire;
         try {
-          const probe = await computeCodegenDrift(config, codegenRoot, genConfigDir, genCollection.inScope,
-            genCollection.ownFiles, {
+          const probeArgs: Parameters<typeof computeCodegenDrift> = [
+            config, codegenRoot, genConfigDir, genCollection.inScope, genCollection.ownFiles, {
               sourceRoots: sourceRootsOf(genCollection),
               agentSchema: () => buildAgentSchemaInput(codegenRoot, config.dialect, () => {}, codegenSchema, genCollection.migrateDialect !== undefined),
               schemaSettings: codegenSchema,
               requirementLedger,
               inLedger: genCollection.inLedger,
               imported: genCollection.imported,
-            });
+            },
+          ];
+          if (!(await generatorsReproduce(differing, drift, ...probeArgs))) return false;
+          const probe = await computeCodegenDrift(...probeArgs);
           return probe.error === undefined && probe.driftedFiles.length === probe.outdatedNotes.length;
         } finally {
           codegenRoot.wireFormat = used;
@@ -2644,6 +2758,8 @@ interface SchemaDriftRow {
 interface SchemaDriftSection {
   changes: SchemaDriftRow[];
   findings: string[];
+  /** Each `@renamedFrom` entry, and whether this database still needs it. Absent when none. */
+  renamedFrom?: readonly RenamedFromUse[];
 }
 
 function toSchemaDriftRow(c: Change): SchemaDriftRow {
@@ -2847,6 +2963,8 @@ function buildVerifyPayload(input: {
   names: AdvisorySection<AdvisoryDiagnosticRow>;
   deprecations: AdvisorySection<AdvisoryDiagnosticRow>;
   fields: AdvisorySection<AdvisoryDiagnosticRow>;
+  /** Old names no tool here renames (ADR-0076): never affects the exit code. */
+  renames: AdvisorySection<AdvisoryDiagnosticRow>;
   /** The business-rules gate (ADR-0066), only when the model declares operations or transitions. */
   rules?: AdvisorySection<AdvisoryDiagnosticRow>;
   rulesCounts?: RulesSummary;
@@ -2893,6 +3011,9 @@ function buildVerifyPayload(input: {
   }
   if (input.fields.status === "ran" && input.fields.total > 0) {
     parts.push(`${input.fields.total} field authoring finding(s)`);
+  }
+  if (input.renames.status === "ran" && input.renames.total > 0) {
+    parts.push(`${input.renames.total} rename finding(s)`);
   }
   const rulesTotal = input.rules?.total ?? 0;
   if (rulesTotal > 0) {
@@ -2943,6 +3064,11 @@ function buildVerifyPayload(input: {
       `${input.fields.total} field authoring finding(s) — see fields.rows[]; each names a reference identity listing a field its object lacks, a field name declared twice in one children list, an unlinked copy of another field, or differing @maxLength for one field name`,
     );
   }
+  if (input.renames.total > 0) {
+    help.push(
+      `${input.renames.total} rename(s) with something left to do by hand — see renames.rows[]; each names an old name MetaObjects does not change where it is used: another store, stored JSON, or a permission already granted`,
+    );
+  }
   if (rulesTotal > 0) {
     help.push(
       `${rulesTotal} business-rules finding(s) — see rules.rows[]; each names a lifecycle state or transition nothing can reach, a lifecycle that cannot move, or a permission name the model derived instead of declaring`,
@@ -2981,6 +3107,7 @@ function buildVerifyPayload(input: {
     names: input.names,
     deprecations: input.deprecations,
     fields: input.fields,
+    renames: input.renames,
     ...(input.rules !== undefined ? { rules: input.rules } : {}),
     ...(input.rulesCounts !== undefined ? { rulesCounts: input.rulesCounts } : {}),
     ...(input.modelRules !== undefined ? { modelRules: input.modelRules } : {}),

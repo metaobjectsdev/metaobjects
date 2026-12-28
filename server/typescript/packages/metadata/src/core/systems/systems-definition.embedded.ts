@@ -199,7 +199,15 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           "name": "schedule",
           "min": 0,
           "max": 1,
-          "description": "When the job runs, as a five-field cron expression in UTC (`0 3 * * *`). Absent (with no @onMessages, @onEvents or @onFiles) means it runs only when someone runs it."
+          "description": "When the job runs, as a five-field cron expression in the zone of @timeZone, UTC when that is absent (`0 3 * * *`). Absent (with no @onMessages, @onEvents or @onFiles) means it runs only when someone runs it."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "timeZone",
+          "min": 0,
+          "max": 1,
+          "description": "The IANA time zone @schedule is read in (`America/New_York`), so the job keeps its local hour when the clocks change. Absent: UTC. A platform that schedules in UTC only refuses any other zone. An export's @availableBy is a UTC time and is not checked against a schedule in another zone."
         },
         {
           "type": "attr",

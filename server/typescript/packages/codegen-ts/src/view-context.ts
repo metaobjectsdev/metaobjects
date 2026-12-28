@@ -18,8 +18,8 @@
 //      - Otherwise (no view groups on the object, or any unnamed view), the declaration
 //        is ambiguous and throws `CodegenError` (#356).
 
-import { readFileSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 import {
   FIELD_ATTR_OBJECT_REF,
   FIELD_SUBTYPE_OBJECT,
@@ -134,6 +134,26 @@ function ownerHasGroups(field: MetaField, owner: MetaObject | undefined): boolea
     typeof (parent as MetaObject).groups === "function" &&
     (parent as MetaObject).groups().length > 0
   );
+}
+
+/**
+ * True when `field` declares several explicitly named views, none is named for `context`,
+ * and neither `owner` nor `field`'s declaring object carries `group.views`.
+ *
+ * `viewForContext` throws `CodegenError` for this shape because a screen must choose one
+ * view; documentation pages such as `agent/ui.md` use this predicate to list every named
+ * view instead of swallowing unrelated `CodegenError`s.
+ */
+export function hasAmbiguousNamedViewsForContext(
+  field: MetaField,
+  context: string,
+  owner?: MetaObject,
+): boolean {
+  const declared = field.views();
+  if (declared.length <= 1) return false;
+  if (declared.some((v) => v.name === context)) return false;
+  if (ownerHasGroups(field, owner)) return false;
+  return declared.every((v) => v.name.length > 0);
 }
 
 /**
@@ -462,6 +482,219 @@ export function inspectScreensDrawCoverage(source: string): DrawCoverage {
     return { kind: "literal", surfacesByKey: map };
   }
   return { kind: "missing" };
+}
+
+/** One place's binding parsed from `defineScreens({ pages: { ... } })`. */
+export interface ScreensPageBinding {
+  /** Component identifier or expression bound to the place (e.g. `"TodayPage"`), if any. */
+  readonly component?: string;
+  /** Custom route address override (e.g. `"/clients"`), if any. */
+  readonly path?: string;
+  /** Project-relative file where the binding was declared, if scanned from disk. */
+  readonly file?: string;
+}
+
+/** Result of inspecting `defineScreens({ pages })` across one file or a whole project. */
+export interface ScreensPagesInspection {
+  /** `"literal"` when `pages` entries were read statically, `"dynamic"` when an unparseable expression was seen, `"missing"` when no `defineScreens({ pages })` was found. */
+  readonly kind: "literal" | "dynamic" | "missing";
+  readonly bindings: ReadonlyMap<string, ScreensPageBinding>;
+}
+
+const SCREENS_SCAN_IGNORE_DIRS = new Set([
+  "node_modules", ".git", "dist", "build", ".next", ".turbo", ".output",
+  "coverage", ".metaobjects", ".wrangler",
+]);
+const SCREENS_SCAN_EXT = /\.(?:ts|tsx|js|jsx|mjs)$/;
+const SCREENS_SCAN_SKIP_FILE = /(?:\.d\.ts$|\.test\.|\.spec\.)/;
+
+function extractComponentName(tokens: readonly Token[], start: number, end: number): string | undefined {
+  if (start >= end) return undefined;
+  const first = tokens[start]!;
+  if (first.kind === "ident" && first.value === "undefined") return undefined;
+  if (first.kind === "ident" && first.value === "null") return undefined;
+  // Plain identifier or dotted member expression (`TodayPage`, `Pages.TodayPage`)
+  if (first.kind === "ident") {
+    let out = first.value;
+    let i = start + 1;
+    while (
+      i + 1 < end &&
+      tokens[i]?.kind === "punct" &&
+      tokens[i]?.value === "." &&
+      tokens[i + 1]?.kind === "ident"
+    ) {
+      out += `.${tokens[i + 1]!.value}`;
+      i += 2;
+    }
+    if (i === end) return out;
+  }
+  return "(inline component)";
+}
+
+/**
+ * Inspect `pages: { ... }` inside every `defineScreens({ ... })` call in `source`.
+ * Reuses the same lightweight tokenizer and object-entry parser as `inspectScreensDrawCoverage`.
+ */
+export function inspectScreensPagesBindings(source: string, file?: string): ScreensPagesInspection {
+  if (!source.includes("defineScreens")) return { kind: "missing", bindings: new Map() };
+  const tokens = tokenizeSource(source);
+  if (!hasBalancedDelimiters(tokens)) return { kind: "dynamic", bindings: new Map() };
+  const bindings = new Map<string, ScreensPageBinding>();
+  let sawLiteral = false;
+  let sawDynamic = false;
+
+  for (let i = 0; i < tokens.length; i += 1) {
+    const t = tokens[i]!;
+    if (t.kind !== "ident" || t.value !== "defineScreens") continue;
+    let j = i + 1;
+    if (tokens[j]?.kind === "punct" && tokens[j]?.value === "<") {
+      let angle = 0;
+      while (j < tokens.length) {
+        if (tokens[j]!.kind === "punct" && tokens[j]!.value === "<") angle += 1;
+        else if (
+          tokens[j]!.kind === "punct" &&
+          tokens[j]!.value === ">" &&
+          !(tokens[j - 1]!.kind === "punct" && tokens[j - 1]!.value === "=")
+        ) {
+          angle -= 1;
+          if (angle === 0) {
+            j += 1;
+            break;
+          }
+        }
+        j += 1;
+      }
+    }
+    if (tokens[j]?.kind !== "punct" || tokens[j]?.value !== "(") continue;
+    const argStart = j + 1;
+    if (tokens[argStart]?.kind !== "punct" || tokens[argStart]?.value !== "{") {
+      sawDynamic = true;
+      continue;
+    }
+    const configClose = matchingClose(tokens, argStart);
+    if (configClose === -1) {
+      sawDynamic = true;
+      continue;
+    }
+    const configEntries = parseObjectEntries(tokens, argStart, configClose);
+    if (configEntries === undefined) {
+      sawDynamic = true;
+      continue;
+    }
+    const pagesEntry = configEntries.find((e) => e.key === "pages");
+    if (pagesEntry === undefined) continue;
+    const firstVal = tokens[pagesEntry.valueStart];
+    if (firstVal?.kind !== "punct" || firstVal.value !== "{") {
+      sawDynamic = true;
+      continue;
+    }
+    const pagesClose = matchingClose(tokens, pagesEntry.valueStart);
+    if (pagesClose === -1) {
+      sawDynamic = true;
+      continue;
+    }
+    const pageEntries = parseObjectEntries(tokens, pagesEntry.valueStart, pagesClose);
+    if (pageEntries === undefined) {
+      sawDynamic = true;
+      continue;
+    }
+    sawLiteral = true;
+    for (const entry of pageEntries) {
+      const valTok = tokens[entry.valueStart];
+      if (valTok === undefined) continue;
+      if (valTok.kind === "punct" && valTok.value === "{") {
+        const innerClose = matchingClose(tokens, entry.valueStart);
+        const inners = innerClose === -1 ? undefined : parseObjectEntries(tokens, entry.valueStart, innerClose);
+        if (inners === undefined) {
+          sawDynamic = true;
+          continue;
+        }
+        let component: string | undefined;
+        let path: string | undefined;
+        for (const inner of inners) {
+          if (inner.key === "component") {
+            component = extractComponentName(tokens, inner.valueStart, inner.valueEnd);
+          } else if (inner.key === "path") {
+            const pTok = tokens[inner.valueStart];
+            if (pTok?.kind === "string" && inner.valueEnd === inner.valueStart + 1) {
+              path = pTok.value;
+            }
+          }
+        }
+        const prev = bindings.get(entry.key);
+        bindings.set(entry.key, {
+          ...(prev ?? {}),
+          ...(component !== undefined ? { component } : {}),
+          ...(path !== undefined ? { path } : {}),
+          ...(file !== undefined ? { file } : {}),
+        });
+      } else {
+        const component = extractComponentName(tokens, entry.valueStart, entry.valueEnd);
+        if (component !== undefined) {
+          const prev = bindings.get(entry.key);
+          bindings.set(entry.key, {
+            ...(prev ?? {}),
+            component,
+            ...(file !== undefined ? { file } : {}),
+          });
+        }
+      }
+    }
+  }
+
+  if (sawDynamic) return { kind: "dynamic", bindings };
+  if (sawLiteral) return { kind: "literal", bindings };
+  return { kind: "missing", bindings };
+}
+
+/**
+ * Scan authored TypeScript/JavaScript files under `projectRoot` for `defineScreens({ pages })`
+ * component bindings and custom path overrides. Deterministic file order; skips generated files,
+ * build directories, and test files.
+ */
+export function scanProjectScreensBindings(projectRoot: string): ScreensPagesInspection {
+  const bindings = new Map<string, ScreensPageBinding>();
+  let sawLiteral = false;
+  let sawDynamic = false;
+
+  const walk = (dir: string): void => {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const e of entries) {
+      if (SCREENS_SCAN_IGNORE_DIRS.has(e.name)) continue;
+      const abs = join(dir, e.name);
+      if (e.isDirectory()) {
+        walk(abs);
+        continue;
+      }
+      if (!SCREENS_SCAN_EXT.test(e.name) || SCREENS_SCAN_SKIP_FILE.test(e.name)) continue;
+      let src: string;
+      try {
+        src = readFileSync(abs, "utf8");
+      } catch {
+        continue;
+      }
+      if (!src.includes("defineScreens")) continue;
+      if (src.startsWith("// Generated by ")) continue;
+      const rel = relative(projectRoot, abs).split("\\").join("/");
+      const res = inspectScreensPagesBindings(src, rel);
+      if (res.kind === "dynamic") sawDynamic = true;
+      if (res.kind === "literal") sawLiteral = true;
+      for (const [k, v] of res.bindings) {
+        if (!bindings.has(k)) bindings.set(k, v);
+      }
+    }
+  };
+
+  walk(projectRoot);
+  if (sawDynamic) return { kind: "dynamic", bindings };
+  if (sawLiteral) return { kind: "literal", bindings };
+  return { kind: "missing", bindings };
 }
 
 /**

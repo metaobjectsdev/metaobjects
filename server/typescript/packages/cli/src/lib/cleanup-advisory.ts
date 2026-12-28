@@ -24,7 +24,8 @@
 // is a generated module's name or the name of an output directory (path aliases, importBase
 // package paths). A plain directory string is read at any depth only inside an output directory:
 // a source root also holds hand-written code. The scan covers the workspace the project sits in,
-// so a consumer in a sibling package counts too.
+// so a consumer in a sibling package counts too, and the rest of the repository when that leaves
+// a category unused: a project nested in another may be used by the outer one only.
 //
 // Turning a category off deletes its files on the next `meta gen`, so the advice is given only
 // when the scan PROVED nothing uses the category. A reference whose reach cannot be decided (a
@@ -132,6 +133,18 @@ export function scanRootOf(projectRoot: string): string {
   }
 }
 
+/**
+ * The repository root (`.git`) above `projectRoot`, or undefined when it is in no repository. A
+ * project nested in another one may be used by the outer project's code only, with no workspace
+ * to say so, so a category its own tree does not use is looked for here before it is advised off.
+ */
+function repositoryRootOf(projectRoot: string): string | undefined {
+  for (let dir = resolve(projectRoot); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, ".git"))) return dir;
+    if (dirname(dir) === dir) return undefined;
+  }
+}
+
 /** True when a directory's entries make it a MetaObjects project of its own. */
 function isMetaObjectsProject(entries: readonly { name: string }[]): boolean {
   return entries.some((e) => e.name === ".metaobjects" || CODEGEN_CONFIG.test(e.name));
@@ -141,13 +154,15 @@ function isMetaObjectsProject(entries: readonly { name: string }[]): boolean {
  * Every hand-written, non-test source file under `scanRoot`, lazily, so a caller that has its
  * answer stops reading. Looking for `consumers` reads component files and other MetaObjects
  * projects in the tree too; otherwise those projects are skipped, since their code uses their own
- * output. Returns `"capped"` past {@link MAX_FILES}.
+ * output. `skipTree` is a directory already read, left out of the walk. Returns `"capped"` past
+ * {@link MAX_FILES}.
  */
 function* authoredFiles(
   scanRoot: string,
   projectRoot: string,
   generated: ReadonlySet<string>,
   consumers: boolean,
+  skipTree?: string,
 ): Generator<AuthoredFile, "done" | "capped"> {
   const project = resolve(projectRoot);
   const onProjectPath = (dir: string): boolean => dir === project || project.startsWith(dir + sep);
@@ -155,6 +170,7 @@ function* authoredFiles(
   const stack = [resolve(scanRoot)];
   while (stack.length > 0) {
     const dir = stack.pop()!;
+    if (dir === skipTree) continue;
     let entries;
     try {
       entries = readdirSync(dir, { withFileTypes: true });
@@ -256,14 +272,20 @@ function computedImports(text: string): { line: number; text: string; dir?: stri
   return out;
 }
 
-/** Every complete string literal in a text, with its 1-based line. Comment lines are skipped. */
-function stringLiterals(text: string): { value: string; line: number }[] {
-  const out: { value: string; line: number }[] = [];
+/** Every complete string literal in a text, with its 1-based line and offsets. Comment lines are skipped. */
+function stringLiterals(text: string): { value: string; line: number; start: number; end: number }[] {
+  const out: { value: string; line: number; start: number; end: number }[] = [];
   const lines = text.split("\n");
+  let offset = 0;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
-    if (COMMENT_LINE.test(line)) continue;
-    for (const m of line.matchAll(STRING_LITERAL)) out.push({ value: m[1] ?? m[2] ?? m[3] ?? "", line: i + 1 });
+    if (!COMMENT_LINE.test(line)) {
+      for (const m of line.matchAll(STRING_LITERAL)) {
+        const start = offset + (m.index ?? 0);
+        out.push({ value: m[1] ?? m[2] ?? m[3] ?? "", line: i + 1, start, end: start + m[0].length });
+      }
+    }
+    offset += line.length + 1;
   }
   return out;
 }
@@ -532,7 +554,8 @@ export interface UnconsumedScanOptions {
   catalog: Record<string, GeneratorRegistryEntry>;
   /** The categories this run declares and has on: only these are judged. */
   onNames: ReadonlySet<string>;
-  /** Where consumers are looked for. Defaults to {@link scanRootOf} `projectRoot`. */
+  /** Where consumers are looked for, and nowhere else. Defaults to {@link scanRootOf}
+   *  `projectRoot`, then the rest of the repository when that leaves a category unused. */
   scanRoot?: string;
   /** The config file's project-relative path, which every finding names. */
   configFile?: string;
@@ -610,15 +633,21 @@ export function scanUnconsumedCategories(opts: UnconsumedScanOptions): Unconsume
   };
   const allUsed = (): boolean => [...candidates].every((c) => used.has(c));
   // Read authored files until every candidate category is used; a capped walk proves nothing.
-  const files = authoredFiles(opts.scanRoot ?? scanRootOf(opts.projectRoot), opts.projectRoot, generated, true);
-  for (let r = files.next(); !allUsed(); r = files.next()) {
-    if (r.done === true) {
-      if (r.value === "capped") return none;
-      break;
+  const readConsumers = (root: string, skipTree?: string): "done" | "capped" => {
+    const files = authoredFiles(root, opts.projectRoot, generated, true, skipTree);
+    while (!allUsed()) {
+      const r = files.next();
+      if (r.done === true) return r.value;
+      take(r.value.abs, referencedFiles(r.value, index, opts.projectRoot));
+      drain();
     }
-    take(r.value.abs, referencedFiles(r.value, index, opts.projectRoot));
-    drain();
-  }
+    return "done";
+  };
+  const scanRoot = resolve(opts.scanRoot ?? scanRootOf(opts.projectRoot));
+  if (readConsumers(scanRoot) === "capped") return none;
+  // Still something unused: code outside this tree may import it (a project nested in another).
+  const repoRoot = opts.scanRoot === undefined && !allUsed() ? repositoryRootOf(opts.projectRoot) : undefined;
+  if (repoRoot !== undefined && repoRoot !== scanRoot && readConsumers(repoRoot, scanRoot) === "capped") return none;
 
   const counts = new Map<string, number>();
   for (const m of modules) if (!used.has(m.category)) counts.set(m.category, (counts.get(m.category) ?? 0) + 1);
@@ -740,6 +769,45 @@ export interface RetypedScanOptions {
 }
 
 /**
+ * Whether the literal at `[start, end)` sits in a TypeScript type position: nearest non-space
+ * char before or after is a single `|` (never `||`), `<` before, or `>` after. Covers
+ * `Pick<Row, "a" | "b">`, `Omit<Row, "a">`, `Record<"a" | "b", string>` and union declarations.
+ * Accepted limits: `Row["a"]` may still be reported, and a really retyped name in a file that
+ * declares an unrelated string union is missed. It is advice, so simple beats complete.
+ */
+function isTypePositionLiteral(text: string, start: number, end: number): boolean {
+  let before = start - 1;
+  while (before >= 0 && /\s/.test(text[before]!)) before--;
+  if (before >= 0 && (text[before] === "<" || (text[before] === "|" && text[before - 1] !== "|"))) {
+    return true;
+  }
+  let after = end;
+  while (after < text.length && /\s/.test(text[after]!)) after++;
+  return after < text.length && (text[after] === ">" || (text[after] === "|" && text[after + 1] !== "|"));
+}
+
+/** Members of string-literal unions (`"a" | "b"`) with at least one member not in `defined`. */
+function unrelatedUnionMembers(
+  text: string,
+  literals: readonly { value: string; start: number; end: number }[],
+  defined: ReadonlyMap<string, unknown>,
+): Set<string> {
+  const out = new Set<string>();
+  for (let i = 0; i < literals.length; ) {
+    let j = i;
+    while (j + 1 < literals.length && /^\s*\|\s*$/.test(text.slice(literals[j]!.end, literals[j + 1]!.start))) j++;
+    if (j > i) {
+      const members = literals.slice(i, j + 1).map((l) => l.value);
+      if (members.some((m) => !defined.has(m))) {
+        for (const m of members) out.add(m);
+      }
+    }
+    i = j + 1;
+  }
+  return out;
+}
+
+/**
  * String literals in hand-written source equal to a name a generated names module exports, in
  * files that import none of the modules defining it. One finding per literal. Migrations are
  * left alone: an applied one must not change when the model is renamed.
@@ -785,9 +853,12 @@ export function scanRetypedGeneratedNames(opts: RetypedScanOptions): CleanupFind
     const rel = relPosix(reportRoot, file.abs);
     if (file.json || isExcludedSource(rel, ignore)) continue;
     let imported: Set<string> | undefined;
-    for (const { value, line } of stringLiterals(file.text)) {
+    const literals = stringLiterals(file.text);
+    const unionSkip = unrelatedUnionMembers(file.text, literals, defined);
+    for (const { value, line, start, end } of literals) {
       const d = defined.get(value);
       if (d === undefined) continue;
+      if (unionSkip.has(value) || isTypePositionLiteral(file.text, start, end)) continue;
       imported ??= referencedFiles(file, moduleIndex, opts.projectRoot).hits;
       if ([...d.modules].some((m) => imported!.has(m)) || [...barrels].some((b) => imported!.has(b))) continue;
       const from = relPosix(reportRoot, d.module);

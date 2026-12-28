@@ -2,6 +2,8 @@ package com.metaobjects.generator.kotlin
 
 import com.metaobjects.generator.Generator
 import com.metaobjects.metadata.ktx.loadString
+import com.tschuchort.compiletesting.KotlinCompilation
+import com.tschuchort.compiletesting.SourceFile
 import java.nio.file.Files
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
@@ -38,10 +40,15 @@ class KotlinReservedTableMembersTest {
       ] }
     }"""
 
-    private fun emit(exposedApi: String?, gen: Generator = KotlinExposedTableGenerator()): Map<String, String> {
+    private fun emit(
+        exposedApi: String?,
+        gen: Generator = KotlinExposedTableGenerator(),
+        extraArgs: Map<String, String> = emptyMap(),
+    ): Map<String, String> {
         val outDir = Files.createTempDirectory("reserved-members-")
         try {
             val args = mapOf("outputDir" to outDir.toString(), "packageName" to "acme.shop") +
+                extraArgs +
                 (exposedApi?.let { mapOf("exposedApi" to it) } ?: emptyMap())
             gen.setArgs(args)
             gen.execute(loadString("reserved-members", model))
@@ -104,5 +111,129 @@ class KotlinReservedTableMembersTest {
         assertTrue("\"options\" to PlanTable.options" in v0, v0)
         val v1 = emit("1", KotlinSpringControllerGenerator()).values.joinToString("\n")
         assertTrue("\"options\" to PlanTable.optionsColumn" in v1, v1)
+    }
+
+    /**
+     * Every name in [KotlinNaming.RESERVED_TABLE_MEMBERS] collides with an Exposed `Table`
+     * supertype member, so the table generator emits `<name>Column`. Every generator that
+     * references a table column (controller CRUD / TPH / M:N, repository, relations) must use
+     * [KotlinNaming.safeColumnProperty] so the generated Kotlin compiles as one unit.
+     */
+    @OptIn(org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class)
+    @Test
+    fun `every reserved Table member compiles across entity, table, filter, controller, repository, and relations`() {
+        val reservedFields = KotlinNaming.RESERVED_TABLE_MEMBERS.sorted().joinToString(",\n") { name ->
+            val req = if (name == "source") """, "@required": true""" else ""
+            """{ "field.string": { "name": "$name", "@maxLength": 64, "@filterable": true$req } }"""
+        }
+        val fullModel = """{
+          "metadata.root": { "package": "acme::catalog", "children": [
+            { "object.entity": { "name": "CatalogEntry", "children": [
+                { "source.rdb": { "@table": "catalog_entries" } },
+                { "field.long": { "name": "id" } },
+                $reservedFields,
+                { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+                { "identity.secondary": { "name": "by_source", "@fields": ["source"] } },
+                { "relationship.association": { "name": "tags", "@cardinality": "many", "@objectRef": "acme::catalog::CatalogTag", "@through": "acme::catalog::EntryTag" } }
+            ] } },
+            { "object.entity": { "name": "CatalogTag", "children": [
+                { "source.rdb": { "@table": "catalog_tags" } },
+                { "field.long": { "name": "id" } },
+                { "field.string": { "name": "source", "@required": true, "@filterable": true } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+            ] } },
+            { "object.entity": { "name": "EntryTag", "children": [
+                { "source.rdb": { "@table": "entry_tags" } },
+                { "field.long": { "name": "id" } },
+                { "field.long": { "name": "source", "@required": true } },
+                { "field.long": { "name": "columns", "@required": true } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+                { "identity.reference": { "name": "entry_ref", "@fields": ["source"], "@references": "acme::catalog::CatalogEntry" } },
+                { "identity.reference": { "name": "tag_ref", "@fields": ["columns"], "@references": "acme::catalog::CatalogTag" } }
+            ] } },
+            { "object.entity": { "name": "ReservedPk", "children": [
+                { "source.rdb": { "@table": "reserved_pks" } },
+                { "field.long": { "name": "index" } },
+                { "field.timestamp": { "name": "ddl", "@autoSet": "onCreate" } },
+                { "field.timestamp": { "name": "sequences", "@autoSet": "onUpdate" } },
+                { "identity.primary": { "name": "pk", "@fields": ["index"], "@generation": "assigned" } }
+            ] } },
+            { "object.entity": { "name": "Event", "@discriminator": "source", "children": [
+                { "source.rdb": { "@table": "events" } },
+                { "field.long": { "name": "id" } },
+                { "field.enum": { "name": "source", "@values": ["Click", "View"], "@required": true } },
+                { "field.string": { "name": "fields", "@required": true, "@filterable": true } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+            ] } },
+            { "object.entity": { "name": "ClickEvent", "extends": "acme::catalog::Event", "@discriminatorValue": "Click", "children": [
+                { "field.string": { "name": "columns", "@filterable": true } }
+            ] } },
+            { "object.entity": { "name": "ViewEvent", "extends": "acme::catalog::Event", "@discriminatorValue": "View", "children": [
+                { "field.string": { "name": "index", "@filterable": true } }
+            ] } }
+          ] }
+        }"""
+
+        val outDir = Files.createTempDirectory("reserved-members-compile-")
+        try {
+            val loader = loadString("reserved-members-compile", fullModel)
+            val baseArgs = mapOf("outputDir" to outDir.toString())
+            for (g in listOf(
+                KotlinEntityGenerator(),
+                KotlinExposedTableGenerator(),
+                KotlinFilterAllowlistGenerator(),
+                KotlinRelationsGenerator(),
+                KotlinSpringControllerGenerator(),
+            )) {
+                g.setArgs(baseArgs)
+                g.execute(loader)
+            }
+            KotlinRepositoryGenerator().apply {
+                setArgs(baseArgs + mapOf(
+                    "emitFindAll" to "true",
+                    "emitIndexFinders" to "true",
+                    "emitColumnWriter" to "true",
+                ))
+                execute(loader)
+            }
+
+            val sources = Files.walk(outDir).use { walk ->
+                walk.filter { it.isRegularFile() }.sorted()
+                    .map { SourceFile.kotlin(outDir.relativize(it).toString().replace('/', '_'), it.readText()) }
+                    .toList()
+            }
+            val result = KotlinCompilation().apply {
+                this.sources = sources
+                inheritClassPath = true
+                messageOutputStream = System.out
+            }.compile()
+            assertEquals(
+                KotlinCompilation.ExitCode.OK,
+                result.exitCode,
+                "generated Kotlin for RESERVED_TABLE_MEMBERS failed to compile:\n${result.messages}",
+            )
+        } finally {
+            outDir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `under Exposed 1x, controller and repository reference optionsColumn and storageParametersColumn everywhere`() {
+        val controller = emit("1", KotlinSpringControllerGenerator()).getValue("acme/shop/PlanController.kt")
+        val repo = emit(
+            "1",
+            KotlinRepositoryGenerator(),
+            extraArgs = mapOf("emitIndexFinders" to "true", "emitColumnWriter" to "true"),
+        ).getValue("acme/shop/PlanRepositoryBase.kt")
+
+        for (name in KotlinNaming.RESERVED_TABLE_MEMBERS_EXPOSED_1X) {
+            val suffixed = "${name}Column"
+            assertTrue("PlanTable.$suffixed" in controller, "controller missing PlanTable.$suffixed:\n$controller")
+            assertFalse("PlanTable.$name]" in controller, "controller still has bare PlanTable.$name]:\n$controller")
+            assertFalse("PlanTable.$name " in controller, "controller still has bare PlanTable.$name :\n$controller")
+            assertTrue("PlanTable.$suffixed" in repo, "repository missing PlanTable.$suffixed:\n$repo")
+            assertFalse("PlanTable.$name]" in repo, "repository still has bare PlanTable.$name]:\n$repo")
+            assertFalse("PlanTable.$name " in repo, "repository still has bare PlanTable.$name :\n$repo")
+        }
     }
 }

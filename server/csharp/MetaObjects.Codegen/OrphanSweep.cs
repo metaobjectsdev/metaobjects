@@ -18,6 +18,11 @@
 // by --generators produces a subset of the output by construction, so every file of the
 // unselected part would look orphaned.
 
+using System.Text.RegularExpressions;
+using MetaObjects.Core.Renames;
+using MetaObjects.Meta;
+using MetaObjects.Shared;
+
 namespace MetaObjects.Codegen;
 
 /// <summary>Finds and removes generated files no generator emits any more.</summary>
@@ -228,10 +233,44 @@ public static class OrphanSweep
 
     /// <summary>The warning for edited orphans. The same wording as codegen-ts's
     /// <c>refusedOrphanMessage</c> and Python's <c>refused_orphan_message</c>: what happened, why
-    /// nothing was deleted, and the two ways out.</summary>
-    public static string RefusedMessage(IReadOnlyList<string> paths, string owner = "dotnet meta gen") =>
+    /// nothing was deleted, and the two ways out. When <paramref name="root"/> says an object was
+    /// renamed (<c>@renamedFrom</c>), the new object is named for each file carrying the old name.</summary>
+    public static string RefusedMessage(IReadOnlyList<string> paths, string owner = "dotnet meta gen", MetaData? root = null) =>
         $"{owner}: {paths.Count} generated file(s) are no longer generated but have been edited by hand, " +
         $"so they were NOT deleted: {string.Join(", ", paths)}. Delete each one, or, if what produced it " +
         "was renamed, move your edits into the newly generated file first and then delete it " +
-        "(regeneration cannot follow a rename).";
+        "(regeneration cannot follow a rename)." +
+        (root is null ? "" : RenamedObjectNotes(paths, root));
+
+    /// <summary>The words of an identifier or a file name: <c>OrderLine.cs</c> and <c>order_line</c> share two.</summary>
+    private static string WordsOf(string name)
+    {
+        var words = Regex.Split(Regex.Replace(name, "([a-z0-9])([A-Z])", "$1 $2"), "[^A-Za-z0-9]+").Where(w => w != "");
+        return $" {string.Join(' ', words).ToLowerInvariant()} ";
+    }
+
+    /// <summary>One sentence per renamed root-level object whose old name is in one of the file names. A name
+    /// holding two of them (<c>CustomerOrder.cs</c> for <c>Customer</c> and <c>CustomerOrder</c>) counts for the longest.</summary>
+    private static string RenamedObjectNotes(IReadOnlyList<string> paths, MetaData root)
+    {
+        var renamed = root.Children().SelectMany(node =>
+            RenamedFrom.OldNamesOf(node, RenamesConstants.RENAMED_FROM_KEY_NAME).Select(old =>
+            {
+                var sep = old[0].LastIndexOf(Structural.PACKAGE_SEPARATOR, StringComparison.Ordinal);
+                var bare = sep < 0 ? old[0] : old[0][(sep + Structural.PACKAGE_SEPARATOR.Length)..];
+                return (Words: WordsOf(bare),
+                    Note: $" '{old[0]}' was renamed to '{node.ResolutionKey()}': its files are now generated under that name.");
+            })).ToList();
+        var notes = new List<string>();
+        foreach (var path in paths)
+        {
+            var file = WordsOf(path[(path.LastIndexOf('/') + 1)..]);
+            var held = renamed.Where(r => file.Contains(r.Words, StringComparison.Ordinal)).ToList();
+            if (held.Count == 0) continue;
+            var longest = held.Max(r => r.Words.Length);
+            foreach (var r in held)
+                if (r.Words.Length == longest && !notes.Contains(r.Note)) notes.Add(r.Note);
+        }
+        return string.Concat(notes);
+    }
 }

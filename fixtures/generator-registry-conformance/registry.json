@@ -440,6 +440,13 @@
       },
       "ports": ["typescript", "csharp", "java", "kotlin", "python", "rust"]
     },
+    "screen-map": {
+      "concept": "Standalone SVG diagram of every screen place and move (hand pages marked, steps inside their page, free arrows grey, written arrows colored).",
+      "tier": "neutral",
+      "layer": "docs",
+      "eject": "full",
+      "ports": ["typescript"]
+    },
     "plantuml": {
       "concept": "PlantUML class diagram of the object model.",
       "tier": "native",
@@ -520,6 +527,7 @@
           "codegen-ts/src/requirement-walk.ts",
           "codegen-ts/src/routes-expose.ts",
           "codegen-ts/src/rules-walk.ts",
+          "codegen-ts/src/screen-actions.ts",
           "codegen-ts/src/screens-places-walk.ts",
           "codegen-ts/src/security-tests-walk.ts",
           "codegen-ts/src/service-tenancy.ts",

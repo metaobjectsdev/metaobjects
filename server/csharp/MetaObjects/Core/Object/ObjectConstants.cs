@@ -50,6 +50,9 @@ public static class ObjectConstants
     /// <summary>The object's collection name (DbSet, REST segment, TS exports, reverse hop).</summary>
     public const string OBJECT_ATTR_COLLECTION_NAME = "collectionName";
 
+    /// <summary>ADR-0074: rows of this entity are only ever added, never updated or deleted.</summary>
+    public const string OBJECT_ATTR_APPEND_ONLY = "appendOnly";
+
     /// <summary>
     /// ADR-0026: marks an object.value as externally provided — codegen writes no class,
     /// schema type or file for it and references the outside type (resolved via per-port

@@ -93,6 +93,8 @@ final class ConformanceTestProviders {
                    .inheritsFrom("layout", "base");
                 def.optionalAttributeWithConstraints("displayField")
                    .ofType(StringAttribute.SUBTYPE_STRING).asSingle();
+                def.optionalAttributeWithConstraints("optionNotes")
+                   .ofType(com.metaobjects.attr.PropertiesAttribute.SUBTYPE_PROPERTIES).asSingle();
             });
             registry.extendType(StringField.class, def -> {
                 def.optionalAttributeWithConstraints("searchable")
@@ -142,6 +144,32 @@ final class ConformanceTestProviders {
         @Override public String getDescription() { return "Test-only: downstream group.fields and action.delete."; }
     };
 
+    /** Test-only {@code source.topic} — a source of a project's own, as a project would write it. */
+    public static final class TopicSource extends com.metaobjects.source.MetaSource {
+        public TopicSource(String name) {
+            super("topic", name);
+        }
+    }
+
+    /**
+     * A project's own {@code source.topic}, whose {@code @topic} is marked as holding a name, so
+     * {@code @renamedFrom} accepts it as a key. Mirrors the TypeScript adapter's
+     * {@code example-marked-name}.
+     */
+    public static final MetaDataTypeProvider EXAMPLE_MARKED_NAME = new MetaDataTypeProvider() {
+        @Override public String getProviderId() { return "example-marked-name"; }
+        @Override public String[] getDependencies() { return new String[]{"core-types"}; }
+        @Override public void registerTypes(MetaDataRegistry registry) {
+            registry.registerType(TopicSource.class, def -> {
+                def.type("source").subType("topic")
+                   .description("A message topic an object is read from — test-only.");
+                def.requiredAttributeWithConstraints("topic")
+                   .ofType(StringAttribute.SUBTYPE_STRING).names("topic").asSingle();
+            });
+        }
+        @Override public String getDescription() { return "Test-only — a project's own source.topic, whose @topic holds a name."; }
+    };
+
     public static final MetaDataTypeProvider CYCLE_A = noop("cycle-a", "cycle-b");
     public static final MetaDataTypeProvider CYCLE_B = noop("cycle-b", "cycle-a");
     public static final MetaDataTypeProvider DEPENDS_ON_MISSING = noop("depends-on-missing", "does-not-exist");
@@ -160,6 +188,7 @@ final class ConformanceTestProviders {
         "example-template-briefing", EXAMPLE_TEMPLATE_BRIEFING,
         "example-custom-vocabulary", EXAMPLE_CUSTOM_VOCABULARY,
         "example-app-own-groups", EXAMPLE_APP_OWN_GROUPS,
+        "example-marked-name", EXAMPLE_MARKED_NAME,
         "cycle-a", CYCLE_A,
         "cycle-b", CYCLE_B,
         "depends-on-missing", DEPENDS_ON_MISSING,

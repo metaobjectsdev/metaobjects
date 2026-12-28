@@ -62,8 +62,8 @@ export class D1RenamedTableRebuildError extends Error {
       `Cannot rename and rebuild the same table in one migration on Cloudflare D1: ` +
       renames.map((r) => `"${r.from}" → "${r.to}"`).join(", ") + `.\n\n` +
       `The table is rebuilt as part of an FK cascade, and ` +
-      `that cascade cannot also carry the rename. Split it into two migrations: first ` +
-      `migrate the rename alone (metadata change: the table name only), then the rest.`,
+      `that cascade cannot also carry the rename. It takes two migration files: ` +
+      `renderD1Files writes both, and so does meta migrate.`,
     );
     this.name = "D1RenamedTableRebuildError";
   }

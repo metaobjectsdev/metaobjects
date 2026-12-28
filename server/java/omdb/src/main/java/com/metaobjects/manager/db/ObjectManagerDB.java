@@ -325,6 +325,16 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
     }
 
     /**
+     * Refuse update or delete on an append-only entity (ADR-0074).
+     */
+    private static void requireMutable(MetaObject mc, String operation) {
+        if (com.metaobjects.object.AppendOnly.isAppendOnly(mc)) {
+            throw new PersistenceException(operation + " is not supported on [" + mc.getName()
+                + "]: marked @appendOnly: true (rows may only be added, never updated or deleted)");
+        }
+    }
+
+    /**
      * Gets an object's reference. A report row has no identity, so it has no reference.
      */
     @Override
@@ -570,6 +580,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
     public int deleteObjects(ObjectConnection c, MetaObject mc, Expression exp) {
 
         requireNotReport(mc, "deleteObjects");
+        requireMutable(mc, "deleteObjects");
 
         if (!isDeleteableClass(mc)) {
             throw new PersistenceException("MetaClass [" + mc + "] is not deletable");
@@ -617,6 +628,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
     public int updateObjects(ObjectConnection c, MetaObject mc, Expression exp, Map<String, Object> values) {
 
         requireNotReport(mc, "updateObjects");
+        requireMutable(mc, "updateObjects");
 
         if (!isUpdateableClass(mc)) {
             throw new PersistenceException("MetaClass [" + mc + "] is not writeable");
@@ -860,6 +872,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
         // Get the metaclass and make sure it is updateable
         MetaObject mc = getMetaObjectFor(obj);
         requireNotReport(mc, "updateObject");
+        requireMutable(mc, "updateObject");
         if (!isUpdateableClass(mc)) {
             throw new PersistenceException("Object of class [" + mc + "] is not writeable");
         }
@@ -951,6 +964,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
         MetaObject mc = getMetaObjectFor(obj);
 
         requireNotReport(mc, "deleteObject");
+        requireMutable(mc, "deleteObject");
 
         if (!isDeleteableClass(mc)) {
             throw new PersistenceException("Object of class [" + mc + "] is not deleteable");
@@ -1305,6 +1319,7 @@ public class ObjectManagerDB extends ObjectManager implements DBOperations {
     @Override
     public void updateObjectsBulk(ObjectConnection c, MetaObject mc, Collection<Object> objects) throws MetaDataException {
         requireNotReport(mc, "updateObjectsBulk");
+        requireMutable(mc, "updateObjectsBulk");
         if (!isUpdateableClass(mc)) {
             throw new PersistenceException("Object of class [" + mc + "] is not updateable");
         }

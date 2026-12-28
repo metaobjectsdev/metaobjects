@@ -203,10 +203,12 @@ public class YamlConformanceTests
         var registry = Provider.ComposeRegistry([
             CoreTypes.CoreTypesProvider,
             MetaObjects.Persistence.Db.DbMetaDataProvider.Instance,
+            MetaObjects.Template.PromptMetaDataProvider.Instance,
             MetaObjects.Core.Rules.RulesMetaDataProvider.Instance,
             MetaObjects.Core.Reporting.ReportingMetaDataProvider.Instance,
             MetaObjects.Core.Requirement.RequirementsMetaDataProvider.Instance,
             MetaObjects.Presentation.Screens.ScreensMetaDataProvider.Instance,
+            MetaObjects.Core.Renames.RenamesMetaDataProvider.Instance,
         ]);
         var parseOpts = new ParseOptions(registry)
         {

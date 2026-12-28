@@ -912,4 +912,29 @@ public sealed class ReferenceFacetTests
             """{"targetType":["app","system"],"targetSubTypes":["service","software"]}""",
             JsonSerializer.Serialize(ManifestAttr(manifest, "deployment", "test", "holder").GetProperty("ref")));
     }
+
+    [Fact]
+    public void Single_type_with_subtype_keeps_indefinite_article()
+    {
+        var missing = Load(Model().Replace("grant.rdb: { name: g1, resource: db }", "grant.rdb: { name: g1, resource: Missing }"));
+        Assert.Equal(["ERR_REF_UNRESOLVED"], Codes(missing));
+        Assert.Contains("does not resolve to a resource.rdb.", missing.Errors[0].Message);
+
+        var wrong = Load(Model().Replace("grant.rdb: { name: g1, resource: db }", "grant.rdb: { name: g1, resource: jobs }"));
+        Assert.Equal(["ERR_REF_WRONG_KIND"], Codes(wrong));
+        Assert.Contains("not a resource.rdb.", wrong.Errors[0].Message);
+
+        var vowel = new MetaDataLoader(Provider.ComposeRegistry(CoreTypes.LibraryProviders), strict: true)
+            .Load([new InMemoryStringSource("""
+                metadata.root:
+                  package: acme
+                  children:
+                    - system.software:
+                        name: S
+                        children:
+                          - app.job: { name: j, extracts: NoSuchObj }
+                """, id: "vowel.yaml", MetaDataFormat.Yaml)]);
+        Assert.Equal(["ERR_REF_UNRESOLVED"], Codes(vowel));
+        Assert.Contains("does not resolve to an object.entity or an object.projection.", vowel.Errors[0].Message);
+    }
 }

@@ -529,3 +529,31 @@ def test_audit_is_one_table_and_the_view_people_read_it_through(
         ]
         assert len([c for c in obj.children() if c.type == "source"]) == sources
         assert not [c for c in obj.children() if c.sub_type == "reference"]
+
+
+def test_timers_declares_question_row_and_guarded_read_query(tmp_path: Path) -> None:
+    """``timers`` declares TimerQuestion, TimerRow and the GET /timers query with permission
+    ``timers.read``, and declares no storage source."""
+    (tmp_path / "meta.app.yaml").write_text(
+        "metadata:\n  package: acme::app\n  children: []\n", encoding="utf-8"
+    )
+    result = load_directory(tmp_path, libraries=["timers"])
+    assert not result.errors
+    assert result.root is not None
+    objects = [o for o in result.root.children() if isinstance(o, MetaObject)]
+    assert [o.name for o in objects] == ["TimerQuestion", "TimerRow"]
+    by_name = {o.name: o for o in objects}
+    assert [c.name for c in by_name["TimerQuestion"].children() if c.type == "field"] == [
+        "includeZero", "slowerThanMs", "minCalls", "changedSince", "top",
+    ]
+    assert [c.name for c in by_name["TimerRow"].children() if c.type == "field"] == [
+        "name", "kind", "calls", "failed", "totalMs", "p50Ms", "p95Ms", "maxMs",
+    ]
+    for obj in objects:
+        assert not [c for c in obj.children() if c.type == "source"]
+    apis = [c for c in result.root.children() if c.type == "api" and c.sub_type == "operational" and c.name == "Timers"]
+    assert len(apis) == 1
+    ops = [c for c in apis[0].children() if c.type == "operation" and c.sub_type == "query" and c.name == "timers"]
+    assert len(ops) == 1
+    assert ops[0].get_meta_attr("permission") == "timers.read"
+    assert ops[0].get_meta_attr("many") is True

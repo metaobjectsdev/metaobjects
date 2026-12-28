@@ -19,6 +19,7 @@ import { buildProjectionViews } from "@metaobjectsdev/codegen-ts";
 import type { MetaRoot } from "@metaobjectsdev/metadata";
 import { Kysely, PostgresDialect, sql } from "kysely";
 import { Pool } from "pg";
+import { pgPoolCloser } from "../src/pg-pool-close.ts";
 import { startPostgres, type RunningPg } from "../src/postgres-container.ts";
 import { loadMetadataDir } from "../src/load-metadata.ts";
 import { CANONICAL_DIR } from "../src/paths.ts";
@@ -26,21 +27,24 @@ import { CANONICAL_DIR } from "../src/paths.ts";
 const VIEW = "v_program_minutes";
 let pg: RunningPg;
 let k: Kysely<Record<string, unknown>>;
+let closeK: (() => Promise<void>) | undefined;
 let canonical: MetaRoot;
 
 beforeAll(async () => {
   pg = await startPostgres();
+  const pool = new Pool({ connectionString: pg.connectionUri, max: 1 });
   k = new Kysely<Record<string, unknown>>({
-    dialect: new PostgresDialect({ pool: new Pool({ connectionString: pg.connectionUri, max: 1 }) }),
+    dialect: new PostgresDialect({ pool }),
   });
+  closeK = pgPoolCloser(pool, () => k.destroy());
   canonical = await loadMetadataDir(CANONICAL_DIR);
   // The project setting `"naming": { "columns": "literal" }` (ADR-0058), set where the project-aware load sets it.
   (canonical as unknown as { physicalNaming: unknown }).physicalNaming = { columns: "literal", tables: "snake_case" };
 }, 120_000);
 
 afterAll(async () => {
-  await k.destroy();
-  await pg.stop();
+  await closeK?.();
+  await pg?.stop();
 }, 60_000);
 
 beforeEach(async () => {

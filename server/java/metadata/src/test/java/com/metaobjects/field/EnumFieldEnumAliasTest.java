@@ -82,12 +82,12 @@ public class EnumFieldEnumAliasTest extends SharedRegistryTestBase {
 
         Object rawValue = ((com.metaobjects.attr.MetaAttribute<?>) retrieved).getValue();
         assertNotNull("@enumAlias value must not be null", rawValue);
-        assertTrue("@enumAlias value must be a java.util.Properties instance",
-            rawValue instanceof Properties);
+        assertTrue("@enumAlias value must be a Map instance",
+            rawValue instanceof java.util.Map<?, ?>);
 
-        Properties roundTripped = (Properties) rawValue;
-        assertEquals("warm should map to FRIENDLY", "FRIENDLY", roundTripped.getProperty("warm"));
-        assertEquals("cold should map to HOSTILE",  "HOSTILE",  roundTripped.getProperty("cold"));
+        java.util.Map<?, ?> roundTripped = (java.util.Map<?, ?>) rawValue;
+        assertEquals("warm should map to FRIENDLY", "FRIENDLY", roundTripped.get("warm"));
+        assertEquals("cold should map to HOSTILE",  "HOSTILE",  roundTripped.get("cold"));
     }
 
     // -----------------------------------------------------------------------

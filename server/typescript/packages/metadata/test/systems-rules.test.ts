@@ -15,6 +15,7 @@ import { apisRule, extractsRule, schedulesRule, securityRule } from "../src/core
 
 interface Shape {
   readonly schedule?: string;
+  readonly timeZone?: string;
   readonly frequency?: string;
   readonly availableBy?: string;
   readonly op?: "export" | "import";
@@ -24,6 +25,7 @@ interface Shape {
 function model(s: Shape = {}): string {
   const op = s.op ?? "export";
   const by = s.availableBy === undefined ? "" : `\n              availableBy: "${s.availableBy}"`;
+  const tz = s.timeZone === undefined ? "" : `\n              timeZone: "${s.timeZone}"`;
   return `
 metadata:
   package: acme
@@ -47,7 +49,7 @@ metadata:
           - app.job:
               name: feedJob
               runsAs: exporter
-              schedule: "${s.schedule ?? "0 2 * * *"}"
+              schedule: "${s.schedule ?? "0 2 * * *"}"${tz}
               extracts: Line
               provides: [Feed]
     - object.value:
@@ -130,6 +132,9 @@ describe("systems model rules", () => {
       ["daily by 03:00, run twice, the first before", { frequency: "daily", availableBy: "03:00", schedule: "0 2,14 * * *" }, true],
       ["an import, daily, run weekly", { op: "import", frequency: "daily", schedule: "0 2 * * 1" }, false],
       ["an import, weekly, run daily", { op: "import", frequency: "weekly", schedule: "0 2 * * *" }, true],
+      ["daily by 03:00 UTC, run at 04:00 America/New_York (@availableBy not judged outside UTC)", { frequency: "daily", availableBy: "03:00", schedule: "0 4 * * *", timeZone: "America/New_York" }, true],
+      ["daily by 03:00 UTC, run Mondays in America/New_York (@frequency still judged)", { frequency: "daily", availableBy: "03:00", schedule: "0 4 * * 1", timeZone: "America/New_York" }, false],
+      ["daily by 03:00 UTC, run at 04:00 explicit UTC (@availableBy still judged)", { frequency: "daily", availableBy: "03:00", schedule: "0 4 * * *", timeZone: "UTC" }, false],
     ];
     for (const [name, shape, keeps] of cases) {
       it(name, async () => {

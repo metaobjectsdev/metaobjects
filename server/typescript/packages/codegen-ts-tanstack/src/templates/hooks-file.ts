@@ -1,6 +1,6 @@
 import { call, str, TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 import type { MetaObject } from "@metaobjectsdev/metadata";
-import type { RenderContext, RelationEntry } from "@metaobjectsdev/codegen-ts/engine";
+import type { RenderContext, RelationEntry, ServiceOperation } from "@metaobjectsdev/codegen-ts/engine";
 
 import {
   GENERATED_HEADER,
@@ -18,6 +18,8 @@ import {
   isTphDiscriminatorBase,
   tphPlan,
 } from "@metaobjectsdev/codegen-ts/templates/tph-discriminator";
+import { writeCommandHooks, writeEntityActionHooks } from "./action-hooks.js";
+import { modelHasAnyGroup } from "@metaobjectsdev/codegen-ts/templates/record-groups";
 import { declaredFilterFieldNames } from "@metaobjectsdev/codegen-ts/templates/filter-type";
 
 const TANSTACK_QUERY = "@tanstack/react-query";
@@ -58,6 +60,14 @@ const sub = (expr: string): string => `\${${expr}}`;
 export function renderHooksFile(entity: MetaObject, ctx: RenderContext): string {
   const w = new TsWriter();
   writeHooksFile(w, entity, ctx);
+  return w.toString();
+}
+
+/** Render commands.hooks.ts — the commands that act on no object. */
+export function renderCommandHooksFile(operations: readonly ServiceOperation[], ctx: RenderContext): string {
+  const w = new TsWriter();
+  w.header(`// ${GENERATED_HEADER}-tanstack — ${GENERATED_EDIT_NOTE}`, "// Source metadata: the commands that act on no object");
+  writeCommandHooks(w, operations, ctx);
   return w.toString();
 }
 
@@ -140,6 +150,8 @@ interface MutationHook {
   /** `POST`/`PATCH` send the variables' `input` as a JSON body; `DELETE` sends none. */
   method: "POST" | "PATCH" | "DELETE";
   keysVar: string;
+  /** Generated lists and records may be on the page: tell them too. */
+  tellsScreens: boolean;
 }
 
 /** A useMutation hook over one write, invalidating every query of the entity on success. */
@@ -164,6 +176,7 @@ function writeMutationHook(w: TsWriter, h: MutationHook): void {
       w.line("...opts,");
       w.block("onSuccess: (...args) => {", () => {
         w.line(`qc.invalidateQueries({ queryKey: ${h.keysVar}.all() });`);
+        if (h.tellsScreens) w.line(`${w.use("recordsChanged", RUNTIME_WEB)}();`);
         w.line("opts?.onSuccess?.(...args);");
       }, "},");
     }, "});");
@@ -176,7 +189,7 @@ function writeMutationHook(w: TsWriter, h: MutationHook): void {
  */
 function writeCrudMutations(
   w: TsWriter,
-  m: { name: string; row: string; createInput: string; updateInput: string | undefined; pkType: string; path: string; keysVar: string },
+  m: { name: string; row: string; createInput: string; updateInput: string | undefined; pkType: string; path: string; keysVar: string; tellsScreens: boolean },
 ): void {
   writeMutationHook(w, {
     name: `useCreate${m.name}`,
@@ -187,6 +200,7 @@ function writeCrudMutations(
     url: template(m.path),
     method: "POST",
     keysVar: m.keysVar,
+    tellsScreens: m.tellsScreens,
   });
   if (m.updateInput === undefined) return;
   writeMutationHook(w, {
@@ -198,6 +212,7 @@ function writeCrudMutations(
     url: template(`${m.path}/${sub("id")}`),
     method: "PATCH",
     keysVar: m.keysVar,
+    tellsScreens: m.tellsScreens,
   });
   writeMutationHook(w, {
     name: `useDelete${m.name}`,
@@ -208,6 +223,7 @@ function writeCrudMutations(
     url: template(`${m.path}/${sub("id")}`),
     method: "DELETE",
     keysVar: m.keysVar,
+    tellsScreens: m.tellsScreens,
   });
 }
 
@@ -393,7 +409,8 @@ function writeFullHooksFile(w: TsWriter, entity: MetaObject, entityModule: strin
   const filterFields = declaredFilterFieldNames(entity, undefined, ctx.loadedRoot);
   writeListHook(w, `use${hookListNameSegment(entity)}`, row, filter, filterFields, path, `${keysVar}.list(filter)`);
   writeM2mHooks(w, entity, ctx, keysVar, m2mEntries);
-  writeCrudMutations(w, { name: entityName, row, createInput: insert, updateInput: update, pkType, path, keysVar });
+  writeCrudMutations(w, { name: entityName, row, createInput: insert, updateInput: update, pkType, path, keysVar, tellsScreens: modelHasAnyGroup(ctx.loadedRoot) });
+  writeEntityActionHooks(w, [entity], ctx, () => row);
 }
 
 // ---------------------------------------------------------------------------
@@ -457,6 +474,9 @@ function writeTphHooksFile(w: TsWriter, base: MetaObject, ctx: RenderContext, ba
       pkType,
       path: subPath,
       keysVar,
+      tellsScreens: modelHasAnyGroup(ctx.loadedRoot),
     });
   }
+  writeEntityActionHooks(w, [base, ...plan.subtypes.map((st) => st.entity)], ctx, (e) =>
+    e === base ? baseRef : w.useType(e.name, entityModuleSpecifier(ctx.selfTarget, ctx.entityModuleTarget, effectivePackage(e), e.name, ctx.extStyle)));
 }

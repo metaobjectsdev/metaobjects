@@ -28,6 +28,7 @@ import type { Change } from "@metaobjectsdev/migrate-ts";
 import { MetaDataLoader, InMemoryStringSource, type MetaRoot } from "@metaobjectsdev/metadata";
 import { Kysely, PostgresDialect, sql } from "kysely";
 import { Pool } from "pg";
+import { pgPoolCloser } from "../src/pg-pool-close.ts";
 import { startPostgres, type RunningPg } from "../src/postgres-container.ts";
 
 /** The dependency's published artifact (the committed v1 corpus shape): no root
@@ -76,12 +77,14 @@ const imported = (fqn: string): boolean => fqn.startsWith("acme::common::");
 let runningPg: RunningPg;
 let pool: Pool;
 let k: Kysely<Record<string, unknown>>;
+let closeK: (() => Promise<void>) | undefined;
 let root: MetaRoot;
 
 beforeAll(async () => {
   runningPg = await startPostgres();
   pool = new Pool({ connectionString: runningPg.connectionUri });
   k = new Kysely<Record<string, unknown>>({ dialect: new PostgresDialect({ pool }) });
+  closeK = pgPoolCloser(pool, () => k.destroy());
   const loaded = await new MetaDataLoader().load([
     new InMemoryStringSource(ARTIFACT),
     new InMemoryStringSource(APP),
@@ -91,7 +94,7 @@ beforeAll(async () => {
 }, 180_000);
 
 afterAll(async () => {
-  await k?.destroy();
+  await closeK?.();
   await runningPg?.stop();
 });
 

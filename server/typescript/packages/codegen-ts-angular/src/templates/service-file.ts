@@ -1,124 +1,124 @@
-// Angular 18 service template — emits a per-entity @Injectable wrapping the
-// EntityFetcher with typed CRUD methods that conform to the cross-port REST URL
-// grammar (docs/features/api-contract.md).
-//
-// The generated file imports the entity Row type from the entity module + the
-// EntityFetcherToken from @metaobjectsdev/angular. Method shape:
-//
-//   list(opts?: ListOpts) → GET /api/<entity>?...
-//   get(id)               → GET /api/<entity>/:id
-//   create(dto)           → POST /api/<entity>
-//   update(id, patch)     → PATCH /api/<entity>/:id
-//   delete(id)            → DELETE /api/<entity>/:id
-//
-// An object the project lists as append-only has no update and no delete.
+// Angular 18 service template — emits `<Entity>.service.ts` with CRUD methods and
+// (when the model uses view groups) typed state-change & command methods plus `recordsChanged()`.
 
-import { str, TsWriter } from "@metaobjectsdev/codegen-ts";
-import type { MetaObject } from "@metaobjectsdev/metadata";
 import {
-  type RenderContext,
-  GENERATED_HEADER,
-  GENERATED_EDIT_NOTE,
-  entityModuleSpecifier,
-  effectivePackage,
-} from "@metaobjectsdev/codegen-ts";
-import { isAppendOnlyObject } from "@metaobjectsdev/codegen-ts/engine";
+  crossEntitySpecifier, effectivePackage, entityModuleSpecifier,
+  GENERATED_EDIT_NOTE, GENERATED_HEADER, getPkInfo, isAppendOnlyObject,
+  props, serviceEntityOf, serviceModelOf, str, TsWriter,
+  type RenderContext, type ServiceOperation,
+} from "@metaobjectsdev/codegen-ts/engine";
 import { declaredFilterFieldNames } from "@metaobjectsdev/codegen-ts/templates/filter-type";
+import { modelHasAnyGroup } from "@metaobjectsdev/codegen-ts/templates/record-groups";
+import type { MetaObject } from "@metaobjectsdev/metadata";
 
-/** The Angular service for `entity`, as a file. */
+const ANGULAR = "@metaobjectsdev/angular";
+const PATH_KEY = /:[A-Za-z_]\w*/;
+
 export function renderServiceFile(entity: MetaObject, ctx: RenderContext): string {
   const w = new TsWriter();
   writeServiceFile(w, entity, ctx);
   return w.toString();
 }
 
-/** Write the `<Entity>Service` @Injectable for `entity` into `w`. */
+function typeOf(w: TsWriter, obj: MetaObject, fromPkg: string | undefined, ctx: RenderContext): string {
+  const name = ctx.valueObjectEmittedName(obj);
+  const pkg = effectivePackage(obj);
+  const mod = ctx.selfTarget.name === ctx.entityModuleTarget.name
+    ? crossEntitySpecifier(ctx.outputLayout, fromPkg, pkg, name, ctx.extStyle)
+    : entityModuleSpecifier(ctx.selfTarget, ctx.entityModuleTarget, pkg, name, ctx.extStyle);
+  return w.useType(name, mod, `${name}Data`);
+}
+
+function writeCommandMethod(w: TsWriter, op: ServiceOperation, entity: MetaObject, ctx: RenderContext): void {
+  const fromPkg = effectivePackage(entity);
+  const input = op.input ? typeOf(w, op.input, fromPkg, ctx) : undefined;
+  const keyField = op.keyed ? op.inputKeyField : undefined;
+  const asks = op.input?.fields().some((f) => f.name !== keyField) === true;
+  const keyType = op.keyed ? getPkInfo(entity, ctx).tsType : undefined;
+  const inputArg = input && asks ? (keyField ? `Omit<${input}, ${str(keyField)}>` : input) : undefined;
+  const outType = op.output ? `${typeOf(w, op.output, fromPkg, ctx)}${op.many ? "[]" : ""}` : "void";
+  const params = [...(keyType ? [`id: ${keyType}`] : []), ...(inputArg ? [`input: ${inputArg}`] : [])].join(", ");
+  const route = props().set("method", str(op.method)).set("path", str(op.keyed ? op.path.replace(PATH_KEY, ":key") : op.path));
+  if (keyField) route.set("keyField", str(keyField));
+  const sent = [...(keyType ? ["recordKey: id"] : []), ...(inputArg ? ["values: input"] : [])];
+  w.blank();
+  w.block(`async ${op.name}(${params}): Promise<${outType}> {`, () => {
+    w.line(`const res = await ${w.use("sendAction", ANGULAR)}<${outType}>(this.fetcher, `, route, sent.length > 0 ? `, { ${sent.join(", ")} });` : ");");
+    w.line(`${w.use("recordsChanged", ANGULAR)}();`);
+    w.line("return res;");
+  });
+}
+
 export function writeServiceFile(w: TsWriter, entity: MetaObject, ctx: RenderContext): void {
   const entityName = entity.name;
-  const entityFileSpec = entityModuleSpecifier(
-    ctx.selfTarget,
-    ctx.entityModuleTarget,
-    effectivePackage(entity),
-    entityName,
-    ctx.extStyle,
-  );
+  const entityFileSpec = entityModuleSpecifier(ctx.selfTarget, ctx.entityModuleTarget, effectivePackage(entity), entityName, ctx.extStyle);
+  const grouped = modelHasAnyGroup(ctx.loadedRoot);
 
-  w.header(
-    `// ${GENERATED_HEADER}-angular — ${GENERATED_EDIT_NOTE}`,
-    `// Source metadata: ${entityName} (${entity.fqn()})`,
-  );
+  w.header(`// ${GENERATED_HEADER}-angular — ${GENERATED_EDIT_NOTE}`, `// Source metadata: ${entityName} (${entity.fqn()})`);
   const row = w.useType(entityName, entityFileSpec, `${entityName}Row`);
   const meta = w.use(entityName, entityFileSpec);
   const path = `\${${meta}.$path}`;
-  const ANGULAR = "@metaobjectsdev/angular";
-  // The service sets `withCount` itself, so it stays a list option.
-  const filterFields = declaredFilterFieldNames(entity, undefined, ctx.loadedRoot)
-    .filter((n) => n !== "withCount")
-    .map(str)
-    .join(", ");
+  const filterFields = declaredFilterFieldNames(entity, undefined, ctx.loadedRoot).filter((n) => n !== "withCount").map(str).join(", ");
 
   w.blank();
-  w.block(`export interface ${entityName}Page {`, () => {
-    w.line(`rows: ${row}[];`);
-    w.line("total: number;");
-  });
+  w.block(`export interface ${entityName}Page {`, () => { w.line(`rows: ${row}[];`); w.line("total: number;"); });
   w.blank();
   w.block(`export interface ${entityName}ListOpts {`, () => {
-    w.line("filter?: Record<string, unknown>;");
-    w.line("sort?: string;");
-    w.line("limit?: number;");
-    w.line("offset?: number;");
-    w.line("withCount?: 0 | 1;");
+    w.line("filter?: Record<string, unknown>;"); w.line("sort?: string;"); w.line("limit?: number;"); w.line("offset?: number;"); w.line("withCount?: 0 | 1;");
   });
   w.blank();
-  w.doc(
-    `Generated Angular service for ${entityName}.`,
-    "",
-    "Wraps the injected EntityFetcher with typed CRUD methods conforming to the",
-    "cross-port REST URL grammar. Inject anywhere in your component tree —",
-    "provided in root.",
-  );
   w.line(`@${w.use("Injectable", "@angular/core")}({ providedIn: "root" })`);
   w.block(`export class ${entityName}Service {`, () => {
     w.line(`private readonly fetcher = ${w.use("inject", "@angular/core")}(${w.use("EntityFetcherToken", ANGULAR)});`);
     w.blank();
     w.block(`list(opts?: ${entityName}ListOpts): Promise<${row}[]> {`, () => {
       w.line("const params: Record<string, unknown> = { ...(opts?.filter ?? {}) };");
-      for (const opt of ["sort", "limit", "offset", "withCount"]) {
-        w.block(`if (opts?.${opt} !== undefined) {`, () => w.line(`params["${opt}"] = opts.${opt};`));
-      }
+      for (const opt of ["sort", "limit", "offset", "withCount"]) w.block(`if (opts?.${opt} !== undefined) {`, () => w.line(`params["${opt}"] = opts.${opt};`));
       w.line(`const qs = Object.keys(params).length > 0 ? "?" + ${w.use("buildFilterQs", ANGULAR)}(params, [${filterFields}]) : "";`);
       w.line(`return this.fetcher<${row}[]>(\`${path}\${qs}\`);`);
     });
     w.blank();
     w.block(`listPage(opts?: Omit<${entityName}ListOpts, "withCount">): Promise<${entityName}Page> {`, () => {
       w.line("const params: Record<string, unknown> = { ...(opts?.filter ?? {}), withCount: 1 };");
-      for (const opt of ["sort", "limit", "offset"]) {
-        w.block(`if (opts?.${opt} !== undefined) {`, () => w.line(`params["${opt}"] = opts.${opt};`));
-      }
+      for (const opt of ["sort", "limit", "offset"]) w.block(`if (opts?.${opt} !== undefined) {`, () => w.line(`params["${opt}"] = opts.${opt};`));
       w.line(`const qs = "?" + ${w.use("buildFilterQs", ANGULAR)}(params, [${filterFields}]);`);
       w.line(`return this.fetcher<${entityName}Page>(\`${path}\${qs}\`);`);
     });
     w.blank();
-    w.block(`get(id: number | string): Promise<${row}> {`, () => {
-      w.line(`return this.fetcher<${row}>(\`${path}/\${id}\`);`);
-    });
-    const write = (head: string, url: string, method: string, body: string): void => {
+    w.block(`get(id: number | string): Promise<${row}> {`, () => { w.line(`return this.fetcher<${row}>(\`${path}/\${id}\`);`); });
+
+    const writeMut = (head: string, url: string, method: string, body?: string): void => {
       w.blank();
-      w.block(head, () => {
-        w.block(`return this.fetcher<${row}>(\`${url}\`, {`, () => {
-          w.line(`method: "${method}",`);
-          w.line('headers: { "Content-Type": "application/json" },');
-          w.line(`body: JSON.stringify(${body}),`);
-        }, "});");
+      w.block(`${grouped ? "async " : ""}${head}`, () => {
+        const init = body ? `{ method: "${method}", headers: { "Content-Type": "application/json" }, body: JSON.stringify(${body}) }` : `{ method: "${method}" }`;
+        const call = `this.fetcher<${body ? row : "void"}>(\`${url}\`, ${init})`;
+        if (!grouped) { w.line(`return ${call};`); return; }
+        w.line(`const res = await ${call};`);
+        w.line(`${w.use("recordsChanged", ANGULAR)}();`);
+        w.line("return res;");
       });
     };
-    write(`create(dto: Partial<${row}>): Promise<${row}> {`, path, "POST", "dto");
-    if (isAppendOnlyObject(entity)) return;
-    write(`update(id: number | string, patch: Partial<${row}>): Promise<${row}> {`, `${path}/\${id}`, "PATCH", "patch");
-    w.blank();
-    w.block("delete(id: number | string): Promise<void> {", () => {
-      w.line(`return this.fetcher<void>(\`${path}/\${id}\`, { method: "DELETE" });`);
-    });
+    writeMut(`create(dto: Partial<${row}>): Promise<${row}> {`, path, "POST", "dto");
+    if (!isAppendOnlyObject(entity)) {
+      writeMut(`update(id: number | string, patch: Partial<${row}>): Promise<${row}> {`, `${path}/\${id}`, "PATCH", "patch");
+      writeMut("delete(id: number | string): Promise<void> {", `${path}/\${id}`, "DELETE");
+    }
+
+    if (!grouped) return;
+    const service = serviceEntityOf(entity, ctx.loadedRoot);
+    if (service) {
+      const keyType = service.commands.length > 0 ? getPkInfo(entity, ctx).tsType : undefined;
+      for (const c of service.commands) {
+        w.blank();
+        w.block(`async ${c.fn}(id: ${keyType}): Promise<${row}> {`, () => {
+          w.line(`const res = await ${w.use("sendAction", ANGULAR)}<${row}>(this.fetcher, { method: "POST", path: ${str(`${service.path}/:key/${c.transition.name}`)} }, { recordKey: id });`);
+          w.line(`${w.use("recordsChanged", ANGULAR)}();`);
+          w.line("return res;");
+        });
+      }
+      for (const op of serviceModelOf(ctx.loadedRoot).flatMap((p) => [...p.operations])) {
+        if (op.kind === "command" && op.target?.obj === entity) writeCommandMethod(w, op, entity, ctx);
+      }
+    }
   });
 }

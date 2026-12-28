@@ -8,7 +8,7 @@
 // See docs/specs/2026-05-11-v0.2-sp4-migrate-ts-design.md.
 
 // Pipeline functions
-export { buildExpectedSchema, buildExpectedSchemaWithProvenance, foreignKeyIndexName, uncoveredForeignKeyColumns, storedTablesOf, type StoredField, type StoredTable } from "./expected-schema.js";
+export { buildExpectedSchema, buildExpectedSchemaWithProvenance, foreignKeyIndexName, subtypeUniqueIndexesOf, uncoveredForeignKeyColumns, storedTablesOf, type StoredField, type StoredTable, type SubtypeUniqueIndex } from "./expected-schema.js";
 export {
   findReferentialActionConflict,
   describeReferentialActionConflict,
@@ -34,8 +34,9 @@ export {
   scopedDiffInputs,
 } from "./scope.js";
 export type { ObjectScopePredicate, ScopedExpectedSchema, GovernedScope } from "./scope.js";
-export { qualifiedDbName } from "./qualified-name.js";
+export { fullDropName, qualifiedDbName } from "./qualified-name.js";
 export { computeDrift, computeDriftFromActual, type ComputeDriftOptions, type DriftResult } from "./drift/drift.js";
+export type { RenamedFromUse } from "./drift/renamed-from-use.js";
 export { classifyDrift, driftAgainstSnapshot } from "./drift/classify.js";
 export type { DriftClassification } from "./drift/classify.js";
 export { emit } from "./emit/index.js";
@@ -49,9 +50,16 @@ export { writeMigrationFlyway, withoutFlywayHistory, FLYWAY_HISTORY_TABLE } from
 // Reference-snapshot generation (offline, deterministic).
 export {
   serializeSnapshot,
+  serializeExpectedSchema,
   parseSnapshot,
   SNAPSHOT_FORMAT_VERSION,
 } from "./snapshot/serialize.js";
+// Fixed rows: the `rows/` files beside the model, as a script and as a check.
+export { isRowsFileError, planRowsMigration, readRows, RowsFileError, verifyRows } from "./rows/index.js";
+export type {
+  ReadRowsArgs, RecordValue, RowsFile, RowsMigration, RowsMigrationArgs, RowsPlan, RowsQuery,
+  RowsRecord, RowsRecords, RowsVerifyResult, VerifyRowsArgs,
+} from "./rows/index.js";
 export { snapshotChecksum } from "./snapshot/checksum.js";
 export { snapshotPath, readSnapshot, writeSnapshot } from "./snapshot/store.js";
 export { planOffline, baselineFromMetadata } from "./snapshot/plan.js";
@@ -60,6 +68,7 @@ export type { PlanOfflineArgs, PlanOfflineResult } from "./snapshot/plan.js";
 // Errors
 export {
   BlockedChangesError, SetNullNotNullableError, PrimaryKeyChangeError, DeclaredRenameError,
+  ModelRenameError, isModelRenameError,
   DuplicateSqlNameError,
   allowOptionFor, isBlockedChangesError, isPrimaryKeyChangeError, isDeclaredRenameError,
   isDuplicateSqlNameError,
@@ -91,6 +100,7 @@ export type { MigrationOwner, MigrationOwnerErrorCode, MigrationOwnerOptions } f
 // `meta verify --db` compares the database's roles, grants, schema owners and MAINTAIN with the model (design slice 12).
 export {
   ERR_VERIFY_ROLES_RESOURCES_MIXED,
+  appendOnlyTablesOf,
   checkRoleDrift,
   expectedRoleEstate,
   roleDriftEstate,
@@ -152,7 +162,8 @@ export { adoptGeneratedSpelling } from "./snapshot/adopt-generated-spelling.js";
 // renderD1 is exported directly (unlike renderSqlite/renderPostgres) so
 // consumers writing raw wrangler batch scripts can apply the safety pass
 // independently without going through emit().
-export { renderD1 } from "./emit/d1.js";
+export { withRecordedOrigins } from "./recorded-origins.js";
+export { renderD1, renderD1Files } from "./emit/d1.js";
 export { applyD1SafetyPass, D1UnsupportedStatementError } from "./emit/d1-safety-pass.js";
 export {
   findReferencedRebuilds, D1ReferencedTableRebuildError, D1CyclicForeignKeyError, D1RenamedTableRebuildError,

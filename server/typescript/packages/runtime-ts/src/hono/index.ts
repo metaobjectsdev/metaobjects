@@ -48,6 +48,7 @@ import { ERROR_CODE_UNKNOWN_FIELDS, stripDeniedColumns, unknownBodyKeys, withWir
 // `500 { error: "internal" }`, logged server-side) and reads its body through
 // readJsonBody (a malformed body answers `400 { error: "invalid_json" }`).
 import { guardRoute, readJsonBody } from "./route-guard.js";
+import { timed } from "../timers.js";
 import { evaluateRouteGuard, requireVerbPermission, type RoutePolicy } from "../route-guard-policy.js";
 export type { RoutePolicy } from "../route-guard-policy.js";
 // Back-compat re-export — the unsafe local copy was consolidated onto the one
@@ -161,6 +162,8 @@ export interface CrudRoutesOptions extends WireOptions {
    */
   // biome-ignore lint/suspicious/noExplicitAny: accepts any narrowed RoutePolicy<P, A> from generated routes
   guard?: HonoCrudGuard<any, any>;
+  /** Full model name (`pkg::Entity`) when `timers.generate` is true; absent disables timing. */
+  timerName?: string;
 }
 
 const ALL_VERBS: readonly CrudVerb[] = ["list", "get", "create", "update", "delete"];
@@ -240,10 +243,19 @@ async function reReadThroughView(
   return (rows as unknown[])[0] ?? writeRow;
 }
 
+function timedHonoHandler(
+  timerName: string | undefined,
+  op: string,
+  fn: (c: Context) => Promise<Response>,
+): (c: Context) => Promise<Response> {
+  if (timerName === undefined) return fn;
+  return (c) => timed(timerName, op, () => fn(c));
+}
+
 export function mountListRoute(opts: VerbOptions): void {
   const toWire = readWire(opts);
   const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "list") : undefined;
-  opts.app.get(opts.path, guardRoute(async (c) => {
+  opts.app.get(opts.path, guardRoute(timedHonoHandler(opts.timerName, "list", async (c) => {
     if (opts.guard && perm !== undefined) {
       const denied = await evaluateRouteGuard(opts.guard.policy, perm, await opts.guard.getActor(c));
       if (denied !== undefined) return c.json(denied.body, denied.status);
@@ -273,13 +285,13 @@ export function mountListRoute(opts: VerbOptions): void {
       if (err instanceof ReportExportError) return c.json(err.body, 400);
       throw err;
     }
-  }));
+  })));
 }
 
 export function mountGetRoute(opts: VerbOptions): void {
   const toWire = readWire(opts);
   const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "get") : undefined;
-  opts.app.get(`${opts.path}/:id`, guardRoute(async (c) => {
+  opts.app.get(`${opts.path}/:id`, guardRoute(timedHonoHandler(opts.timerName, "get", async (c) => {
     if (opts.guard && perm !== undefined) {
       const denied = await evaluateRouteGuard(opts.guard.policy, perm, await opts.guard.getActor(c));
       if (denied !== undefined) return c.json(denied.body, denied.status);
@@ -292,13 +304,13 @@ export function mountGetRoute(opts: VerbOptions): void {
     if (idValue === undefined) return c.json({ error: "invalid_id" }, 400);
     const row = await firstRow(opts.db, getSrc, eq(getSrc[pkOf(opts)], idValue));
     return row ? c.json(toWire(row)) : c.json({ error: "not_found" }, 404);
-  }));
+  })));
 }
 
 export function mountCreateRoute(opts: VerbOptions): void {
   const toWire = echoWire(opts);
   const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "create") : undefined;
-  opts.app.post(opts.path, guardRoute(async (c) => {
+  opts.app.post(opts.path, guardRoute(timedHonoHandler(opts.timerName, "create", async (c) => {
     if (opts.guard && perm !== undefined) {
       const denied = await evaluateRouteGuard(opts.guard.policy, perm, await opts.guard.getActor(c));
       if (denied !== undefined) return c.json(denied.body, denied.status);
@@ -333,13 +345,13 @@ export function mountCreateRoute(opts: VerbOptions): void {
     }
     // Echo the row through the replica view so derived columns are present (#214).
     return c.json(toWire(await reReadThroughView(opts, row)), 201);
-  }));
+  })));
 }
 
 export function mountUpdateRoute(opts: VerbOptions): void {
   const toWire = echoWire(opts);
   const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "update") : undefined;
-  const handler = guardRoute(async (c: Context) => {
+  const handler = guardRoute(timedHonoHandler(opts.timerName, "update", async (c: Context) => {
     if (opts.guard && perm !== undefined) {
       const denied = await evaluateRouteGuard(opts.guard.policy, perm, await opts.guard.getActor(c));
       if (denied !== undefined) return c.json(denied.body, denied.status);
@@ -380,7 +392,7 @@ export function mountUpdateRoute(opts: VerbOptions): void {
       return c.json(f.body, f.status as 400 | 409);
     }
     return row ? c.json(toWire(await reReadThroughView(opts, row))) : c.json({ error: "not_found" }, 404);
-  });
+  }));
   const path = `${opts.path}/:id`;
   // Cross-port REST contract (FR-008): the update verb is reachable via BOTH PATCH
   // and PUT, each routed to the same handler — as the drizzle-fastify flavor and
@@ -398,7 +410,7 @@ export function mountUpdateRoute(opts: VerbOptions): void {
 
 export function mountDeleteRoute(opts: VerbOptions): void {
   const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "delete") : undefined;
-  opts.app.delete(`${opts.path}/:id`, guardRoute(async (c) => {
+  opts.app.delete(`${opts.path}/:id`, guardRoute(timedHonoHandler(opts.timerName, "delete", async (c) => {
     if (opts.guard && perm !== undefined) {
       const denied = await evaluateRouteGuard(opts.guard.policy, perm, await opts.guard.getActor(c));
       if (denied !== undefined) return c.json(denied.body, denied.status);
@@ -423,7 +435,7 @@ export function mountDeleteRoute(opts: VerbOptions): void {
       return c.body(null, 204);
     }
     return c.json({ error: "not_found" }, 404);
-  }));
+  })));
 }
 
 export { mountReadOnlyCrudRoutes, type HonoReadOnlyGuard, type MountReadOnlyOptions } from "./mount-read-only.js";
@@ -438,6 +450,11 @@ import {
   META_ROUTE_PATH, META_CONTENT_TYPE, metaJson,
   META_DOCS_ROUTE_PATH, metaDocsJson, metaDocsEtag, metaDocsHeaders, etagMatches, type MetaDocsOptions,
 } from "../meta-endpoint.js";
+import {
+  TIMERS_ROUTE_PATH, createTimersGuard, evaluateTimersRequest,
+  type TimersKeyOptions, type TimersQueryOptions,
+} from "../timers-endpoint.js";
+import { rawQueryOf } from "../drizzle-fastify/list-query.js";
 
 export interface HonoMetaRouteOptions {
   app: AnyHono;
@@ -486,5 +503,30 @@ export function mountMetaDocsRouteHono(opts: HonoMetaDocsRouteOptions): void {
     const headers = metaDocsHeaders(cached.etag, opts.allowOrigin);
     if (etagMatches(c.req.header("if-none-match"), cached.etag)) return c.body(null, 304, headers);
     return c.body(cached.body, 200, headers);
+  }));
+}
+
+export interface HonoTimersRouteOptions extends TimersKeyOptions, TimersQueryOptions {
+  app: AnyHono;
+  /** Mounted under this prefix; defaults to "" (the bare `/timers`). */
+  prefix?: string;
+}
+
+/**
+ * Mount `GET {prefix}/timers` on Hono for the `timers` library (`metaobjects::timers`).
+ *
+ * When the secret named by `keyEnv` is unset or empty, nothing is registered so the address does
+ * not exist. When set, callers present `Authorization: Bearer <key>`; a missing or wrong key is
+ * compared in constant time and answered through `c.notFound()`, byte-for-byte identical to any
+ * unknown address. Answers compact text by default, or JSON when `Accept` requests it.
+ */
+export function mountTimersRouteHono(opts: HonoTimersRouteOptions): void {
+  const guard = createTimersGuard(opts);
+  if (!guard.enabled) return;
+  opts.app.get(`${opts.prefix ?? ""}${TIMERS_ROUTE_PATH}`, guardRoute(async (c) => {
+    const out = await evaluateTimersRequest(guard, c.req.header("authorization"), rawQueryOf(c.req.url), c.req.header("accept"), opts);
+    if (out.kind === "not_found") return c.notFound();
+    if (out.kind === "bad_request") return c.json(out.body, 400, { "cache-control": "no-store" });
+    return c.body(out.body, 200, { "content-type": out.contentType, "cache-control": "no-store" });
   }));
 }

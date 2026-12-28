@@ -59,7 +59,7 @@ vocabulary everywhere, each port implementing the modes it supports.
 
 | Subverb | What it checks | Touches a DB? |
 |---|---|---|
-| `verify --db` | **Schema drift** — does the live database (or snapshot) match the metadata? (migrate engine, ADR-0015). On Postgres, when the model grants roles on the database its sources name, also its **roles, grants, schema owners and `MAINTAIN`** ([`migrations-and-drift.md`](migrations-and-drift.md#meta-verify---db--roles-grants-schema-owners-and-maintain)). | yes |
+| `verify --db` | **Schema drift** — does the live database (or snapshot) match the metadata? (migrate engine, ADR-0015). On Postgres, when the model grants roles on the database its sources name, also its **roles, grants, schema owners and `MAINTAIN`** ([`migrations-and-drift.md`](migrations-and-drift.md#meta-verify---db--roles-grants-schema-owners-and-maintain)). In a project with [rows files](fixed-rows.md), also its fixed rows. | yes |
 | `verify --uuid-values` | **Stored uuid values** (since 1.3.1). This is a read-only check to run before upgrading. With `--db <url>` or `--dialect d1`, it reads every place the model types `field.uuid` (columns, list elements, value-object members stored as JSON, map values and flattened members) in every table the model stores rows in, `@unmanaged` and out-of-scope tables included, and lists the values that are not canonical 8-4-4-4-12 uuids, which the 1.3 write check refuses. It exits 1 when it finds any, and also when any place could not be read (a missing table or column, a failed read): it passes only when every place was read. With this flag, `--db` is used for this check only. **Node `meta` only.** See [`migrations-and-drift.md`](migrations-and-drift.md#meta-verify---uuid-values--stored-values-the-uuid-write-check-refuses). | yes (read-only) |
 | `verify --codegen` | **Codegen drift** — regenerate from metadata in memory and fail if it differs from the committed generated output. Catches "metadata changed but `meta gen` wasn't re-run". **A hand-edited generated file** (Node `meta`): `meta gen` three-way-merges hand edits, so the gate compares the *generated contribution* against the committed `.gen-state/.hashes/` and reports each edited file separately, by path, with how to see the edit and how to drop it. What that report does to the exit code is the `verify.handEdits` key in `.metaobjects/config.json`: `"fail"` exits 1, `"notice"` (and a project without the key, as before 1.3) prints it and exits 0. `meta init` writes `"fail"` for a new project. `--detailed-exitcode` tells a wrong model or wrong generated code (3) from a check that could not run (1 or 2), in every port but Maven, where any failed goal exits 1. `--allow-hand-edits` relaxes `fail` to a notice for one run; `--forbid-hand-edits` makes a hand edit fail for one run whatever the key says. The other ports compare the generated files byte for byte, so any edit is drift and fails: `dotnet meta verify --codegen`, `mvn metaobjects:verify` (Java and Kotlin) and `metaobjects verify --codegen` each exit non-zero and name the file. | no |
 | `verify --templates` | **Template/prompt drift** — `Renderer.verify` checks each `template.*` node's `{{field}}` references against its payload VO (FR-004). A Jinja body (Python and TypeScript, ADR-0061) is checked the same way. | no |
@@ -216,6 +216,11 @@ Rules of the contract:
   line. A model with one gets a summary line, and an error-severity finding exits non-zero. The
   codes, settings and the checks are in [business-rules.md](business-rules.md#what-verify-reports).
   Rust's bare `cargo meta verify` runs it too, beside the codegen drift, template and requirement gates; `verify --codegen` or `verify --templates` runs that gate alone (plus the requirement gate when requirement flags, env vars or `verify.requirements.verified: required` ask for it).
+- **The renames check runs on every `verify`, in every port, and never fails a build**
+  ([ADR-0076](../../spec/decisions/ADR-0076-renamed-from.md)). It lists the old names a
+  `@renamedFrom` records that no MetaObjects tool changes: a name in another store, a key in stored
+  JSON, a derived permission
+  ([Renames and populated tables](migrations-and-drift.md#renames-and-populated-tables)).
 - **The model-rules gate runs whole-model rules a provider registers (Node `meta`,
   `dotnet meta verify`, `mvn metaobjects:verify`, which Kotlin shares, `metaobjects verify` and
   `cargo meta verify`).** The loader never runs one, so a model that breaks one still loads; an
@@ -224,16 +229,17 @@ Rules of the contract:
   `dotnet meta verify`, Python's `metaobjects verify` and a bare `cargo meta verify` print the
   same summary line and findings on stderr, and `metaobjects:verify` logs them and fails the build on an `error` finding. It is gated by
   [`fixtures/model-rules-conformance/`](../../fixtures/model-rules-conformance/README.md). Since
-  1.4.0 core registers seven rules across three providers: `credential-by-view` on
+  1.4.0 core registers eight rules across three providers: `append-only-cascade-delete` and `credential-by-view` on
   `metaobjects-core-types`, `default-is-expression` on `metaobjects-db`, and five over the systems vocabulary (`apis`, `extracts`, `schedules`,
   `security`, `triggers`;
   [ADR-0070 Amendment 5](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-5-2026-12-16-the-core-systems-rules),
   the `security` rule in [ADR-0070 Amendment 8](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-8-2026-12-23-the-security-rules), and the `triggers` rule in [ADR-0070 Amendment 9](../../spec/decisions/ADR-0070-systems-estates-and-apis.md#amendment-9-2026-12-25-job-triggers-held-tokens-and-the-triggers-rule)) on
   `metaobjects-systems-core`. So every project gets the gate row; a model that declares no system,
-  no `view.password` without `@secret` and no SQL expression in `@default` finds nothing:
+  no `view.password` without `@secret`, no SQL expression in `@default` and no `@appendOnly` finds nothing:
 
   | Rule | Code |
   |---|---|
+  | A delete rule that would delete the rows of an [`@appendOnly`](audit.md) object along with another record (advisory) | `WARN_APPEND_ONLY_CASCADE_DELETE` |
   | A field that carries `view.password` without effective `@secret: true` (advisory; marking a credential through a UI view is deprecated — add `@secret: true` or run `meta upgrade --apply`. On a value object's member the message says that the value **is sent**, and to move the secret to the entity) | `WARN_CREDENTIAL_BY_VIEW` |
   | A field whose `@default` is one of the [old spellings of a SQL expression](field-types.md#default-values--default-and-dbdefault) (advisory; run `meta upgrade --apply` to write it as `@dbDefault`) | `WARN_DEFAULT_IS_EXPRESSION` |
   | An API declared in the project's own sources (not a dependency's) is named in the `@provides` of exactly one app. Runs only when the own sources declare a `system.software` | `ERR_API_NO_PROVIDER`, `ERR_API_TWO_PROVIDERS` |
@@ -481,7 +487,8 @@ points to `docsSiteFile()` for people and `agentDocsFile()` for agents.
   hierarchy is one table. A project whose tables are all owned elsewhere gets views only.
 - **`agent/ui.md`** — before touching a form or a grid. Per field: the control the form
   renders, label, HTML type, rules, form-excluded, and what the LIST endpoint accepts for
-  filtering and sorting; plus each declared `layout.dataGrid`. The endpoint under each
+  filtering and sorting; for a field with several named views and no `group.views`, every
+  view is listed; plus each declared `layout.dataGrid`. The endpoint under each
   object is the FULL address the routes mount it at — `apiPrefix` included — and it agrees
   with the object's own `$path`, because `$path` IS that address: a TPH subtype is served
   under its discriminator base, so `Car.$path` is `/vehicles/car`, never `/cars`.
@@ -792,7 +799,7 @@ before the verify:
 | `unindexed-symmetric-m2m` | A symmetric many-to-many junction table (`@symmetric: true`) whose reverse FK column leads no primary key, unique key or full (non-expression, non-partial) index (printed on its own line; skipped on MySQL and when `migrate.foreignKeyIndexes` is on). A small table does not need an index | an `index.lookup` whose first field is the reverse FK column |
 | `unconsumed-generator` | A generator category (every file one generator wrote) that nothing outside generated code and tests imports. Judged a whole category at a time, never file by file; documentation generators are not judged | `generatorsOff: ["<name>"]` in `metaobjects.config.ts` |
 | `stock-generator-copy` | An owned copy in `codegen/generators/` identical to the shipped generator | the package import line, and `meta eject --undo` |
-| `retyped-generated-name` | A string literal equal to a name a generated names module exports (`<Entity>.names.ts`, `rules.names.ts`), in a file that does not import it | import the constant |
+| `retyped-generated-name` | A string literal equal to a name a generated names module exports (`<Entity>.names.ts`, `rules.names.ts`), in a file that does not import it. Literals in a TypeScript type position (`Pick<Row, "a">`, `Record<"a" | "b", T>`, a union declaration) are left alone, and so is a union of string literals with a member no generated module exports | import the constant |
 | `enum-literal` | A declared enum member typed as a string, assigned or compared to that enum's field in a file that mentions the entity, where the entity generator exports the constant. A bare local, a union type and a generated file are left alone. `meta gen` prints it too | `<Entity><Field>Enum.enum.<member>` |
 | `table-name` | A declared table or view name typed inside SQL text in a string or template literal (`"SELECT … FROM orders"`). A string that is not clearly SQL, a comment, a `.sql` file, a test, a migration and a generated file are left alone. `meta gen` prints it too | `<Entity>Names.sources.<role>.table`; with no `names` generator wired, wire it first |
 | `ship-without-verify` | A deploy, release or publish script in `package.json` that never reaches `meta verify`, through its own `pre` script or a script it calls | run `meta verify` first and stop on failure |
@@ -802,7 +809,9 @@ before the verify:
 the next `meta gen` deletes the files. Anything that may be a use counts as one: a path or a
 glob (including `**` from the source root) that can reach a generated file at any depth, a
 directory a plugin autoloader reads, and a dynamic import whose fixed part names an output
-directory. A plain directory string is read at any depth only inside `outDir` or a target's
+directory. Code is looked for in the project (or its workspace) first and then, when something
+still looks unused, in the rest of the repository, so an outer project that imports a nested
+project's output counts. A plain directory string is read at any depth only inside `outDir` or a target's
 `outDir`; a source root such as `./src` reaches only the generated files directly in it. A
 dynamic import or `require` of a computed specifier (`import(name)`, or a fixed part above the
 output, such as `../${name}`), or a glob whose syntax the scan cannot decide, may name any file,
@@ -868,7 +877,8 @@ An entry matches on every key it gives (`path` a glob, `rule`, `construct`). One
 **Text output caps each advisory section at 20 lines** and then says how many it
 held back. That cap exists to spare a terminal, and it is one shared value, not one
 per section — raise it with **`--limit <n>`**, or remove it with **`--limit all`**,
-on both commands.
+on both commands. Python's `metaobjects verify` takes the same `--limit`; errors are never
+capped.
 
 **A structured run is never capped.** `--format json` / `--format toon` carry
 *every* finding, with its `file`, `line`, `rule`, `construct` and `message`, plus
@@ -880,6 +890,7 @@ meta gen --format json      → { gen[], summary, help[], antiPatterns: { status
 meta verify --format json   → { verify[], exitCode, summary, help[],
                                 antiPatterns: { status, total, rows[] },
                                 requirements: { status, total, rows[] },
+                                renames: { status, total, rows[] },
                                 requirementCounts?, rules?: { status, total, rows[] },
                                 rulesCounts?, schemaDrift?, notRepresented[] }
 ```

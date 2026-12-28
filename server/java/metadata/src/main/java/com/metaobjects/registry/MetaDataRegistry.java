@@ -558,12 +558,14 @@ public class MetaDataRegistry {
             if (a.ref() != null) {
                 builder.attrRef(a.name(), a.ref());
             }
+            if (a.names() != null) {
+                builder.attrNames(a.name(), a.names());
+            }
         }
-        // ADR-0062: register() only checks names new to the slot's full requirement set, so
-        // a name this slot inherits and the directive re-declares is checked here.
-        checkAttrOwnership(typeId, existing.getParentType(), existing.getParentSubType(),
-                newAttrClaims(typeId, builder));
-        register(builder.build());
+        // ADR-0062 / #265: rebuilds from `existing` flatten inherited requirements into
+        // directChildRequirements, so commit through commitExtension() (which stamps only
+        // newly claimed attr names) rather than register()'s blanket recordAttrProvenance.
+        commitExtension(typeId, builder);
     }
 
     /**
@@ -593,7 +595,25 @@ public class MetaDataRegistry {
             builder.childRequirement(req);
             remembered.put(directKey(req), req);
         }
-        register(builder.build());
+        commitExtension(typeId, builder);
+    }
+
+    /**
+     * Commit a rebuilt extension from {@link TypeDefinitionBuilder#from(TypeDefinition)}
+     * without going through {@link #register(TypeDefinition)}'s blanket provenance stamp:
+     * resolves inheritance on the rebuilt definition (picking up requirements the parent
+     * gained after initial registration and deferring if the parent is not registered yet),
+     * preserves existing attribute owners, and stamps only newly claimed attribute names so
+     * flattened inherited attributes stay unstamped and strict scoping still prunes them.
+     */
+    void commitExtension(MetaDataTypeId typeId, TypeDefinitionBuilder builder) {
+        checkNotSealed("extend(" + typeId.toQualifiedName() + ")");
+        TypeDefinition extended = builder.build();
+        List<String> claimed = newAttrClaims(typeId, builder);
+        checkAttrOwnership(typeId, extended.getParentType(), extended.getParentSubType(), claimed);
+        resolveInheritance(extended);
+        typeDefinitions.put(typeId, extended);
+        stampAttrProvenance(typeId, claimed);
     }
 
     /**
@@ -1121,6 +1141,9 @@ public class MetaDataRegistry {
                     if (attrDoc != null && attrDoc.ref() != null) {
                         rebuilt = rebuilt.withRef(attrDoc.ref());
                     }
+                    if (attrDoc != null && attrDoc.names() != null) {
+                        rebuilt = rebuilt.withNames(attrDoc.names());
+                    }
                 }
                 String key = rebuilt.getName();
                 if (key == null || "*".equals(key)) {
@@ -1172,6 +1195,9 @@ public class MetaDataRegistry {
             }
             if (doc != null && doc.ref() != null) {
                 commonAttributes.put(e.getKey(), commonAttributes.get(e.getKey()).withRef(doc.ref()));
+            }
+            if (doc != null && doc.names() != null) {
+                commonAttributes.put(e.getKey(), commonAttributes.get(e.getKey()).withNames(doc.names()));
             }
         }
 
@@ -1411,7 +1437,8 @@ public class MetaDataRegistry {
                     "Provider \"" + claimant + "\" declares attribute \"" + name + "\" on \""
                         + typeId.toQualifiedName() + "\", but provider \"" + commonOwner
                         + "\" already registers it as a common attribute, which every node type accepts; provider \""
-                        + claimant + "\" cannot declare it again (ADR-0062).",
+                        + claimant + "\" cannot declare it again (ADR-0062). If \"" + commonOwner
+                        + "\" is part of MetaObjects, MetaObjects now has this itself: remove yours.",
                     com.metaobjects.ErrorCode.ERR_PROVIDER_ATTR_CONFLICT);
             }
             for (MetaDataTypeId slot : related) {
@@ -1447,7 +1474,8 @@ public class MetaDataRegistry {
             throw new MetaDataException(
                 "Provider \"" + claimant + "\" registers common attribute \"" + name + "\", but provider \""
                     + commonOwner + "\" already registers it as a common attribute; provider \"" + claimant
-                    + "\" cannot declare it again (ADR-0062).",
+                    + "\" cannot declare it again (ADR-0062). If \"" + commonOwner
+                    + "\" is part of MetaObjects, MetaObjects now has this itself: remove yours.",
                 com.metaobjects.ErrorCode.ERR_PROVIDER_ATTR_CONFLICT);
         }
         for (Map.Entry<MetaDataTypeId, Map<String, String>> entry : attrProvenance.entrySet()) {
@@ -1459,7 +1487,8 @@ public class MetaDataRegistry {
                 "Provider \"" + claimant + "\" registers common attribute \"" + name + "\", which every node "
                     + "type accepts, but provider \"" + owner + "\" already declares it on \""
                     + entry.getKey().toQualifiedName() + "\"; provider \"" + claimant
-                    + "\" cannot declare it again (ADR-0062).",
+                    + "\" cannot declare it again (ADR-0062). If \"" + owner
+                    + "\" is part of MetaObjects, MetaObjects now has this itself: remove yours.",
                 com.metaobjects.ErrorCode.ERR_PROVIDER_ATTR_CONFLICT);
         }
     }
@@ -1476,7 +1505,8 @@ public class MetaDataRegistry {
             return "";
         }
         return " Declared by provider \"" + owner + "\"; provider \"" + claimant
-            + "\" cannot declare it again (ADR-0062).";
+            + "\" cannot declare it again (ADR-0062). If \"" + owner
+            + "\" is part of MetaObjects, MetaObjects now has this itself: remove yours.";
     }
 
     /**
@@ -1768,6 +1798,9 @@ public class MetaDataRegistry {
         if (doc.ref() != null && !doc.ref().equals(req.getRef())) {
             out = out.withRef(doc.ref());
         }
+        if (doc.names() != null && !doc.names().equals(req.getNames())) {
+            out = out.withNames(doc.names());
+        }
         if (doc.allowedValues() != null && !doc.allowedValues().equals(req.getAllowedValues())) {
             out = out.withAllowedValues(doc.allowedValues());
         }
@@ -1817,6 +1850,10 @@ public class MetaDataRegistry {
             // The reference facet comes from the definition when it states one.
             if (doc.ref() != null && !doc.ref().equals(req.getRef())) {
                 rebuilt = rebuilt.withRef(doc.ref());
+                reqChanged = true;
+            }
+            if (doc.names() != null && !doc.names().equals(req.getNames())) {
+                rebuilt = rebuilt.withNames(doc.names());
                 reqChanged = true;
             }
             if (reqChanged) {

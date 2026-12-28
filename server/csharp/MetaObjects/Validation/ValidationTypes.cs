@@ -3,6 +3,16 @@ using MetaObjects.Meta;
 namespace MetaObjects.Validation;
 
 /// <summary>
+/// The name facet (spec/metamodel-definitions.md, "The name facet"): the attribute holds a
+/// NAME of the item it is written on (a column, a table, a topic), so the item's
+/// <c>@renamedFrom</c> may carry an old value of it. A provider definition carries it as
+/// <c>names</c> on an attr child; a provider written in C# sets <c>AttrSchema.Names</c>.
+/// </summary>
+/// <param name="Form">The full form of an old name: labels joined by dots
+/// (<c>schema.table.column</c>). An old value has one part per label.</param>
+public sealed record NameFacet(string Form);
+
+/// <summary>
 /// The reference facet (<c>spec/metamodel-definitions.md</c>, "The reference facet"): what a
 /// reference attribute may point at. A provider definition carries it as <c>ref</c> on a
 /// <c>type: "attr"</c> child; the spec reader lowers it onto the attribute's

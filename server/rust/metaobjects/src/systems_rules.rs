@@ -96,8 +96,9 @@ pub const SYSTEMS_RULE_TRIGGERS: &str = "triggers";
 
 // ---- vocabulary the rules read -----------------------------------------------------------
 
-const TYPE_SYSTEM: &str = "system";
-const TYPE_APP: &str = "app";
+pub const TYPE_SYSTEM: &str = "system";
+pub const SYSTEM_SUBTYPE_SOFTWARE: &str = "software";
+pub const TYPE_APP: &str = "app";
 const TYPE_RESOURCE: &str = "resource";
 const TYPE_ROLE: &str = "role";
 const TYPE_CREDENTIAL: &str = "credential";
@@ -110,7 +111,7 @@ const TYPE_SOURCE: &str = "source";
 
 const APP_SUBTYPE_SERVICE: &str = "service";
 const APP_SUBTYPE_CLIENT: &str = "client";
-const APP_SUBTYPE_JOB: &str = "job";
+pub const APP_SUBTYPE_JOB: &str = "job";
 const GRANT_SUBTYPE_RDB: &str = "rdb";
 const GRANT_SUBTYPE_OBJECT_STORE: &str = "objectStore";
 const GRANT_SUBTYPE_QUEUE: &str = "queue";
@@ -127,8 +128,12 @@ const SOURCE_KIND_MATERIALIZED_VIEW: &str = "materializedView";
 const APP_ATTR_RUNS_AS: &str = "runsAs";
 /// The APIs an app serves.
 const APP_ATTR_PROVIDES: &str = "provides";
-/// A job's five-field cron line, in UTC.
-const APP_ATTR_SCHEDULE: &str = "schedule";
+/// A job's five-field cron line, in the zone of `@timeZone` (UTC when absent).
+pub const APP_ATTR_SCHEDULE: &str = "schedule";
+/// The IANA time zone a job's `@schedule` is read in; absent means UTC.
+pub const APP_ATTR_TIME_ZONE: &str = "timeZone";
+/// The default time zone of a scheduled job when `@timeZone` is absent.
+pub const UTC_TIME_ZONE: &str = "UTC";
 /// The queues of the job's own system whose messages start it.
 const APP_ATTR_ON_MESSAGES: &str = "onMessages";
 /// The events whose arrival starts the job.
@@ -835,6 +840,10 @@ pub fn schedules_findings(model: &ModelView<'_>) -> Vec<ModelRuleFinding> {
         let Ok(cron) = read_cron(schedule) else {
             continue;
         };
+        let zone = r.string_attr(job, APP_ATTR_TIME_ZONE);
+        // An export's @availableBy is a UTC time and is not judged against a schedule in another
+        // zone (ADR-0070).
+        let utc = zone.is_none() || zone == Some(UTC_TIME_ZONE);
         for api in r.resolve_all(job, APP_ATTR_PROVIDES, TYPE_API) {
             if r.sub_type_of(api) != API_SUBTYPE_BATCH {
                 continue;
@@ -853,7 +862,7 @@ pub fn schedules_findings(model: &ModelView<'_>) -> Vec<ModelRuleFinding> {
                 };
                 // A malformed @availableBy is the loader's to refuse; here it is read only in
                 // its own form.
-                let by = if sub == OPERATION_SUBTYPE_EXPORT {
+                let by = if utc && sub == OPERATION_SUBTYPE_EXPORT {
                     r.string_attr(op, OPERATION_ATTR_AVAILABLE_BY)
                         .filter(|b| available_by_matches(frequency, b))
                 } else {

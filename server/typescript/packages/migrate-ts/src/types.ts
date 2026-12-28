@@ -1,4 +1,5 @@
 import type { SqlType } from "./sql-type.js";
+import type { RowsRecords } from "./rows/types.js";
 
 // ---------------------------------------------------------------------------
 // Snapshot descriptors — same shape for expected (from metadata) and actual
@@ -14,6 +15,11 @@ export interface SchemaSnapshot {
    * (e.g., SQLite version → choose native ALTER vs recreate-and-copy fallback).
    */
   meta?: SnapshotMeta;
+  /**
+   * The fixed rows the last migration loaded, by entity. Only the committed snapshot has them:
+   * a row that was in a file and is now in neither of its lists is found by this record.
+   */
+  rows?: RowsRecords;
 }
 
 export interface SnapshotMeta {
@@ -54,6 +60,39 @@ export interface TableDescriptor {
    * shadow path, where both sides are a catalog (`change-comment`).
    */
   description?: string;
+  /**
+   * The object this table is declared by, `pkg::Object` (format 5). Written to a snapshot, so
+   * that a table whose name changed while its object did not is seen as renamed. Absent on an
+   * introspected table and in a snapshot older than format 5: unknown.
+   */
+  origin?: string;
+  /** EXPECTED-ONLY, never written: what `@renamedFrom` says this table was called. */
+  oldNames?: OldNames;
+}
+
+/** One name a table, column or view may still have in a database that was not migrated yet. */
+export interface OldNameCandidate {
+  /** The `@renamedFrom` key it was written under: `name`, `table`, `column` or `view`. */
+  key: string;
+  /** The old name as written, for messages. */
+  text: string;
+  /** The model item that carries the attribute: `pkg::Object` or `pkg::Object.member`. */
+  item: string;
+  /** Under `name`: the recorded origins this old name stands for. */
+  origins?: readonly string[];
+  /** The schema it names. Absent under `name`: the item's own. */
+  schema?: string;
+  /** The table or view. Absent on a column's `name`. */
+  table?: string;
+  /** The column. Under `name` this is what the naming rule called it. */
+  column?: string;
+}
+
+/** What the model says about the old names of one table, column or view. */
+export interface OldNames {
+  candidates: readonly OldNameCandidate[];
+  /** Recorded origins that mean this same item: its present name, under each name its object had. */
+  origins: readonly string[];
 }
 
 export interface ColumnDescriptor {
@@ -90,6 +129,13 @@ export interface ColumnDescriptor {
    * shadow path, where both sides are a catalog (`change-comment`).
    */
   description?: string;
+  /**
+   * The field this column holds, `pkg::Object.field` or `pkg::Object.field.member` (format 5).
+   * Same rules as `TableDescriptor.origin`.
+   */
+  origin?: string;
+  /** EXPECTED-ONLY, never written: what `@renamedFrom` says this column was called. */
+  oldNames?: OldNames;
 }
 
 export interface ColumnDefault {
@@ -256,6 +302,8 @@ export interface ViewDescriptor {
    * plan is made against a live database: `serializeSnapshot` never writes it.
    */
   opaque?: true;
+  /** EXPECTED-ONLY, never written: what `@renamedFrom` says this view was called. */
+  oldNames?: OldNames;
 }
 
 // ---------------------------------------------------------------------------
@@ -278,6 +326,12 @@ export type Change =
   | { kind: "drop-table"; table: string; schema?: string; restore?: TableDescriptor; status: ChangeStatus }
   | {
       kind: "rename-table"; from: string; to: string; schema?: string;
+      /**
+       * The schema the table is in now, when the rename also moves it to another one
+       * (`schema` is where it ends up). Always spelled out, `public` included; absent when the
+       * table stays in its schema. Postgres only. Read it through `renameSource`.
+       */
+      fromSchema?: string;
       /**
        * Constraints (FK / CHECK / constraint-backed index) the renamed table carries whose
        * NAME changes with it — typically the table-derived `<table>_<col>_fk` / `_chk`.
@@ -440,6 +494,11 @@ export type Change =
        */
       dependents?: readonly DependentRelation[];
       /**
+       * The view that takes this one's place: the model says it was renamed. A view holds no
+       * rows, so replacing it needs no `allow.dropView`.
+       */
+      replacedBy?: string;
+      /**
        * This drop is the drop half of adopting an UNMANAGED view (no fingerprint)
        * whose shape changed too much for a legal `CREATE OR REPLACE` (#239). It is
        * paired with a `create-view`, so the recreate-pair rule would normally
@@ -539,6 +598,13 @@ export interface ChangeStatus {
 export interface AllowOptions {
   dropColumn?: boolean;
   dropTable?: boolean;
+  /**
+   * The columns that may be dropped, by full database name (`schema.table.column`, `public`
+   * when the database has no schemas): permission for these and no others.
+   */
+  dropColumnNames?: readonly string[];
+  /** The tables that may be dropped, by full database name (`schema.table`). */
+  dropTableNames?: readonly string[];
   /** Narrowing/lossy types only; widening always allowed regardless of this flag. */
   typeChange?: boolean;
   dropIndex?: boolean;
@@ -702,7 +768,9 @@ export interface DiffResult {
 export type SchemaAdvisory =
   | { kind: "interval-as-string"; table: string; schema?: string; column: string }
   | { kind: "sequence-not-applied"; table: string; schema?: string; column: string }
-  | { kind: "view-names-renamed-column"; table: string; schema?: string; column: string; to: string; view: string };
+  | { kind: "view-names-renamed-column"; table: string; schema?: string; column: string; to: string; view: string }
+  /** `@renamedFrom` lists old names, and this database has none of them: `added` is created new. */
+  | { kind: "old-name-not-found"; item: string; oldNames: readonly string[]; added: string };
 
 /**
  * Where Postgres's own spelling of an expected expression came from.
@@ -743,7 +811,8 @@ export type DataHazard =
  * the target database table name — the new database name when the table is renamed in
  * the same run. `schema` defaults to the dialect's default.
  *
- * Not metadata: a rename is an event in the migration history, not a fact about the model.
+ * The model's own `@renamedFrom` does the same and stays with it, so a second database is
+ * renamed too; where both name the same table or column and differ, the flag wins.
  */
 export type DeclaredRename =
   | { kind: "table"; from: string; to: string; schema?: string }

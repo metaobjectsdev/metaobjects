@@ -75,7 +75,8 @@ public sealed record AttrSchema(
     string? WhenToUse = null,
     IReadOnlyList<string>? Ports = null,
     IReadOnlyList<string>? ImplementedIn = null,
-    MetaObjects.Validation.ReferenceFacet? Ref = null);
+    MetaObjects.Validation.ReferenceFacet? Ref = null,
+    MetaObjects.Validation.NameFacet? Names = null);
 
 // ---------------------------------------------------------------------------
 // TypeDefinition
@@ -290,7 +291,8 @@ public sealed class TypeRegistry
             throw new MetaModelException(
                 $"Provider \"{claimant}\" declares attribute \"{name}\" on \"{type}.{subType}\", but provider " +
                 $"\"{commonOwner}\" already registers it as a common attribute, which every node type accepts; " +
-                $"provider \"{claimant}\" cannot declare it again (ADR-0062)",
+                $"provider \"{claimant}\" cannot declare it again (ADR-0062). If \"{commonOwner}\" is part of " +
+                "MetaObjects, MetaObjects now has this itself: remove yours.",
                 ErrorCode.ERR_PROVIDER_ATTR_CONFLICT);
         }
 
@@ -319,7 +321,8 @@ public sealed class TypeRegistry
             {
                 throw new MetaModelException(
                     $"TypeRegistry.Extend: attribute \"{name}\" is already declared on \"{type}.{subType}\" " +
-                    $"by provider \"{owner}\"; provider \"{claimant}\" cannot declare it again (ADR-0062)",
+                    $"by provider \"{owner}\"; provider \"{claimant}\" cannot declare it again (ADR-0062). " +
+                    $"If \"{owner}\" is part of MetaObjects, MetaObjects now has this itself: remove yours.",
                     ErrorCode.ERR_PROVIDER_ATTR_CONFLICT);
             }
 
@@ -515,7 +518,8 @@ public sealed class TypeRegistry
             {
                 throw new MetaModelException(
                     $"Provider \"{claimant}\" registers common attribute \"{attr.Name}\", but provider \"{owner}\" " +
-                    $"already registers it as a common attribute; provider \"{claimant}\" cannot declare it again (ADR-0062)",
+                    $"already registers it as a common attribute; provider \"{claimant}\" cannot declare it again " +
+                    $"(ADR-0062). If \"{owner}\" is part of MetaObjects, MetaObjects now has this itself: remove yours.",
                     ErrorCode.ERR_PROVIDER_ATTR_CONFLICT);
             }
 
@@ -525,7 +529,8 @@ public sealed class TypeRegistry
                 throw new MetaModelException(
                     $"Provider \"{claimant}\" registers common attribute \"{attr.Name}\", which every node type accepts, " +
                     $"but provider \"{slotOwner}\" already declares it on \"{slotType}.{slotSubType}\"; provider " +
-                    $"\"{claimant}\" cannot declare it again (ADR-0062)",
+                    $"\"{claimant}\" cannot declare it again (ADR-0062). If \"{slotOwner}\" is part of MetaObjects, " +
+                    "MetaObjects now has this itself: remove yours.",
                     ErrorCode.ERR_PROVIDER_ATTR_CONFLICT);
             }
         }
@@ -776,7 +781,8 @@ public sealed class TypeRegistry
             Default: a.Default,
             AllowedValues: a.AllowedValues,
             IsArray: a.IsArray,
-            Ref: a.Ref);
+            Ref: a.Ref,
+            Names: a.Names);
 
     // ------------------------------------------------------------------
     // FR-033 (sub-step B1) — apply spec/metamodel descriptions (pre-seal)
@@ -837,6 +843,7 @@ public sealed class TypeRegistry
                         ImplementedIn = a.ImplementedIn,
                         // The reference facet comes from the definition when it states one.
                         Ref = a.Ref ?? attr.Ref,
+                        Names = a.Names ?? attr.Names,
                     };
             }).ToList();
 
@@ -872,6 +879,7 @@ public sealed class TypeRegistry
                     Example = a.Example,
                     WhenToUse = a.WhenToUse,
                     Ref = a.Ref ?? attr.Ref,
+                    Names = a.Names ?? attr.Names,
                 };
             }
         }

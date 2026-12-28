@@ -501,3 +501,14 @@ test("a volume this pack cannot make or mount is refused, with what to change (E
     expect(err.message).toContain(says);
   }
 });
+
+test("a job with @timeZone reports its zone in compose.yaml and unexpressed.md without refusing", async () => {
+  const yaml = YAML.replace(
+    '              schedule: "*/10 * * * *"\n',
+    '              schedule: "*/10 * * * *"\n              timeZone: America/New_York\n',
+  );
+  expect(yaml).not.toBe(YAML);
+  const files = composeTree(await harbour(yaml), await harbourSettings());
+  expect(file(files, "compose.yaml")).toContain('schedule "*/10 * * * *" in America/New_York.');
+  expect(file(files, "unexpressed.md")).toContain('app.job Tides.sweep runs on "*/10 * * * *" in America/New_York:');
+});

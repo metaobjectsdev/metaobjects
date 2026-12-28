@@ -1,6 +1,6 @@
 # Conformance coverage
 
-The MetaObjects standard ships **58 shared conformance corpora** under
+The MetaObjects standard ships **59 shared conformance corpora** under
 [`fixtures/`](../fixtures/). Every port runs every corpus that is *applicable to
 it* and asserts the same expected behaviour against the same fixtures. **This page
 is the inverse index**: fixture → feature doc + per-port pass status, and it is the
@@ -26,8 +26,8 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 
 | Corpus | Fixtures | TS | Java | Kotlin | C# | Python | Rust |
 |---|---|---|---|---|---|---|---|
-| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 688 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (688 / 688, empty ledger) |
-| [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 22 | 22 / 22 | 22 / 22 | inherits via Java | 21 / 22 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 22 / 22 | 22 / 22 |
+| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 709 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (709 / 709, empty ledger) |
+| [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 25 | 25 / 25 | 25 / 25 | inherits via Java | 24 / 25 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 25 / 25 | 25 / 25 |
 | [`fixtures/verify-conformance/`](../fixtures/verify-conformance/) | 45 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 | ✓ | — | — | — | ✓ | — |
 | [`fixtures/render-conformance/`](../fixtures/render-conformance/) | 26 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
@@ -36,7 +36,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/extract-conformance/`](../fixtures/extract-conformance/) | 58 | ✓ | ✓ | inherits the shared JVM engine | ✓ | ✓ | ✓ |
 | [`fixtures/output-prompt-conformance/`](../fixtures/output-prompt-conformance/) | 17 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`fixtures/persistence-conformance/`](../fixtures/persistence-conformance/) | 76 (62 query + 14 migration) | all 76; the 24 `report-*` and the `-15` decimal scenarios also on SQLite, MySQL and D1, `decimal-exact`, `guarded-update` and `update-many` also on MySQL (a scenario's `engines:` key is exact) | 61 query (migrations TS-only, ADR-0015; `guarded-update` deferred to L-JV-2); the `report-*` and `engines:` scenarios also on SQLite and MySQL | 60 query (via Exposed; `guarded-update` deferred to L-KT-2, `auto-set-stamps` deferred: stamping lives in the web/service layer); the `report-*` and `engines:` scenarios also on SQLite and MySQL | 60 query (`guarded-update` deferred to L-CS-2, `auto-set-stamps` deferred: stamping lives in the web/service layer); the `report-*` and `engines:` scenarios also on SQLite and MySQL | 60 query (pg8000; `guarded-update` deferred to L-PY-2, `tph-delete-many-one-subtype` skipped: no filtered delete); the `report-*` and `engines:` scenarios also on SQLite (`sqlite3`) and MySQL (PyMySQL) | 58 query, `guarded-update` included (`update-many`, `tph-update-many-one-subtype`, `tph-delete-many-one-subtype` and `auto-set-stamps` are on its ledger: no filtered update/delete and `@autoSet` stamping lives in the generated service), through the generated `repository` crates on Postgres (migrations TS-only) |
-| [`fixtures/api-contract-conformance/`](../fixtures/api-contract-conformance/) | 305 (35 core + 2 declared-sort + 6 request-key-filters + 15 tph + 13 m2m + 6 jsonb + 2 write-through + 5 extended + 5 groups, generated lane only — all six ports wired + 4 secret-fields + 3 enum-default + 14 projection + 37 report + 11 decimal + 2 duration + 8 api-settings + 31 list-query + 7 text-sort-case + 19 rules + 12 operations + 12 key-types + 12 guarded, generated lane only — all six ports wired + 30 tenant and 14 guarded/row-check, generated lane only — TypeScript) | ✓ (Fastify reference + generated lane; service lanes on Fastify and Hono for the entity, `projection/`, `report/`, `write-through/`, `tph/`, `m2m/`, `decimal/`, `secret-fields/` and `guarded/` sub-corpora, plus flat Fastify and flat Hono on `guarded/`, see the [api-contract README](../fixtures/api-contract-conformance/README.md#ts-lanes-illustrative-detail)); `groups/` on the generated lane; `report/`, `decimal/` and `duration/` also on SQLite, MySQL and D1; `list-query/`, `text-sort-case/`, `declared-sort/`, `request-key-filters/` and `guarded/` run in all six ports (TypeScript, C#, Java, Kotlin, Python, Rust), `text-sort-case/` on real PostgreSQL (non-C collation), SQLite (`BINARY` and `NOCASE`), and MySQL 8.4 (`utf8mb4_0900_ai_ci`, in the five ports that support MySQL); `rules/` runs in TypeScript and Rust, and in no other port until that port's 1.3.0 service work; `operations/` runs in TypeScript, Java, Kotlin, C# and Python, and in Rust without two scenarios; `tenant/` and `guarded/row-check/` run in TypeScript (the generated service on Fastify and Hono) and in no other port, which refuses the setting | ✓ (embedded HTTP + JDBC); `list-query/` and `text-sort-case/` over the generated controller on Postgres (and SQLite and MySQL 8.4 for `text-sort-case/`); `declared-sort/` (`listSort=declared`) and `request-key-filters/` over the generated controllers; `operations/` over the generated `service-routes`; `guarded/` over the generated guarded controllers + `service`; `report/`, `decimal/` and `duration/` generated controllers over OMDB on Postgres, SQLite and MySQL | ✓ (embedded HTTP + Exposed); `list-query/` and `text-sort-case/` over the generated controller on Postgres (and SQLite and MySQL 8.4 for `text-sort-case/`); `declared-sort/` (`listSort=declared`) and `request-key-filters/` over the generated controllers; `operations/` over the generated `service-routes`; `guarded/` over the generated guarded controllers + `service`; `report/`, `decimal/` and `duration/` also on SQLite and MySQL | ✓ (Kestrel + Npgsql); `list-query/` and `text-sort-case/` over the generated routes on Postgres (and SQLite and MySQL 8.4 for `text-sort-case/`); `declared-sort/` (`RoutesSort.Declared`) and `request-key-filters/` over the generated routes; `operations/` over the generated `service-routes`; `guarded/` over the generated guarded `routes` + `service`; `report/`, `decimal/` and `duration/` also on SQLite and MySQL | ✓ (FastAPI + pg8000); `list-query/` and `text-sort-case/` over the generated router on Postgres (and SQLite and MySQL 8.4 for `text-sort-case/`); `declared-sort/` (`sort="declared"`) and `request-key-filters/` over the generated routers; `operations/` over the generated `service-routes`, both output layouts; `guarded/` over the generated `service` + `routes`, both output layouts; `report/`, `decimal/` and `duration/` also on SQLite and MySQL | generated lane only (generated `service-routes` over SQLite, plus real Postgres for `text-sort-case`): `core`, `declared-sort`, `request-key-filters`, `write-through`, `extended`, `groups`, `secret-fields`, `list-query`, `text-sort-case`, `key-types`, `guarded`, `operations` (10 of 12) and `rules` with its settings variants, 149 scenarios; the other sub-corpora are on the runner's ledger ([Rust port](ports/rust.md#what-does-not-exist-yet)) |
+| [`fixtures/api-contract-conformance/`](../fixtures/api-contract-conformance/) | 307 (35 core + 2 declared-sort + 6 request-key-filters + 15 tph + 13 m2m + 6 jsonb + 2 write-through + 5 extended + 5 groups, generated lane only — all six ports wired + 4 secret-fields + 3 enum-default + 14 projection + 37 report + 11 decimal + 2 duration + 8 api-settings + 31 list-query + 7 text-sort-case + 19 rules + 12 operations + 12 key-types + 12 guarded, generated lane only — all six ports wired + 2 append-only, generated lane only — all six ports wired + 30 tenant and 14 guarded/row-check, generated lane only — TypeScript) | ✓ (Fastify reference + generated lane; service lanes on Fastify and Hono for the entity, `projection/`, `report/`, `write-through/`, `tph/`, `m2m/`, `decimal/`, `secret-fields/` and `guarded/` sub-corpora, plus flat Fastify and flat Hono on `guarded/`, see the [api-contract README](../fixtures/api-contract-conformance/README.md#ts-lanes-illustrative-detail)); `groups/` on the generated lane; `report/`, `decimal/` and `duration/` also on SQLite, MySQL and D1; `list-query/`, `text-sort-case/`, `declared-sort/`, `request-key-filters/` and `guarded/` run in all six ports (TypeScript, C#, Java, Kotlin, Python, Rust), `text-sort-case/` on real PostgreSQL (non-C collation), SQLite (`BINARY` and `NOCASE`), and MySQL 8.4 (`utf8mb4_0900_ai_ci`, in the five ports that support MySQL); `rules/` runs in TypeScript and Rust, and in no other port until that port's 1.3.0 service work; `operations/` runs in TypeScript, Java, Kotlin, C# and Python, and in Rust without two scenarios; `tenant/` and `guarded/row-check/` run in TypeScript (the generated service on Fastify and Hono) and in no other port, which refuses the setting | ✓ (embedded HTTP + JDBC); `list-query/` and `text-sort-case/` over the generated controller on Postgres (and SQLite and MySQL 8.4 for `text-sort-case/`); `declared-sort/` (`listSort=declared`) and `request-key-filters/` over the generated controllers; `operations/` over the generated `service-routes`; `guarded/` over the generated guarded controllers + `service`; `report/`, `decimal/` and `duration/` generated controllers over OMDB on Postgres, SQLite and MySQL | ✓ (embedded HTTP + Exposed); `list-query/` and `text-sort-case/` over the generated controller on Postgres (and SQLite and MySQL 8.4 for `text-sort-case/`); `declared-sort/` (`listSort=declared`) and `request-key-filters/` over the generated controllers; `operations/` over the generated `service-routes`; `guarded/` over the generated guarded controllers + `service`; `report/`, `decimal/` and `duration/` also on SQLite and MySQL | ✓ (Kestrel + Npgsql); `list-query/` and `text-sort-case/` over the generated routes on Postgres (and SQLite and MySQL 8.4 for `text-sort-case/`); `declared-sort/` (`RoutesSort.Declared`) and `request-key-filters/` over the generated routes; `operations/` over the generated `service-routes`; `guarded/` over the generated guarded `routes` + `service`; `report/`, `decimal/` and `duration/` also on SQLite and MySQL | ✓ (FastAPI + pg8000); `list-query/` and `text-sort-case/` over the generated router on Postgres (and SQLite and MySQL 8.4 for `text-sort-case/`); `declared-sort/` (`sort="declared"`) and `request-key-filters/` over the generated routers; `operations/` over the generated `service-routes`, both output layouts; `guarded/` over the generated `service` + `routes`, both output layouts; `report/`, `decimal/` and `duration/` also on SQLite and MySQL | generated lane only (generated `service-routes` over SQLite, plus real Postgres for `text-sort-case`): `core`, `declared-sort`, `request-key-filters`, `write-through`, `extended`, `groups`, `secret-fields`, `list-query`, `text-sort-case`, `key-types`, `guarded`, `operations` (10 of 12) and `rules` with its settings variants, 149 scenarios; the other sub-corpora are on the runner's ledger ([Rust port](ports/rust.md#what-does-not-exist-yet)) |
 | [`fixtures/decimal-wire/`](../fixtures/decimal-wire/) | 1 vector file (format, parse, filter operand, 15-digit read) | ✓ (`runtime-ts` and the generated helper) | ✓ (`CanonicalDecimal`) | ✓ (the generated wire file) | ✓ (`DecimalWire`) | ✓ (`decimal_wire`) | ✓ (the generated support crate) |
 | [`fixtures/duration-wire/`](../fixtures/duration-wire/) | 1 vector file: the `wire` vectors (parse, precision, refused) every port passes, and the `codecs` groups (Postgres text read and write, stored microseconds) each port passes only for the codecs it has | ✓ (`metadata` / `runtime-ts` and the generated helper) | ✓ | ✓ | ✓ | ✓ | ✓ (the `wire` vectors) |
 | [`fixtures/validation-conformance/`](../fixtures/validation-conformance/) | 42 cases + 43 cross-field cases (`cross-field-cases.json`, generated record model only) | ✓ (generated Zod + run-time `runValidators`) | ✓ | ✓ | ✓ | ✓ (generated Pydantic + run-time `run_validators`) | ✓ (the generated `validate()`) |
@@ -64,10 +64,11 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/field-lint-conformance/`](../fixtures/field-lint-conformance/) (the `verify` field authoring lint; the unlinked-copy rules are TypeScript-only and tested in `cli/test/verify-field-lint.test.ts`) | 15 | ✓ (reference) | ✓ | inherits via Java | ✓ | ✓ | — |
 | [`fixtures/model-lint-conformance/`](../fixtures/model-lint-conformance/) (the `verify` overlay, node-name and deprecated-reference authoring lints) | 17 | ✓ (reference) | planned | planned (through Java) | ✓ | planned | — |
 | [`fixtures/hidden-field-writable-conformance/`](../fixtures/hidden-field-writable-conformance/) (the `verify` `WARN_HIDDEN_FIELD_WRITABLE` advisory for `view.hidden` fields accepted on write) | 5 cases | ✓ (reference; `cli/test/verify-hidden-field-writable.test.ts`) | — (`view.hidden` is TypeScript-only) | — | — | — | — |
-| [`fixtures/requirement-check-conformance/`](../fixtures/requirement-check-conformance/) (the `verify` requirement gate, ADR-0057) | 66 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | ✓ (`requirement_ledger_conformance.rs`) |
+| [`fixtures/requirement-check-conformance/`](../fixtures/requirement-check-conformance/) (the `verify` requirement gate, ADR-0057) | 67 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | ✓ (`requirement_ledger_conformance.rs`) |
 | [`fixtures/requirement-test-identity-conformance/`](../fixtures/requirement-test-identity-conformance/) (the identity, skip state and digest of each generated requirement test, and the filter seam, ADR-0057) | 27 cases | ✓ (reference) | ✓ | identity function inherits via Java; emitted names asserted by its own generator test | ✓ | ✓ | ✓ (`requirement_test_identity_conformance.rs`) |
 | [`fixtures/security-tests-conformance/`](../fixtures/security-tests-conformance/) (the generated HTTP security test plan: routes, derived/declared permissions, 401/403/granted cases, `limit_too_large` ceiling and route inventory, ADR-0066 Amendment 1) | 5 cases | ✓ (reference; `security-tests-conformance.test.ts`) | ✓ (`SecurityTestsConformanceTest`) | inherits via Java (`SecurityTestsWalk`); emitted Kotlin suite proved in `KotlinSecurityTestsGeneratorTest` | ✓ (`SecurityTestsConformanceTests.cs`) | ✓ (`test_security_tests_conformance.py`) | ✓ (`security_tests_conformance.rs`; no `route_inventory` on axum) |
 | [`fixtures/rules-check-conformance/`](../fixtures/rules-check-conformance/) (the `verify` business-rules gate, ADR-0066) | 17 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | ✓ |
+| [`fixtures/renamed-from-check-conformance/`](../fixtures/renamed-from-check-conformance/) (the `verify` rename advisories, ADR-0076) | 13 cases | ✓ (reference) | ✓ | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ | ✓ | ✓ |
 | [`fixtures/model-rules-conformance/`](../fixtures/model-rules-conformance/) (the `verify` hook that runs the whole-model rules a provider registers, round 2 call 16(a)) | 6 cases | ✓ (reference) | ✓ (`ModelRulesConformanceTest`) | inherits via Java (one Maven `metaobjects:verify` goal) | ✓ (`ModelRulesConformanceTests.cs`) | ✓ (`test_model_rules_conformance.py`) | ✓ (`model_rules_conformance.rs`) |
 | [`fixtures/default-expression-conformance/`](../fixtures/default-expression-conformance/) (which defaults are SQL and which are a plain value, `@dbDefault`) | 23 fields + 9 advisories | ✓ (reference) | ✓ (`DefaultExpressionConformanceTest`) | inherits via `metadata`, plus `KotlinStringDefaultLiteralTest` | ✓ (`DefaultExpressionConformanceTests.cs`) | ✓ (`test_default_expression_conformance.py`) | ✓ (`default_expression_conformance.rs`) |
 | [`fixtures/field-input-conformance/`](../fixtures/field-input-conformance/) (which fields take caller input on create and update, `takesInput(field, mode)`) | 29 cases across 8 objects | ✓ (reference; `field-input-conformance.test.ts`) | ✓ (`FieldInputConformanceTest`) | ✓ (`FieldInputConformanceTest.kt`, `metadata-ktx`) | ✓ (`FieldInputConformanceTests.cs`) | ✓ (`test_field_input_conformance.py`) | ✓ (`field_input_conformance.rs`) |
@@ -79,7 +80,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/foreign-key-index-conformance/`](../fixtures/foreign-key-index-conformance/) (the indexes `migrate.foreignKeyIndexes` adds: which foreign keys are uncovered, and each index's name per dialect, a name over 63 bytes cut on Postgres; and the name each declared `identity.secondary` / `index.lookup` is created under) | 1 model, 4 expected files (FK and declared, postgres and sqlite) | ✓ (reference, `migrate-ts`; the Drizzle tables declare the declared names) | — (no index in a generated model) | ✓ (the Exposed tables declare them) | ✓ (the EF context declares them) | — (same as Java) | — |
 | [`fixtures/codegen-skip-conformance/`](../fixtures/codegen-skip-conformance/) (when `gen` may skip and what a local `verify --codegen` may answer, ADR-0064) | one case table in `cases.json`, plus the manifest layout vectors in `manifests.json` (ADR-0064 Amendment 1) | ✓ | ✓ | ✓ (through the Java runner) | ✓ | ✓ | ✓ (every case but the three-way merge one) |
 | [`fixtures/agent-check-conformance/`](../fixtures/agent-check-conformance/) (the opt-in end-of-turn check for Claude Code: what switching it on or off does to `.claude/settings.json`, and when it hands a failure back) | 20 settings cases and 23 decision cases | ✓ | ✓ (`metaobjects:agent-check`) | inherits via Java (same goal) | ✓ | ✓ | ✓ |
-| [`fixtures/codegen-noop/`](../fixtures/codegen-noop/) (vocabulary with no lowering yet: FR-044 reporting, what is lowered and what stays inert; ADR-0066 business rules, inert everywhere; and `tenancy/`, `append-only/` and `row-check/`, project settings whose absence changes nothing, ADR-0072, ADR-0074 and ADR-0073) | 2 model pairs (`reporting/` and `rules/`, each `with` vs `without`) and 3 config pairs (`tenancy/`, `append-only/` and `row-check/`, TypeScript only) | ✓ (codegen + migrate) | ✓ | ✓ | ✓ | ✓ | `rules/` (the layer generators lower it; the flat ones stay inert) |
+| [`fixtures/codegen-noop/`](../fixtures/codegen-noop/) (vocabulary with no lowering yet or unused on ordinary objects: FR-044 reporting, what is lowered and what stays inert; ADR-0066 business rules, inert everywhere; ADR-0074 `@appendOnly`, unchanged for unmarked objects; and `tenancy/` and `row-check/`, project settings whose absence changes nothing, ADR-0072 and ADR-0073) | 3 model pairs (`reporting/`, `rules/` and `append-only/`, each `with` vs `without`) and 2 config pairs (`tenancy/` and `row-check/`, TypeScript only) | ✓ (codegen + migrate) | ✓ | ✓ | ✓ | ✓ | `rules/` (the layer generators lower it; the flat ones stay inert) |
 | [`fixtures/cube-model/`](../fixtures/cube-model/) (FR-044 Plan 4 — the `cube-model` generator's golden Cube files, plus the canonical model's golden) | 46 cases (36 trees + 10 errors) + 1 canonical golden | ✓ (the exporter is TypeScript-only, spec R6; its `cube` lane also loads the files into a real Cube) | — | — | — | — | — |
 | [`fixtures/writer-conformance/`](../fixtures/writer-conformance/) (ADR-0063 — the code writer generators write through) | 93 cases (33 core + 10 TypeScript + 9 Java + 12 Kotlin + 8 C# + 13 Python + 8 Rust) | ✓ (the first writer; core and TypeScript dialect) | ✓ (core and Java dialect; `JavaWriter` in `codegen-base`) | ✓ (core and Kotlin dialect; `KotlinWriter` in `codegen-kotlin`) | ✓ (core and C# dialect) | ✓ (core and Python dialect) | ✓ (core and Rust dialect) |
 | [`fixtures/contract-conformance/`](../fixtures/contract-conformance/) (FR-022 — the `contract-schema` and `openapi` generators' golden trees and refusals) | 26 cases (20 trees + 6 errors) | ✓ (one neutral engine, ADR-0034 Amendment 10; the generated API lanes also hold real traffic to the documents) | — | — | — | — | — |
@@ -127,6 +128,7 @@ the contracts and the conformance corpora this repository runs against every por
   `requirement-check-conformance/` (the requirement gate every port's `verify` runs; a
   drift gate is core, and it is not ejectable in any port),
   `rules-check-conformance/` (the business-rules gate every port's `verify` runs, ADR-0066),
+  `renamed-from-check-conformance/` (the never-failing rename advisories every port's `verify` prints, ADR-0076),
   `model-rules-conformance/` (the hook `verify` runs a provider's whole-model rules through),
   `default-expression-conformance/` (how every port reads a field's `@default` and `@dbDefault`),
   `field-input-conformance/` (which fields take caller input on create and update, `takesInput`),
@@ -137,8 +139,9 @@ the contracts and the conformance corpora this repository runs against every por
   A red cell here is a MetaObjects bug.
 - **Generator quality checks — a supported helper's tests, not a core promise.** The generated lane of
   `api-contract-conformance/`, `generator-registry-conformance/` (stable generator names),
-  `codegen-noop/` (vocabulary with no lowering yet emits nothing, and a project without `tenancy`,
-  `appendOnly` or `api.rowCheck` gets unchanged output), `writer-conformance/` (the code
+  `codegen-noop/` (vocabulary with no lowering yet emits nothing, an unmarked entity beside an
+  `@appendOnly` entity gets unchanged output, and a project without `tenancy` or `api.rowCheck`
+  gets unchanged output), `writer-conformance/` (the code
   writer the reference generators write through, ADR-0063), `contract-conformance/` (the JSON Schema and OpenAPI output), `cube-model/` (the Cube
   exporter's output, a TypeScript reference helper),
   `requirement-test-identity-conformance/` (which tests the `requirement-tests` reference
@@ -250,7 +253,9 @@ port's ORM model carries beside it:
   column comments. An `@expr` index is not an EF index; `meta migrate` creates it. Pinned by
   `EfModelGapsTests`.
 - *TypeScript (Drizzle):* every index, with `@where`, `@orders`, `@using`, `@expr` and its name
-  (`templates/drizzle-schema.ts`). Not expressible: `@description`, which Drizzle has no API for;
+  (`templates/drizzle-schema.ts`), and a TPH subtype unique key on Postgres and SQLite (refused
+  on MySQL; see [migrations-and-drift.md](features/migrations-and-drift.md#unique-keys-on-tph-subtypes)).
+  Not expressible: `@description`, which Drizzle has no API for;
   an `@expr` index on SQLite (Drizzle's `.on()` there takes columns only).
 - *Kotlin (Exposed 0.55):* each index's name, `@using` (`indexType`) and `@where`
   (`filterCondition`). Pinned by `KotlinExposedIndexVocabularyTest`. Not expressible: `@orders`
@@ -462,7 +467,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 
 ## Fixture-to-doc mapping
 
-### `fixtures/conformance/` — metamodel loader + canonical serializer (688)
+### `fixtures/conformance/` — metamodel loader + canonical serializer (709)
 
 | Fixture prefix | Feature doc |
 |---|---|
@@ -493,18 +498,20 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 | `error-packs-left-out-*` | [features/extending-with-providers.md](features/extending-with-providers.md) ([Where vocabulary lives](features/extending-with-providers.md#where-vocabulary-lives): a model that uses a left-out pack's type fails to load, naming the unknown type or subtype) |
 | `object-collection-name` | [features/migrations/physical-naming.md](features/migrations/physical-naming.md) (`@collectionName` and the `collections` pluralizer) |
 | `group-*`, `error-group-*`, `error-action-confirm-*`, `no-groups-unchanged` | [spec/decisions/ADR-0075-view-groups.md](../spec/decisions/ADR-0075-view-groups.md) (named view groups `group.views`, field/view/relationship/section/action/place entries, `@confirm` on actions, validators under `view.*`, inheritance via `extends`, load checks including `ERR_GROUP_VIEW_AMBIGUOUS` and `ERR_GROUP_NESTING_CYCLE`, coexistence with custom app vocabulary, and 1.3.6 canonical byte-identity when no groups are declared) |
+| `renamed-from-*`, `error-renamed-from-*`, `error-former-name-*` | [spec/decisions/ADR-0076-renamed-from.md](../spec/decisions/ADR-0076-renamed-from.md) (`@renamedFrom` on a field, an object and an inherited field, two old names in one string, a project's own marked attribute as a key, the five load checks, and the new name in an error that quotes an old one) |
 | `place-*`, `error-place-unresolved` | [fixtures/screen-map-conformance/README.md](../fixtures/screen-map-conformance/README.md) (written `place.page` screens and nested steps, `@opens` on `place.page` / `view.hotlink` / `operation.command` / `transition.action`, place-name entries in `group.views` with object-member precedence, and `ERR_PLACE_UNRESOLVED`) |
 | `smoke-empty-metadata` | [features/entities.md](features/entities.md) |
 
-### `fixtures/yaml-conformance/` (22)
+### `fixtures/yaml-conformance/` (25)
 
-All 22 fixtures → [features/yaml-authoring.md](features/yaml-authoring.md). The corpus
-splits into 15 happy-path fixtures (sigil-free attrs, array suffix, anchor/alias,
+All 25 fixtures → [features/yaml-authoring.md](features/yaml-authoring.md). The corpus
+splits into 17 happy-path fixtures (sigil-free attrs, array suffix, anchor/alias,
 block scalars, mixed bare-and-prefixed, quoted leading zero, an overlay declared
 before its base in one file, parent-relative and root-escape `ref`s, a bare `of`
-on a reporting measure, etc.) and 7 `error-yaml-*` fixtures that pin the
-YAML 1.1 coercion guards (bool / null / hex in string contexts; numeric in enum
-contexts; reserved-as-attr).
+on a reporting measure, etc.) and 8 `error-yaml-*` fixtures that pin the
+YAML 1.1 coercion guards (bool / null / hex in string contexts; bool in int and
+string-array contexts; numeric in enum contexts), reserved-as-attr, and a nested
+object in a map attribute.
 
 ### `fixtures/render-conformance/` (26)
 
@@ -565,7 +572,7 @@ REAL, a MySQL `DECIMAL` keeps its scale, a MySQL `DATETIME` is the UTC wall cloc
 `report-relative-date` carries a per-engine seed (`seed-data-engine`). `op: relate` and the
 write ops stay Postgres-only. See [features/reporting.md](features/reporting.md#what-the-corpus-gates).
 
-### `fixtures/api-contract-conformance/` (305)
+### `fixtures/api-contract-conformance/` (307)
 
 All 305 scenarios → [features/api-contract.md](features/api-contract.md) (cross-port
 REST API URL grammar + JSON wire format). Verifies every backend's emitted CRUD
@@ -878,9 +885,9 @@ own those two functions),
 `server/python/tests/unit/test_fr016_source_name_and_kind_aliases.py` (same split), and
 `server/rust/metaobjects/tests/naming_conformance.rs`.
 
-### `fixtures/requirement-check-conformance/` (66 cases)
+### `fixtures/requirement-check-conformance/` (67 cases)
 
-All 66 cases → [features/requirements.md](features/requirements.md) ("The gate in every
+All 67 cases → [features/requirements.md](features/requirements.md) ("The gate in every
 port"). Each case is a directory: `input/` metadata, an optional `options.json`
 (`libraries`, `providers`, `requireImplementers`, `requireVerified`, `results`, `verify`) and an
 `expected.json` holding the gate's diagnostics
@@ -1003,6 +1010,23 @@ and `server/python/tests/conformance/test_rules_check_conformance.py` and
 `server/rust/metaobjects/tests/rules_check_conformance.rs`. Kotlin inherits the Java
 gate through the shared Maven goal.
 
+### `fixtures/renamed-from-check-conformance/` (13 cases)
+
+All 13 cases → [features/migrations-and-drift.md](features/migrations-and-drift.md#renames-and-populated-tables)
+("Some old names no tool here changes"). Each case is `input/` metadata, an optional
+`options.json` (the `rules` and `api` blocks, and a named test provider) and an `expected.json`
+holding the advisories, message text included. The expectations are written from the TypeScript
+reference (`scripts/write-requirement-corpus-expected.ts renames`). The case list is in the
+[corpus README](../fixtures/renamed-from-check-conformance/README.md).
+
+**Every port's `verify` is held to it:**
+`server/typescript/packages/cli/test/renamed-from-check-conformance.test.ts`,
+`server/csharp/MetaObjects.Conformance.Tests/RenamedFromCheckConformanceTests.cs`,
+`server/java/metadata/src/test/java/com/metaobjects/conformance/RenamesCheckConformanceTest.java`,
+`server/python/tests/conformance/test_renamed_from_check_conformance.py` and
+`server/rust/metaobjects/tests/renamed_from_check_conformance.rs`. Kotlin inherits the Java
+check through the shared Maven goal.
+
 ### `fixtures/default-expression-conformance/` (23 fields, 9 advisories)
 
 How a port reads a field's starting value. `model.json` declares one field per case and
@@ -1093,9 +1117,9 @@ shared input.
 
 ## Orphaned fixtures (tested but not yet documented)
 
-The fixtures in the nine corpora mapped above (metamodel 688 + yaml 22 + verify 45
-+ render 26 + persistence 76 + api-contract 305 + source-resolution 30 + scope 10 +
-dependency 51) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `shared-table-conformance`, `rules-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, `screen-map-conformance`, the
+The fixtures in the nine corpora mapped above (metamodel 709 + yaml 25 + verify 45
++ render 26 + persistence 76 + api-contract 307 + source-resolution 30 + scope 10 +
+dependency 51) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `shared-table-conformance`, `rules-check-conformance`, `renamed-from-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, `screen-map-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining
 corpora in the totals table gate tooling contracts (registry manifests, provider
 composition, agent context, docs emit) rather than user-facing metamodel behaviour,

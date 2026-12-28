@@ -775,8 +775,6 @@ public class MetaDataLoader implements LoaderConfigurable {
                 .orElse(com.metaobjects.config.ApiSettings.DEFAULT));
             loader.getRoot().setTenancySet(com.metaobjects.config.SourceResolver
                 .discoverTenancySet(List.of(directory.toAbsolutePath().toUri())));
-            loader.getRoot().setAppendOnlySet(com.metaobjects.config.SourceResolver
-                .discoverAppendOnlySet(List.of(directory.toAbsolutePath().toUri())));
             loader.getRoot().setRulesSettings(com.metaobjects.config.SourceResolver
                 .discoverRulesSettings(List.of(directory.toAbsolutePath().toUri()))
                 .orElse(com.metaobjects.config.RulesSettings.DEFAULT));
@@ -893,7 +891,6 @@ public class MetaDataLoader implements LoaderConfigurable {
             loader.getRoot().setApiSettings(com.metaobjects.config.SourceResolver
                 .discoverApiSettings(uris).orElse(com.metaobjects.config.ApiSettings.DEFAULT));
             loader.getRoot().setTenancySet(com.metaobjects.config.SourceResolver.discoverTenancySet(uris));
-            loader.getRoot().setAppendOnlySet(com.metaobjects.config.SourceResolver.discoverAppendOnlySet(uris));
             loader.getRoot().setRulesSettings(com.metaobjects.config.SourceResolver
                 .discoverRulesSettings(uris).orElse(com.metaobjects.config.RulesSettings.DEFAULT));
             loader.getRoot().setMigrateSettings(com.metaobjects.config.SourceResolver
@@ -2018,30 +2015,45 @@ public class MetaDataLoader implements LoaderConfigurable {
             flushDeferredAttrErrors();
         }
 
-        // ADR-0055 — apply every queued overlay now, before super resolution.
-        applyPendingOverlays();
+        // ADR-0076 — an error that quotes a former name says what the item is called now.
+        try {
+            // ADR-0055 — apply every queued overlay now, before super resolution.
+            applyPendingOverlays();
 
-        // Resolve any deferred {@code extends} refs before validation runs —
-        // cross-file forward references show up here. Anything still unresolved
-        // becomes ERR_UNRESOLVED_SUPER.
-        resolvePendingExtends();
+            // Resolve any deferred {@code extends} refs before validation runs —
+            // cross-file forward references show up here. Anything still unresolved
+            // becomes ERR_UNRESOLVED_SUPER.
+            resolvePendingExtends();
 
-        // Run post-load validation passes after all sources in this batch are parsed.
-        // Fires both when called from init() (via loadSourceURIsIfPresent) and when
-        // called directly by tests or the conformance runner. The loader handle is
-        // passed so non-fatal validation findings can be recorded via
-        // {@link #addWarning(String)} (errors continue to be eager-thrown).
-        ValidationPhase.run(root, this);
+            // Run post-load validation passes after all sources in this batch are parsed.
+            // Fires both when called from init() (via loadSourceURIsIfPresent) and when
+            // called directly by tests or the conformance runner. The loader handle is
+            // passed so non-fatal validation findings can be recorded via
+            // {@link #addWarning(String)} (errors continue to be eager-thrown).
+            ValidationPhase.run(root, this);
 
-        // Which top-level nodes only reference sources declare (read by every generator's selection).
-        root.setReferenceNodes(computeReferenceNodes());
-        // The registry's model rules ride on the root, for verify's model-rules gate to run.
-        root.setModelRules(getTypeRegistry().getModelRules());
-        // Refused here, like a validation error, so every Java entry point (the mojo, a
-        // programmatic loader, the runtime) refuses a reference-only template as every port does.
-        refuseReferenceTemplates();
+            // Which top-level nodes only reference sources declare (read by every generator's selection).
+            root.setReferenceNodes(computeReferenceNodes());
+            // The registry's model rules ride on the root, for verify's model-rules gate to run.
+            root.setModelRules(getTypeRegistry().getModelRules());
+            // Refused here, like a validation error, so every Java entry point (the mojo, a
+            // programmatic loader, the runtime) refuses a reference-only template as every port does.
+            refuseReferenceTemplates();
+        } catch (MetaDataException e) {
+            addFormerNameHints(e);
+            throw e;
+        }
+        addFormerNameHints(null);
 
         return this;
+    }
+
+    /** Add the former-name sentence to every recorded error and to the one about to be thrown. */
+    private void addFormerNameHints(MetaDataException thrown) {
+        if (thrown == null && errors.isEmpty()) return;
+        java.util.function.UnaryOperator<String> hint = com.metaobjects.renames.RenamedFrom.formerNameHints(root);
+        for (MetaDataException e : errors) e.addHint(hint);
+        if (thrown != null) thrown.addHint(hint);
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////
