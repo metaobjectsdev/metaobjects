@@ -6,7 +6,7 @@
 // against an in-memory HTTP store — never against fragile source-text assertions.
 
 import { describe, test, expect, afterEach, setDefaultTimeout } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -1032,6 +1032,65 @@ export function createAddressApp(fetcher: EntityFetcher, initialUrl: string) {
       const sameFieldQs = queries.at(-1) ?? "";
       expect(sameFieldQs).toContain("filter[and][0][status][ne]=cancelled");
       expect(sameFieldQs).toContain("filter[and][1][status][eq]=paid");
+    } finally {
+      removeScratchDir(dir);
+    }
+  });
+});
+
+const COMPOSITE_KEY_YAML = `metadata:
+  package: acme::school
+  children:
+    - system.software:
+        name: School
+        children:
+          - app.client: { name: admin, shell: adminShell }
+
+    - object.entity:
+        name: Tag
+        children:
+          - source.rdb: { table: tags }
+          - field.long: { name: id }
+          - field.string: { name: label, required: true }
+          - identity.primary: { name: pk, fields: id, generation: increment }
+
+    - object.entity:
+        name: Enrollment
+        children:
+          - source.rdb: { table: enrollments }
+          - field.long: { name: tenantId }
+          - field.long: { name: id }
+          - field.string: { name: title, required: true, filterable: true }
+          - identity.primary: { name: pk, fields: [tenantId, id] }
+          - relationship.association: { name: tags, objectRef: Tag, cardinality: many, through: EnrollmentTag }
+          - layout.dataGrid: { name: default, columns: [title] }
+          - group: { name: list, views: [title] }
+
+    - object.entity:
+        name: EnrollmentTag
+        children:
+          - source.rdb: { table: enrollment_tags }
+          - field.long: { name: id }
+          - field.long: { name: tenantId }
+          - field.long: { name: enrollmentId }
+          - field.long: { name: tagId }
+          - identity.primary: { name: pk, fields: id, generation: increment }
+          - identity.reference: { name: fkEnrollment, fields: [tenantId, enrollmentId], references: Enrollment }
+          - identity.reference: { name: fkTag, fields: tagId, references: Tag }
+
+    - place: { name: adminShell, title: Admin, opens: [Enrollment.list] }
+`;
+
+describe("screens-routes — composite-key entity", () => {
+  test("generated output compiles and offers no hook for a route a two-column key does not have", async () => {
+    const dir = makeScratchDir("mo-composite-");
+    try {
+      const files = await generateStack(dir, await loadYaml(COMPOSITE_KEY_YAML), { record: true });
+      expect(compileDir(dir, files.filter((f) => f.endsWith(".ts") || f.endsWith(".tsx")))).toEqual([]);
+      const routesSource = readFileSync(join(dir, "screens.routes.tsx"), "utf8");
+      expect(routesSource).not.toContain("useDeleteEnrollment");
+      const gridHooks = await import(pathToFileURL(join(dir, "Enrollment.grid.ts")).href);
+      expect(Object.keys(gridHooks)).not.toContain("useEnrollmentTagsList");
     } finally {
       removeScratchDir(dir);
     }

@@ -457,6 +457,8 @@ ascending and bounded by `limit` / `offset`. The junction and its two keys are t
 ones the loader's pairing rule derives (`metaobjects::validate::relationships::derive_m2m_fields`),
 so a relationship that loads is one the store can follow. A `@symmetric` self-join answers from
 both sides of a row, and a row relating a row to itself answers that row.
+A junction that pairs a two-column reference with a reference of a different column count
+gets no `<relation>_of`; generation warns with the reference's name and continues.
 
 Not stored yet: a `@storage: flattened` field is refused at generation (`ERR_UNSUPPORTED`).
 
@@ -528,11 +530,12 @@ let app = axum::Router::new().nest("/api", tasks_http::router(
 
 `actor` is an `ActorSource<A>`: the app's own authentication, a function of the request's headers
 (`ActorFn`), or `()`, which reads no one. The routes hand the actor to the service untouched; they
-check nothing of the rules themselves. Each entity gets `GET` and `POST` on `/<plural>`, `GET`,
-`PATCH`, `PUT` and `DELETE` on `/<plural>/{id}`, `GET /<plural>/{id}/<relation>` for each traversal,
+check nothing of the rules themselves. Each entity gets `GET` and `POST` on `/<plural>`. An entity with a
+single key also gets `GET`, `PATCH`, `PUT` and `DELETE` on `/<plural>/{id}`, `GET /<plural>/{id}/<relation>` for each traversal,
 `POST /<plural>/{id}/<transition>` for each transition command, and each declared operation its
-`binding.rest` route. An entity that cannot be written answers its write verbs with 405
-`method_not_allowed`.
+`binding.rest` route. An entity with a composite key gets only `GET` and `POST` on `/<plural>`:
+its `/{id}` routes are not mounted (see [api-contract.md](../features/api-contract.md)). An entity
+that cannot be written answers its write verbs with 405 `method_not_allowed`.
 
 The list query is the REST standard every port serves: `filter[<field>][<op>]=` with the nine
 operators and `or`/`and` groups, `search=<term>` over the search fields, `sort=<field>:asc|desc[:insensitive|sensitive]`,

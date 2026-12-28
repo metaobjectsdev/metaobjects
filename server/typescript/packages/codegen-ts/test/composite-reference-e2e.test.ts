@@ -7,10 +7,11 @@
 // on purpose, and one key's second column repeats under another tenant.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Database } from "bun:sqlite";
+import ts from "typescript";
 import Fastify, { type FastifyInstance } from "fastify";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { InMemoryStringSource, MetaDataLoader, type MetaRoot } from "@metaobjectsdev/metadata";
@@ -18,8 +19,15 @@ import { runGen } from "../src/runner.js";
 import { defineConfig } from "../src/metaobjects-config.js";
 import { buildProjectionViews } from "../src/projection/build-projection-views.js";
 import { entityFile } from "../src/reference/entity.js";
+import { nodeSqliteQueriesFile } from "../src/reference/node-sqlite-queries.js";
 import { queriesFile } from "../src/reference/queries.js";
 import { routesFile } from "../src/reference/routes.js";
+import { routesFileHono } from "../src/reference/routes-hono.js";
+import { buildOpenApiDocument } from "../src/contract/build-openapi.js";
+import { buildApiModel } from "../src/generators/api-model.js";
+import { restPath } from "../src/api-surface.js";
+import { mountCrudRoutes, mountReadOnlyCrudRoutes } from "@metaobjectsdev/runtime-ts/drizzle-fastify";
+import { mountCrudRoutes as mountCrudRoutesHono, mountReadOnlyCrudRoutes as mountReadOnlyCrudRoutesHono } from "@metaobjectsdev/runtime-ts/hono";
 import { contractTypes } from "../src/reference/contract-types.js";
 import { serviceFile } from "../src/reference/service.js";
 import { buildRelationMap } from "../src/relation-resolver.js";
@@ -84,15 +92,22 @@ const META = {
         reference("a", ["aId", "aTenantId"], "Person"),
         reference("b", ["bId", "bTenantId"], "Person"),
       ]),
-      // One key column beside a two-column reference: the shape a service query covers.
+      // One key column beside a two-column reference: the shape a route + service query cover.
       entity("Member", "members", ["id", "tenantId", "name"], [
         primary("id"),
         association("allies", { "@cardinality": "many", "@objectRef": "Member", "@through": "Alliance", "@symmetric": true }),
+        association("badges", { "@cardinality": "many", "@objectRef": "Badge", "@through": "MemberBadge" }),
       ]),
       entity("Alliance", "alliances", ["aId", "aTenantId", "bId", "bTenantId"], [
         primary("aId", "aTenantId", "bId", "bTenantId"),
         reference("a", ["aId", "aTenantId"], "Member.id,tenantId"),
         reference("b", ["bId", "bTenantId"], "Member.id,tenantId"),
+      ]),
+      entity("Badge", "badges", ["id", "name"], [primary("id")]),
+      entity("MemberBadge", "member_badges", ["memberId", "memberTenantId", "badgeId"], [
+        primary("memberId", "memberTenantId", "badgeId"),
+        reference("member", ["memberId", "memberTenantId"], "Member.id,tenantId"),
+        reference("badge", ["badgeId"], "Badge"),
       ]),
       entity("Note", "notes", ["id", "tenantId", "studentId", "name"], [
         primary("id"),
@@ -131,6 +146,8 @@ const ROWS = `
   INSERT INTO friendships VALUES (1, 1, 2, 2), (2, 1, 3, 1);
   INSERT INTO members VALUES (1, 1, 'Ida'), (2, 1, 'Jo'), (3, 1, 'Kim');
   INSERT INTO alliances VALUES (1, 1, 2, 1), (1, 2, 3, 1), (3, 1, 1, 2);
+  INSERT INTO badges VALUES (10, 'Gold'), (11, 'Silver');
+  INSERT INTO member_badges VALUES (1, 1, 10), (1, 2, 11);
   INSERT INTO notes VALUES (1, 1, 11, 'late'), (2, 2, 10, 'early');
 `;
 const DDL = `
@@ -144,6 +161,8 @@ const DDL = `
   CREATE TABLE friendships (a_id INTEGER, a_tenant_id INTEGER, b_id INTEGER, b_tenant_id INTEGER);
   CREATE TABLE members (id INTEGER PRIMARY KEY, tenant_id INTEGER, name TEXT);
   CREATE TABLE alliances (a_id INTEGER, a_tenant_id INTEGER, b_id INTEGER, b_tenant_id INTEGER);
+  CREATE TABLE badges (id INTEGER PRIMARY KEY, name TEXT);
+  CREATE TABLE member_badges (member_id INTEGER, member_tenant_id INTEGER, badge_id INTEGER);
   CREATE TABLE notes (id INTEGER PRIMARY KEY, tenant_id INTEGER, student_id INTEGER, name TEXT);
 `;
 
@@ -153,6 +172,7 @@ let sqlite: Database;
 // biome-ignore lint/suspicious/noExplicitAny: the generated schema is loaded at run time
 let db: any;
 let app: FastifyInstance;
+let routeWarnings: string[] = [];
 
 describe("a reference over two columns, on a real database", () => {
   beforeAll(async () => {
@@ -162,11 +182,12 @@ describe("a reference over two columns, on a real database", () => {
     // Beside the tests, so the generated modules resolve this package's dependencies.
     repo = mkdtempSync(join(import.meta.dir, ".composite-reference-"));
     writeFileSync(join(repo, "db.ts"), "export type Db = any;\nexport const db: any = new Proxy({}, { get: (_, k) => (globalThis as any).__compositeDb[k] });\n");
-    await runGen({
+    const genResult = await runGen({
       config: defineConfig({ outDir: join(repo, "out"), dialect: "sqlite", extStyle: "none", dbImport: "../db", generators: [entityFile(), queriesFile(), routesFile({ runtimeImport: "@metaobjectsdev/runtime-ts" })] }),
       metadata: root,
       projectRoot: repo,
     });
+    routeWarnings = genResult.warnings;
     await runGen({
       config: defineConfig({ outDir: join(repo, "service"), dialect: "sqlite", extStyle: "none", dbImport: "../db", generators: [entityFile(), contractTypes(), serviceFile({ runtimeImport: "@metaobjectsdev/runtime-ts" })] }),
       metadata: root,
@@ -177,7 +198,7 @@ describe("a reference over two columns, on a real database", () => {
     sqlite.exec(ROWS);
     const load = (name: string): Promise<Record<string, unknown>> => import(pathToFileURL(join(repo, "out", `${name}.ts`)).href);
     const schema = Object.assign({}, ...await Promise.all(
-      ["Student", "Course", "Enrollment", "Mentorship", "Catalog", "CatalogCourse", "Note"].map(load),
+      ["Student", "Course", "Enrollment", "Mentorship", "Catalog", "CatalogCourse", "Member", "Alliance", "Badge", "MemberBadge", "Note"].map(load),
     ));
     db = drizzle(sqlite, { schema });
     (globalThis as Record<string, unknown>).__compositeDb = db;
@@ -186,6 +207,10 @@ describe("a reference over two columns, on a real database", () => {
     await catalogRoutes(app);
     const { personRoutes } = (await load("Person.routes")) as { personRoutes: (f: FastifyInstance) => Promise<void> };
     await personRoutes(app);
+    const { memberRoutes } = (await load("Member.routes")) as { memberRoutes: (f: FastifyInstance) => Promise<void> };
+    await memberRoutes(app);
+    const { studentRoutes } = (await load("Student.routes")) as { studentRoutes: (f: FastifyInstance) => Promise<void> };
+    await studentRoutes(app);
   });
   afterAll(async () => {
     await app?.close();
@@ -216,11 +241,33 @@ describe("a reference over two columns, on a real database", () => {
     expect(res.json().map((c: { name: string }) => c.name)).toEqual(["Biology"]);
   });
 
-  test("a symmetric route joins both ends on the whole key", async () => {
-    const friends = async (id: number): Promise<string[]> =>
-      (await app.inject({ method: "GET", url: `/persons/${id}/friends` })).json().map((p: { name: string }) => p.name);
-    expect(await friends(1)).toEqual(["Gus"]);
-    expect(await friends(2)).toEqual(["Eve"]);
+  test("composite-PK sources omit single-id M:N routes with a comment and no warning", async () => {
+    expect((await app.inject({ method: "GET", url: "/persons/1/friends" })).statusCode).toBe(404);
+    expect((await app.inject({ method: "GET", url: "/students/1/courses" })).statusCode).toBe(404);
+    expect(routeWarnings).toEqual([]);
+    const personSrc = readFileSync(join(repo, "out", "Person.routes.ts"), "utf8");
+    const studentSrc = readFileSync(join(repo, "out", "Student.routes.ts"), "utf8");
+    expect(personSrc).toContain("/:id item routes and /:id/<relation> routes are omitted");
+    expect(personSrc).toContain("findPersonById");
+    expect(studentSrc).toContain("/:id item routes and /:id/<relation> routes are omitted");
+    expect(studentSrc).toContain("findStudentById");
+  });
+
+  test("single-PK source with composite link matches every column of the source key too", async () => {
+    const allies = async (id: number): Promise<string[]> => {
+      const res = await app.inject({ method: "GET", url: `/members/${id}/allies` });
+      expect(res.statusCode).toBe(200);
+      return res.json().map((m: { name: string }) => m.name);
+    };
+    // Ida is (id=1, tenantId=1); alliance (1, 2, 3, 1) shares id=1 under tenant 2 and must not match.
+    expect(await allies(1)).toEqual(["Jo"]);
+    expect(await allies(2)).toEqual(["Ida"]);
+    expect(await allies(3)).toEqual([]);
+
+    // Non-symmetric composite source-side link: member_badges (1, 2, 11) must not match Ida (1, 1).
+    const badges = await app.inject({ method: "GET", url: "/members/1/badges" });
+    expect(badges.statusCode).toBe(200);
+    expect(badges.json().map((b: { name: string }) => b.name)).toEqual(["Gold"]);
   });
 
   test("the generated service reads the relation on the whole key, from both ends", async () => {
@@ -233,8 +280,118 @@ describe("a reference over two columns, on a real database", () => {
     };
     expect(await query("coursesOfCatalog", 7)).toEqual(["Biology"]);
     // Two link rows name a tenant their member is not in: the id alone would still match it.
+    expect(await query("alliesOfMember", 1)).toEqual(["Jo"]);
     expect(await query("alliesOfMember", 2)).toEqual(["Ida"]);
     expect(await query("alliesOfMember", 3)).toEqual([]);
+    expect(await query("badgesOfMember", 1)).toEqual(["Gold"]);
+  });
+
+  test("reverse FK finders are not generated for composite references", async () => {
+    const noteQueries = (await import(pathToFileURL(join(repo, "out", "Note.queries.ts")).href)) as Record<string, unknown>;
+    expect(noteQueries["findNotesByTenant"]).toBeUndefined();
+    const enrollmentQueries = (await import(pathToFileURL(join(repo, "out", "Enrollment.queries.ts")).href)) as Record<string, unknown>;
+    expect(enrollmentQueries["findEnrollmentsByTenant"]).toBeUndefined();
+  });
+
+  test("queriesFile find, update, and delete match every column of a composite PK on SQLite", async () => {
+    const q = (await import(pathToFileURL(join(repo, "out", "Student.queries.ts")).href)) as {
+      findStudentById: (d: unknown, tenantId: number, id: number) => Promise<{ tenantId: number; id: number; name: string } | null>;
+      updateStudent: (d: unknown, tenantId: number, id: number, patch: { name?: string }) => Promise<{ tenantId: number; id: number; name: string } | null>;
+      deleteStudentById: (d: unknown, tenantId: number, id: number) => Promise<boolean>;
+    };
+    // Both tenants have id=10: (1, 10) is Ada and (2, 10) is Cy.
+    expect((await q.findStudentById(db, 1, 10))?.name).toBe("Ada");
+    expect((await q.findStudentById(db, 2, 10))?.name).toBe("Cy");
+    expect(await q.findStudentById(db, 2, 11)).toBeNull();
+
+    const updated = await q.updateStudent(db, 2, 10, { name: "Cy-updated" });
+    expect(updated?.name).toBe("Cy-updated");
+    expect((await q.findStudentById(db, 1, 10))?.name).toBe("Ada");
+
+    // Insert a throwaway row sharing tenantId=1 with Ada/Ben, delete ONLY that row.
+    sqlite.exec("INSERT INTO students VALUES (1, 99, 'Temp')");
+    expect(await q.deleteStudentById(db, 1, 99)).toBe(true);
+    expect(await q.findStudentById(db, 1, 99)).toBeNull();
+    expect((await q.findStudentById(db, 1, 10))?.name).toBe("Ada");
+    expect((await q.findStudentById(db, 1, 11))?.name).toBe("Ben");
+    // Restore Cy's name for any later assertion.
+    await q.updateStudent(db, 2, 10, { name: "Cy" });
+  });
+
+  test("composite-PK entities and projections mount no /:id routes and mounts refuse multi-column item calls", async () => {
+    // Collection GET + POST stay; item routes are absent (404).
+    expect((await app.inject({ method: "GET", url: "/students" })).statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: "/students/1" })).statusCode).toBe(404);
+    expect((await app.inject({ method: "PATCH", url: "/students/1", payload: { name: "Oops" } })).statusCode).toBe(404);
+    expect((await app.inject({ method: "DELETE", url: "/students/1" })).statusCode).toBe(404);
+    // No generation warning; comment above Student routes explains what is omitted and how to read one record.
+    expect(routeWarnings).toEqual([]);
+    const studentRoutesSrc = readFileSync(join(repo, "out", "Student.routes.ts"), "utf8");
+    expect(studentRoutesSrc).toContain('Entity "Student" has a composite primary key (tenantId, id)');
+    expect(studentRoutesSrc).toContain("findStudentById");
+
+    // Hono routes follow the same rule (no /:id item routes, comment in generated file, no warning).
+    const honoResult = await runGen({
+      config: defineConfig({ outDir: join(repo, "hono"), outputLayout: "flat", dialect: "sqlite", extStyle: "none", dbImport: "../db", generators: [entityFile(), routesFileHono({ runtimeImport: "@metaobjectsdev/runtime-ts" })] }),
+      metadata: root,
+      projectRoot: repo,
+    });
+    expect(honoResult.warnings).toEqual([]);
+    const studentHonoSrc = readFileSync(join(repo, "hono", "Student.routes.hono.ts"), "utf8");
+    expect(studentHonoSrc).toContain('Entity "Student" has a composite primary key (tenantId, id)');
+    expect(studentHonoSrc).toContain("findStudentById");
+    const studentHono = (await import(pathToFileURL(join(repo, "hono", "Student.routes.hono.ts")).href)) as { registerStudentRoutes: (a: unknown, deps: { db: unknown }) => void };
+    const { Hono } = await import("hono");
+    const honoApp = new Hono();
+    studentHono.registerStudentRoutes(honoApp, { db });
+    expect((await honoApp.request("/students")).status).toBe(200);
+    expect((await honoApp.request("/students/1")).status).toBe(404);
+
+    // Runtime mounts refuse hand-made or stale generated calls with multi-column keyColumns and item routes.
+    const dummyFastify = Fastify();
+    expect(() => mountCrudRoutes({
+      fastify: dummyFastify, path: "/students", db, table: {}, keyColumns: ["tenantId", "id"],
+      insertSchema: {} as never, updateSchema: {} as never, filterAllowlist: {}, sortAllowlist: {},
+    })).toThrow(/composite primary key/i);
+    expect(() => mountReadOnlyCrudRoutes({
+      fastify: dummyFastify, path: "/student_views", db, view: {}, keyColumns: ["tenantId", "id"],
+      filterAllowlist: {}, sortAllowlist: {}, dialect: "sqlite",
+    })).toThrow(/composite primary key/i);
+    const dummyHono = new Hono();
+    expect(() => mountCrudRoutesHono({
+      app: dummyHono, path: "/students", db, table: {}, keyColumns: ["tenantId", "id"],
+      insertSchema: {} as never, updateSchema: {} as never, filterAllowlist: {}, sortAllowlist: {},
+    })).toThrow(/composite primary key/i);
+    expect(() => mountReadOnlyCrudRoutesHono({
+      app: dummyHono, path: "/student_views", db, view: {}, keyColumns: ["tenantId", "id"],
+      filterAllowlist: {}, sortAllowlist: {}, dialect: "sqlite",
+    })).toThrow(/composite primary key/i);
+    await dummyFastify.close();
+
+    // OpenAPI omits /{id} and /{id}/<relation> for composite-PK objects while keeping collection paths.
+    const openapi = buildOpenApiDocument({
+      root, objects: root.objects(), relationMap: buildRelationMap(root), apiPrefix: "", reportExport: false,
+    });
+    const paths = openapi["paths"] as Record<string, unknown>;
+    const viewPath = restPath(root.findObject("StudentView")!);
+    expect(paths["/students"]).toBeDefined();
+    expect(paths["/students/{id}"]).toBeUndefined();
+    expect(paths["/students/{id}/courses"]).toBeUndefined();
+    expect(paths[viewPath]).toBeDefined();
+    expect(paths[`${viewPath}/{id}`]).toBeUndefined();
+
+    // API docs model omits /:id REST verbs for composite-PK objects and lists all PK params on queries.
+    const apiModel = buildApiModel(root, { loadedRoot: root, includeHonoRoutes: true });
+    const studentDoc = apiModel.units.find((u) => u.node === "Student")!;
+    const restNames = studentDoc.symbols.filter((s) => s.kind === "rest").map((s) => s.name);
+    expect(restNames).toEqual(["GET /students", "POST /students"]);
+    const findSym = studentDoc.symbols.find((s) => s.name === "findStudentById")!;
+    expect(findSym.signature).toBe("findStudentById(db: Db, tenantId: number, id: number): Promise<Student | null>");
+    const viewDoc = apiModel.units.find((u) => u.node === "StudentView")!;
+    expect(viewDoc.symbols.filter((s) => s.kind === "rest").map((s) => s.name)).toEqual([`GET ${viewPath}`]);
+    expect(viewDoc.symbols.find((s) => s.name === "findStudentViewById")?.signature).toBe(
+      "findStudentViewById(db: Db, tenantId: number, id: number): Promise<StudentView | null>",
+    );
   });
 
   test("a view joins and correlates on the whole key", async () => {
@@ -295,4 +452,274 @@ test("view-group record and form layouts do not fall back to the first column of
   expect(recordLayout.referenceEntries).toEqual([]);
   expect(recordLayout.blocks).toEqual([]);
   expect(() => resolveWholeFormLayout(note, "update", undefined, note.fields())).toThrow(/no matching identity\.reference/);
+});
+
+describe("TPH composite-PK queriesFile, write-through create read-back, and generated-text audit", () => {
+  const tphModel = (pkOrder: [string, string]) => ({
+    "metadata.root": {
+      package: "acme",
+      children: [
+        {
+          "object.entity": {
+            name: "Doc",
+            "@discriminator": "kind",
+            children: [
+              { "source.rdb": { "@table": "docs" } },
+              { "field.long": { name: "tenantId", "@required": true } },
+              { "field.long": { name: "id", "@required": true } },
+              { "field.enum": { name: "kind", "@values": ["Memo", "Spec"], "@required": true } },
+              { "field.string": { name: "title", "@required": true } },
+              { "identity.primary": { name: "pk", "@fields": pkOrder, "@generation": "assigned" } },
+            ],
+          },
+        },
+        {
+          "object.entity": {
+            name: "Memo",
+            extends: "Doc",
+            "@discriminatorValue": "Memo",
+            children: [{ "field.string": { name: "note" } }],
+          },
+        },
+        {
+          "object.entity": {
+            name: "Spec",
+            extends: "Doc",
+            "@discriminatorValue": "Spec",
+            children: [{ "field.int": { name: "rev" } }],
+          },
+        },
+      ],
+    },
+  });
+
+  for (const pkOrder of [["tenantId", "id"], ["id", "tenantId"]] as [string, string][]) {
+    test(`TPH queriesFile matches both key columns on SQLite for key order (${pkOrder.join(", ")})`, async () => {
+      const dir = mkdtempSync(join(import.meta.dir, ".tph-composite-"));
+      try {
+        const loaded = await new MetaDataLoader({ strict: true }).load([new InMemoryStringSource(JSON.stringify(tphModel(pkOrder)))]);
+        expect(loaded.errors).toEqual([]);
+        const sql = new Database(":memory:");
+        sql.exec(`
+          CREATE TABLE docs (tenant_id INTEGER NOT NULL, id INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, note TEXT, rev INTEGER, PRIMARY KEY (tenant_id, id));
+          INSERT INTO docs VALUES (1, 7, 'Memo', 'T1-7', 'alpha', NULL), (2, 7, 'Memo', 'T2-7', 'beta', NULL), (1, 8, 'Spec', 'T1-8', NULL, 3);
+        `);
+        const d = drizzle(sql);
+        writeFileSync(join(dir, "db.ts"), "export const db = undefined as any;\n");
+        await runGen({
+          config: defineConfig({ outDir: join(dir, "out"), outputLayout: "flat", dialect: "sqlite", extStyle: "none", dbImport: "../db", generators: [entityFile(), queriesFile()] }),
+          metadata: loaded.root,
+          projectRoot: dir,
+        });
+        const q = (await import(pathToFileURL(join(dir, "out", "Doc.queries.ts")).href)) as {
+          findDocById: (db: unknown, a: number, b: number) => Promise<{ tenantId: number; id: number; title: string } | null>;
+          findMemoById: (db: unknown, a: number, b: number) => Promise<{ tenantId: number; id: number; title: string; note: string | null } | null>;
+          updateMemoById: (db: unknown, a: number, b: number, data: { title?: string }) => Promise<{ tenantId: number; id: number; title: string } | null>;
+          deleteMemoById: (db: unknown, a: number, b: number) => Promise<boolean>;
+        };
+        const args = (t: number, i: number): [number, number] => (pkOrder[0] === "tenantId" ? [t, i] : [i, t]);
+
+        expect((await q.findDocById(d, ...args(1, 7)))?.title).toBe("T1-7");
+        expect((await q.findDocById(d, ...args(2, 7)))?.title).toBe("T2-7");
+        expect(await q.findDocById(d, ...args(2, 8))).toBeNull();
+
+        expect((await q.findMemoById(d, ...args(1, 7)))?.title).toBe("T1-7");
+        expect((await q.findMemoById(d, ...args(2, 7)))?.title).toBe("T2-7");
+        expect(await q.findMemoById(d, ...args(1, 8))).toBeNull();
+
+        const upd = await q.updateMemoById(d, ...args(2, 7), { title: "T2-7-new" });
+        expect(upd?.title).toBe("T2-7-new");
+        expect((await q.findMemoById(d, ...args(1, 7)))?.title).toBe("T1-7");
+
+        expect(await q.deleteMemoById(d, ...args(2, 7))).toBe(true);
+        expect(await q.findMemoById(d, ...args(2, 7))).toBeNull();
+        expect((await q.findMemoById(d, ...args(1, 7)))?.title).toBe("T1-7");
+        sql.close();
+      } finally {
+        removeTree(dir);
+      }
+    });
+  }
+
+  test("write-through composite-PK POST re-reads its own row on SQLite in Fastify and Hono", async () => {
+    const dir = mkdtempSync(join(import.meta.dir, ".wt-composite-"));
+    try {
+      const model = {
+        "metadata.root": {
+          package: "acme",
+          children: [
+            entity("Group", "groups", ["id", "name"], [primary("id")]),
+            {
+              "object.entity": {
+                name: "Item",
+                children: [
+                  { "source.rdb": { name: "tbl", "@table": "items" } },
+                  { "source.rdb": { name: "vw", "@role": "replica", "@kind": "view", "@view": "v_items" } },
+                  { "field.long": { name: "tenantId", "@required": true } },
+                  { "field.long": { name: "id", "@required": true } },
+                  { "field.long": { name: "groupId", "@required": true } },
+                  { "field.string": { name: "label", "@required": true } },
+                  { "field.string": { name: "groupName", children: [{ "origin.passthrough": { "@from": "Group.name", "@via": "Item.grp" } }] } },
+                  { "identity.primary": { name: "pk", "@fields": ["tenantId", "id"], "@generation": "assigned" } },
+                  { "identity.reference": { name: "grpRef", "@fields": ["groupId"], "@references": "Group" } },
+                  { "relationship.association": { name: "grp", "@cardinality": "one", "@objectRef": "Group" } },
+                ],
+              },
+            },
+          ],
+        },
+      };
+      const loaded = await new MetaDataLoader({ strict: true }).load([new InMemoryStringSource(JSON.stringify(model))]);
+      expect(loaded.errors).toEqual([]);
+      const sql = new Database(":memory:");
+      sql.exec(`
+        CREATE TABLE groups (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+        CREATE TABLE items (tenant_id INTEGER NOT NULL, id INTEGER NOT NULL, group_id INTEGER NOT NULL, label TEXT NOT NULL, PRIMARY KEY (tenant_id, id));
+        CREATE VIEW v_items AS SELECT i.tenant_id, i.id, i.group_id, i.label, g.name AS group_name FROM items i LEFT JOIN groups g ON g.id = i.group_id;
+        INSERT INTO groups VALUES (1, 'Alpha'), (2, 'Beta');
+        INSERT INTO items VALUES (1, 10, 1, 'tenant1-10');
+      `);
+      const d = drizzle(sql);
+      writeFileSync(join(dir, "db.ts"), "export let db: any; export function setDb(x: any) { db = x; }\n");
+      await runGen({
+        config: defineConfig({
+          outDir: join(dir, "out"), outputLayout: "flat", dialect: "sqlite", extStyle: "none", dbImport: "../db",
+          generators: [
+            entityFile(),
+            routesFile({ runtimeImport: "@metaobjectsdev/runtime-ts" }),
+            routesFileHono({ runtimeImport: "@metaobjectsdev/runtime-ts" }),
+          ],
+        }),
+        metadata: loaded.root,
+        projectRoot: dir,
+      });
+      const dbMod = (await import(pathToFileURL(join(dir, "db.ts")).href)) as { setDb: (x: unknown) => void };
+      dbMod.setDb(d);
+
+      // Fastify POST (2, 10) sharing id=10 with existing (1, 10): must echo (2, 10) / Beta, not (1, 10) / Alpha.
+      const f = Fastify();
+      const { itemRoutes } = (await import(pathToFileURL(join(dir, "out", "Item.routes.ts")).href)) as { itemRoutes: (app: FastifyInstance) => Promise<void> };
+      await itemRoutes(f);
+      const r1 = await f.inject({ method: "POST", url: "/items", payload: { tenantId: 2, id: 10, groupId: 2, label: "tenant2-10" } });
+      expect(r1.statusCode).toBe(201);
+      expect(r1.json()).toMatchObject({ tenantId: 2, id: 10, label: "tenant2-10", groupName: "Beta" });
+      await f.close();
+
+      // Hono POST (3, 10) sharing id=10 with (1, 10) and (2, 10): must echo (3, 10) / Beta.
+      const { Hono } = await import("hono");
+      const h = new Hono();
+      const { registerItemRoutes } = (await import(pathToFileURL(join(dir, "out", "Item.routes.hono.ts")).href)) as { registerItemRoutes: (app: unknown, deps: { db: unknown }) => void };
+      registerItemRoutes(h, { db: d });
+      const r2 = await h.request("/items", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tenantId: 3, id: 10, groupId: 2, label: "tenant3-10" }) });
+      expect(r2.status).toBe(201);
+      expect(await r2.json()).toMatchObject({ tenantId: 3, id: 10, label: "tenant3-10", groupName: "Beta" });
+      sql.close();
+    } finally {
+      removeTree(dir);
+    }
+  });
+
+  test("generated-text audit: neither Drizzle nor node:sqlite emits a solo key-column eq/whereField for composite keys", async () => {
+    const dir = mkdtempSync(join(import.meta.dir, ".audit-composite-"));
+    try {
+      const model = {
+        "metadata.root": {
+          package: "acme",
+          children: [
+            entity("Group", "groups", ["id", "name"], [primary("id")]),
+            entity("Plain", "plains", ["tenantId", "id", "name"], [primary("tenantId", "id")]),
+            {
+              "object.entity": {
+                name: "Doc",
+                "@discriminator": "kind",
+                children: [
+                  { "source.rdb": { "@table": "docs" } },
+                  { "field.long": { name: "tenantId", "@required": true } },
+                  { "field.long": { name: "id", "@required": true } },
+                  { "field.enum": { name: "kind", "@values": ["Memo"], "@required": true } },
+                  { "field.string": { name: "title", "@required": true } },
+                  { "identity.primary": { name: "pk", "@fields": ["tenantId", "id"], "@generation": "assigned" } },
+                ],
+              },
+            },
+            { "object.entity": { name: "Memo", extends: "Doc", "@discriminatorValue": "Memo", children: [{ "field.string": { name: "note" } }] } },
+            {
+              "object.entity": {
+                name: "WtItem",
+                children: [
+                  { "source.rdb": { name: "tbl", "@table": "wt_items" } },
+                  { "source.rdb": { name: "vw", "@role": "replica", "@kind": "view", "@view": "v_wt_items" } },
+                  { "field.long": { name: "tenantId", "@required": true } },
+                  { "field.long": { name: "id", "@required": true } },
+                  { "field.long": { name: "groupId", "@required": true } },
+                  { "field.string": { name: "groupName", children: [{ "origin.passthrough": { "@from": "Group.name", "@via": "WtItem.grp" } }] } },
+                  { "identity.primary": { name: "pk", "@fields": ["tenantId", "id"], "@generation": "assigned" } },
+                  { "identity.reference": { name: "grpRef", "@fields": ["groupId"], "@references": "Group" } },
+                  { "relationship.association": { name: "grp", "@cardinality": "one", "@objectRef": "Group" } },
+                ],
+              },
+            },
+            {
+              "object.projection": {
+                name: "PlainView",
+                children: [
+                  { "source.rdb": { "@kind": "view", "@view": "v_plains" } },
+                  { "field.long": { name: "tenantId", extends: "Plain.tenantId" } },
+                  { "field.long": { name: "id", extends: "Plain.id" } },
+                  { "field.string": { name: "name", extends: "Plain.name" } },
+                  { "identity.primary": { name: "pk", extends: "Plain.pk" } },
+                ],
+              },
+            },
+          ],
+        },
+      };
+      const loaded = await new MetaDataLoader({ strict: true }).load([new InMemoryStringSource(JSON.stringify(model))]);
+      expect(loaded.errors).toEqual([]);
+      for (const dialect of ["sqlite", "mysql"] as const) {
+        const outDir = join(dir, `drizzle-${dialect}`);
+        await runGen({
+          config: defineConfig({ outDir, outputLayout: "flat", dialect, extStyle: "none", dbImport: "../db", generators: [entityFile({ runtimeImport: "@metaobjectsdev/runtime-ts" }), queriesFile()] }),
+          metadata: loaded.root,
+          projectRoot: dir,
+        });
+      }
+      await runGen({
+        config: defineConfig({ outDir: join(dir, "node-sqlite"), outputLayout: "flat", dialect: "sqlite", extStyle: "none", dbImport: "../db", generators: [nodeSqliteQueriesFile()] }),
+        metadata: loaded.root,
+        projectRoot: dir,
+      });
+
+      const soloLines: string[] = [];
+      for (const sub of ["drizzle-sqlite", "drizzle-mysql", "node-sqlite"]) {
+        for (const name of readdirSync(join(dir, sub)).filter((f) => f.endsWith(".ts") && !f.startsWith("Group."))) {
+          const lines = readFileSync(join(dir, sub, name), "utf8").split("\n");
+          lines.forEach((line, idx) => {
+            const hasEqTenant = /eq\([^)]*\.tenantId\b|whereField\([^)]*"tenantId"/.test(line);
+            const hasEqId = /eq\([^)]*\.id\b|whereField\([^)]*"id"/.test(line);
+            if (hasEqTenant !== hasEqId) soloLines.push(`${sub}/${name}:${idx + 1}: ${line.trim()}`);
+          });
+        }
+      }
+      expect(soloLines).toEqual([]);
+
+      // Compile the MySQL (non-RETURNING) generated modules — Plain, TPH (Doc/Memo),
+      // write-through (WtItem), and projection (PlainView) — with real TypeScript.
+      writeFileSync(join(dir, "db.ts"), "import type { MySql2Database } from \"drizzle-orm/mysql2\";\nexport const db = undefined as unknown as MySql2Database;\n");
+      const mysqlDir = join(dir, "drizzle-mysql");
+      const mysqlFiles = readdirSync(mysqlDir).filter((f) => f.endsWith(".ts")).map((f) => join(mysqlDir, f));
+      const program = ts.createProgram([join(dir, "db.ts"), ...mysqlFiles], {
+        strict: true,
+        target: ts.ScriptTarget.ES2022,
+        module: ts.ModuleKind.ESNext,
+        moduleResolution: ts.ModuleResolutionKind.Bundler,
+        skipLibCheck: true,
+        noEmit: true,
+      });
+      const diags = ts.getPreEmitDiagnostics(program).map((diag) => ts.flattenDiagnosticMessageText(diag.messageText, "\n"));
+      expect(diags).toEqual([]);
+    } finally {
+      removeTree(dir);
+    }
+  });
 });

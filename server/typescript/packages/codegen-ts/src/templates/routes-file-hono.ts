@@ -31,7 +31,9 @@ import { GENERATED_HEADER, GENERATED_EDIT_NOTE, sidecarComment } from "../consta
 import { isProjection, isWriteThrough } from "../projection/projection-detector.js";
 import { isReport } from "../source-detect.js";
 import {
+  compositeKeyItemRouteNote,
   decimalColumnsMembers,
+  hasCompositeKey,
   itemRouteField,
   keyColumnsMembers,
   knownFieldsMembers,
@@ -42,7 +44,7 @@ import {
   listExportOption,
   timerNameMembers,
 } from "../api-surface.js";
-import { authSeamDoc, CRUD_VERBS, type CrudVerb, exposeMembers } from "../routes-expose.js";
+import { authSeamDoc, CRUD_VERBS, type CrudVerb, exposeMembers, intersectExpose } from "../routes-expose.js";
 import { effectivePackage } from "../docs-paths.js";
 import { tphStorageObject } from "../tph.js";
 import { httpRuntimeSpecifier } from "../owned-runtime.js";
@@ -122,6 +124,7 @@ export function writeRoutesFileHono(
     // every report: FR-044) has no row to address, so it mounts GET list and the collection 405
     // and no `/:id` route of any verb.
     const keyed = itemRouteField(entity) !== undefined;
+    const compositePk = hasCompositeKey(entity);
     const exposes = !keyed
       ? "Exposes GET list only. POST returns 405."
       : "Exposes GET list + GET :id only. POST/PATCH/DELETE return 405.";
@@ -143,6 +146,7 @@ export function writeRoutesFileHono(
       "Customize: register this as-is, or import individual route helpers from",
       `${runtimeSpec}.`,
       ...authSeamDoc({ framework: "hono", handlerName, mountPathExpr: authPathExpr, narrowable: false, guarded }),
+      ...(compositePk ? ["", compositeKeyItemRouteNote(entity)] : []),
     );
     writeHandler(w, handlerName, hono, depsType, mount, [
       "app,",
@@ -178,7 +182,9 @@ export function writeRoutesFileHono(
   const exportRef = listExportOption(ctx, entity, () => w.use(`${entityName}Export`, siblingSpecifier(ctx.selfTarget, entityPkg, `${entityName}.export`, ctx.extStyle)));
   const readView = isWriteThrough(entity) ? [`readView: ${fromEntity(`${camelName}View`)},`] : [];
   const mount = w.use("mountCrudRoutes", runtimeSpec);
-  const mountedVerbs = expose ?? CRUD_VERBS;
+  const compositePk = hasCompositeKey(entity);
+  const effectiveExpose = compositePk ? intersectExpose(["list", "create"], expose) : expose;
+  const mountedVerbs = effectiveExpose ?? CRUD_VERBS;
   const depsType = guarded
     ? writeGuardedHonoDeps(w, entityName, mountedVerbs.map((v) => crudPermission(entity, v)), runtimeSpec)
     : undefined;
@@ -190,6 +196,7 @@ export function writeRoutesFileHono(
     `${runtimeSpec} and mix with your own handlers`,
     "(auth, side effects, etc.).",
     ...authSeamDoc({ framework: "hono", handlerName, mountPathExpr: authPathExpr, narrowable: true, guarded }),
+    ...(compositePk ? ["", compositeKeyItemRouteNote(entity)] : []),
   );
   writeHandler(w, handlerName, hono, depsType, mount, [
     "app,",
@@ -209,7 +216,7 @@ export function writeRoutesFileHono(
     ...writeDeniedColumnsMembers(entity),
     ...knownFieldsMembers(entity, ctx.loadedRoot),
     ...paginationMembers(entity, ctx.loadedRoot),
-    ...exposeMembers(expose),
+    ...exposeMembers(effectiveExpose),
     ...(guarded ? guardMembersHono(entity, mountedVerbs) : []),
     ...timerNameMembers(entity, ctx.loadedRoot),
   ]);

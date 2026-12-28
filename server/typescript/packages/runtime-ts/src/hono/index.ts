@@ -40,7 +40,7 @@ export type {
   FilterAllowlist,
   SortAllowlist,
 } from "../drizzle-fastify/filter-allowlist.js";
-import { coerceIdForColumn, firstRow, extractRowCount } from "../drizzle-fastify/util.js";
+import { assertSingleKeyItemRoute, coerceIdForColumn, firstRow, extractRowCount } from "../drizzle-fastify/util.js";
 import { supportsReturning, type SqlDialect } from "../sql-dialect.js";
 import { timestampWire } from "../timestamp-wire.js";
 import { ERROR_CODE_UNKNOWN_FIELDS, stripDeniedColumns, unknownBodyKeys, withWire, type WireOptions } from "../wire-format.js";
@@ -225,6 +225,27 @@ function echoWire(opts: VerbOptions): (row: unknown) => unknown {
   return withWire(timestampWire(opts.table, opts.readView), opts);
 }
 
+/** All key columns for row-level lookups (`keyColumns`, else `[pkOf(opts)]`). */
+function keyColsOf(opts: { idColumn?: string; keyColumns?: readonly string[] }): readonly string[] {
+  return opts.keyColumns !== undefined && opts.keyColumns.length > 0 ? opts.keyColumns : [pkOf(opts)];
+}
+
+/** Predicate matching every key column in `cols` from `primary` (falling back to `fallback`). */
+function rowKeyCond(
+  source: AnyTable,
+  cols: readonly string[],
+  primary: Record<string, unknown>,
+  fallback?: Record<string, unknown>,
+) {
+  const preds = [];
+  for (const col of cols) {
+    const val = primary[col] ?? fallback?.[col];
+    if (val === undefined) return undefined;
+    preds.push(eq(source[col], val));
+  }
+  return preds.length === 1 ? preds[0] : and(...preds);
+}
+
 /** Re-read a just-written row through the replica view so the response carries the
  *  derived columns. Writes always target the TABLE; only the echo changes. With no
  *  `readView`, returns the write row unchanged. */
@@ -233,12 +254,12 @@ async function reReadThroughView(
   writeRow: unknown,
 ): Promise<unknown> {
   if (opts.readView === undefined || writeRow == null) return writeRow;
-  const pk = (writeRow as Record<string, unknown>)[pkOf(opts)];
-  if (pk === undefined) return writeRow;
+  const cond = rowKeyCond(opts.readView, keyColsOf(opts), writeRow as Record<string, unknown>);
+  if (cond === undefined) return writeRow;
   const rows = await opts.db
     .select()
     .from(opts.readView)
-    .where(eq(opts.readView[pkOf(opts)], pk))
+    .where(cond)
     .limit(1);
   return (rows as unknown[])[0] ?? writeRow;
 }
@@ -289,6 +310,7 @@ export function mountListRoute(opts: VerbOptions): void {
 }
 
 export function mountGetRoute(opts: VerbOptions): void {
+  assertSingleKeyItemRoute(opts.path, opts.keyColumns);
   const toWire = readWire(opts);
   const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "get") : undefined;
   opts.app.get(`${opts.path}/:id`, guardRoute(timedHonoHandler(opts.timerName, "get", async (c) => {
@@ -335,8 +357,8 @@ export function mountCreateRoute(opts: VerbOptions): void {
         const values = parsed.data as Record<string, unknown>;
         const [inserted] = (await opts.db.insert(opts.table).values(values).$returningId()) as
           Array<Record<string, unknown> | undefined>;
-        const key = values[pkOf(opts)] ?? inserted?.[pkOf(opts)];
-        row = key === undefined ? undefined : await firstRow(opts.db, opts.table, eq(opts.table[pkOf(opts)], key));
+        const cond = rowKeyCond(opts.table, keyColsOf(opts), values, inserted);
+        row = cond === undefined ? undefined : await firstRow(opts.db, opts.table, cond);
       }
     } catch (err) {
       const f = classifyConstraintError(err);
@@ -349,6 +371,7 @@ export function mountCreateRoute(opts: VerbOptions): void {
 }
 
 export function mountUpdateRoute(opts: VerbOptions): void {
+  assertSingleKeyItemRoute(opts.path, opts.keyColumns);
   const toWire = echoWire(opts);
   const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "update") : undefined;
   const handler = guardRoute(timedHonoHandler(opts.timerName, "update", async (c: Context) => {
@@ -409,6 +432,7 @@ export function mountUpdateRoute(opts: VerbOptions): void {
 }
 
 export function mountDeleteRoute(opts: VerbOptions): void {
+  assertSingleKeyItemRoute(opts.path, opts.keyColumns);
   const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "delete") : undefined;
   opts.app.delete(`${opts.path}/:id`, guardRoute(timedHonoHandler(opts.timerName, "delete", async (c) => {
     if (opts.guard && perm !== undefined) {

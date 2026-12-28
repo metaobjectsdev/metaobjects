@@ -135,11 +135,18 @@ object KotlinM2mSupport {
     fun resolve(entity: MetaObject, loader: MetaDataLoader, provided: Fr019SharedEnum.ProvidedEnumConfig): List<M2mNav> {
         val root = loader.root
         val out = ArrayList<M2mNav>()
+        val sourceStorage = KotlinTphPlan.storageObjectOf(entity)
+        val sourcePkFields = sourceStorage.getIdentities(true).firstOrNull { it.isPrimary }?.let { KotlinGenUtil.keyFields(sourceStorage, it) } ?: emptyList()
         val extendedView = KotlinTphPlan.extendedTableOwner(entity)?.let { KotlinNaming.viewObjectName(PackageMapping.splitFqn(entity.name).second) }
         for (rel in entity.relationships) {
             if (rel.cardinality != MetaRelationship.CARDINALITY_MANY) continue
             val through = rel.through
             if (through.isNullOrEmpty()) continue
+
+            if (sourcePkFields.size > 1) {
+                LOG.warn("M:N relationship \"{}.{}\" gets no single-id traversal route or query helper: \"{}\" has a composite primary key ({}), so a single id cannot name the source record.", entity.shortName, rel.shortName ?: rel.name, entity.shortName, sourcePkFields.joinToString(", "))
+                continue
+            }
 
             val refs = M2MFields.deriveReferences(rel, entity, root)
             val declaredTarget = com.metaobjects.loader.References.refTarget(rel, MetaRelationship.ATTR_OBJECT_REF) ?: continue
@@ -218,7 +225,7 @@ object KotlinM2mSupport {
                     junctionShortName = junctionShort,
                     sourceField = refs.source.fields[0],
                     targetField = refs.target.fields[0],
-                    targetPkField = primaryKeyField(target),
+                    targetPkField = KotlinGenUtil.primaryKeyField(target),
                     targetPackage = targetPkg,
                     targetType = targetShort,
                     targetScalarFields = targetScalars,
@@ -316,14 +323,4 @@ object KotlinM2mSupport {
     )
     fun tphQueryFnNames(base: MetaObject, plan: KotlinTphPlan.Plan, loader: MetaDataLoader): Map<M2mNav, String> =
         tphQueryFnNames(base, plan, loader, Fr019SharedEnum.ProvidedEnumConfig.DECLARATION_PACKAGE)
-
-    /** The single primary-key field name of an entity (defaults to `id`). */
-    private fun primaryKeyField(entity: MetaObject): String {
-        // ADR-0039: identities are inheritable — RESOLVE via getIdentities(true);
-        // entity.children (own-only) would miss an inherited primary identity.
-        val pk = entity.getIdentities(true)
-            .filterIsInstance<com.metaobjects.identity.MetaIdentity>()
-            .firstOrNull { it.isPrimary }
-        return pk?.fields?.firstOrNull() ?: "id"
-    }
 }

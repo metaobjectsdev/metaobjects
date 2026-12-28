@@ -38,7 +38,7 @@ import {
   UNKNOWN_FIELDS_REJECT,
 } from "@metaobjectsdev/metadata";
 import { DOC_ATTR_DESCRIPTION, FIELD_SUBTYPE_ENUM, FIELD_SUBTYPE_TIMESTAMP, FILTER_OP_IN, FILTER_OP_IS_NULL, FILTER_OP_LIKE } from "@metaobjectsdev/metadata/constants";
-import { hasItemRoute, itemRouteField, servedPath, servesReadApi } from "../api-surface.js";
+import { hasByIdQuery, hasCompositeKey, hasItemRoute, itemRouteField, servedPath, servesReadApi } from "../api-surface.js";
 import { toPascalCase } from "../naming.js";
 import { refusedVerb } from "../append-only.js";
 import { isSharedObject, readsBuiltIns, tenantScopedClassOf } from "../service-tenancy.js";
@@ -354,6 +354,8 @@ interface ResourceOps {
   readonly report: boolean;
   readonly reportExport: boolean;
   readonly item: boolean;
+  /** The list pages by the row's key (`withNext`/`after`), whether or not the key has an item path. */
+  readonly pagedByKey: boolean;
   readonly refs: PathRefs;
   /** The loaded model: a credential column is read across the single-table hierarchy it sits in. */
   readonly root: MetaRoot;
@@ -387,7 +389,7 @@ function listOperation(r: ResourceOps): JsonSchema {
     ...filterParameters(filterable),
     ...listQueryParameters(filterable),
     ...sortParameter(row, r.excludeField, r.root),
-    ...pageParameters(r.report ? 1 : 0, r.report ? undefined : apiPaginationOf(r.root), r.report, r.item),
+    ...pageParameters(r.report ? 1 : 0, r.report ? undefined : apiPaginationOf(r.root), r.report, r.pagedByKey),
     ...(exportFormats !== undefined ? [{ name: "format", in: "query", schema: { type: "string", enum: exportFormats } }] : []),
   ];
   r.refs.listed.add(row);
@@ -524,6 +526,7 @@ function m2mPaths(
   defaultSecurity: boolean,
 ): Record<string, JsonSchema> {
   const paths: Record<string, JsonSchema> = {};
+  if (hasCompositeKey(source)) return paths;
   const maxLimit = apiPaginationOf(root)?.maxLimit ?? DEFAULT_MAX_PAGE_LIMIT;
   const pageParams: JsonSchema[] = [
     {
@@ -573,20 +576,21 @@ function pathsOf(obj: MetaObject, input: OpenApiBuildInput, refs: PathRefs, guar
   const shared = isSharedObject(obj, root);
   if (isProjection(obj)) {
     return resourcePaths({
-      row: obj, path, report, reportExport: exported(input, obj), item: hasItemRoute(obj), refs, root: input.root,
+      row: obj, path, report, reportExport: exported(input, obj), item: hasItemRoute(obj), pagedByKey: hasByIdQuery(obj), refs, root: input.root,
       readOnly: true, verbs: new Set<CrudVerb>(["list", "get"]), ...access(obj),
     });
   }
   const plan = tphPlan(obj, root);
+  const item = !hasCompositeKey(obj);
   const paths: Record<string, JsonSchema> = {
-    ...resourcePaths({ row: obj, path, report: false, reportExport: exported(input, obj), item: true, refs, root: input.root, readOnly: shared, verbs: verbs(plan === null ? CRUD_VERBS : TPH_POLYMORPHIC_VERBS, obj), ...access(obj) }),
+    ...resourcePaths({ row: obj, path, report: false, reportExport: exported(input, obj), item, pagedByKey: true, refs, root: input.root, readOnly: shared, verbs: verbs(plan === null ? CRUD_VERBS : TPH_POLYMORPHIC_VERBS, obj), ...access(obj) }),
     ...m2mPaths(obj, path, relationMap, refs, root, guarded, defaultSecurity),
   };
   if (plan === null) return paths;
   for (const { entity, routeSegment } of plan.subtypes) {
     const subPath = `${path}/${routeSegment}`;
     Object.assign(paths, resourcePaths({
-      row: entity, path: subPath, report: false, reportExport: exported(input, entity), item: true, refs, root: input.root,
+      row: entity, path: subPath, report: false, reportExport: exported(input, entity), item, pagedByKey: true, refs, root: input.root,
       readOnly: shared, verbs: verbs(CRUD_VERBS, entity), excludeField: plan.discriminatorField, ...access(entity),
     }), m2mPaths(entity, subPath, relationMap, refs, root, guarded, defaultSecurity));
   }

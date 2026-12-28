@@ -7,6 +7,7 @@ import {
   GENERATED_EDIT_NOTE,
   isAppendOnlyObject,
   isProjection,
+  hasCompositeKey,
   hasItemRoute,
   hookListNameSegment,
   entityModuleSpecifier,
@@ -265,6 +266,7 @@ function writeListHook(
 
 /** The M:N relation entries for an entity (cardinality 'many' + a junction). */
 function m2mEntriesFor(entity: MetaObject, ctx: RenderContext): RelationEntry[] {
+  if (hasCompositeKey(entity)) return [];
   return (ctx.relationMap.get(entity.name) ?? []).filter(
     (e) => e.cardinality === "many" && e.junctionEntity !== undefined,
   );
@@ -393,19 +395,20 @@ function writeFullHooksFile(w: TsWriter, entity: MetaObject, entityModule: strin
   writeHeader(w, entity);
   const meta = w.use(entityName, metaModuleOf(entity, ctx));
   const row = w.useType(entityName, entityModule, `${entityName}Row`);
+  const keyed = !hasCompositeKey(entity);
   const insert = w.useType(`${entityName}Insert`, entityModule);
-  const update = isAppendOnlyObject(entity) ? undefined : w.useType(`${entityName}Update`, entityModule);
+  const update = !keyed || isAppendOnlyObject(entity) ? undefined : w.useType(`${entityName}Update`, entityModule);
   const filter = w.useType(`${entityName}Filter`, entityModule);
   const path = sub(`${meta}.$path`);
 
   w.blank();
   w.block(`export const ${keysVar} = {`, () => {
     writeListKeys(w, keysVar, lcEntity, filter);
-    writeDetailKeys(w, keysVar, pkType);
+    if (keyed) writeDetailKeys(w, keysVar, pkType);
     if (m2mEntries.length > 0) writeM2mKey(w, keysVar, pkType);
   }, "};");
 
-  writeDetailHook(w, `use${entityName}`, row, pkType, path, `${keysVar}.detail(id)`);
+  if (keyed) writeDetailHook(w, `use${entityName}`, row, pkType, path, `${keysVar}.detail(id)`);
   const filterFields = declaredFilterFieldNames(entity, undefined, ctx.loadedRoot);
   writeListHook(w, `use${hookListNameSegment(entity)}`, row, filter, filterFields, path, `${keysVar}.list(filter)`);
   writeM2mHooks(w, entity, ctx, keysVar, m2mEntries);
@@ -438,20 +441,23 @@ function writeTphHooksFile(w: TsWriter, base: MetaObject, ctx: RenderContext, ba
   const baseFilter = w.useType(`${baseName}Filter`, baseModule);
   const path = sub(`${baseRef}.$path`);
 
+  const keyed = !hasCompositeKey(base);
   w.blank();
   w.block(`export const ${keysVar} = {`, () => {
     writeListKeys(w, keysVar, lcBase, baseFilter);
-    writeDetailKeys(w, keysVar, pkType);
+    if (keyed) writeDetailKeys(w, keysVar, pkType);
     w.line(`subtypeLists: (sub: string) => [...${keysVar}.all(), sub, "list"] as const,`);
     w.line("// filter is loosely typed here (cache-key identity only); the per-subtype");
     w.line("// hooks below type it precisely as <Sub>Filter.");
     w.line(`subtypeList: (sub: string, filter?: unknown) => [...${keysVar}.subtypeLists(sub), filter ?? {}] as const,`);
-    w.line(`subtypeDetails: (sub: string) => [...${keysVar}.all(), sub, "detail"] as const,`);
-    w.line(`subtypeDetail: (sub: string, id: ${pkType}) => [...${keysVar}.subtypeDetails(sub), id] as const,`);
+    if (keyed) {
+      w.line(`subtypeDetails: (sub: string) => [...${keysVar}.all(), sub, "detail"] as const,`);
+      w.line(`subtypeDetail: (sub: string, id: ${pkType}) => [...${keysVar}.subtypeDetails(sub), id] as const,`);
+    }
   }, "};");
 
   // Polymorphic reads — return the discriminated union.
-  writeDetailHook(w, `use${baseName}`, baseRef, pkType, path, `${keysVar}.detail(id)`);
+  if (keyed) writeDetailHook(w, `use${baseName}`, baseRef, pkType, path, `${keysVar}.detail(id)`);
   const baseFields = declaredFilterFieldNames(base, undefined, ctx.loadedRoot);
   writeListHook(w, `use${hookListNameSegment(base)}`, baseRef, baseFilter, baseFields, path, `${keysVar}.list(filter)`);
 
@@ -465,12 +471,12 @@ function writeTphHooksFile(w: TsWriter, base: MetaObject, ctx: RenderContext, ba
     const subPath = `${path}/${seg}`;
     const subFields = declaredFilterFieldNames(subEntity, discField, ctx.loadedRoot);
     writeListHook(w, `use${hookListNameSegment(subEntity)}`, subName, subFilter, subFields, subPath, `${keysVar}.subtypeList(${valueLit}, filter)`);
-    writeDetailHook(w, `use${subName}`, subName, pkType, subPath, `${keysVar}.subtypeDetail(${valueLit}, id)`);
+    if (keyed) writeDetailHook(w, `use${subName}`, subName, pkType, subPath, `${keysVar}.subtypeDetail(${valueLit}, id)`);
     writeCrudMutations(w, {
       name: subName,
       row: subName,
       createInput,
-      updateInput: isAppendOnlyObject(subEntity) ? undefined : `Partial<${createInput}>`,
+      updateInput: !keyed || isAppendOnlyObject(subEntity) ? undefined : `Partial<${createInput}>`,
       pkType,
       path: subPath,
       keysVar,

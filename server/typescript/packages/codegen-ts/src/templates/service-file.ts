@@ -750,9 +750,13 @@ function renderRelation(r: ServiceRelation, e: ServiceEntity, path: string, ctx:
   const target = w.use(ctx.collectionName(r.target), modulesOf(path, r.target, ctx).entity);
   const targetRow = w.useType(r.target.name, modulesOf(path, r.target, ctx).contract);
   const relColMap = relationTargetColumnMap(r, ctx);
-  const keyMembers = (member: string, pairs: ServiceRelation["targetKeyPairs"]): string[] =>
+  const needsSourceTable = r.sourceKeyPairs !== undefined || (r.symmetric && r.targetKeyPairs !== undefined);
+  const sourceTable = needsSourceTable
+    ? (e.storage === r.target ? target : w.use(ctx.collectionName(e.storage), modulesOf(path, e.storage, ctx).entity))
+    : undefined;
+  const keyMembers = (member: string, referenced: MetaObject, pairs: ServiceRelation["targetKeyPairs"]): string[] =>
     pairs === undefined ? [] : [`${member}: [${pairs.map((p) =>
-      `{ junction: ${str(physicalColumn(r.junction, p.field, ctx))}, target: ${str(physicalColumn(r.target, p.targetField, ctx))} }`).join(", ")}],`];
+      `{ junction: ${str(physicalColumn(r.junction, p.field, ctx))}, target: ${str(physicalColumn(referenced, p.targetField, ctx))} }`).join(", ")}],`];
   w.doc(
     `The ${r.name} of the ${e.obj.name} row \`id\` names: the target rows its junction links it to.`,
     ...(e.discriminator !== undefined ? [`An id that is no ${e.obj.name} (another subtype's row) has none.`] : []),
@@ -764,11 +768,15 @@ function renderRelation(r: ServiceRelation, e: ServiceEntity, path: string, ctx:
     [
       `junctionTable: ${junction},`,
       `targetTable: ${target},`,
+      ...(needsSourceTable ? [
+        `sourceTable: ${sourceTable!},`,
+        `sourcePkColumn: ${str(physicalColumn(e.storage, e.keyField, ctx))},`,
+      ] : []),
       `sourceColumn: ${str(physicalColumn(r.junction, r.sourceJoinField, ctx))},`,
       `targetColumn: ${str(physicalColumn(r.junction, r.targetJoinField, ctx))},`,
       `targetPkColumn: ${str(physicalColumn(r.target, pkInfoOf(r.target)?.fieldName ?? "id", ctx))},`,
-      ...keyMembers("sourceKey", r.symmetric ? r.sourceKeyPairs : undefined),
-      ...keyMembers("targetKey", r.targetKeyPairs),
+      ...keyMembers("sourceKey", e.storage, r.sourceKeyPairs),
+      ...keyMembers("targetKey", r.target, r.targetKeyPairs),
       `symmetric: ${r.symmetric},`,
       ...paginationMembers(e.obj, ctx.loadedRoot),
       ...(relColMap === undefined ? [] : [`columnMap: ${relColMap},`]),
@@ -788,6 +796,7 @@ function renderRelation(r: ServiceRelation, e: ServiceEntity, path: string, ctx:
   w.blank();
   w.block(`export async function ${r.fn}<A>(deps: ${deps}, id: number | string, opts: ${opOptions} = {}, query: ${listQueryInput} = {}): Promise<${opResult}<${targetRow}[]>> {`, () => {
     const scopes = [
+      ...(needsSourceTable && e.tenant !== undefined ? [`source: ${tenantTerm(w, e.tenant, sourceTable!, runtime, "read")}`] : []),
       ...(r.junctionTenant === undefined ? [] : [`junction: ${tenantTerm(w, r.junctionTenant, junction, runtime, "read")}`]),
       ...(r.targetTenant === undefined ? [] : [`target: ${tenantTerm(w, r.targetTenant, target, runtime, "read")}`]),
     ];

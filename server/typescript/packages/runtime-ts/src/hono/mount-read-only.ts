@@ -8,7 +8,7 @@ import { parseListQueryString, rawQueryOf } from "../drizzle-fastify/list-query.
 import { REPORT_MAX_ROWS, ReportTooLargeError, FilterParseError, type PageSize } from "../drizzle-fastify/filter-parser.js";
 import { ReportExportError, type ReportExportSpec } from "../drizzle-fastify/report-export.js";
 import type { FilterAllowlist, SortAllowlist } from "../drizzle-fastify/filter-allowlist.js";
-import { contractErrorCode } from "../drizzle-fastify/util.js";
+import { assertSingleKeyItemRoute, contractErrorCode } from "../drizzle-fastify/util.js";
 import { listBody } from "../list-read.js";
 import { InvalidIdError, rawViewName, readOnlyGet, readOnlyList, type ReadOnlySpec } from "../read-only-read.js";
 import { exportResponse } from "./send-export.js";
@@ -95,6 +95,7 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
   const { app, path, db, view, filterAllowlist, sortAllowlist, dialect } = opts;
   const idCol = opts.idColumn ?? "id";
   const itemRoutes = opts.itemRoutes !== false;
+  if (itemRoutes) assertSingleKeyItemRoute(path, opts.keyColumns);
 
   // The raw-SQL branch (a view with no declared columns) has nothing that names a timestamp.
   const toWire = rawViewName(view) !== undefined ? (row: unknown) => row : withWire(timestampWire(view), opts);

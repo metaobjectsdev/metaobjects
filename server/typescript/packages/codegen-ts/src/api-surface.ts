@@ -91,9 +91,10 @@ export function servesReadApi(entity: MetaObject): boolean {
 }
 
 /**
- * True when the read-only surface of the object has `/:id` routes, a by-id query and a
- * detail hook: the object declares a primary identity, and the column it names is a field
- * of the object.
+ * True when the read-only surface of the object has HTTP `/:id` item routes and a detail
+ * hook: the object declares a single-column primary identity, and the column it names is a
+ * field of the object. The by-id query is a separate question ({@link hasByIdQuery}): it
+ * exists for any complete key.
  *
  * - A report (the declared node or its read model) never has one, even when a derived
  *   field happens to be named `id`: a report has no identity, and its rows are groups.
@@ -101,9 +102,8 @@ export function servesReadApi(entity: MetaObject): boolean {
  *   field named `id`. There is no declared key to address a row by, and "a field called
  *   `id`" is a convention, not a key. This is the JVM and C# rule
  *   (`RestSurfaceGate.hasItemRoute`), and the rule of the cross-port `projection/` corpus.
- * - A composite identity answers true: its by-id query reads the first component.
- *
- * Only the read-only templates ask. The writable surface emits item routes unconditionally.
+ * - A composite identity answers false: one `/:id` segment cannot name a row by several
+ *   columns.
  */
 export function hasItemRoute(entity: MetaObject): boolean {
   return itemRouteField(entity) !== undefined;
@@ -123,9 +123,37 @@ export function itemRouteField(entity: MetaObject): string | undefined {
   if (isReport(entity)) return undefined;
   // ADR-0039: resolving. `getPkFields` reads `primaryIdentity()` and `findField` reads
   // `fields()`, both of which walk the super chain; a projection's identity and its key
-  // field are typically inherited from its base entity.
-  const idField = getPkFields(entity)[0];
+  // field are typically inherited from its base entity. Only single-column keys can be
+  // addressed by a single `/:id` path segment.
+  const fields = getPkFields(entity);
+  if (fields.length !== 1) return undefined;
+  const idField = fields[0];
   return idField !== undefined && entity.findField(idField) !== undefined ? idField : undefined;
+}
+
+/**
+ * True when the read-only surface of the object has a by-id query: every column of its
+ * declared primary identity, one or several, is a field of the object. Never for a report.
+ */
+export function hasByIdQuery(entity: MetaObject): boolean {
+  if (isReport(entity)) return false;
+  const fields = getPkFields(entity);
+  return fields.length > 0 && fields.every((f) => entity.findField(f) !== undefined);
+}
+
+/** True when `entity` (or its TPH storage base) has a multi-column primary key. */
+export function hasCompositeKey(entity: MetaObject): boolean {
+  return getPkFields(tphStorageObject(entity)).length > 1;
+}
+
+/** Comment written above a composite-PK entity's routes explaining which routes are omitted and which helpers read one record. */
+export function compositeKeyItemRouteNote(entity: MetaObject, hasM2m = false): string {
+  const pkFields = getPkFields(tphStorageObject(entity));
+  const omitted = hasM2m ? "/:id item routes and /:id/<relation> routes" : "/:id item routes";
+  const alt = isProjection(entity)
+    ? `find${entity.name}ById(db, ${pkFields.join(", ")}) or GET ${restPath(entity)}?filter[...]`
+    : `find${entity.name}ById / update${entity.name} / delete${entity.name}ById or GET ${restPath(entity)}?filter[...]`;
+  return `Entity "${entity.name}" has a composite primary key (${pkFields.join(", ")}); ${omitted} are omitted — use ${alt} instead.`;
 }
 
 /**
@@ -504,7 +532,7 @@ export function readOnlyMountMembers(
   const report = isReport(entity);
   const lines: string[] = [];
   if (idField !== undefined && idField !== DEFAULT_ID_FIELD) lines.push(`idColumn: ${JSON.stringify(idField)},`);
-  if (idField !== undefined) lines.push(...keyColumnsMembers(entity));
+  lines.push(...keyColumnsMembers(entity));
   if (idField === undefined) lines.push("itemRoutes: false,");
   if (report) {
     lines.push(`resource: "report",`);

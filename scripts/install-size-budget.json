@@ -1,6 +1,6 @@
 {
   "platform": "linux-x64",
-  "budgetBytes": 37150000,
+  "budgetBytes": 37350000,
   "slackBytes": 2097152,
   "history": [
     {
@@ -18,6 +18,14 @@
       "measuredBytes": 36947950,
       "reason": "Feature growth of 1.4.0: append-only records, call timers, fixed rows, schedule time zones and the screen map. Declaration maps stay. The margin over the measurement is 0.2 MB.",
       "ruling": "Firstmate, 2026-12-27"
+    },
+    {
+      "date": "2026-12-28",
+      "from": 37150000,
+      "to": 37350000,
+      "measuredBytes": 37151074,
+      "reason": "Feature growth of 1.4.0 since #947 (call timers in more languages, the timings endpoint, screens, two-part keys). Declaration maps stay. The margin over the measurement is 0.2 MB.",
+      "ruling": "Firstmate, 2026-12-28"
     }
   ]
 }

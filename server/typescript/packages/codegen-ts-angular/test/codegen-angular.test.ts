@@ -230,3 +230,43 @@ describe("@emitAngular is retired", () => {
     expect(angularServiceFile({ filter: (e) => e.name !== "Author" }).filter?.(author)).toBe(false);
   });
 });
+
+describe("composite-PK Angular service", () => {
+  test("omits get, update, and delete while keeping list and create", async () => {
+    const { InMemoryStringSource } = await import("@metaobjectsdev/metadata");
+    const model = JSON.stringify({
+      "metadata.root": {
+        children: [{
+          "object.entity": {
+            name: "Membership",
+            children: [
+              { "source.rdb": { "@table": "memberships" } },
+              { "field.long": { name: "tenantId" } },
+              { "field.long": { name: "memberId" } },
+              { "field.string": { name: "role" } },
+              { "identity.primary": { name: "pk", "@fields": ["tenantId", "memberId"], "@generation": "assigned" } },
+            ],
+          },
+        }],
+      },
+    });
+    const { root } = await new MetaDataLoader().load([new InMemoryStringSource(model)]);
+    const files = await angularServiceFile().generate({
+      entities: root.objects(),
+      loadedRoot: root,
+      matches: () => true,
+      config: { outputLayout: "flat", outDir: "/tmp", extStyle: "none", dbImport: "../db", dialect: "sqlite" },
+      renderContext: makeRenderContext({
+        outputLayout: "flat", dialect: "sqlite", loadedRoot: root, outDir: "/tmp", dbImport: "../db",
+        extStyle: "none", pkMap: buildPkMap(root), relationMap: buildRelationMap(root),
+      }),
+      warn: () => {},
+    });
+    const svc = files[0]!.content;
+    expect(svc).toContain("list(");
+    expect(svc).toContain("create(");
+    expect(svc).not.toContain("get(id:");
+    expect(svc).not.toContain("update(id:");
+    expect(svc).not.toContain("delete(id:");
+  });
+});

@@ -28,6 +28,7 @@ import java.io.OutputStream
 import java.io.PrintWriter
 import java.nio.file.Path
 import java.nio.file.Paths
+import org.slf4j.LoggerFactory
 import com.metaobjects.generator.util.TenancyRefusal
 import com.metaobjects.generator.util.GeneratedFileWriter
 
@@ -71,6 +72,10 @@ import com.metaobjects.generator.util.GeneratedFileWriter
  */
 open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
 
+    companion object {
+        private val LOG = LoggerFactory.getLogger(KotlinRelationsGenerator::class.java)
+    }
+
     /**
      * Exposed output-API version (issue #390) — `0` (default) emits Exposed 0.x
      * (`org.jetbrains.exposed.sql.*`, byte-identical to every release before this arg
@@ -108,11 +113,30 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
 
             // ADR-0039: relationships are inheritable — RESOLVE via entity.relationships;
             // entity.children (own-only) would miss an inherited relationship.
-            val manyRels = entity.relationships
+            val pkFields = entity.getIdentities(true)
+                .filterIsInstance<MetaIdentity>()
+                .firstOrNull { it.isPrimary }
+                ?.let { KotlinGenUtil.keyFields(entity, it) }
+                ?: emptyList()
+            val allManyRels = entity.relationships
                 .filter {
                     it.subType == CompositionRelationship.SUBTYPE_COMPOSITION &&
                         it.cardinality == MetaRelationship.CARDINALITY_MANY
                 }
+            val manyRels = if (pkFields.size > 1) {
+                for (rel in allManyRels) {
+                    LOG.warn(
+                        "Relationship \"{}.{}\" gets no single-id query helper: \"{}\" has a composite primary key ({}).",
+                        entity.shortName,
+                        rel.shortName ?: rel.name,
+                        entity.shortName,
+                        pkFields.joinToString(", "),
+                    )
+                }
+                emptyList()
+            } else {
+                allManyRels
+            }
             // FR-018: M:N navs (any subtype, @cardinality:"many" + @through). Derived
             // junction FK fields via the cross-port SSOT (KotlinM2mSupport → M2MFields).
             //
@@ -185,6 +209,9 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
             // story as `eq` — conditional because it is the ONLY site that uses it.
             if (reverseFks.isNotEmpty()) w.use(ExposedImports.core(api, "inList"))
         }
+        val anyCompositeSourceM2m = m2mNavs.any {
+            it.nav.sourceKeyPairs != null || (it.nav.symmetric && it.nav.targetKeyPairs != null)
+        }
         if (m2mNavs.isNotEmpty()) {
             w.use(ExposedImports.core(api, "JoinType"))
             // 0.x: see the V1 branch above for why this import is conditional on m2mNavs under
@@ -198,11 +225,15 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
             if (m2mNavs.any { it.nav.symmetric || it.nav.targetDiscriminator != null || it.nav.targetKeyPairs != null || it.nav.sourceKeyPairs != null }) {
                 w.use(ExposedImports.core(api, "and"))
             }
+            if (anyCompositeSourceM2m) {
+                w.use(ExposedImports.core(api, "alias"))
+                w.use(ExposedImports.core(api, "exists"))
+            }
         }
         // An M:N read names the target's columns; every other helper reads its one table whole.
         // `select` is a member of ColumnSet under 0.x and an extension under 1.x.
         if (m2mNavs.isNotEmpty() && api == ExposedApi.V1) w.use(ExposedImports.jdbc(api, "select"))
-        if (helpers.isNotEmpty() || reverseFks.isNotEmpty()) w.use(ExposedImports.jdbc(api, "selectAll"))
+        if (helpers.isNotEmpty() || reverseFks.isNotEmpty() || anyCompositeSourceM2m) w.use(ExposedImports.jdbc(api, "selectAll"))
         // java.util.UUID appears in helper signatures when the owner's PK (or a
         // reverse-FK value type) is uuid — the param types were already derived, but
         // without this import the generated file had an unresolved reference.
@@ -236,6 +267,8 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
         // The join keys the target by its PRIMARY KEY against the junction's target-side
         // FK; the source filter uses the junction's source-side FK. Related-row order is
         // not contractual.
+        val ownerPkField = primaryKeyField(entity)
+        val ownerPkCol = KotlinNaming.safeColumnProperty(ownerPkField, api)
         for (named in m2mNavs) {
             val nav = named.nav
             if (!first) w.blank()
@@ -246,7 +279,48 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
             val srcCol = KotlinNaming.safeColumnProperty(nav.sourceField, api)
             val tgtCol = KotlinNaming.safeColumnProperty(nav.targetField, api)
             val tgtPkCol = KotlinNaming.safeColumnProperty(nav.targetPkField, api)
+            // Copy public nullable properties to local vals so ejected copies compile cleanly.
+            val navSourcePairs = nav.sourceKeyPairs
+            val navTargetPairs = nav.targetKeyPairs
+            val navTargetDisc = nav.targetDiscriminator
+            val navNeedsSourceRow = navSourcePairs != null || (nav.symmetric && navTargetPairs != null)
             w.doc("Query `$ownerShort.${nav.relationName}` (M:N via ${nav.junctionShortName})$symMarker — the related ${nav.targetShortName} rows.")
+            if (navNeedsSourceRow) {
+                fun pairWith(
+                    pairs: List<ReferenceIdentity.KeyPair>?,
+                    fallbackJCol: String,
+                    rightExpr: (String) -> String,
+                    fallbackRightField: String,
+                ): String =
+                    pairs?.joinToString(" and ") {
+                        "($junction.${KotlinNaming.safeColumnProperty(it.field, api)} eq ${rightExpr(it.targetField)})"
+                    } ?: "($junction.$fallbackJCol eq ${rightExpr(fallbackRightField)})"
+                val srcRef: (String) -> String = { f -> "src[$ownerTable.${KotlinNaming.safeColumnProperty(f, api)}]" }
+                val tgtRef: (String) -> String = { f -> "$target.${KotlinNaming.safeColumnProperty(f, api)}" }
+                val fwd = "(${pairWith(navSourcePairs, srcCol, srcRef, ownerPkField)} and ${pairWith(navTargetPairs, tgtCol, tgtRef, nav.targetPkField)})"
+                val existsWhere = if (nav.symmetric) {
+                    val rev = "(${pairWith(navTargetPairs, tgtCol, srcRef, ownerPkField)} and ${pairWith(navSourcePairs, srcCol, tgtRef, nav.targetPkField)})"
+                    "$fwd or $rev"
+                } else {
+                    fwd
+                }
+                w.open("fun $ownerTable.${named.queryFnName}(sourceId: $pkParamSimpleName): Query {")
+                w.line("val src = $ownerTable.alias(\"m2m_src\")")
+                w.open("return $target.selectAll().where {")
+                val existsPrefix = if (navTargetDisc != null) {
+                    "($target.${KotlinNaming.safeColumnProperty(navTargetDisc.column, api)} eq ${navTargetDisc.valueExpr}) and "
+                } else ""
+                w.open("${existsPrefix}exists(")
+                w.line("$junction.join(src, JoinType.INNER) { src[$ownerTable.$ownerPkCol] eq sourceId }")
+                w.indented {
+                    w.line(".select($junction.$srcCol)")
+                    w.line(".where { $existsWhere }")
+                }
+                w.close(")")
+                w.close("}")
+                w.close("}")
+                continue
+            }
             w.line("fun $ownerTable.${named.queryFnName}(sourceId: $pkParamSimpleName): Query =")
             w.indented {
                 if (nav.symmetric) {
@@ -262,14 +336,14 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
                     // (Alice is her own friend). No `neq sourceId` exclusion (that would drop (a,a)),
                     // and the directional ON clause already constrains to junction rows touching the
                     // source, so no extra WHERE is needed.
-                    val symDisc = nav.targetDiscriminator
+                    val symDisc = navTargetDisc
                     val tail = if (symDisc != null) {
                         ".where { $target.${KotlinNaming.safeColumnProperty(symDisc.column, api)} eq ${symDisc.valueExpr} }"
                     } else ""
-                    val srcMatch = nav.sourceKeyPairs?.joinToString(" and ") {
+                    val srcMatch = navSourcePairs?.joinToString(" and ") {
                         "($junction.${KotlinNaming.safeColumnProperty(it.field, api)} eq $target.${KotlinNaming.safeColumnProperty(it.targetField, api)})"
                     } ?: "($junction.$srcCol eq $target.$tgtPkCol)"
-                    val tgtMatch = nav.targetKeyPairs?.joinToString(" and ") {
+                    val tgtMatch = navTargetPairs?.joinToString(" and ") {
                         "($junction.${KotlinNaming.safeColumnProperty(it.field, api)} eq $target.${KotlinNaming.safeColumnProperty(it.targetField, api)})"
                     } ?: "($junction.$tgtCol eq $target.$tgtPkCol)"
                     w.block("$target.join($junction, JoinType.INNER) {", "}.select($target.columns)$tail") {
@@ -284,13 +358,13 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
                     // TPH-subtype target ANDs the discriminator into the SAME where — the shared
                     // storage table's join keeps every subtype's rows, so this is what narrows the
                     // result back to just the declared target's own rows.
-                    val joinOn = nav.targetKeyPairs?.joinToString(" and ") {
+                    val joinOn = navTargetPairs?.joinToString(" and ") {
                         "($target.${KotlinNaming.safeColumnProperty(it.targetField, api)} eq $junction.${KotlinNaming.safeColumnProperty(it.field, api)})"
                     } ?: "$target.$tgtPkCol eq $junction.$tgtCol"
                     w.line("$target.join($junction, JoinType.INNER) { $joinOn }")
                     w.indented {
                         w.line(".select($target.columns)")
-                        val disc = nav.targetDiscriminator
+                        val disc = navTargetDisc
                         if (disc != null) {
                             w.line(".where { ($junction.$srcCol eq sourceId) and ($target.${KotlinNaming.safeColumnProperty(disc.column, api)} eq ${disc.valueExpr}) }")
                         } else {
@@ -405,6 +479,8 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
         }
         return out
     }
+
+    protected open fun primaryKeyField(entity: MetaObject): String = KotlinGenUtil.primaryKeyField(entity)
 
     /**
      * Resolve the Kotlin type of [entity]'s primary key. Falls back to [LONG] when

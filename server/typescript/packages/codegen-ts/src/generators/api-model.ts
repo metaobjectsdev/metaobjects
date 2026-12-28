@@ -140,9 +140,9 @@ import { extendedTableOwner, isTphSubtype } from "../tph.js";
 import { createTakesNull } from "../templates/zod-validators.js";
 import { isTphDiscriminatorBase } from "../templates/tph-discriminator.js";
 import { isCallableEntity } from "../templates/callable-file.js";
-import { hasItemRoute, servedPath, servesReadApi, viewGroupLines } from "../api-surface.js";
+import { hasByIdQuery, hasCompositeKey, hasItemRoute, servedPath, servesReadApi, viewGroupLines } from "../api-surface.js";
 import { isProjection } from "../projection/projection-detector.js";
-import { buildPkMap } from "../pk-resolver.js";
+import { buildPkMap, getPkFields, subTypeToTsType } from "../pk-resolver.js";
 import { buildRelationMap, type RelationEntry, type RelationMap } from "../relation-resolver.js";
 import { generatableObjects } from "../source-detect.js";
 import { effectivePackage } from "../docs-paths.js";
@@ -539,8 +539,9 @@ function buildEntityUnit(
   // `created.code`), not a hard-coded `id` — reuse the same getPkInfo the
   // data-access symbols were named from so the example is accurate-by-
   // construction for any PK field name.
-  const pkName = getPkInfo(obj, ctx).fieldName;
-  const example = entityExample(name, pkName, symbols);
+  const pkFields = getPkFields(obj);
+  const pkNames = pkFields.length > 1 ? pkFields : [getPkInfo(obj, ctx).fieldName];
+  const example = entityExample(name, pkNames, symbols);
   if (example !== undefined) unit.example = example;
   return unit;
 }
@@ -566,6 +567,11 @@ function dataAccessSymbols(
 ): ApiSymbol[] {
   const name = obj.name;
   const { fieldName: pk, tsType: pkType } = getPkInfo(obj, ctx);
+  const pkFields = getPkFields(obj);
+  const pkParamsList = pkFields.length > 1
+    ? pkFields.map((f) => `${f}: ${subTypeToTsType(obj.findField(f)?.subType ?? "long")}`)
+    : [`${pk}: ${pkType}`];
+  const pkSig = pkParamsList.join(", ");
 
   // All CRUD helpers are emitted into `<Name>.queries.ts` (queries-file.ts).
   const mod = entityModulePath(layout, obj, `${name}.queries`);
@@ -580,8 +586,8 @@ function dataAccessSymbols(
     name: find,
     kind: "data-access",
     importPath: mod,
-    signature: `${find}(db: Db, ${pk}: ${pkType}): Promise<${name} | null>`,
-    params: [`db: Db`, `${pk}: ${pkType}`],
+    signature: `${find}(db: Db, ${pkSig}): Promise<${name} | null>`,
+    params: [`db: Db`, ...pkParamsList],
     returns: `Promise<${name} | null>`,
     usage: `Fetch a single ${name} by its primary key; null when not found.`,
   };
@@ -596,10 +602,9 @@ function dataAccessSymbols(
   };
 
   // A read-only object with no column to address a row by gets the list alone: the
-  // read-only queries file emits `find<Name>ById` only when `hasItemRoute` (a keyless
-  // projection and every report have none). Only the read-only surface asks; a writable
-  // entity's queries file emits its by-id helpers unconditionally.
-  const reads: ApiSymbol[] = lacksItemSurface(obj) ? [listSymbol] : [findSymbol, listSymbol];
+  // read-only queries file emits `find<Name>ById` when all declared key fields exist on
+  // the projection (including composite keys). Only keyless projections and reports lack one.
+  const reads: ApiSymbol[] = isReadOnlySurface(obj) && !hasByIdQuery(obj) ? [listSymbol] : [findSymbol, listSymbol];
 
   // A read-only object is served by its reads and nothing else: the read-only queries
   // file emits no create, update or delete, so none is documented.
@@ -638,8 +643,8 @@ function dataAccessSymbols(
         name: update,
         kind: "data-access",
         importPath: mod,
-        signature: `${update}(db: Db, ${pk}: ${pkType}, patch: ${name}Patch): Promise<${name} | null>`,
-        params: [`db: Db`, `${pk}: ${pkType}`, `patch: ${name}Patch`],
+        signature: `${update}(db: Db, ${pkSig}, patch: ${name}Patch): Promise<${name} | null>`,
+        params: [`db: Db`, ...pkParamsList, `patch: ${name}Patch`],
         returns: `Promise<${name} | null>`,
         throws: `ZodError when the patch fails ${name}UpdateSchema validation.`,
         usage: `Partially update a ${name} by primary key — writes only the assigned fields; null when not found. A renamed/dropped field is a compile error.`,
@@ -649,8 +654,8 @@ function dataAccessSymbols(
         name: del,
         kind: "data-access",
         importPath: mod,
-        signature: `${del}(db: Db, ${pk}: ${pkType}): Promise<boolean>`,
-        params: [`db: Db`, `${pk}: ${pkType}`],
+        signature: `${del}(db: Db, ${pkSig}): Promise<boolean>`,
+        params: [`db: Db`, ...pkParamsList],
         returns: `Promise<boolean>`,
         usage: `Delete a ${name} by primary key; true when a row was removed.`,
       },
@@ -798,8 +803,10 @@ function restSymbols(
 function mountedVerbs(
   obj: MetaObject, tphBase: boolean, expose: ExposeOption | undefined,
 ): ReadonlySet<CrudVerb> {
-  if (isReadOnlySurface(obj)) return new Set<CrudVerb>(["list", "get"]);
-  const fixed = tphBase ? TPH_POLYMORPHIC_VERBS : CRUD_VERBS;
+  const compositePk = hasCompositeKey(obj);
+  if (isReadOnlySurface(obj)) return new Set<CrudVerb>(compositePk ? ["list"] : ["list", "get"]);
+  const base = tphBase ? TPH_POLYMORPHIC_VERBS : CRUD_VERBS;
+  const fixed = compositePk ? base.filter((v) => v === "list" || v === "create") : base;
   // A verb `tenancy` or `appendOnly` takes away answers 405 (ADR-0072, ADR-0074), so the page does not list it.
   return new Set<CrudVerb>(intersectExpose(fixed, resolveExpose(obj, expose)).filter((v) => !refusedVerb(obj, obj.root() as MetaRoot, v)));
 }
@@ -1269,7 +1276,7 @@ function importLines(picks: { name: string; importPath: string }[]): string[] {
  *  `pkName` is the entity's REAL primary-key field (from getPkInfo) — the
  *  find/update/delete calls read it back as `created.<pkName>`, so the example
  *  stays accurate-by-construction for an entity whose PK is not named `id`. */
-function entityExample(name: string, pkName: string, symbols: ApiSymbol[]): UnitExample | undefined {
+function entityExample(name: string, pkNames: readonly string[], symbols: ApiSymbol[]): UnitExample | undefined {
   const da = (fn: string) => symbols.find((s) => s.kind === "data-access" && s.name === fn);
   const create = da(createFnName(name));
   const find = da(findByIdFnName(name));
@@ -1279,8 +1286,8 @@ function entityExample(name: string, pkName: string, symbols: ApiSymbol[]): Unit
   if (create === undefined || find === undefined) return undefined;
 
   const createBody = objectLiteralFromFields(create.fields);
-  // The handle returned by create<Name> exposes the row's real PK accessor.
-  const createdPk = `created.${pkName}`;
+  // The handle returned by create<Name> exposes the row's real PK accessor(s).
+  const createdPk = pkNames.map((p) => `created.${p}`).join(", ");
   const picks: { name: string; importPath: string }[] = [
     { name: create.name, importPath: create.importPath },
     { name: find.name, importPath: find.importPath },

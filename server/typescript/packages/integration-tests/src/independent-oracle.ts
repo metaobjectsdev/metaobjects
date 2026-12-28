@@ -271,12 +271,15 @@ export function expectedRoutes(root: MetaRoot, pathOf: (obj: MetaObject) => stri
     const base = storing !== obj && typeof value === "string"
       ? `${pathOf(storing)}/${value.toLowerCase()}`
       : pathOf(obj);
+    const singleKey = (storing.primaryIdentity()?.fields.length ?? 1) === 1;
     routes.push({ method: "GET", url: base, why: `${obj.name} list` });
-    routes.push({ method: "GET", url: `${base}/:id`, why: `${obj.name} get` });
-    for (const rel of obj.relationships()) {
-      // ADR-0039: resolving — @through may be inherited.
-      if (rel.attr(RELATIONSHIP_ATTR_THROUGH) === undefined) continue;
-      routes.push({ method: "GET", url: `${base}/:id/${rel.name}`, why: `${obj.name}.${rel.name} M:N traversal` });
+    if (singleKey) {
+      routes.push({ method: "GET", url: `${base}/:id`, why: `${obj.name} get` });
+      for (const rel of obj.relationships()) {
+        // ADR-0039: resolving — @through may be inherited.
+        if (rel.attr(RELATIONSHIP_ATTR_THROUGH) === undefined) continue;
+        routes.push({ method: "GET", url: `${base}/:id/${rel.name}`, why: `${obj.name}.${rel.name} M:N traversal` });
+      }
     }
   }
   return routes;
