@@ -61,6 +61,9 @@ p { margin: 0; }
 .btn.primary:hover { opacity: .92; }
 .btn:disabled { opacity: .55; cursor: wait; }
 .err { color: var(--wrong); font-weight: 700; font-size: 14px; min-height: 20px; }
+.meta-left { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.err-inline { color: var(--wrong); font-weight: 700; }
+.err-inline:empty { display: none; }
 .view { max-width: 1200px; margin: 0 auto; }
 .window { background: var(--raised); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 .bar { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
@@ -183,7 +186,7 @@ table.hot tr.row-zero .nm, table.hot tr.row-zero .kd { color: var(--unknown); }
       </div>
     </div>
     <div class="meta">
-      <span id="summary" aria-live="polite"></span>
+      <div class="meta-left"><span id="summary" aria-live="polite"></span><span id="view-err" class="err-inline" role="alert" aria-live="assertive"></span></div>
       <div class="legend" aria-label="Status rules">
         <span class="mark mark-red">! Failing (&gt;5%)</span>
         <span class="mark mark-yellow">&#9650; Slow (p95 &gt; 1 s) or 1&#8211;5% failing</span>
@@ -216,7 +219,7 @@ table.hot tr.row-zero .nm, table.hot tr.row-zero .kd { color: var(--unknown); }
   const $ = (id) => document.getElementById(id);
   const gate = $("gate"), gateForm = $("gate-form"), keyIn = $("key-in"), openBtn = $("open-btn"), gateErr = $("gate-err");
   const view = $("view"), viewTitle = $("view-title"), findIn = $("find"), zerosIn = $("zeros"), limitIn = $("limit");
-  const refreshBtn = $("refresh"), summaryEl = $("summary"), tbody = $("rows");
+  const refreshBtn = $("refresh"), summaryEl = $("summary"), viewErr = $("view-err"), tbody = $("rows");
   const sortBtns = Array.from(document.querySelectorAll(".sort-btn"));
   let apiKey = "", allRows = [], sinceLabel = "", sortCol = "share", sortDir = "desc";
 
@@ -340,8 +343,13 @@ table.hot tr.row-zero .nm, table.hot tr.row-zero .kd { color: var(--unknown); }
     tbody.replaceChildren(frag);
   }
   function lockWithNotFound() {
-    apiKey = ""; allRows = []; sinceLabel = ""; tbody.replaceChildren();
+    apiKey = ""; allRows = []; sinceLabel = ""; tbody.replaceChildren(); viewErr.textContent = "";
     view.hidden = true; gate.hidden = false; gateErr.textContent = "Not found"; keyIn.focus();
+  }
+  function showReadError(unlocking) {
+    const msg = "Could not read the timings. Try again.";
+    if (unlocking) { gateErr.textContent = msg; keyIn.focus(); }
+    else { viewErr.textContent = msg; }
   }
   async function load(key, unlocking) {
     openBtn.disabled = true; refreshBtn.disabled = true;
@@ -350,9 +358,11 @@ table.hot tr.row-zero .nm, table.hot tr.row-zero .kd { color: var(--unknown); }
         method: "GET", headers: { Authorization: "Bearer " + key, Accept: "application/json" },
         cache: "no-store", credentials: "same-origin", referrerPolicy: "no-referrer"
       });
-      if (!jsonRes.ok) { lockWithNotFound(); return; }
-      const raw = await jsonRes.json();
-      if (!Array.isArray(raw)) { lockWithNotFound(); return; }
+      if (jsonRes.status === 401 || jsonRes.status === 404) { lockWithNotFound(); return; }
+      if (!jsonRes.ok) { showReadError(unlocking); return; }
+      let raw;
+      try { raw = await jsonRes.json(); } catch (_) { showReadError(unlocking); return; }
+      if (!Array.isArray(raw)) { showReadError(unlocking); return; }
       let since = "";
       try {
         const txtRes = await fetch(endpoint + "?top=1", {
@@ -377,10 +387,10 @@ table.hot tr.row-zero .nm, table.hot tr.row-zero .kd { color: var(--unknown); }
         row.state = classify(row);
         return row;
       });
-      apiKey = key; sinceLabel = since; keyIn.value = ""; gateErr.textContent = "";
+      apiKey = key; sinceLabel = since; keyIn.value = ""; gateErr.textContent = ""; viewErr.textContent = "";
       gate.hidden = true; view.hidden = false; render();
       if (unlocking) viewTitle.focus();
-    } catch (_) { lockWithNotFound(); }
+    } catch (_) { showReadError(unlocking); }
     finally { openBtn.disabled = false; refreshBtn.disabled = false; }
   }
   gateForm.addEventListener("submit", (e) => { e.preventDefault(); if (keyIn.value !== "") void load(keyIn.value, true); });
@@ -435,31 +445,23 @@ function buildHeaders(scriptSource: string, styleSource: string): Record<string,
 
 let cachedHashedResponse: Promise<TimersPageResponse> | undefined;
 
-/** Build the self-contained timings page document and its strict security headers. */
+/** Build the self-contained timings page document and its strict SHA-256 CSP headers. */
 export function timersPageResponse(): Promise<TimersPageResponse> {
   const subtle = globalThis.crypto?.subtle;
-  if (subtle !== undefined && typeof subtle.digest === "function") {
-    if (cachedHashedResponse === undefined) {
-      cachedHashedResponse = (async () => {
-        const [styleDigest, scriptDigest] = await Promise.all([
-          subtle.digest("SHA-256", ENCODER.encode(extractInlineBlock(TIMERS_PAGE_HTML, "style"))),
-          subtle.digest("SHA-256", ENCODER.encode(extractInlineBlock(TIMERS_PAGE_HTML, "script"))),
-        ]);
-        return {
-          body: TIMERS_PAGE_HTML,
-          headers: buildHeaders(`'sha256-${toBase64(new Uint8Array(scriptDigest))}'`, `'sha256-${toBase64(new Uint8Array(styleDigest))}'`),
-        };
-      })();
-    }
-    return cachedHashedResponse;
+  if (subtle === undefined || typeof subtle.digest !== "function") {
+    return Promise.reject(new Error("timersPageResponse requires Web Crypto SubtleCrypto (crypto.subtle.digest)"));
   }
-  const bytes = new Uint8Array(16);
-  if (typeof globalThis.crypto?.getRandomValues === "function") globalThis.crypto.getRandomValues(bytes);
-  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
-  const nonce = toBase64(bytes);
-  const src = `'nonce-${nonce}'`;
-  return Promise.resolve({
-    body: TIMERS_PAGE_HTML.replace("<style>", `<style nonce="${nonce}">`).replace("<script>", `<script nonce="${nonce}">`),
-    headers: buildHeaders(src, src),
-  });
+  if (cachedHashedResponse === undefined) {
+    cachedHashedResponse = (async () => {
+      const [styleDigest, scriptDigest] = await Promise.all([
+        subtle.digest("SHA-256", ENCODER.encode(extractInlineBlock(TIMERS_PAGE_HTML, "style"))),
+        subtle.digest("SHA-256", ENCODER.encode(extractInlineBlock(TIMERS_PAGE_HTML, "script"))),
+      ]);
+      return {
+        body: TIMERS_PAGE_HTML,
+        headers: buildHeaders(`'sha256-${toBase64(new Uint8Array(scriptDigest))}'`, `'sha256-${toBase64(new Uint8Array(styleDigest))}'`),
+      };
+    })();
+  }
+  return cachedHashedResponse;
 }

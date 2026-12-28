@@ -450,4 +450,98 @@ describe("timers page interactive behavior on Fastify and Hono", () => {
       await host.close();
     }
   });
+
+  test("failed open and failed Refresh show retry error without locking out or clearing rows; 401/404 locks with Not found", async () => {
+    const reg = makeSeededRegistry();
+    const app = Fastify();
+    mountTimersRoute({ fastify: app, keyEnv: "TIMERS_KEY", env: TEST_ENV, registry: reg, copyId: "7c1e", now: () => FIXED_NOW });
+    mountTimersPageRoute({ fastify: app, keyEnv: "TIMERS_KEY", env: TEST_ENV });
+    const realHost = fastifyHost(app);
+
+    let fault: "none" | "500" | "network" | "bad-json" | "401" = "500";
+    const faultyHost: MountedHost = {
+      async fetchText(path, headers) {
+        if (path.startsWith("/timers?")) {
+          if (fault === "500") return { status: 500, headers: {}, body: "internal error" };
+          if (fault === "network") throw new Error("connection dropped");
+          if (fault === "bad-json") return { status: 200, headers: { "content-type": "application/json" }, body: "{not-json" };
+          if (fault === "401") return { status: 401, headers: {}, body: "unauthorized" };
+        }
+        return realHost.fetchText(path, headers);
+      },
+      async close() { await realHost.close(); },
+    };
+
+    try {
+      const { dom } = await openPageInDom(faultyHost, "/timers/page");
+      const doc = dom.window.document;
+
+      // Failed open (500, network drop, bad JSON) keeps key form and shows retry message, not "Not found"
+      for (const mode of ["500", "network", "bad-json"] as const) {
+        fault = mode;
+        submitKey(dom, TEST_KEY);
+        await flushUi();
+        expect((doc.getElementById("gate") as HTMLElement).hidden, mode).toBe(false);
+        expect((doc.getElementById("view") as HTMLElement).hidden, mode).toBe(true);
+        expect(doc.getElementById("gate-err")!.textContent, mode).toBe("Could not read the timings. Try again.");
+      }
+
+      // 401 on open says "Not found"
+      fault = "401";
+      submitKey(dom, TEST_KEY);
+      await flushUi();
+      expect(doc.getElementById("gate-err")!.textContent).toBe("Not found");
+
+      // Normal open succeeds
+      fault = "none";
+      submitKey(dom, TEST_KEY);
+      await flushUi();
+      expect((doc.getElementById("view") as HTMLElement).hidden).toBe(false);
+      expect(doc.getElementById("view-err")!.textContent).toBe("");
+      const initialRowsText = doc.getElementById("rows")!.textContent;
+      expect(doc.querySelectorAll("#rows tr")).toHaveLength(3);
+
+      // Failed Refresh (500, network drop, bad JSON) keeps rows and key in memory and shows error beside summary
+      for (const mode of ["500", "network", "bad-json"] as const) {
+        fault = mode;
+        (doc.getElementById("refresh") as HTMLButtonElement).click();
+        await flushUi();
+        expect((doc.getElementById("view") as HTMLElement).hidden, mode).toBe(false);
+        expect((doc.getElementById("gate") as HTMLElement).hidden, mode).toBe(true);
+        expect(doc.getElementById("rows")!.textContent, mode).toBe(initialRowsText);
+        expect(doc.getElementById("view-err")!.textContent, mode).toBe("Could not read the timings. Try again.");
+      }
+
+      // Subsequent Refresh succeeds using the key still kept in memory and clears the inline error
+      fault = "none";
+      (doc.getElementById("refresh") as HTMLButtonElement).click();
+      await flushUi();
+      expect(doc.getElementById("view-err")!.textContent).toBe("");
+      expect(doc.getElementById("rows")!.textContent).toBe(initialRowsText);
+
+      // 401 on Refresh locks out and says "Not found"
+      fault = "401";
+      (doc.getElementById("refresh") as HTMLButtonElement).click();
+      await flushUi();
+      expect((doc.getElementById("gate") as HTMLElement).hidden).toBe(false);
+      expect((doc.getElementById("view") as HTMLElement).hidden).toBe(true);
+      expect(doc.getElementById("gate-err")!.textContent).toBe("Not found");
+      expect(doc.querySelectorAll("#rows tr")).toHaveLength(0);
+
+      dom.window.close();
+    } finally {
+      await faultyHost.close();
+    }
+  });
+
+  test("timersPageResponse fails clearly when Web Crypto SubtleCrypto is unavailable", async () => {
+    const { timersPageResponse } = await import("../src/timers-page.js");
+    const origDesc = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+    try {
+      Object.defineProperty(globalThis, "crypto", { value: {}, configurable: true, writable: true });
+      await expect(timersPageResponse()).rejects.toThrow("SubtleCrypto");
+    } finally {
+      if (origDesc) Object.defineProperty(globalThis, "crypto", origDesc);
+    }
+  });
 });
