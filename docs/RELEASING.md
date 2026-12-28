@@ -294,6 +294,11 @@ Amendment 2). Its last published version is 1.2.3, and it stays on the registry.
    keeps its old one; `rust.md` follows the workspace version in `server/rust/Cargo.toml`),
    or a tag the deploy's own filter would not resolve.
 
+   The order of operations: build files (manifests, pom, Cargo.toml) are set to the release
+   first, the llms files are rebuilt next from them, and the guides are compared last. Between
+   releases the build files on main may be older than the guides, because the guides name the
+   version people can install today while the manifests wait for the next release cut.
+
    **The tag does not trigger the site.** After `finish-release` has pushed the tag, dispatch
    the website repository's **Deploy to GitHub Pages** workflow by hand (the previous releases
    did the same); until you do, the site keeps stating the previous release.

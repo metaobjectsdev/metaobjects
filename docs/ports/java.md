@@ -8,8 +8,7 @@ plus the `metaobjects-maven-plugin` for build-time codegen (`mvn metaobjects:gen
 not load on 17) and Spring Boot 3.x (the generated code uses `jakarta.*` and Spring Web MVC 6;
 Spring Boot 2 and `javax.*` are not supported).
 
-A project that compiles for an older Java (8, for example) cannot compile the generated enums and
-records; it may skip the jar when its codes already come from one definition.
+Generated records need Java 16 or newer; the generated enums also compile on Java 8.
 
 **Keep your ORM (JPA, Hibernate, jOOQ, JDBC).** You do not have to adopt the OMDB runtime or
 replace your entities. `SpringDtoGenerator` (`dto`) writes a record per concrete entity or

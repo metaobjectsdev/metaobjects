@@ -379,6 +379,10 @@ ok("the llms mirrors state this release");
 // A guide that still names the previous release is the defect this gate fixes: someone
 // following it copies an old version number. Each checked file may state the current release
 // in multiple places; the check reads EVERY place and refuses if any does not match.
+// The order of operations: build files (manifests, pom, Cargo.toml) are set to the release
+// first, the llms files are rebuilt next from them, and the guides are compared last. Between
+// releases the build files on main may be older than the guides, because the guides name the
+// version people can install today while the manifests wait for the next release cut.
 // The crates are not in the payload, so their own manifest says what they ship.
 const CRATES_SHIPPED = manifestVersion("crates") ?? die("server/rust/Cargo.toml states no workspace version");
 const GUIDE_CHECKS = [
