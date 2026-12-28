@@ -95,13 +95,22 @@ export interface ScreensTargetPartsAdapter {
     readonly can: (permission: string) => boolean;
     readonly open: OpenFn<string>;
   }) => Promise<{ readonly rowCount: number; readonly offersCreate: boolean; readonly status: PartStatus }>;
-  /** Run an action part covering `can()` gating, confirm, input, result lines, and `words` refusal. */
+  /**
+   * Run an action part covering `can()` gating, confirm, input, result lines, and `words` refusal.
+   *
+   * Input is a second action, `Order.hold` (`POST /orders/:key/actions/hold`, an input form, no
+   * confirm, no permission): show its form, type `input` into it, call `beforeSubmit()`, submit,
+   * and report the names of the fields the form showed as `inputFields`.
+   */
   readonly action: (args: {
     readonly fetcher: EntityFetcher;
     readonly words: WordsTable;
     readonly open: OpenFn<string>;
     readonly can: (permission: string) => boolean;
+    readonly input: Readonly<Record<string, string>>;
+    readonly beforeSubmit: () => void;
   }) => Promise<{
+    readonly inputFields: readonly string[];
     readonly offeredWhenAllowed: boolean;
     readonly hiddenWhenDenied: boolean;
     readonly confirmsBeforeRun: boolean;
@@ -304,7 +313,10 @@ async function checkParts(adapter: ScreensTargetPartsAdapter | undefined): Promi
       const body = init?.body ? JSON.parse(String(init.body)) : {};
       return { id: 101, ...body } as T;
     };
-    const res = await adapter.form({ fetcher, initialValues: { customerId: 7, orderNumber: "ORD-101" } });
+    const res = await adapter.form({
+      fetcher,
+      initialValues: { customerId: 7, orderNumber: "ORD-101", customerName: "Northwind" },
+    });
     expectEqual(res.submittedBody.customerId, 7, "form must submit initialValue customerId");
     expectEqual(res.submittedBody.orderNumber, "ORD-101", "form must submit editable orderNumber");
     expectTrue(
@@ -376,7 +388,14 @@ async function checkParts(adapter: ScreensTargetPartsAdapter | undefined): Promi
       { href: (place: string) => `/${place}` },
     ) as OpenFn<string>;
     let calls = 0;
-    const fetcher: EntityFetcher = async <T,>() => {
+    const input = { reason: "Awaiting parts" };
+    const held: unknown[] = [];
+    let heldBeforeSubmit: number | undefined;
+    const fetcher: EntityFetcher = async <T,>(path: string, init?: RequestInit) => {
+      if (path.endsWith("/actions/hold")) {
+        held.push(init?.body ? JSON.parse(String(init.body)) : undefined);
+        return {} as T;
+      }
       calls += 1;
       if (calls === 1) return { receiptCode: "RC-99" } as T;
       throw Object.assign(new Error("Window closed"), { status: 409, body: { error: "refund_window_closed" } });
@@ -386,7 +405,12 @@ async function checkParts(adapter: ScreensTargetPartsAdapter | undefined): Promi
       words: { "Order.refund.refund_window_closed": "Refund window has closed." },
       open,
       can: (p) => p === "Order.refund",
+      input,
+      beforeSubmit: () => { heldBeforeSubmit = held.length; },
     });
+    expectEqual(res.inputFields, Object.keys(input), "action with input shows its input fields");
+    expectEqual(heldBeforeSubmit, 0, "action with input sends nothing before it is submitted");
+    expectEqual(held, [input], "action with input sends the submitted values");
     expectEqual(res.offeredWhenAllowed, true, "action offered when allowed");
     expectEqual(res.hiddenWhenDenied, true, "action hidden when denied by can()");
     expectEqual(res.confirmsBeforeRun, true, "action with confirm asks before running");

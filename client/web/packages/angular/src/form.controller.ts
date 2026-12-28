@@ -37,6 +37,8 @@ export interface WholeFormDescriptor {
   readonly modelDefaults?: Readonly<Record<string, unknown>> | undefined;
   readonly dependentRules?: readonly DependentFieldRule[] | undefined;
   readonly createEditableFields: readonly string[]; readonly updateEditableFields: readonly string[];
+  /** Fields the server owns: a create never sends them, whatever value the form was seeded with. */
+  readonly createOmittedFields?: readonly string[] | undefined;
   readonly createBlankFields: readonly string[]; readonly updateBlankFields: readonly string[];
   readonly createChecks?: readonly WholeFormCheck[] | undefined; readonly updateChecks?: readonly WholeFormCheck[] | undefined;
   readonly joinedSections?: readonly JoinedSectionDescriptor[] | undefined;
@@ -405,6 +407,7 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
 
     const fetcher = this.fetcher();
     const mainPatch = patchOf(s.main, cleanMain, { editableFields: editable, blankFields: blanks, dependentRules: this.desc.dependentRules, isEdit });
+    if (!isEdit) for (const field of this.desc.createOmittedFields ?? []) delete mainPatch[field];
     const requests: SaveRequest[] = [];
     if (!isEdit || Object.keys(mainPatch).length > 0) {
       const failMain = (msg: string): false => {

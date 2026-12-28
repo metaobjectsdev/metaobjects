@@ -1,6 +1,6 @@
 import "./setup.js";
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
   combineFilters,
@@ -21,12 +21,28 @@ import {
   runScreensTargetKit,
   type ScreensTargetAdapter,
 } from "@metaobjectsdev/runtime-web/target-test-kit";
-import type { ReactNode } from "react";
-import { EntityFetcherProvider, EntityGrid, EntityListView, defaultDataGrid } from "../src/index.js";
+import { useState, type ReactNode } from "react";
+import {
+  EntityFetcherProvider,
+  EntityGrid,
+  EntityListView,
+  defaultDataGrid,
+  type ListActionFormProps,
+} from "../src/index.js";
 
 afterEach(() => {
   cleanup();
 });
+
+function HoldForm({ onSubmit, submitLabel }: ListActionFormProps) {
+  const [reason, setReason] = useState("");
+  return (
+    <form data-entity="HoldInput" onSubmit={(e) => { e.preventDefault(); void onSubmit({ reason }); }}>
+      <input name="reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+      <button type="submit">{submitLabel}</button>
+    </form>
+  );
+}
 
 function tanstackTargetAdapter(): ScreensTargetAdapter {
   return {
@@ -98,23 +114,92 @@ function tanstackTargetAdapter(): ScreensTargetAdapter {
           return { rowCount: 0, offersCreate: false, status: partStateFromError(err).status };
         }
       },
-      action: async ({ fetcher, words, can }) => {
-        const result = await fetcher<{ receiptCode: string }>("/orders/1/actions/refund", { method: "POST" });
-        let refusalText = "";
-        try {
-          await fetcher("/orders/1/actions/refund", { method: "POST" });
-        } catch (err) {
-          const code = (err as { body?: { error?: string } }).body?.error;
-          const override = code ? words[`Order.refund.${code}`] : undefined;
-          refusalText = typeof override === "string" ? override : (err as Error).message;
-        }
-        return {
-          offeredWhenAllowed: can("Order.refund"),
-          hiddenWhenDenied: !can("Order.cancel"),
-          confirmsBeforeRun: true,
-          resultText: result.receiptCode,
-          refusalText,
-        };
+      action: async ({ fetcher, words, open, can, input, beforeSubmit }) => {
+        // The list's own reads are answered here; only what the actions send reaches the kit.
+        const listFetcher: EntityFetcher = async <T,>(path: string, init?: RequestInit) =>
+          init?.method === "POST"
+            ? fetcher<T>(path, init)
+            : ({ rows: [{ id: 1, status: "paid" }], total: 1 } as T);
+        const view = render(
+          <EntityListView
+            spec={{
+              object: "Order",
+              path: "/orders",
+              keyFields: ["id"],
+              pageSize: 25,
+              filterable: false,
+              actions: [
+                {
+                  name: "refund",
+                  word: "Order.refund",
+                  title: "Refund",
+                  on: "row",
+                  method: "POST",
+                  path: "/orders/:key/actions/refund",
+                  confirm: true,
+                  permission: "Order.refund",
+                  showResult: true,
+                },
+                {
+                  name: "cancel",
+                  word: "Order.cancel",
+                  title: "Cancel order",
+                  on: "row",
+                  method: "POST",
+                  path: "/orders/:key/actions/cancel",
+                  permission: "Order.cancel",
+                },
+                {
+                  name: "hold",
+                  word: "Order.hold",
+                  title: "Hold",
+                  on: "row",
+                  method: "POST",
+                  path: "/orders/:key/actions/hold",
+                  form: HoldForm,
+                },
+              ],
+              groupActions: { list: ["refund", "cancel", "hold"] },
+            }}
+            group="list"
+            baseColumns={[{ id: "status", accessorKey: "status", header: "Status", meta: { view: "text" } }]}
+            screens={defineScreens({ fetcher: listFetcher, words, open, can })}
+          />,
+        );
+        const trigger = (name: string) =>
+          view.container.querySelector<HTMLButtonElement>(`[data-action="${name}"] button`);
+        await waitFor(() => expect(trigger("refund")).not.toBeNull());
+        const offeredWhenAllowed = trigger("refund") !== null;
+        const hiddenWhenDenied = trigger("cancel") === null;
+
+        fireEvent.click(trigger("refund")!);
+        const dialog = await waitFor(() => view.getByRole("dialog"));
+        const confirmsBeforeRun = dialog !== null;
+        fireEvent.click(dialog.querySelector("button")!);
+        await waitFor(() => expect(view.container.textContent).toContain("RC-99"));
+        const resultText = view.container.textContent ?? "";
+
+        fireEvent.click(trigger("refund")!);
+        const dialog2 = await waitFor(() => view.getByRole("dialog"));
+        fireEvent.click(dialog2.querySelector("button")!);
+        await waitFor(() => expect(view.container.textContent).toContain("Refund window has closed."));
+        const refusalText = view.container.textContent ?? "";
+
+        fireEvent.click(trigger("hold")!);
+        const holdForm = () => view.container.querySelector('form[data-entity="HoldInput"]');
+        const shown = await waitFor(() => {
+          expect(holdForm()).not.toBeNull();
+          return holdForm()!;
+        });
+        const fields = Array.from(shown.querySelectorAll("input"));
+        for (const field of fields) fireEvent.change(field, { target: { value: input[field.name] } });
+        const inputFields = fields.map((field) => field.name);
+        beforeSubmit();
+        fireEvent.submit(shown);
+        await waitFor(() => expect(holdForm()).toBeNull());
+        cleanup();
+
+        return { inputFields, offeredWhenAllowed, hiddenWhenDenied, confirmsBeforeRun, resultText, refusalText };
       },
       choicePicker: async ({ fetcher, query }) => {
         const path = `/customers?search=${encodeURIComponent(query)}&limit=20`;

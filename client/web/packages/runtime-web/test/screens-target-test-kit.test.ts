@@ -8,6 +8,7 @@ import {
   partStateFromError,
   resolveDraw,
   scopeOpen,
+  sendAction,
   webOpen,
 } from "../src/index.js";
 import {
@@ -64,7 +65,9 @@ function referenceAdapter(): ScreensTargetAdapter {
           return { rowCount: 0, offersCreate: false, status: partStateFromError(err).status };
         }
       },
-      action: async ({ fetcher, words, can }) => {
+      action: async ({ fetcher, words, can, input, beforeSubmit }) => {
+        beforeSubmit();
+        await sendAction(fetcher, { method: "POST", path: "/orders/:key/actions/hold" }, { recordKey: 1, values: input });
         const offeredWhenAllowed = can("Order.refund");
         const hiddenWhenDenied = !can("Order.cancel");
         const result = await fetcher<{ receiptCode: string }>("/orders/1/actions/refund", { method: "POST" });
@@ -77,6 +80,7 @@ function referenceAdapter(): ScreensTargetAdapter {
           refusalText = typeof override === "string" ? override : (err as Error).message;
         }
         return {
+          inputFields: Object.keys(input),
           offeredWhenAllowed,
           hiddenWhenDenied,
           confirmsBeforeRun: true,
@@ -210,4 +214,35 @@ describe("screens target test kit (design §7.7)", () => {
       "states.gone",
     ]);
   });
+
+  type ActionPart = NonNullable<ScreensTargetAdapter["parts"]>["action"];
+  const brokenInput: Record<string, (action: ActionPart) => ActionPart> = {
+    "shows no input field": (action) => async (args) => ({ ...(await action(args)), inputFields: [] }),
+    "drops the entered values": (action) => (args) => action({ ...args, input: { reason: "" } }),
+    "never sends the input": (action) => (args) =>
+      action({
+        ...args,
+        fetcher: <T,>(path: string, init?: RequestInit) =>
+          path.endsWith("/actions/hold") ? Promise.resolve({} as T) : args.fetcher<T>(path, init),
+      }),
+    "sends before the input is submitted": (action) => (args) =>
+      action({
+        ...args,
+        beforeSubmit: () => {
+          void args.fetcher("/orders/1/actions/hold", { method: "POST" });
+          args.beforeSubmit();
+        },
+      }),
+  };
+
+  for (const [fault, breakAction] of Object.entries(brokenInput)) {
+    test(`fails parts.action when an action with input ${fault}`, async () => {
+      const base = referenceAdapter();
+      const report = await runScreensTargetKit({
+        ...base,
+        parts: { ...base.parts, action: breakAction(base.parts.action) },
+      });
+      expect(report.failures.map((f) => f.id)).toEqual(["parts.action"]);
+    });
+  }
 });

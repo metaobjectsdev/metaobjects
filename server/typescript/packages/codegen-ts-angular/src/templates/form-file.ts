@@ -223,6 +223,8 @@ function writeWholeFormFile(
     else if (NUMERIC_SUBTYPES.has(f.subType)) fieldTypes[f.name] = "number";
   }
 
+  const createOmittedFields = isOpInput ? [] : entity.fields().filter((f) => !takesInput(f, "create", entity)).map((f) => f.name);
+
   const descriptor = {
     entityName,
     ...(isOpInput ? {} : { entityPath: restPath(entity) }),
@@ -233,6 +235,7 @@ function writeWholeFormFile(
     modelDefaults: extractModelDefaults(entity),
     dependentRules: extractDependentFieldRules(entity),
     createEditableFields: [...new Set(createEntries.filter((e) => e.mode === "input").map((e) => e.field.name))],
+    ...(createOmittedFields.length > 0 ? { createOmittedFields } : {}),
     updateEditableFields: [...new Set(updateEntries.filter((e) => e.mode === "input").map((e) => e.field.name))],
     createBlankFields: blankFieldsOf(createEntries),
     updateBlankFields: blankFieldsOf(updateEntries),

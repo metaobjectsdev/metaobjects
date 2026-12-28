@@ -206,6 +206,7 @@ metadata.root:
     expect(orderForm).toContain('"meta"');
     expect(orderForm).toContain('"customer.contact"');
     expect(orderForm).toContain('"lockField": "updatedAt"');
+    expect(orderForm).toMatch(/"createOmittedFields":\s*\[\s*"id",\s*"updatedAt",?\s*\]/);
     // Lifecycle state `status` is moved by actions, so not in updateEditableFields; writeOnce `orderNumber` is create-only.
     expect(orderForm).toMatch(/"createEditableFields":\s*\[\s*"orderNumber",\s*"customerId",\s*"notes",?\s*\]/);
     expect(orderForm).toMatch(/"updateEditableFields":\s*\[\s*"customerId",\s*"notes",?\s*\]/);

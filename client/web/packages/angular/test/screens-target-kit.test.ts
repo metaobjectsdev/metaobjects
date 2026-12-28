@@ -3,7 +3,7 @@ import "zone.js";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { Component } from "@angular/core";
+import { Component, Input } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { BrowserDynamicTestingModule, platformBrowserDynamicTesting } from "@angular/platform-browser-dynamic/testing";
 import {
@@ -23,9 +23,11 @@ import {
 } from "@metaobjectsdev/runtime-web/target-test-kit";
 import {
   EntityListController,
+  EntityRecordViewComponent,
   FrameComponent,
   RecordActionsController,
   RecordController,
+  ReferenceBatchController,
   ReferencePickerController,
   RelatedListController,
   WholeFormController,
@@ -69,6 +71,29 @@ function ensureDomAndTestBed(): void {
 
 beforeAll(() => { ensureDomAndTestBed(); });
 afterEach(() => { TestBed.resetTestingModule(); });
+
+@Component({
+  selector: "test-hold-form",
+  standalone: true,
+  template: `
+    <form data-entity="HoldInput" (submit)="submit($event)">
+      <input name="reason" (input)="onReason($event)" />
+      <button type="submit">{{ submitLabel }}</button>
+    </form>
+  `,
+})
+class HoldFormComponent {
+  @Input() given?: Record<string, unknown>;
+  @Input() draft?: false;
+  @Input() submitLabel?: string;
+  @Input() onSubmit?: (values: Record<string, unknown>) => unknown;
+  reason = "";
+  onReason(e: Event): void { this.reason = (e.target as HTMLInputElement).value; }
+  async submit(e: Event): Promise<void> {
+    e.preventDefault();
+    await this.onSubmit?.({ ...this.given, reason: this.reason });
+  }
+}
 
 function angularTargetAdapter(): ScreensTargetAdapter {
   return {
@@ -129,6 +154,7 @@ function angularTargetAdapter(): ScreensTargetAdapter {
             modelDefaults: {},
             dependentRules: [],
             createEditableFields: ["customerId", "orderNumber"],
+            createOmittedFields: ["customerName"],
             updateEditableFields: ["customerId", "orderNumber"],
             createBlankFields: [],
             updateBlankFields: [],
@@ -200,7 +226,7 @@ function angularTargetAdapter(): ScreensTargetAdapter {
         return { rowCount, offersCreate, status };
       },
 
-      action: async ({ fetcher, words, open, can }) => {
+      action: async ({ fetcher, words, open, can, input, beforeSubmit }) => {
         const screens = defineScreens({ fetcher, words, open, can });
         const ctrl = new RecordActionsController(
           {
@@ -227,6 +253,15 @@ function angularTargetAdapter(): ScreensTargetAdapter {
                 path: "/orders/:key/actions/cancel",
                 permission: "Order.cancel",
               },
+              {
+                name: "hold",
+                word: "Order.hold",
+                title: "Hold",
+                on: "row",
+                method: "POST",
+                path: "/orders/:key/actions/hold",
+                form: HoldFormComponent,
+              },
             ],
           },
           { screens },
@@ -244,7 +279,37 @@ function angularTargetAdapter(): ScreensTargetAdapter {
         await ctrl.trigger("refund");
         await ctrl.confirmRun();
         const refusalText = ctrl.refused()?.message ?? "";
-        return { offeredWhenAllowed, hiddenWhenDenied, confirmsBeforeRun, resultText, refusalText };
+
+        const record = new RecordController("/orders", { screens });
+        record.setInitialRecord({ id: 1, status: "paid" });
+        TestBed.configureTestingModule({ imports: [EntityRecordViewComponent, HoldFormComponent] });
+        const fixture = TestBed.createComponent(EntityRecordViewComponent);
+        fixture.componentInstance.layout = { entity: "Order", path: "/orders", pkField: "id", leadingFields: [], blocks: [] };
+        fixture.componentInstance.controller = record;
+        fixture.componentInstance.references = new ReferenceBatchController({ screens });
+        fixture.componentInstance.actions = ctrl;
+        fixture.componentInstance.screens = screens;
+        const settle = async () => {
+          fixture.detectChanges();
+          await new Promise((done) => setTimeout(done, 0));
+          fixture.detectChanges();
+        };
+        await settle();
+        const root = fixture.nativeElement as HTMLElement;
+        root.querySelector<HTMLButtonElement>('[data-action="hold"]')!.click();
+        await settle();
+        const fields = Array.from(root.querySelectorAll<HTMLInputElement>('form[data-entity="HoldInput"] input'));
+        for (const field of fields) {
+          field.value = input[field.name]!;
+          field.dispatchEvent(new window.Event("input", { bubbles: true }));
+        }
+        const inputFields = fields.map((field) => field.name);
+        beforeSubmit();
+        root.querySelector<HTMLButtonElement>('form[data-entity="HoldInput"] button')!.click();
+        await settle();
+        record.destroy();
+        TestBed.resetTestingModule();
+        return { inputFields, offeredWhenAllowed, hiddenWhenDenied, confirmsBeforeRun, resultText, refusalText };
       },
 
       choicePicker: async ({ fetcher, query }) => {

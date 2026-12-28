@@ -31,6 +31,7 @@ import {
   useRecordActions,
   useRecordData,
   type EntityMeta,
+  type RecordActionFormProps,
 } from "../src/index.js";
 
 afterEach(() => {
@@ -51,6 +52,23 @@ const ORDER_INSERT_SCHEMA = z.object({
   rush: z.boolean().optional(),
   status: z.string().optional(),
 });
+
+const HOLD_META = {
+  $entity: "HoldInput",
+  reason: { name: "reason", label: "Reason", view: "text", htmlType: "text" },
+} as const satisfies EntityMeta;
+
+const HOLD_SCHEMA = z.object({ reason: z.string().min(1) });
+
+function HoldForm({ onSubmit, submitLabel }: RecordActionFormProps) {
+  const form = useEntityForm(HOLD_META, HOLD_SCHEMA);
+  return (
+    <form data-entity="HoldInput" onSubmit={form.handleSubmit(async (values) => { await onSubmit(values); })}>
+      <input {...form.input.reason} />
+      <button type="submit">{submitLabel}</button>
+    </form>
+  );
+}
 
 function reactTargetAdapter(): ScreensTargetAdapter {
   const useOpen = createUseOpen<"today" | "Order.list", { today: "Order.list" }>();
@@ -193,7 +211,7 @@ function reactTargetAdapter(): ScreensTargetAdapter {
         return { rowCount, offersCreate, status: isRefused ? "refused" : "ready" };
       },
 
-      action: async ({ fetcher, words, open, can }) => {
+      action: async ({ fetcher, words, open, can, input, beforeSubmit }) => {
         const screens = defineScreens({ fetcher, words, open, can });
         function Probe() {
           const acting = useRecordActions(
@@ -220,6 +238,15 @@ function reactTargetAdapter(): ScreensTargetAdapter {
                   method: "POST",
                   path: "/orders/:key/actions/cancel",
                   permission: "Order.cancel",
+                },
+                {
+                  name: "hold",
+                  word: "Order.hold",
+                  title: "Hold",
+                  on: "row",
+                  method: "POST",
+                  path: "/orders/:key/actions/hold",
+                  form: HoldForm,
                 },
               ],
             },
@@ -251,9 +278,22 @@ function reactTargetAdapter(): ScreensTargetAdapter {
         fireEvent.click(dialog2.querySelector("button")!);
         await waitFor(() => expect(view.container.textContent).toContain("Refund window has closed."));
         const refusalText = view.container.textContent ?? "";
+
+        fireEvent.click(view.getByRole("button", { name: "Hold" }));
+        const holdForm = () => view.container.querySelector('form[data-entity="HoldInput"]');
+        const shown = await waitFor(() => {
+          expect(holdForm()).not.toBeNull();
+          return holdForm()!;
+        });
+        const fields = Array.from(shown.querySelectorAll("input"));
+        for (const field of fields) fireEvent.change(field, { target: { value: input[field.name] } });
+        const inputFields = fields.map((field) => field.name);
+        beforeSubmit();
+        fireEvent.submit(shown);
+        await waitFor(() => expect(holdForm()).toBeNull());
         cleanup();
 
-        return { offeredWhenAllowed, hiddenWhenDenied, confirmsBeforeRun, resultText, refusalText };
+        return { inputFields, offeredWhenAllowed, hiddenWhenDenied, confirmsBeforeRun, resultText, refusalText };
       },
 
       choicePicker: async ({ fetcher, query }) => {
