@@ -377,12 +377,12 @@ Resolution follows a ladder, checked in order:
 - Two composite references sharing a prefix column (such as `(tenantId, buyerId)` and
   `(tenantId, sellerId)`) can be told apart by naming any column unique to one of them
   in `@sourceRefField` (or by name-pairing on that unique column), and naming a shared
-  column now refuses at load with `ERR_INVALID_RELATIONSHIP` listing every candidate's
-  full field tuple (`name(fieldA, fieldB, ...)`). The remaining limitation is two
-  composite references whose column sets have **no** column unique to one of them (for
-  example, the exact same columns in a different order): `@sourceRefField` names a
-  single column, so it cannot tell them apart and the loader refuses rather than
-  picking one silently.
+  column that is not the first column of exactly one of them refuses at load with
+  `ERR_INVALID_RELATIONSHIP` listing every candidate's full field tuple
+  (`name(fieldA, fieldB, ...)`). The remaining limitation is a reference that has **no**
+  column unique to it and starts with the same column as another (for example,
+  `(a, b)` and `(a, b)`, or `(a, b, c)` and `(a, c, b)`): `@sourceRefField` names a
+  single column, so no value selects that reference.
 - The load-time gate covers `@cardinality: one` relationships only. A
   `many`-cardinality relationship, and a bare `identity.reference` pair with no
   relationship wrapper at all, reach codegen unvalidated — an ambiguous reference set
