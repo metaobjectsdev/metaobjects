@@ -577,20 +577,6 @@ async function refuseUnownedPackages(
 ): Promise<void> {
   if (importedPackages === undefined || importedPackages.length === 0) return;
   const packages = new Set(importedPackages);
-  const owners = new Map<string, string>(importedPackageOwners ?? []);
-  if (owners.size < packages.size) {
-    for (const source of sources) {
-      if (!source.id.startsWith("dep:")) continue;
-      const slash = source.id.indexOf("/", 4);
-      const depName = slash === -1 ? source.id.slice(4) : source.id.slice(4, slash);
-      try {
-        for (const decl of await declaredTopLevelKeys(await source.read(), source.format)) {
-          const pkg = packageOfResolutionKey(decl.key);
-          if (packages.has(pkg) && !owners.has(pkg)) owners.set(pkg, depName);
-        }
-      } catch { /* Malformed dependency artifact: loader reports its parse error. */ }
-    }
-  }
   for (const source of sources) {
     if (source.id.startsWith("dep:") || isLibraryFileId(source.id)) continue;
     let declared;
@@ -598,7 +584,7 @@ async function refuseUnownedPackages(
     for (const decl of declared) {
       const pkg = packageOfResolutionKey(decl.key);
       if (!packages.has(pkg) || decl.overlay) continue;
-      const dep = owners.get(pkg);
+      const dep = importedPackageOwners?.get(pkg);
       const ownerPhrase = dep !== undefined ? `dependency "${dep}"` : "a metadata dependency this project imports";
       const errSource: ErrorSource = source.format === "yaml"
         ? { format: "yaml", files: [source.id], jsonPath: "$" }

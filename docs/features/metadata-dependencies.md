@@ -871,8 +871,8 @@ but **not** built yet — do not assume any of the following exists:
 
 ## Verified by
 
-- [`fixtures/dependency-conformance/`](../../fixtures/dependency-conformance/) — 53
-  cases. 42 pin resolution (including `npm`, `python`, `maven` and `nuget` dependencies loading from their
+- [`fixtures/dependency-conformance/`](../../fixtures/dependency-conformance/) — 55
+  cases. 44 pin resolution (including `npm`, `python`, `maven` and `nuget` dependencies loading from their
   committed snapshot with nothing installed), the exhaustive `imported`/`inScope`/`inMigrateScope` sets,
   overlay/extends/reference behavior against a synced snapshot, and every load- and
   resolution-time error above. 11 pin the upstream check (`current`, `drifted`, `unresolved`).
@@ -884,7 +884,7 @@ but **not** built yet — do not assume any of the following exists:
   Three (`expectGenerated` / `expectNotGenerated` / `expectGenerateError`) pin cross-port
   codegen for reached dependency value objects and `scope.exclude` refusal, with a compile proof
   in all six ports. Which ports run which arm, and how each asserts the ledger:
-  [`CONFORMANCE.md`](../CONFORMANCE.md#fixturesdependency-conformance-53-cases--32-transport-cases).
+  [`CONFORMANCE.md`](../CONFORMANCE.md#fixturesdependency-conformance-55-cases--32-transport-cases).
   `transport-cases.json` beside it pins the `npm`, `python`, `maven` and `nuget` transports
   themselves (32 cases: packages laid out under a temp `node_modules`, on a temp
   Python import path, as a jar in a temp local Maven repository and as a package in a temp NuGet
