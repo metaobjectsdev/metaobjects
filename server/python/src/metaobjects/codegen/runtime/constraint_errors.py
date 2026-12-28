@@ -171,8 +171,21 @@ _SQLITE_PREFIX_KIND: dict[str, str] = {
 }
 
 
+def _is_dbapi_database_error(cur: Any) -> bool:
+    """True when ``cur`` inherits from a DB-API ``DatabaseError`` (by MRO class name)."""
+    return any(cls.__name__ == "DatabaseError" for cls in type(cur).__mro__)
+
+
 def _link_kind(cur: Any) -> str | None:
-    """Classify one exception link on its own: exact driver codes first, else SQLite opening words."""
+    """Classify one exception link on its own: exact driver codes first, else SQLite opening words.
+
+    String error codes (SQLSTATE, SQLite and MySQL code names) are accepted on any exception
+    because drivers such as asyncpg do not inherit from DB-API ``DatabaseError``. Numeric codes
+    (``args[0]``, ``code``, ``errno``, ``sqlite_errorcode``) and anchored SQLite message text
+    are read ONLY from DB-API ``DatabaseError`` subclasses so ordinary application errors such
+    as ``KeyError(1062)`` or ``ValueError(787)`` are never mistaken for database constraints.
+    """
+    is_db_error = _is_dbapi_database_error(cur)
     has_specific_code = False
     for attr in _CLASSIFY_CODE_ATTRS:
         value = getattr(cur, attr, None)
@@ -184,12 +197,15 @@ def _link_kind(cur: Any) -> str | None:
                 return kind
             if value != "SQLITE_CONSTRAINT":
                 has_specific_code = True
-        elif isinstance(value, int):
+        elif isinstance(value, int) and is_db_error:
             kind = _INT_CODE_KIND.get(value)
             if kind is not None:
                 return kind
             if value != 19:
                 has_specific_code = True
+
+    if not is_db_error:
+        return None
 
     # PyMySQL / MySQLdb / aiomysql put the numeric MySQL errno in args[0].
     args = getattr(cur, "args", None)

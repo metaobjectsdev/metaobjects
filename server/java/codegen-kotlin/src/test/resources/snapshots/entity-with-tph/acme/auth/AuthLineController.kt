@@ -273,9 +273,9 @@ class AuthLineController(private val objectMapper: ObjectMapper, private val val
             .flatMap { head -> generateSequence(head) { if (it.nextException === it) null else it.nextException }.take(8) }
         val kind = sqlErrors.firstNotNullOfOrNull { sql ->
             when (sql.sqlState) {
-                "23503" -> "foreign_key"
+                "23503", "23506" -> "foreign_key"
                 "23505" -> "unique"
-                "23514" -> "check"
+                "23513", "23514" -> "check"
                 "23502" -> "not_null"
                 else -> when (sql.errorCode) {
                     787, 1216, 1217, 1451, 1452 -> "foreign_key"

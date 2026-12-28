@@ -1851,9 +1851,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         }
         w.open("val kind = sqlErrors.firstNotNullOfOrNull { sql ->")
         w.open("when (sql.sqlState) {")
-        w.line("\"23503\" -> \"foreign_key\"")
+        w.line("\"23503\", \"23506\" -> \"foreign_key\"")
         w.line("\"23505\" -> \"unique\"")
-        w.line("\"23514\" -> \"check\"")
+        w.line("\"23513\", \"23514\" -> \"check\"")
         w.line("\"23502\" -> \"not_null\"")
         w.open("else -> when (sql.errorCode) {")
         w.line("787, 1216, 1217, 1451, 1452 -> \"foreign_key\"")

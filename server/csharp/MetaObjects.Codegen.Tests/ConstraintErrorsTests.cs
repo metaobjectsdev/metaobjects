@@ -119,7 +119,17 @@ public class ConstraintErrorsTests
         public override string? SqlState { get; } = sqlState;
     }
 
-    private sealed class FakeSqliteException(string message, int extended) : Exception(message)
+    private sealed class FakeSqliteException(string message, int extended) : System.Data.Common.DbException(message)
+    {
+        public int SqliteExtendedErrorCode { get; } = extended;
+    }
+
+    private sealed class OrdinaryNumberException(string message, int number) : Exception(message)
+    {
+        public int Number { get; } = number;
+    }
+
+    private sealed class OrdinarySqliteLikeException(string message, int extended) : Exception(message)
     {
         public int SqliteExtendedErrorCode { get; } = extended;
     }
@@ -190,6 +200,15 @@ public class ConstraintErrorsTests
     {
         var err = Wrapped(new FakeMysqlException("Data too long: 23505 unique constraint", 1406, "22001"));
         Assert.Null(ConstraintErrors.Classify(err));
+    }
+
+    [Fact]
+    public void Ordinary_non_db_exceptions_with_number_or_sqlite_properties_or_text_are_not_classified()
+    {
+        Assert.Null(ConstraintErrors.Classify(new OrdinaryNumberException("item 1062 not found", 1062)));
+        Assert.Null(ConstraintErrors.Classify(Wrapped(new OrdinaryNumberException("item 1062", 1062))));
+        Assert.Null(ConstraintErrors.Classify(new OrdinarySqliteLikeException("code 2067", 2067)));
+        Assert.Null(ConstraintErrors.Classify(new Exception("UNIQUE constraint failed: items.title")));
     }
 
     [Theory]

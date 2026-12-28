@@ -176,9 +176,11 @@ public static class ConstraintErrors
         "Trimming", "IL2075", Justification = "Optional provider properties; BCL SqlState and anchored SQLite prefix cover their absence.")]
     private static ConstraintKind? KindOfException(Exception candidate)
     {
+        if (candidate is not System.Data.Common.DbException db) return null;
+
         var hasSpecificCode = false;
 
-        if (candidate is System.Data.Common.DbException { SqlState: { Length: > 0 } state })
+        if (db.SqlState is { Length: > 0 } state)
         {
             var byState = state switch
             {
@@ -192,8 +194,8 @@ public static class ConstraintErrors
             hasSpecificCode = true;
         }
 
-        var type = candidate.GetType();
-        var extended = type.GetProperty("SqliteExtendedErrorCode")?.GetValue(candidate);
+        var type = db.GetType();
+        var extended = type.GetProperty("SqliteExtendedErrorCode")?.GetValue(db);
         if (extended is int sqliteCode)
         {
             var bySqlite = sqliteCode switch
@@ -208,7 +210,7 @@ public static class ConstraintErrors
             if (sqliteCode != SqliteConstraintGeneric) hasSpecificCode = true;
         }
 
-        var mysqlNumber = type.GetProperty("Number")?.GetValue(candidate);
+        var mysqlNumber = type.GetProperty("Number")?.GetValue(db);
         if (mysqlNumber is int number)
         {
             var byMysql = number switch
@@ -223,10 +225,10 @@ public static class ConstraintErrors
             hasSpecificCode = true;
         }
 
-        if (hasSpecificCode || candidate.InnerException is not null || string.IsNullOrEmpty(candidate.Message))
+        if (hasSpecificCode || db.InnerException is not null || string.IsNullOrEmpty(db.Message))
             return null;
 
-        var match = SqliteMessagePrefix.Match(candidate.Message);
+        var match = SqliteMessagePrefix.Match(db.Message);
         if (!match.Success) return null;
         return match.Groups[1].Value switch
         {

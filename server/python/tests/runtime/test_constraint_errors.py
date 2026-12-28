@@ -18,7 +18,11 @@ from metaobjects.codegen.runtime.constraint_errors import (
 )
 
 
-class _DriverError(Exception):
+class DatabaseError(Exception):
+    """PEP 249 DB-API ``DatabaseError`` base for driver-shaped test doubles."""
+
+
+class _DriverError(DatabaseError):
     """A DBAPI-shaped error: message plus the SQLSTATE attribute drivers populate."""
 
     def __init__(self, message: str, sqlstate: str | None = None) -> None:
@@ -204,10 +208,10 @@ def test_written_values_carrying_code_and_words_are_not_classified() -> None:
 
 
 def test_mysql_codes_and_numbers_classify_without_reading_values() -> None:
-    class _PyMySqlError(Exception):
+    class _PyMySqlError(DatabaseError):
         pass
 
-    class _MysqlConnectorError(Exception):
+    class _MysqlConnectorError(DatabaseError):
         def __init__(self, message: str, errno: int, sqlstate: str = "23000") -> None:
             super().__init__(message)
             self.errno = errno
@@ -275,3 +279,18 @@ def test_real_sqlite3_classifies_all_four_kinds_and_ignores_unrelated_values() -
             raise AssertionError("expected trigger abort")
         except sqlite3.IntegrityError as exc:
             assert classify_constraint_error(exc) is None
+
+
+def test_non_database_exceptions_carrying_numbers_or_sqlite_text_are_not_classified() -> None:
+    """KeyError(1062) or ValueError(787) holds an ordinary value, never a database errno."""
+    assert classify_constraint_error(KeyError(1062)) is None
+    assert classify_constraint_error(ValueError(787)) is None
+    assert classify_constraint_error(ValueError("UNIQUE constraint failed: items.title")) is None
+
+    try:
+        try:
+            raise KeyError(1062)
+        except KeyError as cause:
+            raise RuntimeError("lookup failed") from cause
+    except RuntimeError as wrapped:
+        assert classify_constraint_error(wrapped) is None

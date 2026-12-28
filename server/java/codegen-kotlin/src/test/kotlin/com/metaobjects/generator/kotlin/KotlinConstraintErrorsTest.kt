@@ -110,7 +110,9 @@ class KotlinConstraintErrorsTest {
     fun `classifies Postgres SQLSTATE codes for all four constraint kinds`() {
         for ((state, status, kind) in listOf(
             Triple("23503", 409, "foreign_key"),
+            Triple("23506", 409, "foreign_key"),
             Triple("23505", 409, "unique"),
+            Triple("23513", 400, "check"),
             Triple("23514", 400, "check"),
             Triple("23502", 400, "not_null"),
         )) {

@@ -179,9 +179,13 @@ public final class ConstraintErrors {
         String state = sql.getSQLState();
         if (state != null) {
             switch (state) {
-                case "23503": return Kind.FOREIGN_KEY;
+                case "23503":
+                case "23506": // H2 referential integrity (missing parent)
+                    return Kind.FOREIGN_KEY;
                 case "23505": return Kind.UNIQUE;
-                case "23514": return Kind.CHECK;
+                case "23513": // H2 / Derby check constraint
+                case "23514":
+                    return Kind.CHECK;
                 case "23502": return Kind.NOT_NULL;
                 default: break;
             }

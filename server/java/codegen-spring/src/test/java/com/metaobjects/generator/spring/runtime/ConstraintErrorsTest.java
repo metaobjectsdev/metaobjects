@@ -221,4 +221,19 @@ public class ConstraintErrorsTest {
         assertNull(ConstraintErrors.classify(wrapped(
             new SQLException("[SQLITE_CONSTRAINT_TRIGGER] trigger refused: 23505 UNIQUE constraint failed", null, 19))));
     }
+
+    @Test
+    public void classifiesH2AndDerbySqlStates() {
+        ConstraintErrors.Failure fkMissingParent = ConstraintErrors.classify(
+            wrapped(new SQLException("Referential integrity constraint violation", "23506", 23506)));
+        assertNotNull(fkMissingParent);
+        assertEquals(409, fkMissingParent.status());
+        assertEquals(ConstraintErrors.Kind.FOREIGN_KEY, fkMissingParent.kind());
+
+        ConstraintErrors.Failure chk = ConstraintErrors.classify(
+            wrapped(new SQLException("Check constraint violation", "23513", 23513)));
+        assertNotNull(chk);
+        assertEquals(400, chk.status());
+        assertEquals(ConstraintErrors.Kind.CHECK, chk.kind());
+    }
 }
