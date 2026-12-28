@@ -3,6 +3,7 @@
 //
 // This is the emit step only. What it reads comes from `iamPolicyModelOf` (engine).
 
+import { timersGenerateOf } from "@metaobjectsdev/metadata";
 import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
 import { writeDbType } from "../dialect-module.js";
 import {
@@ -15,6 +16,7 @@ import {
 } from "../iam-policy-walk.js";
 import type { ResolvedTarget } from "../import-path.js";
 import type { RenderContext } from "../render-context.js";
+import { runtimeSpecifierFrom } from "../service-walk.js";
 import { tphStorageObject } from "../tph.js";
 import type { RequirementTestFramework } from "../requirement-walk.js";
 import { rowCheckOn } from "../service-tenancy.js";
@@ -140,27 +142,36 @@ export function renderIamPolicy(model: IamPolicyModel, ctx: RenderContext): stri
         ]),
   );
   w.block("export function iamPolicy<A>(deps: IamPolicyDeps<A>): IamPolicy<A> {", () => {
+    const sig = rowCheck ? "async allows(permission, actor, row, input, tx) {" : "async allows(permission, actor, _row, _input, tx) {";
+    const emitBody = () => {
+      w.line(`if (!${w.use("isPermission", own)}(permission) || actor === undefined || actor === null) return false;`);
+      w.line("const userId = await deps.userOf(actor);");
+      w.line('if (userId === undefined || userId === null || userId === "") return false;');
+      w.line("const db = tx ?? deps.db;");
+      if (rowCheck) {
+        w.block("if (!(await holdsEverywhere(db, userId, permission))) {", () => {
+          w.line("const organisationId = await deps.organisationOf(actor);");
+          w.line('if (organisationId === undefined || organisationId === null || organisationId === "") return false;');
+          w.line("if (!(await holdsInOrganisation(db, userId, organisationId, permission))) return false;");
+        });
+        w.line("if (deps.allowsRow === undefined || (row === undefined && input === undefined)) return true;");
+        w.line("return (await deps.allowsRow({ permission, actor, row, input, db })) === true;");
+        return;
+      }
+      w.line("if (await holdsEverywhere(db, userId, permission)) return true;");
+      w.line("const organisationId = await deps.organisationOf(actor);");
+      w.line('if (organisationId === undefined || organisationId === null || organisationId === "") return false;');
+      w.line("return holdsInOrganisation(db, userId, organisationId, permission);");
+    };
     w.block("return {", () => {
-      w.block(rowCheck ? "async allows(permission, actor, row, input, tx) {" : "async allows(permission, actor, _row, _input, tx) {", () => {
-        w.line(`if (!${w.use("isPermission", own)}(permission) || actor === undefined || actor === null) return false;`);
-        w.line("const userId = await deps.userOf(actor);");
-        w.line('if (userId === undefined || userId === null || userId === "") return false;');
-        w.line("const db = tx ?? deps.db;");
-        if (rowCheck) {
-          w.block("if (!(await holdsEverywhere(db, userId, permission))) {", () => {
-            w.line("const organisationId = await deps.organisationOf(actor);");
-            w.line('if (organisationId === undefined || organisationId === null || organisationId === "") return false;');
-            w.line("if (!(await holdsInOrganisation(db, userId, organisationId, permission))) return false;");
-          });
-          w.line("if (deps.allowsRow === undefined || (row === undefined && input === undefined)) return true;");
-          w.line("return (await deps.allowsRow({ permission, actor, row, input, db })) === true;");
-          return;
-        }
-        w.line("if (await holdsEverywhere(db, userId, permission)) return true;");
-        w.line("const organisationId = await deps.organisationOf(actor);");
-        w.line('if (organisationId === undefined || organisationId === null || organisationId === "") return false;');
-        w.line("return holdsInOrganisation(db, userId, organisationId, permission);");
-      }, "},");
+      if (timersGenerateOf(ctx.loadedRoot)) {
+        const timed = w.use("timed", runtimeSpecifierFrom(IAM_POLICY_PATH, "timers", ctx));
+        w.block(sig, () => {
+          w.block(`return ${timed}(${str(model.objects.Permission.resolutionKey())}, "allows", async () => {`, emitBody, "});");
+        }, "},");
+      } else {
+        w.block(sig, emitBody, "},");
+      }
     }, "};");
   });
 

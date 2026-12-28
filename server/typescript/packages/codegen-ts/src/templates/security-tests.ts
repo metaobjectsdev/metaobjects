@@ -76,6 +76,7 @@ export function renderSecurityTests(plan: SecurityTestPlan, opts: RenderSecurity
     w.line("//   6. Another tenant's row, asked for by its id, answers 404 (ADR-0072).");
   }
   const rowChecked = plan.routes.some((r) => r.rowChecked === true);
+  const libraryRuntimeRoutes = plan.libraryRuntimeRoutes ?? [];
   if (rowChecked) {
     w.line(`//   ${crossTenant ? 7 : 6}. A row the policy refuses answers 403 on every route that acts on one record (ADR-0073).`);
   }
@@ -84,6 +85,14 @@ export function renderSecurityTests(plan: SecurityTestPlan, opts: RenderSecurity
     w.line('// Note: api.guard is not "required" in .metaobjects/config.json, so derived CRUD routes');
     w.line('// are unguarded and have no 401/403 assertions here. Set `"api": { "guard": "required" }`');
     w.line("// to guard every generated CRUD route.");
+  }
+  if (libraryRuntimeRoutes.length > 0) {
+    w.line("//");
+    w.line("// Not covered by the 401/403 tests below (not mounted by the project's generated routes;");
+    w.line("// mounted by hand and answered by a library's own runtime, allowed in route inventory):");
+    for (const r of libraryRuntimeRoutes) {
+      w.line(`//   ${r.method} ${r.path} — library "${r.library}" (${r.runtimePackages.join(", ")})`);
+    }
   }
   w.line("//");
   w.line(
@@ -155,6 +164,12 @@ export function renderSecurityTests(plan: SecurityTestPlan, opts: RenderSecurity
   w.block("const EXPECTED_ROUTES: readonly SecurityTestRoute[] = [", () => {
     for (const r of plan.routes) {
       w.line(`{ method: ${str(r.method)}, path: ${str(r.path)} },`);
+    }
+    if (libraryRuntimeRoutes.length > 0) {
+      w.line("// Answered by a library's own runtime (not covered by the 401/403 tests below):");
+      for (const r of libraryRuntimeRoutes) {
+        w.line(`{ method: ${str(r.method)}, path: ${str(r.path)} },`);
+      }
     }
   }, "];");
   w.blank();
@@ -330,6 +345,14 @@ export function renderSecurityTests(plan: SecurityTestPlan, opts: RenderSecurity
           w.line('const body = (await res.json()) as { error?: unknown } | null;');
           w.line('expect(body?.error).toBe("limit_too_large");');
         }, "});");
+      }
+    }
+
+    if (libraryRuntimeRoutes.length > 0) {
+      w.blank();
+      w.line("// Not covered above (not mounted by generated routes; answered by a library's own runtime):");
+      for (const r of libraryRuntimeRoutes) {
+        w.line(`//   ${r.method} ${r.path} — library "${r.library}" (${r.runtimePackages.join(", ")})`);
       }
     }
 

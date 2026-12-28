@@ -551,4 +551,41 @@ describe("timers page interactive behavior on Fastify and Hono", () => {
       if (origDesc) Object.defineProperty(globalThis, "crypto", origDesc);
     }
   });
+
+  test("dark-mode share bar track has at least 3:1 contrast against every row background and light mode stays unchanged", () => {
+    const lum = (hex: string): number => {
+      const [r, g, b] = [1, 3, 5]
+        .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const contrast = (a: string, b: string): number => {
+      const la = lum(a);
+      const lb = lum(b);
+      return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+    };
+    const cssVar = (block: string, name: string): string => {
+      const m = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})\\b`).exec(block);
+      expect(m, `--${name}`).not.toBeNull();
+      return m![1]!;
+    };
+
+    const lightBlock = /:root\s*\{([\s\S]*?)\}/.exec(TIMERS_PAGE_HTML)?.[1];
+    const darkBlock = /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{([\s\S]*?)\}\s*\}/.exec(TIMERS_PAGE_HTML)?.[1];
+    expect(lightBlock).toBeDefined();
+    expect(darkBlock).toBeDefined();
+
+    // Light mode stays unchanged.
+    expect(cssVar(lightBlock!, "bar-track")).toBe("#E6ECF7");
+    expect(cssVar(lightBlock!, "bar")).toBe("#2F4F8C");
+
+    // Dark mode empty share bar track meets >= 3:1 against every row background, and filled bar stands out against it.
+    const darkTrack = cssVar(darkBlock!, "bar-track");
+    const darkBar = cssVar(darkBlock!, "bar");
+    for (const bgVar of ["raised", "wrong-tint", "look-tint", "unknown-tint"] as const) {
+      const ratio = contrast(darkTrack, cssVar(darkBlock!, bgVar));
+      expect(ratio, `--bar-track (${darkTrack}) vs --${bgVar}`).toBeGreaterThanOrEqual(3);
+    }
+    expect(contrast(darkBar, darkTrack), `--bar (${darkBar}) vs --bar-track (${darkTrack})`).toBeGreaterThanOrEqual(3);
+  });
 });
