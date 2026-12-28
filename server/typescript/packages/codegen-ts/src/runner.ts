@@ -961,7 +961,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
 
   // Codegen is opt-in, so `meta gen` is the post-selection audit: the two ways a legal
   // selection still surprises you. Warnings only — see catalog-gates.ts.
-  warnUnsatisfiedRequires(config.generators, catalog, (m) => warnings.push(m));
+  warnUnsatisfiedRequires(config.generators, catalog, (m) => warnings.push(m), root);
   warnMixedApiFrameworks(config.generators, catalog, (m) => warnings.push(m));
   // FR-043 §6 — only when the caller actually told us what was selected. A programmatic
   // caller that never threads `libraries` gets no library warnings at all, rather than

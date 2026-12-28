@@ -18,7 +18,6 @@ import {
   type ScreensObjectInfo,
   type ScreensPlacesModel,
 } from "@metaobjectsdev/codegen-ts/engine";
-import { modelHasAnyGroup } from "@metaobjectsdev/codegen-ts/templates/record-groups";
 
 /** Options of the screens routes template. */
 export interface ScreensRoutesRenderOpts {
@@ -86,14 +85,9 @@ export function writeScreensRoutesFile(
   const reactElement = w.useType("ReactElement", "react");
   const reactNode = w.useType("ReactNode", "react");
 
-  const parts = (obj: ScreensObjectInfo): GeneratedParts => ({
-    list: obj.hasListPart,
-    record: model.hasGroups && obj.hasItemRoute && opts.hasRecordPart?.(obj) === true,
-    form: model.hasWholeForms,
-  });
   const drawsRowsHere = mode === "generated" && model.objects.some((obj) => {
-    const { list, record } = parts(obj);
-    return (!list && (!obj.hasDataGrid || obj.isTphSubtype)) || (!record && obj.hasItemRoute);
+    const { parts, useGridDataGrid } = objectScreenWiring(model, obj, opts);
+    return (!parts.list && !useGridDataGrid) || (!parts.record && obj.hasItemRoute);
   });
   const recordKeyType = w.useType("RecordKey", RUNTIME_WEB);
   const uiBreadcrumbItemType = w.useType("UiBreadcrumbItem", RUNTIME_WEB);
@@ -237,7 +231,7 @@ export function writeScreensRoutesFile(
     for (const obj of model.objects) {
       generatedDispatchers.push(writeObjectDerivedScreens(w, obj, ctx, {
         partStateFromResult: () => w.use("partStateFromResult", RUNTIME_WEB),
-        parts: parts(obj),
+        wiring: objectScreenWiring(model, obj, opts),
         placesConst,
         reactElement,
         reactNode,
@@ -420,13 +414,56 @@ interface GeneratedParts {
   readonly form: boolean;
 }
 
+function objectScreenWiring(
+  model: ScreensPlacesModel,
+  obj: ScreensObjectInfo,
+  opts: Pick<ScreensRoutesRenderOpts, "hasRecordPart">,
+) {
+  const parts: GeneratedParts = {
+    list: obj.hasListPart,
+    record: model.hasGroups && obj.hasItemRoute && opts.hasRecordPart?.(obj) === true,
+    form: model.hasWholeForms,
+  };
+  const useGridDataGrid = !parts.list && obj.hasDataGrid && !obj.isTphSubtype;
+  const canCreate = !obj.isProjection && obj.hasForm;
+  const canUpdate = canCreate && !obj.isAppendOnly && obj.hasItemRoute;
+  const canDelete = !obj.isProjection && !obj.isAppendOnly;
+  const drawsActions = (canUpdate || canDelete) && !(parts.record && model.hasGroups);
+  const hooks = {
+    detail: obj.hasItemRoute && (!parts.record || (!parts.form && canUpdate)),
+    list: !parts.list && !useGridDataGrid,
+    create: !parts.form && canCreate,
+    update: !parts.form && canUpdate,
+    del: canDelete && drawsActions,
+  };
+  return { parts, useGridDataGrid, canCreate, canUpdate, canDelete, drawsActions, hooks };
+}
+
+/** Stable names of the generators whose modules `screens.places.ts` and `screens.routes.tsx` import. */
+export function screensRoutesRequiredGenerators(
+  model: ScreensPlacesModel,
+  opts: Pick<ScreensRoutesRenderOpts, "derivedScreens" | "hasRecordPart"> = {},
+): string[] {
+  if (model.objects.length === 0) return [];
+  if ((opts.derivedScreens ?? "generated") !== "generated") return ["entity"];
+  const needed = new Set<string>(["entity"]);
+  for (const obj of model.objects) {
+    const { parts, useGridDataGrid, canCreate, hooks } = objectScreenWiring(model, obj, opts);
+    if (canCreate) needed.add("form");
+    if (parts.list || useGridDataGrid) needed.add("grid");
+    if (useGridDataGrid) needed.add("grid-hook");
+    if (hooks.detail || hooks.list || hooks.create || hooks.update || hooks.del) needed.add("hooks");
+  }
+  return ["entity", "form", "grid", "grid-hook", "hooks"].filter((n) => needed.has(n));
+}
+
 function writeObjectDerivedScreens(
   w: TsWriter,
   obj: ScreensObjectInfo,
   ctx: RenderContext,
   refs: {
     partStateFromResult: () => string;
-    parts: GeneratedParts;
+    wiring: ReturnType<typeof objectScreenWiring>;
     placesConst: string;
     reactElement: string;
     reactNode: string;
@@ -441,29 +478,22 @@ function writeObjectDerivedScreens(
   const fileSpec = (part: string, owner = obj.name): string =>
     barrelEntrySpecifier(ctx.outputLayout, obj.pkg, `${owner}.${part}`, ctx.extStyle);
   const hooksSpec = fileSpec("hooks", hooksOwner);
-  const { parts } = refs;
+  const { parts, useGridDataGrid, canCreate, canUpdate, canDelete, drawsActions, hooks } = refs.wiring;
   const useIf = (needed: boolean, name: string, spec: string, alias?: string): string | undefined =>
     needed ? w.use(name, spec, alias) : undefined;
   const useTypeIf = (needed: boolean, name: string, spec: string, alias?: string): string | undefined =>
     needed ? w.useType(name, spec, alias) : undefined;
-  // The detail hook feeds the record drawn here and the values of a form that does not load itself.
-  const readsDetail = !parts.record || (!parts.form && obj.hasForm && !obj.isProjection && !obj.isAppendOnly);
-  const useDetail = useIf(obj.hasItemRoute && readsDetail, obj.detailHookName, hooksSpec, `use${id}Detail`);
+  const useDetail = useIf(hooks.detail, obj.detailHookName, hooksSpec, `use${id}Detail`);
 
   const listComp = useIf(parts.list, `${obj.name}List`, fileSpec("columns"), `${id}List`);
   const recordComp = useIf(parts.record, `${obj.name}Record`, fileSpec("record"), `${id}Record`);
   const useRecord = useIf(parts.record, `use${obj.name}Record`, fileSpec("record"), `use${id}Record`);
-  const useGridDataGrid = !parts.list && obj.hasDataGrid && !obj.isTphSubtype;
   const gridCap = useGridDataGrid ? capitalize(obj.defaultGridName!) : "";
   const lcName = obj.name.charAt(0).toLowerCase() + obj.name.slice(1);
   const useGridHook = useIf(useGridDataGrid, `use${obj.name}${gridCap}Grid`, fileSpec("grid"), `use${id}Grid`);
   const gridColumns = useIf(useGridDataGrid, `${lcName}${gridCap}Columns`, fileSpec("columns"), `${id}Columns`);
   const gridConfig = useIf(useGridDataGrid, `${lcName}${gridCap}Grid`, fileSpec("columns"), `${id}GridConfig`);
-  const useListHook = useIf(!parts.list && !useGridDataGrid, obj.listHookName, hooksSpec, `use${id}List`);
-
-  const canCreate = !obj.isProjection && obj.hasForm;
-  const canUpdate = !obj.isProjection && !obj.isAppendOnly && obj.hasForm && obj.hasItemRoute;
-  const canDelete = !obj.isProjection && !obj.isAppendOnly;
+  const useListHook = useIf(hooks.list, obj.listHookName, hooksSpec, `use${id}List`);
 
   const formComp = useIf(canCreate, `${obj.name}Form`, fileSpec("form"), `${id}Form`);
   const drawsRow = !parts.list || (!parts.record && obj.hasItemRoute) || canCreate;
@@ -471,11 +501,9 @@ function writeObjectDerivedScreens(
   const useQueryClient = useIf(parts.form && canCreate, "useQueryClient", "@tanstack/react-query");
   const insertType = useTypeIf(!parts.form && canCreate, `${obj.name}Insert`, entitySpec, `${id}Insert`);
   const updateType = useTypeIf(!parts.form && canUpdate, `${obj.name}Update`, entitySpec, `${id}Update`);
-  const useCreate = useIf(!parts.form && canCreate, `useCreate${obj.name}`, hooksSpec, `useCreate${id}`);
-  const useUpdate = useIf(!parts.form && canUpdate, `useUpdate${obj.name}`, hooksSpec, `useUpdate${id}`);
-  // The generated record of a model with groups draws its own actions.
-  const drawsActions = (canUpdate || canDelete) && !(parts.record && modelHasAnyGroup(ctx.loadedRoot));
-  const useDelete = useIf(canDelete && drawsActions, `useDelete${obj.name}`, hooksSpec, `useDelete${id}`);
+  const useCreate = useIf(hooks.create, `useCreate${obj.name}`, hooksSpec, `useCreate${id}`);
+  const useUpdate = useIf(hooks.update, `useUpdate${obj.name}`, hooksSpec, `useUpdate${id}`);
+  const useDelete = useIf(hooks.del, `useDelete${obj.name}`, hooksSpec, `useDelete${id}`);
 
   const listFn = `${id}GeneratedList`;
   const viewFn = `${id}GeneratedRecord`;
