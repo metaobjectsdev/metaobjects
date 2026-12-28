@@ -158,7 +158,8 @@ export interface ServiceRelation {
   /** The junction's field holding the source key, and the one holding the target key. */
   readonly sourceJoinField: string;
   readonly targetJoinField: string;
-  /** Every column pair of the target side's key, when it has more than one. */
+  /** Every column pair of each side's key, when it has more than one. */
+  readonly sourceKeyPairs?: readonly ReferenceKeyPair[];
   readonly targetKeyPairs?: readonly ReferenceKeyPair[];
   /** The object whose table holds the target rows (a single-table subtype's base). */
   readonly target: MetaObject;
@@ -340,6 +341,7 @@ function relationsOf(obj: MetaObject, relationMap: RelationMap, root: MetaRoot):
       junction: e.junction,
       sourceJoinField: e.sourceJoinField,
       targetJoinField: e.targetJoinField,
+      ...(e.sourceKeyPairs !== undefined ? { sourceKeyPairs: e.sourceKeyPairs } : {}),
       ...(e.targetKeyPairs !== undefined ? { targetKeyPairs: e.targetKeyPairs } : {}),
       target,
       targetObjects: plan === null ? [e.target] : [e.target, ...plan.subtypes.map((st) => st.entity)],

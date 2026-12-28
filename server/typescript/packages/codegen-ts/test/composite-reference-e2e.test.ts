@@ -3,11 +3,11 @@
 // other rows of the same tenant.
 //
 // Executed on a real SQLite database: the generated Drizzle relations(), the generated
-// many-to-many route, and the views `meta migrate` creates. Two rows share the first key column
+// many-to-many route and service query, and the views `meta migrate` creates. Two rows share the first key column
 // on purpose, and one key's second column repeats under another tenant.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Database } from "bun:sqlite";
@@ -84,6 +84,16 @@ const META = {
         reference("a", ["aId", "aTenantId"], "Person"),
         reference("b", ["bId", "bTenantId"], "Person"),
       ]),
+      // One key column beside a two-column reference: the shape a service query covers.
+      entity("Member", "members", ["id", "tenantId", "name"], [
+        primary("id"),
+        association("allies", { "@cardinality": "many", "@objectRef": "Member", "@through": "Alliance", "@symmetric": true }),
+      ]),
+      entity("Alliance", "alliances", ["aId", "aTenantId", "bId", "bTenantId"], [
+        primary("aId", "aTenantId", "bId", "bTenantId"),
+        reference("a", ["aId", "aTenantId"], "Member.id,tenantId"),
+        reference("b", ["bId", "bTenantId"], "Member.id,tenantId"),
+      ]),
       entity("Note", "notes", ["id", "tenantId", "studentId", "name"], [
         primary("id"),
         reference("studentRef", ["tenantId", "studentId"], "Student"),
@@ -117,8 +127,10 @@ const ROWS = `
   INSERT INTO mentorships VALUES (1, 11, 10);
   INSERT INTO catalogs VALUES (7, 'Spring');
   INSERT INTO catalog_courses VALUES (7, 1, 101);
-  INSERT INTO persons VALUES (1, 1, 'Eve'), (2, 1, 'Fay'), (2, 2, 'Gus');
+  INSERT INTO persons VALUES (1, 1, 'Eve'), (1, 2, 'Hana'), (2, 1, 'Fay'), (2, 2, 'Gus');
   INSERT INTO friendships VALUES (1, 1, 2, 2), (2, 1, 3, 1);
+  INSERT INTO members VALUES (1, 1, 'Ida'), (2, 1, 'Jo'), (3, 1, 'Kim');
+  INSERT INTO alliances VALUES (1, 1, 2, 1), (1, 2, 3, 1), (3, 1, 1, 2);
   INSERT INTO notes VALUES (1, 1, 11, 'late'), (2, 2, 10, 'early');
 `;
 const DDL = `
@@ -130,6 +142,8 @@ const DDL = `
   CREATE TABLE catalog_courses (catalog_id INTEGER, course_tenant_id INTEGER, course_id INTEGER);
   CREATE TABLE persons (id INTEGER, tenant_id INTEGER, name TEXT, PRIMARY KEY (id, tenant_id));
   CREATE TABLE friendships (a_id INTEGER, a_tenant_id INTEGER, b_id INTEGER, b_tenant_id INTEGER);
+  CREATE TABLE members (id INTEGER PRIMARY KEY, tenant_id INTEGER, name TEXT);
+  CREATE TABLE alliances (a_id INTEGER, a_tenant_id INTEGER, b_id INTEGER, b_tenant_id INTEGER);
   CREATE TABLE notes (id INTEGER PRIMARY KEY, tenant_id INTEGER, student_id INTEGER, name TEXT);
 `;
 
@@ -139,8 +153,6 @@ let sqlite: Database;
 // biome-ignore lint/suspicious/noExplicitAny: the generated schema is loaded at run time
 let db: any;
 let app: FastifyInstance;
-
-const source = (name: string): string => readFileSync(join(repo, "out", `${name}.ts`), "utf8");
 
 describe("a reference over two columns, on a real database", () => {
   beforeAll(async () => {
@@ -156,7 +168,7 @@ describe("a reference over two columns, on a real database", () => {
       projectRoot: repo,
     });
     await runGen({
-      config: defineConfig({ outDir: join(repo, "service"), dialect: "sqlite", extStyle: "none", dbImport: "../db", generators: [entityFile(), contractTypes(), serviceFile()] }),
+      config: defineConfig({ outDir: join(repo, "service"), dialect: "sqlite", extStyle: "none", dbImport: "../db", generators: [entityFile(), contractTypes(), serviceFile({ runtimeImport: "@metaobjectsdev/runtime-ts" })] }),
       metadata: root,
       projectRoot: repo,
     });
@@ -196,7 +208,6 @@ describe("a reference over two columns, on a real database", () => {
   test("a self-join pairs each column with the one its reference names", async () => {
     const rows = await db.query.mentorships.findMany({ with: { pupil: true, mentor: true } });
     expect(rows.map((r: { pupil: { name: string }; mentor: { name: string } }) => [r.pupil.name, r.mentor.name])).toEqual([["Ben", "Ada"]]);
-    expect(source("Mentorship")).toContain("references: [students.id, students.tenantId]");
   });
 
   test("the many-to-many route answers only the linked rows", async () => {
@@ -206,15 +217,24 @@ describe("a reference over two columns, on a real database", () => {
   });
 
   test("a symmetric route joins both ends on the whole key", async () => {
-    const res = await app.inject({ method: "GET", url: "/persons/1/friends" });
-    expect(res.json().map((p: { name: string }) => p.name)).toEqual(["Gus"]);
-    expect(source("Person.routes")).toContain("sourceKey: [");
+    const friends = async (id: number): Promise<string[]> =>
+      (await app.inject({ method: "GET", url: `/persons/${id}/friends` })).json().map((p: { name: string }) => p.name);
+    expect(await friends(1)).toEqual(["Gus"]);
+    expect(await friends(2)).toEqual(["Eve"]);
   });
 
-  test("the generated service reads the relation on the whole key", async () => {
-    const files = readdirSync(join(repo, "service"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"));
-    const service = files.map((f) => readFileSync(join(repo, "service", f), "utf8")).find((s) => s.includes("function coursesOfCatalog"));
-    expect(service).toContain('targetKey: [{ junction: "course_tenant_id", target: "tenant_id" }, { junction: "course_id", target: "id" }],');
+  test("the generated service reads the relation on the whole key, from both ends", async () => {
+    const query = async (fn: string, id: number): Promise<string[]> => {
+      const module = (await import(pathToFileURL(join(repo, "service", "acme", "service", `${fn}.ts`)).href)) as
+        Record<string, (deps: { db: unknown }, id: number) => Promise<{ ok: boolean; value: { name: string }[] }>>;
+      const result = await module[fn]!({ db }, id);
+      expect(result.ok).toBe(true);
+      return result.value.map((row) => row.name);
+    };
+    expect(await query("coursesOfCatalog", 7)).toEqual(["Biology"]);
+    // Two link rows name a tenant their member is not in: the id alone would still match it.
+    expect(await query("alliesOfMember", 2)).toEqual(["Ida"]);
+    expect(await query("alliesOfMember", 3)).toEqual([]);
   });
 
   test("a view joins and correlates on the whole key", async () => {
