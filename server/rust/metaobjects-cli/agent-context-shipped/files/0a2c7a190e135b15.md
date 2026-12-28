@@ -17,6 +17,7 @@ migration reference).
 - When a generator's output is wrong — own the generator
 - `codegen-kotlin` generators
 - The JSON the API writes
+- Call timers
 
 ## Maven coordinates
 
@@ -324,3 +325,37 @@ polymorphic reads + per-subtype CRUD scoped by the discriminator (inject on crea
 subtype-scope + cross-subtype 404 on get/update/delete, immutable discriminator).
 The cross-port conformance tests gate both the HTTP wire shape and the
 single-table runtime semantics.
+
+## Call timers
+
+Adding `"timers": { "generate": true }` to `.metaobjects/config.json` emits timers into
+generated Kotlin Spring controllers (`KotlinSpringControllerGenerator`), declared services
+(`KotlinServiceGenerator`), and persistence repositories (`KotlinRepositoryGenerator`). Manual
+timing reuses `CallTimers` (`metaobjects-metadata`) and works with or without that setting:
+
+```kotlin
+import com.metaobjects.timers.CallTimers
+
+val quote = CallTimers.timed("acme::shipping::Shipment", "priceCheck") { priceOrder(order) }
+```
+
+To read timings over HTTP, add `"libraries": ["timers"]` to `.metaobjects/config.json` and
+mount the Spring Web MVC route (`metaobjects-core-spring`), passing the env var name that holds
+the secret key:
+
+```kotlin
+import com.metaobjects.spring.TimersRoute
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.web.servlet.function.RouterFunction
+import org.springframework.web.servlet.function.ServerResponse
+
+@Configuration
+class TimersConfig {
+    @Bean
+    fun timersRoute(): RouterFunction<ServerResponse> =
+        TimersRoute.route("TIMERS_KEY", "/api")
+}
+```
+
+See `references/call-timers.md` for when to wrap by hand, naming rules, nesting, and failures.
