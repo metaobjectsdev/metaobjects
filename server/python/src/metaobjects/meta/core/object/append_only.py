@@ -28,6 +28,7 @@ from ..relationship.relationship_constants import (
     RELATIONSHIP_ATTR_SOURCE_REF_FIELD,
     RELATIONSHIP_ATTR_THROUGH,
 )
+from ..relationship.relationship_references import resolve_relationship_reference
 from ...persistence.source.source_constants import (
     SOURCE_ATTR_RESOURCE,
     SOURCE_ROLE_PRIMARY,
@@ -50,7 +51,6 @@ APPEND_ONLY_CASCADE_DELETE_RULE_ID = "append-only-cascade-delete"
 _REFERENTIAL_ACTION_CASCADE = "cascade"
 _IDENTITY_ATTR_ON_DELETE = "onDelete"
 _IDENTITY_ATTR_REFERENCES = "references"
-_PAIRING_SUFFIXES = ("reference", "ref", "id", "key")
 
 _INDEX_CACHE: "weakref.WeakKeyDictionary[MetaData, tuple[set[int], set[tuple[str, str, str]]]]" = (
     weakref.WeakKeyDictionary()
@@ -185,63 +185,6 @@ def _effective_on_delete(rel: "MetaData") -> str | None:
     return ON_DELETE_DEFAULT_BY_SUBTYPE.get(rel.sub_type)
 
 
-def _ref_fk_field(ref: "MetaData") -> str | None:
-    raw = ref.get_meta_attr(IDENTITY_ATTR_FIELDS)
-    if isinstance(raw, (list, tuple)):
-        for item in raw:
-            if isinstance(item, str) and item:
-                return item
-        return None
-    if isinstance(raw, str):
-        for part in raw.split(","):
-            trimmed = part.strip()
-            if trimmed:
-                return trimmed
-    return None
-
-
-def _strip_one_suffix(value: str) -> str:
-    for suffix in _PAIRING_SUFFIXES:
-        if len(value) > len(suffix) and value.endswith(suffix):
-            return value[: -len(suffix)]
-    return value
-
-
-def _reference_pairing_keys(ref: "MetaData") -> set[str]:
-    keys: set[str] = set()
-    for val in (ref.name, _ref_fk_field(ref)):
-        if val:
-            lower = val.lower()
-            keys.add(lower)
-            keys.add(_strip_one_suffix(lower))
-    return keys
-
-
-def _resolve_relationship_reference(
-    holder: "MetaData",
-    relationship_name: str,
-    target_entity: "MetaData",
-    source_ref_field: str | None,
-) -> "MetaData | None":
-    candidates = [
-        ref
-        for ref in _effective_references(holder)
-        if _ref_fk_field(ref) is not None and ref_target(ref, _IDENTITY_ATTR_REFERENCES) is target_entity
-    ]
-    if not candidates:
-        return None
-    if len(candidates) == 1:
-        return candidates[0]
-    if source_ref_field:
-        for c in candidates:
-            if _ref_fk_field(c) == source_ref_field:
-                return c
-        return None
-    wanted = relationship_name.lower()
-    paired = [c for c in candidates if wanted in _reference_pairing_keys(c)]
-    return paired[0] if len(paired) == 1 else None
-
-
 def _find_sibling_relationship(
     child: "MetaData", ref: "MetaData", parent: "MetaData"
 ) -> "MetaData | None":
@@ -252,7 +195,7 @@ def _find_sibling_relationship(
             continue
         srf = r.get_meta_attr(RELATIONSHIP_ATTR_SOURCE_REF_FIELD)
         source_ref_field = srf if isinstance(srf, str) and srf else None
-        if _resolve_relationship_reference(child, r.name, parent, source_ref_field) is ref:
+        if resolve_relationship_reference(child, r.name, parent, source_ref_field) is ref:
             return r
     return None
 

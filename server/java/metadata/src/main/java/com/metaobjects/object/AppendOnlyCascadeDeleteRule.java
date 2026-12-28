@@ -24,13 +24,12 @@ import com.metaobjects.modelrules.ModelRule;
 import com.metaobjects.modelrules.ModelRuleContext;
 import com.metaobjects.modelrules.ModelRuleFinding;
 import com.metaobjects.relationship.MetaRelationship;
+import com.metaobjects.relationship.RelationshipReferences;
 import com.metaobjects.systems.SystemsRules;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
 /**
  * Core model rule — {@code WARN_APPEND_ONLY_CASCADE_DELETE}: advises when a relationship or
@@ -46,7 +45,6 @@ public final class AppendOnlyCascadeDeleteRule implements ModelRule {
     public static final String RULE_ID = "append-only-cascade-delete";
     public static final String PROVIDER_ID = "metaobjects-core-types";
     private static final String REFERENTIAL_ACTION_CASCADE = "cascade";
-    private static final String[] PAIRING_SUFFIXES = { "reference", "ref", "id", "key" };
 
     public static final AppendOnlyCascadeDeleteRule INSTANCE = new AppendOnlyCascadeDeleteRule();
 
@@ -106,66 +104,13 @@ public final class AppendOnlyCascadeDeleteRule implements ModelRule {
         return MetaRelationship.ON_DELETE_DEFAULT_BY_SUBTYPE.get(rel.getSubType());
     }
 
-    private static String refFkField(ReferenceIdentity ref) {
-        List<String> fields = ref.getFields();
-        for (String f : fields) {
-            if (f != null && !f.isEmpty()) return f;
-        }
-        return null;
-    }
-
-    private static String stripOneSuffix(String value) {
-        for (String suffix : PAIRING_SUFFIXES) {
-            if (value.length() > suffix.length() && value.endsWith(suffix)) {
-                return value.substring(0, value.length() - suffix.length());
-            }
-        }
-        return value;
-    }
-
-    private static Set<String> referencePairingKeys(ReferenceIdentity ref) {
-        Set<String> keys = new HashSet<>();
-        addPairingKey(keys, ref.getShortName());
-        addPairingKey(keys, refFkField(ref));
-        return keys;
-    }
-
-    private static void addPairingKey(Set<String> keys, String value) {
-        if (value == null || value.isEmpty()) return;
-        String lower = value.toLowerCase(Locale.ROOT);
-        keys.add(lower);
-        keys.add(stripOneSuffix(lower));
-    }
-
-    private static ReferenceIdentity resolveRelationshipReference(
-            MetaObject holder, String relationshipName, MetaObject targetEntity, String sourceRefField) {
-        List<ReferenceIdentity> candidates = holder.getChildren(ReferenceIdentity.class).stream()
-            .filter(r -> refFkField(r) != null
-                && References.refTarget(r, ReferenceIdentity.ATTR_REFERENCES) == targetEntity)
-            .toList();
-        if (candidates.isEmpty()) return null;
-        if (candidates.size() == 1) return candidates.get(0);
-
-        if (sourceRefField != null && !sourceRefField.isEmpty()) {
-            for (ReferenceIdentity c : candidates) {
-                if (sourceRefField.equals(refFkField(c))) return c;
-            }
-            return null;
-        }
-
-        String wanted = relationshipName.toLowerCase(Locale.ROOT);
-        List<ReferenceIdentity> paired = candidates.stream()
-            .filter(c -> referencePairingKeys(c).contains(wanted))
-            .toList();
-        return paired.size() == 1 ? paired.get(0) : null;
-    }
-
     private static MetaRelationship findSiblingRelationship(
             MetaObject child, ReferenceIdentity ref, MetaObject parent) {
         for (MetaRelationship r : child.getChildren(MetaRelationship.class)) {
             if (r.getThrough() != null) continue;
             if (References.refTarget(r, MetaRelationship.ATTR_OBJECT_REF) != parent) continue;
-            if (resolveRelationshipReference(child, r.getShortName(), parent, r.getSourceRefField()) == ref) {
+            if (RelationshipReferences.resolveRelationshipReference(
+                    child, r.getShortName(), parent, r.getSourceRefField()) == ref) {
                 return r;
             }
         }

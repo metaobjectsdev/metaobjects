@@ -209,3 +209,77 @@ def test_dotted_references_are_still_ambiguous_without_disambiguation() -> None:
     assert "alphaRef(alphaFk), betaRef(betaFk)" in result.errors[0].message
     match = _find_object(result.root, "Match")
     assert resolve_relationship_reference(match, "winner", _team(match)) is None
+
+
+def test_composite_source_ref_field_picks_later_column_and_refuses_shared() -> None:
+    doc = {"metadata.root": {"package": "repro", "children": [
+        {"object.entity": {"name": "Hub", "children": [
+            {"field.long": {"name": "tenantId"}},
+            {"field.long": {"name": "regionId"}},
+            {"field.string": {"name": "hubCode"}},
+            {"identity.primary": {"name": "pk", "@fields": ["tenantId", "regionId", "hubCode"]}},
+        ]}},
+        {"object.entity": {"name": "Shipment", "children": [
+            {"field.long": {"name": "id"}},
+            {"field.long": {"name": "tenantId"}},
+            {"field.long": {"name": "regionId"}},
+            {"field.string": {"name": "originCode"}},
+            {"field.string": {"name": "destCode"}},
+            {"identity.primary": {"name": "pk", "@fields": ["id"]}},
+            {"identity.reference": {"name": "originRef", "@fields": ["tenantId", "regionId", "originCode"], "@references": "Hub"}},
+            {"identity.reference": {"name": "destRef", "@fields": ["tenantId", "regionId", "destCode"], "@references": "Hub"}},
+            {"relationship.association": {"name": "departure", "@objectRef": "Hub", "@cardinality": "one", "@sourceRefField": "originCode"}},
+            {"relationship.association": {"name": "arrival", "@objectRef": "Hub", "@cardinality": "one", "@sourceRefField": "destCode"}},
+            {"relationship.association": {"name": "origin", "@objectRef": "Hub", "@cardinality": "one", "@sourceRefField": "regionId"}},
+        ]}},
+    ]}}
+    result = MetaDataLoader().load([InMemoryStringSource(json.dumps(doc))])
+    assert [e.code.value for e in result.errors] == ["ERR_INVALID_RELATIONSHIP"]
+    msg = result.errors[0].message
+    assert "originRef(tenantId, regionId, originCode)" in msg
+    assert "destRef(tenantId, regionId, destCode)" in msg
+    assert "only one of them" in msg
+    shipment = _find_object(result.root, "Shipment")
+    hub = _find_object(result.root, "Hub")
+    resolved_origin = resolve_relationship_reference(shipment, "departure", hub, "originCode")
+    resolved_dest = resolve_relationship_reference(shipment, "arrival", hub, "destCode")
+    assert resolved_origin is not None and resolved_origin.name == "originRef"
+    assert resolved_dest is not None and resolved_dest.name == "destRef"
+    assert resolve_relationship_reference(shipment, "origin", hub, "regionId") is None
+    assert resolve_relationship_reference(shipment, "origin", hub, "tenantId") is None
+
+
+def test_composite_m2m_directed_self_join_later_column_and_ambiguous() -> None:
+    from metaobjects.meta.core.relationship.derive_m2m_fields import derive_m2m_references
+    from metaobjects.meta.core.relationship.meta_relationship import MetaRelationship
+
+    def _model(srf: str) -> dict:
+        return {"metadata.root": {"package": "repro", "children": [
+            {"object.entity": {"name": "Vertex", "children": [
+                {"field.long": {"name": "tenantId"}},
+                {"field.long": {"name": "vertexId"}},
+                {"identity.primary": {"name": "pk", "@fields": ["tenantId", "vertexId"]}},
+                {"relationship.association": {"name": "outgoing", "@cardinality": "many", "@objectRef": "Vertex", "@through": "Edge", "@sourceRefField": srf}},
+            ]}},
+            {"object.entity": {"name": "Edge", "children": [
+                {"field.long": {"name": "tenantId"}},
+                {"field.long": {"name": "fromVertexId"}},
+                {"field.long": {"name": "toVertexId"}},
+                {"identity.primary": {"name": "pk", "@fields": ["tenantId", "fromVertexId", "toVertexId"]}},
+                {"identity.reference": {"name": "fromRef", "@fields": ["tenantId", "fromVertexId"], "@references": "Vertex"}},
+                {"identity.reference": {"name": "toRef", "@fields": ["tenantId", "toVertexId"], "@references": "Vertex"}},
+            ]}},
+        ]}}
+
+    ok = MetaDataLoader().load([InMemoryStringSource(json.dumps(_model("fromVertexId")))])
+    assert ok.errors == []
+    vertex = _find_object(ok.root, "Vertex")
+    rel = next(c for c in vertex.children() if isinstance(c, MetaRelationship))
+    refs = derive_m2m_references(rel, vertex)
+    assert refs.source.name == "fromRef" and refs.target.name == "toRef"
+
+    bad = MetaDataLoader().load([InMemoryStringSource(json.dumps(_model("tenantId")))])
+    assert [e.code.value for e in bad.errors] == ["ERR_INVALID_RELATIONSHIP"]
+    assert "fromRef(tenantId, fromVertexId)" in bad.errors[0].message
+    assert "toRef(tenantId, toVertexId)" in bad.errors[0].message
+    assert "only one of them" in bad.errors[0].message

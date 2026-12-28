@@ -196,13 +196,21 @@ public static class M2MDerivation
         }
 
         // Directed self-join: @sourceRefField names the source-side FK; the other ref is the target.
-        var directedSourceRef = refs.FirstOrDefault(r => RefFkField(r) == sourceRefField);
-        if (directedSourceRef is null)
+        var match = RelationshipReferences.MatchReferenceBySourceRefField(refs, sourceRefField);
+        if (match.Kind == RelationshipReferences.SourceRefFieldMatchKind.Ambiguous)
+        {
+            throw new M2MDerivationException(
+                $"@sourceRefField \"{sourceRefField}\" on \"{declaring.Name}.{rel.Name}\" matches both " +
+                $"identity.reference nodes on junction \"{throughName}\" and cannot tell them apart. " +
+                $"Candidates: {RelationshipReferences.FormatReferenceCandidates(refs)}. Name a column only one of them has.");
+        }
+        if (match.Kind == RelationshipReferences.SourceRefFieldMatchKind.None)
         {
             throw new M2MDerivationException(
                 $"@sourceRefField \"{sourceRefField}\" on \"{declaring.Name}.{rel.Name}\" does not match any " +
-                $"identity.reference FK field on junction \"{throughName}\"");
+                $"identity.reference FK field on junction \"{throughName}\". Candidates: {RelationshipReferences.FormatReferenceCandidates(refs)}.");
         }
+        var directedSourceRef = match.Reference!;
         var directedTargetRef = refs.FirstOrDefault(r => !ReferenceEquals(r, directedSourceRef));
         var directedTargetField = directedTargetRef is not null ? RefFkField(directedTargetRef) : null;
         if (directedTargetField is null)

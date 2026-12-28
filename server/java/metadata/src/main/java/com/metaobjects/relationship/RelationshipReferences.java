@@ -66,24 +66,78 @@ public final class RelationshipReferences {
         return value;
     }
 
-    // refFkField / stripPackage moved to the package-private ReferenceFkUtil (fix
-    // round 1, finding 5) — they were byte-for-byte duplicates of M2MFields' own
-    // private copies, and both classes live in this same package.
+    /** Result of matching {@code @sourceRefField} against candidate references. */
+    public enum SourceRefFieldMatchKind { MATCHED, AMBIGUOUS, NONE }
+
+    /** Outcome of matching {@code @sourceRefField} against candidate references. */
+    public record SourceRefFieldMatch(
+            SourceRefFieldMatchKind kind,
+            ReferenceIdentity reference,
+            int matchCount) {}
+
+    /**
+     * Render candidate references as {@code name(fkField)} or {@code name(fieldA, fieldB, ...)}
+     * so composite references sharing a prefix column print distinguishably.
+     */
+    public static String formatReferenceCandidates(List<ReferenceIdentity> candidates) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < candidates.size(); i++) {
+            if (i > 0) sb.append(", ");
+            ReferenceIdentity c = candidates.get(i);
+            sb.append(c.getShortName()).append('(').append(String.join(", ", c.getFields())).append(')');
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Pick one candidate reference by {@code @sourceRefField}:
+     * (1) candidates whose first column is {@code declared}: exactly one -&gt; take it;
+     * (2) otherwise candidates that have {@code declared} as any column: exactly one -&gt; take it;
+     * (3) otherwise ambiguous (&gt; 1) or none (0).
+     */
+    public static SourceRefFieldMatch matchReferenceBySourceRefField(
+            List<ReferenceIdentity> candidates, String declared) {
+        List<ReferenceIdentity> firstMatches = new ArrayList<>();
+        for (ReferenceIdentity c : candidates) {
+            List<String> fields = c.getFields();
+            if (!fields.isEmpty() && declared.equals(fields.get(0))) firstMatches.add(c);
+        }
+        if (firstMatches.size() == 1) {
+            return new SourceRefFieldMatch(SourceRefFieldMatchKind.MATCHED, firstMatches.get(0), 1);
+        }
+        List<ReferenceIdentity> anyMatches = new ArrayList<>();
+        for (ReferenceIdentity c : candidates) {
+            if (c.getFields().contains(declared)) anyMatches.add(c);
+        }
+        if (anyMatches.size() == 1) {
+            return new SourceRefFieldMatch(SourceRefFieldMatchKind.MATCHED, anyMatches.get(0), 1);
+        }
+        if (anyMatches.size() > 1) {
+            return new SourceRefFieldMatch(SourceRefFieldMatchKind.AMBIGUOUS, null, anyMatches.size());
+        }
+        return new SourceRefFieldMatch(SourceRefFieldMatchKind.NONE, null, 0);
+    }
+
+    private static Set<String> pairingKeysFor(ReferenceIdentity ref, List<String> fields) {
+        Set<String> keys = new HashSet<>();
+        addPairingKey(keys, ref.getShortName());
+        for (String field : fields) {
+            addPairingKey(keys, field);
+        }
+        return keys;
+    }
 
     /**
      * The set of lowercased names a candidate reference answers to: its own name
-     * (short name — a reference is never itself package-qualified) and its FK
-     * field, each with and without one stripped suffix.
+     * (short name — a reference is never itself package-qualified) and every FK
+     * column in its {@code @fields}, each with and without one stripped suffix.
      *
      * <p>{@code toLowerCase(Locale.ROOT)} — never the no-arg {@code toLowerCase()} — so
      * behaviour does not depend on the JVM's default locale (a Turkish-locale JVM lower-
      * cases {@code "I"} to {@code "ı"}, not {@code "i"}).</p>
      */
     public static Set<String> referencePairingKeys(ReferenceIdentity ref) {
-        Set<String> keys = new HashSet<>();
-        addPairingKey(keys, ref.getShortName());
-        addPairingKey(keys, ReferenceFkUtil.refFkField(ref));
-        return keys;
+        return pairingKeysFor(ref, ref.getFields());
     }
 
     private static void addPairingKey(Set<String> keys, String value) {
@@ -118,9 +172,10 @@ public final class RelationshipReferences {
      * through? The ladder, in order:
      * <ol>
      *   <li>exactly one candidate -&gt; that one (the common case; unchanged behaviour)</li>
-     *   <li>{@code @sourceRefField} declared -&gt; the candidate whose FK field it names,
-     *       SHORT-CIRCUITING (does not fall through to name-pairing on a miss)</li>
-     *   <li>exactly one candidate name-pairs -&gt; that one</li>
+     *   <li>{@code @sourceRefField} declared -&gt; unique first-column match, else unique
+     *       any-column match, SHORT-CIRCUITING (does not fall through to name-pairing on a miss)</li>
+     *   <li>exactly one candidate name-pairs (unique match on name + first column, else unique
+     *       match on name + any column) -&gt; that one</li>
      *   <li>otherwise -&gt; {@code null} (caller reports the ambiguity)</li>
      * </ol>
      * Returns {@code null} for "no candidate" and "cannot choose" alike; callers that need
@@ -186,17 +241,23 @@ public final class RelationshipReferences {
         if (candidates.size() == 1) return candidates.get(0);
 
         if (sourceRefField != null && !sourceRefField.isEmpty()) {
-            for (ReferenceIdentity ref : candidates) {
-                if (sourceRefField.equals(ReferenceFkUtil.refFkField(ref))) return ref;
-            }
-            return null;
+            SourceRefFieldMatch match = matchReferenceBySourceRefField(candidates, sourceRefField);
+            return match.kind() == SourceRefFieldMatchKind.MATCHED ? match.reference() : null;
         }
 
         String wanted = relationshipName.toLowerCase(Locale.ROOT);
-        List<ReferenceIdentity> paired = new ArrayList<>();
+        List<ReferenceIdentity> pairedFirst = new ArrayList<>();
         for (ReferenceIdentity ref : candidates) {
-            if (referencePairingKeys(ref).contains(wanted)) paired.add(ref);
+            List<String> fields = ref.getFields();
+            List<String> firstOnly = fields.isEmpty() ? List.of() : List.of(fields.get(0));
+            if (pairingKeysFor(ref, firstOnly).contains(wanted)) pairedFirst.add(ref);
         }
-        return paired.size() == 1 ? paired.get(0) : null;
+        if (pairedFirst.size() == 1) return pairedFirst.get(0);
+
+        List<ReferenceIdentity> pairedAny = new ArrayList<>();
+        for (ReferenceIdentity ref : candidates) {
+            if (referencePairingKeys(ref).contains(wanted)) pairedAny.add(ref);
+        }
+        return pairedAny.size() == 1 ? pairedAny.get(0) : null;
     }
 }

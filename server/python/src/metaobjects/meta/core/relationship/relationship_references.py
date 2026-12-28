@@ -87,15 +87,40 @@ def reference_target_entity(ref: MetaData) -> str | None:
 
 
 def _first_fk_field(ref: MetaData) -> str | None:
-    """The FK field a reference is anchored on (first field; composite FKs
-    pair on their first column)."""
+    """The FK field a reference is anchored on (first column)."""
     fields = reference_fields(ref)
     return fields[0] if fields else None
 
 
-def reference_pairing_keys(ref: MetaData) -> set[str]:
-    """The set of lowercased names a candidate reference answers to: its own
-    name and its FK field, each with and without one stripped suffix."""
+def format_reference_candidates(candidates: list[MetaData]) -> str:
+    """Render candidate references as ``name(fkField)`` or
+    ``name(fieldA, fieldB, ...)`` so composite references sharing a prefix
+    column print distinguishably.
+    """
+    return ", ".join(f"{c.name}({', '.join(reference_fields(c))})" for c in candidates)
+
+
+def match_reference_by_source_ref_field(
+    candidates: list[MetaData], declared: str
+) -> tuple[str, MetaData | None, int]:
+    """Pick one candidate reference by ``@sourceRefField``:
+
+      1. candidates whose FIRST column is ``declared``: exactly one -> ``("matched", ref, 1)``.
+      2. otherwise candidates having ``declared`` as ANY column: exactly one -> ``("matched", ref, 1)``.
+      3. otherwise -> ``("ambiguous", None, count)`` if > 1, else ``("none", None, 0)``.
+    """
+    first_matches = [c for c in candidates if reference_fields(c)[:1] == [declared]]
+    if len(first_matches) == 1:
+        return ("matched", first_matches[0], 1)
+    any_matches = [c for c in candidates if declared in reference_fields(c)]
+    if len(any_matches) == 1:
+        return ("matched", any_matches[0], 1)
+    if len(any_matches) > 1:
+        return ("ambiguous", None, len(any_matches))
+    return ("none", None, 0)
+
+
+def _pairing_keys_for(ref: MetaData, fields: list[str]) -> set[str]:
     keys: set[str] = set()
 
     def _add(value: str | None) -> None:
@@ -106,8 +131,16 @@ def reference_pairing_keys(ref: MetaData) -> set[str]:
         keys.add(_strip_one_suffix(lower))
 
     _add(ref.name)
-    _add(_first_fk_field(ref))
+    for field in fields:
+        _add(field)
     return keys
+
+
+def reference_pairing_keys(ref: MetaData) -> set[str]:
+    """The set of lowercased names a candidate reference answers to: its own
+    name and every FK column in its ``@fields``, each with and without one
+    stripped suffix."""
+    return _pairing_keys_for(ref, reference_fields(ref))
 
 
 def reference_candidates_for(holder: MetaData, target: MetaData | None) -> list[MetaData]:
@@ -142,8 +175,10 @@ def resolve_relationship_reference(
     navigate through? The ladder, in order:
 
       1. exactly one candidate            -> that one (the common case; unchanged behaviour)
-      2. ``@sourceRefField`` declared     -> the candidate whose FK field it names
-      3. exactly one candidate name-pairs -> that one
+      2. ``@sourceRefField`` declared     -> unique first-column match, else unique any-column
+                                             match, else None (never falls through)
+      3. exactly one candidate name-pairs -> unique match on name + first column, else unique
+                                             match on name + any column
       4. otherwise                        -> None (caller reports the ambiguity)
 
     Returns None for "no candidate" and "cannot choose" alike; callers that
@@ -156,10 +191,14 @@ def resolve_relationship_reference(
         return candidates[0]
 
     if source_ref_field is not None and source_ref_field != "":
-        return next(
-            (c for c in candidates if _first_fk_field(c) == source_ref_field), None
-        )
+        kind, matched, _ = match_reference_by_source_ref_field(candidates, source_ref_field)
+        return matched if kind == "matched" else None
 
     wanted = relationship_name.lower()
-    paired = [c for c in candidates if wanted in reference_pairing_keys(c)]
-    return paired[0] if len(paired) == 1 else None
+    paired_first = [
+        c for c in candidates if wanted in _pairing_keys_for(c, reference_fields(c)[:1])
+    ]
+    if len(paired_first) == 1:
+        return paired_first[0]
+    paired_any = [c for c in candidates if wanted in reference_pairing_keys(c)]
+    return paired_any[0] if len(paired_any) == 1 else None

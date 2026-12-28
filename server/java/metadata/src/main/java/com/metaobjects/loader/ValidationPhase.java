@@ -2001,17 +2001,30 @@ public final class ValidationPhase {
                 ErrorCode.ERR_INVALID_RELATIONSHIP, rel.getSource()));
             return;
         }
-        // @sourceRefField (if present) must match one of the junction's reference FK fields.
+        // @sourceRefField (if present) must identify exactly one of the junction's references.
         if (hasSourceRefField) {
-            List<String> fkFields = junctionReferenceFkFields(junction);
-            if (!fkFields.contains(sourceRefField)) {
+            List<ReferenceIdentity> refs = junctionReferences(junction);
+            RelationshipReferences.SourceRefFieldMatch match =
+                RelationshipReferences.matchReferenceBySourceRefField(refs, sourceRefField);
+            if (match.kind() == RelationshipReferences.SourceRefFieldMatchKind.AMBIGUOUS) {
+                errors.add(new MetaDataException(
+                    ErrorMessageConstants.ERR_INVALID_RELATIONSHIP
+                        + ": relationship \"" + declaringEntity.getShortName() + "." + rel.getShortName()
+                        + "\" @" + MetaRelationship.ATTR_SOURCE_REF_FIELD + " \"" + sourceRefField
+                        + "\" matches multiple identity.reference nodes on junction \"" + through
+                        + "\" and cannot tell them apart. Candidates: "
+                        + RelationshipReferences.formatReferenceCandidates(refs)
+                        + ". Name a column only one of them has.",
+                    ErrorCode.ERR_INVALID_RELATIONSHIP, rel.getSource()));
+            } else if (match.kind() == RelationshipReferences.SourceRefFieldMatchKind.NONE) {
                 errors.add(new MetaDataException(
                     ErrorMessageConstants.ERR_INVALID_RELATIONSHIP
                         + ": relationship \"" + declaringEntity.getShortName() + "." + rel.getShortName()
                         + "\" @" + MetaRelationship.ATTR_SOURCE_REF_FIELD + " \"" + sourceRefField
                         + "\" does not match any identity.reference FK field on junction \""
-                        + through + "\". Available: "
-                        + (fkFields.isEmpty() ? "(none)" : String.join(", ", fkFields)) + ".",
+                        + through + "\". Candidates: "
+                        + RelationshipReferences.formatReferenceCandidates(refs)
+                        + ". Name a column only one of them has.",
                     ErrorCode.ERR_INVALID_RELATIONSHIP, rel.getSource()));
             }
         }
@@ -2080,19 +2093,25 @@ public final class ValidationPhase {
                     // step 1 ("exactly one candidate -> that one") would otherwise
                     // silently return the lone candidate even when it disagrees
                     // with the declared field. The author named a specific FK; it
-                    // must exist, whether there are zero, one, or many candidates.
-                    boolean matchesDeclared = candidates.stream().anyMatch(c -> {
-                        List<String> fields = c.getFields();
-                        return !fields.isEmpty() && declared.equals(fields.get(0));
-                    });
-                    if (matchesDeclared) continue;
-                    errors.add(new MetaDataException(
-                        ErrorMessageConstants.ERR_INVALID_RELATIONSHIP
+                    // must pick exactly one candidate, never fall through to name pairing.
+                    RelationshipReferences.SourceRefFieldMatch match =
+                        RelationshipReferences.matchReferenceBySourceRefField(candidates, declared);
+                    if (match.kind() == RelationshipReferences.SourceRefFieldMatchKind.MATCHED) continue;
+                    String msg = match.kind() == RelationshipReferences.SourceRefFieldMatchKind.AMBIGUOUS
+                        ? ErrorMessageConstants.ERR_INVALID_RELATIONSHIP
+                            + ": relationship \"" + obj.getShortName() + "." + rel.getShortName()
+                            + "\" sets @" + MetaRelationship.ATTR_SOURCE_REF_FIELD + " \"" + declared
+                            + "\", which matches " + match.matchCount() + " identity.reference nodes targeting \""
+                            + objectRef + "\" and cannot tell them apart. Candidates: "
+                            + RelationshipReferences.formatReferenceCandidates(candidates)
+                            + ". Name a column only one of them has."
+                        : ErrorMessageConstants.ERR_INVALID_RELATIONSHIP
                             + ": relationship \"" + obj.getShortName() + "." + rel.getShortName()
                             + "\" sets @" + MetaRelationship.ATTR_SOURCE_REF_FIELD + " \"" + declared
                             + "\", which names no identity.reference targeting \"" + objectRef
-                            + "\". Candidates: " + formatReferenceCandidates(candidates) + ".",
-                        ErrorCode.ERR_INVALID_RELATIONSHIP, rel.getSource()));
+                            + "\". Candidates: " + RelationshipReferences.formatReferenceCandidates(candidates) + "."
+                            + (candidates.size() > 1 ? " Name a column only one of them has." : "");
+                    errors.add(new MetaDataException(msg, ErrorCode.ERR_INVALID_RELATIONSHIP, rel.getSource()));
                     continue;
                 }
 
@@ -2110,7 +2129,7 @@ public final class ValidationPhase {
                         + "\" is ambiguous: \"" + obj.getShortName() + "\" declares " + candidates.size()
                         + " identity.reference nodes targeting \"" + objectRef + "\" and the relationship"
                         + " name does not pair with exactly one. Candidates: "
-                        + formatReferenceCandidates(candidates) + ". Set @"
+                        + RelationshipReferences.formatReferenceCandidates(candidates) + ". Set @"
                         + MetaRelationship.ATTR_SOURCE_REF_FIELD + " to the FK field this relationship navigates.",
                     ErrorCode.ERR_INVALID_RELATIONSHIP, rel.getSource()));
             }
@@ -2249,27 +2268,12 @@ public final class ValidationPhase {
         if (countJunctionReferences(junction) != 2) return true;
         String sourceRefField = rel.getSourceRefField();
         if (sourceRefField != null && !sourceRefField.isEmpty()) {
-            if (!junctionReferenceFkFields(junction).contains(sourceRefField)) return true;
+            if (RelationshipReferences.matchReferenceBySourceRefField(junctionReferences(junction), sourceRefField)
+                    .kind() != RelationshipReferences.SourceRefFieldMatchKind.MATCHED) {
+                return true;
+            }
         }
         return false;
-    }
-
-    /** Render a candidate reference as {@code name(fkField)}, or {@code name(fieldA, fieldB)}
-     *  for a composite reference — so two composite references sharing a first column still
-     *  print distinguishably.
-     *
-     *  <p>NOTE: this is display only. Matching (both here and in
-     *  {@link RelationshipReferences#resolveRelationshipReference}) still keys on the first
-     *  field alone — a composite reference cannot actually be disambiguated by
-     *  @sourceRefField. That's a documented limitation, not fixed by this rendering.</p> */
-    private static String formatReferenceCandidates(List<ReferenceIdentity> candidates) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < candidates.size(); i++) {
-            if (i > 0) sb.append(", ");
-            ReferenceIdentity c = candidates.get(i);
-            sb.append(c.getShortName()).append('(').append(String.join(", ", c.getFields())).append(')');
-        }
-        return sb.toString();
     }
 
     /** The relationship's own (effective, resolving) {@code @cardinality}, or
@@ -2301,15 +2305,14 @@ public final class ValidationPhase {
         return n;
     }
 
-    /** The first {@code @fields} entry of each {@code identity.reference} child
-     *  (the physical FK column on the junction), in declaration order.
+    /** A junction's effective {@code identity.reference} children, in declaration order.
      *  ADR-0039: resolving — see {@link #countJunctionReferences}. */
-    private static List<String> junctionReferenceFkFields(MetaObject junction) {
-        List<String> out = new java.util.ArrayList<>();
+    private static List<ReferenceIdentity> junctionReferences(MetaObject junction) {
+        List<ReferenceIdentity> out = new java.util.ArrayList<>();
         for (MetaIdentity child : junction.getIdentities()) {
-            if (!MetaIdentity.SUBTYPE_REFERENCE.equals(child.getSubType())) continue;
-            List<String> fields = child.getFields();
-            if (!fields.isEmpty()) out.add(fields.get(0));
+            if (child instanceof ReferenceIdentity ref) {
+                out.add(ref);
+            }
         }
         return out;
     }

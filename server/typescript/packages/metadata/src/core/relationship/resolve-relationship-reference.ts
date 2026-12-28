@@ -30,16 +30,44 @@ function stripOneSuffix(value: string): string {
   return value;
 }
 
-/** The FK field a reference is anchored on (first field; composite FKs pair on their first column). */
+/** The FK field a reference is anchored on (first column). */
 function refFkField(ref: MetaReferenceIdentity): string | undefined {
   return ref.fields.length > 0 ? ref.fields[0] : undefined;
 }
 
 /**
- * The set of lowercased names a candidate reference answers to: its own name
- * and its FK field, each with and without one stripped suffix.
+ * Render candidate references as `name(fkField)` or `name(fieldA, fieldB, ...)`
+ * so composite references sharing a prefix column print distinguishably.
  */
-export function referencePairingKeys(ref: MetaReferenceIdentity): Set<string> {
+export function formatReferenceCandidates(candidates: readonly MetaReferenceIdentity[]): string {
+  return candidates.map((c) => `${c.name}(${c.fields.join(", ")})`).join(", ");
+}
+
+/** Result of matching `@sourceRefField` against a set of candidate references. */
+export type SourceRefFieldMatch =
+  | { readonly kind: "matched"; readonly ref: MetaReferenceIdentity }
+  | { readonly kind: "ambiguous"; readonly matches: readonly MetaReferenceIdentity[] }
+  | { readonly kind: "none" };
+
+/**
+ * Pick one candidate reference by `@sourceRefField`:
+ *   1. candidates whose FIRST column is `declared`: exactly one -> take it.
+ *   2. otherwise candidates that have `declared` as ANY column: exactly one -> take it.
+ *   3. otherwise -> ambiguous (more than one) or none (zero).
+ */
+export function matchReferenceBySourceRefField(
+  candidates: readonly MetaReferenceIdentity[],
+  declared: string,
+): SourceRefFieldMatch {
+  const firstMatches = candidates.filter((c) => c.fields[0] === declared);
+  if (firstMatches.length === 1) return { kind: "matched", ref: firstMatches[0]! };
+  const anyMatches = candidates.filter((c) => c.fields.includes(declared));
+  if (anyMatches.length === 1) return { kind: "matched", ref: anyMatches[0]! };
+  if (anyMatches.length > 1) return { kind: "ambiguous", matches: anyMatches };
+  return { kind: "none" };
+}
+
+function pairingKeysFor(ref: MetaReferenceIdentity, fields: readonly string[]): Set<string> {
   const keys = new Set<string>();
   const add = (value: string | undefined): void => {
     if (!value) return;
@@ -48,8 +76,16 @@ export function referencePairingKeys(ref: MetaReferenceIdentity): Set<string> {
     keys.add(stripOneSuffix(lower));
   };
   add(ref.name);
-  add(refFkField(ref));
+  for (const field of fields) add(field);
   return keys;
+}
+
+/**
+ * The set of lowercased names a candidate reference answers to: its own name
+ * and every FK column in its `@fields`, each with and without one stripped suffix.
+ */
+export function referencePairingKeys(ref: MetaReferenceIdentity): Set<string> {
+  return pairingKeysFor(ref, ref.fields);
 }
 
 /**
@@ -74,8 +110,10 @@ export function referenceCandidatesFor(
  * through? The ladder, in order:
  *
  *   1. exactly one candidate            -> that one (the common case; unchanged behaviour)
- *   2. `@sourceRefField` declared       -> the candidate whose FK field it names
- *   3. exactly one candidate name-pairs -> that one
+ *   2. `@sourceRefField` declared       -> unique first-column match, else unique any-column
+ *                                          match, else undefined (never falls through)
+ *   3. exactly one candidate name-pairs -> unique match on name + first column, else unique
+ *                                          match on name + any column
  *   4. otherwise                        -> undefined (caller reports the ambiguity)
  *
  * Returns undefined for "no candidate" and "cannot choose" alike; callers that
@@ -92,10 +130,15 @@ export function resolveRelationshipReference(
   if (candidates.length === 1) return candidates[0];
 
   if (sourceRefField !== undefined && sourceRefField !== "") {
-    return candidates.find((ref) => refFkField(ref) === sourceRefField);
+    const match = matchReferenceBySourceRefField(candidates, sourceRefField);
+    return match.kind === "matched" ? match.ref : undefined;
   }
 
   const wanted = relationshipName.toLowerCase();
-  const paired = candidates.filter((ref) => referencePairingKeys(ref).has(wanted));
-  return paired.length === 1 ? paired[0] : undefined;
+  const pairedFirst = candidates.filter((ref) =>
+    pairingKeysFor(ref, ref.fields.slice(0, 1)).has(wanted),
+  );
+  if (pairedFirst.length === 1) return pairedFirst[0];
+  const pairedAny = candidates.filter((ref) => referencePairingKeys(ref).has(wanted));
+  return pairedAny.length === 1 ? pairedAny[0] : undefined;
 }

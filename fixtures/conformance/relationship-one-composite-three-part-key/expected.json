@@ -1,0 +1,117 @@
+{
+  "metadata.root": {
+    "package": "acme::freight",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Hub",
+          "children": [
+            {
+              "field.long": {
+                "name": "tenantId"
+              }
+            },
+            {
+              "field.long": {
+                "name": "regionId"
+              }
+            },
+            {
+              "field.string": {
+                "name": "hubCode"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "tenantId",
+                  "regionId",
+                  "hubCode"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Shipment",
+          "children": [
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "field.long": {
+                "name": "tenantId"
+              }
+            },
+            {
+              "field.long": {
+                "name": "regionId"
+              }
+            },
+            {
+              "field.string": {
+                "name": "originCode"
+              }
+            },
+            {
+              "field.string": {
+                "name": "destCode"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "pk",
+                "@fields": [
+                  "id"
+                ]
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "originRef",
+                "@fields": [
+                  "tenantId",
+                  "regionId",
+                  "originCode"
+                ],
+                "@references": "acme::freight::Hub"
+              }
+            },
+            {
+              "identity.reference": {
+                "name": "destRef",
+                "@fields": [
+                  "tenantId",
+                  "regionId",
+                  "destCode"
+                ],
+                "@references": "acme::freight::Hub"
+              }
+            },
+            {
+              "relationship.association": {
+                "name": "departure",
+                "@cardinality": "one",
+                "@objectRef": "acme::freight::Hub",
+                "@sourceRefField": "originCode"
+              }
+            },
+            {
+              "relationship.association": {
+                "name": "arrival",
+                "@cardinality": "one",
+                "@objectRef": "acme::freight::Hub",
+                "@sourceRefField": "destCode"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

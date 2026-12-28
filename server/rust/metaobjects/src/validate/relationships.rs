@@ -74,11 +74,53 @@ fn reference_identities(tree: &Tree, obj: NodeId) -> Vec<NodeId> {
         .collect()
 }
 
-/// The `@fields` of an identity, as written (non-strings dropped, a scalar reads as none).
+/// The `@fields` of an identity, as written (non-strings dropped; scalar strings split on `,`).
 fn identity_fields(tree: &Tree, id: NodeId) -> Vec<&str> {
     match tree.attr(id, ATTR_FIELDS) {
         Some(Value::Array(items)) => items.iter().filter_map(Value::as_str).collect(),
+        Some(Value::String(s)) => s
+            .split(',')
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .collect(),
         _ => Vec::new(),
+    }
+}
+
+/// Outcome of matching `@sourceRefField` against candidate references.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceRefFieldMatch {
+    Matched(NodeId),
+    Ambiguous(usize),
+    None,
+}
+
+/// Pick one candidate reference by `@sourceRefField`:
+/// (1) candidates whose FIRST column is `declared`: exactly one -> take it;
+/// (2) otherwise candidates that have `declared` as ANY column: exactly one -> take it;
+/// (3) otherwise `Ambiguous(count)` or `None`.
+pub fn match_reference_by_source_ref_field(
+    tree: &Tree,
+    candidates: &[NodeId],
+    declared: &str,
+) -> SourceRefFieldMatch {
+    let first: Vec<NodeId> = candidates
+        .iter()
+        .copied()
+        .filter(|&c| fk_field(tree, c) == Some(declared))
+        .collect();
+    if first.len() == 1 {
+        return SourceRefFieldMatch::Matched(first[0]);
+    }
+    let any: Vec<NodeId> = candidates
+        .iter()
+        .copied()
+        .filter(|&c| identity_fields(tree, c).contains(&declared))
+        .collect();
+    match any.len() {
+        1 => SourceRefFieldMatch::Matched(any[0]),
+        n if n > 1 => SourceRefFieldMatch::Ambiguous(n),
+        _ => SourceRefFieldMatch::None,
     }
 }
 
@@ -216,19 +258,30 @@ fn check_relationship(tree: &Tree, objs: &ObjectIndex, rel: NodeId, out: &mut Fi
         return;
     }
     if let Some(declared) = source_ref_field {
-        let fks: Vec<&str> = refs.iter().filter_map(|&r| fk_field(tree, r)).collect();
-        if !fks.contains(&declared) {
-            let available = if fks.is_empty() {
-                "(none)".to_string()
-            } else {
-                fks.join(", ")
-            };
-            out.errors.push(error_at(
-                tree,
-                rel,
-                ERR_INVALID_RELATIONSHIP,
-                format!("relationship \"{label}\" @{ATTR_SOURCE_REF_FIELD} \"{declared}\" does not match any identity.reference FK field on junction \"{through}\". Available: {available}."),
-            ));
+        match match_reference_by_source_ref_field(tree, &refs, declared) {
+            SourceRefFieldMatch::Matched(_) => {}
+            SourceRefFieldMatch::Ambiguous(_) => {
+                out.errors.push(error_at(
+                    tree,
+                    rel,
+                    ERR_INVALID_RELATIONSHIP,
+                    format!(
+                        "relationship \"{label}\" @{ATTR_SOURCE_REF_FIELD} \"{declared}\" matches multiple identity.reference nodes on junction \"{through}\" and cannot tell them apart. Candidates: {}. Name a column only one of them has.",
+                        format_candidates(tree, &refs)
+                    ),
+                ));
+            }
+            SourceRefFieldMatch::None => {
+                out.errors.push(error_at(
+                    tree,
+                    rel,
+                    ERR_INVALID_RELATIONSHIP,
+                    format!(
+                        "relationship \"{label}\" @{ATTR_SOURCE_REF_FIELD} \"{declared}\" does not match any identity.reference FK field on junction \"{through}\". Candidates: {}. Name a column only one of them has.",
+                        format_candidates(tree, &refs)
+                    ),
+                ));
+            }
         }
     }
 }
@@ -250,16 +303,86 @@ fn strip_one_suffix(value: &str) -> &str {
     value
 }
 
-/// Does a reference answer to the (lowercased) relationship name: by its own name or
-/// FK field, each with and without one stripped suffix.
-fn pairs_with(tree: &Tree, r: NodeId, wanted: &str) -> bool {
-    let name = tree.node(r).name.to_lowercase();
-    let fk = fk_field(tree, r).map(str::to_lowercase);
-    let hits = |v: &str| !v.is_empty() && (v == wanted || strip_one_suffix(v) == wanted);
-    hits(&name) || fk.as_deref().is_some_and(hits)
+fn pairs_with_fields(tree: &Tree, r: NodeId, fields: &[&str], wanted: &str) -> bool {
+    let hits = |v: &str| {
+        if v.is_empty() {
+            return false;
+        }
+        let lower = v.to_lowercase();
+        lower == wanted || strip_one_suffix(&lower) == wanted
+    };
+    hits(&tree.node(r).name) || fields.iter().copied().any(hits)
 }
 
-/// `name(fkField)`, or `name(fieldA, fieldB)` for a composite reference. Display only.
+/// Resolve which `identity.reference` on `holder` targeting `target` a `@cardinality: one`
+/// relationship navigates through:
+///   1. exactly one candidate -> that one
+///   2. `@sourceRefField` declared -> unique first-column match, else unique any-column match
+///      (short-circuits; never falls through to name pairing)
+///   3. name pairing -> unique match on name + first column, else unique match on name + any column
+///   4. otherwise -> `None`
+pub fn resolve_relationship_reference(
+    tree: &Tree,
+    objs: &ObjectIndex,
+    holder: NodeId,
+    relationship_name: &str,
+    target: NodeId,
+    source_ref_field: Option<&str>,
+) -> Option<NodeId> {
+    let candidates: Vec<NodeId> = reference_identities(tree, holder)
+        .into_iter()
+        .filter(|&r| fk_field(tree, r).is_some())
+        .filter(|&r| objs.ref_target(tree, r, ATTR_REFERENCES) == Some(target))
+        .collect();
+    resolve_from_candidates(tree, &candidates, relationship_name, source_ref_field)
+}
+
+fn resolve_from_candidates(
+    tree: &Tree,
+    candidates: &[NodeId],
+    relationship_name: &str,
+    source_ref_field: Option<&str>,
+) -> Option<NodeId> {
+    match candidates {
+        [] => return None,
+        [only] => return Some(*only),
+        _ => {}
+    }
+    if let Some(declared) = source_ref_field.filter(|s| !s.is_empty()) {
+        return match match_reference_by_source_ref_field(tree, candidates, declared) {
+            SourceRefFieldMatch::Matched(r) => Some(r),
+            SourceRefFieldMatch::Ambiguous(_) | SourceRefFieldMatch::None => None,
+        };
+    }
+    let wanted = relationship_name.to_lowercase();
+    let paired_first: Vec<NodeId> = candidates
+        .iter()
+        .copied()
+        .filter(|&c| {
+            let fields = identity_fields(tree, c);
+            let first = if fields.is_empty() {
+                &[][..]
+            } else {
+                &fields[..1]
+            };
+            pairs_with_fields(tree, c, first, &wanted)
+        })
+        .collect();
+    if paired_first.len() == 1 {
+        return Some(paired_first[0]);
+    }
+    let paired_any: Vec<NodeId> = candidates
+        .iter()
+        .copied()
+        .filter(|&c| {
+            let fields = identity_fields(tree, c);
+            pairs_with_fields(tree, c, &fields, &wanted)
+        })
+        .collect();
+    (paired_any.len() == 1).then(|| paired_any[0])
+}
+
+/// `name(fkField)`, or `name(fieldA, fieldB)` for a composite reference.
 fn format_candidates(tree: &Tree, candidates: &[NodeId]) -> String {
     candidates
         .iter()
@@ -305,29 +428,43 @@ pub fn validate_one_side_reference_resolution(ctx: &Ctx<'_>, out: &mut Findings)
             let name = &tree.node(obj).name;
             let rel_name = &tree.node(rel).name;
             if let Some(declared) = nonempty_attr(tree, rel, ATTR_SOURCE_REF_FIELD) {
-                if candidates
-                    .iter()
-                    .any(|&c| fk_field(tree, c) == Some(declared))
-                {
-                    continue;
+                match match_reference_by_source_ref_field(tree, &candidates, declared) {
+                    SourceRefFieldMatch::Matched(_) => continue,
+                    SourceRefFieldMatch::Ambiguous(count) => {
+                        out.errors.push(error_at(
+                            tree,
+                            rel,
+                            ERR_INVALID_RELATIONSHIP,
+                            format!(
+                                "relationship \"{name}.{rel_name}\" sets @{ATTR_SOURCE_REF_FIELD} \"{declared}\", which matches {count} identity.reference nodes targeting \"{object_ref}\" and cannot tell them apart. Candidates: {}. Name a column only one of them has.",
+                                format_candidates(tree, &candidates)
+                            ),
+                        ));
+                    }
+                    SourceRefFieldMatch::None => {
+                        let suffix = if candidates.len() > 1 {
+                            " Name a column only one of them has."
+                        } else {
+                            ""
+                        };
+                        out.errors.push(error_at(
+                            tree,
+                            rel,
+                            ERR_INVALID_RELATIONSHIP,
+                            format!(
+                                "relationship \"{name}.{rel_name}\" sets @{ATTR_SOURCE_REF_FIELD} \"{declared}\", which names no identity.reference targeting \"{object_ref}\". Candidates: {}.{}",
+                                format_candidates(tree, &candidates),
+                                suffix
+                            ),
+                        ));
+                    }
                 }
-                out.errors.push(error_at(
-                    tree,
-                    rel,
-                    ERR_INVALID_RELATIONSHIP,
-                    format!("relationship \"{name}.{rel_name}\" sets @{ATTR_SOURCE_REF_FIELD} \"{declared}\", which names no identity.reference targeting \"{object_ref}\". Candidates: {}.", format_candidates(tree, &candidates)),
-                ));
                 continue;
             }
             if candidates.len() <= 1 {
                 continue;
             }
-            let wanted = rel_name.to_lowercase();
-            let paired = candidates
-                .iter()
-                .filter(|&&c| pairs_with(tree, c, &wanted))
-                .count();
-            if paired == 1 {
+            if resolve_from_candidates(tree, &candidates, rel_name, None).is_some() {
                 continue;
             }
             out.errors.push(error_at(
@@ -376,7 +513,10 @@ fn junction_shape_owned_by_rule_d(
         return true;
     }
     if let Some(declared) = nonempty_attr(tree, rel, ATTR_SOURCE_REF_FIELD) {
-        return !refs.iter().any(|&r| fk_field(tree, r) == Some(declared));
+        return !matches!(
+            match_reference_by_source_ref_field(tree, &refs, declared),
+            SourceRefFieldMatch::Matched(_)
+        );
     }
     false
 }
@@ -573,14 +713,20 @@ pub fn derive_m2m_references(
             "self-join relationship \"{label}\" through \"{through}\" is ambiguous: set @sourceRefField (directed) or @symmetric (undirected)"
         ));
     };
-    let Some(source_ref) = refs
-        .iter()
-        .copied()
-        .find(|&r| fk_field(tree, r) == Some(declared))
-    else {
-        return Err(format!(
-            "@sourceRefField \"{declared}\" on \"{label}\" does not match any identity.reference FK field on junction \"{through}\""
-        ));
+    let source_ref = match match_reference_by_source_ref_field(tree, &refs, declared) {
+        SourceRefFieldMatch::Matched(r) => r,
+        SourceRefFieldMatch::Ambiguous(_) => {
+            return Err(format!(
+                "@sourceRefField \"{declared}\" on \"{label}\" matches both identity.reference nodes on junction \"{through}\" and cannot tell them apart. Candidates: {}. Name a column only one of them has.",
+                format_candidates(tree, &refs)
+            ));
+        }
+        SourceRefFieldMatch::None => {
+            return Err(format!(
+                "@sourceRefField \"{declared}\" on \"{label}\" does not match any identity.reference FK field on junction \"{through}\". Candidates: {}.",
+                format_candidates(tree, &refs)
+            ));
+        }
     };
     match refs.iter().copied().find(|&r| r != source_ref) {
         Some(t) if fk_field(tree, t).is_some() => Ok(make(junction, source_ref, t, false)),

@@ -12,6 +12,7 @@
 use serde_json::Value;
 
 use crate::node::{NodeId, PACKAGE_SEP, Tree};
+use crate::validate::relationships::resolve_relationship_reference;
 use crate::validate::util::{ObjectIndex, find_hop, split_dotted};
 
 const T_OBJECT: &str = "object";
@@ -21,7 +22,6 @@ const T_VALIDATOR: &str = "validator";
 const T_DIMENSION: &str = "dimension";
 const T_MEASURE: &str = "measure";
 const S_PRIMARY: &str = "primary";
-const S_REFERENCE: &str = "reference";
 const S_REQUIRED: &str = "required";
 const S_OBJECT: &str = "object";
 const S_TIME: &str = "time";
@@ -61,9 +61,6 @@ const SUB_CURRENCY: &str = "currency";
 const SUB_BOOLEAN: &str = "boolean";
 const SUB_DATE: &str = "date";
 const SUB_TIMESTAMP: &str = "timestamp";
-/// Trailing suffixes stripped from a candidate reference's name and FK field when pairing it
-/// with a relationship name, first match winning (the reference's `PAIRING_SUFFIXES`).
-const PAIRING_SUFFIXES: [&str; 4] = ["reference", "ref", "id", "key"];
 
 /// Whether a report field is a dimension or a measure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -323,9 +320,7 @@ impl Ctx<'_> {
             .is_some_and(|&pk| self.identity_fields(pk).iter().any(|f| f == name))
     }
 
-    /// The reference's `resolveRelationshipReference` ladder: the one candidate onto
-    /// `target`, else the one whose FK field `@sourceRefField` names, else the one that
-    /// name-pairs with the relationship.
+    /// The reference's `resolveRelationshipReference` ladder, shared with the loader.
     fn relationship_reference(
         &self,
         holder: NodeId,
@@ -333,53 +328,14 @@ impl Ctx<'_> {
         target: NodeId,
         source_ref_field: Option<&str>,
     ) -> Option<NodeId> {
-        let fk = |r: NodeId| self.identity_fields(r).into_iter().next();
-        let candidates: Vec<NodeId> = self
-            .identities(holder, S_REFERENCE)
-            .into_iter()
-            .filter(|&r| fk(r).is_some())
-            .filter(|&r| self.index.ref_target(self.tree, r, A_REFERENCES) == Some(target))
-            .collect();
-        match candidates.as_slice() {
-            [] => return None,
-            [only] => return Some(*only),
-            _ => {}
-        }
-        if let Some(sr) = source_ref_field.filter(|s| !s.is_empty()) {
-            return candidates
-                .into_iter()
-                .find(|&r| fk(r).as_deref() == Some(sr));
-        }
-        let strip = |v: &str| -> String {
-            PAIRING_SUFFIXES
-                .iter()
-                .find(|s| v.len() > s.len() && v.ends_with(*s))
-                .map_or_else(|| v.to_string(), |s| v[..v.len() - s.len()].to_string())
-        };
-        let keys = |r: NodeId| {
-            let mut out = Vec::new();
-            for v in [Some(self.tree.node(r).name.clone()), fk(r)]
-                .into_iter()
-                .flatten()
-            {
-                if v.is_empty() {
-                    continue;
-                }
-                let lower = v.to_lowercase();
-                out.push(strip(&lower));
-                out.push(lower);
-            }
-            out
-        };
-        let wanted = relationship.to_lowercase();
-        let paired: Vec<NodeId> = candidates
-            .into_iter()
-            .filter(|&r| keys(r).contains(&wanted))
-            .collect();
-        match paired.as_slice() {
-            [only] => Some(*only),
-            _ => None,
-        }
+        resolve_relationship_reference(
+            self.tree,
+            self.index,
+            holder,
+            relationship,
+            target,
+            source_ref_field,
+        )
     }
 
     /// True when a join onto `obj` carries a row scope of its own: a TPH subtype, or an
