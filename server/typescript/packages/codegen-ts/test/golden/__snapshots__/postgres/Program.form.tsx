@@ -8,6 +8,8 @@ import type { SubmitHandler } from "react-hook-form";
 import { z } from "zod";
 import { Program, ProgramInsertSchema, type Program as ProgramRow, ProgramUpdateSchema } from "./Program";
 
+const MODEL_DEFAULTS = {"isPublished":false};
+
 const BLANK_OPTIONAL_FIELDS = ["description"] as const;
 
 /**
@@ -33,6 +35,7 @@ function normalizeBlankOptionals(values: Record<string, unknown>, isEdit: boolea
 export interface ProgramFormProps {
   onSubmit: SubmitHandler<Partial<ProgramRow>>;
   defaultValues?: Partial<ProgramRow>;
+  initialValues?: Partial<ProgramRow> | undefined;
   submitLabel?: string;
   className?: string;
 }
@@ -54,7 +57,7 @@ export function ProgramForm(props: ProgramFormProps): ReactElement {
       (v) => normalizeBlankOptionals(v as Record<string, unknown>, props.defaultValues !== undefined),
       props.defaultValues !== undefined ? ProgramUpdateSchema : ProgramInsertSchema,
     ),
-    props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
+    { ...(props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {}), ...(props.initialValues !== undefined ? { initialValues: props.initialValues } : {}), modelDefaults: MODEL_DEFAULTS },
   );
   return (
     <form

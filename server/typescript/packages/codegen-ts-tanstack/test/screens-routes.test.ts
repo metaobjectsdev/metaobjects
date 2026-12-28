@@ -778,29 +778,29 @@ export function createTestApp(fetcher: EntityFetcher, initialUrl: string, can: (
 
       cleanup();
 
+      orderListQueries.length = 0;
+      const filtered = mountApp("/orders?filter[status][eq]=paid", () => true);
+      await waitFor(() => expect(filtered.view.getByText("ORD-200")).toBeDefined());
+      expect(orderListQueries.at(-1)).toContain("filter[status][eq]=paid");
+
+      cleanup();
+
       if (yaml === SHOP_WITH_PLACES_YAML) {
-        orderListQueries.length = 0;
-        const filtered = mountApp("/orders?filter[status][eq]=paid", () => true);
-        await waitFor(() => expect(filtered.view.getByText("ORD-200")).toBeDefined());
-        expect(orderListQueries.at(-1)).toContain("filter[status][eq]=paid");
-
-        cleanup();
-
         const brief = mountApp("/orders/~brief", () => true);
         await waitFor(() => expect(brief.view.getByText("ORD-200")).toBeDefined());
         expect(brief.view.getAllByRole("columnheader").map((h: { textContent: string }) => h.textContent).join("|"))
           .not.toContain("Customer");
 
         cleanup();
-
-        const prefilled = mountApp("/orders/new?customerId=10", () => true);
-        const number = await waitFor(() => prefilled.view.getByLabelText("Order Number"));
-        fireEvent.change(number, { target: { value: "ORD-400" } });
-        fireEvent.click(prefilled.view.getByText("Create"));
-        await waitFor(() => expect(orders.find((o) => o.orderNumber === "ORD-400")?.customerId).toBe(10));
-
-        cleanup();
       }
+
+      const prefilled = mountApp("/orders/new?customerId=10", () => true);
+      const number = await waitFor(() => prefilled.view.getByLabelText("Order Number"));
+      fireEvent.change(number, { target: { value: "ORD-400" } });
+      fireEvent.click(prefilled.view.getByText("Create"));
+      await waitFor(() => expect(orders.find((o) => o.orderNumber === "ORD-400")?.customerId).toBe(10));
+
+      cleanup();
 
       // C. Restricted user: menu omits disallowed places, landing skips Today, direct URL answers Not allowed.
       const summaryOnly = (perm: string) =>
@@ -818,6 +818,220 @@ export function createTestApp(fetcher: EntityFetcher, initialUrl: string, can: (
         restricted.addr.push("/admin/people");
       });
       await waitFor(() => expect(restricted.view.getByText("Not allowed")).toBeDefined());
+    } finally {
+      removeScratchDir(dir);
+    }
+  });
+});
+
+describe("screens-routes — address filter and start values without groups of views", () => {
+  const LIVE_HARNESS_SOURCE = `import React from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { EntityFetcherProvider } from "@metaobjectsdev/tanstack";
+import { defineScreens, memoryAddress, webOpen, type EntityFetcher } from "@metaobjectsdev/runtime-web";
+import { ScreensApp, type ScreensModel } from "./screens.routes";
+
+export function createAddressApp(fetcher: EntityFetcher, initialUrl: string) {
+  const addr = memoryAddress(initialUrl);
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const screens = defineScreens<ScreensModel>({
+    fetcher,
+    baseUrl: "/api",
+    can: () => true,
+    open: webOpen({ address: addr }),
+    pages: {
+      "Customer.list": { path: "/admin/people" },
+    },
+  });
+  const element = (
+    <QueryClientProvider client={qc}>
+      <EntityFetcherProvider fetcher={fetcher} baseUrl="/api">
+        <ScreensApp screens={screens} frame="adminShell" title="Shop Admin" />
+      </EntityFetcherProvider>
+    </QueryClientProvider>
+  );
+  return { element, addr };
+}
+`;
+
+  test("a link with a filter opens the filtered list without groups of views", async () => {
+    const dir = makeScratchDir("mo-addr-filter-");
+    try {
+      const root = await loadYaml(SHOP_WITHOUT_GROUPS_YAML);
+      await generateStack(dir, root);
+      writeFileSync(join(dir, "address-harness.tsx"), LIVE_HARNESS_SOURCE);
+      const harness = await import(pathToFileURL(join(dir, "address-harness.tsx")).href);
+
+      const orders = [
+        { id: 1, orderNumber: "ORD-100", status: "draft", customerId: 10 },
+        { id: 2, orderNumber: "ORD-200", status: "paid", customerId: 20 },
+      ];
+      const customers = [
+        { id: 10, name: "Acme Corp", email: "ops@acme.test" },
+        { id: 20, name: "Beacon Labs", email: "hi@beacon.test" },
+      ];
+      const queries: string[] = [];
+
+      const fetcher = async <T,>(path: string): Promise<T> => {
+        const [pathname, rawQuery] = path.split("?");
+        const query = decodeURIComponent(rawQuery ?? "");
+        queries.push(`${pathname}?${query}`);
+        if (pathname === "/api/orders") {
+          const filtered = query.includes("filter[status][eq]=paid")
+            ? orders.filter((o) => o.status === "paid")
+            : orders;
+          return { rows: filtered, total: filtered.length } as T;
+        }
+        if (pathname === "/api/clients") {
+          const filtered = query.includes("filter[name][eq]=Acme")
+            ? customers.filter((c) => c.name === "Acme Corp")
+            : customers;
+          return filtered as T;
+        }
+        throw Object.assign(new Error(`Unexpected GET ${path}`), { status: 404 });
+      };
+
+      // Entity with layout.dataGrid (uses generated useOrderDefaultGrid hook)
+      const gridApp = harness.createAddressApp(fetcher, "/orders?filter[status][eq]=paid");
+      const gridView = render(gridApp.element);
+      await waitFor(() => expect(gridView.getByText("ORD-200")).toBeDefined());
+      expect(queries.at(-1)).toContain("filter[status][eq]=paid");
+      expect(gridView.queryByText("ORD-100")).toBeNull();
+      cleanup();
+
+      // Entity without layout.dataGrid (uses generated useCustomers list hook)
+      const listApp = harness.createAddressApp(fetcher, "/admin/people?filter[name][eq]=Acme%20Corp");
+      const listView = render(listApp.element);
+      await waitFor(() => expect(listView.getByText("Acme Corp")).toBeDefined());
+      expect(queries.at(-1)).toContain("filter[name][eq]=Acme");
+      expect(listView.queryByText("Beacon Labs")).toBeNull();
+    } finally {
+      removeScratchDir(dir);
+    }
+  });
+
+  test("a link with start values opens a new-record form pre-filled, honors @default below initialValues, and saves via POST", async () => {
+    const dir = makeScratchDir("mo-addr-values-");
+    try {
+      // Use a model without groups where @default is a non-first enum option ("paid") so
+      // browser first-option fallback cannot mask whether @default was actually applied.
+      const yaml = SHOP_WITHOUT_GROUPS_YAML.replace("default: draft", "default: paid");
+      const root = await loadYaml(yaml);
+      await generateStack(dir, root);
+      writeFileSync(join(dir, "address-harness.tsx"), LIVE_HARNESS_SOURCE);
+      const harness = await import(pathToFileURL(join(dir, "address-harness.tsx")).href);
+
+      const orders: Array<{ id: number; orderNumber: string; status: string; customerId: number }> = [];
+      const posts: Array<Record<string, unknown>> = [];
+      let patches = 0;
+
+      const fetcher = async <T,>(path: string, init?: RequestInit): Promise<T> => {
+        const method = (init?.method ?? "GET").toUpperCase();
+        const [pathname] = path.split("?");
+        const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+        if (pathname === "/api/orders" && method === "POST") {
+          posts.push(body);
+          const created = {
+            id: orders.length + 1,
+            orderNumber: String(body.orderNumber),
+            status: String(body.status),
+            customerId: Number(body.customerId),
+          };
+          orders.push(created);
+          return created as T;
+        }
+        if (method === "PATCH") {
+          patches += 1;
+          throw new Error("Create form must never send PATCH");
+        }
+        const match = /^\/api\/orders\/(\d+)$/.exec(pathname!);
+        if (match && method === "GET") {
+          return orders.find((o) => o.id === Number(match[1])) as T;
+        }
+        throw Object.assign(new Error(`Unexpected ${method} ${path}`), { status: 404 });
+      };
+
+      // 1. Address sets customerId; status inherits @default ("paid").
+      const first = harness.createAddressApp(fetcher, "/orders/new?customerId=10");
+      const firstView = render(first.element);
+      const customerInput = await waitFor(() => firstView.getByLabelText("Customer Id") as { value: string });
+      const statusSelect = firstView.getByLabelText("Status") as { value: string };
+      expect(customerInput.value).toBe("10");
+      expect(statusSelect.value).toBe("paid");
+
+      fireEvent.change(firstView.getByLabelText("Order Number"), { target: { value: "ORD-400" } });
+      fireEvent.click(firstView.getByText("Create"));
+      await waitFor(() => expect(posts).toHaveLength(1));
+      expect(posts[0]).toEqual({ orderNumber: "ORD-400", status: "paid", customerId: 10 });
+      expect(patches).toBe(0);
+      await waitFor(() => expect(first.addr.current()).toBe("/orders/1"));
+      cleanup();
+
+      // 2. Address sets both customerId and status: initialValues overrides @default ("paid" -> "cancelled").
+      const second = harness.createAddressApp(fetcher, "/orders/new?customerId=25&status=cancelled");
+      const secondView = render(second.element);
+      const customerInput2 = await waitFor(() => secondView.getByLabelText("Customer Id") as { value: string });
+      const statusSelect2 = secondView.getByLabelText("Status") as { value: string };
+      expect(customerInput2.value).toBe("25");
+      expect(statusSelect2.value).toBe("cancelled");
+
+      fireEvent.change(secondView.getByLabelText("Order Number"), { target: { value: "ORD-500" } });
+      fireEvent.click(secondView.getByText("Create"));
+      await waitFor(() => expect(posts).toHaveLength(2));
+      expect(posts[1]).toEqual({ orderNumber: "ORD-500", status: "cancelled", customerId: 25 });
+      expect(patches).toBe(0);
+      await waitFor(() => expect(second.addr.current()).toBe("/orders/2"));
+    } finally {
+      removeScratchDir(dir);
+    }
+  });
+
+  test.each([
+    { label: "without groups", withGroups: false },
+    { label: "with groups", withGroups: true },
+  ])("address filter combines with the grid's own @filter instead of replacing it ($label)", async ({ withGroups }) => {
+    const dir = makeScratchDir("mo-addr-preset-");
+    try {
+      const baseYaml = withGroups ? SHOP_WITH_PLACES_YAML : SHOP_WITHOUT_GROUPS_YAML;
+      const yaml = baseYaml.replace(
+        "pageSize: 10\n              filterable: true\n",
+        "pageSize: 10\n              filterable: true\n              filter: { status: { ne: cancelled } }\n",
+      );
+      const root = await loadYaml(yaml);
+      await generateStack(dir, root);
+      writeFileSync(join(dir, "address-harness.tsx"), LIVE_HARNESS_SOURCE);
+      const harness = await import(pathToFileURL(join(dir, "address-harness.tsx")).href);
+
+      const queries: string[] = [];
+      const fetcher = async <T,>(path: string): Promise<T> => {
+        const [pathname, rawQuery] = path.split("?");
+        if (pathname === "/api/orders") {
+          queries.push(decodeURIComponent(rawQuery ?? ""));
+          return {
+            rows: [{ id: 2, orderNumber: "ORD-200", status: "paid", customerId: 10 }],
+            total: 1,
+          } as T;
+        }
+        throw Object.assign(new Error(`Unexpected GET ${path}`), { status: 404 });
+      };
+
+      // Disjoint fields: grid preset on status + address filter on customerId -> both present.
+      const disjoint = harness.createAddressApp(fetcher, "/orders?filter[customerId][eq]=10");
+      const disjointView = render(disjoint.element);
+      await waitFor(() => expect(disjointView.getByText("ORD-200")).toBeDefined());
+      const disjointQs = queries.at(-1) ?? "";
+      expect(disjointQs).toContain("filter[status][ne]=cancelled");
+      expect(disjointQs).toContain("filter[customerId][eq]=10");
+      cleanup();
+
+      // Same field: grid preset on status + address filter on status -> combined via `and`, neither replaced.
+      queries.length = 0;
+      const sameField = harness.createAddressApp(fetcher, "/orders?filter[status][eq]=paid");
+      const sameFieldView = render(sameField.element);
+      await waitFor(() => expect(sameFieldView.getByText("ORD-200")).toBeDefined());
+      const sameFieldQs = queries.at(-1) ?? "";
+      expect(sameFieldQs).toContain("filter[and][0][status][ne]=cancelled");
+      expect(sameFieldQs).toContain("filter[and][1][status][eq]=paid");
     } finally {
       removeScratchDir(dir);
     }

@@ -1,6 +1,6 @@
 import { describe, test, expect } from "bun:test";
 import qsLib from "qs";
-import { buildFilterQs } from "../src/filter-qs.js";
+import { buildFilterQs, combineFilters } from "../src/filter-qs.js";
 
 // The shape assertions below read the DECODED query — the bracket grammar is the contract,
 // and whether a bracket travels as `[` or `%5B` is transport. The transport is pinned once,
@@ -155,5 +155,26 @@ describe("buildFilterQs — the URL it produces is RFC 3986-valid", () => {
       if (sort !== undefined) expect(parsed.sort).toBe(sort);
       if (limit !== undefined) expect(parsed.limit).toBe(String(limit));
     }
+  });
+});
+
+describe("combineFilters", () => {
+  test("merges disjoint filters and drops undefined entries", () => {
+    expect(combineFilters(undefined, { status: "active", note: undefined }, { customerId: { eq: 10 } }))
+      .toEqual({ status: "active", customerId: { eq: 10 } });
+  });
+
+  test("wraps overlapping keys in `and` so neither filter replaces the other", () => {
+    expect(combineFilters({ status: { ne: "cancelled" } }, { status: { eq: "paid" } }))
+      .toEqual({ and: [{ status: { ne: "cancelled" } }, { status: { eq: "paid" } }] });
+  });
+
+  test("combines preset, address, and column filters together", () => {
+    expect(combineFilters({ status: { ne: "cancelled" } }, { customerId: 10 }, { status: { eq: "paid" } }))
+      .toEqual({ and: [{ status: { ne: "cancelled" }, customerId: 10 }, { status: { eq: "paid" } }] });
+  });
+
+  test("returns an empty object when all parts are empty or undefined", () => {
+    expect(combineFilters(undefined, {}, { a: undefined })).toEqual({});
   });
 });

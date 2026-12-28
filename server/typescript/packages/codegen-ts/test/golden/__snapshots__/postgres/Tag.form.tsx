@@ -10,6 +10,7 @@ import { Tag, TagInsertSchema, type Tag as TagRow, TagUpdateSchema } from "./Tag
 export interface TagFormProps {
   onSubmit: SubmitHandler<Partial<TagRow>>;
   defaultValues?: Partial<TagRow>;
+  initialValues?: Partial<TagRow> | undefined;
   submitLabel?: string;
   className?: string;
 }
@@ -28,7 +29,7 @@ export function TagForm(props: TagFormProps): ReactElement {
   const form = useEntityForm(
     Tag,
     props.defaultValues !== undefined ? TagUpdateSchema : TagInsertSchema,
-    props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
+    { ...(props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {}), ...(props.initialValues !== undefined ? { initialValues: props.initialValues } : {}) },
   );
   return (
     <form

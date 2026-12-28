@@ -10,6 +10,7 @@ import { Product, ProductInsertSchema, type Product as ProductRow, ProductUpdate
 export interface ProductFormProps {
   onSubmit: SubmitHandler<Partial<ProductRow>>;
   defaultValues?: Partial<ProductRow>;
+  initialValues?: Partial<ProductRow> | undefined;
   submitLabel?: string;
   className?: string;
 }
@@ -28,7 +29,7 @@ export function ProductForm(props: ProductFormProps): ReactElement {
   const form = useEntityForm(
     Product,
     props.defaultValues !== undefined ? ProductUpdateSchema : ProductInsertSchema,
-    props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
+    { ...(props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {}), ...(props.initialValues !== undefined ? { initialValues: props.initialValues } : {}) },
   );
   return (
     <form

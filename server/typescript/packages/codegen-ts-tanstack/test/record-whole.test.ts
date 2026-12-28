@@ -838,7 +838,7 @@ export function useDataHooks(id: number) {
     expect(api.state.columnFilters).toEqual([]);
   });
 
-  test("a generated grid hook restarts at page 1 and keeps the caller's filter over a column filter", async () => {
+  test("a generated grid hook restarts at page 1 and applies both the caller's filter and a column filter", async () => {
     const outDir = scratchDir("rec-grid-page-");
     await generateLearn(outDir);
     const { useLessonListGrid } = makeModuleEvaluator(outDir)("Lesson.grid") as { useLessonListGrid: any };
@@ -862,7 +862,8 @@ export function useDataHooks(id: number) {
     });
     await waitFor(() => expect(paths.at(-1)).toContain("search=intro"));
     expect(paths.at(-1)).toContain("offset=0");
-    expect(paths.at(-1)).toContain("filter[programId]=7");
+    expect(paths.at(-1)).toContain("filter[and][0][programId]=7");
+    expect(paths.at(-1)).toContain("filter[and][1][programId]=9");
     expect(paths.filter((u) => u.includes("search=intro") && !u.includes("offset=0"))).toEqual([]);
   });
 

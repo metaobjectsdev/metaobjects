@@ -497,7 +497,9 @@ subclass value object materializes unless it also sets `@provided: true`.
 
 **What your Kotlin value-object class must provide.** Export a `public` `data class` or `class` in
 the configured package under the declared short name that is Jackson-serializable/deserializable
-for the declared field names and exposes each declared field as a public property/getter. No
+for the declared field names and exposes each declared field as a public property/getter. The stock
+generators name an outside class by its configured package and declared short name, so a nested
+Java class (`Outer.Inner`) cannot be named; use a top-level class or your own generator. No
 Jakarta Validation annotations and no MetaObjects imports are required: model validation still
 runs through generated Jakarta `@Constraint` validators on consuming data classes and service
 routes. See [Field types — Externally provided value objects](../features/field-types.md#externally-provided-value-objects-provided)

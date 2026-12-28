@@ -15,6 +15,7 @@ import type {
 import {
   NO_FETCHER_MESSAGE,
   buildFilterQs,
+  combineFilters,
   createGridState,
   encodeRecordKey,
   gridFiltersToListFilter,
@@ -141,16 +142,6 @@ function sortKeysOf(sorting: SortingState): GridSortKey[] {
   return out.slice(0, MAX_SORT_KEYS);
 }
 
-/** Rows must satisfy the application's filter AND every column filter, also on the same field. */
-function combineFilters(
-  base: Readonly<Record<string, unknown>>,
-  columnFilters: Readonly<Record<string, unknown>>,
-): Record<string, unknown> {
-  const columns = gridFiltersToListFilter(columnFilters);
-  const clash = Object.keys(columns).some((field) => base[field] !== undefined);
-  return clash ? { and: [base, columns] } : { ...base, ...columns };
-}
-
 export function useEntityListData<Row = Record<string, unknown>, Filter = Record<string, unknown>>(
   opts: UseEntityListDataOptions<Filter>,
 ): UseEntityListDataResult<Row> {
@@ -216,12 +207,12 @@ export function useEntityListData<Row = Record<string, unknown>, Filter = Record
   const textSort = opts.textSort;
   const textSortKey = JSON.stringify(textSort ?? null);
   const matching = useMemo(() => {
-    const base: Record<string, unknown> = { ...(opts.presetFilter ?? {}) };
-    for (const [key, value] of Object.entries((opts.filter ?? {}) as Record<string, unknown>)) {
-      if (value !== undefined) base[key] = value;
-    }
     return {
-      ...combineFilters(base, sentFilters),
+      ...combineFilters(
+        opts.presetFilter,
+        opts.filter as Readonly<Record<string, unknown>> | undefined,
+        gridFiltersToListFilter(sentFilters),
+      ),
       ...(grid.sort.length > 0
         ? {
             sort: grid.sort

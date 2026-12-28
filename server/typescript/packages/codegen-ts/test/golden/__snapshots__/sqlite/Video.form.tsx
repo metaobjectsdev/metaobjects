@@ -33,6 +33,7 @@ function normalizeBlankOptionals(values: Record<string, unknown>, isEdit: boolea
 export interface VideoFormProps {
   onSubmit: SubmitHandler<Partial<VideoRow>>;
   defaultValues?: Partial<VideoRow>;
+  initialValues?: Partial<VideoRow> | undefined;
   submitLabel?: string;
   className?: string;
 }
@@ -54,7 +55,7 @@ export function VideoForm(props: VideoFormProps): ReactElement {
       (v) => normalizeBlankOptionals(v as Record<string, unknown>, props.defaultValues !== undefined),
       props.defaultValues !== undefined ? VideoUpdateSchema : VideoInsertSchema,
     ),
-    props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
+    { ...(props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {}), ...(props.initialValues !== undefined ? { initialValues: props.initialValues } : {}) },
   );
   return (
     <form

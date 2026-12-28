@@ -10,6 +10,7 @@ import { Order, OrderInsertSchema, type Order as OrderRow, OrderUpdateSchema } f
 export interface OrderFormProps {
   onSubmit: SubmitHandler<Partial<OrderRow>>;
   defaultValues?: Partial<OrderRow>;
+  initialValues?: Partial<OrderRow> | undefined;
   submitLabel?: string;
   className?: string;
 }
@@ -28,7 +29,7 @@ export function OrderForm(props: OrderFormProps): ReactElement {
   const form = useEntityForm(
     Order,
     props.defaultValues !== undefined ? OrderUpdateSchema : OrderInsertSchema,
-    props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
+    { ...(props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {}), ...(props.initialValues !== undefined ? { initialValues: props.initialValues } : {}) },
   );
   return (
     <form

@@ -11,6 +11,7 @@ import {
   actionRefusal,
   actionResultLines,
   buildFilterQs,
+  combineFilters,
   createGridState,
   createWords,
   draftToFilter,
@@ -202,15 +203,6 @@ function unpackPage<Row>(payload: unknown): ListPage<Row> {
     ...(typeof rec.more === "boolean" ? { more: rec.more } : {}),
     ...(typeof rec.next === "string" && rec.next !== "" ? { next: rec.next } : {}),
   };
-}
-
-function combineFilters(
-  base: Readonly<Record<string, unknown>>,
-  columnFilters: Readonly<Record<string, unknown>>,
-): Record<string, unknown> {
-  const columns = gridFiltersToListFilter(columnFilters);
-  const clash = Object.keys(columns).some((field) => base[field] !== undefined);
-  return clash ? { and: [base, columns] } : { ...base, ...columns };
 }
 
 function offeredListActions(
@@ -546,16 +538,15 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
 
   /** Build the query-object shared by list GET and CSV export. */
   matchingQuery(): Record<string, unknown> {
-    const base: Record<string, unknown> = { ...(this.spec.presetFilter ?? {}) };
-    const caller = (this.filterSig() ?? {}) as Record<string, unknown>;
-    for (const [k, v] of Object.entries(caller)) {
-      if (v !== undefined) base[k] = v;
-    }
     const state = this.gridState();
     const textSort = this.spec.textSort;
     const search = this.settledSearch();
     return {
-      ...combineFilters(base, state.filters),
+      ...combineFilters(
+        this.spec.presetFilter,
+        this.filterSig() as Readonly<Record<string, unknown>> | undefined,
+        gridFiltersToListFilter(state.filters),
+      ),
       ...(state.sort.length > 0
         ? {
             sort: state.sort

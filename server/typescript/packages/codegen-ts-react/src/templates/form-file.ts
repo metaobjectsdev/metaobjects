@@ -1155,6 +1155,16 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
         fields.filter((f) => takesInput(f, "create", entity) || (editable && takesInput(f, "update", entity))),
         entity,
       );
+  const rawModelDefaults = extractModelDefaults(entity);
+  const modelDefaults: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(rawModelDefaults)) {
+    if (shown.has(k) && k !== tphPin?.fieldName) modelDefaults[k] = v;
+  }
+  const hasModelDefaults = Object.keys(modelDefaults).length > 0;
+  if (hasModelDefaults) {
+    w.blank();
+    w.line(`const MODEL_DEFAULTS = ${JSON.stringify(modelDefaults)};`);
+  }
   if (blankFields.length > 0) writeBlankNormalizer(w, blankFields);
   if (ownCreateSchema) writeCreateSchema(w, insertSchemaName, omitted, shownRules);
   if (createViewChecks.length > 0) writeViewValidatedSchema(w, CREATE_VIEW_SCHEMA, baseInsertSchema, createViewChecks);
@@ -1273,6 +1283,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   w.block(`export interface ${entityName}FormProps {`, () => {
     w.line(`onSubmit: ${w.useType("SubmitHandler", "react-hook-form")}<Partial<${rowType}>>;`);
     if (editable) w.line(`defaultValues?: Partial<${rowType}>;`);
+    w.line(`initialValues?: Partial<${rowType}> | undefined;`);
     w.line("submitLabel?: string;");
     w.line("className?: string;");
     if (useDraw) {
@@ -1332,10 +1343,14 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
       const fallback = appScreens !== undefined ? ` ?? (${appScreens}.draw as ${drawType})` : "";
       w.line(`const draw = props.draw ?? (screens?.draw as ${drawType})${fallback};`);
     }
+    const formOptsEntries: string[] = [];
+    if (editable) formOptsEntries.push("...(props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {})");
+    formOptsEntries.push("...(props.initialValues !== undefined ? { initialValues: props.initialValues } : {})");
+    if (hasModelDefaults) formOptsEntries.push("modelDefaults: MODEL_DEFAULTS");
     w.line("const form = ", call(w.use("useEntityForm", "@metaobjectsdev/react"), [
       entityRef,
       resolverSchema,
-      editable ? `${isEdit} ? { defaultValues: props.defaultValues } : {}` : "{}",
+      `{ ${formOptsEntries.join(", ")} }`,
     ]), ";");
     for (const h of hooks) {
       w.line(`const ${h.hookVar} = ${w.use("useFieldArray", "react-hook-form")}({ control: form.control, name: ${str(h.path)} as never });`);

@@ -520,6 +520,10 @@ In TypeScript the two marks treat a relative specifier differently. A `@provided
 relative path is read from the `outDir` root and adjusted for each importing file. A `@provided`
 enum's configured string is written as it is.
 
+In Java and Kotlin, the stock generators name an outside class by its configured package and
+declared short name, so a nested Java class (`Outer.Inner`) cannot be named; use a top-level class
+or your own generator.
+
 #### What your hand-written class must provide
 
 Model validation always runs on `@provided` value objects — generated validators inspect the
