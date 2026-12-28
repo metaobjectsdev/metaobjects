@@ -1842,7 +1842,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // SQLite extended); message text is read ONLY from a leaf SQLite SQLException with no
         // SQLSTATE and a generic code (0 or 19), anchored to its fixed opening prefix, so wrapper
         // messages carrying SQL and written values are never searched.
-        w.line("val sqlitePrefix = Regex(\"^(?:\\\\[SQLITE_CONSTRAINT_(FOREIGNKEY|UNIQUE|PRIMARYKEY|CHECK|NOTNULL)]|(?:\\\\[SQLITE_CONSTRAINT] [^\\\\n(]*\\\\()?(FOREIGN KEY|UNIQUE|PRIMARY KEY|CHECK|NOT NULL) constraint failed(?::|\\\\)|\\$))\")")
+        w.line(KotlinRedaction.SQLITE_PREFIX_LINE)
         w.line("val sqlErrors = generateSequence<Throwable>(e) { if (it.cause === it) null else it.cause }")
         w.indented {
             w.line(".take(8)")

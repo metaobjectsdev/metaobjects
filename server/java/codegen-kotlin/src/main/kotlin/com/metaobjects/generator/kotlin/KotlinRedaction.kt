@@ -8,6 +8,9 @@ import com.metaobjects.generator.kotlin.writer.KotlinWriter
  */
 object KotlinRedaction {
 
+    internal const val SQLITE_PREFIX_LINE: String =
+        "val sqlitePrefix = Regex(\"^(?:\\\\[SQLITE_CONSTRAINT_(FOREIGNKEY|UNIQUE|PRIMARYKEY|CHECK|NOTNULL)]|(?:\\\\[SQLITE_CONSTRAINT] [^\\\\n(]*\\\\()?(FOREIGN KEY|UNIQUE|PRIMARY KEY|CHECK|NOT NULL) constraint failed(?::|\\\\)|\\$))\")"
+
     /**
      * #484: the file-private helper every redaction goes through. The data class carries no wire annotation
      * for a credential, so its JSON key is whatever the host's ObjectMapper makes of the property: a naming
@@ -94,8 +97,8 @@ object KotlinRedaction {
      * the stored row (Postgres adds a `Detail: Failing row contains (...)` line), and both Exposed, which
      * logs every failed attempt itself, and Spring would log it. So the error is replaced INSIDE the
      * transaction block, before Exposed sees it. The replacement is a `java.sql.SQLException` with the
-     * same SQLSTATE, vendor code and constraint words, so Exposed still rolls back and retries, and
-     * a constraint handler still classifies it.
+     * same SQLSTATE and vendor code (SQLite's generic code becomes the extended one for the constraint),
+     * so Exposed still rolls back and retries, and a constraint handler still classifies it.
      */
     fun writeValueFree(w: KotlinWriter, subject: String) {
         w.doc(
@@ -107,26 +110,37 @@ object KotlinRedaction {
         w.indented { w.line("try { write() } catch (e: java.sql.SQLException) { throw valueFreeError(e) }") }.blank()
         w.doc(
             "The error to log in place of [e]: the entity, each exception's class, SQLSTATE and vendor",
-            "code, the words that say which constraint failed, and the original stack trace. An",
-            "exception with no database error in it is the application's own and is returned as it is.",
+            "code, and the original stack trace. An exception with no database error in it is the",
+            "application's own and is returned as it is.",
         )
         w.open("private fun valueFreeError(e: Exception): Exception {")
         w.line("if (e is ValueFreeSqlException) return e")
         w.line("val chain = generateSequence<Throwable>(e) { if (it.cause === it) null else it.cause }.take(8).toList()")
         w.line("val errors = chain.filterIsInstance<java.sql.SQLException>()")
+        w.indented { w.line(".flatMap { head -> generateSequence(head) { if (it.nextException === it) null else it.nextException }.take(8) }") }
         w.line("if (errors.isEmpty()) return e")
         w.open("val kinds = chain.joinToString(\"; \") { t ->")
         w.line("t.javaClass.name + if (t is java.sql.SQLException) \" (SQLSTATE \" + t.sqlState + \", code \" + t.errorCode + \")\" else \"\"")
         w.close("}")
-        w.line("val text = chain.mapNotNull { it.message }.joinToString(\" \").uppercase()")
-        w.open("val words = listOf(")
-        w.line("\"FOREIGN KEY\", \"UNIQUE CONSTRAINT\", \"CHECK CONSTRAINT\", \"NOT NULL\", \"SQLITE_CONSTRAINT_FOREIGNKEY\",")
-        w.line("\"SQLITE_CONSTRAINT_UNIQUE\", \"SQLITE_CONSTRAINT_CHECK\", \"SQLITE_CONSTRAINT_NOTNULL\",")
-        w.close(").filter { it in text }.joinToString(\"\") { \"; \" + it }")
+        w.line("val state = errors.firstNotNullOfOrNull { it.sqlState?.ifEmpty { null } }")
+        w.line("val code = errors.firstOrNull { it.errorCode != 0 }?.errorCode ?: 0")
+        w.line(SQLITE_PREFIX_LINE)
+        w.open("val sqliteCode = if (state == null && (code == 0 || code == 19)) {")
+        w.open("errors.filter { it.cause !is java.sql.SQLException }.firstNotNullOfOrNull { sql ->")
+        w.line("val m = sqlitePrefix.find(sql.message ?: \"\")")
+        w.open("when (m?.groupValues?.get(1)?.ifEmpty { m.groupValues[2] }) {")
+        w.line("\"FOREIGNKEY\", \"FOREIGN KEY\" -> 787")
+        w.line("\"UNIQUE\", \"PRIMARYKEY\", \"PRIMARY KEY\" -> 2067")
+        w.line("\"CHECK\" -> 275")
+        w.line("\"NOTNULL\", \"NOT NULL\" -> 1299")
+        w.line("else -> null")
+        w.close("}")
+        w.close("}")
+        w.close("} else null")
         w.open("return ValueFreeSqlException(")
-        w.line("\"$subject database call failed: \" + kinds + words + \". The driver's text is left out: it can carry a secret.\",")
-        w.line("errors.firstNotNullOfOrNull { it.sqlState },")
-        w.line("errors.first().errorCode,")
+        w.line("\"$subject database call failed: \" + kinds + \". The driver's text is left out: it can carry a secret.\",")
+        w.line("state,")
+        w.line("sqliteCode ?: code,")
         w.close(").apply { stackTrace = e.stackTrace }")
         w.close("}").blank()
         w.line("private class ValueFreeSqlException(message: String, state: String?, code: Int) :")

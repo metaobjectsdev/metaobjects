@@ -37,10 +37,15 @@ class KotlinConstraintErrorsTest {
           ] }
         }"""
 
-        val controllerInstance: Pair<Any, java.lang.reflect.Method> by lazy {
+        val controllerInstance by lazy { compileController(FIXTURE) }
+        val credentialControllerInstance by lazy {
+            compileController(FIXTURE.replace("\"@maxLength\": 100", "\"@maxLength\": 100, \"@secret\": true"))
+        }
+
+        private fun compileController(fixture: String): Pair<Any, java.lang.reflect.Method> {
             val outDir = Files.createTempDirectory("kctrl-cv-")
             try {
-                val loader = loadString("kctrl-cv", FIXTURE)
+                val loader = loadString("kctrl-cv", fixture)
                 for (g in listOf(
                     KotlinEntityGenerator(),
                     KotlinExposedTableGenerator(),
@@ -71,7 +76,7 @@ class KotlinConstraintErrorsTest {
                 val ctor = cls.getConstructor(ObjectMapper::class.java, Validator::class.java)
                 val instance = ctor.newInstance(ObjectMapper(), validator)
                 val method = cls.getMethod("handleConstraintViolation", Exception::class.java)
-                instance to method
+                return instance to method
             } finally {
                 outDir.toFile().deleteRecursively()
             }
@@ -183,6 +188,24 @@ class KotlinConstraintErrorsTest {
         // A trigger abort holding 23505 and 'UNIQUE constraint failed' later in text must rethrow.
         val triggerErr = SQLException("[SQLITE_CONSTRAINT_TRIGGER] trigger refused: 23505 UNIQUE constraint failed", null, 19)
         assertFailsWith<SQLException> { handle(triggerErr) }
+    }
+
+    @Test
+    fun `a redacted error on a credential table keeps its constraint kind`() {
+        val (instance, handler) = credentialControllerInstance
+        val redact = instance.javaClass.getDeclaredMethod("valueFreeError", Exception::class.java).apply { isAccessible = true }
+        for ((driverError, status, kind) in listOf(
+            Triple(SQLException("[SQLITE_CONSTRAINT_FOREIGNKEY] A foreign key constraint failed", null, 19), 409, "foreign_key"),
+            Triple(SQLException("[SQLITE_CONSTRAINT_UNIQUE] A UNIQUE constraint failed", null, 19), 409, "unique"),
+            Triple(SQLException("[SQLITE_CONSTRAINT_CHECK] A CHECK constraint failed", null, 19), 400, "check"),
+            Triple(SQLException("[SQLITE_CONSTRAINT_NOTNULL] A NOT NULL constraint failed", null, 19), 400, "not_null"),
+            Triple(SQLException("Duplicate entry", null, 1062), 409, "unique"),
+        )) {
+            val redacted = redact.invoke(instance, SQLException("wrapper", null, 0, driverError)) as Exception
+            val resp = handler.invoke(instance, redacted) as ResponseEntity<*>
+            assertEquals(status, resp.statusCode.value(), driverError.message)
+            assertEquals(mapOf("error" to "constraint_violation", "constraint" to kind), resp.body, driverError.message)
+        }
     }
 
     @Test

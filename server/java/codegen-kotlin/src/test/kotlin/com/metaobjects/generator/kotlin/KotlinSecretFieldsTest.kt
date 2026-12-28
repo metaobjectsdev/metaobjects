@@ -234,11 +234,11 @@ class KotlinSecretFieldsTest {
         val wrapped = Regex("transaction \\{\\s+valueFree \\{")
         val (marked, _) = controllerAndEntity(marked = true)
         assertEquals(3, wrapped.findAll(marked).count(), marked)
-        assertTrue("else -> throw valueFreeError(e)" in marked, marked)
+        assertTrue("?: throw valueFreeError(e)" in marked, marked)
         assertTrue("\"Account database call failed: \" + kinds" in marked, marked)
 
         val (plain, _) = controllerAndEntity(marked = false)
-        assertTrue("else -> throw e\n" in plain, plain)
+        assertTrue("?: throw e\n" in plain, plain)
         assertFalse("valueFree" in plain, plain)
 
         val out = Files.createTempDirectory("ksecret-tph-rethrow-")
