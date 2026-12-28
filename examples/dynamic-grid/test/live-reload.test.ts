@@ -93,7 +93,8 @@ test("a new entity gets its table and its routes", async () => {
   expect(created.status).toBe(201);
   expect((await demo.get("/api/suppliers?filter[rating]=preferred&sort=name")).body).toEqual([created.body]);
   expect((await demo.send("POST", "/api/suppliers", { name: "x", rating: "terrible" })).status).toBe(400);
-  expect((await demo.get("/api/suppliers?filter[id]=1")).body).toMatchObject({ error: "invalid_filter_field", allowed: ["name", "rating"] });
+  expect((await demo.get("/api/suppliers?filter[id][gt]=1")).body).toMatchObject({ error: "invalid_filter_op", field: "id", allowed: ["eq", "in"] });
+  expect((await demo.get("/api/suppliers?filter[noSuchField]=1")).body).toMatchObject({ error: "invalid_filter_field", allowed: ["name", "rating"] });
 });
 
 test("an edit that would drop a column is refused, and the model in force keeps serving", async () => {

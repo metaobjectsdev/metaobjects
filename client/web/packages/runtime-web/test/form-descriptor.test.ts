@@ -257,6 +257,7 @@ describe("buildFormDescriptor & buildFormSchema", () => {
                 { "source.rdb": { "@table": "accounts" } },
                 { "field.string": { name: "code" } },
                 { "field.long": { name: "orgId", "@required": true, "@default": 1 } },
+                { "field.long": { name: "billingOrgId" } },
                 { "field.long": { name: "profileId" } },
                 { "field.string": { name: "handle", "@required": true, "@maxLength": 8 } },
                 { "field.string": { name: "email", "@stringFormat": "email" } },
@@ -269,6 +270,7 @@ describe("buildFormDescriptor & buildFormSchema", () => {
                 { "field.object": { name: "address", "@objectRef": "Address" } },
                 { "identity.primary": { name: "pk", "@fields": ["code"] } },
                 { "identity.reference": { name: "fkOrg", "@fields": ["orgId"], "@references": "Org" } },
+                { "identity.reference": { name: "fkBillingOrg", "@fields": ["billingOrgId"], "@references": "Org" } },
                 { "identity.reference": { name: "fkProfile", "@fields": ["profileId"], "@references": "Profile" } },
                 { "relationship.association": { name: "profile", "@title": "Owner Profile", "@objectRef": "Profile", "@cardinality": "one" } },
                 { "group.views": { name: "update", "@views": ["handle", "profile.summary"] } },
@@ -282,18 +284,20 @@ describe("buildFormDescriptor & buildFormSchema", () => {
     const loaded = await MetaDataLoader.fromString(richModel, "json", { strict: true });
     expect(loaded.errors).toEqual([]);
     const model = loadMetaModel(canonicalSerializeEffective(loaded.root));
-    const desc = buildFormDescriptor(model, "Account", { tenancy: { tenant: "acme::Org" } });
+    const desc = buildFormDescriptor(model, "Account", { tenancy: { tenant: "acme::Org", ownedBy: { "acme::Account": "orgId" } } });
 
-    // Tenant owner FK is omitted from create/update inputs, defaults, and joined target sections.
+    // Tenant owner FK (`orgId`, disambiguated via `ownedBy` across two Org references) is omitted from inputs, defaults, and joined target sections.
     expect(desc.config.createEditableFields).not.toContain("orgId");
     expect(desc.config.updateEditableFields).not.toContain("orgId");
+    expect(desc.config.createEditableFields).toContain("billingOrgId");
     expect(desc.config.modelDefaults).toBeUndefined();
     const joined = desc.config.joinedSections![0]!;
     expect(joined.title).toBe("Summary"); // group title/humanized group name, not relationship title
     expect(joined.editableFields).toEqual(["bio"]);
 
-    const owned = buildFormDescriptor(model, "Account", { tenancy: { tenant: "acme::Org", ownedBy: { "acme::Account": "seats" } } });
-    expect(owned.config.createEditableFields).not.toContain("seats");
+    // Switching `ownedBy` to the other real reference to `Org` (`billingOrgId`) excludes `billingOrgId` instead of `orgId`.
+    const owned = buildFormDescriptor(model, "Account", { tenancy: { tenant: "acme::Org", ownedBy: { "acme::Account": "billingOrgId" } } });
+    expect(owned.config.createEditableFields).not.toContain("billingOrgId");
     expect(owned.config.createEditableFields).toContain("orgId");
 
     // Assigned PK `code` (no @required, no starting value) is required on create; @required `createdAt` with @dbDefault is optional.

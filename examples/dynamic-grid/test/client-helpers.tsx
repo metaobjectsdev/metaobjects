@@ -1,11 +1,10 @@
 import { render, type RenderResult } from "@testing-library/react";
 import type { EntityFetcher } from "@metaobjectsdev/runtime-web";
+import { MetaModelProvider } from "@metaobjectsdev/react";
 import { EntityFetcherProvider } from "@metaobjectsdev/tanstack";
 import type { FastifyInstance } from "fastify";
 import type { ReactNode } from "react";
-import { ApiError, loadClientModel } from "../src/client/api";
-import { ModelProvider } from "../src/client/context";
-import type { ClientModel } from "../src/client/model";
+import { ApiError, loadServedModel, type ServedModel } from "../src/client/api";
 import { API_PREFIX } from "../src/server/app";
 
 /** One request a component made. */
@@ -44,21 +43,20 @@ export function inProcess(app: FastifyInstance): Transport {
 }
 
 /** The model as the browser would load it from this app. */
-export function clientModel(transport: Transport): Promise<ClientModel> {
-  return loadClientModel((path, init) => transport.fetcher(`${API_PREFIX}${path}`, init));
+export function clientModel(transport: Transport): Promise<ServedModel> {
+  return loadServedModel((path, init) => transport.fetcher(`${API_PREFIX}${path}`, init));
 }
 
 /** Render `ui` inside the two providers every component needs: the transport and the loaded model. */
-export async function mount(transport: Transport, ui: ReactNode): Promise<RenderResult & { model: ClientModel }> {
-  const model = await clientModel(transport);
-  // What is recorded from here on is what the component under test asked for.
+export async function mount(transport: Transport, ui: ReactNode): Promise<RenderResult & { served: ServedModel }> {
+  const served = await clientModel(transport);
   transport.calls.length = 0;
   const rendered = render(
     <EntityFetcherProvider fetcher={transport.fetcher} baseUrl={API_PREFIX}>
-      <ModelProvider model={model}>{ui}</ModelProvider>
+      <MetaModelProvider model={served.model}>{ui}</MetaModelProvider>
     </EntityFetcherProvider>,
   );
-  return Object.assign(rendered, { model });
+  return Object.assign(rendered, { served });
 }
 
 /** The text of every body row of the first table in `root`, a cell per entry. */
@@ -67,13 +65,18 @@ export function tableRows(root: HTMLElement): string[][] {
 }
 
 export function headers(root: HTMLElement): string[] {
-  // The sort arrow is part of the header cell's text; it is not part of the label.
-  return [...root.querySelectorAll("thead th")].map((th) => (th.textContent ?? "").replace(/ [↑↓]$/, ""));
+  return [...root.querySelectorAll("thead th")].map((th) => {
+    const text = (th.querySelector("button")?.textContent ?? th.textContent ?? "").trim();
+    return text.replace(/\s*[↑↓▲▼]$/, "");
+  });
 }
 
-/** The header cell of a column, by its label: the element a person clicks to sort. */
+/** The header button/cell of a column, by its label: the element a person clicks to sort. */
 export function header(root: HTMLElement, label: string): HTMLElement {
-  const found = [...root.querySelectorAll<HTMLElement>("thead th")].find((th) => (th.textContent ?? "").replace(/ [↑↓]$/, "") === label);
+  const found = [...root.querySelectorAll<HTMLElement>("thead th")].find((th) => {
+    const text = (th.querySelector("button")?.textContent ?? th.textContent ?? "").trim().replace(/\s*[↑↓▲▼]$/, "");
+    return text === label;
+  });
   if (found === undefined) throw new Error(`no column headed "${label}"`);
-  return found;
+  return found.querySelector<HTMLElement>("button") ?? found;
 }

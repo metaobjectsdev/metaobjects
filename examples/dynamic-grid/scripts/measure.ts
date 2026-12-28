@@ -19,15 +19,13 @@ import { formFile } from "@metaobjectsdev/codegen-ts-react";
 import { tanstackGrid, tanstackGridHook, tanstackQuery } from "@metaobjectsdev/codegen-ts-tanstack";
 import type { Generator } from "@metaobjectsdev/codegen-ts";
 import { loadMemory } from "@metaobjectsdev/sdk";
-import { buildClientModel, type ClientModel } from "../src/client/model";
-import { displayValue } from "../src/client/format";
+import { buildListDescriptor, formatFieldValue, loadMetaModel } from "@metaobjectsdev/runtime-web";
 import { WorkOrderNames } from "../src/generated/WorkOrder.names";
 import type { WorkOrder } from "../src/generated/WorkOrder";
 import { API_PREFIX, buildApp } from "../src/server/app";
 import { readListQuery } from "../src/server/list-query";
 import { openRuntime } from "../src/server/runtime";
 import { seed } from "../src/server/seed";
-import { SERVED_ROUTE_PATH, type ServedInfo } from "../src/served";
 
 const PROJECT_DIR = resolve(import.meta.dir, "..");
 const SRC = join(PROJECT_DIR, "src");
@@ -76,12 +74,9 @@ const DYNAMIC_GROUPS: readonly { readonly label: string; readonly mechanism: boo
     files: ["server/app.ts", "server/routes.ts", "server/list-query.ts", "server/write-checks.ts", "server/runtime.ts", "served.ts"],
   },
   {
-    label: "Client: the model reader, `<MetaGrid>`, `<MetaForm>` and their controls",
+    label: "Client: `/_meta` transport (grid, form, record, and model reader come from `@metaobjectsdev/{runtime-web,react,tanstack}`)",
     mechanism: true,
-    files: [
-      "client/api.ts", "client/model.ts", "client/context.tsx", "client/format.ts", "client/references.ts",
-      "client/form-values.ts", "client/controls.tsx", "client/meta-grid.tsx", "client/meta-form.tsx",
-    ],
+    files: ["client/api.ts"],
   },
   {
     label: "Demo shell: the page, shared screens config, dev server, seed rows",
@@ -210,20 +205,25 @@ async function costs(): Promise<string[]> {
     const app = buildApp({ runtime });
     const meta: unknown = JSON.parse((await app.inject({ method: "GET", url: `${API_PREFIX}/_meta` })).body);
     const metaBytes = Buffer.byteLength(JSON.stringify(meta));
-    const info = JSON.parse((await app.inject({ method: "GET", url: `${API_PREFIX}${SERVED_ROUTE_PATH}` })).body) as ServedInfo;
     await app.close();
-    const buildMs = await medianMs(15, () => buildClientModel(meta, info));
-    const model: ClientModel = buildClientModel(meta, info);
-    const entity = model.entity(WorkOrderNames.name);
-    if (entity === undefined) throw new Error("the client model has no WorkOrder");
+    const buildMs = await medianMs(15, () => {
+      const m = loadMetaModel(meta);
+      buildListDescriptor(m, WorkOrderNames.name);
+    });
+    const model = loadMetaModel(meta);
+    const listDesc = buildListDescriptor(model, WorkOrderNames.name);
+    const columns = listDesc.groups.list ?? [];
     const rows = await om.findMany(WorkOrderNames.name, {}, { limit: ROWS });
-    const columns = entity.grid.columns.flatMap((column) => entity.field(column.field) ?? []);
     const cellsMs = await medianMs(15, () => {
-      for (const row of rows) for (const field of columns) displayValue(field, row[field.name]);
+      for (const row of rows) {
+        for (const col of columns) {
+          formatFieldValue(col.view, row[col.accessorKey], col.currency !== undefined ? { currency: col.currency, locale: col.locale } : undefined);
+        }
+      }
     });
     // The same cells with no metadata in the loop: what a generated column's accessor does.
     const plainMs = await medianMs(15, () => {
-      for (const row of rows) for (const field of columns) String(row[field.name] ?? "");
+      for (const row of rows) for (const col of columns) String(row[col.accessorKey] ?? "");
     });
 
     const us = (ms: number): string => `${(ms * 1000).toFixed(1)} µs`;

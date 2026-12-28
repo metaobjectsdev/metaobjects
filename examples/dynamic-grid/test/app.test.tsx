@@ -46,7 +46,7 @@ const navLinks = (view: RenderResult): string[] =>
   [...view.getByRole("navigation", { name: "Navigation" }).querySelectorAll("a")].map((a) => a.textContent ?? "");
 const main = (view: RenderResult): HTMLElement => view.getByRole("main");
 const settled = (view: RenderResult): Promise<void> =>
-  waitFor(() => expect(main(view).querySelector('[aria-busy="false"]')).not.toBeNull());
+  waitFor(() => expect(main(view).querySelector("tbody tr")).not.toBeNull());
 
 describe("model-driven menu, routes, and free arrows", () => {
   test("the menu comes from the workshop frame in order, with Catalog as a section and real links", async () => {
@@ -75,22 +75,22 @@ describe("model-driven menu, routes, and free arrows", () => {
     fireEvent.click(within(main(view)).getByText("Replace oven conveyor bearing"));
     await waitFor(() => expect(addr.current()).toMatch(/^\/work_orders\/\d+$/));
     const recordUrl = addr.current();
-    await waitFor(() => expect(within(main(view)).getByText("Edit Work Order")).toBeDefined());
+    await waitFor(() => expect(within(main(view)).getByRole("button", { name: /edit/i })).toBeDefined());
 
     // Related list (`lines`) on the record page shows the 2 lines of this work order.
     const lines = within(main(view)).getByLabelText("Work Order Line list");
     await waitFor(() => expect(tableRows(lines).map((row) => row[1])).toEqual(["BRG-6204", "BLT-M8-40"]));
 
     // Free arrow: record -> edit (`/work_orders/<id>/edit`).
-    fireEvent.click(within(main(view)).getByText("Edit Work Order"));
+    fireEvent.click(within(main(view)).getByRole("button", { name: /edit/i }));
     await waitFor(() => expect(addr.current()).toBe(`${recordUrl}/edit`));
     await waitFor(() =>
-      expect((within(main(view)).getByLabelText("Title *") as HTMLInputElement).value).toBe("Replace oven conveyor bearing"),
+      expect((within(main(view)).getByLabelText("Title") as HTMLInputElement).value).toBe("Replace oven conveyor bearing"),
     );
 
     // Free arrow: saved -> back to record.
-    fireEvent.change(within(main(view)).getByLabelText("Title *"), { target: { value: "Replace conveyor bearing (checked)" } });
-    fireEvent.click(within(main(view)).getByText("Save"));
+    fireEvent.change(within(main(view)).getByLabelText("Title"), { target: { value: "Replace conveyor bearing (checked)" } });
+    fireEvent.click(within(main(view)).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(addr.current()).toBe(recordUrl));
     await waitFor(() => expect(within(main(view)).getByText("Replace conveyor bearing (checked)")).toBeDefined());
   });
@@ -100,10 +100,10 @@ describe("model-driven menu, routes, and free arrows", () => {
     await waitFor(() => expect(headers(main(view))).toEqual(["Name", "Email", "Tier", "Active"]));
 
     // Free arrow: list -> create (`/customers/new`).
-    fireEvent.click(within(main(view)).getByText("New Customer"));
+    fireEvent.click(within(main(view)).getAllByText("New Customer")[0]!);
     await waitFor(() => expect(addr.current()).toBe("/customers/new"));
-    fireEvent.change(within(main(view)).getByLabelText("Name *"), { target: { value: "Aardvark Tooling" } });
-    fireEvent.click(within(main(view)).getByText("Create"));
+    fireEvent.change(within(main(view)).getByLabelText("Name"), { target: { value: "Aardvark Tooling" } });
+    fireEvent.click(within(main(view)).getByRole("button", { name: "Create" }));
 
     // Free arrow: saved -> record (`/customers/<newId>`).
     await waitFor(() => expect(addr.current()).toMatch(/^\/customers\/\d+$/));
@@ -200,17 +200,17 @@ describe("no entity is named in the client", () => {
     const other = inProcess(app);
     try {
       const view = render(<App fetcher={other.fetcher} baseUrl={API_PREFIX} pollMs={20} address={memoryAddress("/")} />);
-      await waitFor(() => expect(view.container.querySelector('main [aria-busy="false"]')).not.toBeNull());
-      expect([...view.getByRole("navigation").querySelectorAll("button")].map((b) => b.textContent ?? "")).toEqual(["Telescope"]);
+      await waitFor(() => expect(view.container.querySelector("main table")).not.toBeNull());
+      expect([...view.getByRole("navigation", { name: "Entities" }).querySelectorAll("button")].map((b) => b.textContent ?? "")).toEqual(["Telescope"]);
       expect(headers(main(view))).toEqual(["Callsign", "Aperture Mm", "Mount"]);
 
       fireEvent.click(view.getByText("New Telescope"));
       const side = await waitFor(() => view.getByRole("complementary"));
-      fireEvent.change(within(side).getByLabelText("Callsign *"), { target: { value: "Vega-1" } });
+      fireEvent.change(within(side).getByLabelText("Callsign"), { target: { value: "Vega-1" } });
       fireEvent.change(within(side).getByLabelText("Aperture Mm"), { target: { value: "300" } });
       fireEvent.change(within(side).getByLabelText("Mount"), { target: { value: "dobsonian" } });
-      fireEvent.click(within(side).getByText("Create"));
-      await waitFor(() => expect(tableRows(main(view))).toEqual([["Vega-1", "300", "Dobsonian"]]));
+      fireEvent.click(within(side).getByRole("button", { name: "Create" }));
+      await waitFor(() => expect(tableRows(main(view))).toEqual([["Vega-1", "300", "dobsonian"]]));
 
       const listed = await app.inject({ method: "GET", url: `${API_PREFIX}/telescopes` });
       expect(listed.statusCode).toBe(200);

@@ -33,6 +33,7 @@ export { renderRecordFieldValue, type RecordFieldValueOptions } from "./draw-val
 export {
   ReferencePickerField,
   useWholeEntityForm,
+  type SafeParseableSchema,
   type ReferencePickerFieldProps,
   type FormScreensSource,
   type FormSectionContext,
@@ -45,6 +46,20 @@ export {
   type FormConflictState,
   type WholeEntityFormResult,
 } from "./form-whole-runtime.js";
+export {
+  MetaModelProvider,
+  useOptionalMetaModel,
+  type MetaModelProviderProps,
+} from "./meta-model-context.js";
+export {
+  MetaForm,
+  createMetaActionForm,
+  type MetaFormProps,
+} from "./meta-form.js";
+export {
+  MetaRecord,
+  type MetaRecordProps,
+} from "./meta-record.js";
 export {
   DEFAULT_RELATED_LIST_LIMIT,
   useResolvedEntityFetcher,

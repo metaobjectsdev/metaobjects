@@ -313,7 +313,7 @@ export interface JoinedSectionConfig {
   readonly title: string;
   readonly editableFields: readonly string[];
   readonly blankFields: readonly string[];
-  readonly updateSchema?: ZodTypeAny | undefined;
+  readonly updateSchema?: ZodTypeAny | SafeParseableSchema | undefined;
   readonly fieldLabels?: Readonly<Record<string, string>> | undefined;
   readonly dependentRules?: readonly DependentFieldRule[] | undefined;
 }
@@ -492,12 +492,12 @@ interface SafeParseResultLike {
   readonly error?: { readonly issues?: readonly SafeParseIssueLike[] | undefined } | undefined;
 }
 
-interface SafeParseableSchema {
+export interface SafeParseableSchema {
   safeParse(value: unknown): SafeParseResultLike;
 }
 
 function runSafeParse(
-  schema: ZodTypeAny | undefined,
+  schema: ZodTypeAny | SafeParseableSchema | undefined,
   data: Record<string, unknown>,
 ):
   | { readonly ok: true; readonly data: Record<string, unknown> }
@@ -1007,8 +1007,8 @@ export function useWholeEntityForm<
   TRow extends FieldValues = FieldValues,
 >(
   entity: TEntity,
-  createSchema: ZodTypeAny,
-  updateSchema: ZodTypeAny | undefined,
+  createSchema: ZodTypeAny | SafeParseableSchema,
+  updateSchema: ZodTypeAny | SafeParseableSchema | undefined,
   config: WholeFormConfig,
   asked: WholeFormOptions<TRow> = {},
   appScreens?: FormScreensSource | undefined,
@@ -2029,7 +2029,7 @@ export function useWholeEntityForm<
     if (isSaving) return;
     const el = submitFocusRef.current;
     submitFocusRef.current = null;
-    if (el instanceof HTMLElement && el.isConnected && document.activeElement === document.body) el.focus();
+    if (typeof HTMLElement !== "undefined" && el instanceof HTMLElement && el.isConnected && document.activeElement === document.body) el.focus();
   }, [isSaving]);
 
   const handleSubmit = useCallback(
