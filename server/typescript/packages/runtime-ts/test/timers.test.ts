@@ -166,6 +166,99 @@ describe("TimerRegistry core guarantees", () => {
     expect(rateRow.failed).toBe(1);
   });
 
+  test("timed() counts thrown 4xx errors (status or statusCode) as calls, not failures, and rethrows unchanged", async () => {
+    const reg = new TimerRegistry();
+    const fastifyErr = Object.assign(new Error("not found"), { statusCode: 404 });
+    const honoErr = Object.assign(new Error("conflict"), { status: 409 });
+    const badReqErr = Object.assign(new Error("bad request"), { statusCode: 400 });
+    const forbiddenErr = Object.assign(new Error("forbidden"), { status: 403 });
+
+    let caughtSync1: unknown;
+    try {
+      reg.timed("acme::ship::Shipment", "get", () => {
+        throw fastifyErr;
+      });
+    } catch (e) {
+      caughtSync1 = e;
+    }
+    expect(caughtSync1).toBe(fastifyErr);
+
+    let caughtSync2: unknown;
+    try {
+      reg.timed("acme::ship::Shipment", "get", () => {
+        throw honoErr;
+      });
+    } catch (e) {
+      caughtSync2 = e;
+    }
+    expect(caughtSync2).toBe(honoErr);
+
+    let caughtAsync1: unknown;
+    try {
+      await reg.timed("acme::ship::Shipment", "get", async () => {
+        throw badReqErr;
+      });
+    } catch (e) {
+      caughtAsync1 = e;
+    }
+    expect(caughtAsync1).toBe(badReqErr);
+
+    let caughtAsync2: unknown;
+    try {
+      await reg.timed("acme::ship::Shipment", "get", async () => {
+        throw forbiddenErr;
+      });
+    } catch (e) {
+      caughtAsync2 = e;
+    }
+    expect(caughtAsync2).toBe(forbiddenErr);
+
+    const row = findRow(reg.snapshot(), "acme::ship::Shipment", "get")!;
+    expect(row.calls).toBe(4);
+    expect(row.failed).toBe(0);
+  });
+
+  test("timed() counts thrown 5xx errors and errors with no status as failures and rethrows unchanged", async () => {
+    const reg = new TimerRegistry();
+    const fastify500 = Object.assign(new Error("internal"), { statusCode: 500 });
+    const hono503 = Object.assign(new Error("unavailable"), { status: 503 });
+    const plainErr = new Error("unexpected");
+
+    let caught500: unknown;
+    try {
+      reg.timed("acme::ship::Shipment", "create", () => {
+        throw fastify500;
+      });
+    } catch (e) {
+      caught500 = e;
+    }
+    expect(caught500).toBe(fastify500);
+
+    let caught503: unknown;
+    try {
+      await reg.timed("acme::ship::Shipment", "create", async () => {
+        throw hono503;
+      });
+    } catch (e) {
+      caught503 = e;
+    }
+    expect(caught503).toBe(hono503);
+
+    let caughtPlain: unknown;
+    try {
+      await reg.timed("acme::ship::Shipment", "create", async () => {
+        throw plainErr;
+      });
+    } catch (e) {
+      caughtPlain = e;
+    }
+    expect(caughtPlain).toBe(plainErr);
+
+    const row = findRow(reg.snapshot(), "acme::ship::Shipment", "create")!;
+    expect(row.calls).toBe(3);
+    expect(row.failed).toBe(3);
+  });
+
   test("timer internals never cause a timed call to fail", () => {
     const reg = new TimerRegistry();
     const badTarget = {
