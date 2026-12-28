@@ -15,6 +15,7 @@ import { introspectPostgres } from "../../src/introspect/postgres.js";
 import { diff } from "../../src/diff/index.js";
 import { postgresExprCanonProbe } from "../../src/expr-canon-probe.js";
 import { postgresShadowSchema, type ShadowOpener } from "../../src/shadow-canon.js";
+import { pgPoolCloser } from "../support/pg-pool-close.js";
 import type { ChangeKind, SchemaSnapshot, TableDescriptor } from "../../src/types.js";
 
 const PG_URL = process.env["MIGRATE_TS_PG_URL"];
@@ -28,21 +29,22 @@ describe("shadow-database canon (live PG)", () => {
     test.skip("skipped — MIGRATE_TS_PG_URL not set", () => {});
     return;
   }
-  const connect = (url: string): { pool: Pool; db: Db } => {
+  const connect = (url: string): { pool: Pool; db: Db; close: () => Promise<void> } => {
     const pool = new Pool({ connectionString: url });
-    return { pool, db: new Kysely<Record<string, unknown>>({ dialect: new PostgresDialect({ pool }) }) };
+    const db = new Kysely<Record<string, unknown>>({ dialect: new PostgresDialect({ pool }) });
+    return { pool, db, close: pgPoolCloser(pool, () => db.destroy()) };
   };
   const shadowUrl = (): string => {
     const u = new URL(PG_URL);
     u.pathname = `/${SHADOW_DB}`;
     return u.toString();
   };
-  let main: { pool: Pool; db: Db };
+  let main: { pool: Pool; db: Db; close: () => Promise<void> };
   let closes = 0;
 
   const opener: ShadowOpener = async () => {
     const s = connect(shadowUrl());
-    return { db: s.db, close: async () => { closes++; await s.db.destroy(); } };
+    return { db: s.db, close: async () => { closes++; await s.close(); } };
   };
 
   beforeAll(async () => {
@@ -68,7 +70,7 @@ describe("shadow-database canon (live PG)", () => {
   afterAll(async () => {
     await sql.raw(`DROP VIEW IF EXISTS ${TABLE}_v; DROP TABLE IF EXISTS ${TABLE}`).execute(main.db);
     await sql.raw(`DROP DATABASE IF EXISTS ${SHADOW_DB}`).execute(main.db);
-    await main.pool.end();
+    await main.close();
   });
 
   const tableOf = (s: SchemaSnapshot): TableDescriptor => s.tables.find((t) => t.name === TABLE)!;
@@ -126,7 +128,7 @@ describe("shadow-database canon (live PG)", () => {
       const left = await sql<{ n: number }>`SELECT count(*)::int AS n FROM pg_class WHERE relname LIKE ${`${TABLE}%`}`.execute(s.db);
       expect(left.rows[0]!.n).toBe(0);
     } finally {
-      await s.pool.end();
+      await s.close();
     }
   });
 
@@ -191,7 +193,8 @@ describe("shadow-database canon (live PG)", () => {
           queries.push(event.query.sql);
         },
       });
-      return { db, close: async () => { await db.destroy(); } };
+      const closePool = pgPoolCloser(pool, () => db.destroy());
+      return { db, close: closePool };
     };
     const res = await postgresShadowSchema(recordingOpener)(expected);
     expect("catalog" in res).toBe(true);
@@ -218,7 +221,8 @@ describe("shadow-database canon (live PG)", () => {
           queries.push(event.query.sql);
         },
       });
-      return { db, close: async () => { await db.destroy(); } };
+      const closePool = pgPoolCloser(pool, () => db.destroy());
+      return { db, close: closePool };
     };
     const res = await postgresShadowSchema(recordingOpener)(expected);
     expect("catalog" in res).toBe(true);

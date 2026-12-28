@@ -25,6 +25,7 @@ import { introspectPostgres } from "../../src/introspect/postgres.js";
 import { introspectSqlite } from "../../src/introspect/sqlite.js";
 import { withRecordedOrigins } from "../../src/recorded-origins.js";
 import { splitSqlStatements } from "../../src/sql/split-statements.js";
+import { pgPoolCloser } from "../support/pg-pool-close.js";
 import type { AllowOptions, SchemaSnapshot } from "../../src/types.js";
 
 type Node = Record<string, unknown>;
@@ -379,9 +380,11 @@ describe("a rename the model records keeps the rows (Postgres)", () => {
   beforeAll(async () => { await admin.query(`DROP DATABASE IF EXISTS ${name}`); await admin.query(`CREATE DATABASE ${name}`); });
   afterAll(async () => { await admin.query(`DROP DATABASE IF EXISTS ${name}`); await admin.end(); });
   suite("postgres", async () => {
-    const db: Db = new Kysely({ dialect: new PostgresDialect({ pool: new Pool({ connectionString: url.toString() }) }) });
+    const pool = new Pool({ connectionString: url.toString() });
+    const db: Db = new Kysely({ dialect: new PostgresDialect({ pool }) });
+    const closePool = pgPoolCloser(pool, () => db.destroy());
     for (const s of ["public", "rf_old", "rf_new"]) await sql.raw(`DROP SCHEMA IF EXISTS ${s} CASCADE`).execute(db);
     await sql.raw("CREATE SCHEMA public").execute(db);
-    return { db, close: () => db.destroy() };
+    return { db, close: closePool };
   });
 });

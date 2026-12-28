@@ -16,6 +16,7 @@ import { introspectPostgres } from "../../src/introspect/postgres.js";
 import { diff } from "../../src/diff/index.js";
 import { postgresExprCanonProbe } from "../../src/expr-canon-probe.js";
 import { postgresShadowSchema } from "../../src/shadow-canon.js";
+import { pgPoolCloser } from "../support/pg-pool-close.js";
 
 const PG_URL = process.env["MIGRATE_TS_PG_URL"];
 const TABLE = "rename_carry_t";
@@ -31,8 +32,10 @@ describe("column rename carry (live PG)", () => {
   const shadow = postgresShadowSchema(async () => {
     const u = new URL(PG_URL);
     u.pathname = `/${SHADOW_DB}`;
-    const s = new Kysely<Record<string, unknown>>({ dialect: new PostgresDialect({ pool: new Pool({ connectionString: u.toString() }) }) });
-    return { db: s, close: async () => { await s.destroy(); } };
+    const pool = new Pool({ connectionString: u.toString() });
+    const s = new Kysely<Record<string, unknown>>({ dialect: new PostgresDialect({ pool }) });
+    const closePool = pgPoolCloser(pool, () => s.destroy());
+    return { db: s, close: closePool };
   }, { required: true });
 
   beforeAll(async () => {

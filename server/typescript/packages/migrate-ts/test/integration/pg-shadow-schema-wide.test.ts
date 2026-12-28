@@ -16,6 +16,7 @@ import { introspectPostgres } from "../../src/introspect/postgres.js";
 import { diff } from "../../src/diff/index.js";
 import { emit } from "../../src/emit/index.js";
 import { postgresShadowSchema } from "../../src/shadow-canon.js";
+import { pgPoolCloser } from "../support/pg-pool-close.js";
 import type { FkDescriptor, SchemaSnapshot } from "../../src/types.js";
 
 const PG_URL = process.env["MIGRATE_TS_PG_URL"];
@@ -28,16 +29,17 @@ describe("shadow path is schema-wide (live PG)", () => {
     test.skip("skipped — MIGRATE_TS_PG_URL not set", () => {});
     return;
   }
-  const connect = (url: string): { pool: Pool; db: Db } => {
+  const connect = (url: string): { pool: Pool; db: Db; close: () => Promise<void> } => {
     const pool = new Pool({ connectionString: url });
-    return { pool, db: new Kysely<Record<string, unknown>>({ dialect: new PostgresDialect({ pool }) }) };
+    const db = new Kysely<Record<string, unknown>>({ dialect: new PostgresDialect({ pool }) });
+    return { pool, db, close: pgPoolCloser(pool, () => db.destroy()) };
   };
-  let main: { pool: Pool; db: Db };
+  let main: { pool: Pool; db: Db; close: () => Promise<void> };
   const shadow = postgresShadowSchema(async () => {
     const u = new URL(PG_URL);
     u.pathname = `/${SHADOW_DB}`;
     const s = connect(u.toString());
-    return { db: s.db, close: async () => { await s.db.destroy(); } };
+    return { db: s.db, close: s.close };
   });
 
   beforeAll(async () => {
@@ -59,7 +61,7 @@ describe("shadow path is schema-wide (live PG)", () => {
     await sql.raw(`DROP SCHEMA IF EXISTS sc3 CASCADE`).execute(main.db);
     await sql.raw(`DROP VIEW IF EXISTS sc2_v; DROP TABLE IF EXISTS sc2_child; DROP TABLE IF EXISTS sc2_parent`).execute(main.db);
     await sql.raw(`DROP DATABASE IF EXISTS ${SHADOW_DB}`).execute(main.db);
-    await main.pool.end();
+    await main.close();
   });
 
   /** The model, written by hand (not read from the live database). */
