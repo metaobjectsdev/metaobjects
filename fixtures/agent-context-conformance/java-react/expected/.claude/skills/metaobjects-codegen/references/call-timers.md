@@ -24,8 +24,6 @@ metadata.
   the `GET /timers` read address in your application (passing the environment variable name
   holding the secret key; when unset or empty, the address is not mounted). This is
   independent of `"timers": { "generate": true }` and works with manual timer calls alone.
-  Rust has no `GET /timers` address yet: there is nothing to mount, and timings are read in code
-  with `default_timers().snapshot()`.
 
 ## What is timed by itself
 
@@ -85,15 +83,13 @@ those calls by hand (or resync an unmodified ejected copy with `eject --force`, 
    `metaobjects-metadata` / `metaobjects-core-spring`, `metaobjects`).
 2. Add `"timers": { "generate": true }` and `"libraries": ["timers"]` to
    `.metaobjects/config.json`, then regenerate.
-3. Mount the `GET /timers` read address with the environment variable name holding the secret
-   (not in Rust, which has no such address).
+3. Mount the `GET /timers` read address with the environment variable name holding the secret.
 4. Find the calls in custom code that leave the process (HTTP clients, AI providers, own SQL,
    untimed generated database callers, queues, files) and long jobs.
 5. Wrap each slow call itself, once, with the model name and a fixed operation name; not the
    whole operation around it.
 6. Run the application, exercise a normal call and one that fails with a server error, read
-   `GET /timers` (Rust: `default_timers().snapshot()`), and verify that the rows appear and that
-   the failed call is counted.
+   `GET /timers`, and verify that the rows appear and that the failed call is counted.
 
 ## Naming rules
 
@@ -121,23 +117,30 @@ timings.
     `ObjectManagerDB`, the Kotlin repository, and Python `ObjectManager` / `ObjectManagerDb`:
     anything thrown is a failure, including a 404 thrown by an HTTP client.
   - Rust manual timers: `try_timed` / `try_timed_async` count every returned `Err` as a
-    failure; `timed` / `timed_async` never do. Panics and cancelled (dropped) futures count.
+    failure; `try_timed_with` / `try_timed_async_with` take a predicate so refusals under 500
+    can be skipped; `timed` / `timed_async` never count `Err`. Panics and cancelled (dropped)
+    futures count.
 
 ## Per-language API and mount
 
 See your server language's reference page ("Call timers") for its manual timer call and
 read-address mount.
 
-**Rust** (`metaobjects::timers` — full reference in `docs/ports/rust.md`):
+**Rust** (`metaobjects::timers` and `meta_http::timers_router` — full reference in
+`docs/ports/rust.md`):
 
 ```rust
-use metaobjects::timers::{default_timers, try_timed_async};
+use metaobjects::timers::try_timed_async;
 
 let quote = try_timed_async("acme::shipping::Shipment", "priceCheck", price_order(&order)).await?;
-let rows = default_timers().snapshot(); // cumulative; never resets counters
+
+// Mount GET /api/timers on axum (generated into meta_http when routes exist and either
+// "libraries" includes "timers" or "timers": { "generate": true } is on):
+let app = routes.merge(meta_http::timers_router("TIMERS_KEY", "/api"));
 ```
 
-Use `try_timed` (sync) or `try_timed_async` (async) for anything returning `Result`, and `timed`
-/ `timed_async` only for calls that cannot fail that way; manual calls work whether
-`timers.generate` is on or off. Rust has no `GET /timers` address yet, so
-`default_timers().snapshot()` is the way to read timings.
+Use `try_timed` / `try_timed_async` (or `try_timed_with` / `try_timed_async_with` to filter
+client refusals) for anything returning `Result`, and `timed` / `timed_async` only for calls
+that cannot fail that way; manual calls work whether `timers.generate` is on or off. Without
+generated routes, mount `GET /timers` with `metaobjects::timers_endpoint` or read in code with
+`default_timers().snapshot()`.
