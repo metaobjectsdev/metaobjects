@@ -675,10 +675,10 @@ describe("agent/schema.md — the claims it makes about the model", () => {
         {
           name: "payments",
           columns: [
-            { name: "id", logicalType: "long", nullable: false },
-            { name: "kind", logicalType: "enum", nullable: false },
-            { name: "last4", logicalType: "string", nullable: true },
-            { name: "routing", logicalType: "string", nullable: true },
+            { name: "id", nullable: false },
+            { name: "kind", nullable: false },
+            { name: "last4", nullable: true },
+            { name: "routing", nullable: true },
           ],
           primaryKey: ["id"],
           foreignKeys: [],
@@ -689,7 +689,7 @@ describe("agent/schema.md — the claims it makes about the model", () => {
       views: [],
       provenance: new Map([["payments", "acme::pay::Payment"]]),
       qualify: (t) => t.name,
-      columnType: (c) => c.logicalType.toUpperCase(),
+      columnType: (c) => (c.name === "id" ? "INTEGER" : "TEXT"),
     };
     const page = (await emit(tph, { schema: paySchema })).get("agent/schema.md") ?? "";
     expect(page).toContain("| `acme::pay::Payment.kind` | `card`, `bank` | string-backed | `PaymentKindEnum` |");

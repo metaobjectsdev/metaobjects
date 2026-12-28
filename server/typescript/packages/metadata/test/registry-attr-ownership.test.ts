@@ -73,7 +73,7 @@ describe("attribute ownership (ADR-0062)", () => {
   });
 
   test("common attribute conflict messages carry the MetaObjects removal hint", () => {
-    const common = { name: "sharedNote", valueType: "string", required: false };
+    const common = { name: "sharedNote", valueType: "string" as const, required: false, description: "test" };
     const cases = [
       () => composeRegistry([
         provider("owner-a", (r) => r.registerCommonAttrs([common])),
