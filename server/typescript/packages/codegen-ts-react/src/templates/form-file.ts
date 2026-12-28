@@ -986,7 +986,8 @@ export function formAppOwnedViewFallbacks(
   loadedRoot?: MetaRoot,
 ): Map<string, FormAppOwnedViewFallback> {
   const out = new Map<string, FormAppOwnedViewFallback>();
-  const editable = !isAppendOnlyObject(entity) && getPkFields(entity).length <= 1;
+  const editable = !isAppendOnlyObject(entity)
+    && !(modelUsesWholeForms(entity, loadedRoot) && getPkFields(entity).length > 1);
   const discField = tphDiscriminatorPin(entity)?.fieldName;
   const hasCreateGroup = entity.group(GROUP_NAME_CREATE) !== undefined;
   const hasUpdateGroup = entity.group(GROUP_NAME_UPDATE) !== undefined;
@@ -1061,9 +1062,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   // create schema correspondingly drops the pinned literal so RHF validation
   // doesn't require a field the user never fills.
   const tphPin = tphDiscriminatorPin(entity);
-  const pkFields = getPkFields(entity);
-  const compositePk = pkFields.length > 1;
-  const editable = !isAppendOnlyObject(entity) && !compositePk;
+  const editable = !isAppendOnlyObject(entity);
   const hasCreateGroup = entity.group(GROUP_NAME_CREATE) !== undefined;
   const hasUpdateGroup = entity.group(GROUP_NAME_UPDATE) !== undefined;
   const hasFormGroup = hasCreateGroup || hasUpdateGroup;
@@ -1137,9 +1136,6 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
     `// ${GENERATED_HEADER} — ${GENERATED_EDIT_NOTE}`,
     `// Source metadata: ${entityName} (${entity.fqn()})`,
     sidecarComment(`${entityName}.extra.tsx`),
-    ...(compositePk
-      ? [`// Composite primary key (${pkFields.join(", ")}): single-id edit is omitted; create stays generated.`]
-      : []),
   );
 
   // #223 — a blank optional control submits `""`, which is not what the user meant and,
@@ -2282,7 +2278,10 @@ function writeWholeFormFile(
   const reactElementType = w.useType("ReactElement", "react");
 
   w.blank();
-  w.block(`export interface ${entityName}FormProps extends ${wholeFormOptionsType}<${rowType}> {`, () => {
+  const formOptionsType = compositePk
+    ? `Omit<${wholeFormOptionsType}<${rowType}>, "mode" | "id" | "defaultValues">`
+    : `${wholeFormOptionsType}<${rowType}>`;
+  w.block(`export interface ${entityName}FormProps extends ${formOptionsType} {`, () => {
     w.line(`fields?: Partial<Record<${entityName}FormEntryKey, ${drawRendererType}<any, ${reactNodeType}>>> | undefined;`);
     w.line(`sections?: Partial<Record<${entityName}FormSectionKey, ${formSectionRendererType}<Partial<${rowType}>>>> | undefined;`);
     if (isOpInput) {
@@ -2400,7 +2399,8 @@ function writeWholeFormFile(
   w.block(`${formFn}(props: ${entityName}FormProps): ${reactElementType} {`, () => {
     w.line(`const wf = use${entityName}Form(props);`);
     w.line("const { form, draw } = wf;");
-    w.line(`const recordObj = wf.record ?? ((props.defaultValues ?? props.initialValues) as Readonly<Record<string, unknown>> | undefined);`);
+    const openingValues = compositePk ? "props.initialValues" : "(props.defaultValues ?? props.initialValues)";
+    w.line(`const recordObj = wf.record ?? (${openingValues} as Readonly<Record<string, unknown>> | undefined);`);
     for (const h of hooks) {
       w.line(`const ${h.hookVar} = ${w.use("useFieldArray", "react-hook-form")}({ control: form.control, name: ${str(h.path)} as never });`);
     }

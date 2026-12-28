@@ -472,6 +472,14 @@ function buildJoinedSectionSpec(
   target: MetaObject,
   targetGroup: MetaData,
 ): JoinedSectionSpec {
+  const targetPkFields = getPkFields(target);
+  if (targetPkFields.length > 1) {
+    throw new CodegenError(
+      `${entity.name}: "update" group entry "${text}" is a joined record section over "${target.name}", ` +
+        `whose primary key has several parts (${targetPkFields.join(", ")}), which a generated form cannot ` +
+        `edit by one id. Remove "${text}" from "${entity.name}.update", or give "${target.name}" a single key.`,
+    );
+  }
   const fkField = resolveFkFieldForRelationship(entity, rel, target);
   if (fkField === undefined) {
     throw new CodegenError(
@@ -528,7 +536,7 @@ function buildJoinedSectionSpec(
       choiceFields.push(item.field.name);
     }
   }
-  const targetPkField = getPkFields(target)[0] ?? "id";
+  const targetPkField = targetPkFields[0] ?? "id";
   if (choiceFields.length === 0) choiceFields.push(targetPkField);
   const rawTitle = targetGroup.attr("title");
   const title = typeof rawTitle === "string" && rawTitle.length > 0

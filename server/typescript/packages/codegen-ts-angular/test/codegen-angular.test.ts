@@ -274,7 +274,7 @@ describe("composite-PK Angular service", () => {
 describe("composite-PK Angular form", () => {
   for (const pkFields of [["tenantId", "memberId"], ["tenantId", "regionId", "memberId"]]) {
     for (const withGroups of [true, false]) {
-      test(`${withGroups ? "whole" : "flat"}-form (${pkFields.length}-part key): omits single-id edit, keeps create, emits comment, no warning`, async () => {
+      test(`${withGroups ? "whole" : "flat"}-form (${pkFields.length}-part key): ${withGroups ? "only creates" : "keeps the host-driven edit"}`, async () => {
         const { InMemoryStringSource } = await import("@metaobjectsdev/metadata");
         const model = JSON.stringify({
           "metadata.root": {
@@ -313,17 +313,73 @@ describe("composite-PK Angular form", () => {
         const form = files[0]!.content;
         expect(warnings).toEqual([]);
         expect(form).toContain("export class MembershipFormComponent");
-        expect(form).toContain(`Composite primary key (${pkFields.join(", ")})`);
         if (withGroups) {
+          expect(form).toContain(`Composite primary key (${pkFields.join(", ")})`);
           expect(form).toContain('"editable": false');
           expect(form).not.toContain('"pkField"');
           expect(form).not.toContain("@Input() id?:");
           expect(form).not.toContain('@Input() mode?: "create" | "update"');
+          expect(form).not.toContain("defaultValues");
         } else {
-          expect(form).not.toContain('input<"create" | "update">');
-          expect(form).not.toContain("readonly entity =");
+          expect(form).toContain('input<"create" | "update">');
+          expect(form).toContain("readonly entity =");
         }
       });
     }
   }
+});
+
+describe("Angular joined section over a composite-key target", () => {
+  test("is refused, naming the form, entry, target and key", async () => {
+    const { InMemoryStringSource } = await import("@metaobjectsdev/metadata");
+    const pkFields = ["tenantId", "regionId", "memberId"];
+    const model = JSON.stringify({
+      "metadata.root": {
+        children: [
+          {
+            "object.entity": {
+              name: "Membership",
+              children: [
+                { "source.rdb": { "@table": "memberships" } },
+                ...pkFields.map((name) => ({ "field.long": { name } })),
+                { "field.string": { name: "role" } },
+                { "identity.primary": { name: "pk", "@fields": pkFields, "@generation": "assigned" } },
+                { "group.views": { name: "contact", "@views": ["role"] } },
+              ],
+            },
+          },
+          {
+            "object.entity": {
+              name: "Booking",
+              children: [
+                { "source.rdb": { "@table": "bookings" } },
+                { "field.long": { name: "id" } },
+                { "field.long": { name: "memberId" } },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+                { "identity.reference": { name: "fkMember", "@fields": ["memberId"], "@references": "Membership.tenantId" } },
+                { "relationship.association": { name: "member", "@objectRef": "Membership", "@cardinality": "one" } },
+                { "group.views": { name: "update", "@views": ["member.contact"] } },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    const { root, errors } = await new MetaDataLoader().load([new InMemoryStringSource(model)]);
+    expect(errors).toEqual([]);
+    const generated = async () => angularFormFile().generate({
+      entities: root.objects(),
+      loadedRoot: root,
+      matches: () => true,
+      config: { outputLayout: "flat", outDir: "/tmp", extStyle: "none", dbImport: "../db", dialect: "sqlite" },
+      renderContext: makeRenderContext({
+        outputLayout: "flat", dialect: "sqlite", loadedRoot: root, outDir: "/tmp", dbImport: "../db",
+        extStyle: "none", pkMap: buildPkMap(root), relationMap: buildRelationMap(root),
+      }),
+      warn: () => {},
+    });
+    await expect(generated()).rejects.toThrow(
+      /Booking: "update" group entry "member\.contact" .*"Membership".*\(tenantId, regionId, memberId\)/,
+    );
+  });
 });
