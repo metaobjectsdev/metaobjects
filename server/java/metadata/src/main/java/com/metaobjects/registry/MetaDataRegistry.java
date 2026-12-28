@@ -601,14 +601,17 @@ public class MetaDataRegistry {
     /**
      * Commit a rebuilt extension from {@link TypeDefinitionBuilder#from(TypeDefinition)}
      * without going through {@link #register(TypeDefinition)}'s blanket provenance stamp:
-     * preserves existing attribute owners and leaves flattened inherited attributes
-     * unstamped so strict scoping still prunes them.
+     * resolves inheritance on the rebuilt definition (picking up requirements the parent
+     * gained after initial registration and deferring if the parent is not registered yet),
+     * preserves existing attribute owners, and stamps only newly claimed attribute names so
+     * flattened inherited attributes stay unstamped and strict scoping still prunes them.
      */
     void commitExtension(MetaDataTypeId typeId, TypeDefinitionBuilder builder) {
         checkNotSealed("extend(" + typeId.toQualifiedName() + ")");
         TypeDefinition extended = builder.build();
         List<String> claimed = newAttrClaims(typeId, builder);
         checkAttrOwnership(typeId, extended.getParentType(), extended.getParentSubType(), claimed);
+        resolveInheritance(extended);
         typeDefinitions.put(typeId, extended);
         stampAttrProvenance(typeId, claimed);
     }

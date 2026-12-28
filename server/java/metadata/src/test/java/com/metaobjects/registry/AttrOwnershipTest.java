@@ -6,11 +6,13 @@ import com.metaobjects.attr.BooleanAttribute;
 import com.metaobjects.attr.StringAttribute;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.object.ValueMetaObject;
+import com.metaobjects.registry.spec.SpecMetamodelReader;
 import com.metaobjects.template.MetaTemplate;
 import com.metaobjects.template.TemplateConstants;
 import org.junit.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 import static org.junit.Assert.assertEquals;
@@ -239,5 +241,78 @@ public class AttrOwnershipTest {
         // node type would throw ERR_PROVIDER_ATTR_SHADOW here.
         MetaDataRegistry registry = RegistryManifest.composeMetamodelRegistry(List.of());
         assertNotNull(registry.getAttrProvider("metadata", "base", "isAbstract"));
+    }
+
+    @Test
+    public void directiveExtensionResolvesAttributesAddedToParentAfterChildRegistration() {
+        String directive = """
+            {
+              "provider": "owner-b",
+              "extends": [
+                {
+                  "type": "template",
+                  "subType": "probe",
+                  "children": [
+                    { "type": "attr", "subType": "string", "name": "addedOnChild", "min": 0, "max": 1, "description": "Child ext." }
+                  ]
+                }
+              ]
+            }
+            """;
+        MetaDataRegistry registry = MetaDataRegistry.compose(List.of(
+            provider("owner-a", new String[0], r -> {
+                root(r, "baseAttr");
+                probe(r, "probeAttr");
+            }),
+            provider("owner-b", new String[]{"owner-a"}, r -> {
+                r.extendType(RootTemplate.class, def ->
+                    def.optionalAttributeWithConstraints("addedOnParent")
+                       .ofType(StringAttribute.SUBTYPE_STRING).asSingle());
+                r.applyProviderExtends(SpecMetamodelReader.fromJson(directive), "owner-b", Map.of());
+            })));
+
+        TypeDefinition probeDef = registry.getTypeDefinition(TemplateConstants.TYPE_TEMPLATE, "probe");
+        assertNotNull(probeDef);
+        assertTrue("extended child must inherit attribute added to parent after child registration",
+            probeDef.getInheritedChildRequirements().containsKey("addedOnParent"));
+        assertNotNull(probeDef.getChildRequirement("addedOnParent"));
+        assertNotNull(probeDef.getChildRequirement("addedOnChild"));
+        assertEquals("owner-a", registry.getAttrProvider(TemplateConstants.TYPE_TEMPLATE, "probe", "probeAttr"));
+        assertEquals("owner-b", registry.getAttrProvider(TemplateConstants.TYPE_TEMPLATE, "probe", "addedOnChild"));
+        assertNull("inherited parent attr must not be stamped as direct on the child",
+            registry.getAttrProvider(TemplateConstants.TYPE_TEMPLATE, "probe", "addedOnParent"));
+    }
+
+    @Test
+    public void directiveExtensionDefersInheritanceWhenParentRegistersLater() {
+        String directive = """
+            {
+              "provider": "child-first",
+              "extends": [
+                {
+                  "type": "template",
+                  "subType": "probe",
+                  "children": [
+                    { "type": "attr", "subType": "string", "name": "childExtAttr", "min": 0, "max": 1, "description": "Child ext." }
+                  ]
+                }
+              ]
+            }
+            """;
+        MetaDataRegistry registry = MetaDataRegistry.compose(List.of(
+            provider("child-first", new String[0], r -> {
+                probe(r, "probeAttr");
+                r.applyProviderExtends(SpecMetamodelReader.fromJson(directive), "child-first", Map.of());
+            }),
+            provider("parent-later", new String[]{"child-first"}, r -> root(r, "lateParentAttr"))));
+
+        TypeDefinition probeDef = registry.getTypeDefinition(TemplateConstants.TYPE_TEMPLATE, "probe");
+        assertNotNull(probeDef);
+        assertTrue("extended child registered before parent must inherit parent's attribute once parent registers",
+            probeDef.getInheritedChildRequirements().containsKey("lateParentAttr"));
+        assertNotNull(probeDef.getChildRequirement("lateParentAttr"));
+        assertEquals("child-first", registry.getAttrProvider(TemplateConstants.TYPE_TEMPLATE, "probe", "probeAttr"));
+        assertEquals("child-first", registry.getAttrProvider(TemplateConstants.TYPE_TEMPLATE, "probe", "childExtAttr"));
+        assertNull(registry.getAttrProvider(TemplateConstants.TYPE_TEMPLATE, "probe", "lateParentAttr"));
     }
 }
