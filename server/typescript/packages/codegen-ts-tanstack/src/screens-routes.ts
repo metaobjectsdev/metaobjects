@@ -1,3 +1,4 @@
+import type { MetaRoot } from "@metaobjectsdev/metadata";
 import {
   effectivePackage,
   hasScreensPlaces,
@@ -5,12 +6,47 @@ import {
   withClientDirective,
   type Generator,
   type GeneratorFactory,
+  type ScreensObjectInfo,
 } from "@metaobjectsdev/codegen-ts/engine";
 import { renderScreensPlacesFile } from "./templates/screens-places-file.js";
-import { renderScreensRoutesFile, type ScreensRoutesRenderOpts } from "./templates/screens-routes-file.js";
+import {
+  renderScreensRoutesFile,
+  screensRoutesRequiredGenerators,
+  type ScreensRoutesRenderOpts,
+} from "./templates/screens-routes-file.js";
 
 export interface ScreensRoutesOpts extends Omit<ScreensRoutesRenderOpts, "hasRecordPart"> {
   target?: string;
+}
+
+const SCREENS_ROUTES_OPTS = new WeakMap<Generator, ScreensRoutesOpts | undefined>();
+
+function recordPartMatcher(
+  root: MetaRoot,
+  generators: readonly Generator[] | undefined,
+  target: string | undefined,
+): (o: ScreensObjectInfo) => boolean {
+  const records = generators?.find((g) => g.name === "record-file" && g.target === target);
+  const recordParts = new Set(
+    records === undefined
+      ? []
+      : root.objects()
+        .filter((o) => records.filter?.(o) ?? true)
+        .map((o) => `${effectivePackage(o) ?? ""}::${o.name}`),
+  );
+  return (o) => recordParts.has(`${o.pkg ?? ""}::${o.name}`);
+}
+
+export function screensRoutesRequiredForRun(
+  generator: Generator,
+  generators: readonly Generator[],
+  root: MetaRoot,
+): string[] {
+  if (!hasScreensPlaces(root)) return [];
+  return screensRoutesRequiredGenerators(screensPlacesModelOf(root), {
+    derivedScreens: SCREENS_ROUTES_OPTS.get(generator)?.derivedScreens,
+    hasRecordPart: recordPartMatcher(root, generators, generator.target),
+  });
 }
 
 /**
@@ -31,15 +67,7 @@ export const screensRoutes = function screensRoutes(opts?: ScreensRoutesOpts): G
       }
       if (!hasScreensPlaces(ctx.loadedRoot)) return [];
       const model = screensPlacesModelOf(ctx.loadedRoot);
-      // The record screen shows the generated `<Entity>Record` where `recordFile()` writes one.
-      const records = ctx.generators?.find((g) => g.name === "record-file" && g.target === opts?.target);
-      const recordParts = new Set(
-        records === undefined
-          ? []
-          : ctx.loadedRoot.objects()
-            .filter((o) => records.filter?.(o) ?? true)
-            .map((o) => `${effectivePackage(o) ?? ""}::${o.name}`),
-      );
+      const hasRecordPart = recordPartMatcher(ctx.loadedRoot, ctx.generators, generator.target);
       return [
         {
           path: "screens.places.ts",
@@ -51,7 +79,7 @@ export const screensRoutes = function screensRoutes(opts?: ScreensRoutesOpts): G
             renderScreensRoutesFile(model, ctx.renderContext, {
               componentMap: opts?.componentMap,
               derivedScreens: opts?.derivedScreens,
-              hasRecordPart: (o) => recordParts.has(`${o.pkg ?? ""}::${o.name}`),
+              hasRecordPart,
             }),
             ctx.renderContext.clientDirective,
           ),
@@ -62,5 +90,6 @@ export const screensRoutes = function screensRoutes(opts?: ScreensRoutesOpts): G
   if (opts?.target) {
     generator.target = opts.target;
   }
+  SCREENS_ROUTES_OPTS.set(generator, opts);
   return generator;
 } as GeneratorFactory<ScreensRoutesOpts | undefined>;
