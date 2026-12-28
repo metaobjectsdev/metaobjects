@@ -619,6 +619,8 @@ environment variable that holds a declared secret of the project (`credential.se
 let app = routes.merge(meta_http::timers_router("TIMERS_KEY", "/api"));
 ```
 
+The generator writes the `meta_http` crate (with the timers mount) when `"libraries"` includes `timers` or `timers.generate` is on. A project with no stored entity also gets that crate, and its Cargo.toml depends on `meta_service` and `meta_store`, which are only written when entities exist. Leave the setting off in such a project, or add an entity, until that is resolved.
+
 When the environment variable named by `key_env` is unset or empty, `timers_router` returns an
 empty `axum::Router` so the address does not exist. When it is set, callers send
 `Authorization: Bearer <key>`; a missing or wrong key is compared in constant time (salted SHA-256
