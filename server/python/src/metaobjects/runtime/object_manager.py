@@ -369,6 +369,25 @@ class ObjectManager(ABC):
             self._notify("on_after_delete", entity_name, id_value)
         return deleted
 
+    @_timed_om("deleteMany")
+    def delete_many(self, entity_name: str, filter: Filter) -> int:
+        """DELETE every row matching *filter* in ONE statement and return how many rows it
+        removed. Mirrors :meth:`update_many` and the TS ``om.deleteMany``.
+
+        On a TPH subtype the delete is scoped to that subtype's rows. Refused with
+        ``ValueError`` for a read-only, report, or append-only object, an empty filter
+        (one that names no condition), or a filter referencing a derived field.
+        Listeners are not notified."""
+        self._refuse_report("delete_many", entity_name)
+        entity = self._require_entity(entity_name)
+        self._refuse_append_only("delete_many", entity)
+        source = primary_rdb_source(entity)
+        if source is not None and source.is_read_only():
+            raise ValueError(
+                f"delete_many is not supported on '{entity_name}': its primary source is read-only"
+            )
+        return self._delete_rows(entity, entity_name, filter)
+
     # --- What a store supplies ----------------------------------------------
 
     @abstractmethod
@@ -400,6 +419,12 @@ class ObjectManager(ABC):
     @abstractmethod
     def _delete_row(self, entity: MetaObject, entity_name: str, id_value: Any) -> bool:
         """DELETE the row keyed *id_value*; ``True`` when one was deleted."""
+
+    def _delete_rows(self, entity: MetaObject, entity_name: str, filter: Filter) -> int:
+        """DELETE the rows matching *filter* in one atomic statement and return how many; raise
+        ``ValueError`` for a filter with no condition. Not abstract, so a store written before
+        :meth:`delete_many` existed still constructs; it refuses only that call."""
+        raise NotImplementedError(f"{type(self).__name__} does not implement delete_many")
 
     # --- Helpers -------------------------------------------------------------
 
@@ -501,7 +526,7 @@ class ObjectManager(ABC):
         if len(fields) > 1:
             raise ValueError(
                 f"Entity '{entity.name}' has a composite primary key ({', '.join(fields)}); "
-                "single-id lookup or write is not supported — use find_many() or update_many() "
+                "single-id lookup or write is not supported — use find_many(), update_many(), or delete_many() "
                 "matching every key column"
             )
         return fields[0]

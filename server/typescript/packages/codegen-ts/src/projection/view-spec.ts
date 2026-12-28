@@ -261,6 +261,8 @@ export type SelectColumn =
       readonly pkColumn: string;         // PK column (resolved) for the base↔child correlation
       readonly moreKeys?: readonly JoinKeyColumns[]; // the other column pairs of a composite key
       readonly childPkColumn: string;    // child's own PK column — the determinism tie-breaker
+      /** Every column of a composite child PK, in key order (absent for single-column keys). */
+      readonly childPkColumns?: readonly string[];
       readonly orderBy: readonly ViewOrderKey[]; // row-selection ordering over the child entity
       /** Optional scoping filter over the child entity (refs use `childAlias`). */
       readonly filter?: ViewFilterClause;

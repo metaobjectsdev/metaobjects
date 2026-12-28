@@ -187,7 +187,7 @@ export function writeDrizzleSchema(
   };
 
   const tphCols = tphColumnPlan(obj, ctx.loadedRoot, ctx.columnNamingStrategy);
-  const fkMap = buildFkMapForEntity(obj, ctx, tphCols);
+  const { singleFks: fkMap, compositeFks } = buildFkMapForEntity(obj, ctx, tphCols);
 
   const isComposite = pkFieldNames.size > 1;
 
@@ -360,6 +360,9 @@ export function writeDrizzleSchema(
 
   if (isComposite && primary !== undefined) {
     callbackEntries.push(buildCompositeKeyCallback(pkFieldNames, importModule));
+  }
+  for (const fk of compositeFks) {
+    callbackEntries.push(buildCompositeFkCallback(fk, obj.name, pkg, ctx, importModule));
   }
 
   /**
@@ -582,9 +585,24 @@ interface FkInfo {
   targetPkField: string;    // e.g., "id"
 }
 
-/** Pre-pass: map tableColumnKey → FkInfo for this entity's effective (own + inherited) identity.reference children. */
-function buildFkMapForEntity(obj: MetaObject, ctx: RenderContext, tphCols: TphColumnPlan): Map<string, FkInfo> {
-  const result = new Map<string, FkInfo>();
+interface CompositeFkInfo {
+  localKeys: readonly string[];
+  targetVarName: string;
+  targetEntityName: string;
+  targetPackage: string | undefined;
+  targetKeys: readonly string[];
+}
+
+/** Pre-pass: split this entity's effective (own + inherited + TPH-folded) enforced identity.reference
+ *  children into single-column FKs (inline `.references()`) and multi-column FKs (table-level `foreignKey()`). */
+function buildFkMapForEntity(
+  obj: MetaObject,
+  ctx: RenderContext,
+  tphCols: TphColumnPlan,
+): { singleFks: Map<string, FkInfo>; compositeFks: CompositeFkInfo[] } {
+  const singleFks = new Map<string, FkInfo>();
+  const compositeFks: CompositeFkInfo[] = [];
+  const seenComposite = new Set<string>();
   // FR-017 TPH: a discriminator base's table carries every concrete subtype's folded
   // columns (tphColumnPlan), so it carries their FKs too — otherwise a reference
   // declared on a subtype, or on an abstract level between it and the base, lands as a
@@ -599,29 +617,80 @@ function buildFkMapForEntity(obj: MetaObject, ctx: RenderContext, tphCols: TphCo
     }
   }
   for (const { ref, holder } of refs) {
-    // @enforce: false → logical-only reference. Skip the .references() emission;
-    // the column stays plain. Drizzle's relations() block (driven by
+    // @enforce: false → logical-only reference. Skip the FK emission;
+    // the columns stay plain. Drizzle's relations() block (driven by
     // relation-resolver) still includes the relationship for query navigation.
     if (!ref.enforce) continue;
     const fkFieldNames = ref.fields;
     if (fkFieldNames.length === 0) continue;
-    const fkField = tphCols.keyFor(holder, fkFieldNames[0]!);
-    // Two subtypes declaring the same reference onto one column fold to one FK.
-    if (result.has(fkField)) continue;
     // ADR-0059 R7 — the object `@references` binds to, never a short-name lookup.
     const targetObj = refTarget(ref, IDENTITY_REFERENCE_ATTR_REFERENCES);
     if (!isMetaObject(targetObj)) continue;
     // A TPH subtype has no table const of its own; its rows live in the base's table.
     const storage = tphStorageObject(targetObj);
+    const targetPackage = effectivePackage(storage);
+    if (fkFieldNames.length > 1) {
+      const pairs = ref.keyPairs();
+      if (pairs === undefined) continue;
+      const targetCols = tphColumnPlan(storage, ctx.loadedRoot, ctx.columnNamingStrategy);
+      const localKeys = pairs.map((p) => tphCols.keyFor(holder, p.field));
+      const targetKeys = pairs.map((p) => targetCols.keyFor(targetObj, p.targetField));
+      const dedupeKey = `${localKeys.join(",")}->${storage.resolutionKey()}:${targetKeys.join(",")}`;
+      if (seenComposite.has(dedupeKey)) continue;
+      seenComposite.add(dedupeKey);
+      compositeFks.push({
+        localKeys,
+        targetVarName: ctx.collectionName(storage),
+        targetEntityName: storage.name,
+        targetPackage,
+        targetKeys,
+      });
+      continue;
+    }
+    const fkField = tphCols.keyFor(holder, fkFieldNames[0]!);
+    // Two subtypes declaring the same reference onto one column fold to one FK.
+    if (singleFks.has(fkField)) continue;
     const targetPkField = ref.resolvedTargetPkField(ctx.loadedRoot) ?? "id";
-    result.set(fkField, {
+    singleFks.set(fkField, {
       targetVarName: ctx.collectionName(storage),
       targetEntityName: storage.name,
-      targetPackage: effectivePackage(storage),
+      targetPackage,
       targetPkField,
     });
   }
-  return result;
+  return { singleFks, compositeFks };
+}
+
+/**
+ * Build a table-level `foreignKey({ columns: [...], foreignColumns: [...] })` entry
+ * for a composite (multi-column) reference. Matches single-column `.references()`
+ * delete/update rules (none emitted on the schema mapping; `migrate-ts` owns DDL actions).
+ */
+function buildCompositeFkCallback(
+  fk: CompositeFkInfo,
+  currentEntityName: string,
+  entityPackage: string | undefined,
+  ctx: RenderContext,
+  importModule: string,
+): Frag {
+  const foreignKeySym = importName("foreignKey", importModule);
+  const localCols = fk.localKeys.map((k) => `table.${k}`).join(", ");
+  if (fk.targetEntityName === currentEntityName && fk.targetPackage === entityPackage) {
+    const remoteCols = fk.targetKeys.map((k) => `table.${k}`).join(", ");
+    return frag(foreignKeySym, "({ columns: [", localCols, "], foreignColumns: [", remoteCols, "] })");
+  }
+  const targetSpec = crossEntitySpecifier(
+    ctx.outputLayout,
+    entityPackage,
+    fk.targetPackage,
+    fk.targetEntityName,
+    ctx.extStyle,
+  );
+  const targetVarSym = importName(fk.targetVarName, targetSpec);
+  const remoteParts: Array<string | Frag> = fk.targetKeys.map((k, i) =>
+    i === 0 ? frag(targetVarSym, `.${k}`) : frag(", ", targetVarSym, `.${k}`),
+  );
+  return frag(foreignKeySym, "({ columns: [", localCols, "], foreignColumns: [", ...remoteParts, "] })");
 }
 
 /**

@@ -452,7 +452,7 @@ public class RoutesGenerator : PerEntityGenerator
         // The wired report-export generator, if the run lists one: reports get ?format=csv|json|xml,
         // entities and projections get ?format=csv.
         var export = ctx.ReportExportMaxRows;
-        if (!hasItem && !isReport)
+        if (!hasItem && !isReport && pkFields.Count <= 1)
             ctx.Warn($"{Name}: \"{entity.Name}\" has no single-column primary key — emitting collection GET only.");
 
         // Sort allowlist: which fields is `Sort`'s decision. The generated handler does
@@ -560,6 +560,8 @@ public class RoutesGenerator : PerEntityGenerator
         if (p.HasItem)
             foreach (var nav in M2MNavigationBuilder.For(entity, ctx.Root, ctx.Warn))
                 WriteM2mRoute(w, nav, p.Route, p.PkType!, ctx.Root, ctx.Config, home: entity);
+        else if (p.PkFields.Count > 1)
+            w.Line($"// Composite primary key ({string.Join(", ", p.PkFields)}): /{{id}} item routes and single-id M:N traversal routes are omitted — filter GET /api/{p.Route}?filter[...] or query AppDbContext matching every key column instead.");
 
         w.Blank();
         w.Line("return mount;");
@@ -989,7 +991,7 @@ public class RoutesGenerator : PerEntityGenerator
         var baseRoute = CSharpNaming.RoutePath(baseEntity);
 
         var pkFields = baseEntity.PrimaryIdentity()?.Fields ?? [];
-        if (pkFields.Count != 1)
+        if (pkFields.Count == 0)
         {
             ctx.Warn($"{Name}: TPH base \"{baseEntity.Name}\" has no single-column primary key — " +
                      "emitting polymorphic collection GET only.");
@@ -1117,6 +1119,11 @@ public class RoutesGenerator : PerEntityGenerator
             var hierarchy = p.Hierarchy;
             foreach (var st in tph.Subtypes)
                 WriteTphSubtypeRoutes(w, st, hierarchy, ctx.Root, ctx.Config, p.BaseRoute, baseCls, p.DbSet, p.PkType!, p.PkProp!, p.DiscProp, p.DiscField, ctx.Warn, ctx.ReportExportMaxRows, ctx.ExportsList(st.Entity));
+        }
+        else if ((baseEntity.PrimaryIdentity()?.Fields ?? []).Count > 1)
+        {
+            var compositeCols = string.Join(", ", baseEntity.PrimaryIdentity()!.Fields);
+            w.Line($"// Composite primary key ({compositeCols}): /{{id}} item routes and single-id M:N traversal routes are omitted — filter GET /api/{p.BaseRoute}?filter[...] or query AppDbContext matching every key column instead.");
         }
 
         w.Blank();

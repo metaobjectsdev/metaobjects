@@ -845,12 +845,17 @@ export function joinColumnFor(entity: MetaObject, fieldName: string, ctx: Extrac
     ?? columnNameFromField(fieldName, ctx.columnNamingStrategy);
 }
 
-/** The physical column of an entity's primary-key field — the LEFT-JOIN phantom guard
- *  (#195) tests `<joined>.<pk> IS NOT NULL`, and it is origin.first's tie-breaker. */
+/** The physical columns of an entity's primary key, in key order — origin.first's tie-breaker. */
+function primaryKeyColumns(entity: MetaObject, ctx: ExtractContext): string[] {
+  // ADR-0039: resolving — a projection base or child may inherit its primary identity via extends.
+  const fields = entity.primaryIdentity()?.fields ?? [];
+  return fields.map((f) => joinColumnFor(entity, f, ctx));
+}
+
+/** The first primary-key column — the LEFT-JOIN phantom guard (#195) tests
+ *  `<joined>.<pk> IS NOT NULL`. */
 function primaryKeyColumn(entity: MetaObject, ctx: ExtractContext): string | undefined {
-  // ADR-0039: resolving — a projection base may inherit its primary identity via extends.
-  const pkField = entity.primaryIdentity()?.fields[0];
-  return pkField ? joinColumnFor(entity, pkField, ctx) : undefined;
+  return primaryKeyColumns(entity, ctx)[0];
 }
 
 /**
@@ -1975,8 +1980,8 @@ function buildFirstColumn(
     ref.holder.name === base.name ? "source" : "target";
   const fkHolder = referenceHolder === "source" ? base : childEntity;
   const pkHolder = referenceHolder === "source" ? childEntity : base;
-  const childPk = primaryKeyColumn(childEntity, ctx);
-  if (childPk === undefined) return undefined;
+  const childPks = primaryKeyColumns(childEntity, ctx);
+  if (childPks.length === 0) return undefined;
   // A FRESH alias — the subquery is an independent correlated scope, never the
   // JOIN-tree alias (reserved against usedAliases so it can never collide).
   const childAlias = shortAliasFor(childEntity.name, usedAliases);
@@ -1997,7 +2002,8 @@ function buildFirstColumn(
     sourceColumn: sourceColumnNameFor(ofField, ctx),
     referenceHolder,
     ...joinKeyOf(ref.referenceIdentity, fkHolder, pkHolder, root, ctx),
-    childPkColumn: childPk,
+    childPkColumn: childPks[0]!,
+    ...(childPks.length > 1 ? { childPkColumns: childPks } : {}),
     orderBy,
     ...(filter !== undefined ? { filter } : {}),
   };
@@ -2031,8 +2037,8 @@ function firstAlongPath(
         `"${ofEntity.name}", so the column cannot be lowered.`,
     );
   }
-  const childPk = primaryKeyColumn(ofEntity, ctx);
-  if (childPk === undefined) {
+  const childPks = primaryKeyColumns(ofEntity, ctx);
+  if (childPks.length === 0) {
     throw new CodegenError(`origin.first @via "${via}" (field "${fieldName}"): "${ofEntity.name}" has no primary key column.`);
   }
   const [first, ...rest] = path as [PathStep, ...PathStep[]];
@@ -2065,7 +2071,8 @@ function firstAlongPath(
     fkColumn: first.fkColumn,
     pkColumn: first.pkColumn,
     ...(first.moreKeys !== undefined ? { moreKeys: first.moreKeys } : {}),
-    childPkColumn: childPk,
+    childPkColumn: childPks[0]!,
+    ...(childPks.length > 1 ? { childPkColumns: childPks } : {}),
     orderBy: resolveOrderByKeys(origin.ownAttr(ORIGIN_ATTR_ORDER_BY), ofEntity, ctx),
     ...(filter !== undefined ? { filter } : {}),
     innerJoins,

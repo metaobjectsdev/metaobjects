@@ -284,6 +284,34 @@ class ObjectManagerDb(ObjectManager):
         sql = f"UPDATE {self._relation(entity)} SET {self._assignments(set_cols)} WHERE {where}"
         return self._driver.execute_rowcount(sql, tuple(params))
 
+    def _delete_rows(
+        self, entity: MetaObject, entity_name: str, filter: Filter
+    ) -> int:
+        """DELETE core behind :meth:`delete_many`: one statement with the same filter guard and
+        TPH subtype scoping as :meth:`_update_rows`."""
+        subtypes = self._tph_subtypes(entity)
+        guard = _compile_filter(filter, entity, self._column_naming, self._d, subtypes)
+        if guard is None:
+            raise ValueError(
+                f"delete_many on '{entity_name}' requires a non-empty filter: pass an explicit "
+                f"condition or delete row by row"
+            )
+        for name in _filter_field_names(filter):
+            f, _ = _resolve_query_field(entity, name, self._column_naming, "filter", subtypes)
+            if f.is_derived():
+                raise ValueError(
+                    f"delete_many on '{entity_name}': cannot filter on '{name}', a derived field "
+                    f"with no column on the table being written"
+                )
+        where, params = guard
+        params = list(params)
+        tph = tph_subtype_of(entity)
+        if tph is not None:
+            where += f" AND {self._d.quote(column_of(entity.find_field(tph.field), self._column_naming))} = {self._d.placeholder}"
+            params.append(tph.value)
+        sql = f"DELETE FROM {self._relation(entity)} WHERE {where}"
+        return self._driver.execute_rowcount(sql, tuple(params))
+
     def _assignments(self, set_cols: Iterable[str]) -> str:
         return ", ".join(f"{self._d.quote(c)} = {self._d.placeholder}" for c in set_cols)
 

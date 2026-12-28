@@ -79,6 +79,7 @@ public static class VehicleTagRoutes
             var __pageBody = ListMarker.PageBody(rows, __total, listQuery.WithMore ? __hasMore : null, __wantNext, __next);
             return Results.Ok(__pageBody);
         });
+        // Composite primary key (vehicleId, tagId): /{id} item routes and single-id M:N traversal routes are omitted — filter GET /api/vehicle_tags?filter[...] or query AppDbContext matching every key column instead.
 
         return mount;
     }

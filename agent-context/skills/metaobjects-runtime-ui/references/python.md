@@ -5,7 +5,7 @@ metadata-driven query/CRUD engine that reads the same metadata at runtime and dr
 persistence with no per-entity ORM boilerplate. It is the DB-API implementation of the
 abstract `ObjectManager` contract and the cross-port analog of Java's `ObjectManagerDB`
 (OMDB): a method-based API (`find_by_id` / `find_many` / `count` / `create` / `update` /
-`update_many` / `delete` / `relate`) that compiles a Filter dict to parameterized SQL and runs it via a
+`update_many` / `delete` / `delete_many` / `relate`) that compiles a Filter dict to parameterized SQL and runs it via a
 pluggable driver. It is **pure data-access** (CRUD / query / codec); schema migrations run
 in your own tool or the Node `meta migrate` reference helper, not the runtime.
 
@@ -59,6 +59,7 @@ n    = om.count("Author", {"name": {"eq": "Ada"}})
 om.update("Author", author["id"], {"name": "Ada Lovelace"})   # None if no row matched
 om.update_many("Author", {"name": "Ada"}, {"name": "Ada Lovelace"})  # rows written
 om.delete("Author", author["id"])                             # bool
+om.delete_many("Author", {"name": "Ada Lovelace"})            # rows removed; also works for a key with several parts
 ```
 
 `create()` stamps `@autoSet` timestamps (`createdAt` / `updatedAt`) with a shared `now()`,

@@ -311,7 +311,10 @@ function firstSubquery(
   // The @orderBy keys carry the nulls-last pin; the appended PK tie-breaker never does
   // (a primary key is non-null, so NULLS LAST would be noise). Its ASC direction makes
   // equal-order rows byte-deterministic.
-  const tieBreak = `${term}.${quoteIfNeeded(c.childPkColumn)} ASC`;
+  const pkCols = c.childPkColumns !== undefined && c.childPkColumns.length > 0
+    ? c.childPkColumns
+    : [c.childPkColumn];
+  const tieBreak = pkCols.map((col) => `${term}.${quoteIfNeeded(col)} ASC`).join(", ");
   const orderKeys = c.orderBy.length > 0
     ? `${renderOrderKeys(c.orderBy, term)}, ${tieBreak}`
     : tieBreak;
