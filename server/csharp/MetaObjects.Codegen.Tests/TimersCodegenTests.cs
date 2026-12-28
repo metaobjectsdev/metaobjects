@@ -340,4 +340,47 @@ public class TimersCodegenTests
         Assert.Equal(1, opRow.Failed);
         Assert.Equal(1, Assert.Single(snap, r => r.Name == $"{uniquePkg}::Outer" && r.Kind == "wrap").Calls);
     }
+
+    private sealed class StubFilterContext : EndpointFilterInvocationContext
+    {
+        public override HttpContext HttpContext { get; } = new DefaultHttpContext();
+        public override IList<object?> Arguments { get; } = [];
+        public override T GetArgument<T>(int index) => throw new ArgumentOutOfRangeException(nameof(index));
+    }
+
+    [Fact]
+    public async Task Endpoint_filter_counts_4xx_refusals_as_calls_and_real_exceptions_as_failures()
+    {
+        var entityName = "acme::filter::" + Guid.NewGuid().ToString("N");
+        var filter = new CallTimerEndpointFilter(entityName, "list");
+        var ctx = new StubFilterContext();
+
+        var forbidden = ServiceRefusal.Forbidden();
+        Assert.Same(forbidden, await Assert.ThrowsAsync<ServiceRefusal>(async () =>
+            await filter.InvokeAsync(ctx, _ => ValueTask.FromException<object?>(forbidden))));
+
+        var conflict = ServiceRefusal.Business("locked");
+        Assert.Same(conflict, await Assert.ThrowsAsync<ServiceRefusal>(async () =>
+            await filter.InvokeAsync(ctx, _ => ValueTask.FromException<object?>(conflict))));
+
+        var badReq = new BadHttpRequestException("malformed", StatusCodes.Status400BadRequest);
+        Assert.Same(badReq, await Assert.ThrowsAsync<BadHttpRequestException>(async () =>
+            await filter.InvokeAsync(ctx, _ => ValueTask.FromException<object?>(badReq))));
+
+        var after4xx = Assert.Single(CallTimers.Snapshot(), r => r.Name == entityName && r.Kind == "list");
+        Assert.Equal(3, after4xx.Calls);
+        Assert.Equal(0, after4xx.Failed);
+
+        var boom = new InvalidOperationException("db down");
+        Assert.Same(boom, await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await filter.InvokeAsync(ctx, _ => ValueTask.FromException<object?>(boom))));
+
+        var serverRefusal = new ServiceRefusal(503, new Dictionary<string, object?> { ["error"] = "unavailable" });
+        Assert.Same(serverRefusal, await Assert.ThrowsAsync<ServiceRefusal>(async () =>
+            await filter.InvokeAsync(ctx, _ => ValueTask.FromException<object?>(serverRefusal))));
+
+        var afterErrors = Assert.Single(CallTimers.Snapshot(), r => r.Name == entityName && r.Kind == "list");
+        Assert.Equal(5, afterErrors.Calls);
+        Assert.Equal(2, afterErrors.Failed);
+    }
 }

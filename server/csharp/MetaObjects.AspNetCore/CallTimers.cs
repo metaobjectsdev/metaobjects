@@ -308,6 +308,11 @@ public sealed class CallTimerEndpointFilter(string name, string kind) : IEndpoin
     {
         using var scope = CallTimers.OpenLayer(name, kind);
         try { return await next(context).ConfigureAwait(false); }
-        catch { scope.Fail(); throw; }
+        catch (Exception ex)
+        {
+            if (ex is not (ServiceRefusal { Status: < 500 } or BadHttpRequestException { StatusCode: < 500 }))
+                scope.Fail();
+            throw;
+        }
     }
 }

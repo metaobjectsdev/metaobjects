@@ -1093,8 +1093,9 @@ slowest and 100 logarithmic buckets for `P50Ms`, `P95Ms` and `P99Ms` — capped 
 names per process with a single overflow row (`__other__` / `overflow`) for any beyond the cap.
 A call that crosses multiple instrumented layers is timed once at the outermost layer via
 `AsyncLocal`. A failing, throwing, or cancelled async call is counted and its exception passes
-through unchanged (4xx `ServiceRefusal` responses are not counted as failures); timer internals
-never cause a call to fail. Reading via `CallTimers.Snapshot()` never resets counters.
+through unchanged (`ServiceRefusal` and `BadHttpRequestException` with status under 500 are
+counted as calls, not failures); timer internals never cause a call to fail. Reading via
+`CallTimers.Snapshot()` never resets counters.
 
 Hand-written code can time any sync or async step in one line, whether `timers.generate` is on or
 off:
