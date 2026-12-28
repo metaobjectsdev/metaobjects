@@ -57,7 +57,7 @@ import {
   type MetaRoot,
 } from "@metaobjectsdev/metadata";
 import { compareCodeUnits } from "./code-unit-order.js";
-import { hasItemRoute, itemRouteField, servedPath, servesReadApi } from "./api-surface.js";
+import { hasCompositeKey, hasItemRoute, itemRouteField, servedPath, servesReadApi } from "./api-surface.js";
 import { enumValues } from "./enum-meta.js";
 import { isProjection } from "./projection/projection-detector.js";
 import { buildRelationMap, type RelationMap } from "./relation-resolver.js";
@@ -733,38 +733,28 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
         continue;
       }
 
+      // Canonical `surface: "all"` stays aligned with the cross-port corpus until Java & Python omit composite item routes in piece 2.
+      const item = surface === "all" || !hasCompositeKey(obj);
+      const writableVerbs = (fixed: readonly CrudVerb[]) => {
+        const base = item ? fixed : fixed.filter((v) => v === "list" || v === "create");
+        return verbsOf(base, obj, opts.expose);
+      };
       if (surface === "routes-hono") {
         // Flat Hono (`routesFileHono`) mounts full CRUD on non-subtype entities and skips TPH subtypes & M:N.
-        addCrud(
-          obj,
-          basePath,
-          verbsOf(CRUD_VERBS, obj, opts.expose),
-          guarded,
-          false,
-          false,
-          true,
-        );
+        addCrud(obj, basePath, writableVerbs(CRUD_VERBS), guarded, false, false, item);
         continue;
       }
 
       const plan = tphPlan(obj, root);
-      const baseVerbs = verbsOf(plan === null ? CRUD_VERBS : TPH_POLYMORPHIC_VERBS, obj, opts.expose);
-      addCrud(obj, basePath, baseVerbs, guarded, false, false, true);
-      addM2mRoutes(rawRoutes, obj, basePath, relationMap, guarded);
+      const baseVerbs = writableVerbs(plan === null ? CRUD_VERBS : TPH_POLYMORPHIC_VERBS);
+      addCrud(obj, basePath, baseVerbs, guarded, false, false, item);
+      if (item) addM2mRoutes(rawRoutes, obj, basePath, relationMap, guarded);
 
       if (plan !== null) {
         for (const { entity, routeSegment } of plan.subtypes) {
           const subPath = `${basePath}/${routeSegment}`;
-          addCrud(
-            entity,
-            subPath,
-            verbsOf(CRUD_VERBS, obj, opts.expose),
-            guarded,
-            false,
-            false,
-            true,
-          );
-          addM2mRoutes(rawRoutes, entity, subPath, relationMap, guarded);
+          addCrud(entity, subPath, writableVerbs(CRUD_VERBS), guarded, false, false, item);
+          if (item) addM2mRoutes(rawRoutes, entity, subPath, relationMap, guarded);
         }
       }
     }

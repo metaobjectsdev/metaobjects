@@ -33,7 +33,9 @@ import { routesHandlerName } from "../naming.js";
 import { isProjection, isWriteThrough } from "../projection/projection-detector.js";
 import { isReport } from "../source-detect.js";
 import {
+  compositeKeyItemRouteWarning,
   decimalColumnsMembers,
+  hasCompositeKey,
   itemRouteField,
   keyColumnsMembers,
   knownFieldsMembers,
@@ -134,6 +136,7 @@ export function writeRoutesFile(
     // every report: FR-044) has no row to address, so it mounts GET list and the collection 405
     // and no `/:id` route of any verb.
     const keyed = itemRouteField(entity) !== undefined;
+    if (hasCompositeKey(entity)) ctx.warn?.(compositeKeyItemRouteWarning(entity));
     const exposes = !keyed
       ? "Exposes GET list only. POST returns 405."
       : "Exposes GET list + GET :id only. POST/PATCH/DELETE return 405.";
@@ -202,8 +205,12 @@ export function writeRoutesFile(
   // FK columns were derived from the junction's identity.reference children (the
   // SSOT) by the relation-resolver pre-pass; here we resolve them to physical
   // column names for the Drizzle two-stage join.
-  const m2mEntries = m2mEntriesOf(ctx, entityName);
-  const mountedVerbs = expose ?? CRUD_VERBS;
+  const compositePk = hasCompositeKey(entity);
+  const rawM2m = m2mEntriesOf(ctx, entity.name);
+  if (compositePk) ctx.warn?.(compositeKeyItemRouteWarning(entity, rawM2m.length > 0));
+  const m2mEntries = compositePk ? [] : rawM2m;
+  const effectiveExpose = compositePk ? intersectExpose(["list", "create"], expose) : expose;
+  const mountedVerbs = effectiveExpose ?? CRUD_VERBS;
   const optsType = guarded
     ? writeGuardedOptions(
       w,
@@ -244,7 +251,7 @@ export function writeRoutesFile(
       ...writeDeniedColumnsMembers(entity),
       ...knownFieldsMembers(entity, ctx.loadedRoot),
       ...paginationMembers(entity, ctx.loadedRoot),
-      ...exposeMembers(expose),
+      ...exposeMembers(effectiveExpose),
       ...(guarded ? guardMembers("opts", entity, mountedVerbs) : []),
       ...timerNameMembers(entity, ctx.loadedRoot),
     ]);
@@ -321,6 +328,15 @@ function writeHandler(
  * they cannot drift apart: a rule change moves every mount at once, and the
  * independent oracle's route rule stays checkable against both emit paths alike.
  */
+/**
+ * The M:N entries that can be mounted under a single-id `GET /:id/<relation>` route.
+ * A source entity with a composite primary key cannot be named by a single `:id` value, so
+ * its traversal routes are omitted with a warning rather than matching only the first key column.
+ */
+function mountableM2mEntries(ctx: RenderContext, entity: MetaObject): M2mEntry[] {
+  return hasCompositeKey(entity) ? [] : m2mEntriesOf(ctx, entity.name);
+}
+
 function m2mEntriesOf(ctx: RenderContext, name: string): M2mEntry[] {
   return (ctx.relationMap.get(name) ?? []).filter(
     (e): e is M2mEntry => e.junctionEntity !== undefined && e.junction !== undefined,
@@ -428,17 +444,22 @@ function writeM2mMount(
   }
   // fromPackage = source.package: this routes file is SOURCE's own module, never the
   // junction's or the target's — see resolveJunctionColumn's doc comment (B1).
+  const sourceStorage = tphStorageObject(source);
   const sourceColumn = resolveJunctionColumn(junction, sourceJoinField, ctx, sourcePkg);
   const targetColumn = resolveJunctionColumn(junction, targetJoinField, ctx, sourcePkg);
   const targetPkColumn = resolveJunctionColumn(target, pkInfoOf(target)?.fieldName ?? "id", ctx, sourcePkg);
+  const needsSourceTable = entry.sourceKeyPairs !== undefined || (entry.symmetric === true && entry.targetKeyPairs !== undefined);
+  const sourcePkColumn = needsSourceTable
+    ? resolveJunctionColumn(sourceStorage, pkInfoOf(sourceStorage)?.fieldName ?? "id", ctx, sourcePkg)
+    : undefined;
 
-  // A composite key: every column pair of the join, the junction's and the target's.
-  const keyMembers = (member: string, pairs: readonly ReferenceKeyPair[] | undefined): Frag[] =>
+  // A composite key: every column pair of the join, the junction's and the referenced entity's.
+  const keyMembers = (member: string, referenced: MetaObject, pairs: readonly ReferenceKeyPair[] | undefined): Frag[] =>
     pairs === undefined ? [] : [frag(
       `${member}: [`,
       ...pairs.flatMap((p, i) => [
         i === 0 ? "{ junction: " : ", { junction: ", resolveJunctionColumn(junction, p.field, ctx, sourcePkg),
-        ", target: ", resolveJunctionColumn(target, p.targetField, ctx, sourcePkg), " }",
+        ", target: ", resolveJunctionColumn(referenced, p.targetField, ctx, sourcePkg), " }",
       ]),
       "],",
     )];
@@ -458,11 +479,15 @@ function writeM2mMount(
     "db,",
     `junctionTable: ${junctionTable},`,
     `targetTable: ${targetTable},`,
+    ...(needsSourceTable ? [
+      `sourceTable: ${tphSource !== undefined ? tphSource.table : ctx.collectionName(source)},`,
+      ["sourcePkColumn: ", sourcePkColumn!, ","],
+    ] : []),
     ["sourceColumn: ", sourceColumn, ","],
     ["targetColumn: ", targetColumn, ","],
     ["targetPkColumn: ", targetPkColumn, ","],
-    ...keyMembers("sourceKey", entry.symmetric === true ? entry.sourceKeyPairs : undefined),
-    ...keyMembers("targetKey", entry.targetKeyPairs),
+    ...keyMembers("sourceKey", sourceStorage, entry.sourceKeyPairs),
+    ...keyMembers("targetKey", target, entry.targetKeyPairs),
     `symmetric: ${entry.symmetric ? "true" : "false"},`,
     ...decimalColumnsMembers(targetObjects, ctx.loadedRoot),
     ...paginationMembers(source, ctx.loadedRoot),
@@ -578,9 +603,16 @@ function writeTphRoutesFile(
   const basePkColumn = resolveJunctionColumn(base, pkInfoOf(base)?.fieldName ?? "id", ctx, basePkg);
   const baseDiscColumn = resolveJunctionColumn(base, discField, ctx, basePkg);
 
-  const baseVerbs = intersectExpose([...TPH_POLYMORPHIC_VERBS], expose);
-  const subVerbs = expose ?? CRUD_VERBS;
-  const baseM2m = m2mEntriesOf(ctx, baseName);
+  const compositePk = hasCompositeKey(base);
+  const baseVerbs = intersectExpose(compositePk ? ["list"] : [...TPH_POLYMORPHIC_VERBS], expose);
+  const subExpose = compositePk ? intersectExpose(["list", "create"], expose) : expose;
+  const subVerbs = subExpose ?? CRUD_VERBS;
+  const baseM2m = mountableM2mEntries(ctx, base);
+  const subM2mBySub = new Map(plan.subtypes.map(({ entity: sub }) => [sub, mountableM2mEntries(ctx, sub)]));
+  if (compositePk) {
+    const anyM2m = m2mEntriesOf(ctx, base.name).length > 0 || plan.subtypes.some(({ entity: sub }) => m2mEntriesOf(ctx, sub.name).length > 0);
+    ctx.warn?.(compositeKeyItemRouteWarning(base, anyM2m));
+  }
   const optsType = guarded
     ? writeGuardedOptions(
       w,
@@ -590,7 +622,7 @@ function writeTphRoutesFile(
         ...baseM2m.map((m) => crudPermission(m.target, "list")),
         ...plan.subtypes.flatMap(({ entity: sub }) => [
           ...subVerbs.map((v) => crudPermission(sub, v)),
-          ...m2mEntriesOf(ctx, sub.name).map((m) => crudPermission(m.target, "list")),
+          ...(subM2mBySub.get(sub) ?? []).map((m) => crudPermission(m.target, "list")),
         ]),
       ],
       runtimeSpec,
@@ -673,7 +705,7 @@ function writeTphRoutesFile(
         ...knownFieldsMembers(sub, ctx.loadedRoot, hierarchy),
         ...paginationMembers(sub, ctx.loadedRoot),
         `discriminator: { column: ${str(discField)}, value: ${str(value)} },`,
-        ...exposeMembers(expose),
+        ...exposeMembers(subExpose),
         ...(guarded ? guardMembers("opts", sub, subVerbs) : []),
         ...timerNameMembers(sub, ctx.loadedRoot),
       ]);
@@ -689,7 +721,7 @@ function writeTphRoutesFile(
       // and not redundant: `/auths/1/tags` accepts any row of the table, while
       // `/auths/bridge/1/tags` answers [] for a Coupon id — the segment is a type
       // assertion, which is exactly what sourceDiscriminator enforces below.
-      writeM2mMounts(w, m2mEntriesOf(ctx, sub.name), base, ctx, fastify, {
+      writeM2mMounts(w, subM2mBySub.get(sub) ?? [], base, ctx, fastify, {
         separate: true,
         tphSource: { entity: sub, pathSuffix: `/${segment}`, table, pkColumn: basePkColumn, discriminatorColumn: baseDiscColumn, value },
         guarded,

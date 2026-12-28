@@ -51,6 +51,15 @@ const META = { "metadata.root": { package: "acme", children: [
     reference("studentRef", ["tenantId", "studentId"], "Student"),
     association("student", { "@cardinality": "one", "@objectRef": "Student" }),
   ]),
+  entity("Member", ["tenantId", "id", "name"], [
+    primary("tenantId", "id"),
+    association("allies", { "@cardinality": "many", "@objectRef": "Member", "@through": "Alliance", "@symmetric": true }),
+  ]),
+  entity("Alliance", ["aId", "aTenantId", "bTenantId", "bId"], [
+    primary("aId", "aTenantId", "bTenantId", "bId"),
+    reference("a", ["aId", "aTenantId"], "Member.id,tenantId"),
+    reference("b", ["bTenantId", "bId"], "Member.tenantId,id"),
+  ]),
 ] } };
 
 const STATEMENTS = [
@@ -59,11 +68,15 @@ const STATEMENTS = [
   "CREATE TABLE enrollments (tenant_id INTEGER, student_id INTEGER, course_id INTEGER)",
   "CREATE TABLE friendships (tenant_id INTEGER, a_id INTEGER, b_id INTEGER)",
   "CREATE TABLE notes (id INTEGER, tenant_id INTEGER, student_id INTEGER, name TEXT)",
+  "CREATE TABLE members (tenant_id INTEGER, id INTEGER, name TEXT)",
+  "CREATE TABLE alliances (a_id INTEGER, a_tenant_id INTEGER, b_tenant_id INTEGER, b_id INTEGER)",
   "INSERT INTO students VALUES (1, 10, 'Ada'), (1, 11, 'Ben'), (1, 12, 'Dee'), (2, 10, 'Cy')",
   "INSERT INTO courses VALUES (1, 100, 'Algebra'), (1, 101, 'Biology'), (2, 100, 'Chess')",
   "INSERT INTO enrollments VALUES (1, 10, 100), (1, 11, 101), (2, 10, 100)",
-  "INSERT INTO friendships VALUES (1, 11, 10)",
+  "INSERT INTO friendships VALUES (1, 11, 10), (1, 10, 11)",
   "INSERT INTO notes VALUES (1, 1, 11, 'late'), (2, 2, 10, 'early'), (3, 1, NULL, 'loose')",
+  "INSERT INTO members VALUES (9, 1, 'Ida'), (3, 2, 'Jo'), (2, 3, 'Kim')",
+  "INSERT INTO alliances VALUES (1, 9, 3, 2), (2, 3, 9, 1), (3, 2, 9, 1)",
 ];
 
 let dir: string;
@@ -114,5 +127,22 @@ describe("ObjectManager: a reference over two columns", () => {
       Ada: ["Ben"], Ben: ["Ada"], Dee: [], Cy: [],
     });
     expect(names(await om.relate("Student", { tenantId: 1, id: 10 }, "friends"))).toEqual(["Ben"]);
+  });
+
+  test("a symmetric self-join with reordered composite references deduplicates by field name without collapsing distinct rows", async () => {
+    expect(names(await om.relate("Member", { tenantId: 9, id: 1 }, "allies"))).toEqual(["Jo", "Kim"]);
+    expect(names(await om.relate("Member", { tenantId: 3, id: 2 }, "allies"))).toEqual(["Ida"]);
+    const members = await om.findMany("Member", {}, { include: ["allies"] });
+    expect(Object.fromEntries(members.map((m) => [m.name, names(m.allies)]))).toEqual({
+      Ida: ["Jo", "Kim"],
+      Jo: ["Ida"],
+      Kim: ["Ida"],
+    });
+  });
+
+  test("findById refuses composite PKs while load finds the exact two-part row", async () => {
+    await expect(om.findById("Student", 1)).rejects.toThrow(/single-column primary key/i);
+    expect((await om.load("Student:1,10"))?.name).toBe("Ada");
+    expect((await om.load("Student:2,10"))?.name).toBe("Cy");
   });
 });

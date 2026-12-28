@@ -159,7 +159,96 @@ fn mismatched_composite_arity_omits_traversal() {
 }
 
 #[test]
-fn symmetric_reordered_composite_references_keep_distinct_rows_and_dedup_by_field_name() {
+fn mixed_composite_and_mismatched_single_column_reference_warns_and_continues() {
+    // Either side may be the 2-column valid reference while the other is a mismatched 1-column
+    // reference: both must skip the traversal with a warning and let generation succeed.
+    let cases = [
+        (
+            "mismatched-source",
+            r#"{ "identity.reference": { "name": "owner", "@fields": ["ownerId"], "@references": "Owner.id,tenantId" } },
+               { "identity.reference": { "name": "item", "@fields": ["itemTenantId", "itemId"], "@references": "Item" } }"#,
+        ),
+        (
+            "mismatched-target",
+            r#"{ "identity.reference": { "name": "owner", "@fields": ["ownerId", "ownerTenantId"], "@references": "Owner.id,tenantId" } },
+               { "identity.reference": { "name": "item", "@fields": ["itemId"], "@references": "Item" } }"#,
+        ),
+    ];
+    for (label, refs) in cases {
+        let model = format!(
+            r#"{{
+              "metadata.root": {{
+                "package": "acme",
+                "children": [
+                  {{ "object.entity": {{ "name": "Owner", "children": [
+                    {{ "source.rdb": {{ "@table": "owners" }} }},
+                    {{ "field.long": {{ "name": "id" }} }},
+                    {{ "field.long": {{ "name": "tenantId" }} }},
+                    {{ "identity.primary": {{ "name": "pk", "@fields": ["id"] }} }},
+                    {{ "relationship.association": {{ "name": "items", "@cardinality": "many", "@objectRef": "Item", "@through": "OwnerItem" }} }}
+                  ] }} }},
+                  {{ "object.entity": {{ "name": "Item", "children": [
+                    {{ "source.rdb": {{ "@table": "items" }} }},
+                    {{ "field.long": {{ "name": "tenantId" }} }},
+                    {{ "field.long": {{ "name": "id" }} }},
+                    {{ "identity.primary": {{ "name": "pk", "@fields": ["tenantId", "id"] }} }}
+                  ] }} }},
+                  {{ "object.entity": {{ "name": "OwnerItem", "children": [
+                    {{ "source.rdb": {{ "@table": "owner_items" }} }},
+                    {{ "field.long": {{ "name": "ownerId" }} }},
+                    {{ "field.long": {{ "name": "ownerTenantId" }} }},
+                    {{ "field.long": {{ "name": "itemTenantId" }} }},
+                    {{ "field.long": {{ "name": "itemId" }} }},
+                    {{ "identity.primary": {{ "name": "pk", "@fields": ["ownerId", "ownerTenantId", "itemTenantId", "itemId"] }} }},
+                    {refs}
+                  ] }} }}
+                ]
+              }}
+            }}"#
+        );
+        let project = Scratch::project(
+            &format!("composite-m2m-{label}"),
+            &[
+                (".metaobjects/config.json", r#"{ "schema_version": 1 }"#),
+                ("metaobjects/meta.json", &model),
+            ],
+        );
+        let loaded = load_project(project.path(), None, false).expect("model loads");
+        let ctx = GenContext {
+            tree: &loaded.result.tree,
+            root: loaded.result.root,
+            entities: &[],
+            collection: &loaded.collection,
+            reference_nodes: &loaded.reference_nodes,
+            generated_files: None,
+            provided_packages: None,
+            registry: &loaded.registry,
+        };
+        let plan = Plan::build(ctx.tree, ctx.root, ctx.collection, ctx.reference_nodes)
+            .expect("Plan::build succeeds");
+        assert!(
+            plan.warnings
+                .iter()
+                .any(|w| w.contains("do not match") || w.contains("does not match")),
+            "{label}: expected mismatched-arity warning, got {:?}",
+            plan.warnings
+        );
+        let crates = stored_crates(&ctx).expect("stored_crates must continue after skipping");
+        let owner = crates
+            .iter()
+            .flat_map(|c| &c.entities)
+            .find(|e| e.object == "Owner")
+            .expect("Owner entity present");
+        assert!(
+            owner.traversals.is_empty(),
+            "{label}: mismatched composite traversal must be omitted"
+        );
+        generate_all(&project, &[]);
+    }
+}
+
+#[test]
+fn reordered_symmetric_and_paged_composite_traversals_match_on_sqlite() {
     let model = r#"{
       "metadata.root": {
         "package": "acme::reordered",

@@ -10,7 +10,7 @@ import {
   timersGenerateOf,
 } from "@metaobjectsdev/metadata";
 import type { RenderContext } from "../render-context.js";
-import { getPkInfo, pkInfoOf, subTypeToTsType } from "../pk-resolver.js";
+import { getPkFields, getPkInfo, pkInfoOf, subTypeToTsType } from "../pk-resolver.js";
 import { supportsReturning } from "../dialect-module.js";
 import { flatKeyOfPath } from "../flattened.js";
 import {
@@ -61,15 +61,41 @@ export function writeQueryBlock(
 // writers below accept an optional `readVar` (the collection to SELECT from). Absent,
 // they read the entity's own table (the vanilla path). Writes always target the table,
 // so create/update/delete take no such override.
+export interface PkPart {
+  readonly fieldName: string;
+  readonly tsType: string;
+}
+
+/** Primary-key parts of `entity` in declared order (falls back to `getPkInfo` for single/implicit PK). */
+export function pkPartsOf(entity: MetaObject, ctx: RenderContext): readonly PkPart[] {
+  const fields = getPkFields(entity);
+  if (fields.length <= 1) {
+    const { fieldName, tsType } = getPkInfo(entity, ctx);
+    return [{ fieldName, tsType }];
+  }
+  return fields.map((fieldName) => ({
+    fieldName,
+    tsType: subTypeToTsType(entity.findField(fieldName)?.subType ?? "long"),
+  }));
+}
+
+/** `eq(v.k, k)` for a single key, or `and(eq(v.k1, k1), eq(v.k2, k2))` for a composite key. */
+export function pkWhereExpr(w: TsWriter, varName: string, parts: readonly PkPart[]): string {
+  const eq = w.use("eq", "drizzle-orm");
+  if (parts.length <= 1) return `${eq}(${varName}.${parts[0]!.fieldName}, ${parts[0]!.fieldName})`;
+  const and = w.use("and", "drizzle-orm");
+  return `${and}(${parts.map((p) => `${eq}(${varName}.${p.fieldName}, ${p.fieldName})`).join(", ")})`;
+}
+
 export function writeFindByIdFn(w: TsWriter, entity: MetaObject, ctx: RenderContext, readVar?: string): void {
   const varName = readVar ?? ctx.collectionName(entity);
   const entityName = entity.name;
   const singularVar = singleRowVarName(entityName, varName);
-  const { fieldName: pkField, tsType: pkType } = getPkInfo(entity, ctx);
-  const eq = w.use("eq", "drizzle-orm");
-  const tenant = finderTenant(w, entity, ctx, pkField);
-  writeQueryBlock(w, ctx, entity, "findById", `export async function ${findByIdFnName(entityName)}(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<${entityName} | null> {`, () => {
-    w.line(`const [${singularVar}] = await db.select().from(${varName}).where(${tenant.and(`${eq}(${varName}.${pkField}, ${pkField})`, varName, "read")}).limit(1);`);
+  const parts = pkPartsOf(entity, ctx);
+  const pkParams = parts.map((p) => `${p.fieldName}: ${p.tsType}`).join(", ");
+  const tenant = finderTenant(w, entity, ctx, ...parts.map((p) => p.fieldName));
+  writeQueryBlock(w, ctx, entity, "findById", `export async function ${findByIdFnName(entityName)}(db: Db, ${tenant.param}${pkParams}): Promise<${entityName} | null> {`, () => {
+    w.line(`const [${singularVar}] = await db.select().from(${varName}).where(${tenant.and(pkWhereExpr(w, varName, parts), varName, "read")}).limit(1);`);
     w.line(`return ${singularVar} ?? null;`);
   });
 }
@@ -116,16 +142,27 @@ export function useSchemaInputType(w: TsWriter, schema: string): string {
  * `$defaultFn` key), and read the row back by it.
  */
 function writeInsertThenReadBack(w: TsWriter, entity: MetaObject, ctx: RenderContext, varName: string, tenant: FinderTenant): void {
-  const { fieldName: pkField, tsType: pkType } = getPkInfo(entity, ctx);
+  const parts = pkPartsOf(entity, ctx);
   w.line(`const [inserted] = await db.insert(${varName}).values(${tenant.stamped("validated")}).$returningId();`);
-  w.line(`const key = (validated as { ${pkField}?: ${pkType} }).${pkField} ?? (inserted as { ${pkField}?: ${pkType} } | undefined)?.${pkField};`);
-  writeIf(w, "key === undefined", `throw new Error("${entity.name}: the insert produced no ${pkField}");`);
-  if (tenant.param !== tenant.insertParam) {
-    // The tenant's own create takes no tenant to look the row up with: the new row is its own.
-    w.line(`return (await ${findByIdFnName(entity.name)}(db, key, key))!;`);
+  if (parts.length === 1) {
+    const { fieldName: pkField, tsType: pkType } = parts[0]!;
+    w.line(`const key = (validated as { ${pkField}?: ${pkType} }).${pkField} ?? (inserted as { ${pkField}?: ${pkType} } | undefined)?.${pkField};`);
+    writeIf(w, "key === undefined", `throw new Error("${entity.name}: the insert produced no ${pkField}");`);
+    if (tenant.param !== tenant.insertParam) {
+      // The tenant's own create takes no tenant to look the row up with: the new row is its own.
+      w.line(`return (await ${findByIdFnName(entity.name)}(db, key, key))!;`);
+      return;
+    }
+    w.line(`return (await ${findByIdFnName(entity.name)}(db, ${tenant.arg}key))!;`);
     return;
   }
-  w.line(`return (await ${findByIdFnName(entity.name)}(db, ${tenant.arg}key))!;`);
+  const keys = parts.map((p) => {
+    const k = `key_${p.fieldName}`;
+    w.line(`const ${k} = (validated as { ${p.fieldName}?: ${p.tsType} }).${p.fieldName} ?? (inserted as { ${p.fieldName}?: ${p.tsType} } | undefined)?.${p.fieldName};`);
+    writeIf(w, `${k} === undefined`, `throw new Error("${entity.name}: the insert produced no ${p.fieldName}");`);
+    return k;
+  });
+  w.line(`return (await ${findByIdFnName(entity.name)}(db, ${tenant.arg}${keys.join(", ")}))!;`);
 }
 
 /**
@@ -185,7 +222,10 @@ export function writeUpdateFn(w: TsWriter, entity: MetaObject, ctx: RenderContex
   const varName = ctx.collectionName(entity);
   const entityName = entity.name;
   const singularVar = singleRowVarName(entityName, varName);
-  const { fieldName: pkField, tsType: pkType } = getPkInfo(entity, ctx);
+  const parts = pkPartsOf(entity, ctx);
+  const pkNames = parts.map((p) => p.fieldName);
+  const pkParams = parts.map((p) => `${p.fieldName}: ${p.tsType}`).join(", ");
+  const pkArgs = pkNames.join(", ");
   const findByIdFn = findByIdFnName(entityName);
   // PATCH contract (FR-035): validate the caller's assignments against the
   // UPDATE schema (all-optional; PK, @mutability readOnly AND writeOnce excluded; no insert-time transforms
@@ -193,10 +233,9 @@ export function writeUpdateFn(w: TsWriter, entity: MetaObject, ctx: RenderContex
   // — NOT `InsertSchema.partial()`. The typed `<Entity>Patch` param makes a
   // renamed/dropped field a compile error at every call site (PATCH-1..4);
   // `.set()` writes ONLY the assigned columns, so an omitted field is untouched.
-  const eq = w.use("eq", "drizzle-orm");
-  const tenant = finderTenant(w, entity, ctx, pkField, "patch");
-  const where = `.where(${tenant.and(`${eq}(${varName}.${pkField}, ${pkField})`, varName, "write")})`;
-  writeQueryBlock(w, ctx, entity, "update", `export async function ${updateFnName(entityName)}(db: Db, ${tenant.param}${pkField}: ${pkType}, patch: ${entityName}Patch): Promise<${entityName} | null> {`, () => {
+  const tenant = finderTenant(w, entity, ctx, ...pkNames, "patch");
+  const where = `.where(${tenant.and(pkWhereExpr(w, varName, parts), varName, "write")})`;
+  writeQueryBlock(w, ctx, entity, "update", `export async function ${updateFnName(entityName)}(db: Db, ${tenant.param}${pkParams}, patch: ${entityName}Patch): Promise<${entityName} | null> {`, () => {
     w.line(`const validated = ${entityName}UpdateSchema.parse(patch);`);
     w.line("// PATCH-5: an empty patch is a no-op — return the current row rather than let");
     w.line("// Drizzle throw on an empty SET clause.");
@@ -208,9 +247,9 @@ export function writeUpdateFn(w: TsWriter, entity: MetaObject, ctx: RenderContex
     if (tenant.builtIns) {
       w.block("if (Object.keys(validated).length === 0) {", readWritable);
     } else {
-      writeIf(w, "Object.keys(validated).length === 0", `return ${findByIdFn}(db, ${tenant.arg}${pkField});`);
+      writeIf(w, "Object.keys(validated).length === 0", `return ${findByIdFn}(db, ${tenant.arg}${pkArgs});`);
     }
-    tenant.checkUpdate(pkField);
+    tenant.checkUpdate(pkArgs);
     if (supportsReturning(ctx.dialect)) {
       w.line(`const [${singularVar}] = await db.update(${varName}).set(validated)${where}.returning();`);
       w.line(`return ${singularVar} ?? null;`);
@@ -221,7 +260,7 @@ export function writeUpdateFn(w: TsWriter, entity: MetaObject, ctx: RenderContex
         readWritable();
         return;
       }
-      w.line(`return ${findByIdFn}(db, ${tenant.arg}${pkField});`);
+      w.line(`return ${findByIdFn}(db, ${tenant.arg}${pkArgs});`);
     }
   });
 }
@@ -229,19 +268,21 @@ export function writeUpdateFn(w: TsWriter, entity: MetaObject, ctx: RenderContex
 export function writeDeleteByIdFn(w: TsWriter, entity: MetaObject, ctx: RenderContext): void {
   const varName = ctx.collectionName(entity);
   const entityName = entity.name;
-  const { fieldName: pkField, tsType: pkType } = getPkInfo(entity, ctx);
-  const eq = w.use("eq", "drizzle-orm");
-  const tenant = finderTenant(w, entity, ctx, pkField);
-  const where = `.where(${tenant.and(`${eq}(${varName}.${pkField}, ${pkField})`, varName, "write")})`;
-  writeQueryBlock(w, ctx, entity, "delete", `export async function ${deleteByIdFnName(entityName)}(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<boolean> {`, () => {
+  const parts = pkPartsOf(entity, ctx);
+  const pkNames = parts.map((p) => p.fieldName);
+  const pkParams = parts.map((p) => `${p.fieldName}: ${p.tsType}`).join(", ");
+  const pkArgs = pkNames.join(", ");
+  const tenant = finderTenant(w, entity, ctx, ...pkNames);
+  const where = `.where(${tenant.and(pkWhereExpr(w, varName, parts), varName, "write")})`;
+  writeQueryBlock(w, ctx, entity, "delete", `export async function ${deleteByIdFnName(entityName)}(db: Db, ${tenant.param}${pkParams}): Promise<boolean> {`, () => {
     if (!supportsReturning(ctx.dialect)) {
       w.line("// No RETURNING on this dialect, and the affected-row count's shape is driver-specific:");
       w.line("// report whether the row existed, then delete it.");
       if (tenant.builtIns) {
-        w.line(`const existing = await db.select({ key: ${varName}.${pkField} }).from(${varName})${where}.limit(1);`);
+        w.line(`const existing = await db.select({ key: ${varName}.${parts[0]!.fieldName} }).from(${varName})${where}.limit(1);`);
         writeIf(w, "existing.length === 0", "return false;");
       } else {
-        writeIf(w, `(await ${findByIdFnName(entityName)}(db, ${tenant.arg}${pkField})) === null`, "return false;");
+        writeIf(w, `(await ${findByIdFnName(entityName)}(db, ${tenant.arg}${pkArgs})) === null`, "return false;");
       }
       w.line(`await db.delete(${varName})${where};`);
       w.line("return true;");
@@ -270,10 +311,12 @@ interface ReverseFk {
   target?: MetaObject | undefined;
 }
 
-/** Collect this entity's OWN reverse FK targets, in declaration order. */
+/** Collect this entity's OWN single-column reverse FK targets, in declaration order. */
 export function reverseFksFor(entity: MetaObject): ReverseFk[] {
   const out: ReverseFk[] = [];
   for (const ref of entity.referenceIdentities()) {
+    // Composite references cannot be queried safely by a single scalar column.
+    if (ref.fields.length !== 1) continue;
     const fkPath = ref.fields[0];
     const targetRef = ref.targetEntity;
     if (!fkPath || !targetRef) continue;

@@ -307,16 +307,8 @@ class KotlinSecurityTestsGeneratorTest {
 
                     @GetMapping("/api/item_tags")
                     fun listItemTags(req: HttpServletRequest, @RequestParam(required = false) limit: Int?) = listPage(req, "acme::catalog.ItemTag.list", limit)
-                    @GetMapping("/api/item_tags/{id}")
-                    fun getItemTag(req: HttpServletRequest, @PathVariable id: Long) = guard(req, "acme::catalog.ItemTag.get") ?: ResponseEntity.status(404).body(mapOf("error" to "not_found"))
                     @PostMapping("/api/item_tags")
                     fun createItemTag(req: HttpServletRequest) = guard(req, "acme::catalog.ItemTag.create") ?: ResponseEntity.status(201).body(mapOf("id" to 1))
-                    @PutMapping("/api/item_tags/{id}")
-                    fun updateItemTag(req: HttpServletRequest, @PathVariable id: Long) = guard(req, "acme::catalog.ItemTag.update") ?: ResponseEntity.status(404).body(mapOf("error" to "not_found"))
-                    @PatchMapping("/api/item_tags/{id}")
-                    fun patchItemTag(req: HttpServletRequest, @PathVariable id: Long) = guard(req, "acme::catalog.ItemTag.update") ?: ResponseEntity.status(404).body(mapOf("error" to "not_found"))
-                    @DeleteMapping("/api/item_tags/{id}")
-                    fun deleteItemTag(req: HttpServletRequest, @PathVariable id: Long) = guard(req, "acme::catalog.ItemTag.delete") ?: ResponseEntity.status(404).body(mapOf("error" to "not_found"))
 
                     @GetMapping("/api/assets")
                     fun listAssets(req: HttpServletRequest, @RequestParam(required = false) limit: Int?) = listPage(req, "acme::catalog.Asset.list", limit)

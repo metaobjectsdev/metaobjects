@@ -5,7 +5,7 @@ import { ReportExportError, type ReportExportSpec } from "./report-export.js";
 import { sendExport } from "./send-export.js";
 import { listBody } from "../list-read.js";
 import type { FilterAllowlist, SortAllowlist } from "./filter-allowlist.js";
-import { contractErrorCode } from "./util.js";
+import { assertSingleKeyItemRoute, contractErrorCode } from "./util.js";
 import type { SqlDialect } from "../sql-dialect.js";
 import { timestampWire } from "../timestamp-wire.js";
 import { withWire, type WireOptions } from "../wire-format.js";
@@ -117,6 +117,7 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
   const ro = withContractErrorHandler(opts.routeOptions);
   const reject = rejectMutation(opts.resource ?? "projection");
   const itemRoutes = opts.itemRoutes !== false;
+  if (itemRoutes) assertSingleKeyItemRoute(path, opts.keyColumns);
   // A report answers every row up to a cap and refuses above it; every other mount pages as asked.
   const isReport = opts.resource === "report";
   const reportMaxRows = opts.reportMaxRows ?? REPORT_MAX_ROWS;

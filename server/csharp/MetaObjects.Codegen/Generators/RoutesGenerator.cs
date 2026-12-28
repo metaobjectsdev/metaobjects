@@ -2609,6 +2609,7 @@ public class RoutesGenerator : PerEntityGenerator
         var targetPk = nav.Target.PrimaryIdentity()?.Fields is { Count: 1 } tf
             ? JunctionProperty(nav.Target, tf[0], config) : "Id";
         var maxLimit = root.Api.Pagination?.MaxLimit ?? ApiSettings.DefaultMaxPageLimit;
+        var needsSourceRow = nav.SourceKeyPairs is not null || (nav.Symmetric && nav.TargetKeyPairs is not null);
 
         w.Blank();
         w.Line("app.MapGet(prefix + \"/" + sourceRoute + "/{id}/" + relSeg + "\", async (HttpContext http, " + ValueObjectNames.ContextTypeRef(config) + " db) =>");
@@ -2619,7 +2620,18 @@ public class RoutesGenerator : PerEntityGenerator
         w.Line("if (__parsed.Error is { } __refused) return Results.BadRequest(__refused.Body());");
         w.Line("var listQuery = __parsed.Query!;");
         w.Line($"if (listQuery.Limit is {{ }} __limit && __limit > {maxLimit}) return RouteErrors.LimitTooLarge({maxLimit});");
-        if (sourceScope is not null)
+        if (needsSourceRow)
+        {
+            var sourceStore = CSharpNaming.StoredAs(nav.Source);
+            var sourceFrom = sourceScope is not null
+                ? $"db.{sourceScope.DbSet}.AsNoTracking().OfType<{sourceScope.SubtypeClass}>()"
+                : $"db.{CSharpNaming.DbSetName(sourceStore)}.AsNoTracking()";
+            var sourcePkProp = sourceScope?.PkProp ?? (nav.Source.PrimaryIdentity()?.Fields is { Count: 1 } sf
+                ? JunctionProperty(nav.Source, sf[0], config) : "Id");
+            w.Line($"var __src = await {sourceFrom}.FirstOrDefaultAsync(x => x.{sourcePkProp} == id);");
+            w.Line($"if (__src is null) return Results.Ok(new {Fx}System.Collections.Generic.List<{targetCls}>());");
+        }
+        else if (sourceScope is not null)
         {
             // Rule c — prove the id names a row of THIS subtype before touching the
             // junction. A well-formed id belonging to a SIBLING subtype is not an error
@@ -2640,6 +2652,24 @@ public class RoutesGenerator : PerEntityGenerator
                 return $"EF.Property<{jt}>(j, \"{JunctionProperty(nav.Junction, p.Field, config)}\").Equals(EF.Property<{tt}>(t, \"{JunctionProperty(nav.Target, p.TargetField, config)}\"))";
             }));
         }
+        string SourceMatch(IReadOnlyList<ReferenceKeyPair>? pairs, string fallbackJProp)
+        {
+            if (pairs is null)
+                return $"EF.Property<{fkType}>(j, \"{fallbackJProp}\").Equals(id)";
+            return string.Join(" && ", pairs.Select(p =>
+            {
+                var jt = FieldKeyClrType(nav.Junction, p.Field);
+                var sp = JunctionProperty(nav.Source, p.TargetField, config);
+                var jProp = JunctionProperty(nav.Junction, p.Field, config);
+                var sfMeta = nav.Source.FindField(p.TargetField);
+                var required = sfMeta is not null && CSharpNaming.PropertyIsRequired(nav.Source, sfMeta);
+                if (!required && CSharpNaming.IsValueType(jt))
+                    return $"(__src.{sp}.HasValue && EF.Property<{jt}>(j, \"{jProp}\").Equals(__src.{sp}.Value))";
+                if (!required)
+                    return $"(__src.{sp} != null && EF.Property<{jt}>(j, \"{jProp}\").Equals(__src.{sp}))";
+                return $"EF.Property<{jt}>(j, \"{jProp}\").Equals(__src.{sp})";
+            }));
+        }
         var orderExpr = nav.TargetKeyPairs is { } tkp
             ? string.Join("", tkp.Select((p, i) =>
                 $".{(i == 0 ? "OrderBy" : "ThenBy")}(t => EF.Property<{FieldKeyClrType(nav.Target, p.TargetField)}>(t, \"{JunctionProperty(nav.Target, p.TargetField, config)}\"))"))
@@ -2648,14 +2678,17 @@ public class RoutesGenerator : PerEntityGenerator
         {
             // Union both junction columns via EXISTS so duplicate rows collapse and the
             // database never loads more than maxLimit + 1 rows.
+            var fwdSrc = needsSourceRow ? SourceMatch(nav.SourceKeyPairs, srcFkProp) : $"EF.Property<{fkType}>(j, \"{srcFkProp}\").Equals(id)";
+            var revSrc = needsSourceRow ? SourceMatch(nav.TargetKeyPairs, tgtFkProp) : $"EF.Property<{fkType}>(j, \"{tgtFkProp}\").Equals(id)";
             w.Line($"var q = {targetFrom}.AsNoTracking()");
-            using (w.Hanging()) w.Line($".Where(t => db.{junctionDbSet}.Any(j => (EF.Property<{fkType}>(j, \"{srcFkProp}\").Equals(id) && {KeyMatch(nav.TargetKeyPairs, tgtFkProp)}) || (EF.Property<{fkType}>(j, \"{tgtFkProp}\").Equals(id) && {KeyMatch(nav.SourceKeyPairs, srcFkProp)})))");
+            using (w.Hanging()) w.Line($".Where(t => db.{junctionDbSet}.Any(j => ({fwdSrc} && {KeyMatch(nav.TargetKeyPairs, tgtFkProp)}) || ({revSrc} && {KeyMatch(nav.SourceKeyPairs, srcFkProp)})))");
             using (w.Hanging()) w.Line($"{orderExpr}.AsQueryable();");
         }
         else
         {
+            var fwdSrc = needsSourceRow ? SourceMatch(nav.SourceKeyPairs, srcFkProp) : $"EF.Property<{fkType}>(j, \"{srcFkProp}\").Equals(id)";
             w.Line($"var q = {targetFrom}.AsNoTracking()");
-            using (w.Hanging()) w.Line($".Where(t => db.{junctionDbSet}.Any(j => EF.Property<{fkType}>(j, \"{srcFkProp}\").Equals(id) && {KeyMatch(nav.TargetKeyPairs, tgtFkProp)}))");
+            using (w.Hanging()) w.Line($".Where(t => db.{junctionDbSet}.Any(j => {fwdSrc} && {KeyMatch(nav.TargetKeyPairs, tgtFkProp)}))");
             using (w.Hanging()) w.Line($"{orderExpr}.AsQueryable();");
         }
         WriteSkip(w);

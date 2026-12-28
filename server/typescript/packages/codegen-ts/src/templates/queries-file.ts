@@ -22,6 +22,8 @@ import {
   writePagedSelect,
   writeQueryBlock,
   writeIf,
+  pkPartsOf,
+  pkWhereExpr,
   reverseFksFor,
   useSchemaInputType,
 } from "./queries.js";
@@ -32,7 +34,6 @@ import { isTphDiscriminatorBase, tphColumnPlan, tphConcreteSubtypes } from "./tp
 import { tphStorageObject } from "../tph.js";
 import { isProjection, isWriteThrough } from "../projection/projection-detector.js";
 import { isReport } from "../source-detect.js";
-import { hasItemRoute } from "../api-surface.js";
 import { createTakesNull, hasAutoSetFields, hasInsertRefinements } from "./zod-validators.js";
 import { isAppendOnlyObject } from "../append-only.js";
 import { effectivePackage } from "../docs-paths.js";
@@ -180,13 +181,15 @@ function writeProjectionQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderCon
   w.useType(entityName, spec);
 
   const sections: Array<() => void> = [];
-  if (hasItemRoute(obj)) {
+  const pkFields = getPkFields(obj);
+  const hasQueryKey = !isReport(obj) && pkFields.length > 0 && pkFields.every((f) => obj.findField(f) !== undefined);
+  if (hasQueryKey) {
     sections.push(() => {
-      const { fieldName: pkField, tsType: pkType } = getPkInfo(obj, ctx);
-      const eq = w.use("eq", "drizzle-orm");
-      const tenant = finderTenant(w, obj, ctx, pkField);
-      writeQueryBlock(w, ctx, obj, "findById", `export async function ${findByIdFnName(entityName)}(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<${entityName} | null> {`, () => {
-        w.line(`const [row] = await db.select().from(${viewVar}).where(${tenant.and(`${eq}(${viewVar}.${pkField}, ${pkField})`, viewVar, "read")}).limit(1);`);
+      const parts = pkPartsOf(obj, ctx);
+      const pkParams = parts.map((p) => `${p.fieldName}: ${p.tsType}`).join(", ");
+      const tenant = finderTenant(w, obj, ctx, ...parts.map((p) => p.fieldName));
+      writeQueryBlock(w, ctx, obj, "findById", `export async function ${findByIdFnName(entityName)}(db: Db, ${tenant.param}${pkParams}): Promise<${entityName} | null> {`, () => {
+        w.line(`const [row] = await db.select().from(${viewVar}).where(${tenant.and(pkWhereExpr(w, viewVar, parts), viewVar, "read")}).limit(1);`);
         w.line("return row ?? null;");
       });
     });
@@ -215,7 +218,7 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
   const viewVar = `${entityName.charAt(0).toLowerCase() + entityName.slice(1)}View`;
   const tableVar = ctx.collectionName(obj);
   const singularVar = singleRowVarName(entityName, tableVar);
-  const { fieldName: pkField, tsType: pkType } = getPkInfo(obj, ctx);
+  const { fieldName: pkField } = getPkInfo(obj, ctx);
   const pkFields = getPkFields(obj);
   // ADR-0074 — an `appendOnly` object keeps its reads and its create, and nothing changes a row.
   const changes = !isAppendOnlyObject(obj);
@@ -269,22 +272,25 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
   };
 
   const updateFn = () => {
-    const eq = w.use("eq", "drizzle-orm");
-    const tenant = finderTenant(w, obj, ctx, pkField, "patch");
-    writeQueryBlock(w, ctx, obj, "update", `export async function ${updateFnName(entityName)}(db: Db, ${tenant.param}${pkField}: ${pkType}, patch: ${entityName}Patch): Promise<${entityName} | null> {`, () => {
+    const parts = pkPartsOf(obj, ctx);
+    const pkNames = parts.map((p) => p.fieldName);
+    const pkParams = parts.map((p) => `${p.fieldName}: ${p.tsType}`).join(", ");
+    const pkArgs = pkNames.join(", ");
+    const tenant = finderTenant(w, obj, ctx, ...pkNames, "patch");
+    writeQueryBlock(w, ctx, obj, "update", `export async function ${updateFnName(entityName)}(db: Db, ${tenant.param}${pkParams}, patch: ${entityName}Patch): Promise<${entityName} | null> {`, () => {
       w.line(`const validated = ${entityName}UpdateSchema.parse(patch);`);
       w.line("// PATCH-5: an empty patch is a no-op — return the current (view) row.");
       const readWritable = () => {
-        w.line(`const [row] = await db.select().from(${viewVar}).where(${tenant.and(`${eq}(${viewVar}.${pkField}, ${pkField})`, viewVar, "write")}).limit(1);`);
+        w.line(`const [row] = await db.select().from(${viewVar}).where(${tenant.and(pkWhereExpr(w, viewVar, parts), viewVar, "write")}).limit(1);`);
         w.line("return row ?? null;");
       };
       if (tenant.builtIns) {
         w.block("if (Object.keys(validated).length === 0) {", readWritable);
       } else {
-        writeIf(w, "Object.keys(validated).length === 0", `return ${findByIdFnName(entityName)}(db, ${tenant.arg}${pkField});`);
+        writeIf(w, "Object.keys(validated).length === 0", `return ${findByIdFnName(entityName)}(db, ${tenant.arg}${pkArgs});`);
       }
-      tenant.checkUpdate(pkField);
-      const where = `.where(${tenant.and(`${eq}(${tableVar}.${pkField}, ${pkField})`, tableVar, "write")})`;
+      tenant.checkUpdate(pkArgs);
+      const where = `.where(${tenant.and(pkWhereExpr(w, tableVar, parts), tableVar, "write")})`;
       if (returning) {
         w.line(`const updated = await db.update(${tableVar}).set(validated)${where}.returning();`);
         writeIf(w, "updated.length === 0", "return null;");

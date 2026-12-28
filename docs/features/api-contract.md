@@ -1129,9 +1129,11 @@ The surface:
   `404`, never a row. A projection with a declared identity addresses a row by the field
   that identity names, which need not be called `id` and which the view's column must
   match: `GET /<plural>/{key}` answers that row, or the `404 {"error": "not_found"}`
-  envelope. One difference remains, and the corpus does not gate it: C#, Java and Kotlin
-  mount item routes only for a **single-column** identity, while TypeScript and Python
-  bind a composite one to its first field.
+  envelope. Item routes (`/{id}` and `/{id}/<relation>`) exist only for a
+  **single-column** primary identity: an entity or projection with a composite primary key
+  mounts no `/{id}` routes (collection `GET` and, for writable entities, `POST` stay),
+  because a single path segment cannot name a multi-column key without matching other rows
+  that share the first column.
 - Filters apply to a projection's `field.decimal` and `field.float` fields as they do to
   an entity's. A decimal is written as "Type encodings" and [the wire setting](#the-wire-setting)
   say, as for an entity.

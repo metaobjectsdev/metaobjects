@@ -4,8 +4,10 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.metaobjects.generator.kotlin.Fr019SharedEnum
 import com.metaobjects.generator.kotlin.KotlinEntityGenerator
 import com.metaobjects.generator.kotlin.KotlinExposedTableGenerator
+import com.metaobjects.generator.kotlin.KotlinFilterAllowlistGenerator
 import com.metaobjects.generator.kotlin.KotlinM2mSupport
 import com.metaobjects.generator.kotlin.KotlinRelationsGenerator
+import com.metaobjects.generator.kotlin.KotlinSpringControllerGenerator
 import com.metaobjects.loader.MetaDataLoader
 import com.tschuchort.compiletesting.KotlinCompilation
 import com.tschuchort.compiletesting.SourceFile
@@ -110,13 +112,15 @@ class CompositeM2mSqliteTest {
                 }
             }
 
-            // Drive single-id cases from expected.json through the GENERATED Exposed relations helpers!
+            // Drive single-PK single-id cases from expected.json through the GENERATED Exposed relations helpers!
             for (c in expected["cases"]) {
                 val singleIdNode = c["singleId"] ?: continue
                 val entity = c["entity"].asText()
+                val sourceObj = loader.metaObjects.first { it.shortName == entity }
+                val pkSize = sourceObj.getIdentities(true).firstOrNull { it.isPrimary }?.fields?.size ?: 0
+                if (pkSize != 1) continue
                 val relation = c["relation"].asText()
-                val targetEntity = loader.metaObjects.first { it.shortName == entity }
-                    .relationships.first { it.shortName == relation }.objectRef!!
+                val targetEntity = sourceObj.relationships.first { it.shortName == relation }.objectRef!!
                     .substringAfterLast("::")
                 val got = runGeneratedQuery(
                     "acme.composite.${entity}Table",
@@ -128,6 +132,39 @@ class CompositeM2mSqliteTest {
                 val want = c["expectNames"].map { it.asText() }.sorted()
                 assertEquals(want, got, "generated Exposed relations case ${c["name"].asText()}")
             }
+
+            // Ida is (id=1, tenantId=1); alliance (1, 2, 3, 1) shares id=1 under tenant 2 and must not match.
+            val idaGot = runGeneratedQuery(
+                "acme.composite.MemberTable",
+                "acme.composite.MemberRelationsKt",
+                "alliesQuery",
+                "acme.composite.MemberTable",
+                1L,
+            )
+            assertEquals(listOf("Jo"), idaGot, "Ida (1, 1) must not match tenant 2's alliance row (1, 2)")
+
+            // Composite-PK sources (Person, Student) must not emit single-id relation helpers or M:N navs.
+            assertTrue(Files.notExists(outDir.resolve("acme/composite/PersonRelations.kt")), "Person has composite PK and must get no single-id relations helper")
+            assertTrue(Files.notExists(outDir.resolve("acme/composite/StudentRelations.kt")), "Student has composite PK and must get no single-id relations helper")
+            val person = loader.metaObjects.first { it.shortName == "Person" }
+            assertTrue(KotlinM2mSupport.resolve(person, loader, Fr019SharedEnum.ProvidedEnumConfig.DECLARATION_PACKAGE).isEmpty())
+
+            // 3. Generate Spring controllers for the same fixture and verify composite-PK controllers
+            //    omit /{id} item routes (and /{id}/<relation>) while keeping collection GET + POST,
+            //    and single-PK controllers keep their item routes.
+            for (gen in listOf(KotlinFilterAllowlistGenerator(), KotlinSpringControllerGenerator())) {
+                gen.setArgs(args)
+                gen.execute(loader)
+            }
+            val studentCtrl = Files.readString(outDir.resolve("acme/composite/StudentController.kt"))
+            assertTrue(studentCtrl.contains("@GetMapping"), "StudentController keeps collection GET")
+            assertTrue(studentCtrl.contains("@PostMapping"), "StudentController keeps POST create")
+            assertTrue(!studentCtrl.contains("/{id}"), "StudentController must omit all /{id} item routes")
+            assertTrue(!studentCtrl.contains("@DeleteMapping"), "StudentController must omit DELETE /{id}")
+            val memberCtrl = Files.readString(outDir.resolve("acme/composite/MemberController.kt"))
+            assertTrue(memberCtrl.contains("@GetMapping(\"/{id}\")"), "single-PK MemberController keeps GET /{id}")
+            assertTrue(memberCtrl.contains("@DeleteMapping(\"/{id}\")"), "single-PK MemberController keeps DELETE /{id}")
+            assertTrue(memberCtrl.contains("@GetMapping(\"/{id}/allies\")"), "single-PK MemberController keeps GET /{id}/allies")
         } finally {
             Files.deleteIfExists(dbFile)
             outDir.toFile().deleteRecursively()

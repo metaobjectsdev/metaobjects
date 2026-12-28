@@ -38,7 +38,7 @@ import {
   UNKNOWN_FIELDS_REJECT,
 } from "@metaobjectsdev/metadata";
 import { DOC_ATTR_DESCRIPTION, FIELD_SUBTYPE_ENUM, FIELD_SUBTYPE_TIMESTAMP, FILTER_OP_IN, FILTER_OP_IS_NULL, FILTER_OP_LIKE } from "@metaobjectsdev/metadata/constants";
-import { hasItemRoute, itemRouteField, servedPath, servesReadApi } from "../api-surface.js";
+import { hasCompositeKey, hasItemRoute, itemRouteField, servedPath, servesReadApi } from "../api-surface.js";
 import { toPascalCase } from "../naming.js";
 import { refusedVerb } from "../append-only.js";
 import { isSharedObject, readsBuiltIns, tenantScopedClassOf } from "../service-tenancy.js";
@@ -54,7 +54,8 @@ import {
   type FilterAllowlistRule,
 } from "../templates/filter-allowlist.js";
 import { tphPlan } from "../templates/tph-discriminator.js";
-import { isTphSubtype } from "../tph.js";
+import { isTphSubtype, tphStorageObject } from "../tph.js";
+import { getPkFields } from "../pk-resolver.js";
 import { ContractEmitError, ERR_CONTRACT_NAME_COLLISION } from "./contract-errors.js";
 import { type ContractShape, enumSchema, type JsonSchema, scalarSchema, timestampInputSchema } from "./field-schema.js";
 import { collectContractEntries, type ContractTarget, objectSchema } from "./object-schema.js";
@@ -524,6 +525,7 @@ function m2mPaths(
   defaultSecurity: boolean,
 ): Record<string, JsonSchema> {
   const paths: Record<string, JsonSchema> = {};
+  if (getPkFields(tphStorageObject(source)).length > 1) return paths;
   const maxLimit = apiPaginationOf(root)?.maxLimit ?? DEFAULT_MAX_PAGE_LIMIT;
   const pageParams: JsonSchema[] = [
     {
@@ -578,15 +580,16 @@ function pathsOf(obj: MetaObject, input: OpenApiBuildInput, refs: PathRefs, guar
     });
   }
   const plan = tphPlan(obj, root);
+  const item = !hasCompositeKey(obj);
   const paths: Record<string, JsonSchema> = {
-    ...resourcePaths({ row: obj, path, report: false, reportExport: exported(input, obj), item: true, refs, root: input.root, readOnly: shared, verbs: verbs(plan === null ? CRUD_VERBS : TPH_POLYMORPHIC_VERBS, obj), ...access(obj) }),
+    ...resourcePaths({ row: obj, path, report: false, reportExport: exported(input, obj), item, refs, root: input.root, readOnly: shared, verbs: verbs(plan === null ? CRUD_VERBS : TPH_POLYMORPHIC_VERBS, obj), ...access(obj) }),
     ...m2mPaths(obj, path, relationMap, refs, root, guarded, defaultSecurity),
   };
   if (plan === null) return paths;
   for (const { entity, routeSegment } of plan.subtypes) {
     const subPath = `${path}/${routeSegment}`;
     Object.assign(paths, resourcePaths({
-      row: entity, path: subPath, report: false, reportExport: exported(input, entity), item: true, refs, root: input.root,
+      row: entity, path: subPath, report: false, reportExport: exported(input, entity), item, refs, root: input.root,
       readOnly: shared, verbs: verbs(CRUD_VERBS, entity), excludeField: plan.discriminatorField, ...access(entity),
     }), m2mPaths(entity, subPath, relationMap, refs, root, guarded, defaultSecurity));
   }

@@ -123,9 +123,27 @@ export function itemRouteField(entity: MetaObject): string | undefined {
   if (isReport(entity)) return undefined;
   // ADR-0039: resolving. `getPkFields` reads `primaryIdentity()` and `findField` reads
   // `fields()`, both of which walk the super chain; a projection's identity and its key
-  // field are typically inherited from its base entity.
-  const idField = getPkFields(entity)[0];
+  // field are typically inherited from its base entity. Only single-column keys can be
+  // addressed by a single `/:id` path segment.
+  const fields = getPkFields(entity);
+  if (fields.length !== 1) return undefined;
+  const idField = fields[0];
   return idField !== undefined && entity.findField(idField) !== undefined ? idField : undefined;
+}
+
+/** True when `entity` (or its TPH storage base) has a multi-column primary key. */
+export function hasCompositeKey(entity: MetaObject): boolean {
+  return getPkFields(tphStorageObject(entity)).length > 1;
+}
+
+/** Single per-entity warning emitted when composite-PK `/:id` item routes are omitted. */
+export function compositeKeyItemRouteWarning(entity: MetaObject, hasM2m = false): string {
+  const pkFields = getPkFields(tphStorageObject(entity));
+  const omitted = hasM2m ? "/:id item routes and /:id/<relation> routes" : "/:id item routes";
+  const alt = isProjection(entity)
+    ? `find${entity.name}ById(db, ${pkFields.join(", ")}) or GET ${restPath(entity)}?filter[...]`
+    : `find${entity.name}ById / update${entity.name} / delete${entity.name}ById or GET ${restPath(entity)}?filter[...]`;
+  return `Entity "${entity.name}" has a composite primary key (${pkFields.join(", ")}); ${omitted} are omitted — use ${alt} instead.`;
 }
 
 /**
@@ -504,7 +522,7 @@ export function readOnlyMountMembers(
   const report = isReport(entity);
   const lines: string[] = [];
   if (idField !== undefined && idField !== DEFAULT_ID_FIELD) lines.push(`idColumn: ${JSON.stringify(idField)},`);
-  if (idField !== undefined) lines.push(...keyColumnsMembers(entity));
+  lines.push(...keyColumnsMembers(entity));
   if (idField === undefined) lines.push("itemRoutes: false,");
   if (report) {
     lines.push(`resource: "report",`);

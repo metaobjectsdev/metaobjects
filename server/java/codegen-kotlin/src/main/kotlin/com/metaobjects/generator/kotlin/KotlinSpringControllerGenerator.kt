@@ -325,13 +325,23 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
      * write-through entity, whose row is read from its view ([readObj]) and carries derived fields
      * the table does not have.
      */
-    private fun appendInsertReturningSaved(w: KotlinWriter, table: String, readObj: String, pkFieldName: String, columns: () -> Unit) {
+    private fun appendInsertReturningSaved(
+        w: KotlinWriter, table: String, readObj: String, pkFieldName: String,
+        pkFields: List<String> = listOf(pkFieldName), columns: () -> Unit,
+    ) {
+        val keys = pkFields.ifEmpty { listOf(pkFieldName) }
         val pkCol = colProp(pkFieldName)
-        val readBack = "$readObj.selectAll().where { $readObj.$pkCol eq newId }.single()"
+        val composite = keys.size > 1
+        val readBack = if (composite) {
+            val cond = keys.joinToString(" and ") { "($readObj.${colProp(it)} eq inserted[$table.${colProp(it)}])" }
+            "$readObj.selectAll().where { $cond }.single()"
+        } else {
+            "$readObj.selectAll().where { $readObj.$pkCol eq newId }.single()"
+        }
         if (readObj != table) {
-            w.open("val newId = $table.insert {")
+            w.open("val ${if (composite) "inserted" else "newId"} = $table.insert {")
             columns()
-            w.close("}[$table.$pkCol]")
+            w.close(if (composite) "}" else "}[$table.$pkCol]")
             w.line("val saved = $readBack")
             return
         }
@@ -343,7 +353,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.open("val saved = if (${ExposedImports.returningDialectCheck(api)}) {")
         w.line("$table.insertReturning(body = values).single()")
         w.reopen("} else {")
-        w.line("val newId = $table.insert(values)[$table.$pkCol]")
+        w.line(if (composite) "val inserted = $table.insert(values)" else "val newId = $table.insert(values)[$table.$pkCol]")
         w.line(readBack)
         w.close("}")
     }
@@ -598,7 +608,10 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         val primary = entity.getIdentities(true)
             .filterIsInstance<MetaIdentity>()
             .firstOrNull { it.isPrimary }
-        val pkFieldName = primary?.let { KotlinGenUtil.keyFields(entity, it).firstOrNull() } ?: DEFAULT_PK_FIELD
+        val pkFields = primary?.let { KotlinGenUtil.keyFields(entity, it) } ?: emptyList()
+        val hasItemRoutes = pkFields.size <= 1
+        if (!hasItemRoutes) LOG.warn("Entity \"{}\" has a composite primary key ({}); /{id} item routes are omitted — filter GET {} or query {}Table directly instead.", shortName, pkFields.joinToString(", "), routeBase, shortName)
+        val pkFieldName = pkFields.firstOrNull() ?: DEFAULT_PK_FIELD
         val pkParamType = primaryKeyParamType(entity, pkFieldName)
 
         val createGroup = KotlinGenUtil.resolveWriteGroup(entity, com.metaobjects.screens.MetaGroup.NAME_CREATE)
@@ -731,11 +744,11 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.use("org.jetbrains.exposed.sql.SqlExpressionBuilder")
         }
         w.use(ExposedImports.core(api, "and"))
-        w.use(ExposedImports.jdbc(api, "deleteWhere"))
+        if (hasItemRoutes) w.use(ExposedImports.jdbc(api, "deleteWhere"))
         w.use(ExposedImports.jdbc(api, "insert"))
         if (!writeThrough) useInsertReturning(w)
         w.use(ExposedImports.jdbc(api, "selectAll"))
-        w.use(ExposedImports.jdbc(api, "update"))
+        if (hasItemRoutes) w.use(ExposedImports.jdbc(api, "update"))
         w.use(ExposedImports.transactions(api, "transaction"))
         w.use("com.fasterxml.jackson.databind.JsonNode")
         // ObjectMapper + TypeReference are used ONLY by the per-field patch bind, which is
@@ -749,14 +762,14 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.use("jakarta.validation.Validator")
         w.use("org.springframework.http.HttpStatus")
         w.use("org.springframework.http.ResponseEntity")
-        w.use("org.springframework.web.bind.annotation.DeleteMapping")
+        if (hasItemRoutes) w.use("org.springframework.web.bind.annotation.DeleteMapping")
         w.use("org.springframework.web.bind.annotation.ExceptionHandler")
         w.use("org.springframework.web.bind.annotation.GetMapping")
-        w.use("org.springframework.web.bind.annotation.PathVariable")
+        if (hasItemRoutes || m2mNavs.isNotEmpty()) w.use("org.springframework.web.bind.annotation.PathVariable")
         w.use("org.springframework.web.bind.annotation.PostMapping")
         w.use("org.springframework.web.bind.annotation.RequestBody")
         w.use("org.springframework.web.bind.annotation.RequestMapping")
-        w.use("org.springframework.web.bind.annotation.RequestMethod")
+        if (hasItemRoutes) w.use("org.springframework.web.bind.annotation.RequestMethod")
         w.use("org.springframework.web.bind.annotation.RequestParam")
         w.use("org.springframework.web.bind.annotation.RestController")
         w.use("jakarta.servlet.http.HttpServletRequest")
@@ -769,7 +782,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // A uuid PK / uuid scalar column surfaces java.util.UUID in the by-id route
         // signatures and the filter-dispatch casts; import it only when present so
         // uuid-free entities stay byte-identical.
-        if (pkParamType == "UUID" || scalarFields.any { it.elementType == "UUID" }) {
+        if ((hasItemRoutes && pkParamType == "UUID") || scalarFields.any { it.elementType == "UUID" }) {
             w.use("java.util.UUID")
         }
         // Pre-existing gap found while adding issue #390's controller-tier compile pass
@@ -860,7 +873,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         appendListHandler(w, shortName, readObj, identityFields, export, creds, listPerm)
         if (export == ListExport.FILE) appendJsonHelpers(w)
 
-        appendGetHandler(w, shortName, readObj, pkFieldName, pkParamType, creds, getPerm)
+        if (hasItemRoutes) appendGetHandler(w, shortName, readObj, pkFieldName, pkParamType, creds, getPerm)
 
         // POST — create. FR-036: validate the bound body through the jakarta Validator and
         // 400 with the cross-port envelope on any violation BEFORE the insert. (@Valid's
@@ -952,12 +965,12 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // #203/ADR-0045: capture one now() per temporal type so createdAt == updatedAt exactly.
         for ((expr, valName) in insertNowVal) w.line("val $valName = $expr")
         val pkCol = colProp(pkFieldName)
-        appendInsertReturningSaved(w, tableObjectName, readObj, pkFieldName) {
+        appendInsertReturningSaved(w, tableObjectName, readObj, pkFieldName, pkFields) {
             // A `@generation: uuid` key is minted HERE, not left to the column's database default:
             // Exposed hands back `[Table.id]` only for a value it inserted or an autoIncrement
             // column, so a DB-defaulted uuid key read back as "id is not in record set" on every
             // driver that will not return it. Minting app-side is what the TS runtime does too.
-            if (uuidGeneratedPk(entity, pkFieldName)) w.line("it[${tableObjectName}.${pkCol}] = java.util.UUID.randomUUID()")
+            if (hasItemRoutes && uuidGeneratedPk(entity, pkFieldName)) w.line("it[${tableObjectName}.${pkCol}] = java.util.UUID.randomUUID()")
             for (field in KotlinGenUtil.columnFields(entity)) {
                 // Program D: a field.object value-object jsonb column IS written on create — the
                 // DTO property is the typed VO (record / List<VO>) and the Exposed Column<VO> codec
@@ -968,7 +981,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 // The PK column: an ASSIGNED key (no @generation, or `assigned`) is the caller's, so it
                 // is written from the body (the DTO property is non-null: create-required). An
                 // increment/uuid key is the store's (or minted above) and is skipped.
-                if (field.name == pkFieldName) {
+                if (field.name == pkFieldName || field.name in pkFields) {
                     if (KotlinGenUtil.isAssignedPrimaryKeyField(field)) {
                         w.line("it[${tableObjectName}.${colProp(field.name)}] = dto.${field.name}")
                     }
@@ -1006,7 +1019,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.blank()
 
         val appendOnly = AppendOnly.isAppendOnly(entity, loader.root)
-        if (appendOnly) {
+        if (!hasItemRoutes) {
+            // Composite-PK entity: no /{id} item routes (update/delete omitted; warning logged above).
+        } else if (appendOnly) {
             w.line("@RequestMapping(value = [\"/{id}\"], method = [RequestMethod.PATCH, RequestMethod.PUT, RequestMethod.DELETE])")
             w.line("fun rejectItemWrite(): ResponseEntity<Any> = methodNotAllowed()").blank()
             w.line("private fun methodNotAllowed(): ResponseEntity<Any> =")
@@ -1311,6 +1326,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         val needsMapper = anyPatchFields || anyExplicitCreateGroup || rejectUnknown || strips
 
         val identityFields = identityFieldsOf(base)
+        val hasItemRoutes = identityFields.size <= 1
+        if (!hasItemRoutes) LOG.warn("Entity \"{}\" has a composite primary key ({}); /{id} item routes are omitted — filter GET {} or query {}Table directly instead.", shortName, identityFields.joinToString(", "), routeBase, shortName)
         val nonNullFields = nonNullFieldsOf(base, identityFields)
         val keysetNames = (sortFields + identityFields).toSet()
         val keysetSpecs = filterSpecs.filter { it.name in keysetNames }
@@ -1329,11 +1346,11 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.use("org.jetbrains.exposed.sql.SqlExpressionBuilder")
         }
         w.use(ExposedImports.core(api, "and"))
-        w.use(ExposedImports.jdbc(api, "deleteWhere"))
+        if (hasItemRoutes) w.use(ExposedImports.jdbc(api, "deleteWhere"))
         w.use(ExposedImports.jdbc(api, "insert"))
         if (plan.subtypes.isNotEmpty()) useInsertReturning(w)
         w.use(ExposedImports.jdbc(api, "selectAll"))
-        w.use(ExposedImports.jdbc(api, "update"))
+        if (hasItemRoutes) w.use(ExposedImports.jdbc(api, "update"))
         w.use(ExposedImports.transactions(api, "transaction"))
         // FR-035 present-key PATCH: the per-subtype update handler binds the RAW JsonNode (not the
         // union data class, which cannot see absent-vs-null) so the tristate (omitted / present-null
@@ -1344,7 +1361,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // settable column (an unused import/ctor param would fail the module's allWarningsAsErrors
         // compile).
         if (anyPatchFields) {
-            w.use("com.fasterxml.jackson.core.type.TypeReference")
+            if (hasItemRoutes) w.use("com.fasterxml.jackson.core.type.TypeReference")
             w.use("com.fasterxml.jackson.databind.ObjectMapper")
             w.use("jakarta.validation.Validator")
         } else if (needsMapper) {
@@ -1352,14 +1369,14 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         }
         w.use("org.springframework.http.HttpStatus")
         w.use("org.springframework.http.ResponseEntity")
-        w.use("org.springframework.web.bind.annotation.DeleteMapping")
+        if (hasItemRoutes) w.use("org.springframework.web.bind.annotation.DeleteMapping")
         w.use("org.springframework.web.bind.annotation.ExceptionHandler")
         w.use("org.springframework.web.bind.annotation.GetMapping")
-        w.use("org.springframework.web.bind.annotation.PathVariable")
+        if (hasItemRoutes || tphNavs.isNotEmpty()) w.use("org.springframework.web.bind.annotation.PathVariable")
         w.use("org.springframework.web.bind.annotation.PostMapping")
         w.use("org.springframework.web.bind.annotation.RequestBody")
         w.use("org.springframework.web.bind.annotation.RequestMapping")
-        w.use("org.springframework.web.bind.annotation.RequestMethod")
+        if (hasItemRoutes) w.use("org.springframework.web.bind.annotation.RequestMethod")
         w.use("org.springframework.web.bind.annotation.RequestParam")
         w.use("org.springframework.web.bind.annotation.RestController")
         // FR-009 filter pipeline support (mirrors the vanilla controller's import set).
@@ -1373,7 +1390,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // A uuid PK / uuid union column surfaces java.util.UUID in the by-id route
         // signatures and the filter-dispatch casts — same conditional import as the
         // vanilla controller, so uuid-free hierarchies stay byte-identical.
-        if (pkParamType == "UUID" || filterSpecs.any { it.elementType == "UUID" }) {
+        if ((hasItemRoutes && pkParamType == "UUID") || filterSpecs.any { it.elementType == "UUID" }) {
             w.use("java.util.UUID")
         }
         // See emit()'s identical BigDecimal/URI/InetAddress comments above: a filterable decimal
@@ -1466,13 +1483,15 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         var anyFileExport = baseExport == ListExport.FILE
 
         // polymorphic get
-        w.line("@GetMapping(\"/{id}\")")
-        openTransactionHandler(w, "fun get(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", baseGetPerm)
-        w.line("val row = $table.selectAll().where { $table.$pkCol eq id }.singleOrNull()")
-        w.indented { w.line("?: return@transaction ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)") }
-        w.line("ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
-        closeTransactionHandler(w, baseGetPerm)
-        w.blank()
+        if (hasItemRoutes) {
+            w.line("@GetMapping(\"/{id}\")")
+            openTransactionHandler(w, "fun get(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", baseGetPerm)
+            w.line("val row = $table.selectAll().where { $table.$pkCol eq id }.singleOrNull()")
+            w.indented { w.line("?: return@transaction ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)") }
+            w.line("ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
+            closeTransactionHandler(w, baseGetPerm)
+            w.blank()
+        }
 
         // Base-declared M:N — unscoped, same shape emitM2mEndpoint gives a vanilla entity.
         for (nav in baseM2mNavs) {
@@ -1561,13 +1580,15 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             }
 
             // per-subtype get
-            w.line("@GetMapping(\"/$seg/{id}\")")
-            openTransactionHandler(w, "fun get$sfx(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", stGetPerm)
-            w.line("val row = $table.selectAll().where { ($table.$pkCol eq id) and ($table.$discCol eq $disc) }.singleOrNull()")
-            w.indented { w.line("?: return@transaction ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)") }
-            w.line("ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
-            closeTransactionHandler(w, stGetPerm)
-            w.blank()
+            if (hasItemRoutes) {
+                w.line("@GetMapping(\"/$seg/{id}\")")
+                openTransactionHandler(w, "fun get$sfx(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", stGetPerm)
+                w.line("val row = $table.selectAll().where { ($table.$pkCol eq id) and ($table.$discCol eq $disc) }.singleOrNull()")
+                w.indented { w.line("?: return@transaction ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)") }
+                w.line("ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
+                closeTransactionHandler(w, stGetPerm)
+                w.blank()
+            }
 
             // per-subtype create (discriminator injected from URL). FR-036: validate each body
             // value against the subtype's ANNOTATED <Sub>Validation constraints BEFORE persisting,
@@ -1627,7 +1648,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             openTransactionBody(w, valueFree = creds.isNotEmpty())
             // #203/ADR-0045: capture one now() per temporal type so createdAt == updatedAt exactly.
             for ((expr, valName) in insertNowVal) w.line("val $valName = $expr")
-            appendInsertReturningSaved(w, table, table, pkFieldName) {
+            appendInsertReturningSaved(w, table, table, pkFieldName, identityFields) {
                 w.line("it[$table.$discCol] = $disc")
                 // `@generation: uuid` key minted app-side — see the vanilla create.
                 if (uuidGeneratedPk(base, pkFieldName)) w.line("it[$table.$pkCol] = java.util.UUID.randomUUID()")
@@ -1665,7 +1686,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
 
             // per-subtype update — FR-035/FR-036 present-key PATCH tristate (mirrors the vanilla
             // update handler), scoped to THIS subtype's own effective columns; discriminator immutable;
-            if (AppendOnly.isAppendOnly(base, loader.root)) {
+            if (!hasItemRoutes) {
+                // Composite-PK TPH base: no /$seg/{id} item routes.
+            } else if (AppendOnly.isAppendOnly(base, loader.root)) {
                 w.line("@RequestMapping(value = [\"/$seg/{id}\"], method = [RequestMethod.PATCH, RequestMethod.PUT, RequestMethod.DELETE])")
                 w.line("fun rejectItemWrite$sfx(): ResponseEntity<Any> = methodNotAllowed()").blank()
             } else {

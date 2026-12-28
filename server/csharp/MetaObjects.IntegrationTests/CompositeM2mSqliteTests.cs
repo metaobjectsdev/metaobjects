@@ -182,6 +182,21 @@ public sealed class CompositeM2mSqliteTests
                 var want = c["expectNames"]!.AsArray().Select(n => n!.GetValue<string>()).OrderBy(s => s, StringComparer.Ordinal).ToList();
                 Assert.Equal(want, got);
             }
+
+            // Ida is (id=1, tenantId=1); alliance (1, 2, 3, 1) shares id=1 under tenant 2 and must not match.
+            var idaResp = await http.GetAsync("/api/members/1/allies");
+            var idaBody = await idaResp.Content.ReadAsStringAsync();
+            Assert.True(idaResp.IsSuccessStatusCode, $"member-ida-allies: HTTP {(int)idaResp.StatusCode} {idaBody}");
+            var idaGot = JsonNode.Parse(idaBody)!.AsArray()
+                .Select(r => r!["name"]!.GetValue<string>())
+                .OrderBy(s => s, StringComparer.Ordinal).ToList();
+            Assert.Equal(["Jo"], idaGot);
+
+            // Composite-PK sources omit single-id M:N routes with a warning.
+            Assert.Equal(System.Net.HttpStatusCode.NotFound, (await http.GetAsync("/api/persons/1/friends")).StatusCode);
+            Assert.Equal(System.Net.HttpStatusCode.NotFound, (await http.GetAsync("/api/students/1/courses")).StatusCode);
+            Assert.Contains(warnings, w => w.Contains("\"Person\"") && w.Contains("no single-column primary key"));
+            Assert.Contains(warnings, w => w.Contains("\"Student\"") && w.Contains("no single-column primary key"));
         }
         finally
         {

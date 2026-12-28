@@ -149,8 +149,14 @@ export class ObjectManager {
 
   async findById(entityName: string, id: unknown, opts: ReadOpts = {}): Promise<Row | null> {
     const entity = this.requireIdentified(entityName, "findById");
-    const pkField = resolvePkFields(entity)[0]!;
-    return this.findFirst(entityName, { [pkField]: this.coerceIdArg(entity, id) as string | number }, opts);
+    const pkFields = resolvePkFields(entity);
+    if (pkFields.length !== 1) {
+      throw new MetadataError(
+        `findById on '${entityName}' requires a single-column primary key; '${entityName}' has composite key (${pkFields.join(", ")}) — use load() or findFirst().`,
+        { entity: entityName },
+      );
+    }
+    return this.findFirst(entityName, { [pkFields[0]!]: this.coerceIdArg(entity, id) as string | number }, opts);
   }
 
   async findFirst(entityName: string, filter: Filter, opts: ReadOpts = {}): Promise<Row | null> {
@@ -560,22 +566,32 @@ export class ObjectManager {
         const targetJoinDbCols = joinCols(n2m.targetKey);
         const sourcePk = n2m.sourceKey.map((p) => p.targetField);
         const targetPk = n2m.targetKey.map((p) => p.targetField);
-        // Key everything as text over the whole key: the join rows are raw (a BIGINT FK arrives
-        // as a string from the driver) while the JS rows' keys are coerced, so a
-        // number↔string mismatch would silently drop matches.
-        const targetById = new Map(targetRows.map((r) => [keyText(r, targetPk), r]));
-        const sourceKeys = new Set(records.map((r) => keyText(r, sourcePk)));
+        // Key everything as canonical text over every key column (sorted by target field name):
+        // join rows are raw (a BIGINT FK arrives as a string from the driver) while JS rows' keys
+        // are coerced, and a symmetric self-join may list its two references' columns in different
+        // orders. Deduplicate per owner by the full related key so duplicate/mirrored junction rows
+        // never attach the same target twice.
+        const targetById = new Map(targetRows.map((r) => [keyText(r, targetPk, targetPk), r]));
+        const sourceKeys = new Set(records.map((r) => keyText(r, sourcePk, sourcePk)));
         const grouped = new Map<string, Row[]>();
+        const seen = new Map<string, Set<string>>();
         const attach = (ownerKey: string | null, relatedKey: string | null): void => {
-          if (ownerKey === null) return;
-          const t = relatedKey === null ? undefined : targetById.get(relatedKey);
+          if (ownerKey === null || relatedKey === null) return;
+          const t = targetById.get(relatedKey);
           if (!t) return;
+          let ownerSeen = seen.get(ownerKey);
+          if (ownerSeen === undefined) {
+            ownerSeen = new Set();
+            seen.set(ownerKey, ownerSeen);
+          }
+          if (ownerSeen.has(relatedKey)) return;
+          ownerSeen.add(relatedKey);
           if (!grouped.has(ownerKey)) grouped.set(ownerKey, []);
           grouped.get(ownerKey)!.push(t);
         };
         for (const j of joinRows) {
-          const a = keyText(j, sourceJoinDbCols);
-          const b = keyText(j, targetJoinDbCols);
+          const a = keyText(j, sourceJoinDbCols, sourcePk);
+          const b = keyText(j, targetJoinDbCols, targetPk);
           if (n2m.symmetric) {
             // Union-on-read: a row (a,b) relates a↔b. Attach to whichever
             // endpoint(s) are in this batch; the related id is the OTHER one.
@@ -585,7 +601,7 @@ export class ObjectManager {
             attach(a, b);
           }
         }
-        for (const r of records) r[inc] = grouped.get(keyText(r, sourcePk) ?? "\0") ?? [];
+        for (const r of records) r[inc] = grouped.get(keyText(r, sourcePk, sourcePk) ?? "\0") ?? [];
         continue;
       }
 

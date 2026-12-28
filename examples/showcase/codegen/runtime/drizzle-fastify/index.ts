@@ -30,7 +30,7 @@ import { sendExport } from "./send-export.js";
 import type { FilterAllowlist, SortAllowlist } from "./filter-allowlist.js";
 export type { FilterAllowlist, SortAllowlist } from "./filter-allowlist.js";
 import { FilterParseError, type PageSize } from "./filter-parser.js";
-import { contractErrorCode, coerceIdForColumn, firstRow, extractRowCount } from "./util.js";
+import { assertSingleKeyItemRoute, contractErrorCode, coerceIdForColumn, firstRow, extractRowCount } from "./util.js";
 import { timestampWire } from "../timestamp-wire.js";
 import { ERROR_CODE_UNKNOWN_FIELDS, stripDeniedColumns, unknownBodyKeys, withWire, type WireOptions } from "../wire-format.js";
 import { supportsReturning, type SqlDialect } from "../sql-dialect.js";
@@ -299,6 +299,7 @@ export function mountListRoute(opts: VerbOptions): void {
 }
 
 export function mountGetRoute(opts: VerbOptions): void {
+  assertSingleKeyItemRoute(opts.path, opts.keyColumns);
   const toWire = readWire(opts);
   const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "get") : undefined;
   opts.fastify.get(`${opts.path}/:id`, routeOpts(opts), timedHandler(opts.timerName, "get", async (req, reply) => {
@@ -370,6 +371,7 @@ export function mountCreateRoute(opts: VerbOptions): void {
 }
 
 export function mountUpdateRoute(opts: VerbOptions): void {
+  assertSingleKeyItemRoute(opts.path, opts.keyColumns);
   const toWire = echoWire(opts);
   const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "update") : undefined;
   const handler = async (
@@ -462,6 +464,7 @@ export function mountUpdateRoute(opts: VerbOptions): void {
 }
 
 export function mountDeleteRoute(opts: VerbOptions): void {
+  assertSingleKeyItemRoute(opts.path, opts.keyColumns);
   const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "delete") : undefined;
   opts.fastify.delete(`${opts.path}/:id`, routeOpts(opts), timedHandler(opts.timerName, "delete", async (req, reply) => {
     if (opts.guard && perm !== undefined) {

@@ -40,7 +40,7 @@ export type {
   FilterAllowlist,
   SortAllowlist,
 } from "../drizzle-fastify/filter-allowlist.js";
-import { coerceIdForColumn, firstRow, extractRowCount } from "../drizzle-fastify/util.js";
+import { assertSingleKeyItemRoute, coerceIdForColumn, firstRow, extractRowCount } from "../drizzle-fastify/util.js";
 import { supportsReturning, type SqlDialect } from "../sql-dialect.js";
 import { timestampWire } from "../timestamp-wire.js";
 import { ERROR_CODE_UNKNOWN_FIELDS, stripDeniedColumns, unknownBodyKeys, withWire, type WireOptions } from "../wire-format.js";
@@ -289,6 +289,7 @@ export function mountListRoute(opts: VerbOptions): void {
 }
 
 export function mountGetRoute(opts: VerbOptions): void {
+  assertSingleKeyItemRoute(opts.path, opts.keyColumns);
   const toWire = readWire(opts);
   const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "get") : undefined;
   opts.app.get(`${opts.path}/:id`, guardRoute(timedHonoHandler(opts.timerName, "get", async (c) => {
@@ -349,6 +350,7 @@ export function mountCreateRoute(opts: VerbOptions): void {
 }
 
 export function mountUpdateRoute(opts: VerbOptions): void {
+  assertSingleKeyItemRoute(opts.path, opts.keyColumns);
   const toWire = echoWire(opts);
   const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "update") : undefined;
   const handler = guardRoute(timedHonoHandler(opts.timerName, "update", async (c: Context) => {
@@ -409,6 +411,7 @@ export function mountUpdateRoute(opts: VerbOptions): void {
 }
 
 export function mountDeleteRoute(opts: VerbOptions): void {
+  assertSingleKeyItemRoute(opts.path, opts.keyColumns);
   const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "delete") : undefined;
   opts.app.delete(`${opts.path}/:id`, guardRoute(timedHonoHandler(opts.timerName, "delete", async (c) => {
     if (opts.guard && perm !== undefined) {

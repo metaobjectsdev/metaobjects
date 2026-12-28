@@ -3,7 +3,7 @@
 
 import {
   crossEntitySpecifier, effectivePackage, entityModuleSpecifier,
-  GENERATED_EDIT_NOTE, GENERATED_HEADER, getPkInfo, isAppendOnlyObject,
+  GENERATED_EDIT_NOTE, GENERATED_HEADER, getPkInfo, hasCompositeKey, isAppendOnlyObject,
   props, serviceEntityOf, serviceModelOf, str, TsWriter,
   type RenderContext, type ServiceOperation,
 } from "@metaobjectsdev/codegen-ts/engine";
@@ -84,8 +84,11 @@ export function writeServiceFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
       w.line(`const qs = "?" + ${w.use("buildFilterQs", ANGULAR)}(params, [${filterFields}]);`);
       w.line(`return this.fetcher<${entityName}Page>(\`${path}\${qs}\`);`);
     });
-    w.blank();
-    w.block(`get(id: number | string): Promise<${row}> {`, () => { w.line(`return this.fetcher<${row}>(\`${path}/\${id}\`);`); });
+    const keyed = !hasCompositeKey(entity);
+    if (keyed) {
+      w.blank();
+      w.block(`get(id: number | string): Promise<${row}> {`, () => { w.line(`return this.fetcher<${row}>(\`${path}/\${id}\`);`); });
+    }
 
     const writeMut = (head: string, url: string, method: string, body?: string): void => {
       w.blank();
@@ -99,7 +102,7 @@ export function writeServiceFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
       });
     };
     writeMut(`create(dto: Partial<${row}>): Promise<${row}> {`, path, "POST", "dto");
-    if (!isAppendOnlyObject(entity)) {
+    if (keyed && !isAppendOnlyObject(entity)) {
       writeMut(`update(id: number | string, patch: Partial<${row}>): Promise<${row}> {`, `${path}/\${id}`, "PATCH", "patch");
       writeMut("delete(id: number | string): Promise<void> {", `${path}/\${id}`, "DELETE");
     }

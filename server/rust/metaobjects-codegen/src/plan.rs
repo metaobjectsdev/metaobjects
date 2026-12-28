@@ -2027,22 +2027,37 @@ impl Plan {
                     if let Ok(refs) = metaobjects::validate::relationships::derive_m2m_references(
                         tree, index, r, s.node,
                     ) {
-                        let mismatch = metaobjects::validate::relationships::composite_key_pairs(
-                            tree,
-                            index,
-                            refs.junction,
-                            refs.source_ref,
-                        )
-                        .err()
-                        .or_else(|| {
-                            metaobjects::validate::relationships::composite_key_pairs(
-                                tree,
-                                index,
-                                refs.junction,
-                                refs.target_ref,
-                            )
-                            .err()
+                        let composite = [refs.source_ref, refs.target_ref].iter().any(|&ref_node| {
+                            matches!(tree.attr(ref_node, ATTR_FIELDS), Some(Value::Array(f)) if f.len() > 1)
                         });
+                        let mismatch = if composite {
+                            [refs.source_ref, refs.target_ref]
+                                .into_iter()
+                                .find_map(|ref_node| {
+                                    if metaobjects::validate::relationships::reference_key_pairs(
+                                        tree, index, ref_node,
+                                    )
+                                    .is_some()
+                                    {
+                                        None
+                                    } else {
+                                        let fields = names_attr(tree, ref_node, ATTR_FIELDS);
+                                        let target_ref =
+                                            str_attr(tree, ref_node, ATTR_REFERENCES)
+                                                .unwrap_or_default();
+                                        Some(format!(
+                                            "identity.reference \"{}\" on \"{}\" has {} @fields ({}), which do not match the key of \"{}\" one for one. Name the referenced fields: @references: \"<Entity>.<field>,<field>\".",
+                                            tree.node(ref_node).name,
+                                            tree.node(refs.junction).name,
+                                            fields.len(),
+                                            fields.join(", "),
+                                            target_ref,
+                                        ))
+                                    }
+                                })
+                        } else {
+                            None
+                        };
                         if let Some(err) = mismatch {
                             let msg = format!(
                                 "M:N relationship \"{}.{}\" gets no traversal route: {err}",

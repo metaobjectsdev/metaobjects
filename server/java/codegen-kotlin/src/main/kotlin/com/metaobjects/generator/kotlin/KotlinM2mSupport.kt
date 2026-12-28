@@ -135,11 +135,18 @@ object KotlinM2mSupport {
     fun resolve(entity: MetaObject, loader: MetaDataLoader, provided: Fr019SharedEnum.ProvidedEnumConfig): List<M2mNav> {
         val root = loader.root
         val out = ArrayList<M2mNav>()
+        val sourceStorage = KotlinTphPlan.storageObjectOf(entity)
+        val sourcePkFields = sourceStorage.getIdentities(true).firstOrNull { it.isPrimary }?.let { KotlinGenUtil.keyFields(sourceStorage, it) } ?: emptyList()
         val extendedView = KotlinTphPlan.extendedTableOwner(entity)?.let { KotlinNaming.viewObjectName(PackageMapping.splitFqn(entity.name).second) }
         for (rel in entity.relationships) {
             if (rel.cardinality != MetaRelationship.CARDINALITY_MANY) continue
             val through = rel.through
             if (through.isNullOrEmpty()) continue
+
+            if (sourcePkFields.size > 1) {
+                LOG.warn("M:N relationship \"{}.{}\" gets no single-id traversal route or query helper: \"{}\" has a composite primary key ({}), so a single id cannot name the source record.", entity.shortName, rel.shortName ?: rel.name, entity.shortName, sourcePkFields.joinToString(", "))
+                continue
+            }
 
             val refs = M2MFields.deriveReferences(rel, entity, root)
             val declaredTarget = com.metaobjects.loader.References.refTarget(rel, MetaRelationship.ATTR_OBJECT_REF) ?: continue

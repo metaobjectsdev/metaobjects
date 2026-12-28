@@ -142,3 +142,32 @@ describe("tanstackQuery() factory", () => {
     expect(await gen.generate(await buildCtx((e) => gen.filter?.(e as never) ?? true))).toEqual([]);
   });
 });
+
+describe("composite-PK entity hooks", () => {
+  test("omits detail, update, and delete hooks while keeping list and create", async () => {
+    const model = JSON.stringify({
+      "metadata.root": {
+        children: [{
+          "object.entity": {
+            name: "Membership",
+            children: [
+              { "source.rdb": { "@table": "memberships" } },
+              { "field.long": { name: "tenantId" } },
+              { "field.long": { name: "memberId" } },
+              { "field.string": { name: "role" } },
+              { "identity.primary": { name: "pk", "@fields": ["tenantId", "memberId"], "@generation": "assigned" } },
+            ],
+          },
+        }],
+      },
+    });
+    const { root } = await new MetaDataLoader().load([new InMemoryStringSource(model)]);
+    const files = await tanstackQuery().generate(await ctxForRoot(root, () => true));
+    const hooks = files.find((f) => f.path.endsWith("Membership.hooks.ts"))!.content;
+    expect(hooks).toContain("useMemberships");
+    expect(hooks).toContain("useCreateMembership");
+    expect(hooks).not.toContain("export function useMembership(");
+    expect(hooks).not.toContain("useUpdateMembership");
+    expect(hooks).not.toContain("useDeleteMembership");
+  });
+});
