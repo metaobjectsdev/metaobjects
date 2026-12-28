@@ -661,7 +661,8 @@ const CATALOG_MODEL = JSON.stringify({
     { "object.entity": { name: "Book", children: [
       { "source.rdb": { "@table": "books" } },
       id, key,
-      { "field.string": { name: "isbn", "@required": true } },
+      { "field.string": { name: "isbn", "@required": true, "@unique": true } },
+      { "field.string": { name: "handle", "@unique": true } },
       { "field.string": { name: "title", "@required": true, "@filterable": true } },
       { "field.string": { name: "subtitle" } },
       { "field.int": { name: "pages" } },
@@ -677,6 +678,15 @@ const CATALOG_MODEL = JSON.stringify({
       { "identity.secondary": { name: "sameIsbnKey", "@fields": "isbn" } },
       { "identity.secondary": { name: "bigIsbnKey", "@fields": "isbn", "@where": "pages > 100" } },
       { "identity.secondary": { name: "lowerTitleKey", "@expr": "lower(title)" } },
+    ] } },
+    { "object.entity": { name: "Chapter", children: [
+      { "source.rdb": { "@table": "chapters" } },
+      { "field.string": { name: "part", "@required": true } },
+      { "field.int": { name: "seq", "@required": true } },
+      { "field.long": { name: "bookId", "@required": true } },
+      { "field.enum": { name: "state", "@values": ["ok", "draft"], "@intValueMap": { ok: 1, draft: 2 } } },
+      { "identity.primary": { name: "pk", "@fields": ["part", "seq"] } },
+      { "identity.reference": { name: "bookRef", "@fields": "bookId", "@references": "Book" } },
     ] } },
     { "object.entity": { name: "Badge", children: [
       { "source.rdb": { "@table": "badges" } },
@@ -705,6 +715,7 @@ const CATALOG_MODEL = JSON.stringify({
       { "source.rdb": { "@table": "audit_notes" } },
       id, key,
       { "field.string": { name: "ref", "@required": true } },
+      { "field.string": { name: "digest", "@unique": true } },
       { "identity.secondary": { name: "refKey", "@fields": "ref" } },
     ] } },
     { "object.entity": { name: "Voucher", "@discriminator": "kind", children: [
@@ -713,11 +724,13 @@ const CATALOG_MODEL = JSON.stringify({
       { "field.enum": { name: "kind", "@values": ["Gift", "Promo"], "@required": true } },
       { "field.int": { name: "cents", "@required": true } },
       { "field.string": { name: "serial" } },
+      { "field.string": { name: "barcode", "@unique": true } },
       { "identity.secondary": { name: "serialKey", "@fields": "serial" } },
     ] } },
     { "object.entity": { name: "GiftVoucher", extends: "Voucher", "@discriminatorValue": "Gift", children: [
       { "field.string": { name: "recipient" } },
       { "field.string": { name: "giftCode" } },
+      { "field.string": { name: "pinCode", "@unique": true } },
       { "identity.secondary": { name: "giftCodeKey", "@fields": "giftCode" } },
     ] } },
     { "object.entity": { name: "PromoVoucher", extends: "Voucher", "@discriminatorValue": "Promo", children: [
@@ -732,6 +745,7 @@ import { DatabaseSync } from "node:sqlite";
 import { drizzle } from "drizzle-orm/sqlite-proxy";
 import { Hono } from "hono";
 import * as allBook from "./all/Book.sqlite";
+import * as allChapter from "./all/Chapter.sqlite";
 import * as allBadge from "./all/Badge.sqlite";
 import * as allTag from "./all/Tag.sqlite";
 import * as allSeat from "./all/Seat.sqlite";
@@ -821,6 +835,18 @@ const gvBase1 = allVoucher.upsertGiftVoucherBySerial(db, { cents: 2000, serial: 
 const gvBase2 = allVoucher.upsertGiftVoucherBySerial(db, { cents: 2100, serial: "S-UP" });
 const crossSubtypeUpsert = caught(() => allVoucher.upsertGiftVoucherBySerial(db, { cents: 999, serial: "S-PROMO", recipient: "X" }));
 const promoUntouched = allVoucher.findPromoVoucherBySerial(db, "S-PROMO")?.cents;
+// @unique: true fields get find<Entity>By<Field> and upsert<Entity>By<Field> (regular, TPH subtype, TPH base).
+const uh1 = allBook.upsertBookByHandle(db, { isbn: "ISBN-H1", handle: "clean-code", title: "Handle One", pages: 111 });
+const uh2 = allBook.upsertBookByHandle(db, { isbn: "ISBN-H1", handle: "clean-code", title: "Handle Two", pages: 222 });
+const foundByHandle = allBook.findBookByHandle(db, "clean-code")?.title;
+const gp1 = allVoucher.upsertGiftVoucherByPinCode(db, { cents: 400, pinCode: "PIN-1", recipient: "Dan" });
+const gp2 = allVoucher.upsertGiftVoucherByPinCode(db, { cents: 450, pinCode: "PIN-1", recipient: "Dan II" });
+const foundByPin = allVoucher.findGiftVoucherByPinCode(db, "PIN-1")?.cents;
+const gb1 = allVoucher.upsertGiftVoucherByBarcode(db, { cents: 600, barcode: "BC-1", recipient: "Eve" });
+const gb2 = allVoucher.upsertGiftVoucherByBarcode(db, { cents: 650, barcode: "BC-1" });
+const foundByBarcode = allVoucher.findVoucherByBarcode(db, "BC-1")?.cents;
+allVoucher.createPromoVoucher(db, { cents: 700, barcode: "BC-PROMO", campaign: "Fall" });
+const crossBarcodeUpsert = caught(() => allVoucher.upsertGiftVoucherByBarcode(db, { cents: 1, barcode: "BC-PROMO" }));
 
 // 6. Order: every list ends with PK order even when NO sort is given (composite PK inserted out of order + reverse index).
 db.exec("CREATE INDEX seats_holder_rev ON seats (hall DESC, seat_no DESC)");
@@ -830,6 +856,14 @@ allSeat.createSeat(db, { hall: "A", seatNo: 5, holder: "u1", tier: "std" });
 allSeat.createSeat(db, { hall: "B", seatNo: 1, holder: "u3", tier: "vip" });
 const seatOrderNoSort = allSeat.listSeats(db).map((s) => s.hall + ":" + s.seatNo);
 const seatOrderDefault = allSeat.listSeats(db, { tier: "vip" }).map((s) => s.hall + ":" + s.seatNo);
+// Reverse FK finders end ORDER BY with every PK column and support onBadRow.
+db.exec("CREATE INDEX chapters_fk_rev ON chapters (book_id ASC, part DESC, seq DESC)");
+allChapter.createChapter(db, { part: "B", seq: 10, bookId: bNull.id, state: "ok" });
+allChapter.createChapter(db, { part: "A", seq: 20, bookId: bNull.id, state: "ok" });
+allChapter.createChapter(db, { part: "A", seq: 5, bookId: bNull.id, state: "draft" });
+allChapter.createChapter(db, { part: "B", seq: 1, bookId: bImp.id, state: "ok" });
+const revFkOrder = allChapter.findChaptersByBook(db, bNull.id).map((c) => c.part + ":" + c.seq);
+const revFkInOrder = allChapter.findChaptersByBookIn(db, [bImp.id, bNull.id]).map((c) => c.part + ":" + c.seq);
 
 // 7. Bad rows: default throws; onBadRow skips corrupt rows and passes key + error.
 db.exec("PRAGMA ignore_check_constraints = ON");
@@ -837,6 +871,13 @@ db.prepare("UPDATE books SET shelf = 99 WHERE id = ?").run(bAutoAfterImport.id);
 const defaultThrowsOnBad = caught(() => allBook.listBooks(db));
 const badBooks = [];
 const goodBooks = allBook.listBooks(db, { onBadRow: (key, err) => badBooks.push({ key, msg: String(err.message) }) }).map((b) => b.id);
+// Reverse FK finder bad row: throws by default, skips & reports composite key with onBadRow.
+db.prepare("UPDATE chapters SET state = 88 WHERE part = 'A' AND seq = 20").run();
+const revFkThrowsOnBad = caught(() => allChapter.findChaptersByBook(db, bNull.id));
+const badChapters = [];
+const goodChapters = allChapter.findChaptersByBook(db, bNull.id, { onBadRow: (key, err) => badChapters.push({ key, msg: String(err.message) }) }).map((c) => c.part + ":" + c.seq);
+const badChaptersIn = [];
+const goodChaptersIn = allChapter.findChaptersByBookIn(db, [bImp.id, bNull.id], { onBadRow: (key, err) => badChaptersIn.push({ key, msg: String(err.message) }) }).map((c) => c.part + ":" + c.seq);
 // Composite-PK bad row reports object key { hall, seatNo }.
 db.prepare("UPDATE seats SET tier = 77 WHERE hall = 'A' AND seat_no = 20").run();
 const badSeats = [];
@@ -872,9 +913,17 @@ console.log(JSON.stringify({
     tphSubtypeSameId: gv1.id === gv2.id && gv2.cents === 1500 && gv2.recipient === "Bea II",
     tphBaseSameId: gvBase1.id === gvBase2.id && gvBase2.cents === 2100 && gvBase2.recipient === "Cal",
     crossSubtypeUpsert, promoUntouched,
+    uniqueField: {
+      sameId: uh1.id === uh2.id && uh2.pages === 222 && uh1.updatedAt === null && uh2.updatedAt !== null,
+      foundByHandle,
+      tphSubSameId: gp1.id === gp2.id && foundByPin === 450 && gp2.recipient === "Dan II",
+      tphBaseSameId: gb1.id === gb2.id && foundByBarcode === 650 && gb2.recipient === "Eve",
+      crossBarcodeUpsert,
+    },
   },
-  seatOrderNoSort, seatOrderDefault,
+  seatOrderNoSort, seatOrderDefault, revFkOrder, revFkInOrder,
   defaultThrowsOnBad, badBooks, goodBooks, badSeats, goodSeats,
+  revFkThrowsOnBad, badChapters, goodChapters, badChaptersIn, goodChaptersIn,
   badVoucherId, badVouchers, goodVouchersHasBad: goodVouchers.includes(badVoucherId),
   auditFns: Object.keys(allAudit).sort(),
   bookFns: Object.keys(allBook).sort(),
@@ -958,9 +1007,18 @@ describe("allFields, count, deterministic PK order, import insert, upsert and on
       promoUntouched: 500,
     });
     expect(r.upsert.crossSubtypeUpsert).toContain("RangeError:");
+    expect(r.upsert.uniqueField).toMatchObject({
+      sameId: true,
+      foundByHandle: "Handle Two",
+      tphSubSameId: true,
+      tphBaseSameId: true,
+    });
+    expect(r.upsert.uniqueField.crossBarcodeUpsert).toContain("RangeError:");
 
     expect(r.seatOrderNoSort).toEqual(["A:5", "A:20", "B:1", "B:10"]);
     expect(r.seatOrderDefault).toEqual(["A:20", "B:1"]);
+    expect(r.revFkOrder).toEqual(["A:5", "A:20", "B:10"]);
+    expect(r.revFkInOrder).toEqual(["A:5", "A:20", "B:1", "B:10"]);
 
     expect(r.defaultThrowsOnBad).toContain("RangeError: shelf:");
     expect(r.badBooks).toHaveLength(1);
@@ -971,15 +1029,25 @@ describe("allFields, count, deterministic PK order, import insert, upsert and on
     expect(r.badSeats).toHaveLength(1);
     expect(r.badSeats[0].key).toEqual({ hall: "A", seatNo: 20 });
     expect(r.goodSeats).toEqual(["A:5", "B:1", "B:10"]);
+    expect(r.revFkThrowsOnBad).toContain("RangeError: state:");
+    expect(r.badChapters).toHaveLength(1);
+    expect(r.badChapters[0].key).toEqual({ part: "A", seq: 20 });
+    expect(r.goodChapters).toEqual(["A:5", "B:10"]);
+    expect(r.badChaptersIn).toHaveLength(1);
+    expect(r.badChaptersIn[0].key).toEqual({ part: "A", seq: 20 });
+    expect(r.goodChaptersIn).toEqual(["A:5", "B:1", "B:10"]);
     expect(r.badVouchers).toHaveLength(1);
     expect(r.badVouchers[0].key).toBe(r.badVoucherId);
     expect(r.goodVouchersHasBad).toBe(false);
 
-    // Append-only entity gets count, findByKey, import, and NO upsert/update/delete.
-    expect(r.auditFns).toEqual(["countAuditNotes", "createAuditNote", "findAuditNoteById", "findAuditNoteByRef", "importAuditNote", "listAuditNotes"]);
-    // Filtered (@where) and expression (@expr) unique keys get neither finder nor upsert; duplicate isbn keys emit one pair.
+    // Append-only entity gets count, findByKey (both identity.secondary and @unique), import, and NO upsert/update/delete.
+    expect(r.auditFns).toEqual([
+      "countAuditNotes", "createAuditNote", "findAuditNoteByDigest", "findAuditNoteById", "findAuditNoteByRef", "importAuditNote", "listAuditNotes",
+    ]);
+    // Filtered (@where) and expression (@expr) unique keys get neither finder nor upsert;
+    // isbn (both @unique and identity.secondary) emits one pair, and handle (@unique) emits its own pair.
     expect(r.bookFns.filter((n: string) => n.includes("By"))).toEqual([
-      "deleteBookById", "findBookById", "findBookByIsbn", "upsertBookByIsbn",
+      "deleteBookById", "findBookByHandle", "findBookById", "findBookByIsbn", "upsertBookByHandle", "upsertBookByIsbn",
     ]);
   }, 60_000);
 
