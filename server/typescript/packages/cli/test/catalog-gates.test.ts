@@ -355,3 +355,155 @@ export default defineConfig({
     }
   });
 });
+
+const GRID_NO_FILTER_YAML = `metadata:
+  package: acme::greenhouse
+  children:
+    - object.entity:
+        name: Planting
+        children:
+          - source.rdb: { table: plantings }
+          - field.long: { name: id }
+          - field.string: { name: species, required: true, filterable: true }
+          - identity.primary: { name: pk, fields: [id], generation: increment }
+          - layout.dataGrid: { name: default, columns: [species] }
+`;
+
+const GRID_WITH_FILTER_YAML = `metadata:
+  package: acme::greenhouse
+  children:
+    - object.entity:
+        name: Planting
+        children:
+          - source.rdb: { table: plantings }
+          - field.long: { name: id }
+          - field.string: { name: species, required: true, filterable: true }
+          - field.boolean: { name: active, filterable: true }
+          - identity.primary: { name: pk, fields: [id], generation: increment }
+          - layout.dataGrid:
+              name: default
+              columns: [species, active]
+              filter: { active: true }
+`;
+
+const GRID_MIXED_FILTER_YAML = `metadata:
+  package: acme::greenhouse
+  children:
+    - object.entity:
+        name: Planting
+        children:
+          - source.rdb: { table: plantings }
+          - field.long: { name: id }
+          - field.string: { name: species, required: true, filterable: true }
+          - identity.primary: { name: pk, fields: [id], generation: increment }
+          - layout.dataGrid: { name: default, columns: [species] }
+    - object.entity:
+        name: SeedLot
+        children:
+          - source.rdb: { table: seed_lots }
+          - field.long: { name: id }
+          - field.string: { name: cultivar, required: true, filterable: true }
+          - field.boolean: { name: active, filterable: true }
+          - identity.primary: { name: pk, fields: [id], generation: increment }
+          - layout.dataGrid:
+              name: activeOnly
+              columns: [cultivar, active]
+              filter: { active: true }
+`;
+
+const GRID_NONE_YAML = `metadata:
+  package: acme::greenhouse
+  children:
+    - object.entity:
+        name: Planting
+        children:
+          - source.rdb: { table: plantings }
+          - field.long: { name: id }
+          - field.string: { name: species, required: true }
+          - identity.primary: { name: pk, fields: [id], generation: increment }
+`;
+
+describe("grid-hook requires advisory", () => {
+  test("model whose data grids declare no filter gets no hint about grid", async () => {
+    const warnings = await warningsForYaml(GRID_NO_FILTER_YAML, [
+      gen("entity"),
+      tanstackQuery(),
+      tanstackGridHook(),
+    ]);
+    expect(warnings.filter((w) => w.includes("is wired but"))).toEqual([]);
+  });
+
+  test("model with no grid surface emits nothing and gets no requires hint", async () => {
+    const warnings = await warningsForYaml(GRID_NONE_YAML, [tanstackGridHook()]);
+    expect(warnings.filter((w) => w.includes("is wired but"))).toEqual([]);
+  });
+
+  test("model whose data grid declares a filter still warns when grid is missing", async () => {
+    const warnings = (
+      await warningsForYaml(GRID_WITH_FILTER_YAML, [
+        gen("entity"),
+        tanstackQuery(),
+        tanstackGridHook(),
+      ])
+    ).join("\n");
+    expect(warnings).toContain('"grid-hook" is wired');
+    expect(warnings).toContain('"grid"');
+
+    const satisfied = await warningsForYaml(GRID_WITH_FILTER_YAML, [
+      gen("entity"),
+      tanstackQuery(),
+      tanstackGrid(),
+      tanstackGridHook(),
+    ]);
+    expect(satisfied.filter((w) => w.includes("is wired but"))).toEqual([]);
+  });
+
+  test("model with a mix of filtered and unfiltered data grids warns when the filtered entity is emitted, and stays quiet when excluded", async () => {
+    const mixedWarnings = (
+      await warningsForYaml(GRID_MIXED_FILTER_YAML, [
+        gen("entity"),
+        tanstackQuery(),
+        tanstackGridHook(),
+      ])
+    ).join("\n");
+    expect(mixedWarnings).toContain('"grid-hook" is wired');
+    expect(mixedWarnings).toContain('"grid"');
+
+    const excludedWarnings = await warningsForYaml(GRID_MIXED_FILTER_YAML, [
+      gen("entity"),
+      tanstackQuery(),
+      tanstackGridHook({ filter: (e) => e.name === "Planting" }),
+    ]);
+    expect(excludedWarnings.filter((w) => w.includes("is wired but"))).toEqual([]);
+  });
+
+  test("catalog listing, meta eject, and an owned copy of grid-hook keep the static grid hint", async () => {
+    const rows = await buildCatalogListing();
+    const gridHookRow = rows.find(
+      (r): r is GeneratorCatalogRow => r.kind === "generator" && r.name === "grid-hook",
+    );
+    expect(gridHookRow?.requires).toContain("grid");
+
+    const ownedCopy: Generator = { name: "tanstack-grid-hook", generate: () => [] };
+    const ownedWarnings = (
+      await warningsForYaml(GRID_NO_FILTER_YAML, [
+        gen("entity"),
+        tanstackQuery(),
+        ownedCopy,
+      ])
+    ).join("\n");
+    expect(ownedWarnings).toContain('"grid-hook" is wired');
+    expect(ownedWarnings).toContain('"grid"');
+
+    const root = mkdtempSync(join(tmpdir(), "grid-hook-eject-"));
+    try {
+      const ejectRun = await captureCli(() => ejectCommand(["grid-hook"], root));
+      const ejectText = `${ejectRun.out}\n${ejectRun.err}`;
+      expect(ejectRun.code, ejectText).toBe(0);
+      expect(ejectText).toContain("Also needed:");
+      expect(ejectText).toContain("grid");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
