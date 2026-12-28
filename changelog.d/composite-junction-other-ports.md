@@ -18,7 +18,7 @@
     `reverse_fks_for` (skipping composite references).
   - **Rust**: `reference_key_pairs()`, `composite_key_pairs()`, `derive_m2m_references()`,
     `Plan` (warning and skipping mismatched composite references), `TraversalPlan` composite key
-    pairs, and `repository` composite traversal generation with field-name-keyed deduplication.
+    pairs, the `repository` generator, and `meta_store::related_composite`.
 
   Output for one-column keys is unchanged. A composite reference whose `@fields` do not match the
   referenced key one for one gets no relation or traversal route, with a warning.

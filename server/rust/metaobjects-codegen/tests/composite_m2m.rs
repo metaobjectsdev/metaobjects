@@ -60,6 +60,8 @@ async fn main() {
         want.sort();
         assert_eq!(got, want, "case {}", case["name"].as_str().unwrap());
     }
+    let ida = member::allies_of(&mut c, 1, None, None).await.unwrap();
+    assert_eq!(names(&ida), ["Jo"], "a row sharing only the first key column must not match");
     println!("OK");
 }
 "##;
@@ -168,7 +170,25 @@ fn symmetric_reordered_composite_references_keep_distinct_rows_and_dedup_by_fiel
             { "field.long": { "name": "tenantId" } },
             { "field.string": { "name": "name" } },
             { "identity.primary": { "name": "pk", "@fields": ["id"] } },
-            { "relationship.association": { "name": "allies", "@cardinality": "many", "@objectRef": "Member", "@through": "Alliance", "@symmetric": true } }
+            { "relationship.association": { "name": "allies", "@cardinality": "many", "@objectRef": "Member", "@through": "Alliance", "@symmetric": true } },
+            { "relationship.association": { "name": "courses", "@cardinality": "many", "@objectRef": "Course", "@through": "Enrollment" } }
+          ] } },
+          { "object.entity": { "name": "Course", "children": [
+            { "source.rdb": { "@table": "courses" } },
+            { "field.long": { "name": "courseId" } },
+            { "field.long": { "name": "code" } },
+            { "field.string": { "name": "name" } },
+            { "identity.primary": { "name": "pk", "@fields": ["courseId"] } },
+            { "identity.secondary": { "name": "byCode", "@fields": ["code"] } }
+          ] } },
+          { "object.entity": { "name": "Enrollment", "children": [
+            { "source.rdb": { "@table": "enrollments" } },
+            { "field.long": { "name": "memberId" } },
+            { "field.long": { "name": "memberTenantId" } },
+            { "field.long": { "name": "courseCode" } },
+            { "identity.primary": { "name": "pk", "@fields": ["memberId", "memberTenantId", "courseCode"] } },
+            { "identity.reference": { "name": "member", "@fields": ["memberId", "memberTenantId"], "@references": "Member.id,tenantId" } },
+            { "identity.reference": { "name": "course", "@fields": ["courseCode"], "@references": "Course.code" } }
           ] } },
           { "object.entity": { "name": "Alliance", "children": [
             { "source.rdb": { "@table": "alliances" } },
@@ -201,7 +221,11 @@ async fn main() {
         "CREATE TABLE members (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, name TEXT NOT NULL);
          CREATE TABLE alliances (a_id INTEGER NOT NULL, a_tenant_id INTEGER NOT NULL, b_tenant_id INTEGER NOT NULL, b_id INTEGER NOT NULL);
          INSERT INTO members VALUES (1, 9, 'Ida'), (2, 3, 'Jo'), (3, 2, 'Kim');
-         INSERT INTO alliances VALUES (1, 9, 3, 2), (3, 2, 9, 1), (1, 9, 2, 2), (2, 3, 9, 1);"
+         INSERT INTO alliances VALUES (1, 9, 3, 2), (3, 2, 9, 1), (1, 9, 2, 2), (2, 3, 9, 1);
+         CREATE TABLE courses (course_id INTEGER PRIMARY KEY, code INTEGER NOT NULL, name TEXT NOT NULL);
+         CREATE TABLE enrollments (member_id INTEGER NOT NULL, member_tenant_id INTEGER NOT NULL, course_code INTEGER NOT NULL);
+         INSERT INTO courses VALUES (5, 100, 'Algebra'), (6, 101, 'Biology'), (7, 102, 'Chess');
+         INSERT INTO enrollments VALUES (1, 9, 101), (1, 9, 100), (1, 3, 102);"
     ).execute(&mut c).await.unwrap();
 
     let rows = member::allies_of(&mut c, 1, None, None).await.unwrap();
@@ -211,6 +235,11 @@ async fn main() {
         .collect();
     got.sort();
     assert_eq!(got, vec!["Jo".to_string(), "Kim".to_string()]);
+
+    let page = member::courses_of(&mut c, 1, Some(1), Some(1)).await.unwrap();
+    assert_eq!(serde_json::to_value(&page).unwrap()[0]["name"], "Biology");
+    assert_eq!(member::courses_of(&mut c, 1, None, None).await.unwrap().len(), 2);
+    assert!(member::courses_of(&mut c, 99, None, None).await.unwrap().is_empty());
     println!("OK");
 }
 "##;

@@ -12,7 +12,7 @@ use metaobjects::naming::{
 use metaobjects::node::{NodeId, Tree};
 use metaobjects::rules_names::rules_names_of;
 use metaobjects::shared_table::shared_table_base;
-use metaobjects::validate::relationships::{composite_key_pairs, derive_m2m_references};
+use metaobjects::validate::relationships::{derive_m2m_references, reference_key_pairs};
 use metaobjects::validate::util::ObjectIndex;
 
 use crate::generator::{ERR_UNSUPPORTED, GenContext, GenError};
@@ -77,7 +77,8 @@ pub struct TraversalPlan {
     pub table: String,
     pub source: ColumnPlan,
     pub target: ColumnPlan,
-    /// Composite key column pairs `(junction_col, target_field)`; empty for a one-column key.
+    /// Each side's `(junction column, referenced field)` pairs, when either reference is
+    /// composite; both empty when both keys have one column.
     pub source_key: Vec<(ColumnPlan, String)>,
     pub target_key: Vec<(ColumnPlan, String)>,
     pub symmetric: bool,
@@ -91,7 +92,7 @@ pub struct TraversalPlan {
 
 impl TraversalPlan {
     pub fn is_composite(&self) -> bool {
-        !self.source_key.is_empty() || !self.target_key.is_empty()
+        !self.source_key.is_empty()
     }
 }
 
@@ -499,18 +500,28 @@ fn traversals(
             })
         };
         let resolve_pairs = |r: NodeId| -> Result<Vec<(ColumnPlan, String)>, GenError> {
-            let Some(pairs) =
-                composite_key_pairs(tree, index, refs.junction, r).map_err(unsupported)?
-            else {
-                return Ok(Vec::new());
-            };
-            pairs
+            reference_key_pairs(tree, index, r)
+                .ok_or_else(|| {
+                    unsupported(format!(
+                        "{what}: the junction reference {} does not match its key one for one",
+                        tree.node(r).name
+                    ))
+                })?
                 .into_iter()
                 .map(|(f, tf)| Ok((column(&f)?, tf)))
                 .collect()
         };
-        let source_key = resolve_pairs(refs.source_ref)?;
-        let target_key = resolve_pairs(refs.target_ref)?;
+        let composite = [refs.source_ref, refs.target_ref].iter().any(
+            |&r| matches!(tree.attr(r, "fields"), Some(serde_json::Value::Array(f)) if f.len() > 1),
+        );
+        let (source_key, target_key) = if composite {
+            (
+                resolve_pairs(refs.source_ref)?,
+                resolve_pairs(refs.target_ref)?,
+            )
+        } else {
+            (Vec::new(), Vec::new())
+        };
         let target = &plan.structs[t.target];
         deps.insert(target.crate_name.clone());
         let target_table = table_path(target, s, deps);
