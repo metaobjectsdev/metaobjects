@@ -2,12 +2,11 @@
 //! `timers.read` key guard (secret read by env var name only, never stored in plain text or
 //! logged), five validated filters, non-resetting queries, and compact text / JSON formatting.
 
+use std::collections::HashSet;
 use std::collections::hash_map::RandomState;
-use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::hash::{BuildHasher, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use indexmap::IndexMap;
@@ -461,17 +460,11 @@ fn copy_id_of(reg: &TimerRegistry, override_id: Option<&str>) -> String {
     if let Some(id) = override_id.filter(|s| !s.is_empty()) {
         return id.to_string();
     }
-    static IDS: OnceLock<Mutex<HashMap<usize, String>>> = OnceLock::new();
-    let key = (reg as *const TimerRegistry) as usize;
-    let map = IDS.get_or_init(|| Mutex::new(HashMap::new()));
-    let mut guard = map.lock().unwrap_or_else(|e| e.into_inner());
-    guard
-        .entry(key)
-        .or_insert_with(|| {
-            let s = random_salt();
-            format!("{:02x}{:02x}", s[0], s[1])
-        })
-        .clone()
+    reg.copy_id(|| {
+        let s = random_salt();
+        format!("{:02x}{:02x}", s[0], s[1])
+    })
+    .to_string()
 }
 
 /// Query recorded timings according to `question`. Never resets or mutates registry counters.
@@ -572,7 +565,9 @@ pub fn wants_timers_json(accept: Option<&str>) -> bool {
         let media = pieces.next().unwrap_or("").trim().to_ascii_lowercase();
         let mut q = 1.0f64;
         for p in pieces.map(str::trim) {
-            if p.len() >= 3 && p[..2].eq_ignore_ascii_case("q=") {
+            if p.get(..2)
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case("q="))
+            {
                 let raw = &p[2..];
                 let b = raw.as_bytes();
                 let ok = matches!(b.first(), Some(b'0' | b'1'))

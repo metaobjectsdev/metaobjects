@@ -157,6 +157,7 @@ pub struct TimerRegistry {
     clock: Box<dyn Fn() -> i64 + Send + Sync>,
     records: RwLock<EntryMap>,
     overflow: Mutex<Entry>,
+    copy_id: OnceLock<String>,
 }
 
 impl Default for TimerRegistry {
@@ -177,6 +178,7 @@ impl TimerRegistry {
             clock: Box::new(clock),
             records: RwLock::new(HashMap::new()),
             overflow: Mutex::new(Entry::EMPTY),
+            copy_id: OnceLock::new(),
         }
     }
 
@@ -186,6 +188,10 @@ impl TimerRegistry {
 
     pub fn max_names(&self) -> usize {
         self.max_names
+    }
+
+    pub(crate) fn copy_id(&self, init: impl FnOnce() -> String) -> &str {
+        self.copy_id.get_or_init(init)
     }
 
     pub fn size(&self) -> usize {

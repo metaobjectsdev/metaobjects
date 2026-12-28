@@ -8,6 +8,7 @@ use metaobjects::timers::TimerRegistry;
 use metaobjects::timers_endpoint::{
     DEFAULT_TIMERS_TOP, KnownTimer, TimersHttpOutcome, TimersQueryOptions,
     create_timers_guard_with, evaluate_timers_request, parse_query, query_timers,
+    wants_timers_json,
 };
 use serde_json::Value;
 
@@ -212,4 +213,11 @@ fn query_grammar_strictness_default_top_and_non_resetting_reads() {
     assert_eq!(r1.rows[0].name, "acme::m::Op60");
     assert_eq!(r1.rows[49].name, "acme::m::Op11");
     assert_eq!(r1.rows, r2.rows);
+}
+
+#[test]
+fn accept_parameters_with_multibyte_text_are_ignored() {
+    for accept in ["application/json; €=1", "application/json; aé"] {
+        assert!(wants_timers_json(Some(accept)), "{accept}");
+    }
 }
