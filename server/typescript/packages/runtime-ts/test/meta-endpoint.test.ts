@@ -100,4 +100,37 @@ describe("meta-endpoint", () => {
     // /_meta/docs reproduces the shared explorer-conformance/groups expected view byte for byte.
     expect(metaDocsJson(loaded.root)).toBe(readFileSync(resolve(dir, "expected.json"), "utf8"));
   });
+
+  test("metaJson serves screens nodes (group.views, @views, place.page, @opens, steps) on screen-map-conformance", async () => {
+    const modelPath = resolve(import.meta.dir, "../../../../../fixtures/screen-map-conformance/model.json");
+    const loaded = await MetaDataLoader.fromString(readFileSync(modelPath, "utf8"), "json", { strict: true });
+    expect(loaded.errors).toEqual([]);
+
+    const served = metaJson(loaded.root);
+    expect(served).toBe(canonicalSerializeEffective(loaded.root));
+    const parsed = JSON.parse(served) as { "metadata.root": { children: Array<Record<string, Record<string, unknown>>> } };
+    const top = parsed["metadata.root"].children;
+
+    const order = top.find((c) => c["object.entity"]?.name === "Order")!["object.entity"] as {
+      children: Array<Record<string, Record<string, unknown>>>;
+    };
+    const groups = order.children
+      .filter((c) => c["group.views"] !== undefined)
+      .map((c) => ({ name: c["group.views"]!.name, views: c["group.views"]!["@views"] }));
+    expect(groups).toEqual([
+      { name: "stamps", views: ["id"] },
+      { name: "list", views: ["id", "id.link", "orderNumber.open", "customerId", "email.customer", "externalUrl", "importOrders"] },
+      { name: "brief", views: ["id", "orderNumber.open", "extras"] },
+      { name: "extras", views: ["customer", "importOrders", "refund"] },
+    ]);
+
+    const places = top.filter((c) => c["place.page"] !== undefined).map((c) => c["place.page"]!);
+    expect(places.map((p) => p.name)).toEqual(["create", "today", "customer", "importOrders"]);
+    expect(places.find((p) => p.name === "today")!["@opens"]).toEqual([
+      "Order.list", "Order.brief", "OrderSummary.list", "importOrders",
+    ]);
+    const steps = (places.find((p) => p.name === "importOrders")!.children as Array<Record<string, Record<string, unknown>>>)
+      .map((c) => c["place.page"]!.name);
+    expect(steps).toEqual(["importUpload", "importCheck", "importDone"]);
+  });
 });

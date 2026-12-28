@@ -107,6 +107,61 @@ public class MetaEndpointTest {
         assertEquals(expectedDocs, MetaEndpoint.metaDocsJson(loader.getRoot()));
     }
 
+    @Test
+    public void metaJsonServesScreensGroupsViewsAndPlacesOnScreenMapConformance() throws IOException {
+        Path modelFile = CorpusRoot.locate().resolveSibling("screen-map-conformance").resolve("model.json");
+        String content = Files.readString(modelFile, StandardCharsets.UTF_8);
+        MetaDataLoader loader = new MetaDataLoader(
+            LoaderOptions.create(false, false, true),
+            MetaDataLoader.SUBTYPE_MANUAL, "meta-endpoint-screens-test");
+        loader.init();
+        loader.load(List.of(new InMemoryStringSource(content, "model.json")));
+        assertTrue("fixture load errors: " + loader.getErrors(), loader.getErrors().isEmpty());
+
+        String served = MetaEndpoint.metaJson(loader.getRoot());
+        assertEquals(CanonicalJsonSerializer.canonicalSerializeEffective(loader.getRoot()), served);
+
+        JsonArray top = JsonParser.parseString(served).getAsJsonObject()
+            .getAsJsonObject("metadata.root").getAsJsonArray("children");
+        JsonObject order = findObjectByName(served, "Order");
+        List<String> groupNames = new java.util.ArrayList<>();
+        List<String> listViews = new java.util.ArrayList<>();
+        for (JsonElement child : order.getAsJsonArray("children")) {
+            JsonObject wrapper = child.getAsJsonObject();
+            if (wrapper.has("group.views")) {
+                JsonObject grp = wrapper.getAsJsonObject("group.views");
+                String name = grp.get("name").getAsString();
+                groupNames.add(name);
+                if ("list".equals(name)) {
+                    for (JsonElement v : grp.getAsJsonArray("@views")) listViews.add(v.getAsString());
+                }
+            }
+        }
+        assertEquals(List.of("stamps", "list", "brief", "extras"), groupNames);
+        assertEquals(List.of("id", "id.link", "orderNumber.open", "customerId", "email.customer", "externalUrl", "importOrders"), listViews);
+
+        List<String> placeNames = new java.util.ArrayList<>();
+        List<String> todayOpens = new java.util.ArrayList<>();
+        List<String> importSteps = new java.util.ArrayList<>();
+        for (JsonElement child : top) {
+            JsonObject wrapper = child.getAsJsonObject();
+            if (!wrapper.has("place.page")) continue;
+            JsonObject place = wrapper.getAsJsonObject("place.page");
+            String name = place.get("name").getAsString();
+            placeNames.add(name);
+            if ("today".equals(name)) {
+                for (JsonElement o : place.getAsJsonArray("@opens")) todayOpens.add(o.getAsString());
+            } else if ("importOrders".equals(name)) {
+                for (JsonElement s : place.getAsJsonArray("children")) {
+                    importSteps.add(s.getAsJsonObject().getAsJsonObject("place.page").get("name").getAsString());
+                }
+            }
+        }
+        assertEquals(List.of("create", "today", "customer", "importOrders"), placeNames);
+        assertEquals(List.of("Order.list", "Order.brief", "OrderSummary.list", "importOrders"), todayOpens);
+        assertEquals(List.of("importUpload", "importCheck", "importDone"), importSteps);
+    }
+
     // -----------------------------------------------------------------------
     // Fixture loading — mirrors the established Java conformance idiom (see
     // conformance.StrictRunnerHardFailTest / object.ObjectModelConformanceTest): a fresh

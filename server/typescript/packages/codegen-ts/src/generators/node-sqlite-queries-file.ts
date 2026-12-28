@@ -19,13 +19,15 @@ export interface NodeSqliteQueriesFileOpts {
   readonly filter?: (entity: MetaObject) => boolean;
   /** Named output target: the files land at its outDir. */
   readonly target?: string;
+  /** Let list/count filter and sort on every non-secret stored field with no limit cap. Default: `false`. */
+  readonly allFields?: boolean;
 }
 
 // The objects `queriesFile()` covers: backed by a source, concrete, and not a single-table
 // subtype, whose functions are in its base's module.
 const isQueryable = (e: MetaObject): boolean => servesReadApi(e) && !isTphSubtype(e);
 
-function generateNodeSqliteFiles(entities: readonly MetaObject[], ctx: GenContext): EmittedFile[] {
+function generateNodeSqliteFiles(entities: readonly MetaObject[], ctx: GenContext, allFields: boolean): EmittedFile[] {
   const renderContext = ctx.renderContext;
   if (renderContext === undefined) {
     throw new Error("node-sqlite-queries: renderContext is required (provided by runGen)");
@@ -42,7 +44,7 @@ function generateNodeSqliteFiles(entities: readonly MetaObject[], ctx: GenContex
       claimModuleNames(ctx, entity);
       return {
         path: entityOutputPath(layout, effectivePackage(entity), `${entity.name}.sqlite.ts`),
-        content: renderNodeSqliteQueriesFile(entity, renderContext),
+        content: renderNodeSqliteQueriesFile(entity, renderContext, { allFields }),
       };
     }),
     { path: `${NODE_SQLITE_SUPPORT_MODULE}.ts`, content: renderNodeSqliteSupport() },
@@ -56,10 +58,11 @@ function generateNodeSqliteFiles(entities: readonly MetaObject[], ctx: GenContex
  */
 export function nodeSqliteQueriesFile(opts: NodeSqliteQueriesFileOpts = {}): Generator {
   const userFilter = opts.filter;
+  const allFields = opts.allFields === true;
   const generator: Generator = {
     name: NODE_SQLITE_QUERIES_GENERATOR_NAME,
     filter: userFilter === undefined ? isQueryable : (e) => isQueryable(e) && userFilter(e),
-    generate: (ctx) => generateNodeSqliteFiles(ctx.entities.filter(ctx.matches), ctx),
+    generate: (ctx) => generateNodeSqliteFiles(ctx.entities.filter(ctx.matches), ctx, allFields),
   };
   if (opts.target !== undefined) generator.target = opts.target;
   return generator;

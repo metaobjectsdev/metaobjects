@@ -169,3 +169,99 @@ fn meta_and_docs_endpoints_serve_view_groups_and_view_validators() {
         expected_docs
     );
 }
+
+#[test]
+fn meta_json_serves_screens_groups_views_and_places_on_screen_map_conformance() {
+    use metaobjects::meta_endpoint::meta_json;
+    use metaobjects::serializer::canonical_serialize_effective;
+
+    let model_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../fixtures/screen-map-conformance/model.json");
+    let text = std::fs::read_to_string(&model_path).unwrap();
+    let mut registry = compose_registry(&core_providers()).unwrap();
+    registry.seal();
+    let loaded = Loader::new(&registry)
+        .strict(true)
+        .load_sources(&[("model.json".to_string(), text)]);
+    assert!(loaded.errors.is_empty(), "{:?}", loaded.errors);
+
+    let served = meta_json(&loaded.tree, loaded.root);
+    assert_eq!(
+        served,
+        canonical_serialize_effective(&loaded.tree, loaded.root)
+    );
+
+    let parsed: Value = serde_json::from_str(&served).unwrap();
+    let top = parsed["metadata.root"]["children"].as_array().unwrap();
+    let order = top
+        .iter()
+        .find_map(|c| {
+            let e = c.get("object.entity")?;
+            (e["name"].as_str() == Some("Order")).then_some(e)
+        })
+        .unwrap();
+    let groups: Vec<&Value> = order["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|c| c.get("group.views"))
+        .collect();
+    let group_names: Vec<&str> = groups.iter().map(|g| g["name"].as_str().unwrap()).collect();
+    assert_eq!(group_names, vec!["stamps", "list", "brief", "extras"]);
+    let list_views: Vec<&str> = groups
+        .iter()
+        .find(|g| g["name"].as_str() == Some("list"))
+        .unwrap()["@views"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(
+        list_views,
+        vec![
+            "id",
+            "id.link",
+            "orderNumber.open",
+            "customerId",
+            "email.customer",
+            "externalUrl",
+            "importOrders",
+        ]
+    );
+
+    let places: Vec<&Value> = top.iter().filter_map(|c| c.get("place.page")).collect();
+    let place_names: Vec<&str> = places.iter().map(|p| p["name"].as_str().unwrap()).collect();
+    assert_eq!(
+        place_names,
+        vec!["create", "today", "customer", "importOrders"]
+    );
+    let today_opens: Vec<&str> = places
+        .iter()
+        .find(|p| p["name"].as_str() == Some("today"))
+        .unwrap()["@opens"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(
+        today_opens,
+        vec![
+            "Order.list",
+            "Order.brief",
+            "OrderSummary.list",
+            "importOrders"
+        ]
+    );
+    let steps: Vec<&str> = places
+        .iter()
+        .find(|p| p["name"].as_str() == Some("importOrders"))
+        .unwrap()["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["place.page"]["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(steps, vec!["importUpload", "importCheck", "importDone"]);
+}

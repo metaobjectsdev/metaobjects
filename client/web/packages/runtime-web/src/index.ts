@@ -11,6 +11,7 @@ export { buildGrid } from "./grid-from-metadata.js";
 export type { MetaColumn, MetaGrid } from "./grid-from-metadata.js";
 export type {
   MetaRead, MetaFieldRead, MetaViewRead, MetaLayoutRead, MetaModelRead, AttrReader,
+  MetaNodeRead, MetaOperationRead, MetaApiRead, MetaPlaceRead, MetaAppRead,
 } from "./meta-read.js";
 export { loadMetaModel } from "./load-meta-model.js";
 export { canvasToJpegBlob } from "./canvas-to-jpeg-blob.js";
@@ -112,7 +113,23 @@ export type {
   GroupWordKey, FieldWordKey, EnumWordKey, ActionWordKey,
   RecordlessWordKey, WordValue, WordRecordForKey, WordValueForKey, WordsTable, CreateWordsOptions, WordsLookup,
 } from "./screens/words.js";
-export { defineScreens, resolveDraw, sessionDraft, sharedScreensContext, sharedEntityFetcherContext } from "./screens/define-screens.js";
+export {
+  defineScreens,
+  resolveDraw,
+  sessionDraft,
+  sharedScreensContext,
+  sharedEntityFetcherContext,
+  sharedMetaModelContext,
+} from "./screens/define-screens.js";
+export {
+  groupViews, takesInput, restPathFor, crudPermissionFor, pkFieldsOf,
+  choiceEntriesFor, referenceTargetFor, entryViewKind, entryLabel, entryCurrency,
+  isCredentialField, isFilterableField, isSortableField, isTextSortField,
+  resolveObjectRef, commandTargetOf, hasItemRouteFor, strList,
+} from "./screens/group-views.js";
+export type {
+  RuntimeGroupEntryKind, RuntimeGroupActionKind, RuntimeGroupViewEntry,
+} from "./screens/group-views.js";
 export type {
   ScreenComponent, PageBindingObject, PageBinding, ScreenPages,
   DrawSurface, BuiltinDrawKey, DrawContext, DrawRenderer, DrawSurfaces, DrawBinding, ScreenDraw,

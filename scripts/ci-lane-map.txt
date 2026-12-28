@@ -3,7 +3,7 @@
 # Read by scripts/ci-select-lanes.sh for two callers, which agree on every path except a
 # SHARED one:
 #   - `scripts/ci-local.sh --affected` (a run on your own machine; "local" below)
-#   - scripts/ci-affected-ports.sh     (pr-ci.yml and local-ci.yml's `detect` job)
+#   - scripts/ci-affected-ports.sh     (pr-ci.yml's `detect` job; local-ci.yml calls it through `ci-ports-to-run.sh`)
 # A SHARED path can break any language. A local run answers it with one cheap lane, and the pull
 # request checks, which must pass before a merge, run every language. So a break caused by a
 # shared file shows up in the pull request checks instead of in the local run. The no-mistakes

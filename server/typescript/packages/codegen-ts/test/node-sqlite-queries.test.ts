@@ -12,6 +12,7 @@ import { InMemoryStringSource, MetaDataLoader, type MetaRoot } from "@metaobject
 import { buildProjectionViews } from "../src/index.js";
 import { emit, planOffline } from "@metaobjectsdev/migrate-ts";
 import { nodeSqliteQueriesFile } from "../src/generators/node-sqlite-queries-file.js";
+import { nodeSqliteQueriesFile as refNodeSqliteQueriesFile } from "../src/reference/node-sqlite-queries.js";
 import { defineConfig, type OutputLayout } from "../src/metaobjects-config.js";
 import { entityFile } from "../src/reference/entity.js";
 import { queriesFile } from "../src/reference/queries.js";
@@ -338,6 +339,17 @@ mine.exec("CREATE INDEX slot_ties ON slots (\"limit\" ASC, id DESC)");
 for (let i = 0; i < 6; i += 1) S.createSlot(mine, { limit: 77, sort: 100 - i });
 const paged = (sort) => [0, 2, 4].flatMap((offset) => S.listSlots(mine, { and: [{ limit: 77 }], sort, limit: 2, offset })).map((r) => r.sort);
 out.extra.ties = [paged("limit:asc"), paged("limit:desc")];
+// Write-through count & upsert, projection count, and composite unique-key upsert.
+const pUp1 = S.upsertParcelByRef(mine, { ref: "P-UP", storeId: 1 });
+const pUp2 = S.upsertParcelByRef(mine, { ref: "P-UP", storeId: 2 });
+const sUp1 = S.upsertSlotByRowAndClass(mine, { row: 9, class: "a", sort: 10, limit: 1 });
+const sUp2 = S.upsertSlotByRowAndClass(mine, { row: 9, class: "a", sort: 20 });
+out.extra.wtAndComp = {
+  parcelUpsert: [pUp1.id === pUp2.id, pUp1.storeName, pUp2.storeName],
+  parcelCount: S.countParcels(mine, { storeName: "South" }),
+  cardCount: S.countStoreCards(mine, { name: "South" }),
+  slotUpsert: [sUp1.id === sUp2.id, sUp1.sort, sUp2.sort, sUp2.limit],
+};
 out.extra.itemsLeft = mine.prepare("SELECT count(*) AS n FROM items").get().n;
 console.log(JSON.stringify(out));
 `;
@@ -408,13 +420,18 @@ describe("node:sqlite queries match the generated Drizzle queries and routes", (
     report = JSON.parse(run.stdout) as Report;
   }, 60_000);
 
-  test("every query function exists under the same name, beside a finder for each unique key", () => {
-    const keyed = [
+  test("every query function exists under the same name, beside count, unique-key, import and upsert helpers", () => {
+    const extras = [
+      "countCardPayments", "countCashPayments", "countItems", "countParcels", "countPayments", "countSlots",
+      "countStoreCards", "countStores", "countTokens",
       "findCardPaymentByReceipt", "findCardPaymentByToken", "findCashPaymentByReceipt", "findParcelByRef", "findPaymentByReceipt",
       "findSlotByRowAndClass", "findStoreByName", "findStoreCardByName",
+      "importCardPayment", "importCashPayment", "importItem", "importParcel", "importSlot", "importStore", "importToken",
+      "upsertCardPaymentByReceipt", "upsertCardPaymentByToken", "upsertCashPaymentByReceipt", "upsertParcelByRef",
+      "upsertSlotByRowAndClass", "upsertStoreByName",
     ];
-    expect(report.functions.mine.filter((f) => !report.functions.theirs.includes(f))).toEqual(keyed);
-    expect(report.functions.mine.filter((f) => !keyed.includes(f))).toEqual(report.functions.theirs);
+    expect(report.functions.mine.filter((f) => !report.functions.theirs.includes(f))).toEqual(extras);
+    expect(report.functions.mine.filter((f) => !extras.includes(f))).toEqual(report.functions.theirs);
   });
 
   test("a unique key finds its row, and a subtype's finder only its own", () => {
@@ -424,6 +441,15 @@ describe("node:sqlite queries match the generated Drizzle queries and routes", (
   test("rows with equal sort values come in key order across pages", () => {
     const inserted = [100, 99, 98, 97, 96, 95];
     expect(report.extra["ties"]).toEqual([inserted, inserted]);
+  });
+
+  test("write-through count/upsert, projection count, and composite unique-key upsert hold", () => {
+    expect(report.extra["wtAndComp"]).toEqual({
+      parcelUpsert: [true, "North", "South"],
+      parcelCount: 3,
+      cardCount: 1,
+      slotUpsert: [true, 10, 20, 1],
+    });
   });
 
   test("each call returns what the Drizzle query returns, or is refused where it is", () => {
@@ -618,5 +644,378 @@ describe("node:sqlite queries over a two-part key", () => {
       deleted: [true, true],
       afterDelete: [["e1"], ["d1"]],
     });
+  }, 60_000);
+});
+
+// ---------------------------------------------------------------------------
+// Server-side allFields option, counts, closing PK order without sort,
+// import inserts, upserts, and onBadRow skipping over a real node:sqlite DB.
+// ---------------------------------------------------------------------------
+
+const CATALOG_MODEL = JSON.stringify({
+  "metadata.root": { package: "acme::catalog", children: [
+    { "object.value": { name: "Origin", children: [
+      { "field.string": { name: "country" } },
+      { "field.string": { name: "region", "@filterable": true } },
+    ] } },
+    { "object.entity": { name: "Book", children: [
+      { "source.rdb": { "@table": "books" } },
+      id, key,
+      { "field.string": { name: "isbn", "@required": true } },
+      { "field.string": { name: "title", "@required": true, "@filterable": true } },
+      { "field.string": { name: "subtitle" } },
+      { "field.int": { name: "pages" } },
+      { "field.int": { name: "edition", "@default": 1 } },
+      { "field.enum": { name: "shelf", "@values": ["open", "vault"], "@intValueMap": { open: 1, vault: 2 } } },
+      { "field.string": { name: "tags", isArray: true } },
+      { "field.object": { name: "origin", "@objectRef": "Origin", "@storage": "flattened" } },
+      { "field.string": { name: "apiToken", "@secret": true } },
+      { "field.string": { name: "passcode", children: [{ "view.password": { name: "pw" } }] } },
+      { "field.timestamp": { name: "createdAt", "@autoSet": "onCreate" } },
+      { "field.timestamp": { name: "updatedAt", "@autoSet": "onUpdate" } },
+      { "identity.secondary": { name: "isbnKey", "@fields": "isbn" } },
+      { "identity.secondary": { name: "sameIsbnKey", "@fields": "isbn" } },
+      { "identity.secondary": { name: "bigIsbnKey", "@fields": "isbn", "@where": "pages > 100" } },
+      { "identity.secondary": { name: "lowerTitleKey", "@expr": "lower(title)" } },
+    ] } },
+    { "object.entity": { name: "Badge", children: [
+      { "source.rdb": { "@table": "badges" } },
+      { "field.uuid": { name: "id" } },
+      { "field.string": { name: "code", "@required": true } },
+      { "field.string": { name: "label" } },
+      { "identity.primary": { name: "pk", "@fields": "id", "@generation": "uuid" } },
+      { "identity.secondary": { name: "codeKey", "@fields": "code" } },
+    ] } },
+    { "object.entity": { name: "Tag", children: [
+      { "source.rdb": { "@table": "tags" } },
+      id, key,
+      { "field.string": { name: "slug", "@required": true } },
+      { "identity.secondary": { name: "slugKey", "@fields": "slug" } },
+    ] } },
+    { "object.entity": { name: "Seat", children: [
+      { "source.rdb": { "@table": "seats" } },
+      { "field.string": { name: "hall", "@required": true } },
+      { "field.int": { name: "seatNo", "@required": true } },
+      { "field.string": { name: "holder" } },
+      { "field.enum": { name: "tier", "@values": ["std", "vip"], "@intValueMap": { std: 1, vip: 2 } } },
+      { "identity.primary": { name: "pk", "@fields": ["hall", "seatNo"] } },
+      { "identity.secondary": { name: "holderKey", "@fields": "holder" } },
+    ] } },
+    { "object.entity": { name: "AuditNote", "@appendOnly": true, children: [
+      { "source.rdb": { "@table": "audit_notes" } },
+      id, key,
+      { "field.string": { name: "ref", "@required": true } },
+      { "identity.secondary": { name: "refKey", "@fields": "ref" } },
+    ] } },
+    { "object.entity": { name: "Voucher", "@discriminator": "kind", children: [
+      { "source.rdb": { "@table": "vouchers" } },
+      id, key,
+      { "field.enum": { name: "kind", "@values": ["Gift", "Promo"], "@required": true } },
+      { "field.int": { name: "cents", "@required": true } },
+      { "field.string": { name: "serial" } },
+      { "identity.secondary": { name: "serialKey", "@fields": "serial" } },
+    ] } },
+    { "object.entity": { name: "GiftVoucher", extends: "Voucher", "@discriminatorValue": "Gift", children: [
+      { "field.string": { name: "recipient" } },
+      { "field.string": { name: "giftCode" } },
+      { "identity.secondary": { name: "giftCodeKey", "@fields": "giftCode" } },
+    ] } },
+    { "object.entity": { name: "PromoVoucher", extends: "Voucher", "@discriminatorValue": "Promo", children: [
+      { "field.string": { name: "campaign" } },
+      { "field.string": { name: "promoPin", "@secret": true } },
+    ] } },
+  ] },
+});
+
+const CATALOG_DRIVER = String.raw`
+import { DatabaseSync } from "node:sqlite";
+import { drizzle } from "drizzle-orm/sqlite-proxy";
+import { Hono } from "hono";
+import * as allBook from "./all/Book.sqlite";
+import * as allBadge from "./all/Badge.sqlite";
+import * as allTag from "./all/Tag.sqlite";
+import * as allSeat from "./all/Seat.sqlite";
+import * as allAudit from "./all/AuditNote.sqlite";
+import * as allVoucher from "./all/Voucher.sqlite";
+import * as defBook from "./def/Book.sqlite";
+import { registerBookRoutes } from "./routes/Book.routes.hono";
+import SCHEMA from "./schema.json";
+
+const db = new DatabaseSync(":memory:");
+db.exec(SCHEMA.sql);
+const orm = drizzle(async (sql, params, method) => {
+  const statement = db.prepare(sql);
+  statement.setReturnArrays(true);
+  if (method === "run") { statement.run(...params); return { rows: [] }; }
+  const rows = statement.all(...params);
+  return { rows: method === "get" ? rows[0] : rows };
+});
+const app = new Hono();
+registerBookRoutes(app, { db: orm });
+
+const caught = (f) => { try { f(); return "accepted"; } catch (e) { return e.constructor.name + ": " + e.message; } };
+
+// 1. Optional field accepts null on insert; normal create refuses a given generated id.
+const bNull = allBook.createBook(db, { isbn: "ISBN-1", title: "Empty", subtitle: null, pages: 120, shelf: "open", originCountry: "NO", tags: null });
+const createWithGenId = caught(() => allBook.createBook(db, { id: 500, isbn: "ISBN-X", title: "Bad" }));
+const createWithGenUuid = caught(() => allBadge.createBadge(db, { id: "11111111-1111-4111-8111-111111111111", code: "BAD" }));
+
+// 2. Import insert keeps a given increment id, uuid, and timestamps, and still auto-generates when omitted.
+const bImp = allBook.importBook(db, {
+  id: 900, isbn: "ISBN-900", title: "Restored", subtitle: null, pages: 350, shelf: "vault",
+  originCountry: "SE", apiToken: "tok-secret", passcode: "pw-secret",
+  createdAt: "2001-01-01T00:00:00Z", updatedAt: "2002-01-01T00:00:00Z",
+});
+const bAutoAfterImport = allBook.importBook(db, { isbn: "ISBN-901", title: "AutoNext", pages: 220, shelf: "open", originCountry: "DK", tags: ["a"] });
+const fixedUuid = "11111111-1111-4111-8111-111111111111";
+const badgeImp = allBadge.importBadge(db, { id: fixedUuid, code: "B1", label: null });
+const badgeAuto = allBadge.importBadge(db, { code: "B2", label: "Two" });
+const voucherImp = allVoucher.importGiftVoucher(db, { id: 77, cents: 2500, serial: "S-IMP", recipient: "Ada", giftCode: "GC-77" });
+
+// 3. allFields: filter & sort on unannotated stored fields, no upper limit, secrets stay refused,
+//    while the generated web API routes AND default (allFields: false) still refuse those fields.
+const byPages = allBook.listBooks(db, { pages: { gte: 200 }, sort: "pages:desc" }).map((b) => [b.id, b.pages]);
+const byOrigin = allBook.listBooks(db, { originCountry: "NO" }).map((b) => b.isbn);
+const byTagsNull = allBook.listBooks(db, { tags: { isNull: true } }).map((b) => b.id);
+const highLimit = allBook.listBooks(db, { limit: 5000 }).length;
+const secretFilter = caught(() => allBook.listBooks(db, { apiToken: "tok-secret" }));
+const secretSort = caught(() => allBook.listBooks(db, { sort: "apiToken:asc" }));
+const pwFilter = caught(() => allBook.listBooks(db, { passcode: "pw-secret" }));
+const pwSort = caught(() => allBook.listBooks(db, { sort: "passcode:desc" }));
+const jsonEqRefused = caught(() => allBook.listBooks(db, { tags: "a" }));
+const defaultPagesRefused = caught(() => defBook.listBooks(db, { pages: { gte: 200 } }));
+const defaultLimitRefused = caught(() => defBook.listBooks(db, { limit: 1001 }));
+const routePagesFilter = (await app.request("/books?filter[pages][gte]=200")).status;
+const routePagesSort = (await app.request("/books?sort=pages:desc")).status;
+const routeTitleOk = (await app.request("/books?filter[title][eq]=Restored")).status;
+
+// 4. Count functions take the same filter as their list (ignoring limit/offset/sort) and honour subtype scope.
+const countAll = allBook.countBooks(db);
+const countFiltered = allBook.countBooks(db, { pages: { gte: 200 }, limit: 1, offset: 1, sort: "pages:desc" });
+const countSecretRefused = caught(() => allBook.countBooks(db, { apiToken: "tok-secret" }));
+const baseSubSecretRefused = [
+  caught(() => allVoucher.listVouchers(db, { promoPin: "1234" })),
+  caught(() => allVoucher.listVouchers(db, { sort: "promoPin:asc" })),
+  caught(() => allVoucher.countVouchers(db, { promoPin: "1234" })),
+];
+allVoucher.createPromoVoucher(db, { cents: 500, serial: "S-PROMO", campaign: "Spring" });
+const voucherCounts = [
+  allVoucher.countVouchers(db),
+  allVoucher.countGiftVouchers(db),
+  allVoucher.countPromoVouchers(db),
+  allVoucher.countGiftVouchers(db, { recipient: "Ada" }),
+];
+
+// 5. Upsert by unique key: ON CONFLICT over exact fields; timestamps set onCreate only on insert and onUpdate only on update.
+const up1 = allBook.upsertBookByIsbn(db, { isbn: "ISBN-UP", title: "First", subtitle: "Sub1", pages: 100, originCountry: "FI" });
+db.prepare("UPDATE books SET created_at = ? WHERE id = ?").run("2020-05-05T00:00:00.000Z", up1.id);
+const up2 = allBook.upsertBookByIsbn(db, { isbn: "ISBN-UP", title: "Second", pages: 150 });
+const up3 = allBook.upsertBookByIsbn(db, { isbn: "ISBN-UP", title: "Third", subtitle: null });
+// Key-only entity upsert (no non-key updatable columns) still returns the existing row.
+const t1 = allTag.upsertTagBySlug(db, { slug: "news" });
+const t2 = allTag.upsertTagBySlug(db, { slug: "news" });
+// TPH subtype upsert: subtype-declared partial index + base-declared unfiltered index + cross-subtype refusal.
+const gv1 = allVoucher.upsertGiftVoucherByGiftCode(db, { cents: 1000, giftCode: "GC-UP", recipient: "Bea" });
+const gv2 = allVoucher.upsertGiftVoucherByGiftCode(db, { cents: 1500, giftCode: "GC-UP", recipient: "Bea II" });
+const gvBase1 = allVoucher.upsertGiftVoucherBySerial(db, { cents: 2000, serial: "S-UP", recipient: "Cal" });
+const gvBase2 = allVoucher.upsertGiftVoucherBySerial(db, { cents: 2100, serial: "S-UP" });
+const crossSubtypeUpsert = caught(() => allVoucher.upsertGiftVoucherBySerial(db, { cents: 999, serial: "S-PROMO", recipient: "X" }));
+const promoUntouched = allVoucher.findPromoVoucherBySerial(db, "S-PROMO")?.cents;
+
+// 6. Order: every list ends with PK order even when NO sort is given (composite PK inserted out of order + reverse index).
+db.exec("CREATE INDEX seats_holder_rev ON seats (hall DESC, seat_no DESC)");
+allSeat.createSeat(db, { hall: "B", seatNo: 10, holder: "u4", tier: "std" });
+allSeat.createSeat(db, { hall: "A", seatNo: 20, holder: "u2", tier: "vip" });
+allSeat.createSeat(db, { hall: "A", seatNo: 5, holder: "u1", tier: "std" });
+allSeat.createSeat(db, { hall: "B", seatNo: 1, holder: "u3", tier: "vip" });
+const seatOrderNoSort = allSeat.listSeats(db).map((s) => s.hall + ":" + s.seatNo);
+const seatOrderDefault = allSeat.listSeats(db, { tier: "vip" }).map((s) => s.hall + ":" + s.seatNo);
+
+// 7. Bad rows: default throws; onBadRow skips corrupt rows and passes key + error.
+db.exec("PRAGMA ignore_check_constraints = ON");
+db.prepare("UPDATE books SET shelf = 99 WHERE id = ?").run(bAutoAfterImport.id);
+const defaultThrowsOnBad = caught(() => allBook.listBooks(db));
+const badBooks = [];
+const goodBooks = allBook.listBooks(db, { onBadRow: (key, err) => badBooks.push({ key, msg: String(err.message) }) }).map((b) => b.id);
+// Composite-PK bad row reports object key { hall, seatNo }.
+db.prepare("UPDATE seats SET tier = 77 WHERE hall = 'A' AND seat_no = 20").run();
+const badSeats = [];
+const goodSeats = allSeat.listSeats(db, { onBadRow: (key, err) => badSeats.push({ key, msg: String(err.message) }) }).map((s) => s.hall + ":" + s.seatNo);
+// TPH base bad row (unknown discriminator).
+db.prepare("INSERT INTO vouchers (kind, cents, serial) VALUES ('Crypto', 10, 'S-BAD')").run();
+const badVoucherId = Number(db.prepare("SELECT id FROM vouchers WHERE serial = 'S-BAD'").get().id);
+const badVouchers = [];
+const goodVouchers = allVoucher.listVouchers(db, { onBadRow: (key, err) => badVouchers.push({ key, msg: String(err.message) }) }).map((v) => v.id);
+
+console.log(JSON.stringify({
+  bNull: { subtitle: bNull.subtitle, tags: bNull.tags, edition: bNull.edition },
+  createWithGenId, createWithGenUuid,
+  bImp: { id: bImp.id, subtitle: bImp.subtitle, createdAt: bImp.createdAt, updatedAt: bImp.updatedAt },
+  bAutoAfterImportId: bAutoAfterImport.id,
+  badgeImp, badgeAutoDiffId: badgeAuto.id !== fixedUuid,
+  voucherImp: { id: voucherImp.id, kind: voucherImp.kind, recipient: voucherImp.recipient },
+  byPages, byOrigin, byTagsNull, highLimit,
+  secretFilter, secretSort, pwFilter, pwSort, jsonEqRefused,
+  defaultPagesRefused, defaultLimitRefused,
+  routePagesFilter, routePagesSort, routeTitleOk,
+  countAll, countFiltered, countSecretRefused, baseSubSecretRefused, voucherCounts,
+  upsert: {
+    sameId: up1.id === up2.id && up2.id === up3.id,
+    onInsertCreatedSet: up1.createdAt !== null,
+    onInsertUpdatedNull: up1.updatedAt === null,
+    onUpdateCreatedKept: up2.createdAt === "2020-05-05T00:00:00.000Z" && up3.createdAt === "2020-05-05T00:00:00.000Z",
+    onUpdateUpdatedSet: up2.updatedAt !== null && up3.updatedAt !== null,
+    omittedKept: up2.subtitle === "Sub1" && up2.originCountry === "FI",
+    explicitNullCleared: up3.subtitle === null && up3.pages === 150,
+    titleUpdated: up3.title,
+    tagNoOpSameId: t1.id === t2.id,
+    tphSubtypeSameId: gv1.id === gv2.id && gv2.cents === 1500 && gv2.recipient === "Bea II",
+    tphBaseSameId: gvBase1.id === gvBase2.id && gvBase2.cents === 2100 && gvBase2.recipient === "Cal",
+    crossSubtypeUpsert, promoUntouched,
+  },
+  seatOrderNoSort, seatOrderDefault,
+  defaultThrowsOnBad, badBooks, goodBooks, badSeats, goodSeats,
+  badVoucherId, badVouchers, goodVouchersHasBad: goodVouchers.includes(badVoucherId),
+  auditFns: Object.keys(allAudit).sort(),
+  bookFns: Object.keys(allBook).sort(),
+}));
+`;
+
+describe("allFields, count, deterministic PK order, import insert, upsert and onBadRow", () => {
+  test("all new capabilities hold over a real node:sqlite database while web routes stay locked", async () => {
+    const dir = scratch();
+    const root = await load(CATALOG_MODEL);
+    await generate(join(dir, "all"), root, [nodeSqliteQueriesFile({ allFields: true })]);
+    await generate(join(dir, "all-ref"), root, [refNodeSqliteQueriesFile({ allFields: true })]);
+    for (const f of readdirSync(join(dir, "all")).filter((x) => x.endsWith(".ts"))) {
+      expect(readFileSync(join(dir, "all", f), "utf8")).toBe(readFileSync(join(dir, "all-ref", f), "utf8"));
+    }
+    await generate(join(dir, "def"), root, [nodeSqliteQueriesFile()]);
+    await generate(join(dir, "def-explicit"), root, [nodeSqliteQueriesFile({ allFields: false })]);
+    // With allFields off, omitted and explicit false are byte-identical.
+    for (const f of readdirSync(join(dir, "def")).filter((x) => x.endsWith(".ts"))) {
+      expect(readFileSync(join(dir, "def", f), "utf8")).toBe(readFileSync(join(dir, "def-explicit", f), "utf8"));
+    }
+    const runtimeImport = "@metaobjectsdev/runtime-ts";
+    await generate(join(dir, "routes"), root, [entityFile({ runtimeImport }), queriesFile(), routesFileHono({ runtimeImport, filter: (e) => e.name === "Book" })]);
+    const empty = { tables: [], views: [] };
+    const plan = await planOffline({ metadata: root, dialect: "sqlite", snapshot: empty, views: [] });
+    const { up } = emit(plan.diff.changes, { dialect: "sqlite", expectedSchema: plan.expected, actualSchema: empty });
+    writeFileSync(join(dir, "schema.json"), JSON.stringify({ sql: up }));
+    writeFileSync(join(dir, "driver.ts"), CATALOG_DRIVER);
+    const built = await Bun.build({ entrypoints: [join(dir, "driver.ts")], target: "node", conditions: ["bun"], outdir: dir, naming: "driver.mjs" });
+    expect(built.success).toBe(true);
+    const run = spawnSync("node", [join(dir, "driver.mjs")], { encoding: "utf8" });
+    if (run.status !== 0) throw new Error(run.stderr);
+    const r = JSON.parse(run.stdout) as Record<string, any>;
+
+    expect(r.bNull).toEqual({ subtitle: null, tags: null, edition: 1 });
+    expect(r.createWithGenId).toContain("TypeError: id:");
+    expect(r.createWithGenUuid).toContain("TypeError: id:");
+    expect(r.bImp).toEqual({ id: 900, subtitle: null, createdAt: "2001-01-01T00:00:00Z", updatedAt: "2002-01-01T00:00:00Z" });
+    expect(r.bAutoAfterImportId).toBe(901);
+    expect(r.badgeImp).toEqual({ id: "11111111-1111-4111-8111-111111111111", code: "B1", label: null });
+    expect(r.badgeAutoDiffId).toBe(true);
+    expect(r.voucherImp).toEqual({ id: 77, kind: "Gift", recipient: "Ada" });
+
+    expect(r.byPages).toEqual([[900, 350], [901, 220]]);
+    expect(r.byOrigin).toEqual(["ISBN-1"]);
+    expect(r.byTagsNull).toEqual([1, 900]);
+    expect(r.highLimit).toBe(3);
+    expect(r.secretFilter).toContain("RangeError: apiToken: not a filterable field");
+    expect(r.secretSort).toContain("RangeError: sort: apiToken is not a sortable field");
+    expect(r.pwFilter).toContain("RangeError: passcode: not a filterable field");
+    expect(r.pwSort).toContain("RangeError: sort: passcode is not a sortable field");
+    expect(r.jsonEqRefused).toContain("RangeError: tags:");
+    expect(r.defaultPagesRefused).toContain("RangeError: pages: not a filterable field");
+    expect(r.defaultLimitRefused).toContain("TypeError: limit:");
+    expect(r.routePagesFilter).toBe(400);
+    expect(r.routePagesSort).toBe(400);
+    expect(r.routeTitleOk).toBe(200);
+
+    expect(r.countAll).toBe(3);
+    expect(r.countFiltered).toBe(2);
+    expect(r.countSecretRefused).toContain("RangeError: apiToken:");
+    expect(r.baseSubSecretRefused).toEqual([
+      expect.stringContaining("RangeError: promoPin: not a filterable field"),
+      expect.stringContaining("RangeError: sort: promoPin is not a sortable field"),
+      expect.stringContaining("RangeError: promoPin: not a filterable field"),
+    ]);
+    expect(r.voucherCounts).toEqual([2, 1, 1, 1]);
+
+    expect(r.upsert).toMatchObject({
+      sameId: true,
+      onInsertCreatedSet: true,
+      onInsertUpdatedNull: true,
+      onUpdateCreatedKept: true,
+      onUpdateUpdatedSet: true,
+      omittedKept: true,
+      explicitNullCleared: true,
+      titleUpdated: "Third",
+      tagNoOpSameId: true,
+      tphSubtypeSameId: true,
+      tphBaseSameId: true,
+      promoUntouched: 500,
+    });
+    expect(r.upsert.crossSubtypeUpsert).toContain("RangeError:");
+
+    expect(r.seatOrderNoSort).toEqual(["A:5", "A:20", "B:1", "B:10"]);
+    expect(r.seatOrderDefault).toEqual(["A:20", "B:1"]);
+
+    expect(r.defaultThrowsOnBad).toContain("RangeError: shelf:");
+    expect(r.badBooks).toHaveLength(1);
+    expect(r.badBooks[0].key).toBe(901);
+    expect(r.badBooks[0].msg).toContain("shelf");
+    expect(r.goodBooks).not.toContain(901);
+    expect(r.goodBooks).toContain(900);
+    expect(r.badSeats).toHaveLength(1);
+    expect(r.badSeats[0].key).toEqual({ hall: "A", seatNo: 20 });
+    expect(r.goodSeats).toEqual(["A:5", "B:1", "B:10"]);
+    expect(r.badVouchers).toHaveLength(1);
+    expect(r.badVouchers[0].key).toBe(r.badVoucherId);
+    expect(r.goodVouchersHasBad).toBe(false);
+
+    // Append-only entity gets count, findByKey, import, and NO upsert/update/delete.
+    expect(r.auditFns).toEqual(["countAuditNotes", "createAuditNote", "findAuditNoteById", "findAuditNoteByRef", "importAuditNote", "listAuditNotes"]);
+    // Filtered (@where) and expression (@expr) unique keys get neither finder nor upsert; duplicate isbn keys emit one pair.
+    expect(r.bookFns.filter((n: string) => n.includes("By"))).toEqual([
+      "deleteBookById", "findBookById", "findBookByIsbn", "upsertBookByIsbn",
+    ]);
+  }, 60_000);
+
+  test("allFields output compiles under strict TypeScript and omits secret fields and generated create ids from types", async () => {
+    const dir = scratch();
+    const root = await load(CATALOG_MODEL);
+    await generate(dir, root, [nodeSqliteQueriesFile({ allFields: true })]);
+    writeFileSync(join(dir, "use.ts"), [
+      'import type { DatabaseSync } from "node:sqlite";',
+      'import { countBooks, createBook, importBook, listBooks, upsertBookByIsbn, type BookFilter } from "./Book.sqlite";',
+      'import { listSeats } from "./Seat.sqlite";',
+      "declare const db: DatabaseSync;",
+      'export const f: BookFilter = { pages: { gte: 100 }, originCountry: "NO", tags: { isNull: true }, sort: "pages:desc" };',
+      "export const n: number = countBooks(db, f);",
+      "export const rows = listBooks(db, { ...f, onBadRow: (k, e) => { void k; void e; } });",
+      "export const seats = listSeats(db, { onBadRow: (k, e) => { const _h = k.hall; const _s = k.seatNo; void _h; void _s; void e; } });",
+      'export const imp = importBook(db, { id: 42, isbn: "a", title: "b", subtitle: null });',
+      'export const up = upsertBookByIsbn(db, { isbn: "a", title: "b", subtitle: null });',
+      "// @ts-expect-error normal create refuses a generated id",
+      'export const badCreate = createBook(db, { id: 42, isbn: "a", title: "b" });',
+      "// @ts-expect-error secret field is not filterable even with allFields",
+      'export const badSecret: BookFilter = { apiToken: "x" };',
+      "// @ts-expect-error view.password field is not sortable even with allFields",
+      'export const badPwSort: BookFilter = { sort: "passcode:asc" };',
+      "// @ts-expect-error upsert requires its unique key",
+      'export const badUpsert = upsertBookByIsbn(db, { title: "b" });',
+      "",
+    ].join("\n"));
+    const allFiles = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.startsWith(".metaobjects")).sort();
+    const program = ts.createProgram(allFiles.map((f) => join(dir, f)), {
+      strict: true, noEmit: true, exactOptionalPropertyTypes: true, noUncheckedIndexedAccess: true, noUnusedLocals: true,
+      noUnusedParameters: true, noPropertyAccessFromIndexSignature: true, verbatimModuleSyntax: true, isolatedModules: true,
+      target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
+      skipLibCheck: true, types: ["bun-types"],
+    });
+    const diags = ts.getPreEmitDiagnostics(program).map((d) => `${d.file?.fileName.slice(dir.length)}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`);
+    expect(diags).toEqual([]);
   }, 60_000);
 });

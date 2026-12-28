@@ -12,16 +12,32 @@
 /** A metadata attribute reader. Returns `undefined` for an unset OR unregistered name. */
 export type AttrReader = (name: string) => unknown;
 
+/** Any named child node (`group.views`, `identity.*`, `relationship.*`, `validator.*`, `source.*`, `origin.*`, `transition.*`, `binding.*`). */
+export interface MetaNodeRead {
+  readonly name: string;
+  readonly subType: string;
+  readonly package?: string | undefined;
+  readonly extends?: string | undefined;
+  attr: AttrReader;
+}
+
 export interface MetaViewRead {
+  readonly name?: string | undefined;
   readonly subType: string;
   attr: AttrReader;
+  validators?(): MetaNodeRead[];
 }
 
 export interface MetaFieldRead {
   readonly name: string;
   readonly subType: string;
+  readonly isArray?: boolean | undefined;
+  readonly extends?: string | undefined;
   attr: AttrReader;
   views(): MetaViewRead[];
+  validators?(): MetaNodeRead[];
+  origins?(): MetaNodeRead[];
+  transitions?(): MetaNodeRead[];
 }
 
 export interface MetaLayoutRead {
@@ -30,7 +46,27 @@ export interface MetaLayoutRead {
   attr: AttrReader;
 }
 
-/** One object (entity / value / projection) as a runtime UI reads it. */
+/** One declared `operation.*` under an `api.*` node, with its optional `binding.*` children. */
+export interface MetaOperationRead extends MetaNodeRead {
+  bindings(): MetaNodeRead[];
+}
+
+/** One declared `api.*` node (e.g. `api.operational`). */
+export interface MetaApiRead extends MetaNodeRead {
+  operations(): MetaOperationRead[];
+}
+
+/** One declared `place.page` node, with any nested step `place.page` children. */
+export interface MetaPlaceRead extends MetaNodeRead {
+  places(): MetaPlaceRead[];
+}
+
+/** One declared `app.*` node (e.g. `app.client` with `@shell`). */
+export interface MetaAppRead extends MetaNodeRead {
+  readonly system?: string | undefined;
+}
+
+/** One object (entity / value / projection / report) as a runtime UI reads it. */
 export interface MetaRead {
   readonly name: string;
   /**
@@ -51,13 +87,24 @@ export interface MetaRead {
    */
   readonly package?: string | undefined;
   readonly subType: string;
+  readonly isAbstract?: boolean | undefined;
+  readonly extends?: string | undefined;
   attr: AttrReader;
   fields(): MetaFieldRead[];
   layouts(): MetaLayoutRead[];
+  groups?(): MetaNodeRead[];
+  identities?(): MetaNodeRead[];
+  relationships?(): MetaNodeRead[];
+  validators?(): MetaNodeRead[];
+  sources?(): MetaNodeRead[];
 }
 
 /** The whole model, as returned by `loadMetaModel`. */
 export interface MetaModelRead {
+  readonly package?: string | undefined;
   objects(): MetaRead[];
   object(name: string): MetaRead | undefined;
+  places?(): MetaPlaceRead[];
+  apps?(): MetaAppRead[];
+  apis?(): MetaApiRead[];
 }
