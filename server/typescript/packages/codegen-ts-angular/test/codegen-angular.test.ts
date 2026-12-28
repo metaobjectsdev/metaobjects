@@ -383,3 +383,84 @@ describe("Angular joined section over a composite-key target", () => {
     );
   });
 });
+
+describe("ejected runtime library Angular service", () => {
+  test("ejected metaobjects::audit entity Entry keeps command flagEntry on EntryService", async () => {
+    const { mkdtempSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { InMemoryStringSource } = await import("@metaobjectsdev/metadata");
+    const { defineConfig, runGen } = await import("@metaobjectsdev/codegen-ts");
+    const { entityFile } = await import("@metaobjectsdev/codegen-ts/generators");
+    const model = JSON.stringify({
+      "metadata.root": {
+        package: "metaobjects::audit",
+        children: [
+          {
+            "object.entity": {
+              name: "Entry",
+              children: [
+                { "source.rdb": { "@table": "audit_entries" } },
+                { "field.long": { name: "id" } },
+                { "field.string": { name: "message", "@required": true } },
+                { "identity.primary": { name: "pk", "@fields": ["id"] } },
+                { "group.views": { name: "list", "@views": ["id", "message"] } },
+                { "group.views": { name: "view", "@views": ["message"] } },
+              ],
+            },
+          },
+          {
+            "object.value": {
+              name: "FlagEntryInput",
+              children: [
+                { "field.long": { name: "entryId", extends: "Entry.id" } },
+                { "field.string": { name: "reason", "@required": true } },
+              ],
+            },
+          },
+          {
+            "api.operational": {
+              name: "AuditApi",
+              children: [
+                {
+                  "operation.command": {
+                    name: "flagEntry",
+                    "@inputRef": "FlagEntryInput",
+                    "@outputRef": "Entry",
+                    "@public": true,
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    const res = await new MetaDataLoader({ strict: true }).load([
+      new InMemoryStringSource(model, { id: "meta.audit.json" }),
+    ]);
+    expect(res.errors.map((e) => e.message)).toEqual([]);
+    const dir = mkdtempSync(join(tmpdir(), "mo-ejected-ng-svc-"));
+    try {
+      const out = await runGen({
+        config: defineConfig({
+          outDir: "gen",
+          outputLayout: "package",
+          extStyle: "none",
+          dialect: "sqlite",
+          dbImport: "../db",
+          generators: [entityFile(), angularServiceFile()],
+        }),
+        metadata: res.root,
+        projectRoot: dir,
+        libraries: [],
+        dryRun: true,
+      });
+      const svcPath = join(dir, "gen", "metaobjects/audit/Entry.service.ts");
+      const svc = out.rendered?.get(svcPath) ?? "";
+      expect(svc).toContain("async flagEntry(");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

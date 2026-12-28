@@ -170,4 +170,40 @@ public class MetaDataVerifyModelRulesTest {
             l -> l.startsWith("  WARN_MATVIEW_NEVER_REFRESHED [acme::Parcels.feedJob]: ")));
         assertTrue(run.log().errors.stream().noneMatch(l -> l.contains("model rules")));
     }
+
+    @Test
+    public void upgradeHintWarningsPointToMavenVerify() throws Exception {
+        String yaml = """
+            metadata:
+              package: acme::auth
+              children:
+                - object.entity:
+                    name: Account
+                    children:
+                      - field.long: { name: id }
+                      - field.string:
+                          name: legacyPin
+                          children:
+                            - view.password: {}
+                      - field.timestamp: { name: createdAt, default: "now()" }
+                      - identity.primary: { name: pk, fields: [id] }
+            """;
+
+        Run run = run(yaml);
+        assertNull(run.log().errors.toString(), run.failure());
+
+        List<String> defaultWarns = run.log().warnings.stream()
+            .filter(l -> l.contains("WARN_DEFAULT_IS_EXPRESSION [")).toList();
+        List<String> credWarns = run.log().warnings.stream()
+            .filter(l -> l.contains("WARN_CREDENTIAL_BY_VIEW [")).toList();
+
+        assertEquals(1, defaultWarns.size());
+        assertEquals(1, credWarns.size());
+        assertTrue(defaultWarns.get(0),
+            defaultWarns.get(0).contains("in the model file and re-run `mvn metaobjects:verify`"));
+        assertTrue(credWarns.get(0),
+            credWarns.get(0).contains("in the model file and re-run `mvn metaobjects:verify`"));
+        assertTrue(run.log().warnings.toString(),
+            run.log().warnings.stream().noneMatch(l -> l.contains("meta upgrade")));
+    }
 }

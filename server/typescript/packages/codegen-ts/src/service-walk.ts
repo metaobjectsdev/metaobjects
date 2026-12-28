@@ -17,6 +17,7 @@
 // declared operations that act on a covered entity or on none.
 
 import type { ReferenceKeyPair } from "@metaobjectsdev/metadata";
+import { libraryManifests, type LibraryManifest } from "@metaobjectsdev/metadata/library";
 import { CodegenError } from "./errors.js";
 import {
   API_GUARD_REQUIRED,
@@ -290,9 +291,52 @@ export interface ServicePackage {
   readonly reportMaxRows?: number;
 }
 
+export interface LibraryRuntimeInfo {
+  /** Library name from its manifest (e.g. `"timers"`). */
+  readonly library: string;
+  /** Runtime package(s) declared in the library manifest for TypeScript. */
+  readonly runtimePackages: readonly string[];
+}
+
+/**
+ * Map each metadata package owned by a library whose manifest declares a TypeScript runtime
+ * package (`runtime.typescript`) to that library's runtime info.
+ *
+ * `libraries` undefined means the caller never said which libraries are opted in (e.g. a
+ * programmatic call without `libraries`): all shipped manifests apply. An empty array is
+ * honoured: no library manifests apply (e.g. an ejected library the adopter owns).
+ */
+export function libraryRuntimeByPackage(
+  libraries?: readonly LibraryManifest[],
+): ReadonlyMap<string, LibraryRuntimeInfo> {
+  const manifests = libraries ?? Object.values(libraryManifests());
+  const out = new Map<string, LibraryRuntimeInfo>();
+  for (const m of manifests) {
+    const runtimePackages = m.runtime?.typescript;
+    if (runtimePackages === undefined || runtimePackages.length === 0) continue;
+    for (const pkg of m.packages ?? []) {
+      out.set(pkg, { library: m.name, runtimePackages });
+    }
+  }
+  return out;
+}
+
 export interface ServiceWalkOpts {
   /** Narrow which objects are covered (the generator's `filter` and the run's selection). */
   matches?: (obj: MetaObject) => boolean;
+  /**
+   * Opted-in library manifests from the run (`GenContext.libraries`). Absent: all shipped
+   * manifests (`libraryManifests()`). Empty array: no library manifests apply.
+   */
+  libraries?: readonly LibraryManifest[];
+  /**
+   * Whether to skip declared operations owned by a library whose manifest names a TypeScript
+   * runtime package (`runtime.typescript`). Defaults to `false` (include them) so callers that
+   * inspect the model's operations (browser hooks, screen actions, places, Angular services,
+   * OpenAPI, API clients, security tests) never drop operations of an ejected library. Only the
+   * service and route generators pass `true` to skip files their library's runtime already serves.
+   */
+  skipRuntimeLibraryOperations?: boolean;
 }
 
 /** Whether `obj` gets service operations: every object the flat routes serve, with a single key where it has one. */
@@ -510,12 +554,19 @@ export function serviceModelOf(root: MetaRoot, opts: ServiceWalkOpts = {}): Serv
   }
   // One operation declared identically by two APIs (a versioned API) is one operation (O6). An
   // operation whose target has no derived operations (a composite key) has none either.
+  // Operations owned by a library whose manifest declares a TypeScript runtime package are
+  // included by default; service and route generators opt into skipping them so they do not emit
+  // unused files when the library's runtime package already serves those operations.
+  const runtimeLibraries = opts.skipRuntimeLibraryOperations === true
+    ? libraryRuntimeByPackage(opts.libraries)
+    : undefined;
   const seen = new Set<string>();
   for (const op of modelOperations(root)) {
     const targetNode = operationTarget(op);
     const target = targetNode === undefined ? undefined : covered.get(targetNode);
     if (targetNode !== undefined && target === undefined) continue;
     const pkg = effectivePackageOf(topLevelNodeOf(op));
+    if (runtimeLibraries?.has(pkg)) continue;
     const id = serviceOperationKey(pkg, op.name);
     if (seen.has(id)) continue;
     seen.add(id);

@@ -1810,6 +1810,11 @@ fn verify_advises_credential_by_view_without_failing() {
         ),
         "{err}"
     );
+    assert!(
+        err.contains("in the model file and re-run `cargo meta verify`"),
+        "{err}"
+    );
+    assert!(!err.contains("meta upgrade"), "{err}");
     assert!(!err.contains("apiKey"), "{err}");
     assert!(
         err.contains(
@@ -1817,4 +1822,44 @@ fn verify_advises_credential_by_view_without_failing() {
         ),
         "{err}"
     );
+}
+
+#[test]
+fn verify_model_rule_warnings_replace_upgrade_hint() {
+    let model = r#"{ "metadata.root": { "package": "shop", "children": [
+      { "object.entity": { "name": "Account", "children": [
+        { "source.rdb": { "@table": "accounts" } },
+        { "field.long": { "name": "id" } },
+        { "field.string": { "name": "legacyPin", "children": [ { "view.password": {} } ] } },
+        { "field.timestamp": { "name": "createdAt", "@default": "now()" } },
+        { "identity.primary": { "name": "pk", "@fields": ["id"] } }
+      ] } }
+    ] } }"#;
+    let p = Project::new("model-rule-hint");
+    std::fs::write(p.0.join("metaobjects/meta.shop.json"), model).unwrap();
+    ok(&p.run(&["meta", "gen"]));
+    let r = p.run(&["meta", "verify"]);
+    let err = text(&r.stderr);
+    assert_eq!(r.status.code(), Some(0), "a warning never fails: {err}");
+
+    let default_warns: Vec<&str> = err
+        .lines()
+        .filter(|l| l.contains("WARN_DEFAULT_IS_EXPRESSION ["))
+        .collect();
+    let cred_warns: Vec<&str> = err
+        .lines()
+        .filter(|l| l.contains("WARN_CREDENTIAL_BY_VIEW ["))
+        .collect();
+
+    assert_eq!(default_warns.len(), 1, "{err}");
+    assert_eq!(cred_warns.len(), 1, "{err}");
+    assert!(
+        default_warns[0].contains("in the model file and re-run `cargo meta verify`"),
+        "{err}"
+    );
+    assert!(
+        cred_warns[0].contains("in the model file and re-run `cargo meta verify`"),
+        "{err}"
+    );
+    assert!(!err.contains("meta upgrade"), "{err}");
 }

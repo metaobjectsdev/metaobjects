@@ -1,7 +1,10 @@
 import { describe, test, expect } from "bun:test";
-import { resolve } from "node:path";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { tanstackQuery } from "../src/tanstack-query.js";
-import { makeRenderContext } from "@metaobjectsdev/codegen-ts";
+import { defineConfig, makeRenderContext, runGen } from "@metaobjectsdev/codegen-ts";
+import { entityFile } from "@metaobjectsdev/codegen-ts/generators";
 import { buildPkMap, buildRelationMap } from "@metaobjectsdev/codegen-ts";
 import type { GenContext } from "@metaobjectsdev/codegen-ts";
 import { MetaDataLoader, InMemoryStringSource, type MetaRoot } from "@metaobjectsdev/metadata";
@@ -169,5 +172,81 @@ describe("composite-PK entity hooks", () => {
     expect(hooks).not.toContain("export function useMembership(");
     expect(hooks).not.toContain("useUpdateMembership");
     expect(hooks).not.toContain("useDeleteMembership");
+  });
+});
+
+describe("ejected runtime library action hooks", () => {
+  test("ejected metaobjects::audit entity Entry keeps browser hook for command flagEntry", async () => {
+    const model = JSON.stringify({
+      "metadata.root": {
+        package: "metaobjects::audit",
+        children: [
+          {
+            "object.entity": {
+              name: "Entry",
+              children: [
+                { "source.rdb": { "@table": "audit_entries" } },
+                { "field.long": { name: "id" } },
+                { "field.string": { name: "message", "@required": true } },
+                { "identity.primary": { name: "pk", "@fields": ["id"] } },
+                { "group.views": { name: "list", "@views": ["id", "message"] } },
+                { "group.views": { name: "view", "@views": ["message"] } },
+              ],
+            },
+          },
+          {
+            "object.value": {
+              name: "FlagEntryInput",
+              children: [
+                { "field.long": { name: "entryId", extends: "Entry.id" } },
+                { "field.string": { name: "reason", "@required": true } },
+              ],
+            },
+          },
+          {
+            "api.operational": {
+              name: "AuditApi",
+              children: [
+                {
+                  "operation.command": {
+                    name: "flagEntry",
+                    "@inputRef": "FlagEntryInput",
+                    "@outputRef": "Entry",
+                    "@public": true,
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    const res = await new MetaDataLoader({ strict: true }).load([
+      new InMemoryStringSource(model, { id: "meta.audit.json" }),
+    ]);
+    expect(res.errors.map((e) => e.message)).toEqual([]);
+    const dir = mkdtempSync(join(tmpdir(), "mo-ejected-hooks-"));
+    try {
+      const out = await runGen({
+        config: defineConfig({
+          outDir: "gen",
+          outputLayout: "package",
+          extStyle: "none",
+          dialect: "sqlite",
+          dbImport: "../db",
+          generators: [entityFile(), tanstackQuery()],
+        }),
+        metadata: res.root,
+        projectRoot: dir,
+        libraries: [],
+        dryRun: true,
+      });
+      const hooksPath = join(dir, "gen", "metaobjects/audit/Entry.hooks.ts");
+      const hooks = out.rendered?.get(hooksPath) ?? "";
+      expect(hooks).toContain("export function flagEntry(");
+      expect(hooks).toContain("export function useFlagEntry(");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

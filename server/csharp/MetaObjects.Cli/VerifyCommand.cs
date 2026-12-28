@@ -431,6 +431,8 @@ public static class VerifyCommand
 
     /// <summary>The command prefix the model-rules gate's summary and error-count lines carry.</summary>
     private const string ModelRulesPrefix = "dotnet meta verify — model rules: ";
+    private const string UpgradeHint = " (or run `meta upgrade --apply`)";
+    private const string DotnetVerifyHint = " in the model file and re-run `dotnet meta verify`";
 
     /// <summary>
     /// The model-rules gate: runs each whole-model rule a provider registered once over the loaded model
@@ -451,13 +453,17 @@ public static class VerifyCommand
             $"{summary.Rules} rule(s) from {summary.Providers} provider(s)."));
         var errors = result.Diagnostics.Where(d => d.Severity == ModelRuleSeverity.Error).ToList();
         var warns = result.Diagnostics.Where(d => d.Severity != ModelRuleSeverity.Error).ToList();
-        foreach (var d in errors) output.WriteLine(FormatRulesDiagnostic(d));
-        foreach (var d in warns) output.WriteLine(FormatRulesDiagnostic(d));
+        foreach (var d in errors) output.WriteLine(FormatModelRuleDiagnostic(d));
+        foreach (var d in warns) output.WriteLine(FormatModelRuleDiagnostic(d));
         if (errors.Count == 0) return 0;
 
         output.WriteLine(ModelRulesPrefix + string.Create(CultureInfo.InvariantCulture, $"{errors.Count} error(s)."));
         return 1;
     }
+
+    /// <summary>A model-rule diagnostic line with CLI-local guidance replacing Node-only upgrade hints.</summary>
+    private static string FormatModelRuleDiagnostic(RequirementDiagnostic d) =>
+        FormatRulesDiagnostic(d).Replace(UpgradeHint, DotnetVerifyHint, StringComparison.Ordinal);
 
     /// <summary>A diagnostic line, with no command prefix: <c>  &lt;code&gt; [&lt;path&gt;]: &lt;message&gt;</c>.</summary>
     private static string FormatRulesDiagnostic(RequirementDiagnostic d) =>

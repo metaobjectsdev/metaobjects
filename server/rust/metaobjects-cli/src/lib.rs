@@ -24,6 +24,7 @@ use metaobjects::dependencies::read_lock;
 use metaobjects::dependency_check::{
     CheckStatus, check_dependencies, format_check_line, summary_line,
 };
+use metaobjects::model_rules::ModelRuleDiagnostic;
 use metaobjects::naming::NamingRegistry;
 use metaobjects::providers::Provider;
 use metaobjects::requirement_check::{RequirementCheckResult, format_requirement_summary};
@@ -668,6 +669,19 @@ fn print_renames(err: &mut dyn Write, found: &[Diagnostic]) {
     }
 }
 
+const UPGRADE_HINT: &str = " (or run `meta upgrade --apply`)";
+
+fn format_model_rule_diagnostic(d: &ModelRuleDiagnostic) -> String {
+    let msg = d.message.replace(
+        UPGRADE_HINT,
+        &format!(" in the model file and re-run `{TOOL} verify`"),
+    );
+    match &d.path {
+        Some(path) => format!("  {} [{path}]: {msg}", d.code),
+        None => format!("  {}: {msg}", d.code),
+    }
+}
+
 /// The model-rules gate's lines (all on stderr): nothing when no rule is registered, else the
 /// summary, the errors, then the advice, and, when any is an error, the count. A finding with
 /// no node and no path has no `[path]`.
@@ -686,10 +700,7 @@ fn model_rules_lines(r: &VerifyReport) -> Vec<String> {
             .iter()
             .filter(|d| d.severity == severity)
         {
-            lines.push(match &d.path {
-                Some(path) => format!("  {} [{path}]: {}", d.code, d.message),
-                None => format!("  {}: {}", d.code, d.message),
-            });
+            lines.push(format_model_rule_diagnostic(d));
         }
     }
     let errors = r.model_rules.errors().count();
