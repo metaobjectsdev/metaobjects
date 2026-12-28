@@ -951,7 +951,23 @@ async fn main() {
         }
         tx.commit().await.unwrap();
     }
-    let app = axum::Router::new().nest("/api", corpus::app(pool));
+    let mut api = corpus::app(pool);
+    if let Ok(meta_path) = std::env::var("PROBE_META_FILE") {
+        let body = std::sync::Arc::new(std::fs::read_to_string(&meta_path).unwrap());
+        api = api.route(
+            "/_meta",
+            axum::routing::get(move || {
+                let body = body.clone();
+                async move {
+                    (
+                        [(axum::http::header::CONTENT_TYPE, "application/json")],
+                        (*body).clone(),
+                    )
+                }
+            }),
+        );
+    }
+    let app = axum::Router::new().nest("/api", api);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     println!("{}", listener.local_addr().unwrap());
     use std::io::Write;
@@ -1038,6 +1054,22 @@ impl Server {
         if let Some((post_id, count)) = extra_post_tags {
             cmd.env("PROBE_EXTRA_POST_TAGS", format!("{post_id}:{count}"));
         }
+        let mut child = cmd.spawn().expect("the probe starts");
+        let mut line = String::new();
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        Server {
+            child,
+            addr: line.trim().to_string(),
+        }
+    }
+
+    fn start_with_meta(binary: &Path, meta_file: &Path) -> Server {
+        let mut cmd = Command::new(binary);
+        cmd.stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .env("PROBE_META_FILE", meta_file);
         let mut child = cmd.spawn().expect("the probe starts");
         let mut line = String::new();
         BufReader::new(child.stdout.take().unwrap())
@@ -1464,6 +1496,125 @@ fn the_generated_transport_answers_the_shared_rest_contract() {
     for c in corpora() {
         run_corpus(&c);
     }
+}
+
+fn find_bun_executable() -> Option<PathBuf> {
+    let path_env = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path_env) {
+        let candidate = dir.join(if cfg!(windows) { "bun.exe" } else { "bun" });
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+#[test]
+fn runtime_screen_against_live_generated_server() {
+    let Some(bun) = find_bun_executable() else {
+        if std::env::var("MO_RUNTIME_SCREEN_EXPECT").as_deref() == Ok("1") {
+            panic!("MO_RUNTIME_SCREEN_EXPECT=1 but `bun` is not on PATH");
+        }
+        eprintln!("skipping runtime_screen_against_live_generated_server: `bun` not on PATH");
+        return;
+    };
+
+    let root = corpus_dir();
+    let repo_root = root
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .canonicalize()
+        .unwrap();
+    let script = repo_root.join("examples/dynamic-grid/scripts/prove-runtime-screen.tsx");
+    assert!(
+        script.is_file(),
+        "missing proof script: {}",
+        script.display()
+    );
+
+    let meta_text = std::fs::read_to_string(root.join("meta.json")).unwrap();
+    let mut registry =
+        metaobjects::providers::compose_registry(&metaobjects::providers::core_providers())
+            .unwrap();
+    registry.seal();
+    let loaded = metaobjects::loader::Loader::new(&registry)
+        .strict(true)
+        .load_sources(&[("meta.json".to_string(), meta_text.clone())]);
+    assert!(loaded.errors.is_empty(), "{:?}", loaded.errors);
+    let served_meta = metaobjects::meta_endpoint::meta_json(&loaded.tree, loaded.root);
+
+    let c = corpora()
+        .into_iter()
+        .find(|c| c.tag == "core")
+        .expect("core corpus present");
+    let config_text = std::fs::read_to_string(root.join(ROOT_CONFIG)).unwrap();
+    let gen_list = common::crate_generator_list();
+    let project = Scratch::project(
+        "api-core-runtime-screen",
+        &[
+            ("metaobjects/meta.json", &meta_text),
+            (ROOT_CONFIG, &config_text),
+            (GENERATOR_LIST_FILE, &gen_list),
+        ],
+    );
+    generate_all(&project, &[]);
+    let deps = probe_dependencies(&c);
+    let ws = generated_workspace(
+        "api-core-runtime-screen-ws",
+        &project,
+        Some((&deps, PROBE_MAIN)),
+    );
+    let package = "probe_core_runtime_screen";
+    ws.write(
+        "probe/Cargo.toml",
+        &format!(
+            "[package]\nname = \"{package}\"\nversion = \"0.0.0\"\nedition = \"2021\"\npublish = false\n\n[dependencies]\n{deps}"
+        ),
+    );
+    ws.write(
+        "probe/src/corpus.rs",
+        &format!("#![allow(dead_code, unused_imports)]\n{}", c.module),
+    );
+    ws.write("probe/schema.sql", c.schema);
+    ws.write(
+        "probe/seed.json",
+        &std::fs::read_to_string(root.join("seed.json")).unwrap(),
+    );
+    ws.write("served-meta.json", &served_meta);
+
+    let built = cargo(ws.path(), &["build", "-q", "-p", package]);
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let binary = target_dir().join("debug").join(package);
+    let server = Server::start_with_meta(&binary, &ws.path().join("served-meta.json"));
+    let base_url = format!("http://{}/api", server.addr);
+
+    let out = Command::new(&bun)
+        .arg("run")
+        .arg(&script)
+        .current_dir(&repo_root)
+        .env("MO_LIVE_BASE_URL", &base_url)
+        .env("MO_LIVE_BACKEND", "rust")
+        .output()
+        .expect("spawn bun runtime screen proof");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if !stdout.trim().is_empty() {
+        println!("{}", stdout.trim());
+    }
+    assert!(
+        out.status.success(),
+        "runtime screen proof failed:\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+    assert!(
+        stdout.contains("[runtime-screen] backend=rust "),
+        "missing proof summary line:\n{stdout}"
+    );
 }
 
 #[test]

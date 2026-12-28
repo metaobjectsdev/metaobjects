@@ -9,6 +9,11 @@ import com.fasterxml.jackson.databind.module.SimpleModule
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import com.metaobjects.integration.kotlin.api.TomcatHost
+import com.metaobjects.io.json.MetaEndpoint
+import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.RestController
 import com.metaobjects.generator.kotlin.KotlinEntityGenerator
 import com.metaobjects.generator.kotlin.KotlinExposedTableGenerator
 import com.metaobjects.generator.kotlin.KotlinFilterAllowlistGenerator
@@ -105,6 +110,7 @@ class GeneratedAuthorControllerHarness(
     private val classLoader: ClassLoader
     private val controllerClass: Class<*>
     private val authorTable: Table
+    private val servedMetaBytes: ByteArray
 
     private var host: TomcatHost? = null
 
@@ -126,6 +132,7 @@ class GeneratedAuthorControllerHarness(
         loader.root.wireFormat = com.metaobjects.config.SourceResolver
             .discoverWireFormat(listOf(java.nio.file.Path.of(corpusRoot.toString(), "meta.json").toUri()))
             .orElse(com.metaobjects.config.WireFormat.DEFAULT)
+        this.servedMetaBytes = MetaEndpoint.metaJson(loader.root).toByteArray(Charsets.UTF_8)
 
         // 2. Run the four generators — emit the GENERATED controller + DTO + table + filter
         //    allowlist into srcDir, UNMODIFIED.
@@ -202,7 +209,7 @@ class GeneratedAuthorControllerHarness(
         val controller = controllerClass.getDeclaredConstructor(ObjectMapper::class.java, jakarta.validation.Validator::class.java)
             .newInstance(mapper, jakarta.validation.Validation.buildDefaultValidatorFactory().validator)
         host?.close()
-        host = TomcatHost.start(mapper, controller)
+        host = TomcatHost.start(mapper, controller, ServedMetaController(servedMetaBytes))
 
         if (seed) {
             // #203/ADR-0045: seed via a DIRECT Exposed insert against the GENERATED AuthorTable —
@@ -257,6 +264,16 @@ class GeneratedAuthorControllerHarness(
     }
 
     /** Issue a scenario request and return the (status, body-string) pair. */
+    val baseUrl: String
+        get() = requireNotNull(host) { "call reset(...) before baseUrl" }.baseUrl
+
+    @RestController
+    class ServedMetaController(private val body: ByteArray) {
+        @GetMapping("/api" + MetaEndpoint.META_ROUTE_PATH)
+        fun meta(): ResponseEntity<ByteArray> =
+            ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(body)
+    }
+
     fun exchange(method: String, path: String, jsonBody: Any?): Response {
         val server = host ?: error("reset() must be called before exchange(...)")
         val res = server.exchange(method, path, jsonBody?.let { mapper.writeValueAsString(it) })

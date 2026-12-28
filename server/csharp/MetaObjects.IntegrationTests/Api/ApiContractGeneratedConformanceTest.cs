@@ -18,16 +18,24 @@
 //   dotnet test server/csharp/MetaObjects.IntegrationTests/MetaObjects.IntegrationTests.csproj \
 //     --filter "FullyQualifiedName~ApiContractGenerated"
 
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using MetaObjects.Codegen.Generators;
 using MetaObjects.IntegrationTests.Runner;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace MetaObjects.IntegrationTests.Api;
 
 public sealed class ApiContractGeneratedConformanceTest
 {
+    private readonly ITestOutputHelper _output;
+
+    public ApiContractGeneratedConformanceTest(ITestOutputHelper output)
+    {
+        _output = output;
+    }
     private static readonly Lazy<IReadOnlyList<Dictionary<string, object?>>> SeedRows =
         new(LoadSeedRows);
 
@@ -39,6 +47,66 @@ public sealed class ApiContractGeneratedConformanceTest
     [Theory]
     [MemberData(nameof(DeclaredSortScenarios))]
     public Task Declared_sort_scenario_generated(string scenarioPath) => Run(scenarioPath, RoutesSort.Declared);
+
+    [Fact]
+    public async Task Runtime_screen_against_live_generated_server()
+    {
+        string? bun = FindBunExecutable();
+        if (bun is null)
+        {
+            if (Environment.GetEnvironmentVariable("MO_RUNTIME_SCREEN_EXPECT") == "1")
+                Assert.Fail("MO_RUNTIME_SCREEN_EXPECT=1 but `bun` is not on PATH");
+            return;
+        }
+
+        string corpusDir = Path.GetDirectoryName(ApiContractCorpusPaths.MetaJson)
+            ?? throw new InvalidOperationException("could not resolve corpus directory");
+        string repoRoot = Path.GetFullPath(Path.Combine(corpusDir, "..", ".."));
+        string script = Path.Combine(repoRoot, "examples", "dynamic-grid", "scripts", "prove-runtime-screen.tsx");
+        Assert.True(File.Exists(script), $"missing proof script: {script}");
+
+        await using var pg = await PostgresContainer.StartAsync();
+        await using var server = await GeneratedAuthorServerFactory.StartAsync(pg, RoutesSort.AllScalars);
+        await server.ApplySeedAsync(SeedRows.Value);
+
+        var psi = new ProcessStartInfo(bun)
+        {
+            WorkingDirectory = repoRoot,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        psi.ArgumentList.Add("run");
+        psi.ArgumentList.Add(script);
+        psi.Environment["MO_LIVE_BASE_URL"] = $"{server.BaseUrl}/api";
+        psi.Environment["MO_LIVE_BACKEND"] = "csharp";
+
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("failed to start bun");
+        var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+        var stderrTask = proc.StandardError.ReadToEndAsync();
+        await proc.WaitForExitAsync();
+        string stdout = await stdoutTask;
+        string stderr = await stderrTask;
+        if (!string.IsNullOrWhiteSpace(stdout))
+        {
+            _output.WriteLine(stdout.Trim());
+            Console.WriteLine(stdout.Trim());
+        }
+        Assert.True(proc.ExitCode == 0, $"runtime screen proof failed (exit={proc.ExitCode}):\nstdout:\n{stdout}\nstderr:\n{stderr}");
+        Assert.Contains("[runtime-screen] backend=csharp ", stdout, StringComparison.Ordinal);
+    }
+
+    private static string? FindBunExecutable()
+    {
+        string? pathEnv = Environment.GetEnvironmentVariable("PATH");
+        if (string.IsNullOrEmpty(pathEnv)) return null;
+        foreach (string dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string candidate = Path.Combine(dir, OperatingSystem.IsWindows() ? "bun.exe" : "bun");
+            if (File.Exists(candidate)) return candidate;
+        }
+        return null;
+    }
 
     private static async Task Run(string scenarioPath, RoutesSort sort)
     {

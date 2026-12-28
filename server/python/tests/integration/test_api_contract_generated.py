@@ -17,8 +17,13 @@ Run on-demand:
 """
 from __future__ import annotations
 
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
+import shutil
+import subprocess
+import threading
 from typing import Any
 
 import pytest
@@ -133,3 +138,79 @@ def _parse_response_body(text: str | None) -> Any:
         return api_contract_assertions.parse_body(text)
     except json.JSONDecodeError:
         return text
+
+
+def test_runtime_screen_against_live_generated_server() -> None:
+    """Prove the browser runtime screens against Python's live generated Author server over HTTP."""
+    bun = shutil.which("bun")
+    if bun is None:
+        if os.environ.get("MO_RUNTIME_SCREEN_EXPECT") == "1":
+            pytest.fail("MO_RUNTIME_SCREEN_EXPECT=1 but `bun` is not on PATH")
+        pytest.skip("`bun` not installed; set MO_RUNTIME_SCREEN_EXPECT=1 in CI")
+
+    repo_root = _CORPUS.parent.parent
+    script = repo_root / "examples" / "dynamic-grid" / "scripts" / "prove-runtime-screen.tsx"
+    assert script.is_file(), f"missing browser proof script: {script}"
+
+    _REPO.reset()
+    _REPO.seed(_SEED_ROWS)
+
+    class _BridgeHandler(BaseHTTPRequestHandler):
+        def _forward(self) -> None:
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            body = self.rfile.read(length) if length > 0 else None
+            headers = {
+                k: v for k, v in self.headers.items()
+                if k.lower() not in ("host", "content-length", "connection")
+            }
+            resp = _CLIENT.request(self.command, self.path, content=body, headers=headers)
+            self.send_response(resp.status_code)
+            for k, v in resp.headers.items():
+                if k.lower() not in ("content-length", "transfer-encoding", "connection"):
+                    self.send_header(k, v)
+            payload = resp.content
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def do_GET(self) -> None:
+            self._forward()
+
+        def do_POST(self) -> None:
+            self._forward()
+
+        def do_PATCH(self) -> None:
+            self._forward()
+
+        def do_PUT(self) -> None:
+            self._forward()
+
+        def do_DELETE(self) -> None:
+            self._forward()
+
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _BridgeHandler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base_url = f"http://127.0.0.1:{port}/api"
+        env = {**os.environ, "MO_LIVE_BASE_URL": base_url, "MO_LIVE_BACKEND": "python"}
+        proc = subprocess.run(
+            [bun, "run", str(script)],
+            cwd=str(repo_root),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        if proc.stdout:
+            print(proc.stdout.strip())
+        assert proc.returncode == 0, f"runtime screen proof failed:\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+        assert "[runtime-screen] backend=python " in proc.stdout, f"missing proof summary line:\n{proc.stdout}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)

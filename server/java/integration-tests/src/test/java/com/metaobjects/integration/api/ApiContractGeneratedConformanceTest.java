@@ -5,8 +5,10 @@ import com.metaobjects.integration.api.ApiContractScenarios.ApiRequest;
 import com.metaobjects.integration.api.ApiContractScenarios.ApiScenario;
 import com.metaobjects.integration.api.generated.GeneratedAuthorControllerHarness;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -126,5 +128,47 @@ final class ApiContractGeneratedConformanceTest {
                 ApiContractAssertions.assertResponse(scenario.name(), req, res.status(), parsed);
             }
         });
+    }
+
+    @Test
+    void runtimeScreenAgainstLiveGeneratedServer() throws Exception {
+        String bun = findBunExecutable();
+        if (bun == null) {
+            if ("1".equals(System.getenv("MO_RUNTIME_SCREEN_EXPECT"))) {
+                org.junit.jupiter.api.Assertions.fail("MO_RUNTIME_SCREEN_EXPECT=1 but `bun` is not on PATH");
+            }
+            Assumptions.assumeTrue(false, "`bun` not installed; set MO_RUNTIME_SCREEN_EXPECT=1 in CI");
+        }
+
+        Path repoRoot = CORPUS.getParent().getParent();
+        Path script = repoRoot.resolve("examples/dynamic-grid/scripts/prove-runtime-screen.tsx");
+        org.junit.jupiter.api.Assertions.assertTrue(Files.isRegularFile(script), "missing proof script: " + script);
+
+        HARNESS.reset(true);
+        String baseUrl = HARNESS.baseUrl() + "/api";
+        ProcessBuilder pb = new ProcessBuilder(bun, "run", script.toString());
+        pb.directory(repoRoot.toFile());
+        pb.environment().put("MO_LIVE_BASE_URL", baseUrl);
+        pb.environment().put("MO_LIVE_BACKEND", "java");
+        pb.redirectErrorStream(true);
+        Process proc = pb.start();
+        String output = new String(proc.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        int exit = proc.waitFor();
+        if (!output.isBlank()) System.out.println(output.trim());
+        org.junit.jupiter.api.Assertions.assertEquals(0, exit, "runtime screen proof failed:\n" + output);
+        org.junit.jupiter.api.Assertions.assertTrue(
+            output.contains("[runtime-screen] backend=java "),
+            "missing proof summary line:\n" + output);
+    }
+
+    private static String findBunExecutable() {
+        String pathEnv = System.getenv("PATH");
+        if (pathEnv == null) return null;
+        for (String dir : pathEnv.split(java.io.File.pathSeparator)) {
+            if (dir.isEmpty()) continue;
+            Path candidate = Path.of(dir, "bun");
+            if (Files.isExecutable(candidate)) return candidate.toString();
+        }
+        return null;
     }
 }

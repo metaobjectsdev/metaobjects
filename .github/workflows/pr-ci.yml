@@ -198,6 +198,7 @@ jobs:
           # above ever stops reaching them.
           MIGRATE_TS_PG_EXPECT: '1'
           RUNTIME_TS_PG_EXPECT: '1'
+          MO_RUNTIME_SCREEN_EXPECT: '1'
         run: scripts/ci-local.sh --only ts-slow --strict-toolchains
 
   java:
@@ -240,6 +241,22 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: maven
+      - name: Set up Bun (runtime screen proof)
+        if: matrix.shard == 'integration' || matrix.shard == 'integration-kotlin'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - name: Cache Bun install cache
+        if: matrix.shard == 'integration' || matrix.shard == 'integration-kotlin'
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+      - name: Install web dependencies for screen proof
+        if: matrix.shard == 'integration' || matrix.shard == 'integration-kotlin'
+        run: bun install --frozen-lockfile
       - name: Postgres durability off (a throwaway database)
         # A service container takes no server flags, so set them on the running server.
         run: >-
@@ -254,6 +271,7 @@ jobs:
           LANE: ${{ matrix.lane }}
           SHARD: ${{ matrix.shard }}
           METAOBJECTS_TEST_PG_URL: postgres://metaobjects:metaobjects@localhost:${{ job.services.postgres.ports['5432'] }}/metaobjects_test
+          MO_RUNTIME_SCREEN_EXPECT: ${{ (matrix.shard == 'integration' || matrix.shard == 'integration-kotlin') && '1' || '0' }}
         run: |
           METAOBJECTS_CI_M2_RUN_REPO="$HOME/.m2/repository" \
             scripts/ci-local.sh --only "$LANE" --java-shard "$SHARD" --strict-toolchains
@@ -288,6 +306,19 @@ jobs:
       - uses: astral-sh/setup-uv@v3
         with:
           enable-cache: true
+      - name: Set up Bun (runtime screen proof)
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - name: Cache Bun install cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+      - name: Install web dependencies for screen proof
+        run: bun install --frozen-lockfile
       - name: Postgres durability off (a throwaway database)
         # A service container takes no server flags, so set them on the running server.
         run: >-
@@ -300,6 +331,7 @@ jobs:
       - env:
           METAOBJECTS_TEST_PG_URL: postgres://metaobjects:metaobjects@localhost:${{ job.services.postgres.ports['5432'] }}/metaobjects_test
           MO_CI_METRICS_DIR: ${{ runner.temp }}/conformance-metrics
+          MO_RUNTIME_SCREEN_EXPECT: '1'
         run: scripts/ci-local.sh --only python --strict-toolchains
       - name: Upload conformance metrics (record only; never fails the job)
         if: always()
@@ -348,6 +380,19 @@ jobs:
           key: ${{ runner.os }}-nuget-${{ hashFiles('server/csharp/**/*.csproj') }}
           restore-keys: |
             ${{ runner.os }}-nuget-
+      - name: Set up Bun (runtime screen proof)
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - name: Cache Bun install cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+      - name: Install web dependencies for screen proof
+        run: bun install --frozen-lockfile
       - name: Postgres durability off (a throwaway database)
         # A service container takes no server flags, so set them on the running server.
         run: >-
@@ -360,6 +405,7 @@ jobs:
       - env:
           METAOBJECTS_TEST_PG_URL: postgres://metaobjects:metaobjects@localhost:${{ job.services.postgres.ports['5432'] }}/metaobjects_test
           MO_CI_METRICS_DIR: ${{ runner.temp }}/conformance-metrics
+          MO_RUNTIME_SCREEN_EXPECT: '1'
         run: scripts/ci-local.sh --only csharp --strict-toolchains
       - name: Upload conformance metrics (record only; never fails the job)
         if: always()
@@ -394,8 +440,22 @@ jobs:
           key: ${{ runner.os }}-cargo-${{ hashFiles('server/rust/Cargo.lock', 'server/rust/rust-toolchain.toml') }}
           restore-keys: |
             ${{ runner.os }}-cargo-
+      - name: Set up Bun (runtime screen proof)
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - name: Cache Bun install cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+      - name: Install web dependencies for screen proof
+        run: bun install --frozen-lockfile
       - env:
           MO_CI_METRICS_DIR: ${{ runner.temp }}/conformance-metrics
+          MO_RUNTIME_SCREEN_EXPECT: '1'
         run: scripts/ci-local.sh --only rust --no-integration --strict-toolchains
       - name: Upload conformance metrics (record only; never fails the job)
         if: always()

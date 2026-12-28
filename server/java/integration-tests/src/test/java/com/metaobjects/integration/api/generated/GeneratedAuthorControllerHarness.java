@@ -12,9 +12,14 @@ import com.metaobjects.generator.spring.SpringDtoGenerator;
 import com.metaobjects.generator.spring.SpringFilterAllowlistGenerator;
 import com.metaobjects.generator.spring.SpringRepositoryGenerator;
 import com.metaobjects.integration.api.TomcatHost;
+import com.metaobjects.io.json.MetaEndpoint;
 import com.metaobjects.loader.LoaderOptions;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.loader.uri.URIHelper;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -94,6 +99,7 @@ public final class GeneratedAuthorControllerHarness implements AutoCloseable {
     private final Constructor<?> controllerCtor;
     private final Constructor<?> repoCtor;       // (List<AuthorDto> seed)
     private final List<Map<String, Object>> seedRows;
+    private final byte[] servedMetaBytes;
     // FR-036: the generated controller now injects a jakarta Validator (3-arg ctor) so it can
     // enforce the DTO's field constraints over HTTP. One reference-impl validator for the harness.
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
@@ -158,6 +164,7 @@ public final class GeneratedAuthorControllerHarness implements AutoCloseable {
         loader.getRoot().setWireFormat(
                 com.metaobjects.config.SourceResolver.discoverWireFormat(java.util.List.of((corpusRoot).toUri()))
                         .orElse(com.metaobjects.config.WireFormat.DEFAULT));
+        this.servedMetaBytes = MetaEndpoint.metaJson(loader.getRoot()).getBytes(StandardCharsets.UTF_8);
 
         // 2. Run the four generators — emit the GENERATED controller + DTO + repo interface +
         //    filter allowlist into srcDir, UNMODIFIED.
@@ -208,7 +215,27 @@ public final class GeneratedAuthorControllerHarness implements AutoCloseable {
         Object controller = controllerCtor.newInstance(repo, mapper, validator);
 
         if (host != null) host.close();
-        this.host = TomcatHost.start(mapper, controller);
+        this.host = TomcatHost.start(mapper, controller, new ServedMetaController(servedMetaBytes));
+    }
+
+    /** Loopback base URL of the running embedded Tomcat server (without trailing slash). */
+    public String baseUrl() {
+        if (host == null) throw new IllegalStateException("call reset(...) before baseUrl()");
+        return host.baseUrl();
+    }
+
+    @RestController
+    public static final class ServedMetaController {
+        private final byte[] body;
+
+        ServedMetaController(byte[] body) {
+            this.body = body;
+        }
+
+        @GetMapping("/api" + MetaEndpoint.META_ROUTE_PATH)
+        public ResponseEntity<byte[]> meta() {
+            return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(body);
+        }
     }
 
     /** Issue a scenario request and return the (status, body-string) pair. */

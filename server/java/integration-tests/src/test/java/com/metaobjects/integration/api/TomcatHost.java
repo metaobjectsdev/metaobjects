@@ -84,6 +84,11 @@ public final class TomcatHost implements AutoCloseable {
         return new TomcatHost(tomcat, baseDir, tomcat.getConnector().getLocalPort());
     }
 
+    /** Loopback base URL of this embedded Tomcat instance (without trailing slash). */
+    public String baseUrl() {
+        return "http://127.0.0.1:" + port;
+    }
+
     /** Send one request exactly as {@code path} spells it; {@code jsonBody} may be null. */
     public Response exchange(String method, String path, String jsonBody) throws IOException {
         return exchange(method, path, jsonBody, java.util.Map.of());
