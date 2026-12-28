@@ -1,0 +1,325 @@
+{
+  "$comment": "Shared endpoint conformance cases for GET /timers (metaobjects::timers). Run by both TypeScript and Java endpoints; TypeScript is the oracle.",
+  "startedAt": "2026-12-27T12:04:00Z",
+  "now": "2026-12-27T14:00:00Z",
+  "copyId": "7c1e",
+  "keyEnv": "TIMERS_KEY",
+  "key": "shared-timers-secret-key",
+  "recorded": [
+    { "name": "acme::parcels::ShipmentView", "kind": "list", "durationMs": 210, "failed": true, "at": "2026-12-27T13:50:00Z" },
+    { "name": "acme::parcels::ShipmentView", "kind": "list", "durationMs": 210, "failed": false, "at": "2026-12-27T13:50:00Z" },
+    { "name": "acme::parcels::ShipmentView", "kind": "list", "durationMs": 210, "failed": false, "at": "2026-12-27T13:50:00Z" },
+    { "name": "acme::parcels::ShipmentView", "kind": "list", "durationMs": 210, "failed": false, "at": "2026-12-27T13:50:00Z" },
+    { "name": "acme::parcels::ShipmentView", "kind": "list", "durationMs": 210, "failed": false, "at": "2026-12-27T13:50:00Z" },
+    { "name": "acme::parcels::ShipmentView", "kind": "list", "durationMs": 210, "failed": false, "at": "2026-12-27T13:50:00Z" },
+    { "name": "acme::parcels::ShipmentView", "kind": "list", "durationMs": 210, "failed": false, "at": "2026-12-27T13:50:00Z" },
+    { "name": "acme::parcels::ShipmentView", "kind": "list", "durationMs": 210, "failed": false, "at": "2026-12-27T13:50:00Z" },
+    { "name": "acme::parcels::ShipmentView", "kind": "list", "durationMs": 210, "failed": false, "at": "2026-12-27T13:50:00Z" },
+    { "name": "acme::parcels::ShipmentView", "kind": "list", "durationMs": 1900, "failed": false, "at": "2026-12-27T13:58:00Z" },
+    { "name": "acme::rates::Rates", "kind": "rateLookup", "durationMs": 410, "failed": false, "at": "2026-12-27T13:40:00Z" },
+    { "name": "acme::rates::Rates", "kind": "rateLookup", "durationMs": 1200, "failed": true, "at": "2026-12-27T13:56:00Z" },
+    { "name": "acme::parcels::Shipment", "kind": "create", "durationMs": 88, "failed": false, "at": "2026-12-27T13:00:00Z" },
+    { "name": "acme::parcels::Shipment", "kind": "create", "durationMs": 88, "failed": false, "at": "2026-12-27T13:00:00Z" },
+    { "name": "acme::parcels::Shipment", "kind": "create", "durationMs": 88, "failed": false, "at": "2026-12-27T13:00:00Z" },
+    { "name": "acme::parcels::Shipment", "kind": "create", "durationMs": 88, "failed": false, "at": "2026-12-27T13:00:00Z" },
+    { "name": "acme::parcels::Shipment", "kind": "create", "durationMs": 240, "failed": true, "at": "2026-12-27T13:10:00Z" },
+    { "name": "acme::fast::Cache", "kind": "hit", "durationMs": 0.25, "failed": false, "at": "2026-12-27T13:59:00Z" }
+  ],
+  "known": [
+    { "name": "acme::parcels::ShipmentView", "kind": "list" },
+    { "name": "acme::parcels::Unused", "kind": "delete" }
+  ],
+  "cases": [
+    {
+      "name": "default-compact-text",
+      "query": "",
+      "accept": null,
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "text": "timers[4 of 4 with calls]{name,kind,calls,failed,p50ms,p95ms,share}:\n  acme::parcels::ShipmentView,list,10,1,210,1866,63%\n  acme::rates::Rates,rateLookup,2,1,410,1121,27%\n  acme::parcels::Shipment,create,5,1,88,240,10%\n  acme::fast::Cache,hit,1,0,0.25,0.25,0%\nsince: 2026-12-27 12:04 (process start)   copy: 7c1e\nmore: top=100 · slowerThanMs=500 · changedSince=13:55\n"
+      }
+    },
+    {
+      "name": "default-json-via-accept",
+      "query": "",
+      "accept": "application/json",
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 200,
+        "contentType": "application/json; charset=utf-8",
+        "json": [
+          { "name": "acme::parcels::ShipmentView", "kind": "list", "calls": 10, "failed": 1, "totalMs": 3790, "p50Ms": 210, "p95Ms": 1900, "maxMs": 1900 },
+          { "name": "acme::rates::Rates", "kind": "rateLookup", "calls": 2, "failed": 1, "totalMs": 1610, "p50Ms": 410, "p95Ms": 1200, "maxMs": 1200 },
+          { "name": "acme::parcels::Shipment", "kind": "create", "calls": 5, "failed": 1, "totalMs": 592, "p50Ms": 88, "p95Ms": 240, "maxMs": 240 },
+          { "name": "acme::fast::Cache", "kind": "hit", "calls": 1, "failed": 0, "totalMs": 0.25, "p50Ms": 0.25, "p95Ms": 0.25, "maxMs": 0.25 }
+        ]
+      }
+    },
+    {
+      "name": "accept-wildcard-returns-text",
+      "query": "top=1",
+      "accept": "*/*",
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "text": "timers[1 of 4 with calls]{name,kind,calls,failed,p50ms,p95ms,share}:\n  acme::parcels::ShipmentView,list,10,1,210,1866,63%\nsince: 2026-12-27 12:04 (process start)   copy: 7c1e\nmore: top=50 · slowerThanMs=500 · changedSince=13:55\n"
+      }
+    },
+    {
+      "name": "accept-q-prefers-json",
+      "query": "top=1",
+      "accept": "application/json, text/plain;q=0.5",
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 200,
+        "contentType": "application/json; charset=utf-8",
+        "json": [
+          { "name": "acme::parcels::ShipmentView", "kind": "list", "calls": 10, "failed": 1, "totalMs": 3790, "p50Ms": 210, "p95Ms": 1900, "maxMs": 1900 }
+        ]
+      }
+    },
+    {
+      "name": "accept-q-prefers-text",
+      "query": "top=1",
+      "accept": "text/plain, application/json;q=0.5",
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "text": "timers[1 of 4 with calls]{name,kind,calls,failed,p50ms,p95ms,share}:\n  acme::parcels::ShipmentView,list,10,1,210,1866,63%\nsince: 2026-12-27 12:04 (process start)   copy: 7c1e\nmore: top=50 · slowerThanMs=500 · changedSince=13:55\n"
+      }
+    },
+    {
+      "name": "accept-json-q-zero-returns-text",
+      "query": "top=1",
+      "accept": "application/json;q=0",
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "text": "timers[1 of 4 with calls]{name,kind,calls,failed,p50ms,p95ms,share}:\n  acme::parcels::ShipmentView,list,10,1,210,1866,63%\nsince: 2026-12-27 12:04 (process start)   copy: 7c1e\nmore: top=50 · slowerThanMs=500 · changedSince=13:55\n"
+      }
+    },
+    {
+      "name": "filter-include-zero",
+      "query": "includeZero=true",
+      "accept": null,
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "text": "timers[5 of 5]{name,kind,calls,failed,p50ms,p95ms,share}:\n  acme::parcels::ShipmentView,list,10,1,210,1866,63%\n  acme::rates::Rates,rateLookup,2,1,410,1121,27%\n  acme::parcels::Shipment,create,5,1,88,240,10%\n  acme::fast::Cache,hit,1,0,0.25,0.25,0%\n  acme::parcels::Unused,delete,0,0,0,0,0%\nsince: 2026-12-27 12:04 (process start)   copy: 7c1e\nmore: top=100 · slowerThanMs=500 · changedSince=13:55\n"
+      }
+    },
+    {
+      "name": "filter-slower-than-ms",
+      "query": "slowerThanMs=500",
+      "accept": null,
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "text": "timers[2 of 4 with calls]{name,kind,calls,failed,p50ms,p95ms,share}:\n  acme::parcels::ShipmentView,list,10,1,210,1866,63%\n  acme::rates::Rates,rateLookup,2,1,410,1121,27%\nsince: 2026-12-27 12:04 (process start)   copy: 7c1e\nmore: top=100 · slowerThanMs=500 · changedSince=13:55\n"
+      }
+    },
+    {
+      "name": "filter-min-calls",
+      "query": "minCalls=5",
+      "accept": null,
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "text": "timers[2 of 4 with calls]{name,kind,calls,failed,p50ms,p95ms,share}:\n  acme::parcels::ShipmentView,list,10,1,210,1866,63%\n  acme::parcels::Shipment,create,5,1,88,240,10%\nsince: 2026-12-27 12:04 (process start)   copy: 7c1e\nmore: top=100 · slowerThanMs=500 · changedSince=13:55\n"
+      }
+    },
+    {
+      "name": "filter-changed-since-iso",
+      "query": "changedSince=2026-12-27T13:55:00Z",
+      "accept": null,
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "text": "timers[3 of 4 with calls]{name,kind,calls,failed,p50ms,p95ms,share}:\n  acme::parcels::ShipmentView,list,10,1,210,1866,63%\n  acme::rates::Rates,rateLookup,2,1,410,1121,27%\n  acme::fast::Cache,hit,1,0,0.25,0.25,0%\nsince: 2026-12-27 12:04 (process start)   copy: 7c1e\nmore: top=100 · slowerThanMs=500 · changedSince=13:55\n"
+      }
+    },
+    {
+      "name": "filter-changed-since-clock-hhmm",
+      "query": "changedSince=13:57",
+      "accept": null,
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "text": "timers[2 of 4 with calls]{name,kind,calls,failed,p50ms,p95ms,share}:\n  acme::parcels::ShipmentView,list,10,1,210,1866,63%\n  acme::fast::Cache,hit,1,0,0.25,0.25,0%\nsince: 2026-12-27 12:04 (process start)   copy: 7c1e\nmore: top=100 · slowerThanMs=500 · changedSince=13:55\n"
+      }
+    },
+    {
+      "name": "filter-combined",
+      "query": "slowerThanMs=200&minCalls=2&changedSince=13:55&top=1",
+      "accept": "application/json",
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 200,
+        "contentType": "application/json; charset=utf-8",
+        "json": [
+          { "name": "acme::parcels::ShipmentView", "kind": "list", "calls": 10, "failed": 1, "totalMs": 3790, "p50Ms": 210, "p95Ms": 1900, "maxMs": 1900 }
+        ]
+      }
+    },
+    {
+      "name": "bearer-case-insensitive",
+      "query": "top=1",
+      "accept": null,
+      "authorization": "bearer shared-timers-secret-key",
+      "expect": {
+        "status": 200,
+        "contentType": "text/plain; charset=utf-8",
+        "text": "timers[1 of 4 with calls]{name,kind,calls,failed,p50ms,p95ms,share}:\n  acme::parcels::ShipmentView,list,10,1,210,1866,63%\nsince: 2026-12-27 12:04 (process start)   copy: 7c1e\nmore: top=50 · slowerThanMs=500 · changedSince=13:55\n"
+      }
+    },
+    {
+      "name": "refuse-unknown-field",
+      "query": "slowerThan=500",
+      "accept": null,
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 400,
+        "error": { "error": "invalid_filter_field", "field": "slowerThan" }
+      }
+    },
+    {
+      "name": "refuse-invalid-include-zero",
+      "query": "includeZero=yes",
+      "accept": null,
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 400,
+        "error": { "error": "invalid_filter_value", "field": "includeZero", "expected": "boolean (true or false)" }
+      }
+    },
+    {
+      "name": "refuse-negative-slower-than-ms",
+      "query": "slowerThanMs=-1",
+      "accept": null,
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 400,
+        "error": { "error": "invalid_filter_value", "field": "slowerThanMs", "expected": "non-negative number (milliseconds)" }
+      }
+    },
+    {
+      "name": "refuse-non-numeric-slower-than-ms",
+      "query": "slowerThanMs=fast",
+      "accept": null,
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 400,
+        "error": { "error": "invalid_filter_value", "field": "slowerThanMs", "expected": "non-negative number (milliseconds)" }
+      }
+    },
+    {
+      "name": "refuse-negative-min-calls",
+      "query": "minCalls=-5",
+      "accept": null,
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 400,
+        "error": { "error": "invalid_filter_value", "field": "minCalls", "expected": "non-negative integer" }
+      }
+    },
+    {
+      "name": "refuse-fractional-min-calls",
+      "query": "minCalls=1.5",
+      "accept": null,
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 400,
+        "error": { "error": "invalid_filter_value", "field": "minCalls", "expected": "non-negative integer" }
+      }
+    },
+    {
+      "name": "refuse-invalid-changed-since-text",
+      "query": "changedSince=not-a-time",
+      "accept": null,
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 400,
+        "error": { "error": "invalid_filter_value", "field": "changedSince", "expected": "ISO-8601 timestamp or UTC time (HH:MM)" }
+      }
+    },
+    {
+      "name": "refuse-invalid-changed-since-calendar-date",
+      "query": "changedSince=2026-02-30T00:00:00Z",
+      "accept": null,
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 400,
+        "error": { "error": "invalid_filter_value", "field": "changedSince", "expected": "ISO-8601 timestamp or UTC time (HH:MM)" }
+      }
+    },
+    {
+      "name": "refuse-invalid-changed-since-clock",
+      "query": "changedSince=25:00",
+      "accept": null,
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 400,
+        "error": { "error": "invalid_filter_value", "field": "changedSince", "expected": "ISO-8601 timestamp or UTC time (HH:MM)" }
+      }
+    },
+    {
+      "name": "refuse-zero-top",
+      "query": "top=0",
+      "accept": null,
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 400,
+        "error": { "error": "invalid_filter_value", "field": "top", "expected": "positive integer" }
+      }
+    },
+    {
+      "name": "refuse-duplicate-param",
+      "query": "top=5&top=10",
+      "accept": null,
+      "authorization": "Bearer shared-timers-secret-key",
+      "expect": {
+        "status": 400,
+        "error": { "error": "invalid_filter_value", "field": "top", "expected": "single value" }
+      }
+    },
+    {
+      "name": "auth-missing-header-is-404",
+      "query": "",
+      "accept": null,
+      "authorization": null,
+      "expect": { "status": 404 }
+    },
+    {
+      "name": "auth-wrong-key-is-404",
+      "query": "",
+      "accept": null,
+      "authorization": "Bearer wrong-key",
+      "expect": { "status": 404 }
+    },
+    {
+      "name": "auth-wrong-key-with-bad-query-is-still-404",
+      "query": "top=bad",
+      "accept": null,
+      "authorization": "Bearer wrong-key",
+      "expect": { "status": 404 }
+    },
+    {
+      "name": "auth-unset-env-is-404",
+      "query": "",
+      "accept": null,
+      "authorization": "Bearer shared-timers-secret-key",
+      "unsetKey": true,
+      "expect": { "status": 404 }
+    }
+  ]
+}

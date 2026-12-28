@@ -1,6 +1,6 @@
 # Conformance coverage
 
-The MetaObjects standard ships **59 shared conformance corpora** under
+The MetaObjects standard ships **60 shared conformance corpora** under
 [`fixtures/`](../fixtures/). Every port runs every corpus that is *applicable to
 it* and asserts the same expected behaviour against the same fixtures. **This page
 is the inverse index**: fixture → feature doc + per-port pass status, and it is the
@@ -85,6 +85,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/writer-conformance/`](../fixtures/writer-conformance/) (ADR-0063 — the code writer generators write through) | 93 cases (33 core + 10 TypeScript + 9 Java + 12 Kotlin + 8 C# + 13 Python + 8 Rust) | ✓ (the first writer; core and TypeScript dialect) | ✓ (core and Java dialect; `JavaWriter` in `codegen-base`) | ✓ (core and Kotlin dialect; `KotlinWriter` in `codegen-kotlin`) | ✓ (core and C# dialect) | ✓ (core and Python dialect) | ✓ (core and Rust dialect) |
 | [`fixtures/contract-conformance/`](../fixtures/contract-conformance/) (FR-022 — the `contract-schema` and `openapi` generators' golden trees and refusals) | 26 cases (20 trees + 6 errors) | ✓ (one neutral engine, ADR-0034 Amendment 10; the generated API lanes also hold real traffic to the documents) | — | — | — | — | — |
 | [`fixtures/explorer-conformance/`](../fixtures/explorer-conformance/) (the docs view: a loaded project + the verify payload, manifest and routes in, one `explorer.json` out) | 5 cases (`shop`, `crm`, `groups`, `model-alone`, `quillhaven`) | ✓ | ✓ (`DocsView`, and the `docs-site` generator end to end) | ✓ (the JVM builder, through `codegen-kotlin`'s `docs-site`) | ✓ (`MetaObjects.DocsView`, and the `docs-site` generator end to end) | ✓ (`metaobjects.docs_view`, and the `docs-site` generator end to end) | ✓ (`metaobjects::docs_view`, and the `docs-site` generator end to end) |
+| [`fixtures/timers-endpoint-conformance/`](../fixtures/timers-endpoint-conformance/) (the `GET /timers` read surface of `metaobjects::timers`: constant-time env-var key guard, five filters, compact text and JSON, 400/404 refusals) | 28 cases | ✓ (`runtime-ts`, Fastify) | ✓ (`TimersEndpointTest` + Spring `MockMvc` `TimersRouteTest`) | — | — | — | — |
 
 **Rust (ADR-0065)** joined the table with its service stack. Its ledgers (the metamodel
 corpus's `server/rust/metaobjects/tests/conformance-expected-failures.json`, empty; the YAML
