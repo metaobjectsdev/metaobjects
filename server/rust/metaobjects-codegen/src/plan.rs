@@ -2021,6 +2021,25 @@ impl Plan {
                     continue;
                 }
                 if let Some(target) = bound_struct(index, by_node, tree, r) {
+                    if let Ok(refs) = metaobjects::validate::relationships::derive_m2m_references(
+                        tree, index, r, s.node,
+                    ) && (metaobjects::validate::relationships::composite_key_pairs(
+                        tree,
+                        index,
+                        refs.junction,
+                        refs.source_ref,
+                    )
+                    .is_err()
+                        || metaobjects::validate::relationships::composite_key_pairs(
+                            tree,
+                            index,
+                            refs.junction,
+                            refs.target_ref,
+                        )
+                        .is_err())
+                    {
+                        continue;
+                    }
                     traversals.push(Traversal {
                         name: tree.node(r).name.clone(),
                         target,

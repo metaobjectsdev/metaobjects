@@ -12,7 +12,7 @@ use metaobjects::naming::{
 use metaobjects::node::{NodeId, Tree};
 use metaobjects::rules_names::rules_names_of;
 use metaobjects::shared_table::shared_table_base;
-use metaobjects::validate::relationships::derive_m2m_fields;
+use metaobjects::validate::relationships::{composite_key_pairs, derive_m2m_references};
 use metaobjects::validate::util::ObjectIndex;
 
 use crate::generator::{ERR_UNSUPPORTED, GenContext, GenError};
@@ -77,6 +77,9 @@ pub struct TraversalPlan {
     pub table: String,
     pub source: ColumnPlan,
     pub target: ColumnPlan,
+    /// Composite key column pairs `(junction_col, target_field)`; empty for a one-column key.
+    pub source_key: Vec<(ColumnPlan, String)>,
+    pub target_key: Vec<(ColumnPlan, String)>,
     pub symmetric: bool,
     /// The path of the target's `TABLE`, and of its row type.
     pub target_table: String,
@@ -84,6 +87,12 @@ pub struct TraversalPlan {
     /// The target entity's package and model name, for its derived `list` permission.
     pub target_package: String,
     pub target_object: String,
+}
+
+impl TraversalPlan {
+    pub fn is_composite(&self) -> bool {
+        !self.source_key.is_empty() || !self.target_key.is_empty()
+    }
 }
 
 /// One stored entity, with everything its file needs resolved.
@@ -439,12 +448,26 @@ fn traversals(
             .copied()
             .find(|&c| tree.node(c).type_name == TYPE_RELATIONSHIP && tree.node(c).name == t.name)
             .ok_or_else(|| unsupported(format!("{what} is not a relationship")))?;
-        let m2m = derive_m2m_fields(tree, index, rel, s.node).map_err(unsupported)?;
+        let refs = derive_m2m_references(tree, index, rel, s.node).map_err(unsupported)?;
         let junction = plan
             .structs
             .iter()
-            .find(|j| j.node == m2m.junction)
+            .find(|j| j.node == refs.junction)
             .ok_or_else(|| unsupported(format!("{what}: its junction is not a planned entity")))?;
+        let first_field = |r: NodeId| -> Result<String, GenError> {
+            match tree.attr(r, "fields") {
+                Some(serde_json::Value::Array(items)) => items
+                    .iter()
+                    .find_map(serde_json::Value::as_str)
+                    .map(str::to_string)
+                    .ok_or_else(|| {
+                        unsupported(format!("{what}: junction reference has no @fields"))
+                    }),
+                _ => Err(unsupported(format!(
+                    "{what}: junction reference has no @fields"
+                ))),
+            }
+        };
         let column = |name: &str| -> Result<ColumnPlan, GenError> {
             let f = junction
                 .fields
@@ -475,6 +498,19 @@ fn traversals(
                     .map(str::to_string),
             })
         };
+        let resolve_pairs = |r: NodeId| -> Result<Vec<(ColumnPlan, String)>, GenError> {
+            let Some(pairs) =
+                composite_key_pairs(tree, index, refs.junction, r).map_err(unsupported)?
+            else {
+                return Ok(Vec::new());
+            };
+            pairs
+                .into_iter()
+                .map(|(f, tf)| Ok((column(&f)?, tf)))
+                .collect()
+        };
+        let source_key = resolve_pairs(refs.source_ref)?;
+        let target_key = resolve_pairs(refs.target_ref)?;
         let target = &plan.structs[t.target];
         deps.insert(target.crate_name.clone());
         let target_table = table_path(target, s, deps);
@@ -485,9 +521,11 @@ fn traversals(
             junction: junction.name.clone(),
             schema: resolve_table_schema(tree, junction.node, naming).map_err(fail)?,
             table: resolve_table_name(tree, junction.node, naming).map_err(fail)?,
-            source: column(&m2m.source_field)?,
-            target: column(&m2m.target_field)?,
-            symmetric: m2m.symmetric,
+            source: column(&first_field(refs.source_ref)?)?,
+            target: column(&first_field(refs.target_ref)?)?,
+            source_key,
+            target_key,
+            symmetric: refs.symmetric,
             target_table,
             target_row: format!("{}::{}", target.crate_name, target.type_name),
             target_package: tree.effective_package(target.node),

@@ -144,9 +144,17 @@ pub fn render<P: RepositoryParts + ?Sized>(
         let mut modules: Vec<String> = sc.entities.iter().map(|e| e.module.clone()).collect();
         modules.sort();
         let c = &plan.crates[&sc.model];
+        let mut deps = sc.deps.clone();
+        if sc
+            .entities
+            .iter()
+            .any(|e| e.traversals.iter().any(TraversalPlan::is_composite))
+        {
+            deps.insert("serde_json".to_string());
+        }
         files.push(EmittedFile::new(
             format!("{}/Cargo.toml", sc.name),
-            parts.manifest(&sc.name, c, &sc.deps),
+            parts.manifest(&sc.name, c, &deps),
         ));
         files.push(EmittedFile::new(
             format!("{}/rustfmt.toml", sc.name),
@@ -219,7 +227,11 @@ pub fn cargo_toml(name: &str, c: &CratePlan, deps: &BTreeSet<String>) -> String 
     m.blank().table("dependencies");
     m.entry(STORE_CRATE, &sibling_dep(STORE_CRATE));
     for dep in deps {
-        m.entry(dep, &dep_spec(&c.external_deps, dep));
+        if dep == "serde_json" {
+            m.entry(dep, &toml_string("1"));
+        } else {
+            m.entry(dep, &dep_spec(&c.external_deps, dep));
+        }
     }
     m.finish()
 }
@@ -304,6 +316,100 @@ fn through_item(w: &mut CodeWriter, t: &TraversalPlan) {
         format!("pub const {}: Through = ", t.constant),
         padded("Through {", fields, "};")
     ]);
+}
+
+fn composite_traversal_fn(w: &mut CodeWriter, key: &str, ty: &str, t: &TraversalPlan) {
+    let bind = if ty == "i32" || ty == "i64" {
+        "Bind::Int(i64::from(id))"
+    } else {
+        "Bind::Text(id.to_string())"
+    };
+    let junction = match &t.schema {
+        Some(s) => format!(r#"\"{s}\".\"{}\""#, t.table),
+        None => format!(r#"\"{}\""#, t.table),
+    };
+    let qcol = |c: &ColumnPlan| format!(r#"\"{}\""#, c.column);
+    let pairs_or = |ps: &[(ColumnPlan, String)], fb: &ColumnPlan| -> Vec<(ColumnPlan, String)> {
+        if ps.is_empty() {
+            vec![(fb.clone(), key.to_string())]
+        } else {
+            ps.to_vec()
+        }
+    };
+    let (src_pairs, tgt_pairs) = (
+        pairs_or(&t.source_key, &t.source),
+        pairs_or(&t.target_key, &t.target),
+    );
+    let push_match = |w: &mut CodeWriter, ps: &[(ColumnPlan, String)]| {
+        let cond = ps
+            .iter()
+            .map(|(c, _)| format!("!row[{}].is_null()", literal(&c.field)))
+            .collect::<Vec<_>>()
+            .join(" && ");
+        let cmps = ps
+            .iter()
+            .map(|(c, f)| {
+                format!(
+                    "Filter::field({}, Op::Eq, row[{}].clone())",
+                    literal(f),
+                    literal(&c.field)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        w.line(format!(
+            "if {cond} {{ clauses.push(Filter::And(vec![{cmps}])); }}"
+        ));
+    };
+    let head = piece![
+        format!("pub async fn {}<{CONN}>", t.function),
+        list(
+            "(",
+            [
+                "c: &mut C".into(),
+                format!("id: {ty}"),
+                "limit: Option<u64>".into(),
+                "offset: Option<u64>".into()
+            ],
+            ")"
+        ),
+        format!(" -> Result<Vec<{}>, StoreError> {{", t.target_row),
+    ];
+    w.blank();
+    w.prose(&format!(
+        "The rows `{}` relates to the row whose `{key}` is `id`, ordered by target key ascending.",
+        t.relation
+    ));
+    w.block(head, |w| {
+        w.line("if limit == Some(0) { return Ok(Vec::new()); }");
+        if t.symmetric {
+            let mut seen = BTreeSet::new();
+            let all: Vec<ColumnPlan> = src_pairs.iter().chain(&tgt_pairs).map(|(c, _)| c.clone()).filter(|c| seen.insert(c.field.clone())).collect();
+            let sel = all.iter().map(qcol).collect::<Vec<_>>().join(", ");
+            w.line(r#"let (p1, p2) = match c.engine() { Engine::Postgres => ("$1", "$2"), Engine::Sqlite => ("?", "?") };"#);
+            w.assign("let cols: &[Column] =", list("&[", all.iter().map(column_piece), "];"));
+            w.line(format!("let sql = format!(\"SELECT {sel} FROM {junction} WHERE {} = {{p1}} OR {} = {{p2}}\");", qcol(&t.source), qcol(&t.target)));
+            w.line("let id_val = serde_json::json!(id);");
+            w.line(format!("let rows = c.rows(&sql, vec![{bind}, {bind}], cols).await?;"));
+            w.line("let mut clauses = Vec::new();");
+            w.block("for row in rows {", |w| {
+                w.block(format!("if row[{}] == id_val {{", literal(&t.source.field)), |w| push_match(w, &tgt_pairs));
+                w.block(format!("if row[{}] == id_val {{", literal(&t.target.field)), |w| push_match(w, &src_pairs));
+            });
+        } else {
+            let sel = tgt_pairs.iter().map(|(c, _)| qcol(c)).collect::<Vec<_>>().join(", ");
+            w.line(r#"let ph = match c.engine() { Engine::Postgres => "$1", Engine::Sqlite => "?" };"#);
+            w.assign("let cols: &[Column] =", list("&[", tgt_pairs.iter().map(|(c, _)| column_piece(c)), "];"));
+            w.line(format!("let sql = format!(\"SELECT {sel} FROM {junction} WHERE {} = {{ph}}\");", qcol(&t.source)));
+            w.line(format!("let rows = c.rows(&sql, vec![{bind}], cols).await?;"));
+            w.line("let mut clauses = Vec::new();");
+            w.block("for row in rows {", |w| push_match(w, &tgt_pairs));
+        }
+        w.line("if clauses.is_empty() { return Ok(Vec::new()); }");
+        let sorts = tgt_pairs.iter().map(|(_, f)| format!("Sort {{ field: {}.into(), descending: false }}", literal(f))).collect::<Vec<_>>().join(", ");
+        w.line(format!("let query = Query {{ filter: Some(Filter::Or(clauses)), sort: vec![{sorts}], limit, offset, ..Query::default() }};"));
+        w.line(format!("meta_store::list(c, &{}, &query).await", t.target_table));
+    });
 }
 
 fn table_item(w: &mut CodeWriter, e: &StoredEntity) {
@@ -412,8 +518,11 @@ pub fn entity_file(e: &StoredEntity) -> Result<String, GenError> {
         "Column",
         "Kind",
     ];
-    if !e.traversals.is_empty() {
+    if e.traversals.iter().any(|t| !t.is_composite()) {
         names.push("Through");
+    }
+    if e.traversals.iter().any(TraversalPlan::is_composite) {
+        names.extend(["Bind", "Engine", "Op", "Sort"]);
     }
     names.sort_unstable();
     items.push(
@@ -424,7 +533,9 @@ pub fn entity_file(e: &StoredEntity) -> Result<String, GenError> {
     );
     items.push(item(|w| table_item(w, e)).map_err(wrap)?);
     for t in &e.traversals {
-        items.push(item(|w| through_item(w, t)).map_err(wrap)?);
+        if !t.is_composite() {
+            items.push(item(|w| through_item(w, t)).map_err(wrap)?);
+        }
     }
     let row = &e.row;
     let body = item(|w| {
@@ -455,6 +566,10 @@ pub fn entity_file(e: &StoredEntity) -> Result<String, GenError> {
                 "meta_store::get(c, &TABLE, id).await",
             );
             for t in &e.traversals {
+                if t.is_composite() {
+                    composite_traversal_fn(w, key, ty, t);
+                    continue;
+                }
                 function(
                     w,
                     &format!(
