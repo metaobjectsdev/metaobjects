@@ -194,11 +194,26 @@ class KotlinTimersCodegenTest {
             assertTrue(fitnessFiles.values.any { it.contains("CallTimers.openLayer(") })
             assertTrue(fitnessFiles.values.any { it.contains("CallTimers.timedLayer(") })
 
+            // Composite-PK entity (Friendship: [personAId, personBId]): /{id} routes omitted,
+            // so only list and create carry timers (no timer stands around any omitted route).
+            val compositeCtrl = fitnessFiles.getValue("fitness/FriendshipController.kt")
+            assertTrue(compositeCtrl.contains("CallTimers.openLayer(\"fitness::Friendship\", \"list\")"), compositeCtrl)
+            assertTrue(compositeCtrl.contains("CallTimers.openLayer(\"fitness::Friendship\", \"create\")"), compositeCtrl)
+            for (omitted in listOf("get", "update", "delete")) {
+                assertFalse(
+                    compositeCtrl.contains("CallTimers.openLayer(\"fitness::Friendship\", \"$omitted\")"),
+                    "omitted composite-key route $omitted must not carry a timer:\n$compositeCtrl",
+                )
+            }
+
             for (files in listOf(openFiles, guardedFiles, fitnessFiles)) {
                 for ((rel, content) in files) {
                     if (rel.endsWith(".kt")) {
                         val err = syntax.firstError(rel, content).orElse(null)
                         assertNull(err, "syntax error in $rel: $err")
+                        val opens = Regex("CallTimers\\.openLayer\\(").findAll(content).count()
+                        val closes = Regex("__t\\.close\\(\\)").findAll(content).count()
+                        assertEquals(opens, closes, "unbalanced openTimed/closeTimed in $rel")
                     }
                 }
             }
