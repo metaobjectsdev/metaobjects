@@ -5,6 +5,7 @@ package com.metaobjects.generator.kotlin
 // `mvn metaobjects:eject` and its own package is renamed — an explicit import, not
 // same-package bare-name resolution, is what keeps the ejected copy compiling.
 import com.metaobjects.config.ApiSettings
+import com.metaobjects.config.TimersSettings
 import com.metaobjects.config.WireFormat
 import com.metaobjects.generator.GeneratorException
 import com.metaobjects.generator.kotlin.ExposedApi
@@ -190,13 +191,47 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.commentLine(" * and delete this file if it is still on disk.")
     }
 
+    private var timerEntity: String? = null
+    private var timerSuffix: String = ""
+    private var timerActive = false
+
+    private fun timersEnabled(loader: MetaDataLoader): Boolean = loader.root.timersSettings.generate()
+
+    private fun timerOpFrom(signature: String): String {
+        val start = signature.indexOf("fun ").let { if (it >= 0) it + 4 else 0 }
+        val end = signature.indexOf('(', start).let { if (it >= 0) it else signature.length }
+        val name = signature.substring(start, end).trim()
+        return if (timerSuffix.isNotEmpty() && name.endsWith(timerSuffix)) name.removeSuffix(timerSuffix) else name
+    }
+
+    private fun openTimed(w: KotlinWriter, op: String) {
+        val entity = timerEntity ?: return
+        w.line("val __t = CallTimers.openLayer(${KotlinWriter.str(entity)}, ${KotlinWriter.str(op)})")
+        w.open("try {")
+    }
+
+    private fun closeTimed(w: KotlinWriter) {
+        if (timerEntity == null) return
+        w.reopen("} catch (__e: Throwable) {")
+        if (guardRequired) {
+            w.line("if (!(__e is ServiceRefusal && __e.status < 500)) __t.fail()")
+        } else {
+            w.line("__t.fail()")
+        }
+        w.line("throw __e")
+        w.reopen("} finally {")
+        w.line("__t.close()")
+        w.close("}")
+    }
+
     /** [valueFree]: a write to a table that holds a credential, see [KotlinRedaction.writeValueFree]. */
     private fun openTransactionHandler(w: KotlinWriter, signature: String, permission: String?, valueFree: Boolean = false) {
-        if (permission == null) {
+        if (permission == null && timerEntity == null) {
             w.open("$signature = transaction {")
         } else {
             w.open("$signature {")
-            w.line("requirePermission(${KotlinWriter.str(permission)}, request)")
+            openTimed(w, timerOpFrom(signature))
+            if (permission != null) w.line("requirePermission(${KotlinWriter.str(permission)}, request)")
             w.open("return transaction {")
         }
         if (valueFree) w.open("valueFree {")
@@ -205,7 +240,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     private fun closeTransactionHandler(w: KotlinWriter, permission: String?, valueFree: Boolean = false) {
         if (valueFree) w.close("}")
         w.close("}")
-        if (permission != null) w.close("}")
+        if (timerEntity != null) closeTimed(w)
+        if (permission != null || timerEntity != null) w.close("}")
     }
 
     /**
@@ -215,12 +251,20 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
      */
     private fun openCheckedHandler(w: KotlinWriter, signature: String, permission: String?) {
         w.open("$signature {")
+        if (timerEntity != null) {
+            openTimed(w, timerOpFrom(signature))
+            timerActive = true
+        }
         if (permission != null) w.line("requirePermission(${KotlinWriter.str(permission)}, request)")
     }
 
     /** [openCheckedHandler] for a handler whose parameter list is already open. */
     private fun reopenCheckedHandler(w: KotlinWriter, returnType: String, permission: String?) {
         w.reopen("): $returnType {")
+        if (timerEntity != null) {
+            openTimed(w, "list")
+            timerActive = true
+        }
         if (permission != null) w.line("requirePermission(${KotlinWriter.str(permission)}, request)")
     }
 
@@ -232,6 +276,10 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     private fun closeCheckedHandler(w: KotlinWriter, valueFree: Boolean = false) {
         if (valueFree) w.close("}")
         w.close("}")
+        if (timerActive) {
+            closeTimed(w)
+            timerActive = false
+        }
         w.close("}")
     }
 
@@ -809,6 +857,10 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.use("java.time.LocalDate")
         w.use("java.time.LocalDateTime")
         w.use("java.time.LocalTime")
+        timerEntity = if (timersEnabled(loader)) entity.name else null
+        timerSuffix = ""
+        timerActive = false
+        if (timerEntity != null) w.use("com.metaobjects.timers.CallTimers")
         if (tablePkg != pkg) w.use(if (tablePkg.isEmpty()) tableObjectName else "$tablePkg.$tableObjectName")
         for (line in KotlinM2mSupport.importLines(m2mNavs, pkg, junction = false, dataClass = true)) {
             w.use("$line")
@@ -1403,6 +1455,11 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.use("java.time.LocalDate")
         w.use("java.time.LocalDateTime")
         w.use("java.time.LocalTime")
+        val tphTimers = timersEnabled(loader)
+        timerEntity = if (tphTimers) base.name else null
+        timerSuffix = ""
+        timerActive = false
+        if (tphTimers) w.use("com.metaobjects.timers.CallTimers")
         for (line in KotlinM2mSupport.importLines(tphNavs, pkg, junction = false, dataClass = true)) {
             w.use("$line")
         }
@@ -1483,6 +1540,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             val seg = st.routeSegment
             val disc = "$discEnum.${st.value}"   // e.g. AuthType.Bridge
             val sfx = capitalizeFirst(st.value)   // method-name suffix, e.g. Bridge
+            timerEntity = if (tphTimers) st.entity.name else null
+            timerSuffix = sfx
             val stListPerm = if (guardRequired) CrudPermissions.permission(st.entity, CrudPermissions.VERB_LIST) else null
             val stGetPerm = if (guardRequired) CrudPermissions.permission(st.entity, CrudPermissions.VERB_GET) else null
             val stCreatePerm = if (guardRequired) CrudPermissions.permission(st.entity, CrudPermissions.VERB_CREATE) else null
@@ -2783,6 +2842,10 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.use("java.time.LocalDate")
         w.use("java.time.LocalDateTime")
         w.use("java.time.LocalTime")
+        timerEntity = if (timersEnabled(loader)) entity.name else null
+        timerSuffix = ""
+        timerActive = false
+        if (timerEntity != null) w.use("com.metaobjects.timers.CallTimers")
         w.blank()
 
         appendSortRules(w, shortName, sortRuleFields, RestSurfaceGate.declaredEntityTextSortCases(entity))
@@ -2908,15 +2971,17 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             return
         }
         val toFile = "if (format != null && format != \"json\") export$suffix(format, withCount, request)"
-        if (permission == null) {
+        if (permission == null && timerEntity == null) {
             w.close("): ResponseEntity<Any> =")
             w.indented { w.line(toFile) }
             w.indented { w.line("else listRows$suffix(withCount, request)") }.blank()
         } else {
             w.reopen("): ResponseEntity<Any> {")
-            w.line("requirePermission(${KotlinWriter.str(permission)}, request)")
+            openTimed(w, "list")
+            if (permission != null) w.line("requirePermission(${KotlinWriter.str(permission)}, request)")
             w.line("return $toFile")
             w.indented { w.line("else listRows$suffix(withCount, request)") }
+            closeTimed(w)
             w.close("}").blank()
         }
         w.open("private fun listRows$suffix(")
@@ -3071,15 +3136,17 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         if (export != ListExport.NONE) w.line("@RequestParam(required = false, name = \"format\") format: String?,")
         w.line("request: HttpServletRequest,")
         if (export == ListExport.FILE) {
-            if (permission == null) {
+            if (permission == null && timerEntity == null) {
                 w.close("): ResponseEntity<Any> =")
                 w.indented { w.line("if (format != null) export(format, limit, offset, withCount, request)") }
                 w.indented { w.line("else listRows(limit, offset, withCount, request)") }.blank()
             } else {
                 w.reopen("): ResponseEntity<Any> {")
-                w.line("requirePermission(${KotlinWriter.str(permission)}, request)")
+                openTimed(w, "list")
+                if (permission != null) w.line("requirePermission(${KotlinWriter.str(permission)}, request)")
                 w.line("return if (format != null) export(format, limit, offset, withCount, request)")
                 w.indented { w.line("else listRows(limit, offset, withCount, request)") }
+                closeTimed(w)
                 w.close("}").blank()
             }
             w.open("private fun listRows(")

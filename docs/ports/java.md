@@ -854,8 +854,9 @@ failures, total, fastest, slowest and 100 logarithmic buckets for `p50Ms`, `p95M
 capped at 10,000 distinct names per process with a single overflow row (`__other__` / `overflow`)
 for any beyond the cap. A call that passes through multiple instrumented layers (for example a
 generated Spring controller calling `ObjectManagerDB`) is timed once at the outermost layer. A
-failing or throwing call is counted and its exception passes through unchanged; timer internals
-never cause a call to fail. Reading via `CallTimers.snapshot()` never resets counters.
+failing or throwing call is counted and its exception passes through unchanged (refusals with a
+status under 500 are counted as calls, not failures); timer internals never cause a call to fail.
+Reading via `CallTimers.snapshot()` never resets counters.
 
 Hand-written code can time any step in one line, whether `timers.generate` is on or off:
 

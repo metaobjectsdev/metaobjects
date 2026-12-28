@@ -151,6 +151,21 @@ function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
   );
 }
 
+/**
+ * True when an error thrown from a timed call counts as a failure: any error without an HTTP
+ * client status (400–499). Mirrors `route-errors.ts` (`isDeliberateClientError`), reading
+ * `statusCode` (Fastify) before `status` (Hono / Refusal). Never throws.
+ */
+function isFailureError(err: unknown): boolean {
+  try {
+    const o = err as { statusCode?: unknown; status?: unknown } | null;
+    const status = typeof o?.statusCode === "number" ? o.statusCode : o?.status;
+    return !(typeof status === "number" && status >= 400 && status < 500);
+  } catch {
+    return true;
+  }
+}
+
 function toSnapshotRow(rec: TimerRecord): TimerSnapshotRow {
   const minMs = rec.calls > 0 ? rec.minMs : 0;
   return {
@@ -225,7 +240,7 @@ export class TimerRegistry {
     try {
       result = fn();
     } catch (err) {
-      this.record(name, kind, timerElapsed(start), true);
+      this.record(name, kind, timerElapsed(start), isFailureError(err));
       throw err;
     }
     if (isPromiseLike(result)) {
@@ -235,7 +250,7 @@ export class TimerRegistry {
           return value;
         },
         (err) => {
-          this.record(name, kind, timerElapsed(start), true);
+          this.record(name, kind, timerElapsed(start), isFailureError(err));
           throw err;
         },
       ) as T;
