@@ -3,7 +3,7 @@
 // expansion) using only `@metaobjectsdev/metadata/constants` so every web bundle stays node-free.
 
 import {
-  API_SUBTYPE_OPERATIONAL, BUILT_IN_GROUP_ACTIONS, CHILD_REF_SEPARATOR, DOC_ATTR_TITLE,
+  ACTION_ATTR_CONFIRM, API_SUBTYPE_OPERATIONAL, BUILT_IN_GROUP_ACTIONS, CHILD_REF_SEPARATOR, DOC_ATTR_TITLE,
   FIELD_ATTR_AUTO_SET, FIELD_ATTR_CURRENCY, FIELD_ATTR_CURRENCY_DEFAULT, FIELD_ATTR_DB_COLUMN_TYPE,
   FIELD_ATTR_DB_DEFAULT, FIELD_ATTR_DEFAULT,
   FIELD_ATTR_FILTERABLE, FIELD_ATTR_FORM_EXCLUDE, FIELD_ATTR_INT_VALUE_MAP, FIELD_ATTR_MUTABILITY,
@@ -19,7 +19,7 @@ import {
   OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_PROJECTION, OBJECT_SUBTYPE_REPORT, OBJECT_SUBTYPE_VALUE,
   OPERATION_ATTR_INPUT_REF, OPERATION_ATTR_OBJECT_REF, OPERATION_ATTR_OUTPUT_REF,
   OPERATION_ATTR_TRANSITIONS, OPERATION_SUBTYPE_COMMAND,
-  PACKAGE_SEPARATOR, RELATIONSHIP_ATTR_OBJECT_REF, REPORT_DIMENSION_GRAIN_SEPARATOR,
+  PACKAGE_SEPARATOR, PLACE_ATTR_OPENS, RELATIONSHIP_ATTR_OBJECT_REF, REPORT_DIMENSION_GRAIN_SEPARATOR,
   TRANSITION_ATTR_CONDITION, TRANSITION_ATTR_FROM, TRANSITION_ATTR_PERMISSION,
   TRANSITION_ATTR_PUBLIC, TRANSITION_ATTR_TO,
   VALIDATOR_SUBTYPE_REQUIRED,
@@ -54,7 +54,7 @@ export interface RuntimeGroupViewEntry {
 const BUILTIN_ACTION_SET = new Set<string>(BUILT_IN_GROUP_ACTIONS);
 const TRANSITION_COMPARE_ATTRS = [
   TRANSITION_ATTR_FROM, TRANSITION_ATTR_TO, TRANSITION_ATTR_CONDITION,
-  TRANSITION_ATTR_PERMISSION, TRANSITION_ATTR_PUBLIC,
+  TRANSITION_ATTR_PERMISSION, TRANSITION_ATTR_PUBLIC, PLACE_ATTR_OPENS, ACTION_ATTR_CONFIRM,
 ] as const;
 
 export function strList(value: unknown): string[] {
@@ -195,6 +195,13 @@ export function commandTargetOf(
   return { target, ...(keys.length === 1 && !keys[0]!.isArray ? { keyField: keys[0]!.name } : {}) };
 }
 
+/** Whether a command addresses one row: its input borrows one entity's whole key, with no array field. */
+export function commandIsKeyed(model: MetaModelRead, op: MetaOperationRead, apiPkg?: string): boolean {
+  const input = resolveObjectRef(model, op.attr(OPERATION_ATTR_INPUT_REF), op.package ?? apiPkg ?? model.package);
+  const borrowed = input?.subType === OBJECT_SUBTYPE_VALUE ? [...borrowedKeys(model, input).values()] : [];
+  return borrowed.length === 1 && !borrowed[0]!.some((f) => f.isArray);
+}
+
 export function restPathFor(object: MetaRead, model?: MetaModelRead): string {
   if (model !== undefined) return objectAddressOf(model, object);
   const custom = object.attr(OBJECT_ATTR_COLLECTION_NAME);
@@ -298,6 +305,12 @@ export function findGroup(object: MetaRead, name: string): MetaNodeRead | undefi
   return object.groups?.().find((g) => g.subType === GROUP_SUBTYPE_VIEWS && g.name === name);
 }
 
+/** The `group.views` a member name nests; on an entity "create"/"update" name the built-in action instead. */
+export function findSectionGroup(object: MetaRead, name: string): MetaNodeRead | undefined {
+  const isActionName = object.subType === OBJECT_SUBTYPE_ENTITY && (name === GROUP_NAME_CREATE || name === GROUP_NAME_UPDATE);
+  return isActionName ? undefined : findGroup(object, name);
+}
+
 function isRequired(field: MetaFieldRead): boolean {
   return field.attr(FIELD_ATTR_REQUIRED) === true || (field.validators?.().some((v) => v.subType === VALIDATOR_SUBTYPE_REQUIRED) ?? false);
 }
@@ -311,7 +324,7 @@ export function lineageOf(model: MetaModelRead, object: MetaRead): MetaRead[] {
   return out;
 }
 
-function sameTransition(a: MetaNodeRead, b: MetaNodeRead): boolean {
+export function sameTransition(a: MetaNodeRead, b: MetaNodeRead): boolean {
   return TRANSITION_COMPARE_ATTRS.every((k) => JSON.stringify(a.attr(k)) === JSON.stringify(b.attr(k)));
 }
 
@@ -418,8 +431,7 @@ export function groupViews(model: MetaModelRead, object: MetaRead, name: string)
             out.push({ text, kind: "relationship", relationship: rel, ...(target ? { target } : {}), ...(section ? { section } : {}) });
             continue;
           }
-          const isActionName = isEntity && (text === GROUP_NAME_CREATE || text === GROUP_NAME_UPDATE);
-          const sub = isActionName ? undefined : findGroup(object, text);
+          const sub = findSectionGroup(object, text);
           if (sub !== undefined) {
             if (!visiting.has(sub.name)) { visiting.add(sub.name); walk(sub, sub); visiting.delete(sub.name); }
             continue;

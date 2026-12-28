@@ -99,9 +99,18 @@ export interface MetaRead {
   sources?(): MetaNodeRead[];
 }
 
+/** Optional project tenancy settings matching `.metaobjects/config.json`'s `tenancy` block. */
+export interface RuntimeTenancySettings {
+  readonly tenant: string;
+  readonly shared?: readonly string[] | undefined;
+  readonly ownedBy?: Readonly<Record<string, string>> | undefined;
+  readonly sharedDefaults?: readonly string[] | undefined;
+}
+
 /** The whole model, as returned by `loadMetaModel`. */
 export interface MetaModelRead {
   readonly package?: string | undefined;
+  readonly tenancy?: RuntimeTenancySettings | undefined;
   objects(): MetaRead[];
   object(name: string): MetaRead | undefined;
   places?(): MetaPlaceRead[];

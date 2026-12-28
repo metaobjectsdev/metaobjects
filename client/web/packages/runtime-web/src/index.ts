@@ -12,6 +12,7 @@ export type { MetaColumn, MetaGrid } from "./grid-from-metadata.js";
 export type {
   MetaRead, MetaFieldRead, MetaViewRead, MetaLayoutRead, MetaModelRead, AttrReader,
   MetaNodeRead, MetaOperationRead, MetaApiRead, MetaPlaceRead, MetaAppRead,
+  RuntimeTenancySettings,
 } from "./meta-read.js";
 export { loadMetaModel } from "./load-meta-model.js";
 export { canvasToJpegBlob } from "./canvas-to-jpeg-blob.js";
@@ -134,13 +135,30 @@ export { buildActionsDescriptor, buildListDescriptor } from "./screens/list-desc
 export {
   objectAddressOf, isAppendOnlyObject, objectVerbsOf, isPolymorphicBase, tphBaseOf,
   isDrawnObject, objectQualifierOf, derivedPlaceNameFor, writtenPlaceNameFor,
-  screenKindOf, canonicalOpensTarget,
+  screenKindOf, canonicalOpensTarget, transitionDeclaringPackageOf,
 } from "./screens/surface-rules.js";
 export type { SurfaceCrudVerb, ResolvedOpensTarget } from "./screens/surface-rules.js";
 export type {
   ListColumnLinkDescriptor, ListColumnDescriptor, RuntimeActionDescriptor,
   ListScreenDescriptor, BuildListDescriptorOptions,
 } from "./screens/list-descriptor.js";
+export { buildFormDescriptor, buildFormSchema } from "./screens/form-descriptor.js";
+export type {
+  RuntimeFormIssue, RuntimeFormSchema, RuntimeFormSchemaOptions, RuntimeFormFieldEntry,
+  RuntimeJoinedSectionDescriptor, RuntimeFormLayoutNode, RuntimeReferencePickerSpec,
+  RuntimeEntityFieldMeta, RuntimeEntityMeta, RuntimeWholeFormConfig, BuildFormDescriptorOptions,
+  FormScreenDescriptor,
+} from "./screens/form-descriptor.js";
+export { buildRecordDescriptor } from "./screens/record-descriptor.js";
+export type {
+  RecordFieldDescriptor, RelatedListColumnDescriptor, RelatedListDescriptor,
+  RecordSectionBlockDescriptor, RecordActionsDescriptor, RecordScreenDescriptor,
+} from "./screens/record-descriptor.js";
+export { buildPlacesDescriptor } from "./screens/places-descriptor.js";
+export type {
+  RuntimePlaceKind, RuntimePlaceDescriptor, RuntimeScreenArrow,
+  RuntimeMenuNode, RuntimeFrameDescriptor, PlacesScreenDescriptor,
+} from "./screens/places-descriptor.js";
 export type {
   ScreenComponent, PageBindingObject, PageBinding, ScreenPages,
   DrawSurface, BuiltinDrawKey, DrawContext, DrawRenderer, DrawSurfaces, DrawBinding, ScreenDraw,

@@ -16,7 +16,7 @@ import {
   SOURCE_ROLE_PRIMARY, SOURCE_SUBTYPE_RDB, STANDARD_GROUP_NAMES,
 } from "@metaobjectsdev/metadata/constants";
 import type { MetaModelRead, MetaNodeRead, MetaPlaceRead, MetaRead } from "../meta-read.js";
-import { findGroup, hasItemRouteFor, lineageOf, resolveObjectRef } from "./group-views.js";
+import { findGroup, hasItemRouteFor, lineageOf, resolveObjectRef, sameTransition } from "./group-views.js";
 import { collectionSegmentFor } from "./place.js";
 
 export type SurfaceCrudVerb = "list" | "get" | "create" | "update" | "delete";
@@ -185,11 +185,23 @@ export function resolveWrittenPlace(model: MetaModelRead, raw: string, fromPkg: 
   return topIn(own) ?? topIn("") ?? stepIn(own) ?? stepIn("");
 }
 
+/** Package of the entity in `lineage` that declared `transition` (nearest-to-root matching ancestor). */
+export function transitionDeclaringPackageOf(
+  model: MetaModelRead, object: MetaRead, fieldName: string, transition: MetaNodeRead, lineage: readonly MetaRead[],
+): string | undefined {
+  for (let i = lineage.length - 1; i >= 0; i--) {
+    const ancestor = lineage[i]!;
+    const hit = ancestor.fields().find((f) => f.name === fieldName)?.transitions?.().find((t) => t.name === transition.name);
+    if (hit !== undefined && sameTransition(hit, transition)) return ancestor.package ?? model.package ?? "";
+  }
+  return object.package ?? model.package ?? "";
+}
+
 /** Rule 4d: Resolve an `@opens` ref to its canonical place name, key requirement, and target object. */
 export function canonicalOpensTarget(
-  model: MetaModelRead, owner: MetaRead, raw: string, allowShortForm: boolean,
+  model: MetaModelRead, owner: MetaRead, raw: string, allowShortForm: boolean, fromPkg?: string,
 ): ResolvedOpensTarget {
-  const pkg = owner.package ?? model.package;
+  const pkg = fromPkg ?? owner.package ?? model.package;
   if (allowShortForm && !raw.includes(CHILD_REF_SEPARATOR) && !raw.includes(PACKAGE_SEPARATOR)) {
     const kind = screenKindOf(model, owner, raw);
     if (kind !== undefined) {

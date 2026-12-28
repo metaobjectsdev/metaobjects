@@ -8,3 +8,4 @@
   `commandTargetOf`), plus cross-port `/_meta` screens coverage on
   `fixtures/screen-map-conformance/model.json` across TypeScript, C#, Java, Kotlin, Python,
   and Rust. Generated output is unchanged.
+  A command's or inherited transition's `@opens` now resolves in the package that declares it, so a cross-package target no longer warns.
