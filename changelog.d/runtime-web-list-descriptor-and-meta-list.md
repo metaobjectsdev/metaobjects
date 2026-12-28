@@ -1,0 +1,2 @@
+- **runtime-web, tanstack: runtime list & action screen descriptors and `<MetaList>` / `<MetaModelProvider>`.**
+  `@metaobjectsdev/runtime-web` now exports `buildListDescriptor` and `buildActionsDescriptor` to construct the same list, column, filter, reference, hotlink, and action descriptors from `GET /_meta` that `codegen-ts-tanstack` emits at build time. `@metaobjectsdev/tanstack` adds `<MetaModelProvider>`, `useOptionalMetaModel`, `columnsFromDescriptor`, and `<MetaList>`, rendering runtime lists on the shared `EntityListView` component without generated code.

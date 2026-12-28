@@ -7,7 +7,7 @@ export type {
 } from "./filter-qs.js";
 export type { EntityFetcher, GridConfig } from "./fetcher.js";
 export { joinBaseUrl } from "./join-base-url.js";
-export { buildGrid } from "./grid-from-metadata.js";
+export { buildGrid, resolveRuntimeGridDefaultSort } from "./grid-from-metadata.js";
 export type { MetaColumn, MetaGrid } from "./grid-from-metadata.js";
 export type {
   MetaRead, MetaFieldRead, MetaViewRead, MetaLayoutRead, MetaModelRead, AttrReader,
@@ -130,6 +130,17 @@ export {
 export type {
   RuntimeGroupEntryKind, RuntimeGroupActionKind, RuntimeGroupViewEntry,
 } from "./screens/group-views.js";
+export { buildActionsDescriptor, buildListDescriptor } from "./screens/list-descriptor.js";
+export {
+  objectAddressOf, isAppendOnlyObject, objectVerbsOf, isPolymorphicBase, tphBaseOf,
+  isDrawnObject, objectQualifierOf, derivedPlaceNameFor, writtenPlaceNameFor,
+  screenKindOf, canonicalOpensTarget,
+} from "./screens/surface-rules.js";
+export type { SurfaceCrudVerb, ResolvedOpensTarget } from "./screens/surface-rules.js";
+export type {
+  ListColumnLinkDescriptor, ListColumnDescriptor, RuntimeActionDescriptor,
+  ListScreenDescriptor, BuildListDescriptorOptions,
+} from "./screens/list-descriptor.js";
 export type {
   ScreenComponent, PageBindingObject, PageBinding, ScreenPages,
   DrawSurface, BuiltinDrawKey, DrawContext, DrawRenderer, DrawSurfaces, DrawBinding, ScreenDraw,

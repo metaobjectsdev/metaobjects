@@ -1,6 +1,11 @@
 // View concern constants — subtypes and attr keys for the view.* type family.
 
 import { SUBTYPE_BASE } from "../../shared/base-types.js";
+import {
+  FIELD_SUBTYPE_BOOLEAN, FIELD_SUBTYPE_CURRENCY, FIELD_SUBTYPE_DATE, FIELD_SUBTYPE_DECIMAL,
+  FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_ENUM, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_INT,
+  FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_TIME, FIELD_SUBTYPE_TIMESTAMP,
+} from "../../core/field/field-constants.js";
 
 // ---------------------------------------------------------------------------
 // View subtypes (14)
@@ -66,3 +71,17 @@ export const VIEW_IMAGE_ATTR_MAX_EDGE = "maxEdge";
 export const VIEW_IMAGE_ATTR_STORE = "store";
 export const VIEW_IMAGE_ATTR_ACCEPT = "accept";
 export const VIEW_IMAGE_ATTR_MAX_BYTES = "maxBytes";
+
+/** Default view subtype for a field subtype when no explicit `view.*` child is chosen. */
+export function defaultViewForSubType(subType: string): string {
+  switch (subType) {
+    case FIELD_SUBTYPE_BOOLEAN: return VIEW_SUBTYPE_CHECKBOX;
+    case FIELD_SUBTYPE_INT: case FIELD_SUBTYPE_LONG: case FIELD_SUBTYPE_DOUBLE:
+    case FIELD_SUBTYPE_FLOAT: case FIELD_SUBTYPE_DECIMAL: return VIEW_SUBTYPE_NUMBER;
+    case FIELD_SUBTYPE_DATE: case FIELD_SUBTYPE_TIME:
+    case FIELD_SUBTYPE_TIMESTAMP: return VIEW_SUBTYPE_DATE;
+    case FIELD_SUBTYPE_CURRENCY: return VIEW_SUBTYPE_CURRENCY;
+    case FIELD_SUBTYPE_ENUM: return VIEW_SUBTYPE_DROPDOWN;
+    default: return VIEW_SUBTYPE_TEXT;
+  }
+}
