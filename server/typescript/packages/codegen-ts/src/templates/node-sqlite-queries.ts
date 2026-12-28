@@ -10,6 +10,7 @@
 import {
   FIELD_ATTR_AUTO_SET, AUTO_SET_ON_CREATE, AUTO_SET_ON_UPDATE,
   FIELD_ATTR_LOCAL_TIME,
+  FIELD_ATTR_UNIQUE,
   FIELD_ATTR_VALUE_TYPE,
   FIELD_SUBTYPE_BOOLEAN, FIELD_SUBTYPE_CURRENCY, FIELD_SUBTYPE_DECIMAL, FIELD_SUBTYPE_DOUBLE,
   FIELD_SUBTYPE_ENUM, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG,
@@ -377,19 +378,69 @@ function writeFindById(w: TsWriter, fnName: string, surface: Surface, ctx: Rende
   writeFindOne(w, fnName, key, surface, support(keyed, ctx));
 }
 
+interface DeclaredUniqueKey {
+  readonly fields: readonly string[];
+  /** On a TPH subtype: true when inherited from the base (unfiltered index), false when subtype-declared (partial index). */
+  readonly fromBase?: boolean;
+  /** Concrete subtypes sharing a subtype-declared key (for its partial-index WHERE predicate). */
+  readonly declarerSubs?: readonly MetaObject[];
+}
+
 /**
- * `find<Entity>By<Key>` for each `identity.secondary`. One with a `@where` or an `@expr` is left out:
- * its fields alone do not name one row. Two keys over the same fields share the one function.
- * A name in `taken` stays with its owner, so that key gets none.
+ * Every unconditional unique key of `obj`: each `identity.secondary` without `@where` or `@expr`,
+ * followed by each non-derived field marked `@unique: true`.
+ */
+function declaredUniqueKeys(
+  obj: MetaObject,
+  keyed: MetaObject,
+  concreteSubs: readonly MetaObject[] = [],
+): DeclaredUniqueKey[] {
+  const isSub = keyed !== obj;
+  const baseSecondaries = isSub ? new Set(keyed.secondaryIdentities()) : undefined;
+  const baseUniques = isSub
+    ? new Set(keyed.fields().filter((f) => f.attr(FIELD_ATTR_UNIQUE) === true).map((f) => f.name))
+    : undefined;
+  const out: DeclaredUniqueKey[] = [];
+  for (const identity of obj.secondaryIdentities()) {
+    if (identity.attr(IDENTITY_ATTR_WHERE) !== undefined || identity.attr(IDENTITY_ATTR_EXPR) !== undefined) continue;
+    if (identity.fields.length === 0) continue;
+    if (!isSub) {
+      out.push({ fields: identity.fields });
+      continue;
+    }
+    const fromBase = baseSecondaries!.has(identity);
+    out.push({
+      fields: identity.fields,
+      fromBase,
+      ...(fromBase ? {} : { declarerSubs: concreteSubs.filter((sub) => sub.secondaryIdentities().includes(identity)) }),
+    });
+  }
+  for (const field of obj.fields()) {
+    if (field.isDerived() || field.attr(FIELD_ATTR_UNIQUE) !== true) continue;
+    if (!isSub) {
+      out.push({ fields: [field.name] });
+      continue;
+    }
+    const fromBase = baseUniques!.has(field.name);
+    out.push({
+      fields: [field.name],
+      fromBase,
+      ...(fromBase ? {} : { declarerSubs: concreteSubs.filter((sub) => sub.fields().includes(field)) }),
+    });
+  }
+  return out;
+}
+
+/**
+ * `find<Entity>By<Key>` for each `identity.secondary` without `@where`/`@expr` and each `@unique: true`
+ * field. Two keys over the same fields share one function; a name in `taken` stays with its owner.
  */
 function writeFindByKeys(w: TsWriter, surface: Surface, ctx: RenderContext, keyed: MetaObject, taken: Set<string>): void {
   const { obj } = surface;
   const columns = new Map(surface.columns.map((c) => [c.key, c.field]));
-  for (const identity of obj.secondaryIdentities()) {
-    if (identity.attr(IDENTITY_ATTR_WHERE) !== undefined || identity.attr(IDENTITY_ATTR_EXPR) !== undefined) continue;
-    const { fields } = identity;
+  for (const { fields } of declaredUniqueKeys(obj, keyed)) {
     const fnName = findByKeyFnName(obj.name, fields);
-    if (fields.length === 0 || taken.has(fnName) || !fields.every((f) => columns.has(f))) continue;
+    if (taken.has(fnName) || !fields.every((f) => columns.has(f))) continue;
     taken.add(fnName);
     const key = fields.map((f) => ({ field: f, param: paramName(f), type: tsType(undefined, columns.get(f)!, ctx) }));
     writeFindOne(w, fnName, key, surface, support(keyed, ctx));
@@ -482,26 +533,24 @@ function writeUpserts(
   const db = w.useType("DatabaseSync", "node:sqlite");
   const byKey = new Map(written.map((c) => [c.key, c.field]));
   const writableCreate = new Set(insertSchemaFields(obj).map((f) => f.name));
-  const baseSecondaries = pin === undefined ? undefined : new Set(keyed.secondaryIdentities());
   const concreteSubs = pin === undefined ? [] : tphConcreteSubtypes(keyed, ctx.loadedRoot);
   const discColName = pin === undefined ? undefined : written.find((c) => c.key === pin.disc)?.dbName;
   const discField = pin === undefined ? undefined : keyed.findField(pin.disc);
 
-  for (const identity of obj.secondaryIdentities()) {
-    if (identity.attr(IDENTITY_ATTR_WHERE) !== undefined || identity.attr(IDENTITY_ATTR_EXPR) !== undefined) continue;
-    const { fields } = identity;
+  for (const key of declaredUniqueKeys(obj, keyed, concreteSubs)) {
+    const { fields } = key;
     const fnName = `upsert${obj.name}By${fields.map((f) => f.charAt(0).toUpperCase() + f.slice(1)).join("And")}`;
-    if (fields.length === 0 || taken.has(fnName) || !fields.every((f) => byKey.has(f) && writableCreate.has(f))) continue;
+    if (taken.has(fnName) || !fields.every((f) => byKey.has(f) && writableCreate.has(f))) continue;
     taken.add(fnName);
     const keyProps = fields.filter((f) => f !== pin?.disc).map((f) => `${f}: ${inputFieldType(byKey.get(f)!, ctx)}`).join("; ");
     const dataType = keyProps.length === 0 ? createInputName(obj) : `${createInputName(obj)} & { ${keyProps} }`;
     const payload = pin === undefined ? "data" : `{ ...data, ${pin.disc}: ${str(pin.value)} }`;
     let upsertOpts = "";
     if (pin !== undefined && surface.scope !== undefined) {
-      if (baseSecondaries!.has(identity)) {
+      if (key.fromBase === true) {
         upsertOpts = `, { updateWhere: ${surface.scope} }`;
       } else if (discColName !== undefined) {
-        const values = concreteSubs.filter((sub) => sub.secondaryIdentities().includes(identity))
+        const values = (key.declarerSubs ?? [])
           .map((sub) => sub.ownAttr(OBJECT_ATTR_DISCRIMINATOR_VALUE)).filter((v): v is string => typeof v === "string").sort();
         const codec = discField === undefined ? undefined : mapColumnType(discField, "sqlite").enumIntCustomType;
         const lit = (v: string): string => {
@@ -522,20 +571,22 @@ function writeUpserts(
 function writeReverseFinders(w: TsWriter, surface: Surface, ctx: RenderContext): void {
   const { obj } = surface;
   const s = support(obj, ctx);
+  const listOpts = `${w.useType("SqliteListOptions", s)}<${rowKeyType(w, obj, s)}>`;
   for (const fk of reverseFksFor(obj)) {
     const db = w.useType("DatabaseSync", "node:sqlite");
     const key = fk.fkField;
+    const optsParam = key === "opts" ? "listOpts" : "opts";
     const target = fk.target === undefined ? undefined : pkInfoOf(fk.target);
     const type = subTypeToTsType(target?.fieldSubType ?? obj.findField(key)?.subType ?? FIELD_SUBTYPE_LONG);
     const body = (values: string): void => {
       w.line(`const where = ${w.use("whereField", s)}(${surface.columnsConst}, ${str(key)}, ${values});`);
-      w.line(`const rows = ${w.use("selectAll", s)}(db, { sql: ${surface.selectConst} + " WHERE " + where.sql, params: where.params });`);
-      w.line(`return rows.map((row) => ${surface.decode("row")});`);
+      w.line(`const rows = ${w.use("selectAll", s)}(db, ${w.use("listQuery", s)}(${surface.rulesConst}, ${surface.selectConst}, undefined, where));`);
+      w.line(`return ${w.use("decodeRows", s)}(${surface.rulesConst}, rows, (row) => ${surface.decode("row")}, ${optsParam}?.onBadRow);`);
     };
     w.blank();
-    w.block(`export function ${reverseFinderFnName(obj, key)}(db: ${db}, ${key}: ${type}): ${obj.name}[] {`, () => body(key));
+    w.block(`export function ${reverseFinderFnName(obj, key)}(db: ${db}, ${key}: ${type}, ${optsParam}?: ${listOpts}): ${obj.name}[] {`, () => body(key));
     w.blank();
-    w.block(`export function ${reverseFinderInFnName(obj, key)}(db: ${db}, ${key}s: readonly ${type}[]): ${obj.name}[] {`, () => {
+    w.block(`export function ${reverseFinderInFnName(obj, key)}(db: ${db}, ${key}s: readonly ${type}[], ${optsParam}?: ${listOpts}): ${obj.name}[] {`, () => {
       w.block(`if (${key}s.length === 0) {`, () => w.line("return [];"));
       body(`...${key}s`);
     });

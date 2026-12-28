@@ -10,11 +10,16 @@
   - Entities with generated primary keys (`increment` or `uuid`) emit `import<Entity>(db, data)` to
     keep a caller-supplied id and `@autoSet` timestamps on import, while normal `create<Entity>`
     keeps refusing caller-supplied generated ids and optional fields accept `null`.
-  - Writable non-append-only entities emit `upsert<Entity>By<Key>(db, data)` per `identity.secondary`
-    without `@where` or `@expr`, built on SQLite `ON CONFLICT` over those exact fields (including
-    single-table subtype partial unique indexes and base-key scope guards). Automatic timestamps set
-    `onCreate` only on insert and `onUpdate` only on update (unless a `NOT NULL` column requires an
-    initial value). Any generated name that would clash with an existing export in the module is
-    omitted.
-  - Lists accept `onBadRow: (key, error) => void` to skip rows that fail to decode and report each
-    row's primary key and error; throwing remains the default.
+  - Writable non-append-only entities emit `upsert<Entity>By<Key>(db, data)` (and read-capable
+    objects emit `find<Entity>By<Key>`) for each `identity.secondary` without `@where` or `@expr`
+    and each non-derived field marked `@unique: true` (deduplicating when both name the same
+    column). Upserts use SQLite `ON CONFLICT` over those exact fields (including single-table
+    subtype partial unique indexes and base-key scope guards). Automatic timestamps set `onCreate`
+    only on insert and `onUpdate` only on update (unless a `NOT NULL` column requires an initial
+    value). Any generated name that would clash with an existing export in the module is omitted.
+  - Every list of rows that have a primary key, reverse foreign-key finders
+    (`find<Plural>By<Fk>` / `find<Plural>By<Fk>In`) included, ends its `ORDER BY` with that key. A
+    report, keyless projection or keyless entity has no such key, so pass a sort that names every row
+    before you page through it.
+  - Lists and reverse foreign-key finders accept `onBadRow: (key, error) => void` to skip rows that
+    fail to decode and report each row's primary key and error; throwing remains the default.

@@ -88,29 +88,33 @@ const posts = listPosts(db, { title: { like: "sqlite%" }, sort: "createdAt:desc"
 `SCHEMA_SQL` only creates, so run it once, on an empty database; `meta migrate` changes one that
 exists. Its options are `package`, `file` and `prefix`. SQLite is the only dialect it supports so far.
 
-Each `identity.secondary` without a `@where` or an `@expr` also gives a `find<Entity>By<Key>` that returns the one row or null:
+Each `identity.secondary` without a `@where` or an `@expr`, and each non-derived field marked
+`@unique: true`, also gives a `find<Entity>By<Key>` that returns the one row or null:
 `findUserByEmail(db, "a@example.com")`, or `findSeatByRowAndNumber(db, 4, 12)` for a key of two fields.
 On writable non-append-only entities, each such key also gives an `upsert<Entity>By<Key>(db, data)`
 built on SQLite `ON CONFLICT` over those exact fields; `@autoSet: onCreate` timestamps are stamped
 only on insert and `@autoSet: onUpdate` timestamps only on update (unless the column is `NOT NULL`).
 A key with a `@where` or an `@expr` gets neither a finder nor an upsert, because its fields alone do
-not name one row. If a generated name would clash with an existing function in the module, the new
-function is left out.
+not name one row. Two declarations naming the same column emit one pair, and if a generated name
+would clash with an existing function in the module, the new function is left out.
 
 Every list also has a companion `count<Plural>(db, opts?)` that takes the same filter (ignoring
 `limit`, `offset` and `sort`) and returns the matching row count as a number, under the same subtype
 scope as its list. On an entity with a generated primary key (`increment` or `uuid`), normal
 `create<Entity>` keeps refusing a caller-supplied id; a separate `import<Entity>(db, data)` accepts
 an optional id (and any `@autoSet` timestamps) to keep on insert while optional fields still accept
-`null`. Passing `onBadRow: (key, error) => ...` on a list call skips rows that fail to decode and
-reports each row's primary key and error to the callback; throwing stays the default.
+`null`. Passing `onBadRow: (key, error) => ...` on a list or reverse foreign-key finder call skips
+rows that fail to decode and reports each row's primary key and error to the callback; throwing stays
+the default.
 
 **Mark the fields a list may filter and sort by.** `@filterable: true` on a field opens it to filters,
 and to sorting unless it says `@sortable: false`; `@sortable: true` opens sorting alone. A field with
 neither is refused, in the list functions as in the routes. A mark opens the field on the web API only
 if the project also generates routes for that entity. Index the fields you mark (`index.lookup`), or
-the query reads the whole table. Every list ends its `ORDER BY` with the primary key, even when no
-sort is given, so row order is repeatable and paging neither repeats nor skips a row.
+the query reads the whole table. Every list of rows that have a primary key, reverse foreign-key
+finders included, ends its `ORDER BY` with that key, even when no sort is given, so row order is
+repeatable and paging neither repeats nor skips a row. A report, keyless projection or keyless entity
+has no such key, so pass a sort that names every row before you page through it.
 
 Pass `nodeSqliteQueriesFile({ allFields: true })` (off by default) to let server-side lists and counts
 filter and sort on every stored non-secret field without opening them on the web API, and to lift the
