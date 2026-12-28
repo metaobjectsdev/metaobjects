@@ -374,6 +374,41 @@ for (const rel of ["docs/llms/llms.txt", "docs/llms/llms-full.txt"]) {
 }
 ok("the llms mirrors state this release");
 
+// ── 5b. the language guides name this release ────────────────────────────────
+// A guide that still names the previous release is the defect this gate fixes: someone
+// following it copies an old version number. Each checked file names the current release
+// in one specific place; the check reads that place and refuses if it does not match.
+const GUIDE_CHECKS = [
+  { file: "docs/ports/typescript.md", version: VERSION, pattern: /Published to npm at `(\d+\.\d+\.\d+)`/ },
+  { file: "docs/ports/csharp.md", version: VERSION, pattern: /Published to \[NuGet\][^\n]*at `(\d+\.\d+\.\d+)`/ },
+  { file: "docs/ports/rust.md", version: VERSION, pattern: /(\d+\.\d+\.\d+) is the latest/ },
+  { file: "docs/ports/java.md", version: MAVEN_SHIPPED, pattern: /current Maven Central release \(`(\d+\.\d+\.\d+)`\)/ },
+  { file: "docs/ports/kotlin.md", version: MAVEN_SHIPPED, pattern: /<metaobjects\.version>(\d+\.\d+\.\d+)<\/metaobjects\.version>/ },
+  { file: "server/java/README.md", version: MAVEN_SHIPPED, pattern: /<version>(\d+\.\d+\.\d+)<\/version>/ },
+];
+
+for (const check of GUIDE_CHECKS) {
+  const path = join(REPO, check.file);
+  if (!existsSync(path)) continue;  // fixture may not carry all guides
+  const text = readFileSync(path, "utf8");
+  const lines = text.split("\n");
+  let found = false;
+  for (let i = 0; i < lines.length; i++) {
+    const m = check.pattern.exec(lines[i]);
+    if (m !== null) {
+      found = true;
+      if (m[1] !== check.version) {
+        die(`${check.file}:${i + 1} names ${m[1]}, but this release is ${check.version}`);
+      }
+      break;
+    }
+  }
+  if (!found) {
+    die(`${check.file} does not name the current release — the marker pattern did not match`);
+  }
+}
+ok("the language guides name this release");
+
 // ── 6. the tag the DEPLOY will resolve is the one being cut ──────────────────
 // MIRRORS deploy.yml's own selector, so a change to either is caught here rather than on
 // a deploy nobody is watching. The repo carries two tag lines and `sort -V` over a bare

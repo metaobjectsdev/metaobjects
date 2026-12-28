@@ -620,6 +620,39 @@ describe("finish-release gate 5: the llms mirrors state this release", () => {
   });
 });
 
+describe("finish-release gate 5b: the language guides name this release", () => {
+  const guideFiles = {
+    "docs/ports/typescript.md": "# TypeScript port\n\nThe reference implementation. Published to npm at `0.24.6` as 13 packages.\n",
+    "docs/ports/csharp.md": "# C# port\n\nPublished to [NuGet](https://www.nuget.org/packages/MetaObjects) at `0.24.6` — five packages.\n",
+    "docs/ports/rust.md": "# Rust port\n\nThe four crates are published on crates.io (since 1.3.0; 0.24.6 is the latest).\n",
+    "docs/ports/java.md": "# Java port\n\nSet `${metaobjects.version}` to the current Maven Central release (`7.24.6`).\n",
+    "docs/ports/kotlin.md": "# Kotlin port\n\n<properties>\n  <metaobjects.version>7.24.6</metaobjects.version>\n</properties>\n",
+    "server/java/README.md": "# Java\n\n```xml\n<dependency>\n  <version>7.24.6</version>\n</dependency>\n```\n",
+  };
+
+  test("guides naming this release pass", () => {
+    const r = makeRepo({ files: guideFiles }).run(RELEASE, "--check");
+    expect(r.out).toContain("the language guides name this release");
+    expect(r.code).toBe(0);
+  });
+
+  test("a guide naming the previous release is refused with file and line", () => {
+    const stale = { ...guideFiles, "docs/ports/typescript.md": guideFiles["docs/ports/typescript.md"].replace("0.24.6", "0.24.5") };
+    const r = makeRepo({ files: stale }).run(RELEASE, "--check");
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("docs/ports/typescript.md:3");
+    expect(r.out).toContain("names 0.24.5, but this release is 0.24.6");
+  });
+
+  test("a Maven guide naming the previous release is refused", () => {
+    const stale = { ...guideFiles, "docs/ports/java.md": guideFiles["docs/ports/java.md"].replace("7.24.6", "7.24.5") };
+    const r = makeRepo({ files: stale }).run(RELEASE, "--check");
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("docs/ports/java.md");
+    expect(r.out).toContain("names 7.24.5, but this release is 7.24.6");
+  });
+});
+
 describe("finish-release gate 6: the tag the deploy will resolve", () => {
   // The deploy walks `git tag -l 'v*'` newest-first and takes the first tag whose
   // `cli/package.json` is versioned AS the tag. This mirrors that selector, so a change to

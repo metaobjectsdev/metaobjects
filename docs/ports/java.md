@@ -8,6 +8,9 @@ plus the `metaobjects-maven-plugin` for build-time codegen (`mvn metaobjects:gen
 not load on 17) and Spring Boot 3.x (the generated code uses `jakarta.*` and Spring Web MVC 6;
 Spring Boot 2 and `javax.*` are not supported).
 
+A project that compiles for an older Java (8, for example) cannot compile the generated enums and
+records; it may skip the jar when its codes already come from one definition.
+
 **Keep your ORM (JPA, Hibernate, jOOQ, JDBC).** You do not have to adopt the OMDB runtime or
 replace your entities. `SpringDtoGenerator` (`dto`) writes a record per concrete entity or
 projection, whatever its source, with jakarta validation annotations, and
@@ -69,7 +72,7 @@ requirement gate) and `eject -Dlist` (owned-copy status) are the diagnostics the
 
 ## Install
 
-Set `${metaobjects.version}` to the current Maven Central release (`8.3.5`) — both
+Set `${metaobjects.version}` to the current Maven Central release (`8.3.6`) — both
 the dependency and plugin blocks below resolve it from one `<properties>` entry. The
 artifacts and the generated records need Java 21, so set the compiler level here too (Maven
 defaults to Java 8, where `mvn compile` fails with "records are not supported in -source 8"):
@@ -77,7 +80,7 @@ defaults to Java 8, where `mvn compile` fails with "records are not supported in
 ```xml
 <!-- pom.xml -->
 <properties>
-  <metaobjects.version>8.3.5</metaobjects.version>
+  <metaobjects.version>8.3.6</metaobjects.version>
   <spring-boot.version>3.3.5</spring-boot.version>
   <maven.compiler.release>21</maven.compiler.release>
   <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
