@@ -264,7 +264,7 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
       } else {
         w.line(`const [inserted] = await db.insert(${tableVar}).values(${tenant.stamped("validated")}).$returningId();`);
         const pkUnion = (pkFields.length > 0 ? pkFields : [pkField]).map((f) => JSON.stringify(f)).join(" | ");
-        w.line(`const written = { ...validated, ...inserted } as unknown as Pick<${entityName}, ${pkUnion}>;`);
+        w.line(`const written = { ...validated${tenant.stamp}, ...inserted } as unknown as Pick<${entityName}, ${pkUnion}>;`);
         w.line(`const [row] = await db.select().from(${viewVar}).where(${readBack(viewByAllPk("written"))}).limit(1);`);
       }
       w.line("return row!;");
@@ -446,14 +446,14 @@ function writeTphSubtypeFns(
       w.line(`return ${parseRow("row!", subSchema)};`);
       return;
     }
+    const source = tenant.stamped("validated");
     if (parts.length === 1) {
       w.line(`const [inserted] = ${insert}.$returningId();`);
-      w.line(`const key = (validated as { ${pkField}?: ${pkType} }).${pkField} ?? (inserted as { ${pkField}?: ${pkType} } | undefined)?.${pkField};`);
+      w.line(`const key = (${source} as { ${pkField}?: ${pkType} }).${pkField} ?? (inserted as { ${pkField}?: ${pkType} } | undefined)?.${pkField};`);
       writeIf(w, "key === undefined", `throw new Error("${sub.name}: the insert produced no ${pkField}");`);
       w.line(`return (await find${sub.name}ById(db, ${tenant.insertParam === tenant.param ? tenant.arg : "key, "}key))!;`);
     } else {
       w.line(`const [inserted] = ${insert}.$returningId();`);
-      const source = tenant.stamp === "" ? "validated" : `{ ...validated${tenant.stamp} }`;
       const keys = parts.map((p) => {
         const k = `key_${p.fieldName}`;
         w.line(`const ${k} = (${source} as { ${p.fieldName}?: ${p.tsType} }).${p.fieldName} ?? (inserted as { ${p.fieldName}?: ${p.tsType} } | undefined)?.${p.fieldName};`);

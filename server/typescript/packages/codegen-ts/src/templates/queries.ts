@@ -139,10 +139,11 @@ export function useSchemaInputType(w: TsWriter, schema: string): string {
  */
 function writeInsertThenReadBack(w: TsWriter, entity: MetaObject, ctx: RenderContext, varName: string, tenant: FinderTenant): void {
   const parts = pkPartsOf(entity, ctx);
-  w.line(`const [inserted] = await db.insert(${varName}).values(${tenant.stamped("validated")}).$returningId();`);
+  const source = tenant.stamped("validated");
+  w.line(`const [inserted] = await db.insert(${varName}).values(${source}).$returningId();`);
   if (parts.length === 1) {
     const { fieldName: pkField, tsType: pkType } = parts[0]!;
-    w.line(`const key = (validated as { ${pkField}?: ${pkType} }).${pkField} ?? (inserted as { ${pkField}?: ${pkType} } | undefined)?.${pkField};`);
+    w.line(`const key = (${source} as { ${pkField}?: ${pkType} }).${pkField} ?? (inserted as { ${pkField}?: ${pkType} } | undefined)?.${pkField};`);
     writeIf(w, "key === undefined", `throw new Error("${entity.name}: the insert produced no ${pkField}");`);
     if (tenant.param !== tenant.insertParam) {
       // The tenant's own create takes no tenant to look the row up with: the new row is its own.
@@ -154,7 +155,7 @@ function writeInsertThenReadBack(w: TsWriter, entity: MetaObject, ctx: RenderCon
   }
   const keys = parts.map((p) => {
     const k = `key_${p.fieldName}`;
-    w.line(`const ${k} = (validated as { ${p.fieldName}?: ${p.tsType} }).${p.fieldName} ?? (inserted as { ${p.fieldName}?: ${p.tsType} } | undefined)?.${p.fieldName};`);
+    w.line(`const ${k} = (${source} as { ${p.fieldName}?: ${p.tsType} }).${p.fieldName} ?? (inserted as { ${p.fieldName}?: ${p.tsType} } | undefined)?.${p.fieldName};`);
     writeIf(w, `${k} === undefined`, `throw new Error("${entity.name}: the insert produced no ${p.fieldName}");`);
     return k;
   });
