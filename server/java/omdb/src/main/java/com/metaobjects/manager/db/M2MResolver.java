@@ -103,15 +103,15 @@ public final class M2MResolver {
         String srcKey = keyText(sourceValues);
         String symSrcKey = rel.isSymmetric() ? keyText(symSourceValues) : null;
         record TargetKey(List<ReferenceIdentity.KeyPair> pairs, List<Object> values) {}
-        Map<String, TargetKey> targetKeys = new LinkedHashMap<>();
+        Map<Map<String, String>, TargetKey> targetKeys = new LinkedHashMap<>();
         for (Object jr : junctionRows) {
             List<Object> b = readFields(junction, jr, targetPairs, true);
             if (rel.isSymmetric()) {
                 List<Object> a = readFields(junction, jr, sourcePairs, true);
-                if (a != null && keyText(a).equals(srcKey) && b != null) targetKeys.putIfAbsent(keyText(b), new TargetKey(targetPairs, b));
-                if (b != null && keyText(b).equals(symSrcKey) && a != null) targetKeys.putIfAbsent(keyText(a), new TargetKey(sourcePairs, a));
+                if (a != null && keyText(a).equals(srcKey) && b != null) targetKeys.putIfAbsent(namedKey(targetPairs, b), new TargetKey(targetPairs, b));
+                if (b != null && keyText(b).equals(symSrcKey) && a != null) targetKeys.putIfAbsent(namedKey(sourcePairs, a), new TargetKey(sourcePairs, a));
             } else if (b != null) {
-                targetKeys.putIfAbsent(keyText(b), new TargetKey(targetPairs, b));
+                targetKeys.putIfAbsent(namedKey(targetPairs, b), new TargetKey(targetPairs, b));
             }
         }
         if (targetKeys.isEmpty()) return List.of();
@@ -151,6 +151,12 @@ public final class M2MResolver {
             e = e == null ? eq : e.and(eq);
         }
         return e;
+    }
+
+    private static Map<String, String> namedKey(List<ReferenceIdentity.KeyPair> pairs, List<Object> values) {
+        Map<String, String> key = new LinkedHashMap<>();
+        for (int i = 0; i < pairs.size(); i++) key.put(pairs.get(i).targetField(), String.valueOf(values.get(i)));
+        return key;
     }
 
     private static String keyText(List<Object> values) {

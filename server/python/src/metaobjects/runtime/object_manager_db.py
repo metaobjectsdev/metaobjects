@@ -514,9 +514,12 @@ class ObjectManagerDb(ObjectManager):
         def _key_text(vals: list[Any]) -> str:
             return "\0".join(str(v) for v in vals)
 
+        def _named_key(fields: tuple[str, ...], vals: list[Any]) -> frozenset[tuple[str, str]]:
+            return frozenset(zip(fields, map(str, vals)))
+
         src_text = _key_text(src_vals)
         sym_text = _key_text(sym_vals) if desc.symmetric else ""
-        matched: dict[str, tuple[tuple[str, ...], list[Any]]] = {}
+        matched: dict[frozenset[tuple[str, str]], tuple[tuple[str, ...], list[Any]]] = {}
         src_target_fields = tuple(tf for _, tf in src_pairs)
         tgt_target_fields = tuple(tf for _, tf in tgt_pairs)
         for row in join_rows:
@@ -524,11 +527,11 @@ class ObjectManagerDb(ObjectManager):
             b = [row.get(c) for c in tgt_cols]
             if desc.symmetric:
                 if all(v is not None for v in a) and _key_text(a) == src_text and all(v is not None for v in b):
-                    matched.setdefault(_key_text(b), (tgt_target_fields, b))
+                    matched.setdefault(_named_key(tgt_target_fields, b), (tgt_target_fields, b))
                 if all(v is not None for v in b) and _key_text(b) == sym_text and all(v is not None for v in a):
-                    matched.setdefault(_key_text(a), (src_target_fields, a))
+                    matched.setdefault(_named_key(src_target_fields, a), (src_target_fields, a))
             elif all(v is not None for v in b):
-                matched.setdefault(_key_text(b), (tgt_target_fields, b))
+                matched.setdefault(_named_key(tgt_target_fields, b), (tgt_target_fields, b))
         if not matched:
             return []
 

@@ -156,9 +156,11 @@ object M2MResolver {
         val params = if (rel.isSymmetric) sourceVals + symSourceVals else sourceVals
 
         fun keyText(vals: List<Any?>): String = vals.joinToString("\u0000") { it.toString() }
+        fun namedKey(pairs: List<ReferenceIdentity.KeyPair>, vals: List<Any?>): Map<String, String> =
+            pairs.map { it.targetField }.zip(vals.map { it.toString() }).toMap()
         val srcKey = keyText(sourceVals)
         val symSrcKey = if (rel.isSymmetric) keyText(symSourceVals) else ""
-        val targetKeys = LinkedHashMap<String, Pair<List<ReferenceIdentity.KeyPair>, List<Any?>>>()
+        val targetKeys = LinkedHashMap<Map<String, String>, Pair<List<ReferenceIdentity.KeyPair>, List<Any?>>>()
         conn.prepareStatement("SELECT $selectCols FROM \"$junctionTable\" WHERE $whereSql").use { ps ->
             params.forEachIndexed { i, v -> ps.setObject(i + 1, v) }
             ps.executeQuery().use { rs ->
@@ -167,13 +169,13 @@ object M2MResolver {
                     val b = tgtCols.map { rs.getObject(it) }
                     if (rel.isSymmetric) {
                         if (a.none { it == null } && keyText(a) == srcKey && b.none { it == null }) {
-                            targetKeys.putIfAbsent(keyText(b), targetPairs to b)
+                            targetKeys.putIfAbsent(namedKey(targetPairs, b), targetPairs to b)
                         }
                         if (b.none { it == null } && keyText(b) == symSrcKey && a.none { it == null }) {
-                            targetKeys.putIfAbsent(keyText(a), sourcePairs to a)
+                            targetKeys.putIfAbsent(namedKey(sourcePairs, a), sourcePairs to a)
                         }
                     } else if (b.none { it == null }) {
-                        targetKeys.putIfAbsent(keyText(b), targetPairs to b)
+                        targetKeys.putIfAbsent(namedKey(targetPairs, b), targetPairs to b)
                     }
                 }
             }
