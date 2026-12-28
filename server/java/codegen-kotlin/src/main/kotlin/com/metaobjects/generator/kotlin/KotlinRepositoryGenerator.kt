@@ -18,6 +18,7 @@ import com.metaobjects.generator.kotlin.writer.KotlinClassName
 import com.metaobjects.generator.kotlin.writer.KotlinWriter
 import com.metaobjects.generator.writer.CodeWriter
 
+import com.metaobjects.config.TimersSettings
 import com.metaobjects.field.MapField
 import com.metaobjects.field.MetaField
 import com.metaobjects.field.ObjectField
@@ -113,6 +114,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
         TenancyRefusal.refuseDataAccess(this, loader)
         parseArgs()
         val outRoot = Paths.get(outDir.absolutePath)
+        val timersOn = TimersSettings.of(loader.root).generate()
 
         for (entity in GeneratorUtil.ownMetaObjects(loader)) {
             if (!isSelected(entity)) continue
@@ -158,11 +160,14 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                 continue
             }
 
-            emit(entity, outRoot, primary, writeThrough, AppendOnly.isAppendOnly(entity, loader.root))
+            emit(entity, outRoot, primary, writeThrough, AppendOnly.isAppendOnly(entity, loader.root), timersOn)
         }
     }
 
-    private fun emit(entity: MetaObject, outRoot: Path, primary: MetaIdentity?, writeThrough: Boolean, appendOnly: Boolean) {
+    private fun emit(
+        entity: MetaObject, outRoot: Path, primary: MetaIdentity?, writeThrough: Boolean, appendOnly: Boolean,
+        timersOn: Boolean = false,
+    ) {
         val api = exposedApi()
         val (pkg, shortName) = PackageMapping.splitFqn(entity.name)
         // #214: writes target the `<Short>Table` (the base's, for an extended object); reads (rowTo / findById / the post-insert +
@@ -208,6 +213,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
         val columnWriter = flag(ARG_EMIT_COLUMN_WRITER)
         val transactionHook = flag(ARG_EMIT_TRANSACTION_HOOK)
         val txn = if (transactionHook) "inTransaction" else "transaction"
+        fun txnCall(op: String): String = if (timersOn) "timedTxn(${KotlinWriter.str(op)})" else txn
         val finders = if (flag(ARG_EMIT_INDEX_FINDERS)) indexFinders(entity, readScalarFields, pkFieldName) else emptyList()
 
         val w = KotlinWriter().packageName(pkg)
@@ -302,6 +308,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             w.use(ExposedImports.jdbc(api, "update"))
         }
         w.use(ExposedImports.transactions(api, "transaction"))
+        if (timersOn) w.use("com.metaobjects.timers.CallTimers")
         // java.util.UUID surfaces when the PK is a client-generated uuid, or any column is uuid.
         if (uuidPk || hasUuidColumn) w.use("java.util.UUID")
 
@@ -342,16 +349,22 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                 w.blank()
             }
 
+            if (timersOn) {
+                w.line("private fun <T> timedTxn(op: String, block: () -> T): T =")
+                w.indented { w.line("CallTimers.timedLayer(${KotlinWriter.str(entity.name)}, op) { $txn { block() } }") }
+                w.blank()
+            }
+
             // --- findById ---
             w.doc("The $shortName with this primary key, or null.")
-            w.block("open fun findById(id: $pkParamType): $shortName? = $txn {") {
+            w.block("open fun findById(id: $pkParamType): $shortName? = ${txnCall("findById")} {") {
                 w.line("$readObj.selectAll().where { $readObj.$pkCol eq id }.singleOrNull()?.let(::rowTo$shortName)")
             }
             w.blank()
 
             if (flag(ARG_EMIT_FIND_ALL)) {
                 w.doc("Every $shortName. There is no limit: use it for a table you know is small.")
-                w.block("open fun findAll(): List<$shortName> = $txn {") {
+                w.block("open fun findAll(): List<$shortName> = ${txnCall("findAll")} {") {
                     w.line("$readObj.selectAll().map(::rowTo$shortName)")
                 }
                 w.blank()
@@ -366,7 +379,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                     val eq = "$readObj.${colProp(it.name)} eq ${it.name}"
                     if (finder.keys.size > 1) "($eq)" else eq
                 }
-                w.block(listOf("open fun ${finder.name}", params, ": $result = $txn {")) {
+                w.block(listOf("open fun ${finder.name}", params, ": $result = ${txnCall(finder.name)} {")) {
                     statements(finder.keys.any { KotlinGenUtil.isCredentialField(it) }) {
                         w.line("$readObj.selectAll().where { $where }", if (finder.unique) ".singleOrNull()?.let" else ".map", "(::rowTo$shortName)")
                     }
@@ -418,7 +431,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             // @autoSet columns are stamped now() by applyAutoSetColumns — a fresh row's onUpdate
             // column equals its onCreate column, and the dto's value for them is ignored (#203).
             w.doc("Insert a $shortName and return it with the persisted primary key.")
-            w.block("open fun insert(dto: $shortName): $shortName = $txn {") { statements(holdsSecret) { insertBody(preserve = false) } }
+            w.block("open fun insert(dto: $shortName): $shortName = ${txnCall("insert")} {") { statements(holdsSecret) { insertBody(preserve = false) } }
             w.blank()
 
             // --- insertPreserving (escape hatch; only when the entity declares @autoSet fields) ---
@@ -428,7 +441,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                     "instead of stamping `now()` — the import / restore / replication escape hatch that",
                     "must keep the original timestamps. Primary-key handling matches [insert].",
                 )
-                w.block("open fun insertPreserving(dto: $shortName): $shortName = $txn {") { statements(holdsSecret) { insertBody(preserve = true) } }
+                w.block("open fun insertPreserving(dto: $shortName): $shortName = ${txnCall("insertPreserving")} {") { statements(holdsSecret) { insertBody(preserve = true) } }
                 w.blank()
             }
 
@@ -437,7 +450,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                 // @autoSet onUpdate columns are stamped now(); onCreate columns are SKIPPED entirely —
                 // a full-row update never rewrites created_at from the dto's (possibly stale) value (#203).
                 w.doc("Overwrite every column of the row (present-non-null merge). Null if no such row.")
-                w.block("open fun update(id: $pkParamType, dto: $shortName): $shortName? = $txn {") {
+                w.block("open fun update(id: $pkParamType, dto: $shortName): $shortName? = ${txnCall("update")} {") {
                     statements(holdsSecret) {
                         w.block("val n = $writeObj.update({ $writeObj.$pkCol eq id }) {") {
                             for (field in scalarFields) {
@@ -475,7 +488,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                     patchDoc += "update still bumps them even if the block does not name them (#203)."
                 }
                 w.doc(*patchDoc.toTypedArray())
-                w.block("open fun patch(id: $pkParamType, block: $writeObj.(UpdateStatement) -> Unit): $shortName? = $txn {") {
+                w.block("open fun patch(id: $pkParamType, block: $writeObj.(UpdateStatement) -> Unit): $shortName? = ${txnCall("patch")} {") {
                     statements(holdsSecret) {
                         if (hasOnUpdate) {
                             // Stamp onUpdate first, then let the caller's block win on any column it names.
@@ -493,7 +506,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
 
                 // --- delete ---
                 w.doc("Delete by primary key; true if a row was removed.")
-                w.block("open fun delete(id: $pkParamType): Boolean = $txn {") {
+                w.block("open fun delete(id: $pkParamType): Boolean = ${txnCall("delete")} {") {
                     statements(holdsSecret) {
                         if (api == ExposedApi.V1) {
                             // issue #390: under 1.x `eq` is a plain top-level import — deleteWhere's lambda

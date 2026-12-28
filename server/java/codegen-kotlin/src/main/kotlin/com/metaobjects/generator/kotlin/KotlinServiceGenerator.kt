@@ -12,6 +12,7 @@ import com.metaobjects.generator.kotlin.PackageMapping
 import com.metaobjects.generator.kotlin.writer.KotlinWriter
 
 import com.metaobjects.config.ApiSettings
+import com.metaobjects.config.TimersSettings
 import com.metaobjects.generator.FileEmittingGenerator
 import com.metaobjects.generator.FileEmittingGenerator.EmittedFile
 import com.metaobjects.generator.util.CrudPermissions
@@ -54,8 +55,11 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
     private val providedEnums: Fr019SharedEnum.ProvidedEnumConfig
         get() = Fr019SharedEnum.ProvidedEnumConfig.fromArgs(args)
 
+    protected var timersOn: Boolean = false
+
     override fun generate(loader: MetaDataLoader): List<EmittedFile> {
         TenancyRefusal.refuseDataAccess(this, loader)
+        timersOn = TimersSettings.of(loader.root).generate()
         val guardRequired = ApiSettings.of(loader.root).isGuardRequired
         val opPackages = TreeMap<String, OperationWalk.Package>()
         for (pkg in OperationWalk.packagesOf(loader.root)) {
@@ -188,6 +192,7 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
     protected open fun service(pkg: OperationWalk.Package, ktPkg: String, stem: String): String {
         val w = newWriter(ktPkg)
         val hasPolicy = permissions(pkg).isNotEmpty()
+        if (timersOn) w.use("com.metaobjects.timers.CallTimers")
         w.doc(
             "GENERATED — the service of ${label(pkg)}'s declared operations (ADR-0067 layer 4).",
             GeneratorUtil.EDIT_NOTE,
@@ -233,15 +238,32 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
         )
         val out = outputTypeOf(op, providedEnums)
         w.block("open fun ${op.name()}(${params.joinToString(", ")})" + (if (out == null) "" else ": $out") + " {") {
-            op.permission()?.let { w.line("check(${KotlinWriter.str(it)}, actor, $keyArg, $inputArg)") }
-            val errors = "setOf(" + op.errors().joinToString(", ") { KotlinWriter.str(it) } + ")"
-            val args = ArrayList<String>()
-            if (op.input() != null) args += "input"
-            if (op.many()) args += "query"
-            args += "BodyContext(actor, $keyArg, $errors)"
-            val call = "bodies.${op.name()}(${args.joinToString(", ")})"
-            w.line(if (out == null) call else "return $call")
+            if (timersOn) {
+                val ownerName = op.target()?.name ?: op.node().parent?.name ?: op.node().name
+                w.line("val __t = CallTimers.openLayer(${KotlinWriter.str(ownerName)}, ${KotlinWriter.str(op.name())})")
+                w.open("try {")
+                writeOperationBody(w, op, out, keyArg, inputArg)
+                w.reopen("} catch (__e: Throwable) {")
+                w.line("if (!(__e is ServiceRefusal && __e.status < 500)) __t.fail()")
+                w.line("throw __e")
+                w.reopen("} finally {")
+                w.line("__t.close()")
+                w.close("}")
+            } else {
+                writeOperationBody(w, op, out, keyArg, inputArg)
+            }
         }
+    }
+
+    protected open fun writeOperationBody(w: KotlinWriter, op: Operation, out: String?, keyArg: String, inputArg: String) {
+        op.permission()?.let { w.line("check(${KotlinWriter.str(it)}, actor, $keyArg, $inputArg)") }
+        val errors = "setOf(" + op.errors().joinToString(", ") { KotlinWriter.str(it) } + ")"
+        val args = ArrayList<String>()
+        if (op.input() != null) args += "input"
+        if (op.many()) args += "query"
+        args += "BodyContext(actor, $keyArg, $errors)"
+        val call = "bodies.${op.name()}(${args.joinToString(", ")})"
+        w.line(if (out == null) call else "return $call")
     }
 
     /** The package's helper types, written beside its service. */

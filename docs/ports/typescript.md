@@ -613,8 +613,10 @@ Timers live in `@metaobjectsdev/runtime-ts` (and the zero-dependency subpath
 `@metaobjectsdev/runtime-ts/timers`). Each `(name, kind)` pair keeps one fixed-size record — calls,
 failures, total, fastest, slowest and 100 logarithmic buckets for `p50Ms`, `p95Ms` and `p99Ms` —
 capped at 10,000 distinct names per process with a single overflow row for any beyond the cap.
-A failing or throwing call is counted and its error passes through unchanged; timer internals never
-cause a call to fail. Reading via `getTimerSnapshot()` never resets counters.
+A failing or throwing call is counted and its error passes through unchanged. An error whose HTTP
+status (`statusCode` or `status`) is under 500 is counted as a call, not a failure; a 5xx or
+status-less error is a failure. Timer internals never cause a call to fail. Reading via
+`getTimerSnapshot()` never resets counters.
 
 `timed()` adds about 0.16 microseconds (158 ns) to a synchronous call and 0.21 microseconds
 (213 ns) to an asynchronous one: the 5-round median overhead over an untimed baseline across
