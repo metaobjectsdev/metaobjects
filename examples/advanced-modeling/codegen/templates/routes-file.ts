@@ -325,7 +325,8 @@ function writeHandler(
 /**
  * The M:N entries that can be mounted under a single-id `GET /:id/<relation>` route.
  * A source entity with a composite primary key cannot be named by a single `:id` value, so
- * its traversal routes are omitted with a warning rather than matching only the first key column.
+ * its traversal routes are omitted (noted in a comment above the entity's routes, with no warning)
+ * rather than matching only the first key column.
  */
 function mountableM2mEntries(ctx: RenderContext, entity: MetaObject): M2mEntry[] {
   return hasCompositeKey(entity) ? [] : m2mEntriesOf(ctx, entity.name);

@@ -24,10 +24,12 @@
       TypeScript generators (OpenAPI, API docs, TanStack hooks, Angular services, and security
       tests) match the same single-column item-route rule.
   - **Single-id related reads (TypeScript, C# and Kotlin):** composite-PK sources emit no single-id
-    `GET /:id/<relation>` routes or single-id relation query helpers (with a warning); single-PK
-    sources traversing a composite source-side link now fetch the source record and match every
-    column of the source key; TypeScript `queriesFile()` no longer generates single-scalar reverse
-    FK finders for composite references.
+    `GET /:id/<relation>` routes or single-id relation query helpers (TypeScript notes the omission
+    in a comment above the generated routes with no warning, Kotlin logs the controller omission at
+    `INFO` and warns when skipping single-id relation helpers, and C# warns on route omission);
+    single-PK sources traversing a composite source-side link now fetch the source record and match
+    every column of the source key; TypeScript `queriesFile()` no longer generates single-scalar
+    reverse FK finders for composite references.
   - **TypeScript symmetric M:N deduplication:** `ObjectManager` / `n2m-resolver` now compares and
     deduplicates symmetric M:N keys by canonical target field name across every key column, so
     mirrored rows collapse and reordered composite references keep distinct rows.
