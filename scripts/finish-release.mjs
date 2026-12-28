@@ -408,14 +408,12 @@ for (const check of GUIDE_CHECKS) {
   }
   const text = readFileSync(path, "utf8");
   const lines = text.split("\n");
-  let foundAny = false;
   for (const pattern of check.patterns) {
     let foundInPattern = false;
     for (let i = 0; i < lines.length; i++) {
       const m = pattern.exec(lines[i]);
       if (m !== null) {
         foundInPattern = true;
-        foundAny = true;
         if (m[1] !== check.version) {
           die(`${check.file}:${i + 1} names ${m[1]}, but this release is ${check.version}`);
         }
