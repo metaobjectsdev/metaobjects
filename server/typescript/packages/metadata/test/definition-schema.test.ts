@@ -115,7 +115,10 @@ describe("definition schema — the existing definition files", () => {
         `role.token @heldBy ${JSON.stringify({ targetType: ["organization", "system"] })}`,
         `system.base @owner ${JSON.stringify({ targetType: "organization" })}`,
         `role.base @credential ${JSON.stringify({ targetType: "credential", sameSystem: true, wrongSystemCode: "ERR_CREDENTIAL_OTHER_SYSTEM" })}`,
-        `grant.api @credential ${JSON.stringify({ targetType: "credential", sameSystem: true, wrongSystemCode: "ERR_CREDENTIAL_OTHER_SYSTEM" })}`,
+        ...["api", "rdb", "keyValue", "objectStore", "document", "search", "queue", "stream"].map(
+          (kind) =>
+            `grant.${kind} @credential ${JSON.stringify({ targetType: "credential", sameSystem: true, wrongSystemCode: "ERR_CREDENTIAL_OTHER_SYSTEM" })}`,
+        ),
         `grant.api @operations ${JSON.stringify({ targetType: "operation", within: "api", errorCode: "ERR_GRANT_OPERATION_UNKNOWN" })}`,
         `credential.base @issuerOrganization ${JSON.stringify({ targetType: "organization" })}`,
         `credential.base @issuerSystem ${JSON.stringify({ targetType: "system" })}`,

@@ -9,6 +9,7 @@ from metaobjects.loader.sources import DirectorySource
 from metaobjects.naming import NamingRules, package_of_resolution_key
 from metaobjects.api_settings import ApiSettings
 from metaobjects.rules_settings import RulesSettings
+from metaobjects.timers_settings import DEFAULT_TIMERS_SETTINGS, TimersSettings
 from metaobjects.wire import WireFormat
 from metaobjects.scope import compile_scope, matches_scope
 
@@ -184,6 +185,7 @@ def _collection_from_own_files(
     wire: WireFormat = cfg.wire if cfg is not None else WireFormat()
     rules: RulesSettings = cfg.rules if cfg is not None else RulesSettings()
     api: ApiSettings = cfg.api if cfg is not None else ApiSettings()
+    timers: TimersSettings = cfg.timers if cfg is not None else DEFAULT_TIMERS_SETTINGS
 
     lock = read_lock(root)
     dependencies: list[ResolvedDependency] = (
@@ -232,6 +234,7 @@ def _collection_from_own_files(
         wire=wire,
         rules=rules,
         api=api,
+        timers=timers,
         tenancy_set=cfg.tenancy_set if cfg is not None else False,
         requirements_inherit=tuple(cfg.requirements_inherit if cfg is not None else []),
         reference_ids=frozenset(reference_file_ids.values()),

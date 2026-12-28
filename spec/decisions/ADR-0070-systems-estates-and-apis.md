@@ -393,7 +393,8 @@ through the same hook. The rule has four codes:
   `grant.rdb @access: owner`, directly or through a `@memberOf` group. Keep `owner` on a migration
   role.
 - **`WARN_CREDENTIAL_SHARED`** (warning): one declared credential is presented by two or more
-  distinct roles of its system (`role @credential` or `grant.api @credential`).
+  distinct roles of its system (`role @credential`, `grant.api @credential` or a store grant's
+  `@credential`, Amendment 12).
 - **`WARN_GRANT_ALL_OPERATIONS`** (warning): a `grant.api` on an API with more than one operation
   omits `@operations`, so it grants every operation.
 
@@ -471,6 +472,31 @@ attribute, **`@timeZone`**, on `app.job`, beside `@schedule`, across all ports:
    require a full IANA zone database in every port's metadata layer). The attribute description and
    changelog state this explicitly so nobody takes a clean verify run as checking `@availableBy`
    across zones.
+
+`metamodelVersion` remains `1.4` (unreleased).
+
+### Amendment 12 (2026-12-27): `@credential` on store grants
+
+The existing `@credential` attribute (Amendment 3) is allowed on the seven store grants —
+`grant.rdb`, `grant.keyValue`, `grant.objectStore`, `grant.document`, `grant.search`,
+`grant.queue` and `grant.stream` (not `grant.volume` and not `grant.base`) — across all ports,
+with the same reference facet (`targetType: "credential"`, `sameSystem: true`,
+`wrongSystemCode: "ERR_CREDENTIAL_OTHER_SYSTEM"`) and error codes (`ERR_REF_UNRESOLVED`,
+`ERR_REF_WRONG_KIND`, `ERR_CREDENTIAL_OTHER_SYSTEM`) as on `grant.api`. It is written only for
+a key the model did not create; the `security` model rule (`WARN_CREDENTIAL_SHARED`) counts a
+credential named on a store grant as presented by that role. On a store grant, `@credential` is
+a statement for checks and reports and does not yet change the key name an app receives through
+`names.json`, `appVariables`, provisioning or the platform packs.
+
+```yaml
+- role.service:
+    name: worker
+    children:
+      - grant.rdb:
+          resource: db
+          access: readWrite
+          credential: archiveDbKey
+```
 
 `metamodelVersion` remains `1.4` (unreleased).
 

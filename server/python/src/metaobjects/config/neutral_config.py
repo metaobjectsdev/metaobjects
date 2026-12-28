@@ -39,6 +39,12 @@ from metaobjects.rules_settings import (
     VERIFY_REQUIREMENTS_VERIFIED,
     RulesSettings,
 )
+from metaobjects.timers_settings import (
+    DEFAULT_TIMERS_SETTINGS,
+    TIMERS_KEY,
+    TIMERS_KEY_GENERATE,
+    TimersSettings,
+)
 from metaobjects.wire import WIRE_DECIMALS, WIRE_DURATIONS, WIRE_NULL_MEMBERS, WireFormat
 
 #: The DEFAULT value of `sources` when the key is absent or empty — never a
@@ -131,6 +137,9 @@ class NeutralConfig:
     #: The `api` block: `api.pagination` (default page size and cap of a generated list route) and
     #: `api.unknownFields` (`reject` | `drop`). Attached to the loaded root (`MetaRoot.api`).
     api: ApiSettings = ApiSettings()
+
+    #: The `timers` block (`timers.generate`): opt-in call timing in generated code and ObjectManager.
+    timers: TimersSettings = DEFAULT_TIMERS_SETTINGS
 
     #: ADR-0072 — whether the project sets `tenancy`. This port does not scope generated data access
     #: to a tenant yet, so it reads only that the key is there and refuses the generators that read
@@ -271,6 +280,7 @@ def read_neutral_config(config_dir: Path) -> NeutralConfig | None:
     rules = _read_rules(raw, path)
     _check_enums(raw, path)
     api = _read_api(raw, path)
+    timers = _read_timers(raw, path)
     requirements_inherit = _read_requirements_inherit(raw, path)
 
     if "appendOnly" in raw:
@@ -293,8 +303,37 @@ def read_neutral_config(config_dir: Path) -> NeutralConfig | None:
         rules=rules,
         requirements_inherit=requirements_inherit,
         api=api,
+        timers=timers,
         tenancy_set="tenancy" in raw,
     )
+
+
+def _read_timers(raw: dict[str, object], path: Path) -> TimersSettings:
+    """The ``timers`` block (``{"generate": true|false}``). Absent or ``{}`` is off."""
+    if TIMERS_KEY not in raw:
+        return DEFAULT_TIMERS_SETTINGS
+    timers = raw[TIMERS_KEY]
+    if not isinstance(timers, dict):
+        raise ParseError(
+            f'{path}: "{TIMERS_KEY}" must be an object',
+            code=ErrorCode.ERR_COLLECTION_NOT_FOUND,
+        )
+    for key in timers:
+        if key != TIMERS_KEY_GENERATE:
+            raise ParseError(
+                f'{path}: "{TIMERS_KEY}" has an unknown key "{key}" '
+                f'(expected "{TIMERS_KEY_GENERATE}")',
+                code=ErrorCode.ERR_COLLECTION_NOT_FOUND,
+            )
+    if TIMERS_KEY_GENERATE not in timers:
+        return DEFAULT_TIMERS_SETTINGS
+    value = timers[TIMERS_KEY_GENERATE]
+    if not isinstance(value, bool):
+        raise ParseError(
+            f'{path}: "{TIMERS_KEY}.{TIMERS_KEY_GENERATE}" must be a boolean',
+            code=ErrorCode.ERR_COLLECTION_NOT_FOUND,
+        )
+    return TimersSettings(generate=True) if value else DEFAULT_TIMERS_SETTINGS
 
 
 def _read_requirements_inherit(raw: dict[str, object], path: Path) -> list[str]:

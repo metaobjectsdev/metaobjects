@@ -555,7 +555,7 @@ public static class SystemsRules
     private static List<MetaData> HeldGrants(MetaData role) =>
         RolesHeldBy(role).SelectMany(r => r.Children().Where(c => c.Type == TYPE_GRANT)).ToList();
 
-    /// <summary>Distinct declared credentials <paramref name="role"/> presents directly (<c>role @credential</c>) or on any <c>grant.api</c>.</summary>
+    /// <summary>Distinct declared credentials <paramref name="role"/> presents directly (<c>role @credential</c>) or on any grant (<c>grant.* @credential</c>).</summary>
     private static List<MetaData> PresentedCredentials(MetaData role)
     {
         var output = new List<MetaData>();
@@ -567,7 +567,7 @@ public static class SystemsRules
         // ADR-0039: resolving, the grants the role effectively holds.
         foreach (var g in role.Children())
         {
-            if (g.Type == TYPE_GRANT && g.SubType == GRANT_SUBTYPE_API)
+            if (g.Type == TYPE_GRANT)
             {
                 Add(ResolveFirst(g, GRANT_ATTR_CREDENTIAL, TYPE_CREDENTIAL));
             }

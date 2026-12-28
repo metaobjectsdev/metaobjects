@@ -1269,6 +1269,56 @@
       "expectFindings": []
     },
     {
+      "name": "a-store-grant-credential-shared-by-two-roles",
+      "about": "Two distinct roles in Rates name the same declared credential on their grant.rdb.",
+      "repo": "quillhaven-rates",
+      "stage": "verify",
+      "changes": [
+        {
+          "op": "addChild",
+          "file": "metaobjects/meta.rates.yaml",
+          "node": [
+            "system.software:Rates"
+          ],
+          "child": {
+            "credential.secret": {
+              "name": "dbKey"
+            }
+          }
+        },
+        {
+          "op": "set",
+          "file": "metaobjects/meta.rates.yaml",
+          "node": [
+            "system.software:Rates",
+            "role.service:api",
+            "grant.rdb#0"
+          ],
+          "attr": "credential",
+          "value": "dbKey"
+        },
+        {
+          "op": "set",
+          "file": "metaobjects/meta.rates.yaml",
+          "node": [
+            "system.software:Rates",
+            "role.token:ci",
+            "grant.rdb#0"
+          ],
+          "attr": "credential",
+          "value": "dbKey"
+        }
+      ],
+      "expectError": "WARN_CREDENTIAL_SHARED",
+      "expectFindings": [
+        {
+          "severity": "warn",
+          "code": "WARN_CREDENTIAL_SHARED",
+          "path": "quillhaven::rates::Rates.dbKey"
+        }
+      ]
+    },
+    {
       "name": "a-grant-of-all-operations-on-a-multi-operation-api",
       "about": "RateApi declares two operations and ci's grant.api omits @operations, granting all of them.",
       "repo": "quillhaven-rates",

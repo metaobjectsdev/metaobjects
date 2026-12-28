@@ -632,6 +632,41 @@ declared limits. Each router writes its responses through `render_wire(value, _W
 `400 validation`. `metaobjects verify` names the `wire` block that reproduces committed output
 generated under another setting.
 
+### Call timers: the `timers` block
+
+Off by default. Adding `"timers": { "generate": true }` to `.metaobjects/config.json` emits call
+timers into generated FastAPI routers (`routes`), declared-operation services (`service`), and
+`ObjectManager` / `ObjectManagerDb` persistence calls. Absent or `false` leaves generated code
+byte-identical. Nothing about timers is metadata.
+
+```json
+{
+  "timers": { "generate": true }
+}
+```
+
+Timers live in `metaobjects.timers` (standard library only, no new dependency, no background
+thread). Each `(name, kind)` pair keeps one fixed-size, thread- and async-safe record — calls,
+failures, total, fastest, slowest and 100 logarithmic buckets for `p50_ms`, `p95_ms` and `p99_ms`
+— capped at 10,000 distinct names per process with a single overflow row (`__other__` / `overflow`)
+for any beyond the cap. A call that passes through multiple instrumented layers (for example a
+generated FastAPI route calling `ObjectManagerDb`) is timed once at the outermost layer using a
+`ContextVar` scope. A failing call (including a cancelled async call) is counted and its exception
+passes through unchanged; timer internals never cause a call to fail. Reading via
+`get_timer_snapshot()` never resets counters.
+
+Hand-written sync or async code can time any step in one line, whether `timers.generate` is on or
+off:
+
+```python
+from metaobjects import timed
+
+quote = timed("acme::shipping::Shipment", "priceCheck", lambda: price_order(order))
+quote = await timed("acme::shipping::Shipment", "priceCheck", lambda: fetch_price(order))
+```
+
+Pass the full model name (`package::Entity`) so the row matches generated rows.
+
 ### `<entity>_names.py` — the physical names, as constants
 
 The `names` generator is opt-in — list `names` in a target's `generators` in

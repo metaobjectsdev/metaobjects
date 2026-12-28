@@ -678,14 +678,13 @@ public final class SystemsRules {
         return out;
     }
 
-    /** Distinct declared credentials {@code role} presents directly ({@code role @credential}) or on any {@code grant.api}. */
+    /** Distinct declared credentials {@code role} presents directly ({@code role @credential}) or on any grant ({@code grant.* @credential}). */
     private static List<MetaData> presentedCredentials(Model model, MetaData role) {
         List<MetaData> out = new ArrayList<>();
         MetaData direct = resolveFirst(model, role, ROLE_ATTR_CREDENTIAL, SystemsNode.TYPE_CREDENTIAL);
         if (direct != null && !containsSame(out, direct)) out.add(direct);
         // ADR-0039: resolving, the grants the role effectively holds.
         for (MetaData g : membersOf(role, SystemsNode.TYPE_GRANT)) {
-            if (!GRANT_SUBTYPE_API.equals(g.getSubType())) continue;
             MetaData via = resolveFirst(model, g, GRANT_ATTR_CREDENTIAL, SystemsNode.TYPE_CREDENTIAL);
             if (via != null && !containsSame(out, via)) out.add(via);
         }

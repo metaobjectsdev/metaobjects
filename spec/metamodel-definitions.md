@@ -220,8 +220,8 @@ For `sameSystem`, the declaring node's system and the target's system must be th
 A declaring node with no system fails step 3, because a reference that must stay inside a system
 cannot be declared outside one. Core registers the `system` type from 1.4.0 (ADR-0070). The
 systems vocabulary sets `sameSystem` on `app @runsAs` (`ERR_RUNSAS_OTHER_SYSTEM`), on every
-resource grant's `@resource` (`ERR_GRANT_CROSSES_SYSTEM`) and on `@credential` of a role or a
-`grant.api` (`ERR_CREDENTIAL_OTHER_SYSTEM`).
+resource grant's `@resource` (`ERR_GRANT_CROSSES_SYSTEM`) and on `@credential` of a role, a
+`grant.api` or a store grant (`ERR_CREDENTIAL_OTHER_SYSTEM`).
 
 **A value that names a credential.** When `targetType` is or lists `credential` and the value
 does not resolve, the `ERR_REF_UNRESOLVED` message also says how to declare one: a

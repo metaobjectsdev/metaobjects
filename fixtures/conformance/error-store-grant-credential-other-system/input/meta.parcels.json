@@ -1,0 +1,33 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            {
+              "resource.rdb": {
+                "name": "db"
+              }
+            },
+            {
+              "role.service": {
+                "name": "worker",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@resource": "db",
+                      "@access": "readWrite",
+                      "@credential": "acme::ledger::Ledger.ledgerDbKey"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

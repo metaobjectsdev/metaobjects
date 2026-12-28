@@ -643,6 +643,19 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": 1,
           "description": "The role may also refresh materialized views and run maintenance on the tables it covers (PostgreSQL's MAINTAIN privilege). Absent means it may not."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "credential",
+          "min": 0,
+          "max": 1,
+          "description": "The credential this grant opens the database with: a `credential` node of the role's own system, by name (`archiveDbKey`). Written only for a key the model did not create; otherwise the credential is implied, with a derived name. On a store grant this is a statement for checks and reports and does not yet change the key name an app receives. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.",
+          "ref": {
+            "targetType": "credential",
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_CREDENTIAL_OTHER_SYSTEM"
+          }
         }
       ]
     },
@@ -689,6 +702,19 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
             "read"
           ],
           "description": "readWrite: reads and writes values. read: reads values."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "credential",
+          "min": 0,
+          "max": 1,
+          "description": "The credential this grant opens the key-value store with: a `credential` node of the role's own system, by name (`cacheKey`). Written only for a key the model did not create; otherwise the credential is implied, with a derived name. On a store grant this is a statement for checks and reports and does not yet change the key name an app receives. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.",
+          "ref": {
+            "targetType": "credential",
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_CREDENTIAL_OTHER_SYSTEM"
+          }
         }
       ]
     },
@@ -737,6 +763,19 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
             "manage"
           ],
           "description": "read: reads objects. write: writes objects and cannot read them. readWrite: both. manage: also deletes objects and changes the store's settings."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "credential",
+          "min": 0,
+          "max": 1,
+          "description": "The credential this grant opens the object store with: a `credential` node of the role's own system, by name (`archiveBucketKey`). Written only for a key the model did not create; otherwise the credential is implied, with a derived name. On a store grant this is a statement for checks and reports and does not yet change the key name an app receives. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.",
+          "ref": {
+            "targetType": "credential",
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_CREDENTIAL_OTHER_SYSTEM"
+          }
         }
       ]
     },
@@ -821,6 +860,19 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
             "read"
           ],
           "description": "readWrite: reads and writes documents. read: reads documents."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "credential",
+          "min": 0,
+          "max": 1,
+          "description": "The credential this grant opens the document store with: a `credential` node of the role's own system, by name (`trackingStoreKey`). Written only for a key the model did not create; otherwise the credential is implied, with a derived name. On a store grant this is a statement for checks and reports and does not yet change the key name an app receives. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.",
+          "ref": {
+            "targetType": "credential",
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_CREDENTIAL_OTHER_SYSTEM"
+          }
         }
       ]
     },
@@ -868,6 +920,19 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
             "manage"
           ],
           "description": "read: queries. write: adds, changes and removes documents. manage: also creates and drops indexes."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "credential",
+          "min": 0,
+          "max": 1,
+          "description": "The credential this grant opens the search index with: a `credential` node of the role's own system, by name (`searchIndexKey`). Written only for a key the model did not create; otherwise the credential is implied, with a derived name. On a store grant this is a statement for checks and reports and does not yet change the key name an app receives. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.",
+          "ref": {
+            "targetType": "credential",
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_CREDENTIAL_OTHER_SYSTEM"
+          }
         }
       ]
     },
@@ -906,6 +971,19 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
             "consume"
           ],
           "description": "publish: sends messages. consume: receives and acknowledges them."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "credential",
+          "min": 0,
+          "max": 1,
+          "description": "The credential this grant opens the queue with: a `credential` node of the role's own system, by name (`labelQueueKey`). Written only for a key the model did not create; otherwise the credential is implied, with a derived name. On a store grant this is a statement for checks and reports and does not yet change the key name an app receives. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.",
+          "ref": {
+            "targetType": "credential",
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_CREDENTIAL_OTHER_SYSTEM"
+          }
         }
       ]
     },
@@ -944,6 +1022,19 @@ export const SYSTEMS_DEFINITION: ProviderDefinition = {
             "consume"
           ],
           "description": "publish: appends messages. consume: reads them, in a consumer group of its own."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "credential",
+          "min": 0,
+          "max": 1,
+          "description": "The credential this grant opens the stream with: a `credential` node of the role's own system, by name (`eventsStreamKey`). Written only for a key the model did not create; otherwise the credential is implied, with a derived name. On a store grant this is a statement for checks and reports and does not yet change the key name an app receives. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.",
+          "ref": {
+            "targetType": "credential",
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_CREDENTIAL_OTHER_SYSTEM"
+          }
         }
       ]
     },

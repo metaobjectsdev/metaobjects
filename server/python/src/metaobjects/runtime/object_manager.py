@@ -22,10 +22,11 @@ reads the keys it wrote.
 from __future__ import annotations
 
 import datetime as _dt
+import functools
 from abc import ABC, abstractmethod
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager
-from typing import Any
+from typing import Any, TypeVar
 
 from ..meta.core.identity import identity_constants as ic
 from ..meta.core.object.meta_object import MetaObject
@@ -35,8 +36,26 @@ from ..meta.meta_root import MetaRoot
 from ..meta.persistence.source.meta_source import MetaSource
 from ..naming import naming_rules_of
 from ..source_resolution import primary_rdb_source
+from ..timers import NOOP_SCOPE, open_layer
+from ..timers_settings import timers_of
 from .validator_runner import ValidationResult, run_validators
 from .values import auto_set_fields, auto_set_stamp, coerce_key_value
+
+_F = TypeVar("_F", bound=Callable[..., Any])
+
+
+def _timed_om(op: str) -> Callable[[_F], _F]:
+    """Time an :class:`ObjectManager` call once at the outermost layer when ``timers.generate`` is on."""
+
+    def wrap(fn: _F) -> _F:
+        @functools.wraps(fn)
+        def inner(self: "ObjectManager", entity_name: str, *args: Any, **kwargs: Any) -> Any:
+            with self._timer_scope(entity_name, op):
+                return fn(self, entity_name, *args, **kwargs)
+
+        return inner  # type: ignore[return-value]
+
+    return wrap
 
 # Filter shape:
 #   {"field": "value"}                    → equality shortcut
@@ -92,6 +111,7 @@ class ObjectManager(ABC):
         # (`naming_rules_of`), so codegen's `names` generator and this runtime cannot
         # disagree about what a constant means.
         self._column_naming = naming_rules_of(root).columns
+        self._timers_on: bool = timers_of(root).generate
         self._entity_by_name: dict[str, MetaObject] = {}
         # ADR-0039 sanctioned own: top-level entity scan on the loader ROOT
         # (metadata.root is never extended, so own == effective) — mirrors the TS
@@ -124,6 +144,12 @@ class ObjectManager(ABC):
         for listener in tuple(self._listeners):
             getattr(listener, event)(*args)
 
+    def _timer_scope(self, entity_name: str, op: str) -> Any:
+        if not self._timers_on:
+            return NOOP_SCOPE
+        entity = self._entity_by_name.get(entity_name)
+        return open_layer(entity.resolution_key(), op) if entity is not None else NOOP_SCOPE
+
     # --- Transactions --------------------------------------------------------
 
     @abstractmethod
@@ -141,6 +167,7 @@ class ObjectManager(ABC):
         the data is untrusted."""
         return run_validators(self._declared_entity(entity_name), data)
 
+    @_timed_om("get")
     def find_by_id(self, entity_name: str, id_value: Any) -> dict[str, Any] | None:
         self._refuse_report("find_by_id", entity_name)
         entity = self._require_entity(entity_name)
@@ -173,6 +200,7 @@ class ObjectManager(ABC):
     ) -> list[dict[str, Any]] | dict[str, Any] | None:
         """Traverse a relationship from a source *record* to its related rows."""
 
+    @_timed_om("create")
     def create(self, entity_name: str, data: dict[str, Any]) -> dict[str, Any]:
         """INSERT a row through the runtime write path, returning the inserted row.
 
@@ -208,6 +236,7 @@ class ObjectManager(ABC):
         self._notify("on_after_create", entity_name, row)
         return row
 
+    @_timed_om("createMany")
     def create_many(
         self, entity_name: str, rows: Sequence[dict[str, Any]]
     ) -> list[dict[str, Any]]:
@@ -238,6 +267,7 @@ class ObjectManager(ABC):
                 created.append(row)
         return created
 
+    @_timed_om("create")
     def insert_preserving(self, entity_name: str, data: dict[str, Any]) -> dict[str, Any]:
         """#203 escape hatch — INSERT that writes the ``@autoSet`` columns VERBATIM
         from *data*, skipping the ``now()`` stamping :meth:`create` applies.
@@ -255,6 +285,7 @@ class ObjectManager(ABC):
         self._notify("on_after_create", entity_name, row)
         return row
 
+    @_timed_om("update")
     def update(
         self,
         entity_name: str,
@@ -291,6 +322,7 @@ class ObjectManager(ABC):
             self._notify("on_after_update", entity_name, id_value, row)
         return row
 
+    @_timed_om("updateMany")
     def update_many(self, entity_name: str, filter: Filter, data: dict[str, Any]) -> int:
         """UPDATE every row matching *filter* in ONE statement and return how many rows it
         wrote. Mirrors the TS ``om.updateMany``.
@@ -321,6 +353,7 @@ class ObjectManager(ABC):
             )
         return self._update_rows(entity, entity_name, filter, self._stamped_for_update(entity, data))
 
+    @_timed_om("delete")
     def delete(self, entity_name: str, id_value: Any) -> bool:
         """DELETE a row by primary key through the runtime write path.
 

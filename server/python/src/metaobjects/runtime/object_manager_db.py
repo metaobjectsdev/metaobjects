@@ -31,7 +31,7 @@ from .n2m_resolver import (
 )
 from .dialect import MYSQL, POSTGRES, Dialect
 from .drivers import DbApiDriver, SelectResult
-from .object_manager import Filter, ObjectManager
+from .object_manager import Filter, ObjectManager, _timed_om
 from .tph import TphSubtype, tph_subtype_of
 from .values import (
     coerce_filter_value,
@@ -370,6 +370,7 @@ class ObjectManagerDb(ObjectManager):
         sql = f"DELETE FROM {self._relation(entity)} WHERE {where}"
         return self._driver.execute_rowcount(sql, tuple(params)) > 0
 
+    @_timed_om("list")
     def find_many(
         self,
         entity_name: str,
@@ -479,6 +480,7 @@ class ObjectManagerDb(ObjectManager):
         result = self._driver.select(sql, tuple(params))
         return self._decode_select_rows(result, cols, fields)
 
+    @_timed_om("count")
     def count(self, entity_name: str, filter: Filter | None = None) -> int:
         entity = self._require_entity(entity_name)
         # #214: count reads through the same source as find_many (the replica view for a
@@ -517,7 +519,8 @@ class ObjectManagerDb(ObjectManager):
                 f"resolvable M:N relationship (only M:N traversal is supported "
                 f"by relate() today)"
             )
-        return self._relate_n2m(entity, desc, record)
+        with self._timer_scope(entity_name, relation_name):
+            return self._relate_n2m(entity, desc, record)
 
     def _relate_n2m(
         self, entity: MetaObject, desc: N2mDescriptor, record: dict[str, Any]

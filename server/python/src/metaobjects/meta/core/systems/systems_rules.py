@@ -701,7 +701,7 @@ def _held_grants(role: MetaData) -> list[MetaData]:
 
 
 def _presented_credentials(role: MetaData) -> list[MetaData]:
-    """Distinct declared credentials *role* presents directly (``role @credential``) or on any ``grant.api``."""
+    """Distinct declared credentials *role* presents directly (``role @credential``) or on any grant (``grant.* @credential``)."""
     out: list[MetaData] = []
 
     def add(cred: Optional[MetaData]) -> None:
@@ -711,7 +711,7 @@ def _presented_credentials(role: MetaData) -> list[MetaData]:
     add(_resolve_first(role, ROLE_ATTR_CREDENTIAL, TYPE_CREDENTIAL))
     # ADR-0039: resolving, the grants the role effectively holds.
     for g in role.children():
-        if g.type == TYPE_GRANT and g.sub_type == GRANT_SUBTYPE_API:
+        if g.type == TYPE_GRANT:
             add(_resolve_first(g, GRANT_ATTR_CREDENTIAL, TYPE_CREDENTIAL))
     return out
 

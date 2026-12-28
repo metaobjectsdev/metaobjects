@@ -103,6 +103,7 @@ from metaobjects.api_settings import (
     ApiSettings,
     api_of,
 )
+from metaobjects.timers_settings import timers_of
 from metaobjects.wire import WIRE_DURATIONS_ISO, WIRE_NATIVE, WireFormat, wire_of
 from metaobjects.meta.core.validator import validator_constants as vc
 from metaobjects.shared.base_types import TYPE_IDENTITY, TYPE_VALIDATOR
@@ -1145,13 +1146,31 @@ def _write_get_repository(w: PyWriter, repo_class: str) -> None:
     w.dedent()
 
 
-def _open_def(w: PyWriter, name: str, params: list[str], returns: str, *decorators: str) -> None:
+def _open_def(
+    w: PyWriter,
+    name: str,
+    params: list[str],
+    returns: str,
+    *decorators: str,
+    timer_name: str | None = None,
+    timer_op: str | None = None,
+) -> None:
     """Start a top-level ``def`` (after the gap and its decorators): the parameter list breaks
-    one per line when the signature does not fit."""
+    one per line when the signature does not fit. When *timer_name* and *timer_op* are set,
+    opens ``with open_layer(timer_name, timer_op):`` immediately inside the body."""
     w.gap()
     for d in decorators:
         w.line(d)
     w.open(group(f"def {name}(", list(params), ")"), f" -> {returns}:")
+    if timer_name is not None and timer_op is not None:
+        w.use("open_layer", "metaobjects.timers")
+        w.open(f"with open_layer({str_lit(timer_name)}, {str_lit(timer_op)}):")
+
+
+def _close_def(w: PyWriter, timer_name: str | None = None) -> None:
+    if timer_name is not None:
+        w.dedent()
+    w.dedent()
 
 
 def _repo_param(repo_class: str) -> str:
@@ -1829,12 +1848,15 @@ class RouterGenerator:
         never consulted) and ``withCount`` is read as text so ``withCount=true`` with ``csv`` or
         ``xml`` is the ``export_with_count`` 400 and not FastAPI's own 422. A JSON export with
         ``withCount=1`` is the list route's own ``{rows, total}`` envelope."""
+        tn = getattr(self, "_timer_name", None)
         _open_def(
             w,
             f"list_{plural}",
             _report_list_params(repo_class, policy_class=policy_class),
             "Any",
             '@router.get("")',
+            timer_name=tn,
+            timer_op="list",
         )
         _write_guard_check(w, permission)
         w.text(f"""
@@ -1887,7 +1909,7 @@ class RouterGenerator:
                 more=has_more if query.with_more else None,
             )
         """)
-        w.dedent()
+        _close_def(w, tn)
 
     def _emit_route_handler(
         self,
@@ -1933,6 +1955,7 @@ class RouterGenerator:
         item = f'"/{{{pk_param}}}"'
         dto_param = "dto: Annotated[dict[str, Any] | None, Depends(_json_body)]"
         gp = _guard_params(policy_class)
+        tn = getattr(self, "_timer_name", None)
         if name == "list" and report_max_rows is not None and report_export:
             self._report_list_with_export(
                 w,
@@ -1950,6 +1973,7 @@ class RouterGenerator:
                 w, f"list_{plural}",
                 _report_list_params(repo_class, policy_class=policy_class),
                 "Any", '@router.get("")',
+                timer_name=tn, timer_op="list",
             )
             _write_guard_check(w, permission)
             if json_only:
@@ -1964,12 +1988,13 @@ class RouterGenerator:
             _write_list_query_parse(w)
             _write_report_fetch(w)
             _write_with_count_return(w, "repository_count(repo, query, _legacy_args)")
-            w.dedent()
+            _close_def(w, tn)
             return
         if name == "list":
             _open_def(
                 w, f"list_{plural}", ["request: Request", _repo_param(repo_class), *gp, *_LIST_QUERY_PARAMS],
                 "Any", '@router.get("")',
+                timer_name=tn, timer_op="list",
             )
             _write_guard_check(w, permission)
             if report_export:
@@ -1979,21 +2004,25 @@ class RouterGenerator:
             _write_list_query_parse(w)
             _write_list_limit(w, pagination)
             _write_list_page_fetch_and_return(w, "repo", "repository_count(repo, query, _legacy_args)")
-            w.dedent()
+            _close_def(w, tn)
             return
         if name == "get":
-            _open_def(w, f"get_{snake}", [pk_arg, _repo_param(repo_class), *gp], "Any", f"@router.get({item})")
+            _open_def(
+                w, f"get_{snake}", [pk_arg, _repo_param(repo_class), *gp], "Any",
+                f"@router.get({item})", timer_name=tn, timer_op="get",
+            )
             _write_guard_check(w, permission)
             key = _write_id_check(w, pk_param, pk_type, pk_bits)
             w.line(f"row = repo.find_by_id({key})")
             _write_not_found(w, "row is None")
             w.line("return render_wire(row, _WIRE)")
-            w.dedent()
+            _close_def(w, tn)
             return
         if name == "create":
             _open_def(
                 w, f"create_{snake}", [dto_param, _repo_param(repo_class), *gp], "Any",
                 '@router.post("", status_code=status.HTTP_201_CREATED)',
+                timer_name=tn, timer_op="create",
             )
             _write_guard_check(w, permission)
             _write_prelude(w, reject_unknown)
@@ -2012,12 +2041,13 @@ class RouterGenerator:
             w.line("return render_wire(repo.create(dto), _WIRE)")
             w.dedent()
             _write_constraint_except(w, redact_as)
-            w.dedent()
+            _close_def(w, tn)
             return
         if name == "update":
             _open_def(
                 w, f"update_{snake}", [pk_arg, dto_param, _repo_param(repo_class), *gp], "Any",
                 f"@router.patch({item})", f"@router.put({item})",
+                timer_name=tn, timer_op="update",
             )
             _write_guard_check(w, permission)
             key = _write_id_check(w, pk_param, pk_type, pk_bits)
@@ -2044,12 +2074,13 @@ class RouterGenerator:
             _write_constraint_except(w, redact_as)
             _write_not_found(w, "saved is None")
             w.line("return render_wire(saved, _WIRE)")
-            w.dedent()
+            _close_def(w, tn)
             return
         if name == "delete":
             _open_def(
                 w, f"delete_{snake}", [pk_arg, _repo_param(repo_class), *gp], "Response",
                 f"@router.delete({item}, status_code=status.HTTP_204_NO_CONTENT)",
+                timer_name=tn, timer_op="delete",
             )
             _write_guard_check(w, permission)
             key = _write_id_check(w, pk_param, pk_type, pk_bits)
@@ -2059,7 +2090,7 @@ class RouterGenerator:
             _write_constraint_except(w, redact_as)
             _write_not_found(w, "not deleted")
             w.line("return Response(status_code=status.HTTP_204_NO_CONTENT)")
-            w.dedent()
+            _close_def(w, tn)
             return
         raise ValueError(f"unknown route handler '{name}'")
 
@@ -2086,6 +2117,7 @@ class RouterGenerator:
         mounts a name exactly once, so the name's decision set is the mount's own
         singleton."""
         max_limit = pagination.max_limit if pagination is not None else DEFAULT_MAX_PAGE_LIMIT
+        tn = getattr(self, "_timer_name", None)
         _open_def(
             w,
             f"list_{snake}_{d.relation_name}",
@@ -2098,6 +2130,8 @@ class RouterGenerator:
             ],
             "Any",
             f'@router.get("/{{{pk_param}}}/{d.relation_name}")',
+            timer_name=tn,
+            timer_op=d.relation_name,
         )
         _write_guard_check(w, permission)
         key = _write_id_check(w, pk_param, pk_type, pk_bits)
@@ -2105,7 +2139,7 @@ class RouterGenerator:
         _write_related_rows(
             w, d, f"{key}{_target_subtype_arg(d, {d.target_discriminator})}", max_limit
         )
-        w.dedent()
+        _close_def(w, tn)
 
     def _emit_tph_m2m_route(
         self,
@@ -2153,6 +2187,7 @@ class RouterGenerator:
         the gate — a redundant lookup there would be pure overhead, since every
         row of the shared table is already a legitimate source (rule a)."""
         max_limit = pagination.max_limit if pagination is not None else DEFAULT_MAX_PAGE_LIMIT
+        tn = getattr(self, "_timer_name", None)
         _open_def(
             w,
             handler_name,
@@ -2165,6 +2200,8 @@ class RouterGenerator:
             ],
             "Any",
             f'@router.get("{route}")',
+            timer_name=tn,
+            timer_op=d.relation_name,
         )
         _write_guard_check(w, permission)
         key = _write_id_check(w, pk_param, pk_type, pk_bits)
@@ -2176,7 +2213,7 @@ class RouterGenerator:
         _write_related_rows(
             w, d, f"{subtype_expr}, {key}{_target_subtype_arg(d, target_discs)}", max_limit
         )
-        w.dedent()
+        _close_def(w, tn)
 
     def _emit_tph_list_body(
         self,
@@ -2478,13 +2515,19 @@ class RouterGenerator:
         dto_param = "dto: Annotated[dict[str, Any] | None, Depends(_json_body)]"
 
         # --- Per-subtype routes FIRST (literal segments match before /{id}). ---
+        base_timer = getattr(self, "_timer_name", None)
         for st in plan.subtypes:
             seg = st.route_segment
             val = st.value
             sub = st.entity.name  # the subtype's generated create + PATCH model classes
             sfx = st.route_segment  # handler-name suffix = URL segment (e.g. "bridge"), matches the route
             item = f'"/{seg}/{{{pk_param}}}"'
-            _open_def(w, f"list_{plural}_{sfx}", list_params, "Any", f'@router.get("/{seg}")')
+            sub_timer = _effective_fqn(st.entity) if base_timer is not None else None
+            self._timer_name = sub_timer
+            _open_def(
+                w, f"list_{plural}_{sfx}", list_params, "Any", f'@router.get("/{seg}")',
+                timer_name=sub_timer, timer_op="list",
+            )
             _write_guard_check(w, crud_permission(st.entity, "list") if guarded else None)
             sub_exp = st.entity.name in sub_exports
             self._emit_tph_list_body(
@@ -2494,11 +2537,12 @@ class RouterGenerator:
                 export_fn=f"export_csv_{seg}",
                 rules=f"_LIST_RULES{rules_suffixes[val]}",
             )
-            w.dedent()
+            _close_def(w, sub_timer)
 
             _open_def(
                 w, f"create_{plural}_{sfx}", [dto_param, _repo_param(repo_class), *gp], "Any",
                 f'@router.post("/{seg}", status_code=status.HTTP_201_CREATED)',
+                timer_name=sub_timer, timer_op="create",
             )
             _write_guard_check(w, crud_permission(st.entity, "create") if guarded else None)
             _write_prelude(w, reject)
@@ -2517,15 +2561,18 @@ class RouterGenerator:
             w.line(f'return render_wire(repo.create("{val}", dto), _WIRE)')
             w.dedent()
             _write_constraint_except(w, redact_as)
-            w.dedent()
+            _close_def(w, sub_timer)
 
-            _open_def(w, f"get_{plural}_{sfx}", [pk_arg, _repo_param(repo_class), *gp], "Any", f"@router.get({item})")
+            _open_def(
+                w, f"get_{plural}_{sfx}", [pk_arg, _repo_param(repo_class), *gp], "Any",
+                f"@router.get({item})", timer_name=sub_timer, timer_op="get",
+            )
             _write_guard_check(w, crud_permission(st.entity, "get") if guarded else None)
             key = _write_id_check(w, pk_param, pk_type, **bits)
             w.line(f'row = repo.find_by_id("{val}", {key})')
             _write_not_found(w, "row is None")
             w.line("return render_wire(row, _WIRE)")
-            w.dedent()
+            _close_def(w, sub_timer)
 
             if append_only:
                 self._emit_append_only_reject_handlers(w, f"{plural}_{sfx}", plural, pk_param, prefix=f"/{seg}")
@@ -2533,6 +2580,7 @@ class RouterGenerator:
                 _open_def(
                     w, f"update_{plural}_{sfx}", [pk_arg, dto_param, _repo_param(repo_class), *gp], "Any",
                     f"@router.patch({item})", f"@router.put({item})",
+                    timer_name=sub_timer, timer_op="update",
                 )
                 _write_guard_check(w, crud_permission(st.entity, "update") if guarded else None)
                 key = _write_id_check(w, pk_param, pk_type, **bits)
@@ -2562,11 +2610,12 @@ class RouterGenerator:
                 _write_constraint_except(w, redact_as)
                 _write_not_found(w, "saved is None")
                 w.line("return render_wire(saved, _WIRE)")
-                w.dedent()
+                _close_def(w, sub_timer)
 
                 _open_def(
                     w, f"delete_{plural}_{sfx}", [pk_arg, _repo_param(repo_class), *gp], "Response",
                     f"@router.delete({item}, status_code=status.HTTP_204_NO_CONTENT)",
+                    timer_name=sub_timer, timer_op="delete",
                 )
                 _write_guard_check(w, crud_permission(st.entity, "delete") if guarded else None)
                 key = _write_id_check(w, pk_param, pk_type, **bits)
@@ -2576,7 +2625,7 @@ class RouterGenerator:
                 _write_constraint_except(w, redact_as)
                 _write_not_found(w, "not deleted")
                 w.line("return Response(status_code=status.HTTP_204_NO_CONTENT)")
-                w.dedent()
+                _close_def(w, sub_timer)
 
             # FW-8 rule (b)/(d): every relationship THIS subtype resolves — inherited
             # from the base or an abstract intermediate level included — mounted under
@@ -2602,20 +2651,27 @@ class RouterGenerator:
                 )
 
         # --- Polymorphic base routes LAST (so /{id} doesn't shadow /<segment>). ---
-        _open_def(w, f"list_{plural}", list_params, "Any", '@router.get("")')
+        self._timer_name = base_timer
+        _open_def(
+            w, f"list_{plural}", list_params, "Any", '@router.get("")',
+            timer_name=base_timer, timer_op="list",
+        )
         _write_guard_check(w, crud_permission(entity, "list") if guarded else None)
         self._emit_tph_list_body(
             w, "None", fields_const, ops_const, pagination=page, plural=plural, report_export=report_export,
             json_only=export_wired and not report_export,
         )
-        w.dedent()
-        _open_def(w, f"get_{snake}", [pk_arg, _repo_param(repo_class), *gp], "Any", f'@router.get("/{{{pk_param}}}")')
+        _close_def(w, base_timer)
+        _open_def(
+            w, f"get_{snake}", [pk_arg, _repo_param(repo_class), *gp], "Any",
+            f'@router.get("/{{{pk_param}}}")', timer_name=base_timer, timer_op="get",
+        )
         _write_guard_check(w, crud_permission(entity, "get") if guarded else None)
         key = _write_id_check(w, pk_param, pk_type, **bits)
         w.line(f"row = repo.find_by_id(None, {key})")
         _write_not_found(w, "row is None")
         w.line("return render_wire(row, _WIRE)")
-        w.dedent()
+        _close_def(w, base_timer)
 
         # FW-8 rule (a): every relationship the BASE resolves — every row of the
         # shared table is a legitimate source, so this is the same shape a vanilla
@@ -2650,6 +2706,7 @@ class RouterGenerator:
         api: ApiSettings | None = None,
         json_only: bool = False,
         subtype_exports: frozenset[str] | None = None,
+        timers_on: bool | None = None,
     ) -> str | None:
         """Render an entity as a FastAPI ``APIRouter`` module.
 
@@ -2693,6 +2750,23 @@ class RouterGenerator:
         guarded = api.guarded
         policy_class = _policy_class_name(entity) if guarded else None
         scope = ModuleScope(output_layout, pkg_of(entity))
+        timers_enabled = timers_of(entity).generate if timers_on is None else timers_on
+        prev_timer = getattr(self, "_timer_name", None)
+        self._timer_name = _effective_fqn(entity) if timers_enabled else None
+        try:
+            return self._render_router_body(
+                entity, object_index, column_naming, wire, report_export, api_prefix, scope, api,
+                page, reject, guarded, policy_class, json_only, subtype_exports,
+            )
+        finally:
+            self._timer_name = prev_timer
+
+    def _render_router_body(
+        self, entity: MetaObject, object_index: dict[str, MetaObject] | None, column_naming: str,
+        wire: WireFormat, report_export: bool, api_prefix: str, scope: ModuleScope, api: ApiSettings,
+        page: ApiPagination | None, reject: bool, guarded: bool, policy_class: str | None,
+        json_only: bool, subtype_exports: frozenset[str] | None,
+    ) -> str | None:
         # FR-017 TPH: a concrete subtype is folded into its base's single table — it
         # emits no standalone router (its CRUD lives under the base's per-subtype segment).
         if object_index is not None and is_tph_subtype(entity):
@@ -3164,6 +3238,7 @@ class RouterGenerator:
     def generate(self, ctx: GenContext) -> list[EmittedFile]:
         index = build_object_index(ctx.entities)
         api = api_of(ctx.loaded_root) if ctx.loaded_root is not None else ApiSettings()
+        timers_enabled = ctx.loaded_root is not None and timers_of(ctx.loaded_root).generate
         if api.guarded and SERVICE_GENERATOR not in ctx.generators:
             has_routed = any(
                 ctx.matches(o) and emits_router(o) and not is_tph_subtype(o)
@@ -3186,6 +3261,8 @@ class RouterGenerator:
             covered = c.list_export is not None and c.list_export(entity)
             # Passed only when true, so an override without the keyword keeps working.
             extra_kw: dict[str, Any] = {}
+            if timers_enabled:
+                extra_kw["timers_on"] = True
             if c.list_export is not None:
                 if not covered:
                     extra_kw["json_only"] = True
