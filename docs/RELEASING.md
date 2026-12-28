@@ -1,18 +1,19 @@
 # Releasing MetaObjects
 
-> **Who runs releases: the agent prepares and stages; the OWNER approves and publishes.**
+> **Who runs releases: the owner approves the release; the workflows publish with no stored npm token.**
 > npm is ending direct publishing with tokens that bypass 2FA (target January 2027, per its
-> [2026-07-31 changelog](https://github.blog/changelog/2026-07-31-restricting-npm-bypass-2fa-granular-access-tokens/)),
-> so npm no longer has a "the agent runs it end to end" route: nothing npm-related goes live
-> without the owner's 2FA. Locations:
-> - **npm** → staged from the workstation. `bun run release <version>` packs each package with
->   bun and uploads it with `npm stage publish` (staging never prompts for 2FA), then STOPS.
->   The owner approves each staged package with `npm stage approve <stage-id>` — one command
->   per package, in dependency order, each prompting for 2FA — and only then is it live.
->   `bun run release <version> --finalize` is the separate second command: it checks the set
->   is live, publishes the Rust crates, and smoke-tests. No npm token of any kind is involved.
->   `.github/workflows/publish-npm.yml` (trusted publishing) is a MANUAL FALLBACK only: it has
->   no tag trigger, and pushing a tag publishes nothing.
+> [2026-07-31 changelog](https://github.blog/changelog/2026-07-31-restricting-npm-bypass-2fa-granular-access-tokens/)).
+> Locations:
+> - **npm** → `.github/workflows/publish-npm.yml` with npm trusted publishing (no stored token,
+>   provenance on every package). `bun run release <version>` bumps, checks, commits and pushes,
+>   then STOPS and prints the manual start commands for `publish-npm.yml` on that commit: first
+>   with `-f dry_run=true`, then with `-f dry_run=false`. The workflow has no tag trigger, so
+>   pushing a tag publishes nothing. `bun run release <version> --finalize` is the separate
+>   second command once npm is live: it checks the set is live, publishes the Rust crates, and
+>   smoke-tests. Fallback when the workflow cannot run: `bun run release <version> --stage`
+>   packs with bun and uploads with `npm stage publish`, then the owner approves each staged
+>   package with `npm stage approve <stage-id>` (2FA, one per package, in dependency order).
+>   Never use both routes for the same version.
 > - **PyPI** → the `publish-python.yml` workflow with OIDC trusted publishing (no stored token
 >   in the publish path; the protected `pypi` environment puts the upload behind an owner
 >   approval in the Actions UI). Push a `python-v<version>` tag. Do not also `uv publish` by
@@ -159,8 +160,8 @@ node scripts/publish-set.mjs --check    # the set + its tier order, and the inva
 ```
 
 > `scripts/publish-set.mjs` is the single source of truth for the set and its order.
-> Both publish paths read it — `scripts/release.mjs` (the staging route) and
-> `.github/workflows/publish-npm.yml` (the manual fallback) — because they used to answer the question
+> Both publish paths read it — `.github/workflows/publish-npm.yml` (the default trusted-publishing
+> route) and `scripts/release.mjs --stage` (the staged fallback) — because they used to answer the question
 > separately and drifted: the workflow's hardcoded list of 13 directories omitted
 > `@metaobjectsdev/docs-site`, which `@metaobjectsdev/cli` depends on at runtime, so a
 > release cut through the workflow would have published a `cli` pinning a `docs-site`
@@ -203,13 +204,14 @@ Amendment 2). Its last published version is 1.2.3, and it stays on the registry.
 
 1. **Pack with bun; never run `npm publish` in a package directory.** The packages depend on each
    other via `workspace:*`, and only bun rewrites that to the concrete version. `npm publish` in a
-   package directory ships the literal string `"workspace:*"` and breaks every consumer. The
-   release script packs with bun and hands npm the finished files (`scripts/npm-tarballs.mjs`),
-   because only bun resolves `workspace:*`. The npm step is `npm stage publish <tarball>` (staged,
-   owner-approved), never a direct `npm publish` / `bun publish` — npm is ending direct publishing
-   with bypass-2FA tokens.
+   package directory ships the literal string `"workspace:*"` and breaks every consumer. Both
+   `.github/workflows/publish-npm.yml` and `scripts/release.mjs --stage` pack with bun and hand
+   npm the finished files (`scripts/npm-tarballs.mjs`), because only bun resolves `workspace:*`.
+   Publishing runs through trusted publishing in `publish-npm.yml` (default) or `npm stage publish`
+   (`--stage` fallback), never a direct local `npm publish` / `bun publish` with a bypass-2FA token.
 
-1b. **Staging is not publishing; the owner's approval is.** `npm stage publish` uploads a package
+1b. **Fallback staging is not publishing; the owner's approval is.** Under `--stage`,
+   `npm stage publish` uploads a package
    to the registry in a state that is NOT available for public access, and never prompts for 2FA
    (that is the point). Nothing is installable until the owner runs `npm stage approve <stage-id>`
    — one command per staged id, each prompting for 2FA; there is no batch approve (verified against
@@ -527,38 +529,39 @@ files before it promotes that section. To write a release section by hand ahead 
   plus the private pack workspaces under `packs/*/typescript` (ADR-0069) — no core release
   publishes anything from either). This is what makes `workspace:*`
   resolve uniformly at publish time — don't move it.
-- **An npm with `npm stage`, and a login** — the staging route's only requirements. `scripts/release.mjs`
-  probes for the command (`npm stage --help`) and checks `npm whoami` in its preflight, before the
-  version bump is committed. **Any token type stages** — a Granular token with or without bypass,
-  a session token — because `npm stage publish` never prompts for 2FA; the owner's 2FA happens at
-  `npm stage approve`. The login needs write access to every package in the lockstep set.
-  Staged publishing also **creates a package that does not exist yet**, so a brand-new name no
-  longer needs a one-off token publish. What could NOT be verified without a logged-in registry
-  call: the exact minimum npm version that carries `npm stage` (the probe, not a version table,
-  is what the script uses) and the status values `npm stage list` reports (the scripts treat
-  anything but an explicit `rejected` as occupying the version — the safe direction, since
-  re-staging an occupied version fails loudly at the registry).
-- **npm trusted publishing — only for the manual-fallback workflow.** `publish-npm.yml` has no
-  tag trigger; use it only when staging cannot run. It checks GitHub's identity token for that
-  workflow file instead of a stored token, and adds provenance. The registration needs an owner
-  of the `metaobjectsdev` org, with an interactive login and 2FA:
+- **npm trusted publishing (default route, `publish-npm.yml`).** `publish-npm.yml` has no
+  tag trigger; it is started manually on the pushed release commit (`dry_run=true`, then
+  `dry_run=false`). It checks GitHub's identity token for that workflow file instead of a stored
+  token, and adds provenance. No local npm login is needed for `bun run release <version>`. The
+  one-time registration needs an owner of the `metaobjectsdev` org, with an interactive login and
+  2FA:
 
   ```bash
   scripts/npm-register-trusted-publisher.sh --dry-run   # lists the packages, registers nothing
   scripts/npm-register-trusted-publisher.sh
   ```
 
-  - **Run it right before the first fallback use.** npm deletes a new registration that has not
-    published successfully within 2 days. After the first publish it stays — so a fallback run
-    weeks later may need the script re-run.
+  - **Run it right before the first trusted-publishing release.** npm deletes a new registration
+    that has not published successfully within 2 days. After the first publish it stays.
   - It needs npm 11.15.0 or later (`npm trust`). By hand, use npmjs.com → the package → Settings →
     Trusted Publisher → GitHub Actions: owner `metaobjectsdev`, repository `metaobjects`, workflow
     `publish-npm.yml`, environment empty, direct publish allowed.
-  - Renaming `publish-npm.yml` or the repository breaks the fallback until every package is
+  - Renaming `publish-npm.yml` or the repository breaks publishing until every package is
     registered again. The workflow must run on a GitHub-hosted runner.
-  - A trusted publisher can only be registered on a package that EXISTS, so the fallback cannot
-    publish a brand-new name — stage it (the staging route creates new packages) or publish it
+  - A trusted publisher can only be registered on a package that EXISTS, so the workflow cannot
+    publish a brand-new name — stage it (`--stage`, which creates new packages) or publish it
     once from an interactive `npm login`.
+- **An npm with `npm stage`, and a login — only for the `--stage` fallback.** When `--stage` is
+  passed, `scripts/release.mjs` probes for the command (`npm stage --help`) and checks `npm whoami`
+  in its preflight, before the version bump is committed. **Any token type stages** — a Granular
+  token with or without bypass, a session token — because `npm stage publish` never prompts for
+  2FA; the owner's 2FA happens at `npm stage approve`. The login needs write access to every
+  package in the lockstep set. Staged publishing also **creates a package that does not exist
+  yet**, so a brand-new name no longer needs a one-off token publish. What could NOT be verified
+  without a logged-in registry call: the exact minimum npm version that carries `npm stage` (the
+  probe, not a version table, is what the script uses) and the status values `npm stage list`
+  reports (the scripts treat anything but an explicit `rejected` as occupying the version — the
+  safe direction, since re-staging an occupied version fails loudly at the registry).
 
 - **`NPM_TOKEN`** (Infisical `deploy`/`dev`, and the repository secret) is **used by nothing in
   this repo anymore**: the staging route needs no token, the dist-tag script authenticates as the
@@ -643,10 +646,10 @@ bun run release <version>-rc.N
 ```
 
 It runs the full preflight, bumps the candidate set, keeps the tested lock (rule 2), rebuilds,
-verifies the packed deps, commits, pushes, and **stages** every package to `next` (the `distTag()`
-rule: a candidate never moves `latest`), then STOPS — nothing is live. The commit it makes must
-sit on a `local-ci`-green base; the preflight enforces it. The owner then approves the staged
-packages (`npm stage approve <stage-id>` — the script prints the ids in dependency order) and runs
+verifies the packed deps, commits, pushes, and STOPS — nothing is live. The commit it makes must
+sit on a `local-ci`-green base; the preflight enforces it. Run the printed `publish-npm.yml`
+commands (`-f dry_run=true`, then `-f dry_run=false`; `distTag()` sends a candidate to `next`,
+never `latest`), or pass `--stage` for the workstation staging fallback, and then run
 `bun run release <version>-rc.N --finalize`, which checks the set is live before the smoke test.
 
 Note: after approving a **first-ever** publish of a brand-new package name, check
@@ -738,14 +741,17 @@ bun run release <version>
 ```
 
 It bumps the set, keeps the tested lock, builds, checks the packed files, asks for confirmation,
-commits, pushes the branch, and **stages** every package in tier order with `npm stage publish`
-(a candidate version goes to `next`, never `latest`), then STOPS. **Nothing is live yet.** It
-prints the staged ids in dependency order with the exact approve commands; the owner runs each
-`npm stage approve <stage-id>` (2FA, one per package — there is no batch approve). A staged
-package that must not go out is withdrawn with `npm stage reject <stage-id>`.
+commits, pushes the branch, and STOPS — **nothing is on npm yet.** It prints the manual start
+commands for `.github/workflows/publish-npm.yml` naming that exact commit:
+
+1. Rehearse (`gh workflow run publish-npm.yml --ref <branch> -f dry_run=true`) and read the log.
+2. Publish (`gh workflow run publish-npm.yml --ref <branch> -f dry_run=false`, IRREVERSIBLE).
+   Merge nothing to `<branch>` until npm is live. If publishing stops part way, use GitHub's
+   **"Re-run failed jobs"**: it uploads the same packed files and skips packages already on npm.
+   Never use `--stage` for a version the workflow has started to publish.
 
 ```bash
-bun run release <version> --finalize    # the SECOND command, after the owner approved
+bun run release <version> --finalize    # the SECOND command, once npm is live
 ```
 
 `--finalize` is the only step that needs the packages to be public: it first checks every package
@@ -753,15 +759,12 @@ in the set is **live** at the version (naming any that is missing and stopping),
 the Rust crates if this cut has them, then smoke-tests a clean external install. The `v<version>`
 tag is not cut here (golden rule 7).
 
-If staging stops part way (a network blip, one refused package), npm holds only some of them.
-Fix the cause and **re-run `bun run release <version>`**: it skips what is already staged or
-live, so a partial staging finishes without double-staging. `npm stage list` shows what is
-waiting for approval.
-
-The manual fallback, only when staging cannot run at all: `gh workflow run publish-npm.yml
---ref <branch> -f dry_run=false` publishes the COMMITTED version with trusted publishing. It has
-no tag trigger, so nothing fires by pushing. Never dispatch it for a version the staging route
-has already approved — npm versions are permanent and the run would fail on the duplicates.
+**Fallback when `publish-npm.yml` cannot run:** `bun run release <version> --stage` commits,
+pushes, and stages every package in tier order with `npm stage publish`, then stops and prints
+each `npm stage approve <stage-id>` command (2FA, one per package — no batch approve; reject
+with `npm stage reject <stage-id>`). If staging stops part way, re-run `bun run release <version>
+--stage` (it skips what is already staged or live; `npm stage list` shows what awaits approval).
+Never dispatch `publish-npm.yml` for a version that `--stage` has already started.
 
 **The `v<version>` tag is cut LAST, by `scripts/finish-release.mjs`** — after PyPI, NuGet
 and Maven have been bumped, committed and published. See golden rule 7.

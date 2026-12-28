@@ -14,6 +14,7 @@ import { execFileSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PORTS } from "./check-release-tag.mjs";
+import { mavenVersion } from "./maven-coordinate.mjs";
 import { localCiRefusal, readLocalCiRuns } from "./lib/release-ci.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -21,6 +22,8 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const MAX_VERSION_COMMITS = 3;
 /** Files a release rewrites that no registry ships. */
 const RELEASE_NOTES = /^(?:CHANGELOG\.md|changelog\.d\/[^/]+\.md|examples\/showcase\/site-payload\.json)$/;
+/** The last published release. Texts name it while the manifests on `main` can still be older. */
+const PUBLISHED = "scripts/export-surface/baseline/ts.json";
 const VERSION = /(?<![\d.])\d+\.\d+\.\d+(?:-?rc\.?\d+)?(?![\d]|\.\d)/g;
 /** Where each released version is committed. The crates have no publish workflow, so PORTS lacks them. */
 const MANIFESTS = [
@@ -100,6 +103,12 @@ export function commitNotVersionOnly(sha) {
     const [up] = parents(at);
     if (up === undefined) break;
     for (const m of MANIFESTS) bumps.add(`${m.read(show(up, m.file))}→${m.read(show(at, m.file))}`);
+    // The npm bump also moves the text that names the last published release (and its Maven number).
+    const [from, to] = [up, at].map((c) => PORTS.npm.read(show(c, PORTS.npm.file)));
+    if (from !== undefined && to !== undefined && from !== to) {
+      const published = JSON.parse(show(up, PUBLISHED)).release;
+      bumps.add(`${published}→${to}`).add(`${mavenVersion(published)}→${mavenVersion(to)}`);
+    }
     at = up;
   }
   const changes = git("diff", "--raw", "--no-renames", "-z", parent, sha).split("\0").slice(0, -1);

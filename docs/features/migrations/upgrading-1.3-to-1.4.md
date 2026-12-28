@@ -36,7 +36,9 @@ sections for your languages before you regenerate and migrate.
    `metaobjects` to `1.4.0` (PyPI), `MetaObjects*` to `1.4.0` (NuGet), `com.metaobjects:*` and
    `metaobjects-maven-plugin` to `8.4.0` (Maven Central), and the `metaobjects*` crates to `1.4.0`
    (crates.io). Reinstall cleanly and confirm the resolved versions.
-3. **Run `meta upgrade`**, then `meta upgrade --apply` if it reports changes. It rewrites the six
+3. **Run `meta upgrade`**, then `meta upgrade --apply` if it reports changes (or edit the model
+   files by hand if your project does not use Node; see
+   [Database default expressions](#database-default-expressions)). It rewrites the six
    legacy SQL spellings in `@default` to `@dbDefault` and adds `@secret: true` beside `view.password`
    where safe.
 4. **Load and verify the model** (`meta verify`, `metaobjects verify`, `dotnet meta verify`,
@@ -185,6 +187,13 @@ a secret is set, expose a boolean with `origin.computed`. If the field is not a 
   `nextval('s')`) is now stored as literal text.
 - Move every database-computed expression to `@dbDefault`. Run `meta upgrade --apply` to rewrite
   the six legacy spellings automatically.
+- **Maven, C#, and Rust projects without Node:** `mvn metaobjects:verify`, `dotnet meta verify`,
+  and `cargo meta verify` print the same `WARN_DEFAULT_IS_EXPRESSION` advisory and suggest
+  `meta upgrade --apply`, which only the Node `meta` CLI provides (the advisory does not fail the
+  build; Python's `metaobjects verify` already tells you to edit the model file). Without Node,
+  for each field the warning names, replace `@default` with `@dbDefault` by hand in the model file
+  using the expression printed in the warning (bare `"now"` becomes `"now()"`) and run the verify
+  command again (`mvn metaobjects:verify`, `dotnet meta verify`, or `cargo meta verify`).
 - In C# and Kotlin, rewriting a `@required` field from `@default` to `@dbDefault` makes its
   generated property nullable so a create can omit it and receive the database value. Update code
   that reads that property as non-null.

@@ -1,17 +1,19 @@
 name: publish-npm
 
-# MANUAL FALLBACK ONLY — the default npm route is staged publishing from the workstation:
-# `bun run release <version>` packs each package and uploads it with `npm stage publish`, then
-# the OWNER approves each staged package with 2FA (docs/RELEASING.md). npm is ending direct
-# publishing with tokens that bypass 2FA (target January 2027).
+# DEFAULT NPM PUBLISH ROUTE — `bun run release <version>` bumps, checks, commits and pushes,
+# then stops and prints the manual start command for this workflow (`docs/RELEASING.md`).
+# Staged publishing from the workstation (`bun run release <version> --stage`, then the owner's
+# `npm stage approve <stage-id>` per package with 2FA) is the fallback when this workflow cannot
+# run. npm is ending direct publishing with tokens that bypass 2FA (target January 2027).
 #
 # This workflow publishes the @metaobjectsdev/* npm packages (the full lockstep set) in tier
 # order with npm trusted publishing: npm checks GitHub's identity token for THIS workflow file,
-# so no npm token is stored anywhere and each package carries provenance. Use it only when the
-# staging route cannot run. It has NO tag trigger: pushing an `npm-v*` tag publishes nothing.
+# so no npm token is stored anywhere and each package carries provenance. It has NO tag trigger:
+# pushing an `npm-v*` or `v*` tag publishes nothing. Start it once with `dry_run=true` on the
+# release commit and read the log, then start it with `dry_run=false`.
 # The two routes must never publish one version — npm's version uniqueness index makes a
 # double-publish fail loudly, and a manual run publishes the COMMITTED version whatever the
-# staged state is, so check `npm stage list` before dispatching one.
+# staged state is.
 #
 # WHICH packages, and in WHAT ORDER, comes from `scripts/publish-set.mjs`, never from a list here.
 # It publishes the versions COMMITTED at the checked-out commit.
