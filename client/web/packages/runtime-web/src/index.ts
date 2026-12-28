@@ -147,6 +147,16 @@ export type {
   RuntimeFormLayoutNode, RuntimeReferencePickerSpec, RuntimeEntityFieldMeta, RuntimeEntityMeta,
   RuntimeWholeFormConfig, BuildFormDescriptorOptions, FormScreenDescriptor,
 } from "./screens/form-descriptor.js";
+export { buildRecordDescriptor } from "./screens/record-descriptor.js";
+export type {
+  RecordFieldDescriptor, RelatedListColumnDescriptor, RelatedListDescriptor,
+  RecordSectionBlockDescriptor, RecordActionsDescriptor, RecordScreenDescriptor,
+} from "./screens/record-descriptor.js";
+export { buildPlacesDescriptor } from "./screens/places-descriptor.js";
+export type {
+  RuntimePlaceKind, RuntimePlaceDescriptor, RuntimeScreenArrow,
+  RuntimeMenuNode, RuntimeFrameDescriptor, PlacesScreenDescriptor,
+} from "./screens/places-descriptor.js";
 export type {
   ScreenComponent, PageBindingObject, PageBinding, ScreenPages,
   DrawSurface, BuiltinDrawKey, DrawContext, DrawRenderer, DrawSurfaces, DrawBinding, ScreenDraw,

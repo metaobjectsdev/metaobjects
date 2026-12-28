@@ -1,0 +1,2 @@
+- **runtime-web: runtime record and places screen descriptors (`buildRecordDescriptor`, `buildPlacesDescriptor`).**
+  `@metaobjectsdev/runtime-web` now exports `buildRecordDescriptor` (leading fields, nested sections, 1:N & M:N related lists, to-one group sections, batched references, and record actions) and `buildPlacesDescriptor` (derived places, written pages, nested steps, arrows, frame menus, and permissions) directly over `GET /_meta`, backed by `surface-rules.ts`.
