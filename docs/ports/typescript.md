@@ -700,8 +700,8 @@ Rows open sorted by share of time (computed from `totalMs` across all rows), can
 column, filtered by name or kind, expanded to include zero-call rows, capped by row count and
 re-read with Refresh without resetting any counter. Status colors follow fixed rules with a sign
 and word beside each mark: red (`! Failing`) when more than 5% of calls fail, yellow (`▲ Slow` /
-`▲ Failing`) when p95 exceeds 1 s or 1–5% fail, and grey (`○ No calls`) for uncalled rows;
-everything else carries no color.
+`▲ Failing` / `▲ Slow, failing`) when p95 exceeds 1 s or 1–5% fail, and grey (`○ No calls`) for
+uncalled rows; everything else carries no color.
 
 ### Decimals and null members on the wire
 
