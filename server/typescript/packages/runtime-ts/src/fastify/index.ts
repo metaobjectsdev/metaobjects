@@ -423,6 +423,7 @@ import {
   TIMERS_ROUTE_PATH, createTimersGuard, evaluateTimersRequest,
   type TimersKeyOptions, type TimersQueryOptions,
 } from "../timers-endpoint.js";
+import { TIMERS_PAGE_ROUTE_PATH, timersPageResponse } from "../timers-page.js";
 
 export interface MetaRouteOptions {
   fastify: FastifyInstance;
@@ -518,5 +519,27 @@ export function mountTimersRoute(opts: TimersRouteOptions): void {
     if (out.kind === "not_found") return reply.callNotFound();
     if (out.kind === "bad_request") return reply.code(400).header("cache-control", "no-store").send(out.body);
     return reply.code(200).header("content-type", out.contentType).header("cache-control", "no-store").send(out.body);
+  });
+}
+
+export interface TimersPageRouteOptions extends TimersKeyOptions {
+  fastify: FastifyInstance;
+  /** Mounted under this prefix; defaults to "" (the bare `/timers/page`). */
+  prefix?: string;
+}
+
+/**
+ * Mount `GET {prefix}/timers/page`, serving the self-contained timings page beside `GET {prefix}/timers`.
+ *
+ * Off unless called, and unregistered when the secret named by `keyEnv` is unset or empty. The HTML
+ * document carries no entity names, numbers, or application title; the user enters the key in the page,
+ * which keeps it in memory only and calls `GET {prefix}/timers` with `Authorization: Bearer <key>`.
+ */
+export function mountTimersPageRoute(opts: TimersPageRouteOptions): void {
+  const guard = createTimersGuard(opts);
+  if (!guard.enabled) return;
+  opts.fastify.get(`${opts.prefix ?? ""}${TIMERS_PAGE_ROUTE_PATH}`, withContractErrorHandler(undefined), async (_req, reply) => {
+    const page = await timersPageResponse();
+    return reply.code(200).headers(page.headers).send(page.body);
   });
 }
