@@ -415,8 +415,8 @@ for (const check of GUIDE_CHECKS) {
   const lines = text.split("\n");
   for (const pattern of check.patterns) {
     let foundInPattern = false;
-    for (let i = 0; i < lines.length; i++) {
-      const m = pattern.exec(lines[i]);
+    for (const [i, line] of lines.entries()) {
+      const m = pattern.exec(line);
       if (m !== null) {
         foundInPattern = true;
         if (m[1] !== check.version) {
