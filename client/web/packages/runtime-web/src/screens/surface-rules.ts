@@ -139,8 +139,8 @@ export function derivedPlaceNameFor(model: MetaModelRead, object: MetaRead, grou
 
 /** Rule 4c: Canonical name for a top-level written `place.page` (qualified on cross-package collision). */
 export function writtenPlaceNameFor(model: MetaModelRead, place: MetaPlaceRead): string {
-  const collisions = (model.places?.() ?? []).filter((p) => p.name === place.name).length;
-  if (collisions > 1) {
+  const namesakes = (model.places?.() ?? []).filter((p) => p.name === place.name);
+  if (namesakes.length > 1 && namesakes.includes(place)) {
     const pkg = place.package ?? model.package;
     return pkg ? `${pkg}${PACKAGE_SEPARATOR}${place.name}` : place.name;
   }
@@ -172,13 +172,17 @@ export function screenKindOf(model: MetaModelRead, object: MetaRead, groupName: 
   return undefined;
 }
 
-function resolveWrittenPlace(model: MetaModelRead, raw: string, fromPkg: string | undefined): MetaPlaceRead | undefined {
+export function resolveWrittenPlace(model: MetaModelRead, raw: string, fromPkg: string | undefined): MetaPlaceRead | undefined {
   const sep = raw.lastIndexOf(PACKAGE_SEPARATOR);
   const name = sep < 0 ? raw : raw.slice(sep + PACKAGE_SEPARATOR.length);
-  const all = model.places?.() ?? [];
-  const inPkg = (pkg: string) => all.find((p) => p.name === name && (p.package ?? model.package ?? "") === pkg);
-  if (sep >= 0) return inPkg(raw.slice(0, sep));
-  return (fromPkg !== undefined ? inPkg(fromPkg) : undefined) ?? inPkg("");
+  const top = model.places?.() ?? [];
+  const pkgOf = (p: MetaPlaceRead) => p.package ?? model.package ?? "";
+  const stepsOf = (p: MetaPlaceRead): readonly MetaPlaceRead[] => p.places().flatMap((s) => [s, ...stepsOf(s)]);
+  const topIn = (pkg: string) => top.find((p) => p.name === name && pkgOf(p) === pkg);
+  const stepIn = (pkg: string) => top.filter((p) => pkgOf(p) === pkg).flatMap(stepsOf).find((s) => s.name === name);
+  if (sep >= 0) return topIn(raw.slice(0, sep));
+  const own = fromPkg ?? "";
+  return topIn(own) ?? topIn("") ?? stepIn(own) ?? stepIn("");
 }
 
 /** Rule 4d: Resolve an `@opens` ref to its canonical place name, key requirement, and target object. */

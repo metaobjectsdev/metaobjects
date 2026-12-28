@@ -13,7 +13,7 @@ import {
   LAYOUT_DATA_GRID_ATTR_FILTERABLE, LAYOUT_DATA_GRID_ATTR_PAGE_SIZE, LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE,
   LAYOUT_SUBTYPE_DATA_GRID, OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_PROJECTION,
   OPERATION_ATTR_INPUT_REF, ORIGIN_PASSTHROUGH_ATTR_FROM, ORIGIN_PASSTHROUGH_ATTR_VIA,
-  ORIGIN_SUBTYPE_PASSTHROUGH, OPERATION_ATTR_MANY, OPERATION_ATTR_OUTPUT_REF,
+  ORIGIN_SUBTYPE_PASSTHROUGH, OPERATION_ATTR_MANY, OPERATION_ATTR_OUTPUT_REF, PACKAGE_SEPARATOR,
   OPERATION_ATTR_PERMISSION, OPERATION_ATTR_PUBLIC, OPERATION_ATTR_TRANSITIONS, OPERATION_SUBTYPE_COMMAND,
   PLACE_ATTR_OPENS, TEXT_SORT_CASE_INSENSITIVE, TEXT_SORT_CASE_SENSITIVE, TRANSITION_ATTR_FROM,
   TRANSITION_ATTR_PERMISSION, TRANSITION_ATTR_PUBLIC, VIEW_SUBTYPE_HIDDEN, VIEW_SUBTYPE_HOTLINK, opsForField,
@@ -28,7 +28,8 @@ import {
 } from "./group-views.js";
 import type { ReferenceTargetSpec } from "./references.js";
 import {
-  canonicalOpensTarget, derivedPlaceNameFor, isDrawnObject, objectAddressOf, objectVerbsOf, writtenPlaceNameFor,
+  canonicalOpensTarget, derivedPlaceNameFor, isDrawnObject, objectAddressOf, objectVerbsOf, resolveWrittenPlace,
+  writtenPlaceNameFor,
 } from "./surface-rules.js";
 
 const PATH_KEY_RE = /:[A-Za-z_]\w*/;
@@ -231,7 +232,7 @@ export function buildActionsDescriptor(model: MetaModelRead, object: MetaRead): 
       if (hit === undefined || !lineage.includes(hit.target) || seenCmd.has(dedupeKey)) continue;
       seenCmd.add(dedupeKey);
       for (const t of strList(op.attr(OPERATION_ATTR_TRANSITIONS))) claimed.add(t);
-      ops.push({ apiPkg: api.package, op, keyField: hit.keyField });
+      if (hit.target === object) ops.push({ apiPkg: api.package, op, keyField: hit.keyField });
     }
   }
   for (const [name, { field, from, node }] of transitionMap) {
@@ -283,7 +284,9 @@ export function buildActionsDescriptor(model: MetaModelRead, object: MetaRead): 
 export function buildListDescriptor(
   model: MetaModelRead, objectOrName: string | MetaRead, opts: BuildListDescriptorOptions = {},
 ): ListScreenDescriptor {
-  const object = typeof objectOrName === "string" ? model.object(objectOrName) : objectOrName;
+  const object = typeof objectOrName !== "string" ? objectOrName
+    : objectOrName.includes(PACKAGE_SEPARATOR) ? resolveObjectRef(model, objectOrName, model.package)
+    : model.object(objectOrName);
   if (object === undefined) throw new Error(`Model declares no object "${String(objectOrName)}".`);
   const maxLimit = opts.maxLimit ?? DEFAULT_MAX_PAGE_LIMIT;
   const layout = object.layouts().find((l) => l.subType === LAYOUT_SUBTYPE_DATA_GRID);
@@ -292,7 +295,6 @@ export function buildListDescriptor(
   const extraGroups = (object.groups?.() ?? [])
     .filter((g) => g.subType === GROUP_SUBTYPE_VIEWS && g.name !== GROUP_NAME_LIST && g.name !== GROUP_NAME_CREATE && g.name !== GROUP_NAME_UPDATE)
     .map((g) => g.name);
-  const placesByName = new Map((model.places?.() ?? []).map((p) => [p.name, p] as const));
   const actions = [...buildActionsDescriptor(model, object)];
   const groupActions: Record<string, readonly string[]> = {};
   const groups: Record<string, readonly ListColumnDescriptor[]> = {};
@@ -309,7 +311,8 @@ export function buildListDescriptor(
         continue;
       }
       if (entry.kind === "unresolved") {
-        const place = placesByName.get(entry.text);
+        const place = entry.text.includes(CHILD_REF_SEPARATOR)
+          ? undefined : resolveWrittenPlace(model, entry.text, object.package ?? model.package);
         if (place !== undefined) {
           namesAnyAction = true; namedActions.push(entry.text);
           if (!actions.some((a) => a.name === entry.text)) {

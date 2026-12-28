@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { MetaDataLoader, canonicalSerializeEffective } from "@metaobjectsdev/metadata";
+import { InMemoryStringSource, MetaDataLoader, canonicalSerializeEffective } from "@metaobjectsdev/metadata";
 import { buildActionsDescriptor, buildListDescriptor, loadMetaModel } from "../src/index.js";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../../../..");
@@ -234,5 +234,54 @@ describe("buildListDescriptor & buildActionsDescriptor", () => {
 
     // Non-entity produces no actions.
     expect(buildActionsDescriptor(model, model.object("BulkIds")!)).toEqual([]);
+  });
+
+  test("package-qualified names, shared place names and TPH commands resolve as the server does", async () => {
+    const entity = (name: string, extra: Record<string, unknown>[] = []) => ({
+      "object.entity": {
+        name,
+        children: [
+          { "source.rdb": {} },
+          { "field.long": { name: "id" } },
+          { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+          ...extra,
+        ],
+      },
+    });
+    const loaded = await new MetaDataLoader({ strict: true }).load([
+      new InMemoryStringSource(JSON.stringify({ "metadata.root": { package: "sales", children: [
+        entity("Tag", [{ "group.views": { name: "list", "@views": ["id", "overview", "ops::overview", "pick"] } }]),
+        { "place.page": { name: "overview", "@title": "Sales overview" } },
+        { "place.page": { name: "wizard", children: [{ "place.page": { name: "pick", "@title": "Pick" } }] } },
+      ] } })),
+      new InMemoryStringSource(JSON.stringify({ "metadata.root": { package: "ops", children: [
+        entity("Tag"),
+        { "place.page": { name: "overview", "@title": "Ops overview" } },
+      ] } })),
+    ]);
+    expect(loaded.errors).toEqual([]);
+    const model = loadMetaModel(canonicalSerializeEffective(loaded.root));
+
+    const desc = buildListDescriptor(model, "sales::Tag");
+    expect(desc.actions.filter((a) => a.on === "list").map((a) => [a.name, a.title, a.place])).toEqual([
+      ["overview", "Sales overview", "sales::overview"],
+      ["ops::overview", "Ops overview", "ops::overview"],
+      ["pick", "Pick", "pick"],
+    ]);
+
+    const tph = await loadFromJson(JSON.stringify({ "metadata.root": { package: "acme", children: [
+      { "object.entity": { name: "Auth", "@discriminator": "kind", children: [
+        { "source.rdb": { "@table": "auths" } },
+        { "field.long": { name: "id" } },
+        { "field.enum": { name: "kind", "@values": ["bridge"] } },
+        { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+      ] } },
+      { "object.entity": { name: "BridgeAuth", extends: "Auth", "@discriminatorValue": "bridge" } },
+      { "object.value": { name: "RevokeInput", children: [{ "field.long": { name: "id", extends: "Auth.id" } }] } },
+      { "api.operational": { name: "Api", children: [{ "operation.command": { name: "revoke", "@inputRef": "RevokeInput" } }] } },
+    ] } }));
+    const names = (entityName: string) => buildListDescriptor(tph, entityName).actions.map((a) => a.name);
+    expect(names("Auth")).toContain("revoke");
+    expect(names("BridgeAuth")).not.toContain("revoke");
   });
 });
