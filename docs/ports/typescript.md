@@ -111,9 +111,10 @@ the default.
 and to sorting unless it says `@sortable: false`; `@sortable: true` opens sorting alone. A field with
 neither is refused, in the list functions as in the routes. A mark opens the field on the web API only
 if the project also generates routes for that entity. Index the fields you mark (`index.lookup`), or
-the query reads the whole table. Every list and reverse foreign-key finder ends its `ORDER BY` with
-the primary key, even when no sort is given, so row order is repeatable and paging neither repeats nor
-skips a row.
+the query reads the whole table. Every list of rows that have a primary key, reverse foreign-key
+finders included, ends its `ORDER BY` with that key, even when no sort is given, so row order is
+repeatable and paging neither repeats nor skips a row. A report, keyless projection or keyless entity
+has no such key, so pass a sort that names every row before you page through it.
 
 Pass `nodeSqliteQueriesFile({ allFields: true })` (off by default) to let server-side lists and counts
 filter and sort on every stored non-secret field without opening them on the web API, and to lift the

@@ -655,7 +655,7 @@ describe("node:sqlite queries over a two-part key", () => {
 const CATALOG_MODEL = JSON.stringify({
   "metadata.root": { package: "acme::catalog", children: [
     { "object.value": { name: "Origin", children: [
-      { "field.string": { name: "country" } },
+      { "field.string": { name: "country", "@unique": true } },
       { "field.string": { name: "region", "@filterable": true } },
     ] } },
     { "object.entity": { name: "Book", children: [
@@ -898,6 +898,7 @@ console.log(JSON.stringify({
   byPages, byOrigin, byTagsNull, highLimit,
   secretFilter, secretSort, pwFilter, pwSort, jsonEqRefused,
   defaultPagesRefused, defaultLimitRefused,
+  flattenedUniqueFns: Object.keys(allBook).filter((name) => name.includes("OriginCountry")),
   routePagesFilter, routePagesSort, routeTitleOk,
   countAll, countFiltered, countSecretRefused, baseSubSecretRefused, voucherCounts,
   upsert: {
@@ -977,6 +978,7 @@ describe("allFields, count, deterministic PK order, import insert, upsert and on
     expect(r.pwSort).toContain("RangeError: sort: passcode is not a sortable field");
     expect(r.jsonEqRefused).toContain("RangeError: tags:");
     expect(r.defaultPagesRefused).toContain("RangeError: pages: not a filterable field");
+    expect(r.flattenedUniqueFns).toEqual([]);
     expect(r.defaultLimitRefused).toContain("TypeError: limit:");
     expect(r.routePagesFilter).toBe(400);
     expect(r.routePagesSort).toBe(400);

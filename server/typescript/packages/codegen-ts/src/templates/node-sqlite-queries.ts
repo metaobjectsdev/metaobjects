@@ -415,18 +415,17 @@ function declaredUniqueKeys(
       ...(fromBase ? {} : { declarerSubs: concreteSubs.filter((sub) => sub.secondaryIdentities().includes(identity)) }),
     });
   }
-  for (const field of flatSurfaceFields(obj)) {
+  for (const field of obj.fields()) {
     if (field.isDerived() || field.attr(FIELD_ATTR_UNIQUE) !== true) continue;
     if (!isSub) {
       out.push({ fields: [field.name] });
       continue;
     }
     const fromBase = baseUniques!.has(field.name);
-    const matching = fromBase ? [] : concreteSubs.filter((sub) => sub.fields().includes(field));
     out.push({
       fields: [field.name],
       fromBase,
-      ...(fromBase ? {} : { declarerSubs: matching.length > 0 ? matching : [obj] }),
+      ...(fromBase ? {} : { declarerSubs: concreteSubs.filter((sub) => sub.fields().includes(field)) }),
     });
   }
   return out;
