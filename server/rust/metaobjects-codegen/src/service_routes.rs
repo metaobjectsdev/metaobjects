@@ -37,7 +37,7 @@ use metaobjects::validate::rules::route_shape;
 use metaobjects::validate::util::ObjectIndex;
 use metaobjects_codegen::emitted::{
     HTTP_RS, apply_timers_crate, declared_entity_text_sort_cases, http_rs, http_rs_timed,
-    is_text_sort_field, list_query_rs, model_has_text_sort_case,
+    http_rs_timers_endpoint, is_text_sort_field, list_query_rs, model_has_text_sort_case,
 };
 use metaobjects_codegen::generator::{
     ERR_NAME_COLLISION, EmittedFile, GenContext, GenError, Generator,
@@ -535,7 +535,13 @@ pub fn render<P: ServiceRoutesParts + ?Sized>(
             );
         }
     }
-    if !files.is_empty() {
+    let has_timers_lib = ctx
+        .collection
+        .config
+        .libraries
+        .iter()
+        .any(|l| l == "timers" || l.starts_with("timers/"));
+    if !files.is_empty() || has_timers_lib {
         let mut crate_files = parts.http_crate();
         if model_has_text_sort_case(ctx.tree, ctx.root) {
             for f in &mut crate_files {
@@ -546,8 +552,12 @@ pub fn render<P: ServiceRoutesParts + ?Sized>(
                 }
             }
         }
-        if ctx.collection.config.timers_generate() {
+        let timers_on = ctx.collection.config.timers_generate();
+        if timers_on {
             apply_timers_crate(&mut crate_files, HTTP_CRATE, http_rs_timed);
+        }
+        if timers_on || has_timers_lib {
+            apply_timers_crate(&mut crate_files, HTTP_CRATE, http_rs_timers_endpoint);
         }
         files.extend(crate_files);
     }

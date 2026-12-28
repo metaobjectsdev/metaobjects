@@ -196,7 +196,14 @@ impl TimerRegistry {
         self.record_at(name, kind, duration_ms, failed, (self.clock)());
     }
 
-    pub fn record_at(&self, name: &str, kind: &str, duration_ms: f64, failed: bool, now_ms: i64) {
+    pub(crate) fn record_at(
+        &self,
+        name: &str,
+        kind: &str,
+        duration_ms: f64,
+        failed: bool,
+        now_ms: i64,
+    ) {
         let name = if name.is_empty() { "unknown" } else { name };
         let ms = if duration_ms.is_finite() && duration_ms > 0.0 {
             duration_ms
@@ -271,7 +278,12 @@ impl Drop for SyncDropGuard<'_> {
     }
 }
 
-fn run_sync<T, F: FnOnce() -> T>(name: &str, kind: &str, is_failure: fn(&T) -> bool, f: F) -> T {
+fn run_sync<T, F: FnOnce() -> T, P: FnOnce(&T) -> bool>(
+    name: &str,
+    kind: &str,
+    is_failure: P,
+    f: F,
+) -> T {
     let _flag = LayerFlagGuard::enter();
     let mut guard = SyncDropGuard(name, kind, Instant::now(), false);
     let out = f();
@@ -285,9 +297,20 @@ pub fn timed<T, F: FnOnce() -> T>(name: &str, kind: &str, f: F) -> T {
     run_sync(name, kind, |_| false, f)
 }
 
-/// Time one fallible synchronous hand-written call on [`default_timers`]; `Err` and panics count as failures.
+/// Time one fallible synchronous hand-written call on [`default_timers`]; every `Err` and panic counts as a failure.
 pub fn try_timed<T, E, F: FnOnce() -> Result<T, E>>(name: &str, kind: &str, f: F) -> Result<T, E> {
     run_sync(name, kind, Result::is_err, f)
+}
+
+/// Time one fallible synchronous hand-written call on [`default_timers`], using `is_failure` to
+/// decide whether an `Err` counts as a failure (so refusals under 500 can count as calls and not
+/// failures). Panics always count as failures; the result passes through unchanged.
+pub fn try_timed_with<T, E, P, F>(name: &str, kind: &str, is_failure: P, f: F) -> Result<T, E>
+where
+    P: FnOnce(&E) -> bool,
+    F: FnOnce() -> Result<T, E>,
+{
+    run_sync(name, kind, |r| r.as_ref().is_err_and(is_failure), f)
 }
 
 enum State {
@@ -297,32 +320,34 @@ enum State {
     Done,
 }
 
-/// Future returned by [`time_layer`], [`timed_async`], and [`try_timed_async`].
+/// Future returned by [`time_layer`], [`timed_async`], [`try_timed_async`], and [`try_timed_async_with`].
 /// Deduplicates nested automatic layers across `.await` points and worker threads, and counts
 /// dropped (cancelled) futures as failures (matching C# cancellation semantics).
-pub struct TimedFuture<F, O> {
+pub struct TimedFuture<F, O, P = fn(&O) -> bool> {
     name: String,
     kind: String,
     suppress: bool,
-    is_failure: fn(&O) -> bool,
+    is_failure: Option<P>,
     state: State,
     inner: Pin<Box<F>>,
+    _out: std::marker::PhantomData<fn() -> O>,
 }
 
-impl<F, O> TimedFuture<F, O> {
-    fn new(name: &str, kind: &str, suppress: bool, is_failure: fn(&O) -> bool, fut: F) -> Self {
+impl<F, O, P> TimedFuture<F, O, P> {
+    fn new(name: &str, kind: &str, suppress: bool, is_failure: P, fut: F) -> Self {
         Self {
             name: name.to_string(),
             kind: kind.to_string(),
             suppress,
-            is_failure,
+            is_failure: Some(is_failure),
             state: State::Init,
             inner: Box::pin(fut),
+            _out: std::marker::PhantomData,
         }
     }
 }
 
-impl<F: Future<Output = O>, O> Future for TimedFuture<F, O> {
+impl<F: Future<Output = O>, O, P: FnOnce(&O) -> bool + Unpin> Future for TimedFuture<F, O, P> {
     type Output = O;
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<O> {
@@ -340,7 +365,7 @@ impl<F: Future<Output = O>, O> Future for TimedFuture<F, O> {
             Poll::Ready(out) => {
                 if let State::Active(start) = this.state {
                     this.state = State::Done;
-                    let failed = (this.is_failure)(&out);
+                    let failed = this.is_failure.take().is_some_and(|f| f(&out));
                     default_timers().record(&this.name, &this.kind, elapsed_ms(start), failed);
                 }
                 Poll::Ready(out)
@@ -349,7 +374,7 @@ impl<F: Future<Output = O>, O> Future for TimedFuture<F, O> {
     }
 }
 
-impl<F, O> Drop for TimedFuture<F, O> {
+impl<F, O, P> Drop for TimedFuture<F, O, P> {
     fn drop(&mut self) {
         if let State::Active(start) = self.state {
             self.state = State::Done;
@@ -363,13 +388,35 @@ pub fn timed_async<T, F: Future<Output = T>>(name: &str, kind: &str, fut: F) -> 
     TimedFuture::new(name, kind, false, |_| false, fut)
 }
 
-/// Time one fallible async hand-written call on [`default_timers`]; `Err`, panics and drops count as failures.
+/// Time one fallible async hand-written call on [`default_timers`]; every `Err`, panic and drop counts as a failure.
 pub fn try_timed_async<T, E, F: Future<Output = Result<T, E>>>(
     name: &str,
     kind: &str,
     fut: F,
 ) -> TimedFuture<F, Result<T, E>> {
     TimedFuture::new(name, kind, false, Result::is_err, fut)
+}
+
+/// Time one fallible async hand-written call on [`default_timers`], using `is_failure` to decide
+/// whether an `Err` counts as a failure (so refusals under 500 can count as calls and not
+/// failures). Panics and dropped futures always count as failures; the result passes through unchanged.
+pub fn try_timed_async_with<T, E, P, F>(
+    name: &str,
+    kind: &str,
+    is_failure: P,
+    fut: F,
+) -> impl Future<Output = Result<T, E>>
+where
+    P: FnOnce(&E) -> bool + Unpin,
+    F: Future<Output = Result<T, E>>,
+{
+    TimedFuture::<F, Result<T, E>, _>::new(
+        name,
+        kind,
+        false,
+        move |r: &Result<T, E>| r.as_ref().is_err_and(is_failure),
+        fut,
+    )
 }
 
 /// Time one automatic generated layer (route, service, or store) on [`default_timers`].

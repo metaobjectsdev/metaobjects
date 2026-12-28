@@ -21,7 +21,7 @@ fn append_writer(src: &str, w: CodeWriter) -> String {
 }
 
 /// Patch a generated shared crate (`meta_store`, `meta_service`, `meta_http`) to depend on
-/// `metaobjects` and transform its `src/lib.rs` when `timers.generate` is on.
+/// `metaobjects` (if not already present) and transform its `src/lib.rs`.
 pub fn apply_timers_crate(
     files: &mut [EmittedFile],
     crate_name: &str,
@@ -32,7 +32,7 @@ pub fn apply_timers_crate(
     for f in files {
         if f.path == lib {
             f.content = transform(&f.content);
-        } else if f.path == manifest {
+        } else if f.path == manifest && !f.content.contains("metaobjects = ") {
             let mut w = CodeWriter::new();
             w.line(format!(
                 "metaobjects = {}",
@@ -191,6 +191,91 @@ where
     F: std::future::Future<Output = Reply>,
 {
     metaobjects::timers::time_layer(name, kind, fut, is_reply_failure).await
+}"#,
+    );
+    append_writer(src, w)
+}
+
+/// Append the axum `GET /timers` read-endpoint mount (`timers_router` / `timers_router_with`)
+/// to `meta_http/src/lib.rs`.
+pub fn http_rs_timers_endpoint(src: &str) -> String {
+    let mut w = CodeWriter::new();
+    w.text(
+        r#"/// Mount `GET {prefix}/timers` for `metaobjects::timers`, reading the bearer key from `key_env`.
+/// Unset/empty returns an empty router; missing/wrong keys and non-GET answer empty 404.
+pub fn timers_router(key_env: &str, prefix: &str) -> axum::Router {
+    let guard = metaobjects::timers_endpoint::create_timers_guard(key_env);
+    timers_router_with(guard, prefix, None, Vec::new(), None, None)
+}
+
+/// Mount `GET {prefix}/timers` with an explicit guard, registry, known rows, copy id and clock.
+pub fn timers_router_with(
+    guard: metaobjects::timers_endpoint::TimersGuard,
+    prefix: &str,
+    registry: Option<std::sync::Arc<metaobjects::timers::TimerRegistry>>,
+    known: Vec<metaobjects::timers_endpoint::KnownTimer>,
+    copy_id: Option<String>,
+    now: Option<std::sync::Arc<dyn Fn() -> i64 + Send + Sync>>,
+) -> axum::Router {
+    use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
+    use axum::response::IntoResponse;
+    use metaobjects::timers_endpoint::{
+        TIMERS_JSON_CONTENT_TYPE, TIMERS_ROUTE_PATH, TimersHttpOutcome, TimersQueryOptions,
+        evaluate_timers_request,
+    };
+    if !guard.enabled() {
+        return axum::Router::new();
+    }
+    let state = std::sync::Arc::new((guard, registry, known, copy_id, now));
+    let path = format!("{}{}", prefix.trim_end_matches('/'), TIMERS_ROUTE_PATH);
+    axum::Router::new().route(
+        &path,
+        axum::routing::any(move |method: Method, uri: Uri, headers: HeaderMap| {
+            let state = state.clone();
+            async move {
+                if method != Method::GET {
+                    return StatusCode::NOT_FOUND.into_response();
+                }
+                let auths: Vec<&str> = headers
+                    .get_all(header::AUTHORIZATION)
+                    .iter()
+                    .map(|v| v.to_str().unwrap_or(""))
+                    .collect();
+                let accept_joined = headers
+                    .get_all(header::ACCEPT)
+                    .iter()
+                    .filter_map(|v| v.to_str().ok())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let accept = (!accept_joined.is_empty()).then_some(accept_joined.as_str());
+                let (guard, registry, known, copy_id, now) = &*state;
+                let opts = TimersQueryOptions {
+                    registry: registry.as_deref(),
+                    known,
+                    copy_id: copy_id.as_deref(),
+                    now_ms: now.as_ref().map(|f| f()),
+                };
+                let query = uri.query().unwrap_or("");
+                let (status, ct, body) =
+                    match evaluate_timers_request(guard, &auths, query, accept, &opts) {
+                        TimersHttpOutcome::NotFound => {
+                            return StatusCode::NOT_FOUND.into_response();
+                        }
+                        TimersHttpOutcome::BadRequest { body } => {
+                            (StatusCode::BAD_REQUEST, TIMERS_JSON_CONTENT_TYPE, body)
+                        }
+                        TimersHttpOutcome::Ok { content_type, body } => {
+                            (StatusCode::OK, content_type, body)
+                        }
+                    };
+                let hdrs = [
+                    (header::CONTENT_TYPE, HeaderValue::from_static(ct)),
+                    (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+                ];
+                (status, hdrs, body).into_response()
+            }
+        }),
+    )
 }"#,
     );
     append_writer(src, w)

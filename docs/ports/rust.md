@@ -568,27 +568,73 @@ Absent or `false` leaves generated code byte-identical. Nothing about timers is 
 ```
 
 Timers live in `metaobjects::timers` (`TimerRegistry`, `TimerSnapshotRow`, `default_timers`,
-`timed`, `try_timed`, `timed_async`, `try_timed_async`, `time_layer` — zero new dependencies, no
-background thread, no `unsafe`, thread- and async-safe, recovers from poisoned locks without
-panicking). Each `(name, kind)` pair keeps one fixed-size record — calls, failures, total, fastest,
-slowest, and 100 logarithmic buckets for `p50_ms`, `p95_ms`, and `p99_ms` — capped at 10,000
-distinct names per process with a single overflow row (`__other__` / `overflow`) for any beyond the
-cap. A call crossing multiple instrumented layers is timed once at the outermost layer. Failing
-calls, panics, and cancelled (dropped) futures are counted as failures while errors pass through
-unchanged; refusals with status under 500 (including constraint violations) count as calls and not
-failures. Reading via `default_timers().snapshot()` never resets counters.
+`timed`, `try_timed`, `try_timed_with`, `timed_async`, `try_timed_async`, `try_timed_async_with`,
+`time_layer` — zero new dependencies, no background thread, no `unsafe`, thread- and async-safe,
+recovers from poisoned locks without panicking). Each `(name, kind)` pair keeps one fixed-size
+record — calls, failures, total, fastest, slowest, and 100 logarithmic buckets for `p50_ms`,
+`p95_ms`, and `p99_ms` — capped at 10,000 distinct names per process with a single overflow row
+(`__other__` / `overflow`) for any beyond the cap. A call crossing multiple instrumented layers is
+timed once at the outermost layer. Generated route, service, and store hooks count failing calls,
+panics, and cancelled (dropped) futures as failures while passing errors through unchanged, and
+skip refusals with status under 500 (including constraint violations) so they count as calls and
+not failures. Reading via `default_timers().snapshot()` never resets counters.
 
 Hand-written code can time any plain or async step in one line, whether `timers.generate` is on or
-off:
+off. `try_timed` and `try_timed_async` count every `Err` as a failure; `try_timed_with` and
+`try_timed_async_with` take a predicate so you can tell them which errors count as failures (for
+example, skipping refusals under 500):
 
 ```rust
-use metaobjects::timers::{timed, try_timed_async};
+use metaobjects::timers::{timed, try_timed_async, try_timed_async_with};
 
 let quote = try_timed_async("acme::shipping::Shipment", "priceCheck", price_order(&order)).await?;
+let row = try_timed_async_with(
+    "acme::shipping::Shipment",
+    "lookup",
+    |e| e.status() >= 500,
+    svc.get_shipment(id),
+)
+.await?;
 let tax = timed("acme::shipping::Shipment", "taxCalc", || compute_tax(&quote));
 ```
 
-Pass the full model name (`package::Entity`) so the row matches generated rows.
+Pass the full model name (`package::Entity`) so the row matches generated rows. Projects that
+ejected the `repository` generator before timers existed should run `cargo meta eject repository`
+again before turning `timers.generate` on so `meta_store::is_constraint` is present and store calls
+are timed.
+
+### Reading timings: the `timers` library
+
+Opt into `"libraries": ["timers"]` in `.metaobjects/config.json` to add the `metaobjects::timers`
+read surface (`TimerQuestion`, `TimerRow`, and `GET /timers` on `api.operational` `Timers` with
+permission `timers.read`). It declares no tables and no new metadata words, loads in every port,
+and is independent of `"timers": { "generate": true }` — it works with hand-written `timed` /
+`timed_async` calls alone.
+
+Mount the axum answering route with `meta_http::timers_router`, passing the **name** of the
+environment variable that holds a declared secret of the project (`credential.secret` or a
+`@secret: true` field on `object.settings`):
+
+```rust
+let app = routes.merge(meta_http::timers_router("TIMERS_KEY", "/api"));
+```
+
+When the environment variable named by `key_env` is unset or empty, `timers_router` returns an
+empty `axum::Router` so the address does not exist. When it is set, callers send
+`Authorization: Bearer <key>`; a missing or wrong key is compared in constant time (salted SHA-256
+digest with `std::hint::black_box`, `#![forbid(unsafe_code)]`, zero new dependencies) and answered
+with the same empty `404` as any unknown address (non-GET requests also answer `404`), and no key
+is ever stored in plain text or logged. `metaobjects::timers_endpoint` also exposes the
+framework-free `create_timers_guard`, `parse_query`, `query_timers`, `wants_timers_json`,
+`format_timers_text`, `format_timers_json`, and `evaluate_timers_request` helpers for custom
+transports.
+
+Five optional query filters narrow the answer — `includeZero` (default `false`), `slowerThanMs`
+(95th percentile strictly above the threshold), `minCalls`, `changedSince` (ISO-8601 timestamp or
+UTC `HH:MM`), and `top` (default `50`, ordered by share of total time descending). An unknown
+filter or invalid value answers `400` (`invalid_filter_field` / `invalid_filter_value`). Reading
+never resets counters. Compact text (`text/plain; charset=utf-8`) is the default; send
+`Accept: application/json` for a `TimerRow[]` JSON array.
 
 ### `requirements` and `agent-docs`: the requirement and agent pages
 
