@@ -16,7 +16,7 @@ import {
   assertScreensTargetKit,
   runScreensTargetKit,
   type ScreensTargetAdapter,
-} from "../src/screens/target-test-kit.js";
+} from "../src/target-test-kit.js";
 
 function referenceAdapter(): ScreensTargetAdapter {
   return {

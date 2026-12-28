@@ -12,11 +12,11 @@
 // Zero framework or test-runner dependencies: call `runScreensTargetKit(adapter)` or
 // `assertScreensTargetKit(adapter)` from bun:test, Vitest, Jest, or node:test.
 
-import type { EntityFetcher } from "../fetcher.js";
-import type { UiMenuItem } from "../ui-catalog.js";
-import type { WordsTable } from "./words.js";
-import type { DrawRenderer, ScreenDraw } from "./define-screens.js";
-import { PART_STATES, type PartStatus } from "./part-state.js";
+import type { EntityFetcher } from "./fetcher.js";
+import type { UiMenuItem } from "./ui-catalog.js";
+import type { WordsTable } from "./screens/words.js";
+import type { DrawRenderer, ScreenDraw } from "./screens/define-screens.js";
+import { PART_STATES, type PartStatus } from "./screens/part-state.js";
 import {
   memoryAddress,
   scopeOpen as defaultScopeOpen,
@@ -24,7 +24,7 @@ import {
   type OpenFn,
   type OpenPresentation,
   type WebOpen,
-} from "./place.js";
+} from "./screens/place.js";
 
 /** The five points of section 7.7 every screens target implements. */
 export const TARGET_KIT_POINTS = ["open", "parts", "draw", "states", "words"] as const;
