@@ -1,0 +1,462 @@
+// Runtime form screen descriptor & browser-safe validator builder over `MetaModelRead`.
+// Produces the same `WholeFormConfig`, `EntityMeta`, layout sections, joined to-one sections,
+// reference pickers, and `{ safeParse }` validator shapes that `codegen-ts-react` emits.
+
+import {
+  AUTO_SET_ON_UPDATE, CARDINALITY_ONE, DB_COLUMN_TYPE_JSONB, DOC_ATTR_TITLE,
+  FIELD_ATTR_AUTO_SET, FIELD_ATTR_DB_COLUMN_TYPE, FIELD_ATTR_DB_DEFAULT, FIELD_ATTR_DEFAULT,
+  FIELD_ATTR_FORM_EXCLUDE, FIELD_ATTR_REQUIRED, FIELD_ATTR_VALUES, FIELD_SUBTYPE_BOOLEAN,
+  FIELD_SUBTYPE_CURRENCY, FIELD_SUBTYPE_DECIMAL, FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_ENUM,
+  FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_OBJECT,
+  FIELD_SUBTYPE_STRING, GROUP_ATTR_VIEWS, GROUP_NAME_CHOICE, GROUP_NAME_CREATE,
+  GROUP_NAME_UPDATE, IDENTITY_ATTR_FIELDS, IDENTITY_REFERENCE_ATTR_REFERENCES,
+  IDENTITY_SUBTYPE_REFERENCE, OBJECT_ATTR_DISCRIMINATOR, OBJECT_ATTR_DISCRIMINATOR_VALUE,
+  OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_VALUE, RELATIONSHIP_ATTR_CARDINALITY,
+  RELATIONSHIP_ATTR_OBJECT_REF, RELATIONSHIP_ATTR_SOURCE_REF_FIELD, VALIDATOR_ATTR_EQUALS,
+  VALIDATOR_ATTR_FIELD, VALIDATOR_ATTR_MAX, VALIDATOR_ATTR_MIN, VALIDATOR_ATTR_PATTERN,
+  VALIDATOR_ATTR_WHEN, VALIDATOR_SUBTYPE_ARRAY, VALIDATOR_SUBTYPE_LENGTH,
+  VALIDATOR_SUBTYPE_NUMERIC, VALIDATOR_SUBTYPE_PRESENT_IFF, VALIDATOR_SUBTYPE_REGEX,
+  VALIDATOR_SUBTYPE_REQUIRED, VALIDATOR_SUBTYPE_REQUIRED_WHEN, VIEW_SUBTYPE_CHECKBOX,
+  VIEW_SUBTYPE_IMAGE, databaseDefaultSpelling, isCurrentTimestampExpression,
+} from "@metaobjectsdev/metadata/constants";
+import type { MetaFieldRead, MetaModelRead, MetaNodeRead, MetaRead, MetaViewRead } from "../meta-read.js";
+import type { DependentFieldRule } from "./form-helpers.js";
+import {
+  crudPermissionFor, entryCurrency, entryLabel, entryViewKind, findGroup, groupViews,
+  hasItemRouteFor, isCredentialField, lifecycleTransitionsOf, lineageOf, pkFieldsOf,
+  resolveObjectRef, strList, takesInput,
+} from "./group-views.js";
+import { objectAddressOf, objectVerbsOf, tphBaseOf } from "./surface-rules.js";
+import { humanizeWord } from "./words.js";
+
+const NUMERIC_SUBTYPES = new Set<string>([
+  FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_DOUBLE,
+  FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_DECIMAL, FIELD_SUBTYPE_CURRENCY,
+]);
+
+export interface RuntimeFormIssue { readonly path: readonly (string | number)[]; readonly message: string }
+export interface RuntimeFormSchema {
+  safeParse(data: unknown):
+    | { readonly success: true; readonly data: unknown }
+    | { readonly success: false; readonly error: { readonly issues: readonly RuntimeFormIssue[] } };
+}
+
+export interface RuntimeFormFieldEntry {
+  readonly key: string; readonly field: MetaFieldRead; readonly view?: MetaViewRead | undefined;
+  readonly viewKind: string; readonly label: string; readonly mode: "input" | "readOnly";
+  readonly required: boolean; readonly duplicateOfInput: boolean;
+  readonly currency?: { readonly currency: string; readonly locale: string } | undefined;
+  readonly options?: readonly string[] | undefined;
+}
+
+export interface RuntimeJoinedSectionDescriptor {
+  readonly key: string; readonly relationship: string; readonly fkField: string;
+  readonly targetEntity: string; readonly targetPath: string; readonly targetPkField: string;
+  readonly targetChoiceFields: readonly string[]; readonly targetLockField?: string | undefined;
+  readonly targetUpdatePermission: string; readonly title: string; readonly editable: boolean;
+  readonly entries: readonly RuntimeFormFieldEntry[]; readonly editableFields: readonly string[];
+  readonly blankFields: readonly string[]; readonly fieldLabels: Readonly<Record<string, string>>;
+  readonly dependentRules: readonly DependentFieldRule[]; readonly updateSchema: RuntimeFormSchema;
+}
+
+export type RuntimeFormLayoutNode =
+  | { readonly kind: "field"; readonly entry: RuntimeFormFieldEntry }
+  | { readonly kind: "section"; readonly key: string; readonly title: string; readonly items: readonly RuntimeFormLayoutNode[] }
+  | { readonly kind: "joinedSection"; readonly spec: RuntimeJoinedSectionDescriptor };
+
+export interface RuntimeReferencePickerSpec {
+  readonly fieldName: string; readonly targetEntity: string; readonly targetPath: string;
+  readonly pkField: string; readonly numericKey: boolean; readonly choiceFields: readonly string[];
+  readonly targetLabel: string; readonly maxLimit?: number | undefined;
+}
+
+export interface RuntimeEntityFieldMeta {
+  readonly name: string; readonly subType: string; readonly label: string;
+  readonly isArray: boolean; readonly view?: string | undefined;
+}
+export interface RuntimeEntityMeta { readonly name: string; readonly fields: readonly RuntimeEntityFieldMeta[] }
+
+export interface RuntimeWholeFormConfig {
+  readonly entityName: string; readonly entityPath?: string | undefined; readonly pkField?: string | undefined;
+  readonly lockField?: string | undefined; readonly editable: boolean;
+  readonly modelDefaults?: Readonly<Record<string, unknown>> | undefined;
+  readonly dependentRules?: readonly DependentFieldRule[] | undefined;
+  readonly createEditableFields: readonly string[]; readonly updateEditableFields: readonly string[];
+  readonly createBlankFields: readonly string[]; readonly updateBlankFields: readonly string[];
+  readonly fieldLabels?: Readonly<Record<string, string>> | undefined;
+  readonly joinedSections?: readonly RuntimeJoinedSectionDescriptor[] | undefined;
+}
+
+export interface BuildFormDescriptorOptions {
+  readonly maxLimit?: number | undefined;
+  readonly lifecycleCreate?: "initial" | "any" | undefined;
+}
+
+export interface FormScreenDescriptor {
+  readonly object: string; readonly isOperationInput: boolean;
+  readonly config: RuntimeWholeFormConfig; readonly entityMeta: RuntimeEntityMeta;
+  readonly createLayout: readonly RuntimeFormLayoutNode[]; readonly updateLayout: readonly RuntimeFormLayoutNode[];
+  readonly pickers: Readonly<Record<string, RuntimeReferencePickerSpec>>;
+  readonly createSchema: RuntimeFormSchema; readonly updateSchema: RuntimeFormSchema;
+}
+
+function isAutoManaged(field: MetaFieldRead): boolean {
+  const db = field.attr(FIELD_ATTR_DB_DEFAULT);
+  const expr = typeof db === "string" ? db : field.subType === FIELD_SUBTYPE_ENUM ? undefined : databaseDefaultSpelling(field.attr(FIELD_ATTR_DEFAULT));
+  return isCurrentTimestampExpression(expr);
+}
+
+function tphPinnedFieldOf(model: MetaModelRead, object: MetaRead): string | undefined {
+  const base = tphBaseOf(model, object);
+  const val = object.attr(OBJECT_ATTR_DISCRIMINATOR_VALUE);
+  if (base === undefined || base === object || typeof val !== "string" || val === "") return undefined;
+  const disc = base.attr(OBJECT_ATTR_DISCRIMINATOR);
+  return typeof disc === "string" && disc !== "" ? disc : undefined;
+}
+
+function resolveFkForRel(model: MetaModelRead, object: MetaRead, rel: MetaNodeRead, target: MetaRead): string | undefined {
+  const explicit = rel.attr(RELATIONSHIP_ATTR_SOURCE_REF_FIELD);
+  if (typeof explicit === "string" && explicit.length > 0) return explicit;
+  for (const id of object.identities?.() ?? []) {
+    if (id.subType !== IDENTITY_SUBTYPE_REFERENCE) continue;
+    const fields = strList(id.attr(IDENTITY_ATTR_FIELDS));
+    if (fields.length === 1 && resolveObjectRef(model, id.attr(IDENTITY_REFERENCE_ATTR_REFERENCES), object.package ?? model.package) === target) {
+      return fields[0];
+    }
+  }
+  return undefined;
+}
+
+function extractDependentRules(object: MetaRead): DependentFieldRule[] {
+  const byName = new Map(object.fields().map((f) => [f.name, f] as const));
+  const out: DependentFieldRule[] = [];
+  for (const v of object.validators?.() ?? []) {
+    if (v.subType !== VALIDATOR_SUBTYPE_PRESENT_IFF && v.subType !== VALIDATOR_SUBTYPE_REQUIRED_WHEN) continue;
+    const field = v.attr(VALIDATOR_ATTR_FIELD);
+    const when = v.attr(VALIDATOR_ATTR_WHEN);
+    if (typeof field !== "string" || typeof when !== "string") continue;
+    const whenField = byName.get(when);
+    if (!byName.has(field) || whenField === undefined || whenField.isArray) continue;
+    const raw = v.attr(VALIDATOR_ATTR_EQUALS);
+    const numeric = NUMERIC_SUBTYPES.has(whenField.subType) && whenField.subType !== FIELD_SUBTYPE_DECIMAL;
+    const equals = whenField.subType === FIELD_SUBTYPE_BOOLEAN
+      ? raw === true || raw === "true" || raw === "1"
+      : numeric ? Number(raw) : String(raw);
+    out.push({ kind: v.subType === VALIDATOR_SUBTYPE_PRESENT_IFF ? "presentIff" : "requiredWhen", field, when, equals });
+  }
+  return out;
+}
+
+function extractDefaults(object: MetaRead, discField?: string): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const field of object.fields()) {
+    if (field.attr(FIELD_ATTR_FORM_EXCLUDE) === true || isCredentialField(field) || field.name === discField || !takesInput(field, "create", object)) continue;
+    const raw = field.attr(FIELD_ATTR_DEFAULT);
+    if (raw === undefined || raw === null) continue;
+    if (field.subType !== FIELD_SUBTYPE_ENUM && isCurrentTimestampExpression(databaseDefaultSpelling(raw))) continue;
+    if (field.subType === FIELD_SUBTYPE_BOOLEAN) {
+      if (typeof raw === "boolean") out[field.name] = raw;
+      else if (raw === "true" || raw === "1") out[field.name] = true;
+      else if (raw === "false" || raw === "0") out[field.name] = false;
+    } else if (NUMERIC_SUBTYPES.has(field.subType) && field.subType !== FIELD_SUBTYPE_DECIMAL) {
+      const n = typeof raw === "number" ? raw : Number(raw);
+      if (!Number.isNaN(n)) out[field.name] = n;
+    } else out[field.name] = raw;
+  }
+  return out;
+}
+
+function extractPickers(model: MetaModelRead, object: MetaRead, maxLimit?: number): Record<string, RuntimeReferencePickerSpec> {
+  const out: Record<string, RuntimeReferencePickerSpec> = {};
+  for (const id of object.identities?.() ?? []) {
+    if (id.subType !== IDENTITY_SUBTYPE_REFERENCE) continue;
+    const fields = strList(id.attr(IDENTITY_ATTR_FIELDS));
+    if (fields.length !== 1) continue;
+    const fkField = object.fields().find((f) => f.name === fields[0]);
+    const target = resolveObjectRef(model, id.attr(IDENTITY_REFERENCE_ATTR_REFERENCES), object.package ?? model.package);
+    if (fkField === undefined || target === undefined || !hasItemRouteFor(target) || !objectVerbsOf(model, target).has("list")) continue;
+    const pkField = pkFieldsOf(target)[0] ?? "id";
+    const choiceFields = [...new Set(groupViews(model, target, GROUP_NAME_CHOICE).flatMap((e) => (e.field ? [e.field.name] : [])))];
+    if (choiceFields.length === 0) choiceFields.push(pkField);
+    const t = target.attr(DOC_ATTR_TITLE);
+    out[fkField.name] = {
+      fieldName: fkField.name, targetEntity: target.name, targetPath: objectAddressOf(model, target), pkField,
+      numericKey: NUMERIC_SUBTYPES.has(fkField.subType) && fkField.subType !== FIELD_SUBTYPE_DECIMAL,
+      choiceFields, targetLabel: typeof t === "string" && t.length > 0 ? t : humanizeWord(target.name),
+      ...(maxLimit !== undefined ? { maxLimit } : {}),
+    };
+  }
+  return out;
+}
+
+function hasRequiredValidator(field: MetaFieldRead, view?: MetaViewRead): boolean {
+  return field.attr(FIELD_ATTR_REQUIRED) === true
+    || (field.validators?.().some((v) => v.subType === VALIDATOR_SUBTYPE_REQUIRED) ?? false)
+    || (view?.validators?.().some((v) => v.subType === VALIDATOR_SUBTYPE_REQUIRED) ?? false);
+}
+
+/** Build a browser-safe `{ safeParse }` schema from field, view, and dependent validators. */
+export function buildFormSchema(
+  entries: readonly RuntimeFormFieldEntry[], mode: "create" | "update", rules: readonly DependentFieldRule[],
+): RuntimeFormSchema {
+  const inputEntries = entries.filter((e) => e.mode === "input" && !e.duplicateOfInput);
+  return {
+    safeParse(raw: unknown) {
+      const data = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
+      const issues: RuntimeFormIssue[] = [];
+      for (const entry of inputEntries) {
+        const { field, view, label } = entry;
+        const val = data[field.name];
+        const presentIff = rules.filter((r) => r.field === field.name && r.kind === "presentIff");
+        if (presentIff.length > 0 && !presentIff.every((r) => data[r.when] === r.equals)) continue;
+        const validators = [...(field.validators?.() ?? []), ...(view?.validators?.() ?? [])];
+        const allowEmptyStr = validators.some((v) => v.subType === VALIDATOR_SUBTYPE_LENGTH && v.attr(VALIDATOR_ATTR_MIN) === 0);
+        const missing = val === undefined || val === null || (val === "" && !allowEmptyStr);
+        const isReq = hasRequiredValidator(field, view);
+        if (missing) {
+          if (isReq && (mode === "create" || field.name in data)) {
+            issues.push({ path: [field.name], message: `${label} is required` });
+          }
+          continue;
+        }
+        const isJsonb = field.attr(FIELD_ATTR_DB_COLUMN_TYPE) === DB_COLUMN_TYPE_JSONB;
+        const isText = !field.isArray && field.subType === FIELD_SUBTYPE_STRING && !isJsonb;
+        const isNum = !field.isArray && NUMERIC_SUBTYPES.has(field.subType);
+        if (field.subType === FIELD_SUBTYPE_ENUM && !field.isArray) {
+          const allowed = strList(field.attr(FIELD_ATTR_VALUES));
+          if (allowed.length > 0 && !allowed.includes(String(val))) {
+            issues.push({ path: [field.name], message: `Must be one of: ${allowed.join(", ")}` });
+          }
+        }
+        for (const v of validators) {
+          if (v.subType === VALIDATOR_SUBTYPE_LENGTH && isText && typeof val === "string") {
+            const min = v.attr(VALIDATOR_ATTR_MIN); const max = v.attr(VALIDATOR_ATTR_MAX);
+            if (typeof min === "number" && val.length < min) issues.push({ path: [field.name], message: `Must be at least ${min} characters` });
+            if (typeof max === "number" && val.length > max) issues.push({ path: [field.name], message: `Must be ${max} characters or fewer` });
+          } else if (v.subType === VALIDATOR_SUBTYPE_REGEX && isText && typeof val === "string") {
+            const pat = v.attr(VALIDATOR_ATTR_PATTERN);
+            if (typeof pat === "string" && !new RegExp(`^(?:${pat})$`).test(val)) issues.push({ path: [field.name], message: "Invalid format" });
+          } else if (v.subType === VALIDATOR_SUBTYPE_NUMERIC && isNum) {
+            const num = typeof val === "number" ? val : Number(val);
+            const min = v.attr(VALIDATOR_ATTR_MIN); const max = v.attr(VALIDATOR_ATTR_MAX);
+            if (Number.isNaN(num)) issues.push({ path: [field.name], message: "Must be a number" });
+            else {
+              if (typeof min === "number" && num < min) issues.push({ path: [field.name], message: `Must be at least ${min}` });
+              if (typeof max === "number" && num > max) issues.push({ path: [field.name], message: `Must be at most ${max}` });
+            }
+          } else if (v.subType === VALIDATOR_SUBTYPE_ARRAY && field.isArray && Array.isArray(val)) {
+            const min = v.attr(VALIDATOR_ATTR_MIN); const max = v.attr(VALIDATOR_ATTR_MAX);
+            if (typeof min === "number" && val.length < min) issues.push({ path: [field.name], message: `Must have at least ${min} items` });
+            if (typeof max === "number" && val.length > max) issues.push({ path: [field.name], message: `Must have at most ${max} items` });
+          }
+        }
+      }
+      for (const rule of rules) {
+        if (rule.kind !== "requiredWhen") continue;
+        if (data[rule.when] === rule.equals) {
+          const val = data[rule.field];
+          if (val === undefined || val === null || val === "") {
+            const label = inputEntries.find((e) => e.field.name === rule.field)?.label ?? humanizeWord(rule.field);
+            issues.push({ path: [rule.field], message: `${label} is required` });
+          }
+        }
+      }
+      return issues.length === 0 ? { success: true, data } : { success: false, error: { issues } };
+    },
+  };
+}
+
+function flattenEntries(nodes: readonly RuntimeFormLayoutNode[]): RuntimeFormFieldEntry[] {
+  const out: RuntimeFormFieldEntry[] = [];
+  for (const n of nodes) {
+    if (n.kind === "field") out.push(n.entry);
+    else if (n.kind === "section") out.push(...flattenEntries(n.items));
+  }
+  return out;
+}
+
+function blankFieldsOf(entries: readonly RuntimeFormFieldEntry[]): string[] {
+  const out: string[] = [];
+  for (const e of entries) {
+    if (e.mode !== "input" || out.includes(e.field.name)) continue;
+    if (e.field.attr(FIELD_ATTR_REQUIRED) === true || e.field.subType === FIELD_SUBTYPE_OBJECT || e.field.isArray) continue;
+    if (e.viewKind === VIEW_SUBTYPE_CHECKBOX || e.viewKind === VIEW_SUBTYPE_IMAGE) continue;
+    out.push(e.field.name);
+  }
+  return out;
+}
+
+function lifecycleFieldSet(model: MetaModelRead, object: MetaRead): Set<string> {
+  const lineage = lineageOf(model, object);
+  return new Set(object.fields().filter((f) => lifecycleTransitionsOf(model, object, f, lineage).length > 0).map((f) => f.name));
+}
+
+/** Build the runtime form descriptor for an entity or operation `@inputRef` value object. */
+export function buildFormDescriptor(
+  model: MetaModelRead, objectOrName: string | MetaRead, opts: BuildFormDescriptorOptions = {},
+): FormScreenDescriptor {
+  const object = typeof objectOrName === "string"
+    ? (resolveObjectRef(model, objectOrName, model.package) ?? model.object(objectOrName))
+    : objectOrName;
+  if (object === undefined) throw new Error(`Model declares no object "${String(objectOrName)}".`);
+
+  const isOpInput = object.subType === OBJECT_SUBTYPE_VALUE;
+  const pickers = extractPickers(model, object, opts.maxLimit);
+  const discField = tphPinnedFieldOf(model, object);
+  const hasGroups = model.objects().some((o) => (o.groups?.().length ?? 0) > 0);
+  const lifecycleFields = hasGroups ? lifecycleFieldSet(model, object) : new Set<string>();
+  const lifecycleCreate = opts.lifecycleCreate ?? "initial";
+
+  const canInput = (field: MetaFieldRead, mode: "create" | "update"): boolean => {
+    if (isCredentialField(field) || isAutoManaged(field) || field.name === discField) return false;
+    if (lifecycleFields.has(field.name) && (mode === "update" || lifecycleCreate === "initial")) return false;
+    return isOpInput ? true : takesInput(field, mode, object);
+  };
+
+  const makeEntry = (key: string, field: MetaFieldRead, view: MetaViewRead | undefined, mode: "create" | "update", seenInput: Set<string>): RuntimeFormFieldEntry => {
+    const editable = canInput(field, mode);
+    const duplicate = editable && seenInput.has(field.name);
+    if (editable) seenInput.add(field.name);
+    const picker = pickers[field.name];
+    const currency = entryCurrency(field, view);
+    const options = field.subType === FIELD_SUBTYPE_ENUM ? strList(field.attr(FIELD_ATTR_VALUES)) : undefined;
+    return {
+      key, field, ...(view !== undefined ? { view } : {}), viewKind: entryViewKind(field, view),
+      label: entryLabel(field, view, picker !== undefined ? { entity: picker.targetEntity, title: picker.targetLabel } : undefined),
+      mode: editable && !duplicate ? "input" : "readOnly", required: hasRequiredValidator(field, view), duplicateOfInput: duplicate,
+      ...(currency !== undefined ? { currency } : {}), ...(options !== undefined ? { options } : {}),
+    };
+  };
+
+  const joinedSections: RuntimeJoinedSectionDescriptor[] = [];
+
+  const buildLayout = (mode: "create" | "update"): RuntimeFormLayoutNode[] => {
+    const seenInput = new Set<string>();
+    const group = findGroup(object, mode);
+    if (group === undefined) {
+      return groupViews(model, object, mode)
+        .filter((e) => e.kind === "field" && e.field !== undefined && !isCredentialField(e.field) && e.field.name !== discField)
+        .map((e) => ({ kind: "field", entry: makeEntry(e.text, e.field!, e.view, mode, seenInput) }));
+    }
+    const fieldMap = new Map(object.fields().map((f) => [f.name, f] as const));
+    const relMap = new Map((object.relationships?.() ?? []).map((r) => [r.name, r] as const));
+    const visiting = new Set<string>([group.name]);
+    const walk = (g: MetaNodeRead): RuntimeFormLayoutNode[] => {
+      const items: RuntimeFormLayoutNode[] = [];
+      for (const text of strList(g.attr(GROUP_ATTR_VIEWS))) {
+        const dot = text.indexOf(".");
+        if (dot < 0) {
+          const f = fieldMap.get(text);
+          if (f !== undefined) {
+            if (!isCredentialField(f) && f.name !== discField) items.push({ kind: "field", entry: makeEntry(text, f, f.views()[0], mode, seenInput) });
+            continue;
+          }
+          const sub = findGroup(object, text);
+          if (sub !== undefined && !visiting.has(sub.name)) {
+            visiting.add(sub.name);
+            const rawT = sub.attr(DOC_ATTR_TITLE);
+            items.push({ kind: "section", key: sub.name, title: typeof rawT === "string" && rawT.length > 0 ? rawT : humanizeWord(sub.name), items: walk(sub) });
+            visiting.delete(sub.name);
+          }
+        } else {
+          const left = text.slice(0, dot); const right = text.slice(dot + 1);
+          const f = fieldMap.get(left);
+          const v = f?.views().find((x) => x.name === right);
+          if (f !== undefined && v !== undefined) {
+            if (!isCredentialField(f) && f.name !== discField) items.push({ kind: "field", entry: makeEntry(text, f, v, mode, seenInput) });
+            continue;
+          }
+          const rel = relMap.get(left);
+          if (mode === "update" && rel !== undefined && rel.attr(RELATIONSHIP_ATTR_CARDINALITY) === CARDINALITY_ONE) {
+            const target = resolveObjectRef(model, rel.attr(RELATIONSHIP_ATTR_OBJECT_REF), object.package ?? model.package);
+            const tg = target !== undefined ? findGroup(target, right) : undefined;
+            const fkField = target !== undefined ? resolveFkForRel(model, object, rel, target) : undefined;
+            if (target !== undefined && tg !== undefined && fkField !== undefined) {
+              const targetSeen = new Set<string>();
+              const targetEditable = target.subType === OBJECT_SUBTYPE_ENTITY && objectVerbsOf(model, target).has("update");
+              const targetLifecycles = hasGroups ? lifecycleFieldSet(model, target) : new Set<string>();
+              const targetDisc = tphPinnedFieldOf(model, target);
+              const targetEntries: RuntimeFormFieldEntry[] = groupViews(model, target, tg.name)
+                .filter((e) => e.kind === "field" && e.field !== undefined && !isCredentialField(e.field) && e.field.name !== targetDisc)
+                .map((e) => {
+                  const tf = e.field!;
+                  const vk = entryViewKind(tf, e.view);
+                  const displayOnly = tf.subType === FIELD_SUBTYPE_OBJECT || tf.isArray || vk === VIEW_SUBTYPE_IMAGE;
+                  const canEdit = targetEditable && !displayOnly && !isAutoManaged(tf) && !targetLifecycles.has(tf.name) && takesInput(tf, "update", target);
+                  const dup = canEdit && targetSeen.has(tf.name);
+                  if (canEdit) targetSeen.add(tf.name);
+                  const currency = entryCurrency(tf, e.view);
+                  return {
+                    key: e.text, field: tf, ...(e.view !== undefined ? { view: e.view } : {}), viewKind: vk,
+                    label: entryLabel(tf, e.view), mode: canEdit && !dup ? "input" : "readOnly",
+                    required: hasRequiredValidator(tf, e.view), duplicateOfInput: dup,
+                    ...(currency !== undefined ? { currency } : {}),
+                    ...(tf.subType === FIELD_SUBTYPE_ENUM ? { options: strList(tf.attr(FIELD_ATTR_VALUES)) } : {}),
+                  };
+                });
+              const targetRules = extractDependentRules(target);
+              const tTitle = rel.attr(DOC_ATTR_TITLE) ?? tg.attr(DOC_ATTR_TITLE);
+              const lock = target.fields().find((x) => x.attr(FIELD_ATTR_AUTO_SET) === AUTO_SET_ON_UPDATE)?.name;
+              const choiceFields = [...new Set(groupViews(model, target, GROUP_NAME_CHOICE).flatMap((e) => (e.field ? [e.field.name] : [])))];
+              const pk = pkFieldsOf(target)[0] ?? "id";
+              const spec: RuntimeJoinedSectionDescriptor = {
+                key: text, relationship: rel.name, fkField, targetEntity: target.name, targetPath: objectAddressOf(model, target),
+                targetPkField: pk, targetChoiceFields: choiceFields.length > 0 ? choiceFields : [pk],
+                ...(lock !== undefined ? { targetLockField: lock } : {}),
+                targetUpdatePermission: crudPermissionFor(model, target, "update"),
+                title: typeof tTitle === "string" && tTitle.length > 0 ? tTitle : humanizeWord(rel.name),
+                editable: targetEditable, entries: targetEntries,
+                editableFields: [...targetSeen], blankFields: blankFieldsOf(targetEntries),
+                fieldLabels: Object.fromEntries(targetEntries.map((e) => [e.field.name, e.label])),
+                dependentRules: targetRules, updateSchema: buildFormSchema(targetEntries, "update", targetRules),
+              };
+              joinedSections.push(spec);
+              items.push({ kind: "joinedSection", spec });
+            }
+          }
+        }
+      }
+      return items;
+    };
+    return walk(group);
+  };
+
+  const createLayout = buildLayout(GROUP_NAME_CREATE);
+  const updateLayout = buildLayout(GROUP_NAME_UPDATE);
+  const createEntries = flattenEntries(createLayout);
+  const updateEntries = flattenEntries(updateLayout);
+  const dependentRules = extractDependentRules(object);
+  const modelDefaults = extractDefaults(object, discField);
+  const lockField = object.fields().find((f) => f.attr(FIELD_ATTR_AUTO_SET) === AUTO_SET_ON_UPDATE)?.name;
+  const pkField = pkFieldsOf(object)[0];
+  const fieldLabels: Record<string, string> = {};
+  for (const e of [...createEntries, ...updateEntries]) if (!(e.field.name in fieldLabels)) fieldLabels[e.field.name] = e.label;
+
+  return {
+    object: object.name, isOperationInput: isOpInput,
+    entityMeta: {
+      name: object.name,
+      fields: object.fields().map((f) => ({
+        name: f.name, subType: f.subType, label: fieldLabels[f.name] ?? entryLabel(f, f.views()[0]),
+        isArray: f.isArray === true, view: entryViewKind(f, f.views()[0]),
+      })),
+    },
+    config: {
+      entityName: object.name,
+      ...(!isOpInput ? { entityPath: objectAddressOf(model, object) } : {}),
+      ...(pkField !== undefined ? { pkField } : {}),
+      ...(lockField !== undefined ? { lockField } : {}),
+      editable: !isOpInput && objectVerbsOf(model, object).has("update"),
+      ...(Object.keys(modelDefaults).length > 0 ? { modelDefaults } : {}),
+      ...(dependentRules.length > 0 ? { dependentRules } : {}),
+      createEditableFields: [...new Set(createEntries.filter((e) => e.mode === "input").map((e) => e.field.name))],
+      updateEditableFields: [...new Set(updateEntries.filter((e) => e.mode === "input").map((e) => e.field.name))],
+      createBlankFields: blankFieldsOf(createEntries), updateBlankFields: blankFieldsOf(updateEntries),
+      ...(Object.keys(fieldLabels).length > 0 ? { fieldLabels } : {}),
+      ...(joinedSections.length > 0 ? { joinedSections } : {}),
+    },
+    createLayout, updateLayout, pickers,
+    createSchema: buildFormSchema(createEntries, "create", dependentRules),
+    updateSchema: buildFormSchema(updateEntries, "update", dependentRules),
+  };
+}

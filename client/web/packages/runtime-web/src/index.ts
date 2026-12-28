@@ -141,6 +141,12 @@ export type {
   ListColumnLinkDescriptor, ListColumnDescriptor, RuntimeActionDescriptor,
   ListScreenDescriptor, BuildListDescriptorOptions,
 } from "./screens/list-descriptor.js";
+export { buildFormDescriptor, buildFormSchema } from "./screens/form-descriptor.js";
+export type {
+  RuntimeFormIssue, RuntimeFormSchema, RuntimeFormFieldEntry, RuntimeJoinedSectionDescriptor,
+  RuntimeFormLayoutNode, RuntimeReferencePickerSpec, RuntimeEntityFieldMeta, RuntimeEntityMeta,
+  RuntimeWholeFormConfig, BuildFormDescriptorOptions, FormScreenDescriptor,
+} from "./screens/form-descriptor.js";
 export type {
   ScreenComponent, PageBindingObject, PageBinding, ScreenPages,
   DrawSurface, BuiltinDrawKey, DrawContext, DrawRenderer, DrawSurfaces, DrawBinding, ScreenDraw,
