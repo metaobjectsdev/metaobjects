@@ -2,7 +2,7 @@
 // the places it opens, and the key each link carries. Nothing here is declared for the list alone;
 // it is all derived from the API's operations, the groups and the references.
 
-import { CodegenError } from "@metaobjectsdev/codegen-ts";
+import { CodegenError } from "../errors.js";
 import {
   FIELD_SUBTYPE_CURRENCY,
   FIELD_SUBTYPE_DATE,
@@ -21,12 +21,11 @@ import {
   type MetaObject,
   type MetaRoot,
 } from "@metaobjectsdev/metadata";
+import type { RenderContext } from "../render-context.js";
 import {
-  arr,
   carriesKeyOf,
   groupActionsOf,
   isApiGuarded,
-  json,
   keyCarriersIn,
   keyFieldsOf,
   screenActionsOf,
@@ -34,12 +33,10 @@ import {
   takesKey,
   writeScreenAction,
   type HasInputForm,
-  type Props,
-  type RenderContext,
   type ScreenActionEntry,
-  type TsWriter,
-} from "@metaobjectsdev/codegen-ts/engine";
-import type { FilterAllowlistRule } from "@metaobjectsdev/codegen-ts/templates/filter-allowlist";
+} from "../screen-actions.js";
+import { arr, json, type Props, type TsWriter } from "../writer/ts-writer.js";
+import type { FilterAllowlistRule } from "./filter-allowlist.js";
 
 type ColumnFilterKind = "text" | "number" | "currency" | "date" | "datetime" | "instant" | "time" | "boolean" | "choice";
 

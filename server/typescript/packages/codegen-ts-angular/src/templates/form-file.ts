@@ -1,95 +1,129 @@
-// Angular 18 form template — emits a per-entity standalone Component using
-// Angular reactive forms (FormBuilder + Validators) and signal-based input
-// for the entity-under-edit. Mirrors React's <Entity>Form.tsx.
-//
-// Visible-fields rules match the React generator:
-//   - Primary-identity fields excluded (DB-generated)
-//   - Fields with @formExclude: true excluded, and credential (view.password) fields
-//   - Timestamp fields with default CURRENT_TIMESTAMP excluded (auto-managed)
-//
-// Form generation is OPT-IN at PROJECT level: add `angularFormFile()` to
-// `generators` in metaobjects.config.ts, and narrow it to a subset with
-// `angularFormFile({ filter })`. There is no `@emitAngular` metadata attribute
-// — it was never registered vocabulary, so `meta verify` rejects it
-// (ERR_UNKNOWN_ATTR); the line here used to claim it turned generation ON,
-// while the factory beside it read it as an opt-OUT. Neither is true now.
+// Angular 18 form template — emits `<Entity>.form.component.ts`.
+// Reuses `@metaobjectsdev/codegen-ts/templates/form-whole` so Angular and React share the
+// exact same takesInput, view-group, view-validator, dependent-field, joined-section,
+// reference-picker, defaults, and operation-input rules.
 
-import { arr, props, str, TsWriter } from "@metaobjectsdev/codegen-ts";
-import { MetaField, MetaObject } from "@metaobjectsdev/metadata";
 import {
-  IDENTITY_SUBTYPE_PRIMARY,
-  IDENTITY_ATTR_FIELDS,
-  databaseDefaultExpression,
-  isCurrentTimestampExpression,
-  FIELD_ATTR_FORM_EXCLUDE,
-  FIELD_ATTR_MAX_LENGTH,
-  FIELD_SUBTYPE_CURRENCY,
-  FIELD_SUBTYPE_BOOLEAN,
-  tenantOwnerFieldOf,
+  arr, json, props, str, TsWriter,
+  assertNoProjectionWriteGroup, effectivePackage, entityModuleSpecifier, flatSurfaceFields,
+  GENERATED_EDIT_NOTE, GENERATED_HEADER, getPkFields, isAppendOnlyObject, isCredentialField,
+  restPath, VIEW_CONTEXT_FORM, viewForContext, type RenderContext,
+} from "@metaobjectsdev/codegen-ts/engine";
+import { currencyMetaForEntry, labelForEntry, viewKindForEntry } from "@metaobjectsdev/codegen-ts/templates/field-meta";
+import {
+  collectJoinedSections, collectLayoutSectionKeys, collectWholeViewValidatorChecks,
+  extractDependentFieldRules, extractModelDefaults, extractReferencePickers, findLockField,
+  flattenLayoutFields, isOperationInputObject, modelUsesWholeForms, resolveWholeFormLayout,
+  type FormLayoutNode, type WholeFormFieldEntry, type WholeFormViewCheck,
+} from "@metaobjectsdev/codegen-ts/templates/form-whole";
+import {
+  databaseDefaultExpression, FIELD_ATTR_FORM_EXCLUDE, FIELD_ATTR_MAX_LENGTH,
+  FIELD_ATTR_REQUIRED, FIELD_SUBTYPE_BOOLEAN, FIELD_SUBTYPE_CURRENCY, FIELD_SUBTYPE_DATE,
+  FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_ENUM, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_INT,
+  FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_OBJECT, FIELD_SUBTYPE_TIME, FIELD_SUBTYPE_TIMESTAMP,
+  isCurrentTimestampExpression, takesInput, tenantOwnerFieldOf,
+  VIEW_SUBTYPE_CHECKBOX, VIEW_SUBTYPE_IMAGE, type MetaField, type MetaObject,
 } from "@metaobjectsdev/metadata";
-import { type RenderContext, GENERATED_HEADER, GENERATED_EDIT_NOTE, entityModuleSpecifier,
-  effectivePackage, isCredentialField,
-} from "@metaobjectsdev/codegen-ts";
-import { isAppendOnlyObject } from "@metaobjectsdev/codegen-ts/engine";
 
-function primaryFieldNames(entity: MetaObject): Set<string> {
-  const set = new Set<string>();
-  for (const child of entity.identities()) {
-    if (child.subType !== IDENTITY_SUBTYPE_PRIMARY) continue;
-    // ADR-0039: resolving — an identity may inherit @fields via extends.
-    const fields = child.attr(IDENTITY_ATTR_FIELDS);
-    const fieldsList = Array.isArray(fields) ? fields : (typeof fields === "string" ? [fields] : []);
-    for (const f of fieldsList) if (typeof f === "string") set.add(f);
-  }
-  return set;
-}
+const ANGULAR = "@metaobjectsdev/angular";
 
-function isAutoManaged(field: MetaField): boolean {
-  // The database stamps the current time, so the form does not ask for it.
-  return isCurrentTimestampExpression(databaseDefaultExpression(field));
-}
-
-function visibleFields(entity: MetaObject): MetaField[] {
-  const pkNames = primaryFieldNames(entity);
+function defaultVisibleFields(entity: MetaObject): MetaField[] {
   const tenantOwner = tenantOwnerFieldOf(entity);
-  const out: MetaField[] = [];
-  for (const child of entity.fields()) {
-    // ADR-0039: resolving — a field may inherit @formExclude via extends.
-    if (child.attr(FIELD_ATTR_FORM_EXCLUDE) === true) continue;
-    // ADR-0072: the server stamps the owner of a tenant's row; no input carries it.
-    if (child.name === tenantOwner) continue;
-    // A credential is never edited through a generated form (see the React generator).
-    if (isCredentialField(child)) continue;
-    if (pkNames.has(child.name)) continue;
-    if (isAutoManaged(child)) continue;
-    out.push(child);
+  const generatedPk = new Set(entity.primaryIdentity()?.attr("generation") && entity.primaryIdentity()?.attr("generation") !== "assigned" ? getPkFields(entity) : []);
+  return flatSurfaceFields(entity).filter((f) =>
+    f.attr(FIELD_ATTR_FORM_EXCLUDE) !== true
+    && f.name !== tenantOwner
+    && !isCredentialField(f)
+    && !generatedPk.has(f.name)
+    && !isCurrentTimestampExpression(databaseDefaultExpression(f)));
+}
+
+function fieldChecks(entries: readonly WholeFormFieldEntry[]): WholeFormViewCheck[] {
+  const out: WholeFormViewCheck[] = [];
+  const seen = new Set<string>();
+  for (const e of entries) {
+    if (e.mode !== "input" || seen.has(e.field.name)) continue;
+    seen.add(e.field.name);
+    const f = e.field;
+    if (f.isRequired) out.push({ kind: "required", fieldName: f.name, nonEmptyString: f.subType === "string", message: `${labelForEntry(f, e.view)} is required` });
+    const max = f.attr(FIELD_ATTR_MAX_LENGTH);
+    if (typeof max === "number") out.push({ kind: "maxLength", fieldName: f.name, value: max, message: `Must be ${max} characters or fewer` });
+  }
+  return [...out, ...collectWholeViewValidatorChecks(entries)];
+}
+
+function blankFieldsOf(entries: readonly WholeFormFieldEntry[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const e of entries) {
+    if (e.mode !== "input" || seen.has(e.field.name)) continue;
+    seen.add(e.field.name);
+    const f = e.field;
+    if (f.attr(FIELD_ATTR_REQUIRED) === true || f.subType === FIELD_SUBTYPE_OBJECT || f.resolvedIsArray()) continue;
+    const k = e.view?.subType ?? null;
+    if (k === VIEW_SUBTYPE_CHECKBOX || k === VIEW_SUBTYPE_IMAGE) continue;
+    out.push(f.name);
   }
   return out;
+}
+
+const NUMERIC_SUBTYPES = new Set<string>([
+  FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_CURRENCY, "decimal",
+]);
+
+function fieldInputType(f: MetaField): string {
+  if (f.subType === FIELD_SUBTYPE_CURRENCY) return "currency";
+  if (f.subType === FIELD_SUBTYPE_BOOLEAN) return "boolean";
+  if (f.subType === FIELD_SUBTYPE_DATE) return "date";
+  if (f.subType === FIELD_SUBTYPE_TIME) return "time";
+  if (f.subType === FIELD_SUBTYPE_TIMESTAMP) return "timestamp";
+  if (f.subType === FIELD_SUBTYPE_ENUM) return "enum";
+  if (NUMERIC_SUBTYPES.has(f.subType)) return "number";
+  if (f.subType === FIELD_SUBTYPE_OBJECT) return "object";
+  return "string";
+}
+
+function serializeFieldEntry(e: WholeFormFieldEntry) {
+  const f = e.field;
+  const currency = currencyMetaForEntry(f, e.view);
+  const rawVals = f.subType === FIELD_SUBTYPE_ENUM ? f.attr("values") : undefined;
+  const options = Array.isArray(rawVals) ? rawVals.map((v) => String(v)) : undefined;
+  return {
+    kind: "field" as const,
+    key: e.key,
+    field: f.name,
+    mode: e.mode,
+    duplicateOfInput: e.duplicateOfInput,
+    view: viewKindForEntry(f, e.view),
+    label: labelForEntry(f, e.view),
+    fieldType: fieldInputType(f),
+    ...(f.isRequired ? { required: true } : {}),
+    ...(options && options.length > 0 ? { options } : {}),
+    ...(currency ? { currency } : {}),
+    ...(f.resolvedIsArray() ? { isArray: true } : {}),
+  };
+}
+
+function serializeLayoutNode(node: FormLayoutNode): unknown {
+  if (node.kind === "field") return serializeFieldEntry(node.entry);
+  if (node.kind === "section") return { kind: "section", key: node.key, title: node.title, items: node.items.map(serializeLayoutNode) };
+  return {
+    kind: "joinedSection", key: node.spec.key, title: node.spec.title, fkField: node.spec.fkField,
+    targetEntity: node.spec.target.name,
+    entries: node.spec.entries.map(serializeFieldEntry),
+  };
 }
 
 function controlDefaultFor(field: MetaField): string {
-  switch (field.subType) {
-    case FIELD_SUBTYPE_BOOLEAN: return "false";
-    case FIELD_SUBTYPE_CURRENCY: return "0";
-    default: return str("");
-  }
+  return field.subType === FIELD_SUBTYPE_BOOLEAN ? "false" : field.subType === FIELD_SUBTYPE_CURRENCY ? "0" : str("");
 }
 
-/** The control's validators; `validators` is the local name of the imported `Validators`,
- *  asked for only by a field that has one, so a form with none imports nothing unused. */
 function controlValidatorsFor(field: MetaField, validators: () => string): string[] {
   const out: string[] = [];
   if (field.isRequired) out.push(`${validators()}.required`);
-  // ADR-0039: resolving — a field may inherit @maxLength via extends.
   const max = field.attr(FIELD_ATTR_MAX_LENGTH);
   if (typeof max === "number") out.push(`${validators()}.maxLength(${max})`);
   return out;
-}
-
-function controlTypeFor(field: MetaField): string {
-  if (field.subType === FIELD_SUBTYPE_BOOLEAN) return "checkbox";
-  if (field.subType === FIELD_SUBTYPE_CURRENCY) return "currency";
-  return "text";
 }
 
 /** The Angular form component for `entity`, as a file. */
@@ -99,60 +133,48 @@ export function renderFormFile(entity: MetaObject, ctx: RenderContext): string {
   return w.toString();
 }
 
-/** Write the `<Entity>FormComponent` (reactive forms) for `entity` into `w`. */
+/** Write `<Entity>FormComponent` into `w`. */
 export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContext): void {
-  const entityName = entity.name;
-  const entityFileSpec = entityModuleSpecifier(
-    ctx.selfTarget,
-    ctx.entityModuleTarget,
-    effectivePackage(entity),
-    entityName,
-    ctx.extStyle,
-  );
-  const fields = visibleFields(entity);
+  assertNoProjectionWriteGroup(entity);
+  const isOpInput = isOperationInputObject(entity, ctx.loadedRoot);
+  const entityName = isOpInput ? ctx.valueObjectEmittedName(entity) : entity.name;
+  const entityFileSpec = entityModuleSpecifier(ctx.selfTarget, ctx.entityModuleTarget, effectivePackage(entity), entityName, ctx.extStyle);
 
-  w.header(
-    `// ${GENERATED_HEADER}-angular — ${GENERATED_EDIT_NOTE}`,
-    `// Source metadata: ${entityName} (${entity.fqn()})`,
-  );
-  const row = w.useType(entityName, entityFileSpec, `${entityName}Row`);
-  const validators = (): string => w.use("Validators", "@angular/forms");
-
-  const controls = props();
-  for (const f of fields) {
-    controls.set(f.name, arr([controlDefaultFor(f), arr(controlValidatorsFor(f, validators))]));
+  if (modelUsesWholeForms(entity, ctx.loadedRoot)) {
+    writeWholeFormFile(w, entity, entityName, entityFileSpec, isOpInput, ctx);
+    return;
   }
 
+  // Non-grouped entity form: honours `takesInput` + `viewForContext("form")` while keeping reactive FormBuilder ergonomics.
+  const appendOnly = isAppendOnlyObject(entity);
+  const fields = defaultVisibleFields(entity);
+  const createFields = fields.filter((f) => takesInput(f, "create", entity));
+  const updateReadOnly = appendOnly ? [] : fields.filter((f) => !takesInput(f, "update", entity));
+  for (const f of fields) viewForContext(f, VIEW_CONTEXT_FORM, entity); // enforces #356 view selection
+
+  w.header(`// ${GENERATED_HEADER}-angular — ${GENERATED_EDIT_NOTE}`, `// Source metadata: ${entityName} (${entity.fqn()})`);
+  const row = w.useType(entityName, entityFileSpec, `${entityName}Row`);
+  const validators = (): string => w.use("Validators", "@angular/forms");
+  const controls = props();
+  for (const f of createFields) controls.set(f.name, arr([controlDefaultFor(f), arr(controlValidatorsFor(f, validators))]));
+
   w.blank();
-  w.doc(
-    `Generated Angular form component for ${entityName}. Reactive-forms based;`,
-    "field controls + validators are derived from metadata. Replace by hand-writing",
-    "a custom component using the same building blocks if you need a richer layout.",
-  );
   w.block(`@${w.use("Component", "@angular/core")}({`, () => {
     w.line(`selector: ${str(`${entityName.toLowerCase()}-form`)},`);
     w.line("standalone: true,");
-    w.line("imports: ", arr([
-      w.use("CommonModule", "@angular/common"),
-      w.use("ReactiveFormsModule", "@angular/forms"),
-      w.use("CurrencyInputComponent", "@metaobjectsdev/angular"),
-    ]), ",");
-    // The component template is one template literal; its markup nests like any block.
+    w.line("imports: ", arr([w.use("CommonModule", "@angular/common"), w.use("ReactiveFormsModule", "@angular/forms"), w.use("CurrencyInputComponent", ANGULAR)]), ",");
     w.block("template: `", () => {
       w.block('<form [formGroup]="form" (ngSubmit)="onSubmit()">', () => {
-        for (const f of fields) {
-          const ctrlType = controlTypeFor(f);
-          const labelText = f.name.charAt(0).toUpperCase() + f.name.slice(1);
-          // A static control name binds as a plain attribute: `[formControlName]` would need a
-          // quoted string expression inside the attribute's own quotes.
+        for (const f of createFields) {
+          const label = labelForEntry(f, viewForContext(f, VIEW_CONTEXT_FORM, entity));
           const control = `formControlName="${f.name}"`;
-          if (ctrlType === "checkbox") {
-            w.line(`<label>${labelText}<input type="checkbox" ${control} /></label>`);
-          } else if (ctrlType === "currency") {
-            w.line(`<label>${labelText}<mo-currency-input ${control}></mo-currency-input></label>`);
-          } else {
-            w.line(`<label>${labelText}<input type="text" ${control} /></label>`);
-          }
+          if (f.subType === FIELD_SUBTYPE_BOOLEAN) w.line(`<label>${label}<input type="checkbox" ${control} /></label>`);
+          else if (f.subType === FIELD_SUBTYPE_CURRENCY) w.line(`<label>${label}<mo-currency-input ${control}></mo-currency-input></label>`);
+          else w.line(`<label>${label}<input type="text" ${control} /></label>`);
+        }
+        for (const f of updateReadOnly) {
+          const label = labelForEntry(f, viewForContext(f, VIEW_CONTEXT_FORM, entity));
+          w.line(`<div *ngIf="mode() === 'update'" data-readonly="${f.name}"><dt>${label}</dt><dd>{{ entity()?.[${str(f.name)}] }}</dd></div>`);
         }
         w.line('<button type="submit" [disabled]="form.invalid || form.pristine">Save</button>');
       }, "</form>");
@@ -160,17 +182,143 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   }, "})");
   w.block(`export class ${entityName}FormComponent {`, () => {
     w.line(`private readonly fb = ${w.use("inject", "@angular/core")}(${w.use("FormBuilder", "@angular/forms")});`);
-    w.blank();
-    if (!isAppendOnlyObject(entity)) {
+    if (!appendOnly) {
+      w.line(`readonly mode = ${w.use("input", "@angular/core")}<"create" | "update">("create");`);
       w.line(`readonly entity = ${w.use("input", "@angular/core")}<${row} | null>(null);`);
     }
     w.line(`readonly submitted = ${w.use("output", "@angular/core")}<Partial<${row}>>();`);
-    w.blank();
     w.line("readonly form = this.fb.group(", controls, ");");
-    w.blank();
     w.block("onSubmit(): void {", () => {
-      w.block("if (this.form.invalid) {", () => w.line("return;"));
+      w.line("if (this.form.invalid) return;");
       w.line(`this.submitted.emit(this.form.value as Partial<${row}>);`);
     });
+  });
+}
+
+function writeWholeFormFile(
+  w: TsWriter,
+  entity: MetaObject,
+  entityName: string,
+  entityFileSpec: string,
+  isOpInput: boolean,
+  ctx: RenderContext,
+): void {
+  const editable = !isOpInput && !isAppendOnlyObject(entity);
+  const defaults = defaultVisibleFields(entity);
+  const createLayout = resolveWholeFormLayout(entity, "create", undefined, defaults);
+  const updateLayout = editable ? resolveWholeFormLayout(entity, "update", undefined, defaults) : createLayout;
+  const createEntries = flattenLayoutFields(createLayout);
+  const updateEntries = flattenLayoutFields(updateLayout);
+  const joinedSpecs = !editable ? [] : collectJoinedSections(updateLayout);
+  const pickers = extractReferencePickers(entity, ctx.loadedRoot);
+  const fieldKeys = [...new Set([...createEntries, ...updateEntries].map((e) => e.key))];
+  const sectionKeys = [...new Set([...collectLayoutSectionKeys(createLayout), ...collectLayoutSectionKeys(updateLayout)])];
+  const camel = entityName.charAt(0).toLowerCase() + entityName.slice(1);
+  const pkField = isOpInput ? undefined : getPkFields(entity)[0];
+  const lockField = isOpInput ? undefined : findLockField(entity);
+
+  const fieldTypes: Record<string, "number" | "boolean"> = {};
+  for (const f of entity.fields()) {
+    if (f.subType === FIELD_SUBTYPE_BOOLEAN) fieldTypes[f.name] = "boolean";
+    else if (NUMERIC_SUBTYPES.has(f.subType)) fieldTypes[f.name] = "number";
+  }
+
+  const descriptor = {
+    entityName,
+    ...(isOpInput ? {} : { entityPath: restPath(entity) }),
+    ...(pkField !== undefined ? { pkField } : {}),
+    ...(lockField !== undefined ? { lockField } : {}),
+    editable,
+    ...(Object.keys(fieldTypes).length > 0 ? { fieldTypes } : {}),
+    modelDefaults: extractModelDefaults(entity),
+    dependentRules: extractDependentFieldRules(entity),
+    createEditableFields: [...new Set(createEntries.filter((e) => e.mode === "input").map((e) => e.field.name))],
+    updateEditableFields: [...new Set(updateEntries.filter((e) => e.mode === "input").map((e) => e.field.name))],
+    createBlankFields: blankFieldsOf(createEntries),
+    updateBlankFields: blankFieldsOf(updateEntries),
+    createChecks: fieldChecks(createEntries),
+    updateChecks: fieldChecks(updateEntries),
+    ...(joinedSpecs.length > 0 ? {
+      joinedSections: joinedSpecs.map((s) => ({
+        key: s.key, relationship: s.relationshipName, fkField: s.fkField,
+        targetEntity: s.target.name, targetPath: s.targetPath, targetPkField: s.targetPkField,
+        targetChoiceFields: [...s.targetChoiceFields],
+        ...(s.targetLockField ? { targetLockField: s.targetLockField } : {}),
+        targetUpdatePermission: s.targetUpdatePermission, title: s.title,
+        editableFields: s.editable ? [...s.editableFields] : [], blankFields: s.editable ? [...s.blankFields] : [],
+        checks: s.editable ? fieldChecks(s.entries) : [], dependentRules: [...s.dependentRules],
+      })),
+    } : {}),
+  };
+
+  w.header(`// ${GENERATED_HEADER}-angular — ${GENERATED_EDIT_NOTE}`, `// Source metadata: ${entityName} (${entity.fqn()})`);
+  const row = w.useType(entityName, entityFileSpec, `${entityName}Row`);
+  const layoutType = w.useType("WholeFormLayout", ANGULAR);
+  const draftAdapterType = w.useType("FormDraftAdapter", ANGULAR);
+  w.blank();
+  w.line(`export type ${entityName}FormFieldKey = ${fieldKeys.length === 0 ? "never" : fieldKeys.map(str).join(" | ")};`);
+  w.line(`export type ${entityName}FormSectionKey = ${sectionKeys.length === 0 ? "never" : sectionKeys.map(str).join(" | ")};`);
+  w.blank();
+  w.line(`export const ${camel}FormDescriptor: ${w.useType("WholeFormDescriptor", ANGULAR)} = `, json(descriptor), ";");
+  w.line(`export const ${camel}FormLayout: ${layoutType} = `, json({ create: createLayout.map(serializeLayoutNode), update: updateLayout.map(serializeLayoutNode) }), ";");
+  if (pickers.size > 0) {
+    const pickerType = w.useType("WholeFormPickerMeta", ANGULAR);
+    w.line(`export const ${camel}FormPickers: Readonly<Record<string, ${pickerType}>> = `, json(Object.fromEntries([...pickers.entries()].map(([k, p]) => [k, { targetPath: p.targetPath, pkField: p.pkField, choiceFields: [...p.choiceFields], numericKey: p.numericKey, ...(p.maxLimit !== undefined ? { maxLimit: p.maxLimit } : {}) }]))), ";");
+  }
+
+  const injectFn = w.use("inject", "@angular/core");
+  const inputDec = w.use("Input", "@angular/core");
+  const outputDec = w.use("Output", "@angular/core");
+  const eventEmitter = w.use("EventEmitter", "@angular/core");
+  const onInit = w.useType("OnInit", "@angular/core");
+  const onChanges = w.useType("OnChanges", "@angular/core");
+  const onDestroy = w.useType("OnDestroy", "@angular/core");
+  const simpleChanges = w.useType("SimpleChanges", "@angular/core");
+  const ctrl = w.use("WholeFormController", ANGULAR);
+  const viewComp = w.use("WholeFormViewComponent", ANGULAR);
+  const screensTok = w.use("ScreensToken", ANGULAR);
+  const fetcherTok = w.use("EntityFetcherToken", ANGULAR);
+
+  w.blank();
+  w.block(`@${w.use("Component", "@angular/core")}({`, () => {
+    w.line(`selector: ${str(`${entityName.toLowerCase()}-form`)},`);
+    w.line("standalone: true,");
+    w.line("imports: ", arr([w.use("CommonModule", "@angular/common"), viewComp]), ",");
+    w.line(
+      `template: \`<mo-whole-form entityName="${entityName}" [controller]="controller" [layout]="formLayout"${pickers.size > 0 ? ' [pickers]="formPickers"' : ""} [screens]="screens" [fetcher]="fetcher" [fields]="$any(fields)" [sections]="$any(sections)" [submitLabel]="submitLabel" [given]="$any(given)" [hideGiven]="${String(isOpInput)}"></mo-whole-form>\`,`,
+    );
+  }, "})");
+  w.block(`export class ${entityName}FormComponent implements ${onInit}, ${onChanges}, ${onDestroy} {`, () => {
+    w.line(`readonly screens = ${injectFn}(${screensTok}, { optional: true }) ?? undefined;`);
+    w.line(`readonly fetcher = ${injectFn}(${fetcherTok}, { optional: true }) ?? undefined;`);
+    w.line(`readonly formLayout = ${camel}FormLayout;`);
+    if (pickers.size > 0) w.line(`readonly formPickers = ${camel}FormPickers;`);
+    w.line(`@${inputDec}() mode?: "create" | "update";`);
+    w.line(`@${inputDec}() id?: string | number;`);
+    w.line(`@${inputDec}() defaultValues?: Partial<${row}>;`);
+    w.line(`@${inputDec}() parent?: Partial<${row}>;`);
+    w.line(`@${inputDec}() initialValues?: Partial<${row}>;`);
+    w.line(`@${inputDec}() given?: Partial<${row}>;`);
+    w.line(`@${inputDec}() onSubmit?: (values: Partial<${row}>) => unknown;`);
+    w.line(`@${inputDec}() draft?: ${draftAdapterType} | false${isOpInput ? " = false" : ""};`);
+    w.line(`@${inputDec}() submitLabel?: string;`);
+    w.line(`@${inputDec}() fields?: Partial<Record<${entityName}FormFieldKey, (ctx: unknown) => unknown>>;`);
+    w.line(`@${inputDec}() sections?: Partial<Record<${entityName}FormSectionKey, (ctx: unknown) => unknown>>;`);
+    w.line(`@${outputDec}() readonly done = new ${eventEmitter}<${row}>();`);
+    w.line(`controller!: ${ctrl}<${row}>;`);
+    w.block("private buildOptions() {", () => {
+      w.line(`return { mode: this.mode, id: this.id, defaultValues: this.defaultValues, parent: this.parent, initialValues: this.initialValues, given: this.given, onSubmit: this.onSubmit, draft: ${isOpInput ? "this.draft ?? false" : "this.draft"}, screens: this.screens, fetcher: this.fetcher, onDone: (saved: ${row}) => this.done.emit(saved) };`);
+    });
+    w.block("ngOnInit(): void {", () => {
+      w.line(`this.controller = new ${ctrl}<${row}>(${camel}FormDescriptor, this.buildOptions());`);
+    });
+    w.block(`ngOnChanges(changes: ${simpleChanges}): void {`, () => {
+      w.line("if (!this.controller) return;");
+      w.block('if (changes["mode"] || changes["id"] || changes["defaultValues"] || changes["parent"] || changes["initialValues"] || changes["given"] || changes["onSubmit"] || changes["draft"]) {', () => {
+        w.line("this.controller.open(this.buildOptions());");
+      });
+    });
+    w.block("ngOnDestroy(): void {", () => { w.line("this.controller?.destroy();"); });
+    w.block("submit(): Promise<boolean> {", () => { w.line("return this.controller.submit();"); });
   });
 }

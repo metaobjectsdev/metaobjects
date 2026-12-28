@@ -5,17 +5,16 @@ import {
   type GeneratorFactory,
   packageToPath,
   servesClientTier,
-  servesWriteApi,
-  isProjection,
   effectivePackage,
 } from "@metaobjectsdev/codegen-ts";
+import { hasGeneratedFormTarget, isOperationInputObject } from "@metaobjectsdev/codegen-ts/templates/form-whole";
+import { hasAngularGridSurface } from "./angular-grid.js";
 import {
   GENERATED_HEADER,
   GENERATED_EDIT_NOTE,
   str,
   TsWriter,
 } from "@metaobjectsdev/codegen-ts";
-import { LAYOUT_SUBTYPE_DATA_GRID } from "@metaobjectsdev/metadata";
 
 export interface AngularBarrelOpts {
   target?: string;
@@ -25,10 +24,6 @@ function specifierFor(layout: string, pkg: string | undefined, stem: string): st
   if (layout === "flat") return `./${stem}`;
   const dir = packageToPath(pkg);
   return dir === "" ? `./${stem}` : `./${dir}/${stem}`;
-}
-
-function hasDataGridLayout(entity: MetaObject): boolean {
-  return entity.layouts().some((l) => l.subType === LAYOUT_SUBTYPE_DATA_GRID);
 }
 
 /**
@@ -54,17 +49,31 @@ export const barrel = function barrel(opts?: AngularBarrelOpts): Generator {
         w.line(`export * from ${str(specifierFor(layout, pkg, stem))};`);
       };
       const eligible = [...entities].sort((a, b) => a.name.localeCompare(b.name));
+      const gens = ctx.generators;
+      const configured = (name: string): Generator | undefined =>
+        gens?.find((g) => g.name === name && g.target === opts?.target);
+      const wants = (name: string, entity: MetaObject, fallback: boolean): boolean => {
+        if (gens === undefined) return fallback;
+        const g = configured(name);
+        return g !== undefined && (g.filter?.(entity) ?? true);
+      };
       for (const e of eligible) {
         const pkg = effectivePackage(e);
-        // Each line mirrors its generator's filter exactly — a re-export of a file
-        // that was never emitted is a hard build break in the consumer app.
-        if (servesClientTier(e)) {
+        // Each line mirrors both its generator's presence in the run and its filter —
+        // a re-export of a file that was never emitted is a hard build break in the consumer app.
+        if (servesClientTier(e) && wants("angular-service", e, true)) {
           reExport(`${e.name}.service`, pkg);
         }
-        if (servesWriteApi(e) && !isProjection(e)) {
-          reExport(`${e.name}.form.component`, pkg);
+        if (servesClientTier(e) && wants("angular-record", e, false)) {
+          reExport(`${e.name}.record.component`, pkg);
         }
-        if (servesClientTier(e) && hasDataGridLayout(e)) {
+        if (hasGeneratedFormTarget(e, ctx.loadedRoot) && wants("angular-form", e, true)) {
+          const outName = isOperationInputObject(e, ctx.loadedRoot)
+            ? ctx.renderContext.valueObjectEmittedName(e)
+            : e.name;
+          reExport(`${outName}.form.component`, pkg);
+        }
+        if (servesClientTier(e) && hasAngularGridSurface(e) && wants("angular-grid", e, true)) {
           reExport(`${e.name}.grid.component`, pkg);
         }
       }

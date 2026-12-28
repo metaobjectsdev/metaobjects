@@ -63,7 +63,7 @@ import {
   setListSurface,
   type ColumnFilter,
   type ColumnLink,
-} from "./list-surface.js";
+} from "@metaobjectsdev/codegen-ts/templates/list-surface";
 import {
   isTphDiscriminatorBase,
   collectTphSubtypeFields,

@@ -1,6 +1,6 @@
 # @metaobjectsdev/angular
 
-Angular 18 runtime for metaobjects: `EntityFetcherToken` injection token, `<mo-currency-input>` standalone component, `<mo-entity-grid>` standalone component (TanStack Angular Table 8.x), and a DI-friendly cell-renderer registry. Pairs with `@metaobjectsdev/codegen-ts-angular`, which generates `<Entity>.service.ts`, `<Entity>.form.component.ts`, and `<Entity>.grid.component.ts` files that import from this package.
+Angular 18 runtime for metaobjects: `EntityFetcherToken` injection token, `<mo-currency-input>` standalone component, `<mo-entity-grid>` standalone component (TanStack Angular Table 8.x), a DI-friendly cell-renderer registry, and the screens controllers (list, form, record, record actions) and `defineScreens` configuration that the generated screen components use. Pairs with `@metaobjectsdev/codegen-ts-angular`, which generates `<Entity>.service.ts`, `<Entity>.form.component.ts`, `<Entity>.record.component.ts` and `<Entity>.grid.component.ts` files that import from this package.
 
 Universal browser client — works with any backend that conforms to the cross-port REST contract (TS / Java / Kotlin / C# / Python).
 

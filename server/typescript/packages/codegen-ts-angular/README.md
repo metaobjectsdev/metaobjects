@@ -6,6 +6,7 @@ Generators:
 
 - `angularServiceFile()` — `<Entity>.service.ts`: `@Injectable({ providedIn: 'root' })` class wrapping `EntityFetcherToken` with `list / get / create / update / delete` methods matching the cross-port REST URL grammar.
 - `angularFormFile()` — `<Entity>.form.component.ts`: standalone component with Angular reactive forms + signal inputs, mirroring React's `useEntityForm`.
+- `angularRecordFile()` — `<Entity>.record.component.ts`: standalone record screen (view groups, sections, related lists, record actions) driven by the shared screens controllers in `@metaobjectsdev/angular`.
 - `angularGridFile()` — `<Entity>.grid.component.ts`: standalone component over `<mo-entity-grid>` with column defs derived from `layout.dataGrid` metadata.
 - `barrel()` — `index.ts` re-exporting all per-entity Angular outputs.
 
