@@ -248,7 +248,7 @@ export function buildActionsDescriptor(model: MetaModelRead, object: MetaRead): 
     });
   }
   for (const { apiPkg, op, keyField } of ops) {
-    const pkg = op.package ?? apiPkg ?? model.package;
+    const pkg = op.package ?? apiPkg ?? model.package ?? "";
     const input = resolveObjectRef(model, op.attr(OPERATION_ATTR_INPUT_REF), pkg);
     const output = resolveObjectRef(model, op.attr(OPERATION_ATTR_OUTPUT_REF), pkg);
     const isKeyed = keyField !== undefined;

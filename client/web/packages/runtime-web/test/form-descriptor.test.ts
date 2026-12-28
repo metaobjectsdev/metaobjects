@@ -292,6 +292,10 @@ describe("buildFormDescriptor & buildFormSchema", () => {
     expect(joined.title).toBe("Summary"); // group title/humanized group name, not relationship title
     expect(joined.editableFields).toEqual(["bio"]);
 
+    const owned = buildFormDescriptor(model, "Account", { tenancy: { tenant: "acme::Org", ownedBy: { "acme::Account": "seats" } } });
+    expect(owned.config.createEditableFields).not.toContain("seats");
+    expect(owned.config.createEditableFields).toContain("orgId");
+
     // Assigned PK `code` (no @required, no starting value) is required on create; @required `createdAt` with @dbDefault is optional.
     expect(desc.createSchema.safeParse({ handle: "alice" }).success).toBe(false);
     expect(desc.createSchema.safeParse({ code: "A1", handle: "alice" }).success).toBe(true);

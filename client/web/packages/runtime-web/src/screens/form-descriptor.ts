@@ -187,13 +187,13 @@ function tenantOwnerFieldOf(
   model: MetaModelRead, object: MetaRead, tenancy: RuntimeTenancySettings | undefined,
 ): string | undefined {
   if (tenancy === undefined) return undefined;
-  const tenantObj = resolveObjectRef(model, tenancy.tenant, model.package);
+  const named = (name: string) => resolveObjectRef(model, name, model.package) ?? model.object(name);
+  const tenantObj = named(tenancy.tenant);
   if (tenantObj === undefined) return undefined;
   for (const name of tenancy.shared ?? []) {
-    if (resolveObjectRef(model, name, model.package) === object) return undefined;
+    if (named(name) === object) return undefined;
   }
-  const fullKey = object.package ? `${object.package}${PACKAGE_SEPARATOR}${object.name}` : object.name;
-  const explicit = tenancy.ownedBy?.[fullKey] ?? tenancy.ownedBy?.[object.name];
+  const explicit = Object.entries(tenancy.ownedBy ?? {}).find(([name]) => named(name) === object)?.[1];
   if (typeof explicit === "string" && explicit.length > 0) {
     if (object === tenantObj && pkFieldsOf(tenantObj)[0] === explicit) return undefined;
     return explicit;

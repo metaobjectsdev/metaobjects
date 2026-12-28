@@ -502,6 +502,58 @@ describe("loadMetaModel + browser groupViews parity against /_meta", () => {
     expect(bridgeCol.reference?.path).toBe(restPath(root.objects().find((o) => o.name === "BridgeAuth")!));
   });
 
+  test("@opens declared in the root package stays there when a packaged entity inherits or is targeted", async () => {
+    const entity = (name: string, table: string, extra: object[] = [], head: object = {}) => ({
+      "object.entity": {
+        ...head,
+        name,
+        children: [
+          { "source.rdb": { "@table": table } },
+          { "field.long": { name: "id" } },
+          { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+          ...extra,
+        ],
+      },
+    });
+    const { browserModel } = await loadBoth(JSON.stringify({
+      "metadata.root": {
+        children: [
+          entity("Audit", "audits"),
+          entity("Audit", "retail_audits", [], { package: "retail" }),
+          entity("Order", "orders", [
+            {
+              "field.enum": {
+                name: "status",
+                "@values": ["open", "done"],
+                "@default": "open",
+                children: [{ "transition.action": { name: "cancel", "@from": ["open"], "@to": "done", "@opens": "Audit.view" } }],
+              },
+            },
+          ]),
+          {
+            "object.entity": {
+              package: "retail",
+              name: "RetailOrder",
+              extends: "Order",
+              children: [{ "source.rdb": { "@table": "retail_orders" } }],
+            },
+          },
+          {
+            "api.operational": {
+              name: "BaseApi",
+              children: [{ "operation.command": { name: "flagOrder", "@objectRef": "retail::RetailOrder", "@opens": "Audit.list" } }],
+            },
+          },
+        ],
+      },
+    }));
+    const retailOrder = browserModel.objects().find((o) => o.name === "RetailOrder")!;
+    const opened = buildListDescriptor(browserModel, retailOrder).actions.flatMap((a) => (a.opens ? [[a.name, a.opens.place]] : []));
+    expect(opened).toEqual([["cancel", "Audit.view"], ["flagOrder", "Audit.list"]]);
+    const arrows = buildPlacesDescriptor(browserModel).arrows.filter((a) => a.from.startsWith("RetailOrder.") && a.kind === "written");
+    expect(arrows.map((a) => a.to).sort()).toEqual(["Audit.list", "Audit.view"]);
+  });
+
   test("command @opens resolves from API package and inherited transition @opens resolves from declaring entity package", async () => {
     const { listSurfaceOf } = await import(resolve(REPO_ROOT, "server/typescript/packages/codegen-ts/src/templates/list-surface.ts"));
     const twoPkgModel = JSON.stringify({

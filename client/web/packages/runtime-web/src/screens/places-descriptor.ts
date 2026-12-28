@@ -289,7 +289,7 @@ export function buildPlacesDescriptor(model: MetaModelRead): PlacesScreenDescrip
           if (op.subType !== OPERATION_SUBTYPE_COMMAND) continue;
           const hit = commandTargetOf(model, op, api.package);
           if (hit === undefined || !lineage.includes(hit.target)) continue;
-          drawOpens(op.attr(PLACE_ATTR_OPENS), op.package ?? api.package ?? model.package, commandIsKeyed(model, op, api.package) ? GROUP_NAME_VIEW : GROUP_NAME_LIST, op.name);
+          drawOpens(op.attr(PLACE_ATTR_OPENS), op.package ?? api.package ?? model.package ?? "", commandIsKeyed(model, op, api.package) ? GROUP_NAME_VIEW : GROUP_NAME_LIST, op.name);
         }
       }
     }

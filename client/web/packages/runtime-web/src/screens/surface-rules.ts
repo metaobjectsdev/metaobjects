@@ -192,9 +192,9 @@ export function transitionDeclaringPackageOf(
   for (let i = lineage.length - 1; i >= 0; i--) {
     const ancestor = lineage[i]!;
     const hit = ancestor.fields().find((f) => f.name === fieldName)?.transitions?.().find((t) => t.name === transition.name);
-    if (hit !== undefined && sameTransition(hit, transition)) return ancestor.package ?? model.package;
+    if (hit !== undefined && sameTransition(hit, transition)) return ancestor.package ?? model.package ?? "";
   }
-  return object.package ?? model.package;
+  return object.package ?? model.package ?? "";
 }
 
 /** Rule 4d: Resolve an `@opens` ref to its canonical place name, key requirement, and target object. */
