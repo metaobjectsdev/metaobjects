@@ -740,6 +740,82 @@ the service layer lands it sits under `<Stem>Service`: the `<Stem>Bodies` and `<
 signatures stay, and `BodyContext` and `PermissionRequest` gain the loaded row. Gated by the
 api-contract `operations/` sub-corpus in the generated lane.
 
+### Call timers: the `timers` block
+
+Off by default. Adding `"timers": { "generate": true }` to `.metaobjects/config.json` emits call
+timers into generated Kotlin Spring controllers (`KotlinSpringControllerGenerator`), declared-operation
+services (`KotlinServiceGenerator`), and persistence repositories (`KotlinRepositoryGenerator`).
+Absent or `false` leaves generated code byte-identical. Nothing about timers is metadata.
+
+```json
+{
+  "timers": { "generate": true }
+}
+```
+
+Kotlin reuses the JVM timers in `com.metaobjects.timers` (`metaobjects-metadata`, zero new
+dependencies, no background thread). Each `(name, kind)` pair keeps one fixed-size, thread-safe
+record — calls, failures, total, fastest, slowest and 100 logarithmic buckets for `p50Ms`,
+`p95Ms` and `p99Ms` — capped at 10,000 distinct names per process with a single overflow row
+(`__other__` / `overflow`) for any beyond the cap. A call that passes through multiple
+instrumented layers (for example a generated Spring controller calling a generated repository or
+`ObjectManagerDB`) is timed once at the outermost layer. A failing or throwing call is counted and
+its exception passes through unchanged (refusals with a status under 500 are counted as calls, not
+failures); timer internals never cause a call to fail. Reading via `CallTimers.snapshot()` never
+resets counters.
+
+Hand-written Kotlin can time any step in one line with `CallTimers.timed`, whether
+`timers.generate` is on or off:
+
+```kotlin
+import com.metaobjects.timers.CallTimers
+
+val quote = CallTimers.timed("acme::shipping::Shipment", "priceCheck") { priceOrder(order) }
+```
+
+Pass the full model name (`package::Entity`) so the row matches generated rows.
+
+### Reading timings: the `timers` library
+
+Opt into `"libraries": ["timers"]` in `.metaobjects/config.json` to add the `metaobjects::timers`
+read surface (`TimerQuestion`, `TimerRow`, and `GET /timers` on `api.operational` `Timers` with
+permission `timers.read`). It declares no tables and no new metadata words, and is independent of
+`"timers": { "generate": true }` — it works with hand-written `CallTimers.timed(...)` calls alone.
+
+A Kotlin Spring Web MVC application mounts the Java answering route `TimersRoute.route(...)`
+(`com.metaobjects.spring` in `metaobjects-core-spring`), passing the **name** of the environment
+variable that holds a declared secret of the project:
+
+```kotlin
+import com.metaobjects.spring.TimersRoute
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.web.servlet.function.RouterFunction
+import org.springframework.web.servlet.function.ServerResponse
+
+@Configuration
+class TimersConfig {
+    @Bean
+    fun timersRoute(): RouterFunction<ServerResponse> =
+        TimersRoute.route("TIMERS_KEY", "/api")
+}
+```
+
+When the environment variable named by `keyEnv` is unset or empty, `TimersRoute.route(...)` returns
+an empty router so the address does not exist. When it is set, callers send
+`Authorization: Bearer <key>`; a missing or wrong key is compared in constant time inside the route
+predicate and falls through to Spring's own 404 handler (identical to any unknown address), and no
+key is ever logged. `TimersEndpoint` (`com.metaobjects.timers` in `metaobjects-metadata`) exposes
+the framework-neutral guard, query parser, non-resetting query, and compact text / JSON formatters
+for custom transports.
+
+Five optional query filters narrow the answer — `includeZero` (default `false`), `slowerThanMs`
+(95th percentile strictly above the threshold), `minCalls`, `changedSince` (ISO-8601 timestamp or
+UTC `HH:MM`), and `top` (default `50`, ordered by share of total time descending). An unknown
+filter or invalid value answers `400` (`invalid_filter_field` / `invalid_filter_value`). Reading
+never resets counters. Compact text (`text/plain; charset=utf-8`) is the default; send
+`Accept: application/json` for a `TimerRow[]` JSON array.
+
 ### Reports
 
 For a concrete `object.report` that declares a read-only `source.rdb` of `@kind: view`, four
