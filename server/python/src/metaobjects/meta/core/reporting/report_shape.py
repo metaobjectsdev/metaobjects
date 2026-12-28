@@ -338,9 +338,10 @@ def _via_joins_inner(hops: list[str], from_: MetaObject, root: MetaRoot) -> bool
     """True when every hop of ``hops``, walked from ``from_``, is a belongs-to hop over a
     required foreign key: the hops the view joins INNER, so every row of the report has a
     match. This is the join-type rule of the view lowering (TypeScript ``walkViaPath``, #209):
-    the reference is held by the entity the hop leaves, is enforced, its first FK field is
-    required, its target hides no rows (:func:`_hides_rows`), and every earlier hop matches
-    too. A hop that does not resolve, an ambiguous reference or a has-many hop does not."""
+    the reference is held by the entity the hop leaves, is enforced, every FK field exists and
+    is effectively required, its target hides no rows (:func:`_hides_rows`), and every earlier
+    hop matches too. A hop that does not resolve, an ambiguous reference or a has-many hop does
+    not."""
     current = from_
     for hop_name in hops:
         # ADR-0039: resolving children(), so a hop inherited through extends is found.
@@ -380,9 +381,12 @@ def _via_joins_inner(hops: list[str], from_: MetaObject, root: MetaRoot) -> bool
         if reference is None or reference.get_meta_attr(IDENTITY_REFERENCE_ATTR_ENFORCE) is False:
             return False
         fk_fields = reference_fields(reference)
-        fk = current.find_field(fk_fields[0]) if fk_fields else None
-        if fk is None or not _is_required_field(fk):
+        if not fk_fields:
             return False
+        for fk_name in fk_fields:
+            fk = current.find_field(fk_name)
+            if fk is None or not _is_required_field(fk):
+                return False
         if _hides_rows(target):
             return False
         current = target

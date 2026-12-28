@@ -1021,6 +1021,48 @@
           "typeSource": null
         }
       ]
+    },
+    {
+      "report": "fitness::TrackBookingsBySlot",
+      "from": "fitness::TrackBooking",
+      "view": null,
+      "fields": [
+        {
+          "name": "slotTitle",
+          "role": "dimension",
+          "subType": "string",
+          "required": true,
+          "typeSource": "fitness::TrackSlot.title"
+        },
+        {
+          "name": "bookings",
+          "role": "measure",
+          "subType": "long",
+          "required": true,
+          "typeSource": null
+        }
+      ]
+    },
+    {
+      "report": "fitness::TrackBookingsByBackupSlot",
+      "from": "fitness::TrackBooking",
+      "view": null,
+      "fields": [
+        {
+          "name": "backupSlotTitle",
+          "role": "dimension",
+          "subType": "string",
+          "required": false,
+          "typeSource": "fitness::TrackSlot.title"
+        },
+        {
+          "name": "bookings",
+          "role": "measure",
+          "subType": "long",
+          "required": true,
+          "typeSource": null
+        }
+      ]
     }
   ]
 }

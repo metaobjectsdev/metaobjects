@@ -235,11 +235,11 @@ public static class ReportShapes
     /// <summary>
     /// True when every hop of <paramref name="hops"/>, walked from <paramref name="from"/>,
     /// is certain to match: a belongs-to hop (the reference is held by the entity the hop leaves)
-    /// whose first FK field is required, whose reference is enforced (not <c>@enforce: false</c>,
-    /// which can name a row that does not exist), onto a target that hides no rows (not a TPH
-    /// subtype, whose join carries the discriminator). That is exactly when a LEFT OUTER join
-    /// returns what INNER would, whichever join type the view lowering picks; this reads the model,
-    /// never the join type. Ported from report-shape.ts <c>viaAlwaysMatches</c>.
+    /// whose FK fields all exist and are effectively required, whose reference is enforced (not
+    /// <c>@enforce: false</c>, which can name a row that does not exist), onto a target that hides
+    /// no rows (not a TPH subtype, whose join carries the discriminator). That is exactly when a
+    /// LEFT OUTER join returns what INNER would, whichever join type the view lowering picks; this
+    /// reads the model, never the join type. Ported from report-shape.ts <c>viaAlwaysMatches</c>.
     /// </summary>
     private static bool ViaAlwaysMatches(IReadOnlyList<string> hops, MetaObject from, MetaRoot root)
     {
@@ -259,9 +259,13 @@ public static class ReportShapes
             var reference = refNode
                 ?? RelationshipReferences.ResolveRelationshipReference(current, hopName, target, rel!.SourceRefField);
             if (reference is null || !reference.Enforce) return false;
-            string? fkName = RelationshipReferences.RefFkField(reference);
-            var fk = fkName is null ? null : current.FindField(fkName);
-            if (fk is null || !fk.IsRequired) return false;
+            var fkFields = reference.Fields;
+            if (fkFields.Count == 0) return false;
+            foreach (string fkName in fkFields)
+            {
+                var fk = current.FindField(fkName);
+                if (fk is null || !fk.IsRequired) return false;
+            }
             if (HidesRows(target)) return false;
             current = target;
         }

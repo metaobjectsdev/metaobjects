@@ -365,17 +365,24 @@ public class ReportReadModelTest extends SharedRegistryTestBase {
     // ---------------------------------------------------------------------------
 
     @Test
-    public void isDetachedAndLeavesTheLoadedModelUntouched() {
+    public void isDetachedAndLeavesTheLoadedModelUntouched() throws java.io.IOException {
         String before = CanonicalJsonSerializer.canonicalSerialize(canonical);
         int objectsBefore = canonicalLoader.getMetaObjects().size();
         int childrenBefore = canonical.getChildren().size();
+
+        int expectedReports = com.google.gson.JsonParser.parseString(
+                        Files.readString(corpusDir().resolve("report-shapes.json"), java.nio.charset.StandardCharsets.UTF_8))
+                .getAsJsonObject()
+                .getAsJsonArray("reports")
+                .size();
+        assertTrue("report-shapes.json lists the canonical reports", expectedReports > 0);
 
         List<ReportReadModel> models = new ArrayList<>();
         // ADR-0039: own — the root's own children in declaration order (a root has no super).
         for (MetaObject o : canonical.getChildren(MetaObject.class, false)) {
             if (ReportReadModel.isReport(o)) models.add(ReportReadModel.of(o, canonical));
         }
-        assertEquals(25, models.size());
+        assertEquals(expectedReports, models.size());
 
         for (ReportReadModel model : models) {
             assertNull("never attached", model.getParent());

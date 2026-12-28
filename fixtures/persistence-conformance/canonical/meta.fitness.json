@@ -587,6 +587,35 @@
           { "field.timestamp": { "name": "updatedAt", "@required": true, "@autoSet": "onUpdate" } },
           { "identity.primary": { "name": "id", "@fields": "id", "@generation": "increment" } } ] } },
 
+      { "object.entity": {
+        "name": "TrackSlot",
+        "children": [
+          { "field.string": { "name": "trackCode", "@required": true, "@maxLength": 16 } },
+          { "field.int": { "name": "slotNo", "@required": true } },
+          { "field.string": { "name": "title", "@required": true, "@maxLength": 80 } },
+          { "identity.primary": { "name": "pk", "@fields": ["trackCode", "slotNo"], "@generation": "assigned" } } ] } },
+
+      { "object.entity": {
+        "name": "TrackBooking",
+        "children": [
+          { "field.long": { "name": "id" } },
+          { "field.string": { "name": "trackCode", "@required": true, "@maxLength": 16 } },
+          { "field.int": { "name": "slotNo", "@required": true } },
+          { "field.string": { "name": "backupTrackCode", "@required": true, "@maxLength": 16 } },
+          { "field.int": { "name": "backupSlotNo" } },
+          { "identity.primary": { "name": "pk", "@fields": "id", "@generation": "increment" } },
+          { "identity.reference": { "name": "fkSlot", "@fields": ["trackCode", "slotNo"], "@references": "TrackSlot" } },
+          { "identity.reference": { "name": "fkBackupSlot", "@fields": ["backupTrackCode", "backupSlotNo"], "@references": "TrackSlot" } },
+          { "dimension.attribute": { "name": "slotTitle", "@of": "TrackSlot.title", "@via": "TrackBooking.fkSlot" } },
+          { "dimension.attribute": { "name": "backupSlotTitle", "@of": "TrackSlot.title", "@via": "TrackBooking.fkBackupSlot" } },
+          { "measure.aggregate": { "name": "bookings", "@agg": "count", "@of": "TrackBooking.id" } } ] } },
+
+      { "object.report": { "name": "TrackBookingsBySlot", "@from": "TrackBooking",
+        "@dimensions": ["slotTitle"], "@measures": ["bookings"] } },
+
+      { "object.report": { "name": "TrackBookingsByBackupSlot", "@from": "TrackBooking",
+        "@dimensions": ["backupSlotTitle"], "@measures": ["bookings"] } },
+
       { "template.prompt": {
         "name": "coachNote",
         "@payloadRef": "ProgramBrief",

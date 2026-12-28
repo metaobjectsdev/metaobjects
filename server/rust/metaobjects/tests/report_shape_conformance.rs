@@ -189,3 +189,80 @@ fn measure_subtypes_follow_table_b() {
         .collect();
     assert_eq!(got, want);
 }
+
+/// A two-part reference hop is required only when every FK column exists and is effectively
+/// required (via `@required` or `validator.required`), whether traversed by reference name
+/// or by a `@cardinality: one` relationship.
+#[test]
+fn two_part_reference_hop_requires_every_fk_column() {
+    let slot = json!({
+        "object.entity": {
+            "name": "Slot",
+            "children": [
+                {"field.string": {"name": "zoneCode", "@required": true}},
+                {"field.int": {"name": "slotNo", "@required": true}},
+                {"field.string": {"name": "label", "@required": true}},
+                {"identity.primary": {"name": "pk", "@fields": ["zoneCode", "slotNo"], "@generation": "assigned"}},
+            ],
+        }
+    });
+    let booking = json!({
+        "object.entity": {
+            "name": "Booking",
+            "children": [
+                {"field.long": {"name": "id"}},
+                {"field.string": {"name": "zoneCode", "@required": true}},
+                {"field.int": {"name": "slotNo", "@required": true}},
+                {"field.string": {"name": "valZoneCode", "@required": true}},
+                {"field.int": {"name": "valSlotNo", "children": [{"validator.required": {}}]}},
+                {"field.string": {"name": "optSecondZoneCode", "@required": true}},
+                {"field.int": {"name": "optSecondSlotNo"}},
+                {"field.string": {"name": "optFirstZoneCode"}},
+                {"field.int": {"name": "optFirstSlotNo", "@required": true}},
+                {"identity.primary": {"name": "pk", "@fields": ["id"]}},
+                {"identity.reference": {"name": "fkSlot", "@fields": ["zoneCode", "slotNo"], "@references": "Slot"}},
+                {"identity.reference": {"name": "fkValSlot", "@fields": ["valZoneCode", "valSlotNo"], "@references": "Slot"}},
+                {"identity.reference": {"name": "fkOptSecond", "@fields": ["optSecondZoneCode", "optSecondSlotNo"], "@references": "Slot"}},
+                {"identity.reference": {"name": "fkOptFirst", "@fields": ["optFirstZoneCode", "optFirstSlotNo"], "@references": "Slot"}},
+                {"relationship.association": {"name": "slot", "@objectRef": "Slot", "@cardinality": "one", "@sourceRefField": "zoneCode"}},
+                {"relationship.association": {"name": "optSecondSlot", "@objectRef": "Slot", "@cardinality": "one", "@sourceRefField": "optSecondZoneCode"}},
+                {"measure.aggregate": {"name": "bookings", "@agg": "count", "@of": "Booking.id"}},
+                {"dimension.attribute": {"name": "bothReq", "@of": "Slot.label", "@via": "Booking.fkSlot"}},
+                {"dimension.attribute": {"name": "validatorReq", "@of": "Slot.label", "@via": "Booking.fkValSlot"}},
+                {"dimension.attribute": {"name": "optSecond", "@of": "Slot.label", "@via": "Booking.fkOptSecond"}},
+                {"dimension.attribute": {"name": "optFirst", "@of": "Slot.label", "@via": "Booking.fkOptFirst"}},
+                {"dimension.attribute": {"name": "relBothReq", "@of": "Slot.label", "@via": "Booking.slot"}},
+                {"dimension.attribute": {"name": "relOptSecond", "@of": "Slot.label", "@via": "Booking.optSecondSlot"}},
+            ],
+        }
+    });
+    let report = json!({
+        "object.report": {
+            "name": "BookingSlots",
+            "@from": "Booking",
+            "@dimensions": ["bothReq", "validatorReq", "optSecond", "optFirst", "relBothReq", "relOptSecond"],
+            "@measures": ["bookings"],
+        }
+    });
+    let (tree, root) = load_one(json!([slot, booking, report]));
+    let index = ObjectIndex::build(&tree, root);
+    let report = *index.objects().last().unwrap();
+    let shape = report_shape(&tree, &index, report).unwrap();
+    let got: Vec<(&str, bool)> = shape
+        .fields
+        .iter()
+        .map(|f| (f.name.as_str(), f.required))
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            ("bothReq", true),
+            ("validatorReq", true),
+            ("optSecond", false),
+            ("optFirst", false),
+            ("relBothReq", true),
+            ("relOptSecond", false),
+            ("bookings", true),
+        ]
+    );
+}
