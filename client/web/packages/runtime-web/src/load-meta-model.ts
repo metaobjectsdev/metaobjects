@@ -96,10 +96,12 @@ function extendsOf(node: RawNode): string | undefined {
 
 function toNode(node: RawNode): MetaNodeRead {
   const pkg = packageOf(node);
+  const ext = extendsOf(node);
   return {
     name: nameOf(node),
     subType: node.subType,
     ...(pkg !== undefined ? { package: pkg } : {}),
+    ...(ext !== undefined ? { extends: ext } : {}),
     attr: attrReaderFor(node),
   };
 }

@@ -3,22 +3,26 @@
 // expansion) using only `@metaobjectsdev/metadata/constants` so every web bundle stays node-free.
 
 import {
-  BUILT_IN_GROUP_ACTIONS, CHILD_REF_SEPARATOR, DOC_ATTR_TITLE,
+  API_SUBTYPE_OPERATIONAL, BUILT_IN_GROUP_ACTIONS, CHILD_REF_SEPARATOR, DOC_ATTR_TITLE,
   FIELD_ATTR_AUTO_SET, FIELD_ATTR_CURRENCY, FIELD_ATTR_CURRENCY_DEFAULT, FIELD_ATTR_DB_COLUMN_TYPE,
+  FIELD_ATTR_DB_DEFAULT, FIELD_ATTR_DEFAULT,
   FIELD_ATTR_FILTERABLE, FIELD_ATTR_FORM_EXCLUDE, FIELD_ATTR_INT_VALUE_MAP, FIELD_ATTR_MUTABILITY,
   FIELD_ATTR_REQUIRED, FIELD_ATTR_SECRET, FIELD_ATTR_SORTABLE,
-  FIELD_SUBTYPE_BOOLEAN, FIELD_SUBTYPE_CURRENCY, FIELD_SUBTYPE_DATE, FIELD_SUBTYPE_DOUBLE,
-  FIELD_SUBTYPE_ENUM, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG,
-  FIELD_SUBTYPE_STRING, FIELD_SUBTYPE_URI,
+  FIELD_SUBTYPE_BOOLEAN, FIELD_SUBTYPE_CURRENCY, FIELD_SUBTYPE_DATE, FIELD_SUBTYPE_DECIMAL,
+  FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_ENUM, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG,
+  FIELD_SUBTYPE_STRING, FIELD_SUBTYPE_TIME, FIELD_SUBTYPE_TIMESTAMP, FIELD_SUBTYPE_URI,
   GENERATION_ASSIGNED, GROUP_ATTR_VIEWS, GROUP_NAME_CHOICE, GROUP_NAME_CREATE,
   GROUP_NAME_LIST, GROUP_NAME_UPDATE, GROUP_NAME_VIEW, GROUP_SUBTYPE_VIEWS,
   IDENTITY_ATTR_FIELDS, IDENTITY_ATTR_GENERATION, IDENTITY_REFERENCE_ATTR_REFERENCES,
   IDENTITY_SUBTYPE_PRIMARY, IDENTITY_SUBTYPE_REFERENCE,
   LAYOUT_DATA_GRID_ATTR_COLUMNS, LAYOUT_SUBTYPE_DATA_GRID,
   MUTABILITY_READ_ONLY, MUTABILITY_WRITE_ONCE,
-  OBJECT_ATTR_COLLECTION_NAME, OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_PROJECTION, OBJECT_SUBTYPE_REPORT,
-  OPERATION_ATTR_INPUT_REF, OPERATION_ATTR_OBJECT_REF, OPERATION_SUBTYPE_COMMAND,
-  PACKAGE_SEPARATOR, RELATIONSHIP_ATTR_OBJECT_REF, VALIDATOR_SUBTYPE_REQUIRED,
+  OBJECT_ATTR_COLLECTION_NAME, OBJECT_REPORT_ATTR_DIMENSIONS, OBJECT_REPORT_ATTR_MEASURES,
+  OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_PROJECTION, OBJECT_SUBTYPE_REPORT, OBJECT_SUBTYPE_VALUE,
+  OPERATION_ATTR_INPUT_REF, OPERATION_ATTR_OBJECT_REF, OPERATION_ATTR_OUTPUT_REF,
+  OPERATION_ATTR_TRANSITIONS, OPERATION_SUBTYPE_COMMAND,
+  PACKAGE_SEPARATOR, RELATIONSHIP_ATTR_OBJECT_REF, REPORT_DIMENSION_GRAIN_SEPARATOR,
+  VALIDATOR_SUBTYPE_REQUIRED,
   VIEW_CURRENCY_ATTR_LOCALE, VIEW_CURRENCY_ATTR_LOCALE_DEFAULT,
   VIEW_SUBTYPE_CHECKBOX, VIEW_SUBTYPE_CURRENCY, VIEW_SUBTYPE_DATE, VIEW_SUBTYPE_DROPDOWN,
   VIEW_SUBTYPE_HIDDEN, VIEW_SUBTYPE_NUMBER, VIEW_SUBTYPE_PASSWORD, VIEW_SUBTYPE_TEXT,
@@ -47,8 +51,11 @@ export interface RuntimeGroupViewEntry {
   readonly section?: MetaNodeRead | undefined;
 }
 
-const CURRENT_TS_RE = /^(?:CURRENT_TIMESTAMP|NOW\(\)|CURRENT_DATE|SYSDATE|GETDATE\(\)|GETUTCDATE\(\))$/i;
-const NUMBER_SUBTYPES = new Set<string>([FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT]);
+const CURRENT_TS_RE = /^(?:now\(\)|current_timestamp)$/i;
+const NUMBER_SUBTYPES = new Set<string>([
+  FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_DECIMAL,
+]);
+const DATE_SUBTYPES = new Set<string>([FIELD_SUBTYPE_DATE, FIELD_SUBTYPE_TIME, FIELD_SUBTYPE_TIMESTAMP]);
 const BUILTIN_ACTION_SET = new Set<string>(BUILT_IN_GROUP_ACTIONS);
 
 export function strList(value: unknown): string[] {
@@ -95,49 +102,94 @@ export function takesInput(field: MetaFieldRead, mode: "create" | "update", obje
   return true;
 }
 
-function isSettableInDefaultGroup(field: MetaFieldRead, mode: "create" | "update", object: MetaRead): boolean {
+function isDbAutoDefault(field: MetaFieldRead): boolean {
+  const db = field.attr(FIELD_ATTR_DB_DEFAULT);
+  if (typeof db === "string") return CURRENT_TS_RE.test(db);
+  const def = field.subType === FIELD_SUBTYPE_ENUM ? undefined : field.attr(FIELD_ATTR_DEFAULT);
+  return typeof def === "string" && (def.toLowerCase() === "now" || CURRENT_TS_RE.test(def));
+}
+
+function isSettableInDefaultGroup(field: MetaFieldRead, mode: "create" | "update", generatedPks: Set<string>): boolean {
   if (field.attr(FIELD_ATTR_FORM_EXCLUDE) === true || isCredentialField(field)) return false;
-  const def = field.attr("default");
-  if (typeof def === "string" && CURRENT_TS_RE.test(def.trim())) return false;
-  return takesInput(field, mode, object);
+  const mut = field.attr(FIELD_ATTR_MUTABILITY);
+  if (mut === MUTABILITY_READ_ONLY || (mode === "update" && mut === MUTABILITY_WRITE_ONCE)) return false;
+  const autoSet = field.attr(FIELD_ATTR_AUTO_SET);
+  if (typeof autoSet === "string" && autoSet !== "") return false;
+  if ((field.origins?.().length ?? 0) > 0) return false;
+  return !generatedPks.has(field.name) && !isDbAutoDefault(field);
 }
 
 export function resolveObjectRef(model: MetaModelRead, ref: unknown, fromPkg?: string): MetaRead | undefined {
   if (typeof ref !== "string" || ref === "") return undefined;
   const sep = ref.lastIndexOf(PACKAGE_SEPARATOR);
-  const pkg = sep < 0 ? undefined : ref.slice(0, sep);
   const tail = sep < 0 ? ref : ref.slice(sep + PACKAGE_SEPARATOR.length);
   const dot = tail.indexOf(CHILD_REF_SEPARATOR);
   const name = dot < 0 ? tail : tail.slice(0, dot);
   const all = model.objects();
-  if (pkg !== undefined) {
-    return all.find((o) => o.name === name && (o.package ?? model.package) === pkg) ?? model.object(name);
-  }
-  if (fromPkg !== undefined) {
-    const local = all.find((o) => o.name === name && (o.package ?? model.package) === fromPkg);
-    if (local !== undefined) return local;
-  }
-  return model.object(name);
+  const inPackage = (pkg: string): MetaRead | undefined =>
+    all.find((o) => o.name === name && (o.package ?? model.package ?? "") === pkg);
+  if (sep >= 0) return inPackage(ref.slice(0, sep));
+  return (fromPkg !== undefined ? inPackage(fromPkg) : undefined) ?? inPackage("");
 }
 
-/** Resolve the target entity of an `operation.command` (explicit `@objectRef`, or via `@inputRef` PK `extends`). */
+/** The value-object fields that borrow each entity's whole primary key, every key field exactly once. */
+function borrowedKeys(model: MetaModelRead, value: MetaRead): Map<MetaRead, MetaFieldRead[]> {
+  const found = new Map<MetaRead, { readonly member: string; readonly field: MetaFieldRead }[]>();
+  for (const field of value.fields()) {
+    const dot = field.extends?.lastIndexOf(CHILD_REF_SEPARATOR) ?? -1;
+    if (dot < 0) continue;
+    const owner = resolveObjectRef(model, field.extends, value.package ?? model.package);
+    const member = field.extends!.slice(dot + 1);
+    if (owner?.subType !== OBJECT_SUBTYPE_ENTITY || !pkFieldsOf(owner).includes(member)) continue;
+    found.set(owner, [...(found.get(owner) ?? []), { member, field }]);
+  }
+  const whole = new Map<MetaRead, MetaFieldRead[]>();
+  for (const [owner, borrowed] of found) {
+    if (pkFieldsOf(owner).every((key) => borrowed.filter((b) => b.member === key).length === 1)) {
+      whole.set(owner, borrowed.map((b) => b.field));
+    }
+  }
+  return whole;
+}
+
+/** The entity an `@outputRef` names: itself, or the one base entity of a projection. */
+function outputEntityOf(model: MetaModelRead, ref: unknown, fromPkg: string | undefined): MetaRead | undefined {
+  const output = resolveObjectRef(model, ref, fromPkg);
+  if (output?.subType === OBJECT_SUBTYPE_ENTITY) return output;
+  if (output?.subType !== OBJECT_SUBTYPE_PROJECTION) return undefined;
+  const entityNamedBy = (ext: string | undefined): MetaRead | undefined => {
+    const owner = ext?.includes(CHILD_REF_SEPARATOR)
+      ? resolveObjectRef(model, ext, output.package ?? model.package)
+      : undefined;
+    return owner?.subType === OBJECT_SUBTYPE_ENTITY ? owner : undefined;
+  };
+  for (const id of output.identities?.() ?? []) {
+    const owner = entityNamedBy(id.extends);
+    if (owner !== undefined) return owner;
+  }
+  const owners = new Set(output.fields().flatMap((f) => entityNamedBy(f.extends) ?? []));
+  return owners.size === 1 ? [...owners][0] : undefined;
+}
+
+/** Resolve the target entity of an `operation.command` (`@objectRef`, else the borrowed `@inputRef` key, else `@outputRef`). */
 export function commandTargetOf(
   model: MetaModelRead, op: MetaOperationRead, apiPkg?: string,
 ): { readonly target: MetaRead; readonly keyField?: string | undefined } | undefined {
   const pkg = op.package ?? apiPkg ?? model.package;
-  const explicit = resolveObjectRef(model, op.attr(OPERATION_ATTR_OBJECT_REF), pkg);
   const input = resolveObjectRef(model, op.attr(OPERATION_ATTR_INPUT_REF), pkg);
-  if (input !== undefined) {
-    for (const f of input.fields()) {
-      const dot = !f.isArray && f.extends !== undefined ? f.extends.lastIndexOf(CHILD_REF_SEPARATOR) : -1;
-      if (dot < 0) continue;
-      const owner = resolveObjectRef(model, f.extends!.slice(0, dot), input.package ?? pkg);
-      if (owner !== undefined && pkFieldsOf(owner).includes(f.extends!.slice(dot + 1)) && (explicit === undefined || explicit === owner)) {
-        return { target: owner, keyField: f.name };
-      }
-    }
+  const borrowed = input?.subType === OBJECT_SUBTYPE_VALUE ? borrowedKeys(model, input) : new Map<MetaRead, MetaFieldRead[]>();
+  const derived = borrowed.size === 1 ? [...borrowed.keys()][0] : undefined;
+  const declared = op.attr(OPERATION_ATTR_OBJECT_REF);
+  let target: MetaRead | undefined;
+  if (typeof declared === "string" && declared !== "") {
+    const named = resolveObjectRef(model, declared, pkg);
+    target = named?.subType === OBJECT_SUBTYPE_ENTITY ? named : undefined;
+  } else {
+    target = derived ?? outputEntityOf(model, op.attr(OPERATION_ATTR_OUTPUT_REF), pkg);
   }
-  return explicit !== undefined ? { target: explicit } : undefined;
+  if (target === undefined) return undefined;
+  const keys = target === derived ? borrowed.get(target)! : [];
+  return { target, ...(keys.length === 1 && !keys[0]!.isArray ? { keyField: keys[0]!.name } : {}) };
 }
 
 export function restPathFor(object: MetaRead): string {
@@ -175,7 +227,7 @@ export function entryViewKind(field: MetaFieldRead, view: MetaViewRead | undefin
   if (view !== undefined) return view.subType;
   if (field.subType === FIELD_SUBTYPE_ENUM) return VIEW_SUBTYPE_DROPDOWN;
   if (field.subType === FIELD_SUBTYPE_CURRENCY) return VIEW_SUBTYPE_CURRENCY;
-  if (field.subType === FIELD_SUBTYPE_DATE) return VIEW_SUBTYPE_DATE;
+  if (DATE_SUBTYPES.has(field.subType)) return VIEW_SUBTYPE_DATE;
   if (field.subType === FIELD_SUBTYPE_BOOLEAN) return VIEW_SUBTYPE_CHECKBOX;
   if (NUMBER_SUBTYPES.has(field.subType)) return VIEW_SUBTYPE_NUMBER;
   return VIEW_SUBTYPE_TEXT;
@@ -206,7 +258,9 @@ export function entryLabel(field: MetaFieldRead, view: MetaViewRead | undefined,
 }
 
 export function hasItemRouteFor(object: MetaRead): boolean {
-  return !object.isAbstract && (object.sources?.().length ?? 0) > 0 && pkFieldsOf(object).length > 0;
+  if (object.isAbstract || object.subType === OBJECT_SUBTYPE_REPORT || (object.sources?.().length ?? 0) === 0) return false;
+  const pk = pkFieldsOf(object);
+  return pk.length === 1 && object.fields().some((f) => f.name === pk[0]);
 }
 
 export function choiceEntriesFor(model: MetaModelRead, object: MetaRead): ChoiceEntrySpec[] {
@@ -250,6 +304,74 @@ function isRequired(field: MetaFieldRead): boolean {
   return field.attr(FIELD_ATTR_REQUIRED) === true || (field.validators?.().some((v) => v.subType === VALIDATOR_SUBTYPE_REQUIRED) ?? false);
 }
 
+function lineageOf(model: MetaModelRead, object: MetaRead): MetaRead[] {
+  const out: MetaRead[] = [];
+  for (let o: MetaRead | undefined = object; o !== undefined && !out.includes(o);) {
+    out.push(o);
+    o = resolveObjectRef(model, o.extends, o.package ?? model.package);
+  }
+  return out;
+}
+
+/** A field's lifecycle transitions: not those reached through its `extends` of a field outside `lineage`. */
+function lifecycleTransitionsOf(
+  model: MetaModelRead, object: MetaRead, field: MetaFieldRead, lineage: readonly MetaRead[],
+): MetaNodeRead[] {
+  const transitions = field.transitions?.() ?? [];
+  let ref = field.extends;
+  let pkg = object.package ?? model.package;
+  while (ref?.includes(CHILD_REF_SEPARATOR)) {
+    const owner = resolveObjectRef(model, ref, pkg);
+    const member = ref.slice(ref.lastIndexOf(CHILD_REF_SEPARATOR) + 1);
+    const inherited = owner?.fields().find((f) => f.name === member);
+    if (owner === undefined || inherited === undefined) break;
+    if (!lineage.includes(owner)) {
+      const borrowed = new Set((inherited.transitions?.() ?? []).map((t) => t.name));
+      return transitions.filter((t) => !borrowed.has(t.name));
+    }
+    ref = inherited.extends;
+    pkg = owner.package ?? model.package;
+  }
+  return transitions;
+}
+
+function entityActionsOf(model: MetaModelRead, object: MetaRead): {
+  readonly transitions: ReadonlyMap<string, MetaNodeRead>;
+  readonly commands: ReadonlyMap<string, MetaOperationRead>;
+} {
+  const lineage = lineageOf(model, object);
+  const commands = new Map<string, MetaOperationRead>();
+  const claimed = new Set<string>();
+  for (const api of model.apis?.() ?? []) {
+    if (api.subType !== API_SUBTYPE_OPERATIONAL) continue;
+    for (const op of api.operations()) {
+      if (op.subType !== OPERATION_SUBTYPE_COMMAND) continue;
+      const target = commandTargetOf(model, op, api.package)?.target;
+      if (target === undefined || !lineage.includes(target)) continue;
+      if (!commands.has(op.name)) commands.set(op.name, op);
+      if (strList(op.attr(OPERATION_ATTR_TRANSITIONS)).includes(op.name)) claimed.add(op.name);
+    }
+  }
+  const transitions = new Map<string, MetaNodeRead>();
+  for (const f of object.fields()) {
+    for (const t of lifecycleTransitionsOf(model, object, f, lineage)) {
+      if (!claimed.has(t.name)) transitions.set(t.name, t);
+    }
+  }
+  return { transitions, commands };
+}
+
+function reportFieldNames(object: MetaRead): Set<string> {
+  if (object.subType !== OBJECT_SUBTYPE_REPORT) return new Set();
+  const dimensions = strList(object.attr(OBJECT_REPORT_ATTR_DIMENSIONS)).map((item) => {
+    const [name = "", grain = ""] = item.split(REPORT_DIMENSION_GRAIN_SEPARATOR);
+    return name + grain.charAt(0).toUpperCase() + grain.slice(1);
+  });
+  const measures = strList(object.attr(OBJECT_REPORT_ATTR_MEASURES))
+    .map((item) => item.slice(item.lastIndexOf(CHILD_REF_SEPARATOR) + 1));
+  return new Set([...dimensions, ...measures]);
+}
+
 /** Browser-safe `groupViews(model, object, name)` matching `@metaobjectsdev/metadata`. */
 export function groupViews(model: MetaModelRead, object: MetaRead, name: string): readonly RuntimeGroupViewEntry[] {
   const fields = object.fields();
@@ -258,61 +380,61 @@ export function groupViews(model: MetaModelRead, object: MetaRead, name: string)
     text, kind: "field", field, ...(view !== undefined ? { view } : {}), ...(section !== undefined ? { section } : {}),
   });
 
+  const reportFields = reportFieldNames(object);
+  const fieldRef = (text: string, section?: MetaNodeRead): RuntimeGroupViewEntry | undefined => {
+    const dot = text.indexOf(CHILD_REF_SEPARATOR);
+    if (dot < 0) {
+      const f = byField.get(text);
+      if (f !== undefined) return fieldEntry(text, f, f.views()[0], section);
+      return reportFields.has(text) ? { text, kind: "field", ...(section ? { section } : {}) } : undefined;
+    }
+    const f = byField.get(text.slice(0, dot));
+    const v = f?.views().find((x) => x.name === text.slice(dot + 1));
+    return f !== undefined && v !== undefined ? fieldEntry(text, f, v, section) : undefined;
+  };
+
   const written = findGroup(object, name);
   if (written !== undefined) {
     const rels = new Map((object.relationships?.() ?? []).map((r) => [r.name, r] as const));
-    const transitions = new Map<string, MetaNodeRead>();
-    for (const f of fields) for (const tr of f.transitions?.() ?? []) transitions.set(tr.name, tr);
-    const commands = new Map<string, MetaOperationRead>();
-    for (const api of model.apis?.() ?? []) {
-      for (const op of api.operations()) {
-        if (op.subType !== OPERATION_SUBTYPE_COMMAND) continue;
-        if (commandTargetOf(model, op, api.package)?.target === object) commands.set(op.name, op);
-      }
-    }
+    const isEntity = object.subType === OBJECT_SUBTYPE_ENTITY;
+    const actions = isEntity ? entityActionsOf(model, object) : undefined;
     const places = new Map((model.places?.() ?? []).map((p) => [p.name, p] as const));
     const out: RuntimeGroupViewEntry[] = [];
     const visiting = new Set<string>([written.name]);
 
     const walk = (group: MetaNodeRead, section?: MetaNodeRead): void => {
       for (const text of strList(group.attr(GROUP_ATTR_VIEWS))) {
+        const fromField = fieldRef(text, section);
+        if (fromField !== undefined) { out.push(fromField); continue; }
         const dot = text.indexOf(CHILD_REF_SEPARATOR);
         if (dot < 0) {
-          const f = byField.get(text);
-          if (f !== undefined) { out.push(fieldEntry(text, f, f.views()[0], section)); continue; }
-          const sub = findGroup(object, text);
-          if (sub !== undefined) {
-            if (!visiting.has(sub.name)) { visiting.add(sub.name); walk(sub, sub); visiting.delete(sub.name); }
-            continue;
-          }
           const rel = rels.get(text);
           if (rel !== undefined) {
             const target = resolveObjectRef(model, rel.attr(RELATIONSHIP_ATTR_OBJECT_REF), object.package ?? model.package);
             out.push({ text, kind: "relationship", relationship: rel, ...(target ? { target } : {}), ...(section ? { section } : {}) });
             continue;
           }
-          if (object.subType === OBJECT_SUBTYPE_ENTITY && BUILTIN_ACTION_SET.has(text)) {
+          const isActionName = isEntity && (text === GROUP_NAME_CREATE || text === GROUP_NAME_UPDATE);
+          const sub = isActionName ? undefined : findGroup(object, text);
+          if (sub !== undefined) {
+            if (!visiting.has(sub.name)) { visiting.add(sub.name); walk(sub, sub); visiting.delete(sub.name); }
+            continue;
+          }
+          if (isEntity && BUILTIN_ACTION_SET.has(text)) {
             out.push({ text, kind: "action", actionKind: "builtin", ...(section ? { section } : {}) });
             continue;
           }
-          const tr = transitions.get(text);
+          const tr = actions?.transitions.get(text);
           if (tr !== undefined) { out.push({ text, kind: "action", action: tr, actionKind: "transition", ...(section ? { section } : {}) }); continue; }
-          const cmd = commands.get(text);
+          const cmd = actions?.commands.get(text);
           if (cmd !== undefined) { out.push({ text, kind: "action", action: cmd, actionKind: "command", ...(section ? { section } : {}) }); continue; }
           const place = places.get(text);
           if (place !== undefined) { out.push({ text, kind: "place", place, ...(section ? { section } : {}) }); continue; }
         } else {
-          const head = text.slice(0, dot);
-          const tail = text.slice(dot + 1);
-          const f = byField.get(head);
-          if (f !== undefined && !tail.includes(CHILD_REF_SEPARATOR)) {
-            const v = f.views().find((x) => x.name === tail);
-            if (v !== undefined) { out.push(fieldEntry(text, f, v, section)); continue; }
-          }
-          const rel = rels.get(head);
+          const rel = rels.get(text.slice(0, dot));
           if (rel !== undefined) {
             const target = resolveObjectRef(model, rel.attr(RELATIONSHIP_ATTR_OBJECT_REF), object.package ?? model.package);
-            const tg = target === undefined ? undefined : findGroup(target, tail);
+            const tg = target === undefined ? undefined : findGroup(target, text.slice(dot + 1));
             if (target !== undefined && tg !== undefined) {
               out.push({ text, kind: "relationshipGroup", relationship: rel, target, targetGroup: tg, ...(section ? { section } : {}) });
               continue;
@@ -331,17 +453,14 @@ export function groupViews(model: MetaModelRead, object: MetaRead, name: string)
     const ordered = [...grids.filter((g) => g.name === GROUP_NAME_LIST), ...grids.filter((g) => g.name !== GROUP_NAME_LIST)];
     const cols = ordered.map((g) => strList(g.attr(LAYOUT_DATA_GRID_ATTR_COLUMNS))).find((c) => c.length > 0);
     if (cols !== undefined) {
-      return cols.map((col) => {
-        const f = byField.get(col);
-        return f !== undefined ? fieldEntry(col, f, f.views()[0]) : { text: col, kind: "unresolved" };
-      });
+      return cols.map((col) => fieldRef(col) ?? { text: col, kind: "unresolved" });
     }
     return fields.map((f) => fieldEntry(f.name, f, f.views()[0]));
   }
   if (name === GROUP_NAME_VIEW) return fields.map((f) => fieldEntry(f.name, f, f.views()[0]));
   if (name === GROUP_NAME_CREATE || name === GROUP_NAME_UPDATE) {
-    if (object.subType === OBJECT_SUBTYPE_PROJECTION || object.subType === OBJECT_SUBTYPE_REPORT) return [];
-    return fields.filter((f) => isSettableInDefaultGroup(f, name, object)).map((f) => fieldEntry(f.name, f, f.views()[0]));
+    const generatedPks = generatedPkFieldsOf(object);
+    return fields.filter((f) => isSettableInDefaultGroup(f, name, generatedPks)).map((f) => fieldEntry(f.name, f, f.views()[0]));
   }
   if (name === GROUP_NAME_CHOICE) {
     const isText = (f: MetaFieldRead): boolean => f.subType === FIELD_SUBTYPE_STRING && !f.isArray && !isCredentialField(f);

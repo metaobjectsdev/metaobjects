@@ -17,6 +17,7 @@ export interface MetaNodeRead {
   readonly name: string;
   readonly subType: string;
   readonly package?: string | undefined;
+  readonly extends?: string | undefined;
   attr: AttrReader;
 }
 
