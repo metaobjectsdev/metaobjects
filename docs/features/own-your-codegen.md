@@ -1755,7 +1755,8 @@ Otherwise a bug in the filter parser would still mean waiting for a MetaObjects 
 `ConstraintErrors.cs`, `ValidationIssues.cs`, `UnknownFieldCheck.cs`, `DecimalWire.cs`,
 `DurationWire.cs`, `DecimalRangeEndpointFilter.cs`, `ReportExportHttp.cs`, `SerializerKeys.cs`,
 `RouteErrors.cs`, `ServiceRuntime.cs` (the declared operations' `ServiceRefusal`, `BodyContext`,
-`PermissionRequest` and input binding), `CallTimers.cs` (the opt-in call timers, `timers.generate`) and
+`PermissionRequest` and input binding), `CallTimers.cs` (the opt-in call timers, `timers.generate`),
+`TimersEndpoint.cs` (the `GET /timers` read endpoint, `MapTimersRoute`), and
 `Iso8601TimestampConverter.cs`, the converter your host registers for the
 api contract's timestamp spelling. Each file is the packaged source with one change: its namespace becomes
 `Codegen.Runtime`, matching the folder the way `codegen/generators/` matches

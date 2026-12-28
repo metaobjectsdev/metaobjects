@@ -1108,6 +1108,40 @@ var quote = await CallTimers.TimedAsync("acme::shipping::Shipment", "priceCheck"
 
 Pass the full model name (`package::Entity`) so the row matches generated rows.
 
+### Reading timings: the `timers` library
+
+Opt into `"libraries": ["timers"]` in `.metaobjects/config.json` to add the `metaobjects::timers`
+read surface (`TimerQuestion`, `TimerRow`, and `GET /timers` on `api.operational` `Timers` with
+permission `timers.read`). It declares no tables and no new metadata words, loads in every port,
+and is independent of `"timers": { "generate": true }` — it works with hand-written
+`CallTimers.Timed` / `TimedAsync` calls alone.
+
+Mount the ASP.NET Core minimal-API answering route with `MapTimersRoute` (`MetaObjects.AspNetCore`),
+passing the **name** of the environment variable that holds a declared secret of the project
+(`credential.secret` or a `@secret: true` field on `object.settings`):
+
+```csharp
+using MetaObjects.AspNetCore;
+
+app.MapTimersRoute("TIMERS_KEY", prefix: "/api");
+```
+
+When the environment variable named by `keyEnv` is unset or empty, `MapTimersRoute` registers no
+endpoint at all so the address does not exist. When it is set, callers send
+`Authorization: Bearer <key>`; a missing or wrong key is compared in constant time
+(`CryptographicOperations.FixedTimeEquals` over a salted SHA-256 digest) and answered with the
+same empty 404 as any unknown address (non-GET requests also answer 404), and no key is ever
+stored in plain text or logged. `TimersEndpoint` also exposes the framework-neutral
+`CreateGuard`, `ParseQuery`, `Query`, `FormatText`, `FormatJson`, and `Evaluate` helpers for
+custom transports (all trimming and Native AOT safe, using `Utf8JsonWriter` with no reflection).
+
+Five optional query filters narrow the answer — `includeZero` (default `false`), `slowerThanMs`
+(95th percentile strictly above the threshold), `minCalls`, `changedSince` (ISO-8601 timestamp or
+UTC `HH:MM`), and `top` (default `50`, ordered by share of total time descending). An unknown
+filter or invalid value answers `400` (`invalid_filter_field` / `invalid_filter_value`). Reading
+never resets counters. Compact text (`text/plain; charset=utf-8`) is the default; send
+`Accept: application/json` for a `TimerRow[]` JSON array.
+
 ## Use
 
 ```csharp

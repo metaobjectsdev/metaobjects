@@ -1146,6 +1146,22 @@ def _write_get_repository(w: PyWriter, repo_class: str) -> None:
     w.dedent()
 
 
+def _write_timer_failure_helper(w: PyWriter, scope: ModuleScope) -> None:
+    """Skip 4xx ServiceRefusal and Starlette/FastAPI HTTPException as route timer failures."""
+    w.use("HTTPException", "starlette.exceptions")
+    refusal = w.use("ServiceRefusal", _runtime_module(GUARD_RUNTIME_MODULE, scope))
+    w.gap()
+    w.open("def _is_server_failure(exc: BaseException) -> bool:")
+    w.open(f"if isinstance(exc, {refusal}):")
+    w.line("return exc.status >= 500")
+    w.dedent()
+    w.open("if isinstance(exc, HTTPException):")
+    w.line("return exc.status_code >= 500")
+    w.dedent()
+    w.line("return True")
+    w.dedent()
+
+
 def _open_def(
     w: PyWriter,
     name: str,
@@ -1157,14 +1173,14 @@ def _open_def(
 ) -> None:
     """Start a top-level ``def`` (after the gap and its decorators): the parameter list breaks
     one per line when the signature does not fit. When *timer_name* and *timer_op* are set,
-    opens ``with open_layer(timer_name, timer_op):`` immediately inside the body."""
+    opens ``with open_layer(timer_name, timer_op, is_failure=_is_server_failure):``."""
     w.gap()
     for d in decorators:
         w.line(d)
     w.open(group(f"def {name}(", list(params), ")"), f" -> {returns}:")
     if timer_name is not None and timer_op is not None:
         w.use("open_layer", "metaobjects.timers")
-        w.open(f"with open_layer({str_lit(timer_name)}, {str_lit(timer_op)}):")
+        w.open(f"with open_layer({str_lit(timer_name)}, {str_lit(timer_op)}, is_failure=_is_server_failure):")
 
 
 def _close_def(w: PyWriter, timer_name: str | None = None) -> None:
@@ -2426,6 +2442,8 @@ class RouterGenerator:
             else:
                 use_import(w, import_line(scope.sibling(pkg_of(st.entity), sub), f"{sub}Create", f"{sub}Patch"))
         w.line(f'router = APIRouter(prefix="{api_prefix}/{plural}", tags=["{plural}"])')
+        if getattr(self, "_timer_name", None) is not None:
+            _write_timer_failure_helper(w, scope)
         _write_sort_clause_type(w)
         w.gap()
         w.line("_REQUIRED_FIELDS: frozenset[str] = ", _py_set_literal(required_names, frozen=True))
@@ -2877,6 +2895,8 @@ class RouterGenerator:
                 w, import_line(scope.sibling(scope.pkg, short_name), f"{short_name}Create", f"{short_name}Patch")
             )
         w.line(f'router = APIRouter(prefix="{api_prefix}/{plural}", tags=["{plural}"])')
+        if getattr(self, "_timer_name", None) is not None:
+            _write_timer_failure_helper(w, scope)
         # Sort allowlist + parse helper — per-entity, closed over the allowlist set so
         # callers don't need to thread the set through a runtime argument.
         _write_sort_clause_type(w)
@@ -3166,6 +3186,8 @@ class RouterGenerator:
                 use_import(w, import_line(scope.sibling(scope.pkg, f"{snake}_export"), "export_csv"))
             use_import(w, import_line(scope.root(EXPORT_WRITER_MODULE), "EXPORT_MAX_ROWS"))
         w.line(f'router = APIRouter(prefix="{api_prefix}/{plural}", tags=["{plural}"])')
+        if getattr(self, "_timer_name", None) is not None:
+            _write_timer_failure_helper(w, scope)
         _write_sort_clause_type(w)
         w.gap()
         w.line("_DECIMAL_FIELDS: frozenset[str] = ", _py_set_literal(_decimal_field_names([entity]), frozen=True))
@@ -3289,7 +3311,7 @@ class RouterGenerator:
 
         files = per_entity(emit)(ctx)
         if OWNED_RUNTIME and files:
-            files.extend(_owned_runtime_files(REPORT_EXPORT_GENERATOR in ctx.generators, api.guarded))
+            files.extend(_owned_runtime_files(REPORT_EXPORT_GENERATOR in ctx.generators, api.guarded or timers_enabled))
         return files
 
 
