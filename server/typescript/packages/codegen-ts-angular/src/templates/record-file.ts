@@ -216,17 +216,19 @@ export function writeRecordFile(w: TsWriter, entity: MetaObject, ctx: RenderCont
         }, "});");
       }, "}, { allowSignalWrites: true });");
     });
+    w.line("private initialized = false;");
     w.block("private syncRecord(): void {", () => {
       w.line("if (this.record !== undefined) { this.controller.setInitialRecord(this.record); }");
       w.line(`else { void this.controller.load(${pk ? "this.id" : "undefined"}); }`);
     });
     w.block("ngOnInit(): void {", () => {
       w.line("this.syncRecord();");
+      w.line("this.initialized = true;");
     });
     w.block(`ngOnChanges(changes: ${simpleChanges}): void {`, () => {
       const changed = pk
-        ? '(changes["record"] && !changes["record"].isFirstChange()) || (changes["id"] && !changes["id"].isFirstChange())'
-        : 'changes["record"] && !changes["record"].isFirstChange()';
+        ? 'this.initialized && (changes["record"] || changes["id"])'
+        : 'this.initialized && changes["record"]';
       w.line(`if (${changed}) this.syncRecord();`);
     });
     w.block("ngOnDestroy(): void {", () => { w.line("this.controller.destroy();"); });

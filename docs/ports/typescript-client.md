@@ -677,10 +677,10 @@ for the rare case where you need a shape the generator doesn't cover).
 > **neither has ever been released to npm** — `npm i @metaobjectsdev/angular`
 > returns a 404. This is a deliberate position, not a pending release: the tier is
 > below the published tier's bar — the screens contract (list, form, record, actions)
-> is implemented but not yet at parity-proven promotion level, form codegen predates the
-> view-kind dispatch (0.18.0) and image (0.19.0) feature lines, and the runtime
-> behavioral suite cannot execute under the repo's Bun toolchain (Angular's
-> standard decorators need the Angular linker). The ADR carries the full promotion
+> is implemented but not yet at parity-proven promotion level, and form codegen predates the
+> view-kind dispatch (0.18.0) and image (0.19.0) feature lines (the runtime
+> behavioral suite runs under the repo's Bun toolchain via `@angular/compiler` JIT
+> and `experimentalDecorators: true`). The ADR carries the full promotion
 > checklist; until it is met, everything documented below is accurate about the
 > code and reachable by building from `client/web/packages/angular/` +
 > `server/typescript/packages/codegen-ts-angular/` and consuming them as local
@@ -739,7 +739,7 @@ export const appConfig: ApplicationConfig = {
 };
 ```
 
-### End-to-end: Author entity → service + form + grid
+### End-to-end: Author entity → service + form + record + grid
 
 Metadata (same `Author` entity as the React examples above):
 

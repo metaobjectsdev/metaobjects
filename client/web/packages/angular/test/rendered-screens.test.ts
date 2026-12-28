@@ -767,6 +767,22 @@ metadata.root:
       await settle(fixture);
       expect(calls).toEqual(["GET /orders/1", "GET /orders/2"]);
       expect((fixture.nativeElement as HTMLElement).textContent).toContain("ORD-2");
+
+      // A record component mounted with no initial [id] that receives its first id
+      // after ngOnInit must still read once when that late id arrives.
+      TestBed.resetTestingModule();
+      calls.length = 0;
+      TestBed.configureTestingModule({
+        imports: [OrderRecordComponent],
+        providers: [provideScreens(screens)],
+      });
+      const lateFix = TestBed.createComponent(OrderRecordComponent);
+      await settle(lateFix);
+      expect(calls).toEqual([]);
+      lateFix.componentRef.setInput("id", 1);
+      await settle(lateFix);
+      expect(calls).toEqual(["GET /orders/1"]);
+      expect((lateFix.nativeElement as HTMLElement).textContent).toContain("ORD-1");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
