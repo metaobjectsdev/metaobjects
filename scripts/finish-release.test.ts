@@ -145,6 +145,14 @@ function makeRepo(spec: Spec = {}): Fixture {
     "docs/llms/llms.txt": mirror,
     "docs/llms/llms-full.txt": mirror,
     [EJECT_MANIFEST]: EJECT_CLEAR,
+    // Language guides: the default fixture carries them so gate 5b passes for
+    // every test that does not specifically override or omit a guide.
+    "docs/ports/typescript.md": `# TypeScript port\n\nThe reference implementation. Published to npm at \`${manifest.npm}\` as 13 packages.\n`,
+    "docs/ports/csharp.md": `# C# port\n\nPublished to [NuGet](https://www.nuget.org/packages/MetaObjects) at \`${manifest.nuget}\` — five packages.\n\n\`\`\`xml\n<PackageReference Include="MetaObjects.AspNetCore" Version="${manifest.nuget}" />\n<PackageReference Include="MetaObjects.AspNetCore" Version="${manifest.nuget}" />\n\`\`\`\n`,
+    "docs/ports/rust.md": `# Rust port\n\nThe four crates are published on crates.io (since 1.3.0; ${manifest.npm} is the latest).\n\nAnother mention: ${manifest.npm} is the latest.\n`,
+    "docs/ports/java.md": `# Java port\n\nSet \`${"metaobjects.version"}\` to the current Maven Central release (\`${manifest.maven}\`).\n\n\`\`\`xml\n<metaobjects.version>${manifest.maven}</metaobjects.version>\n\`\`\`\n`,
+    "docs/ports/kotlin.md": `# Kotlin port\n\n<properties>\n  <metaobjects.version>${manifest.maven}</metaobjects.version>\n</properties>\n`,
+    "server/java/README.md": `# Java\n\n\`\`\`xml\n<dependency>\n  <groupId>com.metaobjects</groupId>\n  <version>${manifest.maven}</version>\n</dependency>\n<dependency>\n  <groupId>com.metaobjects</groupId>\n  <version>${manifest.maven}</version>\n</dependency>\n\`\`\`\n`,
     ...spec.files,
   };
   for (const rel of spec.omit ?? []) delete files[rel];
@@ -623,11 +631,11 @@ describe("finish-release gate 5: the llms mirrors state this release", () => {
 describe("finish-release gate 5b: the language guides name this release", () => {
   const guideFiles = {
     "docs/ports/typescript.md": "# TypeScript port\n\nThe reference implementation. Published to npm at `0.24.6` as 13 packages.\n",
-    "docs/ports/csharp.md": "# C# port\n\nPublished to [NuGet](https://www.nuget.org/packages/MetaObjects) at `0.24.6` — five packages.\n",
-    "docs/ports/rust.md": "# Rust port\n\nThe four crates are published on crates.io (since 1.3.0; 0.24.6 is the latest).\n",
-    "docs/ports/java.md": "# Java port\n\nSet `${metaobjects.version}` to the current Maven Central release (`7.24.6`).\n",
+    "docs/ports/csharp.md": "# C# port\n\nPublished to [NuGet](https://www.nuget.org/packages/MetaObjects) at `0.24.6` — five packages.\n\n```xml\n<PackageReference Include=\"MetaObjects.AspNetCore\" Version=\"0.24.6\" />\n<PackageReference Include=\"MetaObjects.AspNetCore\" Version=\"0.24.6\" />\n```\n",
+    "docs/ports/rust.md": "# Rust port\n\nThe four crates are published on crates.io (since 1.3.0; 0.24.6 is the latest).\n\nAnother mention: 0.24.6 is the latest.\n",
+    "docs/ports/java.md": "# Java port\n\nSet `${metaobjects.version}` to the current Maven Central release (`7.24.6`).\n\n```xml\n<metaobjects.version>7.24.6</metaobjects.version>\n```\n",
     "docs/ports/kotlin.md": "# Kotlin port\n\n<properties>\n  <metaobjects.version>7.24.6</metaobjects.version>\n</properties>\n",
-    "server/java/README.md": "# Java\n\n```xml\n<dependency>\n  <version>7.24.6</version>\n</dependency>\n```\n",
+    "server/java/README.md": "# Java\n\n```xml\n<dependency>\n  <groupId>com.metaobjects</groupId>\n  <version>7.24.6</version>\n</dependency>\n<dependency>\n  <groupId>com.metaobjects</groupId>\n  <version>7.24.6</version>\n</dependency>\n```\n",
   };
 
   test("guides naming this release pass", () => {
@@ -650,6 +658,27 @@ describe("finish-release gate 5b: the language guides name this release", () => 
     expect(r.code).not.toBe(0);
     expect(r.out).toContain("docs/ports/java.md");
     expect(r.out).toContain("names 7.24.5, but this release is 7.24.6");
+  });
+
+  test("a second stale place in one file is refused with its own line number", () => {
+    // csharp.md has two PackageReference lines; make the second one stale
+    const stale = {
+      ...guideFiles,
+      "docs/ports/csharp.md": guideFiles["docs/ports/csharp.md"].replace(
+        /Version="0\.24\.6" \/>\n```/,
+        'Version="0.24.5" />\n```'
+      ),
+    };
+    const r = makeRepo({ files: stale }).run(RELEASE, "--check");
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("docs/ports/csharp.md");
+    expect(r.out).toMatch(/docs\/ports\/csharp\.md:\d+ names 0\.24\.5, but this release is 0\.24\.6/);
+  });
+
+  test("a missing guide is refused with its name", () => {
+    const r = makeRepo({ omit: ["docs/ports/typescript.md"] }).run(RELEASE, "--check");
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("docs/ports/typescript.md is missing");
   });
 });
 

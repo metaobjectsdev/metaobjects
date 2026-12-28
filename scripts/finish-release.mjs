@@ -376,35 +376,54 @@ ok("the llms mirrors state this release");
 
 // ── 5b. the language guides name this release ────────────────────────────────
 // A guide that still names the previous release is the defect this gate fixes: someone
-// following it copies an old version number. Each checked file names the current release
-// in one specific place; the check reads that place and refuses if it does not match.
+// following it copies an old version number. Each checked file may state the current release
+// in multiple places; the check reads EVERY place and refuses if any does not match.
 const GUIDE_CHECKS = [
-  { file: "docs/ports/typescript.md", version: VERSION, pattern: /Published to npm at `(\d+\.\d+\.\d+)`/ },
-  { file: "docs/ports/csharp.md", version: VERSION, pattern: /Published to \[NuGet\][^\n]*at `(\d+\.\d+\.\d+)`/ },
-  { file: "docs/ports/rust.md", version: VERSION, pattern: /(\d+\.\d+\.\d+) is the latest/ },
-  { file: "docs/ports/java.md", version: MAVEN_SHIPPED, pattern: /current Maven Central release \(`(\d+\.\d+\.\d+)`\)/ },
-  { file: "docs/ports/kotlin.md", version: MAVEN_SHIPPED, pattern: /<metaobjects\.version>(\d+\.\d+\.\d+)<\/metaobjects\.version>/ },
-  { file: "server/java/README.md", version: MAVEN_SHIPPED, pattern: /<version>(\d+\.\d+\.\d+)<\/version>/ },
+  { file: "docs/ports/typescript.md", version: VERSION, patterns: [/Published to npm at `(\d+\.\d+\.\d+)`/] },
+  {
+    file: "docs/ports/csharp.md",
+    version: VERSION,
+    patterns: [
+      /Published to \[NuGet\][^\n]*at `(\d+\.\d+\.\d+)`/,
+      /<PackageReference Include="MetaObjects\.AspNetCore" Version="(\d+\.\d+\.\d+)"/,
+    ],
+  },
+  { file: "docs/ports/rust.md", version: VERSION, patterns: [/(\d+\.\d+\.\d+) is the latest/] },
+  {
+    file: "docs/ports/java.md",
+    version: MAVEN_SHIPPED,
+    patterns: [
+      /current Maven Central release \(`(\d+\.\d+\.\d+)`\)/,
+      /<metaobjects\.version>(\d+\.\d+\.\d+)<\/metaobjects\.version>/,
+    ],
+  },
+  { file: "docs/ports/kotlin.md", version: MAVEN_SHIPPED, patterns: [/<metaobjects\.version>(\d+\.\d+\.\d+)<\/metaobjects\.version>/] },
+  { file: "server/java/README.md", version: MAVEN_SHIPPED, patterns: [/<version>(\d+\.\d+\.\d+)<\/version>/] },
 ];
 
 for (const check of GUIDE_CHECKS) {
   const path = join(REPO, check.file);
-  if (!existsSync(path)) continue;  // fixture may not carry all guides
+  if (!existsSync(path)) {
+    die(`${check.file} is missing — the release gate cannot verify the guides`);
+  }
   const text = readFileSync(path, "utf8");
   const lines = text.split("\n");
-  let found = false;
-  for (let i = 0; i < lines.length; i++) {
-    const m = check.pattern.exec(lines[i]);
-    if (m !== null) {
-      found = true;
-      if (m[1] !== check.version) {
-        die(`${check.file}:${i + 1} names ${m[1]}, but this release is ${check.version}`);
+  let foundAny = false;
+  for (const pattern of check.patterns) {
+    let foundInPattern = false;
+    for (let i = 0; i < lines.length; i++) {
+      const m = pattern.exec(lines[i]);
+      if (m !== null) {
+        foundInPattern = true;
+        foundAny = true;
+        if (m[1] !== check.version) {
+          die(`${check.file}:${i + 1} names ${m[1]}, but this release is ${check.version}`);
+        }
       }
-      break;
     }
-  }
-  if (!found) {
-    die(`${check.file} does not name the current release — the marker pattern did not match`);
+    if (!foundInPattern) {
+      die(`${check.file} does not name the current release — the marker pattern did not match`);
+    }
   }
 }
 ok("the language guides name this release");
