@@ -1,4 +1,4 @@
-- **TypeScript client tier: UI catalog v0, component maps and a record-admin screen.** The
+- **TypeScript client tier: UI catalog v0 and component maps.** The
   catalog types (`UI_CATALOG_COMPONENTS`, `UiCatalogProps` and one `Ui<Name>Props` per name in
   `@metaobjectsdev/runtime-web`) describe what the form and grid generators already emit: form,
   field shell, five controls, nested and repeatable groups, button and data grid, plus `Page`
@@ -8,12 +8,9 @@
   exceptions below: assigned primary keys, int, long, double, float and currency members of a
   nested value object, and top-level currency fields.
   `@metaobjectsdev/react` ships `defaultComponents` and `UiComponentMap`, and
-  `@metaobjectsdev/tanstack` ships `defaultDataGrid`. The new ejectable `recordAdmin()` generator
-  (`meta eject record-admin`) writes `<Entity>.admin.tsx`, a list, create and edit screen
-  derived from the generated form, grid and hooks. With no map configured, it renders through
-  the default components. TypeScript only, and no metamodel vocabulary. See
-  `docs/features/ui-catalog.md`. Generated-output change — regenerate to pick it up; three-way
-  merge preserves hand edits. The changes that ride along:
+  `@metaobjectsdev/tanstack` ships `defaultDataGrid`. TypeScript only, and no metamodel
+  vocabulary. See `docs/features/ui-catalog.md`. Generated-output change — regenerate to pick it
+  up; three-way merge preserves hand edits. The changes that ride along:
 
   - **Generated forms render an assigned primary key.** A key the caller assigns (an
     `identity.primary` with no `@generation`, on a field with no `@default`) is required by the

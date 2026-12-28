@@ -2039,24 +2039,6 @@
       ]
     },
     {
-      "id": "record-admin",
-      "capability": "Record-admin screens through a UI component map",
-      "kind": "generator",
-      "ports": [
-        "typescript"
-      ],
-      "types": [],
-      "generators": [
-        "record-admin"
-      ],
-      "whenMissing": "It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built admin screens only where that client is in use.",
-      "notAGap": false,
-      "hunt": "**Record admin** — hunt hand-assembled list / create / edit admin screens per entity that\nthe generated form and grid compose through the app's UI component map.",
-      "layers": [
-        "client"
-      ]
-    },
-    {
       "id": "screens-routes",
       "capability": "Screens places, menus, routes and model-typed navigation",
       "kind": "generator",

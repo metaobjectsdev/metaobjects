@@ -1,4 +1,6 @@
 import "./setup.js";
+import { spawnSync } from "node:child_process";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, render } from "@testing-library/react";
 import {
@@ -78,17 +80,22 @@ describe("renderRecordFieldValue", () => {
     expect(renderRecordFieldValue(undefined, "checkbox", null, { field: "active" })).toBe("No");
     expect(renderRecordFieldValue(undefined, "currency", "not-a-number", { field: "amountCents" })).toBe("");
 
-    // Date-only values stay on the declared calendar day west of UTC.
-    const prev = process.env.TZ;
-    try {
-      process.env.TZ = "America/Los_Angeles";
-      const out = renderRecordFieldValue(undefined, "date", "2026-03-05", { field: "dueDate" }) as string;
-      expect(out).toContain("5");
-      expect(out).not.toMatch(/3\/4\/2026|Mar\s+4/);
-    } finally {
-      if (prev === undefined) delete process.env.TZ;
-      else process.env.TZ = prev;
-    }
+    // Date-only values stay on the declared calendar day west of UTC. Run in a child process
+    // so setting TZ never poisons JSC's cached Date#toLocaleDateString() formatter in this worker.
+    const indexMod = resolve(import.meta.dir, "../src/index.ts");
+    const child = spawnSync(
+      process.execPath,
+      [
+        "-e",
+        `const { renderRecordFieldValue } = await import(${JSON.stringify(indexMod)}); ` +
+          `console.log(renderRecordFieldValue(undefined, "date", "2026-03-05", { field: "dueDate" }));`,
+      ],
+      { env: { ...process.env, TZ: "America/Los_Angeles" }, encoding: "utf8" },
+    );
+    expect(child.status, child.stderr).toBe(0);
+    const out = child.stdout.trim();
+    expect(out).toContain("5");
+    expect(out).not.toMatch(/3\/4\/2026|Mar\s+4/);
   });
 });
 

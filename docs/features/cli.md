@@ -181,6 +181,9 @@ Rules of the contract:
   `@mutability: "readOnly"`, `@autoSet`, an auto-generated primary key, an `origin.*`, a TPH
   discriminator pin, or a credential view), `verify` advises. It never fails a build. Gated by
   [`fixtures/hidden-field-writable-conformance/`](../../fixtures/hidden-field-writable-conformance/README.md).
+- **`WARN_PLACE_UNREACHABLE` and `WARN_PLACE_NO_COMPONENT` (TypeScript).** Screen-map advisories
+  on places that no frame reaches, and written places with no bound component. They never fail a
+  build. See [shared screen file](screens-shared-file.md) (build failures and advisories).
 - **The requirement gate runs on every `verify`, in every port**
   ([ADR-0057](../../spec/decisions/ADR-0057-requirement-checks-and-tests-in-every-port.md)).
   It is not a subverb and nothing mutes it. A model with no `requirement.*` node gets no

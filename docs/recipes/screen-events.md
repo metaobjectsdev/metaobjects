@@ -251,7 +251,9 @@ test("Back and reload work before and after Start", async ({ page }) => {
 - [`docs/features/screens-shared-file.md`](../features/screens-shared-file.md) — shared screen
   file (`defineScreens`), `screensRoutes()`, `screenMapFile()`, the docs-site Screens page,
   and `meta verify` place advisories
-- [`docs/features/ui-catalog.md`](../features/ui-catalog.md) — UI catalog (v0 and v1),
-  component maps, and the generated record-admin screen
+- [`docs/features/screens-target-guide.md`](../features/screens-target-guide.md) —
+  implementing the five screen target points in another framework and running the target test kit
+- [`docs/features/ui-catalog.md`](../features/ui-catalog.md) — UI catalog (v0 and v1) and
+  component maps
 - [`docs/ports/typescript-client.md`](../ports/typescript-client.md) — generated React forms,
   TanStack Query hooks, and grids

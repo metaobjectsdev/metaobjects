@@ -18,8 +18,8 @@
 // v0 is derived from what the TypeScript form and grid generators ALREADY emit, nothing
 // more: the form's wrapper, field shell, the five controls it dispatches a field to, the
 // nested value-object fieldset and repeatable group, its submit button, and the grid the
-// generated grid hook feeds. `Page` and `Panel` are what the record-admin screen generator
-// composes those two into. Controls that need new metadata (a reference picker, a detail
+// generated grid hook feeds. `Page` and `Panel` are what `screensRoutes()` composes those
+// into for full-page and panel presentations. Controls that need new metadata (a reference picker, a detail
 // list, a confirm dialog) wait for the UI vocabulary; adding a name is a catalog version.
 
 import type { GridConfig } from "./fetcher.js";

@@ -400,9 +400,6 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
   table column definitions over a modeled entity, whatever the backend: the client tiers are
   generated from the same model and call any port's generated routes.
   - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** The web client generators run from the Node `meta` CLI for a project on any backend.
-- **Record admin** — hunt hand-assembled list / create / edit admin screens per entity that
-  the generated form and grid compose through the app's UI component map.
-  - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built admin screens only where that client is in use.
 - **Screens places, menus and routes** (`place.page` with `@opens`, `app.client @shell`) —
   hunt manually assembled client route tables, navigation menus, and raw path strings linking
   between screens when the model declares its places and frame; `screens-routes` emits typed

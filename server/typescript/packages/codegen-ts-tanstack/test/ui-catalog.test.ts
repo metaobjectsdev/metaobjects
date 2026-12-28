@@ -4,8 +4,7 @@
 // What is under test:
 //   - With NO map, `formFile()` and `tanstackGrid()` emit the plain markup (the golden;
 //     unchanged from before the catalog except for the exceptions listed in
-//     docs/features/ui-catalog.md), and `recordAdmin()` falls back to the
-//     default map assembled from `@metaobjectsdev/react` + `@metaobjectsdev/tanstack`.
+//     docs/features/ui-catalog.md).
 //   - With a map, every piece of form markup and the grid component are asked of it.
 //   - BOTH trees compile under the strict `tsc --init` profile against the runtime
 //     packages' SOURCE, with the map module an app would write — including a hand-written
@@ -24,7 +23,7 @@ import { entityFile } from "@metaobjectsdev/codegen-ts/generators";
 import { MetaDataLoader, type MetaRoot } from "@metaobjectsdev/metadata";
 import { FileSource } from "@metaobjectsdev/metadata/core";
 import { InMemoryStringSource } from "@metaobjectsdev/metadata";
-import { tanstackQuery, tanstackGrid, tanstackGridHook, recordAdmin, hasRecordAdminScreen } from "../src/index.js";
+import { tanstackQuery, tanstackGrid, tanstackGridHook } from "../src/index.js";
 
 setDefaultTimeout(60_000);
 
@@ -59,7 +58,6 @@ function generators(componentMap: string | undefined): Generator[] {
     tanstackQuery(),
     tanstackGrid(opts),
     tanstackGridHook(),
-    recordAdmin(opts),
   ];
 }
 
@@ -146,7 +144,7 @@ function compile(dir: string, files: string[]): string[] {
 }
 
 // Plan's key is assigned by the caller (no @generation, no @default): its form must take it.
-const UI_FILES = ["Subscriber.form.tsx", "Subscriber.columns.tsx", "Subscriber.admin.tsx", "Plan.form.tsx", "Plan.admin.tsx"] as const;
+const UI_FILES = ["Subscriber.form.tsx", "Subscriber.columns.tsx", "Plan.form.tsx"] as const;
 
 describe("UI catalog v0 — component map", () => {
   for (const [label, map] of [["no map", undefined], ["with a map", MAP]] as const) {
@@ -188,10 +186,6 @@ describe("UI catalog v0 — component map", () => {
       expect(form).not.toContain("components");
       expect(form).toContain("<form");
       expect(columns).not.toContain("DataGrid");
-      // The screen still renders: through the default map.
-      const admin = out["Subscriber.admin.tsx"]!;
-      expect(admin).toContain('import { defaultComponents } from "@metaobjectsdev/react";');
-      expect(admin).toContain('import { defaultDataGrid } from "@metaobjectsdev/tanstack";');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -212,57 +206,12 @@ describe("UI catalog v0 — component map", () => {
     }
   });
 
-  test("a screen is derived only where a form AND a grid exist", async () => {
-    const dir = scratchDir("ui-catalog-gate-");
-    try {
-      const out = await generate(dir, undefined);
-      // AuditEntry has a form but no layout.dataGrid: no screen. Value objects: nothing.
-      expect(out["AuditEntry.form.tsx"]).toBeDefined();
-      expect(out["AuditEntry.admin.tsx"]).toBeUndefined();
-      expect(out["Address.admin.tsx"]).toBeUndefined();
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("only an entity with a declared single-field key gets a screen", async () => {
-    const { root, errors } = await new MetaDataLoader().load([new InMemoryStringSource(JSON.stringify({
-      "metadata.root": { package: "acme", children: [
-        { "object.entity": { name: "Note", children: [
-          { "source.rdb": { "@table": "notes" } },
-          { "field.string": { name: "code" } },
-          { "field.string": { name: "message" } },
-          { "layout.dataGrid": { name: "default", "@columns": ["code", "message"] } },
-        ] } },
-        { "object.entity": { name: "Memo", children: [
-          { "source.rdb": { "@table": "memos" } },
-          { "field.long": { name: "id" } },
-          { "field.string": { name: "message" } },
-          { "layout.dataGrid": { name: "default", "@columns": ["message"] } },
-        ] } },
-        { "object.entity": { name: "Memo2", children: [
-          { "source.rdb": { "@table": "memos2" } },
-          { "field.long": { name: "id" } },
-          { "identity.primary": { name: "pk", "@fields": "id", "@generation": "increment" } },
-          { "field.string": { name: "message" } },
-          { "layout.dataGrid": { name: "default", "@columns": ["message"] } },
-        ] } },
-      ] },
-    }))]);
-    expect(errors).toEqual([]);
-    // The screen addresses a row by its declared key. Note has none; Memo has an `id` field
-    // but declares no key, so its row type does not type `id` as one; Memo2 declares it.
-    expect(hasRecordAdminScreen(root.findObject("Note")!)).toBe(false);
-    expect(hasRecordAdminScreen(root.findObject("Memo")!)).toBe(false);
-    expect(hasRecordAdminScreen(root.findObject("Memo2")!)).toBe(true);
-  });
-
   test("a relative map is resolved from the output root at each file's depth", async () => {
     const dir = scratchDir("ui-catalog-package-");
     try {
       const out = await generate(dir, MAP, "package");
       expect(out["acme/Subscriber.form.tsx"]).toContain('import { components as ui } from "../ui/component-map";');
-      expect(out["acme/Subscriber.admin.tsx"]).toContain('import { components as ui } from "../ui/component-map";');
+      expect(out["acme/Subscriber.columns.tsx"]).toContain('import { components as ui } from "../ui/component-map";');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

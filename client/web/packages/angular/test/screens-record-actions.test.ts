@@ -1,4 +1,6 @@
 import "./setup.js";
+import { spawnSync } from "node:child_process";
+import { resolve } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { Injector } from "@angular/core";
 import {
@@ -89,15 +91,23 @@ describe("resolveRecordFieldValue (mirrors React draw-value.test.tsx)", () => {
     expect(resolveRecordFieldValue(undefined, "checkbox", null, { field: "active" }).text).toBe("No");
     expect(resolveRecordFieldValue(undefined, "currency", "not-a-number", { field: "amountCents" }).text).toBe("");
 
-    const prev = process.env.TZ;
-    try {
-      process.env.TZ = "America/Los_Angeles";
-      const out = resolveRecordFieldValue(undefined, "date", "2026-03-05", { field: "dueDate" }).text;
-      expect(out).toContain("5");
-      expect(out).not.toMatch(/3\/4\/2026|Mar\s+4/);
-    } finally {
-      if (prev === undefined) delete process.env.TZ; else process.env.TZ = prev;
-    }
+    // Run under a child process with TZ=America/Los_Angeles from startup: mutating process.env.TZ
+    // in-process poisons JavaScriptCore's cached zero-arg Date#toLocaleDateString() formatter for
+    // subsequent tests in the same bun worker.
+    const screensMod = resolve(import.meta.dir, "../src/screens.ts");
+    const child = spawnSync(
+      process.execPath,
+      [
+        "-e",
+        `const { resolveRecordFieldValue } = await import(${JSON.stringify(screensMod)}); ` +
+          `console.log(resolveRecordFieldValue(undefined, "date", "2026-03-05", { field: "dueDate" }).text);`,
+      ],
+      { env: { ...process.env, TZ: "America/Los_Angeles" }, encoding: "utf8" },
+    );
+    expect(child.status, child.stderr).toBe(0);
+    const out = child.stdout.trim();
+    expect(out).toContain("5");
+    expect(out).not.toMatch(/3\/4\/2026|Mar\s+4/);
   });
 });
 

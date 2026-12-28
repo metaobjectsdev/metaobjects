@@ -21,9 +21,14 @@ import {
   webOpen,
   type EntityFetcher,
 } from "@metaobjectsdev/runtime-web";
-import { createUseOpen, defaultComponents, type UiComponentMap } from "@metaobjectsdev/react";
+import { defaultComponents, type UiComponentMap } from "@metaobjectsdev/react";
 import { defaultDataGrid } from "@metaobjectsdev/tanstack";
-import type { WorkshopOpens, WorkshopPlace, WorkshopScreensModel, WorkshopWordKey, WorkOrder } from "./generated/screens-model";
+import type {
+  RoutePlace,
+  ScreenWordKey,
+  ScreenWordRecords,
+  ScreensModel,
+} from "./generated/screens.places";
 import { TodayPage } from "./pages/TodayPage";
 import { WorkOrdersPage } from "./pages/WorkOrdersPage";
 
@@ -37,11 +42,11 @@ const fetcher: EntityFetcher = async <T,>(path: string, init?: RequestInit): Pro
 
 const appParts: UiComponentMap = { ...defaultComponents, DataGrid: defaultDataGrid };
 
-export const screens = defineScreens<WorkshopScreensModel>({
+export const screens = defineScreens<ScreensModel>({
   fetcher,
   baseUrl: "/api",
   can: (permission) => session.has(permission),
-  open: webOpen<WorkshopPlace>({ record: "page", create: "panel" }),
+  open: webOpen<RoutePlace>({ record: "page", create: "panel" }),
   pages: {
     today: { path: "/", component: TodayPage },
     "WorkOrder.list": WorkOrdersPage,
@@ -65,9 +70,14 @@ export const screens = defineScreens<WorkshopScreensModel>({
   },
 });
 
-export const useOpen = createUseOpen<WorkshopPlace, WorkshopOpens>();
-export const t = createWords<WorkshopWordKey, { WorkOrder: WorkOrder }>({ words: screens.words });
+export const t = createWords<ScreenWordKey, ScreenWordRecords>({ words: screens.words });
 ```
+
+Import `ScreensModel`, `RoutePlace`, `ScreenWordKey`, and `ScreenWordRecords` from
+`./generated/screens.places` when using `screensRoutes()` (which also exports the model-typed
+`useOpen` hook and `<ScreensApp>` from `./generated/screens.routes`). If you use app-owned
+`view.<name>` subtypes without `screensRoutes()`, import `ScreensModel` from
+`./generated/screens-model` (emitted by `screensModelFile()`).
 
 ## What each piece does
 
@@ -295,11 +305,119 @@ Wire `screensRoutes()` from `@metaobjectsdev/codegen-ts-tanstack` in `metaobject
   generated `<Entity>List` (its toolbar offers New) and, with `recordFile()` wired to the same
   target, the record screen shows `<Entity>Record` with its sections and related lists. Where the
   forms are whole (`formFile` above), they load and save by themselves, so a refused save stays on
-  the form with the reason beside it. Other models get the generated `layout.dataGrid` (or a plain
-  table) and plain form and field list. Both kinds pass a filter from the address to the list
-  (combined with any filter the grid already has, rather than replacing it) and pass start values
-  from the address to the create form via `initialValues` (layered above `@default`, staying in
-  create mode).
+  the form with the reason beside it. Because those parts call `screens.fetcher` directly, a
+  grouped model with `recordFile()` only compiles against `entityFile()`, `formFile()`,
+  `recordFile()`, `tanstackGrid()`, and `screensRoutes()` (note that `meta gen` still prints an
+  advisory for `grid-hook` and `hooks` because `screens-routes` declares them for ungrouped
+  models; add `tanstackQuery()` and `tanstackGridHook()` whenever you have ungrouped entities
+  or hand pages that call generated query hooks). Other models get
+  the generated `layout.dataGrid` (or a plain table) and plain form and field list. Both kinds
+  pass a filter from the address to the list (combined with any filter the grid already has,
+  rather than replacing it) and pass start values from the address to the create form via
+  `initialValues` (layered above `@default`, staying in create mode).
+
+### Minimal working flow (model, config, hand page, app root)
+
+1. **Declare the frame, a hand page, and entities** (`metaobjects/meta.app.yaml`):
+
+```yaml
+metadata:
+  package: acme::greenhouse
+  children:
+    - system.software:
+        name: Greenhouse
+        children:
+          - app.client: { name: web, shell: greenhouse }
+    - place: { name: greenhouse, title: Greenhouse, opens: [overview, Planting.list] }
+    - place: { name: overview, title: Overview, opens: [Planting.list, Planting.create] }
+    - object.entity:
+        name: Planting
+        children:
+          - source.rdb: { table: plantings }
+          - field.long: { name: id }
+          - field.string: { name: species, required: true, filterable: true }
+          - field.enum: { name: status, values: [seeded, growing, harvested], required: true, default: seeded, filterable: true }
+          - field.boolean: { name: needsHeat, required: true, default: false }
+          - identity.primary: { name: pk, fields: id, generation: increment }
+          - group: { name: list, views: [species, status, needsHeat] }
+          - group: { name: view, views: [species, status, needsHeat] }
+          - group: { name: create, views: [species, status, needsHeat] }
+          - group: { name: update, views: [species, status, needsHeat] }
+```
+
+2. **Wire the generators** (`metaobjects.config.ts`):
+
+```ts
+import { defineConfig } from "@metaobjectsdev/cli";
+import { entityFile } from "@metaobjectsdev/codegen-ts/generators";
+import { formFile, recordFile } from "@metaobjectsdev/codegen-ts-react";
+import { screensRoutes, tanstackGrid } from "@metaobjectsdev/codegen-ts-tanstack";
+
+export default defineConfig({
+  outDir: "src/generated",
+  outputLayout: "flat",
+  extStyle: "none",
+  dialect: "sqlite",
+  dbImport: "../db",
+  apiPrefix: "/api",
+  generators: [entityFile(), formFile(), recordFile(), tanstackGrid(), screensRoutes()],
+});
+```
+
+3. **Link from a hand page with a filter or create start values** (`src/pages/OverviewPage.tsx`):
+
+```tsx
+import type { ReactElement } from "react";
+import { PlantingStatusEnum } from "../generated/Planting";
+import { useOpen, type ScreenRouteProps } from "../generated/screens.routes";
+
+export function OverviewPage(_props: ScreenRouteProps): ReactElement {
+  const open = useOpen("overview");
+  return (
+    <section>
+      <a
+        href={open.href("Planting.list", undefined, { filter: { status: PlantingStatusEnum.enum.seeded } })}
+        onClick={(e) => {
+          e.preventDefault();
+          open("Planting.list", undefined, { filter: { status: PlantingStatusEnum.enum.seeded } });
+        }}
+      >
+        Seeded plantings
+      </a>
+      <a
+        href={open.href("Planting.create", undefined, { species: "Basil", needsHeat: true })}
+        onClick={(e) => {
+          e.preventDefault();
+          open("Planting.create", undefined, { species: "Basil", needsHeat: true });
+        }}
+      >
+        New Basil planting
+      </a>
+    </section>
+  );
+}
+```
+
+4. **Mount `<ScreensApp>` inside `<QueryClientProvider>` and `<EntityFetcherProvider>`** (`src/app.tsx`):
+
+```tsx
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { EntityFetcherProvider } from "@metaobjectsdev/tanstack";
+import { ScreensApp } from "./generated/screens.routes";
+import { screens } from "./screens";
+
+const queryClient = new QueryClient();
+
+export function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <EntityFetcherProvider fetcher={screens.fetcher} baseUrl={screens.baseUrl}>
+        <ScreensApp screens={screens} title="Greenhouse" />
+      </EntityFetcherProvider>
+    </QueryClientProvider>
+  );
+}
+```
 
 ## Screen map, docs-site Screens page, and `meta verify` advisories
 
@@ -381,6 +499,8 @@ notes for Angular, Blazor, and server-rendered apps), see
 
 ## See also
 
+- [`docs/features/screens-target-guide.md`](screens-target-guide.md) — how to implement the
+  five target points in another UI framework and run `@metaobjectsdev/runtime-web/target-test-kit`
 - [`docs/recipes/screen-events.md`](../recipes/screen-events.md) — full order-of-events guide,
   four browser tests, and worked Playwright example
 - [`docs/features/ui-catalog.md`](ui-catalog.md) — UI component catalog and component maps

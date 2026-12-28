@@ -5,7 +5,6 @@ import type { GeneratorRegistryEntry } from "@metaobjectsdev/codegen-ts";
 import { tanstackQuery } from "./tanstack-query.js";
 import { tanstackGrid } from "./tanstack-grid.js";
 import { tanstackGridHook } from "./tanstack-grid-hook.js";
-import { recordAdmin } from "./record-admin.js";
 import { screensRoutes } from "./screens-routes.js";
 import { REFERENCE_GENERATOR_NAMES } from "./reference-templates.js";
 
@@ -69,24 +68,6 @@ export const tanstackGeneratorRegistry: Record<string, GeneratorRegistryEntry> =
     runtimePeers: ["@tanstack/react-query", "@tanstack/react-table", "react"],
     configKeys: ["extStyle", "clientDirective"],
     ejectable: ejectable("grid-hook"),
-  },
-  "record-admin": {
-    name: "record-admin",
-    kind: "generator",
-    layer: "client",
-    description:
-      "Per-entity record-admin screen (list, create, edit) derived from the generated form and grid, rendered through the app's component map.",
-    tier: "native",
-    factory: () => recordAdmin(),
-    factoryExport: "recordAdmin",
-    options: "filter?, target?, componentMap?",
-    framework: "tanstack",
-    // The screen imports the four sibling files these generators emit.
-    requires: ["entity", "form", "grid", "grid-hook", "hooks"],
-    runtimePackages: ["@metaobjectsdev/react", "@metaobjectsdev/runtime-web", "@metaobjectsdev/tanstack"],
-    runtimePeers: ["@tanstack/react-query", "@tanstack/react-table", "react", "react-hook-form"],
-    configKeys: ["extStyle", "clientDirective"],
-    ejectable: ejectable("record-admin"),
   },
   "screens-routes": {
     name: "screens-routes",

@@ -20,7 +20,7 @@ import {
   coreProviders,
   type MetaDataTypeProvider,
 } from "@metaobjectsdev/metadata";
-import { recordAdmin, tanstackGrid, tanstackGridHook, tanstackQuery } from "../src/index.js";
+import { tanstackGrid, tanstackGridHook, tanstackQuery } from "../src/index.js";
 
 setDefaultTimeout(60_000);
 
@@ -951,7 +951,6 @@ describe("view groups on TypeScript screens", () => {
         ["screensModelFile", screensModelFile()],
         ["tanstackGrid", tanstackGrid()],
         ["tanstackGridHook", tanstackGridHook()],
-        ["recordAdmin", recordAdmin()],
       ];
 
       for (const [label, gen] of generators) {
@@ -1011,7 +1010,6 @@ export const screens = defineScreens<ScreensModel>({
           tanstackQuery(),
           tanstackGrid({ screens: "./screens" }),
           tanstackGridHook(),
-          recordAdmin(),
         ],
       }),
       metadata: root,
@@ -1024,7 +1022,6 @@ export const screens = defineScreens<ScreensModel>({
       "Order.record.tsx",
       "Order.columns.tsx",
       "Order.grid.ts",
-      "Order.admin.tsx",
       "OrderExtended.ts",
       "OrderExtended.form.tsx",
       "OrderExtended.record.tsx",

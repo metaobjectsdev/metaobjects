@@ -72,8 +72,6 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
   "service-routes": ["acme/ledger/transport/fastify.ts"],
   "service-routes-hono": ["acme/ledger/transport/hono.ts"],
   hooks: ["Entry.hooks.ts"],
-  // It edits and deletes rows, so the append-only object gets no screen.
-  "record-admin": ["Entry.admin.tsx"],
   // An append-only object has no update/delete actions or update screen, so its word keys drop them.
   "screens-model": ["screens-model.ts"],
 };
