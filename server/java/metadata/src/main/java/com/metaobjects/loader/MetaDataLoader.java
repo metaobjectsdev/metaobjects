@@ -841,8 +841,8 @@ public class MetaDataLoader implements LoaderConfigurable {
      * Like {@link #fromUris(String, List, LoaderOptions, com.metaobjects.database.PhysicalNaming)}, for a
      * project that imports a shared model (FR-023): the {@code dependencies}' snapshot artifacts load
      * FIRST, ahead of {@code uris}, in the same batch the build-time path uses; the set is attached to the
-     * root, and a new top-level node declared into a package a dependency owns is refused
-     * ({@code ERR_DEPENDENCY_PACKAGE_NOT_OWNED}) after the loader's own errors.
+     * root, and an unmarked top-level declaration in a package a dependency owns is refused
+     * ({@code ERR_DEPENDENCY_PACKAGE_NOT_OWNED}) before the merge.
      */
     public static MetaDataLoader fromUris(String name, List<URI> uris, LoaderOptions opts,
                                           com.metaobjects.database.PhysicalNaming physicalNaming,

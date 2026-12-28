@@ -605,9 +605,9 @@ def _load_collection_result(
     `LoadResult` (structured `MetaError`s, a code + provenance on each) rather
     than the CLI's flattened `(root, message-strings)` contract, so a caller
     that needs the CODE or the offending FILE — the dependency corpus runner —
-    can read them. ``refuse_unowned_packages`` runs AFTER the loader's own
-    errors, never before: an unflagged overlay whose target the upstream
-    removed fails first, with its own coded error.
+    can read them. ``refuse_unowned_packages`` runs BEFORE the load and raises
+    ``ParseError``: an unmarked local declaration in a dependency's package is
+    reported without any loader error.
     """
     # `collection.libraries` (FR-043 §12 Q4 — the neutral `.metaobjects/config.json`,
     # read at every rung) is merged with whatever the caller additionally passes

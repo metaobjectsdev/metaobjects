@@ -269,8 +269,8 @@ function finishLoad(run: RawLoad): MetaRoot {
 /**
  * Every error the same load as {@link loadMemory} records, in loader order, or none when
  * it loads — for a caller that must judge the whole set, where `loadMemory` throws only
- * the first. The ownership and library refusals `loadMemory` raises after a clean load
- * are not included.
+ * the first. The library refusals `loadMemory` raises after a clean load are not
+ * included. The dependency ownership refusal runs before the load, so this throws it.
  */
 export async function loadErrors(
   repoRoot: string,

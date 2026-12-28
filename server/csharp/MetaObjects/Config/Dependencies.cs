@@ -430,10 +430,7 @@ public sealed class ImportScope
     /// <summary>THE exclusion key (DESIGN §11.5): the union of every dependency's <c>packages</c>.</summary>
     public IReadOnlySet<string> ImportedPackages { get; }
 
-    /// <summary>
-    /// The union of every dependency's <c>nodes</c>, read only by <see cref="FindUnownedPackage"/> to tell
-    /// an overlay of an imported node from a genuinely new local declaration. NOT the exclusion key.
-    /// </summary>
+    /// <summary>The union of every dependency's <c>nodes</c>. NOT the exclusion key.</summary>
     public IReadOnlySet<string> ImportedNodes { get; }
 
     /// <summary>The project's declared <c>scope.include</c>, for the explicit-include rule.</summary>

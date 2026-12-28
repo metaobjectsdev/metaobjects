@@ -684,10 +684,7 @@ class Collection:
     #: in order.
     imported_packages: frozenset[str]
 
-    #: The union of every dependency's `nodes` — read only by
-    #: `refuse_unowned_packages`, to tell an overlay of an imported node from a
-    #: genuinely new local declaration in the dependency's package. NOT the
-    #: exclusion key.
+    #: The union of every dependency's `nodes`. NOT the exclusion key.
     imported_nodes: frozenset[str]
 
     #: The user's declared `scope.include` patterns, for `in_scope`'s
