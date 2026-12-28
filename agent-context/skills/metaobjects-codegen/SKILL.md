@@ -60,6 +60,7 @@ The other files are topics: open one when its row matches the task.
 | `references/template-or-code.md` | choosing between a code generator and a Mustache template |
 | `references/physical-names.md` | before you write a table, column or index name as a string |
 | `references/wire-format.md` | a generated API's JSON for decimals or null value-object members is not what a client expects, or you are about to edit a JSON converter or annotation |
+| `references/call-timers.md` | you write code that calls an outside service, an AI provider, a hand-written query or a long job, or someone asks what is slow |
 | `references/dependencies-and-shared-models.md` | the project consumes or publishes metadata across projects |
 | `references/typescript-document-store.md` | a TypeScript project on MongoDB, or any store MetaObjects does not manage, wanting a tested repository generator |
 | `references/typescript-mysql.md` | a TypeScript project on a MySQL database |

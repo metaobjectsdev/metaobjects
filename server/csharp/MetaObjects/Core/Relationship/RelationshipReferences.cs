@@ -45,29 +45,57 @@ public static class RelationshipReferences
         return value;
     }
 
-    /// <summary>The FK field a reference is anchored on (first field; composite FKs pair on their first column).</summary>
+    /// <summary>The FK field a reference is anchored on (first column).</summary>
     internal static string? RefFkField(MetaReferenceIdentity reference)
     {
         var fields = reference.Fields;
         return fields.Count > 0 ? fields[0] : null;
     }
 
-    /// <summary>Last <c>::</c>-segment of a (possibly package-qualified, possibly null/empty) name.</summary>
-    private static string StripPackage(string? name)
-    {
-        if (string.IsNullOrEmpty(name)) return "";
-        int idx = name.LastIndexOf(PACKAGE_SEPARATOR, StringComparison.Ordinal);
-        return idx < 0 ? name : name[(idx + PACKAGE_SEPARATOR.Length)..];
-    }
+    /// <summary>Result of matching <c>@sourceRefField</c> against candidate references.</summary>
+    public enum SourceRefFieldMatchKind { Matched, Ambiguous, None }
+
+    /// <summary>Outcome of matching <c>@sourceRefField</c> against candidate references.</summary>
+    public readonly record struct SourceRefFieldMatch(
+        SourceRefFieldMatchKind Kind,
+        MetaReferenceIdentity? Reference,
+        int MatchCount);
 
     /// <summary>
-    /// The set of lowercased names a candidate reference answers to: its own
-    /// name and its FK field, each with and without one stripped suffix.
-    /// Ordinal, culture-invariant lowercasing — behaviour must not vary by locale.
+    /// Render candidate references as <c>name(fkField)</c> or <c>name(fieldA, fieldB, ...)</c>
+    /// so composite references sharing a prefix column print distinguishably.
     /// </summary>
-    public static HashSet<string> ReferencePairingKeys(MetaReferenceIdentity reference)
+    public static string FormatReferenceCandidates(IReadOnlyList<MetaReferenceIdentity> candidates) =>
+        string.Join(", ", candidates.Select(c => $"{c.Name}({string.Join(", ", c.Fields)})"));
+
+    /// <summary>
+    /// Pick one candidate reference by <c>@sourceRefField</c>:
+    /// (1) candidates whose first column is <paramref name="declared"/>: exactly one -> take it;
+    /// (2) otherwise candidates that have <paramref name="declared"/> as any column: exactly one -> take it;
+    /// (3) otherwise ambiguous (&gt; 1) or none (0).
+    /// </summary>
+    public static SourceRefFieldMatch MatchReferenceBySourceRefField(
+        IReadOnlyList<MetaReferenceIdentity> candidates, string declared)
     {
-        var keys = new HashSet<string>();
+        var firstMatches = candidates
+            .Where(c => c.Fields.Count > 0 && string.Equals(c.Fields[0], declared, StringComparison.Ordinal))
+            .ToList();
+        if (firstMatches.Count == 1)
+            return new(SourceRefFieldMatchKind.Matched, firstMatches[0], 1);
+
+        var anyMatches = candidates
+            .Where(c => c.Fields.Contains(declared, StringComparer.Ordinal))
+            .ToList();
+        if (anyMatches.Count == 1)
+            return new(SourceRefFieldMatchKind.Matched, anyMatches[0], 1);
+        if (anyMatches.Count > 1)
+            return new(SourceRefFieldMatchKind.Ambiguous, null, anyMatches.Count);
+        return new(SourceRefFieldMatchKind.None, null, 0);
+    }
+
+    private static HashSet<string> PairingKeysFor(MetaReferenceIdentity reference, IEnumerable<string> fields)
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal);
         void Add(string? value)
         {
             if (string.IsNullOrEmpty(value)) return;
@@ -76,9 +104,17 @@ public static class RelationshipReferences
             keys.Add(StripOneSuffix(lower));
         }
         Add(reference.Name);
-        Add(RefFkField(reference));
+        foreach (var field in fields) Add(field);
         return keys;
     }
+
+    /// <summary>
+    /// The set of lowercased names a candidate reference answers to: its own
+    /// name and every FK column in its <c>@fields</c>, each with and without one stripped suffix.
+    /// Ordinal, culture-invariant lowercasing — behaviour must not vary by locale.
+    /// </summary>
+    public static HashSet<string> ReferencePairingKeys(MetaReferenceIdentity reference) =>
+        PairingKeysFor(reference, reference.Fields);
 
     /// <summary>
     /// Every identity.reference on <paramref name="holder"/> whose <c>@references</c> is bound to
@@ -95,9 +131,10 @@ public static class RelationshipReferences
     /// navigate through? The ladder, in order:
     /// <list type="number">
     ///   <item>exactly one candidate -> that one (the common case; unchanged behaviour)</item>
-    ///   <item><c>@sourceRefField</c> declared -> the candidate whose FK field it names,
-    ///     SHORT-CIRCUITING (does not fall through to name-pairing on a miss)</item>
-    ///   <item>exactly one candidate name-pairs -> that one</item>
+    ///   <item><c>@sourceRefField</c> declared -> unique first-column match, else unique
+    ///     any-column match, SHORT-CIRCUITING (does not fall through to name-pairing on a miss)</item>
+    ///   <item>exactly one candidate name-pairs (unique match on name + first column, else unique
+    ///     match on name + any column) -> that one</item>
     ///   <item>otherwise -> null (caller reports the ambiguity)</item>
     /// </list>
     /// Returns null for "no candidate" and "cannot choose" alike; callers that need to
@@ -116,11 +153,19 @@ public static class RelationshipReferences
 
         if (!string.IsNullOrEmpty(sourceRefField))
         {
-            return candidates.FirstOrDefault(r => RefFkField(r) == sourceRefField);
+            var match = MatchReferenceBySourceRefField(candidates, sourceRefField);
+            return match.Kind == SourceRefFieldMatchKind.Matched ? match.Reference : null;
         }
 
         string wanted = relationshipName.ToLowerInvariant();
-        var paired = candidates.Where(r => ReferencePairingKeys(r).Contains(wanted)).ToList();
-        return paired.Count == 1 ? paired[0] : null;
+        var pairedFirst = candidates
+            .Where(r => PairingKeysFor(r, r.Fields.Take(1)).Contains(wanted))
+            .ToList();
+        if (pairedFirst.Count == 1) return pairedFirst[0];
+
+        var pairedAny = candidates
+            .Where(r => ReferencePairingKeys(r).Contains(wanted))
+            .ToList();
+        return pairedAny.Count == 1 ? pairedAny[0] : null;
     }
 }

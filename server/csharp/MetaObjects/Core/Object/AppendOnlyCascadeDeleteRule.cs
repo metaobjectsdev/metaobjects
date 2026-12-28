@@ -2,6 +2,7 @@
 // delete rule would cascade-delete rows of an append-only object (ADR-0074).
 // Mirrors TS core/object/append-only-cascade-delete-rule.ts.
 
+using MetaObjects.Core.Relationship;
 using MetaObjects.Core.Systems;
 using MetaObjects.Core.Transition;
 using MetaObjects.Meta;
@@ -23,7 +24,6 @@ public sealed class AppendOnlyCascadeDeleteRule : IModelRule
     public const string WARN_APPEND_ONLY_CASCADE_DELETE = "WARN_APPEND_ONLY_CASCADE_DELETE";
     public const string RULE_ID = "append-only-cascade-delete";
     private const string Cascade = "cascade";
-    private static readonly string[] PairingSuffixes = ["reference", "ref", "id", "key"];
 
     public static readonly AppendOnlyCascadeDeleteRule Instance = new();
 
@@ -87,70 +87,12 @@ public sealed class AppendOnlyCascadeDeleteRule : IModelRule
         };
     }
 
-    private static string? RefFkField(MetaData reference)
-    {
-        var raw = reference.Attr(IDENTITY_ATTR_FIELDS);
-        if (raw is IEnumerable<string> list)
-            return list.FirstOrDefault(s => !string.IsNullOrEmpty(s));
-        if (raw is IEnumerable<object?> objs)
-            return objs.Select(o => o?.ToString()).FirstOrDefault(s => !string.IsNullOrEmpty(s));
-        if (raw is string s)
-            return s.Split(',').Select(p => p.Trim()).FirstOrDefault(p => p.Length > 0);
-        return null;
-    }
-
-    private static string StripOneSuffix(string value)
-    {
-        foreach (var suffix in PairingSuffixes)
-        {
-            if (value.Length > suffix.Length && value.EndsWith(suffix, StringComparison.Ordinal))
-                return value[..^suffix.Length];
-        }
-        return value;
-    }
-
-    private static HashSet<string> ReferencePairingKeys(MetaData reference)
-    {
-        var keys = new HashSet<string>(StringComparer.Ordinal);
-        void Add(string? val)
-        {
-            if (string.IsNullOrEmpty(val)) return;
-            var lower = val.ToLowerInvariant();
-            keys.Add(lower);
-            keys.Add(StripOneSuffix(lower));
-        }
-        Add(reference.Name);
-        Add(RefFkField(reference));
-        return keys;
-    }
-
-    private static MetaData? ResolveRelationshipReference(
-        MetaObject holder,
-        string relationshipName,
-        MetaObject targetEntity,
-        string? sourceRefField)
-    {
-        var candidates = EffectiveReferences(holder)
-            .Where(r => RefFkField(r) is not null
-                        && ReferenceEquals(NamingRefs.RefTarget(r, IDENTITY_REFERENCE_ATTR_REFERENCES), targetEntity))
-            .ToList();
-        if (candidates.Count == 0) return null;
-        if (candidates.Count == 1) return candidates[0];
-
-        if (!string.IsNullOrEmpty(sourceRefField))
-            return candidates.FirstOrDefault(r => RefFkField(r) == sourceRefField);
-
-        var wanted = relationshipName.ToLowerInvariant();
-        var paired = candidates.Where(r => ReferencePairingKeys(r).Contains(wanted)).ToList();
-        return paired.Count == 1 ? paired[0] : null;
-    }
-
     private static MetaData? FindSiblingRelationship(MetaObject child, MetaData reference, MetaObject parent) =>
         EffectiveRelationships(child).FirstOrDefault(r =>
             r.Attr(RELATIONSHIP_ATTR_THROUGH) is null
             && ReferenceEquals(NamingRefs.RefTarget(r, RELATIONSHIP_ATTR_OBJECT_REF), parent)
             && ReferenceEquals(
-                ResolveRelationshipReference(child, r.Name, parent, r.Attr(RELATIONSHIP_ATTR_SOURCE_REF_FIELD) as string),
+                RelationshipReferences.ResolveRelationshipReference(child, r.Name, parent, r.Attr(RELATIONSHIP_ATTR_SOURCE_REF_FIELD) as string),
                 reference));
 
     private static MetaData? FindReverseRelationship(MetaObject child, MetaData reference, MetaObject parent)

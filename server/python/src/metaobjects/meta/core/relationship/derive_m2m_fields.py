@@ -53,6 +53,10 @@ from ..identity.identity_constants import (
 from .meta_relationship import MetaRelationship
 from ..identity.identity_constants import IDENTITY_REFERENCE_ATTR_REFERENCES
 from .relationship_constants import RELATIONSHIP_ATTR_OBJECT_REF, RELATIONSHIP_ATTR_THROUGH
+from .relationship_references import (
+    format_reference_candidates,
+    match_reference_by_source_ref_field,
+)
 
 
 class M2MDerivationError(Exception):
@@ -252,14 +256,19 @@ def derive_m2m_references(
 
     # Directed self-join: @sourceRefField names the source-side FK; the other
     # reference is the target side.
-    source_ref = next(
-        (r for r in refs if _ref_fk_field(r) == source_ref_field), None
-    )
-    if source_ref is None:
+    kind, source_ref, _ = match_reference_by_source_ref_field(refs, source_ref_field)
+    if kind == "ambiguous":
+        raise M2MDerivationError(
+            f'@sourceRefField "{source_ref_field}" on "{declaring.name}.{rel.name}" '
+            f'matches both identity.reference nodes on junction "{through_name}" and '
+            f"cannot tell them apart. Candidates: {format_reference_candidates(refs)}. "
+            f"Name a column only one of them has."
+        )
+    if kind == "none" or source_ref is None:
         raise M2MDerivationError(
             f'@sourceRefField "{source_ref_field}" on "{declaring.name}.{rel.name}" '
             f"does not match any identity.reference FK field on junction "
-            f'"{through_name}"'
+            f'"{through_name}". Candidates: {format_reference_candidates(refs)}.'
         )
     target_ref = next((r for r in refs if r is not source_ref), None)
     target_field = _ref_fk_field(target_ref) if target_ref is not None else None

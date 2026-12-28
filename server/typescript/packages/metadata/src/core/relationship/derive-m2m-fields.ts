@@ -47,6 +47,10 @@ import { stripPackage } from "../../naming.js";
 import { refTarget } from "../../naming-refs.js";
 import { IDENTITY_REFERENCE_ATTR_REFERENCES } from "../identity/identity-constants.js";
 import { RELATIONSHIP_ATTR_OBJECT_REF, RELATIONSHIP_ATTR_THROUGH } from "./relationship-constants.js";
+import {
+  formatReferenceCandidates,
+  matchReferenceBySourceRefField,
+} from "./resolve-relationship-reference.js";
 import { TYPE_OBJECT } from "../../shared/base-types.js";
 import { PACKAGE_SEPARATOR } from "../../shared/structural.js";
 
@@ -244,13 +248,21 @@ export function deriveM2MReferences(
   }
 
   // Directed self-join: @sourceRefField names the source-side FK; the other ref is the target.
-  const sourceRef = refs.find((r) => refFkField(r) === sourceRefField);
-  if (sourceRef === undefined) {
+  const match = matchReferenceBySourceRefField(refs, sourceRefField);
+  if (match.kind === "ambiguous") {
     throw new M2MDerivationError(
-      `@sourceRefField "${sourceRefField}" on "${declaringEntity.name}.${rel.name}" does not match any ` +
-        `identity.reference FK field on junction "${throughName}"`,
+      `@sourceRefField "${sourceRefField}" on "${declaringEntity.name}.${rel.name}" matches both ` +
+        `identity.reference nodes on junction "${throughName}" and cannot tell them apart. ` +
+        `Candidates: ${formatReferenceCandidates(refs)}. Name a column only one of them has.`,
     );
   }
+  if (match.kind === "none") {
+    throw new M2MDerivationError(
+      `@sourceRefField "${sourceRefField}" on "${declaringEntity.name}.${rel.name}" does not match any ` +
+        `identity.reference FK field on junction "${throughName}". Candidates: ${formatReferenceCandidates(refs)}.`,
+    );
+  }
+  const sourceRef = match.ref;
   const targetRef = refs.find((r) => r !== sourceRef);
   if (targetRef === undefined || refFkField(targetRef) === undefined) {
     throw new M2MDerivationError(

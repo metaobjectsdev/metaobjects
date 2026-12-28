@@ -189,6 +189,8 @@ import {
   CARDINALITY_MANY,
 } from "../core/relationship/relationship-constants.js";
 import {
+  formatReferenceCandidates,
+  matchReferenceBySourceRefField,
   referenceCandidatesFor,
   resolveRelationshipReference,
 } from "../core/relationship/resolve-relationship-reference.js";
@@ -3077,16 +3079,6 @@ function _junctionReferences(junction: MetaData): MetaReferenceIdentity[] {
   return (junction as MetaObject).referenceIdentities();
 }
 
-/** FK field names declared by a junction's effective identity.reference children. */
-function _junctionReferenceFkFields(junction: MetaData): string[] {
-  const out: string[] = [];
-  for (const ref of _junctionReferences(junction)) {
-    const first = ref.fields[0];
-    if (first) out.push(first);
-  }
-  return out;
-}
-
 function _countJunctionReferences(junction: MetaData): number {
   return _junctionReferences(junction).length;
 }
@@ -3241,14 +3233,25 @@ export function validateRelationships(root: MetaData): ParseError[] {
         );
         continue;
       }
-      // @sourceRefField (if present) must match one of the junction's reference FK fields.
+      // @sourceRefField (if present) must identify exactly one of the junction's references.
       if (hasSourceRefField) {
-        const fkFields = _junctionReferenceFkFields(junction);
-        if (!fkFields.includes(sourceRefField as string)) {
+        const refs = _junctionReferences(junction);
+        const match = matchReferenceBySourceRefField(refs, sourceRefField as string);
+        if (match.kind === "ambiguous") {
+          errors.push(
+            new ParseError(
+              `relationship "${declaringEntity.name}.${rel.name}" @${RELATIONSHIP_ATTR_SOURCE_REF_FIELD} "${sourceRefField}" matches ` +
+                `multiple identity.reference nodes on junction "${through}" and cannot tell them apart. ` +
+                `Candidates: ${formatReferenceCandidates(refs)}. Name a column only one of them has.`,
+              { code: "ERR_INVALID_RELATIONSHIP", source: rel.source },
+            ),
+          );
+        } else if (match.kind === "none") {
           errors.push(
             new ParseError(
               `relationship "${declaringEntity.name}.${rel.name}" @${RELATIONSHIP_ATTR_SOURCE_REF_FIELD} "${sourceRefField}" does not match ` +
-                `any identity.reference FK field on junction "${through}". Available: ${fkFields.join(", ") || "(none)"}.`,
+                `any identity.reference FK field on junction "${through}". ` +
+                `Candidates: ${formatReferenceCandidates(refs)}. Name a column only one of them has.`,
               { code: "ERR_INVALID_RELATIONSHIP", source: rel.source },
             ),
           );
@@ -3319,17 +3322,21 @@ export function validateOneSideReferenceResolution(root: MetaRoot): ParseError[]
         // candidate count — checked independently of resolveRelationshipReference,
         // whose step 1 ("exactly one candidate -> that one") would otherwise
         // silently return the lone candidate even when it disagrees with the
-        // declared field. The author named a specific FK; it must exist,
-        // whether there are zero, one, or many candidates.
-        const matchesDeclared = candidates.some((c) => c.fields[0] === declared);
-        if (matchesDeclared) continue;
-        errors.push(
-          new ParseError(
-            `relationship "${obj.name}.${rel.name}" sets @${RELATIONSHIP_ATTR_SOURCE_REF_FIELD} ` +
+        // declared field. The author named a specific FK; it must pick exactly
+        // one candidate, never fall through to name pairing.
+        const match = matchReferenceBySourceRefField(candidates, declared);
+        if (match.kind === "matched") continue;
+        const message = match.kind === "ambiguous"
+          ? `relationship "${obj.name}.${rel.name}" sets @${RELATIONSHIP_ATTR_SOURCE_REF_FIELD} ` +
+              `"${declared}", which matches ${match.matches.length} identity.reference nodes targeting ` +
+              `"${objectRef}" and cannot tell them apart. Candidates: ${formatReferenceCandidates(candidates)}. ` +
+              `Name a column only one of them has.`
+          : `relationship "${obj.name}.${rel.name}" sets @${RELATIONSHIP_ATTR_SOURCE_REF_FIELD} ` +
               `"${declared}", which names no identity.reference targeting "${objectRef}". ` +
-              `Candidates: ${formatReferenceCandidates(candidates)}.`,
-            { code: "ERR_INVALID_RELATIONSHIP", source: rel.source },
-          ),
+              `Candidates: ${formatReferenceCandidates(candidates)}.` +
+              (candidates.length > 1 ? " Name a column only one of them has." : "");
+        errors.push(
+          new ParseError(message, { code: "ERR_INVALID_RELATIONSHIP", source: rel.source }),
         );
         continue;
       }
@@ -3460,23 +3467,11 @@ function isJunctionShapeErrorOwnedByRuleD(rel: MetaRelationship, root: MetaRoot)
   if (_countJunctionReferences(junction) !== 2) return true;
   const sourceRefField = rel.attr(RELATIONSHIP_ATTR_SOURCE_REF_FIELD);
   if (typeof sourceRefField === "string" && sourceRefField !== "") {
-    if (!_junctionReferenceFkFields(junction).includes(sourceRefField)) return true;
+    if (matchReferenceBySourceRefField(_junctionReferences(junction), sourceRefField).kind !== "matched") {
+      return true;
+    }
   }
   return false;
-}
-
-/**
- * Render a candidate reference as `name(fkField)`, or `name(fieldA, fieldB)`
- * for a composite reference — so two composite references sharing a first
- * column (e.g. both starting `tenantId`) still print distinguishably.
- *
- * NOTE: this is display only. Matching (both here and in
- * resolveRelationshipReference) still keys on `fields[0]` alone — a
- * composite reference cannot actually be disambiguated by @sourceRefField.
- * That's a documented limitation, not fixed by this rendering change.
- */
-function formatReferenceCandidates(candidates: readonly MetaReferenceIdentity[]): string {
-  return candidates.map((c) => `${c.name}(${c.fields.join(", ")})`).join(", ");
 }
 
 // NOTE: identity.reference @references resolution moved to the validation registry

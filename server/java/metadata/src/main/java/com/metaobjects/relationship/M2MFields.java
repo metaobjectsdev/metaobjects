@@ -216,19 +216,24 @@ public final class M2MFields {
         }
 
         // Directed self-join: @sourceRefField names the source-side FK; the other ref is the target.
-        ReferenceIdentity sourceRef = null;
-        for (ReferenceIdentity ref : refs) {
-            if (sourceRefField.equals(refFkField(ref))) {
-                sourceRef = ref;
-                break;
-            }
+        RelationshipReferences.SourceRefFieldMatch match =
+            RelationshipReferences.matchReferenceBySourceRefField(refs, sourceRefField);
+        if (match.kind() == RelationshipReferences.SourceRefFieldMatchKind.AMBIGUOUS) {
+            throw new M2MDerivationException(
+                "@sourceRefField \"" + sourceRefField + "\" on \"" + declaring.getShortName() + "."
+                    + rel.getShortName() + "\" matches both identity.reference nodes on junction \""
+                    + throughName + "\" and cannot tell them apart. Candidates: "
+                    + RelationshipReferences.formatReferenceCandidates(refs)
+                    + ". Name a column only one of them has.");
         }
-        if (sourceRef == null) {
+        if (match.kind() == RelationshipReferences.SourceRefFieldMatchKind.NONE) {
             throw new M2MDerivationException(
                 "@sourceRefField \"" + sourceRefField + "\" on \"" + declaring.getShortName() + "."
                     + rel.getShortName() + "\" does not match any identity.reference FK field on"
-                    + " junction \"" + throughName + "\"");
+                    + " junction \"" + throughName + "\". Candidates: "
+                    + RelationshipReferences.formatReferenceCandidates(refs) + ".");
         }
+        ReferenceIdentity sourceRef = match.reference();
         ReferenceIdentity targetRef = null;
         for (ReferenceIdentity ref : refs) {
             if (ref != sourceRef && refFkField(ref) != null) {

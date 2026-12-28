@@ -8,7 +8,7 @@ import { canonicalSerialize } from "../src/serializer-json.js";
 import type { MetaObject } from "../src/core/object/meta-object.js";
 import type { MetaRelationship } from "../src/core/relationship/meta-relationship.js";
 import { TYPE_OBJECT } from "../src/shared/base-types.js";
-import { deriveM2MFields, M2MDerivationError } from "../src/core/relationship/derive-m2m-fields.js";
+import { deriveM2MFields, deriveM2MReferences, M2MDerivationError } from "../src/core/relationship/derive-m2m-fields.js";
 
 async function loadDoc(doc: unknown) {
   return new MetaDataLoader().load([new InMemoryStringSource(JSON.stringify(doc))]);
@@ -982,5 +982,60 @@ describe("FR-017 deriveM2MFields uses the DECLARING entity, not the visiting one
     const derived = deriveM2MFields(rel, sub, root);
     expect(derived.sourceField).toBe("leftId");
     expect(derived.targetField).toBe("rightId");
+  });
+
+  test("composite directed self-join resolves by a later column and refuses a shared first column", async () => {
+    const validDoc = { "metadata.root": { package: "acme", children: [
+      { "object.entity": { name: "Vertex", children: [
+        { "field.long": { name: "tenantId" } },
+        { "field.long": { name: "vertexId" } },
+        { "identity.primary": { name: "pk", "@fields": ["tenantId", "vertexId"] } },
+        { "relationship.association": { name: "outgoing", "@cardinality": "many", "@objectRef": "Vertex",
+            "@through": "Edge", "@sourceRefField": "fromVertexId" } },
+        { "relationship.association": { name: "incoming", "@cardinality": "many", "@objectRef": "Vertex",
+            "@through": "Edge", "@sourceRefField": "toVertexId" } } ] } },
+      { "object.entity": { name: "Edge", children: [
+        { "field.long": { name: "tenantId" } },
+        { "field.long": { name: "fromVertexId" } },
+        { "field.long": { name: "toVertexId" } },
+        { "identity.primary": { name: "pk", "@fields": ["tenantId", "fromVertexId", "toVertexId"] } },
+        { "identity.reference": { name: "fromRef", "@fields": ["tenantId", "fromVertexId"], "@references": "Vertex" } },
+        { "identity.reference": { name: "toRef", "@fields": ["tenantId", "toVertexId"], "@references": "Vertex" } } ] } },
+    ] } };
+    const { root, errors } = await loadDoc(validDoc);
+    expect(errors).toHaveLength(0);
+    const vertex = findObj(root, "Vertex");
+    const outgoing = vertex.relationships().find((r) => r.name === "outgoing") as MetaRelationship;
+    const incoming = vertex.relationships().find((r) => r.name === "incoming") as MetaRelationship;
+    const outRefs = deriveM2MReferences(outgoing, vertex);
+    expect(outRefs.source.name).toBe("fromRef");
+    expect(outRefs.target.name).toBe("toRef");
+    const inRefs = deriveM2MReferences(incoming, vertex);
+    expect(inRefs.source.name).toBe("toRef");
+    expect(inRefs.target.name).toBe("fromRef");
+
+    const ambigDoc = { "metadata.root": { package: "acme", children: [
+      { "object.entity": { name: "Vertex", children: [
+        { "field.long": { name: "tenantId" } },
+        { "field.long": { name: "vertexId" } },
+        { "identity.primary": { name: "pk", "@fields": ["tenantId", "vertexId"] } },
+        { "relationship.association": { name: "outgoing", "@cardinality": "many", "@objectRef": "Vertex",
+            "@through": "Edge", "@sourceRefField": "tenantId" } } ] } },
+      { "object.entity": { name: "Edge", children: [
+        { "field.long": { name: "tenantId" } },
+        { "field.long": { name: "fromVertexId" } },
+        { "field.long": { name: "toVertexId" } },
+        { "identity.primary": { name: "pk", "@fields": ["tenantId", "fromVertexId", "toVertexId"] } },
+        { "identity.reference": { name: "fromRef", "@fields": ["tenantId", "fromVertexId"], "@references": "Vertex" } },
+        { "identity.reference": { name: "toRef", "@fields": ["tenantId", "toVertexId"], "@references": "Vertex" } } ] } },
+    ] } };
+    const ambig = await loadDoc(ambigDoc);
+    expect(ambig.errors.map((e) => (e as { code?: string }).code)).toEqual(["ERR_INVALID_RELATIONSHIP"]);
+    expect(ambig.errors[0]!.message).toContain("fromRef(tenantId, fromVertexId)");
+    expect(ambig.errors[0]!.message).toContain("toRef(tenantId, toVertexId)");
+    expect(ambig.errors[0]!.message).toContain("only one of them");
+    const ambigVertex = findObj(ambig.root, "Vertex");
+    const ambigRel = ambigVertex.relationships().find((r) => r.name === "outgoing") as MetaRelationship;
+    expect(() => deriveM2MReferences(ambigRel, ambigVertex)).toThrow(/only one of them/);
   });
 });

@@ -15,6 +15,7 @@ is the reference **schema-migrations helper** on the C# side (ADR-0015; EF Core 
 - Write your own generator
 - Scoping a generator to some objects
 - Extending the generators (open-for-extension, ADR-0002)
+- Call timers
 - Re-scaffold this context
 
 ## Install
@@ -328,6 +329,32 @@ fallback). The `@values` and value-object fields still drive the DB `CHECK`, sto
 and validation (generated routes validate `@provided` value objects automatically). This replaces
 the retired C#-only `@csEnumType` FQN attr (ADR-0026) — no language FQN ever lives in metadata
 (ADR-0001).
+
+## Call timers
+
+Adding `"timers": { "generate": true }` to `.metaobjects/config.json` emits timers into
+generated ASP.NET Core minimal-API routes (`RoutesGenerator`) and declared services
+(`ServiceGenerator`). Manual timing uses `CallTimers` (`MetaObjects.AspNetCore`) and works with
+or without that setting:
+
+```csharp
+using MetaObjects.AspNetCore;
+
+var quote = await CallTimers.TimedAsync("acme::shipping::Shipment", "priceCheck", () => PriceOrderAsync(order));
+// Synchronous: var quote = CallTimers.Timed("acme::shipping::Shipment", "priceCheck", () => PriceOrder(order));
+```
+
+To read timings over HTTP, add `"libraries": ["timers"]` to `.metaobjects/config.json` and
+mount the minimal-API route (`MetaObjects.AspNetCore`), passing the env var name that holds the
+secret key:
+
+```csharp
+using MetaObjects.AspNetCore;
+
+app.MapTimersRoute("TIMERS_KEY", prefix: "/api");
+```
+
+See `references/call-timers.md` for when to wrap by hand, naming rules, nesting, and failures.
 
 ## Re-scaffold this context
 

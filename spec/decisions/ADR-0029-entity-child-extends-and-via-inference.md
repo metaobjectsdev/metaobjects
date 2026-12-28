@@ -142,3 +142,28 @@ outcome for anyone — the silent first-match is a wrong-column join, not a form
 correct output; (3) the repair is exactly named — the error lists every candidate and
 states the fix (`@sourceRefField`, or a relationship name that pairs with exactly
 one).
+
+## Amendment 2 (2026-12-28) — composite keys: a later column can select
+
+This amendment supersedes the first-column wording of Amendment 1 and the ladder above.
+Amendment 1 matched a candidate by its **first** FK field only. Two composite references
+that share a first column (`(tenantId, buyerId)` and `(tenantId, sellerId)`) therefore
+could not be told apart, and the stage-2 and stage-3 matches picked the first declared
+one. The rule is now "more than one key part", not "exactly two": any key length, any
+column count.
+
+Stage 2 (`@sourceRefField`) and stage 3 (name pairing) each try a **first-column** match
+first, then an **any-column** match. Each step must yield exactly one candidate; zero or
+several at a step do not resolve, and the ladder never falls through to the next stage on
+an ambiguous value:
+
+- stage 2: the unique candidate whose first FK field is the declared value; otherwise the
+  unique candidate carrying the declared value in any FK column. A declared value matching
+  more than one candidate (a shared column) is a load error at any candidate count.
+- stage 3: the unique candidate whose name or first FK field pairs with the relationship;
+  otherwise the unique candidate whose name or any FK field pairs.
+
+A reference with no column unique to it, and sharing its leading column with another, stays
+unresolvable: `@sourceRefField` names one column, so no value selects it. It refuses at
+load with `ERR_INVALID_RELATIONSHIP`, naming every candidate's full field tuple. Single-column
+keys behave as before. Owner: `docs/features/relationships.md` ("Resolution ladder").

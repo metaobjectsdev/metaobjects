@@ -5,7 +5,6 @@
 //! table) are append-only together. Also defines the core model rule
 //! `append-only-cascade-delete` (`WARN_APPEND_ONLY_CASCADE_DELETE`).
 
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -17,6 +16,7 @@ use crate::naming::{
 };
 use crate::node::{NodeId, Tree};
 use crate::rules_check::{Severity, rules_address};
+use crate::validate::relationships::resolve_relationship_reference;
 use crate::validate::util::ObjectIndex;
 
 /// A relationship or reference delete rule would cascade-delete rows of an `@appendOnly` entity.
@@ -41,12 +41,10 @@ const ATTR_ON_DELETE: &str = "onDelete";
 const ATTR_OBJECT_REF: &str = "objectRef";
 const ATTR_REFERENCES: &str = "references";
 const ATTR_ENFORCE: &str = "enforce";
-const ATTR_FIELDS: &str = "fields";
 const ATTR_SOURCE_REF_FIELD: &str = "sourceRefField";
 const ATTR_CARDINALITY: &str = "cardinality";
 const ATTR_THROUGH: &str = "through";
 const REFERENTIAL_ACTION_CASCADE: &str = "cascade";
-const PAIRING_SUFFIXES: [&str; 4] = ["reference", "ref", "id", "key"];
 
 fn has_append_only_attr(tree: &Tree, obj: NodeId) -> bool {
     // ADR-0039: resolving — inherited `@appendOnly: true` counts.
@@ -217,83 +215,6 @@ fn effective_on_delete(tree: &Tree, rel: NodeId) -> Option<&str> {
         RELATIONSHIP_SUBTYPE_ASSOCIATION => Some("restrict"),
         _ => None,
     }
-}
-
-fn ref_fk_field(tree: &Tree, reference: NodeId) -> Option<String> {
-    match tree.attr(reference, ATTR_FIELDS)? {
-        Value::Array(arr) => arr
-            .iter()
-            .filter_map(Value::as_str)
-            .find(|s| !s.is_empty())
-            .map(ToString::to_string),
-        Value::String(s) => s
-            .split(',')
-            .map(str::trim)
-            .find(|p| !p.is_empty())
-            .map(ToString::to_string),
-        _ => None,
-    }
-}
-
-fn strip_one_suffix(value: &str) -> &str {
-    for suffix in PAIRING_SUFFIXES {
-        if value.len() > suffix.len() && value.ends_with(suffix) {
-            return &value[..value.len() - suffix.len()];
-        }
-    }
-    value
-}
-
-fn reference_pairing_keys(tree: &Tree, reference: NodeId) -> HashSet<String> {
-    let mut keys = HashSet::new();
-    let mut add = |val: &str| {
-        if val.is_empty() {
-            return;
-        }
-        let lower = val.to_lowercase();
-        let stripped = strip_one_suffix(&lower).to_string();
-        keys.insert(lower);
-        keys.insert(stripped);
-    };
-    add(&tree.node(reference).name);
-    if let Some(fk) = ref_fk_field(tree, reference) {
-        add(&fk);
-    }
-    keys
-}
-
-fn resolve_relationship_reference(
-    tree: &Tree,
-    index: &ObjectIndex,
-    holder: NodeId,
-    relationship_name: &str,
-    target_entity: NodeId,
-    source_ref_field: Option<&str>,
-) -> Option<NodeId> {
-    let candidates: Vec<NodeId> = effective_references(tree, holder)
-        .into_iter()
-        .filter(|&r| {
-            ref_fk_field(tree, r).is_some()
-                && index.ref_target(tree, r, ATTR_REFERENCES) == Some(target_entity)
-        })
-        .collect();
-    if candidates.is_empty() {
-        return None;
-    }
-    if candidates.len() == 1 {
-        return Some(candidates[0]);
-    }
-    if let Some(srf) = source_ref_field.filter(|s| !s.is_empty()) {
-        return candidates
-            .into_iter()
-            .find(|&c| ref_fk_field(tree, c).as_deref() == Some(srf));
-    }
-    let wanted = relationship_name.to_lowercase();
-    let paired: Vec<NodeId> = candidates
-        .into_iter()
-        .filter(|&c| reference_pairing_keys(tree, c).contains(&wanted))
-        .collect();
-    (paired.len() == 1).then(|| paired[0])
 }
 
 fn find_sibling_relationship(

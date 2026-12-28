@@ -92,3 +92,66 @@ fn a_one_side_relationship_matching_no_reference_name_is_ambiguous() {
     let d = doc(&[entity("Match", refs), entity("Team", "")]);
     assert_eq!(codes(&d), ["ERR_INVALID_RELATIONSHIP"]);
 }
+
+#[test]
+fn composite_source_ref_field_ambiguous_names_candidates_and_hint() {
+    let hub = r#"{"object.entity": {"name": "Hub", "children": [
+        {"field.long": {"name": "tenantId"}},
+        {"field.long": {"name": "regionId"}},
+        {"field.string": {"name": "hubCode"}},
+        {"identity.primary": {"name": "pk", "@fields": ["tenantId", "regionId", "hubCode"]}}]}}"#;
+    let shipment = r#"{"object.entity": {"name": "Shipment", "children": [
+        {"field.long": {"name": "id"}},
+        {"field.long": {"name": "tenantId"}},
+        {"field.long": {"name": "regionId"}},
+        {"field.string": {"name": "originCode"}},
+        {"field.string": {"name": "destCode"}},
+        {"identity.primary": {"name": "pk", "@fields": ["id"]}},
+        {"identity.reference": {"name": "originRef", "@fields": ["tenantId", "regionId", "originCode"], "@references": "Hub"}},
+        {"identity.reference": {"name": "destRef", "@fields": ["tenantId", "regionId", "destCode"], "@references": "Hub"}},
+        {"relationship.association": {"name": "origin", "@cardinality": "one", "@objectRef": "Hub", "@sourceRefField": "regionId"}}]}}"#;
+    let d = doc(&[hub.to_string(), shipment.to_string()]);
+    let registry = default_registry().expect("the built-in providers compose");
+    let r = Loader::new(&registry).load_sources(&[("meta.a.json".to_string(), d)]);
+    assert_eq!(
+        r.errors.iter().map(|e| e.code).collect::<Vec<_>>(),
+        ["ERR_INVALID_RELATIONSHIP"]
+    );
+    let msg = &r.errors[0].message;
+    assert!(
+        msg.contains("originRef(tenantId, regionId, originCode)"),
+        "{msg}"
+    );
+    assert!(
+        msg.contains("destRef(tenantId, regionId, destCode)"),
+        "{msg}"
+    );
+    assert!(msg.contains("only one of them"), "{msg}");
+}
+
+#[test]
+fn composite_m2m_directed_self_join_ambiguous_reports_once_with_candidates() {
+    let vertex = r#"{"object.entity": {"name": "Vertex", "children": [
+        {"field.long": {"name": "tenantId"}},
+        {"field.long": {"name": "vertexId"}},
+        {"identity.primary": {"name": "pk", "@fields": ["tenantId", "vertexId"]}},
+        {"relationship.association": {"name": "outgoing", "@cardinality": "many", "@objectRef": "Vertex", "@through": "Edge", "@sourceRefField": "tenantId"}}]}}"#;
+    let edge = r#"{"object.entity": {"name": "Edge", "children": [
+        {"field.long": {"name": "tenantId"}},
+        {"field.long": {"name": "fromVertexId"}},
+        {"field.long": {"name": "toVertexId"}},
+        {"identity.primary": {"name": "pk", "@fields": ["tenantId", "fromVertexId", "toVertexId"]}},
+        {"identity.reference": {"name": "fromRef", "@fields": ["tenantId", "fromVertexId"], "@references": "Vertex"}},
+        {"identity.reference": {"name": "toRef", "@fields": ["tenantId", "toVertexId"], "@references": "Vertex"}}]}}"#;
+    let d = doc(&[vertex.to_string(), edge.to_string()]);
+    let registry = default_registry().expect("the built-in providers compose");
+    let r = Loader::new(&registry).load_sources(&[("meta.a.json".to_string(), d)]);
+    assert_eq!(
+        r.errors.iter().map(|e| e.code).collect::<Vec<_>>(),
+        ["ERR_INVALID_RELATIONSHIP"]
+    );
+    let msg = &r.errors[0].message;
+    assert!(msg.contains("fromRef(tenantId, fromVertexId)"), "{msg}");
+    assert!(msg.contains("toRef(tenantId, toVertexId)"), "{msg}");
+    assert!(msg.contains("only one of them"), "{msg}");
+}

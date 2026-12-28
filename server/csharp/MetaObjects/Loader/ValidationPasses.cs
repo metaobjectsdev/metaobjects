@@ -4421,18 +4421,6 @@ public static partial class ValidationPasses
             ? mo.ReferenceIdentities()
             : [];
 
-    /// <summary>FK field names declared by a junction's effective identity.reference children.</summary>
-    private static List<string> JunctionReferenceFkFields(MetaData junction)
-    {
-        var output = new List<string>();
-        foreach (var reference in JunctionReferences(junction))
-        {
-            // Reference.Fields is the resolving getter (own + inherited @fields).
-            if (reference.Fields.Count > 0) output.Add(reference.Fields[0]);
-        }
-        return output;
-    }
-
     private static int CountJunctionReferences(MetaData junction) =>
         JunctionReferences(junction).Count;
 
@@ -4589,15 +4577,26 @@ public static partial class ValidationPasses
                         Envelope: rel.Source));
                     continue;
                 }
-                // @sourceRefField (if present) must match one of the junction's reference FK fields.
+                // @sourceRefField (if present) must identify exactly one of the junction's references.
                 if (hasSourceRefField)
                 {
-                    var fkFields = JunctionReferenceFkFields(junction);
-                    if (!fkFields.Contains((string)sourceRefField!, StringComparer.Ordinal))
+                    var refs = JunctionReferences(junction);
+                    var match = RelationshipReferences.MatchReferenceBySourceRefField(refs, (string)sourceRefField!);
+                    if (match.Kind == RelationshipReferences.SourceRefFieldMatchKind.Ambiguous)
+                    {
+                        errors.Add(new MetaError(
+                            $"relationship \"{declaringEntity.Name}.{rel.Name}\" @{RELATIONSHIP_ATTR_SOURCE_REF_FIELD} \"{sourceRefField}\" matches " +
+                            $"multiple identity.reference nodes on junction \"{through}\" and cannot tell them apart. " +
+                            $"Candidates: {RelationshipReferences.FormatReferenceCandidates(refs)}. Name a column only one of them has.",
+                            ErrorCode.ERR_INVALID_RELATIONSHIP,
+                            Envelope: rel.Source));
+                    }
+                    else if (match.Kind == RelationshipReferences.SourceRefFieldMatchKind.None)
                     {
                         errors.Add(new MetaError(
                             $"relationship \"{declaringEntity.Name}.{rel.Name}\" @{RELATIONSHIP_ATTR_SOURCE_REF_FIELD} \"{sourceRefField}\" does not match " +
-                            $"any identity.reference FK field on junction \"{through}\". Available: {(fkFields.Count > 0 ? string.Join(", ", fkFields) : "(none)")}.",
+                            $"any identity.reference FK field on junction \"{through}\". " +
+                            $"Candidates: {RelationshipReferences.FormatReferenceCandidates(refs)}. Name a column only one of them has.",
                             ErrorCode.ERR_INVALID_RELATIONSHIP,
                             Envelope: rel.Source));
                     }
@@ -4668,14 +4667,21 @@ public static partial class ValidationPasses
                     // RelationshipReferences.ResolveRelationshipReference, whose step 1
                     // ("exactly one candidate -> that one") would otherwise silently
                     // return the lone candidate even when it disagrees with the
-                    // declared field. The author named a specific FK; it must exist,
-                    // whether there are zero, one, or many candidates.
-                    bool matchesDeclared = candidates.Any(c => c.Fields.Count > 0 && c.Fields[0] == declared);
-                    if (matchesDeclared) continue;
+                    // declared field. The author named a specific FK; it must pick
+                    // exactly one candidate, never fall through to name pairing.
+                    var match = RelationshipReferences.MatchReferenceBySourceRefField(candidates, declared);
+                    if (match.Kind == RelationshipReferences.SourceRefFieldMatchKind.Matched) continue;
+                    string msg = match.Kind == RelationshipReferences.SourceRefFieldMatchKind.Ambiguous
+                        ? $"relationship \"{obj.Name}.{rel.Name}\" sets @{RELATIONSHIP_ATTR_SOURCE_REF_FIELD} " +
+                          $"\"{declared}\", which matches {match.MatchCount} identity.reference nodes targeting " +
+                          $"\"{objectRef}\" and cannot tell them apart. Candidates: " +
+                          $"{RelationshipReferences.FormatReferenceCandidates(candidates)}. Name a column only one of them has."
+                        : $"relationship \"{obj.Name}.{rel.Name}\" sets @{RELATIONSHIP_ATTR_SOURCE_REF_FIELD} " +
+                          $"\"{declared}\", which names no identity.reference targeting \"{objectRef}\". " +
+                          $"Candidates: {RelationshipReferences.FormatReferenceCandidates(candidates)}." +
+                          (candidates.Count > 1 ? " Name a column only one of them has." : "");
                     errors.Add(new MetaError(
-                        $"relationship \"{obj.Name}.{rel.Name}\" sets @{RELATIONSHIP_ATTR_SOURCE_REF_FIELD} " +
-                        $"\"{declared}\", which names no identity.reference targeting \"{objectRef}\". " +
-                        $"Candidates: {FormatReferenceCandidates(candidates)}.",
+                        msg,
                         ErrorCode.ERR_INVALID_RELATIONSHIP,
                         Envelope: rel.Source));
                     continue;
@@ -4692,7 +4698,7 @@ public static partial class ValidationPasses
                     $"relationship \"{obj.Name}.{rel.Name}\" is ambiguous: \"{obj.Name}\" declares " +
                     $"{candidates.Count} identity.reference nodes targeting \"{objectRef}\" and the " +
                     "relationship name does not pair with exactly one. Candidates: " +
-                    $"{FormatReferenceCandidates(candidates)}. Set @{RELATIONSHIP_ATTR_SOURCE_REF_FIELD} to the FK field this " +
+                    $"{RelationshipReferences.FormatReferenceCandidates(candidates)}. Set @{RELATIONSHIP_ATTR_SOURCE_REF_FIELD} to the FK field this " +
                     "relationship navigates.",
                     ErrorCode.ERR_INVALID_RELATIONSHIP,
                     Envelope: rel.Source));
@@ -4807,23 +4813,12 @@ public static partial class ValidationPasses
         if (CountJunctionReferences(junction) != 2) return true;
         if (rel.Attr(RELATIONSHIP_ATTR_SOURCE_REF_FIELD) is string sourceRefField && sourceRefField.Length > 0)
         {
-            if (!JunctionReferenceFkFields(junction).Contains(sourceRefField, StringComparer.Ordinal)) return true;
+            if (RelationshipReferences.MatchReferenceBySourceRefField(JunctionReferences(junction), sourceRefField).Kind
+                != RelationshipReferences.SourceRefFieldMatchKind.Matched)
+                return true;
         }
         return false;
     }
-
-    /// <summary>
-    /// Render a candidate reference as <c>name(fkField)</c>, or <c>name(fieldA, fieldB)</c>
-    /// for a composite reference — so two composite references sharing a first column still
-    /// print distinguishably.
-    ///
-    /// NOTE: this is display only. Matching (both here and in
-    /// RelationshipReferences.ResolveRelationshipReference) still keys on the first field
-    /// alone — a composite reference cannot actually be disambiguated by @sourceRefField.
-    /// That's a documented limitation, not fixed by this rendering.
-    /// </summary>
-    private static string FormatReferenceCandidates(IReadOnlyList<MetaReferenceIdentity> candidates) =>
-        string.Join(", ", candidates.Select(c => $"{c.Name}({string.Join(", ", c.Fields)})"));
 
     // NOTE: identity.reference @references resolution moved to the validation registry
     // (a declarative ReferenceDescriptor with dottedFieldPath on the identity.reference

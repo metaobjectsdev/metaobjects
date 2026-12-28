@@ -176,4 +176,84 @@ public class Issue368RelationshipReferenceLadderTest extends SharedRegistryTestB
         MetaObject match = (MetaObject) loader.getRoot().getChildOfType("object", "repro::Match");
         assertNull(RelationshipReferences.resolveRelationshipReference(match, "valid", teamOf(match), null));
     }
+
+    @Test
+    public void compositeThreePartKeyPicksLaterColumnAndRefusesSharedColumn() {
+        String doc =
+            "{ \"metadata.root\": { \"package\": \"repro\", \"children\": ["
+            + "  { \"object.entity\": { \"name\": \"Hub\", \"children\": ["
+            + "    { \"field.long\": { \"name\": \"tenantId\" } },"
+            + "    { \"field.long\": { \"name\": \"regionId\" } },"
+            + "    { \"field.string\": { \"name\": \"hubCode\" } },"
+            + "    { \"identity.primary\": { \"name\": \"pk\", \"@fields\": [\"tenantId\", \"regionId\", \"hubCode\"] } } ] } },"
+            + "  { \"object.entity\": { \"name\": \"Shipment\", \"children\": ["
+            + "    { \"field.long\": { \"name\": \"id\" } },"
+            + "    { \"field.long\": { \"name\": \"tenantId\" } },"
+            + "    { \"field.long\": { \"name\": \"regionId\" } },"
+            + "    { \"field.string\": { \"name\": \"originCode\" } },"
+            + "    { \"field.string\": { \"name\": \"destCode\" } },"
+            + "    { \"identity.primary\": { \"name\": \"pk\", \"@fields\": [\"id\"] } },"
+            + "    { \"identity.reference\": { \"name\": \"originRef\", \"@fields\": [\"tenantId\", \"regionId\", \"originCode\"], \"@references\": \"Hub\" } },"
+            + "    { \"identity.reference\": { \"name\": \"destRef\", \"@fields\": [\"tenantId\", \"regionId\", \"destCode\"], \"@references\": \"Hub\" } },"
+            + "    { \"relationship.association\": { \"name\": \"departure\", \"@objectRef\": \"Hub\", \"@cardinality\": \"one\", \"@sourceRefField\": \"originCode\" } },"
+            + "    { \"relationship.association\": { \"name\": \"origin\", \"@objectRef\": \"Hub\", \"@cardinality\": \"one\", \"@sourceRefField\": \"regionId\" } } ] } }"
+            + "] } }";
+        MetaDataLoader loader = newTestLoader();
+        try {
+            loader.load(List.of(new InMemoryStringSource(doc, "composite-hub.json")));
+            fail("Expected ambiguous shared column to fail load");
+        } catch (com.metaobjects.MetaDataException expected) {
+            String msg = expected.getMessage();
+            assertTrue(msg, msg.contains("originRef(tenantId, regionId, originCode)"));
+            assertTrue(msg, msg.contains("destRef(tenantId, regionId, destCode)"));
+            assertTrue(msg, msg.contains("only one of them"));
+        }
+        MetaObject shipment = (MetaObject) loader.getRoot().getChildOfType("object", "repro::Shipment");
+        MetaObject hub = (MetaObject) loader.getRoot().getChildOfType("object", "repro::Hub");
+        assertEquals("originRef",
+            RelationshipReferences.resolveRelationshipReference(shipment, "departure", hub, "originCode").getShortName());
+        assertEquals("destRef",
+            RelationshipReferences.resolveRelationshipReference(shipment, "arrival", hub, "destCode").getShortName());
+        assertNull(RelationshipReferences.resolveRelationshipReference(shipment, "origin", hub, "regionId"));
+        assertNull(RelationshipReferences.resolveRelationshipReference(shipment, "origin", hub, "tenantId"));
+    }
+
+    @Test
+    public void compositeDirectedM2mPicksLaterColumnAndRefusesSharedColumn() {
+        String validDoc =
+            "{ \"metadata.root\": { \"package\": \"repro\", \"children\": ["
+            + "  { \"object.entity\": { \"name\": \"Vertex\", \"children\": ["
+            + "    { \"field.long\": { \"name\": \"tenantId\" } },"
+            + "    { \"field.long\": { \"name\": \"vertexId\" } },"
+            + "    { \"identity.primary\": { \"name\": \"pk\", \"@fields\": [\"tenantId\", \"vertexId\"] } },"
+            + "    { \"relationship.association\": { \"name\": \"outgoing\", \"@cardinality\": \"many\", \"@objectRef\": \"Vertex\", \"@through\": \"Edge\", \"@sourceRefField\": \"fromVertexId\" } } ] } },"
+            + "  { \"object.entity\": { \"name\": \"Edge\", \"children\": ["
+            + "    { \"field.long\": { \"name\": \"tenantId\" } },"
+            + "    { \"field.long\": { \"name\": \"fromVertexId\" } },"
+            + "    { \"field.long\": { \"name\": \"toVertexId\" } },"
+            + "    { \"identity.primary\": { \"name\": \"pk\", \"@fields\": [\"tenantId\", \"fromVertexId\", \"toVertexId\"] } },"
+            + "    { \"identity.reference\": { \"name\": \"fromRef\", \"@fields\": [\"tenantId\", \"fromVertexId\"], \"@references\": \"Vertex\" } },"
+            + "    { \"identity.reference\": { \"name\": \"toRef\", \"@fields\": [\"tenantId\", \"toVertexId\"], \"@references\": \"Vertex\" } } ] } }"
+            + "] } }";
+        MetaDataLoader okLoader = newTestLoader();
+        okLoader.load(List.of(new InMemoryStringSource(validDoc, "m2m-ok.json")));
+        MetaObject vertex = (MetaObject) okLoader.getRoot().getChildOfType("object", "repro::Vertex");
+        MetaRelationship rel = vertex.getRelationships().iterator().next();
+        M2MFields.M2MReferences refs = M2MFields.deriveReferences(rel, vertex, okLoader.getRoot());
+        assertEquals("fromRef", refs.source().getShortName());
+        assertEquals("toRef", refs.target().getShortName());
+
+        MetaDataLoader badLoader = newTestLoader();
+        try {
+            badLoader.load(List.of(new InMemoryStringSource(
+                validDoc.replace("\"@sourceRefField\": \"fromVertexId\"", "\"@sourceRefField\": \"tenantId\""),
+                "m2m-bad.json")));
+            fail("Expected ambiguous M:N @sourceRefField to fail load");
+        } catch (com.metaobjects.MetaDataException expected) {
+            String msg = expected.getMessage();
+            assertTrue(msg, msg.contains("fromRef(tenantId, fromVertexId)"));
+            assertTrue(msg, msg.contains("toRef(tenantId, toVertexId)"));
+            assertTrue(msg, msg.contains("only one of them"));
+        }
+    }
 }
