@@ -87,12 +87,14 @@ Maven plugin for `metaobjects:generate` / `metaobjects:verify` / `metaobjects:ed
 
 The `generate`, `verify`, `eject` and `fmt` goals are declared `threadSafe` and support parallel multi-module reactor builds (`mvn -T`) (#233). The `docs` goal was removed in 8.1.0: documentation generators are `<generator>` entries that `generate` runs ([docs-are-generators.md](../../docs/features/migrations/docs-are-generators.md#java-and-kotlin)). Upgrading from 8.0.x: [upgrading-1.0-to-1.1.md](../../docs/features/migrations/upgrading-1.0-to-1.1.md).
 
-Column and table names the metadata does not give come from the `naming` setting in
-`.metaobjects/config.json` (default `snake_case`), which the runtime reads too: under Spring from
+Project settings — including the `naming` rules for column and table names the metadata does not give
+(default `snake_case`), `wire`, `enums`, `api`, `rules`/`verify`, `migrate`, `timers`, and `tenancy`
+— come from `.metaobjects/config.json`, which the runtime reads too: under Spring from
 `classpath:.metaobjects/config.json`, or the location the `metaobjects.physical-naming-config`
-property names (a `classpath:` location or a file path); outside Spring, `MetaDataLoader.fromUris`
-and `fromDirectory` read the file above the metadata. A database whose columns are named like the
-fields sets `"naming": { "columns": "literal" }` ([physical-naming.md](../../docs/features/migrations/physical-naming.md)).
+property names (a `classpath:` location or a file path), applied the same way as on-disk loads;
+outside Spring, `MetaDataLoader.fromUris` and `fromDirectory` read the file above the metadata. A
+database whose columns are named like the fields sets `"naming": { "columns": "literal" }`
+([physical-naming.md](../../docs/features/migrations/physical-naming.md)).
 
 Kotlin entry point — adds the Kotlin facade and the Kotlin codegen pipeline:
 

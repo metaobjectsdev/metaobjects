@@ -29,15 +29,10 @@ public class MetaDataLoaderConfigurationPhysicalNamingTest {
         .withConfiguration(AutoConfigurations.of(
             MetaDataAutoConfiguration.class, ConfigurationPropertiesAutoConfiguration.class));
 
-    // metadataSources is left UNSET on both runs here (matches
-    // MetaDataLoaderAutoConfigurationTest's classpath-discovery path,
-    // discoverDefaultMetadataSources(), which resolves to proper `file:` URIs via Spring's
-    // own Resource abstraction): explicitly naming `metaobjects.metadata-sources` as a bare
-    // "classpath:" string hits a SEPARATE, pre-existing bug in this example bean -- the
-    // property is handed straight to `URI.create(...)`, which has no "classpath:" scheme
-    // handler, unlike `physicalNamingConfig` below, which this feature resolves through
-    // Spring's `DefaultResourceLoader` correctly. That bug is orthogonal to ADR-0058 and
-    // out of scope here.
+    // metadataSources is left UNSET on both runs here so the test exercises default classpath
+    // metadata discovery (discoverDefaultMetadataSources()); explicit classpath:, file:, and
+    // plain-path entries in metaobjects.metadata-sources are covered by
+    // MetaDataLoaderConfigurationProjectSettingsTest.
 
     @Test
     public void physicalNamingConfigPropertySetsTheRootsRules() {

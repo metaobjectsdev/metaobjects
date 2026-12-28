@@ -304,8 +304,12 @@ public final class SourceResolver {
         return discoverConfig(uris).map(NeutralConfig::getPhysicalNaming);
     }
 
-    /** The {@code .metaobjects/config.json} the naming and wire discovery walk finds, if any. */
-    private static java.util.Optional<NeutralConfig> discoverConfig(List<java.net.URI> uris) {
+    /**
+     * The {@code .metaobjects/config.json} found by walking up from the first {@code file:} URI
+     * (stopping after a directory holding {@code .git}), or empty when there is no {@code file:}
+     * URI or no config on the walk.
+     */
+    public static java.util.Optional<NeutralConfig> discoverConfig(List<java.net.URI> uris) {
         for (java.net.URI uri : uris) {
             if (!"file".equalsIgnoreCase(uri.getScheme())) continue;
             Path location;

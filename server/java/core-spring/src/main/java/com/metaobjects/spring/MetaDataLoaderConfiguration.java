@@ -3,9 +3,9 @@ package com.metaobjects.spring;
 import com.metaobjects.config.Dependencies;
 import com.metaobjects.config.DependencySet;
 import com.metaobjects.config.NeutralConfig;
-import com.metaobjects.database.PhysicalNaming;
 import com.metaobjects.loader.LoaderOptions;
 import com.metaobjects.loader.MetaDataLoader;
+import com.metaobjects.loader.uri.URIHelper;
 
 import com.metaobjects.registry.MetaDataTypeProvider;
 import org.springframework.beans.factory.ObjectProvider;
@@ -84,17 +84,17 @@ public class MetaDataLoaderConfiguration {
     private boolean verbose = false;
 
     /**
-     * ADR-0058 — where to read the project's physical-naming rules from, for a runtime
-     * that loads metadata off the classpath and so has no project directory for
-     * {@code SourceResolver.resolvePhysicalNaming(Path)} to resolve against. A Spring
-     * resource location pointing at the {@code .metaobjects/config.json} FILE itself
+     * ADR-0058 — where to read the project's {@code .metaobjects/config.json} from, for a runtime
+     * that loads metadata off the classpath and so has no project directory to walk up from. A
+     * Spring resource location pointing at the {@code .metaobjects/config.json} FILE itself
      * (never a directory) — e.g. {@code classpath:.metaobjects/config.json} or
-     * {@code file:/opt/app/.metaobjects/config.json}. Parsed with {@link NeutralConfig};
-     * never a bare rule value ({@code naming.columns}/{@code naming.tables}) configured
-     * here directly — ADR-0058 removed every such setter. Accepts a Spring location
-     * ({@code classpath:}, {@code file:}) or a plain file path. Absent means
-     * {@code classpath:.metaobjects/config.json} when that resource exists, else the
-     * default ({@code snake_case}/{@code snake_case}) with one WARN.
+     * {@code file:/opt/app/.metaobjects/config.json}. Parsed once with {@link NeutralConfig} and
+     * applied through {@link com.metaobjects.config.ProjectSettings#apply}; never a bare rule
+     * value ({@code naming.columns}/{@code naming.tables}) configured here directly — ADR-0058
+     * removed every such setter. Accepts a Spring location ({@code classpath:}, {@code file:}) or
+     * a plain file path. Absent means {@code classpath:.metaobjects/config.json} when that resource
+     * exists, else the on-disk walk above {@code file:} metadata sources, else defaults with one
+     * WARN.
      */
     private String physicalNamingConfig;
 
@@ -128,10 +128,11 @@ public class MetaDataLoaderConfiguration {
             return null;
         }
 
-        // Convert string sources to URIs
+        // Convert string sources to URIs through locate(...), so classpath:, file:, plain
+        // file paths, and existing model:/types: URIs all resolve cleanly.
         List<URI> sourceURIs = new ArrayList<>();
         for (String source : metadataSources) {
-            sourceURIs.add(URI.create(source));
+            sourceURIs.add(resolveSourceUri(source));
         }
 
         // Build a loader via the unified factory (init + load + register in one call).
@@ -141,14 +142,11 @@ public class MetaDataLoaderConfiguration {
         if (typeProviders != null) {
             opts.setProviders(typeProviders.orderedStream().toList());
         }
-        // ADR-0058: the naming is resolved BEFORE the load call so the loader's own
-        // "no config found" WARN fires only when neither this property, the default
-        // classpath:.metaobjects/config.json, nor the file: walk found a project config.
-        PhysicalNaming naming = projectConfig == null ? null : projectConfig.getPhysicalNaming();
-        MetaDataLoader loader = MetaDataLoader.fromUris("applicationLoader", sourceURIs, opts, naming,
+        // Pass the already-parsed project config once so every setting (physical naming, wire
+        // format, enum defaults, API settings, tenancy flag, rules, migrate, timers) is applied
+        // through ProjectSettings.apply, whatever location the config came from.
+        return MetaDataLoader.fromUrisWithConfig("applicationLoader", sourceURIs, opts, projectConfig,
                 dependencies);
-        if (projectConfig != null) loader.getRoot().setTimersSettings(projectConfig.getTimersSettings());
-        return loader;
     }
 
     /** Where the committed dependency lock is read from (FR-023). Its presence is what turns the load on. */
@@ -201,30 +199,70 @@ public class MetaDataLoaderConfiguration {
     static final String DEFAULT_PHYSICAL_NAMING_CONFIG = "classpath:.metaobjects/config.json";
 
     /**
-     * ADR-0058 — the project's {@code .metaobjects/config.json} from {@link #physicalNamingConfig}
+     * Reads the project's {@code .metaobjects/config.json} once from {@link #physicalNamingConfig}
      * (a {@code classpath:}/{@code file:}/URL location, or a plain file path), else from
-     * {@value #DEFAULT_PHYSICAL_NAMING_CONFIG} when that resource exists, else {@code null} (the loader
-     * then walks up from a {@code file:} source and warns once if it finds nothing). A configured
-     * location that does not exist is an error, never a silent default. Its {@code naming} is the
-     * physical-naming rules; its {@code dependencies} are what the lock on the classpath is checked against.
+     * {@value #DEFAULT_PHYSICAL_NAMING_CONFIG} when that resource exists, else {@code null} (the
+     * loader then walks up from a {@code file:} source and warns once if it finds nothing). A
+     * configured location that does not exist or cannot be read, or any malformed/invalid config,
+     * fails startup naming the location and setting. All parsed settings are applied to the loaded
+     * root via {@link com.metaobjects.config.ProjectSettings#apply}, and its {@code dependencies}
+     * are what the lock on the classpath is checked against.
      */
-    private NeutralConfig readProjectConfig() throws IOException {
+    private NeutralConfig readProjectConfig() {
         String location = physicalNamingConfig;
         boolean explicit = location != null && !location.isBlank();
         if (!explicit) location = DEFAULT_PHYSICAL_NAMING_CONFIG;
-        Resource resource = locate(location.trim());
+        String trimmed = location.trim();
+        Resource resource = locate(trimmed);
         if (!resource.exists()) {
             if (explicit) {
                 throw new IllegalStateException("metaobjects.physical-naming-config points at "
-                    + location + ", which does not exist");
+                    + trimmed + ", which does not exist");
             }
             return null;
         }
         String content;
         try (InputStream in = resource.getInputStream()) {
             content = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            String source = explicit
+                ? "metaobjects.physical-naming-config (" + trimmed + ")"
+                : trimmed;
+            throw new IllegalStateException("Failed to read project config from "
+                + source + ": " + e.getMessage(), e);
         }
-        return NeutralConfig.parse(content, location);
+        return NeutralConfig.parse(content, trimmed);
+    }
+
+    /**
+     * Resolves one {@code metaobjects.metadata-sources} entry through {@link #locate(String)} so
+     * {@code classpath:} (including resources inside a JAR), {@code file:}, and plain file paths
+     * all work, while existing {@code model:}/{@code types:} URIs pass through. A missing or
+     * unreadable named entry stops startup and names the entry.
+     */
+    private static URI resolveSourceUri(String source) throws IOException {
+        String trimmed = source == null ? "" : source.trim();
+        if (trimmed.isEmpty()) {
+            throw new IllegalStateException("metaobjects.metadata-sources contains a blank entry");
+        }
+        if (trimmed.startsWith("model:") || trimmed.startsWith("types:")) {
+            return URI.create(trimmed);
+        }
+        Resource resource = locate(trimmed);
+        if (!resource.exists()) {
+            throw new IllegalStateException("metaobjects.metadata-sources points at "
+                + trimmed + ", which does not exist");
+        }
+        if (trimmed.startsWith("classpath:")) {
+            String path = trimmed.substring("classpath:".length());
+            while (path.startsWith("/")) path = path.substring(1);
+            return URIHelper.constructURI(URIHelper.URI_TYPE_MODEL, URIHelper.URI_SOURCE_RESOURCE, path);
+        }
+        if (resource.isFile() && resource.getFile().isDirectory()) {
+            throw new IllegalStateException("metaobjects.metadata-sources points at "
+                + trimmed + ", which is a directory");
+        }
+        return resource.getURI();
     }
 
     /** A Spring location when it has a scheme, otherwise a file-system path. */

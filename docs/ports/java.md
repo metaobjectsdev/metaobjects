@@ -236,7 +236,11 @@ imported node boots with no extra configuration. It is verified exactly as at bu
 load-only. When the project's `config.json` is on the classpath too (the file
 `metaobjects.physical-naming-config` names, else `classpath:.metaobjects/config.json`), the lock is
 also checked against its declared dependencies, and a config that declares dependencies with no lock
-fails boot. If the lock is absent and nothing is declared, nothing changes.
+fails boot. If the lock is absent and nothing is declared, nothing changes. The Spring application
+loader reads that `config.json` once and applies every project setting (`naming`, `wire`, `enums`,
+`api`, `tenancy`, `rules`/`verify`, `migrate`, and `timers`) through `ProjectSettings.apply`,
+identically to on-disk loads; a missing configured location, unreadable file, malformed JSON, or
+invalid setting value fails startup naming the file and setting.
 
 **Dependency drift.** `mvn metaobjects:verify -Dmeta.verify.mode=deps` is `meta deps check`: it
 re-resolves each declared dependency's `path`, reads the publisher's `metaobjects.pkg.json`, hashes the

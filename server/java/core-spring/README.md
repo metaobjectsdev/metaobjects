@@ -19,7 +19,7 @@ Properties:
 
 | Property | Default | Description |
 |---|---|---|
-| `metaobjects.metadata-sources` | (none) | Loader source URIs/resources. |
+| `metaobjects.metadata-sources` | (none) | Loader sources: `classpath:` (including inside a packaged JAR), `file:`, or a plain file path. A missing entry fails startup, naming it. |
 | `metaobjects.omdb.dialect` | (auto) | `postgres`/`mysql`/`mssql`/`oracle`/`derby`. Auto-detected from the DataSource when blank. |
 | `metaobjects.omdb.enforce-transaction` | `false` | Require an active transaction for writes. |
 

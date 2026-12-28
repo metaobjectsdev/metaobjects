@@ -125,6 +125,16 @@ public class NeutralConfigTest {
     }
 
     @Test
+    public void unknownNamingStrategyErrorIncludesOriginAndSetting() {
+        MetaDataException ex = assertThrows(MetaDataException.class, () -> NeutralConfig.parse(
+            "{\"schema_version\":1,\"naming\":{\"columns\":\"unknown-rule\"}}",
+            "classpath:.metaobjects/config.json"));
+        assertEquals(ErrorCode.ERR_BAD_ATTR_VALUE, ex.getCode().orElseThrow());
+        assertTrue(ex.getMessage(), ex.getMessage().contains("classpath:.metaobjects/config.json"));
+        assertTrue(ex.getMessage(), ex.getMessage().contains("naming.columns"));
+    }
+
+    @Test
     public void anUnknownTopLevelKeyIsIgnoredNotRefused() {
         NeutralConfig cfg = NeutralConfig.parse(
             "{\"schema_version\":1,\"someFutureKey\":{\"x\":1},\"naming\":{\"columns\":\"literal\"}}", "test");
