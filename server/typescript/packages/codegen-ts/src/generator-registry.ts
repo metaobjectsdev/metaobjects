@@ -25,6 +25,7 @@
 //                 either tier, runs when the project's `generators` list declares it, and
 //                 only then (ADR-0034 Amendment 9).
 
+import type { MetaRoot } from "@metaobjectsdev/metadata";
 import type { Generator } from "./generator.js";
 import type { MetaobjectsGenConfig } from "./metaobjects-config.js";
 import { REFERENCE_GENERATOR_NAMES } from "./reference-templates.js";
@@ -148,6 +149,12 @@ export interface GeneratorRegistryEntry {
    * cannot ship claiming it depends on nothing.
    */
   requires?: readonly string[];
+  /** Optional run-aware narrowing of {@link requires} for `warnUnsatisfiedRequires`; static catalog/eject still read `requires`. */
+  requiresForRun?: (ctx: {
+    generator: Generator;
+    generators: readonly Generator[];
+    root: MetaRoot;
+  }) => readonly string[];
   /**
    * The `@metaobjectsdev` runtime packages the EMITTED code imports.
    *

@@ -306,11 +306,11 @@ Wire `screensRoutes()` from `@metaobjectsdev/codegen-ts-tanstack` in `metaobject
   target, the record screen shows `<Entity>Record` with its sections and related lists. Where the
   forms are whole (`formFile` above), they load and save by themselves, so a refused save stays on
   the form with the reason beside it. Because those parts call `screens.fetcher` directly, a
-  grouped model with `recordFile()` only compiles against `entityFile()`, `formFile()`,
-  `recordFile()`, `tanstackGrid()`, and `screensRoutes()` (note that `meta gen` still prints an
-  advisory for `grid-hook` and `hooks` because `screens-routes` declares them for ungrouped
-  models; add `tanstackQuery()` and `tanstackGridHook()` whenever you have ungrouped entities
-  or hand pages that call generated query hooks). Other models get
+  grouped model with `recordFile()` compiles against `entityFile()`, `formFile()`,
+  `recordFile()`, `tanstackGrid()`, and `screensRoutes()` alone — `meta gen` advises
+  `grid-hook` or `hooks` only when the generated `screens.routes.tsx` actually imports from
+  them (add `tanstackQuery()` and `tanstackGridHook()` whenever you have ungrouped entities,
+  omit `recordFile()`, or have hand pages that call generated query hooks). Other models get
   the generated `layout.dataGrid` (or a plain table) and plain form and field list. Both kinds
   pass a filter from the address to the list (combined with any filter the grid already has,
   rather than replacing it) and pass start values from the address to the create form via

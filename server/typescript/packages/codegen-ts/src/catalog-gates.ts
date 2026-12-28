@@ -14,6 +14,7 @@
 // model is a real thing people do. Following the house rule: a gate that cries wolf
 // gets deleted, and a gate nobody can satisfy is worse than no gate.
 
+import type { MetaRoot } from "@metaobjectsdev/metadata";
 import type { Generator } from "./generator.js";
 import type { GeneratorRegistryEntry } from "./generator-registry.js";
 
@@ -74,6 +75,7 @@ export function warnUnsatisfiedRequires(
   generators: readonly Generator[],
   catalog: Record<string, GeneratorRegistryEntry>,
   warn: (message: string) => void,
+  root?: MetaRoot,
 ): void {
   const index = stableNameIndex(catalog);
   const stableOf = (g: Generator): string | undefined => index.get(g.name);
@@ -83,8 +85,12 @@ export function warnUnsatisfiedRequires(
     const stable = stableOf(g);
     if (stable === undefined) continue;
     const entry = catalog[stable];
-    if (entry?.requires === undefined) continue;
-    const missing = entry.requires.filter((dep) => !wired.has(dep));
+    const required =
+      root !== undefined && entry?.requiresForRun !== undefined
+        ? entry.requiresForRun({ generator: g, generators, root })
+        : entry?.requires;
+    if (required === undefined) continue;
+    const missing = required.filter((dep) => !wired.has(dep));
     if (missing.length === 0) continue;
 
     const list = missing.map((m) => `"${m}"`).join(", ");

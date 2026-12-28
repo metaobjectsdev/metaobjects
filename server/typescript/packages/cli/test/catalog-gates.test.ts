@@ -5,13 +5,17 @@
 // react and tanstack slices that codegen-ts cannot import.
 
 import { describe, test, expect } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadMemory } from "@metaobjectsdev/sdk";
 import { runGen, type Generator, type MetaobjectsGenConfig } from "@metaobjectsdev/codegen-ts";
-import { formFile } from "@metaobjectsdev/codegen-ts-react";
-import { tanstackQuery, tanstackGrid, tanstackGridHook } from "@metaobjectsdev/codegen-ts-tanstack";
+import { formFile, recordFile } from "@metaobjectsdev/codegen-ts-react";
+import { tanstackQuery, tanstackGrid, tanstackGridHook, screensRoutes } from "@metaobjectsdev/codegen-ts-tanstack";
+import { genCommand } from "../src/commands/gen.js";
+import { verifyCommand } from "../src/commands/verify.js";
+import { ejectCommand } from "../src/commands/eject.js";
+import { buildCatalogListing, type GeneratorCatalogRow } from "../src/lib/catalog-listing.js";
 import { composeCatalog } from "../src/lib/catalog.js";
 
 const FIXTURE = join(import.meta.dir, "fixtures", "catalog-probe");
@@ -156,5 +160,190 @@ describe("the library gate (FR-043 §6)", () => {
     // "you opted into nothing" on a programmatic run would be a claim we cannot support.
     const warnings = await warningsFor([gen("entity"), gen("trace-helper")]);
     expect(warnings.filter((w) => w.includes("opted in"))).toEqual([]);
+  });
+});
+
+const GROUPED_SCREENS_YAML = `metadata:
+  package: acme::greenhouse
+  children:
+    - system.software:
+        name: Greenhouse
+        children:
+          - app.client: { name: web, shell: greenhouse }
+    - place.page: { name: greenhouse, title: Greenhouse, opens: [overview, Planting.list] }
+    - place.page: { name: overview, title: Overview, opens: [Planting.list, Planting.create] }
+    - object.entity:
+        name: Planting
+        children:
+          - source.rdb: { table: plantings }
+          - field.long: { name: id }
+          - field.string: { name: species, required: true, filterable: true }
+          - identity.primary: { name: pk, fields: [id], generation: increment }
+          - group.views: { name: list, views: [species] }
+          - group.views: { name: view, views: [species] }
+          - group.views: { name: create, views: [species] }
+          - group.views: { name: update, views: [species] }
+`;
+
+const UNGROUPED_SCREENS_YAML = `metadata:
+  package: acme::greenhouse
+  children:
+    - system.software:
+        name: Greenhouse
+        children:
+          - app.client: { name: web, shell: greenhouse }
+    - place.page: { name: greenhouse, title: Greenhouse, opens: [Planting.list] }
+    - object.entity:
+        name: Planting
+        children:
+          - source.rdb: { table: plantings }
+          - field.long: { name: id }
+          - field.string: { name: species, required: true, filterable: true }
+          - identity.primary: { name: pk, fields: [id], generation: increment }
+          - layout.dataGrid: { name: default, columns: [species] }
+`;
+
+async function captureCli(fn: () => Promise<number>): Promise<{ code: number; out: string; err: string }> {
+  const out: string[] = [];
+  const err: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  console.log = (...a: unknown[]) => { out.push(a.map(String).join(" ")); };
+  console.error = (...a: unknown[]) => { err.push(a.map(String).join(" ")); };
+  try {
+    return { code: await fn(), out: out.join("\n"), err: err.join("\n") };
+  } finally {
+    console.log = origLog;
+    console.error = origErr;
+  }
+}
+
+async function warningsForYaml(yaml: string, generators: Generator[]): Promise<string[]> {
+  const root = mkdtempSync(join(tmpdir(), "screens-requires-"));
+  try {
+    mkdirSync(join(root, "metaobjects"), { recursive: true });
+    writeFileSync(join(root, "metaobjects", "meta.app.yaml"), yaml, "utf8");
+    const metadata = await loadMemory(root);
+    const result = await runGen({
+      config: {
+        outDir: "src/generated",
+        extStyle: "none",
+        dialect: "sqlite",
+        dbImport: "../db",
+        generators,
+      },
+      metadata,
+      projectRoot: root,
+      dryRun: true,
+      catalog: composeCatalog(),
+    });
+    return result.warnings;
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+describe("screens-routes requires advisory", () => {
+  test("fully grouped model with recordFile() and without grid-hook or hooks prints neither hint on gen or verify", async () => {
+    const root = mkdtempSync(join(tmpdir(), "screens-grouped-"));
+    try {
+      mkdirSync(join(root, "metaobjects"), { recursive: true });
+      mkdirSync(join(root, "src"), { recursive: true });
+      writeFileSync(join(root, "metaobjects", "meta.app.yaml"), GROUPED_SCREENS_YAML, "utf8");
+      writeFileSync(
+        join(root, "metaobjects.config.ts"),
+        `import { defineConfig } from "@metaobjectsdev/codegen-ts";
+import { entityFile } from "@metaobjectsdev/codegen-ts/generators";
+import { formFile, recordFile } from "@metaobjectsdev/codegen-ts-react";
+import { tanstackGrid, screensRoutes } from "@metaobjectsdev/codegen-ts-tanstack";
+export default defineConfig({
+  outDir: "src/generated",
+  dialect: "sqlite",
+  extStyle: "none",
+  generators: [entityFile(), formFile(), recordFile(), tanstackGrid(), screensRoutes()],
+});
+`,
+        "utf8",
+      );
+      writeFileSync(
+        join(root, "src", "app.tsx"),
+        `import { ScreensApp } from "./generated/screens.routes";\nexport const App = ScreensApp;\n`,
+        "utf8",
+      );
+
+      const genRun = await captureCli(() => genCommand([], root));
+      const genText = `${genRun.out}\n${genRun.err}`;
+      expect(genRun.code, genText).toBe(0);
+      expect(genText).not.toContain('"grid-hook"');
+      expect(genText).not.toContain('"hooks"');
+      expect(genText).not.toContain("is wired but");
+
+      const verifyRun = await captureCli(() => verifyCommand(["--codegen", "--full"], root, undefined, "json"));
+      expect(verifyRun.code, `${verifyRun.out}\n${verifyRun.err}`).toBe(0);
+      const parsed = JSON.parse(verifyRun.out) as {
+        antiPatterns: { rows: Array<{ rule: string; construct: string }> };
+      };
+      const unconsumed = parsed.antiPatterns.rows.filter((r) => r.rule === "unconsumed-generator");
+      expect(unconsumed).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("ungrouped entity with layout.dataGrid and without grid-hook or hooks still names both", async () => {
+    const warnings = (
+      await warningsForYaml(UNGROUPED_SCREENS_YAML, [
+        gen("entity"),
+        formFile(),
+        recordFile(),
+        tanstackGrid(),
+        screensRoutes(),
+      ])
+    ).join("\n");
+    expect(warnings).toContain('"screens-routes" is wired');
+    expect(warnings).toContain('"grid-hook"');
+    expect(warnings).toContain('"hooks"');
+  });
+
+  test("grouped model without recordFile() still names hooks but not grid-hook", async () => {
+    const warnings = (
+      await warningsForYaml(GROUPED_SCREENS_YAML, [
+        gen("entity"),
+        formFile(),
+        tanstackGrid(),
+        screensRoutes(),
+      ])
+    ).join("\n");
+    expect(warnings).toContain('"screens-routes" is wired');
+    expect(warnings).toContain('"hooks"');
+    expect(warnings).not.toContain('"grid-hook"');
+  });
+
+  test("derivedScreens: custom imports no per-entity modules and prints no requires hint", async () => {
+    const warnings = await warningsForYaml(UNGROUPED_SCREENS_YAML, [
+      screensRoutes({ derivedScreens: "custom" }),
+    ]);
+    expect(warnings.filter((w) => w.includes("is wired but"))).toEqual([]);
+  });
+
+  test("catalog listing and meta eject still list grid-hook and hooks for screens-routes", async () => {
+    const rows = await buildCatalogListing();
+    const screensRow = rows.find(
+      (r): r is GeneratorCatalogRow => r.kind === "generator" && r.name === "screens-routes",
+    );
+    expect(screensRow?.requires).toContain("grid-hook");
+    expect(screensRow?.requires).toContain("hooks");
+
+    const root = mkdtempSync(join(tmpdir(), "screens-eject-"));
+    try {
+      const ejectRun = await captureCli(() => ejectCommand(["screens-routes"], root));
+      const ejectText = `${ejectRun.out}\n${ejectRun.err}`;
+      expect(ejectRun.code, ejectText).toBe(0);
+      expect(ejectText).toContain("Also needed:");
+      expect(ejectText).toContain("grid-hook");
+      expect(ejectText).toContain("hooks");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
