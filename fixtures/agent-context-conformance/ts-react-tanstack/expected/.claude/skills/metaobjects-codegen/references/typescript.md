@@ -11,6 +11,7 @@ packages. Codegen runs through the Node `meta` CLI (`@metaobjectsdev/cli`, binar
 - The generators
 - The JSON the routes write
 - Run
+- Call timers
 - Multiple output targets
 - Field subtype → column mapping
 
@@ -352,6 +353,32 @@ barrel (built from the model, not a directory listing) does **not** re-export it
 **Output format:** `meta gen` (and the CLI generally) is TTY-aware — human-readable
 text on a terminal, TOON on a pipe or agent. Override with `--format toon|json|text`.
 TOON is the structured default for agents; `--format json` is also available.
+
+## Call timers
+
+Adding `"timers": { "generate": true }` to `.metaobjects/config.json` emits timers into
+generated Fastify and Hono routes (`routesFile()`, `routesFileHono()`), declared services
+(`serviceFile()`), and Drizzle queries (`queriesFile()`). Manual timing works with or without
+that setting:
+
+```ts
+import { timed } from "@metaobjectsdev/runtime-ts"; // or "@metaobjectsdev/runtime-ts/timers"
+
+const quote = await timed("acme::shipping::Shipment", "priceCheck", () => priceOrder(order));
+```
+
+To read timings over HTTP, add `"libraries": ["timers"]` to `.metaobjects/config.json` and
+mount the answering address (passing the env var name that holds the secret key):
+
+```ts
+import { mountTimersRoute } from "@metaobjectsdev/runtime-ts/fastify";
+// Hono: import { mountTimersRouteHono } from "@metaobjectsdev/runtime-ts/hono";
+
+mountTimersRoute({ fastify: app, keyEnv: "TIMERS_KEY", prefix: "/api" });
+// Hono: mountTimersRouteHono({ app, keyEnv: "TIMERS_KEY", prefix: "/api" });
+```
+
+See `references/call-timers.md` for when to wrap by hand, naming rules, nesting, and failures.
 
 ## Multiple output targets
 

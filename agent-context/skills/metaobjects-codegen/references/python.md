@@ -15,6 +15,7 @@ through the Node `meta` tool — the Python CLI has **no `migrate` subcommand** 
 - Discriminator inheritance (TPH)
 - No ORM — you own persistence (unlike the C# port)
 - The JSON the routers write
+- Call timers
 - Known gaps (current — may require a hand-edit)
 - Re-scaffold this context
 
@@ -256,6 +257,34 @@ With no `wire` setting, a generated router writes a decimal as Pydantic writes a
 rather than editing `render_wire(..., _WIRE)` in a router. `metaobjects verify` names the
 `wire` block that reproduces committed output generated under another setting. See
 `references/wire-format.md`.
+
+## Call timers
+
+Adding `"timers": { "generate": true }` to `.metaobjects/config.json` emits timers into
+generated FastAPI routers (`routes`), declared services (`service`), and `ObjectManager` /
+`ObjectManagerDb` persistence calls. Manual timing uses `timed` (`metaobjects.timers`,
+re-exported from `metaobjects`) and works with or without that setting:
+
+```python
+from metaobjects import timed
+
+quote = timed("acme::shipping::Shipment", "priceCheck", lambda: price_order(order))
+quote = await timed("acme::shipping::Shipment", "priceCheck", lambda: fetch_price(order))
+```
+
+To read timings over HTTP, add `"libraries": ["timers"]` to `.metaobjects/config.json` and
+mount the FastAPI router (`metaobjects.timers_endpoint`, re-exported from `metaobjects`),
+passing the env var name that holds the secret key:
+
+```python
+from fastapi import FastAPI
+from metaobjects import timers_router
+
+app = FastAPI()
+app.include_router(timers_router("TIMERS_KEY", prefix="/api"))
+```
+
+See `references/call-timers.md` for when to wrap by hand, naming rules, nesting, and failures.
 
 ## Known gaps (current — may require a hand-edit)
 

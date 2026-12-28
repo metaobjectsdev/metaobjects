@@ -14,6 +14,7 @@ Maven plugin goal — there is no standalone `meta` binary on the Java side (the
 - `codegen-spring` generators
 - The JSON the API writes
 - Discriminator inheritance (TPH)
+- Call timers
 - Serializing generated objects
 
 ## Maven coordinates
@@ -334,6 +335,38 @@ get/update/delete, immutable discriminator); `SpringRepositoryGenerator` emits t
 polymorphic + per-subtype-scoped repository seam the consumer implements against
 Spring Data JPA / JDBC. The cross-port conformance tests gate both the HTTP wire shape and the
 single-table runtime semantics.
+
+## Call timers
+
+Adding `"timers": { "generate": true }` to `.metaobjects/config.json` emits timers into
+generated Spring controllers (`SpringControllerGenerator`), declared services
+(`SpringServiceGenerator`), and `ObjectManagerDB` persistence calls. Manual timing uses
+`CallTimers` (`metaobjects-metadata`) and works with or without that setting:
+
+```java
+import com.metaobjects.timers.CallTimers;
+
+Quote quote = CallTimers.timed("acme::shipping::Shipment", "priceCheck", () -> priceOrder(order));
+// Void work: CallTimers.timedRun("acme::shipping::Shipment", "notify", () -> sendNotice(order));
+```
+
+To read timings over HTTP, add `"libraries": ["timers"]` to `.metaobjects/config.json` and
+mount the Spring Web MVC route (`metaobjects-core-spring`), passing the env var name that holds
+the secret key:
+
+```java
+import com.metaobjects.spring.TimersRoute;
+import org.springframework.context.annotation.Bean;
+import org.springframework.web.servlet.function.RouterFunction;
+import org.springframework.web.servlet.function.ServerResponse;
+
+@Bean
+RouterFunction<ServerResponse> timersRoute() {
+    return TimersRoute.route("TIMERS_KEY", "/api");
+}
+```
+
+See `references/call-timers.md` for when to wrap by hand, naming rules, nesting, and failures.
 
 ## Serializing generated objects
 
