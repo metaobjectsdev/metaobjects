@@ -9,4 +9,7 @@ if (typeof globalThis.document === "undefined") {
   const dom = new JSDOM("<!DOCTYPE html><html><body></body></html>");
   global.document = dom.window.document as any;
   global.window = dom.window as any;
+  (globalThis as any).HTMLElement = dom.window.HTMLElement;
+} else if (typeof globalThis.HTMLElement === "undefined" && typeof (globalThis.window as any)?.HTMLElement !== "undefined") {
+  (globalThis as any).HTMLElement = (globalThis.window as any).HTMLElement;
 }

@@ -39,10 +39,18 @@ describe("filter allowlist", () => {
     }
   });
 
-  test("a primary key the model did not mark @filterable is not filterable either", async () => {
-    const res = await demo.get("/api/customers?filter[id]=1");
+  test("a primary key not marked @filterable allows only eq and in (for reference batching)", async () => {
+    expect((await demo.get("/api/customers?filter[id]=1")).status).toBe(200);
+    expect((await demo.get("/api/customers?filter[id][in]=1,2")).status).toBe(200);
+    const res = await demo.get("/api/customers?filter[id][gt]=1");
     expect(res.status).toBe(400);
-    expect(res.body).toMatchObject({ error: "invalid_filter_field", field: "id" });
+    expect(res.body).toEqual({ error: "invalid_filter_op", field: "id", op: "gt", allowed: ["eq", "in"] });
+  });
+
+  test("?search= narrows rows across @filterable text fields for reference pickers", async () => {
+    const res = await demo.get("/api/customers?search=Harbor&limit=20");
+    expect(res.status).toBe(200);
+    expect((res.body as Record<string, unknown>[]).map((r) => r["name"])).toEqual(["Harbor Bakery"]);
   });
 
   test("the operators offered depend on the field's subtype", async () => {

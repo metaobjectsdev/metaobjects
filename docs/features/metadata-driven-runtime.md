@@ -4,19 +4,32 @@ Most of MetaObjects turns metadata into code at build time. This page is about t
 way to use the same metadata: load it when the application starts and let one mechanism
 serve and render every entity from it, with no code generated per entity.
 
-[`examples/dynamic-grid/`](../../examples/dynamic-grid/) is a runnable proof of that, in
-TypeScript:
+[`examples/dynamic-grid/`](../../examples/dynamic-grid/) is a runnable proof of that:
 
-- `<MetaGrid entity="WorkOrder" />` lists any entity. Columns, labels, page size, initial
-  sort, which fields filter and sort, and with which operators, are read from the model.
-- `<MetaForm entity="WorkOrder" />` creates a row of any entity, and with `id` edits one.
-  Every control is chosen from the field's metadata.
-- One Fastify mount serves `GET`, `POST`, `PATCH`, `PUT` and `DELETE` for every entity,
-  through `ObjectManager`.
+- `<MetaList entity="WorkOrder" />` (from `@metaobjectsdev/tanstack`) lists any entity from
+  the model's `/_meta` response. Columns, labels, page size, initial sort, view groups,
+  filters, batched reference labels, and actions are derived at runtime on top of
+  `EntityListView` — the same component generated lists render with.
+- `<MetaForm entity="WorkOrder" />` (from `@metaobjectsdev/react`) creates a row of any
+  entity, and with `mode="update"` and `id` edits one (including joined to-one sections,
+  dependent-field rules, searchable reference pickers, `If-Match` conflict handling,
+  command `@inputRef` forms, and browser-side validation via `buildFormSchema`).
+- `<MetaRecord entity="WorkOrder" id={...} />` (from `@metaobjectsdev/react`) renders a
+  single record with batched reference labels, nested sections, 1:N & M:N related lists,
+  to-one group sections, and record actions.
+- One Fastify mount in the example serves `GET`, `POST`, `PATCH`, `PUT` and `DELETE` for
+  every entity through `ObjectManager`.
 
-It is an example, not a package. Nothing on this page ships in `@metaobjectsdev/*`, and it
-runs on the TypeScript port only. [What this path cannot do](#what-this-path-cannot-do)
-is as much the point of the page as the numbers are.
+The browser runtime — `loadMetaModel`, the screen descriptor builders (`buildListDescriptor`,
+`buildFormDescriptor`, `buildFormSchema`, `buildRecordDescriptor`, `buildPlacesDescriptor`),
+`<MetaModelProvider>`, `<MetaList>`, `<MetaForm>`, and `<MetaRecord>` — ships in
+`@metaobjectsdev/runtime-web`, `@metaobjectsdev/react`, and `@metaobjectsdev/tanstack` and
+speaks `GET /_meta` and the shared REST contract. Every language port is tested to serve the
+same effective `/_meta` model and follow that HTTP contract; the runtime screens themselves
+are currently tested against an in-memory contract server and the live TypeScript SQLite
+mount in `examples/dynamic-grid`. The dynamic server mount in `examples/dynamic-grid` stays
+a TypeScript example. [What this path cannot do](#what-this-path-cannot-do) is as much the
+point of the page as the numbers are.
 
 ## What is generated, and what is not
 
@@ -55,7 +68,7 @@ metaobjects/*.yaml ── loadMemory ──> MetaRoot ──┬── ObjectMana
                                                 ├── one route mount  /api/:collection[/:id]
                                                 └── GET /api/_meta   (the effective model)
                                                           │
-browser: loadMetaModel(/_meta) ── buildGrid ── <MetaGrid> / <MetaForm> ── /api/:collection
+browser: loadMetaModel(/_meta) ── descriptors ── <MetaList> / <MetaRecord> / <MetaForm> ── /api/:collection
 ```
 
 **The server** mounts five handlers once, with a `:collection` parameter. Each asks the
@@ -64,10 +77,14 @@ fields a list may be filtered and sorted on, how large a page may be. The handle
 the current model on every request, so replacing the model needs no route to be registered
 again.
 
-**The browser** fetches [`GET /_meta`](metadata-api.md) and reads it with `loadMetaModel`
-and `buildGrid` from `@metaobjectsdev/runtime-web`. The table itself is `EntityGrid` from
-`@metaobjectsdev/tanstack`, the same component the generated grids render with. What
-differs is where its columns come from. No UI library was added.
+**The browser** fetches [`GET /_meta`](metadata-api.md), parses it with `loadMetaModel`
+from `@metaobjectsdev/runtime-web`, and wraps the app in `<MetaModelProvider>`. From the
+same loaded model, `buildListDescriptor`, `buildFormDescriptor`, `buildFormSchema`,
+`buildRecordDescriptor`, and `buildPlacesDescriptor` build the exact same descriptor shapes
+that codegen emits as constants. `<MetaList>`, `<MetaRecord>`, and `<MetaForm>` pass those
+descriptors straight into the shared `EntityListView`, `useWholeEntityForm`,
+`RecordRelatedListSection`, `RecordToOneGroupSection`, `useRecordActions`, and UI catalog
+parts — the same parts generated screens use. No UI library was added.
 
 What each component takes from the model:
 
@@ -157,10 +174,10 @@ exact; the timings are medians from one developer machine and move with the mach
 
 | Metadata-driven path (hand-written once, names no entity) | Files | Lines of code |
 |---|---:|---:|
-| Server: one route mount, the list contract, write checks, the model and its schema | 6 | 781 |
-| Client: the model reader, `<MetaGrid>`, `<MetaForm>` and their controls | 9 | 1121 |
-| **The mechanism: paid once, whatever the model** | 15 | 1902 |
-| **Generated and kept: types, name constants and the places/menu/routes shell (`src/generated/`), which grow with the model** | 13 | 840 |
+| Server: one route mount, the list contract, write checks, the model and its schema | 6 | 808 |
+| Client: `/_meta` transport (grid, form, record, and model reader come from `@metaobjectsdev/{runtime-web,react,tanstack}`) | 1 | 50 |
+| **The mechanism: paid once, whatever the model** | 7 | 858 |
+| **Generated and kept: types, name constants and the places/menu/routes shell (`src/generated/`), which grow with the model** | 13 | 877 |
 
 | Generated path (the reference generators, same model) | Files | Lines of code |
 |---|---:|---:|
@@ -170,63 +187,57 @@ exact; the timings are medians from one developer machine and move with the mach
 | `routes`: Fastify CRUD routes | 5 | 125 |
 | `hooks`: TanStack Query hooks | 10 | 702 |
 | `grid`: TanStack Table columns | 5 | 83 |
-| `grid-hook`: grid state hook | 5 | 260 |
-| `form`: React form component | 5 | 492 |
+| `grid-hook`: grid state hook | 5 | 275 |
+| `form`: React form component | 5 | 501 |
 | `barrel`: index.ts | 1 | 6 |
-| **Total, all of which grows with the model** | 47 | 2690 |
+| **Total, all of which grows with the model** | 47 | 2714 |
 
 | Not in either total | Files | Lines of code |
 |---|---:|---:|
-| Demo shell: the page, shared screens config, dev server, seed rows | 9 | 1163 |
+| Demo shell: the page, shared screens config, dev server, seed rows | 9 | 1109 |
 | Hand-written business rules | 1 | 49 |
 
-Per entity, the generated path adds about 538 lines in 9.4 files. The metadata-driven path
-adds about 168 (its types and name constants) and no hand-written code. The mechanism's
-1902 lines are paid once, so the two paths are the same size at about 6 entities, and at
-50 entities the generated path is about 26,900 lines against about 10,300.
+Per entity, the generated path adds about 543 lines in 9.4 files. The metadata-driven path
+adds about 175 (its types, name constants, and routes shell) and no hand-written code. Because
+the browser runtime now ships in `@metaobjectsdev/{runtime-web,react,tanstack}`, the example's
+client mechanism is 50 lines (down from 1,121) and its total mechanism is 858 lines, so the
+two paths are the same size at about 3 entities.
 
-Read those numbers with four things in mind:
+Read those numbers with three things in mind:
 
 - **Nobody types the generated lines.** The comparison is about how much code exists to
   read in a diff, review, regenerate and keep in step with the model, not about typing.
-- **The 1826 lines are hand-written, here, because no package ships them.** The generated
-  routes are small (149 lines) because they call helpers in `@metaobjectsdev/runtime-ts`;
-  the example writes its list contract out in full. Moved into a package, an adopter's
-  share of the mechanism would be close to zero.
+- **The 808 server lines are hand-written in the example, because the dynamic route mount is
+  not a shipped package.** The generated routes are small (125 lines) because they call helpers
+  in `@metaobjectsdev/runtime-ts`; the example writes its dynamic list and write contract out in
+  full.
 - **The generated total is not a whole application either.** It leaves out the page that
   mounts each grid and form and the server file that registers each route, which an
   adopter writes per entity. The metadata-driven shell that does both for every entity is
   the demo shell in the "not in either total" table.
-- **The two are not feature-identical.** The dynamic grid shows the row a foreign key
-  points at and has a filter bar; the generated grid shows the key and leaves the filter
-  UI to the adopter. The generated form validates in the browser with the generated Zod
-  schema; the dynamic form does not (see below).
 
 ### Cost of reading metadata at runtime
 
 | What | Cost | Paid |
 |---|---|---|
-| Server: read and check a list query against the model (two filters, a sort, paging) | 4.2 µs | per request |
-| Server: `ObjectManager.findMany`, 1000 rows of 9 columns | 6.50 ms (6.5 µs a row) | per request |
-| Server: the same `SELECT` through Kysely with no metadata | 3.46 ms (3.5 µs a row) | per request |
-| Server: **metadata overhead per row** (the difference) | **3.0 µs** | per row |
-| Browser: build the client model from `/_meta` (5.7 KB of JSON) | 0.28 ms | once per model load |
-| Browser: format 1000 rows of 7 columns from field metadata | 1.15 ms (1.1 µs a row) | per page drawn |
-| Browser: the same cells as plain `String(value)` | 0.08 ms (0.1 µs a row) | per page drawn |
-| Browser: **metadata overhead per row** (the difference) | **1.1 µs** | per row |
+| Server: read and check a list query against the model (two filters, a sort, paging) | 5.2 µs | per request |
+| Server: `ObjectManager.findMany`, 1000 rows of 9 columns | 4.27 ms (4.3 µs a row) | per request |
+| Server: the same `SELECT` through Kysely with no metadata | 3.23 ms (3.2 µs a row) | per request |
+| Server: **metadata overhead per row** (the difference) | **1.0 µs** | per row |
+| Browser: build the client model and list descriptor from `/_meta` (5.7 KB of JSON) | 0.30 ms | once per model load |
+| Browser: format 1000 rows of 7 columns from field metadata | 1.06 ms (1.1 µs a row) | per page drawn |
+| Browser: the same cells as plain `String(value)` | 0.07 ms (0.1 µs a row) | per page drawn |
+| Browser: **metadata overhead per row** (the difference) | **1.0 µs** | per row |
 
-So a page of 25 rows costs about 0.08 ms of metadata work on the server and 0.03 ms in the
+So a page of 25 rows costs about 0.03 ms of metadata work on the server and 0.03 ms in the
 browser. That is small beside a database round trip, and it is not nothing for an export of
-a million rows (about 3 seconds of it in this run). The "browser" rows were timed in Bun, not in a
-browser. The raw `SELECT` returns database values as they are stored (snake-case columns,
-`0`/`1` booleans, JSON as text), so part of the difference is work a hand-written query
-would also have to do before a client could use the rows.
+a million rows. The "browser" rows were timed in Bun, not in a browser. The raw `SELECT`
+returns database values as they are stored (snake-case columns, `0`/`1` booleans, JSON as
+text), so part of the difference is work a hand-written query would also have to do before
+a client could use the rows.
 
-One cost is in requests, not microseconds. To show the row a foreign key points at, the
-dynamic grid fetches each distinct referenced row on the page once and keeps it for as
-long as the model is loaded. The first page of work orders is one list request plus up to
-seven lookups (four customers, three technicians). The generated grid shows the key and
-makes none.
+Reference lookups are batched via `filter[<pk>][in]` (up to 100 keys per request, shared with
+generated grids and records) rather than one request per distinct row.
 
 ## What this path cannot do
 
@@ -238,53 +249,57 @@ makes none.
   once, but `src/generated/` does not change until `meta gen` runs. A business rule can be
   compiled against a field the running model no longer has. `meta verify --codegen` catches
   it; the live reload does not.
-- **No ejected customisation.** A generated form can be edited by hand (the three-way merge
-  keeps the edit) or its generator ejected and changed. Here every entity goes through one
-  component, so a form that should look different for one entity means writing that screen
-  by hand, or adding an override mechanism the example does not have.
-- **No browser-side validation from the model.** The generated form validates with the
-  generated Zod schema before sending. No runtime builder turns loaded metadata into that
-  schema, so the dynamic form checks only that a required field is filled and that a number
-  is a number, and shows what the server answers. A rejected value costs a round trip.
-- **A fixed set of controls.** The form edits `string`, `int`, `long`, `double`, `float`,
-  `decimal`, `currency`, `boolean`, `date`, `enum`, a value-object `field.object` and a
-  foreign key. For any other subtype it says "This form has no control for field.x" and
-  leaves the field out of what it sends. A field that holds a list (`isArray`) is shown in
-  the grid and gets the same note in the form.
-- **Small reference lists only.** A foreign-key select loads the first page of the
-  referenced entity, at most `api.pagination.maxLimit` rows (1000 when the project sets no `api.pagination`). A table larger than that needs
-  a search picker, which is not built.
-- **To-many relationships are listed only through a filterable foreign key.** A
-  many-to-many relationship (`@through`) is not shown.
-- **Not the whole surface of the generated API.** The mount serves concrete entities with
-  a writable source. It does not serve projections or reports, and single-table
-  inheritance and many-to-many traversal routes, which the generated routes cover, were
-  not built or tested.
-- **Not gated by the cross-port corpus.** The generated routes are run against the shared
-  api-contract conformance corpus in every port. This mount is tested by the example's own
-  suite against the same error codes, and by nothing else.
+- **No per-entity ejected customisation.** A generated form can be edited by hand (the
+  three-way merge keeps the edit) or its generator ejected and changed. Here every entity
+  goes through `<MetaList>`, `<MetaRecord>`, and `<MetaForm>`: per-entity customisation goes
+  through `screens` (`parts`, `draw`, `words`, `cells`, `sections`) or by replacing that
+  screen with a hand-written component.
+- **React only.** `@metaobjectsdev/runtime-web`'s descriptors are framework-neutral, and
+  `<MetaList>`, `<MetaRecord>`, and `<MetaForm>` ship for React (`@metaobjectsdev/react` and
+  `@metaobjectsdev/tanstack`). Angular has no runtime-screen components.
+- **Some controls and cross-field rules stay server-checked or custom.** `<MetaForm>` edits
+  scalar fields, enums, dates/times/timestamps, currency (minor units), searchable foreign-key
+  pickers (`ReferencePickerField`), nested `object.value` fields, and joined to-one sections,
+  and validates field types, `@maxLength`, `@stringFormat`, `field.uri`/`inet`/`uuid`,
+  `validator.length`/`numeric`/`regex`/`array`/`presentIff`/`requiredWhen`, and nested value
+  objects in the browser via `buildFormSchema`. Array fields (`isArray`) remain read-only on
+  `<MetaForm>` (shown in `<MetaList>` and `<MetaRecord>` and left untouched on save),
+  `view.image` upload controls require a custom `draw` renderer, and cross-field `comparison`
+  / `atLeastOne` / `exactlyOne` validators run on the server.
+- **Example server mount is not the whole surface of the generated API.** The dynamic server
+  mount in `examples/dynamic-grid` serves concrete entities with a writable source. It does
+  not serve projections or reports, and single-table inheritance and many-to-many traversal
+  routes, which the generated routes cover, were not built or tested on the example mount.
+- **Example server mount is not gated by the cross-port corpus.** Generated routes are run
+  against the shared api-contract conformance corpus in every port. The example mount is
+  tested by the example's own suite against the same error codes.
 - **The live schema change is a development convenience.** On reload the example applies
   additive schema changes to its own throwaway SQLite file, in one transaction, and
-  refuses a change that would lose data. A real database is changed with `meta migrate`, reviewed and committed, and
-  this page does not suggest otherwise.
-- **No authorization.** Everything served is served to everyone. Guards are the
-  application's to add, as they are for generated routes
+  refuses a change that would lose data. A real database is changed with `meta migrate`,
+  reviewed and committed, and this page does not suggest otherwise.
+- **No server-side authorization in the example.** The example's role switcher demonstrates
+  client-side `can()` gating; everything the example server mounts is served to everyone.
+  Server guards are the application's to add, as they are for generated routes
   ([guarding-generated-routes.md](../recipes/guarding-generated-routes.md)).
 
 ## Other ports
 
-This was built and tested on the TypeScript port only, and no claim is made that another
-port has an equivalent.
-
-- The browser half reads `/_meta` and the REST contract, which every port serves, plus one
-  route of the example's own (`/_served`: the collection path of each entity, the model
-  revision and the pagination limits). It has only been run against the TypeScript server.
-- The server half stands on `ObjectManager`. Python, Java and Kotlin have metadata-driven
-  data access of their own, and nobody has built or tested a dynamic route mount on any of
-  them. The `ObjectManager` in Java, TypeScript and Python stamps `@autoSet` `onCreate` and
-  `onUpdate` times on writes; see [generated-mutations.md](generated-mutations.md#autoset-timestamp-stamping).
+- **Shared `/_meta` and HTTP contract across all six backends.** Every backend port
+  (TypeScript, C#, Java, Kotlin, Python, Rust) is tested to serve the same canonical effective
+  model on [`GET /_meta`](metadata-api.md) (including `group.views`, their views, and
+  `place.page` nodes, gated on `fixtures/screen-map-conformance/model.json`) and to follow the
+  shared REST API contract ([api-contract.md](api-contract.md)). The React runtime screens
+  (`<MetaList>`, `<MetaRecord>`, `<MetaForm>`) are currently tested against an in-memory
+  server following that contract and the TypeScript example server; live end-to-end runs
+  against the other five language servers are not yet wired in CI.
+- **Server-side dynamic route mount is TypeScript-only.** The example's dynamic Fastify mount
+  stands on `ObjectManager`. Python, Java and Kotlin have metadata-driven data access of their
+  own, and nobody has built or tested a dynamic route mount on any of them. The `ObjectManager`
+  in Java, TypeScript and Python stamps `@autoSet` `onCreate` and `onUpdate` times on writes;
+  see [generated-mutations.md](generated-mutations.md#autoset-timestamp-stamping).
 - **C# has no `ObjectManager`.** Its data access is generated EF Core code and runtime
-  metadata access is on the roadmap, so there is nothing for a mount like this to stand on.
+  metadata access is on the roadmap, so there is nothing for a dynamic server mount to stand
+  on — though C# servers serve `/_meta` and the REST contract for the browser runtime.
 
 ## When to use which
 

@@ -1,15 +1,12 @@
 /**
- * Transport, and the two things every component does with a server answer: read a
- * refusal's body, and turn a `validation` 400 into messages keyed by field.
+ * Transport and `/_meta` + `/_served` loader for the workshop example.
+ * All model reading, grids, forms, and records come from `@metaobjectsdev/{runtime-web,react,tanstack}`.
  */
-import type { EntityFetcher } from "@metaobjectsdev/runtime-web";
+import { loadMetaModel, type EntityFetcher, type MetaModelRead, type MetaRead } from "@metaobjectsdev/runtime-web";
 import { SERVED_ROUTE_PATH, type ServedInfo } from "../served";
-import { buildClientModel, isRecord, type ClientModel } from "./model";
 
-/** A plain row, as the API returns it. */
 export type Row = Record<string, unknown>;
 
-/** The server said no. `body` is its JSON answer, e.g. `{ error: "validation", issues: [...] }`. */
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -20,7 +17,6 @@ export class ApiError extends Error {
   }
 }
 
-/** `fetch`, as JSON, throwing `ApiError` for any answer that is not a success. */
 export const jsonFetcher: EntityFetcher = async <T,>(path: string, init?: RequestInit): Promise<T> => {
   const response = await fetch(path, {
     ...init,
@@ -32,42 +28,34 @@ export const jsonFetcher: EntityFetcher = async <T,>(path: string, init?: Reques
   return body as T;
 };
 
-const META_ROUTE_PATH = "/_meta";
+export interface ServedModel {
+  readonly model: MetaModelRead;
+  readonly revision: number;
+  readonly maxLimit: number;
+  readonly entities: readonly MetaRead[];
+}
 
-/** Fetch the model document and where it is served, and build the browser model from them. */
-export async function loadClientModel(fetcher: EntityFetcher): Promise<ClientModel> {
-  const [document, served] = await Promise.all([fetcher<unknown>(META_ROUTE_PATH), fetcher<ServedInfo>(SERVED_ROUTE_PATH)]);
-  return buildClientModel(document, served);
+export async function loadServedModel(fetcher: EntityFetcher): Promise<ServedModel> {
+  const [document, served] = await Promise.all([fetcher<unknown>("/_meta"), fetcher<ServedInfo>(SERVED_ROUTE_PATH)]);
+  const model = loadMetaModel(document);
+  const servedNames = new Set(Object.keys(served.collections));
+  const entities = model.objects().filter((o) => servedNames.has(o.name));
+  return { model, revision: served.revision, maxLimit: served.pagination?.maxLimit ?? 1000, entities };
 }
 
 export async function servedRevision(fetcher: EntityFetcher): Promise<number> {
   return (await fetcher<ServedInfo>(SERVED_ROUTE_PATH)).revision;
 }
 
-/** One line a person can read, for a refusal that is not about a particular field. */
 export function describeError(error: unknown): string {
   if (!(error instanceof ApiError)) return error instanceof Error ? error.message : String(error);
   const body = error.body;
-  if (!isRecord(body)) return `The server answered ${error.status}.`;
-  const allowed = Array.isArray(body["allowed"]) ? ` Allowed: ${body["allowed"].join(", ")}.` : "";
-  const detail = Object.entries(body)
-    .filter(([key, value]) => key !== "error" && key !== "allowed" && key !== "issues" && typeof value !== "object")
-    .map(([key, value]) => `${key} ${String(value)}`)
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return `The server answered ${error.status}.`;
+  const rec = body as Record<string, unknown>;
+  const allowed = Array.isArray(rec["allowed"]) ? ` Allowed: ${rec["allowed"].join(", ")}.` : "";
+  const detail = Object.entries(rec)
+    .filter(([k, v]) => k !== "error" && k !== "allowed" && k !== "issues" && typeof v !== "object")
+    .map(([k, v]) => `${k} ${String(v)}`)
     .join(", ");
-  return `${String(body["error"])}${detail === "" ? "" : ` (${detail})`}.${allowed}`;
-}
-
-/**
- * The issues of a `validation` 400, by field path (`quantity`, `billingAddress.city`), or
- * undefined when the error is something else.
- */
-export function validationIssues(error: unknown): Map<string, string> | undefined {
-  if (!(error instanceof ApiError) || !isRecord(error.body) || !Array.isArray(error.body["issues"])) return undefined;
-  const byPath = new Map<string, string>();
-  for (const issue of error.body["issues"]) {
-    if (!isRecord(issue)) continue;
-    const path = Array.isArray(issue["path"]) ? issue["path"].join(".") : "";
-    if (!byPath.has(path)) byPath.set(path, String(issue["message"]));
-  }
-  return byPath;
+  return `${String(rec["error"])}${detail === "" ? "" : ` (${detail})`}.${allowed}`;
 }

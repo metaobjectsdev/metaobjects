@@ -3,8 +3,9 @@
 A runnable proof that an application can use the loaded metadata at runtime, with no code
 generated per entity.
 
-- `<MetaGrid entity="WorkOrder" />` and `<MetaForm entity="WorkOrder" />` take an entity
-  name and read everything else from the model the server serves at `GET /api/_meta`:
+- `<MetaList entity="WorkOrder" />`, `<MetaForm entity="WorkOrder" />` and
+  `<MetaRecord entity="WorkOrder" />` (from `@metaobjectsdev/tanstack` and `@metaobjectsdev/react`)
+  take an entity name and read everything else from the model the server serves at `GET /api/_meta`:
   columns, types, labels, enum members, relationships, validation limits, filter operators
   and sort.
 - One Fastify mount (`src/server/routes.ts`) serves every entity through `ObjectManager`.
@@ -74,16 +75,10 @@ src/server/
   main.ts                        the dev server: serve, SPA fallback, seed, watch the metadata
 src/served.ts                    what the browser needs beyond /_meta (the collection paths)
 src/client/
-  main.tsx, api.ts               mount the page; transport and error reading
+  main.tsx, api.ts               mount the page; load /_meta, transport and error reading
   screens.tsx, today-page.tsx    shared defineScreens config, demo roles, typed Today hand page
-  model.ts                       /_meta as the grid and the form read it
-  context.tsx                    the loaded model, for every component below it
-  meta-grid.tsx                  <MetaGrid entity="..." />
-  meta-form.tsx                  <MetaForm entity="..." />
-  controls.tsx, form-values.ts   one input per field, chosen from its metadata
-  format.ts                      how a stored value is shown
-  references.ts                  the row a foreign key points at
-  app.tsx                        the shell: generated ScreensApp + dynamic MetaGrid/MetaForm views
+  app.tsx                        the shell: generated ScreensApp + dynamic MetaList/MetaForm/MetaRecord views
+  app.css, index.html            page styles and the HTML shell
 scripts/measure.ts               the numbers in the write-up
 test/                            server contract tests and component tests
 ```

@@ -291,9 +291,32 @@ function orderable(value: string | number | boolean): string | number {
   return value;
 }
 
+const KEY_FILTER_OPS: readonly FilterOp[] = [FILTER_OP_EQ, FILTER_OP_IN];
+
+function singlePrimaryKeyField(entity: MetaObject): MetaField | undefined {
+  const pk = entity.primaryIdentity()?.fields ?? [];
+  if (pk.length !== 1) return undefined;
+  const field = entity.findField(pk[0]!);
+  return field !== undefined && !isCredential(field) ? field : undefined;
+}
+
+function readSearch(entity: MetaObject, raw: unknown): Filter | undefined {
+  if (typeof raw !== "string") return undefined;
+  const term = raw.trim();
+  if (term === "") return undefined;
+  const searchable = [...filterableFields(entity).values()].filter(
+    (f) => (f.subType === FIELD_SUBTYPE_STRING && f.attr(FIELD_ATTR_DB_COLUMN_TYPE) !== "jsonb") || f.subType === FIELD_SUBTYPE_ENUM,
+  );
+  if (searchable.length === 0) return undefined;
+  const pattern = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
+  const clauses: Filter[] = searchable.map((f) => ({ [f.name]: { $like: pattern } }));
+  return clauses.length === 1 ? clauses[0] : { $or: clauses };
+}
+
 function readFilter(entity: MetaObject, raw: unknown): Filter | undefined {
   if (raw === undefined) return undefined;
   const allowed = filterableFields(entity);
+  const pkField = singlePrimaryKeyField(entity);
   if (!isRecord(raw)) {
     throw new ListQueryError(ERROR_INVALID_FILTER_FIELD, "filter must be filter[<field>][<op>]=<value>.", {
       field: "", allowed: [...allowed.keys()],
@@ -303,13 +326,15 @@ function readFilter(entity: MetaObject, raw: unknown): Filter | undefined {
   // clause object, so a range (`gte` and `lte` on one field) is two clauses under `$and`.
   const clauses: Filter[] = [];
   for (const [name, spec] of Object.entries(raw)) {
-    const field = allowed.get(name);
+    const declaredField = allowed.get(name);
+    const isKeyOnly = declaredField === undefined && pkField !== undefined && pkField.name === name;
+    const field = declaredField ?? (isKeyOnly ? pkField : undefined);
     if (field === undefined) {
       throw new ListQueryError(ERROR_INVALID_FILTER_FIELD, `Unknown filter field "${name}".`, {
         field: name, allowed: [...allowed.keys()],
       });
     }
-    const ops = opsForField(field);
+    const ops = isKeyOnly ? KEY_FILTER_OPS : opsForField(field);
     // A bare value is `eq`.
     const byOp = isRecord(spec) ? spec : { [FILTER_OP_EQ]: spec };
     for (const [opName, value] of Object.entries(byOp)) {
@@ -440,5 +465,10 @@ export function readListQuery(
   }
   if (orderBy.length > 0) opts.orderBy = orderBy;
   const withCount = query["withCount"] === "1" || query["withCount"] === true;
-  return { filter: readFilter(entity, query["filter"]), opts, withCount };
+  const baseFilter = readFilter(entity, query["filter"]);
+  const searchFilter = readSearch(entity, query["search"]);
+  const filter = baseFilter !== undefined && searchFilter !== undefined
+    ? { $and: [baseFilter, searchFilter] }
+    : (baseFilter ?? searchFilter);
+  return { filter, opts, withCount };
 }
