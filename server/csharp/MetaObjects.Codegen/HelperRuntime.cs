@@ -100,6 +100,7 @@ public static class HelperRuntime
         "RouteErrors.cs",
         "ServiceRuntime.cs",
         "CallTimers.cs",
+        "TimersEndpoint.cs",
     ];
 
     /// <summary>MetaObjects.Codegen/Runtime/ files that are CORE and never copied (see the header).</summary>

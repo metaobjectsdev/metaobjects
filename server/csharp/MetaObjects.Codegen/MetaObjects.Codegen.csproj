@@ -120,5 +120,6 @@
     <EmbeddedResource Include="../MetaObjects.AspNetCore/RouteErrors.cs" LogicalName="MetaObjects.AspNetCore.RouteErrors.cs" Visible="false" />
     <EmbeddedResource Include="../MetaObjects.AspNetCore/ServiceRuntime.cs" LogicalName="MetaObjects.AspNetCore.ServiceRuntime.cs" Visible="false" />
     <EmbeddedResource Include="../MetaObjects.AspNetCore/CallTimers.cs" LogicalName="MetaObjects.AspNetCore.CallTimers.cs" Visible="false" />
+    <EmbeddedResource Include="../MetaObjects.AspNetCore/TimersEndpoint.cs" LogicalName="MetaObjects.AspNetCore.TimersEndpoint.cs" Visible="false" />
   </ItemGroup>
 </Project>
