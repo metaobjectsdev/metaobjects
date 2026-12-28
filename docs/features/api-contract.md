@@ -1135,7 +1135,8 @@ The surface:
   because a single path segment cannot name a multi-column key without matching other rows
   that share the first column. Omitting those routes emits no warning: TypeScript, Java and
   Python write a comment above the entity's routes naming the omitted routes and the
-  multi-column lookup helpers, and Kotlin logs at `INFO`.
+  multi-column lookup helpers, C# writes the same kind of comment in its routes file, and
+  Kotlin logs at `INFO`.
 - Filters apply to a projection's `field.decimal` and `field.float` fields as they do to
   an entity's. A decimal is written as "Type encodings" and [the wire setting](#the-wire-setting)
   say, as for an entity.
