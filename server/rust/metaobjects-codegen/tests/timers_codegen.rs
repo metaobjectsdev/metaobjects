@@ -114,10 +114,8 @@ sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio",
 tokio = { version = "1", features = ["rt", "macros", "net"] }
 "#;
 
-const PROBE_MAIN: &str = r##"
-use acme_tasks::TaskCreate;
-use acme_tasks_service::TasksService;
-use metaobjects::timers::{default_timers, timed, timed_async};
+const PROBE_HELPERS: &str = r##"
+use metaobjects::timers::default_timers;
 use serde_json::{Value, json};
 use sqlx::sqlite::SqlitePoolOptions;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -146,6 +144,12 @@ fn find(name: &str, kind: &str) -> Option<(u64, u64)> {
         .find(|r| r.name == name && r.kind == kind)
         .map(|r| (r.calls, r.failed))
 }
+"##;
+
+const PROBE_MAIN: &str = r##"
+use acme_tasks::TaskCreate;
+use acme_tasks_service::TasksService;
+use metaobjects::timers::{timed, timed_async};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
@@ -257,7 +261,11 @@ fn timers_enabled_wires_routes_services_and_stores_with_single_layer_timing() {
         ],
     );
     generate_all(&project, &[]);
-    let ws = generated_workspace("timers-on-ws", &project, Some((PROBE_DEPS, PROBE_MAIN)));
+    let ws = generated_workspace(
+        "timers-on-ws",
+        &project,
+        Some((PROBE_DEPS, &format!("{PROBE_HELPERS}{PROBE_MAIN}"))),
+    );
     assert_formatted(&ws);
     assert_builds(&ws, "timers-on");
     let _ = run_probe(&ws);
@@ -316,8 +324,92 @@ const RULES_MODEL: &str = r#"{ "metadata.root": { "package": "acme::flow", "chil
   ] } }
 ] } }"#;
 
+const RULES_PROBE_DEPS: &str = r#"
+acme_flow = { path = "../out/acme_flow" }
+acme_flow_service = { path = "../out/acme_flow_service" }
+acme_flow_http = { path = "../out/acme_flow_http" }
+meta_store = { path = "../out/meta_store" }
+metaobjects = "1.3"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+serde_json = "1"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite"] }
+tokio = { version = "1", features = ["rt", "macros", "net"] }
+"#;
+
+const RULES_PROBE_MAIN: &str = r##"
+use acme_flow_service::{Cx, FlowBodies, FlowService, ServiceError, SummaryAnswer};
+
+struct Bodies;
+
+impl<A: Send + Sync, C: meta_store::Conn + ?Sized> FlowBodies<A, C> for Bodies {
+    fn summary<'a>(
+        &'a self,
+        _cx: Cx<'a, A, C>,
+    ) -> impl std::future::Future<Output = SummaryAnswer> + Send + 'a {
+        async { Ok(acme_flow::Summary { count: 7 }) }
+    }
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .min_connections(1)
+        .idle_timeout(None)
+        .max_lifetime(None)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        r#"
+        CREATE TABLE "tickets" (
+            "id" INTEGER PRIMARY KEY NOT NULL,
+            "title" TEXT NOT NULL,
+            "status" TEXT NOT NULL DEFAULT 'open'
+        );
+        INSERT INTO "tickets" ("id", "title") VALUES (1, 'over http'), (2, 'direct');
+        "#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let svc = FlowService::<_, (), _>::new(pool.clone(), Bodies);
+    let app = axum::Router::new().nest("/api", acme_flow_http::router(svc, ()));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let (st, closed) = send(&addr, "POST", "/api/tickets/1/close", None).await;
+    assert_eq!(st, 200, "{closed}");
+    assert_eq!(find("acme::flow::Ticket", "close"), Some((1, 0)));
+    let (st, refused) = send(&addr, "POST", "/api/tickets/1/close", None).await;
+    assert_eq!(st, 409, "{refused}");
+    assert_eq!(find("acme::flow::Ticket", "close"), Some((2, 0)));
+
+    let (st, summary) = send(&addr, "GET", "/api/tickets/summary", None).await;
+    assert_eq!(st, 200, "{summary}");
+    assert_eq!(find("acme::flow::FlowApi", "summary"), Some((1, 0)));
+
+    let direct = FlowService::<_, (), _>::new(pool.clone(), Bodies);
+    direct.close_ticket(None, 2).await.unwrap();
+    assert_eq!(find("acme::flow::Ticket", "close"), Some((3, 0)));
+    assert!(matches!(
+        direct.close_ticket(None, 2).await,
+        Err(ServiceError::InvalidTransition)
+    ));
+    assert_eq!(find("acme::flow::Ticket", "close"), Some((4, 0)));
+
+    assert_eq!(direct.summary(None).await.unwrap().count, 7);
+    assert_eq!(find("acme::flow::FlowApi", "summary"), Some((2, 0)));
+
+    assert_eq!(find("acme::flow::Ticket", "get"), None);
+    assert_eq!(find("acme::flow::Ticket", "transition"), None);
+}
+"##;
+
 #[test]
-fn timers_enabled_formats_and_builds_lifecycles_and_declared_operations() {
+fn timers_enabled_times_lifecycle_transitions_and_declared_operations() {
     let gen_list = common::crate_generator_list();
     let project = Scratch::project(
         "timers-rules",
@@ -328,24 +420,15 @@ fn timers_enabled_formats_and_builds_lifecycles_and_declared_operations() {
         ],
     );
     generate_all(&project, &[]);
-    let ws = generated_workspace("timers-rules-ws", &project, None);
+    let ws = generated_workspace(
+        "timers-rules-ws",
+        &project,
+        Some((
+            RULES_PROBE_DEPS,
+            &format!("{PROBE_HELPERS}{RULES_PROBE_MAIN}"),
+        )),
+    );
     assert_formatted(&ws);
     assert_builds(&ws, "timers-rules");
-
-    let ops = project.read("generated/acme_flow_service/src/operations.rs");
-    assert!(
-        ops.contains(r#"meta_service::timed("acme::flow::FlowApi", "summary""#),
-        "declared operation must be timed under API key:\n{ops}"
-    );
-    let ticket_svc = project.read("generated/acme_flow_service/src/ticket.rs");
-    assert!(
-        ticket_svc.contains(r#"meta_service::timed("acme::flow::Ticket", "close""#),
-        "lifecycle transition must be timed under entity key:\n{ticket_svc}"
-    );
-    let http = project.read("generated/acme_flow_http/src/lib.rs");
-    assert!(
-        http.contains(r#"meta_http::timed("acme::flow::Ticket", "close""#)
-            && http.contains(r#"meta_http::timed("acme::flow::FlowApi", "summary""#),
-        "HTTP routes must time transitions and declared operations:\n{http}"
-    );
+    let _ = run_probe(&ws);
 }
