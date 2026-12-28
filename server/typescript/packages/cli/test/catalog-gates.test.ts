@@ -319,11 +319,19 @@ export default defineConfig({
     expect(warnings).not.toContain('"grid-hook"');
   });
 
-  test("derivedScreens: custom imports no per-entity modules and prints no requires hint", async () => {
-    const warnings = await warningsForYaml(UNGROUPED_SCREENS_YAML, [
+  test("derivedScreens: custom names only entity, whose types screens.places.ts imports", async () => {
+    const warnings = (
+      await warningsForYaml(UNGROUPED_SCREENS_YAML, [screensRoutes({ derivedScreens: "custom" })])
+    ).join("\n");
+    expect(warnings).toContain('"screens-routes" is wired');
+    expect(warnings).toContain('"entity"');
+    for (const name of ["form", "grid", "grid-hook", "hooks"]) expect(warnings).not.toContain(`"${name}"`);
+
+    const wired = await warningsForYaml(UNGROUPED_SCREENS_YAML, [
+      gen("entity"),
       screensRoutes({ derivedScreens: "custom" }),
     ]);
-    expect(warnings.filter((w) => w.includes("is wired but"))).toEqual([]);
+    expect(wired.filter((w) => w.includes("is wired but"))).toEqual([]);
   });
 
   test("catalog listing and meta eject still list grid-hook and hooks for screens-routes", async () => {

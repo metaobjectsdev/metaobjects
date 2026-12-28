@@ -439,12 +439,13 @@ function objectScreenWiring(
   return { parts, useGridDataGrid, canCreate, canUpdate, canDelete, drawsActions, hooks };
 }
 
-/** Stable names of the generators whose modules `renderScreensRoutesFile` imports for `model` and `opts`. */
+/** Stable names of the generators whose modules `screens.places.ts` and `screens.routes.tsx` import. */
 export function screensRoutesRequiredGenerators(
   model: ScreensPlacesModel,
   opts: Pick<ScreensRoutesRenderOpts, "derivedScreens" | "hasRecordPart"> = {},
 ): string[] {
-  if ((opts.derivedScreens ?? "generated") !== "generated" || model.objects.length === 0) return [];
+  if (model.objects.length === 0) return [];
+  if ((opts.derivedScreens ?? "generated") !== "generated") return ["entity"];
   const needed = new Set<string>(["entity"]);
   for (const obj of model.objects) {
     const { parts, useGridDataGrid, canCreate, hooks } = objectScreenWiring(model, obj, opts);
