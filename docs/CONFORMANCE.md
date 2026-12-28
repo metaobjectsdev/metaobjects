@@ -723,7 +723,7 @@ no per-port fixture. The corpus has six arms:
   Rust asserts the ledger through `metaobjects::requirement_check::scan_requirements` in
   `tests/dependency_conformance.rs` (matching its requirement gate).
   An eighth case refuses a new requirement declared into a dependency's package
-  (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`) on the load-time path.
+  (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`) before merge.
 - **Rules (1 of the resolution cases, `expectRules`).** The business-rules gate (ADR-0066) over a
   project that loads a dependency, under `rules.permissions.names: require`: a dependency's
   operation and derived commands are the publisher's contract and are never reported, while the
