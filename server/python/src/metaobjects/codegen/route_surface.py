@@ -32,7 +32,7 @@ from metaobjects.meta.core.object.object_constants import OBJECT_SUBTYPE_REPORT
 
 from ..apidocs import naming
 from .config import DEFAULT_API_PREFIX
-from .instance_artifacts import has_item_route, is_served_report
+from .instance_artifacts import has_composite_key, has_item_route, is_served_report
 from .model_walk import primary_key_fields
 from .runtime.shared_predicates import emits_writable_router, is_read_only_routed
 
@@ -40,6 +40,7 @@ from .runtime.shared_predicates import emits_writable_router, is_read_only_route
 #: collection GET (list) and POST (create), then the item GET / PATCH / PUT / DELETE.
 #: PATCH and PUT share a handler but are two registered routes, as in the router.
 _WRITABLE_VERBS: tuple[str, ...] = ("GET", "POST", "PATCH", "PUT", "DELETE")
+_WRITABLE_COLLECTION_VERBS: tuple[str, ...] = ("GET", "POST")
 
 #: The verbs a READ-ONLY router registers: the collection GET (list) and, when the
 #: object has an item route, the item GET. The write verbs are 405 refusals, not
@@ -95,9 +96,14 @@ def route_surface(
         return None
     prefix = api_prefix.rstrip("/")
     if emits_writable_router(entity):
-        # The writable surface emits its item routes unconditionally (the api-docs
-        # builder's `_add_rest_symbols` does the same), keyed on the router's pk_param.
         collection = f"{prefix}/{naming.collection_segment(entity)}"
+        if has_composite_key(entity):
+            return RouteSurface(
+                collection=collection,
+                item=None,
+                id_field=None,
+                verbs=_WRITABLE_COLLECTION_VERBS,
+            )
         return RouteSurface(
             collection=collection,
             item=f"{collection}/{{{naming.pk_param(entity.name)}}}",
@@ -140,9 +146,8 @@ def _collection_segment(entity: MetaObject) -> str:
 
 
 def _id_field(entity: MetaObject) -> str | None:
-    """The field item routes address a row by: the first component of the primary
+    """The field item routes address a row by: the single component of the primary
     identity, resolved (so an inherited identity counts — ADR-0039), or ``None`` when
-    the entity declares none. Mirrors TypeScript's ``itemRouteField``: the by-id query
-    and the mounted ``GET /:id`` read the same column."""
+    the entity declares none or a composite key."""
     fields = primary_key_fields(entity)
-    return fields[0] if fields else None
+    return fields[0] if len(fields) == 1 else None

@@ -59,7 +59,8 @@ from metaobjects.codegen.generators.tph_plan import (
     tph_credential_names,
     tph_plan_for,
 )
-from metaobjects.codegen.instance_artifacts import has_item_route
+from metaobjects.codegen.instance_artifacts import has_composite_key, has_item_route
+from metaobjects.meta.core.transition.lifecycle import primary_key_fields
 from metaobjects.source_resolution import primary_rdb_source
 from metaobjects.codegen.import_path import OUTPUT_LAYOUT_FLAT, ModuleScope, import_line, use_import
 from metaobjects.codegen.writer import CodeWriter, Piece, PyWriter, call, group, mapping, seq, str_lit
@@ -112,6 +113,7 @@ from ..runtime.fr010_field_mapping import is_required
 from ..runtime.m2m_codegen import (
     M2mDescriptor,
     build_object_index,
+    m2m_relationships,
     pk_field_name,
     resolve_m2m_descriptors,
 )
@@ -1684,9 +1686,29 @@ def _report_list_params(repo_class: str, *, policy_class: str | None = None) -> 
     ]
 
 
+def _composite_key_note(
+    entity: MetaObject,
+    api_prefix: str,
+    plural: str,
+    *,
+    has_m2m: bool = False,
+    read_only: bool = False,
+) -> str:
+    """Docstring note explaining omitted single-id routes for a composite-PK object."""
+    cols = ", ".join(primary_key_fields(entity))
+    omitted = "/{id} item routes and /{id}/<relation> routes" if has_m2m else "/{id} item routes"
+    noun = "Projection" if read_only else "Entity"
+    prefix = api_prefix.rstrip("/")
+    return (
+        f'{noun} "{entity.name}" has a composite primary key ({cols}); {omitted} are omitted — '
+        f"filter `GET {prefix}/{plural}?filter[...]` or query `{entity.name}Repository` / "
+        "`ObjectManagerDb.find_many` matching every key column instead."
+    )
+
+
 def _use_writable_imports(
     w: PyWriter, scope: ModuleScope, *, reject: bool, has_autoset: bool, pk_imports: tuple[str, ...],
-    redacts: bool = False, pk_type: str = "",
+    redacts: bool = False, pk_type: str = "", has_item: bool = True, needs_response: bool = True,
 ) -> None:
     """The imports every writable (plain or TPH) router module needs. *redacts*: the table
     holds a credential (see :func:`_write_constraint_except`)."""
@@ -1705,11 +1727,14 @@ def _use_writable_imports(
         w.use(name, "typing")
     for name in ("APIRouter", "Depends", "Query", "Request", "status"):
         w.use(name, "fastapi")
-    for name in ("JSONResponse", "Response"):
+    resp_imports = ("JSONResponse", "Response") if (has_item or needs_response) else ("JSONResponse",)
+    for name in resp_imports:
         w.use(name, "fastapi.responses")
     for name in ("BaseModel", "ValidationError"):
         w.use(name, "pydantic")
-    errors = ["classify_constraint_error", "pydantic_issues", "required_null_issues"]
+    errors = ["classify_constraint_error", "pydantic_issues"]
+    if has_item:
+        errors.append("required_null_issues")
     if redacts:
         errors.append("redacted_database_error")
     if reject:
@@ -1723,7 +1748,7 @@ def _use_writable_imports(
     ):
         w.use(name, _runtime_module("decimal_wire", scope))
     w.use("FilterPredicate", _runtime_module("filter_parser", scope))
-    _use_list_imports(w, scope, pk_type)
+    _use_list_imports(w, scope, pk_type if has_item else "")
 
 
 #: The most rows a report list answers when no cap is configured, the same default in every
@@ -1795,6 +1820,7 @@ class RouterGenerator:
         / ``int`` / ``str``). Override to add custom finder signatures or change the seam
         shape."""
         append_only = bool(getattr(self, "_current_append_only", False))
+        composite_pk = bool(getattr(self, "_current_composite_pk", False))
         w.gap()
         w.open(f"class {repo_class}(Protocol):")
         w.doc(
@@ -1802,7 +1828,7 @@ class RouterGenerator:
             *_LIST_QUERY_METHODS_DOC,
         )
         w.blank()
-        w.text(f"""
+        w.text("""
             def list(
                 self,
                 limit: int,
@@ -1811,10 +1837,11 @@ class RouterGenerator:
                 filters: _list[FilterPredicate],
             ) -> _list[Any]: ...
             def count(self, filters: _list[FilterPredicate]) -> int: ...
-            def find_by_id(self, id: {pk_type}) -> Any | None: ...
-            def create(self, dto: Any) -> Any: ...
         """)
-        if not append_only:
+        if not composite_pk:
+            w.line(f"def find_by_id(self, id: {pk_type}) -> Any | None: ...")
+        w.line("def create(self, dto: Any) -> Any: ...")
+        if not append_only and not composite_pk:
             w.text(f"""
                 def update(self, id: {pk_type}, dto: Any) -> Any | None: ...
                 def delete(self, id: {pk_type}) -> bool: ...
@@ -2352,9 +2379,20 @@ class RouterGenerator:
         # (m2m_relationships), so a subtype's list already includes relationships
         # inherited from the base or an abstract intermediate level — that overlap
         # with the base's own list is rule (b), not a bug.
-        base_m2m = resolve_m2m_descriptors(entity, object_index, column_naming)
+        composite_pk = has_composite_key(entity)
+        base_m2m = (
+            []
+            if composite_pk
+            else resolve_m2m_descriptors(entity, object_index, column_naming, skip_composite_source=True)
+        )
         sub_m2m: dict[str, list[M2mDescriptor]] = {
-            st.entity.name: resolve_m2m_descriptors(st.entity, object_index, column_naming)
+            st.entity.name: (
+                []
+                if composite_pk
+                else resolve_m2m_descriptors(
+                    st.entity, object_index, column_naming, skip_composite_source=True
+                )
+            )
             for st in plan.subtypes
         }
         all_mounts = [*base_m2m, *(d for st in plan.subtypes for d in sub_m2m[st.entity.name])]
@@ -2373,17 +2411,6 @@ class RouterGenerator:
         # and every call site below derive from this one map.
         m2m_target_discs = _m2m_target_discs(all_mounts)
 
-        w = PyWriter()
-        w.header(*generated_header_lines(short_name, _effective_fqn(entity)))
-        w.module_doc(
-            f"GENERATED — TPH polymorphic REST router for the {short_name} hierarchy "
-            "(single-table inheritance: polymorphic base + per-subtype CRUD).",
-            *_auth_docstring_lines(read_only=False, guarded=guarded, policy_class=policy_class or ""),
-        )
-        _use_writable_imports(
-            w, scope, reject=reject, has_autoset=has_autoset, pk_imports=pk.imports,
-            redacts=redact_as is not None, pk_type=pk_type,
-        )
         sub_exports: frozenset[str] = (
             subtype_exports
             if subtype_exports is not None
@@ -2391,6 +2418,35 @@ class RouterGenerator:
         )
         any_export = report_export or bool(sub_exports)
         export_wired = any_export or json_only
+
+        tph_doc_extra = (
+            [
+                "",
+                _composite_key_note(
+                    entity,
+                    api_prefix,
+                    plural,
+                    has_m2m=bool(m2m_relationships(entity))
+                    or any(bool(m2m_relationships(st.entity)) for st in plan.subtypes),
+                ),
+            ]
+            if composite_pk
+            else []
+        )
+        w = PyWriter()
+        w.header(*generated_header_lines(short_name, _effective_fqn(entity)))
+        w.module_doc(
+            f"GENERATED — TPH polymorphic REST router for the {short_name} hierarchy "
+            "(single-table inheritance: polymorphic base + per-subtype CRUD).",
+            *tph_doc_extra,
+            *_auth_docstring_lines(read_only=False, guarded=guarded, policy_class=policy_class or ""),
+        )
+        _use_writable_imports(
+            w, scope, reject=reject, has_autoset=has_autoset,
+            pk_imports=() if composite_pk else pk.imports,
+            redacts=redact_as is not None, pk_type="" if composite_pk else pk_type,
+            has_item=not composite_pk, needs_response=any_export,
+        )
         if any_export:
             w.use("jsonable_encoder", "fastapi.encoders")
             for name in (
@@ -2437,7 +2493,7 @@ class RouterGenerator:
         # modules). These are the wire-shaped validation models, NOT the read model.
         for st in plan.subtypes:
             sub = st.entity.name
-            if append_only:
+            if append_only or composite_pk:
                 use_import(w, import_line(scope.sibling(pkg_of(st.entity), sub), f"{sub}Create"))
             else:
                 use_import(w, import_line(scope.sibling(pkg_of(st.entity), sub), f"{sub}Create", f"{sub}Patch"))
@@ -2445,8 +2501,9 @@ class RouterGenerator:
         if getattr(self, "_timer_name", None) is not None:
             _write_timer_failure_helper(w, scope)
         _write_sort_clause_type(w)
-        w.gap()
-        w.line("_REQUIRED_FIELDS: frozenset[str] = ", _py_set_literal(required_names, frozen=True))
+        if not composite_pk:
+            w.gap()
+            w.line("_REQUIRED_FIELDS: frozenset[str] = ", _py_set_literal(required_names, frozen=True))
         w.gap()
         w.line("_DECIMAL_FIELDS: frozenset[str] = ", _py_set_literal(_decimal_field_names(hierarchy), frozen=True))
         _write_duration_fields(w, hierarchy, wire, scope)
@@ -2460,8 +2517,9 @@ class RouterGenerator:
         # FR-037 R1 — the names a PATCH must never write. Emitted even when EMPTY so
         # the generated module always carries the seam (an entity that later gains a
         # writeOnce field changes one literal, not the module's shape).
-        w.gap()
-        w.line("_FROZEN_FIELDS: frozenset[str] = ", _py_set_literal(frozen_names, frozen=True))
+        if not composite_pk:
+            w.gap()
+            w.line("_FROZEN_FIELDS: frozenset[str] = ", _py_set_literal(frozen_names, frozen=True))
         if reject:
             _write_known_fields(w, hierarchy)
         _write_denied_const(w, denied_names)
@@ -2493,7 +2551,7 @@ class RouterGenerator:
             *_LIST_QUERY_METHODS_DOC,
         )
         w.blank()
-        w.text(f"""
+        w.text("""
             def list(
                 self,
                 subtype: str | None,
@@ -2503,10 +2561,11 @@ class RouterGenerator:
                 filters: _list[FilterPredicate],
             ) -> _list[Any]: ...
             def count(self, subtype: str | None, filters: _list[FilterPredicate]) -> int: ...
-            def find_by_id(self, subtype: str | None, id: {pk_type}) -> Any | None: ...
-            def create(self, subtype: str, dto: Any) -> Any: ...
         """)
-        if not append_only:
+        if not composite_pk:
+            w.line(f"def find_by_id(self, subtype: str | None, id: {pk_type}) -> Any | None: ...")
+        w.line("def create(self, subtype: str, dto: Any) -> Any: ...")
+        if not append_only and not composite_pk:
             w.text(f"""
                 def update(self, subtype: str, id: {pk_type}, dto: Any) -> Any | None: ...
                 def delete(self, subtype: str, id: {pk_type}) -> bool: ...
@@ -2580,6 +2639,9 @@ class RouterGenerator:
             w.dedent()
             _write_constraint_except(w, redact_as)
             _close_def(w, sub_timer)
+
+            if composite_pk:
+                continue
 
             _open_def(
                 w, f"get_{plural}_{sfx}", [pk_arg, _repo_param(repo_class), *gp], "Any",
@@ -2680,16 +2742,17 @@ class RouterGenerator:
             json_only=export_wired and not report_export,
         )
         _close_def(w, base_timer)
-        _open_def(
-            w, f"get_{snake}", [pk_arg, _repo_param(repo_class), *gp], "Any",
-            f'@router.get("/{{{pk_param}}}")', timer_name=base_timer, timer_op="get",
-        )
-        _write_guard_check(w, crud_permission(entity, "get") if guarded else None)
-        key = _write_id_check(w, pk_param, pk_type, **bits)
-        w.line(f"row = repo.find_by_id(None, {key})")
-        _write_not_found(w, "row is None")
-        w.line("return render_wire(row, _WIRE)")
-        _close_def(w, base_timer)
+        if not composite_pk:
+            _open_def(
+                w, f"get_{snake}", [pk_arg, _repo_param(repo_class), *gp], "Any",
+                f'@router.get("/{{{pk_param}}}")', timer_name=base_timer, timer_op="get",
+            )
+            _write_guard_check(w, crud_permission(entity, "get") if guarded else None)
+            key = _write_id_check(w, pk_param, pk_type, **bits)
+            w.line(f"row = repo.find_by_id(None, {key})")
+            _write_not_found(w, "row is None")
+            w.line("return render_wire(row, _WIRE)")
+            _close_def(w, base_timer)
 
         # FW-8 rule (a): every relationship the BASE resolves — every row of the
         # shared table is a legitimate source, so this is the same shape a vanilla
@@ -2819,10 +2882,17 @@ class RouterGenerator:
                     subtype_exports=subtype_exports,
                 )
 
+        composite_pk = has_composite_key(entity)
         m2m: list[M2mDescriptor] = (
-            resolve_m2m_descriptors(entity, object_index, column_naming)
-            if object_index is not None
-            else []
+            []
+            if composite_pk
+            else (
+                resolve_m2m_descriptors(
+                    entity, object_index, column_naming, skip_composite_source=True
+                )
+                if object_index is not None
+                else []
+            )
         )
 
         short_name = entity.name
@@ -2855,15 +2925,23 @@ class RouterGenerator:
 
         # RESOLVING fields(): a credential inherited through extends is in this table too.
         redact_as = short_name if any(is_credential_field(f) for f in entity.fields()) else None
+        composite_doc = (
+            ["", _composite_key_note(entity, api_prefix, plural, has_m2m=bool(m2m_relationships(entity)))]
+            if composite_pk
+            else []
+        )
         w = PyWriter()
         w.header(*generated_header_lines(short_name, _effective_fqn(entity)))
         w.module_doc(
             f"GENERATED — REST router for {short_name} entity. Implements the cross-port API contract.",
+            *composite_doc,
             *_auth_docstring_lines(read_only=False, guarded=guarded, policy_class=policy_class or ""),
         )
         _use_writable_imports(
-            w, scope, reject=reject, has_autoset=has_autoset, pk_imports=pk.imports,
-            redacts=redact_as is not None, pk_type=pk_type,
+            w, scope, reject=reject, has_autoset=has_autoset,
+            pk_imports=() if composite_pk else pk.imports,
+            redacts=redact_as is not None, pk_type="" if composite_pk else pk_type,
+            has_item=not composite_pk, needs_response=report_export,
         )
         if report_export:
             w.use("jsonable_encoder", "fastapi.encoders")
@@ -2888,7 +2966,7 @@ class RouterGenerator:
         # field constraints run on POST / PATCH. These are the WIRE-shaped validation
         # models (auto-gen PK / @readOnly omitted from create; PK omitted from patch;
         # both keyed by field.name), NOT the read/entity-shape model.
-        if append_only:
+        if append_only or composite_pk:
             use_import(w, import_line(scope.sibling(scope.pkg, short_name), f"{short_name}Create"))
         else:
             use_import(
@@ -2902,11 +2980,12 @@ class RouterGenerator:
         _write_sort_clause_type(w)
         # FR-035 PATCH-2: an explicit null on a @required field (scalar or jsonb)
         # is a 400 — the update handler guards these before the repo call.
-        w.gap()
-        w.line(
-            "_REQUIRED_FIELDS: frozenset[str] = ",
-            _py_set_literal(_required_field_names(entity), frozen=True),
-        )
+        if not composite_pk:
+            w.gap()
+            w.line(
+                "_REQUIRED_FIELDS: frozenset[str] = ",
+                _py_set_literal(_required_field_names(entity), frozen=True),
+            )
         w.gap()
         w.line("_DECIMAL_FIELDS: frozenset[str] = ", _py_set_literal(_decimal_field_names([entity]), frozen=True))
         _write_duration_fields(w, [entity], wire, scope)
@@ -2920,8 +2999,9 @@ class RouterGenerator:
         # FR-037 R1 — the names a PATCH must never write (readOnly / writeOnce). Emitted
         # even when EMPTY so the generated module always carries the seam (an entity that
         # later gains a writeOnce field changes one literal, not the module's shape).
-        w.gap()
-        w.line("_FROZEN_FIELDS: frozenset[str] = ", _py_set_literal(_frozen_names(entity), frozen=True))
+        if not composite_pk:
+            w.gap()
+            w.line("_FROZEN_FIELDS: frozenset[str] = ", _py_set_literal(_frozen_names(entity), frozen=True))
         if reject:
             _write_known_fields(w, [entity])
         denied_names = _denied_names(entity)
@@ -2931,10 +3011,12 @@ class RouterGenerator:
             _identity_fields(entity, writable=True), report_export or json_only,
         )
         self._current_append_only = append_only
+        self._current_composite_pk = composite_pk
         try:
             self._emit_repository_protocol(w, repo_class, m2m, pk_type)
         finally:
             self._current_append_only = False
+            self._current_composite_pk = False
         self._emit_reverse_finders(w, entity)
         w.dedent()
         _write_get_repository(w, repo_class)
@@ -2964,7 +3046,11 @@ class RouterGenerator:
             **({"json_only": True} if json_only else {}),
             **_pk_bits(entity),
         )
-        handlers = ("list", "get", "create") if append_only else ("list", "get", "create", "update", "delete")
+        handlers = (
+            ("list", "create")
+            if composite_pk
+            else (("list", "get", "create") if append_only else ("list", "get", "create", "update", "delete"))
+        )
         for hname in handlers:
             self._emit_route_handler(
                 w,
@@ -2973,7 +3059,7 @@ class RouterGenerator:
                 **({"policy_class": policy_class, "permission": crud_permission(entity, hname)} if guarded else {}),
                 **({"redact_as": redact_as} if redact_as is not None else {}),
             )
-        if append_only:
+        if append_only and not composite_pk:
             self._emit_append_only_reject_handlers(w, snake, plural, pk_param)
 
         # FR-018 — M:N traversal routes: GET /{id}/<relationName> returns the
@@ -3126,10 +3212,18 @@ class RouterGenerator:
                 'verb answers 405 {"error": "method_not_allowed"}.',
             ]
             if item_route
-            else [
-                "Implements the cross-port API contract: GET list only (the resource has no",
-                'identity, so no item route); POST answers 405 {"error": "method_not_allowed"}.',
-            ]
+            else (
+                [
+                    'Implements the cross-port API contract: GET list; POST answers 405 {"error": "method_not_allowed"}.',
+                    "",
+                    _composite_key_note(entity, api_prefix, plural, read_only=True),
+                ]
+                if has_composite_key(entity)
+                else [
+                    "Implements the cross-port API contract: GET list only (the resource has no",
+                    'identity, so no item route); POST answers 405 {"error": "method_not_allowed"}.',
+                ]
+            )
         )
         w = PyWriter()
         w.header(*generated_header_lines(short_name, _effective_fqn(entity)))

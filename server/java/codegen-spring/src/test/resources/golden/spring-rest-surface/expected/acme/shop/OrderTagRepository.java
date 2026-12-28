@@ -3,11 +3,13 @@ package acme.shop;
 import com.metaobjects.generator.spring.runtime.FilterPredicate;
 import com.metaobjects.generator.spring.runtime.ListQuery;
 import java.util.List;
-import java.util.Optional;
 
 /**
  * GENERATED interface — consumer implements with their preferred persistence layer
  * (Spring Data JPA / jOOQ / plain JDBC). The matching OrderTagController delegates to this interface.
+ *
+ * <p>Composite primary key (orderId, tagId): single-id findById / update / patch / delete and single-id M:N finders are omitted —
+ * use list(...) filters or multi-column queries matching every key column instead.</p>
  */
 public interface OrderTagRepository {
     /** Sort directive parsed from the cross-port ?sort=<field>:asc|desc grammar. */
@@ -29,11 +31,7 @@ public interface OrderTagRepository {
     default long count(ListQuery query) {
         return count(query.predicates());
     }
-    Optional<OrderTagDto> findById(Long id);
     OrderTagDto create(OrderTagDto dto);
-    Optional<OrderTagDto> update(Long id, OrderTagDto dto);
-    Optional<OrderTagDto> patch(Long id, OrderTagPatch patch);
-    boolean delete(Long id);
 
     /** Reverse nav: the OrderTag rows whose orderId FK points at the given Order id (single indexed query). */
     List<OrderTagDto> findByOrder(Long orderId);

@@ -134,23 +134,35 @@ class ObjectManagerDb(ObjectManager):
             sql += f" RETURNING {', '.join(self._d.quote(c) for c in all_cols)}"
             result = self._driver.insert_returning(sql, tuple(params))
         else:
-            # No RETURNING (MySQL): insert, then re-read the row by its key -- the key the
-            # caller supplied, else the one the engine generated (AUTO_INCREMENT).
+            # No RETURNING (MySQL): insert, then re-read the row by every key column -- the key
+            # values the caller supplied, else AUTO_INCREMENT for a single-column key.
             generated = self._driver.insert_last_id(sql, tuple(params))
-            pk_field = self._primary_pk_field(entity)
-            supplied = data.get(pk_field)
-            pk_value = supplied if supplied is not None else generated
-            if pk_value is None or (supplied is None and pk_value == 0):
-                raise ValueError(
-                    f"create('{entity_name}'): the {self._d.name} engine cannot return a "
-                    f"generated key other than an AUTO_INCREMENT one, so supply a value for "
-                    f"'{pk_field}'"
-                )
-            written = self._select_by_key(entity, returning_fields, pk_field, pk_value, tph)
+            pk_fields = self._primary_pk_fields(entity)
+            if len(pk_fields) > 1:
+                key_values = {}
+                for pk_name in pk_fields:
+                    supplied = data.get(pk_name)
+                    if supplied is None:
+                        raise ValueError(
+                            f"create('{entity_name}'): the {self._d.name} engine requires every "
+                            f"composite primary-key field on insert (missing '{pk_name}')"
+                        )
+                    key_values[pk_name] = supplied
+                written = self._select_by_keys(entity, returning_fields, key_values, tph)
+            else:
+                pk_field = pk_fields[0]
+                supplied = data.get(pk_field)
+                pk_value = supplied if supplied is not None else generated
+                if pk_value is None or (supplied is None and pk_value == 0):
+                    raise ValueError(
+                        f"create('{entity_name}'): the {self._d.name} engine cannot return a "
+                        f"generated key other than an AUTO_INCREMENT one, so supply a value for "
+                        f"'{pk_field}'"
+                    )
+                written = self._select_by_key(entity, returning_fields, pk_field, pk_value, tph)
             if written is None:
                 raise RuntimeError(
-                    f"create('{entity_name}'): the inserted row {pk_field}={pk_value!r} "
-                    f"could not be read back"
+                    f"create('{entity_name}'): the inserted row could not be read back"
                 )
             result = written
         # Surface the RETURNING column OIDs (mapped to metadata field names) so the
@@ -162,12 +174,13 @@ class ObjectManagerDb(ObjectManager):
         # int-backed enums come back as integers; hand the caller the symbol.
         mapped = decode_read_row({f.name: f for f in returning_fields}, mapped, self._d)
         # #214: a write-through entity's INSERT RETURNING covers only the table (non-derived)
-        # columns; re-read the persisted row through the replica VIEW by PK so the returned row
-        # carries the derived origin.* fields (read-your-writes). find_by_id routes to the view.
+        # columns; re-read the persisted row through the replica VIEW by every PK column so the
+        # returned row carries the derived origin.* fields (read-your-writes).
         if entity.is_write_through():
-            reread = self.find_by_id(entity_name, mapped[self._primary_pk_field(entity)])
-            if reread is not None:
-                return reread
+            pk_filter = {f: mapped[f] for f in self._primary_pk_fields(entity)}
+            reread_rows = self.find_many(entity_name, pk_filter, limit=1)
+            if reread_rows:
+                return reread_rows[0]
         return mapped
 
     def _update_row(
@@ -320,22 +333,36 @@ class ObjectManagerDb(ObjectManager):
         key: Any,
         tph: TphSubtype | None,
     ) -> SelectResult | None:
-        """Read one row of the WRITE table by its key (TPH-scoped), or ``None``: how an
+        return self._select_by_keys(entity, fields, {pk_field: key}, tph)
+
+    def _select_by_keys(
+        self,
+        entity: MetaObject,
+        fields: list[MetaField],
+        keys: dict[str, Any],
+        tph: TphSubtype | None,
+    ) -> SelectResult | None:
+        """Read one row of the WRITE table by every key column (TPH-scoped), or ``None``: how an
         engine with no ``RETURNING`` hands back what it just wrote."""
         ph = self._d.placeholder
         cols = [column_of(f, self._column_naming) for f in fields]
-        pk = entity.find_field(pk_field)
-        if pk is None:
-            raise ValueError(f"Entity '{entity.name}' has no primary key field '{pk_field}'")
-        pk_col = column_of(pk, self._column_naming)
-        params: list[Any] = [coerce_key_value(pk, key)]
-        where = f"{self._d.quote(pk_col)} = {ph}"
+        where_parts: list[str] = []
+        params: list[Any] = []
+        for pk_field, key in keys.items():
+            pk = entity.find_field(pk_field)
+            if pk is None:
+                raise ValueError(f"Entity '{entity.name}' has no primary key field '{pk_field}'")
+            pk_col = column_of(pk, self._column_naming)
+            where_parts.append(f"{self._d.quote(pk_col)} = {ph}")
+            params.append(coerce_key_value(pk, key))
         if tph is not None:
-            where += f" AND {self._d.quote(column_of(entity.find_field(tph.field), self._column_naming))} = {ph}"
+            where_parts.append(
+                f"{self._d.quote(column_of(entity.find_field(tph.field), self._column_naming))} = {ph}"
+            )
             params.append(tph.value)
         sql = (
             f"SELECT {', '.join(self._d.quote(c) for c in cols)} "
-            f"FROM {self._relation(entity)} WHERE {where}"
+            f"FROM {self._relation(entity)} WHERE {' AND '.join(where_parts)}"
         )
         result = self._driver.select(sql, tuple(params))
         if not result.rows:

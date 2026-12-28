@@ -64,7 +64,8 @@
             { "field.long": { "name": "id" } },
             { "field.string": { "name": "name" } },
             { "identity.primary": { "name": "pk", "@fields": ["id"] } },
-            { "relationship.association": { "name": "courses", "@cardinality": "many", "@objectRef": "Course", "@through": "CatalogCourse" } }
+            { "relationship.association": { "name": "courses", "@cardinality": "many", "@objectRef": "Course", "@through": "CatalogCourse" } },
+            { "relationship.association": { "name": "allocations", "@cardinality": "many", "@objectRef": "Allocation", "@through": "CatalogAllocation" } }
           ]
         }
       },
@@ -135,6 +136,51 @@
             { "identity.primary": { "name": "pk", "@fields": ["aId", "aTenantId", "bId", "bTenantId"] } },
             { "identity.reference": { "name": "a", "@fields": ["aId", "aTenantId"], "@references": "Member.id,tenantId" } },
             { "identity.reference": { "name": "b", "@fields": ["bId", "bTenantId"], "@references": "Member.id,tenantId" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Allocation",
+          "children": [
+            { "source.rdb": { "@table": "allocations" } },
+            { "field.long": { "name": "tenantId", "@column": "tenant_id" } },
+            { "field.long": { "name": "regionId", "@column": "region_id" } },
+            { "field.long": { "name": "id" } },
+            { "field.string": { "name": "name" } },
+            { "identity.primary": { "name": "pk", "@fields": ["tenantId", "regionId", "id"] } },
+            { "relationship.association": { "name": "courses", "@cardinality": "many", "@objectRef": "Course", "@through": "AllocationCourse" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "CatalogAllocation",
+          "children": [
+            { "source.rdb": { "@table": "catalog_allocations" } },
+            { "field.long": { "name": "catalogId", "@column": "catalog_id" } },
+            { "field.long": { "name": "allocTenantId", "@column": "alloc_tenant_id" } },
+            { "field.long": { "name": "allocRegionId", "@column": "alloc_region_id" } },
+            { "field.long": { "name": "allocId", "@column": "alloc_id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["catalogId", "allocTenantId", "allocRegionId", "allocId"] } },
+            { "identity.reference": { "name": "catalog", "@fields": ["catalogId"], "@references": "Catalog" } },
+            { "identity.reference": { "name": "allocation", "@fields": ["allocTenantId", "allocRegionId", "allocId"], "@references": "Allocation" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "AllocationCourse",
+          "children": [
+            { "source.rdb": { "@table": "allocation_courses" } },
+            { "field.long": { "name": "tenantId", "@column": "tenant_id" } },
+            { "field.long": { "name": "regionId", "@column": "region_id" } },
+            { "field.long": { "name": "allocId", "@column": "alloc_id" } },
+            { "field.long": { "name": "courseTenantId", "@column": "course_tenant_id" } },
+            { "field.long": { "name": "courseId", "@column": "course_id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["tenantId", "regionId", "allocId", "courseTenantId", "courseId"] } },
+            { "identity.reference": { "name": "allocation", "@fields": ["tenantId", "regionId", "allocId"], "@references": "Allocation" } },
+            { "identity.reference": { "name": "course", "@fields": ["courseTenantId", "courseId"], "@references": "Course" } }
           ]
         }
       }

@@ -94,7 +94,7 @@ import { isAbstract } from "./instance-artifacts.js";
 import { isProjection, isWriteThrough } from "./projection/projection-detector.js";
 import { declaresTphDiscriminator, isTphSubtype, tphDiscriminatorBase, tphDiscriminatorPin, tphStorageObject } from "./tph.js";
 import { isReport } from "./source-detect.js";
-import { itemRouteField, servesReadApi } from "./api-surface.js";
+import { hasCompositeKey, itemRouteField, servesReadApi } from "./api-surface.js";
 import { tphPlan } from "./templates/tph-discriminator.js";
 import { buildRelationMap, type RelationMap } from "./relation-resolver.js";
 import { pkInfoOf } from "./pk-resolver.js";
@@ -566,11 +566,17 @@ export function modelPermissionsOf(root: MetaRoot): string[] {
     const relationMap = buildRelationMap(root);
     for (const obj of generatableObjects(root.children().filter(isMetaObject), root)) {
       if (!servesReadApi(obj)) continue;
-      // An object the service leaves out (a composite key) is still served by the flat routes.
-      const verbs = hasServiceOperations(obj) ? shapeOf(obj, root).verbs : DERIVED_OPERATIONS;
+      const composite = hasCompositeKey(obj);
+      const verbs = hasServiceOperations(obj)
+        ? shapeOf(obj, root).verbs
+        : composite
+          ? (declaresTphDiscriminator(obj) ? (["list"] as const) : (["list", "create"] as const))
+          : DERIVED_OPERATIONS;
       const appendOnly = isAppendOnlyObject(obj);
       for (const v of verbs) if (!appendOnly || (v !== "update" && v !== "delete")) out.add(crudPermission(obj, v));
-      for (const r of relationMap.get(obj.name) ?? []) if (r.junction !== undefined) out.add(crudPermission(r.target, "list"));
+      if (!composite) {
+        for (const r of relationMap.get(obj.name) ?? []) if (r.junction !== undefined) out.add(crudPermission(r.target, "list"));
+      }
     }
   }
   return [...out].sort();

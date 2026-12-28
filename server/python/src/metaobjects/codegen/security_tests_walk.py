@@ -23,7 +23,7 @@ from metaobjects.codegen.generators.tph_plan import (
     is_tph_subtype,
     tph_plan_for,
 )
-from metaobjects.codegen.instance_artifacts import has_item_route
+from metaobjects.codegen.instance_artifacts import has_composite_key, has_item_route
 from metaobjects.codegen.operation_walk import (
     collection_path,
     covered,
@@ -556,6 +556,7 @@ def security_tests_plan(
                     )
             continue
 
+        keyed = not has_composite_key(entity)
         plan = tph_plan_for(entity, object_index)
         if plan is not None:
             if "list" in expose_set:
@@ -571,7 +572,7 @@ def security_tests_plan(
                         sample_body_json=None,
                     )
                 )
-            if "get" in expose_set:
+            if keyed and "get" in expose_set:
                 raw_routes.append(
                     SecurityTestRoute(
                         method="GET",
@@ -584,18 +585,29 @@ def security_tests_plan(
                         sample_body_json=None,
                     )
                 )
-            raw_routes.extend(_m2m_routes_for(entity, base, guarded, entity.name))
+            if keyed:
+                raw_routes.extend(_m2m_routes_for(entity, base, guarded, entity.name))
             for st in plan.subtypes:
                 sub_base = f"{base}/{st.route_segment}"
                 entity_paths[id(st.entity)] = sub_base
-                sub_expose = (expose_set & {"list", "get", "create"}) if is_append_only(st.entity, root) else expose_set
+                sub_expose = (
+                    (expose_set & {"list", "create"})
+                    if not keyed
+                    else ((expose_set & {"list", "get", "create"}) if is_append_only(st.entity, root) else expose_set)
+                )
                 raw_routes.extend(_crud_routes_for(st.entity, sub_base, sub_expose, guarded, st.entity.name))
-                raw_routes.extend(_m2m_routes_for(st.entity, sub_base, guarded, st.entity.name))
+                if keyed:
+                    raw_routes.extend(_m2m_routes_for(st.entity, sub_base, guarded, st.entity.name))
             continue
 
-        ent_expose = (expose_set & {"list", "get", "create"}) if is_append_only(entity, root) else expose_set
+        ent_expose = (
+            (expose_set & {"list", "create"})
+            if not keyed
+            else ((expose_set & {"list", "get", "create"}) if is_append_only(entity, root) else expose_set)
+        )
         raw_routes.extend(_crud_routes_for(entity, base, ent_expose, guarded, entity.name))
-        raw_routes.extend(_m2m_routes_for(entity, base, guarded, entity.name))
+        if keyed:
+            raw_routes.extend(_m2m_routes_for(entity, base, guarded, entity.name))
 
     # Declared operations
     seen_ops: set[tuple[str, str]] = set()

@@ -14,11 +14,12 @@ convention, output unchanged). An `@generation: assigned` key is a create-requir
 the DTO. The cross-port `api-contract-conformance/key-types/` corpus gates a uuid, a string
 and an int key.
 
-A composite primary key still has no URL grammar in the cross-port contract
-(`/api/<entity>/{idA}_{idB}` or similar). For a writable entity with a composite key, the
-generated controller still mounts `/{id}` routes that take one `Long`, which cannot name a
-row by itself; a follow-up removes them. Read-only projections have no such routes. When the
-primary identity is absent or composite the generator falls back to `Long`.
+A composite primary key has no URL grammar in the cross-port contract
+(`/api/<entity>/{idA}_{idB}` or similar), so entities and projections with a composite key
+mount only collection routes (`GET` list and, for writable entities, `POST` create) and omit
+`/{id}` item routes, single-id M:N traversal routes, and single-id repository methods
+(`findById` / `update` / `patch` / `delete`). Generation emits no warning; the generated
+controller and repository carry a Javadoc note pointing to multi-column lookup instead.
 
 ## DTO equals `<Entity>` (no separate `<Entity>Insert` / `<Entity>Update`)
 

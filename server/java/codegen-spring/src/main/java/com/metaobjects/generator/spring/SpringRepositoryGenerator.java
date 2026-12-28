@@ -121,18 +121,25 @@ public class SpringRepositoryGenerator extends MultiFileDirectGeneratorBase<Meta
         // a hard-coded Long made this interface un-implementable against a uuid-keyed table.
         String pkType = SpringTypeMapper.primaryKeyJavaType(entity);
 
-        SpringJavaWriter w = newWriter(pkg, true);
+        boolean hasItem = !RestSurfaceGate.hasCompositeKey(entity);
+        SpringJavaWriter w = newWriter(pkg, hasItem);
         w.line("/**");
         w.commentLine(" * GENERATED interface — consumer implements with their preferred persistence layer");
         w.commentLine(" * (Spring Data JPA / jOOQ / plain JDBC). The matching " + shortName + "Controller delegates to this interface.");
+        if (!hasItem) {
+            w.commentLine(" *");
+            w.commentLine(" * <p>Composite primary key (" + String.join(", ", RestSurfaceGate.primaryKeyFields(entity))
+                + "): single-id findById / update / patch / delete and single-id M:N finders are omitted —");
+            w.commentLine(" * use list(...) filters or multi-column queries matching every key column instead.</p>");
+        }
         w.commentLine(" */");
         try (var cls = w.block("public interface " + repoName + " {")) {
             writeSortClause(w);
             w.blank();
             writeListAndCount(w, dtoName);
-            w.line("Optional<" + dtoName + "> findById(" + pkType + " id);");
+            if (hasItem) w.line("Optional<" + dtoName + "> findById(" + pkType + " id);");
             w.line(dtoName + " create(" + dtoName + " dto);");
-            if (!AppendOnly.isAppendOnly(entity, loader.getRoot())) {
+            if (hasItem && !AppendOnly.isAppendOnly(entity, loader.getRoot())) {
                 w.line("Optional<" + dtoName + "> update(" + pkType + " id, " + dtoName + " dto);");
                 // FR-035: presence-tracked partial update. The <Entity>Patch carries the
                 // absent/null/value tristate the full DTO cannot, so an explicit null clears a
@@ -248,19 +255,26 @@ public class SpringRepositoryGenerator extends MultiFileDirectGeneratorBase<Meta
         // already proved planFor(entity, loader) resolves.
         TphPlan.Plan plan = TphPlan.planFor(base, loader);
 
-        SpringJavaWriter w = newWriter(pkg, true);
+        boolean hasItem = !RestSurfaceGate.hasCompositeKey(base);
+        SpringJavaWriter w = newWriter(pkg, hasItem);
         w.line("/**");
         w.commentLine(" * GENERATED TPH interface — consumer implements with their preferred persistence layer.");
         w.commentLine(" * Polymorphic operations span the single " + shortName
             + " table; the per-subtype operations are scoped to a discriminator value");
         w.commentLine(" * (injected by the matching " + shortName + "Controller from the URL segment).");
+        if (!hasItem) {
+            w.commentLine(" *");
+            w.commentLine(" * <p>Composite primary key (" + String.join(", ", RestSurfaceGate.primaryKeyFields(base))
+                + "): single-id findById / update / patch / delete and single-id M:N finders are omitted —");
+            w.commentLine(" * use list / listByType filters or multi-column queries matching every key column instead.</p>");
+        }
         w.commentLine(" */");
         try (var cls = w.block("public interface " + repoName + " {")) {
             writeSortClause(w);
             w.blank();
             w.line("// --- polymorphic (whole table) ---");
             writeListAndCount(w, dtoName);
-            w.line("Optional<" + dtoName + "> findById(" + pkType + " id);");
+            if (hasItem) w.line("Optional<" + dtoName + "> findById(" + pkType + " id);");
             w.blank();
             w.line("// --- per-subtype (scoped to the discriminator value) ---");
             w.line("List<" + dtoName
@@ -269,9 +283,9 @@ public class SpringRepositoryGenerator extends MultiFileDirectGeneratorBase<Meta
                 writeOldCallArguments(w);
                 w.line("return listByType(discriminator, limit, offset, clause, query.predicates());");
             }
-            w.line("Optional<" + dtoName + "> findByIdAndType(" + pkType + " id, String discriminator);");
+            if (hasItem) w.line("Optional<" + dtoName + "> findByIdAndType(" + pkType + " id, String discriminator);");
             w.line(dtoName + " createWithType(String discriminator, " + dtoName + " dto);");
-            if (!AppendOnly.isAppendOnly(base, loader.getRoot())) {
+            if (hasItem && !AppendOnly.isAppendOnly(base, loader.getRoot())) {
                 w.line("Optional<" + dtoName + "> updateByIdAndType(" + pkType + " id, String discriminator, "
                     + dtoName + " dto);");
                 // FR-036 Program B: presence-tracked partial update for a per-subtype route. `assigned` is a
@@ -284,28 +298,16 @@ public class SpringRepositoryGenerator extends MultiFileDirectGeneratorBase<Meta
                 w.line("boolean deleteByIdAndType(" + pkType + " id, String discriminator);");
             }
 
-            // FR-018 x FR-017 — M:N traversal inside a TPH hierarchy. A relationship declared on
-            // the BASE is legitimate for every row of the shared table, so it gets one whole-table
-            // finder (same shape + name as the vanilla repository's M:N finder). A relationship
-            // resolved by a CONCRETE SUBTYPE — its own, or inherited from the base — additionally
-            // gets a finder SCOPED to that subtype. The subtype-membership check is NOT this
-            // finder's obligation: the GENERATED controller (see SpringControllerGenerator#emitTph)
-            // composes repository.findByIdAndType(id, discriminator) — the same seam the per-subtype
-            // GET already gates on — BEFORE ever calling this finder, and short-circuits to an empty
-            // list, HTTP 200, when sourceId does not name a row of this subtype. That enforces the
-            // gate on every conforming implementation by construction, rather than leaving a
-            // documented obligation a copy-paste finder body could silently violate. Distinct method
-            // names per subtype are still required here (unlike the vanilla finder) because the
-            // interface cannot declare two methods with the same erasure that behave differently by
-            // discriminator.
-            w.blank();
-            w.line("// --- M:N traversal (whole-table, then per-subtype-scoped) ---");
-            for (SpringM2mSupport.M2mNav nav : SpringM2mSupport.resolve(base, loader)) {
-                writeM2mFinder(w, shortName, pkType, nav);
-            }
-            for (TphPlan.Subtype st : plan.subtypes()) {
-                for (SpringM2mSupport.M2mNav nav : SpringM2mSupport.resolve(st.entity(), loader)) {
-                    writeTphSubtypeM2mFinder(w, pkType, st, nav);
+            if (hasItem) {
+                w.blank();
+                w.line("// --- M:N traversal (whole-table, then per-subtype-scoped) ---");
+                for (SpringM2mSupport.M2mNav nav : SpringM2mSupport.resolve(base, loader)) {
+                    writeM2mFinder(w, shortName, pkType, nav);
+                }
+                for (TphPlan.Subtype st : plan.subtypes()) {
+                    for (SpringM2mSupport.M2mNav nav : SpringM2mSupport.resolve(st.entity(), loader)) {
+                        writeTphSubtypeM2mFinder(w, pkType, st, nav);
+                    }
                 }
             }
         }

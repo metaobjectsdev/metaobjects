@@ -1335,7 +1335,7 @@ configuration model that has not yet been specced.
 The full list is in
 [KNOWN_GAPS.md](https://github.com/metaobjectsdev/metaobjects/blob/main/server/java/codegen-spring/src/main/java/com/metaobjects/generator/spring/KNOWN_GAPS.md).
 In short: the generated controller and repository take the key's type from a single-field
-primary key (`UUID`, `String`, `Integer` or `Long`; for a writable entity with a composite key the controller still mounts `/{id}` routes that take one `Long`, which cannot name a row by itself, until a follow-up removes them; read-only projections have no such routes), request and response share one `<Entity>Dto` (no separate insert or update types),
+primary key (`UUID`, `String`, `Integer` or `Long`; entities and projections with a composite primary key mount only collection routes and omit single-id `/{id}` and `/{id}/<relation>` routes and repository methods, with a Javadoc comment naming what was omitted), request and response share one `<Entity>Dto` (no separate insert or update types),
 generated output parsers throw on bad input (there is no try-style variant) and need Jackson on
 the runtime classpath, and no stored-procedure callable generator exists (FR-015 ships in
 TypeScript, C# and Kotlin only). OMDB is data access only; schema migrations run in your own

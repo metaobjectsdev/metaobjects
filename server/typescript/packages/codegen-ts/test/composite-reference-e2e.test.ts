@@ -723,3 +723,124 @@ describe("TPH composite-PK queriesFile, write-through create read-back, and gene
     }
   });
 });
+
+describe("three-part primary key from shared composite-m2m fixture on SQLite", () => {
+  test("Allocation (3-part PK): no /:id routes, list/create work, related reads match all 3 columns, and Drizzle + node:sqlite find/update/delete match all 3 parts", async () => {
+    const fixtureDir = join(import.meta.dir, "../../../../../fixtures/persistence-conformance/composite-m2m");
+    const loaded = await new MetaDataLoader().load([
+      new InMemoryStringSource(readFileSync(join(fixtureDir, "meta.json"), "utf8"), { id: "meta.json" }),
+    ]);
+    expect(loaded.errors).toEqual([]);
+
+    const dir = mkdtempSync(join(import.meta.dir, ".mo-3part-"));
+    const sqlite = new Database(":memory:");
+    const app = Fastify();
+    try {
+      sqlite.exec(readFileSync(join(fixtureDir, "schema.sql"), "utf8"));
+      sqlite.exec(readFileSync(join(fixtureDir, "seed.sql"), "utf8"));
+      writeFileSync(
+        join(dir, "db.ts"),
+        "export type Db = any;\nexport const db: any = new Proxy({}, { get: (_, k) => (globalThis as any).__threePartDb[k] });\n",
+      );
+
+      await runGen({
+        config: defineConfig({
+          outDir: join(dir, "gen"),
+          outputLayout: "flat",
+          dialect: "sqlite",
+          extStyle: "none",
+          dbImport: "../db",
+          generators: [
+            entityFile({ runtimeImport: "@metaobjectsdev/runtime-ts" }),
+            queriesFile(),
+            routesFile({ runtimeImport: "@metaobjectsdev/runtime-ts" }),
+          ],
+        }),
+        metadata: loaded.root,
+        projectRoot: dir,
+      });
+      await runGen({
+        config: defineConfig({
+          outDir: join(dir, "node-sqlite"),
+          outputLayout: "flat",
+          dialect: "sqlite",
+          extStyle: "none",
+          dbImport: "../db",
+          generators: [nodeSqliteQueriesFile()],
+        }),
+        metadata: loaded.root,
+        projectRoot: dir,
+      });
+
+      const db = drizzle(sqlite);
+      (globalThis as Record<string, unknown>).__threePartDb = db;
+      const { allocationRoutes } = (await import(pathToFileURL(join(dir, "gen/Allocation.routes.ts")).href)) as {
+        allocationRoutes: (f: FastifyInstance) => Promise<void>;
+      };
+      const { catalogRoutes } = (await import(pathToFileURL(join(dir, "gen/Catalog.routes.ts")).href)) as {
+        catalogRoutes: (f: FastifyInstance) => Promise<void>;
+      };
+      await allocationRoutes(app);
+      await catalogRoutes(app);
+      await app.ready();
+
+      // List returns all 3 rows, including (1, 10, 100) and (1, 10, 200) differing only in part 3.
+      const listRes = await app.inject({ method: "GET", url: "/allocations" });
+      expect(listRes.statusCode).toBe(200);
+      expect(listRes.json().map((r: { name: string }) => r.name).sort()).toEqual(["East", "North", "South"]);
+
+      // Single-id addresses and single-id related reads answer 404.
+      for (const [method, url] of [
+        ["GET", "/allocations/1"],
+        ["PATCH", "/allocations/1"],
+        ["PUT", "/allocations/1"],
+        ["DELETE", "/allocations/1"],
+        ["GET", "/allocations/1/courses"],
+      ] as const) {
+        const res = await app.inject({
+          method,
+          url,
+          ...(method === "PATCH" || method === "PUT" ? { payload: { name: "Nope" } } : {}),
+        });
+        expect(res.statusCode).toBe(404);
+      }
+
+      // Single-PK Catalog(7) crossing a 3-part target link returns only South (1, 10, 200), not North (1, 10, 100).
+      const relRes = await app.inject({ method: "GET", url: "/catalogs/7/allocations" });
+      expect(relRes.statusCode).toBe(200);
+      expect(relRes.json().map((r: { name: string }) => r.name)).toEqual(["South"]);
+
+      // Drizzle queriesFile find / update / delete match all 3 key columns.
+      const q = await import(pathToFileURL(join(dir, "gen/Allocation.queries.ts")).href);
+      expect((await q.findAllocationById(db, 1, 10, 200))?.name).toBe("South");
+      expect((await q.updateAllocation(db, 1, 10, 200, { name: "South-Updated" }))?.name).toBe("South-Updated");
+      expect((await q.findAllocationById(db, 1, 10, 100))?.name).toBe("North");
+      expect(await q.deleteAllocationById(db, 1, 10, 200)).toBe(true);
+      expect(await q.findAllocationById(db, 1, 10, 200)).toBeNull();
+      expect((await q.findAllocationById(db, 1, 10, 100))?.name).toBe("North");
+
+      // node:sqlite queriesFile find / update / delete match all 3 key columns too.
+      const nq = await import(pathToFileURL(join(dir, "node-sqlite/Allocation.sqlite.ts")).href);
+      const nodeDb = {
+        prepare: (sql: string) => {
+          const stmt = sqlite.prepare(sql);
+          return {
+            setReadBigInts: () => {},
+            all: (...args: unknown[]) => stmt.all(...(args as [])),
+            run: (...args: unknown[]) => stmt.run(...(args as [])),
+          };
+        },
+      };
+      expect(nq.findAllocationById(nodeDb, 1, 10, 100)?.name).toBe("North");
+      expect(nq.updateAllocation(nodeDb, 1, 10, 100, { name: "North-Updated" })?.name).toBe("North-Updated");
+      expect(nq.findAllocationById(nodeDb, 1, 20, 100)?.name).toBe("East");
+      expect(nq.deleteAllocationById(nodeDb, 1, 10, 100)).toBe(true);
+      expect(nq.findAllocationById(nodeDb, 1, 10, 100)).toBeNull();
+      expect(nq.findAllocationById(nodeDb, 1, 20, 100)?.name).toBe("East");
+    } finally {
+      await app.close();
+      sqlite.close();
+      removeTree(dir);
+    }
+  });
+});

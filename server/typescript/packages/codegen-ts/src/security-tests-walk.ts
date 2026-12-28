@@ -733,8 +733,7 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
         continue;
       }
 
-      // Canonical `surface: "all"` stays aligned with the cross-port corpus until Java & Python omit composite item routes in piece 2.
-      const item = surface === "all" || !hasCompositeKey(obj);
+      const item = !hasCompositeKey(obj);
       const writableVerbs = (fixed: readonly CrudVerb[]) => {
         const base = item ? fixed : fixed.filter((v) => v === "list" || v === "create");
         return verbsOf(base, obj, opts.expose);

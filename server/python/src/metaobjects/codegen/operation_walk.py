@@ -36,7 +36,7 @@ from metaobjects.apidocs.naming import (
     snake_case,
 )
 from metaobjects.codegen.generators.tph_plan import is_tph_subtype, route_segment, tph_plan_for
-from metaobjects.codegen.instance_artifacts import has_item_route
+from metaobjects.codegen.instance_artifacts import has_composite_key, has_item_route
 from metaobjects.codegen.runtime.shared_predicates import emits_router, is_read_only_routed
 from metaobjects.codegen.value_objects import pkg_of
 from metaobjects.meta.core.api.api_constants import (
@@ -228,21 +228,33 @@ def crud_permissions_by_package(entities: list[MetaObject]) -> dict[str, list[st
             if has_item_route(obj):
                 perms.append(crud_permission(obj, "get"))
             continue
+        keyed = not has_composite_key(obj)
         plan = tph_plan_for(obj, object_index)
         if plan is not None:
             perms.append(crud_permission(obj, "list"))
-            perms.append(crud_permission(obj, "get"))
-            perms.extend(_m2m_list_permissions(obj))
+            if keyed:
+                perms.append(crud_permission(obj, "get"))
+                perms.extend(_m2m_list_permissions(obj))
             for st in plan.subtypes:
-                st_verbs = ("list", "get", "create") if is_append_only(st.entity) else CRUD_VERBS
+                st_verbs = (
+                    ("list", "create")
+                    if not keyed
+                    else (("list", "get", "create") if is_append_only(st.entity) else CRUD_VERBS)
+                )
                 for verb in st_verbs:
                     perms.append(crud_permission(st.entity, verb))
-                perms.extend(_m2m_list_permissions(st.entity))
+                if keyed:
+                    perms.extend(_m2m_list_permissions(st.entity))
             continue
-        entity_verbs = ("list", "get", "create") if is_append_only(obj) else CRUD_VERBS
+        entity_verbs = (
+            ("list", "create")
+            if not keyed
+            else (("list", "get", "create") if is_append_only(obj) else CRUD_VERBS)
+        )
         for verb in entity_verbs:
             perms.append(crud_permission(obj, verb))
-        perms.extend(_m2m_list_permissions(obj))
+        if keyed:
+            perms.extend(_m2m_list_permissions(obj))
     return {pkg: list(dict.fromkeys(ps)) for pkg, ps in by_pkg.items() if ps}
 
 

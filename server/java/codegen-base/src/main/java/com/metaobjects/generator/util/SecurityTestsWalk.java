@@ -154,11 +154,12 @@ public final class SecurityTestsWalk {
                 continue;
             }
 
+            boolean keyed = !RestSurfaceGate.hasCompositeKey(entity);
             List<MetaObject> subtypes = tphSubtypes(entity, loader);
             List<String> entityVerbs = AppendOnly.isAppendOnly(entity, root) ? APPEND_ONLY_VERBS : CRUD_VERBS;
             Set<String> baseVerbs = verbsOf(subtypes.isEmpty() ? entityVerbs : TPH_POLYMORPHIC_VERBS, expose);
-            addCrudRoutes(rawRoutes, entity, basePath, baseVerbs, guarded, false, false, true);
-            addM2mRoutes(rawRoutes, entity, basePath, guarded);
+            addCrudRoutes(rawRoutes, entity, basePath, baseVerbs, guarded, false, false, keyed);
+            if (keyed) addM2mRoutes(rawRoutes, entity, basePath, guarded);
 
             for (MetaObject st : subtypes) {
                 String seg = st.getMetaAttr(MetaObject.ATTR_DISCRIMINATOR_VALUE, false)
@@ -166,8 +167,8 @@ public final class SecurityTestsWalk {
                 String subPath = basePath + "/" + seg;
                 entityPaths.put(st, subPath);
                 List<String> subVerbs = AppendOnly.isAppendOnly(st, root) ? APPEND_ONLY_VERBS : CRUD_VERBS;
-                addCrudRoutes(rawRoutes, st, subPath, verbsOf(subVerbs, expose), guarded, false, false, true);
-                addM2mRoutes(rawRoutes, st, subPath, guarded);
+                addCrudRoutes(rawRoutes, st, subPath, verbsOf(subVerbs, expose), guarded, false, false, keyed);
+                if (keyed) addM2mRoutes(rawRoutes, st, subPath, guarded);
             }
         }
 
@@ -179,6 +180,7 @@ public final class SecurityTestsWalk {
                 if (!visited.add(entity)) continue;
                 if (!Lifecycles.isEntity(entity) || GeneratorUtil.isAbstract(entity)) continue;
                 if (RestSurfaceGate.isReadOnly(entity) || AppendOnly.isAppendOnly(entity, root)) continue;
+                if (RestSurfaceGate.hasCompositeKey(entity)) continue;
                 List<MetaData> transitions = RulesCheck.commandTransitions(root, root.getRulesSettings(), entity);
                 if (transitions.isEmpty()) continue;
                 String sampleId = sampleIdForSubtype(keySubtypeOf(entity, null), false);

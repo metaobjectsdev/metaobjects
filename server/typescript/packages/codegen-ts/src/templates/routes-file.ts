@@ -223,7 +223,9 @@ export function writeRoutesFile(
     : undefined;
 
   w.doc(
-    `Mount the 5 standard REST endpoints for ${entityName} using Drizzle directly.`,
+    compositePk
+      ? `Mount collection REST endpoints (GET list, POST create) for ${entityName} using Drizzle directly.`
+      : `Mount the 5 standard REST endpoints for ${entityName} using Drizzle directly.`,
     "",
     "Customize: register this as-is for stock CRUD, OR import the per-verb",
     "helpers (mountListRoute, mountGetRoute, ...) from",
@@ -634,8 +636,15 @@ function writeTphRoutesFile(
   w.doc(
     `Mount polymorphic + per-subtype REST endpoints for the ${baseName} TPH hierarchy.`,
     "",
-    `GET ${baseName}.$path (+ /:id) lists/gets the discriminated union; each`,
-    `/${baseName}.$path/<subtype> path is a full per-subtype CRUD set.`,
+    ...(compositePk
+      ? [
+          `GET ${baseName}.$path lists the discriminated union; each`,
+          `/${baseName}.$path/<subtype> path mounts collection list and create endpoints.`,
+        ]
+      : [
+          `GET ${baseName}.$path (+ /:id) lists/gets the discriminated union; each`,
+          `/${baseName}.$path/<subtype> path is a full per-subtype CRUD set.`,
+        ]),
     // The base path is read-only by construction (TPH_POLYMORPHIC_VERBS), but the
     // per-subtype mounts below it are full CRUD — so `expose` does narrow this file.
     ...authSeamDoc({ framework: "fastify", handlerName, narrowable: true, guarded }),

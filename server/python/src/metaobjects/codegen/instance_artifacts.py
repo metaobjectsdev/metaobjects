@@ -65,22 +65,31 @@ def is_served_report(obj: MetaObject) -> bool:
     return source is not None and source.effective_kind() == SOURCE_KIND_VIEW
 
 
+def has_composite_key(entity: MetaObject) -> bool:
+    """True when *entity* declares or inherits a composite (multi-column) primary identity."""
+    from metaobjects.meta.core.transition.lifecycle import primary_key_fields
+
+    return len(primary_key_fields(entity)) > 1
+
+
 def has_item_route(entity: MetaObject) -> bool:
     """Whether a read-only object gets a ``/{id}`` route, a ``find_by_id`` on its
     repository seam and the three item-verb refusals.
 
-    The object has one exactly when it DECLARES a primary identity (a single field, or a
-    composite one, which binds its FIRST field). Otherwise there is no declared key to
-    address a row by, so no item route is generated:
+    The object has one exactly when it DECLARES a single-column primary identity.
+    Otherwise there is no single-column key to address a row by, so no item route is generated:
 
     * a report (the declared node or its read model) NEVER has one, even if a derived
       field is named ``id``: it has no identity, and a row of it is not addressable;
     * a projection with no declared primary identity has none either, even when it has
-      a field named ``id``. "A field called ``id``" is a convention, not a key. This is
-      the rule of C#, Java and Kotlin, and of the cross-port ``projection/`` corpus.
+      a field named ``id``;
+    * a projection with a composite primary identity has none either, because one path
+      segment cannot name every key column.
 
-    ADR-0039: ``primary_identity()`` resolves, so an inherited identity counts.
+    ADR-0039: ``primary_key_fields()`` resolves, so an inherited identity counts.
     """
     if entity.sub_type == OBJECT_SUBTYPE_REPORT:
         return False
-    return entity.primary_identity() is not None
+    from metaobjects.meta.core.transition.lifecycle import primary_key_fields
+
+    return len(primary_key_fields(entity)) == 1

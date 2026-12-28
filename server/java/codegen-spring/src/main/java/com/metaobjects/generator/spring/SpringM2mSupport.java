@@ -1,6 +1,7 @@
 package com.metaobjects.generator.spring;
 
 import com.metaobjects.MetaRoot;
+import com.metaobjects.generator.util.RestSurfaceGate;
 import com.metaobjects.identity.ReferenceIdentity;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.loader.References;
@@ -78,14 +79,20 @@ public final class SpringM2mSupport {
 
     /**
      * Resolve every M:N relationship declared on {@code entity}. Returns an empty
-     * list when the entity declares none. Each entry's junction FK fields are
-     * derived from the junction's {@code identity.reference} children.
+     * list when the entity declares none, or when the entity (or its TPH storage
+     * base) has a composite primary key (a single path id cannot name the source
+     * record). Each entry's junction FK fields are derived from the junction's
+     * {@code identity.reference} children.
      *
      * @param entity the source entity
      * @param loader the loader (for the model root, to find junction + target entities)
      * @return the resolved M:N navigations, in declaration order
      */
     public static List<M2mNav> resolve(MetaObject entity, MetaDataLoader loader) {
+        MetaObject storage = tphStorageObject(entity);
+        if (RestSurfaceGate.hasCompositeKey(storage)) {
+            return List.of();
+        }
         MetaRoot root = loader.getRoot();
         String sourcePkg = SpringNaming.splitFqn(entity.getName())[0];
         List<M2mNav> out = new ArrayList<>();
@@ -141,5 +148,14 @@ public final class SpringM2mSupport {
                 targetDiscriminatorValue));
         }
         return out;
+    }
+
+    private static MetaObject tphStorageObject(MetaObject entity) {
+        if (TphPlan.isTphSubtype(entity)) {
+            for (MetaObject cur = entity.getSuperObject(); cur != null; cur = cur.getSuperObject()) {
+                if (cur.hasMetaAttr(MetaObject.ATTR_DISCRIMINATOR, false)) return cur;
+            }
+        }
+        return entity;
     }
 }

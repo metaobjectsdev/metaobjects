@@ -13,16 +13,25 @@ use metaobjects_codegen::project::load_project;
 const FIXTURE: &str = "../../../fixtures/persistence-conformance/composite-m2m";
 
 const PROBE_DEPS: &str = "acme_composite = { path = \"../out/acme_composite\" }\n\
+    acme_composite_http = { path = \"../out/acme_composite_http\" }\n\
+    acme_composite_service = { path = \"../out/acme_composite_service\" }\n\
     acme_composite_store = { path = \"../out/acme_composite_store\" }\n\
     meta_store = { path = \"../out/meta_store\" }\n\
+    axum = { version = \"0.8\", default-features = false, features = [\"http1\", \"tokio\"] }\n\
+    http-body-util = \"0.1\"\n\
     serde = \"1\"\n\
     serde_json = \"1\"\n\
     sqlx = { version = \"0.8\", default-features = false, features = [\"sqlite\", \"runtime-tokio\"] }\n\
-    tokio = { version = \"1\", features = [\"rt\", \"macros\"] }\n";
+    tokio = { version = \"1\", features = [\"rt\", \"macros\"] }\n\
+    tower = { version = \"0.5\", default-features = false, features = [\"util\"] }\n";
 
 const PROBE_MAIN: &str = r##"
 use acme_composite_store::{catalog, member};
+use axum::body::Body;
+use axum::http::Request;
+use http_body_util::BodyExt;
 use sqlx::Connection;
+use tower::ServiceExt;
 
 fn names<T: serde::Serialize>(rows: &[T]) -> Vec<String> {
     let mut out: Vec<String> = rows
@@ -31,6 +40,19 @@ fn names<T: serde::Serialize>(rows: &[T]) -> Vec<String> {
         .collect();
     out.sort();
     out
+}
+
+async fn http_call(app: &axum::Router, method: &str, uri: &str, body: &'static str) -> (u16, String) {
+    let req = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "application/json")
+        .body(Body::from(body))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status().as_u16();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8_lossy(&bytes).into_owned())
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -48,6 +70,7 @@ async fn main() {
         let relation = case["relation"].as_str().unwrap();
         let got = match (entity, relation) {
             ("Catalog", "courses") => names(&catalog::courses_of(&mut c, single_id, None, None).await.unwrap()),
+            ("Catalog", "allocations") => names(&catalog::allocations_of(&mut c, single_id, None, None).await.unwrap()),
             ("Member", "allies") => names(&member::allies_of(&mut c, single_id, None, None).await.unwrap()),
             _ => continue,
         };
@@ -62,6 +85,38 @@ async fn main() {
     }
     let ida = member::allies_of(&mut c, 1, None, None).await.unwrap();
     assert_eq!(names(&ida), ["Jo"], "a row sharing only the first key column must not match");
+
+    // Three-part primary key entity (Allocation) over generated axum routes on SQLite:
+    // list works, single-id routes answer 404, and Catalog(7).allocations matches all 3 columns.
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    sqlx::raw_sql(include_str!("../../schema.sql")).execute(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("../../seed.sql")).execute(&pool).await.unwrap();
+    let app = axum::Router::new().nest(
+        "/api",
+        acme_composite_http::router(acme_composite_service::CompositeService::<_, ()>::new(pool), ()),
+    );
+    let (st, body) = http_call(&app, "GET", "/api/allocations", "").await;
+    assert_eq!(st, 200, "GET /api/allocations: {body}");
+    let rows: Vec<serde_json::Value> = serde_json::from_str(&body).unwrap();
+    assert_eq!(names(&rows), ["East", "North", "South"]);
+    let (st, body) = http_call(&app, "GET", "/api/catalogs/7/allocations", "").await;
+    assert_eq!(st, 200, "GET /api/catalogs/7/allocations: {body}");
+    let rel_rows: Vec<serde_json::Value> = serde_json::from_str(&body).unwrap();
+    assert_eq!(names(&rel_rows), ["South"]);
+    for (method, uri) in [
+        ("GET", "/api/allocations/1"),
+        ("PATCH", "/api/allocations/1"),
+        ("PUT", "/api/allocations/1"),
+        ("DELETE", "/api/allocations/1"),
+        ("GET", "/api/allocations/1/courses"),
+    ] {
+        let (st, body) = http_call(&app, method, uri, "{}").await;
+        assert_eq!(st, 404, "{method} {uri} expected 404, got {st} ({body})");
+    }
     println!("OK");
 }
 "##;
@@ -74,10 +129,17 @@ fn composite_m2m_traversals_match_full_keys_on_sqlite() {
         "composite-m2m",
         &[
             (".metaobjects/config.json", r#"{ "schema_version": 1 }"#),
+            (
+                "metaobjects.config.json",
+                r#"{ "generators": ["entity", "rules-names", "contract-types", "repository", "service", "service-routes"] }"#,
+            ),
             ("metaobjects/meta.json", &read("meta.json")),
         ],
     );
-    generate_all(&project, &[]);
+    let mut opts = metaobjects_codegen::RunOptions::new(project.path());
+    opts.out_dir = std::path::PathBuf::from("generated");
+    metaobjects_codegen::run(&opts, &metaobjects_codegen::shipped_generators())
+        .unwrap_or_else(|e| panic!("gen failed: {e}"));
     let ws = generated_workspace(
         "composite-m2m-run",
         &project,

@@ -53,6 +53,7 @@ from metaobjects.codegen.value_objects import (
     provided_value_object_module,
 )
 from metaobjects.codegen.instance_artifacts import (
+    has_composite_key,
     has_item_route,
     is_abstract,
     is_served_report,
@@ -360,28 +361,25 @@ class PythonApiModelBuilder:
 
         from metaobjects.meta.core.object.append_only import is_append_only
 
-        # The router registers GET list, GET item, POST, and (when mutable) PATCH/PUT/DELETE item.
+        has_item = not has_composite_key(entity)
+        # The router registers GET list, POST create, and (for single-column keys) GET/PATCH/PUT/DELETE item.
         add("GET " + base_path, "list with pagination / sort / filters")
-        add("GET " + item, "fetch one by id")
+        if has_item:
+            add("GET " + item, "fetch one by id")
         add("POST " + base_path, "create")
-        if not is_append_only(entity, root):
+        if has_item and not is_append_only(entity, root):
             add("PATCH " + item, "update")
             add("PUT " + item, "update (PUT alias)")
             add("DELETE " + item, "delete")
 
-        # M:N traversal — GET /<source-plural>/{id}/<relation>. `docs` has no
-        # `GenConfig`/`--column-naming` of its own (see `cli.py`'s docs handler) and
-        # this loop reads only `.target_entity` / `.relation_name` off the
-        # descriptor — never a physical column/table name — so resolving it under
-        # the port default here changes nothing observable; threading a naming
-        # strategy through would mean inventing a config seam this command doesn't
-        # have, for a value nothing here would read.
-        for d in resolve_m2m_descriptors(entity, object_index):
-            target_name = d.target_entity
-            add(
-                "GET " + base_path + "/{" + pk + "}/" + d.relation_name,
-                f"M:N traversal — the related {target_name} rows",
-            )
+        # M:N traversal — GET /<source-plural>/{id}/<relation> (single-column keys only).
+        if has_item:
+            for d in resolve_m2m_descriptors(entity, object_index, skip_composite_source=True):
+                target_name = d.target_entity
+                add(
+                    "GET " + base_path + "/{" + pk + "}/" + d.relation_name,
+                    f"M:N traversal — the related {target_name} rows",
+                )
 
     # ----- templates ---------------------------------------------------------
 

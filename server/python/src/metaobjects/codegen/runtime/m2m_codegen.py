@@ -177,6 +177,7 @@ def resolve_m2m_descriptors(
     column_naming: str = DEFAULT_COLUMN_NAMING,
     *,
     on_warn: Callable[[str], None] | None = None,
+    skip_composite_source: bool = False,
 ) -> list[M2mDescriptor]:
     """Resolve every M:N navigation on *entity* into a build-time descriptor.
 
@@ -185,6 +186,11 @@ def resolve_m2m_descriptors(
     :class:`M2MDerivationError` — the loader validates this; reaching it here is a
     metadata error, surfaced loudly (never silently skipped).
     """
+    if skip_composite_source:
+        from metaobjects.codegen.instance_artifacts import has_composite_key
+
+        if has_composite_key(entity):
+            return []
     descriptors: list[M2mDescriptor] = []
     # The source is *entity* for every relation, so its route segment is
     # loop-invariant; only the target varies per relation.

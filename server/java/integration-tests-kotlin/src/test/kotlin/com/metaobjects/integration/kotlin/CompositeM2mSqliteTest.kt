@@ -153,11 +153,14 @@ class CompositeM2mSqliteTest {
             )
             assertEquals(listOf("Jo"), idaGot, "Ida (1, 1) must not match tenant 2's alliance row (1, 2)")
 
-            // Composite-PK sources (Person, Student) must not emit single-id relation helpers or M:N navs.
+            // Composite-PK sources (Person, Student, 3-part Allocation) must not emit single-id relation helpers or M:N navs.
             assertTrue(Files.notExists(outDir.resolve("acme/composite/PersonRelations.kt")), "Person has composite PK and must get no single-id relations helper")
             assertTrue(Files.notExists(outDir.resolve("acme/composite/StudentRelations.kt")), "Student has composite PK and must get no single-id relations helper")
+            assertTrue(Files.notExists(outDir.resolve("acme/composite/AllocationRelations.kt")), "Allocation has 3-part PK and must get no single-id relations helper")
             val person = loader.metaObjects.first { it.shortName == "Person" }
             assertTrue(KotlinM2mSupport.resolve(person, loader, Fr019SharedEnum.ProvidedEnumConfig.DECLARATION_PACKAGE).isEmpty())
+            val allocation = loader.metaObjects.first { it.shortName == "Allocation" }
+            assertTrue(KotlinM2mSupport.resolve(allocation, loader, Fr019SharedEnum.ProvidedEnumConfig.DECLARATION_PACKAGE).isEmpty())
 
             // 3. Generate Spring controllers for the same fixture and verify composite-PK controllers
             //    omit /{id} item routes (and /{id}/<relation>) while keeping collection GET + POST,
@@ -171,19 +174,66 @@ class CompositeM2mSqliteTest {
             assertTrue(studentCtrl.contains("@PostMapping"), "StudentController keeps POST create")
             assertTrue(!studentCtrl.contains("/{id}"), "StudentController must omit all /{id} item routes")
             assertTrue(!studentCtrl.contains("@DeleteMapping"), "StudentController must omit DELETE /{id}")
+            val allocCtrlSrc = Files.readString(outDir.resolve("acme/composite/AllocationController.kt"))
+            assertTrue(allocCtrlSrc.contains("@GetMapping"), "AllocationController keeps collection GET")
+            assertTrue(allocCtrlSrc.contains("@PostMapping"), "AllocationController keeps POST create")
+            assertTrue(!allocCtrlSrc.contains("/{id}"), "AllocationController must omit all /{id} item routes")
             val memberCtrl = Files.readString(outDir.resolve("acme/composite/MemberController.kt"))
             assertTrue(memberCtrl.contains("@GetMapping(\"/{id}\")"), "single-PK MemberController keeps GET /{id}")
             assertTrue(memberCtrl.contains("@DeleteMapping(\"/{id}\")"), "single-PK MemberController keeps DELETE /{id}")
             assertTrue(memberCtrl.contains("@GetMapping(\"/{id}/allies\")"), "single-PK MemberController keeps GET /{id}/allies")
 
-            // 4. API docs model agrees with controllers: composite-PK Student omits /{id} routes,
+            // 3b. Compile and mount generated AllocationController on MockMvc against real SQLite:
+            //     GET list + POST create work; one-id routes answer 404.
+            val allSources = Files.walk(outDir).use { stream ->
+                stream.filter { it.isRegularFile() && it.toString().endsWith(".kt") }
+                    .map { SourceFile.kotlin(outDir.relativize(it).toString().replace('/', '_'), it.readText()) }
+                    .toList()
+            }
+            val fullComp = KotlinCompilation().apply {
+                this.sources = allSources
+                inheritClassPath = true
+                messageOutputStream = System.err
+            }.compile()
+            assertEquals(KotlinCompilation.ExitCode.OK, fullComp.exitCode, "all composite-m2m Kotlin must compile: ${fullComp.messages}")
+            val mapper = ObjectMapper().registerKotlinModule()
+            val validator = jakarta.validation.Validation.buildDefaultValidatorFactory().validator
+            val allocCtrl = fullComp.classLoader.loadClass("acme.composite.AllocationController")
+                .getDeclaredConstructor(ObjectMapper::class.java, jakarta.validation.Validator::class.java)
+                .newInstance(mapper, validator)
+            val mvc = MockMvcBuilders.standaloneSetup(allocCtrl)
+                .setMessageConverters(MappingJackson2HttpMessageConverter().apply { objectMapper = mapper })
+                .build()
+            val listRes = mvc.perform(request(HttpMethod.GET, URI.create("/api/allocations"))).andReturn().response
+            assertEquals(200, listRes.status, listRes.contentAsString)
+            assertEquals(listOf("East", "North", "South"), mapper.readTree(listRes.contentAsString).map { it["name"].asText() }.sorted())
+            val postRes = mvc.perform(
+                request(HttpMethod.POST, URI.create("/api/allocations"))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"tenantId":1,"regionId":10,"id":300,"name":"West"}""")
+            ).andReturn().response
+            assertEquals(201, postRes.status, postRes.contentAsString)
+            for ((m, p) in listOf(
+                HttpMethod.GET to "/api/allocations/1",
+                HttpMethod.PATCH to "/api/allocations/1",
+                HttpMethod.PUT to "/api/allocations/1",
+                HttpMethod.DELETE to "/api/allocations/1",
+                HttpMethod.GET to "/api/allocations/1/courses",
+            )) {
+                val r = mvc.perform(request(m, URI.create(p))).andReturn().response
+                assertEquals(404, r.status, "$m $p expected 404")
+            }
+
+            // 4. API docs model agrees with controllers: composite-PK Student and 3-part Allocation omit /{id} routes,
             //    while single-PK Member keeps GET/PATCH/PUT/DELETE /{id} and /{id}/allies.
             val apiModel = KotlinApiModelBuilder(Fr019SharedEnum.ProvidedEnumConfig.DECLARATION_PACKAGE).build(loader, "composite-m2m")
-            val studentRest = apiModel.units.first { it.node == "Student" }.symbols
-                .filter { it.kind == ApiSymbolKind.REST }.map { it.name }
-            assertTrue(studentRest.any { it.startsWith("GET ") && !it.contains("{id}") }, "Student API docs keep collection GET: $studentRest")
-            assertTrue(studentRest.any { it.startsWith("POST ") }, "Student API docs keep POST: $studentRest")
-            assertTrue(studentRest.none { it.contains("{id}") }, "Student API docs must omit all /{id} routes: $studentRest")
+            for (compName in listOf("Student", "Allocation")) {
+                val compRest = apiModel.units.first { it.node == compName }.symbols
+                    .filter { it.kind == ApiSymbolKind.REST }.map { it.name }
+                assertTrue(compRest.any { it.startsWith("GET ") && !it.contains("{id}") }, "$compName API docs keep collection GET: $compRest")
+                assertTrue(compRest.any { it.startsWith("POST ") }, "$compName API docs keep POST: $compRest")
+                assertTrue(compRest.none { it.contains("{id}") }, "$compName API docs must omit all /{id} routes: $compRest")
+            }
             val memberRest = apiModel.units.first { it.node == "Member" }.symbols
                 .filter { it.kind == ApiSymbolKind.REST }.map { it.name }
             assertTrue(memberRest.any { it.endsWith("/{id}") && it.startsWith("GET ") }, "Member API docs keep GET /{id}: $memberRest")

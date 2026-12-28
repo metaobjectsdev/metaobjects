@@ -3,6 +3,8 @@
 # Extend in your own module (e.g. PostTag_extra.py) — nothing imports it for you.
 """GENERATED — REST router for PostTag entity. Implements the cross-port API contract.
 
+Entity "PostTag" has a composite primary key (postId, tagId); /{id} item routes are omitted — filter `GET /api/post_tags?filter[...]` or query `PostTagRepository` / `ObjectManagerDb.find_many` matching every key column instead.
+
 Auth: these endpoints are unauthenticated (`api.guard` is not `required`). Set
 `"api": {"guard": "required"}` in `.metaobjects/config.json` (and wire `service`)
 to ask the package policy on every verb, or include the router with a dependency,
@@ -18,11 +20,10 @@ from __future__ import annotations
 
 from builtins import list as _list
 from fastapi import APIRouter, Depends, Query, Request, status
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse
 from metaobjects.codegen.runtime.constraint_errors import (
     classify_constraint_error,
     pydantic_issues,
-    required_null_issues,
     unknown_body_keys,
     unreadable_body_issues,
     validation_envelope,
@@ -47,7 +48,6 @@ from metaobjects.codegen.runtime.list_query import (
     filter_rules,
     list_page_body,
     no_identity_refusal,
-    parse_integer_id,
     parse_list_query,
     repository_count,
     repository_rows,
@@ -56,7 +56,7 @@ from metaobjects.codegen.runtime.list_query import (
 from pydantic import BaseModel, ValidationError
 from typing import Annotated, Any, Protocol
 
-from .PostTag import PostTagCreate, PostTagPatch
+from .PostTag import PostTagCreate
 from .post_tag_filter_allowlist import POSTTAG_FILTER_OPS_BY_FIELD
 
 router = APIRouter(prefix="/api/post_tags", tags=["post_tags"])
@@ -67,9 +67,6 @@ class _SortClause(BaseModel):
 
     field: str
     direction: str
-
-
-_REQUIRED_FIELDS: frozenset[str] = frozenset({"postId", "tagId"})
 
 
 _DECIMAL_FIELDS: frozenset[str] = frozenset()
@@ -117,9 +114,6 @@ def _validated_value(valid: Any, raw: Any) -> Any:
     return raw
 
 
-_FROZEN_FIELDS: frozenset[str] = frozenset()
-
-
 _KNOWN_FIELDS: frozenset[str] = frozenset({"postId", "tagId"})
 
 
@@ -165,10 +159,7 @@ class PostTagRepository(Protocol):
         filters: _list[FilterPredicate],
     ) -> _list[Any]: ...
     def count(self, filters: _list[FilterPredicate]) -> int: ...
-    def find_by_id(self, id: int) -> Any | None: ...
     def create(self, dto: Any) -> Any: ...
-    def update(self, id: int, dto: Any) -> Any | None: ...
-    def delete(self, id: int) -> bool: ...
     def find_post_tags_by_post(self, post_id: Any) -> _list[Any]: ...
     def find_post_tags_by_post_in(self, post_id_values: _list[Any]) -> _list[Any]: ...
     def find_post_tags_by_tag(self, tag_id: Any) -> _list[Any]: ...
@@ -231,20 +222,6 @@ def list_post_tags(
     )
 
 
-@router.get("/{post_tag_id}")
-def get_post_tag(
-    post_tag_id: str,
-    repo: Annotated[PostTagRepository, Depends(get_repository)],
-) -> Any:
-    key = parse_integer_id(post_tag_id, 64)
-    if key is None:
-        return JSONResponse(status_code=400, content={"error": "invalid_id"})
-    row = repo.find_by_id(key)
-    if row is None:
-        return JSONResponse(status_code=404, content={"error": "not_found"})
-    return render_wire(row, _WIRE)
-
-
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_post_tag(
     dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
@@ -286,78 +263,3 @@ def create_post_tag(
         if failure is None:
             raise
         return JSONResponse(status_code=failure.status, content=failure.body())
-
-
-@router.patch("/{post_tag_id}")
-@router.put("/{post_tag_id}")
-def update_post_tag(
-    post_tag_id: str,
-    dto: Annotated[dict[str, Any] | None, Depends(_json_body)],
-    repo: Annotated[PostTagRepository, Depends(get_repository)],
-) -> Any:
-    key = parse_integer_id(post_tag_id, 64)
-    if key is None:
-        return JSONResponse(status_code=400, content={"error": "invalid_id"})
-    if dto is _INVALID_JSON:
-        return JSONResponse(status_code=400, content={"error": "invalid_json"})
-    if dto is None:  # the body was not a JSON object: the cross-port 400, not FastAPI's 422
-        return JSONResponse(
-            status_code=400, content=validation_envelope(unreadable_body_issues())
-        )
-    _unknown = unknown_body_keys(dto, _KNOWN_FIELDS)
-    if _unknown:
-        return JSONResponse(
-            status_code=400, content={"error": "unknown_fields", "fields": _unknown}
-        )
-    try:
-        dto = coerce_decimal_fields(dto, _DECIMAL_FIELDS, _DECIMAL_LIMITS, _NESTED_DECIMALS)
-    except ValueError as _exc:
-        return JSONResponse(
-            status_code=400, content=validation_envelope(value_error_issues(_exc))
-        )
-    # FR-035 PATCH-2: an explicit null on a @required field is a 400 — a present
-    # null on a NON-required field falls through and clears it, and an OMITTED
-    # required field is untouched (never a 400).
-    # FR-036: validate PRESENT, non-null values with the create rules (the
-    # all-optional patch model never fires required-checks on ABSENT fields).
-    _issues = required_null_issues(dto, _REQUIRED_FIELDS)
-    try:
-        _valid = PostTagPatch(**dto)
-    except ValidationError as _exc:
-        _issues += pydantic_issues(_exc.errors())
-    if _issues:
-        return JSONResponse(status_code=400, content=validation_envelope(_issues))
-    # SECURITY (1.2.1): only what the input model validated reaches the repository. A key
-    # it does not declare (an undeclared name, a server-generated id, a readOnly or derived
-    # field, a frozen one on update) is dropped silently, never 400'd.
-    dto = _validated_input(_valid, dto)
-    try:
-        saved = repo.update(key, dto)
-    except Exception as exc:
-        failure = classify_constraint_error(exc)
-        if failure is None:
-            raise
-        return JSONResponse(status_code=failure.status, content=failure.body())
-    if saved is None:
-        return JSONResponse(status_code=404, content={"error": "not_found"})
-    return render_wire(saved, _WIRE)
-
-
-@router.delete("/{post_tag_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_post_tag(
-    post_tag_id: str,
-    repo: Annotated[PostTagRepository, Depends(get_repository)],
-) -> Response:
-    key = parse_integer_id(post_tag_id, 64)
-    if key is None:
-        return JSONResponse(status_code=400, content={"error": "invalid_id"})
-    try:
-        deleted = repo.delete(key)
-    except Exception as exc:
-        failure = classify_constraint_error(exc)
-        if failure is None:
-            raise
-        return JSONResponse(status_code=failure.status, content=failure.body())
-    if not deleted:
-        return JSONResponse(status_code=404, content={"error": "not_found"})
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
