@@ -4,7 +4,7 @@
 import type { GeneratorRegistryEntry } from "@metaobjectsdev/codegen-ts";
 import { tanstackQuery } from "./tanstack-query.js";
 import { tanstackGrid } from "./tanstack-grid.js";
-import { tanstackGridHook } from "./tanstack-grid-hook.js";
+import { tanstackGridHook, gridHookRequiredForRun } from "./tanstack-grid-hook.js";
 import { screensRoutes, screensRoutesRequiredForRun } from "./screens-routes.js";
 import { REFERENCE_GENERATOR_NAMES } from "./reference-templates.js";
 
@@ -64,6 +64,7 @@ export const tanstackGeneratorRegistry: Record<string, GeneratorRegistryEntry> =
     // `filter`. Derived, not assumed: the probe fixture declares one precisely so this
     // edge is visible to the gate rather than left to prose.
     requires: ["entity", "grid", "hooks"],
+    requiresForRun: ({ generator, root }) => gridHookRequiredForRun(generator, root),
     runtimePackages: ["@metaobjectsdev/runtime-web", "@metaobjectsdev/tanstack"],
     runtimePeers: ["@tanstack/react-query", "@tanstack/react-table", "react"],
     configKeys: ["extStyle", "clientDirective"],

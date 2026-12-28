@@ -1,11 +1,22 @@
-import type { MetaObject } from "@metaobjectsdev/metadata";
+import type { MetaObject, MetaRoot } from "@metaobjectsdev/metadata";
 import { perEntity, type Generator, type GeneratorFactory, entityOutputPath, entityMetaFileName, renderEntityMetaFile, servesClientTier, isTphSubtype,
   withClientDirective, namesRef, namesConstArg,
   effectivePackage,
   assertNoProjectionWriteGroups,
 } from "@metaobjectsdev/codegen-ts";
 import { hasGridSurface, warnMissingDataGridLayout } from "./data-grid-gate.js";
-import { renderGridHookFile } from "./templates/grid-hook-file.js";
+import { gridHookRequiredGenerators, renderGridHookFile } from "./templates/grid-hook-file.js";
+
+const PACKAGED_GRID_HOOKS = new WeakSet<Generator>();
+
+export function gridHookRequiredForRun(
+  generator: Generator,
+  root: MetaRoot,
+): readonly string[] {
+  if (!PACKAGED_GRID_HOOKS.has(generator)) return ["entity", "grid", "hooks"];
+  const entities = root.objects().filter((o) => generator.filter?.(o) ?? true);
+  return gridHookRequiredGenerators(entities, root);
+}
 
 export interface TanstackGridHookOpts {
   filter?: (entity: MetaObject) => boolean;
@@ -122,5 +133,6 @@ export const tanstackGridHook = function tanstackGridHook(opts?: TanstackGridHoo
   if (opts?.target) {
     generator.target = opts.target;
   }
+  PACKAGED_GRID_HOOKS.add(generator);
   return generator;
 } as GeneratorFactory<TanstackGridHookOpts | void>;

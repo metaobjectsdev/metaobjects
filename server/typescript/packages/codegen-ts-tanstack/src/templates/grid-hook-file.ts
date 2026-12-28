@@ -89,6 +89,20 @@ function extractGrids(entity: MetaObject, root: MetaRoot): GridSpec[] {
   return out;
 }
 
+function gridImportsColumns(grid: Pick<GridSpec, "hasFilterPreset">): boolean {
+  return grid.hasFilterPreset;
+}
+
+/** Stable names of the generators whose modules `<Entity>.grid.ts` imports for `entities`. */
+export function gridHookRequiredGenerators(
+  entities: readonly MetaObject[],
+  root: MetaRoot,
+): string[] {
+  if (entities.length === 0) return [];
+  const needsGrid = entities.some((e) => extractGrids(e, root).some(gridImportsColumns));
+  return needsGrid ? ["entity", "grid"] : ["entity"];
+}
+
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
@@ -150,7 +164,7 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
   const rowsType = `{ rows: ${row}[]; total: number }`;
   for (const grid of grids) {
     const cap = capitalize(grid.name);
-    const preset = grid.hasFilterPreset ? w.use(`${lcEntity}${cap}Filter`, columnsModule) : undefined;
+    const preset = gridImportsColumns(grid) ? w.use(`${lcEntity}${cap}Filter`, columnsModule) : undefined;
     const initialSorting = grid.defaultSort
       ? `[{ id: ${str(grid.defaultSort.field)}, desc: ${JSON.stringify(grid.defaultSort.order === "desc")} }]`
       : "[]";
