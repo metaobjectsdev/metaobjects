@@ -3,6 +3,23 @@
 One row per `bun run prerelease:publish` that published or was cut short. The columns, and the rule
 to commit each row, are in docs/features/prerelease.md, section 2a.
 
+## Packs
+
+The packs have their own numbers and are published by `scripts/pack-prerelease.mjs`, which writes no row; add
+one by hand. The core table stays last, because the core script adds its row at the end of this file.
+
+| Pack | Candidate | Commit | Date (UTC) |
+|---|---|---|---|
+| config | 0.1.0-rc.2 | not known; same `src`, `dist` and changelog as `e31e01553aaa` | 2026-12-27 22:17 |
+| delivery | 0.1.0-rc.2 | not known; same `src`, `dist` and changelog as `e31e01553aaa` | 2026-12-27 22:17 |
+| cloudflare | 0.1.0-rc.2 | not known; same `src`, `dist` and changelog as `e31e01553aaa` | 2026-12-27 22:17 |
+| files | 0.1.0-rc.2 | `e31e01553aaa` | 2026-12-28 15:11 |
+| compose | 0.1.0-rc.1 | the commit that merged this row into `main` | after that merge |
+| railway | 0.1.0-rc.1 | the commit that merged this row into `main` | after that merge |
+| systemd | 0.1.0-rc.1 | the commit that merged this row into `main` | after that merge |
+
+## Core
+
 | Candidate | Commit | Date (UTC) | Registries |
 |---|---|---|---|
 | 1.3.0-rc.1 | `b7fc968cc2d7` | 2026-11-26 12:13 | npm, python, csharp, java |
@@ -15,4 +32,7 @@ to commit each row, are in docs/features/prerelease.md, section 2a.
 | 1.3.5-rc.1 | `dc3e9225a90f` | 2026-12-22 03:18 | npm, python, csharp, java, rust |
 | 1.3.5-rc.2 | `df28f2dbb86d` | 2026-12-22 09:00 | npm, python, csharp, java, rust |
 | 1.4.0-rc.2 | `f9ac9edb4762+dirty` | 2026-12-24 11:00 | npm |
+| 1.4.0-rc.3 | `e40d5ad6b3c3` | 2026-12-24 13:21 | npm |
+| 1.4.0-rc.4 | `9fb68371e215` | 2026-12-25 10:23 | npm |
 | 1.4.0-rc.5 | `fd93ffdca57d` | 2026-12-27 21:20 | npm, python, csharp, java, rust |
+| 1.4.0-rc.6 | `e31e01553aaa` | 2026-12-28 15:11 | npm, python, csharp, java, rust |
