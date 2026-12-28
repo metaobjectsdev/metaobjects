@@ -498,7 +498,17 @@ fn constraint(e: &sqlx::Error) -> Option<(&'static str, StatusCode)> {
         ErrorKind::ForeignKeyViolation => ("foreign_key", StatusCode::CONFLICT),
         ErrorKind::NotNullViolation => ("not_null", StatusCode::BAD_REQUEST),
         ErrorKind::CheckViolation => ("check", StatusCode::BAD_REQUEST),
-        _ => return None,
+        // sqlx returns ErrorKind::Other for PostgreSQL 23001 (restrict_violation) and SQLite 1811
+        // (SQLITE_CONSTRAINT_TRIGGER, which SQLite also uses for ON DELETE/UPDATE RESTRICT).
+        // User-defined SQLite triggers also report 1811 with arbitrary text, so 1811 classifies
+        // as foreign_key only when the database's own message is the exact fixed string.
+        _ => match db.code().as_deref() {
+            Some("23001") => ("foreign_key", StatusCode::CONFLICT),
+            Some("1811") if db.message() == "FOREIGN KEY constraint failed" => {
+                ("foreign_key", StatusCode::CONFLICT)
+            }
+            _ => return None,
+        },
     })
 }
 

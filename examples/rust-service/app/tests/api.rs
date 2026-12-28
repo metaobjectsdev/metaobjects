@@ -126,3 +126,51 @@ async fn real_sqlite_unique_violation_still_answers_409_constraint_violation() {
     assert_eq!(dup, 409, "{body}");
     assert_eq!(body, json!({ "error": "constraint_violation", "constraint": "unique" }));
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn sqlite_restrict_delete_answers_409_and_user_trigger_stays_500() {
+    let pool = tasks_app::database("sqlite::memory:").await.unwrap();
+    sqlx::raw_sql(
+        "PRAGMA foreign_keys = ON;\n\
+         CREATE TABLE subtasks (\n\
+           id INTEGER PRIMARY KEY NOT NULL,\n\
+           task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE RESTRICT\n\
+         );",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let app = axum::Router::new().nest("/api", tasks_app::app(pool.clone()));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let (status, task) =
+        send(&addr, "POST", "/api/tasks", ADA, Some(json!({ "title": "parent" }))).await;
+    assert_eq!(status, 201, "{task}");
+    let id = task["id"].as_i64().unwrap();
+    sqlx::query("INSERT INTO subtasks (task_id) VALUES (?)").bind(id).execute(&pool).await.unwrap();
+
+    let (status, body) = send(&addr, "DELETE", &format!("/api/tasks/{id}"), ADA, None).await;
+    assert_eq!(status, 409, "ON DELETE RESTRICT must answer 409: {body}");
+    assert_eq!(body, json!({ "error": "constraint_violation", "constraint": "foreign_key" }));
+
+    // A user-defined trigger also reports SQLite code 1811, even when its text contains
+    // "FOREIGN KEY constraint failed" as a substring or "23001"; it must remain 500 internal.
+    let (status, task2) =
+        send(&addr, "POST", "/api/tasks", ADA, Some(json!({ "title": "trigger-blocked" }))).await;
+    assert_eq!(status, 201, "{task2}");
+    let id2 = task2["id"].as_i64().unwrap();
+    sqlx::raw_sql(
+        "CREATE TRIGGER block_specific_delete BEFORE DELETE ON tasks \
+         WHEN OLD.title = 'trigger-blocked' \
+         BEGIN SELECT RAISE(ABORT, 'app trigger 23001: FOREIGN KEY constraint failed here'); END;",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, body) = send(&addr, "DELETE", &format!("/api/tasks/{id2}"), ADA, None).await;
+    assert_eq!(status, 500, "user trigger error must stay 500: {body}");
+    assert_eq!(body, json!({ "error": "internal" }));
+}
