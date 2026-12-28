@@ -32,6 +32,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from metaobjects.api_settings import api_of
+from metaobjects.timers_settings import timers_of
 from metaobjects.apidocs.naming import snake_case
 from metaobjects.codegen.constants import GENERATED_EDIT_NOTE, GENERATED_MARKER
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator
@@ -155,6 +156,7 @@ class ServiceGenerator:
         if ctx.loaded_root is None:
             return []
         op_pkgs = {p.pkg: p for p in packages_of(ctx.loaded_root)}
+        timers_on = timers_of(ctx.loaded_root).generate
         crud_by_pkg = (
             crud_permissions_by_package([o for o in ctx.entities if ctx.matches(o)])
             if api_of(ctx.loaded_root).guarded
@@ -167,7 +169,12 @@ class ServiceGenerator:
             module = service_module(pkg_name)
             files.append(EmittedFile(
                 path=claimed_module_path(ctx.claims, ctx.config, pkg_name, module, f"{pkg_name}::{module}"),
-                content=self.render(pkg, scope, extra_permissions=crud_by_pkg.get(pkg_name, ())),
+                content=self.render(
+                    pkg,
+                    scope,
+                    extra_permissions=crud_by_pkg.get(pkg_name, ()),
+                    **({"timers_on": True} if timers_on else {}),
+                ),
             ))
         if OWNED_RUNTIME and files:
             files.extend(_owned_runtime_files())
@@ -179,6 +186,7 @@ class ServiceGenerator:
         scope: ModuleScope = ModuleScope(),
         *,
         extra_permissions: Sequence[str] = (),
+        timers_on: bool = False,
     ) -> str:
         stem = service_stem(pkg.pkg)
         label = f"package {pkg.pkg}" if pkg.pkg else "the model's root package"
@@ -217,7 +225,12 @@ class ServiceGenerator:
         if all_perms:
             self.write_policy(w, scope, pkg, stem, permissions=all_perms)
         if has_ops:
-            self.write_service(w, scope, pkg, stem)
+            prev_timers = getattr(self, "_timers_on", False)
+            self._timers_on = timers_on
+            try:
+                self.write_service(w, scope, pkg, stem)
+            finally:
+                self._timers_on = prev_timers
         return w.to_string()
 
     def write_bodies(self, w: PyWriter, scope: ModuleScope, pkg: OperationPackage, stem: str) -> None:
@@ -286,6 +299,14 @@ class ServiceGenerator:
 
     def write_service(self, w: PyWriter, scope: ModuleScope, pkg: OperationPackage, stem: str) -> None:
         has_policy = bool(permissions_of(pkg))
+        timers_on = getattr(self, "_timers_on", False)
+        if timers_on:
+            w.use("open_layer", "metaobjects.timers")
+            refusal = w.use("ServiceRefusal", _runtime_module("service_runtime", scope))
+            w.gap()
+            w.open("def _is_server_failure(exc: BaseException) -> bool:")
+            w.line(f"return not (isinstance(exc, {refusal}) and exc.status < 500)")
+            w.dedent()
         w.use("Generic", "typing")
         w.gap()
         w.open(f"class {stem}Service(Generic[A]):")
@@ -333,8 +354,6 @@ class ServiceGenerator:
         w.doc(f"`{op.name}` ({op.kind}): {point}, then the body.")
         key_arg = "key" if op.keyed else "None"
         input_arg = "input" if op.input is not None else "None"
-        if op.permission is not None:
-            w.line(f'self._check("{op.permission}", actor, {key_arg}, {input_arg})')
         errors = ", ".join(f'"{e}"' for e in op.errors)
         args = []
         if op.input is not None:
@@ -343,7 +362,21 @@ class ServiceGenerator:
             args.append("query")
         args.append(f"{ctx_type}(actor, {key_arg}, ({errors}{',' if len(op.errors) == 1 else ''}))")
         call = f"self._bodies.{method_name(op)}({', '.join(args)})"
-        w.line(call if out == "None" else f"return {call}")
+        if getattr(self, "_timers_on", False):
+            owner = (
+                op.target.resolution_key()
+                if op.target is not None
+                else (op.node.parent.resolution_key() if op.node.parent is not None else op.node.resolution_key())
+            )
+            w.open(f"with open_layer({str_lit(owner)}, {str_lit(op.name)}, is_failure=_is_server_failure):")
+            if op.permission is not None:
+                w.line(f'self._check("{op.permission}", actor, {key_arg}, {input_arg})')
+            w.line(call if out == "None" else f"return {call}")
+            w.dedent()
+        else:
+            if op.permission is not None:
+                w.line(f'self._check("{op.permission}", actor, {key_arg}, {input_arg})')
+            w.line(call if out == "None" else f"return {call}")
         w.dedent()
 
 

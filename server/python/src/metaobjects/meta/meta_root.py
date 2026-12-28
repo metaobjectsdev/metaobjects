@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from ..naming import NamingRules
 from ..api_settings import ApiSettings
 from ..rules_settings import DEFAULT_RULES_SETTINGS, RulesSettings
+from ..timers_settings import DEFAULT_TIMERS_SETTINGS, TimersSettings
 from ..wire import WireFormat
 from .meta_data import MetaData
 
@@ -33,6 +34,8 @@ class MetaRoot(MetaData):
         self.rules_settings: RulesSettings = DEFAULT_RULES_SETTINGS
         # The project `api` setting (page size, unknown-field rule), attached the same way; read with `api_of()`.
         self.api: ApiSettings = ApiSettings()
+        # The project `timers` setting (`timers.generate`), attached the same way; read with `timers_of()`.
+        self.timers: TimersSettings = DEFAULT_TIMERS_SETTINGS
         # ADR-0072 — whether the project sets `tenancy`, attached the same way.
         self.tenancy_set: bool = False
         # The resolution keys of the top-level nodes only REFERENCE sources declare
