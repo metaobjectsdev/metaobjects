@@ -86,6 +86,8 @@ type Spec = {
   payload?: Partial<Coords>;
   /** What each port's own manifest reads — the discriminator that makes `--sat-out` safe. */
   manifest?: Partial<Coords>;
+  /** The Rust workspace version, which the payload does not carry. */
+  crates?: string;
   /** Whole-file body for both mirrors. Defaults to one consistent with `payload`. */
   llms?: string;
   /** Extra tags to create locally before the run (gate 6's tag line). Each is cut on its
@@ -125,6 +127,7 @@ function makeRepo(spec: Spec = {}): Fixture {
   const payload: Coords = { ...SHIPPED, ...spec.payload };
   const manifest: Coords = { ...SHIPPED, ...spec.manifest };
   const mirror = spec.llms ?? llms(payload);
+  const crates = spec.crates ?? manifest.npm;
 
   const files: Record<string, string> = {
     "examples/showcase/site-payload.json":
@@ -139,6 +142,8 @@ function makeRepo(spec: Spec = {}): Fixture {
     // must anchor on `<version>` and not be satisfied by the `4.0.0` above it.
     "server/java/pom.xml":
       `<project>\n  <modelVersion>4.0.0</modelVersion>\n  <version>${manifest.maven}</version>\n</project>\n`,
+    "server/rust/Cargo.toml":
+      `[workspace.package]\nversion = "${crates}"\n`,
     "scripts/site-inject-ci.mjs": "// deploy entrypoint (stub)\n",
     "scripts/site/inject.mjs": "// imported by the entrypoint (stub)\n",
     "site-reference/index.html": "<!doctype html><title>reference</title>\n",
@@ -149,8 +154,8 @@ function makeRepo(spec: Spec = {}): Fixture {
     // every test that does not specifically override or omit a guide.
     "docs/ports/typescript.md": `# TypeScript port\n\nThe reference implementation. Published to npm at \`${manifest.npm}\` as 13 packages.\n`,
     "docs/ports/csharp.md": `# C# port\n\nPublished to [NuGet](https://www.nuget.org/packages/MetaObjects) at \`${manifest.nuget}\` — five packages.\n\n\`\`\`xml\n<PackageReference Include="MetaObjects.AspNetCore" Version="${manifest.nuget}" />\n<PackageReference Include="MetaObjects.AspNetCore" Version="${manifest.nuget}" />\n\`\`\`\n`,
-    "docs/ports/rust.md": `# Rust port\n\nThe four crates are published on crates.io (since 1.3.0; ${manifest.npm} is the latest).\n\nAnother mention: ${manifest.npm} is the latest.\n`,
-    "docs/ports/java.md": `# Java port\n\nSet \`${"metaobjects.version"}\` to the current Maven Central release (\`${manifest.maven}\`).\n\n\`\`\`xml\n<metaobjects.version>${manifest.maven}</metaobjects.version>\n\`\`\`\n`,
+    "docs/ports/rust.md": `# Rust port\n\nThe four crates are published on crates.io (since 1.3.0; ${crates} is the latest).\n\nAnother mention: ${crates} is the latest.\n`,
+    "docs/ports/java.md": `# Java port\n\nSet \`${"metaobjects.version"}\` to the current Maven Central release (\`${manifest.maven}\`).\n\n\`\`\`xml\n<metaobjects.version>${manifest.maven}</metaobjects.version>\n\`\`\`\n\njava -jar metaobjects-codegen-spring-${manifest.maven}-cli.jar gen\n<dependency org="com.metaobjects" name="metaobjects-codegen-spring" rev="${manifest.maven}"/>\n`,
     "docs/ports/kotlin.md": `# Kotlin port\n\n<properties>\n  <metaobjects.version>${manifest.maven}</metaobjects.version>\n</properties>\n`,
     "server/java/README.md": `# Java\n\n\`\`\`xml\n<dependency>\n  <groupId>com.metaobjects</groupId>\n  <version>${manifest.maven}</version>\n</dependency>\n<dependency>\n  <groupId>com.metaobjects</groupId>\n  <version>${manifest.maven}</version>\n</dependency>\n\`\`\`\n`,
     ...spec.files,
@@ -633,7 +638,7 @@ describe("finish-release gate 5b: the language guides name this release", () => 
     "docs/ports/typescript.md": "# TypeScript port\n\nThe reference implementation. Published to npm at `0.24.6` as 13 packages.\n",
     "docs/ports/csharp.md": "# C# port\n\nPublished to [NuGet](https://www.nuget.org/packages/MetaObjects) at `0.24.6` — five packages.\n\n```xml\n<PackageReference Include=\"MetaObjects.AspNetCore\" Version=\"0.24.6\" />\n<PackageReference Include=\"MetaObjects.AspNetCore\" Version=\"0.24.6\" />\n```\n",
     "docs/ports/rust.md": "# Rust port\n\nThe four crates are published on crates.io (since 1.3.0; 0.24.6 is the latest).\n\nAnother mention: 0.24.6 is the latest.\n",
-    "docs/ports/java.md": "# Java port\n\nSet `${metaobjects.version}` to the current Maven Central release (`7.24.6`).\n\n```xml\n<metaobjects.version>7.24.6</metaobjects.version>\n```\n",
+    "docs/ports/java.md": "# Java port\n\nSet `${metaobjects.version}` to the current Maven Central release (`7.24.6`).\n\n```xml\n<metaobjects.version>7.24.6</metaobjects.version>\n```\n\njava -jar metaobjects-codegen-spring-7.24.6-cli.jar gen\n<dependency org=\"com.metaobjects\" name=\"metaobjects-codegen-spring\" rev=\"7.24.6\"/>\n",
     "docs/ports/kotlin.md": "# Kotlin port\n\n<properties>\n  <metaobjects.version>7.24.6</metaobjects.version>\n</properties>\n",
     "server/java/README.md": "# Java\n\n```xml\n<dependency>\n  <groupId>com.metaobjects</groupId>\n  <version>7.24.6</version>\n</dependency>\n<dependency>\n  <groupId>com.metaobjects</groupId>\n  <version>7.24.6</version>\n</dependency>\n```\n",
   };
@@ -649,7 +654,7 @@ describe("finish-release gate 5b: the language guides name this release", () => 
     const r = makeRepo({ files: stale }).run(RELEASE, "--check");
     expect(r.code).not.toBe(0);
     expect(r.out).toContain("docs/ports/typescript.md:3");
-    expect(r.out).toContain("names 0.24.5, but this release is 0.24.6");
+    expect(r.out).toContain("names 0.24.5, but this release ships 0.24.6");
   });
 
   test("a Maven guide naming the previous release is refused", () => {
@@ -657,7 +662,7 @@ describe("finish-release gate 5b: the language guides name this release", () => 
     const r = makeRepo({ files: stale }).run(RELEASE, "--check");
     expect(r.code).not.toBe(0);
     expect(r.out).toContain("docs/ports/java.md");
-    expect(r.out).toContain("names 7.24.5, but this release is 7.24.6");
+    expect(r.out).toContain("names 7.24.5, but this release ships 7.24.6");
   });
 
   test("a second stale place in one file is refused with its own line number", () => {
@@ -671,8 +676,31 @@ describe("finish-release gate 5b: the language guides name this release", () => 
     };
     const r = makeRepo({ files: stale }).run(RELEASE, "--check");
     expect(r.code).not.toBe(0);
-    expect(r.out).toContain("docs/ports/csharp.md");
-    expect(r.out).toMatch(/docs\/ports\/csharp\.md:\d+ names 0\.24\.5, but this release is 0\.24\.6/);
+    expect(r.out).toContain("docs/ports/csharp.md:7 names 0.24.5, but this release ships 0.24.6");
+  });
+
+  test.each([
+    ["the runnable jar's file name", "metaobjects-codegen-spring-7.24.6-cli.jar", "metaobjects-codegen-spring-7.24.5-cli.jar"],
+    ["the Ivy revision", 'rev="7.24.6"', 'rev="7.24.5"'],
+  ])("a stale version in %s is refused", (_place, current, previous) => {
+    const stale = { ...guideFiles, "docs/ports/java.md": guideFiles["docs/ports/java.md"].replace(current, previous) };
+    const r = makeRepo({ files: stale }).run(RELEASE, "--check");
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("names 7.24.5, but this release ships 7.24.6");
+  });
+
+  test("a sat-out NuGet's guide names its unmoved version", () => {
+    const payload: Coords = { ...SHIPPED, nuget: "0.24.5" };
+    const r = makeRepo({ payload, manifest: { nuget: "0.24.5" }, llms: llms(payload) })
+      .run(RELEASE, "--sat-out", "nuget", "--check");
+    expect(r.out).toContain("the language guides name this release");
+    expect(r.code).toBe(0);
+  });
+
+  test("crates that sat out keep their unmoved version in the Rust guide", () => {
+    const r = makeRepo({ crates: "0.24.5" }).run(RELEASE, "--check");
+    expect(r.out).toContain("the language guides name this release");
+    expect(r.code).toBe(0);
   });
 
   test("a missing guide is refused with its name", () => {

@@ -288,8 +288,11 @@ Amendment 2). Its last published version is 1.2.3, and it stays on the registry.
    rather than a tick), a tag that already exists (never move one — a moved tag silently
    changes what the site deploys), payload coordinates that disagree with what shipped, a
    missing injector / payload / `site-reference/`, **llms mirrors naming a version this
-   release did not ship on any line that makes a registry claim**, or a tag the deploy's
-   own filter would not resolve.
+   release did not ship on any line that makes a registry claim**, a language guide
+   (`docs/ports/typescript.md`, `csharp.md`, `rust.md`, `java.md`, `kotlin.md`,
+   `server/java/README.md`) naming a version its registry does not ship (a sat-out registry
+   keeps its old one; `rust.md` follows the workspace version in `server/rust/Cargo.toml`),
+   or a tag the deploy's own filter would not resolve.
 
    **The tag does not trigger the site.** After `finish-release` has pushed the tag, dispatch
    the website repository's **Deploy to GitHub Pages** workflow by hand (the previous releases
