@@ -13,7 +13,7 @@
 Paths are relative to the MetaObjects repository on GitHub.
 
 <!-- shared:start release-line — generated from agent-context/servers (the newer of the CLI package version and the last published release); edit that, not this block -->
-Written for MetaObjects 1.3.6 / Maven 8.3.6.
+Written for MetaObjects 1.4.0 / Maven 8.4.0.
 <!-- shared:end release-line -->
 
 **Metadata only (the model declared beside the code; no generated code compiled or shipped)** —
