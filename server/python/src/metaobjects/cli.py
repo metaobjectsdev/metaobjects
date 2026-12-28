@@ -2786,9 +2786,11 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
     # manifest when both prove nothing changed. CI and `--full` always render, and that full
     # render is the guard that catches anything the key missed. Neither `strict` nor the load
     # choice changes what is written, so the key is computed as `gen`'s default run.
-    identity = _skip_identity(args, config, _find_config(args), strict=False, baseline="default")
+    config_path = _find_config(args)
+    identity = _skip_identity(args, config, config_path, strict=False, baseline="default")
+    scope = _codegen_target_label(config, config_path)
     if _verify_may_answer(args, config, identity, root):
-        print("metaobjects verify: in sync (the model and every recorded file are unchanged "
+        print(f"metaobjects verify --codegen ({scope}): in sync (the model and every recorded file are unchanged "
               "since the last gen; pass --full to render and compare).")
         return 0
     # ADR-0058 Decision 3 — the loaded root's `naming` is THE strategy.
@@ -2949,7 +2951,9 @@ def _verify_codegen_config(args: argparse.Namespace) -> int:
         outdated.extend(rep.outdated)
         if _report_clean(rep.changed, rep.missing, rep.extra):
             if not rep.outdated:
-                print(f"metaobjects verify [{rep.names}]: in sync ({rep.expected_count} file(s)).")
+                other = args.metadata_dir is not None and Path(args.metadata_dir).resolve() != Path(config.metadata_dir()).resolve()
+                tag = f" [{rep.names}] ({scope})" if other else f" [{rep.names}]"
+                print(f"metaobjects verify{tag}: in sync ({rep.expected_count} file(s)).")
             continue
         failed = True
         print(
@@ -3454,6 +3458,41 @@ def _report_unloaded_model(failure: list[str], printed: set[str]) -> int:
     return 1
 
 
+DEFAULT_ADVISORY_LIMIT = 20
+ADVISORY_LIMIT_ALL = "all"
+
+
+def _parse_advisory_limit(raw: str | None) -> int | None:
+    if raw is None:
+        return DEFAULT_ADVISORY_LIMIT
+    if raw == ADVISORY_LIMIT_ALL:
+        return None
+    if not re.fullmatch(r"[0-9]+", raw) or int(raw) == 0:
+        raise ValueError(f"invalid --limit '{raw}'; expected a positive integer or '{ADVISORY_LIMIT_ALL}'")
+    return int(raw)
+
+
+def _print_capped_advisories(lines: list[str], limit: int | None) -> None:
+    shown = lines if limit is None else lines[:limit]
+    for line in shown:
+        print(line, file=sys.stderr)
+    withheld = len(lines) - len(shown)
+    if withheld > 0:
+        print(f"  …and {withheld} more. Raise the cap with --limit <n>, or --limit {ADVISORY_LIMIT_ALL}.", file=sys.stderr)
+
+
+def _format_model_rule_diagnostic(d: Diagnostic) -> str:
+    msg = d.message.replace(" (or run `meta upgrade --apply`)", " in the model file and re-run `metaobjects verify`")
+    return f"  {d.code}{'' if d.path is None else f' [{d.path}]'}: {msg}"
+
+
+def _codegen_target_label(config: ProjectConfig, config_path: Path | None) -> str:
+    cwd = Path.cwd().resolve()
+    rel = lambda p: str(p.resolve().relative_to(cwd)) if p.resolve().is_relative_to(cwd) else str(p.resolve())
+    meta_label = rel(Path(config.metadata_dir()))
+    return f"{rel(config_path)}, {meta_label}" if config_path is not None else meta_label
+
+
 def _run_field_lint_advisory(args: argparse.Namespace, model: "_VerifyModel | None") -> None:
     """The field AUTHORING lint (see :mod:`metaobjects.field_lint`) — runs on every
     ``verify``, whichever gates were selected. Warnings ONLY: it prints to stderr and
@@ -3474,11 +3513,16 @@ def _run_field_lint_advisory(args: argparse.Namespace, model: "_VerifyModel | No
         "(advisory — does not fail the build):",
         file=sys.stderr,
     )
-    for finding in findings:
-        print(f"  {finding.code} [{finding.path}]: {finding.message}", file=sys.stderr)
+    _print_capped_advisories(
+        [f"  {finding.code} [{finding.path}]: {finding.message}" for finding in findings],
+        getattr(args, "_advisory_limit", DEFAULT_ADVISORY_LIMIT),
+    )
 
 
-def _run_renames_advisory(model: "_VerifyModel | None") -> None:
+def _run_renames_advisory(
+    model: "_VerifyModel | None",
+    limit: int | None = DEFAULT_ADVISORY_LIMIT,
+) -> None:
     """What a rename in the model leaves for a person to do (ADR-0076, see
     :mod:`metaobjects.renames_check`) — runs on every ``verify``. Warnings ONLY: it prints to
     stderr and never changes the exit code.
@@ -3493,8 +3537,10 @@ def _run_renames_advisory(model: "_VerifyModel | None") -> None:
         "(advisory — does not fail the build):",
         file=sys.stderr,
     )
-    for finding in findings:
-        print(_format_requirement_diagnostic(finding), file=sys.stderr)
+    _print_capped_advisories(
+        [_format_requirement_diagnostic(finding) for finding in findings],
+        limit,
+    )
 
 
 #: Registry ids of the generators that mount REST routes (ADR-0066 Amendment 1 §1).
@@ -3592,11 +3638,14 @@ def _verify_requirements(args: argparse.Namespace, model: "_VerifyModel | None")
         require_verified=require_verified,
     )
     summary = summarise_requirements(model.root, scan)
+    limit = getattr(args, "_advisory_limit", DEFAULT_ADVISORY_LIMIT)
     if summary is None:
         # No requirement, so no summary line; the one finding about an ABSENT ledger
         # (WARN_REQUIREMENT_LEDGER_EMPTY) is still reported, as a warning.
-        for d in check_requirements(model.root, scan):
-            print(_format_requirement_diagnostic(d), file=sys.stderr)
+        _print_capped_advisories(
+            [_format_requirement_diagnostic(d) for d in check_requirements(model.root, scan)],
+            limit,
+        )
         return 0
 
     dependency_count = len(collection.dependencies) if collection is not None else 0
@@ -3621,8 +3670,7 @@ def _verify_requirements(args: argparse.Namespace, model: "_VerifyModel | None")
     warnings = [d for d in diagnostics if d.severity != SEVERITY_ERROR]
     for d in errors:
         print(_format_requirement_diagnostic(d), file=sys.stderr)
-    for d in warnings:
-        print(_format_requirement_diagnostic(d), file=sys.stderr)
+    _print_capped_advisories([_format_requirement_diagnostic(d) for d in warnings], limit)
     if errors:
         print(f"metaobjects verify — requirements: {len(errors)} error(s).", file=sys.stderr)
         return _wrong_exit(args)
@@ -3653,23 +3701,25 @@ def _verify_rules(args: argparse.Namespace, model: "_VerifyModel | None") -> int
     warnings = [d for d in result.diagnostics if d.severity != SEVERITY_ERROR]
     for d in errors:
         print(_format_requirement_diagnostic(d), file=sys.stderr)
-    for d in warnings:
-        print(_format_requirement_diagnostic(d), file=sys.stderr)
+    _print_capped_advisories(
+        [_format_requirement_diagnostic(d) for d in warnings],
+        getattr(args, "_advisory_limit", DEFAULT_ADVISORY_LIMIT),
+    )
     if errors:
         print(f"metaobjects verify — rules: {len(errors)} error(s).", file=sys.stderr)
         return _wrong_exit(args)
     return 0
 
 
-def _verify_model_rules(model: "_VerifyModel | None", wrong_exit: int = 1) -> int:
+def _verify_model_rules(model: "_VerifyModel | None", wrong_exit: int = 1, limit: int | None = DEFAULT_ADVISORY_LIMIT) -> int:
     """The model-rules gate (round 2 call 16(a), see :mod:`metaobjects.model_rules`) — runs on
     EVERY ``verify``, with no subverb: each whole-model rule a provider registered (the bundled
     systems provider registers three, ADR-0070 Amendment 5) runs once over the loaded model.
 
     Prints the summary line whenever a rule is registered, then errors and advice; a load with no
     registered rule prints nothing. Returns 1 when any finding is an error. Returns 0 and prints
-    nothing when the metadata did not load (``model`` is ``None``): that is reported, and fails the
-    command, in :func:`_cmd_verify`. This port reads no deploy settings (ADR-0070), so a rule sees none.
+    nothing when the metadata did not load (``model`` is ``None``): that is reported, and fails
+    the command, in :func:`_cmd_verify`. This port reads no deploy settings (ADR-0070), so a rule sees none.
     """
     if model is None:
         return 0
@@ -3684,9 +3734,8 @@ def _verify_model_rules(model: "_VerifyModel | None", wrong_exit: int = 1) -> in
     errors = [d for d in result.diagnostics if d.severity == SEVERITY_ERROR]
     warnings = [d for d in result.diagnostics if d.severity != SEVERITY_ERROR]
     for d in errors:
-        print(_format_requirement_diagnostic(d), file=sys.stderr)
-    for d in warnings:
-        print(_format_requirement_diagnostic(d), file=sys.stderr)
+        print(_format_model_rule_diagnostic(d), file=sys.stderr)
+    _print_capped_advisories([_format_model_rule_diagnostic(d) for d in warnings], limit)
     if errors:
         print(f"metaobjects verify — model rules: {len(errors)} error(s).", file=sys.stderr)
         return wrong_exit
@@ -3770,6 +3819,12 @@ def _cmd_verify(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    try:
+        advisory_limit = _parse_advisory_limit(getattr(args, "limit", None))
+    except ValueError as exc:
+        print(f"metaobjects verify: {exc}", file=sys.stderr)
+        return 2
+    args._advisory_limit = advisory_limit
     if not args.detailed_exitcode:  # its reader wants findings, not advice
         _warn_if_agent_context_stale()
 
@@ -3792,11 +3847,18 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         else:
             has_template_root = bool(getattr(args, "templates_root", None))
         if not has_template_root:
-            print(
-                "metaobjects verify — template gate skipped: no metaobjects.config.yaml "
-                "and no --prompts directory, so there is no template root to resolve against.",
-                file=sys.stderr,
-            )
+            if args.metadata_dir is not None:
+                print(
+                    f"metaobjects verify — template gate skipped: checking '{args.metadata_dir}' "
+                    "with no --prompts directory, so there is no template root to resolve against.",
+                    file=sys.stderr,
+                )
+            else:
+                print(
+                    "metaobjects verify — template gate skipped: no metaobjects.config.yaml "
+                    "and no --prompts directory, so there is no template root to resolve against.",
+                    file=sys.stderr,
+                )
         else:
             run_templates = True
 
@@ -3823,9 +3885,9 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     # ADR-0066: the business-rules gate, also on every verify and also opt-in by declaration.
     exit_code = max(exit_code, _verify_rules(args, model))
     # Round 2 call 16(a): the whole-model rules providers register, also on every verify.
-    exit_code = max(exit_code, _verify_model_rules(model, _wrong_exit(args)))
+    exit_code = max(exit_code, _verify_model_rules(model, _wrong_exit(args), limit=advisory_limit))
     _run_field_lint_advisory(args, model)
-    _run_renames_advisory(model)
+    _run_renames_advisory(model, limit=advisory_limit)
     if exit_code != 2:  # 2 is a refused invocation: its own message is the whole answer
         _run_routes_unguarded_advisory(args, model)
     return exit_code
@@ -4188,6 +4250,15 @@ def _build_parser() -> argparse.ArgumentParser:
             "or an owned entry as written in the config), matching `gen --generators`. "
             "Never adds a generator the config does not declare; naming one is refused. "
             "With none named, the whole declared list is checked."
+        ),
+    )
+    verify.add_argument(
+        "--limit",
+        default=None,
+        metavar="N|all",
+        help=(
+            f"cap advisory/warning lines per section (default {DEFAULT_ADVISORY_LIMIT}; "
+            f"pass '{ADVISORY_LIMIT_ALL}' to print all; errors are never truncated)."
         ),
     )
     verify.set_defaults(func=_cmd_verify)

@@ -38,7 +38,7 @@ public class TypeExtensionBuilder {
         this.registry = registry;
         this.existingDefinition = existingDefinition;
         this.typeId = typeId;
-        this.builder = TypeDefinitionBuilder.from(existingDefinition);
+        this.builder = TypeDefinitionBuilder.from(existingDefinition).withRegistry(registry);
     }
 
     /**
@@ -146,11 +146,7 @@ public class TypeExtensionBuilder {
      */
     private void updateRegistration() {
         try {
-            // Build the extended type definition
-            TypeDefinition extendedDefinition = builder.build();
-
-            // Update the registry with the extended definition
-            registry.register(extendedDefinition);
+            registry.commitExtension(typeId, builder);
 
         } catch (com.metaobjects.MetaDataException e) {
             // ADR-0023: a sealed-registry violation is a HARD failure (the

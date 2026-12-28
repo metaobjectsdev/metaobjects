@@ -78,7 +78,7 @@ export function runRegisteredValidation(root: MetaData, registry: TypeRegistry):
       desc.targetSubTypes === undefined
         ? targetTypes.map(article).join(" or ")
         : targetTypes.length === 1
-          ? desc.targetSubTypes.map((s) => `${targetTypes[0]}.${s}`).join(" or ")
+          ? desc.targetSubTypes.map((s) => article(`${targetTypes[0]}.${s}`)).join(" or ")
           : `${targetTypes.map(article).join(" or ")} of subtype ${desc.targetSubTypes.join(" or ")}`;
     if (desc.within !== undefined) {
       checkWithin(node, desc, values, siblings, label, wantKind);

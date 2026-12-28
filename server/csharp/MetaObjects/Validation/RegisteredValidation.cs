@@ -92,7 +92,7 @@ public static class RegisteredValidation
         string wantKind = facet.TargetSubTypes is null
             ? string.Join(" or ", targetTypes.Select(Article))
             : targetTypes.Count == 1
-                ? string.Join(" or ", facet.TargetSubTypes.Select(s => $"{targetTypes[0]}.{s}"))
+                ? string.Join(" or ", facet.TargetSubTypes.Select(s => Article($"{targetTypes[0]}.{s}")))
                 : $"{string.Join(" or ", targetTypes.Select(Article))} of subtype {string.Join(" or ", facet.TargetSubTypes)}";
         if (facet.Within is not null)
         {

@@ -322,7 +322,7 @@ impl TypeRegistry {
             return Err(MetaError::code(
                 ERR_PROVIDER_ATTR_CONFLICT,
                 format!(
-                    "Provider \"{claimant}\" declares attribute \"{name}\" on \"{type_name}.{sub_type}\", but provider \"{owner}\" already registers it as a common attribute, which every node type accepts; provider \"{claimant}\" cannot declare it again (ADR-0062)"
+                    "Provider \"{claimant}\" declares attribute \"{name}\" on \"{type_name}.{sub_type}\", but provider \"{owner}\" already registers it as a common attribute, which every node type accepts; provider \"{claimant}\" cannot declare it again (ADR-0062). If \"{owner}\" is part of MetaObjects, MetaObjects now has this itself: remove yours."
                 ),
             ));
         }
@@ -350,7 +350,7 @@ impl TypeRegistry {
                 return Err(MetaError::code(
                     ERR_PROVIDER_ATTR_CONFLICT,
                     format!(
-                        "TypeRegistry.extend: attribute \"{name}\" is already declared on \"{type_name}.{sub_type}\" by provider \"{owner}\"; provider \"{claimant}\" cannot declare it again (ADR-0062)"
+                        "TypeRegistry.extend: attribute \"{name}\" is already declared on \"{type_name}.{sub_type}\" by provider \"{owner}\"; provider \"{claimant}\" cannot declare it again (ADR-0062). If \"{owner}\" is part of MetaObjects, MetaObjects now has this itself: remove yours."
                     ),
                 ));
             }
@@ -537,7 +537,7 @@ impl TypeRegistry {
                     return Err(MetaError::code(
                         ERR_PROVIDER_ATTR_CONFLICT,
                         format!(
-                            "Provider \"{claimant}\" registers common attribute \"{}\", but provider \"{owner}\" already registers it as a common attribute; provider \"{claimant}\" cannot declare it again (ADR-0062)",
+                            "Provider \"{claimant}\" registers common attribute \"{}\", but provider \"{owner}\" already registers it as a common attribute; provider \"{claimant}\" cannot declare it again (ADR-0062). If \"{owner}\" is part of MetaObjects, MetaObjects now has this itself: remove yours.",
                             attr.name
                         ),
                     ));
@@ -549,7 +549,7 @@ impl TypeRegistry {
                         return Err(MetaError::code(
                             ERR_PROVIDER_ATTR_CONFLICT,
                             format!(
-                                "Provider \"{claimant}\" registers common attribute \"{}\", which every node type accepts, but provider \"{slot_owner}\" already declares it on \"{slot}\"; provider \"{claimant}\" cannot declare it again (ADR-0062)",
+                                "Provider \"{claimant}\" registers common attribute \"{}\", which every node type accepts, but provider \"{slot_owner}\" already declares it on \"{slot}\"; provider \"{claimant}\" cannot declare it again (ADR-0062). If \"{slot_owner}\" is part of MetaObjects, MetaObjects now has this itself: remove yours.",
                                 attr.name
                             ),
                         ));

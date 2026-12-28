@@ -132,8 +132,9 @@ public final class RegisteredValidation {
         if (facet.targetSubTypes() == null) {
             wantKind = String.join(" or ", articled);
         } else if (targetTypes.size() == 1) {
+            String prefix = (isVowel(targetTypes.get(0)) ? "an " : "a ") + targetTypes.get(0) + ".";
             List<String> kinds = new ArrayList<>();
-            for (String s : facet.targetSubTypes()) kinds.add(targetTypes.get(0) + "." + s);
+            for (String s : facet.targetSubTypes()) kinds.add(prefix + s);
             wantKind = String.join(" or ", kinds);
         } else {
             wantKind = String.join(" or ", articled) + " of subtype " + String.join(" or ", facet.targetSubTypes());

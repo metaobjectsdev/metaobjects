@@ -101,11 +101,13 @@ export const agentDocsFile = function agentDocsFile(opts?: AgentDocsFileOpts): G
       {
         // With no expected schema (no dialect, so no `meta migrate` either), the model-only
         // page every port writes, read off the docs view.
-        const enumConstants = enumConstantNames(ctx.loadedRoot, ctx.renderContext?.valueObjectEmittedName);
+        const enumConstants = ctx.config.includeEntityModule === true
+          ? enumConstantNames(ctx.loadedRoot, ctx.renderContext?.valueObjectEmittedName)
+          : undefined;
         const content = schemaInput !== undefined
           ? renderAgentSchemaPage(ctx.loadedRoot, schemaInput, columnNamingStrategy, {
               provider,
-              enumConstants,
+              ...(enumConstants !== undefined && { enumConstants }),
               ...(ctx.select !== undefined && { inScope: ctx.select }),
             })
           : renderAgentSchemaPageFromView(buildDocsView({ root: ctx.loadedRoot }), false, provider, ctx.select, enumConstants);

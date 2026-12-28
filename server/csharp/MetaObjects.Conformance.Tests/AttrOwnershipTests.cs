@@ -77,6 +77,37 @@ public sealed class AttrOwnershipTests
         Assert.Equal(ErrorCode.ERR_PROVIDER_ATTR_CONFLICT, ex.Code);
         Assert.Contains("owner-a", ex.Message);
         Assert.Contains("owner-b", ex.Message);
+        Assert.Contains("If \"owner-a\" is part of MetaObjects, MetaObjects now has this itself: remove yours.", ex.Message);
+    }
+
+    [Fact]
+    public void CommonAttrConflictMessagesCarryMetaObjectsHint()
+    {
+        var common = new[] { new AttrSchema("sharedNote", "string", Required: false, Description: "x") };
+        Action[] cases =
+        [
+            () => Provider.ComposeRegistry(new IMetaDataTypeProvider[]
+            {
+                new Probe("owner-a", r => r.RegisterCommonAttrs(common)),
+                new Probe("owner-b", r => r.RegisterCommonAttrs(common), "owner-a"),
+            }),
+            () => Provider.ComposeRegistry(new IMetaDataTypeProvider[]
+            {
+                new Probe("owner-a", r => r.RegisterCommonAttrs(common)),
+                new Probe("owner-b", r => r.Register(Def("probe", "sharedNote")), "owner-a"),
+            }),
+            () => Provider.ComposeRegistry(new IMetaDataTypeProvider[]
+            {
+                new Probe("owner-a", r => r.Register(Def("probe", "sharedNote"))),
+                new Probe("owner-b", r => r.RegisterCommonAttrs(common), "owner-a"),
+            }),
+        ];
+        foreach (Action run in cases)
+        {
+            var ex = Assert.Throws<MetaModelException>(run);
+            Assert.Equal(ErrorCode.ERR_PROVIDER_ATTR_CONFLICT, ex.Code);
+            Assert.Contains("If \"owner-a\" is part of MetaObjects, MetaObjects now has this itself: remove yours.", ex.Message);
+        }
     }
 
     [Fact]

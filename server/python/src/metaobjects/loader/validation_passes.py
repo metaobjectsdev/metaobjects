@@ -655,9 +655,16 @@ def _validate_attr_schema(
                     and attr_node.name != ATTR_RENAMED_FROM
                 ):
                     bad_entries = [
-                        (k, "a list" if isinstance(v, list) else "an object")
+                        (
+                            k,
+                            "empty (null)"
+                            if v is None
+                            else "a list"
+                            if isinstance(v, list)
+                            else "an object",
+                        )
                         for k, v in raw_value.items()
-                        if isinstance(v, (list, dict))
+                        if v is None or isinstance(v, (list, dict))
                     ]
                     if bad_entries:
                         for key, kind in bad_entries:
@@ -948,8 +955,8 @@ def _validate_enum_string_value_map(node: MetaData, errors: list[MetaError]) -> 
         bad(f"keys must exactly match '@{FIELD_ATTR_VALUES}' members ({'; '.join(parts)}).")
     seen: dict[str, str] = {}
     for member, value in raw.items():
-        if isinstance(value, (list, dict)):
-            continue  # Check 2 already reported list/object value in properties map
+        if value is None or isinstance(value, (list, dict)):
+            continue  # Check 2 already reported null/list/object value in properties map
         if not isinstance(value, str) or value == "":
             bad(f"member {member!r} must map to a non-empty string.")
             continue

@@ -799,7 +799,7 @@ before the verify:
 | `unindexed-symmetric-m2m` | A symmetric many-to-many junction table (`@symmetric: true`) whose reverse FK column leads no primary key, unique key or full (non-expression, non-partial) index (printed on its own line; skipped on MySQL and when `migrate.foreignKeyIndexes` is on). A small table does not need an index | an `index.lookup` whose first field is the reverse FK column |
 | `unconsumed-generator` | A generator category (every file one generator wrote) that nothing outside generated code and tests imports. Judged a whole category at a time, never file by file; documentation generators are not judged | `generatorsOff: ["<name>"]` in `metaobjects.config.ts` |
 | `stock-generator-copy` | An owned copy in `codegen/generators/` identical to the shipped generator | the package import line, and `meta eject --undo` |
-| `retyped-generated-name` | A string literal equal to a name a generated names module exports (`<Entity>.names.ts`, `rules.names.ts`), in a file that does not import it | import the constant |
+| `retyped-generated-name` | A string literal equal to a name a generated names module exports (`<Entity>.names.ts`, `rules.names.ts`), in a file that does not import it. Literals in a TypeScript type position (`Pick<Row, "a">`, `Record<"a" | "b", T>`, a union declaration) are left alone, and so is a union of string literals with a member no generated module exports | import the constant |
 | `enum-literal` | A declared enum member typed as a string, assigned or compared to that enum's field in a file that mentions the entity, where the entity generator exports the constant. A bare local, a union type and a generated file are left alone. `meta gen` prints it too | `<Entity><Field>Enum.enum.<member>` |
 | `table-name` | A declared table or view name typed inside SQL text in a string or template literal (`"SELECT … FROM orders"`). A string that is not clearly SQL, a comment, a `.sql` file, a test, a migration and a generated file are left alone. `meta gen` prints it too | `<Entity>Names.sources.<role>.table`; with no `names` generator wired, wire it first |
 | `ship-without-verify` | A deploy, release or publish script in `package.json` that never reaches `meta verify`, through its own `pre` script or a script it calls | run `meta verify` first and stop on failure |
@@ -877,7 +877,8 @@ An entry matches on every key it gives (`path` a glob, `rule`, `construct`). One
 **Text output caps each advisory section at 20 lines** and then says how many it
 held back. That cap exists to spare a terminal, and it is one shared value, not one
 per section — raise it with **`--limit <n>`**, or remove it with **`--limit all`**,
-on both commands.
+on both commands. Python's `metaobjects verify` takes the same `--limit`; errors are never
+capped.
 
 **A structured run is never capped.** `--format json` / `--format toon` carry
 *every* finding, with its `file`, `line`, `rule`, `construct` and `message`, plus

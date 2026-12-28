@@ -213,7 +213,8 @@ class TypeRegistry:
             raise ParseError(
                 f'Provider "{claimant}" declares attribute "{name}" on "{type_}.{sub_type}", but '
                 f'provider "{common_owner}" already registers it as a common attribute, which every '
-                f'node type accepts; provider "{claimant}" cannot declare it again (ADR-0062)',
+                f'node type accepts; provider "{claimant}" cannot declare it again (ADR-0062). '
+                f'If "{common_owner}" is part of MetaObjects, MetaObjects now has this itself: remove yours.',
                 ErrorCode.ERR_PROVIDER_ATTR_CONFLICT,
             )
         related = [sub_type]
@@ -229,7 +230,8 @@ class TypeRegistry:
                 raise ParseError(
                     f'TypeRegistry.extend: attribute "{name}" is already declared on '
                     f'"{type_}.{sub_type}" by provider "{owner}"; provider "{claimant}" '
-                    "cannot declare it again (ADR-0062)",
+                    f'cannot declare it again (ADR-0062). If "{owner}" is part of MetaObjects, '
+                    "MetaObjects now has this itself: remove yours.",
                     ErrorCode.ERR_PROVIDER_ATTR_CONFLICT,
                 )
             raise ParseError(
@@ -348,7 +350,8 @@ class TypeRegistry:
                 raise ParseError(
                     f'Provider "{claimant}" registers common attribute "{attr.name}", but '
                     f'provider "{owner}" already registers it as a common attribute; provider '
-                    f'"{claimant}" cannot declare it again (ADR-0062)',
+                    f'"{claimant}" cannot declare it again (ADR-0062). If "{owner}" is part of '
+                    "MetaObjects, MetaObjects now has this itself: remove yours.",
                     ErrorCode.ERR_PROVIDER_ATTR_CONFLICT,
                 )
             for (slot_type, slot_sub, slot_attr), slot_owner in self._attr_provenance.items():
@@ -358,7 +361,8 @@ class TypeRegistry:
                     f'Provider "{claimant}" registers common attribute "{attr.name}", which every '
                     f'node type accepts, but provider "{slot_owner}" already declares it on '
                     f'"{slot_type}.{slot_sub}"; provider "{claimant}" cannot declare it again '
-                    "(ADR-0062)",
+                    f'(ADR-0062). If "{slot_owner}" is part of MetaObjects, MetaObjects now has '
+                    "this itself: remove yours.",
                     ErrorCode.ERR_PROVIDER_ATTR_CONFLICT,
                 )
         for attr in attrs:
