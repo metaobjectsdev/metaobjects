@@ -184,4 +184,33 @@ describe("the generator", () => {
       await expect(run()).rejects.toThrow(message);
     });
   }
+
+  test("timers.generate off is byte-identical; on wraps allows() once under metaobjects::iam::Permission and kind allows", async () => {
+    for (const rowCheck of [false, true] as const) {
+      const absent = await load();
+      const explicitOff = await load();
+      explicitOff.timers = { generate: false };
+      const on = await load();
+      on.timers = { generate: true };
+      if (rowCheck) {
+        absent.apiRowCheck = "on";
+        explicitOff.apiRowCheck = "on";
+        on.apiRowCheck = "on";
+      }
+
+      const gens = [entityFile(), iamPolicyFile()];
+      const outAbsent = (await generate(absent, gens)).files.get(join("gen", "security", "policy.ts"))!;
+      const outOff = (await generate(explicitOff, gens)).files.get(join("gen", "security", "policy.ts"))!;
+      expect(outOff).toBe(outAbsent);
+      expect(outAbsent).not.toContain("@metaobjectsdev/runtime-ts/timers");
+      expect(outAbsent).not.toContain("timed(");
+
+      const outOn = (await generate(on, gens)).files.get(join("gen", "security", "policy.ts"))!;
+      const outRefOn = (await generate(on, [entityFile(), refIamPolicy()])).files.get(join("gen", "security", "policy.ts"))!;
+      expect(outRefOn).toBe(outOn);
+      expect(outOn).toContain('import { timed } from "@metaobjectsdev/runtime-ts/timers";');
+      expect(outOn).toContain('return timed("metaobjects::iam::Permission", "allows", async () => {');
+      expect(outOn.match(/\btimed\(/g)).toHaveLength(1);
+    }
+  });
 });

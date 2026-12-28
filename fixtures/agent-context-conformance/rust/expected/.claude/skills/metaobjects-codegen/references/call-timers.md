@@ -24,6 +24,17 @@ metadata.
   the `GET /timers` read address in your application (passing the environment variable name
   holding the secret key; when unset or empty, the address is not mounted). This is
   independent of `"timers": { "generate": true }` and works with manual timer calls alone.
+- **Timings page (TypeScript only):** optionally mount `GET <prefix>/timers/page` beside
+  `GET <prefix>/timers` with `mountTimersPageRoute` (`@metaobjectsdev/runtime-ts/fastify`) or
+  `mountTimersPageRouteHono` (`@metaobjectsdev/runtime-ts/hono`), using the same `keyEnv` and
+  `prefix` (unregistered when `keyEnv` is unset or empty). The page sends its own strict
+  SHA-256 `Content-Security-Policy`; if your application sets its own CSP header on every
+  page, leave `<prefix>/timers/page` out or the browser blocks the page.
+- **Cloudflare Workers and custom `env`:** pass `env` (for example the Worker bindings object)
+  to `mountTimersRoute` / `mountTimersRouteHono` and `mountTimersPageRoute` /
+  `mountTimersPageRouteHono` when keys are not in `process.env`. On Cloudflare, each running
+  copy keeps its own counts (lost when that copy stops), and pure computing shows as about
+  `0 ms` because Workers does not advance clocks during CPU-only work.
 
 ## What is timed by itself
 
@@ -35,7 +46,8 @@ Built-in generators and runtimes that emit or run timers on `main`:
 
 - **TypeScript:** `routesFile()` (`routes`), `routesFileHono()` (`routes-hono`),
   `serviceFile()` (`service`, which also times requests routed through `serviceRoutesFile()`
-  and `serviceRoutesHonoFile()`), and `queriesFile()` (`queries`).
+  and `serviceRoutesHonoFile()`), `queriesFile()` (`queries`), and `iamPolicyFile()`
+  (`iam-policy`, `allows(...)`).
 - **Java:** `SpringControllerGenerator`, `SpringServiceGenerator` (which also times
   `SpringServiceRoutesGenerator` calls), and `ObjectManagerDB`.
 - **Kotlin:** `KotlinSpringControllerGenerator`, `KotlinServiceGenerator` (which also times
@@ -47,10 +59,13 @@ Built-in generators and runtimes that emit or run timers on `main`:
 - **Rust:** `repository` (`meta_store`), `service` (`meta_service`), and `service-routes`
   (`meta_http`).
 
-Some generated database callers emit no timer, so wrap calls to them by hand: TypeScript
-`nodeSqliteQueriesFile()` (`node-sqlite-queries`) and `callableFile()` (`callable`), C#
-`CallableGenerator`, and Kotlin `KotlinStoredProcGenerator` (the last three call stored
-procedures and table functions).
+Generated callers that emit no timer (wrap calls to them by hand when they matter): TypeScript
+`nodeSqliteQueriesFile()` (`node-sqlite-queries`), `callableFile()` (`callable`),
+`apiClientFile()` (`api-client`), `auditEventsFile()` (`audit-events`), `traceHelperFile()`
+(`trace-helper`), and `iamPolicyFile()`'s startup/deploy helpers (`missingPermissions`,
+`seedPermissions`); C# `CallableGenerator` (and EF Core `DbContext` outside timed routes or
+services); Java Spring Data `repository` outside timed controllers/services and `trace-helper`;
+Kotlin `KotlinStoredProcGenerator` and `relations`; Python `trace-helper`; and Rust `client`.
 
 ## When the project has its own generators
 
@@ -94,19 +109,23 @@ those calls by hand (or resync an unmodified ejected copy with `eject --force`, 
 ## Naming rules
 
 Pass the **full model name** as a string (`"acme::shipping::Shipment"`) and a **fixed operation
-name** (`"priceCheck"`), so custom rows match generated rows. Never put an id, an address with
-values, a customer or user name, or any request or row data in a name: each distinct
-`(name, kind)` pair allocates its own record (capped at 10,000 per process, after which new
-names collapse into one `__other__` / `overflow` row), and names are shown to whoever reads the
-timings.
+name** (`"priceCheck"`), so custom rows match generated rows. For a call that belongs to no
+model object (an outside API client, auth helper, webhook, or queue), pick a fixed
+`package::Component` name (such as `"acme::billing::Stripe"` or `"acme::auth::Session"`) and
+a fixed operation name. Never put an id, an address with values, a customer or user name, or
+any request or row data in a name: each distinct `(name, kind)` pair allocates its own record
+(capped at 10,000 per process, after which new names collapse into one `__other__` / `overflow`
+row), and names are shown to whoever reads the timings.
 
 ## Nesting and failures
 
-- **Nested calls:** In TypeScript today, every timed call records (an automatic route calling a
-  service or query records each layer). In Java, Kotlin, C#, Python, and Rust, inner automatic
-  layers are suppressed while an outer timer is active so a call crossing generated layers is
-  timed once at the outermost layer; an explicit manual timer call still records its own row
-  (and suppresses automatic layers inside it).
+- **Nested calls and share of time:** In TypeScript today, every timed call records (an
+  automatic route calling a service, policy, or query records each layer). In Java, Kotlin,
+  C#, Python, and Rust, inner automatic layers are suppressed while an outer timer is active
+  so a call crossing generated layers is timed once at the outermost layer; an explicit manual
+  timer call still records its own row (and suppresses automatic layers inside it). Whenever
+  both an outer timer and an inner timer record, "share of time" (`share`) counts the inner
+  call's time in its own row and again inside the outer row's total.
 - **Failures:** Every timed call counts as a call; errors pass through unchanged, and timer
   internals never make a call fail. What also counts as a failure depends on the timer:
   - Generated routes and services, the Rust generated repository, and every TypeScript timer

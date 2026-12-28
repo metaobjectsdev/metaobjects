@@ -15,6 +15,7 @@ import { defineConfig, runGen, type OutputLayout } from "@metaobjectsdev/codegen
 import { contractTypes, entityFile, iamPolicyFile, routesFile, securityTests, serviceFile } from "@metaobjectsdev/codegen-ts/generators";
 import { InMemoryStringSource, MetaDataLoader, type MetaObject, type MetaRoot } from "@metaobjectsdev/metadata";
 import { librarySources } from "@metaobjectsdev/metadata/library";
+import { getTimerSnapshot, parseTimerQuestion, queryTimers } from "@metaobjectsdev/runtime-ts";
 import { generateCanonicalSchemaSql } from "../src/canonical-schema.ts";
 import { execScript, startLocalD1 } from "../src/query-scenario-d1.ts";
 import { startMysql, type MysqlContainerHandle } from "../src/mysql-container.ts";
@@ -146,6 +147,55 @@ describe("the generated policy tests on SQLite", () => {
         const red = runPolicyTests(dir);
         expect(red.exitCode, `without ${rule}`).not.toBe(0);
         expect(red.output).toMatch(new RegExp(`\\(fail\\).*${name}`));
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("with timers.generate: true, allows() records a row under metaobjects::iam::Permission / allows and counts refusals as calls, not failures", async () => {
+    const root = await loadShop();
+    root.timers = { generate: true };
+    const dir = await generate(root, "sqlite");
+    try {
+      writeDb(dir, sqliteDb(await generateCanonicalSchemaSql(root, { dialect: "sqlite" })));
+      const dbMod = (await import(pathToFileURL(join(dir, "db.ts")).href)) as { db: unknown };
+      const policyMod = (await import(pathToFileURL(join(dir, "security", "policy.ts")).href)) as {
+        iamPolicy: (deps: {
+          db: unknown;
+          userOf: (a: { userId: string; organisationId?: string }) => string;
+          organisationOf: (a: { userId: string; organisationId?: string }) => string | undefined;
+        }) => { allows: (p: string, a: { userId: string; organisationId?: string } | undefined, r?: unknown, i?: unknown, tx?: unknown) => Promise<boolean> };
+        seedPermissions: (db: unknown) => Promise<string[]>;
+      };
+      await policyMod.seedPermissions(dbMod.db);
+
+      const before = getTimerSnapshot().find((r) => r.name === "metaobjects::iam::Permission" && r.kind === "allows");
+      const baseCalls = before?.calls ?? 0;
+      const baseFailed = before?.failed ?? 0;
+
+      const policy = policyMod.iamPolicy({
+        db: dbMod.db,
+        userOf: (a) => a.userId,
+        organisationOf: (a) => a.organisationId,
+      });
+
+      // Refused permission checks (no actor, unknown user) must be recorded as calls, NOT failures.
+      expect(await policy.allows("orders.pay", undefined)).toBe(false);
+      expect(await policy.allows("orders.pay", { userId: "00000000-0000-0000-0000-000000000001", organisationId: "00000000-0000-0000-0000-000000000002" })).toBe(false);
+
+      // A failing DB read must be recorded as a failure and rethrown.
+      const broken = { select: () => { throw new Error("read failed"); } };
+      await expect(policy.allows("orders.pay", { userId: "u1", organisationId: "o1" }, undefined, undefined, broken)).rejects.toThrow("read failed");
+
+      const parsed = parseTimerQuestion({});
+      expect(parsed.ok).toBe(true);
+      if (parsed.ok) {
+        const listed = queryTimers(parsed.question);
+        const row = listed.rows.find((r) => r.name === "metaobjects::iam::Permission" && r.kind === "allows");
+        expect(row).toBeDefined();
+        expect(row!.calls - baseCalls).toBe(3);
+        expect(row!.failed - baseFailed).toBe(1);
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });

@@ -90,6 +90,7 @@ export function securityTests(opts: SecurityTestsOpts = {}): Generator {
         ...(ctx.renderContext?.relationMap !== undefined && { relationMap: ctx.renderContext.relationMap }),
         ...(expose !== undefined && { expose }),
         ...(mounted !== undefined && { mounted }),
+        ...(ctx.libraries !== undefined && { libraries: ctx.libraries }),
         filter: (obj) => (ctx.select?.(obj.resolutionKey()) ?? true) && ctx.matches(obj),
       });
       const framework = opts.framework ?? detectRequirementTestFramework(ctx.inputRoot ?? ctx.projectRoot);

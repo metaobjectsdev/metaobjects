@@ -186,14 +186,36 @@ function toSnapshotRow(rec: TimerRecord): TimerSnapshotRow {
 
 /** Fixed-memory, monotonic-counter timer registry for one process or isolated test. */
 export class TimerRegistry {
-  readonly startedAt: number = Date.now();
+  private _startedAt: number | undefined;
   readonly maxNames: number;
   private readonly records = new Map<string, TimerRecord>();
   private overflow: TimerRecord | undefined = undefined;
 
   constructor(opts?: TimerRegistryOptions) {
+    try {
+      const now = Date.now();
+      if (now > 0) this._startedAt = now;
+    } catch {
+      // Defer start-time capture until first use inside a request if the load-time clock is unavailable.
+    }
     const cap = opts?.maxNames ?? MAX_TIMER_NAMES;
     this.maxNames = Number.isFinite(cap) && cap >= 0 ? Math.floor(cap) : MAX_TIMER_NAMES;
+  }
+
+  private captureStartedAt(now?: number): number {
+    if (this._startedAt !== undefined) return this._startedAt;
+    try {
+      const ts = now ?? Date.now();
+      if (ts > 0) this._startedAt = ts;
+      return ts;
+    } catch {
+      return 0;
+    }
+  }
+
+  /** Wall-clock start time (ms since epoch), fixed on first non-zero clock read. */
+  get startedAt(): number {
+    return this.captureStartedAt();
   }
 
   /** Number of distinct tracked (name, kind) records (excluding the overflow row). */
@@ -222,7 +244,9 @@ export class TimerRegistry {
       if (ms > rec.maxMs) rec.maxMs = ms;
       const idx = bucketIndex(ms);
       rec.buckets[idx] = rec.buckets[idx]! + 1;
-      rec.lastChangedAt = Date.now();
+      const now = Date.now();
+      this.captureStartedAt(now);
+      rec.lastChangedAt = now;
     } catch {
       // A timer error must never surface to application code.
     }
@@ -233,6 +257,7 @@ export class TimerRegistry {
    * return value or thrown/rejected error through unchanged, and never causes a call to fail.
    */
   timed<T>(target: TimerTarget, op: string, fn: () => T): T {
+    this.captureStartedAt();
     const name = resolveTargetName(target);
     const kind = typeof op === "string" ? op : "unknown";
     const start = timerNow();
@@ -261,6 +286,7 @@ export class TimerRegistry {
 
   /** Read cumulative stats for every record with calls. Never resets or mutates counters. */
   snapshot(): readonly TimerSnapshotRow[] {
+    this.captureStartedAt();
     const rows: TimerSnapshotRow[] = [];
     for (const rec of this.records.values()) rows.push(toSnapshotRow(rec));
     if (this.overflow !== undefined && this.overflow.calls > 0) {

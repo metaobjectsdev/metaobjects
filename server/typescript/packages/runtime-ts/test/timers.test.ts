@@ -21,6 +21,7 @@ import {
 import { mountCrudRoutes as mountFastifyCrud } from "../src/drizzle-fastify/index.js";
 import { mountCrudRoutes as mountHonoCrud } from "../src/hono/index.js";
 import { inReadScope, inWriteTransaction, notFound, refuse } from "../src/service/index.js";
+import { formatTimersText, parseTimerQuestion, queryTimers } from "../src/timers-endpoint.js";
 
 function findRow(rows: ReturnType<typeof getTimerSnapshot>, name: string, kind: string) {
   return rows.find((r) => r.name === name && r.kind === kind);
@@ -304,6 +305,52 @@ describe("TimerRegistry core guarantees", () => {
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("startedAt captures first real wall-clock time when clock answers 0 at load (Cloudflare) and stays fixed", () => {
+    const origNow = Date.now;
+    const t1 = Date.UTC(2026, 11, 28, 12, 5, 0);
+    const t2 = Date.UTC(2026, 11, 28, 12, 30, 0);
+    const t3 = Date.UTC(2026, 11, 28, 13, 0, 0);
+    try {
+      // Path A: clock is 0 at module load, first use is a recorded call at t1.
+      Date.now = () => 0;
+      const regByCall = new TimerRegistry();
+      // Reading startedAt while clock is still 0 must not lock in 1970.
+      expect(regByCall.startedAt).toBe(0);
+
+      Date.now = () => t1;
+      regByCall.record("acme::edge::Worker", "fetch", 12, false);
+      expect(regByCall.startedAt).toBe(t1);
+
+      Date.now = () => t2;
+      regByCall.record("acme::edge::Worker", "fetch", 18, false);
+      expect(regByCall.startedAt).toBe(t1);
+
+      Date.now = () => t3;
+      const parsed = parseTimerQuestion({});
+      expect(parsed.ok).toBe(true);
+      if (parsed.ok) {
+        const res = queryTimers(parsed.question, { registry: regByCall, copyId: "cf01" });
+        expect(res.startedAt).toBe(t1);
+        const text = formatTimersText(res, t3);
+        expect(text).toContain("since: 2026-12-28 12:05 (process start)");
+        expect(text).not.toContain("1970-01-01");
+      }
+
+      // Path B: clock is 0 at module load, first use is reading the list before any call is recorded.
+      Date.now = () => 0;
+      const regByRead = new TimerRegistry();
+      Date.now = () => t1;
+      expect(regByRead.snapshot()).toEqual([]);
+      expect(regByRead.startedAt).toBe(t1);
+
+      Date.now = () => t2;
+      regByRead.record("acme::edge::Worker", "fetch", 5, false);
+      expect(regByRead.startedAt).toBe(t1);
+    } finally {
+      Date.now = origNow;
     }
   });
 });

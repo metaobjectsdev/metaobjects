@@ -33,7 +33,7 @@ export const TIMERS_PAGE_HTML = String.raw`<!doctype html>
     --page: #0D1322; --surface: #18203C; --raised: #222C4E; --line: #34406A;
     --text: #ECF0FB; --muted: #AAB4D0; --accent: #9DB8E6; --accent-text: #A9C2EC; --accent-soft: #25355A;
     --wrong: #F47B84; --wrong-tint: #3B1B24; --look: #F2C65A; --look-tint: #382B14;
-    --unknown: #96A3BF; --unknown-tint: #1B2338; --bar: #A9C4F2; --bar-track: #222E52;
+    --unknown: #96A3BF; --unknown-tint: #1B2338; --bar: #CFE1FF; --bar-track: #6A7AA4;
   }
 }
 *, *::before, *::after { box-sizing: border-box; }

@@ -27,6 +27,7 @@ import {
   serviceRoutesHonoFile,
 } from "@metaobjectsdev/codegen-ts/generators";
 import { InMemoryStringSource, MetaDataLoader } from "@metaobjectsdev/metadata";
+import { librarySources } from "@metaobjectsdev/metadata/library";
 import { applyNearestNaming, loadMetadataFile } from "../src/load-metadata.ts";
 
 setDefaultTimeout(120_000);
@@ -1142,6 +1143,149 @@ export const harness = {
       const red = runBunTest(join(dir, "security", "security.test.ts"));
       expect(red.exitCode).not.toBe(0);
       expect(red.output).toContain("actor without permission -> 403");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("project with libraries:['timers'] passes all generated security tests while ordinary guarded operation still gets 401/403", async () => {
+    const dir = makeTmpDir("sec-e2e-timers-lib-");
+    try {
+      const { root, errors } = await new MetaDataLoader({ strict: true }).load([
+        ...librarySources(["timers"]),
+        new InMemoryStringSource(
+          JSON.stringify({
+            "metadata.root": {
+              package: "acme::notes",
+              children: [
+                {
+                  "object.entity": {
+                    name: "Note",
+                    children: [
+                      { "source.rdb": { "@table": "notes" } },
+                      { "field.long": { name: "id" } },
+                      { "field.string": { name: "title", "@required": true } },
+                      { "identity.primary": { name: "pk", "@fields": "id", "@generation": "increment" } },
+                    ],
+                  },
+                },
+                {
+                  "object.value": {
+                    name: "NoteStats",
+                    children: [{ "field.long": { name: "count" } }],
+                  },
+                },
+                {
+                  "api.operational": {
+                    name: "Notes",
+                    children: [
+                      {
+                        "operation.query": {
+                          name: "stats",
+                          "@outputRef": "NoteStats",
+                          "@permission": "notes.stats",
+                          children: [{ "binding.rest": { "@method": "GET", "@path": "/notes-stats" } }],
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          }),
+          { id: "notes.json", format: "json" },
+        ),
+      ]);
+      expect(errors).toEqual([]);
+      root.apiGuard = "required";
+
+      await runGen({
+        config: defineConfig({
+          outDir: dir,
+          extStyle: "none",
+          outputLayout: "package",
+          dialect: "sqlite",
+          dbImport: "./db",
+          apiPrefix: "/api",
+          generators: [
+            entityFile(),
+            contractTypes(),
+            serviceFile(),
+            serviceRoutesHonoFile(),
+            securityTests({ framework: "bun" }),
+          ],
+        }),
+        metadata: root,
+        projectRoot: dir,
+        libraries: ["timers"],
+      });
+
+      writeSqliteDb(dir, `CREATE TABLE IF NOT EXISTS "notes" ("id" INTEGER PRIMARY KEY AUTOINCREMENT, "title" TEXT NOT NULL);`);
+
+      const writeTimersHarness = (envObj: Record<string, string>) => {
+        writeFileSync(
+          join(dir, "security", "security.harness.ts"),
+          `
+import { Hono, type Context } from "hono";
+import { mountTimersRouteHono } from "@metaobjectsdev/runtime-ts/hono";
+import { db } from "../db";
+import { createNotesService } from "../acme/notes/service/index";
+import { notesServiceHonoRoutes } from "../acme/notes/transport/hono";
+
+interface Actor { readonly grants: readonly string[]; }
+const getActor = (c: Context): Actor | undefined => {
+  const name = c.req.header("x-actor");
+  if (name === undefined) return undefined;
+  const raw = c.req.header("x-grants") ?? "";
+  return { grants: raw === "" ? [] : raw.split(",") };
+};
+
+export const harness = {
+  async createApp() {
+    const app = new Hono();
+    const service = createNotesService<Actor>({
+      db,
+      policy: { allows: (p, actor) => actor?.grants.includes(p) ?? false },
+      operations: {
+        stats: async () => ({ ok: true as const, value: { count: 0 } }),
+      },
+    });
+    notesServiceHonoRoutes(app, { service, getActor });
+    mountTimersRouteHono({ app, keyEnv: "TIMERS_KEY", env: ${JSON.stringify(envObj)}, prefix: "/api" });
+    return {
+      async request(req: { method: string; path: string; headers?: Record<string, string>; body?: unknown }) {
+        const headers: Record<string, string> = { ...(req.headers ?? {}) };
+        const init: RequestInit = { method: req.method, headers };
+        if (req.body !== undefined) {
+          headers["content-type"] = "application/json";
+          init.body = JSON.stringify(req.body);
+        }
+        const res = await app.request(req.path, init);
+        return { status: res.status, json: () => res.json().catch(() => null) };
+      },
+      routes: () => app.routes.map((r) => ({ method: r.method, path: r.path })),
+    };
+  },
+  as(grants: readonly string[] | null): Record<string, string> {
+    return grants === null ? {} : { "x-actor": "tester", "x-grants": grants.join(",") };
+  },
+};
+`,
+          "utf8",
+        );
+      };
+
+      // Both when TIMERS_KEY is set (GET /api/timers mounted by hand and answers 404 without key)
+      // and when TIMERS_KEY is unset (GET /api/timers unregistered), the entire generated suite passes.
+      for (const envObj of [{ TIMERS_KEY: "secret-timers-key" }, {}] as const) {
+        writeTimersHarness(envObj);
+        const green = runBunTest(join(dir, "security", "security.test.ts"));
+        expect(green.exitCode, `env=${JSON.stringify(envObj)}:\n${green.output}`).toBe(0);
+        expect(green.output).toContain("GET /api/notes-stats — no actor -> 401");
+        expect(green.output).toContain("GET /api/notes-stats — actor without permission -> 403");
+        expect(green.output).toContain("GET /api/notes-stats — actor with notes.stats -> allowed");
+        expect(green.output).not.toContain("GET /api/timers — no actor -> 401");
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

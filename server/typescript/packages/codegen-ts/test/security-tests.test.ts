@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import { InMemoryStringSource, loadUris, MetaDataLoader } from "@metaobjectsdev/metadata";
+import { librarySources } from "@metaobjectsdev/metadata/library";
 import { defineConfig, runGen } from "../src/index.js";
 import {
   entityFile,
@@ -422,6 +423,87 @@ describe("securityTests() generator", () => {
     } finally {
       removeTree(dir);
       removeTree(refDir);
+    }
+  });
+
+  test("library runtime operations (timers) are omitted from 401/403 tests, explained in plain words, kept in EXPECTED_ROUTES, while ordinary guarded operations keep 401/403", async () => {
+    const { root, errors } = await new MetaDataLoader({ strict: true }).load([
+      ...librarySources(["timers"]),
+      new InMemoryStringSource(
+        JSON.stringify({
+          "metadata.root": {
+            package: "acme::notes",
+            children: [
+              {
+                "object.entity": {
+                  name: "Note",
+                  children: [
+                    { "source.rdb": { "@table": "notes" } },
+                    { "field.long": { name: "id" } },
+                    { "field.string": { name: "title", "@required": true } },
+                    { "identity.primary": { name: "pk", "@fields": "id", "@generation": "increment" } },
+                  ],
+                },
+              },
+              {
+                "object.value": {
+                  name: "NoteStats",
+                  children: [{ "field.long": { name: "count" } }],
+                },
+              },
+              {
+                "api.operational": {
+                  name: "Notes",
+                  children: [
+                    {
+                      "operation.query": {
+                        name: "stats",
+                        "@outputRef": "NoteStats",
+                        "@permission": "notes.stats",
+                        children: [{ "binding.rest": { "@method": "GET", "@path": "/notes-stats" } }],
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        }),
+        { id: "notes.json", format: "json" },
+      ),
+    ]);
+    expect(errors).toEqual([]);
+    root.apiGuard = "required";
+
+    for (const surface of ["service", "all", "routes-hono"] as const) {
+      const aDir = makeScratchDir(`sec-timers-a-${surface}-`);
+      const bDir = makeScratchDir(`sec-timers-b-${surface}-`);
+      try {
+        const cfg = (outDir: string, gen: ReturnType<typeof securityTests>) =>
+          defineConfig({ outDir, extStyle: "js", dialect: "sqlite", dbImport: "./db", apiPrefix: "/api", generators: [gen] });
+        await runGen({ config: cfg(aDir, securityTests({ framework: "bun", surface })), metadata: root, projectRoot: aDir, libraries: ["timers"] });
+        await runGen({ config: cfg(bDir, refSecurityTests({ framework: "bun", surface })), metadata: root, projectRoot: bDir, libraries: ["timers"] });
+        const content = readFileSync(join(aDir, "security/security.test.ts"), "utf8");
+        expect(readFileSync(join(bDir, "security/security.test.ts"), "utf8"), surface).toBe(content);
+
+        // GET /api/timers gets NO 401/403/granted tests, IS allowed in EXPECTED_ROUTES, and IS explained in plain words.
+        expect(content, surface).not.toContain('test("GET /api/timers — no actor -> 401"');
+        expect(content, surface).not.toContain('test("GET /api/timers — actor without permission -> 403"');
+        expect(content, surface).not.toContain('test("GET /api/timers — actor with timers.read -> allowed"');
+        expect(content, surface).toContain('{ method: "GET", path: "/api/timers" },');
+        expect(content, surface).toContain('GET /api/timers — library "timers" (@metaobjectsdev/runtime-ts)');
+        expect(content, surface).toContain("Not covered by the 401/403 tests below");
+
+        if (surface !== "routes-hono") {
+          // Ordinary guarded operation still gets its 401, 403, and granted tests.
+          expect(content, surface).toContain('test("GET /api/notes-stats — no actor -> 401"');
+          expect(content, surface).toContain('test("GET /api/notes-stats — actor without permission -> 403"');
+          expect(content, surface).toContain('test("GET /api/notes-stats — actor with notes.stats -> allowed"');
+        }
+      } finally {
+        removeTree(aDir);
+        removeTree(bDir);
+      }
     }
   });
 });

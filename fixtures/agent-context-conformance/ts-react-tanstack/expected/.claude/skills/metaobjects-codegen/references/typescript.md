@@ -358,8 +358,8 @@ TOON is the structured default for agents; `--format json` is also available.
 
 Adding `"timers": { "generate": true }` to `.metaobjects/config.json` emits timers into
 generated Fastify and Hono routes (`routesFile()`, `routesFileHono()`), declared services
-(`serviceFile()`), and Drizzle queries (`queriesFile()`). Manual timing works with or without
-that setting:
+(`serviceFile()`), Drizzle queries (`queriesFile()`), and the generated IAM policy
+(`iamPolicyFile()`). Manual timing works with or without that setting:
 
 ```ts
 import { timed } from "@metaobjectsdev/runtime-ts"; // or "@metaobjectsdev/runtime-ts/timers"

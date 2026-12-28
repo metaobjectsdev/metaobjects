@@ -75,9 +75,10 @@ substrate (entity files, query helpers, server routes, barrel).
 ## `metaobjects.config.ts` wiring
 
 The minimal client-aware config registers entity + queries + routes +
-forms + tanstack hooks + grids + barrel. The `apiPrefix` value flows into
-**both** the route registration (server-side) and the generated hooks'
-fetch URLs (browser-side):
+forms + tanstack hooks + grids + barrel. The `apiPrefix` value sets where
+generated server routes mount; it does **not** flow into generated hooks,
+which emit entity-relative paths and read the API base URL at runtime from
+`<EntityFetcherProvider baseUrl="/api">`:
 
 ```ts
 // metaobjects.config.ts

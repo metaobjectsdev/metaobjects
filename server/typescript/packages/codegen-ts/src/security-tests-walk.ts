@@ -56,6 +56,7 @@ import {
   type MetaObject,
   type MetaRoot,
 } from "@metaobjectsdev/metadata";
+import { libraryManifests, type LibraryManifest } from "@metaobjectsdev/metadata/library";
 import { compareCodeUnits } from "./code-unit-order.js";
 import { hasCompositeKey, hasItemRoute, itemRouteField, servedPath, servesReadApi } from "./api-surface.js";
 import { enumValues } from "./enum-meta.js";
@@ -150,12 +151,32 @@ export interface SecurityTestCase {
   readonly limit?: number;
 }
 
+/**
+ * A declared operation owned by a library whose own runtime answers it (manifest `runtime`),
+ * not mounted by the project's generated routes. Allowed in `route_inventory`, with no
+ * generated 401/403 assertions, and named in plain words in the generated file.
+ */
+export interface SecurityTestLibraryRuntimeRoute {
+  readonly method: SecurityHttpMethod;
+  /** Canonical path with `{param}` placeholders and `apiPrefix` applied. */
+  readonly path: string;
+  /** Library name from its manifest (e.g. `"timers"`). */
+  readonly library: string;
+  /** Runtime package(s) declared in the library manifest for TypeScript. */
+  readonly runtimePackages: readonly string[];
+}
+
 /** Full security test plan for one model. */
 export interface SecurityTestPlan {
   readonly guarded: boolean;
   readonly maxLimit: number;
   readonly routes: readonly SecurityTestRouteEntry[];
   readonly cases: readonly SecurityTestCase[];
+  /**
+   * Operations declared by a library whose own runtime answers them (manifest `runtime`),
+   * not mounted by generated routes. Omitted when empty.
+   */
+  readonly libraryRuntimeRoutes?: readonly SecurityTestLibraryRuntimeRoute[];
 }
 
 /** Pure cross-port conformance shape (strips TypeScript renderer hints). */
@@ -185,6 +206,11 @@ export interface SecurityTestPlanOpts {
   readonly surface?: SecurityTestSurface;
   /** Pre-computed relation map (computed from `root` if omitted). */
   readonly relationMap?: RelationMap;
+  /**
+   * Opted-in library manifests from the run (`GenContext.libraries`). Absent: all shipped
+   * manifests (`libraryManifests()`). Empty array: no library manifests apply.
+   */
+  readonly libraries?: readonly LibraryManifest[];
 }
 
 const METHOD_RANK: Readonly<Record<SecurityHttpMethod, number>> = {
@@ -645,14 +671,43 @@ function addDeclaredOperationRoute(
   });
 }
 
-function compareRoutes(a: SecurityTestRouteEntry, b: SecurityTestRouteEntry): number {
+function libraryRuntimeByPackage(
+  libraries: readonly LibraryManifest[] | undefined,
+): ReadonlyMap<string, { readonly library: string; readonly runtimePackages: readonly string[] }> {
+  const manifests = libraries ?? Object.values(libraryManifests());
+  const out = new Map<string, { readonly library: string; readonly runtimePackages: readonly string[] }>();
+  for (const m of manifests) {
+    const runtimePackages = m.runtime?.typescript;
+    if (runtimePackages === undefined || runtimePackages.length === 0) continue;
+    for (const pkg of m.packages ?? []) {
+      out.set(pkg, { library: m.name, runtimePackages });
+    }
+  }
+  return out;
+}
+
+function addLibraryRuntimeRoute(
+  out: SecurityTestLibraryRuntimeRoute[],
+  op: ServiceOperation,
+  prefix: string,
+  lib: { readonly library: string; readonly runtimePackages: readonly string[] },
+): void {
+  out.push({
+    method: op.method,
+    path: canonicalPath(withPrefix(prefix, op.path)),
+    library: lib.library,
+    runtimePackages: lib.runtimePackages,
+  });
+}
+
+function compareRoutes(a: Pick<SecurityTestRouteEntry, "method" | "path">, b: Pick<SecurityTestRouteEntry, "method" | "path">): number {
   const p = compareCodeUnits(a.path, b.path);
   if (p !== 0) return p;
   return METHOD_RANK[a.method] - METHOD_RANK[b.method];
 }
 
-function deduplicateAndSort(entries: readonly SecurityTestRouteEntry[]): SecurityTestRouteEntry[] {
-  const seen = new Map<string, SecurityTestRouteEntry>();
+function deduplicateAndSort<T extends Pick<SecurityTestRouteEntry, "method" | "path">>(entries: readonly T[]): T[] {
+  const seen = new Map<string, T>();
   for (const e of entries) {
     const key = `${e.method} ${e.path}`;
     if (!seen.has(key)) seen.set(key, e);
@@ -677,6 +732,8 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
     (opts.filter === undefined || opts.filter(o)) && (opts.mounted === undefined || opts.mounted(o));
 
   const rawRoutes: SecurityTestRouteEntry[] = [];
+  const rawLibraryRuntimeRoutes: SecurityTestLibraryRuntimeRoute[] = [];
+  const libRuntimeByPkg = libraryRuntimeByPackage(opts.libraries);
   const tenantItemPaths = new Set<string>();
   const rowCheck = rowCheckOn(root);
   const itemPaths = new Set<string>();
@@ -708,8 +765,13 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
         }
         addTransitionRoutes(rawRoutes, e, basePath, sampleId, rowCheck);
       }
+      const libRuntime = libRuntimeByPkg.get(pkg.package);
       for (const op of pkg.operations) {
-        addDeclaredOperationRoute(rawRoutes, op, prefix, rowCheck);
+        if (libRuntime !== undefined) {
+          addLibraryRuntimeRoute(rawLibraryRuntimeRoutes, op, prefix, libRuntime);
+        } else {
+          addDeclaredOperationRoute(rawRoutes, op, prefix, rowCheck);
+        }
       }
     }
   } else {
@@ -766,8 +828,23 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
           const sampleId = sampleIdForSubtype(keySubtypeOf(e.obj, e.keyField));
           addTransitionRoutes(rawRoutes, e, basePath, sampleId, rowCheck);
         }
+        const libRuntime = libRuntimeByPkg.get(pkg.package);
         for (const op of pkg.operations) {
-          addDeclaredOperationRoute(rawRoutes, op, prefix, rowCheck);
+          if (libRuntime !== undefined) {
+            addLibraryRuntimeRoute(rawLibraryRuntimeRoutes, op, prefix, libRuntime);
+          } else {
+            addDeclaredOperationRoute(rawRoutes, op, prefix, rowCheck);
+          }
+        }
+      }
+    } else if (libRuntimeByPkg.size > 0) {
+      // Flat routes surfaces never mount declared operations, but operations answered by a
+      // library's own runtime are still allowed in route inventory and noted in the suite.
+      for (const pkg of serviceModelOf(root, { matches: matchesObj })) {
+        const libRuntime = libRuntimeByPkg.get(pkg.package);
+        if (libRuntime === undefined) continue;
+        for (const op of pkg.operations) {
+          addLibraryRuntimeRoute(rawLibraryRuntimeRoutes, op, prefix, libRuntime);
         }
       }
     }
@@ -775,6 +852,9 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
 
   const routes = markCrossTenant(deduplicateAndSort(rawRoutes), tenantItemPaths)
     .map((r) => (r.permission !== null && itemPaths.has(r.path) ? { ...r, rowChecked: true as const } : r));
+  const routeKeys = new Set(routes.map((r) => `${r.method} ${r.path}`));
+  const libraryRuntimeRoutes = deduplicateAndSort(rawLibraryRuntimeRoutes)
+    .filter((r) => !routeKeys.has(`${r.method} ${r.path}`));
   const cases: SecurityTestCase[] = [];
   for (const r of routes) {
     if (r.permission !== null) {
@@ -804,7 +884,13 @@ export function securityTestPlan(root: MetaRoot, opts: SecurityTestPlanOpts = {}
     cases.push({ method: null, path: null, case: "route_inventory", permission: null });
   }
 
-  return { guarded, maxLimit, routes, cases };
+  return {
+    guarded,
+    maxLimit,
+    routes,
+    cases,
+    ...(libraryRuntimeRoutes.length > 0 && { libraryRuntimeRoutes }),
+  };
 }
 
 /** Strip TypeScript-specific renderer hints to produce the cross-port conformance JSON shape. */
