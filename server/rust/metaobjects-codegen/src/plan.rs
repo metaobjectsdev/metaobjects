@@ -721,6 +721,8 @@ pub struct Plan {
     /// Cargo dependency specifiers for external crates (from `"providedPackages"`).
     pub external_deps: BTreeMap<String, String>,
     pub null_members: NullMembers,
+    /// Non-fatal warnings recorded while planning (for example, skipped composite M:N routes).
+    pub warnings: Vec<String>,
 }
 
 fn unsupported(msg: String) -> GenError {
@@ -1909,6 +1911,7 @@ impl Plan {
             crates,
             external_deps,
             null_members,
+            warnings: Vec::new(),
         };
         plan.routes(tree, root, &index, &by_node, collection)?;
         plan.link_dependencies();
@@ -2023,22 +2026,33 @@ impl Plan {
                 if let Some(target) = bound_struct(index, by_node, tree, r) {
                     if let Ok(refs) = metaobjects::validate::relationships::derive_m2m_references(
                         tree, index, r, s.node,
-                    ) && (metaobjects::validate::relationships::composite_key_pairs(
-                        tree,
-                        index,
-                        refs.junction,
-                        refs.source_ref,
-                    )
-                    .is_err()
-                        || metaobjects::validate::relationships::composite_key_pairs(
+                    ) {
+                        let mismatch = metaobjects::validate::relationships::composite_key_pairs(
                             tree,
                             index,
                             refs.junction,
-                            refs.target_ref,
+                            refs.source_ref,
                         )
-                        .is_err())
-                    {
-                        continue;
+                        .err()
+                        .or_else(|| {
+                            metaobjects::validate::relationships::composite_key_pairs(
+                                tree,
+                                index,
+                                refs.junction,
+                                refs.target_ref,
+                            )
+                            .err()
+                        });
+                        if let Some(err) = mismatch {
+                            let msg = format!(
+                                "M:N relationship \"{}.{}\" gets no traversal route: {err}",
+                                s.name,
+                                tree.node(r).name
+                            );
+                            eprintln!("warning: {msg}");
+                            self.warnings.push(msg);
+                            continue;
+                        }
                     }
                     traversals.push(Traversal {
                         name: tree.node(r).name.clone(),

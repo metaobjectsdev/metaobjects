@@ -340,13 +340,33 @@ fn composite_traversal_fn(w: &mut CodeWriter, key: &str, ty: &str, t: &Traversal
         pairs_or(&t.source_key, &t.source),
         pairs_or(&t.target_key, &t.target),
     );
+    let src_key_col = src_pairs
+        .iter()
+        .find(|(_, f)| f == key)
+        .map(|(c, _)| c)
+        .unwrap_or(&t.source);
+    let tgt_key_col = tgt_pairs
+        .iter()
+        .find(|(_, f)| f == key)
+        .map(|(c, _)| c)
+        .unwrap_or(&t.target);
     let push_match = |w: &mut CodeWriter, ps: &[(ColumnPlan, String)]| {
-        let cond = ps
+        // Key deduplication and filter predicates by canonical target field name so
+        // symmetric references whose `@references` list columns in different orders
+        // cannot collide or drop distinct rows.
+        let mut by_name: Vec<&(ColumnPlan, String)> = ps.iter().collect();
+        by_name.sort_by(|a, b| a.1.cmp(&b.1));
+        let cond = by_name
             .iter()
             .map(|(c, _)| format!("!row[{}].is_null()", literal(&c.field)))
             .collect::<Vec<_>>()
             .join(" && ");
-        let cmps = ps
+        let dedup_key = by_name
+            .iter()
+            .map(|(c, f)| format!("({}, row[{}].to_string())", literal(f), literal(&c.field)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let cmps = by_name
             .iter()
             .map(|(c, f)| {
                 format!(
@@ -358,7 +378,7 @@ fn composite_traversal_fn(w: &mut CodeWriter, key: &str, ty: &str, t: &Traversal
             .collect::<Vec<_>>()
             .join(", ");
         w.line(format!(
-            "if {cond} {{ clauses.push(Filter::And(vec![{cmps}])); }}"
+            "if {cond} && seen.insert(vec![{dedup_key}]) {{ clauses.push(Filter::And(vec![{cmps}])); }}"
         ));
     };
     let head = piece![
@@ -382,25 +402,26 @@ fn composite_traversal_fn(w: &mut CodeWriter, key: &str, ty: &str, t: &Traversal
     ));
     w.block(head, |w| {
         w.line("if limit == Some(0) { return Ok(Vec::new()); }");
+        w.line("let mut seen = std::collections::BTreeSet::new();");
         if t.symmetric {
             let mut seen = BTreeSet::new();
             let all: Vec<ColumnPlan> = src_pairs.iter().chain(&tgt_pairs).map(|(c, _)| c.clone()).filter(|c| seen.insert(c.field.clone())).collect();
             let sel = all.iter().map(qcol).collect::<Vec<_>>().join(", ");
             w.line(r#"let (p1, p2) = match c.engine() { Engine::Postgres => ("$1", "$2"), Engine::Sqlite => ("?", "?") };"#);
             w.assign("let cols: &[Column] =", list("&[", all.iter().map(column_piece), "];"));
-            w.line(format!("let sql = format!(\"SELECT {sel} FROM {junction} WHERE {} = {{p1}} OR {} = {{p2}}\");", qcol(&t.source), qcol(&t.target)));
+            w.line(format!("let sql = format!(\"SELECT {sel} FROM {junction} WHERE {} = {{p1}} OR {} = {{p2}}\");", qcol(src_key_col), qcol(tgt_key_col)));
             w.line("let id_val = serde_json::json!(id);");
             w.line(format!("let rows = c.rows(&sql, vec![{bind}, {bind}], cols).await?;"));
             w.line("let mut clauses = Vec::new();");
             w.block("for row in rows {", |w| {
-                w.block(format!("if row[{}] == id_val {{", literal(&t.source.field)), |w| push_match(w, &tgt_pairs));
-                w.block(format!("if row[{}] == id_val {{", literal(&t.target.field)), |w| push_match(w, &src_pairs));
+                w.block(format!("if row[{}] == id_val {{", literal(&src_key_col.field)), |w| push_match(w, &tgt_pairs));
+                w.block(format!("if row[{}] == id_val {{", literal(&tgt_key_col.field)), |w| push_match(w, &src_pairs));
             });
         } else {
             let sel = tgt_pairs.iter().map(|(c, _)| qcol(c)).collect::<Vec<_>>().join(", ");
             w.line(r#"let ph = match c.engine() { Engine::Postgres => "$1", Engine::Sqlite => "?" };"#);
             w.assign("let cols: &[Column] =", list("&[", tgt_pairs.iter().map(|(c, _)| column_piece(c)), "];"));
-            w.line(format!("let sql = format!(\"SELECT {sel} FROM {junction} WHERE {} = {{ph}}\");", qcol(&t.source)));
+            w.line(format!("let sql = format!(\"SELECT {sel} FROM {junction} WHERE {} = {{ph}}\");", qcol(src_key_col)));
             w.line(format!("let rows = c.rows(&sql, vec![{bind}], cols).await?;"));
             w.line("let mut clauses = Vec::new();");
             w.block("for row in rows {", |w| push_match(w, &tgt_pairs));

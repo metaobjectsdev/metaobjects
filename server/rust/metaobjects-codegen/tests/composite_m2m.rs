@@ -7,6 +7,7 @@ mod common;
 use common::{Scratch, generate_all, generated_workspace, run_probe};
 use metaobjects_codegen::generator::GenContext;
 use metaobjects_codegen::layers::store::stored_crates;
+use metaobjects_codegen::plan::Plan;
 use metaobjects_codegen::project::load_project;
 
 const FIXTURE: &str = "../../../fixtures/persistence-conformance/composite-m2m";
@@ -134,6 +135,15 @@ fn mismatched_composite_arity_omits_traversal() {
         provided_packages: None,
         registry: &loaded.registry,
     };
+    let plan = Plan::build(ctx.tree, ctx.root, ctx.collection, ctx.reference_nodes)
+        .expect("Plan::build succeeds");
+    assert!(
+        plan.warnings
+            .iter()
+            .any(|w| w.contains("do not match the key")),
+        "expected mismatched composite-arity warning, got {:?}",
+        plan.warnings
+    );
     let crates = stored_crates(&ctx).expect("stored_crates succeeds");
     let owner = crates
         .iter()
@@ -144,4 +154,79 @@ fn mismatched_composite_arity_omits_traversal() {
         owner.traversals.is_empty(),
         "mismatched composite traversal must be omitted"
     );
+}
+
+#[test]
+fn symmetric_reordered_composite_references_keep_distinct_rows_and_dedup_by_field_name() {
+    let model = r#"{
+      "metadata.root": {
+        "package": "acme::reordered",
+        "children": [
+          { "object.entity": { "name": "Member", "children": [
+            { "source.rdb": { "@table": "members" } },
+            { "field.long": { "name": "id" } },
+            { "field.long": { "name": "tenantId" } },
+            { "field.string": { "name": "name" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"] } },
+            { "relationship.association": { "name": "allies", "@cardinality": "many", "@objectRef": "Member", "@through": "Alliance", "@symmetric": true } }
+          ] } },
+          { "object.entity": { "name": "Alliance", "children": [
+            { "source.rdb": { "@table": "alliances" } },
+            { "field.long": { "name": "aId" } },
+            { "field.long": { "name": "aTenantId" } },
+            { "field.long": { "name": "bTenantId" } },
+            { "field.long": { "name": "bId" } },
+            { "identity.primary": { "name": "pk", "@fields": ["aId", "aTenantId", "bTenantId", "bId"] } },
+            { "identity.reference": { "name": "a", "@fields": ["aId", "aTenantId"], "@references": "Member.id,tenantId" } },
+            { "identity.reference": { "name": "b", "@fields": ["bTenantId", "bId"], "@references": "Member.tenantId,id" } }
+          ] } }
+        ]
+      }
+    }"#;
+    let probe_deps = "acme_reordered = { path = \"../out/acme_reordered\" }\n\
+        acme_reordered_store = { path = \"../out/acme_reordered_store\" }\n\
+        meta_store = { path = \"../out/meta_store\" }\n\
+        serde = \"1\"\n\
+        serde_json = \"1\"\n\
+        sqlx = { version = \"0.8\", default-features = false, features = [\"sqlite\", \"runtime-tokio\"] }\n\
+        tokio = { version = \"1\", features = [\"rt\", \"macros\"] }\n";
+    let probe_main = r##"
+use acme_reordered_store::member;
+use sqlx::Connection;
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
+    let mut c = sqlx::SqliteConnection::connect("sqlite::memory:").await.unwrap();
+    sqlx::raw_sql(
+        "CREATE TABLE members (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, name TEXT NOT NULL);
+         CREATE TABLE alliances (a_id INTEGER NOT NULL, a_tenant_id INTEGER NOT NULL, b_tenant_id INTEGER NOT NULL, b_id INTEGER NOT NULL);
+         INSERT INTO members VALUES (1, 9, 'Ida'), (2, 3, 'Jo'), (3, 2, 'Kim');
+         INSERT INTO alliances VALUES (1, 9, 3, 2), (3, 2, 9, 1), (1, 9, 2, 2), (2, 3, 9, 1);"
+    ).execute(&mut c).await.unwrap();
+
+    let rows = member::allies_of(&mut c, 1, None, None).await.unwrap();
+    let mut got: Vec<String> = rows
+        .iter()
+        .map(|r| serde_json::to_value(r).unwrap()["name"].as_str().unwrap().to_string())
+        .collect();
+    got.sort();
+    assert_eq!(got, vec!["Jo".to_string(), "Kim".to_string()]);
+    println!("OK");
+}
+"##;
+    let project = Scratch::project(
+        "composite-m2m-reordered",
+        &[
+            (".metaobjects/config.json", r#"{ "schema_version": 1 }"#),
+            ("metaobjects/meta.json", model),
+        ],
+    );
+    generate_all(&project, &[]);
+    let ws = generated_workspace(
+        "composite-m2m-reordered-run",
+        &project,
+        Some((probe_deps, probe_main)),
+    );
+    let out = run_probe(&ws);
+    assert_eq!(out.trim(), "OK");
 }
