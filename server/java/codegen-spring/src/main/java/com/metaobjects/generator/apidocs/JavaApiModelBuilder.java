@@ -343,9 +343,10 @@ public final class JavaApiModelBuilder {
             return;   // a projection declares no M:N relationships to traverse
         }
 
-        addRest(symbols, controllerFqn, "GET " + base + "/{id}", "fetch one by id");
+        boolean hasItem = !RestSurfaceGate.hasCompositeKey(obj);
+        if (hasItem) addRest(symbols, controllerFqn, "GET " + base + "/{id}", "fetch one by id");
         addRest(symbols, controllerFqn, "POST " + base, "create");
-        if (!AppendOnly.isAppendOnly(obj, loader.getRoot())) {
+        if (hasItem && !AppendOnly.isAppendOnly(obj, loader.getRoot())) {
             addRest(symbols, controllerFqn, "PATCH " + base + "/{id}", "update");
             // One handler serves both verbs (`method = { PATCH, PUT }` in the emitted controller).
             addRest(symbols, controllerFqn, "PUT " + base + "/{id}", "update (PUT alias)");
@@ -376,9 +377,10 @@ public final class JavaApiModelBuilder {
                     w.line("Optional<" + dto + "> findById(Long id);");
                 }
             } else {
-                w.line("Optional<" + dto + "> findById(Long id);");
+                boolean hasItem = !RestSurfaceGate.hasCompositeKey(obj);
+                if (hasItem) w.line("Optional<" + dto + "> findById(Long id);");
                 w.line(dto + " create(" + dto + " dto);");
-                if (!AppendOnly.isAppendOnly(obj, loader.getRoot())) {
+                if (hasItem && !AppendOnly.isAppendOnly(obj, loader.getRoot())) {
                     w.line("Optional<" + dto + "> update(Long id, " + dto + " dto);");
                     w.line("boolean delete(Long id);");
                 }

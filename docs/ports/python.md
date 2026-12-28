@@ -430,8 +430,7 @@ envelope is `{"error": "not_found"}`. Filter operators (`eq` / `ne` / …) **do*
 a per-entity filter allowlist is generated and the router parses `filter[field][op]`
 into typed predicates. Remaining gaps are listed in
 [KNOWN_GAPS.md](https://github.com/metaobjectsdev/metaobjects/blob/main/server/python/src/metaobjects/codegen/KNOWN_GAPS.md); in short: the generated
-router takes its key type from the `identity.primary` field (`uuid.UUID`, `str` or `int`; a composite
-key routes by its first field), the router's request and response types are `dict[str, Any]` rather than
+router takes its key type from a single-field `identity.primary` (`uuid.UUID`, `str` or `int`; entities and projections with a composite key mount only collection routes and omit single-id `/{id}` and `/{id}/<relation>` routes with a module-docstring note), the router's request and response types are `dict[str, Any]` rather than
 per-entity Pydantic models, and there is no stored-procedure callable generator (FR-015 ships in
 TypeScript, C# and Kotlin only).
 

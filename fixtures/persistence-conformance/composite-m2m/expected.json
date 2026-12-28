@@ -75,6 +75,28 @@
       "by": { "id": 3, "tenantId": 1 },
       "singleId": 3,
       "expectNames": []
+    },
+    {
+      "name": "catalog-7-allocations-three-part-target",
+      "entity": "Catalog",
+      "relation": "allocations",
+      "by": { "id": 7 },
+      "singleId": 7,
+      "expectNames": ["South"]
+    },
+    {
+      "name": "allocation-north-courses-three-part-source",
+      "entity": "Allocation",
+      "relation": "courses",
+      "by": { "tenantId": 1, "regionId": 10, "id": 100 },
+      "expectNames": ["Algebra"]
+    },
+    {
+      "name": "allocation-south-courses-three-part-source",
+      "entity": "Allocation",
+      "relation": "courses",
+      "by": { "tenantId": 1, "regionId": 10, "id": 200 },
+      "expectNames": ["Biology"]
     }
   ]
 }

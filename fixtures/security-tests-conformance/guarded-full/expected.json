@@ -153,30 +153,6 @@
     },
     {
       "method": "GET",
-      "path": "/api/item_tags/{id}",
-      "permission": "acme::catalog.ItemTag.get",
-      "paginated": false
-    },
-    {
-      "method": "PATCH",
-      "path": "/api/item_tags/{id}",
-      "permission": "acme::catalog.ItemTag.update",
-      "paginated": false
-    },
-    {
-      "method": "PUT",
-      "path": "/api/item_tags/{id}",
-      "permission": "acme::catalog.ItemTag.update",
-      "paginated": false
-    },
-    {
-      "method": "DELETE",
-      "path": "/api/item_tags/{id}",
-      "permission": "acme::catalog.ItemTag.delete",
-      "paginated": false
-    },
-    {
-      "method": "GET",
       "path": "/api/items",
       "permission": "acme::catalog.Item.list",
       "paginated": true
@@ -631,78 +607,6 @@
       "path": "/api/item_tags",
       "case": "granted",
       "permission": "acme::catalog.ItemTag.create"
-    },
-    {
-      "method": "GET",
-      "path": "/api/item_tags/{id}",
-      "case": "unauthenticated",
-      "permission": null
-    },
-    {
-      "method": "GET",
-      "path": "/api/item_tags/{id}",
-      "case": "forbidden",
-      "permission": null
-    },
-    {
-      "method": "GET",
-      "path": "/api/item_tags/{id}",
-      "case": "granted",
-      "permission": "acme::catalog.ItemTag.get"
-    },
-    {
-      "method": "PATCH",
-      "path": "/api/item_tags/{id}",
-      "case": "unauthenticated",
-      "permission": null
-    },
-    {
-      "method": "PATCH",
-      "path": "/api/item_tags/{id}",
-      "case": "forbidden",
-      "permission": null
-    },
-    {
-      "method": "PATCH",
-      "path": "/api/item_tags/{id}",
-      "case": "granted",
-      "permission": "acme::catalog.ItemTag.update"
-    },
-    {
-      "method": "PUT",
-      "path": "/api/item_tags/{id}",
-      "case": "unauthenticated",
-      "permission": null
-    },
-    {
-      "method": "PUT",
-      "path": "/api/item_tags/{id}",
-      "case": "forbidden",
-      "permission": null
-    },
-    {
-      "method": "PUT",
-      "path": "/api/item_tags/{id}",
-      "case": "granted",
-      "permission": "acme::catalog.ItemTag.update"
-    },
-    {
-      "method": "DELETE",
-      "path": "/api/item_tags/{id}",
-      "case": "unauthenticated",
-      "permission": null
-    },
-    {
-      "method": "DELETE",
-      "path": "/api/item_tags/{id}",
-      "case": "forbidden",
-      "permission": null
-    },
-    {
-      "method": "DELETE",
-      "path": "/api/item_tags/{id}",
-      "case": "granted",
-      "permission": "acme::catalog.ItemTag.delete"
     },
     {
       "method": "GET",

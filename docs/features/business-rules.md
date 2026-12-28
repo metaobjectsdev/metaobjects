@@ -725,9 +725,7 @@ The service covers every object the flat routes serve, with the same answers:
 The `projection/`, `report/`, `write-through/`, `tph/`, `m2m/`, `decimal/` and `secret-fields/`
 corpora run on the service lanes as well as the routes lane. An entity with a composite key gets
 only the collection operations (list and create): its by-id operations are not generated, because
-a single path segment cannot name every key column. Python and Java writable controllers still
-bind a composite key to its first column until that follow-up lands. See
-[api-contract.md](api-contract.md).
+a single path segment cannot name every key column. See [api-contract.md](api-contract.md).
 
 ## The API client (TypeScript)
 

@@ -200,10 +200,23 @@ public final class RestSurfaceGate {
     public static boolean hasItemRoute(MetaObject obj) {
         // ADR-0039: resolving — a projection's `identity.primary` typically EXTENDS the
         // base entity's, and an own-only read would miss an inherited one entirely.
+        return primaryKeyFields(obj).size() == 1;
+    }
+
+    /** Primary-key field names of {@code obj} (resolving through {@code extends}), or empty. */
+    public static List<String> primaryKeyFields(MetaObject obj) {
+        if (obj == null) return List.of();
         for (MetaIdentity identity : obj.getIdentities(true)) {
-            if (identity.isPrimary()) return identity.getFields().size() == 1;
+            if (identity.isPrimary()) {
+                return identity.getFields() != null ? identity.getFields() : List.of();
+            }
         }
-        return false;
+        return List.of();
+    }
+
+    /** True iff {@code obj} declares or inherits a composite (multi-column) primary key. */
+    public static boolean hasCompositeKey(MetaObject obj) {
+        return primaryKeyFields(obj).size() > 1;
     }
 
     /**

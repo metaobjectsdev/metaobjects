@@ -481,13 +481,27 @@ class ObjectManager(ABC):
         self._refuse_report("primary_key_field", entity_name)
         return self._primary_pk_field(self._require_entity(entity_name))
 
-    def _primary_pk_field(self, entity: MetaObject) -> str:
+    def _primary_pk_fields(self, entity: MetaObject) -> tuple[str, ...]:
         pi = entity.primary_identity()
         if pi is None:
             raise ValueError(f"Entity '{entity.name}' has no primary identity")
         raw = pi.get_meta_attr(ic.IDENTITY_ATTR_FIELDS)  # ADR-0039 resolving: identity @fields may be inherited
         if isinstance(raw, str):
-            return raw
-        if isinstance(raw, (list, tuple)) and raw:
-            return str(raw[0])
+            parts = tuple(p.strip() for p in raw.split(",") if p.strip())
+            if parts:
+                return parts
+        elif isinstance(raw, (list, tuple)):
+            parts = tuple(str(p).strip() for p in raw if str(p).strip())
+            if parts:
+                return parts
         raise ValueError(f"Entity '{entity.name}' primary identity has no fields")
+
+    def _primary_pk_field(self, entity: MetaObject) -> str:
+        fields = self._primary_pk_fields(entity)
+        if len(fields) > 1:
+            raise ValueError(
+                f"Entity '{entity.name}' has a composite primary key ({', '.join(fields)}); "
+                "single-id lookup or write is not supported — use find_many() or update_many() "
+                "matching every key column"
+            )
+        return fields[0]

@@ -1021,6 +1021,7 @@ pub fn security_test_plan(
         entity_paths.insert(obj, base_path.clone());
 
         let subs = tph_subtypes(tree, root, obj);
+        let keyed = primary_key_fields(tree, obj).len() <= 1;
         let obj_verbs = if metaobjects::append_only::is_append_only(tree, root, obj) {
             APPEND_ONLY_VERBS
         } else {
@@ -1040,9 +1041,11 @@ pub fn security_test_plan(
             guarded,
             false,
             false,
-            true,
+            keyed,
         );
-        add_m2m_routes(&mut raw_routes, tree, &index, obj, &base_path, guarded);
+        if keyed {
+            add_m2m_routes(&mut raw_routes, tree, &index, obj, &base_path, guarded);
+        }
 
         for (sub_node, segment) in subs {
             let sub_path = format!("{base_path}/{segment}");
@@ -1062,15 +1065,19 @@ pub fn security_test_plan(
                 guarded,
                 false,
                 false,
-                true,
+                keyed,
             );
-            add_m2m_routes(&mut raw_routes, tree, &index, sub_node, &sub_path, guarded);
+            if keyed {
+                add_m2m_routes(&mut raw_routes, tree, &index, sub_node, &sub_path, guarded);
+            }
         }
     }
 
     for pkg in rules_names_of(tree, root, &index, &collection.config.rules, &|_| true) {
         for e in &pkg.entities {
-            if metaobjects::append_only::is_append_only(tree, root, e.node) {
+            if metaobjects::append_only::is_append_only(tree, root, e.node)
+                || primary_key_fields(tree, e.node).len() > 1
+            {
                 continue;
             }
             let Some(base_path) = entity_paths.get(&e.node) else {

@@ -197,6 +197,36 @@ public sealed class CompositeM2mSqliteTests
             Assert.Equal(System.Net.HttpStatusCode.NotFound, (await http.GetAsync("/api/students/1/courses")).StatusCode);
             Assert.Contains(warnings, w => w.Contains("\"Person\"") && w.Contains("no single-column primary key"));
             Assert.Contains(warnings, w => w.Contains("\"Student\"") && w.Contains("no single-column primary key"));
+
+            // Three-part primary key entity (Allocation): list works, one-id routes answer 404.
+            var allocListResp = await http.GetAsync("/api/allocations");
+            Assert.True(allocListResp.IsSuccessStatusCode, await allocListResp.Content.ReadAsStringAsync());
+            var allocNames = JsonNode.Parse(await allocListResp.Content.ReadAsStringAsync())!.AsArray()
+                .Select(r => r!["name"]!.GetValue<string>()).OrderBy(s => s, StringComparer.Ordinal).ToList();
+            Assert.Equal(["East", "North", "South"], allocNames);
+            Assert.Equal(System.Net.HttpStatusCode.NotFound, (await http.GetAsync("/api/allocations/1")).StatusCode);
+            Assert.Equal(System.Net.HttpStatusCode.NotFound, (await http.DeleteAsync("/api/allocations/1")).StatusCode);
+            Assert.Equal(System.Net.HttpStatusCode.NotFound, (await http.GetAsync("/api/allocations/1/courses")).StatusCode);
+
+            // EF Core Find / Update / Delete by all 3 key columns touches only (1, 10, 200), leaving (1, 10, 100) intact.
+            using (var db3 = (DbContext)Activator.CreateInstance(dbCtxType, optsBuilder.Options)!)
+            {
+                var allocType = asm.GetType($"{Ns}.Allocation")!;
+                var south = db3.Find(allocType, 1L, 10L, 200L);
+                Assert.NotNull(south);
+                Assert.Equal("South", allocType.GetProperty("Name")!.GetValue(south));
+                allocType.GetProperty("Name")!.SetValue(south, "South-Updated");
+                db3.SaveChanges();
+
+                var north = db3.Find(allocType, 1L, 10L, 100L);
+                Assert.NotNull(north);
+                Assert.Equal("North", allocType.GetProperty("Name")!.GetValue(north));
+
+                db3.Remove(south!);
+                db3.SaveChanges();
+                Assert.Null(db3.Find(allocType, 1L, 10L, 200L));
+                Assert.NotNull(db3.Find(allocType, 1L, 10L, 100L));
+            }
         }
         finally
         {

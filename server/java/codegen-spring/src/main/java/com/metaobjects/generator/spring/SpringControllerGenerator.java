@@ -352,25 +352,30 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
 
     /** The imports of a WRITABLE controller (vanilla and single-table hierarchy alike). */
     protected void useWritableImports(SpringJavaWriter w) {
+        useWritableImports(w, true);
+    }
+
+    /** As {@link #useWritableImports(SpringJavaWriter)}, omitting item-route-only imports when {@code !hasItem}. */
+    protected void useWritableImports(SpringJavaWriter w, boolean hasItem) {
         w.use("com.fasterxml.jackson.databind.JsonNode");
         w.use("com.fasterxml.jackson.databind.ObjectMapper");
         w.use(runtimeType("ConstraintErrors"));
-        w.use(runtimeType("PatchValidationException"));
+        if (hasItem) w.use(runtimeType("PatchValidationException"));
         w.use(runtimeType("UnreadableBody"));
         w.use(runtimeType("UnknownBodyKeys"));
         w.use(runtimeType("ValidationIssues"));
         // The escape the PATCH loop applies to each assigned key before naming a Bean
         // Validation property — see RecordComponentNames for why it is needed at run time.
-        w.use(runtimeType("RecordComponentNames"));
+        if (hasItem) w.use(runtimeType("RecordComponentNames"));
         w.use("org.springframework.http.HttpStatus");
         w.use("org.springframework.http.ResponseEntity");
-        w.use("org.springframework.web.bind.annotation.DeleteMapping");
+        if (hasItem) w.use("org.springframework.web.bind.annotation.DeleteMapping");
         w.use("org.springframework.web.bind.annotation.GetMapping");
-        w.use("org.springframework.web.bind.annotation.PathVariable");
+        if (hasItem) w.use("org.springframework.web.bind.annotation.PathVariable");
         w.use("org.springframework.web.bind.annotation.PostMapping");
         w.use("org.springframework.web.bind.annotation.RequestBody");
         w.use("org.springframework.web.bind.annotation.RequestMapping");
-        w.use("org.springframework.web.bind.annotation.RequestMethod");
+        if (hasItem) w.use("org.springframework.web.bind.annotation.RequestMethod");
         w.use("org.springframework.web.bind.annotation.RequestParam");
         w.use("org.springframework.web.bind.annotation.RestController");
         useFilterImports(w);
@@ -561,14 +566,19 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         boolean guarded = api.isGuardRequired();
         String policyStem = OperationWalk.serviceStem(CrudPermissions.effectivePackage(entity));
 
+        boolean hasItem = !RestSurfaceGate.hasCompositeKey(entity);
         SpringJavaWriter w = newWriter(pkg);
-        useWritableImports(w);
+        useWritableImports(w, hasItem);
         if (guarded) useGuardImports(w);
         timerEntity = timersEnabled(entity) ? entity.getName() : null;
         timerHasRefusal = guarded;
         if (timerEntity != null) w.use("com.metaobjects.timers.CallTimers");
         List<String> doc = new ArrayList<>();
         doc.add("GENERATED — REST controller for " + shortName + " entity. Implements the cross-port API contract.");
+        if (!hasItem) {
+            doc.add("");
+            doc.add(compositeKeyDoc(entity, repoName, routeBase, hasDeclaredM2m(entity)));
+        }
         doc.add("");
         doc.addAll(authDoc(routeBase, false, guarded, policyStem));
         try (CodeWriter.Block cls = openControllerClass(w, doc, routeBase, controllerName, guarded)) {
@@ -601,26 +611,30 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             writeListHandler(w, shortName, dtoName, repoName, hidden, api.pagination(),
                 guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_LIST) : null,
                 exportCovers(entity), routeBase);
-            // GET /{id} — single by primary key.
-            writeGetByIdHandler(w, pkType, hidden,
-                guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_GET) : null);
+            // GET /{id} — single by primary key (single-column keys only).
+            if (hasItem) {
+                writeGetByIdHandler(w, pkType, hidden,
+                    guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_GET) : null);
+            }
             boolean appendOnly = AppendOnly.isAppendOnly(entity, loader.getRoot());
             writeCreateHandler(w, entity, dtoName, repoName, api, hidden,
                 guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_CREATE) : null);
-            if (appendOnly) {
-                writeAppendOnlyRejects(w, "", "rejectItemWrite", pkType);
-            } else {
-                writeUpdateHandler(w, entity, shortName, dtoName, pkType, api, hidden,
-                    guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_UPDATE) : null);
-                writeDeleteHandler(w, pkType,
-                    guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_DELETE) : null);
+            if (hasItem) {
+                if (appendOnly) {
+                    writeAppendOnlyRejects(w, "", "rejectItemWrite", pkType);
+                } else {
+                    writeUpdateHandler(w, entity, shortName, dtoName, pkType, api, hidden,
+                        guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_UPDATE) : null);
+                    writeDeleteHandler(w, pkType,
+                        guarded ? CrudPermissions.permission(entity, CrudPermissions.VERB_DELETE) : null);
+                }
+                for (SpringM2mSupport.M2mNav nav : navs) {
+                    writeM2mHandler(w, entity, nav, pkType, api.pagination(),
+                        guarded ? CrudPermissions.m2mTargetListPermission(entity, nav.relationName()) : null);
+                }
+                if (appendOnly) writeAppendOnlyMethodNotAllowed(w);
+                if (!navs.isEmpty()) writeParseBound(w);
             }
-            for (SpringM2mSupport.M2mNav nav : navs) {
-                writeM2mHandler(w, entity, nav, pkType, api.pagination(),
-                    guarded ? CrudPermissions.m2mTargetListPermission(entity, nav.relationName()) : null);
-            }
-            if (appendOnly) writeAppendOnlyMethodNotAllowed(w);
-            if (!navs.isEmpty()) writeParseBound(w);
         }
         writeControllerFile(entity, outRoot, pkg, controllerName, w, "{file} for entity " + entity.getName());
     }
@@ -1071,8 +1085,15 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         List<String> doc = new ArrayList<>();
         doc.add("GENERATED — READ-ONLY REST controller for the " + shortName + " " + noun + ".");
         if (!report) {
-            doc.add("Implements the cross-port API contract: GET list + GET by id; every write");
-            doc.add("verb answers 405 {\"error\": \"method_not_allowed\"}.");
+            if (RestSurfaceGate.hasCompositeKey(entity)) {
+                doc.add("Implements the cross-port API contract: GET list; POST answers");
+                doc.add("405 {\"error\": \"method_not_allowed\"}.");
+                doc.add("");
+                doc.add(compositeKeyDoc(entity, repoName, routeBase, false));
+            } else {
+                doc.add("Implements the cross-port API contract: GET list + GET by id; every write");
+                doc.add("verb answers 405 {\"error\": \"method_not_allowed\"}.");
+            }
         } else {
             doc.add("Implements the cross-port API contract: GET list; POST answers");
             doc.add("405 {\"error\": \"method_not_allowed\"}. A report has no identity, so no item");
@@ -1784,12 +1805,13 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         boolean guarded = api.isGuardRequired();
         String policyStem = OperationWalk.serviceStem(CrudPermissions.effectivePackage(base));
 
+        boolean hasItem = !RestSurfaceGate.hasCompositeKey(base);
         SpringJavaWriter w = newWriter(pkg);
         // FR-036 Program B: the per-subtype update handler binds the RAW JsonNode + builds the
         // presence-tracked <Sub>Patch (present-key PATCH tristate), so it needs Jackson + the
         // PatchValidationException + the jakarta Validator (present-value constraint checks) —
         // exactly the vanilla update handler's dependency set.
-        useWritableImports(w);
+        useWritableImports(w, hasItem);
         if (guarded) useGuardImports(w);
         timerEntity = timersEnabled(base) ? base.getName() : null;
         timerHasRefusal = guarded;
@@ -1798,6 +1820,12 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         doc.add("GENERATED — TPH discriminator-base controller for " + shortName
             + " (polymorphic collection + per-subtype CRUD).");
         doc.add("Implements the cross-port API contract.");
+        if (!hasItem) {
+            boolean anyDeclaredM2m = hasDeclaredM2m(base)
+                || plan.subtypes().stream().anyMatch(st -> hasDeclaredM2m(st.entity()));
+            doc.add("");
+            doc.add(compositeKeyDoc(base, repoName, routeBase, anyDeclaredM2m));
+        }
         doc.add("");
         doc.addAll(authDoc(routeBase, false, guarded, policyStem));
         try (CodeWriter.Block cls = openControllerClass(w, doc, routeBase, controllerName, guarded)) {
@@ -1847,23 +1875,25 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                 writeEntityCsvExportHandler(w, "exportCsv", shortName + "Export", dtoName, routeBase, "repository.list(",
                     "LIST_RULES");
             }
-            writeTphGetHandler(w, pkType, hidden,
-                guarded ? CrudPermissions.permission(base, CrudPermissions.VERB_GET) : null);
-            // FR-018 x FR-017 — M:N traversal declared on the BASE: every row of the shared
-            // table is a legitimate source, so this is the SAME mount + finder shape a vanilla
-            // entity gets — no discriminator gating needed. Per-subtype traversal (including this
-            // same relationship, inherited) is written inside the per-subtype set — the overlap is
-            // deliberate (FR-017 design): a subtype resource carries the same sub-resources as any
-            // other resource.
-            for (SpringM2mSupport.M2mNav nav : baseNavs) {
-                writeM2mHandler(w, base, nav, pkType, api.pagination(),
-                    guarded ? CrudPermissions.m2mTargetListPermission(base, nav.relationName()) : null);
+            if (hasItem) {
+                writeTphGetHandler(w, pkType, hidden,
+                    guarded ? CrudPermissions.permission(base, CrudPermissions.VERB_GET) : null);
+                // FR-018 x FR-017 — M:N traversal declared on the BASE: every row of the shared
+                // table is a legitimate source, so this is the SAME mount + finder shape a vanilla
+                // entity gets — no discriminator gating needed. Per-subtype traversal (including this
+                // same relationship, inherited) is written inside the per-subtype set — the overlap is
+                // deliberate (FR-017 design): a subtype resource carries the same sub-resources as any
+                // other resource.
+                for (SpringM2mSupport.M2mNav nav : baseNavs) {
+                    writeM2mHandler(w, base, nav, pkType, api.pagination(),
+                        guarded ? CrudPermissions.m2mTargetListPermission(base, nav.relationName()) : null);
+                }
             }
 
             boolean anyExport = baseExport;
             for (TphPlan.Subtype st : plan.subtypes()) {
                 writeTphSubtypeHandlers(w, base, st, dtoName, repoName, allowlistName, pkType, api, hidden,
-                    unionFields, writeDenied);
+                    unionFields, writeDenied, hasItem);
                 if (exportCovers(st.entity())) {
                     anyExport = true;
                     String suffix = SpringNaming.capitalize(st.value());
@@ -1875,11 +1905,13 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             }
             if (anyExport) writeJsonResponseHelpers(w);
 
-            if (AppendOnly.isAppendOnly(base, loader.getRoot())) writeAppendOnlyMethodNotAllowed(w);
-            writeTphNotFound(w);
-            boolean hasAnyM2m = !baseNavs.isEmpty()
-                || plan.subtypes().stream().anyMatch(st -> !SpringM2mSupport.resolve(st.entity(), loader).isEmpty());
-            if (hasAnyM2m) writeParseBound(w);
+            if (hasItem) {
+                if (AppendOnly.isAppendOnly(base, loader.getRoot())) writeAppendOnlyMethodNotAllowed(w);
+                writeTphNotFound(w);
+                boolean hasAnyM2m = !baseNavs.isEmpty()
+                    || plan.subtypes().stream().anyMatch(st -> !SpringM2mSupport.resolve(st.entity(), loader).isEmpty());
+                if (hasAnyM2m) writeParseBound(w);
+            }
         }
         writeControllerFile(base, outRoot, pkg, controllerName, w, "TPH {file} for entity " + base.getName());
     }
@@ -1943,6 +1975,15 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
     protected void writeTphSubtypeHandlers(SpringJavaWriter w, MetaObject base, TphPlan.Subtype st, String dtoName,
                                            String repoName, String allowlistName, String pkType, ApiSettings api,
                                            List<String> hidden, List<MetaField> unionFields, Set<String> writeDenied) {
+        writeTphSubtypeHandlers(w, base, st, dtoName, repoName, allowlistName, pkType, api, hidden, unionFields,
+            writeDenied, true);
+    }
+
+    /** As {@link #writeTphSubtypeHandlers}, omitting single-id item and M:N handlers when {@code !hasItem}. */
+    protected void writeTphSubtypeHandlers(SpringJavaWriter w, MetaObject base, TphPlan.Subtype st, String dtoName,
+                                           String repoName, String allowlistName, String pkType, ApiSettings api,
+                                           List<String> hidden, List<MetaField> unionFields, Set<String> writeDenied,
+                                           boolean hasItem) {
         String seg = st.routeSegment();              // url segment (e.g. "bridge")
         String disc = st.value();                    // discriminator value (e.g. "Bridge")
         String suffix = SpringNaming.capitalize(disc); // method-name suffix (e.g. "Bridge")
@@ -1955,10 +1996,13 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             guarded ? CrudPermissions.permission(st.entity(), CrudPermissions.VERB_LIST) : null,
             dtoName, exportCovers(st.entity()),
             "LIST_RULES" + RestSurfaceGate.routeRulesSuffix(base, st.entity(), st.value(), loader));
-        writeTphSubtypeGet(w, seg, disc, suffix, pkType, hidden,
-            guarded ? CrudPermissions.permission(st.entity(), CrudPermissions.VERB_GET) : null);
+        if (hasItem) {
+            writeTphSubtypeGet(w, seg, disc, suffix, pkType, hidden,
+                guarded ? CrudPermissions.permission(st.entity(), CrudPermissions.VERB_GET) : null);
+        }
         writeTphSubtypeCreate(w, base, st, seg, disc, suffix, dtoName, api, hidden, unionFields, writeDenied,
             guarded ? CrudPermissions.permission(st.entity(), CrudPermissions.VERB_CREATE) : null);
+        if (!hasItem) return;
         if (AppendOnly.isAppendOnly(base, loader.getRoot())) {
             writeAppendOnlyRejects(w, "/" + seg, "rejectItemWrite" + suffix, pkType);
         } else {
@@ -2792,10 +2836,30 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         return MetaField.MUTABILITY_READ_ONLY.equals(f.getMutability()) || f.isDerived();
     }
 
+    /** True iff {@code entity} declares or inherits any M:N ({@code @through}) relationship. */
+    protected static boolean hasDeclaredM2m(MetaObject entity) {
+        for (com.metaobjects.relationship.MetaRelationship rel : entity.getRelationships()) {
+            if (com.metaobjects.relationship.MetaRelationship.CARDINALITY_MANY.equals(rel.getCardinality())
+                    && rel.getThrough() != null && !rel.getThrough().isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Javadoc note explaining which single-id routes are omitted for a composite-PK entity and what to use instead. */
+    protected static String compositeKeyDoc(MetaObject entity, String repoName, String routeBase, boolean hasM2m) {
+        String cols = String.join(", ", RestSurfaceGate.primaryKeyFields(entity));
+        String omitted = hasM2m ? "/{id} item routes and /{id}/<relation> routes" : "/{id} item routes";
+        return "<p>Entity \"" + entity.getShortName() + "\" has a composite primary key (" + cols + "); "
+            + omitted + " are omitted — filter {@code GET " + routeBase + "?filter[...]} or query "
+            + "{@code " + repoName + "} matching every key column instead.</p>";
+    }
+
     /** The names of {@code fields} that are a server-generated primary key of {@code entity}. */
     protected static Set<String> generatedPkNames(MetaObject entity) {
         com.metaobjects.identity.PrimaryIdentity pk = entity.getPrimaryIdentity();
-        if (pk == null || !pk.isAutoGenerated()) return Set.of();
+        if (pk == null || !pk.isAutoGenerated() || pk.getFields().size() > 1) return Set.of();
         return new java.util.LinkedHashSet<>(pk.getFields());
     }
 

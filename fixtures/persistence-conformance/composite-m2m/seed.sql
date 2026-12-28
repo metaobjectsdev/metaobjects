@@ -8,3 +8,6 @@ INSERT INTO persons (id, tenant_id, name) VALUES (1, 1, 'Eve'), (1, 2, 'Hana'), 
 INSERT INTO friendships (a_id, a_tenant_id, b_id, b_tenant_id) VALUES (1, 1, 2, 2), (2, 1, 3, 1);
 INSERT INTO members (id, tenant_id, name) VALUES (1, 1, 'Ida'), (2, 1, 'Jo'), (3, 1, 'Kim');
 INSERT INTO alliances (a_id, a_tenant_id, b_id, b_tenant_id) VALUES (1, 1, 2, 1), (1, 2, 3, 1), (3, 1, 1, 2);
+INSERT INTO allocations (tenant_id, region_id, id, name) VALUES (1, 10, 100, 'North'), (1, 10, 200, 'South'), (1, 20, 100, 'East');
+INSERT INTO catalog_allocations (catalog_id, alloc_tenant_id, alloc_region_id, alloc_id) VALUES (7, 1, 10, 200);
+INSERT INTO allocation_courses (tenant_id, region_id, alloc_id, course_tenant_id, course_id) VALUES (1, 10, 100, 1, 100), (1, 10, 200, 1, 101);

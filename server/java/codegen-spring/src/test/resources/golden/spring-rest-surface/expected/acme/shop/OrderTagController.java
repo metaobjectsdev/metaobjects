@@ -7,8 +7,6 @@ import com.metaobjects.generator.spring.runtime.ListMarker;
 import com.metaobjects.generator.spring.runtime.ListQuery;
 import com.metaobjects.generator.spring.runtime.ListQueryParser;
 import com.metaobjects.generator.spring.runtime.ListQueryRules;
-import com.metaobjects.generator.spring.runtime.PatchValidationException;
-import com.metaobjects.generator.spring.runtime.RecordComponentNames;
 import com.metaobjects.generator.spring.runtime.UnknownBodyKeys;
 import com.metaobjects.generator.spring.runtime.UnreadableBody;
 import com.metaobjects.generator.spring.runtime.ValidationIssues;
@@ -19,18 +17,17 @@ import java.util.Map;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
  * GENERATED — REST controller for OrderTag entity. Implements the cross-port API contract.
+ *
+ * <p>Entity "OrderTag" has a composite primary key (orderId, tagId); /{id} item routes are omitted — filter {@code GET /api/order_tags?filter[...]} or query {@code OrderTagRepository} matching every key column instead.</p>
  *
  * <p>Auth: these endpoints are unauthenticated. Require authentication for this path in
  * your Spring Security config, e.g. {@code http.authorizeHttpRequests(a ->
@@ -128,13 +125,6 @@ public class OrderTagController {
         return ResponseEntity.ok(ListMarker.pageBody(rows, total, query.withMore() ? hasMore : null, wantNext, next));
     }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<?> get(@PathVariable Long id) {
-        return repository.findById(id)
-                .<ResponseEntity<?>>map(ResponseEntity::ok)
-                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "not_found")));
-    }
-
     @PostMapping
     public ResponseEntity<?> create(@RequestBody JsonNode body) {
         if (!(body instanceof com.fasterxml.jackson.databind.node.ObjectNode given)) {
@@ -160,56 +150,6 @@ public class OrderTagController {
         try {
             OrderTagDto saved = repository.create(dto);
             return ResponseEntity.status(HttpStatus.CREATED).body(saved);
-        } catch (RuntimeException e) {
-            ConstraintErrors.Failure failure = ConstraintErrors.classify(e);
-            if (failure == null) throw e;
-            return ResponseEntity.status(failure.status())
-                    .body(Map.of("error", failure.error(), "constraint", failure.constraint()));
-        }
-    }
-
-    @RequestMapping(value = "/{id}", method = { RequestMethod.PATCH, RequestMethod.PUT })
-    public ResponseEntity<?> update(@PathVariable Long id, @RequestBody JsonNode body) {
-        Map<String, Object> __unknown = UnknownBodyKeys.refusal(body, KNOWN_FIELDS);
-        if (__unknown != null) {
-            return ResponseEntity.badRequest().body(__unknown);
-        }
-        ValidationIssues __issues = new ValidationIssues();
-        OrderTagPatch __patch = null;
-        Map<String, Object> __assigned;
-        try {
-            __patch = OrderTagPatch.fromJson(body, objectMapper);
-            __assigned = __patch.assignedValues();
-        } catch (PatchValidationException e) {
-            __issues.addPatchFailure(e);
-            __assigned = e.assignedValues();
-        }
-        for (Map.Entry<String, Object> __e : __assigned.entrySet()) {
-            __issues.addAt(validator.validateValue(OrderTagDto.class, RecordComponentNames.escape(__e.getKey()), __e.getValue()), __e.getKey());
-        }
-        if (!__issues.isEmpty()) {
-            return ResponseEntity.badRequest().body(__issues.body());
-        }
-        final var patch = __patch;
-        try {
-            return repository.patch(id, patch)
-                    .<ResponseEntity<?>>map(ResponseEntity::ok)
-                    .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "not_found")));
-        } catch (RuntimeException e) {
-            ConstraintErrors.Failure failure = ConstraintErrors.classify(e);
-            if (failure == null) throw e;
-            return ResponseEntity.status(failure.status())
-                    .body(Map.of("error", failure.error(), "constraint", failure.constraint()));
-        }
-    }
-
-    @DeleteMapping("/{id}")
-    public ResponseEntity<?> delete(@PathVariable Long id) {
-        try {
-            if (repository.delete(id)) {
-                return ResponseEntity.noContent().build();
-            }
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "not_found"));
         } catch (RuntimeException e) {
             ConstraintErrors.Failure failure = ConstraintErrors.classify(e);
             if (failure == null) throw e;

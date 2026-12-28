@@ -13,9 +13,12 @@ the same mapper the Pydantic model uses: `field.uuid` is `uuid.UUID`, `field.str
 `find_by_id` / `update` / `delete` and the M:N traversal all take that type. The shared
 `api-contract-conformance/key-types/` sub-corpus gates it in the generated lane.
 
-A composite key would need a URL grammar for composite ids (`/api/<entity>/{id_a}_{id_b}` or
-similar) that the cross-port contract has not specified, so a composite key routes by its first
-`@fields` member, as TypeScript does.
+A composite key has no URL grammar in the cross-port contract (`/api/<entity>/{id_a}_{id_b}` or
+similar), so entities and projections with a composite primary key mount only collection routes
+(`GET` list and, for writable entities, `POST` create) and omit `/{id}` item routes, single-id
+M:N traversal routes, and single-id repository protocol methods (`find_by_id` / `update` /
+`delete`). Generation emits no warning; the generated router carries a module-docstring note
+naming the omitted routes and pointing to multi-column lookup instead.
 
 ## DTO equals `dict[str, Any]` (no separate request / response Pydantic models)
 

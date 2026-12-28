@@ -99,24 +99,28 @@ public final class CrudPermissions {
                 }
                 continue;
             }
+            boolean keyed = !RestSurfaceGate.hasCompositeKey(entity);
             List<MetaObject> subtypes = tphSubtypes(entity, loader);
             if (!subtypes.isEmpty()) {
                 perms.add(permission(entity, VERB_LIST));
-                perms.add(permission(entity, VERB_GET));
-                addM2mPermissions(entity, perms);
+                if (keyed) {
+                    perms.add(permission(entity, VERB_GET));
+                    addM2mPermissions(entity, perms);
+                }
                 for (MetaObject st : subtypes) {
-                    for (String verb : writableVerbs(st, loader)) perms.add(permission(st, verb));
-                    addM2mPermissions(st, perms);
+                    for (String verb : writableVerbs(st, loader, keyed)) perms.add(permission(st, verb));
+                    if (keyed) addM2mPermissions(st, perms);
                 }
             } else {
-                for (String verb : writableVerbs(entity, loader)) perms.add(permission(entity, verb));
-                addM2mPermissions(entity, perms);
+                for (String verb : writableVerbs(entity, loader, keyed)) perms.add(permission(entity, verb));
+                if (keyed) addM2mPermissions(entity, perms);
             }
         }
         return out;
     }
 
-    private static List<String> writableVerbs(MetaObject entity, MetaDataLoader loader) {
+    private static List<String> writableVerbs(MetaObject entity, MetaDataLoader loader, boolean keyed) {
+        if (!keyed) return List.of(VERB_LIST, VERB_CREATE);
         return AppendOnly.isAppendOnly(entity, loader.getRoot()) ? APPEND_ONLY_VERBS : ALL_VERBS;
     }
 

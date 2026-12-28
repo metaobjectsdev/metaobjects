@@ -8,3 +8,6 @@ CREATE TABLE persons (id BIGINT NOT NULL, tenant_id BIGINT NOT NULL, name TEXT N
 CREATE TABLE friendships (a_id BIGINT NOT NULL, a_tenant_id BIGINT NOT NULL, b_id BIGINT NOT NULL, b_tenant_id BIGINT NOT NULL, PRIMARY KEY (a_id, a_tenant_id, b_id, b_tenant_id));
 CREATE TABLE members (id BIGINT NOT NULL PRIMARY KEY, tenant_id BIGINT NOT NULL, name TEXT NOT NULL);
 CREATE TABLE alliances (a_id BIGINT NOT NULL, a_tenant_id BIGINT NOT NULL, b_id BIGINT NOT NULL, b_tenant_id BIGINT NOT NULL, PRIMARY KEY (a_id, a_tenant_id, b_id, b_tenant_id));
+CREATE TABLE allocations (tenant_id BIGINT NOT NULL, region_id BIGINT NOT NULL, id BIGINT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (tenant_id, region_id, id));
+CREATE TABLE catalog_allocations (catalog_id BIGINT NOT NULL, alloc_tenant_id BIGINT NOT NULL, alloc_region_id BIGINT NOT NULL, alloc_id BIGINT NOT NULL, PRIMARY KEY (catalog_id, alloc_tenant_id, alloc_region_id, alloc_id));
+CREATE TABLE allocation_courses (tenant_id BIGINT NOT NULL, region_id BIGINT NOT NULL, alloc_id BIGINT NOT NULL, course_tenant_id BIGINT NOT NULL, course_id BIGINT NOT NULL, PRIMARY KEY (tenant_id, region_id, alloc_id, course_tenant_id, course_id));

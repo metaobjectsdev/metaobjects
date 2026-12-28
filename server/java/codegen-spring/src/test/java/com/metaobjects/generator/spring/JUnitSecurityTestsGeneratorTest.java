@@ -370,11 +370,7 @@ public class JUnitSecurityTestsGeneratorTest {
                     return new ItemTagRepository() {
                         @Override public List<ItemTagDto> list(int limit, int offset, SortClause sort, List<FilterPredicate> filters) { return List.of(); }
                         @Override public long count(List<FilterPredicate> filters) { return 0; }
-                        @Override public Optional<ItemTagDto> findById(Long id) { return Optional.empty(); }
                         @Override public ItemTagDto create(ItemTagDto dto) { return new ItemTagDto(dto.itemId(), dto.tagId()); }
-                        @Override public Optional<ItemTagDto> update(Long id, ItemTagDto dto) { return Optional.empty(); }
-                        @Override public Optional<ItemTagDto> patch(Long id, ItemTagPatch patch) { return Optional.empty(); }
-                        @Override public boolean delete(Long id) { return false; }
                         public List<ItemTagDto> findByItem(Long id) { return List.of(); }
                         public List<ItemTagDto> findByTag(Long id) { return List.of(); }
                         public List<ItemTagDto> findByItemIn(List<Long> ids) { return List.of(); }
