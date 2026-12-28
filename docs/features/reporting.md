@@ -298,7 +298,7 @@ or a dimension reached through `@via`, is never null. The key clause applies onl
 
 Without `@spine`, a dimension reached through `@via` is never null when its `@of` field is
 required and **every hop is certain to match**: the entity the hop leaves holds the
-`identity.reference`, its first `@fields` entry is required, the reference is enforced (not
+`identity.reference`, every `@fields` entry is required (the join matches on all of them), the reference is enforced (not
 `@enforce: false`, which can name a row that does not exist), and the target hides no rows (it
 is not a TPH subtype, whose join carries the discriminator). Every join is `LEFT OUTER` (rc.19),
 and over such a path it returns exactly what `INNER` would, so the column is never

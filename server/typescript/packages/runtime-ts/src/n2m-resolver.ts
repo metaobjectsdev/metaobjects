@@ -18,7 +18,7 @@
 //      read — junction WHERE sourceField (IN|=) id OR targetField (IN|=) id;
 //      for each row the related id is whichever FK column is NOT the source id.
 
-import type { ColumnNamingStrategy, MetaData, MetaObject, MetaRoot } from "@metaobjectsdev/metadata";
+import type { ColumnNamingStrategy, MetaData, MetaObject, ReferenceKeyPair } from "@metaobjectsdev/metadata";
 import {
   TYPE_OBJECT, TYPE_FIELD, TYPE_RELATIONSHIP,
   RELATIONSHIP_ATTR_CARDINALITY, RELATIONSHIP_ATTR_OBJECT_REF, RELATIONSHIP_ATTR_THROUGH,
@@ -26,11 +26,12 @@ import {
   CARDINALITY_MANY,
   DEFAULT_COLUMN_NAMING_STRATEGY,
   resolveColumnName,
-  deriveM2MFields,
+  deriveM2MReferences,
 } from "@metaobjectsdev/metadata";
 import type { MetaRelationship } from "@metaobjectsdev/metadata";
 import { MetadataError } from "./errors.js";
-import { buildSelectSpec, resolvePkFields } from "./query-builder.js";
+import { buildSelectSpec, type Filter } from "./query-builder.js";
+import { referenceKeyPairs } from "./relation-resolver.js";
 import type { Dialect, SelectSpec, WhereClause, PrimitiveValue, Row } from "./persistence-driver.js";
 
 export interface N2mDescriptor {
@@ -42,6 +43,9 @@ export interface N2mDescriptor {
   sourceJoinField: string;
   /** Junction FK field holding the target-side key (derived from the junction's references). */
   targetJoinField: string;
+  /** Every column of each side's key: the junction's field, and the entity's field it holds. */
+  sourceKey: readonly ReferenceKeyPair[];
+  targetKey: readonly ReferenceKeyPair[];
   /** Undirected self-join: union both junction FK columns at read time. */
   symmetric: boolean;
 }
@@ -53,6 +57,11 @@ export interface N2mLazyOutput {
 }
 
 export type N2mBatchOutput = N2mLazyOutput;
+
+/** The one key field of an entity. The select itself refuses an entity without a primary identity. */
+function pkFieldOf(entity: MetaData): string {
+  return (entity as MetaObject).primaryIdentity()?.fields[0] ?? "id";
+}
 
 /** Returns null if the named relationship is not M:N — caller should try resolveRelationDescriptor. */
 export function resolveN2mDescriptor(
@@ -70,9 +79,9 @@ export function resolveN2mDescriptor(
 
     const rel = child as MetaRelationship;
     // ADR-0059 R7: the loader bound @objectRef/@through once; read those targets.
-    const targetEntityName = refTarget(rel, RELATIONSHIP_ATTR_OBJECT_REF)?.name;
-    const joinEntityName = refTarget(rel, RELATIONSHIP_ATTR_THROUGH)?.name;
-    if (!targetEntityName || !joinEntityName) {
+    const target = refTarget(rel, RELATIONSHIP_ATTR_OBJECT_REF);
+    const junction = refTarget(rel, RELATIONSHIP_ATTR_THROUGH);
+    if (!target?.name || !junction?.name) {
       throw new MetadataError(
         `M:N relationship '${relationName}' on '${sourceEntity.name}' requires @objectRef + @through`,
         { entity: sourceEntity.name },
@@ -81,9 +90,9 @@ export function resolveN2mDescriptor(
 
     // Derive the [sourceFK, targetFK] junction columns from the junction's two
     // identity.reference children (handles hetero / directed / symmetric).
-    let fields;
+    let refs;
     try {
-      fields = deriveM2MFields(rel, sourceEntity as MetaObject, root as MetaRoot);
+      refs = deriveM2MReferences(rel, sourceEntity as MetaObject);
     } catch (e) {
       throw new MetadataError(
         `M:N relationship '${relationName}' on '${sourceEntity.name}': ${(e as Error).message}`,
@@ -93,10 +102,12 @@ export function resolveN2mDescriptor(
 
     return {
       sourceEntityName: sourceEntity.name,
-      targetEntityName,
-      joinEntityName,
-      sourceJoinField: fields.sourceField,
-      targetJoinField: fields.targetField,
+      targetEntityName: target.name,
+      joinEntityName: junction.name,
+      sourceJoinField: refs.source.fields[0]!,
+      targetJoinField: refs.target.fields[0]!,
+      sourceKey: referenceKeyPairs(junction, refs.source, pkFieldOf(sourceEntity)),
+      targetKey: referenceKeyPairs(junction, refs.target, pkFieldOf(target)),
       symmetric: rel.symmetric,
     };
   }
@@ -133,36 +144,49 @@ function buildSpecs(
 ): N2mLazyOutput {
   const joinEntity = mustGetEntity(root, desc.joinEntityName);
   const targetEntity = mustGetEntity(root, desc.targetEntityName);
-  const sourceEntity = mustGetEntity(root, desc.sourceEntityName);
-  const sourcePkField = resolvePkFields(sourceEntity)[0]!;
-
   const records = Array.isArray(source) ? source : [source];
-  const sourceIds = collectIds(records, sourcePkField);
-  const sourceIdSet = new Set<PrimitiveValue>(sourceIds);
+  const sourceKeys = distinctKeys(records.map((r) => keyValues(r, desc.sourceKey.map((p) => p.targetField))));
 
-  const sourceCol = resolveJoinColumnName(joinEntity, desc.sourceJoinField, strategy);
-  const targetCol = resolveJoinColumnName(joinEntity, desc.targetJoinField, strategy);
+  const columns = (key: readonly ReferenceKeyPair[]): string[] =>
+    key.map((p) => resolveJoinColumnName(joinEntity, p.field, strategy));
+  const sourceCols = columns(desc.sourceKey);
+  const targetCols = columns(desc.targetKey);
 
   // buildSelectSpec compiles a filter on the entity's fields; for symmetric we
   // need an OR across two columns, which the filter DSL can't express. So we
   // build the join spec directly off buildSelectSpec then swap in the where.
   const joinSpec = buildSelectSpec(joinEntity, undefined, {}, undefined, strategy, dialect);
   joinSpec.where = desc.symmetric
-    ? { kind: "or", clauses: [inOrEq(sourceCol, sourceIds), inOrEq(targetCol, sourceIds)] }
-    : inOrEq(sourceCol, sourceIds);
+    ? { kind: "or", clauses: [matchKeys(sourceCols, sourceKeys), matchKeys(targetCols, sourceKeys)] }
+    : matchKeys(sourceCols, sourceKeys);
 
   const makeTargetSpec = (joinRows: Row[]): SelectSpec | null => {
-    const targetIds = desc.symmetric
-      ? collectSymmetricTargetIds(joinRows, sourceCol, targetCol, sourceIdSet)
-      : collectColumnIds(joinRows, targetCol);
-    if (targetIds.length === 0) return null;
-    const targetPkField = resolvePkFields(targetEntity)[0]!;
-    // PK values are always string|number; the IN filter type excludes boolean.
-    const ids = targetIds.filter((v): v is string | number => typeof v !== "boolean");
-    return buildSelectSpec(targetEntity, { [targetPkField]: ids }, {}, undefined, strategy, dialect);
+    const targetKeys = desc.symmetric
+      ? collectSymmetricTargetKeys(joinRows, sourceCols, targetCols, sourceKeys)
+      : distinctKeys(joinRows.map((r) => keyValues(r, targetCols)));
+    if (targetKeys.length === 0) return null;
+    const fields = desc.targetKey.map((p) => p.targetField);
+    const filter: Filter = fields.length === 1
+      // PK values are always string|number; the IN filter type excludes boolean.
+      ? { [fields[0]!]: targetKeys.map((k) => k[0]!).filter((v): v is string | number => typeof v !== "boolean") }
+      : { $or: targetKeys.map((k) => Object.fromEntries(fields.map((f, n) => [f, k[n]!]))) };
+    return buildSelectSpec(targetEntity, filter, {}, undefined, strategy, dialect);
   };
 
   return { joinSpec, makeTargetSpec };
+}
+
+/** A key's values, in column order. */
+type Key = readonly PrimitiveValue[];
+
+/** The rows whose `columns` hold one of `keys`: `= x`, `IN (...)`, or an OR of whole composite keys. */
+function matchKeys(columns: readonly string[], keys: readonly Key[]): WhereClause {
+  if (columns.length === 1) return inOrEq(columns[0]!, keys.map((k) => k[0]!));
+  if (keys.length === 0) return { kind: "in", column: columns[0]!, values: [] };
+  const clauses = keys.map((k): WhereClause => ({
+    kind: "and", clauses: columns.map((column, i): WhereClause => ({ kind: "eq", column, value: k[i]! })),
+  }));
+  return clauses.length === 1 ? clauses[0]! : { kind: "or", clauses };
 }
 
 /** `= x` for a single id, `IN (...)` for many (degenerate empty → IN [] = no rows). */
@@ -172,32 +196,37 @@ function inOrEq(column: string, ids: PrimitiveValue[]): WhereClause {
     : { kind: "in", column, values: ids };
 }
 
+/** The key `row` holds under `names`; undefined when a part of it is missing. */
+function keyValues(row: Row, names: readonly string[]): Key | undefined {
+  const values = names.map((n) => row[n]);
+  return values.some((v) => v === null || v === undefined) ? undefined : values as PrimitiveValue[];
+}
+
+/**
+ * A key as text, or null when a part of it is missing. String-coerced: a source key comes from
+ * the in-process record (a JS number) while a junction key comes straight off the driver, where a
+ * BIGINT arrives as a string.
+ */
+export function keyText(row: Row, names: readonly string[]): string | null {
+  const key = keyValues(row, names);
+  return key === undefined ? null : textOf(key);
+}
+
+function textOf(key: Key): string {
+  return JSON.stringify(key.map(String));
+}
+
+function distinctKeys(keys: readonly (Key | undefined)[]): Key[] {
+  const seen = new Map<string, Key>();
+  for (const k of keys) if (k !== undefined && !seen.has(textOf(k))) seen.set(textOf(k), k);
+  return [...seen.values()];
+}
+
 function mustGetEntity(root: MetaData, name: string): MetaData {
   // ADR-0039: effective children — resolve rather than rely on root being unextended.
   const e = root.children().find((c) => c.type === TYPE_OBJECT && c.name === name);
   if (!e) throw new MetadataError(`Entity '${name}' not found`, { entity: name });
   return e;
-}
-
-function collectIds(records: Row[], pkField: string): PrimitiveValue[] {
-  const seen = new Set<PrimitiveValue>();
-  for (const r of records) {
-    const v = r[pkField];
-    if (v === null || v === undefined) continue;
-    seen.add(v as PrimitiveValue);
-  }
-  return [...seen];
-}
-
-/** Distinct values of a raw (column-keyed) join column. */
-function collectColumnIds(joinRows: Row[], dbColumn: string): PrimitiveValue[] {
-  const seen = new Set<PrimitiveValue>();
-  for (const r of joinRows) {
-    const v = r[dbColumn];
-    if (v === null || v === undefined) continue;
-    seen.add(v as PrimitiveValue);
-  }
-  return [...seen];
 }
 
 /**
@@ -209,39 +238,25 @@ function collectColumnIds(joinRows: Row[], dbColumn: string): PrimitiveValue[] {
  * eager-include grouping can attach a→b AND b→a. A self-loop row (a==b, a a
  * source) yields a itself.
  *
- * Membership is compared by string-coerced key: the source ids come from the
- * in-process source record (e.g. a JS number) while the junction FK values come
- * straight off the driver, where a BIGINT key arrives as a string. Comparing
- * raw would miss the match (number 1 !== string "1"); string keys bridge it.
+ * Membership is compared as text (`keyText`).
  */
-function collectSymmetricTargetIds(
-  joinRows: Row[], sourceCol: string, targetCol: string, sourceIds: Set<PrimitiveValue>,
-): PrimitiveValue[] {
-  const sourceKeys = new Set<string>([...sourceIds].map(String));
-  const seen = new Set<PrimitiveValue>();
-  const add = (v: PrimitiveValue | null | undefined): void => {
-    if (v === null || v === undefined) return;
-    seen.add(v);
-  };
+function collectSymmetricTargetKeys(
+  joinRows: Row[], sourceCols: readonly string[], targetCols: readonly string[], sourceKeys: readonly Key[],
+): Key[] {
+  const sources = new Set(sourceKeys.map(textOf));
+  const isSource = (k: Key | undefined): boolean => k !== undefined && sources.has(textOf(k));
+  const related: (Key | undefined)[] = [];
   for (const r of joinRows) {
-    const a = r[sourceCol] as PrimitiveValue | null | undefined;
-    const b = r[targetCol] as PrimitiveValue | null | undefined;
-    const aIsSource = a !== null && a !== undefined && sourceKeys.has(String(a));
-    const bIsSource = b !== null && b !== undefined && sourceKeys.has(String(b));
-    // When a is a source, b is its related id; when b is a source, a is its
-    // related id. Both can hold at once (mutually-related batch members) — fetch
-    // both endpoints then. Falls back to "the non-matched column" when only one
-    // side matched (the common single-source-lookup case).
-    if (aIsSource) add(b);
-    if (bIsSource) add(a);
-    if (!aIsSource && !bIsSource) {
-      // Row surfaced via the join filter but neither column string-matches a
-      // source id (e.g. number/string skew not bridged here) — keep prior
-      // behavior: take whichever side is present.
-      add(a ?? b);
-    }
+    const a = keyValues(r, sourceCols);
+    const b = keyValues(r, targetCols);
+    // When a is a source, b is its related key, and the other way round. Both can hold at once
+    // (mutually-related batch members): fetch both endpoints then.
+    if (isSource(a)) related.push(b);
+    if (isSource(b)) related.push(a);
+    // Surfaced by the join filter though neither side matches as text: take the side that is there.
+    if (!isSource(a) && !isSource(b)) related.push(a ?? b);
   }
-  return [...seen];
+  return distinctKeys(related);
 }
 
 export function resolveJoinColumnName(

@@ -16,8 +16,8 @@
 // the existing queries-file template). The entity's Drizzle table const is
 // imported alongside the Zod schemas + constants from the sibling Entity.ts.
 
-import type { Frag } from "../writer/ts-fragment.js";
-import type { MetaObject } from "@metaobjectsdev/metadata";
+import { frag, type Frag } from "../writer/ts-fragment.js";
+import type { MetaObject, ReferenceKeyPair } from "@metaobjectsdev/metadata";
 import {
   API_GUARD_REQUIRED,
   TYPE_FIELD,
@@ -432,6 +432,17 @@ function writeM2mMount(
   const targetColumn = resolveJunctionColumn(junction, targetJoinField, ctx, sourcePkg);
   const targetPkColumn = resolveJunctionColumn(target, pkInfoOf(target)?.fieldName ?? "id", ctx, sourcePkg);
 
+  // A composite key: every column pair of the join, the junction's and the target's.
+  const keyMembers = (member: string, pairs: readonly ReferenceKeyPair[] | undefined): Frag[] =>
+    pairs === undefined ? [] : [frag(
+      `${member}: [`,
+      ...pairs.flatMap((p, i) => [
+        i === 0 ? "{ junction: " : ", { junction: ", resolveJunctionColumn(junction, p.field, ctx, sourcePkg),
+        ", target: ", resolveJunctionColumn(target, p.targetField, ctx, sourcePkg), " }",
+      ]),
+      "],",
+    )];
+
   // A subtype-declared M:N hangs under the subtype's segment; everything else hangs at
   // the source entity's own path. `$path` is read from the BASE const either way — a TPH
   // subtype's module exports no entity const of its own.
@@ -450,6 +461,8 @@ function writeM2mMount(
     ["sourceColumn: ", sourceColumn, ","],
     ["targetColumn: ", targetColumn, ","],
     ["targetPkColumn: ", targetPkColumn, ","],
+    ...keyMembers("sourceKey", entry.symmetric === true ? entry.sourceKeyPairs : undefined),
+    ...keyMembers("targetKey", entry.targetKeyPairs),
     `symmetric: ${entry.symmetric ? "true" : "false"},`,
     ...decimalColumnsMembers(targetObjects, ctx.loadedRoot),
     ...paginationMembers(source, ctx.loadedRoot),

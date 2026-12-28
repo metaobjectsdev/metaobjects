@@ -11,6 +11,12 @@ import { fromTableRow, type ColumnMap } from "./column-map.js";
 // biome-ignore lint/suspicious/noExplicitAny: dynamic Drizzle tables and driver handles
 type Any = any;
 
+/** One column pair of a key: the junction's column and the target's (physical names). */
+export interface M2mKeyColumns {
+  readonly junction: string;
+  readonly target: string;
+}
+
 /** One traversal: the junction, the target, and how they join. */
 export interface M2mSpec {
   /** The junction Drizzle table const. */
@@ -23,6 +29,10 @@ export interface M2mSpec {
   readonly targetColumn: string;
   /** Target key column (physical name). Default "id". */
   readonly targetPkColumn?: string;
+  /** Every column pair of a composite target key, in place of `targetColumn`/`targetPkColumn`. */
+  readonly targetKey?: readonly M2mKeyColumns[];
+  /** The same for the source side, which a symmetric read joins to the target too. */
+  readonly sourceKey?: readonly M2mKeyColumns[];
   /** Undirected self-join: union both junction FK columns on read. */
   readonly symmetric: boolean;
   /** The target is a TPH subtype: keep only target rows whose discriminator `column` is `value`. */
@@ -88,12 +98,17 @@ export async function m2mRelated(
   // Single bounded query: EXISTS over the junction so duplicate junction rows and symmetric
   // self-joins return each target row at most once (without SELECT DISTINCT on target columns,
   // which fails on Postgres json columns), ordered stably by target PK and capped at LIMIT.
+  // A composite key matches on every one of its columns: the first alone names other rows too.
+  const joins = (key: readonly M2mKeyColumns[] | undefined, junctionCol: Any): SQL[] =>
+    key === undefined
+      ? [eq(junctionCol, targetPkCol)]
+      : key.map((k) => eq(columnRef(spec.junctionTable, k.junction), columnRef(spec.targetTable, k.target)));
   const joinMatch = spec.symmetric
     ? or(
-      and(eq(srcCol, sourceId), eq(tgtCol, targetPkCol)),
-      and(eq(tgtCol, sourceId), eq(srcCol, targetPkCol)),
+      and(eq(srcCol, sourceId), ...joins(spec.targetKey, tgtCol)),
+      and(eq(tgtCol, sourceId), ...joins(spec.sourceKey, srcCol)),
     )
-    : and(eq(srcCol, sourceId), eq(tgtCol, targetPkCol));
+    : and(eq(srcCol, sourceId), ...joins(spec.targetKey, tgtCol));
   const hasLink = exists(
     db.select({ _: sql`1` }).from(spec.junctionTable).where(within(joinMatch, scopes.junction)),
   );
@@ -102,11 +117,14 @@ export async function m2mRelated(
     disc ? and(hasLink, eq(columnRef(spec.targetTable, disc.column), disc.value)) : hasLink,
     scopes.target,
   );
+  const order = spec.targetKey === undefined
+    ? [asc(targetPkCol)]
+    : spec.targetKey.map((k) => asc(columnRef(spec.targetTable, k.target)));
   let q = db
     .select()
     .from(spec.targetTable)
     .where(targetWhere)
-    .orderBy(asc(targetPkCol))
+    .orderBy(...order)
     .limit(resolvedPage.limit);
   if (resolvedPage.offset > 0) q = q.offset(resolvedPage.offset);
   const rows = (await q) as Record<string, unknown>[];

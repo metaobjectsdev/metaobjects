@@ -111,8 +111,10 @@ import { fieldSqlType } from "@metaobjectsdev/migrate-ts/expected";
 import { segmentClause, temporalOf } from "./report-sql.js";
 import type { RelativeNow } from "./report-spec.js";
 import type { ReportTemporal } from "./time-sql.js";
+import { compositeKeyPairs } from "../reference-keys.js";
+import { joinKeyColumns } from "./view-spec.js";
 import type {
-  JoinNode, JoinTree, SelectColumn, SelectSpec, ViewSpec, ViewFilterClause,
+  JoinKey, JoinKeyColumns, JoinNode, JoinTree, SelectColumn, SelectSpec, ViewSpec, ViewFilterClause,
   ViewExprNode, ViewExprLiteral, ViewOrderKey, FirstInnerJoin, TphScope, FirstColumn, ColRef, CastTarget,
 } from "./view-spec.js";
 
@@ -1194,6 +1196,8 @@ export interface PathStep {
   /** Physical column names (strategy + @column resolved), ready for the ON clause. */
   fkColumn: string;
   pkColumn: string;
+  /** The other column pairs of a composite key. */
+  moreKeys?: readonly JoinKeyColumns[];
   referenceHolder: "source" | "target";
   /** #209 — derived join type: `inner` for a required belongs-to FK, else `left`. */
   joinType: "left";
@@ -1203,6 +1207,23 @@ export interface PathStep {
 }
 
 export type Path = PathStep[];
+
+/** The physical columns a reference joins on, every pair of a composite key. */
+function joinKeyOf(
+  ref: MetaReferenceIdentity,
+  fkHolder: MetaObject,
+  pkHolder: MetaObject,
+  root: MetaRoot,
+  ctx: ExtractContext,
+): JoinKey {
+  const pairs = compositeKeyPairs(fkHolder, ref)
+    ?? [{ field: ref.fields[0]!, targetField: ref.resolvedTargetPkField(root) ?? "id" }];
+  const [first, ...more] = pairs.map((p) => ({
+    fkColumn: joinColumnFor(fkHolder, p.field, ctx),
+    pkColumn: joinColumnFor(pkHolder, p.targetField, ctx),
+  }));
+  return { ...first!, ...(more.length > 0 ? { moreKeys: more } : {}) };
+}
 
 /**
  * TPH-scope: a TPH level's rows on its base's shared table — the discriminator column and the
@@ -1337,8 +1358,6 @@ export function walkViaPath(via: string, root: MetaRoot, referrerPkg: string, ct
     const fkField = ref.referenceIdentity.fields[0];
     if (!fkField) break;
 
-    const resolvedPkField = ref.referenceIdentity.resolvedTargetPkField(root) ?? "id";
-
     // A reverse hop's reference is always on the far side, even on a self-reference.
     const referenceHolder: "source" | "target" =
       !reverse && ref.holder.name === currentObj.name ? "source" : "target";
@@ -1360,8 +1379,7 @@ export function walkViaPath(via: string, root: MetaRoot, referrerPkg: string, ct
       entity: currentObj,
       relationship: relName,
       cardinality,
-      fkColumn: joinColumnFor(fkHolder, fkField, ctx),
-      pkColumn: joinColumnFor(pkHolder, resolvedPkField, ctx),
+      ...joinKeyOf(ref.referenceIdentity, fkHolder, pkHolder, root, ctx),
       referenceHolder,
       joinType,
       targetEntity: target.resolutionKey(),
@@ -1397,6 +1415,7 @@ export function pathsToJoins(paths: readonly Path[], usedAliases: Set<string>): 
       cardinality: step.cardinality,
       fkColumn: step.fkColumn,
       pkColumn: step.pkColumn,
+      ...(step.moreKeys !== undefined ? { moreKeys: step.moreKeys } : {}),
       referenceHolder: step.referenceHolder,
       joinType: step.joinType,
       ...(step.tphScope !== undefined ? { tphScope: step.tphScope } : {}),
@@ -1952,7 +1971,6 @@ function buildFirstColumn(
   if (!ref) return undefined;
   const fkField = ref.referenceIdentity.fields[0];
   if (!fkField) return undefined;
-  const pkField = ref.referenceIdentity.resolvedTargetPkField(root) ?? "id";
   const referenceHolder: "source" | "target" =
     ref.holder.name === base.name ? "source" : "target";
   const fkHolder = referenceHolder === "source" ? base : childEntity;
@@ -1978,8 +1996,7 @@ function buildFirstColumn(
     childAlias,
     sourceColumn: sourceColumnNameFor(ofField, ctx),
     referenceHolder,
-    fkColumn: joinColumnFor(fkHolder, fkField, ctx),
-    pkColumn: joinColumnFor(pkHolder, pkField, ctx),
+    ...joinKeyOf(ref.referenceIdentity, fkHolder, pkHolder, root, ctx),
     childPkColumn: childPk,
     orderBy,
     ...(filter !== undefined ? { filter } : {}),
@@ -2026,6 +2043,7 @@ function firstAlongPath(
     referenceHolder: step.referenceHolder,
     fkColumn: step.fkColumn,
     pkColumn: step.pkColumn,
+    ...(step.moreKeys !== undefined ? { moreKeys: step.moreKeys } : {}),
     ...(step.tphScope !== undefined ? { tphScope: step.tphScope } : {}),
   }));
   const termAlias = innerJoins[innerJoins.length - 1]!.alias;
@@ -2046,6 +2064,7 @@ function firstAlongPath(
     referenceHolder: first.referenceHolder,
     fkColumn: first.fkColumn,
     pkColumn: first.pkColumn,
+    ...(first.moreKeys !== undefined ? { moreKeys: first.moreKeys } : {}),
     childPkColumn: childPk,
     orderBy: resolveOrderByKeys(origin.ownAttr(ORIGIN_ATTR_ORDER_BY), ofEntity, ctx),
     ...(filter !== undefined ? { filter } : {}),
@@ -2180,7 +2199,7 @@ function buildGroupBy(spec: SelectSpec, baseAlias: string): string[] {
   };
   const firstRefs = (f: FirstColumn): void => {
     const outer = f.outerAlias ?? baseAlias;
-    add(`${outer}.${f.referenceHolder === "source" ? f.fkColumn : f.pkColumn}`);
+    for (const k of joinKeyColumns(f)) add(`${outer}.${f.referenceHolder === "source" ? k.fkColumn : k.pkColumn}`);
     for (const v of filterColRefs(f.filter)) add(v);
   };
   const walk = (e: ViewExprNode): void => {

@@ -5,7 +5,7 @@
 //
 // Reads identity.reference declarations to determine the physical reference side.
 
-import type { MetaData, MetaRoot, MetaObject, MetaRelationship } from "@metaobjectsdev/metadata";
+import type { MetaData, MetaReferenceIdentity, MetaRoot, MetaObject, MetaRelationship, ReferenceKeyPair } from "@metaobjectsdev/metadata";
 import {
   RELATIONSHIP_ATTR_CARDINALITY,
   RELATIONSHIP_ATTR_OBJECT_REF,
@@ -15,7 +15,7 @@ import {
   IDENTITY_REFERENCE_ATTR_REFERENCES,
   CARDINALITY_ONE,
   CARDINALITY_MANY,
-  deriveM2MFields,
+  deriveM2MReferences,
   entityLineage,
   isMetaObject,
   referencePairingKeys,
@@ -27,6 +27,7 @@ import { hasWritableRdbSource } from "./source-detect.js";
 import { tphStorageObject } from "./tph.js";
 import { isProjection } from "./projection/projection-detector.js";
 import { flatKeyOfPath } from "./flattened.js";
+import { compositeKeyPairs } from "./reference-keys.js";
 
 export interface RelationEntry {
   /** Name of the relationship (e.g., "author") */
@@ -39,6 +40,8 @@ export interface RelationEntry {
   target: MetaObject;
   /** For cardinality 'one': the field on THIS entity that holds the FK (e.g., "authorId") */
   fkField?: string;
+  /** A key of more than one column: every pair, `fkField`'s first. A join needs them all. */
+  keyPairs?: readonly ReferenceKeyPair[];
   /** Entity that declared this relationship (for TPH subtype FK column-key lookup). */
   source?: MetaObject;
   /** For cardinality 'one': the target entity's PK field (e.g., "id") */
@@ -59,12 +62,20 @@ export interface RelationEntry {
   sourceJoinField?: string;
   /** Junction FK field holding the target-side key (logical field name, e.g. "tagId"). M:N only. */
   targetJoinField?: string;
+  /** A source or target key of more than one column: every pair of that side. M:N only. */
+  sourceKeyPairs?: readonly ReferenceKeyPair[];
+  targetKeyPairs?: readonly ReferenceKeyPair[];
   /** Undirected self-join: union both junction FK columns at read time. M:N only. */
   symmetric?: boolean;
 }
 
 /** Map from entity name → list of relations for that entity's relations() block */
 export type RelationMap = Map<string, RelationEntry[]>;
+
+/** `compositeKeyPairs`, a flattened value-object member under the flat key its table has. */
+function tableKeyPairs(holder: MetaObject, ref: MetaReferenceIdentity): readonly ReferenceKeyPair[] | undefined {
+  return compositeKeyPairs(holder, ref)?.map((p) => ({ ...p, field: flatKeyOfPath(holder, p.field) }));
+}
 
 /**
  * Find the single-field FK on `target` that points back to `source` (or an ancestor in
@@ -156,7 +167,8 @@ export function buildRelationMap(
       const same =
         clash.cardinality === entry.cardinality &&
         clash.target === entry.target &&
-        clash.fkField === entry.fkField;
+        clash.fkField === entry.fkField &&
+        JSON.stringify(clash.keyPairs) === JSON.stringify(entry.keyPairs);
       if (!same) {
         onWarn?.(
           `relationship "${entry.name}" on entity "${obj.name}" gets no relations() entry: ` +
@@ -169,6 +181,17 @@ export function buildRelationMap(
       return;
     }
     entries.push(entry);
+  };
+
+  // The key pairs of a one() entry, or null, reported, when its columns do not pair.
+  const pairsOf = (holder: MetaObject, ref: MetaReferenceIdentity): Pick<RelationEntry, "keyPairs"> | null => {
+    try {
+      const keyPairs = tableKeyPairs(holder, ref);
+      return keyPairs === undefined ? {} : { keyPairs };
+    } catch (err) {
+      onWarn?.(`"${holder.name}" gets no relations() entry for a reference: ${(err as Error).message}`);
+      return null;
+    }
   };
 
   for (const obj of root.objects()) {
@@ -196,7 +219,7 @@ export function buildRelationMap(
       // many(junction) navigation on the source.
       // ADR-0039: resolving — @through may be inherited via extends.
       if (cardinality === CARDINALITY_MANY && child.attr(RELATIONSHIP_ATTR_THROUGH) !== undefined) {
-        const m2m = buildM2mEntry(obj, child as MetaRelationship, root, onWarn);
+        const m2m = buildM2mEntry(obj, child as MetaRelationship, onWarn);
         // NOT re-keyed to the storage base: the ROUTES tier reads this map to mount
         // an M:N under EACH concrete subtype's segment, so it needs the per-subtype
         // entries. Collapsing them onto the base key silently reduces four mounts to
@@ -227,6 +250,8 @@ export function buildRelationMap(
       if (!fkPath) continue;
       // A reference over a flattened value-object member names its flat key on the table.
       const fkField = flatKeyOfPath(obj, fkPath);
+      const pairs = pairsOf(obj, matching);
+      if (pairs === null) continue;
 
       push(obj, {
         name: child.name,
@@ -234,6 +259,7 @@ export function buildRelationMap(
         targetEntity: target.name,
         target,
         fkField,
+        ...pairs,
         source: obj,
         targetPkField: "id",
       });
@@ -258,6 +284,8 @@ export function buildRelationMap(
       const fkPath = ref.fields[0];
       if (!isMetaObject(target) || !fkPath) continue;
       const fkField = flatKeyOfPath(junction, fkPath);
+      const pairs = pairsOf(junction, ref);
+      if (pairs === null) continue;
       // The relation member is named after the target entity (camel singular);
       // multiple references to the same entity (self-join junction) are
       // disambiguated by the FK field name.
@@ -270,6 +298,7 @@ export function buildRelationMap(
         targetEntity: target.name,
         target,
         fkField,
+        ...pairs,
         targetPkField: "id",
       });
     }
@@ -304,16 +333,22 @@ function collectJunctions(root: MetaRoot): Set<MetaObject> {
 function buildM2mEntry(
   source: MetaObject,
   rel: MetaRelationship,
-  root: MetaRoot,
   onWarn?: (msg: string) => void,
 ): RelationEntry | null {
   // ADR-0039: resolving — @objectRef/@through may be inherited via extends.
   const target = refTarget(rel, RELATIONSHIP_ATTR_OBJECT_REF);
   const throughRaw = rel.attr(RELATIONSHIP_ATTR_THROUGH) as string | undefined;
   if (!isMetaObject(target) || !throughRaw) return null;
-  let fields;
+  const junction = refTarget(rel, RELATIONSHIP_ATTR_THROUGH);
+  let refs;
+  let sourceKeyPairs;
+  let targetKeyPairs;
   try {
-    fields = deriveM2MFields(rel, source, root);
+    refs = deriveM2MReferences(rel, source);
+    if (isMetaObject(junction)) {
+      sourceKeyPairs = tableKeyPairs(junction, refs.source);
+      targetKeyPairs = tableKeyPairs(junction, refs.target);
+    }
   } catch (err) {
     onWarn?.(
       `M:N relationship "${rel.name}" on entity "${source.name}" gets no traversal route: its ` +
@@ -323,7 +358,6 @@ function buildM2mEntry(
     );
     return null;
   }
-  const junction = refTarget(rel, RELATIONSHIP_ATTR_THROUGH);
   if (!isMetaObject(junction)) return null;
   return {
     name: rel.name,
@@ -332,8 +366,11 @@ function buildM2mEntry(
     target,
     junctionEntity: junction.name,
     junction,
-    sourceJoinField: fields.sourceField,
-    targetJoinField: fields.targetField,
+    // Non-empty: the derivation refuses a reference that names no field.
+    sourceJoinField: refs.source.fields[0]!,
+    targetJoinField: refs.target.fields[0]!,
+    ...(sourceKeyPairs !== undefined ? { sourceKeyPairs } : {}),
+    ...(targetKeyPairs !== undefined ? { targetKeyPairs } : {}),
     symmetric: rel.symmetric,
   };
 }

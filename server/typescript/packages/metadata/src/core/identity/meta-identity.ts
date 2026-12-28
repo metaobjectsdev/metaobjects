@@ -66,6 +66,12 @@ export class MetaPrimaryIdentity extends MetaIdentity {
  */
 export class MetaSecondaryIdentity extends MetaIdentity {}
 
+/** One column of a reference: the field on the holder, and the field of the referenced object it holds. */
+export interface ReferenceKeyPair {
+  readonly field: string;
+  readonly targetField: string;
+}
+
 /**
  * Reference identity — a field (or compound field set) on this entity whose
  * value(s) identify an instance of another entity.
@@ -140,6 +146,22 @@ export class MetaReferenceIdentity extends MetaIdentity {
       .split(",")
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
+  }
+
+  /**
+   * The whole key: each `@fields` entry paired by position with the field it holds — the explicit
+   * `@references: "Entity.a,b"` fields, else the referenced entity's primary identity. A join
+   * needs every pair. Undefined when the two sides differ in number, so no pairing exists.
+   */
+  keyPairs(): readonly ReferenceKeyPair[] | undefined {
+    const bound = refTarget(this, IDENTITY_REFERENCE_ATTR_REFERENCES);
+    const explicit = this.targetFields;
+    const key = explicit.length > 0 || bound?.type !== TYPE_OBJECT
+      ? explicit
+      : ((bound as MetaObject).primaryIdentity()?.fields ?? []);
+    const fields = this.fields;
+    if (fields.length === 0 || fields.length !== key.length) return undefined;
+    return fields.map((field, i) => ({ field, targetField: key[i]! }));
   }
 
   /**

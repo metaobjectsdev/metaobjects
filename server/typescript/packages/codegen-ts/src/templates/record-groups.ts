@@ -590,7 +590,7 @@ export function buildRecordLayout(entity: MetaObject, ctx: RenderContext): Recor
               target,
               typeof declaredRefField === "string" ? declaredRefField : undefined,
             );
-            const fkPath = refId?.fields[0];
+            const fkPath = refId?.fields.length === 1 ? refId.fields[0] : undefined;
             const fkFieldName = fkPath !== undefined ? flatKeyOfPath(entity, fkPath) : undefined;
             const fkField = fkFieldName !== undefined ? fieldMap.get(fkFieldName) : undefined;
             if (fkField !== undefined) {

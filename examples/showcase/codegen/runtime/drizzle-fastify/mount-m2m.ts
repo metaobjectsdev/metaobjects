@@ -31,7 +31,7 @@
 // that checks the source row's own discriminator first.
 
 import type { FastifyInstance, FastifyReply, FastifyRequest, RouteShorthandOptions } from "fastify";
-import { m2mRelated } from "../m2m-read.js";
+import { m2mRelated, type M2mKeyColumns } from "../m2m-read.js";
 import { InvalidIdError } from "../read-only-read.js";
 import type { ColumnMap } from "../column-map.js";
 import { timestampWire, timestampWireMapped } from "../timestamp-wire.js";
@@ -73,6 +73,10 @@ export interface M2mRouteOptions extends WireOptions {
   targetColumn: string;
   /** Target entity PK column (physical column name, e.g. "id"). Defaults to "id". */
   targetPkColumn?: string;
+  /** Every column pair of a composite target key, in place of `targetColumn`/`targetPkColumn`. */
+  targetKey?: readonly M2mKeyColumns[];
+  /** The same for the source side, which a symmetric read joins to the target too. */
+  sourceKey?: readonly M2mKeyColumns[];
   /** Undirected self-join: union both junction FK columns on read. */
   symmetric: boolean;
   /**
