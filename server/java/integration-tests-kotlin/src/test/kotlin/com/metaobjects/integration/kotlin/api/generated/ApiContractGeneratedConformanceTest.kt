@@ -5,8 +5,13 @@ import com.metaobjects.integration.kotlin.api.ApiContractAssertions
 import com.metaobjects.integration.kotlin.api.ApiContractScenarioLoader
 import com.metaobjects.integration.kotlin.api.ApiContractScenarios.ApiScenario
 import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.fail
+import org.junit.jupiter.api.Assumptions
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertDoesNotThrow
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
@@ -63,6 +68,46 @@ internal class ApiContractGeneratedConformanceTest {
                 ApiContractAssertions.assertResponse(scenario.name, req, res.status, parsed)
             }
         }
+    }
+
+    @Test
+    fun runtimeScreenAgainstLiveGeneratedServer() {
+        val bun = findBunExecutable()
+        if (bun == null) {
+            if (System.getenv("MO_RUNTIME_SCREEN_EXPECT") == "1") {
+                fail<Unit>("MO_RUNTIME_SCREEN_EXPECT=1 but `bun` is not on PATH")
+            }
+            Assumptions.assumeTrue(false, "`bun` not installed; set MO_RUNTIME_SCREEN_EXPECT=1 in CI")
+            return
+        }
+
+        val repoRoot = ApiContractScenarioLoader.findCorpusRoot().parent.parent
+        val script = repoRoot.resolve("examples/dynamic-grid/scripts/prove-runtime-screen.tsx")
+        assertTrue(Files.isRegularFile(script), "missing proof script: $script")
+
+        HARNESS.reset(true)
+        val baseUrl = "${HARNESS.baseUrl}/api"
+        val pb = ProcessBuilder(bun, "run", script.toString())
+        pb.directory(repoRoot.toFile())
+        pb.environment()["MO_LIVE_BASE_URL"] = baseUrl
+        pb.environment()["MO_LIVE_BACKEND"] = "kotlin"
+        val proc = pb.start()
+        val stdout = proc.inputStream.readAllBytes().toString(StandardCharsets.UTF_8)
+        val stderr = proc.errorStream.readAllBytes().toString(StandardCharsets.UTF_8)
+        val exit = proc.waitFor()
+        if (stdout.isNotBlank()) println(stdout.trim())
+        assertEquals(0, exit, "runtime screen proof failed:\nstdout:\n$stdout\nstderr:\n$stderr")
+        assertTrue(stdout.contains("[runtime-screen] backend=kotlin "), "missing proof summary line:\n$stdout")
+    }
+
+    private fun findBunExecutable(): String? {
+        val pathEnv = System.getenv("PATH") ?: return null
+        for (dir in pathEnv.split(java.io.File.pathSeparator)) {
+            if (dir.isEmpty()) continue
+            val candidate = java.nio.file.Path.of(dir, "bun")
+            if (Files.isExecutable(candidate)) return candidate.toString()
+        }
+        return null
     }
 
     companion object {

@@ -38,10 +38,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using MetaObjects;
 using MetaObjects.Codegen;
 using MetaObjects.Codegen.Generators;
 using MetaObjects.IntegrationTests.Runner;
 using MetaObjects.Loader;
+using Microsoft.AspNetCore.Http;
 using Npgsql;
 
 namespace MetaObjects.IntegrationTests.Api;
@@ -57,6 +59,7 @@ internal sealed class GeneratedAuthorServerFactory : IAsyncDisposable
     // Compiled once per test run: every scenario still boots a fresh host over a fresh database.
     private static readonly Lazy<Assembly> Compiled = new(() => CompileGeneratedServer(RoutesSort.AllScalars));
     private static readonly Lazy<Assembly> CompiledDeclaredSort = new(() => CompileGeneratedServer(RoutesSort.Declared));
+    private static readonly Lazy<string> ServedMetaJson = new(LoadServedMetaJson);
 
     // ISO-8601 without zone — matches the seed/wire format and the hand-rolled
     // AuthorApiServer's formatter (the corpus expects this exact shape).
@@ -137,6 +140,9 @@ internal sealed class GeneratedAuthorServerFactory : IAsyncDisposable
             ?? throw new InvalidOperationException("generated MapAuthorRoutes method not found");
         mapMethod.Invoke(null, new object[] { app, "/api" });
 
+        var metaBody = ServedMetaJson.Value;
+        app.MapGet($"/api{MetaEndpoint.MetaRoutePath}", () => Results.Text(metaBody, "application/json"));
+
         await app.StartAsync();
         return new GeneratedAuthorServerFactory(pg, app, LoopbackKestrel.BoundUrl(app));
     }
@@ -148,6 +154,16 @@ internal sealed class GeneratedAuthorServerFactory : IAsyncDisposable
     }
 
     // ----- generate + compile -----
+
+    private static string LoadServedMetaJson()
+    {
+        var loadResult = new MetaDataLoader().Load([new FileSource(ApiContractCorpusPaths.MetaJson)]);
+        if (loadResult.Errors.Count != 0)
+            throw new InvalidOperationException(
+                "corpus metadata failed to load: " +
+                string.Join("; ", loadResult.Errors.Select(e => e.ToString())));
+        return MetaEndpoint.MetaJson(loadResult.Root);
+    }
 
     /// <summary>
     /// Run the four C# generators on the corpus Author model and Roslyn-compile the

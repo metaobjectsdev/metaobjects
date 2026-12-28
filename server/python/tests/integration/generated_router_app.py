@@ -32,9 +32,10 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 
 from metaobjects import MetaDataLoader
+from metaobjects.meta_endpoint import META_ROUTE_PATH, meta_json
 from .corpus_config import attach_corpus_wire
 from metaobjects.codegen.generators.entity_model import render_entity_model
 from metaobjects.codegen.generators.filter_allowlist_generator import render_filter_allowlist
@@ -49,14 +50,14 @@ from metaobjects.shared.base_types import TYPE_OBJECT
 # ---------------------------------------------------------------------------
 
 
-def _find_author_entity(meta_json: Path) -> MetaObject:
-    """Load the corpus metadata and return the ``Author`` MetaObject."""
+def _load_author_model(meta_json_path: Path) -> tuple[Any, MetaObject]:
+    """Load the corpus metadata and return ``(root, Author)``."""
     # Load just meta.json (copied into its own dir) so the loader doesn't try to
     # parse the sibling seed.json / scenario yaml as metadata.
     with tempfile.TemporaryDirectory(prefix="apic-meta-") as tmp:
-        shutil.copy(meta_json, Path(tmp) / "meta.json")
+        shutil.copy(meta_json_path, Path(tmp) / "meta.json")
         result = MetaDataLoader.from_directory(tmp)
-    attach_corpus_wire(result.root, meta_json)
+    attach_corpus_wire(result.root, meta_json_path)
     if result.errors:
         msgs = "; ".join(f"{e.code}: {e.message}" for e in result.errors)
         raise RuntimeError(f"corpus meta.json failed to load: {msgs}")
@@ -66,7 +67,7 @@ def _find_author_entity(meta_json: Path) -> MetaObject:
     ]
     for obj in objects:
         if obj.name == "Author" or obj.name.endswith("::Author"):
-            return obj
+            return result.root, obj
     raise RuntimeError(f"Author entity not found among {[o.name for o in objects]}")
 
 
@@ -77,7 +78,7 @@ def build_generated_app(
 
     Returns ``(app, repo)``; the test resets/seeds ``repo`` per scenario.
     """
-    author = _find_author_entity(corpus_root / "meta.json")
+    root, author = _load_author_model(corpus_root / "meta.json")
 
     router_src = render_router(author, sort=sort)
     allowlist_src = render_filter_allowlist(author)
@@ -110,6 +111,12 @@ def build_generated_app(
     repo = InMemoryAuthorRepository()
     app = FastAPI()
     app.include_router(router_mod.router)
+    served_meta = meta_json(root)
+
+    @app.get(f"/api{META_ROUTE_PATH}")
+    def _serve_meta() -> Response:
+        return Response(content=served_meta, media_type="application/json")
+
     # Override the generated consumer seam with the in-memory repo.
     app.dependency_overrides[router_mod.get_repository] = lambda: repo
     return app, repo

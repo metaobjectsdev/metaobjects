@@ -39,6 +39,10 @@ class TomcatHost private constructor(
     /** HTTP status + raw body string + the response headers, keyed by lower-cased name. */
     data class Response(val status: Int, val body: String, val headers: Map<String, String> = emptyMap())
 
+    /** Loopback base URL of this embedded Tomcat instance (without trailing slash). */
+    val baseUrl: String
+        get() = "http://127.0.0.1:$port"
+
     /**
      * Send one request exactly as [path] spells it; [jsonBody] may be null. [requestHeaders]
      * are sent too, and a name given twice replaces the default (e.g. `Accept`).

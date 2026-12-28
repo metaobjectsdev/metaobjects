@@ -138,7 +138,12 @@ run_csharp() {
   # per-user limit (128), they fail with "The configured user limit (128) on the number of
   # inotify instances has been reached". The tests never reload config; poll instead.
   DOTNET_USE_POLLING_FILE_WATCHER=1 \
-    dotnet test server/csharp/MetaObjects.IntegrationTests/MetaObjects.IntegrationTests.csproj || FAIL=1
+    dotnet test server/csharp/MetaObjects.IntegrationTests/MetaObjects.IntegrationTests.csproj \
+      --filter "FullyQualifiedName!~Runtime_screen_against_live_generated_server" || FAIL=1
+  DOTNET_USE_POLLING_FILE_WATCHER=1 \
+    dotnet test server/csharp/MetaObjects.IntegrationTests/MetaObjects.IntegrationTests.csproj \
+      --no-build --filter "FullyQualifiedName~Runtime_screen_against_live_generated_server" \
+      --logger "console;verbosity=detailed" || FAIL=1
 }
 
 run_java() {
@@ -172,7 +177,11 @@ run_python() {
   # -n: pytest-xdist. Every scenario provisions its own database (see
   # tests/integration/postgres_container.py), so they run side by side. MO_CI_PY_WORKERS
   # overrides the worker count.
-  ( cd server/python && uv run --extra dev --extra integration pytest tests/integration -q -n "${MO_CI_PY_WORKERS:-8}" ) || FAIL=1
+  ( cd server/python \
+      && uv run --extra dev --extra integration pytest tests/integration -q -n "${MO_CI_PY_WORKERS:-8}" \
+        -k "not test_runtime_screen_against_live_generated_server" \
+      && uv run --extra dev --extra integration pytest tests/integration/test_api_contract_generated.py \
+        -k test_runtime_screen_against_live_generated_server -s -q ) || FAIL=1
 }
 
 run_cube() {

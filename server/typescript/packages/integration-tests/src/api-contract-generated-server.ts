@@ -36,6 +36,7 @@ import pg from "pg";
 import { executeSql } from "./postgres-sql.ts";
 import { pgPoolCloser } from "./pg-pool-close.ts";
 import { DEFAULT_PHYSICAL_NAMING } from "@metaobjectsdev/metadata";
+import { META_CONTENT_TYPE, META_ROUTE_PATH, metaJson } from "@metaobjectsdev/runtime-ts";
 import { loadMetadataFile } from "./load-metadata.ts";
 import type { AuthorRow } from "./api-contract-server.ts";
 
@@ -154,6 +155,10 @@ export const db = drizzle(pool);
     const routeUrl = pathToFileURL(emitted.locate("Author.routes.ts")).href;
     const mod = (await import(routeUrl)) as { authorRoutes: (f: FastifyInstance) => Promise<void> };
     await fastify.register(mod.authorRoutes);
+    const metaBody = metaJson(root);
+    fastify.get(`/api${META_ROUTE_PATH}`, async (_req, reply) =>
+      reply.type(META_CONTENT_TYPE).send(metaBody),
+    );
   });
   const baseUrl = served.baseUrl;
 
