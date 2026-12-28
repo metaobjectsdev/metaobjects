@@ -452,7 +452,8 @@ describe("the rows of an append-only table", () => {
     const query = async (sql: string) => (sql.includes("COUNT(*)") ? [{ k0: "lost", total: 1 }] : [{ r0: "1" }]);
     const { failures, lines } = await verifyRows({ plan: rows, query, maxStatementBytes: 1_000_000 });
     expect(failures).toEqual([]);
-    expect(lines).toContain("Reason: the row lost is in the database and in no file.\nIts table is append-only, so the row stays there. Put it back in the file.");
+    expect(lines).toContain("Reason: the row lost is in the database and in no file.\nIts table is append-only, so the row stays there.");
+    expect(lines.join("\n")).not.toContain("Put it back in the file.");
     expect(lines.join("\n")).not.toContain("delete:");
   });
 

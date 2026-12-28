@@ -780,6 +780,7 @@ import { entityFile, queriesFile, routesFile, barrel } from "@metaobjectsdev/cod
 import {
   angularServiceFile,
   angularFormFile,
+  angularRecordFile,
   angularGridFile,
   barrel as angularBarrel,
 } from "@metaobjectsdev/codegen-ts-angular";
@@ -797,6 +798,7 @@ export default defineConfig({
     routesFile(),
     angularServiceFile({ target: "angular" }),
     angularFormFile({    target: "angular" }),
+    angularRecordFile({  target: "angular" }),
     angularGridFile({    target: "angular" }),
     angularBarrel({      target: "angular" }),
     barrel(),

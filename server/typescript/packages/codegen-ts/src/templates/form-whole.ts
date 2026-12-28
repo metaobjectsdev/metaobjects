@@ -581,7 +581,7 @@ export function resolveWholeFormLayout(
         entry: {
           key: f.name,
           field: f,
-          view: viewForContext(f, VIEW_CONTEXT_FORM),
+          view: viewForContext(f, VIEW_CONTEXT_FORM, entity),
           mode: canInput ? "input" : "readOnly",
           duplicateOfInput: false,
           fromGroup: false,
