@@ -29,8 +29,8 @@ pub struct LoadedProject {
 
 /// Resolve and load the project that `start_dir` belongs to (or `explicit_dir`, when given).
 /// Every load error (and every unreadable file) comes back together; the model is only
-/// returned when there are none. A new node declared into a package a dependency owns is
-/// refused after the loader's own errors (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`).
+/// returned when there are none. An unmarked local declaration in a package a dependency
+/// owns is refused before the load (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`).
 pub fn load_project(
     start_dir: &Path,
     explicit_dir: Option<&Path>,

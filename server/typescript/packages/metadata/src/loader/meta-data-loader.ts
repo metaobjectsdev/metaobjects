@@ -158,9 +158,10 @@ export interface DeclaredTopLevelKey {
  *
  * Written for the #160 overlay-only source partition, which ADR-0055 retired —
  * overlays are now applied in a post-parse pass, so no ordering decision needs
- * this walk. Its remaining caller is the `meta verify` overlay authoring lint,
- * which needs per-file declaration provenance precisely because the MERGED tree
- * has already lost which file contributed which declaration.
+ * this walk. Its callers are the `meta verify` overlay authoring lint and the
+ * SDK's pre-merge dependency ownership refusal, which both need per-file
+ * declaration provenance precisely because the MERGED tree has already lost which
+ * file contributed which declaration.
  */
 export async function declaredTopLevelKeys(
   content: string,
