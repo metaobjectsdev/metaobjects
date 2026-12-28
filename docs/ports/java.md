@@ -71,7 +71,7 @@ requirement gate) and `eject -Dlist` (owned-copy status) are the diagnostics the
 
 ## Install
 
-Set `${metaobjects.version}` to the current Maven Central release (`8.3.6`) — both
+Set `${metaobjects.version}` to the current Maven Central release (`8.4.0`) — both
 the dependency and plugin blocks below resolve it from one `<properties>` entry. The
 MetaObjects artifacts need Java 21, so set the compiler level here too (Maven
 defaults to Java 8, where `mvn compile` fails with "records are not supported in -source 8"):
@@ -79,7 +79,7 @@ defaults to Java 8, where `mvn compile` fails with "records are not supported in
 ```xml
 <!-- pom.xml -->
 <properties>
-  <metaobjects.version>8.3.6</metaobjects.version>
+  <metaobjects.version>8.4.0</metaobjects.version>
   <spring-boot.version>3.3.5</spring-boot.version>
   <maven.compiler.release>21</maven.compiler.release>
   <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -350,7 +350,7 @@ the Java it writes with `javac`.
 
 ```bash
 # the model, as one file (any port's CLI, or `meta export --out build/meta.json`)
-java -jar metaobjects-codegen-spring-8.3.6-cli.jar gen \
+java -jar metaobjects-codegen-spring-8.4.0-cli.jar gen \
   --model build/meta.json --generators names,value-object,dto --out src-gen
 ```
 
@@ -390,12 +390,12 @@ DTO also needs `jackson-databind` and the helper classes in
 `--arg dto.runtimePackage=<your package>` and keep copies of those classes there).
 
 **Ant.** Fetch the jar (by hand, or with Ivy:
-`<dependency org="com.metaobjects" name="metaobjects-codegen-spring" rev="8.3.6"><artifact name="metaobjects-codegen-spring" type="jar" maven:classifier="cli"/></dependency>`)
+`<dependency org="com.metaobjects" name="metaobjects-codegen-spring" rev="8.4.0"><artifact name="metaobjects-codegen-spring" type="jar" maven:classifier="cli"/></dependency>`)
 and call it from a target that runs before `javac`:
 
 ```xml
 <target name="constants">
-  <java jar="lib/metaobjects-codegen-spring-8.3.6-cli.jar" fork="true" failonerror="true">
+  <java jar="lib/metaobjects-codegen-spring-8.4.0-cli.jar" fork="true" failonerror="true">
     <arg value="gen"/>
     <arg value="--project"/><arg file="${basedir}"/>
     <arg value="--model"/><arg value="build/meta.json"/>

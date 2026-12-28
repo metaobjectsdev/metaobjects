@@ -21,7 +21,7 @@ Before changing pillar scope, port parity, or maturity claims, read [`docs/proje
 
 ## Status
 
-Released versions live in [`CHANGELOG.md`](CHANGELOG.md) and [`examples/showcase/site-payload.json`](examples/showcase/site-payload.json) (latest `1.3.6` / Maven `8.3.6`; merged tree `metamodelVersion` `1.4`).
+Released versions live in [`CHANGELOG.md`](CHANGELOG.md) and [`examples/showcase/site-payload.json`](examples/showcase/site-payload.json) (latest `1.4.0` / Maven `8.4.0`; merged tree `metamodelVersion` `1.4`).
 Conformance: `fixtures/conformance/` (717 fixtures; 60 shared corpora in total) — before changing conformance claims or checking port matrices, read [`docs/CONFORMANCE.md`](docs/CONFORMANCE.md).
 Before checking per-port capabilities, shipped features, or the last-refreshed date, read [`docs/project-status.md#status`](docs/project-status.md#status).
 Before cutting a release or judging a lagging registry version (information, not drift), read [`docs/RELEASING.md#versioning-policy`](docs/RELEASING.md#versioning-policy).
