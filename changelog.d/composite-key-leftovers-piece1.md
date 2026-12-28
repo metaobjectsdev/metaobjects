@@ -33,5 +33,6 @@
     one two-column reference and one mismatched single-column reference with a warning on either
     side instead of halting generation.
 
-  Single-column primary keys and references are unchanged; generated output for one-column keys is
-  byte-identical.
+  Single-column primary keys and references are otherwise unchanged. One exception: Kotlin's generated
+  create handler now writes a caller-supplied value for a key column that has a default (`@default` /
+  `@dbDefault`), where it dropped that value before.
