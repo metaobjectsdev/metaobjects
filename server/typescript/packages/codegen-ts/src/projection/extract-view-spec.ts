@@ -845,14 +845,15 @@ export function joinColumnFor(entity: MetaObject, fieldName: string, ctx: Extrac
     ?? columnNameFromField(fieldName, ctx.columnNamingStrategy);
 }
 
-/** The physical column of an entity's primary-key field — the LEFT-JOIN phantom guard
- *  (#195) tests `<joined>.<pk> IS NOT NULL`, and it is origin.first's tie-breaker. */
+/** The physical columns of an entity's primary key, in key order — origin.first's tie-breaker. */
 function primaryKeyColumns(entity: MetaObject, ctx: ExtractContext): string[] {
   // ADR-0039: resolving — a projection base or child may inherit its primary identity via extends.
   const fields = entity.primaryIdentity()?.fields ?? [];
   return fields.map((f) => joinColumnFor(entity, f, ctx));
 }
 
+/** The first primary-key column — the LEFT-JOIN phantom guard (#195) tests
+ *  `<joined>.<pk> IS NOT NULL`. */
 function primaryKeyColumn(entity: MetaObject, ctx: ExtractContext): string | undefined {
   return primaryKeyColumns(entity, ctx)[0];
 }
