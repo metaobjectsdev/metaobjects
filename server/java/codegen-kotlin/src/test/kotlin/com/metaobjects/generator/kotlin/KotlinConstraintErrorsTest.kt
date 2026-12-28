@@ -209,6 +209,26 @@ class KotlinConstraintErrorsTest {
     }
 
     @Test
+    fun `unclassified database failure on a credential controller drops row values when rethrown`() {
+        val (instance, handler) = credentialControllerInstance
+        val secretMarker = "TOP_SECRET_CREDENTIAL_MARKER"
+        val unclassified = SQLException(
+            "ERROR: value too long\n  Detail: Failing row contains (23505, $secretMarker, unique constraint).",
+            "22001",
+        )
+        val thrown = assertFailsWith<Exception> {
+            try {
+                handler.invoke(instance, unclassified)
+            } catch (ite: InvocationTargetException) {
+                throw ite.targetException
+            }
+        }
+        val msg = thrown.message ?: ""
+        kotlin.test.assertFalse(secretMarker in msg, "redacted error must drop row values: $msg")
+        kotlin.test.assertTrue("Item database call failed" in msg, "operator still sees entity failure: $msg")
+    }
+
+    @Test
     fun `reads SQLException nextException chain`() {
         val head = SQLException("batch entry failed", null as String?)
         head.setNextException(SQLException("duplicate key value", "23505"))

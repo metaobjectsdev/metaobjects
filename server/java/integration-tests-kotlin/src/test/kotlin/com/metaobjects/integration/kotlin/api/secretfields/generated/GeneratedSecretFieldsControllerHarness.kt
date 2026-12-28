@@ -147,9 +147,10 @@ class GeneratedSecretFieldsControllerHarness(
         host = TomcatHost.start(mapper, controller, viewController)
     }
 
-    /** Every later update fails with [message], in which `{row}` stands for the stored row: what Postgres's detail line does. */
-    fun failUpdatesWith(message: String) {
+    /** Every later update fails with [message] (and optional [sqlState]), in which `{row}` stands for the stored row: what Postgres's detail line does. */
+    fun failUpdatesWith(message: String, sqlState: String? = null) {
         FailingUpdate.message = message
+        FailingUpdate.sqlState = sqlState
         transaction(db ?: error("reset() must be called before failUpdatesWith()")) {
             exec("CREATE TRIGGER fail_update BEFORE UPDATE ON accounts FOR EACH ROW CALL '${FailingUpdate::class.java.name}'")
         }
@@ -157,11 +158,12 @@ class GeneratedSecretFieldsControllerHarness(
 
     class FailingUpdate : org.h2.api.Trigger {
         override fun fire(conn: java.sql.Connection, oldRow: Array<out Any?>?, newRow: Array<out Any?>?) {
-            throw java.sql.SQLException(message.replace("{row}", oldRow.orEmpty().joinToString(", ", "(", ")")))
+            throw java.sql.SQLException(message.replace("{row}", oldRow.orEmpty().joinToString(", ", "(", ")")), sqlState)
         }
 
         companion object {
             @Volatile var message: String = ""
+            @Volatile var sqlState: String? = null
         }
     }
 

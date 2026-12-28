@@ -145,16 +145,16 @@ internal class SecretFieldsGeneratedApiContractConformanceTest {
      * Postgres's `Detail: Failing row contains (...)` does, and both Exposed (which logs a failed attempt itself)
      * and Spring write to the captured log.
      */
-    @ParameterizedTest(name = "{0} -> {1}")
+    @ParameterizedTest(name = "{0} -> {2}")
     @org.junit.jupiter.params.provider.CsvSource(
-        "new row violates check constraint \"c\" Detail: Failing row contains {row}, 400",
-        "disk quota exceeded while writing {row}, 500",
+        "new row violates check constraint \"c\" Detail: Failing row contains {row}, 23514, 400",
+        "disk quota exceeded while writing {row}, , 500",
     )
-    fun `a failed write never logs the stored credential`(driverText: String, status: Int) {
+    fun `a failed write never logs the stored credential`(driverText: String, sqlState: String?, status: Int) {
         val root = org.slf4j.LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME) as ch.qos.logback.classic.Logger
         val captured = ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>()
         HARNESS.reset()
-        HARNESS.failUpdatesWith(driverText)
+        HARNESS.failUpdatesWith(driverText, sqlState)
         captured.start()
         root.addAppender(captured)
         val res = try {
