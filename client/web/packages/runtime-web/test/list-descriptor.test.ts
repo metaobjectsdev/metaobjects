@@ -34,11 +34,63 @@ describe("buildListDescriptor & buildActionsDescriptor", () => {
     expect(byName.get("refund")).toMatchObject({ on: "row", keyField: "id", opens: { place: "customer", from: "row", key: ["id"] } });
     expect(byName.get("delete")).toMatchObject({ on: "row", method: "DELETE", path: "/orders/:key", confirm: true, danger: true });
 
+    const links = Object.fromEntries(desc.groups.list!.map((c) => [c.id, c.link]));
+    expect(links["id.link"]).toEqual({ place: "Order.view", key: "id" });
+    expect(links["orderNumber.open"]).toEqual({ place: "Order.view", key: "id" });
+    expect(links["email.customer"]).toEqual({ place: "customer", key: "email" });
+
     // Read-only projection has no derived CRUD create or write actions, only any top-level place named in its group.
     const summary = buildListDescriptor(model, "OrderSummary");
     expect(summary.create).toBeUndefined();
     expect(buildActionsDescriptor(model, model.object("OrderSummary")!)).toEqual([]);
     expect(summary.actions).toEqual([{ name: "create", word: "create", title: "Create", on: "list", place: "create" }]);
+  });
+
+  test("links, keyed paths and append-only actions follow the generated screens", async () => {
+    const model = await loadFromJson(JSON.stringify({
+      "metadata.root": {
+        package: "acme",
+        children: [
+          {
+            "object.entity": {
+              name: "Entry",
+              "@appendOnly": true,
+              children: [
+                { "source.rdb": { "@table": "entries" } },
+                { "field.long": { name: "id", children: [{ "view.hotlink": { name: "link" } }] } },
+                { "field.string": { name: "ref", children: [{ "view.hotlink": { name: "brief", "@opens": "brief" } }] } },
+                { "field.string": { name: "note", children: [{ "view.hotlink": { name: "add", "@opens": "create" } }] } },
+                { "field.enum": { name: "status", "@values": ["open", "void"], "@default": "open", children: [
+                  { "transition.action": { name: "reverse", "@from": ["open"], "@to": "void" } },
+                ] } },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+                { "group.views": { name: "list", "@views": ["id.link", "ref.brief", "note.add", "reverse"] } },
+                { "group.views": { name: "view", "@views": ["id"] } },
+                { "group.views": { name: "brief", extends: "Entry.view", "@views": ["id"] } },
+              ],
+            },
+          },
+          { "object.value": { name: "FlagInput", children: [{ "field.long": { name: "id", extends: "Entry.id" } }] } },
+          {
+            "api.operational": {
+              name: "Api",
+              children: [{ "operation.command": { name: "flag", "@inputRef": "FlagInput", children: [
+                { "binding.rest": { "@method": "POST", "@path": "/entries/{id}/flag" } },
+              ] } }],
+            },
+          },
+        ],
+      },
+    }));
+
+    const desc = buildListDescriptor(model, "Entry");
+    expect(desc.groups.list!.map((c) => c.link)).toEqual([
+      { place: "Entry.view", key: "id" },
+      { place: "Entry.brief", key: "id" },
+      { place: "Entry.create" },
+    ]);
+    expect(desc.actions.map((a) => [a.name, a.path])).toEqual([["flag", "/entries/:key/flag"]]);
+    expect(desc.groupActions?.list).toEqual([]);
   });
 
   test("derives column filters, currency, layout defaults, textSort, hidden/credential omission, and selection commands", async () => {

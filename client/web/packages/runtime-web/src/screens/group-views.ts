@@ -155,7 +155,10 @@ function borrowedKeys(model: MetaModelRead, value: MetaRead): Map<MetaRead, Meta
 function outputEntityOf(model: MetaModelRead, ref: unknown, fromPkg: string | undefined): MetaRead | undefined {
   const output = resolveObjectRef(model, ref, fromPkg);
   if (output?.subType === OBJECT_SUBTYPE_ENTITY) return output;
-  if (output?.subType !== OBJECT_SUBTYPE_PROJECTION) return undefined;
+  return output?.subType === OBJECT_SUBTYPE_PROJECTION ? projectionBaseOf(model, output) : undefined;
+}
+
+export function projectionBaseOf(model: MetaModelRead, output: MetaRead): MetaRead | undefined {
   const entityNamedBy = (ext: string | undefined): MetaRead | undefined => {
     const owner = ext?.includes(CHILD_REF_SEPARATOR)
       ? resolveObjectRef(model, ext, output.package ?? model.package)
@@ -289,7 +292,7 @@ export function referenceTargetFor(
   return undefined;
 }
 
-function findGroup(object: MetaRead, name: string): MetaNodeRead | undefined {
+export function findGroup(object: MetaRead, name: string): MetaNodeRead | undefined {
   return object.groups?.().find((g) => g.subType === GROUP_SUBTYPE_VIEWS && g.name === name);
 }
 
