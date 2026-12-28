@@ -141,9 +141,12 @@ export function buildRowsModel({ root, dialect, expected }: RowsModelArgs): Rows
     // A key the database does not hold, onto a table this run does not build: the value may
     // belong to another database, so it stays the plain field it is.
     if (!ref.enforce && !governed.has(qualifiedDbName(targetTable))) return undefined;
+    const pairs = ref.keyPairs();
     const named = ref.targetFields;
     // The same rule the foreign key is built with (expected-schema `buildForeignKeys`).
-    const targetFields = named.length > 1 ? named : [ref.resolvedTargetPkField(root as MetaRoot) ?? "id"];
+    const targetFields = pairs?.map((p) => p.targetField)
+      ?? (named.length > 1 ? named : [ref.resolvedTargetPkField(root as MetaRoot) ?? "id"]);
+    if (targetFields.length !== fields.length) return undefined;
     return {
       name: ref.name,
       table,

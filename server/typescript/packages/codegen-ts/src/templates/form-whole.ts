@@ -236,9 +236,9 @@ function resolveFieldToken(
 function resolveFkFieldForRelationship(entity: MetaObject, rel: MetaData, target: MetaObject): string | undefined {
   const declaredRefField = rel.attr(RELATIONSHIP_ATTR_SOURCE_REF_FIELD) as string | undefined;
   const matching = resolveRelationshipReference(entity, rel.name, target, declaredRefField);
-  if (matching?.fields[0]) return matching.fields[0];
+  if (matching !== undefined) return matching.fields.length === 1 ? matching.fields[0] : undefined;
   for (const ref of entity.referenceIdentities()) {
-    if (refTarget(ref, IDENTITY_REFERENCE_ATTR_REFERENCES) === target && ref.fields[0]) {
+    if (refTarget(ref, IDENTITY_REFERENCE_ATTR_REFERENCES) === target && ref.fields.length === 1) {
       return ref.fields[0];
     }
   }

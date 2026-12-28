@@ -9,7 +9,7 @@
     `mountM2mRoute` and `M2mSpec`), for the target of the relation;
   - the joins of projection and report views, and the correlation of `origin.first`;
   - `relate()` and `include` of the ObjectManager;
-  - the foreign key `meta migrate` expects for a bare `@references: "Entity"`, which it refused before.
+  - the foreign key and fixed-rows references `meta migrate` expects for a bare `@references: "Entity"`, which it refused or truncated before.
 
   Output for one-column keys is unchanged. A project with composite references sees different generated
   relations and routes, and `meta migrate` proposes the corrected views. A reference whose `@fields` do

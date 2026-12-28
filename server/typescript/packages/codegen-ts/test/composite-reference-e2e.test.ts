@@ -23,6 +23,9 @@ import { routesFile } from "../src/reference/routes.js";
 import { contractTypes } from "../src/reference/contract-types.js";
 import { serviceFile } from "../src/reference/service.js";
 import { buildRelationMap } from "../src/relation-resolver.js";
+import { makeRenderContext } from "../src/render-context.js";
+import { buildRecordLayout } from "../src/templates/record-groups.js";
+import { resolveWholeFormLayout } from "../src/templates/form-whole.js";
 import { removeTree } from "../src/scratch-dir.js";
 
 const entity = (name: string, table: string, fields: string[], children: unknown[]): unknown => ({
@@ -241,4 +244,35 @@ test("a reference whose columns do not pair with the key gets no relation, and s
   const warnings: string[] = [];
   expect(buildRelationMap(loaded.root, (m) => warnings.push(m)).get("Note")).toBeUndefined();
   expect(warnings.join()).toContain('identity.reference "studentRef" on "Note" has 2 @fields (tenantId, studentId)');
+});
+
+test("view-group record and form layouts do not fall back to the first column of a composite reference", async () => {
+  const model = { "metadata.root": { package: "acme", children: [
+    entity("Student", "students", ["tenantId", "id", "name"], [
+      primary("tenantId", "id"),
+      { "group.views": { name: "summary", "@views": ["name"] } },
+    ]),
+    entity("Note", "notes", ["id", "tenantId", "studentId", "name"], [
+      primary("id"),
+      reference("studentRef", ["tenantId", "studentId"], "Student"),
+      association("student", { "@cardinality": "one", "@objectRef": "Student" }),
+      { "group.views": { name: "view", "@views": ["name", "student", "student.summary"] } },
+      { "group.views": { name: "update", "@views": ["name", "student.summary"] } },
+    ]),
+  ] } };
+  const loaded = await new MetaDataLoader({ strict: true }).load([new InMemoryStringSource(JSON.stringify(model))]);
+  expect(loaded.errors).toEqual([]);
+  const note = loaded.root.objects().find((o) => o.name === "Note")!;
+  const ctx = makeRenderContext({
+    dialect: "sqlite",
+    loadedRoot: loaded.root,
+    outDir: "out",
+    dbImport: "../db",
+    pkMap: new Map(),
+    relationMap: buildRelationMap(loaded.root),
+  });
+  const recordLayout = buildRecordLayout(note, ctx);
+  expect(recordLayout.referenceEntries).toEqual([]);
+  expect(recordLayout.blocks).toEqual([]);
+  expect(() => resolveWholeFormLayout(note, "update", undefined, note.fields())).toThrow(/no matching identity\.reference/);
 });
