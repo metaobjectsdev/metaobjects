@@ -396,24 +396,107 @@ pub struct M2mFields {
     pub symmetric: bool,
 }
 
-/// `deriveM2MFields`: the junction and foreign-key fields of the many-to-many relationship
-/// `rel` navigated from `source`, or the message saying why its two references cannot be
-/// paired with `source` and the `@objectRef` target. The loader's rule (f) reports that
-/// message, and the generators read the fields, so the two cannot disagree.
+/// The junction of a many-to-many relationship and its two `identity.reference` children.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct M2mReferences {
+    pub junction: NodeId,
+    pub source_ref: NodeId,
+    pub target_ref: NodeId,
+    pub symmetric: bool,
+}
+
+/// Pair every `@fields` entry of `r` by position with the referenced field (explicit
+/// `@references: "Entity.a,b"`, else the target's primary identity), or `None` on arity mismatch.
+pub fn reference_key_pairs(
+    tree: &Tree,
+    objs: &ObjectIndex,
+    r: NodeId,
+) -> Option<Vec<(String, String)>> {
+    let fields = identity_fields(tree, r);
+    let raw = str_attr(tree, r, ATTR_REFERENCES)?;
+    let mut key: Vec<String> = raw
+        .split_once('.')
+        .map(|(_, s)| {
+            s.split(',')
+                .map(str::trim)
+                .filter(|p| !p.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    if key.is_empty()
+        && let Some(bound) = objs.ref_target(tree, r, ATTR_REFERENCES)
+        && let Some(&pk) = tree.children(bound).iter().find(|&&c| {
+            tree.node(c).type_name == TYPE_IDENTITY && tree.node(c).sub_type == "primary"
+        })
+    {
+        key = identity_fields(tree, pk)
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+    }
+    if fields.is_empty() || fields.len() != key.len() {
+        return None;
+    }
+    Some(
+        fields
+            .into_iter()
+            .zip(key)
+            .map(|(f, t)| (f.to_string(), t))
+            .collect(),
+    )
+}
+
+/// Every column pair of a composite reference, or `Ok(None)` for a one-column reference.
+pub fn composite_key_pairs(
+    tree: &Tree,
+    objs: &ObjectIndex,
+    holder: NodeId,
+    r: NodeId,
+) -> Result<Option<Vec<(String, String)>>, String> {
+    let fields = identity_fields(tree, r);
+    if fields.len() < 2 {
+        return Ok(None);
+    }
+    reference_key_pairs(tree, objs, r).map(Some).ok_or_else(|| {
+        format!(
+            "identity.reference \"{}\" on \"{}\" has {} @fields ({}), which do not match the key of \"{}\" one for one. Name the referenced fields: @references: \"<Entity>.<field>,<field>\".",
+            tree.node(r).name, tree.node(holder).name, fields.len(), fields.join(", "), str_attr(tree, r, ATTR_REFERENCES).unwrap_or_default(),
+        )
+    })
+}
+
 pub fn derive_m2m_fields(
     tree: &Tree,
     objs: &ObjectIndex,
     rel: NodeId,
     source: NodeId,
 ) -> Result<M2mFields, String> {
-    let fields = |junction: NodeId, s: NodeId, t: NodeId, symmetric: bool| -> M2mFields {
-        let name = |r: NodeId| fk_field(tree, r).unwrap_or_default().to_string();
-        M2mFields {
-            junction,
-            source_field: name(s),
-            target_field: name(t),
-            symmetric,
-        }
+    let refs = derive_m2m_references(tree, objs, rel, source)?;
+    Ok(M2mFields {
+        junction: refs.junction,
+        source_field: fk_field(tree, refs.source_ref)
+            .unwrap_or_default()
+            .to_string(),
+        target_field: fk_field(tree, refs.target_ref)
+            .unwrap_or_default()
+            .to_string(),
+        symmetric: refs.symmetric,
+    })
+}
+
+/// Derive the junction and its two `identity.reference` nodes for an M:N relationship.
+pub fn derive_m2m_references(
+    tree: &Tree,
+    objs: &ObjectIndex,
+    rel: NodeId,
+    source: NodeId,
+) -> Result<M2mReferences, String> {
+    let make = |junction, source_ref, target_ref, symmetric| M2mReferences {
+        junction,
+        source_ref,
+        target_ref,
+        symmetric,
     };
     let declaring = parent_of(tree, rel);
     let declaring = if tree.node(declaring).type_name == TYPE_OBJECT {
@@ -475,7 +558,7 @@ pub fn derive_m2m_fields(
         let (Some(s), Some(t)) = (source_ref, target_ref) else {
             unreachable!("both references have a foreign-key field")
         };
-        return Ok(fields(junction, s, t, false));
+        return Ok(make(junction, s, t, false));
     }
     if tree.attr(rel, ATTR_SYMMETRIC) == Some(&Value::Bool(true)) {
         if refs.iter().any(|&r| fk_field(tree, r).is_none()) {
@@ -483,7 +566,7 @@ pub fn derive_m2m_fields(
                 "symmetric junction \"{through}\" for \"{label}\" has a reference with no @fields"
             ));
         }
-        return Ok(fields(junction, refs[0], refs[1], true));
+        return Ok(make(junction, refs[0], refs[1], true));
     }
     let Some(declared) = nonempty_attr(tree, rel, ATTR_SOURCE_REF_FIELD) else {
         return Err(format!(
@@ -500,7 +583,7 @@ pub fn derive_m2m_fields(
         ));
     };
     match refs.iter().copied().find(|&r| r != source_ref) {
-        Some(t) if fk_field(tree, t).is_some() => Ok(fields(junction, source_ref, t, false)),
+        Some(t) if fk_field(tree, t).is_some() => Ok(make(junction, source_ref, t, false)),
         _ => Err(format!(
             "junction \"{through}\" for \"{label}\" has no distinct target-side reference"
         )),

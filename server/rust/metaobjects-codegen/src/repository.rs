@@ -289,11 +289,30 @@ fn column_piece(c: &ColumnPlan) -> metaobjects_codegen::writer::Piece {
 
 /// The junction const of one many-to-many relationship.
 fn through_item(w: &mut CodeWriter, t: &TraversalPlan) {
+    let (ty, source, target) = if t.is_composite() {
+        let side = |pairs: &[(ColumnPlan, String)]| -> Vec<metaobjects_codegen::writer::Piece> {
+            pairs
+                .iter()
+                .map(|(c, f)| format!("({}, {})", literal(&c.column), literal(f)).into())
+                .collect()
+        };
+        (
+            "CompositeThrough",
+            piece!["source: ", list("&[", side(&t.source_key), "]")],
+            piece!["target: ", list("&[", side(&t.target_key), "]")],
+        )
+    } else {
+        (
+            "Through",
+            piece!["source: ", column_piece(&t.source)],
+            piece!["target: ", column_piece(&t.target)],
+        )
+    };
     let fields: Vec<metaobjects_codegen::writer::Piece> = vec![
         format!("schema: {}", opt(&t.schema)).into(),
         format!("name: {}", literal(&t.table)).into(),
-        piece!["source: ", column_piece(&t.source)],
-        piece!["target: ", column_piece(&t.target)],
+        source,
+        target,
         format!("symmetric: {}", t.symmetric).into(),
     ];
     w.prose(&format!(
@@ -301,8 +320,8 @@ fn through_item(w: &mut CodeWriter, t: &TraversalPlan) {
         t.relation, t.junction, t.table
     ));
     w.line(piece![
-        format!("pub const {}: Through = ", t.constant),
-        padded("Through {", fields, "};")
+        format!("pub const {}: {ty} = ", t.constant),
+        padded(&format!("{ty} {{"), fields, "};")
     ]);
 }
 
@@ -412,8 +431,11 @@ pub fn entity_file(e: &StoredEntity) -> Result<String, GenError> {
         "Column",
         "Kind",
     ];
-    if !e.traversals.is_empty() {
+    if e.traversals.iter().any(|t| !t.is_composite()) {
         names.push("Through");
+    }
+    if e.traversals.iter().any(TraversalPlan::is_composite) {
+        names.push("CompositeThrough");
     }
     names.sort_unstable();
     items.push(
@@ -455,6 +477,11 @@ pub fn entity_file(e: &StoredEntity) -> Result<String, GenError> {
                 "meta_store::get(c, &TABLE, id).await",
             );
             for t in &e.traversals {
+                let call = if t.is_composite() {
+                    format!("related_composite(c, &{}, &TABLE", t.target_table)
+                } else {
+                    format!("related(c, &{}", t.target_table)
+                };
                 function(
                     w,
                     &format!(
@@ -469,8 +496,8 @@ pub fn entity_file(e: &StoredEntity) -> Result<String, GenError> {
                     ],
                     &format!("Vec<{}>", t.target_row),
                     &format!(
-                        "meta_store::related(c, &{}, &{}, id, limit, offset).await",
-                        t.target_table, t.constant
+                        "meta_store::{call}, &{}, id, limit, offset).await",
+                        t.constant
                     ),
                 );
             }

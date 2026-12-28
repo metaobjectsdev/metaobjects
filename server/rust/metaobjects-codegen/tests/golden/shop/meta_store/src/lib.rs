@@ -163,6 +163,19 @@ pub struct Through {
     pub symmetric: bool,
 }
 
+/// The junction of a many-to-many relationship one of whose keys has more than one column.
+#[derive(Debug, Clone, Copy)]
+pub struct CompositeThrough {
+    pub schema: Option<&'static str>,
+    pub name: &'static str,
+    /// Each junction column of the side navigated from, with the field of that row it holds.
+    pub source: &'static [(&'static str, &'static str)],
+    /// Each junction column of the related side, with the field of the related row it holds.
+    pub target: &'static [(&'static str, &'static str)],
+    /// An undirected self-join, as in [`Through`].
+    pub symmetric: bool,
+}
+
 /// A data-access failure.
 #[derive(Debug)]
 pub enum StoreError {
@@ -548,11 +561,15 @@ fn quote(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
 
-fn table_ref(table: &Table) -> String {
-    match table.schema {
-        Some(s) => format!("{}.{}", quote(s), quote(table.name)),
-        None => quote(table.name),
+fn qualified(schema: Option<&str>, name: &str) -> String {
+    match schema {
+        Some(s) => format!("{}.{}", quote(s), quote(name)),
+        None => quote(name),
     }
+}
+
+fn table_ref(table: &Table) -> String {
+    qualified(table.schema, table.name)
 }
 
 fn pg_type(c: &Column) -> String {
@@ -1479,10 +1496,7 @@ pub async fn related<T: DeserializeOwned, C: Conn + ?Sized>(
     let target = target.reader();
     let engine = c.engine();
     let (s, t) = (&through.source, &through.target);
-    let junction = match through.schema {
-        Some(schema) => format!("{}.{}", quote(schema), quote(through.name)),
-        None => quote(through.name),
-    };
+    let junction = qualified(through.schema, through.name);
     let pk_col = quote(target.key_column()?.column);
     let mut sql = select(engine, target);
     sql.push(&format!(" WHERE {pk_col} IN (SELECT "));
@@ -1512,6 +1526,62 @@ pub async fn related<T: DeserializeOwned, C: Conn + ?Sized>(
     sql.push(")");
     scope(&mut sql, target, false)?;
     sql.push(&format!(" ORDER BY {pk_col} ASC"));
+    page(&mut sql, limit, offset);
+    let rows = c.rows(&sql.text, sql.binds, target.columns).await?;
+    rows_into(target, rows)
+}
+
+/// [`related`] through a composite key: the `target` rows related to the `source` row whose key
+/// is `key`, matched on every column of both sides and ordered by `target`'s primary key.
+pub async fn related_composite<T: DeserializeOwned, C: Conn + ?Sized>(
+    c: &mut C,
+    target: &Table,
+    source: &Table,
+    through: &CompositeThrough,
+    key: impl Serialize,
+    limit: Option<u64>,
+    offset: Option<u64>,
+) -> Result<Vec<T>, StoreError> {
+    if limit == Some(0) {
+        return Ok(Vec::new());
+    }
+    let key = serde_json::to_value(key).map_err(|e| bad(source.object, e.to_string()))?;
+    let (target, source) = (target.reader(), source.reader());
+    let holds = |side: &[(&str, &str)], table: &Table, row: &str| -> Result<String, StoreError> {
+        let mut all = Vec::new();
+        for (junction_column, field) in side {
+            let column = quote(table.column(field)?.column);
+            all.push(format!("\"__j\".{} = \"{row}\".{column}", quote(junction_column)));
+        }
+        Ok(all.join(" AND "))
+    };
+    let pairing = |from: &[(&str, &str)], to: &[(&str, &str)]| -> Result<String, StoreError> {
+        Ok(format!("{} AND {}", holds(from, source, "__s")?, holds(to, target, "__t")?))
+    };
+    let mut matched = pairing(through.source, through.target)?;
+    if through.symmetric {
+        matched = format!("({matched}) OR ({})", pairing(through.target, through.source)?);
+    }
+    let mut sql = select(c.engine(), target);
+    sql.push(&format!(
+        " AS \"__t\" WHERE EXISTS (SELECT 1 FROM {} AS \"__j\", (SELECT * FROM {}",
+        qualified(through.schema, through.name),
+        table_ref(source)
+    ));
+    key_where(&mut sql, source, &key)?;
+    sql.push(&format!(") AS \"__s\" WHERE {matched})"));
+    scope(&mut sql, target, false)?;
+    let mut order = Vec::new();
+    for field in target.identity {
+        order.push(format!("{} ASC", quote(target.column(field)?.column)));
+    }
+    sql.push(&format!(" ORDER BY {}", order.join(", ")));
+    page(&mut sql, limit, offset);
+    let rows = c.rows(&sql.text, sql.binds, target.columns).await?;
+    rows_into(target, rows)
+}
+
+fn page(sql: &mut Sql, limit: Option<u64>, offset: Option<u64>) {
     match (limit, offset) {
         (Some(l), Some(o)) => sql.push(&format!(" LIMIT {l} OFFSET {o}")),
         (Some(l), None) => sql.push(&format!(" LIMIT {l}")),
@@ -1521,8 +1591,6 @@ pub async fn related<T: DeserializeOwned, C: Conn + ?Sized>(
         }),
         (None, None) => {}
     }
-    let rows = c.rows(&sql.text, sql.binds, target.columns).await?;
-    rows_into(target, rows)
 }
 
 fn where_keyset(
@@ -1652,15 +1720,7 @@ pub async fn list<T: DeserializeOwned, C: Conn + ?Sized>(
         }
         sql.push(&format!(" ORDER BY {}", order.join(", ")));
     }
-    match (query.limit, query.offset) {
-        (Some(l), Some(o)) => sql.push(&format!(" LIMIT {l} OFFSET {o}")),
-        (Some(l), None) => sql.push(&format!(" LIMIT {l}")),
-        (None, Some(o)) => sql.push(&match sql.engine {
-            Engine::Postgres => format!(" OFFSET {o}"),
-            Engine::Sqlite => format!(" LIMIT -1 OFFSET {o}"),
-        }),
-        (None, None) => {}
-    }
+    page(&mut sql, query.limit, query.offset);
     let rows = c.rows(&sql.text, sql.binds, table.columns).await?;
     rows_into(table, rows)
 }
