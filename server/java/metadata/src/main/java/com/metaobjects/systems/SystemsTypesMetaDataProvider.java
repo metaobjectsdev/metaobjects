@@ -146,16 +146,19 @@ public class SystemsTypesMetaDataProvider implements MetaDataTypeProvider {
             str(d, "schema");
             access(d, "owner", "readWrite", "read");
             bool(d, "maintain");
+            str(d, "credential");
         });
         sub(registry, "grant", "keyValue", d -> {
             required(d, "resource");
             str(d, "keyPrefix");
             access(d, "readWrite", "read");
+            str(d, "credential");
         });
         sub(registry, "grant", "objectStore", d -> {
             required(d, "resource");
             str(d, "prefix");
             access(d, "read", "write", "readWrite", "manage");
+            str(d, "credential");
         });
         sub(registry, "grant", "volume", d -> {
             required(d, "resource");
@@ -165,19 +168,23 @@ public class SystemsTypesMetaDataProvider implements MetaDataTypeProvider {
             required(d, "resource");
             str(d, "collection");
             access(d, "readWrite", "read");
+            str(d, "credential");
         });
         sub(registry, "grant", "search", d -> {
             required(d, "resource");
             str(d, "index");
             access(d, "read", "write", "manage");
+            str(d, "credential");
         });
         sub(registry, "grant", "queue", d -> {
             required(d, "resource");
             access(d, "publish", "consume");
+            str(d, "credential");
         });
         sub(registry, "grant", "stream", d -> {
             required(d, "resource");
             access(d, "publish", "consume");
+            str(d, "credential");
         });
         sub(registry, "grant", "api", d -> {
             required(d, "api");

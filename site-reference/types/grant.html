@@ -141,6 +141,15 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td>The one collection the grant covers. Absent: every collection.</td>
 </tr>
 <tr>
+<td><code>@credential</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The credential this grant opens the document store with: a <code>credential</code> node of the role&#39;s own system, by name (<code>trackingStoreKey</code>). Written only for a key the model did not create; otherwise the credential is implied, with a derived name. On a store grant this is a statement for checks and reports and does not yet change the key name an app receives. The name of the key in its store is a setting (<code>credentials</code>), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.</td>
+</tr>
+<tr>
 <td><code>@resource</code></td>
 <td>string</td>
 <td>yes</td>
@@ -178,6 +187,15 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td><code>readWrite</code>, <code>read</code></td>
 <td>metaobjects-systems-core</td>
 <td>readWrite: reads and writes values. read: reads values.</td>
+</tr>
+<tr>
+<td><code>@credential</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The credential this grant opens the key-value store with: a <code>credential</code> node of the role&#39;s own system, by name (<code>cacheKey</code>). Written only for a key the model did not create; otherwise the credential is implied, with a derived name. On a store grant this is a statement for checks and reports and does not yet change the key name an app receives. The name of the key in its store is a setting (<code>credentials</code>), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.</td>
 </tr>
 <tr>
 <td><code>@keyPrefix</code></td>
@@ -228,6 +246,15 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td>read: reads objects. write: writes objects and cannot read them. readWrite: both. manage: also deletes objects and changes the store&#39;s settings.</td>
 </tr>
 <tr>
+<td><code>@credential</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The credential this grant opens the object store with: a <code>credential</code> node of the role&#39;s own system, by name (<code>archiveBucketKey</code>). Written only for a key the model did not create; otherwise the credential is implied, with a derived name. On a store grant this is a statement for checks and reports and does not yet change the key name an app receives. The name of the key in its store is a setting (<code>credentials</code>), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.</td>
+</tr>
+<tr>
 <td><code>@prefix</code></td>
 <td>string</td>
 <td>no</td>
@@ -276,6 +303,15 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td>publish: sends messages. consume: receives and acknowledges them.</td>
 </tr>
 <tr>
+<td><code>@credential</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The credential this grant opens the queue with: a <code>credential</code> node of the role&#39;s own system, by name (<code>labelQueueKey</code>). Written only for a key the model did not create; otherwise the credential is implied, with a derived name. On a store grant this is a statement for checks and reports and does not yet change the key name an app receives. The name of the key in its store is a setting (<code>credentials</code>), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.</td>
+</tr>
+<tr>
 <td><code>@resource</code></td>
 <td>string</td>
 <td>yes</td>
@@ -313,6 +349,15 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td><code>owner</code>, <code>readWrite</code>, <code>read</code></td>
 <td>metaobjects-systems-core</td>
 <td>owner: creates and changes the schema&#39;s tables (the role migrations run as). readWrite: reads and writes rows. read: reads rows.</td>
+</tr>
+<tr>
+<td><code>@credential</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The credential this grant opens the database with: a <code>credential</code> node of the role&#39;s own system, by name (<code>archiveDbKey</code>). Written only for a key the model did not create; otherwise the credential is implied, with a derived name. On a store grant this is a statement for checks and reports and does not yet change the key name an app receives. The name of the key in its store is a setting (<code>credentials</code>), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.</td>
 </tr>
 <tr>
 <td><code>@maintain</code></td>
@@ -372,6 +417,15 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td>read: queries. write: adds, changes and removes documents. manage: also creates and drops indexes.</td>
 </tr>
 <tr>
+<td><code>@credential</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The credential this grant opens the search index with: a <code>credential</code> node of the role&#39;s own system, by name (<code>searchIndexKey</code>). Written only for a key the model did not create; otherwise the credential is implied, with a derived name. On a store grant this is a statement for checks and reports and does not yet change the key name an app receives. The name of the key in its store is a setting (<code>credentials</code>), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.</td>
+</tr>
+<tr>
 <td><code>@index</code></td>
 <td>string</td>
 <td>no</td>
@@ -418,6 +472,15 @@ documentation attributes are omitted here (see <a href="../providers.html">provi
 <td><code>publish</code>, <code>consume</code></td>
 <td>metaobjects-systems-core</td>
 <td>publish: appends messages. consume: reads them, in a consumer group of its own.</td>
+</tr>
+<tr>
+<td><code>@credential</code></td>
+<td>string</td>
+<td>no</td>
+<td></td>
+<td></td>
+<td>metaobjects-systems-core</td>
+<td>The credential this grant opens the stream with: a <code>credential</code> node of the role&#39;s own system, by name (<code>eventsStreamKey</code>). Written only for a key the model did not create; otherwise the credential is implied, with a derived name. On a store grant this is a statement for checks and reports and does not yet change the key name an app receives. The name of the key in its store is a setting (<code>credentials</code>), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM.</td>
 </tr>
 <tr>
 <td><code>@resource</code></td>

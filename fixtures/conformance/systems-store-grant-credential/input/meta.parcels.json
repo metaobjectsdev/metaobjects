@@ -1,0 +1,141 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            {
+              "resource.rdb": {
+                "name": "db"
+              }
+            },
+            {
+              "resource.keyValue": {
+                "name": "cache",
+                "@volatile": true
+              }
+            },
+            {
+              "resource.objectStore": {
+                "name": "drops"
+              }
+            },
+            {
+              "resource.document": {
+                "name": "tracking"
+              }
+            },
+            {
+              "resource.search": {
+                "name": "search"
+              }
+            },
+            {
+              "resource.queue": {
+                "name": "labelJobs"
+              }
+            },
+            {
+              "resource.stream": {
+                "name": "events"
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "dbKey"
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "cacheKey"
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "dropsKey"
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "trackingKey"
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "searchKey"
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "labelJobsKey"
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "eventsKey"
+              }
+            },
+            {
+              "role.service": {
+                "name": "worker",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@resource": "db",
+                      "@access": "readWrite",
+                      "@credential": "dbKey"
+                    }
+                  },
+                  {
+                    "grant.keyValue": {
+                      "@resource": "cache",
+                      "@access": "readWrite",
+                      "@credential": "cacheKey"
+                    }
+                  },
+                  {
+                    "grant.objectStore": {
+                      "@resource": "drops",
+                      "@access": "readWrite",
+                      "@credential": "Parcels.dropsKey"
+                    }
+                  },
+                  {
+                    "grant.document": {
+                      "@resource": "tracking",
+                      "@access": "readWrite",
+                      "@credential": "trackingKey"
+                    }
+                  },
+                  {
+                    "grant.search": {
+                      "@resource": "search",
+                      "@access": "read",
+                      "@credential": "searchKey"
+                    }
+                  },
+                  {
+                    "grant.queue": {
+                      "@resource": "labelJobs",
+                      "@access": "publish",
+                      "@credential": "labelJobsKey"
+                    }
+                  },
+                  {
+                    "grant.stream": {
+                      "@resource": "events",
+                      "@access": "consume",
+                      "@credential": "acme::parcels::Parcels.eventsKey"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

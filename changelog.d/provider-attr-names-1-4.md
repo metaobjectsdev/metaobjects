@@ -11,6 +11,7 @@
   - `view.hotlink`: `@opens`.
   - `source.rdb`: `@resource`.
   - `layout.dataGrid`: `@textSortCase`.
+  - `grant.rdb`, `grant.keyValue`, `grant.objectStore`, `grant.document`, `grant.search`, `grant.queue`, `grant.stream`: `@credential`.
 
   1.4.0 also adds new type families — `app`, `build`, `credential`, `grant`, `group.views`,
   `organization`, `place`, `resource`, `role`, `system`, plus new `api` (`api.batch`,

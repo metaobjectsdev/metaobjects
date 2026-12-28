@@ -114,6 +114,29 @@ describe("names contract: the Quillhaven estate", () => {
       for (const v of a.variables.filter((x) => x.secret === true)) expect(v.value).toBeUndefined();
     }
   });
+
+  test("a store grant with @credential leaves names.json byte-identical", async () => {
+    const credAnchor = "          - role.service:\n              name: api\n";
+    const grantAnchor =
+      "                - grant.rdb:\n                    resource: db\n                    access: readWrite\n";
+    const files = estateFiles().map((f) => {
+      if (!f.id.endsWith("meta.rates.yaml")) return f;
+      expect(f.yaml).toContain(credAnchor);
+      expect(f.yaml).toContain(grantAnchor);
+      return {
+        ...f,
+        yaml: f.yaml
+          .replace(
+            credAnchor,
+            "          - credential.secret:\n              name: archiveDbKey\n\n" + credAnchor,
+          )
+          .replace(grantAnchor, `${grantAnchor}                    credential: archiveDbKey\n`),
+      };
+    });
+    const { root: r, errors } = await loadEstate(files);
+    expect(errors).toEqual([]);
+    expect(deliveryNames(r!).names).toBe(readFileSync(NAMES_JSON, "utf8"));
+  });
 });
 
 describe("names contract: clashes", () => {

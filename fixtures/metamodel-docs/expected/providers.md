@@ -211,13 +211,13 @@ Systems (ADR-0070, experimental): organization, system.software, app (service, c
 - `build.image`: `@repository`
 - `credential.base`: `@issuerOrganization`, `@issuerSystem`, `@maxAge`
 - `grant.api`: `@api`, `@credential`, `@operations`
-- `grant.document`: `@access`, `@collection`, `@resource`
-- `grant.keyValue`: `@access`, `@keyPrefix`, `@resource`
-- `grant.objectStore`: `@access`, `@prefix`, `@resource`
-- `grant.queue`: `@access`, `@resource`
-- `grant.rdb`: `@access`, `@maintain`, `@resource`, `@schema`
-- `grant.search`: `@access`, `@index`, `@resource`
-- `grant.stream`: `@access`, `@resource`
+- `grant.document`: `@access`, `@collection`, `@credential`, `@resource`
+- `grant.keyValue`: `@access`, `@credential`, `@keyPrefix`, `@resource`
+- `grant.objectStore`: `@access`, `@credential`, `@prefix`, `@resource`
+- `grant.queue`: `@access`, `@credential`, `@resource`
+- `grant.rdb`: `@access`, `@credential`, `@maintain`, `@resource`, `@schema`
+- `grant.search`: `@access`, `@credential`, `@index`, `@resource`
+- `grant.stream`: `@access`, `@credential`, `@resource`
 - `grant.volume`: `@access`, `@resource`
 - `resource.base`: `@residency`
 - `resource.keyValue`: `@volatile`

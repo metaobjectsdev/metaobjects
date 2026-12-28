@@ -574,7 +574,7 @@ function heldGrants(role: MetaData): MetaData[] {
   return rolesHeldBy(role).flatMap((r) => r.children().filter((c) => c.type === TYPE_GRANT));
 }
 
-/** Distinct declared credentials `role` presents directly (`role @credential`) or on any `grant.api`. */
+/** Distinct declared credentials `role` presents directly (`role @credential`) or on any grant (`grant.* @credential`). */
 function presentedCredentials(role: MetaData): MetaData[] {
   const out: MetaData[] = [];
   const add = (c: MetaData | undefined): void => {
@@ -583,7 +583,7 @@ function presentedCredentials(role: MetaData): MetaData[] {
   add(resolveFirst(role, ROLE_ATTR_CREDENTIAL, TYPE_CREDENTIAL));
   // ADR-0039: resolving, the grants the role effectively holds.
   for (const g of role.children()) {
-    if (g.type === TYPE_GRANT && g.subType === GRANT_SUBTYPE_API) {
+    if (g.type === TYPE_GRANT) {
       add(resolveFirst(g, GRANT_ATTR_CREDENTIAL, TYPE_CREDENTIAL));
     }
   }

@@ -1,0 +1,141 @@
+{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            {
+              "resource.rdb": {
+                "name": "db"
+              }
+            },
+            {
+              "resource.keyValue": {
+                "name": "cache",
+                "@volatile": true
+              }
+            },
+            {
+              "resource.objectStore": {
+                "name": "drops"
+              }
+            },
+            {
+              "resource.document": {
+                "name": "tracking"
+              }
+            },
+            {
+              "resource.search": {
+                "name": "search"
+              }
+            },
+            {
+              "resource.queue": {
+                "name": "labelJobs"
+              }
+            },
+            {
+              "resource.stream": {
+                "name": "events"
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "dbKey"
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "cacheKey"
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "dropsKey"
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "trackingKey"
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "searchKey"
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "labelJobsKey"
+              }
+            },
+            {
+              "credential.secret": {
+                "name": "eventsKey"
+              }
+            },
+            {
+              "role.service": {
+                "name": "worker",
+                "children": [
+                  {
+                    "grant.rdb": {
+                      "@access": "readWrite",
+                      "@credential": "acme::parcels::Parcels.dbKey",
+                      "@resource": "acme::parcels::Parcels.db"
+                    }
+                  },
+                  {
+                    "grant.keyValue": {
+                      "@access": "readWrite",
+                      "@credential": "acme::parcels::Parcels.cacheKey",
+                      "@resource": "acme::parcels::Parcels.cache"
+                    }
+                  },
+                  {
+                    "grant.objectStore": {
+                      "@access": "readWrite",
+                      "@credential": "acme::parcels::Parcels.dropsKey",
+                      "@resource": "acme::parcels::Parcels.drops"
+                    }
+                  },
+                  {
+                    "grant.document": {
+                      "@access": "readWrite",
+                      "@credential": "acme::parcels::Parcels.trackingKey",
+                      "@resource": "acme::parcels::Parcels.tracking"
+                    }
+                  },
+                  {
+                    "grant.search": {
+                      "@access": "read",
+                      "@credential": "acme::parcels::Parcels.searchKey",
+                      "@resource": "acme::parcels::Parcels.search"
+                    }
+                  },
+                  {
+                    "grant.queue": {
+                      "@access": "publish",
+                      "@credential": "acme::parcels::Parcels.labelJobsKey",
+                      "@resource": "acme::parcels::Parcels.labelJobs"
+                    }
+                  },
+                  {
+                    "grant.stream": {
+                      "@access": "consume",
+                      "@credential": "acme::parcels::Parcels.eventsKey",
+                      "@resource": "acme::parcels::Parcels.events"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

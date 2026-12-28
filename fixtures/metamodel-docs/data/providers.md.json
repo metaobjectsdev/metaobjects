@@ -598,31 +598,31 @@
         },
         {
           "typeSubType": "grant.document",
-          "attrs": "`@access`, `@collection`, `@resource`"
+          "attrs": "`@access`, `@collection`, `@credential`, `@resource`"
         },
         {
           "typeSubType": "grant.keyValue",
-          "attrs": "`@access`, `@keyPrefix`, `@resource`"
+          "attrs": "`@access`, `@credential`, `@keyPrefix`, `@resource`"
         },
         {
           "typeSubType": "grant.objectStore",
-          "attrs": "`@access`, `@prefix`, `@resource`"
+          "attrs": "`@access`, `@credential`, `@prefix`, `@resource`"
         },
         {
           "typeSubType": "grant.queue",
-          "attrs": "`@access`, `@resource`"
+          "attrs": "`@access`, `@credential`, `@resource`"
         },
         {
           "typeSubType": "grant.rdb",
-          "attrs": "`@access`, `@maintain`, `@resource`, `@schema`"
+          "attrs": "`@access`, `@credential`, `@maintain`, `@resource`, `@schema`"
         },
         {
           "typeSubType": "grant.search",
-          "attrs": "`@access`, `@index`, `@resource`"
+          "attrs": "`@access`, `@credential`, `@index`, `@resource`"
         },
         {
           "typeSubType": "grant.stream",
-          "attrs": "`@access`, `@resource`"
+          "attrs": "`@access`, `@credential`, `@resource`"
         },
         {
           "typeSubType": "grant.volume",

@@ -3929,6 +3929,18 @@
           "description": "The one collection the grant covers. Absent: every collection."
         },
         {
+          "name": "credential",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "credential",
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_CREDENTIAL_OTHER_SYSTEM"
+          },
+          "description": "The credential this grant opens the document store with: a `credential` node of the role's own system, by name (`trackingStoreKey`). Written only for a key the model did not create; otherwise the credential is implied, with a derived name. On a store grant this is a statement for checks and reports and does not yet change the key name an app receives. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM."
+        },
+        {
           "name": "resource",
           "valueType": "string",
           "isArray": false,
@@ -3963,6 +3975,18 @@
             "read"
           ],
           "description": "readWrite: reads and writes values. read: reads values."
+        },
+        {
+          "name": "credential",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "credential",
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_CREDENTIAL_OTHER_SYSTEM"
+          },
+          "description": "The credential this grant opens the key-value store with: a `credential` node of the role's own system, by name (`cacheKey`). Written only for a key the model did not create; otherwise the credential is implied, with a derived name. On a store grant this is a statement for checks and reports and does not yet change the key name an app receives. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM."
         },
         {
           "name": "keyPrefix",
@@ -4010,6 +4034,18 @@
           "description": "read: reads objects. write: writes objects and cannot read them. readWrite: both. manage: also deletes objects and changes the store's settings."
         },
         {
+          "name": "credential",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "credential",
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_CREDENTIAL_OTHER_SYSTEM"
+          },
+          "description": "The credential this grant opens the object store with: a `credential` node of the role's own system, by name (`archiveBucketKey`). Written only for a key the model did not create; otherwise the credential is implied, with a derived name. On a store grant this is a statement for checks and reports and does not yet change the key name an app receives. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM."
+        },
+        {
           "name": "prefix",
           "valueType": "string",
           "isArray": false,
@@ -4053,6 +4089,18 @@
           "description": "publish: sends messages. consume: receives and acknowledges them."
         },
         {
+          "name": "credential",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "credential",
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_CREDENTIAL_OTHER_SYSTEM"
+          },
+          "description": "The credential this grant opens the queue with: a `credential` node of the role's own system, by name (`labelQueueKey`). Written only for a key the model did not create; otherwise the credential is implied, with a derived name. On a store grant this is a statement for checks and reports and does not yet change the key name an app receives. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM."
+        },
+        {
           "name": "resource",
           "valueType": "string",
           "isArray": false,
@@ -4088,6 +4136,18 @@
             "read"
           ],
           "description": "owner: creates and changes the schema's tables (the role migrations run as). readWrite: reads and writes rows. read: reads rows."
+        },
+        {
+          "name": "credential",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "credential",
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_CREDENTIAL_OTHER_SYSTEM"
+          },
+          "description": "The credential this grant opens the database with: a `credential` node of the role's own system, by name (`archiveDbKey`). Written only for a key the model did not create; otherwise the credential is implied, with a derived name. On a store grant this is a statement for checks and reports and does not yet change the key name an app receives. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM."
         },
         {
           "name": "maintain",
@@ -4141,6 +4201,18 @@
           "description": "read: queries. write: adds, changes and removes documents. manage: also creates and drops indexes."
         },
         {
+          "name": "credential",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "credential",
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_CREDENTIAL_OTHER_SYSTEM"
+          },
+          "description": "The credential this grant opens the search index with: a `credential` node of the role's own system, by name (`searchIndexKey`). Written only for a key the model did not create; otherwise the credential is implied, with a derived name. On a store grant this is a statement for checks and reports and does not yet change the key name an app receives. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM."
+        },
+        {
           "name": "index",
           "valueType": "string",
           "isArray": false,
@@ -4182,6 +4254,18 @@
             "consume"
           ],
           "description": "publish: appends messages. consume: reads them, in a consumer group of its own."
+        },
+        {
+          "name": "credential",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "ref": {
+            "targetType": "credential",
+            "sameSystem": true,
+            "wrongSystemCode": "ERR_CREDENTIAL_OTHER_SYSTEM"
+          },
+          "description": "The credential this grant opens the stream with: a `credential` node of the role's own system, by name (`eventsStreamKey`). Written only for a key the model did not create; otherwise the credential is implied, with a derived name. On a store grant this is a statement for checks and reports and does not yet change the key name an app receives. The name of the key in its store is a setting (`credentials`), never written here. A name that resolves to nothing is ERR_REF_UNRESOLVED; one that names another kind of node is ERR_REF_WRONG_KIND; a credential of another system is ERR_CREDENTIAL_OTHER_SYSTEM."
         },
         {
           "name": "resource",
