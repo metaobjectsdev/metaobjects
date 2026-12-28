@@ -31,6 +31,8 @@ by exactly one release.
 - [ ] `docs/ports/java.md` — Maven `<version>` + artifact list.
 - [ ] `docs/ports/kotlin.md` — Maven `<version>`.
 - [ ] `docs/ports/python.md` — PyPI version + `pip install`.
+- [ ] `docs/ports/rust.md` — the crates.io latest version (`server/rust/Cargo.toml`).
+- [ ] `server/java/README.md` — the Maven `<version>` snippets.
 - [ ] `docs/features/extending-with-providers.md` — **no version edit any more.** Its
       "Cross-port parity status" table reads `Shipped` for all five ports with no version
       scope, so there is no "as of `<ver>`" marker left to refresh (checked at the 1.0 cut).

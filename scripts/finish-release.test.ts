@@ -708,6 +708,19 @@ describe("finish-release gate 5b: the language guides name this release", () => 
     expect(r.code).not.toBe(0);
     expect(r.out).toContain("docs/ports/typescript.md is missing");
   });
+
+  test("a guide reworded so it no longer states a version is refused", () => {
+    const reworded = { ...guideFiles, "docs/ports/typescript.md": "# TypeScript port\n\nThe reference implementation.\n" };
+    const r = makeRepo({ files: reworded }).run(RELEASE, "--check");
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("docs/ports/typescript.md does not name the current release");
+  });
+
+  test("a Rust manifest with no workspace version is refused", () => {
+    const r = makeRepo({ files: { "server/rust/Cargo.toml": "[workspace]\n" } }).run(RELEASE, "--check");
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("server/rust/Cargo.toml states no workspace version");
+  });
 });
 
 describe("finish-release gate 6: the tag the deploy will resolve", () => {
