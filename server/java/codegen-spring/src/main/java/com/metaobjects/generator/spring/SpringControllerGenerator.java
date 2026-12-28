@@ -220,9 +220,9 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         return () -> {
             t.close();
             try (CodeWriter.Block c = w.block("", "} finally {")) {
-                w.line(timerHasRefusal
-                    ? "if (!(__e instanceof ServiceRefusal __r && __r.status() < 500)) __t.fail();"
-                    : "__t.fail();");
+                w.line("if (!(__e instanceof ListQuery.Unsupported"
+                    + (timerHasRefusal ? " || __e instanceof ServiceRefusal __r && __r.status() < 500" : "")
+                    + ")) __t.fail();");
                 w.line("throw __e;");
             }
             try (CodeWriter.Block f = w.bodyBlock()) {

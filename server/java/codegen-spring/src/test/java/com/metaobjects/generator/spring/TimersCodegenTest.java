@@ -3,6 +3,7 @@ package com.metaobjects.generator.spring;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.metaobjects.config.TimersSettings;
 import com.metaobjects.generator.spring.runtime.BodyContext;
+import com.metaobjects.generator.spring.runtime.ListQuery;
 import com.metaobjects.generator.spring.runtime.ServiceRefusal;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.registry.SharedRegistryTestBase;
@@ -39,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -201,8 +203,13 @@ public class TimersCodegenTest extends SharedRegistryTestBase {
             Class<?> repoIface = cl.loadClass(javaPkg + ".ShipmentRepository");
             Class<?> ctrlClass = cl.loadClass(javaPkg + ".ShipmentController");
             RuntimeException dbBoom = new RuntimeException("db down");
+            AtomicBoolean unsupportedList = new AtomicBoolean();
             Object repo = Proxy.newProxyInstance(cl, new Class<?>[]{ repoIface }, (proxy, method, args) -> {
                 if ("list".equals(method.getName())) {
+                    if (unsupportedList.get()) {
+                        new ListQuery(null, new ListQuery.Search("x", List.of("code")), List.of(),
+                            null, null, false, false, null, null, null).predicates();
+                    }
                     // Simulate an inner OMDB call: must NOT record a second timer row!
                     return CallTimers.timedLayer(innerDbTag, "list", List::of);
                 }
@@ -224,6 +231,17 @@ public class TimersCodegenTest extends SharedRegistryTestBase {
             // Controller timed once; inner OMDB layer NOT double-timed
             assertEquals(1L, findRow(shipFqn, "list").calls());
             assertNull(findRow(innerDbTag, "list"));
+
+            // A list request the repository cannot serve is a 400, not a failure
+            unsupportedList.set(true);
+            try {
+                listMethod.invoke(ctrl, null, new MockHttpServletRequest());
+                fail("expected InvocationTargetException");
+            } catch (InvocationTargetException ite) {
+                assertTrue(ite.getCause() instanceof ListQuery.Unsupported);
+            }
+            assertEquals(2L, findRow(shipFqn, "list").calls());
+            assertEquals(0L, findRow(shipFqn, "list").failed());
 
             // Throwing repository call counts failure and propagates exact exception
             Method getMethod = ctrlClass.getMethod("get", Long.class);

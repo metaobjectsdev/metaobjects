@@ -157,7 +157,10 @@ public final class TimerRegistry {
     /** Read cumulative stats for every record with calls. Never resets counters. */
     public List<SnapshotRow> snapshot() {
         List<SnapshotRow> rows = new ArrayList<>(records.size() + 1);
-        for (Record rec : records.values()) rows.add(rec.toSnapshot());
+        for (Record rec : records.values()) {
+            SnapshotRow row = rec.toSnapshot();
+            if (row.calls() > 0) rows.add(row);
+        }
         Record ov = overflow;
         if (ov != null) {
             SnapshotRow row = ov.toSnapshot();
