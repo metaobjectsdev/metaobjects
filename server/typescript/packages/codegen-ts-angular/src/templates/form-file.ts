@@ -146,13 +146,21 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   }
 
   // Non-grouped entity form: honours `takesInput` + `viewForContext("form")` while keeping reactive FormBuilder ergonomics.
-  const appendOnly = isAppendOnlyObject(entity);
+  const pkFields = getPkFields(entity);
+  const compositePk = pkFields.length > 1;
+  const createOnly = isAppendOnlyObject(entity) || compositePk;
   const fields = defaultVisibleFields(entity);
   const createFields = fields.filter((f) => takesInput(f, "create", entity));
-  const updateReadOnly = appendOnly ? [] : fields.filter((f) => !takesInput(f, "update", entity));
+  const updateReadOnly = createOnly ? [] : fields.filter((f) => !takesInput(f, "update", entity));
   for (const f of fields) viewForContext(f, VIEW_CONTEXT_FORM, entity); // enforces #356 view selection
 
-  w.header(`// ${GENERATED_HEADER}-angular — ${GENERATED_EDIT_NOTE}`, `// Source metadata: ${entityName} (${entity.fqn()})`);
+  w.header(
+    `// ${GENERATED_HEADER}-angular — ${GENERATED_EDIT_NOTE}`,
+    `// Source metadata: ${entityName} (${entity.fqn()})`,
+    ...(compositePk
+      ? [`// Composite primary key (${pkFields.join(", ")}): single-id edit is omitted; create stays generated.`]
+      : []),
+  );
   const row = w.useType(entityName, entityFileSpec, `${entityName}Row`);
   const validators = (): string => w.use("Validators", "@angular/forms");
   const controls = props();
@@ -182,7 +190,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   }, "})");
   w.block(`export class ${entityName}FormComponent {`, () => {
     w.line(`private readonly fb = ${w.use("inject", "@angular/core")}(${w.use("FormBuilder", "@angular/forms")});`);
-    if (!appendOnly) {
+    if (!createOnly) {
       w.line(`readonly mode = ${w.use("input", "@angular/core")}<"create" | "update">("create");`);
       w.line(`readonly entity = ${w.use("input", "@angular/core")}<${row} | null>(null);`);
     }
@@ -203,7 +211,9 @@ function writeWholeFormFile(
   isOpInput: boolean,
   ctx: RenderContext,
 ): void {
-  const editable = !isOpInput && !isAppendOnlyObject(entity);
+  const pkFields = isOpInput ? [] : getPkFields(entity);
+  const compositePk = pkFields.length > 1;
+  const editable = !isOpInput && !isAppendOnlyObject(entity) && !compositePk;
   const defaults = defaultVisibleFields(entity);
   const createLayout = resolveWholeFormLayout(entity, "create", undefined, defaults);
   const updateLayout = editable ? resolveWholeFormLayout(entity, "update", undefined, defaults) : createLayout;
@@ -214,7 +224,7 @@ function writeWholeFormFile(
   const fieldKeys = [...new Set([...createEntries, ...updateEntries].map((e) => e.key))];
   const sectionKeys = [...new Set([...collectLayoutSectionKeys(createLayout), ...collectLayoutSectionKeys(updateLayout)])];
   const camel = entityName.charAt(0).toLowerCase() + entityName.slice(1);
-  const pkField = isOpInput ? undefined : getPkFields(entity)[0];
+  const pkField = isOpInput || compositePk ? undefined : pkFields[0];
   const lockField = isOpInput ? undefined : findLockField(entity);
 
   const fieldTypes: Record<string, "number" | "boolean"> = {};
@@ -254,7 +264,13 @@ function writeWholeFormFile(
     } : {}),
   };
 
-  w.header(`// ${GENERATED_HEADER}-angular — ${GENERATED_EDIT_NOTE}`, `// Source metadata: ${entityName} (${entity.fqn()})`);
+  w.header(
+    `// ${GENERATED_HEADER}-angular — ${GENERATED_EDIT_NOTE}`,
+    `// Source metadata: ${entityName} (${entity.fqn()})`,
+    ...(compositePk
+      ? [`// Composite primary key (${pkFields.join(", ")}): single-id edit is omitted; create stays generated.`]
+      : []),
+  );
   const row = w.useType(entityName, entityFileSpec, `${entityName}Row`);
   const layoutType = w.useType("WholeFormLayout", ANGULAR);
   const draftAdapterType = w.useType("FormDraftAdapter", ANGULAR);
@@ -296,8 +312,10 @@ function writeWholeFormFile(
     w.line(`readonly fetcher = ${injectFn}(${fetcherTok}, { optional: true }) ?? undefined;`);
     w.line(`readonly formLayout = ${camel}FormLayout;`);
     if (pickers.size > 0) w.line(`readonly formPickers = ${camel}FormPickers;`);
-    w.line(`@${inputDec}() mode?: "create" | "update";`);
-    w.line(`@${inputDec}() id?: string | number;`);
+    if (!compositePk) {
+      w.line(`@${inputDec}() mode?: "create" | "update";`);
+      w.line(`@${inputDec}() id?: string | number;`);
+    }
     w.line(`@${inputDec}() defaultValues?: Partial<${row}>;`);
     w.line(`@${inputDec}() parent?: Partial<${row}>;`);
     w.line(`@${inputDec}() initialValues?: Partial<${row}>;`);
@@ -310,14 +328,21 @@ function writeWholeFormFile(
     w.line(`@${outputDec}() readonly done = new ${eventEmitter}<${row}>();`);
     w.line(`controller!: ${ctrl}<${row}>;`);
     w.block("private buildOptions() {", () => {
-      w.line(`return { mode: this.mode, id: this.id, defaultValues: this.defaultValues, parent: this.parent, initialValues: this.initialValues, given: this.given, onSubmit: this.onSubmit, draft: ${isOpInput ? "this.draft ?? false" : "this.draft"}, screens: this.screens, fetcher: this.fetcher, onDone: (saved: ${row}) => this.done.emit(saved) };`);
+      if (compositePk) {
+        w.line(`return { defaultValues: this.defaultValues, parent: this.parent, initialValues: this.initialValues, given: this.given, onSubmit: this.onSubmit, draft: ${isOpInput ? "this.draft ?? false" : "this.draft"}, screens: this.screens, fetcher: this.fetcher, onDone: (saved: ${row}) => this.done.emit(saved) };`);
+      } else {
+        w.line(`return { mode: this.mode, id: this.id, defaultValues: this.defaultValues, parent: this.parent, initialValues: this.initialValues, given: this.given, onSubmit: this.onSubmit, draft: ${isOpInput ? "this.draft ?? false" : "this.draft"}, screens: this.screens, fetcher: this.fetcher, onDone: (saved: ${row}) => this.done.emit(saved) };`);
+      }
     });
     w.block("ngOnInit(): void {", () => {
       w.line(`this.controller = new ${ctrl}<${row}>(${camel}FormDescriptor, this.buildOptions());`);
     });
     w.block(`ngOnChanges(changes: ${simpleChanges}): void {`, () => {
       w.line("if (!this.controller) return;");
-      w.block('if (changes["mode"] || changes["id"] || changes["defaultValues"] || changes["parent"] || changes["initialValues"] || changes["given"] || changes["onSubmit"] || changes["draft"]) {', () => {
+      const changeChecks = compositePk
+        ? 'changes["defaultValues"] || changes["parent"] || changes["initialValues"] || changes["given"] || changes["onSubmit"] || changes["draft"]'
+        : 'changes["mode"] || changes["id"] || changes["defaultValues"] || changes["parent"] || changes["initialValues"] || changes["given"] || changes["onSubmit"] || changes["draft"]';
+      w.block(`if (${changeChecks}) {`, () => {
         w.line("this.controller.open(this.buildOptions());");
       });
     });

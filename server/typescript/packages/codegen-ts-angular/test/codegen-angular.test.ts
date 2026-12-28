@@ -270,3 +270,60 @@ describe("composite-PK Angular service", () => {
     expect(svc).not.toContain("delete(id:");
   });
 });
+
+describe("composite-PK Angular form", () => {
+  for (const pkFields of [["tenantId", "memberId"], ["tenantId", "regionId", "memberId"]]) {
+    for (const withGroups of [true, false]) {
+      test(`${withGroups ? "whole" : "flat"}-form (${pkFields.length}-part key): omits single-id edit, keeps create, emits comment, no warning`, async () => {
+        const { InMemoryStringSource } = await import("@metaobjectsdev/metadata");
+        const model = JSON.stringify({
+          "metadata.root": {
+            children: [{
+              "object.entity": {
+                name: "Membership",
+                children: [
+                  { "source.rdb": { "@table": "memberships" } },
+                  ...pkFields.map((name) => ({ "field.long": { name, "@required": true } })),
+                  { "field.string": { name: "role", "@required": true } },
+                  { "identity.primary": { name: "pk", "@fields": pkFields, "@generation": "assigned" } },
+                  ...(withGroups
+                    ? [
+                        { "group.views": { name: "create", "@views": [...pkFields, "role"] } },
+                        { "group.views": { name: "update", "@views": ["role"] } },
+                      ]
+                    : []),
+                ],
+              },
+            }],
+          },
+        });
+        const { root } = await new MetaDataLoader().load([new InMemoryStringSource(model)]);
+        const warnings: string[] = [];
+        const files = await angularFormFile().generate({
+          entities: root.objects(),
+          loadedRoot: root,
+          matches: () => true,
+          config: { outputLayout: "flat", outDir: "/tmp", extStyle: "none", dbImport: "../db", dialect: "sqlite" },
+          renderContext: makeRenderContext({
+            outputLayout: "flat", dialect: "sqlite", loadedRoot: root, outDir: "/tmp", dbImport: "../db",
+            extStyle: "none", pkMap: buildPkMap(root), relationMap: buildRelationMap(root),
+          }),
+          warn: (m) => warnings.push(m),
+        });
+        const form = files[0]!.content;
+        expect(warnings).toEqual([]);
+        expect(form).toContain("export class MembershipFormComponent");
+        expect(form).toContain(`Composite primary key (${pkFields.join(", ")})`);
+        if (withGroups) {
+          expect(form).toContain('"editable": false');
+          expect(form).not.toContain('"pkField"');
+          expect(form).not.toContain("@Input() id?:");
+          expect(form).not.toContain('@Input() mode?: "create" | "update"');
+        } else {
+          expect(form).not.toContain('input<"create" | "update">');
+          expect(form).not.toContain("readonly entity =");
+        }
+      });
+    }
+  }
+});

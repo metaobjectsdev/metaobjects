@@ -192,11 +192,16 @@ public sealed class CompositeM2mSqliteTests
                 .OrderBy(s => s, StringComparer.Ordinal).ToList();
             Assert.Equal(["Jo"], idaGot);
 
-            // Composite-PK sources omit single-id M:N routes with a warning.
+            // Composite-PK sources omit single-id item and M:N routes with a comment in the generated file and no warning.
             Assert.Equal(System.Net.HttpStatusCode.NotFound, (await http.GetAsync("/api/persons/1/friends")).StatusCode);
             Assert.Equal(System.Net.HttpStatusCode.NotFound, (await http.GetAsync("/api/students/1/courses")).StatusCode);
-            Assert.Contains(warnings, w => w.Contains("\"Person\"") && w.Contains("no single-column primary key"));
-            Assert.Contains(warnings, w => w.Contains("\"Student\"") && w.Contains("no single-column primary key"));
+            Assert.DoesNotContain(warnings, w => w.Contains("no single-column primary key"));
+            foreach (var name in new[] { "PersonRoutes.g.cs", "StudentRoutes.g.cs", "AllocationRoutes.g.cs" })
+            {
+                var routeFile = files.Single(f => string.Equals(Path.GetFileName(f.Path), name, StringComparison.Ordinal));
+                Assert.Contains("Composite primary key (", routeFile.Content);
+                Assert.Contains("single-id M:N traversal routes are omitted", routeFile.Content);
+            }
 
             // Three-part primary key entity (Allocation): list works, one-id routes answer 404.
             var allocListResp = await http.GetAsync("/api/allocations");

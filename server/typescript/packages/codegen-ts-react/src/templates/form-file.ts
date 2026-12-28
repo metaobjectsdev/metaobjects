@@ -986,7 +986,7 @@ export function formAppOwnedViewFallbacks(
   loadedRoot?: MetaRoot,
 ): Map<string, FormAppOwnedViewFallback> {
   const out = new Map<string, FormAppOwnedViewFallback>();
-  const editable = !isAppendOnlyObject(entity);
+  const editable = !isAppendOnlyObject(entity) && getPkFields(entity).length <= 1;
   const discField = tphDiscriminatorPin(entity)?.fieldName;
   const hasCreateGroup = entity.group(GROUP_NAME_CREATE) !== undefined;
   const hasUpdateGroup = entity.group(GROUP_NAME_UPDATE) !== undefined;
@@ -1061,7 +1061,9 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   // create schema correspondingly drops the pinned literal so RHF validation
   // doesn't require a field the user never fills.
   const tphPin = tphDiscriminatorPin(entity);
-  const editable = !isAppendOnlyObject(entity);
+  const pkFields = getPkFields(entity);
+  const compositePk = pkFields.length > 1;
+  const editable = !isAppendOnlyObject(entity) && !compositePk;
   const hasCreateGroup = entity.group(GROUP_NAME_CREATE) !== undefined;
   const hasUpdateGroup = entity.group(GROUP_NAME_UPDATE) !== undefined;
   const hasFormGroup = hasCreateGroup || hasUpdateGroup;
@@ -1135,6 +1137,9 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
     `// ${GENERATED_HEADER} — ${GENERATED_EDIT_NOTE}`,
     `// Source metadata: ${entityName} (${entity.fqn()})`,
     sidecarComment(`${entityName}.extra.tsx`),
+    ...(compositePk
+      ? [`// Composite primary key (${pkFields.join(", ")}): single-id edit is omitted; create stays generated.`]
+      : []),
   );
 
   // #223 — a blank optional control submits `""`, which is not what the user meant and,
@@ -2052,7 +2057,9 @@ function writeWholeFormFile(
     ctx.extStyle,
   );
   const tphPin = tphDiscriminatorPin(entity);
-  const editable = !isOpInput && !isAppendOnlyObject(entity);
+  const pkFields = isOpInput ? [] : getPkFields(entity);
+  const compositePk = pkFields.length > 1;
+  const editable = !isOpInput && !isAppendOnlyObject(entity) && !compositePk;
   const defaultVis = visibleFields(entity, tphPin?.fieldName);
 
   const createLayout = resolveWholeFormLayout(entity, "create", tphPin?.fieldName, defaultVis);
@@ -2072,7 +2079,7 @@ function writeWholeFormFile(
   const referencePickers = extractReferencePickers(entity, ctx.loadedRoot);
   const modelDefaults = extractModelDefaults(entity);
   const lockField = isOpInput ? undefined : findLockField(entity);
-  const pkField = isOpInput ? undefined : getPkFields(entity)[0];
+  const pkField = isOpInput || compositePk ? undefined : pkFields[0];
   const entityPath = isOpInput ? undefined : restPath(entity);
   const recordKeyField = editable ? pkField : undefined;
 
@@ -2137,6 +2144,9 @@ function writeWholeFormFile(
     `// ${GENERATED_HEADER} — ${GENERATED_EDIT_NOTE}`,
     `// Source metadata: ${entityName} (${entity.fqn()})`,
     sidecarComment(`${entityName}.extra.tsx`),
+    ...(compositePk
+      ? [`// Composite primary key (${pkFields.join(", ")}): single-id edit is omitted; create stays generated.`]
+      : []),
   );
 
   if (ownCreateSchema) writeCreateSchema(w, insertSchemaName, omitted, shownRules);

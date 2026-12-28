@@ -1,0 +1,8 @@
+- **Composite-key Drizzle foreign keys, `origin.first` multi-column tie-breaking, create-only React/Angular forms, C# route comments, and Python `delete_many`.**
+  - **Drizzle composite foreign keys (`@metaobjectsdev/codegen-ts`):** Multi-column enforced `identity.reference` nodes now emit a table-level `foreignKey({ columns: [...], foreignColumns: [...] })` (including three-part and self-referential keys) instead of a single-column `.references()` on the first column; `@enforce: false` still emits none.
+  - **`origin.first` tie-breaking (`@metaobjectsdev/codegen-ts`):** View DDL appends every primary-key column of the related entity in key order as the `ASC` tie-breaker so rows equal on `@orderBy` and leading key columns resolve deterministically by the final key part.
+  - **React and Angular forms (`@metaobjectsdev/codegen-ts-react`, `@metaobjectsdev/codegen-ts-angular`):** Entities with a composite primary key no longer generate single-id edit requests or bind the first key column as `pkField`; create stays generated with a comment noting why single-id edit is omitted, with no generation warning.
+  - **C# routes (`MetaObjects.Codegen`):** `RoutesGenerator` now documents omitted composite-PK `/{id}` and M:N routes with a comment in the generated routes file rather than emitting a generation warning.
+  - **Python runtime (`metaobjects`):** Added `ObjectManager.delete_many` / `ObjectManagerDb._delete_rows` alongside `update_many` with the same filter compilation, TPH subtype scoping, and empty-filter / derived-field / read-only / append-only refusals.
+
+  Output for single-column keys is unchanged.
