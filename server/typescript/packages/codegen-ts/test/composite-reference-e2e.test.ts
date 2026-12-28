@@ -451,7 +451,25 @@ test("view-group record and form layouts do not fall back to the first column of
   const recordLayout = buildRecordLayout(note, ctx);
   expect(recordLayout.referenceEntries).toEqual([]);
   expect(recordLayout.blocks).toEqual([]);
-  expect(() => resolveWholeFormLayout(note, "update", undefined, note.fields())).toThrow(/no matching identity\.reference/);
+  expect(() => resolveWholeFormLayout(note, "update", undefined, note.fields())).toThrow(/primary key has several parts \(tenantId, id\)/);
+});
+
+test("joined section over a single-key target without a matching identity.reference is still refused", async () => {
+  const model = { "metadata.root": { package: "acme", children: [
+    entity("Customer", "customers", ["id", "name"], [
+      primary("id"),
+      { "group.views": { name: "summary", "@views": ["name"] } },
+    ]),
+    entity("Order", "orders", ["id", "title"], [
+      primary("id"),
+      association("customer", { "@cardinality": "one", "@objectRef": "Customer" }),
+      { "group.views": { name: "update", "@views": ["title", "customer.summary"] } },
+    ]),
+  ] } };
+  const loaded = await new MetaDataLoader({ strict: true }).load([new InMemoryStringSource(JSON.stringify(model))]);
+  expect(loaded.errors).toEqual([]);
+  const order = loaded.root.objects().find((o) => o.name === "Order")!;
+  expect(() => resolveWholeFormLayout(order, "update", undefined, order.fields())).toThrow(/no matching identity\.reference/);
 });
 
 describe("TPH composite-PK queriesFile, write-through create read-back, and generated-text audit", () => {

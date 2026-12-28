@@ -561,7 +561,7 @@ public class RoutesGenerator : PerEntityGenerator
             foreach (var nav in M2MNavigationBuilder.For(entity, ctx.Root, ctx.Warn))
                 WriteM2mRoute(w, nav, p.Route, p.PkType!, ctx.Root, ctx.Config, home: entity);
         else if (p.PkFields.Count > 1)
-            w.Line($"// Composite primary key ({string.Join(", ", p.PkFields)}): /{{id}} item routes and single-id M:N traversal routes are omitted — filter GET /api{p.Route}?filter[...] or query AppDbContext matching every key column instead.");
+            w.Line($"// Composite primary key ({string.Join(", ", p.PkFields)}): /{{id}} item routes and single-id M:N traversal routes are omitted — filter GET /api/{p.Route}?filter[...] or query AppDbContext matching every key column instead.");
 
         w.Blank();
         w.Line("return mount;");
@@ -1123,7 +1123,7 @@ public class RoutesGenerator : PerEntityGenerator
         else if ((baseEntity.PrimaryIdentity()?.Fields ?? []).Count > 1)
         {
             var compositeCols = string.Join(", ", baseEntity.PrimaryIdentity()!.Fields);
-            w.Line($"// Composite primary key ({compositeCols}): /{{id}} item routes and single-id M:N traversal routes are omitted — filter GET /api{p.BaseRoute}?filter[...] or query AppDbContext matching every key column instead.");
+            w.Line($"// Composite primary key ({compositeCols}): /{{id}} item routes and single-id M:N traversal routes are omitted — filter GET /api/{p.BaseRoute}?filter[...] or query AppDbContext matching every key column instead.");
         }
 
         w.Blank();
