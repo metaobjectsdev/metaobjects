@@ -395,9 +395,8 @@ Full step-by-step guide for all six languages: [Upgrading from 1.3 to 1.4](docs/
     the first column. Collection `GET` (and `POST` for writable entities) remain mounted with no
     warning: TypeScript writes a comment above the entity's generated routes explaining which
     routes are omitted and which helpers read one record, and Kotlin logs at `INFO`.
-    In Python, the first key column still decides until the follow-up change updates it to the
-    same rule. Java's writable controller still mounts `/{id}` routes for a composite key that
-    take one `Long`, which cannot name a row by itself; the follow-up removes them.
+    Java and Python now follow the same composite-key rule as well (see "Composite primary keys and
+    multi-column key lookups in Java and Python" above).
     - **What to use instead:** call the generated typed query helpers with every key column
       (`find<Entity>ById(db, k1, k2)`, `update<Entity>(db, k1, k2, patch)`,
       `delete<Entity>ById(db, k1, k2)` — now updated to take and AND every primary-key column),
@@ -414,7 +413,10 @@ Full step-by-step guide for all six languages: [Upgrading from 1.3 to 1.4](docs/
   - **Single-id related reads (TypeScript, C# and Kotlin):** composite-PK sources emit no single-id
     `GET /:id/<relation>` routes or single-id relation query helpers (TypeScript notes the omission
     in a comment above the generated routes with no warning, Kotlin logs the controller omission at
-    `INFO` and warns when skipping single-id relation helpers, and C# warns on route omission);
+    `INFO` and warns when skipping single-id relation helpers, and C# documents the omission with a
+    comment in the generated routes file — see "Composite-key Drizzle foreign keys, `origin.first`
+    multi-column tie-breaking, composite-key React/Angular forms, C# route comments, and Python
+    `delete_many`" above);
     single-PK sources traversing a composite source-side link now fetch the source record and match
     every column of the source key; TypeScript `queriesFile()` no longer generates single-scalar
     reverse FK finders for composite references.
@@ -556,7 +558,7 @@ Full step-by-step guide for all six languages: [Upgrading from 1.3 to 1.4](docs/
   C# runs `fixtures/model-rules-conformance/` and the rules arm and `"verify"` cases of
   `fixtures/systems-conformance/`.
   - **What you will see.** Every `dotnet meta verify` now prints the model-rules summary line
-    (`5 rule(s) from 2 provider(s)`); a model with no system finds nothing and exits as before.
+    (`8 rule(s) from 3 provider(s)` in 1.4.0: 5 in `metaobjects-systems-core` — including `triggers` — 2 in `metaobjects-core-types`, and 1 in `metaobjects-db`); a model with no system finds nothing and exits as before.
     `WARN_ADOPTED_KEY_UNNAMED` stays in the TypeScript delivery pack. No vocabulary changes;
     `metamodelVersion` is unchanged.
 
@@ -1043,7 +1045,7 @@ Full step-by-step guide for all six languages: [Upgrading from 1.3 to 1.4](docs/
   `fixtures/model-rules-conformance/` and the rules arm and `"verify"` cases of
   `fixtures/systems-conformance/`.
   - **What you will see.** Every `mvn metaobjects:verify` now logs the model-rules summary line
-    (`5 rule(s) from 2 provider(s)`); a model with no system finds nothing and passes as before.
+    (`8 rule(s) from 3 provider(s)` in 1.4.0: 5 in `metaobjects-systems-core` — including `triggers` — 2 in `metaobjects-core-types`, and 1 in `metaobjects-db`); a model with no system finds nothing and passes as before.
     `WARN_ADOPTED_KEY_UNNAMED` stays in the TypeScript delivery pack. No vocabulary changes;
     `metamodelVersion` is unchanged.
 
@@ -1245,7 +1247,7 @@ Full step-by-step guide for all six languages: [Upgrading from 1.3 to 1.4](docs/
 
 - **migrate-ts, cli: accurate declared-rename refusals, table+column rename hints, and named
   ambiguous messages.** Improves every refusal and hint along `meta migrate`'s rename path so
-  flags and messages consistently speak database names:
+  flags and messages consistently speak database names (no new flags or metadata words):
   - **Four-form declared-rename refusals (`rename-diagnostics.ts`):** `buildExpectedSchemaWithProvenance`
     now records per-column provenance (`columnProvenance`, mapping each qualified database column to
     its full `pkg::Object.field` model path). A declared `--rename-column` / `--rename-table` flag
@@ -1494,7 +1496,7 @@ Full step-by-step guide for all six languages: [Upgrading from 1.3 to 1.4](docs/
   `fixtures/systems-conformance/`. A project-aware load now records its dependencies' packages on
   `MetaRoot.imported_packages`.
   - **What you will see.** Every `metaobjects verify` now prints the model-rules summary line
-    (`5 rule(s) from 2 provider(s)`); a model with no system finds nothing and passes as before.
+    (`8 rule(s) from 3 provider(s)` in 1.4.0: 5 in `metaobjects-systems-core` — including `triggers` — 2 in `metaobjects-core-types`, and 1 in `metaobjects-db`); a model with no system finds nothing and passes as before.
     `WARN_ADOPTED_KEY_UNNAMED` stays in the TypeScript delivery pack. No vocabulary changes;
     `metamodelVersion` is unchanged.
 
@@ -1521,9 +1523,8 @@ Full step-by-step guide for all six languages: [Upgrading from 1.3 to 1.4](docs/
 - **Railway pack: uploads, shared repositories and volumes (plan row W2).** An app's `source`
   setting (`repo` or `upload`) chooses between Railway's GitHub autodeploy and a `railway up` that
   the generated `deploy.sh` runs at every deploy; services that share one repository each watch only
-  their own folder, so a change in one does not redeploy the others; a `resource.volume` is listed
-  in `unexpressed.md` with its manual step, because the model does not say which app mounts it or
-  where. Packs are TypeScript only and unpublished (ADR-0069); core's vocabulary and
+  their own folder, so a change in one does not redeploy the others; volumes granted with
+  `grant.volume` are mounted on Railway (see "An app can now be given a storage volume"). Packs are TypeScript only and unpublished (ADR-0069); core's vocabulary and
   `metamodelVersion` are unchanged.
 
 - **react: runtime `<MetaForm>`, `<MetaRecord>`, `createMetaActionForm`, and `<MetaModelProvider>` components built from `/_meta`.**
@@ -1642,7 +1643,9 @@ Full step-by-step guide for all six languages: [Upgrading from 1.3 to 1.4](docs/
     `@autoSet: onCreate` and `onUpdate` with one shared UTC instant across the batch inside a
     transaction (matching `create`, `update`, and `update_many`).
 
-- **Packaging (`@metaobjectsdev/runtime-ts`):** `@metaobjectsdev/runtime-ts` no longer ships `.js.map` files, matching the other packages in `@metaobjectsdev/cli`'s install closure.
+- **Packaging (`@metaobjectsdev/runtime-ts`): the install drops JavaScript source maps.**
+  `dist/**/*.js.map` is no longer published, matching the other packages in `@metaobjectsdev/cli`'s
+  install closure and keeping the install within its size budget.
 
 - **runtime-web: runtime form, record, and places screen descriptors (`buildFormDescriptor`, `buildFormSchema`, `buildRecordDescriptor`, `buildPlacesDescriptor`).**
   `@metaobjectsdev/runtime-web` now derives create/update form layouts, joined to-one sections, dependent-field rules, defaults, pickers, browser-safe `{ safeParse }` validators, record sections, 1:N & M:N related lists, record actions, and the full places/arrows/menus screen map directly from `GET /_meta`, matching generated screens and `screenMap`.
@@ -1802,7 +1805,7 @@ Full step-by-step guide for all six languages: [Upgrading from 1.3 to 1.4](docs/
   `fixtures/model-rules-conformance/` and the rules arm and `"verify"` cases of
   `fixtures/systems-conformance/`, so every port now runs these rules.
   - **What you will see.** Every bare `cargo meta verify` now prints the model-rules summary line
-    (`5 rule(s) from 2 provider(s)`); a model with no system finds nothing and passes as before.
+    (`8 rule(s) from 3 provider(s)` in 1.4.0: 5 in `metaobjects-systems-core` — including `triggers` — 2 in `metaobjects-core-types`, and 1 in `metaobjects-db`); a model with no system finds nothing and passes as before.
     `verify --codegen` and `verify --templates` do not run it. `WARN_ADOPTED_KEY_UNNAMED` stays in
     the TypeScript delivery pack. No vocabulary changes; `metamodelVersion` is unchanged.
 
@@ -1847,8 +1850,9 @@ Full step-by-step guide for all six languages: [Upgrading from 1.3 to 1.4](docs/
 
 - **Security rules in `meta verify` (all six ports for systems rules; TypeScript for settings and hidden-field advisories).**
   - **Core systems `security` rule (all six ports: TypeScript, C#, Java, Kotlin, Python, Rust).** The
-    systems provider now registers a fourth model rule, `security` (`modelRulesCounts` moves from 3 to
-    4 rules from 1 provider):
+    systems provider registers `security` alongside `apis`, `extracts`, `schedules`, and `triggers`
+    (5 rules in `metaobjects-systems-core`; in 1.4.0 the default registry runs 9 rules from 4
+    providers in TypeScript and 8 rules from 3 providers in C#, Java/Kotlin, Python, and Rust):
     - `ERR_CLIENT_STORE_GRANT` (`error`): an `app.client` running as a role that holds (directly or
       through `@memberOf` groups) any non-API resource grant (`grant.rdb`, `.objectStore`,
       `.keyValue`, `.document`, `.search`, `.queue`, `.stream`).
@@ -1948,7 +1952,8 @@ Full step-by-step guide for all six languages: [Upgrading from 1.3 to 1.4](docs/
   one source` gate) fails on a stale block, and on hand-written skill text that names a capability
   with a port status the list does not confirm, unless `shared/claim-allowlist.yaml` gives a
   reason. Corrected on the way, from the registries and the code: Rust's generators (it ships
-  `service`, `repository` and `service-routes`, and not `report-export` or `requirement-tests`),
+  `service`, `repository`, `service-routes`, and — added in 1.4.0 — `requirement-tests`, and not
+  `report-export`; see the JUnit XML requirement-verification entry),
   business rules (TypeScript and Rust generate the service), the list surface (`?search=`,
   `filter[or]`) in TypeScript, C# and Rust, the OpenAPI and JSON Schema generators (stock since
   1.3.0), the version lines (`1.x` and `8.x`), Python's `verify --templates`, MySQL (TypeScript
@@ -2013,8 +2018,11 @@ Full step-by-step guide for all six languages: [Upgrading from 1.3 to 1.4](docs/
   - **The adopted-key advisory moved to the delivery pack.** The design listed `ADV_ADOPTED_KEY_UNNAMED`
     with these rules, but it depends on deployments, so it ships in the delivery pack as
     `WARN_ADOPTED_KEY_UNNAMED` (`packs/delivery/CHANGELOG.md`).
-  - **What you will see.** Every project's `meta verify` now has a `model-rules` gate row counting the
-    four core rules (`modelRulesCounts` `{ "rules": 4, "providers": 1 }` in `--format json`, the three here and the `security` rules in `security-verify-rules.md`); a model
+  - **What you will see.** Every project's `meta verify` now has a `model-rules` gate row counting
+    all 9 default core rules from 4 providers (`modelRulesCounts` `{ "rules": 9, "providers": 4 }`
+    in `--format json`: the 5 `metaobjects-systems-core` rules — these three plus `security` and
+    `triggers` — 2 in `metaobjects-core-types`, 1 in `metaobjects-db`, and 1 in
+    `metaobjects-screens`); a model
     with no system finds nothing. `readCron` is exported from `@metaobjectsdev/metadata` and still from
     the delivery pack. No vocabulary changes; `metamodelVersion` is unchanged.
 
@@ -2137,12 +2145,13 @@ Full step-by-step guide for all six languages: [Upgrading from 1.3 to 1.4](docs/
   (fixtures `error-app-two-builds`, `error-app-three-builds` and
   `error-app-build-beside-inherited`). `metamodelVersion` moves to `1.4`.
 
-  Upgrading: a project that composes the independent `systems` or `delivery` pack needs
-  metamodel 1.4. The `systems` pack no longer registers `system.base`, `app.*` or
-  `resource.queue` / `.volume` (core does) and adds `@needs` and `@settings` to core's apps; the `delivery` pack's builds extend core's `build.base`. A pack fixture or provider list
-  that names `metaobjects-systems` must also name `metaobjects-systems-core`. The pack's own
-  resource kinds map onto core's: `database` → `rdb`, `bucket` → `objectStore`, `keyvalue` and
-  `cache` → `keyValue`, and `system.internal` / `.external` → `system.software`.
+  Upgrading: a project that composes the independent `delivery` pack needs metamodel 1.4; the
+  independent `systems` pack (`metaobjects-systems`) was removed in 1.4.0 (see the Cloudflare
+  one-deploy-model entry) as core's `metaobjects-systems-core` registers `system.software`, `app.*`,
+  `build.*`, `resource.*`, `role.*`, `credential.*`, and `grant.*`, while `@metaobjectsdev/pack-config`
+  registers `app @settings` and the `delivery` pack's builds extend core's `build.base`. The former
+  pack's resource kinds map onto core's: `database` → `rdb`, `bucket` → `objectStore`, `keyvalue`
+  and `cache` → `keyValue`, and `system.internal` / `.external` → `system.software`.
 
 - **library, runtime-ts: `timers` library and TypeScript read endpoint (preview).** Opting into
   `"libraries": ["timers"]` in `.metaobjects/config.json` adds `metaobjects::timers` (`TimerQuestion`,
@@ -2224,7 +2233,9 @@ Full step-by-step guide for all six languages: [Upgrading from 1.3 to 1.4](docs/
   databases migrated before this fix), `meta verify --db` detects it until applied, and
   `meta verify`'s missing-index advice now prints the working `index.lookup` edit on the subtype
   and goes silent once declared. `identity.secondary` and `@unique` declared on a subtype or abstract
-  intermediate level are still not created in the database, and `meta verify` does not check them.
+  intermediate level are also enforced in 1.4.0 as discriminator-filtered partial unique indexes on
+  Postgres and SQLite (and refused on MySQL Drizzle; see the two TPH subtype unique-index entries
+  immediately below).
 
 - **codegen-ts & migrate-ts (Drizzle schema): emit TPH subtype filtered unique indexes on Postgres
   and SQLite, and refuse them on MySQL.** Extracted `subtypeUniqueIndexesOf` in
@@ -2377,7 +2388,7 @@ Full step-by-step guide for all six languages: [Upgrading from 1.3 to 1.4](docs/
 
 - **Whole generated TypeScript record screens (sections, related lists, references by name, hooks, and M:N list hooks).**
   - **Records (`@metaobjectsdev/codegen-ts-react`, `@metaobjectsdev/react`, `@metaobjectsdev/codegen-ts`):** `recordFile()` draws `view` group sections in order headed by their title, to-many `relationship` and `relationship.group` entries as related lists (target's `list` or named group without the back-reference column, up to 20 rows, a "See all" link filtered by the parent for one-to-many — omitted on many-to-many, which displays `20 of N` beside the title when more than 20 rows exist — and a "New" button setting the parent), and to-one `relationship.group` entries as related sections. A refused related list (401/403) renders its refusal notice inside its own section while the rest of the record stays intact. `<Entity>Record` accepts `id` or `record`, typed `fields` and `sections` hooks keyed by entry text, applies the shared file's `parts`, `words`, `draw`, `open`, and `can`, and emits pure data hooks (`use<Entity>Record`, `use<Entity><Relation>RelatedList`).
-  - **References by name (`@metaobjectsdev/runtime-web`, `@metaobjectsdev/react`, `@metaobjectsdev/tanstack`):** reference fields on both records and lists resolve via the target's `choice` group in batched `filter[<pk>][in]` requests (up to 100 ids per batch, never one request per row) and fall back to displaying the raw id when that read is refused or fails. The generated TypeScript filter allowlist, OpenAPI document, and `<Entity>Filter` type share one description (`filterAllowlistRules`) that accepts `eq` and `in` on an entity's primary key and on each relationship's back-reference field without `@filterable` (search and sorting are unchanged); other servers still need `@filterable` on those keys.
+  - **References by name (`@metaobjectsdev/runtime-web`, `@metaobjectsdev/react`, `@metaobjectsdev/tanstack`):** reference fields on both records and lists resolve via the target's `choice` group in batched `filter[<pk>][in]` requests (up to 100 ids per batch, never one request per row) and fall back to displaying the raw id when that read is refused or fails. The generated TypeScript filter allowlist, OpenAPI document, and `<Entity>Filter` type share one description (`filterAllowlistRules`) that accepts `eq` and `in` on an entity's primary key and on each relationship's back-reference field without `@filterable` (search and sorting are unchanged); C#, Java, Kotlin, Python, and Rust now follow the same request-key filter rule (see "cross-port REST: opt-in declared-only sort across all ports and six-language request-key filters").
   - **List hooks (`@metaobjectsdev/codegen-ts-tanstack`, `@metaobjectsdev/tanstack`):** grouped models emit `<Entity>List` with typed `filter`, `group`, `cells`, and `columns` hooks plus `use<Entity>List`, `filter`/`pageSize` options on `use<Entity><Grid>Grid`, and server-paged TanStack `use<Source><Relation>List` (`limit`/`offset` with `hasMore`) for many-to-many relationships. Models without groups keep byte-identical list-hook output.
 
 - **codegen-ts: `securityTests()` refused-row cases handle declared operations that answer `404`/`409` or declare input validators.** With `api.rowCheck: "on"`, the allowed-row half of a keyed declared `GET` operation now passes on any non-`401`/`403`, non-`5xx` answer (naming the received status on failure) instead of assuming `200`, while derived CRUD `GET /{id}` keeps expecting `200` and the refused half keeps expecting `403`. Sample input for `@inputRef` now honours required fields (including `validator.required`), string length, numeric range and decimal precision/scale, string/date/URI formats, enums, array bounds and nested objects, and checks plain candidates against declared regex patterns; a pattern none of them matches, or a cross-field validator the plain sample breaks, is emitted as `test.skip` naming the operation and reason rather than failing with `400` or passing silently. Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.
@@ -2743,29 +2754,27 @@ Full step-by-step guide for all six languages: [Upgrading from 1.3 to 1.4](docs/
   appear twice in a group under different views (`id`, `id.link`). Group inheritance uses the
   loader's standard `extends` with whole-inherit or whole-replace on `@views` (no entry merge).
   Every port runs one post-`extends` validation pass over effective nodes with shared error codes
-  `ERR_GROUP_VIEW_UNRESOLVED`, `ERR_GROUP_VIEW_AMBIGUOUS` (wired now; unreachable until follow-up
-  entry kinds land), `ERR_GROUP_EXTENDS_NOT_GROUP` and `ERR_GROUP_EXTENDS_CYCLE`. TypeScript's
+  `ERR_GROUP_VIEW_UNRESOLVED`, `ERR_GROUP_VIEW_AMBIGUOUS` (active across all view-group entry kinds;
+  see "Screens view-group entries and action confirmation"), `ERR_GROUP_EXTENDS_NOT_GROUP` and `ERR_GROUP_EXTENDS_CYCLE`. TypeScript's
   `meta verify` adds two non-failing advisories (`WARN_GROUP_REPLACES_BASE` and `WARN_GROUP_EMPTY`),
   `MetaObject` gains `groups()` and `group(name)`, `MetaView` gains `validators()` /
   `ownValidators()`, and every port exposes `groupViews(object, name)` with section 3.3 defaults
   for `list`, `view`, `create`, `update` and `choice`. Validators under `view.*` are loaded,
-  exported and documented today; form and route enforcement lands in follow-up builds. Models
+  exported, documented, and enforced in generated forms and server routes across all six ports (see
+  "Generated server create and update routes honour `create`/`update` view groups and view
+  validators" and "Generated TypeScript screens follow `group.views` view groups and view-level
+  validators"). Models
   without groups load and serialize byte-identically to 1.3.6.
 
 - **migrate: an `index.lookup` declared on a subtype is created on the shared table.** When subtypes
   share one table (a discriminator), `meta migrate` now creates an `index.lookup` declared on a
   subtype on Postgres and SQLite; `meta verify` and the missing-index advice agree with it. Unique
-  keys declared on a subtype (`identity.secondary`, `@unique`) are still not created: they need an
-  index filtered by the discriminator, a later change.
-- **migrate: clearer `--rename-column` / `--rename-table` refusals.** A declared rename that does not
-  apply now prints one of four forms: a replacement flag when a model name has exactly one meaning,
-  a list of choices, a notice that an earlier flag already uses the name, or a two-step notice when
-  the column shape also changes. No new flags or metadata words.
+  keys declared on a subtype (`identity.secondary`, `@unique`) are also enforced in 1.4.0 as
+  discriminator-filtered partial unique indexes on Postgres and SQLite (and refused on MySQL
+  Drizzle; see the TPH subtype unique-index entries above).
 - **rust: `cargo meta verify --codegen`, `--templates` or `--deps` runs the requirement gate** when
   `META_REQUIRE_VERIFIED=1`, `META_REQUIRE_IMPLEMENTERS=1` or `verify.requirements.verified: "required"`
   is set.
-- **runtime-ts: the install drops JavaScript source maps.** `dist/**/*.js.map` is no longer published,
-  which keeps the `@metaobjectsdev/cli` install within its size budget.
 - **Many-to-many lists cap at 1,000 rows and accept `limit` and `offset` (all six API languages, breaking).**
   A generated many-to-many traversal route (`GET /<source>/{id}/<relation>`) used to return every
   related row with no limit in TypeScript, C#, Java, Kotlin, Python and Rust. With no `limit`, it
