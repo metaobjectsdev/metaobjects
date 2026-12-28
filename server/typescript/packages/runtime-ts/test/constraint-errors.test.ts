@@ -20,6 +20,7 @@ import {
   classifyConstraintError,
   withConstraintMapping,
   RedactedDatabaseError,
+  type ConstraintKind,
 } from "../src/constraint-errors.js";
 import { ConstraintViolationError } from "../src/errors.js";
 
@@ -236,8 +237,9 @@ describe("written values never trigger a constraint classification", () => {
 });
 
 describe("all four constraint kinds per supported database", () => {
-  const cases: Array<[string, unknown, number, "foreign_key" | "unique" | "check" | "not_null"]> = [
-    // Postgres SQLSTATE
+  const cases: Array<[string, unknown, number, ConstraintKind]> = [
+    // Postgres SQLSTATE (23001 = restrict_violation on RESTRICT foreign keys)
+    ["pg restrict_violation", Object.assign(new Error("restrict violation"), { code: "23001" }), 409, "foreign_key"],
     ["pg foreign_key", Object.assign(new Error("violates fk"), { code: "23503" }), 409, "foreign_key"],
     ["pg unique", Object.assign(new Error("duplicate key"), { code: "23505" }), 409, "unique"],
     ["pg check", Object.assign(new Error("violates check"), { code: "23514" }), 400, "check"],
@@ -298,12 +300,13 @@ describe("all four constraint kinds per supported database", () => {
     try {
       db.run("PRAGMA foreign_keys = ON");
       db.run("CREATE TABLE p (id INTEGER PRIMARY KEY)");
-      db.run("CREATE TABLE c (id INTEGER PRIMARY KEY, pid INTEGER REFERENCES p(id), code TEXT UNIQUE NOT NULL, age INTEGER CHECK (age > 0))");
+      db.run("CREATE TABLE c (id INTEGER PRIMARY KEY, pid INTEGER REFERENCES p(id) ON DELETE RESTRICT, code TEXT UNIQUE NOT NULL, age INTEGER CHECK (age > 0))");
       db.run("INSERT INTO p VALUES (1)");
       db.run("INSERT INTO c VALUES (1, 1, 'a', 10)");
 
-      const probes: Array<[string, number, string]> = [
+      const probes: Array<[string, number, ConstraintKind]> = [
         ["INSERT INTO c VALUES (2, 999, 'b', 10)", 409, "foreign_key"],
+        ["DELETE FROM p WHERE id = 1", 409, "foreign_key"],
         ["INSERT INTO c VALUES (2, 1, 'a', 10)", 409, "unique"],
         ["INSERT INTO c VALUES (1, 1, 'b', 10)", 409, "unique"],
         ["INSERT INTO c VALUES (2, 1, 'b', -1)", 400, "check"],
@@ -321,6 +324,19 @@ describe("all four constraint kinds per supported database", () => {
           body: { error: "constraint_violation", constraint: kind },
         });
       }
+
+      // User-defined trigger also throws 1811 (SQLITE_CONSTRAINT_TRIGGER) with custom text -> unclassified.
+      db.run(
+        "CREATE TRIGGER reject_title BEFORE INSERT ON c WHEN NEW.code = 'unique constraint' " +
+          "BEGIN SELECT RAISE(ABORT, 'too long: id=23505 title=unique constraint'); END",
+      );
+      let triggerErr: unknown;
+      try {
+        db.run("INSERT INTO c VALUES (23505, 1, 'unique constraint', 10)");
+      } catch (e) {
+        triggerErr = e;
+      }
+      expect(classifyConstraintError(triggerErr)).toBeUndefined();
     } finally {
       db.close();
     }
@@ -331,12 +347,13 @@ describe("all four constraint kinds per supported database", () => {
     try {
       await client.execute("PRAGMA foreign_keys = ON");
       await client.execute("CREATE TABLE p (id INTEGER PRIMARY KEY)");
-      await client.execute("CREATE TABLE c (id INTEGER PRIMARY KEY, pid INTEGER REFERENCES p(id), code TEXT UNIQUE NOT NULL, age INTEGER CHECK (age > 0))");
+      await client.execute("CREATE TABLE c (id INTEGER PRIMARY KEY, pid INTEGER REFERENCES p(id) ON DELETE RESTRICT, code TEXT UNIQUE NOT NULL, age INTEGER CHECK (age > 0))");
       await client.execute("INSERT INTO p VALUES (1)");
       await client.execute("INSERT INTO c VALUES (1, 1, 'a', 10)");
 
-      const probes: Array<[string, number, string]> = [
+      const probes: Array<[string, number, ConstraintKind]> = [
         ["INSERT INTO c VALUES (2, 999, 'b', 10)", 409, "foreign_key"],
+        ["DELETE FROM p WHERE id = 1", 409, "foreign_key"],
         ["INSERT INTO c VALUES (2, 1, 'a', 10)", 409, "unique"],
         ["INSERT INTO c VALUES (1, 1, 'b', 10)", 409, "unique"],
         ["INSERT INTO c VALUES (2, 1, 'b', -1)", 400, "check"],

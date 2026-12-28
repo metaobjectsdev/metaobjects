@@ -120,6 +120,7 @@ def _chain(exc: BaseException | None) -> list[Any]:
 
 #: Exact string driver codes (Postgres SQLSTATE, SQLite extended names, MySQL codes).
 _STR_CODE_KIND: dict[str, str] = {
+    "23001": _FOREIGN_KEY,
     "23503": _FOREIGN_KEY,
     "23505": _UNIQUE,
     "23514": _CHECK,
@@ -162,6 +163,10 @@ _SQLITE_MESSAGE_PREFIX = re.compile(
     r"^(?:SQLITE_CONSTRAINT(?:_[A-Z]+)?:\s*)?"
     r"(FOREIGN KEY|UNIQUE|PRIMARY KEY|CHECK|NOT NULL) constraint failed(?::|$)"
 )
+#: Exact message SQLite writes for ON DELETE/UPDATE RESTRICT under code 1811 (SQLITE_CONSTRAINT_TRIGGER).
+_SQLITE_TRIGGER_FK_MESSAGE = re.compile(
+    r"^(?:SQLITE_CONSTRAINT_TRIGGER:\s*)?FOREIGN KEY constraint failed$"
+)
 _SQLITE_PREFIX_KIND: dict[str, str] = {
     "FOREIGN KEY": _FOREIGN_KEY,
     "UNIQUE": _UNIQUE,
@@ -181,12 +186,14 @@ def _link_kind(cur: Any) -> str | None:
 
     String error codes (SQLSTATE, SQLite and MySQL code names) are accepted on any exception
     because drivers such as asyncpg do not inherit from DB-API ``DatabaseError``. Numeric codes
-    (``args[0]``, ``code``, ``errno``, ``sqlite_errorcode``) and anchored SQLite message text
-    are read ONLY from DB-API ``DatabaseError`` subclasses so ordinary application errors such
-    as ``KeyError(1062)`` or ``ValueError(787)`` are never mistaken for database constraints.
+    (``args[0]``, ``code``, ``errno``, ``sqlite_errorcode``), pg8000's dict ``args[0]["C"]``,
+    and anchored SQLite message text are read ONLY from DB-API ``DatabaseError`` subclasses so
+    ordinary application errors such as ``KeyError(1062)`` or ``ValueError(787)`` are never
+    mistaken for database constraints.
     """
     is_db_error = _is_dbapi_database_error(cur)
     has_specific_code = False
+    is_sqlite_trigger = False
     for attr in _CLASSIFY_CODE_ATTRS:
         value = getattr(cur, attr, None)
         if value is None or callable(value) or isinstance(value, bool):
@@ -195,26 +202,42 @@ def _link_kind(cur: Any) -> str | None:
             kind = _STR_CODE_KIND.get(value)
             if kind is not None:
                 return kind
-            if value != "SQLITE_CONSTRAINT":
+            if value == "SQLITE_CONSTRAINT_TRIGGER":
+                is_sqlite_trigger = True
+            elif value != "SQLITE_CONSTRAINT":
                 has_specific_code = True
         elif isinstance(value, int) and is_db_error:
             kind = _INT_CODE_KIND.get(value)
             if kind is not None:
                 return kind
-            if value != 19:
+            if value == 1811:
+                is_sqlite_trigger = True
+            elif value != 19:
                 has_specific_code = True
 
     if not is_db_error:
         return None
 
-    # PyMySQL / MySQLdb / aiomysql put the numeric MySQL errno in args[0].
     args = getattr(cur, "args", None)
-    if isinstance(args, tuple) and args and isinstance(args[0], int) and not isinstance(args[0], bool):
-        kind = _INT_CODE_KIND.get(args[0])
-        if kind is not None:
-            return kind
-        if args[0] != 19:
-            has_specific_code = True
+    if isinstance(args, tuple) and args:
+        first = args[0]
+        # pg8000 carries PostgreSQL error fields in a dict in args[0], with SQLSTATE at key "C".
+        if isinstance(first, dict):
+            state = first.get("C")
+            if isinstance(state, str):
+                kind = _STR_CODE_KIND.get(state)
+                if kind is not None:
+                    return kind
+                has_specific_code = True
+        # PyMySQL / MySQLdb / aiomysql put the numeric MySQL errno in args[0].
+        elif isinstance(first, int) and not isinstance(first, bool):
+            kind = _INT_CODE_KIND.get(first)
+            if kind is not None:
+                return kind
+            if first == 1811:
+                is_sqlite_trigger = True
+            elif first != 19:
+                has_specific_code = True
 
     if has_specific_code:
         return None
@@ -230,6 +253,8 @@ def _link_kind(cur: Any) -> str | None:
         message = str(cur)
     except Exception:  # noqa: BLE001 - a driver's __str__ must never break classification
         return None
+    if is_sqlite_trigger:
+        return _FOREIGN_KEY if _SQLITE_TRIGGER_FK_MESSAGE.fullmatch(message) is not None else None
     match = _SQLITE_MESSAGE_PREFIX.match(message)
     return _SQLITE_PREFIX_KIND[match.group(1)] if match is not None else None
 

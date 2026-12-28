@@ -29,6 +29,8 @@ public class ConstraintErrorsTests
 
     [Theory]
     // Npgsql — PostgresException is a DbException carrying SQLSTATE.
+    [InlineData("23001", "23001: update or delete on table \"shipment\" violates restrict constraint",
+        409, "foreign_key")]
     [InlineData("23503", "23503: insert or update on table \"leg\" violates foreign key constraint \"leg_shipment_id_fkey\"",
         409, "foreign_key")]
     [InlineData("23505", "23505: duplicate key value violates unique constraint \"shipment_reference_key\"",
@@ -240,13 +242,14 @@ public class ConstraintErrorsTests
         }
         Exec("PRAGMA foreign_keys = ON;");
         Exec("CREATE TABLE p (id INTEGER PRIMARY KEY);");
-        Exec("CREATE TABLE c (id INTEGER PRIMARY KEY, pid INTEGER REFERENCES p(id), code TEXT UNIQUE NOT NULL, age INTEGER CHECK (age > 0));");
+        Exec("CREATE TABLE c (id INTEGER PRIMARY KEY, pid INTEGER REFERENCES p(id) ON DELETE RESTRICT, code TEXT UNIQUE NOT NULL, age INTEGER CHECK (age > 0));");
         Exec("INSERT INTO p VALUES (1);");
         Exec("INSERT INTO c VALUES (1, 1, 'a', 10);");
 
         var cases = new (string Sql, int Status, string Kind)[]
         {
             ("INSERT INTO c VALUES (2, 999, 'b', 10);", 409, "foreign_key"),
+            ("DELETE FROM p WHERE id = 1;", 409, "foreign_key"),
             ("INSERT INTO c VALUES (2, 1, 'a', 10);", 409, "unique"),
             ("INSERT INTO c VALUES (1, 1, 'b', 10);", 409, "unique"),
             ("INSERT INTO c VALUES (2, 1, 'b', -1);", 400, "check"),

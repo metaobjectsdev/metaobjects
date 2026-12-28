@@ -47,6 +47,7 @@ export function constraintFailure(kind: ConstraintKind): ConstraintFailure {
 
 /** Exact string error codes (Postgres SQLSTATE, extended SQLite, MySQL). */
 const CODE_KIND: Readonly<Record<string, ConstraintKind>> = {
+  "23001": "foreign_key",
   "23503": "foreign_key",
   "23505": "unique",
   "23514": "check",
@@ -97,6 +98,14 @@ const SQLITE_PREFIX_KIND: Readonly<Record<string, ConstraintKind>> = {
   "NOT NULL": "not_null",
 };
 
+/**
+ * Exact message SQLite writes for an `ON DELETE RESTRICT` / `ON UPDATE RESTRICT` foreign-key
+ * refusal, which SQLite reports under code 1811 (`SQLITE_CONSTRAINT_TRIGGER`). Any other 1811
+ * message comes from a user-defined trigger and must remain unclassified.
+ */
+const SQLITE_TRIGGER_FK_MESSAGE =
+  /^(?:(?:SQLITE_CONSTRAINT_TRIGGER|D1_ERROR):\s*)?FOREIGN KEY constraint failed(?::\s*SQLITE_CONSTRAINT(?:_TRIGGER)?)?$/;
+
 function codeKind(e: Record<string, unknown>): ConstraintKind | undefined {
   if (typeof e.code === "string" && Object.hasOwn(CODE_KIND, e.code)) return CODE_KIND[e.code];
   if (typeof e.sqlState === "string" && Object.hasOwn(CODE_KIND, e.sqlState)) return CODE_KIND[e.sqlState];
@@ -109,10 +118,16 @@ function sqliteMessageKind(e: Record<string, unknown>): ConstraintKind | undefin
   // Never read message text from a wrapper carrying the query or bound parameter values
   // (DrizzleQueryError's message is "Failed query: <sql>\nparams: <values>").
   if ("query" in e || "params" in e) return undefined;
+  if (typeof e.message !== "string") return undefined;
+  // SQLite reports ON DELETE/UPDATE RESTRICT under code 1811 (SQLITE_CONSTRAINT_TRIGGER) with
+  // the exact fixed text "FOREIGN KEY constraint failed". User triggers also use 1811 with
+  // arbitrary text, so only that exact message classifies as foreign_key.
+  if (e.code === "SQLITE_CONSTRAINT_TRIGGER" || e.errno === 1811 || e.rawCode === 1811) {
+    return SQLITE_TRIGGER_FK_MESSAGE.test(e.message) ? "foreign_key" : undefined;
+  }
   const genericSqlite = e.code === "SQLITE_CONSTRAINT" || e.code === "D1_ERROR" || e.errno === 19;
   const codeless = e.code === undefined && e.errno === undefined && e.sqlState === undefined && e.rawCode === undefined;
   if (!genericSqlite && !codeless) return undefined;
-  if (typeof e.message !== "string") return undefined;
   const match = SQLITE_MESSAGE_PREFIX.exec(e.message);
   return match ? SQLITE_PREFIX_KIND[match[1]!] : undefined;
 }

@@ -141,12 +141,19 @@ public static class ConstraintErrors
     private const int SqliteConstraintForeignKey = 787;
     private const int SqliteConstraintNotNull = 1299;
     private const int SqliteConstraintPrimaryKey = 1555;
+    private const int SqliteConstraintTrigger = 1811;
     private const int SqliteConstraintUnique = 2067;
 
     // Fixed opening words Microsoft.Data.Sqlite / SQLite writes when no extended code
     // identifies the constraint kind. Anchored so written values quoted later never match.
     private static readonly Regex SqliteMessagePrefix = new(
         @"^(?:SQLite Error 19: ')?(FOREIGN KEY|UNIQUE|PRIMARY KEY|CHECK|NOT NULL) constraint failed(?::|'|$)",
+        RegexOptions.CultureInvariant);
+
+    // Exact message SQLite writes for ON DELETE/UPDATE RESTRICT under code 1811
+    // (SQLITE_CONSTRAINT_TRIGGER). User-defined triggers also report 1811 with custom text.
+    private static readonly Regex SqliteTriggerFkMessage = new(
+        @"^(?:SQLite Error 19: ')?FOREIGN KEY constraint failed(?:'\.?|)$",
         RegexOptions.CultureInvariant);
 
     /// <summary>
@@ -184,7 +191,7 @@ public static class ConstraintErrors
         {
             var byState = state switch
             {
-                "23503" => ConstraintKind.ForeignKey,
+                "23001" or "23503" => ConstraintKind.ForeignKey,
                 "23505" => ConstraintKind.Unique,
                 "23514" => ConstraintKind.Check,
                 "23502" => ConstraintKind.NotNull,
@@ -207,6 +214,12 @@ public static class ConstraintErrors
                 _ => (ConstraintKind?)null,
             };
             if (bySqlite is not null) return bySqlite;
+            if (sqliteCode == SqliteConstraintTrigger)
+            {
+                return db.InnerException is null && !string.IsNullOrEmpty(db.Message) && SqliteTriggerFkMessage.IsMatch(db.Message)
+                    ? ConstraintKind.ForeignKey
+                    : null;
+            }
             if (sqliteCode != SqliteConstraintGeneric) hasSpecificCode = true;
         }
 

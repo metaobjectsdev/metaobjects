@@ -217,13 +217,27 @@ public class ConstraintErrorsTest {
         assertEquals(ConstraintErrors.Kind.FOREIGN_KEY, ConstraintErrors.classify(wrapped(
             new SQLException("[SQLITE_CONSTRAINT] Abort due to constraint violation (FOREIGN KEY constraint failed)", null, 19))).kind());
 
+        // sqlite-jdbc ON DELETE RESTRICT reports SQLITE_CONSTRAINT_TRIGGER (1811 or 19) with exact FOREIGN KEY constraint failed.
+        assertEquals(ConstraintErrors.Kind.FOREIGN_KEY, ConstraintErrors.classify(wrapped(
+            new SQLException("[SQLITE_CONSTRAINT_TRIGGER] A RAISE function within a trigger fired, causing the SQL statement to abort (FOREIGN KEY constraint failed)", null, 19))).kind());
+        assertEquals(ConstraintErrors.Kind.FOREIGN_KEY, ConstraintErrors.classify(wrapped(
+            new SQLException("FOREIGN KEY constraint failed", null, 1811))).kind());
+
         // A trigger or unrelated SQLite error holding 'UNIQUE constraint failed' later in the text must stay null.
         assertNull(ConstraintErrors.classify(wrapped(
             new SQLException("[SQLITE_CONSTRAINT_TRIGGER] trigger refused: 23505 UNIQUE constraint failed", null, 19))));
+        assertNull(ConstraintErrors.classify(wrapped(
+            new SQLException("[SQLITE_CONSTRAINT_TRIGGER] A RAISE function within a trigger fired, causing the SQL statement to abort (UNIQUE constraint failed: fake)", null, 1811))));
     }
 
     @Test
-    public void classifiesH2AndDerbySqlStates() {
+    public void classifiesH2AndDerbyAndPostgresRestrictSqlStates() {
+        ConstraintErrors.Failure pgRestrict = ConstraintErrors.classify(
+            wrapped(new SQLException("update or delete violates restrict constraint", "23001")));
+        assertNotNull(pgRestrict);
+        assertEquals(409, pgRestrict.status());
+        assertEquals(ConstraintErrors.Kind.FOREIGN_KEY, pgRestrict.kind());
+
         ConstraintErrors.Failure fkMissingParent = ConstraintErrors.classify(
             wrapped(new SQLException("Referential integrity constraint violation", "23506", 23506)));
         assertNotNull(fkMissingParent);

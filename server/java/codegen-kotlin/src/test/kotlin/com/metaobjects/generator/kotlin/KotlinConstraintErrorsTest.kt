@@ -114,6 +114,7 @@ class KotlinConstraintErrorsTest {
     @Test
     fun `classifies Postgres SQLSTATE codes for all four constraint kinds`() {
         for ((state, status, kind) in listOf(
+            Triple("23001", 409, "foreign_key"),
             Triple("23503", 409, "foreign_key"),
             Triple("23506", 409, "foreign_key"),
             Triple("23505", 409, "unique"),
@@ -178,6 +179,7 @@ class KotlinConstraintErrorsTest {
             Triple("[SQLITE_CONSTRAINT_CHECK] A CHECK constraint failed (CHECK constraint failed: age > 0)", 400, "check"),
             Triple("[SQLITE_CONSTRAINT_NOTNULL] A NOT NULL constraint failed (NOT NULL constraint failed: t.c)", 400, "not_null"),
             Triple("[SQLITE_CONSTRAINT] Abort due to constraint violation (FOREIGN KEY constraint failed)", 409, "foreign_key"),
+            Triple("[SQLITE_CONSTRAINT_TRIGGER] A RAISE function within a trigger fired, causing the SQL statement to abort (FOREIGN KEY constraint failed)", 409, "foreign_key"),
             Triple("UNIQUE constraint failed: items.title", 409, "unique"),
         )) {
             val resp = handle(SQLException("SQL: [INSERT INTO items ...]", null, 19, SQLException(msg, null, 19)))
@@ -185,9 +187,16 @@ class KotlinConstraintErrorsTest {
             assertEquals(mapOf("error" to "constraint_violation", "constraint" to kind), resp.body, msg)
         }
 
+        // Direct 1811 RESTRICT FK vs user trigger abort.
+        val restrict1811 = handle(SQLException("FOREIGN KEY constraint failed", null, 1811))
+        assertEquals(409, restrict1811.statusCode.value())
+        assertEquals(mapOf("error" to "constraint_violation", "constraint" to "foreign_key"), restrict1811.body)
+
         // A trigger abort holding 23505 and 'UNIQUE constraint failed' later in text must rethrow.
         val triggerErr = SQLException("[SQLITE_CONSTRAINT_TRIGGER] trigger refused: 23505 UNIQUE constraint failed", null, 19)
         assertFailsWith<SQLException> { handle(triggerErr) }
+        val trigger1811 = SQLException("UNIQUE constraint failed: fake", null, 1811)
+        assertFailsWith<SQLException> { handle(trigger1811) }
     }
 
     @Test

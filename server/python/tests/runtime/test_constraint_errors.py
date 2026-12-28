@@ -246,7 +246,7 @@ def test_real_sqlite3_classifies_all_four_kinds_and_ignores_unrelated_values() -
         db.execute(
             "CREATE TABLE c ("
             "id INTEGER PRIMARY KEY, "
-            "pid INTEGER REFERENCES p(id), "
+            "pid INTEGER REFERENCES p(id) ON DELETE RESTRICT, "
             "code TEXT UNIQUE NOT NULL, "
             "age INTEGER CHECK (age > 0))"
         )
@@ -255,6 +255,7 @@ def test_real_sqlite3_classifies_all_four_kinds_and_ignores_unrelated_values() -
 
         for sql, expected_status, expected_kind in [
             ("INSERT INTO c VALUES (2, 999, 'b', 10)", 409, "foreign_key"),
+            ("DELETE FROM p WHERE id = 1", 409, "foreign_key"),
             ("INSERT INTO c VALUES (2, 1, 'a', 10)", 409, "unique"),
             ("INSERT INTO c VALUES (1, 1, 'b', 10)", 409, "unique"),
             ("INSERT INTO c VALUES (2, 1, 'b', -1)", 400, "check"),
@@ -294,3 +295,50 @@ def test_non_database_exceptions_carrying_numbers_or_sqlite_text_are_not_classif
             raise RuntimeError("lookup failed") from cause
     except RuntimeError as wrapped:
         assert classify_constraint_error(wrapped) is None
+
+
+def test_pg8000_dict_sqlstate_and_postgres_23001_and_sqlite_1811() -> None:
+    # pg8000 carries PostgreSQL error fields in args[0] dict, with SQLSTATE at key "C".
+    dup = DatabaseError(
+        {
+            "S": "ERROR",
+            "C": "23505",
+            "M": "duplicate key value violates unique constraint",
+            "D": "Key (title)=(FOREIGN KEY constraint failed) already exists.",
+        }
+    )
+    f_dup = classify_constraint_error(dup)
+    assert f_dup is not None and f_dup.status == 409 and f_dup.constraint == "unique"
+
+    # Postgres 23001 (restrict_violation) maps to foreign_key (409), via sqlstate or pg8000 dict.
+    for err in [
+        _DriverError("update or delete violates restrict constraint", "23001"),
+        DatabaseError({"S": "ERROR", "C": "23001", "M": "restrict violation"}),
+    ]:
+        f_res = classify_constraint_error(err)
+        assert f_res is not None and f_res.status == 409 and f_res.constraint == "foreign_key"
+
+    # pg8000 non-constraint error whose M/D carry 23505 and 'unique constraint' stays None.
+    too_long = DatabaseError(
+        {
+            "S": "ERROR",
+            "C": "22001",
+            "M": "value too long",
+            "D": "Failing row contains (23505, unique constraint).",
+        }
+    )
+    assert classify_constraint_error(too_long) is None
+    # Non-DB-API exception carrying a dict with "C": "23505" stays None.
+    assert classify_constraint_error(ValueError({"C": "23505"})) is None
+
+    # SQLite 1811 (SQLITE_CONSTRAINT_TRIGGER): only exact "FOREIGN KEY constraint failed" is foreign_key.
+    class _SqliteTriggerError(DatabaseError):
+        def __init__(self, msg: str) -> None:
+            super().__init__(msg)
+            self.sqlite_errorcode = 1811
+            self.sqlite_errorname = "SQLITE_CONSTRAINT_TRIGGER"
+
+    f_restrict = classify_constraint_error(_SqliteTriggerError("FOREIGN KEY constraint failed"))
+    assert f_restrict is not None and f_restrict.status == 409 and f_restrict.constraint == "foreign_key"
+    assert classify_constraint_error(_SqliteTriggerError("UNIQUE constraint failed: fake")) is None
+    assert classify_constraint_error(_SqliteTriggerError("too long: 23505 unique constraint")) is None

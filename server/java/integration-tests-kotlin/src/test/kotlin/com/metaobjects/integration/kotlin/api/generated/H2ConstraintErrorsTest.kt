@@ -133,4 +133,40 @@ class H2ConstraintErrorsTest {
             }
         }
     }
+
+    @Test
+    fun `real sqlite-jdbc ON DELETE RESTRICT classifies as foreign_key while user trigger abort rethrows`() {
+        DriverManager.getConnection("jdbc:sqlite::memory:").use { conn ->
+            conn.createStatement().use { st ->
+                st.execute("PRAGMA foreign_keys = ON")
+                st.execute("CREATE TABLE parents (id INTEGER PRIMARY KEY)")
+                st.execute(
+                    "CREATE TABLE children (" +
+                        "id INTEGER PRIMARY KEY, " +
+                        "parent_id INTEGER REFERENCES parents(id) ON DELETE RESTRICT, " +
+                        "code TEXT UNIQUE NOT NULL, " +
+                        "age INTEGER CHECK (age > 0))",
+                )
+                st.execute("INSERT INTO parents VALUES (1)")
+                st.execute("INSERT INTO children VALUES (1, 1, 'a', 10)")
+
+                val restrictEx = assertFailsWith<SQLException> { st.execute("DELETE FROM parents WHERE id = 1") }
+                val resp = handle(RuntimeException("wrapper", restrictEx))
+                assertEquals(409, resp.statusCode.value(), "sqlite restrict message: ${restrictEx.message}")
+                assertEquals(mapOf("error" to "constraint_violation", "constraint" to "foreign_key"), resp.body)
+
+                // User trigger also raises SQLITE_CONSTRAINT_TRIGGER with custom text -> must rethrow.
+                st.execute(
+                    "CREATE TRIGGER reject_title BEFORE INSERT ON children " +
+                        "WHEN NEW.code = 'unique constraint' " +
+                        "BEGIN SELECT RAISE(ABORT, 'too long: id=23505 title=unique constraint'); END",
+                )
+                val triggerEx = assertFailsWith<SQLException> {
+                    st.execute("INSERT INTO children VALUES (23505, 1, 'unique constraint', 10)")
+                }
+                val wrapped = RuntimeException("wrapper", triggerEx)
+                assertSame(wrapped, assertFailsWith<RuntimeException> { handle(wrapped) })
+            }
+        }
+    }
 }

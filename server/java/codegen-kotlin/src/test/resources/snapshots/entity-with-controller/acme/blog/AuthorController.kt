@@ -276,7 +276,7 @@ class AuthorController(private val objectMapper: ObjectMapper, private val valid
 
     /** The constraint [sql] itself reports, or null. */
     private fun constraintKind(sql: java.sql.SQLException): String? = when (sql.sqlState) {
-        "23503", "23506" -> "foreign_key"
+        "23001", "23503", "23506" -> "foreign_key"
         "23505" -> "unique"
         "23513", "23514" -> "check"
         "23502" -> "not_null"
@@ -285,16 +285,20 @@ class AuthorController(private val objectMapper: ObjectMapper, private val valid
             2067, 1555, 1062 -> "unique"
             275, 3819 -> "check"
             1299, 1048 -> "not_null"
-            0, 19 -> if (sql.sqlState.isNullOrEmpty() && sql.cause !is java.sql.SQLException) {
-                val sqlitePrefix = Regex("^(?:\\[SQLITE_CONSTRAINT_(FOREIGNKEY|UNIQUE|PRIMARYKEY|CHECK|NOTNULL)]|(?:\\[SQLITE_CONSTRAINT] [^\\n(]*\\()?(FOREIGN KEY|UNIQUE|PRIMARY KEY|CHECK|NOT NULL) constraint failed(?::|\\)|\$))")
-                val m = sqlitePrefix.find(sql.message ?: "")
-                when (m?.groupValues?.get(1)?.ifEmpty { m.groupValues[2] }) {
-                    "FOREIGNKEY", "FOREIGN KEY" -> "foreign_key"
-                    "UNIQUE", "PRIMARYKEY", "PRIMARY KEY" -> "unique"
-                    "CHECK" -> "check"
-                    "NOTNULL", "NOT NULL" -> "not_null"
-                    else -> null
-                }
+            0, 19, 1811 -> if (sql.sqlState.isNullOrEmpty() && sql.cause !is java.sql.SQLException) {
+                val msg = sql.message ?: ""
+                val triggerFk = Regex("^(?:\\[SQLITE_CONSTRAINT_TRIGGER] [^\\n(]*\\(FOREIGN KEY constraint failed\\)|FOREIGN KEY constraint failed)\$")
+                if (triggerFk.matches(msg)) "foreign_key" else if (sql.errorCode != 1811) {
+                    val sqlitePrefix = Regex("^(?:\\[SQLITE_CONSTRAINT_(FOREIGNKEY|UNIQUE|PRIMARYKEY|CHECK|NOTNULL)]|(?:\\[SQLITE_CONSTRAINT] [^\\n(]*\\()?(FOREIGN KEY|UNIQUE|PRIMARY KEY|CHECK|NOT NULL) constraint failed(?::|\\)|\$))")
+                    val m = sqlitePrefix.find(msg)
+                    when (m?.groupValues?.get(1)?.ifEmpty { m.groupValues[2] }) {
+                        "FOREIGNKEY", "FOREIGN KEY" -> "foreign_key"
+                        "UNIQUE", "PRIMARYKEY", "PRIMARY KEY" -> "unique"
+                        "CHECK" -> "check"
+                        "NOTNULL", "NOT NULL" -> "not_null"
+                        else -> null
+                    }
+                } else null
             } else null
             else -> null
         }

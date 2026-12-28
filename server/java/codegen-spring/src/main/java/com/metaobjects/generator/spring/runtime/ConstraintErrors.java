@@ -151,6 +151,14 @@ public final class ConstraintErrors {
             + "(?:\\[SQLITE_CONSTRAINT] [^\\n(]*\\()?(FOREIGN KEY|UNIQUE|PRIMARY KEY|CHECK|NOT NULL) constraint failed(?::|\\)|$))");
 
     /**
+     * Exact message SQLite / {@code sqlite-jdbc} writes for an {@code ON DELETE/UPDATE RESTRICT}
+     * foreign-key refusal, reported under code 1811 ({@code SQLITE_CONSTRAINT_TRIGGER}). User
+     * triggers also report 1811 with custom text and must stay unclassified.
+     */
+    private static final Pattern SQLITE_TRIGGER_FK_MESSAGE = Pattern.compile(
+        "^(?:\\[SQLITE_CONSTRAINT_TRIGGER] [^\\n(]*\\(FOREIGN KEY constraint failed\\)|FOREIGN KEY constraint failed)$");
+
+    /**
      * Walk the cause chain (and each {@link SQLException}'s {@code getNextException()} chain for
      * batch failures), classifying each {@link SQLException} on its own. Depth-bounded and
      * self-reference-guarded.
@@ -179,6 +187,7 @@ public final class ConstraintErrors {
         String state = sql.getSQLState();
         if (state != null) {
             switch (state) {
+                case "23001": // Postgres restrict_violation (ON DELETE/UPDATE RESTRICT)
                 case "23503":
                 case "23506": // H2 referential integrity (missing parent)
                     return Kind.FOREIGN_KEY;
@@ -211,22 +220,27 @@ public final class ConstraintErrors {
             default:
                 break;
         }
-        // Only a leaf SQLException with no SQLSTATE and a generic SQLite code (0 or 19) falls
-        // back to the anchored opening words SQLite writes.
-        if ((state == null || state.isEmpty()) && (code == 0 || code == 19)
-                && !(sql.getCause() instanceof SQLException)) {
+        // Only a leaf SQLException with no SQLSTATE and a generic SQLite code (0 or 19) or
+        // SQLITE_CONSTRAINT_TRIGGER (1811) falls back to SQLite's fixed message patterns.
+        if ((state == null || state.isEmpty()) && !(sql.getCause() instanceof SQLException)) {
             String message = sql.getMessage();
             if (message != null) {
-                Matcher m = SQLITE_MESSAGE_PREFIX.matcher(message);
-                if (m.find()) {
-                    String token = m.group(1) != null ? m.group(1) : m.group(2);
-                    return switch (token) {
-                        case "FOREIGNKEY", "FOREIGN KEY" -> Kind.FOREIGN_KEY;
-                        case "UNIQUE", "PRIMARYKEY", "PRIMARY KEY" -> Kind.UNIQUE;
-                        case "CHECK" -> Kind.CHECK;
-                        case "NOTNULL", "NOT NULL" -> Kind.NOT_NULL;
-                        default -> null;
-                    };
+                if ((code == 0 || code == 19 || code == 1811)
+                        && SQLITE_TRIGGER_FK_MESSAGE.matcher(message).matches()) {
+                    return Kind.FOREIGN_KEY;
+                }
+                if (code == 0 || code == 19) {
+                    Matcher m = SQLITE_MESSAGE_PREFIX.matcher(message);
+                    if (m.find()) {
+                        String token = m.group(1) != null ? m.group(1) : m.group(2);
+                        return switch (token) {
+                            case "FOREIGNKEY", "FOREIGN KEY" -> Kind.FOREIGN_KEY;
+                            case "UNIQUE", "PRIMARYKEY", "PRIMARY KEY" -> Kind.UNIQUE;
+                            case "CHECK" -> Kind.CHECK;
+                            case "NOTNULL", "NOT NULL" -> Kind.NOT_NULL;
+                            default -> null;
+                        };
+                    }
                 }
             }
         }
