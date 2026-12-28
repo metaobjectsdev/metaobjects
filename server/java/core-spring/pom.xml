@@ -55,6 +55,19 @@
             <groupId>com.metaobjects</groupId>
             <artifactId>metaobjects-omdb</artifactId>
         </dependency>
+        <!-- Optional Spring Web MVC for TimersRoute (provided; non-web apps pull nothing) -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-webmvc</artifactId>
+            <version>6.2.11</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.servlet</groupId>
+            <artifactId>jakarta.servlet-api</artifactId>
+            <version>6.0.0</version>
+            <scope>provided</scope>
+        </dependency>
 
         <!-- Test Dependencies -->
         <dependency>

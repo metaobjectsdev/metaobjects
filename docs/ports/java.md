@@ -863,6 +863,44 @@ Quote quote = CallTimers.timed("acme::shipping::Shipment", "priceCheck", () -> p
 
 Pass the full model name (`package::Entity`) so the row matches generated rows.
 
+### Reading timings: the `timers` library
+
+Opt into `"libraries": ["timers"]` in `.metaobjects/config.json` to add the `metaobjects::timers`
+read surface (`TimerQuestion`, `TimerRow`, and `GET /timers` on `api.operational` `Timers` with
+permission `timers.read`). It declares no tables and no new metadata words, and is independent of
+`"timers": { "generate": true }` — it works with hand-written `CallTimers.timed(...)` calls alone.
+
+Mount the Spring Web MVC answering route with `TimersRoute.route(...)` (`com.metaobjects.spring` in
+`metaobjects-core-spring`), passing the **name** of the environment variable that holds a declared
+secret of the project:
+
+```java
+import com.metaobjects.spring.TimersRoute;
+import org.springframework.context.annotation.Bean;
+import org.springframework.web.servlet.function.RouterFunction;
+import org.springframework.web.servlet.function.ServerResponse;
+
+@Bean
+RouterFunction<ServerResponse> timersRoute() {
+    return TimersRoute.route("TIMERS_KEY", "/api");
+}
+```
+
+When the environment variable named by `keyEnv` is unset or empty, `TimersRoute.route(...)` returns
+an empty router so the address does not exist. When it is set, callers send
+`Authorization: Bearer <key>`; a missing or wrong key is compared in constant time inside the route
+predicate and falls through to Spring's own 404 handler (identical to any unknown address), and no
+key is ever logged. `TimersEndpoint` (`com.metaobjects.timers` in `metaobjects-metadata`) exposes
+the framework-neutral guard, query parser, non-resetting query, and compact text / JSON formatters
+for custom transports.
+
+Five optional query filters narrow the answer — `includeZero` (default `false`), `slowerThanMs`
+(95th percentile strictly above the threshold), `minCalls`, `changedSince` (ISO-8601 timestamp or
+UTC `HH:MM`), and `top` (default `50`, ordered by share of total time descending). An unknown
+filter or invalid value answers `400` (`invalid_filter_field` / `invalid_filter_value`). Reading
+never resets counters. Compact text (`text/plain; charset=utf-8`) is the default; send
+`Accept: application/json` for a `TimerRow[]` JSON array.
+
 ### Which fields a list sorts on
 
 By default a generated list accepts `?sort=` on every scalar field that is not a credential, marked

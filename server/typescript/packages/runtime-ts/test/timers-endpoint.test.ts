@@ -5,6 +5,8 @@
 //   - Reading never resets counters; works with hand-written `timed()` calls alone.
 
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import Fastify from "fastify";
 import { Hono } from "hono";
 import { TimerRegistry } from "../src/timers.js";
@@ -398,5 +400,110 @@ describe("five filters, ordering, validation, and formats", () => {
     }
 
     await fastify.close();
+  });
+});
+
+describe("shared timers-endpoint-conformance fixture", () => {
+  interface SharedFixture {
+    startedAt: string;
+    now: string;
+    copyId: string;
+    keyEnv: string;
+    key: string;
+    recorded: Array<{ name: string; kind: string; durationMs: number; failed: boolean; at: string }>;
+    known: Array<{ name: string; kind: string }>;
+    cases: Array<{
+      name: string;
+      query: string;
+      accept: string | null;
+      authorization: string | null;
+      unsetKey?: boolean;
+      expect: {
+        status: number;
+        contentType?: string;
+        text?: string;
+        json?: Array<Record<string, unknown>>;
+        error?: Record<string, unknown>;
+      };
+    }>;
+  }
+
+  test("TypeScript endpoint matches every shared fixture case", async () => {
+    const fixturePath = resolve(import.meta.dir, "../../../../../fixtures/timers-endpoint-conformance/cases.json");
+    const fixture = JSON.parse(readFileSync(fixturePath, "utf8")) as SharedFixture;
+    const origNow = Date.now;
+    let reg: TimerRegistry;
+    try {
+      Date.now = () => Date.parse(fixture.startedAt);
+      reg = new TimerRegistry();
+      for (const r of fixture.recorded) {
+        Date.now = () => Date.parse(r.at);
+        reg.record(r.name, r.kind, r.durationMs, r.failed);
+      }
+    } finally {
+      Date.now = origNow;
+    }
+
+    const nowMs = Date.parse(fixture.now);
+    const app = Fastify();
+    mountTimersRoute({
+      fastify: app,
+      keyEnv: fixture.keyEnv,
+      env: { [fixture.keyEnv]: fixture.key },
+      registry: reg,
+      known: fixture.known,
+      copyId: fixture.copyId,
+      now: () => nowMs,
+    });
+    const unsetApp = Fastify();
+    mountTimersRoute({
+      fastify: unsetApp,
+      keyEnv: fixture.keyEnv,
+      env: {},
+      registry: reg,
+      known: fixture.known,
+      copyId: fixture.copyId,
+      now: () => nowMs,
+    });
+
+    try {
+      for (const c of fixture.cases) {
+        const target = c.unsetKey ? unsetApp : app;
+        const headers: Record<string, string> = {};
+        if (c.authorization !== null) headers.authorization = c.authorization;
+        if (c.accept !== null) headers.accept = c.accept;
+        const url = c.query ? `/timers?${c.query}` : "/timers";
+        const res = await target.inject({ method: "GET", url, headers });
+        expect(res.statusCode, c.name).toBe(c.expect.status);
+        if (c.expect.contentType !== undefined) {
+          expect(res.headers["content-type"], c.name).toBe(c.expect.contentType);
+        }
+        if (c.expect.text !== undefined) {
+          expect(res.body, c.name).toBe(c.expect.text);
+        }
+        if (c.expect.json !== undefined) {
+          const actual = res.json() as Array<Record<string, unknown>>;
+          expect(actual, c.name).toHaveLength(c.expect.json.length);
+          for (let i = 0; i < c.expect.json.length; i++) {
+            const a = actual[i]!;
+            const e = c.expect.json[i]!;
+            expect(a.name, `${c.name}[${i}].name`).toBe(e.name);
+            expect(a.kind, `${c.name}[${i}].kind`).toBe(e.kind);
+            expect(a.calls, `${c.name}[${i}].calls`).toBe(e.calls);
+            expect(a.failed, `${c.name}[${i}].failed`).toBe(e.failed);
+            expect(a.totalMs, `${c.name}[${i}].totalMs`).toBe(e.totalMs);
+            expect(a.maxMs, `${c.name}[${i}].maxMs`).toBe(e.maxMs);
+            expect(Math.abs(Number(a.p50Ms) - Number(e.p50Ms)) / Math.max(1, Number(e.p50Ms)), `${c.name}[${i}].p50Ms`).toBeLessThan(0.09);
+            expect(Math.abs(Number(a.p95Ms) - Number(e.p95Ms)) / Math.max(1, Number(e.p95Ms)), `${c.name}[${i}].p95Ms`).toBeLessThan(0.09);
+          }
+        }
+        if (c.expect.error !== undefined) {
+          expect(res.json(), c.name).toEqual(c.expect.error);
+        }
+      }
+    } finally {
+      await app.close();
+      await unsetApp.close();
+    }
   });
 });
