@@ -229,6 +229,7 @@ table.hot tr.row-zero .nm, table.hot tr.row-zero .kd { color: var(--unknown); }
     if (ms < 1) return Number(ms.toFixed(2)) + " ms";
     if (ms < 10) return Number(ms.toFixed(1)) + " ms";
     if (ms < 1000) return Math.round(ms) + " ms";
+    if (ms > 1000 && ms < 1050) return Math.ceil(ms) + " ms";
     return Number((ms / 1000).toFixed(1)) + " s";
   }
   function fmtFail(failed, calls) {
@@ -236,7 +237,8 @@ table.hot tr.row-zero .nm, table.hot tr.row-zero .kd { color: var(--unknown); }
     if (failed <= 0) return "0%";
     const pct = (failed / calls) * 100;
     if (pct < 0.1) return "<0.1%";
-    if (failed * 100 > calls * 5 && pct < 5.1) return pct.toFixed(2) + "%";
+    if (pct < 1) return Math.floor((failed * 1000) / calls) / 10 + "%";
+    if (failed * 100 > calls * 5 && pct < 5.1) return (Math.ceil((failed * 10000) / calls) / 100).toFixed(2) + "%";
     return (pct < 10 ? Number(pct.toFixed(1)) : Math.round(pct)) + "%";
   }
   function classify(r) {

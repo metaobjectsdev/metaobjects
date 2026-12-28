@@ -352,6 +352,9 @@ describe("timers page interactive behavior on Fastify and Hono", () => {
     for (let i = 0; i < 100; i++) reg.record("acme::limits::SlowAndFail2Pct", "op", 1500, i < 2);
     // >5% failed AND slow -> red wins over yellow
     for (let i = 0; i < 100; i++) reg.record("acme::limits::FailAndSlow", "op", 1500, i < 6);
+    // 0.96% and 5.0025% failed must not print as the 1% and 5% limits
+    for (let i = 0; i < 2500; i++) reg.record("acme::limits::Fail096Pct", "op", 20, i < 24);
+    for (let i = 0; i < 40000; i++) reg.record("acme::limits::Fail50025Pct", "op", 20, i < 2001);
     // XSS payload in name and kind
     const xssName = '<script>window.__xss=1</script>';
     const xssKind = '<img src=x onerror="window.__xss=2">';
@@ -389,6 +392,13 @@ describe("timers page interactive behavior on Fastify and Hono", () => {
         expect(tr.querySelector(".mark"), plain).toBeNull();
         expect(tr.textContent?.toLowerCase(), plain).not.toContain("healthy");
       }
+
+      // Printed numbers stay on the same side of each limit as the row's status
+      const cellText = (name: string, col: number) => rowByName(name).querySelectorAll("td")[col]!.textContent;
+      expect(cellText("acme::limits::AtOneSecond", 3)).toBe("1 s");
+      expect(cellText("acme::limits::OverOneSecond", 3)).toBe("1001 ms ▲");
+      expect(cellText("acme::limits::Fail096Pct", 5)).toBe("0.9%");
+      expect(cellText("acme::limits::Fail50025Pct", 5)).toBe("5.01% !");
 
       // Yellow rows with sign + word
       const slow = rowByName("acme::limits::OverOneSecond");
