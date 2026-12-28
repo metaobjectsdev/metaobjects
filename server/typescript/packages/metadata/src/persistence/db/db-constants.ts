@@ -134,3 +134,22 @@ export function parseDbColumnType(value: string): ParsedDbColumnType | undefined
 export function dbColumnTypeLegalSubtypes(value: string): readonly string[] | undefined {
   return parseDbColumnType(value) === undefined ? undefined : [FIELD_SUBTYPE_STRING];
 }
+
+/** The `@default` spellings still read as a database expression, lower-cased. */
+export const DATABASE_DEFAULT_SPELLINGS = [
+  "now", "now()", "current_timestamp", "current_date", "current_time", "gen_random_uuid()",
+] as const;
+
+/** The SQL a listed `@default` spelling stands for, or undefined when the value is plain. */
+export function databaseDefaultSpelling(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const lower = value.toLowerCase();
+  if (!(DATABASE_DEFAULT_SPELLINGS as readonly string[]).includes(lower)) return undefined;
+  return lower === "now" ? "now()" : value;
+}
+
+/** True when `expression` is the current time in one of its two common spellings. */
+export function isCurrentTimestampExpression(expression: string | undefined): boolean {
+  const lower = expression?.toLowerCase();
+  return lower === "now()" || lower === "current_timestamp";
+}

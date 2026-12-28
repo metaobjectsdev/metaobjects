@@ -12,27 +12,18 @@ import type { MetaData } from "../../shared/meta-data.js";
 import type { MetaRoot } from "../../shared/meta-root.js";
 import { FIELD_ATTR_DEFAULT, FIELD_SUBTYPE_ENUM } from "../../core/field/field-constants.js";
 import { isOwnTopLevel } from "../../core/systems/systems-rules.js";
-import { FIELD_ATTR_DB_DEFAULT } from "./db-constants.js";
+import {
+  DATABASE_DEFAULT_SPELLINGS,
+  databaseDefaultSpelling,
+  FIELD_ATTR_DB_DEFAULT,
+  isCurrentTimestampExpression,
+} from "./db-constants.js";
 
-/** The `@default` spellings still read as a database expression, lower-cased. Closed: a new
- *  expression is written as `@dbDefault`. */
-export const DATABASE_DEFAULT_SPELLINGS = [
-  "now",
-  "now()",
-  "current_timestamp",
-  "current_date",
-  "current_time",
-  "gen_random_uuid()",
-] as const;
-
-/** The SQL a listed `@default` spelling stands for, or undefined when the value is plain.
- *  Bare `now` is not SQL, so it reads as `now()`; every other spelling is kept as written. */
-export function databaseDefaultSpelling(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const lower = value.toLowerCase();
-  if (!(DATABASE_DEFAULT_SPELLINGS as readonly string[]).includes(lower)) return undefined;
-  return lower === "now" ? "now()" : value;
-}
+export {
+  DATABASE_DEFAULT_SPELLINGS,
+  databaseDefaultSpelling,
+  isCurrentTimestampExpression,
+};
 
 /** The SQL expression the database fills this field with, or undefined when it has none. */
 export function databaseDefaultExpression(field: MetaData): string | undefined {
@@ -52,12 +43,6 @@ export function plainDefault(field: MetaData): unknown {
 /** True when either attribute gives the field a starting value, so a create may omit it. */
 export function hasStartingValue(field: MetaData): boolean {
   return field.attr(FIELD_ATTR_DEFAULT) !== undefined || field.attr(FIELD_ATTR_DB_DEFAULT) !== undefined;
-}
-
-/** True when `expression` is the current time in one of its two common spellings. */
-export function isCurrentTimestampExpression(expression: string | undefined): boolean {
-  const lower = expression?.toLowerCase();
-  return lower === "now()" || lower === "current_timestamp";
 }
 
 /** A `@default` holds one of the old database-expression spellings. */

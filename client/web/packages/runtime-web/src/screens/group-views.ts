@@ -8,9 +8,7 @@ import {
   FIELD_ATTR_DB_DEFAULT, FIELD_ATTR_DEFAULT,
   FIELD_ATTR_FILTERABLE, FIELD_ATTR_FORM_EXCLUDE, FIELD_ATTR_INT_VALUE_MAP, FIELD_ATTR_MUTABILITY,
   FIELD_ATTR_REQUIRED, FIELD_ATTR_SECRET, FIELD_ATTR_SORTABLE,
-  FIELD_SUBTYPE_BOOLEAN, FIELD_SUBTYPE_CURRENCY, FIELD_SUBTYPE_DATE, FIELD_SUBTYPE_DECIMAL,
-  FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_ENUM, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG,
-  FIELD_SUBTYPE_STRING, FIELD_SUBTYPE_TIME, FIELD_SUBTYPE_TIMESTAMP, FIELD_SUBTYPE_URI,
+  FIELD_SUBTYPE_CURRENCY, FIELD_SUBTYPE_ENUM, FIELD_SUBTYPE_STRING, FIELD_SUBTYPE_URI,
   GENERATION_ASSIGNED, GROUP_ATTR_VIEWS, GROUP_NAME_CHOICE, GROUP_NAME_CREATE,
   GROUP_NAME_LIST, GROUP_NAME_UPDATE, GROUP_NAME_VIEW, GROUP_SUBTYPE_VIEWS,
   IDENTITY_ATTR_FIELDS, IDENTITY_ATTR_GENERATION, IDENTITY_REFERENCE_ATTR_REFERENCES,
@@ -22,19 +20,21 @@ import {
   OPERATION_ATTR_INPUT_REF, OPERATION_ATTR_OBJECT_REF, OPERATION_ATTR_OUTPUT_REF,
   OPERATION_ATTR_TRANSITIONS, OPERATION_SUBTYPE_COMMAND,
   PACKAGE_SEPARATOR, RELATIONSHIP_ATTR_OBJECT_REF, REPORT_DIMENSION_GRAIN_SEPARATOR,
+  TRANSITION_ATTR_CONDITION, TRANSITION_ATTR_FROM, TRANSITION_ATTR_PERMISSION,
+  TRANSITION_ATTR_PUBLIC, TRANSITION_ATTR_TO,
   VALIDATOR_SUBTYPE_REQUIRED,
   VIEW_CURRENCY_ATTR_LOCALE, VIEW_CURRENCY_ATTR_LOCALE_DEFAULT,
-  VIEW_SUBTYPE_CHECKBOX, VIEW_SUBTYPE_CURRENCY, VIEW_SUBTYPE_DATE, VIEW_SUBTYPE_DROPDOWN,
-  VIEW_SUBTYPE_HIDDEN, VIEW_SUBTYPE_NUMBER, VIEW_SUBTYPE_PASSWORD, VIEW_SUBTYPE_TEXT,
+  VIEW_SUBTYPE_CURRENCY, VIEW_SUBTYPE_HIDDEN, VIEW_SUBTYPE_PASSWORD, VIEW_SUBTYPE_TEXT,
+  databaseDefaultSpelling, defaultViewForSubType, isCurrentTimestampExpression,
 } from "@metaobjectsdev/metadata/constants";
 import type {
-  MetaFieldRead, MetaModelRead, MetaNodeRead, MetaOperationRead, MetaPlaceRead, MetaRead, MetaViewRead,
+  MetaFieldRead, MetaModelRead, MetaNodeRead, MetaOperationRead, MetaRead, MetaViewRead,
 } from "../meta-read.js";
 import { collectionSegmentFor } from "./place.js";
 import type { ChoiceEntrySpec, ReferenceTargetSpec } from "./references.js";
 import { humanizeWord } from "./words.js";
 
-export type RuntimeGroupEntryKind = "field" | "relationship" | "relationshipGroup" | "action" | "place" | "unresolved";
+export type RuntimeGroupEntryKind = "field" | "relationship" | "relationshipGroup" | "action" | "unresolved";
 export type RuntimeGroupActionKind = "builtin" | "transition" | "command";
 
 export interface RuntimeGroupViewEntry {
@@ -47,16 +47,14 @@ export interface RuntimeGroupViewEntry {
   readonly targetGroup?: MetaNodeRead | undefined;
   readonly action?: MetaNodeRead | MetaOperationRead | undefined;
   readonly actionKind?: RuntimeGroupActionKind | undefined;
-  readonly place?: MetaPlaceRead | undefined;
   readonly section?: MetaNodeRead | undefined;
 }
 
-const CURRENT_TS_RE = /^(?:now\(\)|current_timestamp)$/i;
-const NUMBER_SUBTYPES = new Set<string>([
-  FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_DECIMAL,
-]);
-const DATE_SUBTYPES = new Set<string>([FIELD_SUBTYPE_DATE, FIELD_SUBTYPE_TIME, FIELD_SUBTYPE_TIMESTAMP]);
 const BUILTIN_ACTION_SET = new Set<string>(BUILT_IN_GROUP_ACTIONS);
+const TRANSITION_COMPARE_ATTRS = [
+  TRANSITION_ATTR_FROM, TRANSITION_ATTR_TO, TRANSITION_ATTR_CONDITION,
+  TRANSITION_ATTR_PERMISSION, TRANSITION_ATTR_PUBLIC,
+] as const;
 
 export function strList(value: unknown): string[] {
   if (Array.isArray(value)) return value.filter((x): x is string => typeof x === "string" && x.length > 0);
@@ -104,9 +102,10 @@ export function takesInput(field: MetaFieldRead, mode: "create" | "update", obje
 
 function isDbAutoDefault(field: MetaFieldRead): boolean {
   const db = field.attr(FIELD_ATTR_DB_DEFAULT);
-  if (typeof db === "string") return CURRENT_TS_RE.test(db);
-  const def = field.subType === FIELD_SUBTYPE_ENUM ? undefined : field.attr(FIELD_ATTR_DEFAULT);
-  return typeof def === "string" && (def.toLowerCase() === "now" || CURRENT_TS_RE.test(def));
+  const expr = typeof db === "string"
+    ? db
+    : field.subType === FIELD_SUBTYPE_ENUM ? undefined : databaseDefaultSpelling(field.attr(FIELD_ATTR_DEFAULT));
+  return isCurrentTimestampExpression(expr);
 }
 
 function isSettableInDefaultGroup(field: MetaFieldRead, mode: "create" | "update", generatedPks: Set<string>): boolean {
@@ -224,13 +223,7 @@ export function isTextSortField(field: MetaFieldRead): boolean {
 }
 
 export function entryViewKind(field: MetaFieldRead, view: MetaViewRead | undefined): string {
-  if (view !== undefined) return view.subType;
-  if (field.subType === FIELD_SUBTYPE_ENUM) return VIEW_SUBTYPE_DROPDOWN;
-  if (field.subType === FIELD_SUBTYPE_CURRENCY) return VIEW_SUBTYPE_CURRENCY;
-  if (DATE_SUBTYPES.has(field.subType)) return VIEW_SUBTYPE_DATE;
-  if (field.subType === FIELD_SUBTYPE_BOOLEAN) return VIEW_SUBTYPE_CHECKBOX;
-  if (NUMBER_SUBTYPES.has(field.subType)) return VIEW_SUBTYPE_NUMBER;
-  return VIEW_SUBTYPE_TEXT;
+  return view !== undefined ? view.subType : defaultViewForSubType(field.subType);
 }
 
 export function entryCurrency(field: MetaFieldRead, view: MetaViewRead | undefined): { readonly currency: string; readonly locale: string } | undefined {
@@ -304,7 +297,7 @@ function isRequired(field: MetaFieldRead): boolean {
   return field.attr(FIELD_ATTR_REQUIRED) === true || (field.validators?.().some((v) => v.subType === VALIDATOR_SUBTYPE_REQUIRED) ?? false);
 }
 
-function lineageOf(model: MetaModelRead, object: MetaRead): MetaRead[] {
+export function lineageOf(model: MetaModelRead, object: MetaRead): MetaRead[] {
   const out: MetaRead[] = [];
   for (let o: MetaRead | undefined = object; o !== undefined && !out.includes(o);) {
     out.push(o);
@@ -313,8 +306,12 @@ function lineageOf(model: MetaModelRead, object: MetaRead): MetaRead[] {
   return out;
 }
 
-/** A field's lifecycle transitions: not those reached through its `extends` of a field outside `lineage`. */
-function lifecycleTransitionsOf(
+function sameTransition(a: MetaNodeRead, b: MetaNodeRead): boolean {
+  return TRANSITION_COMPARE_ATTRS.every((k) => JSON.stringify(a.attr(k)) === JSON.stringify(b.attr(k)));
+}
+
+/** A field's lifecycle transitions: not those inherited unchanged through `extends` of a field outside `lineage`. */
+export function lifecycleTransitionsOf(
   model: MetaModelRead, object: MetaRead, field: MetaFieldRead, lineage: readonly MetaRead[],
 ): MetaNodeRead[] {
   const transitions = field.transitions?.() ?? [];
@@ -326,8 +323,11 @@ function lifecycleTransitionsOf(
     const inherited = owner?.fields().find((f) => f.name === member);
     if (owner === undefined || inherited === undefined) break;
     if (!lineage.includes(owner)) {
-      const borrowed = new Set((inherited.transitions?.() ?? []).map((t) => t.name));
-      return transitions.filter((t) => !borrowed.has(t.name));
+      const borrowed = new Map((inherited.transitions?.() ?? []).map((t) => [t.name, t] as const));
+      return transitions.filter((t) => {
+        const sup = borrowed.get(t.name);
+        return sup === undefined || !sameTransition(t, sup);
+      });
     }
     ref = inherited.extends;
     pkg = owner.package ?? model.package;
@@ -398,7 +398,6 @@ export function groupViews(model: MetaModelRead, object: MetaRead, name: string)
     const rels = new Map((object.relationships?.() ?? []).map((r) => [r.name, r] as const));
     const isEntity = object.subType === OBJECT_SUBTYPE_ENTITY;
     const actions = isEntity ? entityActionsOf(model, object) : undefined;
-    const places = new Map((model.places?.() ?? []).map((p) => [p.name, p] as const));
     const out: RuntimeGroupViewEntry[] = [];
     const visiting = new Set<string>([written.name]);
 
@@ -428,8 +427,6 @@ export function groupViews(model: MetaModelRead, object: MetaRead, name: string)
           if (tr !== undefined) { out.push({ text, kind: "action", action: tr, actionKind: "transition", ...(section ? { section } : {}) }); continue; }
           const cmd = actions?.commands.get(text);
           if (cmd !== undefined) { out.push({ text, kind: "action", action: cmd, actionKind: "command", ...(section ? { section } : {}) }); continue; }
-          const place = places.get(text);
-          if (place !== undefined) { out.push({ text, kind: "place", place, ...(section ? { section } : {}) }); continue; }
         } else {
           const rel = rels.get(text.slice(0, dot));
           if (rel !== undefined) {

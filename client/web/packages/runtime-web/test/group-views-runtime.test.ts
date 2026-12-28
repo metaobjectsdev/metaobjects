@@ -24,9 +24,132 @@ import {
 } from "../src/index.js";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../../../..");
+const STANDARD_GROUPS = ["list", "view", "create", "update", "choice"] as const;
 
-async function loadBoth(filePath: string) {
-  const raw = readFileSync(filePath, "utf8");
+const SHARED_FIXTURES = [
+  "fixtures/screen-map-conformance/model.json",
+  "fixtures/explorer-conformance/groups/project/metaobjects/meta.shop.json",
+  "fixtures/explorer-conformance/shop/project/metaobjects/meta.shop.json",
+  "fixtures/conformance/group-basic/input/model.json",
+  "fixtures/conformance/group-entries-relations-sections-actions/input/model.json",
+  "fixtures/conformance/group-inherited-from-base/input/model.json",
+  "fixtures/conformance/group-same-name-extends/input/model.json",
+  "fixtures/conformance/group-same-name-replaces/input/model.json",
+  "fixtures/conformance/group-views-places-and-four-words/input/model.json",
+  "fixtures/conformance/place-basic/input/model.json",
+  "fixtures/conformance/place-group-precedence/input/model.json",
+  "fixtures/persistence-conformance/canonical/meta.fitness.json",
+] as const;
+
+/** Edge cases covering every review finding: overridden vs borrowed transitions, reserved
+ *  create/update groups on entities, @dbDefault/@default now spellings, composite keys,
+ *  duplicate/partial borrowed-key inputs, package-qualified refs, and place entries in @views. */
+const REVIEW_CASES_MODEL = JSON.stringify({
+  "metadata.root": {
+    package: "shop",
+    children: [
+      {
+        "object.entity": {
+          name: "Order",
+          children: [
+            { "source.rdb": { "@table": "orders" } },
+            { "field.long": { name: "id" } },
+            { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "field.timestamp": { name: "createdAt", "@dbDefault": "CURRENT_TIMESTAMP" } },
+            { "field.timestamp": { name: "syncedAt", "@dbDefault": "now()" } },
+            { "field.timestamp": { name: "stampedAt", "@default": "now" } },
+            { "field.date": { name: "day", "@default": "current_date" } },
+            { "field.time": { name: "at" } },
+            { "field.decimal": { name: "total", "@precision": 10, "@scale": 2 } },
+            {
+              "field.enum": {
+                name: "status",
+                "@values": ["open", "closed", "void"],
+                "@default": "open",
+                children: [
+                  { "transition.action": { name: "finish", "@from": ["open"], "@to": "closed" } },
+                ],
+              },
+            },
+            { "group.views": { name: "create", "@views": ["total"] } },
+            { "group.views": { name: "update", "@views": ["total", "day"] } },
+            { "group.views": { name: "list", "@views": ["id", "create", "update", "finish", "today"] } },
+          ],
+        },
+      },
+      {
+        "object.entity": {
+          name: "History",
+          children: [
+            { "source.rdb": { "@table": "history" } },
+            { "field.long": { name: "id" } },
+            { "identity.primary": { name: "pk", "@fields": ["id"] } },
+            { "field.enum": { name: "status", extends: "Order.status" } },
+            { "group.views": { name: "brief", "@views": ["id", "status"] } },
+          ],
+        },
+      },
+      {
+        "object.entity": {
+          name: "Invoice",
+          children: [
+            { "source.rdb": { "@table": "invoices" } },
+            { "field.long": { name: "id" } },
+            { "identity.primary": { name: "pk", "@fields": ["id"] } },
+            {
+              "field.enum": {
+                name: "status",
+                extends: "Order.status",
+                children: [
+                  { "transition.action": { name: "finish", "@from": ["open"], "@to": "void" } },
+                ],
+              },
+            },
+            { "group.views": { name: "brief", "@views": ["id", "finish"] } },
+          ],
+        },
+      },
+      {
+        "object.entity": {
+          name: "Line",
+          children: [
+            { "source.rdb": { "@table": "lines" } },
+            { "field.long": { name: "orderId" } },
+            { "field.int": { name: "no" } },
+            { "identity.primary": { name: "pk", "@fields": ["orderId", "no"] } },
+          ],
+        },
+      },
+      {
+        "object.value": {
+          name: "Move",
+          children: [
+            { "field.long": { name: "fromId", extends: "Order.id" } },
+            { "field.long": { name: "toId", extends: "Order.id" } },
+          ],
+        },
+      },
+      {
+        "object.value": {
+          name: "PartKey",
+          children: [{ "field.int": { name: "no", extends: "Line.no" } }],
+        },
+      },
+      {
+        "api.operational": {
+          name: "Api",
+          children: [
+            { "operation.command": { name: "move", "@inputRef": "Move" } },
+            { "operation.command": { name: "part", "@inputRef": "PartKey" } },
+          ],
+        },
+      },
+      { "place.page": { name: "today", "@opens": ["Order.list"] } },
+    ],
+  },
+});
+
+async function loadBoth(raw: string) {
   const loaded = await MetaDataLoader.fromString(raw, "json", { strict: true });
   expect(loaded.errors).toEqual([]);
   const effective = canonicalSerializeEffective(loaded.root);
@@ -34,9 +157,72 @@ async function loadBoth(filePath: string) {
   return { root: loaded.root, effective, browserModel };
 }
 
+function normalizeServerEntry(e: ReturnType<typeof serverGroupViews>[number]) {
+  return {
+    text: e.text,
+    kind: e.kind,
+    field: e.field?.name,
+    view: e.view?.name,
+    relationship: e.relationship?.name,
+    targetGroup: e.targetGroup?.name,
+    action: e.action?.name,
+    actionKind: e.actionKind,
+    section: e.section?.name,
+  };
+}
+
+function normalizeBrowserEntry(e: ReturnType<typeof groupViews>[number]) {
+  return {
+    text: e.text,
+    kind: e.kind,
+    field: e.field?.name,
+    view: e.view?.name,
+    relationship: e.relationship?.name,
+    targetGroup: e.targetGroup?.name,
+    action: e.action?.name,
+    actionKind: e.actionKind,
+    section: e.section?.name,
+  };
+}
+
 describe("loadMetaModel + browser groupViews parity against /_meta", () => {
+  test("browser groupViews and takesInput match server across every shared screens fixture and edge case", async () => {
+    const sources: Array<{ name: string; raw: string }> = [
+      ...SHARED_FIXTURES.map((rel) => ({ name: rel, raw: readFileSync(resolve(REPO_ROOT, rel), "utf8") })),
+      { name: "review-cases", raw: REVIEW_CASES_MODEL },
+    ];
+
+    for (const { name, raw } of sources) {
+      const { root, browserModel } = await loadBoth(raw);
+      for (const serverObj of root.objects()) {
+        const pkg = serverObj.package ?? root.package ?? "";
+        const browserObj = browserModel.objects().find((o) => o.name === serverObj.name && (o.package ?? browserModel.package ?? "") === pkg);
+        expect(browserObj, `${name}: missing ${pkg}::${serverObj.name}`).toBeDefined();
+
+        const groups = new Set<string>([
+          ...STANDARD_GROUPS,
+          ...serverObj.groups().map((g) => g.name),
+          "brief",
+        ]);
+        for (const group of groups) {
+          const expected = serverGroupViews(serverObj, group).map(normalizeServerEntry);
+          const actual = groupViews(browserModel, browserObj!, group).map(normalizeBrowserEntry);
+          expect(actual, `${name}: ${serverObj.name}.${group}`).toEqual(expected);
+        }
+
+        for (const serverField of serverObj.fields()) {
+          const browserField = browserObj!.fields().find((f) => f.name === serverField.name)!;
+          expect(takesInput(browserField, "create", browserObj!), `${name}: ${serverObj.name}.${serverField.name} create`)
+            .toBe(serverTakesInput(serverField, "create", serverObj));
+          expect(takesInput(browserField, "update", browserObj!), `${name}: ${serverObj.name}.${serverField.name} update`)
+            .toBe(serverTakesInput(serverField, "update", serverObj));
+        }
+      }
+    }
+  });
+
   test("reads groups, places, steps, transitions, apis, identities, relationships, validators and sources", async () => {
-    const { browserModel } = await loadBoth(resolve(REPO_ROOT, "fixtures/screen-map-conformance/model.json"));
+    const { browserModel } = await loadBoth(readFileSync(resolve(REPO_ROOT, "fixtures/screen-map-conformance/model.json"), "utf8"));
 
     expect(browserModel.package).toBe("shop");
     const order = browserModel.object("Order")!;
@@ -66,149 +252,58 @@ describe("loadMetaModel + browser groupViews parity against /_meta", () => {
     expect(commandTargetOf(browserModel, ops[1]!, apis[0]!.package)).toEqual({ target: order });
   });
 
-  test("groupViews matches server groupViews on fixtures/screen-map-conformance/model.json", async () => {
-    const { root, browserModel } = await loadBoth(resolve(REPO_ROOT, "fixtures/screen-map-conformance/model.json"));
-
-    for (const serverObj of root.objects()) {
-      const browserObj = browserModel.object(serverObj.name)!;
-      for (const group of ["list", "view", "create", "update", "choice", "brief", "stamps"]) {
-        const expected = serverGroupViews(serverObj, group).map((e) => ({
-          text: e.text,
-          // Server returns `unresolved` for top-level place entries; browser resolves them as `place`.
-          kind: (e.kind === "unresolved" && browserModel.places?.().some((p) => p.name === e.text) ? "place" : e.kind) as string,
-          field: e.field?.name,
-          view: e.view?.name,
-          section: e.section?.name,
-        }));
-        const actual = groupViews(browserModel, browserObj, group).map((e) => ({
-          text: e.text,
-          kind: e.kind as string,
-          field: e.field?.name,
-          view: e.view?.name,
-          section: e.section?.name,
-        }));
-        expect(actual).toEqual(expected);
-      }
-    }
-  });
-
-  test("groupViews and takesInput match server on fixtures/explorer-conformance/groups", async () => {
-    const { root, browserModel } = await loadBoth(
-      resolve(REPO_ROOT, "fixtures/explorer-conformance/groups/project/metaobjects/meta.shop.json"),
+  test("shared helpers: view kinds, references, routes, permissions, command targets and package-qualified refs", async () => {
+    const { browserModel: shopModel } = await loadBoth(
+      readFileSync(resolve(REPO_ROOT, "fixtures/explorer-conformance/groups/project/metaobjects/meta.shop.json"), "utf8"),
     );
-
-    for (const serverObj of root.objects()) {
-      const browserObj = browserModel.object(serverObj.name)!;
-      for (const group of ["list", "view", "create", "update", "choice", "brief", "stamps"]) {
-        const expected = serverGroupViews(serverObj, group).map((e) => ({
-          text: e.text,
-          kind: e.kind,
-          field: e.field?.name,
-          view: e.view?.name,
-        }));
-        const actual = groupViews(browserModel, browserObj, group).map((e) => ({
-          text: e.text,
-          kind: e.kind,
-          field: e.field?.name,
-          view: e.view?.name,
-        }));
-        expect(actual).toEqual(expected);
-      }
-      for (const serverField of serverObj.fields()) {
-        const browserField = browserObj.fields().find((f) => f.name === serverField.name)!;
-        expect(takesInput(browserField, "create", browserObj)).toBe(serverTakesInput(serverField, "create", serverObj));
-        expect(takesInput(browserField, "update", browserObj)).toBe(serverTakesInput(serverField, "update", serverObj));
-      }
-    }
-
-    // View validators on `Order.email.entry` are readable in the browser model.
-    const order = browserModel.object("Order")!;
-    const emailEntry = order.fields().find((f) => f.name === "email")!.views().find((v) => v.name === "entry")!;
+    const shopOrder = shopModel.object("Order")!;
+    const emailEntry = shopOrder.fields().find((f) => f.name === "email")!.views().find((v) => v.name === "entry")!;
     expect(emailEntry.validators?.().map((v) => `${v.subType}:${v.name}`)).toEqual(["regex:looksLikeEmail"]);
 
-    // Shared helpers: choice, reference target, REST path, permissions, labels.
-    const customer = browserModel.object("Customer")!;
-    expect(choiceEntriesFor(browserModel, customer)).toEqual([{ key: "name", field: "name", view: "text" }]);
-    const customerId = order.fields().find((f) => f.name === "customerId")!;
-    const ref = referenceTargetFor(browserModel, order, customerId)!;
+    const customer = shopModel.object("Customer")!;
+    expect(choiceEntriesFor(shopModel, customer)).toEqual([{ key: "name", field: "name", view: "text" }]);
+    const customerId = shopOrder.fields().find((f) => f.name === "customerId")!;
+    const ref = referenceTargetFor(shopModel, shopOrder, customerId)!;
     expect(ref.entity).toBe("Customer");
     expect(ref.path).toBe("/customers");
     expect(ref.pkField).toBe("id");
     expect(ref.choice).toEqual([{ key: "name", field: "name", view: "text" }]);
     expect(entryLabel(customerId, undefined, { entity: ref.entity })).toBe("Customer");
     expect(entryViewKind(customerId, undefined)).toBe("number");
-    expect(pkFieldsOf(order)).toEqual(["id"]);
-    expect(restPathFor(order)).toBe("/orders");
-    expect(crudPermissionFor(browserModel, order, "update")).toBe("acme::shop.Order.update");
-  });
+    expect(pkFieldsOf(shopOrder)).toEqual(["id"]);
+    expect(restPathFor(shopOrder)).toBe("/orders");
+    expect(crudPermissionFor(shopModel, shopOrder, "update")).toBe("acme::shop.Order.update");
 
-  test("default groups, reserved action names, view kinds and command targets follow the server", async () => {
-    const raw = JSON.stringify({ "metadata.root": { package: "shop", children: [
-      { "object.entity": { name: "Order", children: [
-        { "source.rdb": { "@table": "orders" } },
-        { "field.long": { name: "id" } },
-        { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
-        { "field.timestamp": { name: "createdAt", "@dbDefault": "CURRENT_TIMESTAMP" } },
-        { "field.timestamp": { name: "stampedAt", "@default": "now" } },
-        { "field.date": { name: "day", "@default": "current_date" } },
-        { "field.time": { name: "at" } },
-        { "field.decimal": { name: "total", "@precision": 10, "@scale": 2 } },
-        { "group.views": { name: "create", "@views": ["total"] } },
-        { "group.views": { name: "list", "@views": ["id", "create"] } },
-      ] } },
-      { "object.entity": { name: "Line", children: [
-        { "source.rdb": { "@table": "lines" } },
-        { "field.long": { name: "orderId" } },
-        { "field.int": { name: "no" } },
-        { "identity.primary": { name: "pk", "@fields": ["orderId", "no"] } },
-      ] } },
-      { "object.value": { name: "Move", children: [
-        { "field.long": { name: "fromId", extends: "Order.id" } },
-        { "field.long": { name: "toId", extends: "Order.id" } },
-      ] } },
-      { "object.value": { name: "PartKey", children: [{ "field.int": { name: "no", extends: "Line.no" } }] } },
-      { "api.operational": { name: "Api", children: [
-        { "operation.command": { name: "move", "@inputRef": "Move" } },
-        { "operation.command": { name: "part", "@inputRef": "PartKey" } },
-      ] } },
-    ] } });
-    const loaded = await MetaDataLoader.fromString(raw, "json", { strict: true });
-    expect(loaded.errors).toEqual([]);
-    const model = loadMetaModel(canonicalSerializeEffective(loaded.root));
-    const order = model.object("Order")!;
-
-    for (const serverObj of loaded.root.objects()) {
-      for (const group of ["list", "create", "update"]) {
-        const actual = groupViews(model, model.object(serverObj.name)!, group);
-        const expected = serverGroupViews(serverObj, group);
-        expect(actual.map((e) => [e.text, e.kind, e.actionKind])).toEqual(expected.map((e) => [e.text, e.kind, e.actionKind]));
-      }
-    }
-    expect(["at", "total", "createdAt"].map((n) => entryViewKind(order.fields().find((f) => f.name === n)!, undefined)))
+    const { browserModel: edgeModel } = await loadBoth(REVIEW_CASES_MODEL);
+    const edgeOrder = edgeModel.object("Order")!;
+    expect(["at", "total", "createdAt"].map((n) => entryViewKind(edgeOrder.fields().find((f) => f.name === n)!, undefined)))
       .toEqual(["date", "number", "date"]);
-    expect(hasItemRouteFor(order)).toBe(true);
-    expect(hasItemRouteFor(model.object("Line")!)).toBe(false);
-    const api = model.apis!()[0]!;
-    expect(api.operations().map((op) => commandTargetOf(model, op, api.package))).toEqual([undefined, undefined]);
-    expect(resolveObjectRef(model, "billing::Order")).toBeUndefined();
-  });
-
-  test("a field that extends another entity's lifecycle field offers none of its transitions", () => {
-    const model = loadMetaModel({ "metadata.root": { package: "shop", children: [
-      { "object.entity": { name: "Order", children: [
-        { "field.enum": { name: "status", children: [{ "transition.action": { name: "finish" } }] } },
-        { "group.views": { name: "brief", "@views": ["finish"] } },
-      ] } },
-      { "object.entity": { name: "History", children: [
-        { "field.enum": {
-          name: "status", extends: "shop::Order.status", children: [{ "transition.action": { name: "finish" } }],
-        } },
-        { "group.views": { name: "brief", "@views": ["finish"] } },
-      ] } },
-    ] } });
-
-    const kinds = (name: string) => groupViews(model, model.object(name)!, "brief").map((e) => e.kind);
-    expect(kinds("Order")).toEqual(["action"]);
-    expect(kinds("History")).toEqual(["unresolved"]);
+    expect(hasItemRouteFor(edgeOrder)).toBe(true);
+    expect(hasItemRouteFor(edgeModel.object("Line")!)).toBe(false);
+    const api = edgeModel.apis!()[0]!;
+    expect(api.operations().map((op) => commandTargetOf(edgeModel, op, api.package))).toEqual([undefined, undefined]);
+    expect(resolveObjectRef(edgeModel, "billing::Order")).toBeUndefined();
+    // Overridden borrowed transition on Invoice is kept as action/transition; unchanged borrowed transition on History is excluded.
+    expect(groupViews(edgeModel, edgeModel.object("Invoice")!, "brief").map((e) => [e.text, e.kind, e.actionKind]))
+      .toEqual([["id", "field", undefined], ["finish", "action", "transition"]]);
+    expect(groupViews(edgeModel, edgeModel.object("History")!, "brief").map((e) => e.text)).toEqual(["id", "status"]);
+    // A place listed in group.views resolves as unresolved in groupViews (matching server; list descriptor handles pages separately).
+    expect(groupViews(edgeModel, edgeOrder, "list").find((e) => e.text === "today")?.kind).toBe("unresolved");
+    // Unchanged borrowed transition on an effective /_meta document is still excluded even when named in a group.
+    const borrowedEffective = loadMetaModel({
+      "metadata.root": {
+        package: "shop",
+        children: [
+          { "object.entity": { name: "Order", children: [
+            { "field.enum": { name: "status", children: [{ "transition.action": { name: "finish", "@from": ["open"], "@to": "closed" } }] } },
+          ] } },
+          { "object.entity": { name: "History", children: [
+            { "field.enum": { name: "status", extends: "shop::Order.status", children: [{ "transition.action": { name: "finish", "@from": ["open"], "@to": "closed" } }] } },
+            { "group.views": { name: "brief", "@views": ["finish"] } },
+          ] } },
+        ],
+      },
+    });
+    expect(groupViews(borrowedEffective, borrowedEffective.object("History")!, "brief").map((e) => e.kind)).toEqual(["unresolved"]);
   });
 });
