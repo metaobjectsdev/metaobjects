@@ -14,6 +14,7 @@ use metaobjects::naming::NamingRegistry;
 use metaobjects::timers::{
     MAX_TIMER_NAMES, OVERFLOW_TIMER_KIND, OVERFLOW_TIMER_NAME, TIMER_BUCKET_COUNT, TimerRegistry,
     default_timers, time_layer, timed, timed_async, try_timed, try_timed_async,
+    try_timed_async_with, try_timed_with,
 };
 use serde_json::json;
 
@@ -258,6 +259,67 @@ fn sync_and_async_helpers_count_failures_cancellations_and_deduplicate_layers() 
 
     assert_eq!(find(&sync_err).unwrap().calls, 1);
     assert_eq!(find(&sync_err).unwrap().failed, 1);
+
+    // Predicate helpers: refusals under 500 count as calls (not failures); 500+ count as failures.
+    let sync_pred = format!("{unique_prefix}::SyncPred");
+    let async_pred = format!("{unique_prefix}::AsyncPred");
+    let is_5xx = |status: &u16| *status >= 500;
+
+    assert_eq!(
+        try_timed_with(&sync_pred, "op", is_5xx, || Ok::<_, u16>(1)),
+        Ok(1)
+    );
+    assert_eq!(
+        try_timed_with(&sync_pred, "op", is_5xx, || Err::<i32, _>(404)),
+        Err(404)
+    );
+    assert_eq!(
+        try_timed_with(&sync_pred, "op", is_5xx, || Err::<i32, _>(409)),
+        Err(409)
+    );
+    assert_eq!(
+        try_timed_with(&sync_pred, "op", is_5xx, || Err::<i32, _>(503)),
+        Err(503)
+    );
+
+    assert_eq!(
+        block_on_ready(try_timed_async_with(&async_pred, "op", is_5xx, async {
+            PendingOnce(false).await;
+            Ok::<_, u16>(2)
+        })),
+        Ok(2)
+    );
+    assert_eq!(
+        block_on_ready(try_timed_async_with(&async_pred, "op", is_5xx, async {
+            PendingOnce(false).await;
+            Err::<i32, _>(404)
+        })),
+        Err(404)
+    );
+    assert_eq!(
+        block_on_ready(try_timed_async_with(&async_pred, "op", is_5xx, async {
+            PendingOnce(false).await;
+            Err::<i32, _>(500)
+        })),
+        Err(500)
+    );
+    {
+        let waker = noop_waker();
+        let mut cx = Context::from_waker(&waker);
+        let mut fut = Box::pin(try_timed_async_with(&async_pred, "op", is_5xx, async {
+            NeverReady.await;
+            Ok::<(), u16>(())
+        }));
+        assert!(matches!(fut.as_mut().poll(&mut cx), Poll::Pending));
+        drop(fut);
+    }
+
+    let snap2 = default_timers().snapshot();
+    let find2 = |n: &str| snap2.iter().find(|r| r.name == n).unwrap();
+    assert_eq!(find2(&sync_pred).calls, 4);
+    assert_eq!(find2(&sync_pred).failed, 1);
+    assert_eq!(find2(&async_pred).calls, 4);
+    assert_eq!(find2(&async_pred).failed, 2);
 
     assert_eq!(find(&sync_panic).unwrap().calls, 1);
     assert_eq!(find(&sync_panic).unwrap().failed, 1);

@@ -79,7 +79,6 @@ public class MavenLoaderDependenciesTest {
                 LoaderOptions.create(false, false, true), MetaDataLoader.SUBTYPE_MANUAL, "mojo-path");
         MavenLoaderConfiguration.configure(loader, null, MavenLoaderDependenciesTest.class.getClassLoader(),
                 List.of(root.resolve("metaobjects/meta.app.json").toString()), null, dependencies, Map.of());
-        dependencies.refuseUnownedPackages(loader.getRoot());
         return loader;
     }
 

@@ -27,7 +27,9 @@ pub use text_sort_case::{
     declared_entity_text_sort_cases, http_rs, is_text_sort_field, list_query_rs,
     model_has_text_sort_case, service_rs, store_rs,
 };
-pub use timers::{apply_timers_crate, http_rs_timed, service_rs_timed, store_rs_timed};
+pub use timers::{
+    apply_timers_crate, http_rs_timed, http_rs_timers_endpoint, service_rs_timed, store_rs_timed,
+};
 
 /// The text of `meta_http/src/list_query.rs`, the list-query parser of the `service-routes`
 /// generator's crates.

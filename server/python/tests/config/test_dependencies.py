@@ -372,35 +372,63 @@ def test_collection_in_scope_explicit_include_opts_the_package_in() -> None:
     assert c.in_scope("acme::common::Customer") is True
 
 
+def _dep(name: str = "acme-common", packages: tuple[str, ...] = ("acme::common",)) -> ResolvedDependency:
+    return ResolvedDependency(
+        name=name,
+        version="1.0.0",
+        packages=packages,
+        nodes=("acme::common::Customer",),
+        artifact_path=f"/fake/{name}.metaobjects.json",
+        source_id=f"dep:{name}/{name}.metaobjects.json",
+    )
+
+
 def test_refuse_unowned_packages_noop_when_nothing_is_imported() -> None:
-    result = MetaDataLoader.from_string('{"metadata.root":{"children":[]}}')
-    assert not result.errors
-    refuse_unowned_packages(result.root, frozenset(), frozenset())
-    refuse_unowned_packages(result.root, None, None)  # type: ignore[arg-type]
+    from metaobjects.loader.sources import InMemoryStringSource
+
+    src = InMemoryStringSource('{"metadata.root":{"children":[]}}', id="meta.app.json")
+    refuse_unowned_packages([src], ())
 
 
 def test_refuse_unowned_packages_raises_for_a_new_local_node_in_a_dependency_package() -> None:
+    from metaobjects.loader.sources import InMemoryStringSource
+
     doc = (
         '{"metadata.root":{"package":"acme::common","children":['
         '{"object.value":{"name":"Note","children":[{"field.string":{"name":"text"}}]}}'
         "]}}"
     )
-    result = MetaDataLoader.from_string(doc)
-    assert not result.errors
+    src = InMemoryStringSource(doc, id="meta.ext.json")
     with pytest.raises(ParseError) as e:
-        refuse_unowned_packages(result.root, frozenset({"acme::common"}), frozenset())
+        refuse_unowned_packages([src], (_dep(),))
     assert e.value.code == ErrorCode.ERR_DEPENDENCY_PACKAGE_NOT_OWNED
+    msg = str(e.value)
+    assert "acme::common::Note" in msg
+    assert "meta.ext.json" in msg
+    assert "acme-common" in msg
+    assert "overlay: true" in msg
 
 
-def test_refuse_unowned_packages_allows_a_node_already_in_imported_nodes() -> None:
-    # The overlay-merge outcome: the node's key IS one of the dependency's own
-    # `nodes` (it merged into the imported node, rather than declaring a new one).
-    doc = (
+def test_refuse_unowned_packages_refuses_same_name_without_overlay_and_allows_with_overlay() -> None:
+    from metaobjects.loader.sources import InMemoryStringSource
+
+    unmarked = InMemoryStringSource(
         '{"metadata.root":{"package":"acme::common","children":['
-        '{"object.value":{"name":"Note","children":[{"field.string":{"name":"text"}}]}}'
-        "]}}"
+        '{"object.entity":{"name":"Customer","children":[{"field.string":{"name":"nickname"}}]}}'
+        "]}}",
+        id="meta.stub.json",
     )
-    result = MetaDataLoader.from_string(doc)
-    refuse_unowned_packages(
-        result.root, frozenset({"acme::common"}), frozenset({"acme::common::Note"})
-    )  # no raise
+    with pytest.raises(ParseError) as e:
+        refuse_unowned_packages([unmarked], (_dep(),))
+    assert e.value.code == ErrorCode.ERR_DEPENDENCY_PACKAGE_NOT_OWNED
+    assert "acme::common::Customer" in str(e.value)
+    assert "meta.stub.json" in str(e.value)
+    assert "acme-common" in str(e.value)
+
+    marked = InMemoryStringSource(
+        '{"metadata.root":{"package":"acme::common","children":['
+        '{"object.entity":{"name":"Customer","overlay":true,"children":[{"field.string":{"name":"nickname"}}]}}'
+        "]}}",
+        id="meta.ov.json",
+    )
+    refuse_unowned_packages([marked], (_dep(),))  # no raise

@@ -22,11 +22,18 @@ import com.google.gson.JsonSyntaxException;
 import com.metaobjects.ErrorCode;
 import com.metaobjects.MetaData;
 import com.metaobjects.MetaDataException;
-import com.metaobjects.MetaRoot;
-import com.metaobjects.object.MetaObject;
+import com.metaobjects.loader.MetaDataSource;
+import com.metaobjects.loader.parser.yaml.YamlDesugar;
+import com.metaobjects.registry.MetaDataRegistry;
 import com.metaobjects.registry.RegistryManifest;
+import com.metaobjects.source.ErrorSource;
+import com.metaobjects.source.JsonSource;
+import com.metaobjects.source.YamlSource;
+import com.metaobjects.util.MetaDataUtil;
+import org.yaml.snakeyaml.Yaml;
 
 import java.io.IOException;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -624,34 +631,62 @@ public final class Dependencies {
         return false;
     }
 
-    /**
-     * FR-023 §11.5 — a consumer may not declare a NEW top-level node into a package one of its
-     * dependencies owns. Imported-ness is decided by PACKAGE, so such a node would otherwise be
-     * excluded from this project's own codegen with no output and no error. An overlay of the
-     * dependency's own node is untouched: its key is in {@code importedNodes}. Called AFTER the
-     * loader's own errors, never before (an overlay whose target the upstream removed fails first,
-     * with its own coded error).
-     */
-    public static void refuseUnownedPackages(MetaRoot root, Set<String> importedPackages, Set<String> importedNodes) {
-        if (importedPackages == null || importedPackages.isEmpty()) return;
-        // ADR-0039 SANCTIONED own-accessor case: a root-level scan. MetaRoot has no super, so own
-        // and effective children are the same set, and the question is "what did this tree declare
-        // at the top level", which is the own layer by definition. Requirements too: a publisher may
-        // export its ledger, and a new requirement in its package would read as the publisher's to
-        // every gate that keys the ledger by package.
-        List<MetaData> topLevel = new ArrayList<>(root.getChildren(MetaObject.class, false));
-        topLevel.addAll(root.getChildren(com.metaobjects.requirement.MetaRequirement.class, false));
-        for (MetaData node : topLevel) {
-            String key = node.getName();
-            String pkg = packageOf(key);
-            if (!importedPackages.contains(pkg) || importedNodes.contains(key)) continue;
-            throw new MetaDataException("\"" + key + "\" is declared here, but the package \"" + pkg
-                    + "\" belongs to a metadata dependency this project imports, and \"" + key
-                    + "\" is not one of the nodes that dependency exports. Declare it in a package this project "
-                    + "owns and 'extends' the dependency's node if it needs its shape; if it was meant to AMEND "
-                    + "the dependency's node, give it that node's name and 'overlay: true'; if this project "
-                    + "really does own \"" + pkg + "\", name it in 'scope.include' and stop importing it.",
-                    ErrorCode.ERR_DEPENDENCY_PACKAGE_NOT_OWNED);
+    /** FR-023 — refuses any unmarked local top-level declaration in a dependency's package before merge. */
+    public static void refuseUnownedPackages(List<MetaDataSource> sources, List<ResolvedDependency> dependencies,
+                                             MetaDataRegistry registry) {
+        if (dependencies == null || dependencies.isEmpty() || sources == null || sources.isEmpty()) return;
+        Map<String, String> owners = new HashMap<>();
+        for (ResolvedDependency dep : dependencies) for (String pkg : dep.packages()) owners.putIfAbsent(pkg, dep.name());
+        if (owners.isEmpty()) return;
+        for (MetaDataSource source : sources) {
+            String id = source.getId();
+            if (id.startsWith(SOURCE_ID_PREFIX) || id.startsWith("library:")) continue;
+            JsonElement doc;
+            try {
+                String text = source.read();
+                if (text.startsWith("\uFEFF")) text = text.substring(1);
+                doc = source.getFormat() == MetaDataSource.MetaDataFormat.YAML
+                        ? YamlDesugar.desugar(new Yaml().compose(new StringReader(text)), registry).canonical
+                        : JsonParser.parseString(text);
+            } catch (IOException | RuntimeException e) { continue; }
+            if (doc == null || !doc.isJsonObject()) continue;
+            JsonObject obj = doc.getAsJsonObject();
+            JsonElement rootEl = obj.has("metadata.root") ? obj.get("metadata.root") : obj.get("metadata");
+            if (rootEl == null || !rootEl.isJsonObject()) continue;
+            JsonObject root = rootEl.getAsJsonObject();
+            String rootPkg = jsonStr(root, "package").trim();
+            if (!root.has("children") || !root.get("children").isJsonArray()) continue;
+            for (JsonElement item : root.getAsJsonArray("children")) {
+                if (!item.isJsonObject()) continue;
+                for (Map.Entry<String, JsonElement> e : item.getAsJsonObject().entrySet()) {
+                    String name = "", pkg = rootPkg;
+                    boolean overlay = false;
+                    if (e.getValue().isJsonObject()) {
+                        JsonObject body = e.getValue().getAsJsonObject();
+                        name = jsonStr(body, "name");
+                        String own = jsonStr(body, "package");
+                        if (!own.trim().isEmpty()) {
+                            try { pkg = MetaDataUtil.expandPackageForPath(rootPkg, own); }
+                            catch (IllegalStateException overDrop) { continue; }
+                        }
+                        overlay = body.has("overlay") && body.get("overlay").isJsonPrimitive()
+                                && body.get("overlay").getAsJsonPrimitive().isBoolean() && body.get("overlay").getAsBoolean();
+                    } else if (e.getValue().isJsonPrimitive() && e.getValue().getAsJsonPrimitive().isString()) name = e.getValue().getAsString();
+                    if (name.isEmpty() || overlay) continue;
+                    String dep = owners.get(pkg);
+                    if (dep == null) continue;
+                    String fqn = pkg.isEmpty() ? name : pkg + "::" + name;
+                    ErrorSource env = source.getFormat() == MetaDataSource.MetaDataFormat.YAML ? new YamlSource(List.of(id), "$") : new JsonSource(List.of(id), "$");
+                    throw new MetaDataException(
+                            "\"" + fqn + "\" is declared in \"" + id + "\", but package \"" + pkg + "\" belongs to dependency \"" + dep
+                                    + "\". Delete the local declaration (or move it to a package you own), or mark it with overlay: true to amend the dependency's node.",
+                            ErrorCode.ERR_DEPENDENCY_PACKAGE_NOT_OWNED, env);
+                }
+            }
         }
+    }
+
+    private static String jsonStr(JsonObject o, String key) {
+        return o.has(key) && o.get(key).isJsonPrimitive() && o.get(key).getAsJsonPrimitive().isString() ? o.get(key).getAsString() : "";
     }
 }

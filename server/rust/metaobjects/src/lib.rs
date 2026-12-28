@@ -56,6 +56,7 @@ pub mod sources;
 pub mod systems_cron;
 pub mod systems_rules;
 pub mod timers;
+pub mod timers_endpoint;
 pub mod timing;
 pub mod validate;
 pub mod yaml;

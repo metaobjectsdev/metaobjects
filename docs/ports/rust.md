@@ -568,27 +568,78 @@ Absent or `false` leaves generated code byte-identical. Nothing about timers is 
 ```
 
 Timers live in `metaobjects::timers` (`TimerRegistry`, `TimerSnapshotRow`, `default_timers`,
-`timed`, `try_timed`, `timed_async`, `try_timed_async`, `time_layer` — zero new dependencies, no
-background thread, no `unsafe`, thread- and async-safe, recovers from poisoned locks without
-panicking). Each `(name, kind)` pair keeps one fixed-size record — calls, failures, total, fastest,
-slowest, and 100 logarithmic buckets for `p50_ms`, `p95_ms`, and `p99_ms` — capped at 10,000
-distinct names per process with a single overflow row (`__other__` / `overflow`) for any beyond the
-cap. A call crossing multiple instrumented layers is timed once at the outermost layer. Failing
-calls, panics, and cancelled (dropped) futures are counted as failures while errors pass through
-unchanged; refusals with status under 500 (including constraint violations) count as calls and not
-failures. Reading via `default_timers().snapshot()` never resets counters.
+`timed`, `try_timed`, `try_timed_with`, `timed_async`, `try_timed_async`, `try_timed_async_with`,
+`time_layer` — zero new dependencies, no background thread, no `unsafe`, thread- and async-safe,
+recovers from poisoned locks without panicking). Each `(name, kind)` pair keeps one fixed-size
+record — calls, failures, total, fastest, slowest, and 100 logarithmic buckets for `p50_ms`,
+`p95_ms`, and `p99_ms` — capped at 10,000 distinct names per process with a single overflow row
+(`__other__` / `overflow`) for any beyond the cap. A call crossing multiple instrumented layers is
+timed once at the outermost layer. Generated route, service, and store hooks count failing calls,
+panics, and cancelled (dropped) futures as failures while passing errors through unchanged, and
+skip refusals with status under 500 (including constraint violations) so they count as calls and
+not failures. Reading via `default_timers().snapshot()` never resets counters.
 
 Hand-written code can time any plain or async step in one line, whether `timers.generate` is on or
-off:
+off. `try_timed` and `try_timed_async` count every `Err` as a failure; `try_timed_with` and
+`try_timed_async_with` take a predicate so you can tell them which errors count as failures (for
+example, skipping refusals under 500):
 
 ```rust
-use metaobjects::timers::{timed, try_timed_async};
+use metaobjects::timers::{timed, try_timed_async, try_timed_async_with};
 
 let quote = try_timed_async("acme::shipping::Shipment", "priceCheck", price_order(&order)).await?;
+let row = try_timed_async_with(
+    "acme::shipping::Shipment",
+    "lookup",
+    |e| e.status() >= 500,
+    svc.get_shipment(id),
+)
+.await?;
 let tax = timed("acme::shipping::Shipment", "taxCalc", || compute_tax(&quote));
 ```
 
-Pass the full model name (`package::Entity`) so the row matches generated rows.
+Pass the full model name (`package::Entity`) so the row matches generated rows. Projects that
+ejected the `repository` generator before timers existed should run `cargo meta eject repository`
+again before turning `timers.generate` on so `meta_store::is_constraint` is present and store calls
+are timed.
+
+### Reading timings: the `timers` library
+
+Opt into `"libraries": ["timers"]` in `.metaobjects/config.json` to add the `metaobjects::timers`
+read surface (`TimerQuestion`, `TimerRow`, and `GET /timers` on `api.operational` `Timers` with
+permission `timers.read`). It declares no tables and no new metadata words, loads in every port,
+and is independent of `"timers": { "generate": true }` — it works with hand-written `timed` /
+`timed_async` calls alone.
+
+Mount the axum answering route with `meta_http::timers_router`, passing the **name** of the
+environment variable that holds a declared secret of the project (`credential.secret` or a
+`@secret: true` field on `object.settings`):
+
+```rust
+let app = routes.merge(meta_http::timers_router("TIMERS_KEY", "/api"));
+```
+
+The generator writes `meta_http` with `timers_router` only when the project has generated routes
+and either `"libraries"` includes `"timers"` or `"timers": { "generate": true }` is on. A project
+with the `timers` library and no generated routes mounts `GET /timers` itself with
+`metaobjects::timers_endpoint`.
+
+When the environment variable named by `key_env` is unset or empty, `timers_router` returns an
+empty `axum::Router` so the address does not exist. When it is set, callers send
+`Authorization: Bearer <key>`; a missing or wrong key is compared in constant time (salted SHA-256
+digest with `std::hint::black_box`, `#![forbid(unsafe_code)]`, zero new dependencies) and answered
+with the same empty `404` as any unknown address (non-GET requests also answer `404`), and no key
+is ever stored in plain text or logged. `metaobjects::timers_endpoint` also exposes the
+framework-free `create_timers_guard`, `parse_query`, `query_timers`, `wants_timers_json`,
+`format_timers_text`, `format_timers_json`, and `evaluate_timers_request` helpers for custom
+transports.
+
+Five optional query filters narrow the answer — `includeZero` (default `false`), `slowerThanMs`
+(95th percentile strictly above the threshold), `minCalls`, `changedSince` (ISO-8601 timestamp or
+UTC `HH:MM`), and `top` (default `50`, ordered by share of total time descending). An unknown
+filter or invalid value answers `400` (`invalid_filter_field` / `invalid_filter_value`). Reading
+never resets counters. Compact text (`text/plain; charset=utf-8`) is the default; send
+`Accept: application/json` for a `TimerRow[]` JSON array.
 
 ### `requirements` and `agent-docs`: the requirement and agent pages
 
@@ -785,7 +836,7 @@ outright.
 | `source-resolution-conformance` | all 30 cases |
 | `provider-composition-conformance` | all 18 cases (11 error-shape, 4 compose-load, 3 attr-ownership): the provider error codes and `ERR_REGISTRY_SEALED` through `providers::compose_registry`, a consumer provider's `extend` of a core subtype surviving a strict load, and the owner `TypeRegistry::attr_owner` and `common_attr_owner` report for each attribute (ADR-0062), from the corpus's canonical named providers (`metaobjects/tests/provider_composition_conformance.rs`) |
 | `reference-source-conformance` | all 6 cases: a `reference: true` source loads so references resolve against it, a node declared only in reference files is a reference node no generator emits, and a `template.*` declared only there is refused (`ERR_REFERENCE_SOURCE_TEMPLATE`) |
-| `dependency-conformance` | the resolution arm, all 40 cases: a declared dependency loads from its committed snapshot (`.metaobjects/deps/<name>/`), verified against `.metaobjects/deps.lock.json` (a stale, missing or mismatched snapshot is `ERR_DEPENDENCY_SNAPSHOT_STALE`), its objects are left out of generation unless `scope.include` names their package (except reached dependency value objects and their shared enums, which are generated with the app and refused if `scope.exclude` rules one out; pinned by the 3 codegen cases in `imported_nodes.rs`), and a new node declared into its package is refused (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`). The rules case is asserted through `rules_check::check_rules`: a dependency's own operations and derived commands are not reported. The 7 ledger cases are asserted through `metaobjects::requirement_check::scan_requirements`, the same scan the requirement gate applies. The check arm, all 11 cases, through `dependency_check::check_dependencies`, the engine behind `verify --deps` |
+| `dependency-conformance` | the resolution arm, all 44 cases: a declared dependency loads from its committed snapshot (`.metaobjects/deps/<name>/`), verified against `.metaobjects/deps.lock.json` (a stale, missing or mismatched snapshot is `ERR_DEPENDENCY_SNAPSHOT_STALE`), its objects are left out of generation unless `scope.include` names their package (except reached dependency value objects and their shared enums, which are generated with the app and refused if `scope.exclude` rules one out; pinned by the 3 codegen cases in `imported_nodes.rs`), and any unmarked local top-level node declared into its package is refused before merge (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`). The rules case is asserted through `rules_check::check_rules`: a dependency's own operations and derived commands are not reported. The 7 ledger cases are asserted through `metaobjects::requirement_check::scan_requirements`, the same scan the requirement gate applies. The check arm, all 11 cases, through `dependency_check::check_dependencies`, the engine behind `verify --deps` |
 | `scope-conformance` | all 10 cases, through `metaobjects::scope`, the matcher `migrate.scope` is read with |
 | `shared-model-conformance` | all 15 cases (9 publish, 6 refusal), through `metaobjects::shared_model`, the engine the `shared-model` generator calls (`metaobjects/tests/shared_model_conformance.rs`) |
 | `naming-conformance` | all of it |

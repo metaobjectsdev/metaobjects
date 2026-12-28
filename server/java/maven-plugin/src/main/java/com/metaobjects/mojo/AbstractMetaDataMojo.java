@@ -1176,11 +1176,6 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
         // generate and verify goals.
         failOnLoaderErrors(loader);
 
-        // FR-023 §11.5: refuse a new top-level node declared into a package a dependency owns. After
-        // the loader's own errors, never before (an overlay whose target the upstream removed fails
-        // first, with its own coded error).
-        dependencies.refuseUnownedPackages(loader.getRoot());
-
         return loader;
     }
 

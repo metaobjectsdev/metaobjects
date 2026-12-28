@@ -153,10 +153,10 @@ export interface Collection {
   /** FR-023 — the sorted union of every dependency's `packages`: THE exclusion
    *  key (DESIGN §11.5). Package-keyed, not node-keyed. */
   readonly importedPackages: readonly string[];
-  /** FR-023 — the union of every dependency's `nodes`. Read by ONE consumer, the
-   *  `ERR_DEPENDENCY_PACKAGE_NOT_OWNED` refusal, which needs it to tell an
-   *  overlay of an imported node from a new local declaration in its package. NOT
-   *  the exclusion key. */
+  /** FR-023 — package name to owning dependency name, read by the pre-merge
+   *  `ERR_DEPENDENCY_PACKAGE_NOT_OWNED` refusal so the error names the dependency. */
+  readonly importedPackageOwners: ReadonlyMap<string, string>;
+  /** FR-023 — the union of every dependency's `nodes`. NOT the exclusion key. */
   readonly importedNodes: ReadonlySet<string>;
   /** FR-023 — is `fqn` in a package one of this project's dependencies owns?
    *  Imported metadata is loaded so the project's own model can RESOLVE against
@@ -529,6 +529,9 @@ export async function resolveCollection(
     ]),
     referenceIds: new Set(referenceFileIds.values()),
     importedPackages: [...importedPackages].sort(),
+    importedPackageOwners: new Map(
+      dependencies.flatMap((d) => d.packages.map((p): [string, string] => [p, d.name])),
+    ),
     importedNodes,
     imported,
     // Canonical (content) order, from `resolveSources`'s own ordering — so this
