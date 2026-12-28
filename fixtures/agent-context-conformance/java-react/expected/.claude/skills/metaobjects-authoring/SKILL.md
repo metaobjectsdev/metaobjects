@@ -53,7 +53,7 @@ This file covers what almost every model needs. The topics below live in
 | `references/adopting-existing-models.md` | moving existing Zod, Drizzle or Pydantic models into the model: the step-by-step recipe, and how to prove the generated types match before the switch |
 | `references/choosing-a-shape.md` | no row of "Canonical form for common field needs" fits; you need the full UUID / timestamp / URI / `@autoSet` rule; or you are registering your own vocabulary |
 | `references/semantic-modelling.md` | **open first** when adding or changing custom vocabulary (a type, subtype, attribute or provider), or asked to put a config file, a script or infrastructure "in the metadata" |
-| `references/json-columns.md` | a JSON column beyond the ladder below: coverage per port, `field.map` at runtime, version caveats, bag → native array |
+| `references/json-columns.md` | a JSON column beyond the ladder below: coverage per port, `field.map` at runtime, bag → native array |
 | `references/identities-and-indexes.md` | declaring a primary, secondary or reference identity, an FK, or a non-unique `index.lookup` |
 | `references/sources.md` | the `source.rdb` shape and `@kind`; a store MetaObjects does not manage; a derived or computed column (reach for an entity read-view first) |
 | `references/abstracts-and-overlay.md` | a shared `abstract` base, `extends`, or a layered `overlay` file |
@@ -312,7 +312,7 @@ third-party or LLM response stored verbatim, a column whose shape genuinely diff
 `Preference` is already an `object.value` in the same repo is one line from the typed rung.
 
 A worked line per rung, the objections that are not reasons to take the bag, per-port
-coverage, `field.map` at runtime, version caveats, and migrating a bag to a native array are
+coverage, `field.map` at runtime, and migrating a bag to a native array are
 in `references/json-columns.md`. If your codebase or a library already owns the value-object
 class, keep its fields in the `object.value` and mark it `@provided: true` (ADR-0026): no class
 is generated, validation and storage stay driven by the model, and your port's generator config

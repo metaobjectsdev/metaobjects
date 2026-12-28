@@ -111,3 +111,30 @@ def test_meta_and_docs_endpoints_serve_view_groups_and_view_validators() -> None
 
     expected_docs = (corpus() / "groups" / "expected.json").read_text(encoding="utf-8")
     assert meta_docs_json(root) == expected_docs
+
+
+def test_meta_json_serves_screens_groups_views_and_places_on_screen_map_conformance() -> None:
+    import json
+
+    model_path = _fixtures_root().parent / "screen-map-conformance" / "model.json"
+    result = MetaDataLoader.from_string(model_path.read_text(encoding="utf-8"), strict=True)
+    assert not result.errors, result.errors
+
+    served = meta_json(result.root)
+    assert served == canonical_serialize_effective(result.root)
+
+    top = json.loads(served)["metadata.root"]["children"]
+    order = next(c["object.entity"] for c in top if c.get("object.entity", {}).get("name") == "Order")
+    groups = [c["group.views"] for c in order["children"] if "group.views" in c]
+    assert [g["name"] for g in groups] == ["stamps", "list", "brief", "extras"]
+    assert next(g["@views"] for g in groups if g["name"] == "list") == [
+        "id", "id.link", "orderNumber.open", "customerId", "email.customer", "externalUrl", "importOrders",
+    ]
+
+    places = [c["place.page"] for c in top if "place.page" in c]
+    assert [p["name"] for p in places] == ["create", "today", "customer", "importOrders"]
+    assert next(p["@opens"] for p in places if p["name"] == "today") == [
+        "Order.list", "Order.brief", "OrderSummary.list", "importOrders",
+    ]
+    steps = [c["place.page"]["name"] for c in next(p["children"] for p in places if p["name"] == "importOrders")]
+    assert steps == ["importUpload", "importCheck", "importDone"]

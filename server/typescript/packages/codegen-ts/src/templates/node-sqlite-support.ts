@@ -57,7 +57,7 @@ function writeTypes(w: TsWriter): void {
       /** For a mapped enum: what the column stores for each member. */
       readonly stored?: Readonly<Record<string, string | number>>;
       /** Filled in on a write, whatever the caller sent. */
-      readonly auto?: "uuid" | "onCreate" | "onUpdate";
+      readonly auto?: "uuid" | "increment" | "onCreate" | "onUpdate";
     }
 
     /** The columns of a table or view, by field name. */
@@ -81,12 +81,15 @@ function writeTypes(w: TsWriter): void {
       readonly sort: Readonly<Record<string, "asc" | "desc">>;
       /** The primary key's fields, which order rows whose sort values are equal. Empty for rows with no key. */
       readonly key: readonly string[];
-      /** The largest limit a caller may ask for. */
-      readonly maxLimit: number;
+      /** The largest limit a caller may ask for, or undefined for no upper limit. */
+      readonly maxLimit?: number | undefined;
     }
 
     export type SqliteValue = string | number | bigint | null;
     export type SqliteRow = Record<string, unknown>;
+    export type SqliteRowKey = SqliteValue | Readonly<Record<string, SqliteValue>>;
+    export interface SqliteListOptions<K = SqliteRowKey> { readonly onBadRow?: ((key: K, error: unknown) => void) | undefined; }
+    export interface SqliteUpsertOptions { readonly conflictWhere?: string | undefined; readonly updateWhere?: SqliteQuery | undefined; }
 
     /** A SQL fragment and the values bound to its placeholders. */
     export interface SqliteQuery {
@@ -233,6 +236,38 @@ function writeCodecs(w: TsWriter): void {
       }
       return out as T;
     }
+
+    function readKeyValue(columns: SqliteColumns, field: string, row: SqliteRow): SqliteValue {
+      const column = own(columns, field);
+      const raw = column === undefined ? undefined : row[column.name];
+      if (column === undefined || raw === null || raw === undefined) return null;
+      try {
+        const decoded = fromSqlite(column, field, raw);
+        if (typeof decoded === "string" || typeof decoded === "number" || typeof decoded === "bigint") return decoded;
+      } catch {
+        // Key column itself failed to decode; report its raw stored value.
+      }
+      return typeof raw === "string" || typeof raw === "number" || typeof raw === "bigint" ? raw : String(raw);
+    }
+
+    function rowKey(rules: SqliteListRules, row: SqliteRow): SqliteRowKey {
+      if (rules.key.length === 0) return null;
+      if (rules.key.length === 1) return readKeyValue(rules.columns, rules.key[0]!, row);
+      return Object.fromEntries(rules.key.map((field) => [field, readKeyValue(rules.columns, field, row)]));
+    }
+
+    /** Decode every row; with \`onBadRow\`, skip a row that fails to decode and report its key and error. */
+    export function decodeRows<T, K = SqliteRowKey>(
+      rules: SqliteListRules, rows: readonly SqliteRow[], decode: (row: SqliteRow) => T, onBadRow?: (key: K, error: unknown) => void,
+    ): T[] {
+      if (onBadRow === undefined) return rows.map(decode);
+      if (typeof onBadRow !== "function") refuse("onBadRow", "a function");
+      const out: T[] = [];
+      for (const row of rows) {
+        try { out.push(decode(row)); } catch (error) { onBadRow(rowKey(rules, row) as K, error); }
+      }
+      return out;
+    }
   `);
 }
 
@@ -259,37 +294,70 @@ function writeStatements(w: TsWriter): void {
       return own(table.columns, field) ?? refuse(field, "a column of " + table.name);
     }
 
-    /**
-     * Insert the declared fields of \`data\` and return the stored row. A field left out keeps its
-     * column default, and null stores NULL where the field is not required. Generated ids are always
-     * minted here; so are the automatic timestamps, unless \`preserve\` keeps the ones \`data\` carries.
-     */
-    export function insertRow(db: DatabaseSync, table: SqliteTable, data: object, preserve = false): SqliteRow {
-      const input = data as Record<string, unknown>;
-      const now = new Date().toISOString();
+    function buildInsert(
+      table: SqliteTable, input: Record<string, unknown>, now: string, preserve: boolean, preserveKey: boolean, upsert: boolean,
+    ): { readonly names: string[]; readonly params: SqliteValue[] } {
       const names: string[] = [];
       const params: SqliteValue[] = [];
       for (const field of table.create) {
         const column = columnOf(table, field);
         let value = input[field];
-        if (column.auto === "uuid") {
-          value = crypto.randomUUID();
+        if (column.auto === "uuid" || column.auto === "increment") {
+          if (!preserveKey && value !== undefined) refuse(field, "no value (generated on create; use the import insert to keep one)");
+          if (value === undefined) { if (column.auto === "increment") continue; value = crypto.randomUUID(); }
+        } else if (column.auto === "onUpdate" && upsert) {
+          value = column.notNull === true ? now : null;
         } else if (column.auto !== undefined && (!preserve || value === undefined || value === null)) {
           value = now;
         }
-        if (value === undefined) {
-          if (table.required.includes(field)) {
-            refuse(field, "a value");
-          }
-          continue;
-        }
+        if (value === undefined) { if (table.required.includes(field)) refuse(field, "a value"); continue; }
         names.push(quoted(column.name));
         params.push(toSqlite(column, field, value));
       }
-      const values = names.length === 0
-        ? " DEFAULT VALUES"
-        : " (" + names.join(", ") + ") VALUES (" + names.map(() => "?").join(", ") + ")";
+      return { names, params };
+    }
+
+    /** Insert the declared fields of \`data\` and return the stored row; \`preserve\` keeps timestamps and \`preserveKey\` keeps generated ids. */
+    export function insertRow(db: DatabaseSync, table: SqliteTable, data: object, preserve = false, preserveKey = false): SqliteRow {
+      const { names, params } = buildInsert(table, data as Record<string, unknown>, new Date().toISOString(), preserve, preserveKey, false);
+      const values = names.length === 0 ? " DEFAULT VALUES" : " (" + names.join(", ") + ") VALUES (" + names.map(() => "?").join(", ") + ")";
       return selectOne(db, { sql: "INSERT INTO " + quoted(table.name) + values + returning(table.columns), params })!;
+    }
+
+    /** Insert \`data\` or update the row matching \`conflictFields\` via ON CONFLICT; \`onCreate\` runs on insert and \`onUpdate\` on update. */
+    export function upsertRow(
+      db: DatabaseSync, table: SqliteTable, data: object, conflictFields: readonly string[], opts?: SqliteUpsertOptions,
+    ): SqliteRow {
+      const input = data as Record<string, unknown>;
+      for (const field of conflictFields) {
+        columnOf(table, field);
+        if (input[field] === undefined || input[field] === null) refuse(field, "a value");
+      }
+      const now = new Date().toISOString();
+      const { names, params: insertParams } = buildInsert(table, input, now, false, false, true);
+      const conflictSet = new Set(conflictFields);
+      const sets: string[] = [];
+      const updateParams: SqliteValue[] = [];
+      for (const field of table.update) {
+        if (conflictSet.has(field)) continue;
+        const column = columnOf(table, field);
+        const value = column.auto === "onUpdate" ? now : input[field];
+        if (value === undefined) continue;
+        sets.push(quoted(column.name) + " = ?");
+        updateParams.push(column.auto === "onUpdate" ? now : toSqlite(column, field, value));
+      }
+      if (sets.length === 0) { const first = quoted(columnOf(table, conflictFields[0]!).name); sets.push(first + " = excluded." + first); }
+      const values = " (" + names.join(", ") + ") VALUES (" + names.map(() => "?").join(", ") + ")";
+      const conflictCols = conflictFields.map((f) => quoted(columnOf(table, f).name)).join(", ");
+      const target = " ON CONFLICT (" + conflictCols + ")" + (opts?.conflictWhere === undefined ? "" : " WHERE " + opts.conflictWhere);
+      const updateWhere = opts?.updateWhere;
+      const updateClause = " DO UPDATE SET " + sets.join(", ") + (updateWhere === undefined ? "" : " WHERE " + updateWhere.sql);
+      const row = selectOne(db, {
+        sql: "INSERT INTO " + quoted(table.name) + values + target + updateClause + returning(table.columns),
+        params: [...insertParams, ...updateParams, ...(updateWhere?.params ?? [])],
+      });
+      if (row === undefined) throw new RangeError(table.name + ": conflict on " + conflictFields.join(", ") + " matched a row outside this scope");
+      return row;
     }
 
     /**
@@ -440,7 +508,7 @@ function writeListQuery(w: TsWriter): void {
       }
       const out: string[] = [];
       for (const [key, value] of Object.entries(filter) as [string, unknown][]) {
-        if (value === undefined || (depth === 0 && (key === "limit" || key === "offset" || key === "sort"))) {
+        if (value === undefined || (depth === 0 && (key === "limit" || key === "offset" || key === "sort" || key === "onBadRow"))) {
           continue;
         }
         if (key !== "or" && key !== "and") {
@@ -523,7 +591,7 @@ function writeListQuery(w: TsWriter): void {
       const params: SqliteValue[] = [...(scope?.params ?? [])];
       const where = [...(scope === undefined ? [] : [scope.sql]), ...conditions(rules, opts, 0, params)];
       let sql = select + (where.length === 0 ? "" : " WHERE " + where.join(" AND ")) + orderBy(rules, page.sort);
-      const limit = pageBound("limit", page.limit, rules.maxLimit);
+      const limit = pageBound("limit", page.limit, rules.maxLimit ?? Number.MAX_SAFE_INTEGER);
       const offset = pageBound("offset", page.offset, Number.MAX_SAFE_INTEGER);
       if (limit !== undefined || offset !== undefined) {
         sql += " LIMIT ?";
@@ -534,6 +602,14 @@ function writeListQuery(w: TsWriter): void {
         params.push(offset);
       }
       return { sql, params };
+    }
+
+    /** Count rows of \`from\` matching the filter of \`opts\`, checked against \`rules\`; \`scope\` always applies. */
+    export function countRows(db: DatabaseSync, rules: SqliteListRules, from: string, opts: object = {}, scope?: SqliteQuery): number {
+      const params: SqliteValue[] = [...(scope?.params ?? [])];
+      const where = [...(scope === undefined ? [] : [scope.sql]), ...conditions(rules, opts, 0, params)];
+      const sql = "SELECT COUNT(*) AS n FROM " + quoted(from) + (where.length === 0 ? "" : " WHERE " + where.join(" AND "));
+      return Number(selectOne(db, { sql, params })!["n"]);
     }
   `);
 }

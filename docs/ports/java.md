@@ -8,6 +8,8 @@ plus the `metaobjects-maven-plugin` for build-time codegen (`mvn metaobjects:gen
 not load on 17) and Spring Boot 3.x (the generated code uses `jakarta.*` and Spring Web MVC 6;
 Spring Boot 2 and `javax.*` are not supported).
 
+Generated records need Java 16 or newer; the generated shared enums also compile on Java 8.
+
 **Keep your ORM (JPA, Hibernate, jOOQ, JDBC).** You do not have to adopt the OMDB runtime or
 replace your entities. `SpringDtoGenerator` (`dto`) writes a record per concrete entity or
 projection, whatever its source, with jakarta validation annotations, and
@@ -69,15 +71,15 @@ requirement gate) and `eject -Dlist` (owned-copy status) are the diagnostics the
 
 ## Install
 
-Set `${metaobjects.version}` to the current Maven Central release (`8.3.5`) — both
+Set `${metaobjects.version}` to the current Maven Central release (`8.3.6`) — both
 the dependency and plugin blocks below resolve it from one `<properties>` entry. The
-artifacts and the generated records need Java 21, so set the compiler level here too (Maven
+MetaObjects artifacts need Java 21, so set the compiler level here too (Maven
 defaults to Java 8, where `mvn compile` fails with "records are not supported in -source 8"):
 
 ```xml
 <!-- pom.xml -->
 <properties>
-  <metaobjects.version>8.3.5</metaobjects.version>
+  <metaobjects.version>8.3.6</metaobjects.version>
   <spring-boot.version>3.3.5</spring-boot.version>
   <maven.compiler.release>21</maven.compiler.release>
   <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -542,10 +544,10 @@ name in every port.
 | Stable name | Generator | Module | Output |
 |---|---|---|---|
 | `routes` | `SpringControllerGenerator` | `metaobjects-codegen-spring` | One `<Entity>Controller.java` per writable entity (`source.rdb @kind="table"`). Spring Boot 3.x / Spring Web MVC. Five CRUD endpoints (GET list / GET by id / POST / PATCH + PUT / DELETE) matching the cross-port [REST API contract](../features/api-contract.md). `?sort`, `?limit/?offset`, `?withCount=1` envelope, 404 + 400 envelopes per the contract. Filter operators (`eq/ne/gt/gte/lt/lte/in/like/isNull`) ship via the generated `<Entity>FilterAllowlist` + the runtime `FilterParser`, wired directly into the list handler. |
-| `dto` | `SpringDtoGenerator` | `metaobjects-codegen-spring` | One `<Entity>Dto.java` per entity as a Java 21 `record`. Wrapped-primitive components (`Long`, `Integer`, `Boolean`) so missing JSON properties deserialise to `null`. Currency = `Long` (integer minor units cross-port invariant). Used as both request and response body. |
+| `dto` | `SpringDtoGenerator` | `metaobjects-codegen-spring` | One `<Entity>Dto.java` per entity as a Java `record`. Wrapped-primitive components (`Long`, `Integer`, `Boolean`) so missing JSON properties deserialise to `null`. Currency = `Long` (integer minor units cross-port invariant). Used as both request and response body. |
 | `repository` | `SpringRepositoryGenerator` | `metaobjects-codegen-spring` | One `<Entity>Repository.java` per writable entity as a hand-stubbed Java `interface` the consumer implements with their preferred persistence layer (Spring Data JPA / jOOQ / plain JDBC — all out of MetaObjects' concern). Nests the `SortClause` record the controller calls into. |
 | `filter-allowlist` | `SpringFilterAllowlistGenerator` | `metaobjects-codegen-spring` | One `<Entity>FilterAllowlist.java` per writable entity: the filterable field set plus the operator set permitted per field, gated by field subtype (FR-009 §5, identical across ports). Only `@filterable: true` fields appear. Emitted even when no field is filterable (with empty constants), so the generated controller delegates to it unconditionally. |
-| `value-object` | `SpringValueObjectGenerator` | `metaobjects-codegen-spring` | One Java 21 `record` per concrete `object.value` and per sourceless `object.projection`, in the value object's own package. It carries jakarta bean-validation constraints plus `@Valid` on nested members, so a VO jsonb column POSTs and PATCHes with validation cascading to depth ≥ 2. It is THE Java type for the value object (ADR-0056): `<Entity>Dto` / `<Entity>Patch` bind to it, a render helper takes it, and a response parser returns it. The template tier declares no copy, so it needs this generator in the same run. |
+| `value-object` | `SpringValueObjectGenerator` | `metaobjects-codegen-spring` | One Java `record` per concrete `object.value` and per sourceless `object.projection`, in the value object's own package. It carries jakarta bean-validation constraints plus `@Valid` on nested members, so a VO jsonb column POSTs and PATCHes with validation cascading to depth ≥ 2. It is THE Java type for the value object (ADR-0056): `<Entity>Dto` / `<Entity>Patch` bind to it, a render helper takes it, and a response parser returns it. The template tier declares no copy, so it needs this generator in the same run. |
 | `service` | `SpringServiceGenerator` | `metaobjects-codegen-spring` | Per metadata package with a declared `operation.command` / `operation.query` (ADR-0066): `<Stem>Bodies<A>` (the interface you implement, one method per operation), `<Stem>Policy<A>` (the permission point, when an operation asks one) and the generated `<Stem>Service<A>`, which asks the policy and then calls the body. Declared operations only: derived CRUD stays on `routes`, and an operation that needs the service layer the JVM does not have yet (`@transitions`, a command answering its target's row) is refused at generation. Needs `dto` (which needs `value-object`) in the run: a keyed query answers `<Entity>Dto`. See [Declared operations](#declared-operations--service-and-service-routes). |
 | `service-routes` | `SpringServiceRoutesGenerator` | `metaobjects-codegen-spring` | One `<Stem>ServiceRoutes<A>` `@RestController` per package `service` covers, mounting each declared operation at its `binding.rest` method and path under `/api`: it reads and validates the input, resolves the actor through your `Actors<A>`, and calls `<Stem>Service`. Needs `service` in the run. |
 | `names` | `SpringNamesGenerator` | `metaobjects-codegen-spring` | One `<Entity>Names.java` per object with a declared/inherited primary `source.rdb` — `public static final` physical database name constants (table/view name, schema, per-field columns). See "`<Entity>Names`" below. |
