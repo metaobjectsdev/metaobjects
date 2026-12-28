@@ -48,4 +48,20 @@ class MetaEndpointKtxTest {
         val expectedDocs = java.nio.file.Files.readString(caseDir.resolve("expected.json"))
         assertEquals(expectedDocs, MetaEndpoint.metaDocsJson(loader.root))
     }
+
+    @Test fun `metaJson serves screens groups views and places on screen-map-conformance from kotlin`() {
+        var dir = java.nio.file.Path.of("").toAbsolutePath()
+        while (!java.nio.file.Files.isDirectory(dir.resolve("fixtures"))) {
+            dir = dir.parent ?: error("repo root not found")
+        }
+        val content = java.nio.file.Files.readString(dir.resolve("fixtures/screen-map-conformance/model.json"))
+        val loader = loadString("meta-endpoint-screens-ktx", content)
+        val meta = MetaEndpoint.metaJson(loader.root)
+        assertEquals(CanonicalJsonSerializer.canonicalSerializeEffective(loader.root), meta)
+        kotlin.test.assertTrue(meta.contains("\"group.views\""))
+        kotlin.test.assertTrue(meta.contains("\"orderNumber.open\""))
+        kotlin.test.assertTrue(meta.contains("\"place.page\""))
+        kotlin.test.assertTrue(meta.contains("\"importUpload\""))
+        kotlin.test.assertTrue(meta.contains("\"@opens\""))
+    }
 }

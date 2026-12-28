@@ -82,6 +82,37 @@ public class MetaEndpointTests
         Assert.Equal(expectedDocs, MetaEndpoint.MetaDocsJson(root));
     }
 
+    [Fact]
+    public void MetaJson_serves_screens_groups_views_and_places_on_screen_map_conformance()
+    {
+        var modelPath = Path.Combine(CorpusRoot.Path, "..", "screen-map-conformance", "model.json");
+        var loaded = MetaDataLoader.FromString(File.ReadAllText(modelPath), MetaDataFormat.Json);
+        Assert.Empty(loaded.Errors);
+
+        var served = MetaEndpoint.MetaJson(loaded.Root);
+        Assert.Equal(SerializerJson.CanonicalSerializeEffective(loaded.Root), served);
+
+        var top = System.Text.Json.Nodes.JsonNode.Parse(served)!["metadata.root"]!["children"]!.AsArray();
+        var order = top.Single(c => c?["object.entity"]?["name"]?.GetValue<string>() == "Order")!["object.entity"]!;
+        var groups = order["children"]!.AsArray()
+            .Where(c => c?["group.views"] is not null)
+            .Select(c => c!["group.views"]!)
+            .ToList();
+        Assert.Equal(["stamps", "list", "brief", "extras"], groups.Select(g => g["name"]!.GetValue<string>()).ToList());
+        var listViews = groups.Single(g => g["name"]!.GetValue<string>() == "list")["@views"]!.AsArray()
+            .Select(v => v!.GetValue<string>()).ToList();
+        Assert.Equal(["id", "id.link", "orderNumber.open", "customerId", "email.customer", "externalUrl", "importOrders"], listViews);
+
+        var places = top.Where(c => c?["place.page"] is not null).Select(c => c!["place.page"]!).ToList();
+        Assert.Equal(["create", "today", "customer", "importOrders"], places.Select(p => p["name"]!.GetValue<string>()).ToList());
+        var todayOpens = places.Single(p => p["name"]!.GetValue<string>() == "today")["@opens"]!.AsArray()
+            .Select(v => v!.GetValue<string>()).ToList();
+        Assert.Equal(["Order.list", "Order.brief", "OrderSummary.list", "importOrders"], todayOpens);
+        var steps = places.Single(p => p["name"]!.GetValue<string>() == "importOrders")["children"]!.AsArray()
+            .Select(c => c!["place.page"]!["name"]!.GetValue<string>()).ToList();
+        Assert.Equal(["importUpload", "importCheck", "importDone"], steps);
+    }
+
     private static LoadResult LoadExtendsFixture()
     {
         // Load the extends-abstract-base conformance fixture.
