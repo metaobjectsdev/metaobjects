@@ -217,10 +217,32 @@ public class ServiceGenerator : IGenerator
             : $"operation.{op.Kind} \"{op.Name}\": asks the policy for \"{op.Permission}\", then calls its body.");
         using (w.Braced($"public virtual async {ResultType(op, ctx, ns)} {op.MemberName}Async({string.Join(", ", args)})"))
         {
-            if (op.Permission is not null)
-                w.Line($"await CheckAsync({Literal(op.Permission)}, actor, {key}, {(op.Input is not null ? "input" : "null")}, cancellationToken);");
-            var call = $"_bodies.{op.MemberName}Async({string.Join(", ", bodyArgs)})";
-            w.Line(HasResult(op) ? $"return await {call};" : $"await {call};");
+            if (TimersSettings.Of(ctx.Root).Generate)
+            {
+                var owner = op.Target?.ResolutionKey() ?? op.Node.Parent?.ResolutionKey() ?? op.Node.ResolutionKey();
+                w.Line($"using var __t = {Runtime("CallTimers")}.OpenLayer({Literal(owner)}, {Literal(op.Name)});");
+                w.Line("try");
+                using (w.Braced(""))
+                {
+                    if (op.Permission is not null)
+                        w.Line($"await CheckAsync({Literal(op.Permission)}, actor, {key}, {(op.Input is not null ? "input" : "null")}, cancellationToken);");
+                    var call = $"_bodies.{op.MemberName}Async({string.Join(", ", bodyArgs)})";
+                    w.Line(HasResult(op) ? $"return await {call};" : $"await {call};");
+                }
+                w.Line("catch (global::System.Exception __e)");
+                using (w.Braced(""))
+                {
+                    w.Line($"if (__e is not {Runtime("ServiceRefusal")} {{ Status: < 500 }}) __t.Fail();");
+                    w.Line("throw;");
+                }
+            }
+            else
+            {
+                if (op.Permission is not null)
+                    w.Line($"await CheckAsync({Literal(op.Permission)}, actor, {key}, {(op.Input is not null ? "input" : "null")}, cancellationToken);");
+                var call = $"_bodies.{op.MemberName}Async({string.Join(", ", bodyArgs)})";
+                w.Line(HasResult(op) ? $"return await {call};" : $"await {call};");
+            }
         }
     }
 

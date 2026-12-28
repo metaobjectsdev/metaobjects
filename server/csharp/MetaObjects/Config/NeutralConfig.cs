@@ -135,6 +135,9 @@ public sealed class NeutralConfig
     /// The project's `api` block (`api.pagination`, `api.unknownFields`). Never null: absent is the default.
     public ApiSettings Api { get; private init; } = ApiSettings.Default;
 
+    /// The project's `timers` block (`timers.generate`). Never null: absent or false is off.
+    public TimersSettings Timers { get; private init; } = TimersSettings.Default;
+
     /// ADR-0072 — whether the project sets `tenancy`. This port does not scope generated data access to a
     /// tenant yet, so it reads only that the key is there, and codegen refuses the generators that read and
     /// write rows (`TenancyRefusal`); the block itself is the TypeScript port's to validate.
@@ -196,7 +199,7 @@ public sealed class NeutralConfig
     public static readonly IReadOnlyList<string> TopLevelKeys =
     [
         "schema_version", "pending_in_git", "confidence_thresholds", "sources", "dependencies", "libraries",
-        "scope", "extract", "migrate", "verify", "requirements", "naming", "wire", "api", "tenancy", "enums", "rules", "csharp",
+        "scope", "extract", "migrate", "verify", "requirements", "naming", "wire", "api", "tenancy", "timers", "enums", "rules", "csharp",
     ];
 
     /// <summary>Where an unknown-key warning goes: standard error unless a host replaces it.</summary>
@@ -462,6 +465,7 @@ public sealed class NeutralConfig
                 Enums = ReadEnums(root, path),
                 Rules = ReadRules(root, path),
                 Api = ReadApi(root, path),
+                Timers = ReadTimers(root, path),
                 TenancySet = root.TryGetProperty("tenancy", out _),
                 RequirementsInherit = ReadRequirementsInherit(root, path),
                 OutputLayout = ReadOutputLayout(root, path),
@@ -922,6 +926,26 @@ public sealed class NeutralConfig
             && d == decimal.Truncate(d) && d >= 1 && d <= int.MaxValue
             ? (int)d
             : throw new MetaModelException($"{path}: \"api.pagination.{key}\" must be a positive integer", ErrorCode.ERR_BAD_ATTR_VALUE);
+
+    /// The `timers` block (`timers.generate`): absent or false is off; wrong shape or unknown key is refused.
+    private static TimersSettings ReadTimers(JsonElement root, string path)
+    {
+        if (!root.TryGetProperty("timers", out var timers)) return TimersSettings.Default;
+        if (timers.ValueKind != JsonValueKind.Object)
+            throw new MetaModelException($"{path}: \"timers\" must be an object", ErrorCode.ERR_BAD_ATTR_VALUE);
+        var generate = false;
+        foreach (var p in timers.EnumerateObject())
+        {
+            if (p.Name != "generate")
+                throw new MetaModelException(
+                    $"{path}: \"timers\" has an unknown key \"{p.Name}\" (expected \"generate\")",
+                    ErrorCode.ERR_BAD_ATTR_VALUE);
+            if (p.Value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                throw new MetaModelException($"{path}: \"timers.generate\" must be a boolean", ErrorCode.ERR_BAD_ATTR_VALUE);
+            generate = p.Value.GetBoolean();
+        }
+        return generate ? new TimersSettings(true) : TimersSettings.Default;
+    }
 }
 
 /// <summary>`csharp.packageNamespaces`: <see cref="FromMetadata"/> is the <c>true</c> form (each

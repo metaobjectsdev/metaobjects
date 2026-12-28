@@ -31,6 +31,10 @@ public class MetaRoot(TypeId typeId, string name) : MetaData(typeId, name)
     /// project-aware load as <see cref="WireFormat"/> and read by codegen through <see cref="ApiSettings.Of"/>.</summary>
     public ApiSettings Api { get; set; } = ApiSettings.Default;
 
+    /// <summary>The project's <c>timers</c> block (<c>timers.generate</c>), set by the same project-aware load
+    /// as <see cref="Api"/> and read by codegen through <see cref="TimersSettings.Of"/>.</summary>
+    public TimersSettings Timers { get; set; } = TimersSettings.Default;
+
     /// <summary>ADR-0072 — whether the project sets <c>tenancy</c>, set by the same project-aware load as
     /// <see cref="Api"/>. Codegen then refuses the generators that read and write rows.</summary>
     public bool TenancySet { get; set; }
