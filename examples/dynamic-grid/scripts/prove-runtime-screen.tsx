@@ -119,11 +119,9 @@ async function run(): Promise<void> {
 
   const mount = (node: React.ReactElement) =>
     render(
-      React.createElement(
-        EntityFetcherProvider,
-        { fetcher: httpFetcher, baseUrl },
-        React.createElement(MetaModelProvider, { model }, node),
-      ),
+      <EntityFetcherProvider fetcher={httpFetcher} baseUrl={baseUrl}>
+        <MetaModelProvider model={model}>{node}</MetaModelProvider>
+      </EntityFetcherProvider>,
     );
 
   // 2. Render <MetaList entity="Author" /> from the served model; verify all 5 seeded rows render.
