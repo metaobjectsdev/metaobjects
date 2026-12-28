@@ -266,37 +266,38 @@ class AuthLineController(private val objectMapper: ObjectMapper, private val val
      */
     @ExceptionHandler(RuntimeException::class, java.sql.SQLException::class)
     fun handleConstraintViolation(e: Exception): ResponseEntity<Any> {
-        val sqlitePrefix = Regex("^(?:\\[SQLITE_CONSTRAINT_(FOREIGNKEY|UNIQUE|PRIMARYKEY|CHECK|NOTNULL)]|(?:\\[SQLITE_CONSTRAINT] [^\\n(]*\\()?(FOREIGN KEY|UNIQUE|PRIMARY KEY|CHECK|NOT NULL) constraint failed(?::|\\)|\$))")
         val sqlErrors = generateSequence<Throwable>(e) { if (it.cause === it) null else it.cause }
             .take(8)
             .filterIsInstance<java.sql.SQLException>()
             .flatMap { head -> generateSequence(head) { if (it.nextException === it) null else it.nextException }.take(8) }
-        val kind = sqlErrors.firstNotNullOfOrNull { sql ->
-            when (sql.sqlState) {
-                "23503", "23506" -> "foreign_key"
-                "23505" -> "unique"
-                "23513", "23514" -> "check"
-                "23502" -> "not_null"
-                else -> when (sql.errorCode) {
-                    787, 1216, 1217, 1451, 1452 -> "foreign_key"
-                    2067, 1555, 1062 -> "unique"
-                    275, 3819 -> "check"
-                    1299, 1048 -> "not_null"
-                    0, 19 -> if (sql.sqlState.isNullOrEmpty() && sql.cause !is java.sql.SQLException) {
-                        val m = sqlitePrefix.find(sql.message ?: "")
-                        when (m?.groupValues?.get(1)?.ifEmpty { m.groupValues[2] }) {
-                            "FOREIGNKEY", "FOREIGN KEY" -> "foreign_key"
-                            "UNIQUE", "PRIMARYKEY", "PRIMARY KEY" -> "unique"
-                            "CHECK" -> "check"
-                            "NOTNULL", "NOT NULL" -> "not_null"
-                            else -> null
-                        }
-                    } else null
-                    else -> null
-                }
-            }
-        } ?: throw e
+        val kind = sqlErrors.firstNotNullOfOrNull { constraintKind(it) } ?: throw e
         val status = if (kind == "foreign_key" || kind == "unique") HttpStatus.CONFLICT else HttpStatus.BAD_REQUEST
         return ResponseEntity.status(status).body(mapOf("error" to "constraint_violation", "constraint" to kind) as Any)
+    }
+
+    /** The constraint [sql] itself reports, or null. */
+    private fun constraintKind(sql: java.sql.SQLException): String? = when (sql.sqlState) {
+        "23503", "23506" -> "foreign_key"
+        "23505" -> "unique"
+        "23513", "23514" -> "check"
+        "23502" -> "not_null"
+        else -> when (sql.errorCode) {
+            787, 1216, 1217, 1451, 1452 -> "foreign_key"
+            2067, 1555, 1062 -> "unique"
+            275, 3819 -> "check"
+            1299, 1048 -> "not_null"
+            0, 19 -> if (sql.sqlState.isNullOrEmpty() && sql.cause !is java.sql.SQLException) {
+                val sqlitePrefix = Regex("^(?:\\[SQLITE_CONSTRAINT_(FOREIGNKEY|UNIQUE|PRIMARYKEY|CHECK|NOTNULL)]|(?:\\[SQLITE_CONSTRAINT] [^\\n(]*\\()?(FOREIGN KEY|UNIQUE|PRIMARY KEY|CHECK|NOT NULL) constraint failed(?::|\\)|\$))")
+                val m = sqlitePrefix.find(sql.message ?: "")
+                when (m?.groupValues?.get(1)?.ifEmpty { m.groupValues[2] }) {
+                    "FOREIGNKEY", "FOREIGN KEY" -> "foreign_key"
+                    "UNIQUE", "PRIMARYKEY", "PRIMARY KEY" -> "unique"
+                    "CHECK" -> "check"
+                    "NOTNULL", "NOT NULL" -> "not_null"
+                    else -> null
+                }
+            } else null
+            else -> null
+        }
     }
 }

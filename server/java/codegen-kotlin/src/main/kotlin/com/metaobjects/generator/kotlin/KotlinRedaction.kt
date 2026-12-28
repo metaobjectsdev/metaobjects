@@ -8,9 +8,6 @@ import com.metaobjects.generator.kotlin.writer.KotlinWriter
  */
 object KotlinRedaction {
 
-    internal const val SQLITE_PREFIX_LINE: String =
-        "val sqlitePrefix = Regex(\"^(?:\\\\[SQLITE_CONSTRAINT_(FOREIGNKEY|UNIQUE|PRIMARYKEY|CHECK|NOTNULL)]|(?:\\\\[SQLITE_CONSTRAINT] [^\\\\n(]*\\\\()?(FOREIGN KEY|UNIQUE|PRIMARY KEY|CHECK|NOT NULL) constraint failed(?::|\\\\)|\\$))\")"
-
     /**
      * #484: the file-private helper every redaction goes through. The data class carries no wire annotation
      * for a credential, so its JSON key is whatever the host's ObjectMapper makes of the property: a naming
@@ -122,19 +119,16 @@ object KotlinRedaction {
         w.open("val kinds = chain.joinToString(\"; \") { t ->")
         w.line("t.javaClass.name + if (t is java.sql.SQLException) \" (SQLSTATE \" + t.sqlState + \", code \" + t.errorCode + \")\" else \"\"")
         w.close("}")
-        w.line("val state = errors.firstNotNullOfOrNull { it.sqlState?.ifEmpty { null } }")
-        w.line("val code = errors.firstOrNull { it.errorCode != 0 }?.errorCode ?: 0")
-        w.line(SQLITE_PREFIX_LINE)
-        w.open("val sqliteCode = if (state == null && (code == 0 || code == 19)) {")
-        w.open("errors.filter { it.cause !is java.sql.SQLException }.firstNotNullOfOrNull { sql ->")
-        w.line("val m = sqlitePrefix.find(sql.message ?: \"\")")
-        w.open("when (m?.groupValues?.get(1)?.ifEmpty { m.groupValues[2] }) {")
-        w.line("\"FOREIGNKEY\", \"FOREIGN KEY\" -> 787")
-        w.line("\"UNIQUE\", \"PRIMARYKEY\", \"PRIMARY KEY\" -> 2067")
-        w.line("\"CHECK\" -> 275")
-        w.line("\"NOTNULL\", \"NOT NULL\" -> 1299")
+        w.line("val classified = errors.firstOrNull { constraintKind(it) != null }")
+        w.line("val state = (classified ?: errors.firstOrNull { !it.sqlState.isNullOrEmpty() })?.sqlState?.ifEmpty { null }")
+        w.line("val code = (classified ?: errors.firstOrNull { it.errorCode != 0 })?.errorCode ?: 0")
+        w.open("val sqliteCode = if (classified != null && state == null && (code == 0 || code == 19)) {")
+        w.open("when (constraintKind(classified)) {")
+        w.line("\"foreign_key\" -> 787")
+        w.line("\"unique\" -> 2067")
+        w.line("\"check\" -> 275")
+        w.line("\"not_null\" -> 1299")
         w.line("else -> null")
-        w.close("}")
         w.close("}")
         w.close("} else null")
         w.open("return ValueFreeSqlException(")
@@ -145,5 +139,41 @@ object KotlinRedaction {
         w.close("}").blank()
         w.line("private class ValueFreeSqlException(message: String, state: String?, code: Int) :")
         w.indented { w.line("java.sql.SQLException(message, state, code)") }.blank()
+        writeConstraintKind(w)
+    }
+
+    /**
+     * The one classification of a database error, read by the constraint handler and by
+     * [writeValueFree]'s redaction. Message text is read ONLY from a leaf SQLite SQLException with no
+     * SQLSTATE and a generic code (0 or 19), anchored to its fixed opening prefix, so wrapper messages
+     * carrying SQL and written values are never searched.
+     */
+    fun writeConstraintKind(w: KotlinWriter) {
+        w.doc("The constraint [sql] itself reports, or null.")
+        w.open("private fun constraintKind(sql: java.sql.SQLException): String? = when (sql.sqlState) {")
+        w.line("\"23503\", \"23506\" -> \"foreign_key\"")
+        w.line("\"23505\" -> \"unique\"")
+        w.line("\"23513\", \"23514\" -> \"check\"")
+        w.line("\"23502\" -> \"not_null\"")
+        w.open("else -> when (sql.errorCode) {")
+        w.line("787, 1216, 1217, 1451, 1452 -> \"foreign_key\"")
+        w.line("2067, 1555, 1062 -> \"unique\"")
+        w.line("275, 3819 -> \"check\"")
+        w.line("1299, 1048 -> \"not_null\"")
+        w.open("0, 19 -> if (sql.sqlState.isNullOrEmpty() && sql.cause !is java.sql.SQLException) {")
+        w.line("val sqlitePrefix = Regex(\"^(?:\\\\[SQLITE_CONSTRAINT_(FOREIGNKEY|UNIQUE|PRIMARYKEY|CHECK|NOTNULL)]|(?:\\\\[SQLITE_CONSTRAINT] [^\\\\n(]*\\\\()?(FOREIGN KEY|UNIQUE|PRIMARY KEY|CHECK|NOT NULL) constraint failed(?::|\\\\)|\\$))\")")
+        w.line("val m = sqlitePrefix.find(sql.message ?: \"\")")
+        w.open("when (m?.groupValues?.get(1)?.ifEmpty { m.groupValues[2] }) {")
+        w.line("\"FOREIGNKEY\", \"FOREIGN KEY\" -> \"foreign_key\"")
+        w.line("\"UNIQUE\", \"PRIMARYKEY\", \"PRIMARY KEY\" -> \"unique\"")
+        w.line("\"CHECK\" -> \"check\"")
+        w.line("\"NOTNULL\", \"NOT NULL\" -> \"not_null\"")
+        w.line("else -> null")
+        w.close("}")
+        w.close("} else null")
+        w.line("else -> null")
+        w.close("}")
+        w.close("}")
+        w.blank()
     }
 }

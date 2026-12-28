@@ -200,6 +200,14 @@ class KotlinConstraintErrorsTest {
             Triple(SQLException("[SQLITE_CONSTRAINT_CHECK] A CHECK constraint failed", null, 19), 400, "check"),
             Triple(SQLException("[SQLITE_CONSTRAINT_NOTNULL] A NOT NULL constraint failed", null, 19), 400, "not_null"),
             Triple(SQLException("Duplicate entry", null, 1062), 409, "unique"),
+            Triple(SQLException("Error executing trigger", "90043", 90043, SQLException("refused", "23514")), 400, "check"),
+            Triple(
+                SQLException("batch entry failed", "HY000", 1).apply {
+                    setNextException(SQLException("[SQLITE_CONSTRAINT_UNIQUE] A UNIQUE constraint failed", null, 19))
+                },
+                409,
+                "unique",
+            ),
         )) {
             val redacted = redact.invoke(instance, SQLException("wrapper", null, 0, driverError)) as Exception
             val resp = handler.invoke(instance, redacted) as ResponseEntity<*>
