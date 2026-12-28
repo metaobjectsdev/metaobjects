@@ -622,8 +622,8 @@ each change in the `audit` library's table, in the transaction of the change. It
 
 Off by default. Adding `"timers": { "generate": true }` to `.metaobjects/config.json` emits call
 timers into generated TypeScript routes (`routesFile()`, `routesFileHono()`), services
-(`serviceFile()`) and queries (`queriesFile()`), at the shared mount, scope and query helpers they
-already call. Absent or `false` leaves generated code byte-identical. Nothing about timers is
+(`serviceFile()`), queries (`queriesFile()`) and the generated permission policy (`iamPolicyFile()`
+`allows(...)`), at the shared mount, scope and query helpers they already call. Absent or `false` leaves generated code byte-identical. Nothing about timers is
 metadata.
 
 ```json
@@ -682,6 +682,9 @@ address does not exist. When it is set, callers send `Authorization: Bearer <key
 wrong key is compared in constant time and answered through the framework's own 404 handler
 (byte-for-byte identical to any unknown address), and no key is ever logged. `createTimersGuard`
 exposes the same constant-time `timers.read` check for generated services or custom transports.
+When keys are not in `process.env` (for example Cloudflare Workers), pass the bindings object as
+`env` to `mountTimersRoute` / `mountTimersRouteHono` and `mountTimersPageRoute` /
+`mountTimersPageRouteHono`; see the [call timers guide](../../agent-context/skills/metaobjects-codegen/references/call-timers.md) for what Cloudflare changes.
 
 Five optional query filters narrow the answer — `includeZero` (default `false`), `slowerThanMs`
 (95th percentile strictly above the threshold), `minCalls`, `changedSince` (ISO-8601 timestamp or
@@ -1345,6 +1348,7 @@ adopter-owned `security.harness.ts`):
 - every guarded route answers `401` with no actor (`harness.as(null)`);
 - every guarded route answers `403` with an actor holding no permissions (`harness.as([])`);
 - every guarded route answers anything other than `401` or `403` with its exact permission (`harness.as([permission])`);
+- a declared operation owned by a library with a TypeScript `runtime` (such as `GET /timers` from `"libraries": ["timers"]`) gets no `401`/`403` cases; its route stays in the route inventory, and the generated file says why in a comment;
 - every paginated list route refuses `limit = maxLimit + 1` with `400 { "error": "limit_too_large" }`;
 - under `api.rowCheck: "on"`, every guarded route that acts on one record answers `403` for a row the policy refuses (`harness.rowCheck.refusedRowId`); the allowed-row half and the `test.skip` "not covered" cases are described in [api-contract](../features/api-contract.md#one-record-at-a-time-apirowcheck-adr-0073);
 - a route-inventory check fails whenever the framework serves a route not declared in the model or listed in `harness.allow` (Fastify via an `onRoute` hook attached before registration; Hono via `app.routes`).
