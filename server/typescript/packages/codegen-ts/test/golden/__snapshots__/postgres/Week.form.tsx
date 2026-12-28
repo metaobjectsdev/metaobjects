@@ -10,6 +10,7 @@ import { Week, WeekInsertSchema, type Week as WeekRow, WeekUpdateSchema } from "
 export interface WeekFormProps {
   onSubmit: SubmitHandler<Partial<WeekRow>>;
   defaultValues?: Partial<WeekRow>;
+  initialValues?: Partial<WeekRow> | undefined;
   submitLabel?: string;
   className?: string;
 }
@@ -28,7 +29,7 @@ export function WeekForm(props: WeekFormProps): ReactElement {
   const form = useEntityForm(
     Week,
     props.defaultValues !== undefined ? WeekUpdateSchema : WeekInsertSchema,
-    props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
+    { ...(props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {}), ...(props.initialValues !== undefined ? { initialValues: props.initialValues } : {}) },
   );
   return (
     <form

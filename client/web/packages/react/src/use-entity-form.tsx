@@ -246,20 +246,12 @@ export function useEntityForm<TEntity extends EntityMeta, T extends FieldValues 
   const typedInitial = opts.initialValues !== undefined
     ? typedValues(entity, opts.initialValues)
     : undefined;
-  const defaultValues = isEdit
-    ? (typedInitial !== undefined
-        ? (mergeFormDefaults(opts.defaultValues, undefined, typedInitial) as DefaultValues<T>)
-        : opts.defaultValues)
-    : (opts.modelDefaults !== undefined || typedInitial !== undefined
-        ? (() => {
-            const merged = mergeFormDefaults(opts.modelDefaults, undefined, typedInitial);
-            return Object.keys(merged).length > 0 ? (merged as DefaultValues<T>) : undefined;
-          })()
-        : undefined);
-  const form = useForm<T>({
-    resolver,
-    ...(defaultValues !== undefined ? { defaultValues } : {}),
-  });
+  const defaultValues = mergeFormDefaults(
+    isEdit ? undefined : opts.modelDefaults,
+    opts.defaultValues,
+    typedInitial,
+  ) as DefaultValues<T>;
+  const form = useForm<T>({ resolver, defaultValues });
 
   // Build `.input` once per render. RHF's register() is stable across renders
   // (its identity doesn't change unless the form instance does), so this is

@@ -13,6 +13,8 @@ import {
   SubscriberUpdateSchema,
 } from "./Subscriber";
 
+const MODEL_DEFAULTS = {"subscribed":true};
+
 const BLANK_OPTIONAL_FIELDS = ["lastName"] as const;
 
 /**
@@ -38,6 +40,7 @@ function normalizeBlankOptionals(values: Record<string, unknown>, isEdit: boolea
 export interface SubscriberFormProps {
   onSubmit: SubmitHandler<Partial<SubscriberRow>>;
   defaultValues?: Partial<SubscriberRow>;
+  initialValues?: Partial<SubscriberRow> | undefined;
   submitLabel?: string;
   className?: string;
 }
@@ -59,7 +62,7 @@ export function SubscriberForm(props: SubscriberFormProps): ReactElement {
       (v) => normalizeBlankOptionals(v as Record<string, unknown>, props.defaultValues !== undefined),
       props.defaultValues !== undefined ? SubscriberUpdateSchema : SubscriberInsertSchema,
     ),
-    props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
+    { ...(props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {}), ...(props.initialValues !== undefined ? { initialValues: props.initialValues } : {}), modelDefaults: MODEL_DEFAULTS },
   );
   return (
     <form

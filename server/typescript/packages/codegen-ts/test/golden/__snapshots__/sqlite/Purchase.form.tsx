@@ -10,6 +10,7 @@ import { Purchase, PurchaseInsertSchema, type Purchase as PurchaseRow, PurchaseU
 export interface PurchaseFormProps {
   onSubmit: SubmitHandler<Partial<PurchaseRow>>;
   defaultValues?: Partial<PurchaseRow>;
+  initialValues?: Partial<PurchaseRow> | undefined;
   submitLabel?: string;
   className?: string;
 }
@@ -28,7 +29,7 @@ export function PurchaseForm(props: PurchaseFormProps): ReactElement {
   const form = useEntityForm(
     Purchase,
     props.defaultValues !== undefined ? PurchaseUpdateSchema : PurchaseInsertSchema,
-    props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
+    { ...(props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {}), ...(props.initialValues !== undefined ? { initialValues: props.initialValues } : {}) },
   );
   return (
     <form

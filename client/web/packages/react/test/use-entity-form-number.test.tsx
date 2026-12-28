@@ -133,6 +133,24 @@ describe("useEntityForm — number inputs", () => {
     expect("limit" in submitted! && submitted!.limit === null).toBe(false);
     cleanup();
 
+    function ExplicitCreate() {
+      const form = useEntityForm<typeof Item, Values>(Item, insertSchema, {
+        mode: "create",
+        defaultValues: { qty: 3 },
+        modelDefaults: { qty: 1, weight: 2.5 },
+      });
+      return (
+        <form>
+          <input {...form.input.qty} />
+          <input {...form.input.weight} />
+        </form>
+      );
+    }
+    const explicit = render(<ExplicitCreate />);
+    expect((explicit.container.querySelector('input[name="qty"]') as HTMLInputElement).value).toBe("3");
+    expect((explicit.container.querySelector('input[name="weight"]') as HTMLInputElement).value).toBe("2.5");
+    cleanup();
+
     // Edit mode: defaultValues below initialValues, cleared optional still sends null.
     let edited: Record<string, unknown> | undefined;
     const editView = render(

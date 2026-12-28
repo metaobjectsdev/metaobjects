@@ -10,6 +10,7 @@ import { Customer, CustomerInsertSchema, type Customer as CustomerRow, CustomerU
 export interface CustomerFormProps {
   onSubmit: SubmitHandler<Partial<CustomerRow>>;
   defaultValues?: Partial<CustomerRow>;
+  initialValues?: Partial<CustomerRow> | undefined;
   submitLabel?: string;
   className?: string;
 }
@@ -28,7 +29,7 @@ export function CustomerForm(props: CustomerFormProps): ReactElement {
   const form = useEntityForm(
     Customer,
     props.defaultValues !== undefined ? CustomerUpdateSchema : CustomerInsertSchema,
-    props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
+    { ...(props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {}), ...(props.initialValues !== undefined ? { initialValues: props.initialValues } : {}) },
   );
   return (
     <form

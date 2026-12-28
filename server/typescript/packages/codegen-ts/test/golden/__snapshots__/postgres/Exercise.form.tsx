@@ -33,6 +33,7 @@ function normalizeBlankOptionals(values: Record<string, unknown>, isEdit: boolea
 export interface ExerciseFormProps {
   onSubmit: SubmitHandler<Partial<ExerciseRow>>;
   defaultValues?: Partial<ExerciseRow>;
+  initialValues?: Partial<ExerciseRow> | undefined;
   submitLabel?: string;
   className?: string;
 }
@@ -54,7 +55,7 @@ export function ExerciseForm(props: ExerciseFormProps): ReactElement {
       (v) => normalizeBlankOptionals(v as Record<string, unknown>, props.defaultValues !== undefined),
       props.defaultValues !== undefined ? ExerciseUpdateSchema : ExerciseInsertSchema,
     ),
-    props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {},
+    { ...(props.defaultValues !== undefined ? { defaultValues: props.defaultValues } : {}), ...(props.initialValues !== undefined ? { initialValues: props.initialValues } : {}) },
   );
   return (
     <form
