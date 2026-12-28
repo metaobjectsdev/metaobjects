@@ -85,7 +85,7 @@ public sealed record ResolvedMetadata(
             IReadOnlyList<IMetaDataSource> localSources = [];
             if (Files is { } ownFiles) localSources = ownFiles.Select(f => (IMetaDataSource)new FileSource(f)).ToList();
             else { try { localSources = new DirectorySource(Directory).Expand().Cast<IMetaDataSource>().ToList(); } catch { } }
-            if (Imports.FindUnownedPackage(localSources) is { } refusal)
+            if (Imports.FindUnownedPackage(localSources, Registry()) is { } refusal)
             {
                 var emptyRoot = new MetaRoot(new TypeId(MetaObjects.Shared.BaseTypes.TYPE_METADATA, MetaObjects.Shared.BaseTypes.SUBTYPE_ROOT), "") { ImportScope = Imports };
                 return new LoadResult(emptyRoot, Array.Empty<string>(), new[] { refusal }, "error");

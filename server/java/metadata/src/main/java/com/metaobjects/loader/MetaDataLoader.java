@@ -1986,7 +1986,7 @@ public class MetaDataLoader implements LoaderConfigurable {
         // raising ERR_MERGE_CONFLICT.
         com.metaobjects.config.DependencySet depSet = root.getDependencySet();
         if (depSet != null && !depSet.isEmpty()) {
-            depSet.refuseUnownedPackages(sources);
+            depSet.refuseUnownedPackages(sources, getTypeRegistry());
         }
 
         // ADR-0055 — sources are parsed in the order given. Overlays are not applied

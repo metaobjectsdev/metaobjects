@@ -489,8 +489,8 @@ def _scan_top_level(content: str, fmt: MetaDataFormat) -> list[tuple[str, bool]]
     text = content.removeprefix("\ufeff")
     try:
         if fmt == MetaDataFormat.YAML:
-            import yaml
-            doc = yaml.safe_load(text)
+            from metaobjects.source.yaml_core_schema import safe_load_core
+            doc = safe_load_core(text)
         else:
             doc = json.loads(text)
     except Exception:

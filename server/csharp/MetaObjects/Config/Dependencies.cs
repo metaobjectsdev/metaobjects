@@ -19,8 +19,6 @@ using System.Text.RegularExpressions;
 using MetaObjects.Loader;
 using MetaObjects.Meta;
 using MetaObjects.Source;
-using YamlDotNet.Core;
-using YamlDotNet.RepresentationModel;
 
 namespace MetaObjects.Config;
 
@@ -545,40 +543,42 @@ public sealed class ImportScope
         Dependencies.Select(d => (IMetaDataSource)new FileSource(d.ArtifactPath, d.SourceId)).ToList();
 
     /// <summary>FR-023 — refuses any local top-level declaration without <c>overlay: true</c> in a dependency's package before merge.</summary>
-    public MetaError? FindUnownedPackage(IEnumerable<IMetaDataSource> sources)
+    public MetaError? FindUnownedPackage(IEnumerable<IMetaDataSource> sources, TypeRegistry registry)
     {
         if (_packageOwners.Count == 0) return null;
         foreach (var source in sources)
         {
             if (source.Id.StartsWith(DependencyFiles.SourceIdPrefix, StringComparison.Ordinal) ||
                 source.Id.StartsWith("library:", StringComparison.Ordinal)) continue;
-            YamlMappingNode? root = null;
+            JsonDocument doc;
             try
             {
                 var text = source.Read();
                 if (text.Length > 0 && text[0] == '\uFEFF') text = text[1..];
-                var stream = new YamlStream();
-                stream.Load(new StringReader(text));
-                if (stream.Documents.Count > 0 && stream.Documents[0].RootNode is YamlMappingNode doc)
-                    root = (YamlGet(doc, "metadata.root") ?? YamlGet(doc, "metadata")) as YamlMappingNode;
+                if (source.Format == MetaDataFormat.Yaml)
+                    text = ParserYaml.ParseYamlCollecting(text, new ParseOptions(registry)).Canonical.ToJsonString();
+                doc = JsonDocument.Parse(text);
             }
             catch { continue; }
-            if (root is null || YamlGet(root, "children") is not YamlSequenceNode children) continue;
-            var rootPkg = (YamlGet(root, "package") as YamlScalarNode)?.Value ?? "";
-            foreach (var kv in children.Children.OfType<YamlMappingNode>().SelectMany(w => w.Children))
+            using var _ = doc;
+            if (doc.RootElement.ValueKind != JsonValueKind.Object ||
+                !(doc.RootElement.TryGetProperty("metadata.root", out var root) || doc.RootElement.TryGetProperty("metadata", out root)) ||
+                root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("children", out var children) || children.ValueKind != JsonValueKind.Array) continue;
+            var rootPkg = JsonText(root, "package");
+            foreach (var kv in children.EnumerateArray().Where(w => w.ValueKind == JsonValueKind.Object).SelectMany(w => w.EnumerateObject()))
             {
-                string? name; string pkg; bool overlay = false;
-                if (kv.Value is YamlMappingNode body)
+                string name; var pkg = rootPkg; var overlay = false;
+                if (kv.Value.ValueKind == JsonValueKind.Object)
                 {
-                    name = (YamlGet(body, "name") as YamlScalarNode)?.Value;
-                    var own = (YamlGet(body, "package") as YamlScalarNode)?.Value;
-                    pkg = string.IsNullOrEmpty(own) ? rootPkg : rootPkg.Trim() != "" && own.StartsWith("::", StringComparison.Ordinal) ? rootPkg + own : own;
-                    overlay = YamlGet(body, "overlay") is YamlScalarNode s && s.Style == ScalarStyle.Plain
-                        && (source.Format == MetaDataFormat.Yaml ? s.Value is "true" or "True" or "TRUE" : s.Value == "true");
+                    name = JsonText(kv.Value, "name");
+                    var own = JsonText(kv.Value, "package");
+                    if (own != "") pkg = rootPkg.Trim() != "" && own.StartsWith("::", StringComparison.Ordinal) ? rootPkg + own : own;
+                    overlay = kv.Value.TryGetProperty("overlay", out var flag) && flag.ValueKind == JsonValueKind.True;
                 }
-                else if (kv.Value is YamlScalarNode sc) { name = sc.Value; pkg = rootPkg; }
+                else if (kv.Value.ValueKind == JsonValueKind.String) name = kv.Value.GetString() ?? "";
                 else continue;
-                if (string.IsNullOrEmpty(name) || overlay || !_packageOwners.TryGetValue(pkg, out var dep)) continue;
+                if (name == "" || overlay || !_packageOwners.TryGetValue(pkg, out var dep)) continue;
                 var fqn = pkg != "" ? $"{pkg}::{name}" : name;
                 ErrorSource env = source.Format == MetaDataFormat.Yaml ? new YamlSource([source.Id], "$") : new JsonSource([source.Id], "$");
                 return new MetaError(
@@ -590,6 +590,6 @@ public sealed class ImportScope
         return null;
     }
 
-    private static YamlNode? YamlGet(YamlMappingNode map, string key) =>
-        map.Children.TryGetValue(new YamlScalarNode(key), out var v) ? v : null;
+    private static string JsonText(JsonElement obj, string key) =>
+        obj.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
 }

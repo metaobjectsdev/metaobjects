@@ -202,7 +202,8 @@ function declaredTopLevelKeysFromParsedRoot(parsed: unknown): ReadonlyArray<Decl
   for (const child of children) {
     if (typeof child !== "object" || child === null) continue;
     // Each child is a single-key wrapper: { "object.entity": { ... } }.
-    for (const [wrapperKey, body] of Object.entries(child as Record<string, unknown>)) {
+    for (const [wrapperKey, rawBody] of Object.entries(child as Record<string, unknown>)) {
+      const body = typeof rawBody === "string" ? { [RESERVED_KEY_NAME]: rawBody } : rawBody;
       if (typeof body !== "object" || body === null) continue;
       const bodyRecord = body as Record<string, unknown>;
       const name = bodyRecord[RESERVED_KEY_NAME];

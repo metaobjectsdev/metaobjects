@@ -15,7 +15,6 @@
  */
 package com.metaobjects.config;
 
-import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -24,6 +23,8 @@ import com.metaobjects.ErrorCode;
 import com.metaobjects.MetaData;
 import com.metaobjects.MetaDataException;
 import com.metaobjects.loader.MetaDataSource;
+import com.metaobjects.loader.parser.yaml.YamlDesugar;
+import com.metaobjects.registry.MetaDataRegistry;
 import com.metaobjects.registry.RegistryManifest;
 import com.metaobjects.source.ErrorSource;
 import com.metaobjects.source.JsonSource;
@@ -31,6 +32,7 @@ import com.metaobjects.source.YamlSource;
 import org.yaml.snakeyaml.Yaml;
 
 import java.io.IOException;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -629,12 +631,12 @@ public final class Dependencies {
     }
 
     /** FR-023 — refuses any unmarked local top-level declaration in a dependency's package before merge. */
-    public static void refuseUnownedPackages(List<MetaDataSource> sources, List<ResolvedDependency> dependencies) {
+    public static void refuseUnownedPackages(List<MetaDataSource> sources, List<ResolvedDependency> dependencies,
+                                             MetaDataRegistry registry) {
         if (dependencies == null || dependencies.isEmpty() || sources == null || sources.isEmpty()) return;
         Map<String, String> owners = new HashMap<>();
         for (ResolvedDependency dep : dependencies) for (String pkg : dep.packages()) owners.putIfAbsent(pkg, dep.name());
         if (owners.isEmpty()) return;
-        Gson gson = new Gson();
         for (MetaDataSource source : sources) {
             String id = source.getId();
             if (id.startsWith(SOURCE_ID_PREFIX) || id.startsWith("library:")) continue;
@@ -642,7 +644,9 @@ public final class Dependencies {
             try {
                 String text = source.read();
                 if (text.startsWith("\uFEFF")) text = text.substring(1);
-                doc = source.getFormat() == MetaDataSource.MetaDataFormat.YAML ? gson.toJsonTree(new Yaml().load(text)) : JsonParser.parseString(text);
+                doc = source.getFormat() == MetaDataSource.MetaDataFormat.YAML
+                        ? YamlDesugar.desugar(new Yaml().compose(new StringReader(text)), registry).canonical
+                        : JsonParser.parseString(text);
             } catch (IOException | RuntimeException e) { continue; }
             if (doc == null || !doc.isJsonObject()) continue;
             JsonObject obj = doc.getAsJsonObject();

@@ -591,8 +591,8 @@ def _load_collection_result(
     libraries: list[str] | None = None,
 ) -> LoadResult:
     """Load a resolved `Collection`'s files — its dependency artifacts leading,
-    each under its `dep:<name>/<artifact>` source id (FR-023) — then run the
-    post-load ownership refusal (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`, DESIGN
+    each under its `dep:<name>/<artifact>` source id (FR-023) — after running the
+    pre-merge ownership refusal (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`, DESIGN
     §11.5). Mirrors the TS `loadMemory` (`sdk/src/memory.ts`).
 
     ``libraries`` is ADDITIVE to ``collection.libraries`` (the neutral

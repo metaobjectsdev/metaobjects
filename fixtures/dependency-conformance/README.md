@@ -230,7 +230,9 @@ moved) and `refuseUnownedPackages` (any local top-level declaration in a depende
 without `overlay: true` is refused before merge with `ERR_DEPENDENCY_PACKAGE_NOT_OWNED`, whether
 or not the dependency exports a node of that name — pinned by
 `a-local-same-name-node-without-overlay-is-refused` and
-`a-local-same-name-node-with-overlay-merges`). Inside a marked top-level overlay, the unmarked
+`a-local-same-name-node-with-overlay-merges`; the refusal reads YAML as the loader does, pinned by
+`a-local-yaml-shorthand-placeholder-without-overlay-is-refused` and
+`a-local-yaml-node-named-like-a-yaml-1-1-boolean-is-refused`). Inside a marked top-level overlay, the unmarked
 child row above keeps the collision-by-accident case covered here.
 
 All eight pass with **no source change** (`sdk/test/dependency-conformance.test.ts`).
