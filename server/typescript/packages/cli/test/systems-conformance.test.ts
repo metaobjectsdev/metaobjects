@@ -162,6 +162,7 @@ async function load(repoDir: string): Promise<MetaRoot> {
     files: collection.files,
     fileIds: collection.fileIds,
     importedPackages: collection.importedPackages,
+    importedPackageOwners: collection.importedPackageOwners,
     importedNodes: collection.importedNodes,
   });
 }

@@ -624,6 +624,11 @@ def _load_collection_result(
 
     sources = [FileSource(p, id=collection.file_ids.get(p)) for p in collection.files]
 
+    # FR-023 — before the merge: refuse any unmarked local declaration in a package a
+    # dependency owns with ERR_DEPENDENCY_PACKAGE_NOT_OWNED rather than merging or
+    # raising ERR_MERGE_CONFLICT.
+    refuse_unowned_packages(sources, collection.dependencies)
+
     if providers:
         from metaobjects.core_types import core_providers
 
@@ -633,7 +638,6 @@ def _load_collection_result(
 
     result = loader.load([*lib_sources, *sources])
     if not result.errors:
-        refuse_unowned_packages(result.root, collection.imported_packages, collection.imported_nodes)
         # FR-043 §3.4 / §3.5 — the same rule for a shipped LIBRARY's package, where the
         # two ways to get it wrong are opposite: a node the library also declares (an
         # ejected copy, still opted in) and one it does not (a new node in someone

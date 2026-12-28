@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Callable, Sequence
 
 from metaobjects.errors import ErrorCode, ParseError
+from metaobjects.loader.sources import MetaDataFormat, MetaDataSource
 from metaobjects.meta.meta_data import MetaData
 from metaobjects.naming import NamingRules, package_of_resolution_key
 from metaobjects.api_settings import ApiSettings
@@ -22,7 +23,7 @@ from metaobjects.timers_settings import DEFAULT_TIMERS_SETTINGS, TimersSettings
 from metaobjects.rules_settings import RulesSettings
 from metaobjects.wire import WireFormat
 from metaobjects.registry_manifest import METAMODEL_VERSION
-from metaobjects.shared.base_types import TYPE_OBJECT, TYPE_REQUIREMENT, TYPE_TEMPLATE
+from metaobjects.shared.base_types import TYPE_TEMPLATE
 
 #: Directory (under `.metaobjects/`) holding the synced snapshot artifacts,
 #: one subdirectory per dependency name: `.metaobjects/deps/<name>/`.
@@ -483,53 +484,61 @@ def imported_from(pkg: str, dependencies: Sequence[ResolvedDependency]) -> str |
     return None
 
 
+def _scan_top_level(content: str, fmt: MetaDataFormat) -> list[tuple[str, bool]]:
+    """Extract (fqn, is_overlay) pairs for top-level declarations; malformed files return []."""
+    text = content.removeprefix("\ufeff")
+    try:
+        if fmt == MetaDataFormat.YAML:
+            import yaml
+            doc = yaml.safe_load(text)
+        else:
+            doc = json.loads(text)
+    except Exception:
+        return []
+    root = doc.get("metadata.root") or doc.get("metadata") if isinstance(doc, dict) else None
+    if not isinstance(root, dict) or not isinstance(root.get("children"), list):
+        return []
+    root_pkg = root.get("package") if isinstance(root.get("package"), str) else ""
+    out: list[tuple[str, bool]] = []
+    for item in root["children"]:
+        if not isinstance(item, dict):
+            continue
+        for body in item.values():
+            if isinstance(body, dict) and isinstance(body.get("name"), str) and body["name"]:
+                own = body.get("package") if isinstance(body.get("package"), str) else ""
+                pkg = (root_pkg + own) if (own.startswith("::") and root_pkg.strip()) else (own or root_pkg)
+                out.append((f"{pkg}::{body['name']}" if pkg else body["name"], body.get("overlay") is True))
+            elif isinstance(body, str) and body:
+                out.append((f"{root_pkg}::{body}" if root_pkg else body, False))
+    return out
+
+
 def refuse_unowned_packages(
-    root: MetaData,
-    imported_packages: frozenset[str] | None,
-    imported_nodes: frozenset[str] | None,
+    sources: Sequence[MetaDataSource],
+    dependencies: Sequence[ResolvedDependency],
 ) -> None:
-    """FR-023 §11.5 — a consumer may not declare a NEW top-level node into a
-    package one of its dependencies owns.
-
-    This is what keeps the package-keyed exclusion rule from failing silently.
-    Imported-ness is decided by PACKAGE, so such a node would be excluded from
-    this project's own codegen, migrate and ledger — producing no output and no
-    error. An overlay of the dependency's own node is untouched: its resolution
-    key is in `imported_nodes`, because the node it merged into came from the
-    artifact. Mirrors the TS `refuseUnownedPackages` (`sdk/src/memory.ts`) —
-    called AFTER the loader's own errors, never before (an unflagged overlay
-    whose target the upstream removed fails first, with its own coded error).
-
-    No-op when nothing is imported, which is every project that declares no
-    dependencies.
-    """
-    if not imported_packages:
+    """FR-023 — refuse any unmarked local top-level declaration in a dependency's package before merge."""
+    owners = {pkg: dep.name for dep in dependencies for pkg in dep.packages}
+    if not owners or not sources:
         return
-    nodes = imported_nodes or frozenset()
-
-    # ADR-0039 SANCTIONED own-accessor case: a root-level scan. `MetaRoot` has
-    # no super, so own and effective children are the same set here, and the
-    # question asked is precisely "what did this tree declare at the top
-    # level", which is the own layer by definition. Requirements too: a publisher may
-    # export its ledger, and a new requirement in its package would read as the
-    # publisher's to every gate that keys the ledger by package.
-    for node in root.own_children():
-        if node.type not in (TYPE_OBJECT, TYPE_REQUIREMENT):
+    for source in sources:
+        if source.id.startswith((DEPENDENCY_SOURCE_ID_PREFIX, "library:")):
             continue
-        key = node.resolution_key()
-        pkg = package_of_resolution_key(key)
-        if pkg not in imported_packages or key in nodes:
+        try:
+            content = source.read()
+        except Exception:
             continue
-        raise ParseError(
-            f'"{key}" is declared here, but the package "{pkg}" belongs to a metadata '
-            f'dependency this project imports, and "{key}" is not one of the nodes that '
-            "dependency exports. Declare it in a package this project owns and 'extends' "
-            "the dependency's node if it needs its shape; if it was meant to AMEND the "
-            "dependency's node, give it that node's name and 'overlay: true'; if this "
-            f'project really does own "{pkg}", name it in \'scope.include\' and stop '
-            "importing it.",
-            code=ErrorCode.ERR_DEPENDENCY_PACKAGE_NOT_OWNED,
-        )
+        for fqn, is_overlay in _scan_top_level(content, source.format):
+            pkg = package_of_resolution_key(fqn)
+            dep_name = owners.get(pkg)
+            if dep_name is None or is_overlay:
+                continue
+            raise ParseError(
+                f'"{fqn}" is declared in "{source.id}", but package "{pkg}" belongs to '
+                f'dependency "{dep_name}". Delete the local declaration (or move it to a '
+                "package you own), or mark it with overlay: true to amend the dependency's node.",
+                code=ErrorCode.ERR_DEPENDENCY_PACKAGE_NOT_OWNED,
+            )
 
 
 def reference_nodes_of(root: MetaData, reference_ids: frozenset[str]) -> frozenset[str]:

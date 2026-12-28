@@ -80,6 +80,18 @@ public sealed record ResolvedMetadata(
     /// <see cref="MetaRoot.WireFormat"/> from <see cref="Wire"/>.</summary>
     public LoadResult Load(bool strict = false)
     {
+        if (Imports is { ImportedPackages.Count: > 0 })
+        {
+            IReadOnlyList<IMetaDataSource> localSources = [];
+            if (Files is { } ownFiles) localSources = ownFiles.Select(f => (IMetaDataSource)new FileSource(f)).ToList();
+            else { try { localSources = new DirectorySource(Directory).Expand().Cast<IMetaDataSource>().ToList(); } catch { } }
+            if (Imports.FindUnownedPackage(localSources) is { } refusal)
+            {
+                var emptyRoot = new MetaRoot(new TypeId(MetaObjects.Shared.BaseTypes.TYPE_METADATA, MetaObjects.Shared.BaseTypes.SUBTYPE_ROOT), "") { ImportScope = Imports };
+                return new LoadResult(emptyRoot, Array.Empty<string>(), new[] { refusal }, "error");
+            }
+        }
+
         var leading = Imports?.Sources();
         var result = Files is { } files
             ? MetaDataLoader.FromUris(
@@ -101,10 +113,6 @@ public sealed record ResolvedMetadata(
         if (Imports is null) return result;
 
         result.Root.ImportScope = Imports;
-        // The loader's own errors come first: an unflagged overlay whose target the upstream removed
-        // must fail with ITS code, not be masked by the ownership refusal it would also trip.
-        if (result.Errors.Count == 0 && Imports.FindUnownedPackage(result.Root) is { } refusal)
-            return result with { Errors = [refusal], State = "error" };
         return result;
     }
 }

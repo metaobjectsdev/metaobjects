@@ -547,16 +547,40 @@ describe("loadMemory — the self-resolving arm reads dependencies too (FR-023)"
         { "object.value": { name: "Note", children: [{ "field.string": { name: "text" } }] } }] },
     }) });
     try {
-      expect(await rejectedCode(loadMemory(dir))).toBe("ERR_DEPENDENCY_PACKAGE_NOT_OWNED");
+      let caught: unknown;
+      try { await loadMemory(dir); } catch (e) { caught = e; }
+      expect((caught as { code?: string })?.code).toBe("ERR_DEPENDENCY_PACKAGE_NOT_OWNED");
+      const msg = (caught as Error).message;
+      expect(msg).toContain("acme::common::Note");
+      expect(msg).toContain("meta.ext.json");
+      expect(msg).toContain("acme-common");
+      expect(msg).toContain("overlay: true");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a same-name local placeholder without overlay: true is refused before merge", async () => {
+    const dir = consumer({ name: "meta.stub.json", body: JSON.stringify({
+      "metadata.root": { package: "acme::common", children: [
+        { "object.entity": { name: "Customer", children: [
+          { "field.string": { name: "email", "@maxLength": 40 } }] } }] },
+    }) });
+    try {
+      let caught: unknown;
+      try { await loadMemory(dir); } catch (e) { caught = e; }
+      expect((caught as { code?: string })?.code).toBe("ERR_DEPENDENCY_PACKAGE_NOT_OWNED");
+      const msg = (caught as Error).message;
+      expect(msg).toContain("acme::common::Customer");
+      expect(msg).toContain("meta.stub.json");
+      expect(msg).toContain("acme-common");
+      expect(msg).toContain("overlay: true");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
   test("an OVERLAY of the dependency's own node is not refused", async () => {
-    // The distinction the refusal turns on: this node's resolution key IS in the
-    // lock's `nodes`, so it merged into the imported Customer rather than
-    // declaring a new one.
     const dir = consumer({ name: "meta.ov.json", body: JSON.stringify({
       "metadata.root": { package: "acme::common", children: [
         { "object.entity": { name: "Customer", overlay: true, children: [

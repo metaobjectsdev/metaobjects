@@ -144,7 +144,7 @@ fn position(node: &MarkedYaml<'_>) -> YamlPosition {
 
 /// A YAML node as plain data. A mapping key that is not a scalar is dropped, as
 /// the other ports drop it: the authoring grammar has only string keys.
-fn to_value(node: &MarkedYaml<'_>) -> Value {
+pub(crate) fn to_value(node: &MarkedYaml<'_>) -> Value {
     match &unwrap_tag(node).data {
         YamlData::Value(s) => scalar_value(s),
         YamlData::Representation(text, ..) => Value::String(text.to_string()),

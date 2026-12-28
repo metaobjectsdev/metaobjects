@@ -31,6 +31,7 @@ function loadOptions(collection: Collection): LoadMemoryOptions {
     files: collection.files,
     fileIds: collection.fileIds,
     importedPackages: collection.importedPackages,
+    importedPackageOwners: collection.importedPackageOwners,
     importedNodes: collection.importedNodes,
   };
 }

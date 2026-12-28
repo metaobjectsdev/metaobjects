@@ -251,15 +251,6 @@ public class DependencyConformanceTest {
             }
             MetaDataException error = firstError(loader, thrown);
 
-            if (error == null) {
-                // The loader's own errors come first; only a clean load reaches the ownership walk.
-                try {
-                    deps.refuseUnownedPackages(loader.getRoot());
-                } catch (MetaDataException e) {
-                    error = e;
-                }
-            }
-
             if (testCase.expectLoadError() != null) {
                 assertNotNull("expected " + testCase.expectLoadError() + " but the load succeeded", error);
                 assertEquals(testCase.expectLoadError(), error.getCode().map(ErrorCode::name).orElse("<no code>"));

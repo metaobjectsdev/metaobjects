@@ -18,6 +18,9 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using MetaObjects.Loader;
 using MetaObjects.Meta;
+using MetaObjects.Source;
+using YamlDotNet.Core;
+using YamlDotNet.RepresentationModel;
 
 namespace MetaObjects.Config;
 
@@ -448,12 +451,17 @@ public sealed class ImportScope
 
     private readonly CompiledScope? _migrate;
     private readonly IReadOnlyList<System.Text.RegularExpressions.Regex> _scopeExclude;
+    private readonly Dictionary<string, string> _packageOwners;
 
     private ImportScope(IReadOnlyList<ResolvedDependency> dependencies, IReadOnlyList<string> scopeInclude, IReadOnlyList<string>? migrateScope, IReadOnlyList<string>? scopeExclude = null)
     {
         Dependencies = dependencies;
         ImportedPackages = dependencies.SelectMany(d => d.Packages).ToHashSet(StringComparer.Ordinal);
         ImportedNodes = dependencies.SelectMany(d => d.Nodes).ToHashSet(StringComparer.Ordinal);
+        _packageOwners = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var d in dependencies)
+            foreach (var p in d.Packages)
+                _packageOwners.TryAdd(p, d.Name);
         ScopeInclude = scopeInclude;
         ScopeExclude = scopeExclude ?? [];
         MigrateScope = migrateScope;
@@ -539,38 +547,52 @@ public sealed class ImportScope
     public IReadOnlyList<IMetaDataSource> Sources() =>
         Dependencies.Select(d => (IMetaDataSource)new FileSource(d.ArtifactPath, d.SourceId)).ToList();
 
-    /// <summary>
-    /// FR-023 §11.5 — a consumer may not declare a NEW top-level node into a package one of its
-    /// dependencies owns. Imported-ness is decided by PACKAGE, so such a node would be excluded from
-    /// this project's own codegen with no output and no error; this is what keeps that rule from
-    /// failing silently. An overlay of the dependency's own node is untouched: its resolution key is in
-    /// <see cref="ImportedNodes"/>. Returns the refusal, or null. Call it AFTER the loader's own errors,
-    /// never before: an unflagged overlay whose target the upstream removed fails first, with its own code.
-    /// </summary>
-    public MetaError? FindUnownedPackage(MetaRoot root)
+    /// <summary>FR-023 — refuses any local top-level declaration without <c>overlay: true</c> in a dependency's package before merge.</summary>
+    public MetaError? FindUnownedPackage(IEnumerable<IMetaDataSource> sources)
     {
-        if (ImportedPackages.Count == 0) return null;
-
-        // ADR-0039 SANCTIONED own-accessor case: a root-level scan. `MetaRoot` has no super, so own and
-        // effective children are the same set here, and the question asked is precisely "what did this
-        // tree declare at the top level", which is the own layer by definition. Requirements too: a
-        // publisher may export its ledger, and a new requirement in its package would read as the
-        // publisher's to every gate that keys the ledger by package.
-        var topLevel = root.Objects().Cast<MetaData>()
-            .Concat(root.Children().Where(c => c.Type == MetaObjects.Shared.BaseTypes.TYPE_REQUIREMENT));
-        foreach (var node in topLevel)
+        if (_packageOwners.Count == 0) return null;
+        foreach (var source in sources)
         {
-            var key = node.ResolutionKey();
-            var pkg = DependencyResolver.PackageOf(key);
-            if (!ImportedPackages.Contains(pkg) || ImportedNodes.Contains(key)) continue;
-            return new MetaError(
-                $"\"{key}\" is declared here, but the package \"{pkg}\" belongs to a metadata dependency this " +
-                $"project imports, and \"{key}\" is not one of the nodes that dependency exports. Declare it in " +
-                "a package this project owns and 'extends' the dependency's node if it needs its shape; if it " +
-                "was meant to AMEND the dependency's node, give it that node's name and 'overlay: true'; if this " +
-                $"project really does own \"{pkg}\", name it in 'scope.include' and stop importing it.",
-                ErrorCode.ERR_DEPENDENCY_PACKAGE_NOT_OWNED);
+            if (source.Id.StartsWith(DependencyFiles.SourceIdPrefix, StringComparison.Ordinal) ||
+                source.Id.StartsWith("library:", StringComparison.Ordinal)) continue;
+            YamlMappingNode? root = null;
+            try
+            {
+                var text = source.Read();
+                if (text.Length > 0 && text[0] == '\uFEFF') text = text[1..];
+                var stream = new YamlStream();
+                stream.Load(new StringReader(text));
+                if (stream.Documents.Count > 0 && stream.Documents[0].RootNode is YamlMappingNode doc)
+                    root = (YamlGet(doc, "metadata.root") ?? YamlGet(doc, "metadata")) as YamlMappingNode;
+            }
+            catch { continue; }
+            if (root is null || YamlGet(root, "children") is not YamlSequenceNode children) continue;
+            var rootPkg = (YamlGet(root, "package") as YamlScalarNode)?.Value ?? "";
+            foreach (var kv in children.Children.OfType<YamlMappingNode>().SelectMany(w => w.Children))
+            {
+                string? name; string pkg; bool overlay = false;
+                if (kv.Value is YamlMappingNode body)
+                {
+                    name = (YamlGet(body, "name") as YamlScalarNode)?.Value;
+                    var own = (YamlGet(body, "package") as YamlScalarNode)?.Value;
+                    pkg = string.IsNullOrEmpty(own) ? rootPkg : rootPkg.Trim() != "" && own.StartsWith("::", StringComparison.Ordinal) ? rootPkg + own : own;
+                    overlay = YamlGet(body, "overlay") is YamlScalarNode s && s.Style == ScalarStyle.Plain
+                        && (source.Format == MetaDataFormat.Yaml ? s.Value is "true" or "True" or "TRUE" : s.Value == "true");
+                }
+                else if (kv.Value is YamlScalarNode sc) { name = sc.Value; pkg = rootPkg; }
+                else continue;
+                if (string.IsNullOrEmpty(name) || overlay || !_packageOwners.TryGetValue(pkg, out var dep)) continue;
+                var fqn = pkg != "" ? $"{pkg}::{name}" : name;
+                ErrorSource env = source.Format == MetaDataFormat.Yaml ? new YamlSource([source.Id], "$") : new JsonSource([source.Id], "$");
+                return new MetaError(
+                    $"\"{fqn}\" is declared in \"{source.Id}\", but package \"{pkg}\" belongs to dependency \"{dep}\". " +
+                    "Delete the local declaration (or move it to a package you own), or mark it with overlay: true to amend the dependency's node.",
+                    ErrorCode.ERR_DEPENDENCY_PACKAGE_NOT_OWNED, source.Id, "$", env);
+            }
         }
         return null;
     }
+
+    private static YamlNode? YamlGet(YamlMappingNode map, string key) =>
+        map.Children.TryGetValue(new YamlScalarNode(key), out var v) ? v : null;
 }

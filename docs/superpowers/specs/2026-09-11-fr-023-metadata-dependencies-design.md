@@ -1196,19 +1196,21 @@ The plan (`docs/superpowers/plans/2026-09-11-fr-023-phase-1a.md`) is re-cut to m
      A package the consumer's dependencies own; not a per-object list. (Ruled 2026-09-11 —
      see §11.5. The lock's `nodes` stays, for integrity, collision detection and the
      ownership refusal below, but it is NOT the exclusion key.)
-   - **A consumer may not declare a new top-level node into a dependency's package.** Post
-     load, a top-level object whose `packageOf(fqn)` is a dependency package and whose FQN
-     is NOT in that dependency's `nodes` was declared locally into a package the consumer
-     does not own: `ERR_DEPENDENCY_PACKAGE_NOT_OWNED`, naming the object and the package (NOT the
-     dependency — ruled 2026-09-11: the load-time option shape carries flat
-     `importedPackages` / `importedNodes` sets with no package-to-dependency-name map,
-     and the package is what the user acts on, since `scope.include` takes a package),
-     with the fix ("declare it in your own package and `extends` the
-     dependency's node, or overlay the dependency's node with `overlay: true`"). An
-     OVERLAY merges into the existing node, whose FQN *is* in `nodes`, so it passes
-     untouched — only a genuinely new object is refused. This is what keeps a
-     package-keyed rule from failing silently: without it, such an object would simply
-     never generate, with no error and no output.
+   - **A package from a dependency belongs to its publisher — every unmarked local
+     declaration there is refused before merge** *(amended 2026-12-28)*. Originally
+     (2026-09-11), only a *new* top-level node whose FQN was absent from the dependency's
+     `nodes` was refused post-load, while a same-name local node merged silently. That
+     left a stale local placeholder beside a newly-published dependency either merging
+     silently or failing with `ERR_MERGE_CONFLICT` depending on attribute spelling. Under
+     the amended rule, enforced before merge in every port that resolves dependencies
+     (TypeScript, C#, Java/Kotlin, Python, Rust), a local top-level declaration in a
+     package owned by a dependency is allowed **only** when it carries `overlay: true`.
+     Every other local declaration there — new or same-name, of any top-level type — is
+     refused before merge with `ERR_DEPENDENCY_PACKAGE_NOT_OWNED`, naming the node, the
+     file it is in, and the dependency, and stating the ways out (delete the local
+     declaration / move it to a package you own, or mark it `overlay: true`). A marked
+     `overlay: true` declaration passes through to the loader, where an absent upstream
+     target still fails with `ERR_OVERLAY_NO_TARGET`.
    - `explicitlyIncluded(pkg, patterns)` — some pattern in the list names `pkg` literally:
      split the pattern on `::`, drop the final (name) segment; the remaining segments contain
      no `*` and join to exactly `pkg`. `acme::common::**` and `acme::common::Address` name
@@ -1335,8 +1337,8 @@ checked.
 loads into one big tree, then you include and exclude packages"), it is one concept rather
 than two, and it needs no "ownership is per node, not per package" caveat. The one failure
 mode a package-keyed rule introduces — a consumer node in a dependency package silently
-never generating — is closed by making it a loud error
-(`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`) rather than a silent exclusion. `nodes` is retained in
+merging or never generating — is closed by making any unmarked local top-level declaration
+in a dependency's package a pre-merge error (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`), permitting
+only explicit `overlay: true` declarations (amended 2026-12-28). `nodes` is retained in
 the manifest and lock, where it still earns its place: `sync` verifies the artifact contains
-exactly the nodes the manifest claims, two dependencies exporting one FQN collide, and the
-refusal above needs it to tell an overlay from a new declaration.
+exactly the nodes the manifest claims, and two dependencies exporting one FQN collide.

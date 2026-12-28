@@ -27,11 +27,12 @@ import type { Collection, LoadMemoryOptions } from "@metaobjectsdev/sdk";
  */
 export function collectionLoadOptions(
   collection: Collection,
-): Required<Pick<LoadMemoryOptions, "files" | "fileIds" | "importedPackages" | "importedNodes" | "referenceIds" | "libraries" | "physicalNaming" | "wireFormat" | "enumDefaults" | "apiPagination" | "apiUnknownFields" | "apiGuard" | "apiRowCheck" | "tenancy" | "timers" | "rulesSettings">> {
+): Required<Pick<LoadMemoryOptions, "files" | "fileIds" | "importedPackages" | "importedPackageOwners" | "importedNodes" | "referenceIds" | "libraries" | "physicalNaming" | "wireFormat" | "enumDefaults" | "apiPagination" | "apiUnknownFields" | "apiGuard" | "apiRowCheck" | "tenancy" | "timers" | "rulesSettings">> {
   return {
     files: collection.files,
     fileIds: collection.fileIds,
     importedPackages: collection.importedPackages,
+    importedPackageOwners: collection.importedPackageOwners,
     importedNodes: collection.importedNodes,
     // Reference sources: their nodes land in MetaRoot.referenceNodes, which codegen skips.
     referenceIds: collection.referenceIds,

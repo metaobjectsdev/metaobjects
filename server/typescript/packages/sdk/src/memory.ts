@@ -2,14 +2,14 @@ import {
   codeSource,
   composeRegistry,
   coreProviders,
+  declaredTopLevelKeys,
   MetaDataLoader,
   packageOfResolutionKey,
   ParseError,
-  TYPE_OBJECT,
-  TYPE_REQUIREMENT,
   TYPE_TEMPLATE,
   type ErrorSource,
   type MetaData,
+  type MetaDataSource,
   type LoaderError,
   type LoadResult,
   type TypeRegistry,
@@ -88,22 +88,11 @@ export interface LoadMemoryOptions {
    * collection this function resolves supplies its own.
    */
   fileIds?: ReadonlyMap<string, string>;
-  /**
-   * FR-023 — the packages this project's dependencies own
-   * (`resolveCollection(...).importedPackages`). With {@link importedNodes},
-   * enables the post-load ownership refusal: a top-level object declared into
-   * one of these packages that the dependency does not export is
-   * `ERR_DEPENDENCY_PACKAGE_NOT_OWNED`. Omitted (or empty), nothing is checked.
-   *
-   * Read only on the caller-supplied-`files` arm, same as {@link fileIds}.
-   */
+  /** FR-023 — packages owned by dependencies; unmarked local declarations there fail with `ERR_DEPENDENCY_PACKAGE_NOT_OWNED`. */
   importedPackages?: readonly string[];
-  /**
-   * FR-023 — every fully-qualified node those dependencies export
-   * (`resolveCollection(...).importedNodes`). It is what tells an OVERLAY of an
-   * imported node (its key is in here; it merged, and passes) from a new local
-   * declaration in the dependency's package (refused).
-   */
+  /** FR-023 — package name to owning dependency name, so `ERR_DEPENDENCY_PACKAGE_NOT_OWNED` names the dependency. */
+  importedPackageOwners?: ReadonlyMap<string, string>;
+  /** FR-023 — every fully-qualified node those dependencies export. */
   importedNodes?: ReadonlySet<string>;
   /**
    * The `FileSource` ids of the project's reference files
@@ -246,19 +235,13 @@ type RawLoad = Awaited<ReturnType<typeof loadCollectionRaw>>;
 
 /** The checks {@link loadMemory} makes after the loader, and the root they leave. */
 function finishLoad(run: RawLoad): MetaRoot {
-  const { result, importedPackages, importedNodes, referenceIds, libraries, physicalNaming, wireFormat, enumDefaults, apiPagination, apiUnknownFields, apiGuard, apiRowCheck, tenancy, timers, rulesSettings } = run;
+  const { result, importedPackages, referenceIds, libraries, physicalNaming, wireFormat, enumDefaults, apiPagination, apiUnknownFields, apiGuard, apiRowCheck, tenancy, timers, rulesSettings } = run;
 
   if (result.errors.length > 0) {
     const first = result.errors[0]!;
     throw first;
   }
 
-  // AFTER the loader's own errors, never before — the ordering is the whole
-  // mechanism. A local `overlay: true` whose target the upstream removed fails
-  // during load with ERR_OVERLAY_NO_TARGET, and the merged tree drops the
-  // overlay flag, so this walk cannot tell an overlay from a new declaration.
-  // Only an UNFLAGGED new declaration survives to here.
-  refuseUnownedPackages(result.root, importedPackages, importedNodes);
   // FR-043 §3.4 / §3.5 — the same rule for a shipped LIBRARY's package, where the two
   // ways to get it wrong are opposite: a node the library also declares (an ejected
   // copy, still opted in) and one it does not (a new node in someone else's package).
@@ -426,6 +409,7 @@ async function loadCollectionRaw(
   let paths: string[];
   let fileIds: ReadonlyMap<string, string> | undefined;
   let importedPackages: readonly string[] | undefined;
+  let importedPackageOwners: ReadonlyMap<string, string> | undefined;
   let importedNodes: ReadonlySet<string> | undefined;
   let referenceIds: ReadonlySet<string> | undefined;
   let libraries: readonly string[] | undefined = options?.libraries;
@@ -443,6 +427,7 @@ async function loadCollectionRaw(
     paths = [...options.files];
     fileIds = options.fileIds;
     importedPackages = options.importedPackages;
+    importedPackageOwners = options.importedPackageOwners;
     importedNodes = options.importedNodes;
     referenceIds = options.referenceIds;
   } else {
@@ -456,6 +441,7 @@ async function loadCollectionRaw(
     paths = [...collection.files];
     fileIds = collection.fileIds;
     importedPackages = collection.importedPackages;
+    importedPackageOwners = collection.importedPackageOwners;
     importedNodes = collection.importedNodes;
     referenceIds = collection.referenceIds;
     libraries ??= collection.libraries;
@@ -487,13 +473,15 @@ async function loadCollectionRaw(
     libraries !== undefined && libraries.length > 0
       ? (await import("@metaobjectsdev/metadata/library")).librarySources([...libraries])
       : [];
-  const result = await loader.load([
-    ...libSources,
-    ...paths.map((p) => {
-      const id = fileIds?.get(p);
-      return id === undefined ? new FileSource(p) : new FileSource(p, { id });
-    }),
-  ]);
+  const fileSources = paths.map((p) => {
+    const id = fileIds?.get(p);
+    return id === undefined ? new FileSource(p) : new FileSource(p, { id });
+  });
+  // Before the merge: any unmarked local declaration in a dependency's package is
+  // refused with ERR_DEPENDENCY_PACKAGE_NOT_OWNED rather than merging (or failing
+  // with ERR_MERGE_CONFLICT). Only `overlay: true` is allowed through to the loader.
+  await refuseUnownedPackages(fileSources, importedPackages, importedPackageOwners);
+  const result = await loader.load([...libSources, ...fileSources]);
   return { result, registry, importedPackages, importedNodes, referenceIds, libraries, physicalNaming, wireFormat, enumDefaults, apiPagination, apiUnknownFields, apiGuard, apiRowCheck, tenancy, timers, rulesSettings };
 }
 
@@ -581,57 +569,53 @@ function refuseLibraryPackageMisuse(
   }
 }
 
-/**
- * FR-023 §11.5 — a consumer may not declare a NEW top-level node into a package
- * one of its dependencies owns.
- *
- * This is what keeps the package-keyed exclusion rule from failing silently.
- * Imported-ness is decided by PACKAGE, so such a node would be excluded from
- * this project's own codegen, migrate and ledger — producing no output and no
- * error. An overlay of the dependency's own node is untouched: its resolution
- * key is in `importedNodes`, because the node it merged into came from the
- * artifact.
- *
- * No-op when nothing is imported, which is every project that declares no
- * dependencies.
- */
-function refuseUnownedPackages(
-  root: MetaRoot,
+/** FR-023 — refuse any local top-level declaration without `overlay: true` in a dependency's package before merge. */
+async function refuseUnownedPackages(
+  sources: readonly MetaDataSource[],
   importedPackages: readonly string[] | undefined,
-  importedNodes: ReadonlySet<string> | undefined,
-): void {
+  importedPackageOwners: ReadonlyMap<string, string> | undefined,
+): Promise<void> {
   if (importedPackages === undefined || importedPackages.length === 0) return;
   const packages = new Set(importedPackages);
-  const nodes = importedNodes ?? new Set<string>();
-
-  // ADR-0039 SANCTIONED own-accessor case: a root-level scan. `MetaRoot` has no
-  // super, so own and effective children are the same set here — and the
-  // question asked is precisely "what did this tree declare at the top level",
-  // which is the own layer by definition. Requirements too: a publisher may export its
-  // ledger, and a new requirement in its package would be the publisher's, not this
-  // project's, to every gate that reads the ledger by package.
-  for (const node of [...root.ownChildrenOfType(TYPE_OBJECT), ...root.ownChildrenOfType(TYPE_REQUIREMENT)]) {
-    const key = node.resolutionKey();
-    const pkg = packageOfResolutionKey(key);
-    if (!packages.has(pkg) || nodes.has(key)) continue;
-    throw new ParseError(
-      `"${key}" is declared here, but the package "${pkg}" belongs to a metadata dependency ` +
-        `this project imports — and "${key}" is not one of the nodes that dependency exports. ` +
-        `A node in an imported package would be excluded from this project's own codegen and ` +
-        `schema with no output and no error, so it is refused instead.`,
-      {
-        code: "ERR_DEPENDENCY_PACKAGE_NOT_OWNED",
-        // The offending node's own provenance — the file and json path the
-        // message itself cannot name.
-        source: node.source,
-        node: { type: node.type, subtype: node.subType, name: node.name, fqn: key },
-        suggestions: [
-          `Declare it in a package this project owns, and 'extends' the dependency's node if it needs its shape.`,
-          `If it was meant to AMEND the dependency's node, give it that node's name and 'overlay: true'.`,
-          `If this project really does own "${pkg}", name that package in 'scope.include' and stop importing it.`,
-        ],
-      },
-    );
+  const owners = new Map<string, string>(importedPackageOwners ?? []);
+  if (owners.size < packages.size) {
+    for (const source of sources) {
+      if (!source.id.startsWith("dep:")) continue;
+      const slash = source.id.indexOf("/", 4);
+      const depName = slash === -1 ? source.id.slice(4) : source.id.slice(4, slash);
+      try {
+        for (const decl of await declaredTopLevelKeys(await source.read(), source.format)) {
+          const pkg = packageOfResolutionKey(decl.key);
+          if (packages.has(pkg) && !owners.has(pkg)) owners.set(pkg, depName);
+        }
+      } catch { /* Malformed dependency artifact: loader reports its parse error. */ }
+    }
+  }
+  for (const source of sources) {
+    if (source.id.startsWith("dep:") || isLibraryFileId(source.id)) continue;
+    let declared;
+    try { declared = await declaredTopLevelKeys(await source.read(), source.format); } catch { continue; }
+    for (const decl of declared) {
+      const pkg = packageOfResolutionKey(decl.key);
+      if (!packages.has(pkg) || decl.overlay) continue;
+      const dep = owners.get(pkg);
+      const ownerPhrase = dep !== undefined ? `dependency "${dep}"` : "a metadata dependency this project imports";
+      const errSource: ErrorSource = source.format === "yaml"
+        ? { format: "yaml", files: [source.id], jsonPath: "$" }
+        : { format: "json", files: [source.id], jsonPath: "$" };
+      throw new ParseError(
+        `"${decl.key}" is declared in "${source.id}", but package "${pkg}" belongs to ${ownerPhrase}. ` +
+          `Delete the local declaration (or move it to a package you own), or mark it with overlay: true to amend the dependency's node.`,
+        {
+          code: "ERR_DEPENDENCY_PACKAGE_NOT_OWNED",
+          source: errSource,
+          suggestions: [
+            `Delete "${decl.key}" in "${source.id}" (or move it to a package you own).`,
+            `Or mark "${decl.key}" with 'overlay: true' to amend the dependency's node.`,
+          ],
+        },
+      );
+    }
   }
 }
 

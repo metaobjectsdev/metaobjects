@@ -212,7 +212,7 @@ where §2.5 predicts.
 | a node removed/never existed; local `extends` targets it | `an-extends-whose-target-was-removed-fails` | `ERR_UNRESOLVED_SUPER` |
 | a node removed/never existed; local `field.object @objectRef` targets it | `a-reference-whose-target-was-removed-fails` | `ERR_UNRESOLVED_OBJECT_REF` |
 | a member's subtype changed (v1 `Customer.email` is `field.string`); local dotted `extends: Customer.email` from a `field.int` | `a-dotted-extends-whose-member-changed-subtype-fails` | `ERR_EXTENDS_TARGET_MISMATCH` |
-| an attr the consumer REDECLARES without marking it, set differently upstream (base `@maxLength: 120`, redeclaration `@maxLength: 80`) | `an-unmarked-attr-redeclaration-over-a-dependency-conflicts` | `ERR_MERGE_CONFLICT` |
+| an attr the consumer REDECLARES on an overlaid dependency object without marking the child field (`Customer` carries `overlay: true`, `email` does not), set differently upstream (base `@maxLength: 120`, redeclaration `@maxLength: 80`) | `an-unmarked-attr-redeclaration-over-a-dependency-conflicts` | `ERR_MERGE_CONFLICT` |
 | the dependency's own artifact file fails to parse | `a-dependency-file-error-names-the-dependency` | `ERR_MALFORMED_JSON`, naming `dep:acme-common/acme-common.metaobjects.json` |
 
 One further case is the same collision with the overlay MARKED, and it is deliberately
@@ -226,9 +226,12 @@ That pair is FR-043 Amendment 2 reaching the dependency axis. `overlay: true` li
 the override — the flag is the author saying "I know about the other declaration and I
 mean to change it", and an overlay pinned against a dependency node is exactly that
 statement. What guards a dependency is the hash lock plus `meta deps check` (upstream
-moved) and `refuseUnownedPackages` (you declared a NEW node into their package), not the
-merge-conflict error; the unmarked row above is what keeps the collision-by-accident case
-covered here.
+moved) and `refuseUnownedPackages` (any local top-level declaration in a dependency's package
+without `overlay: true` is refused before merge with `ERR_DEPENDENCY_PACKAGE_NOT_OWNED`, whether
+or not the dependency exports a node of that name — pinned by
+`a-local-same-name-node-without-overlay-is-refused` and
+`a-local-same-name-node-with-overlay-merges`). Inside a marked top-level overlay, the unmarked
+child row above keeps the collision-by-accident case covered here.
 
 All eight pass with **no source change** (`sdk/test/dependency-conformance.test.ts`).
 `an-overlay-whose-target-was-removed-fails` is the one case that rests on a genuine
@@ -239,15 +242,14 @@ snapshot and pins that artifact's hash (`sha256-c4ba…ce7a`, printed above) in 
 
 **Ordering note (verified, not merely asserted).**
 `an-overlay-of-a-whole-object-absent-from-the-artifact-fails` overlays a whole top-level
-object (`Invoice`) into `acme::common` — a package the dependency owns but does not
-export `Invoice` from. That input also matches the post-load ownership refusal
-`ERR_DEPENDENCY_PACKAGE_NOT_OWNED` (§11.1 item 2, "a consumer may not declare a new
-top-level node into a dependency's package"). `sdk/src/memory.ts`'s `loadMemory` throws
-the loader's own errors (`result.errors`) BEFORE it runs the ownership walk
-(`refuseUnownedPackages`) — confirmed by running this exact case, not merely read off the
-source — so `ERR_OVERLAY_NO_TARGET` wins. If this case ever reports
-`ERR_DEPENDENCY_PACKAGE_NOT_OWNED` instead, that is an ordering regression to fix, not a
-corpus expectation to update.
+object (`Invoice`) into `acme::common` with `overlay: true` — a package the dependency owns
+but does not export `Invoice` from. Because the top-level declaration carries `overlay: true`,
+the pre-merge ownership guard (`refuseUnownedPackages`) lets it through to the loader, where
+`ERR_OVERLAY_NO_TARGET` fires. Conversely, an unmarked local declaration in a dependency
+package (including a placeholder with the same name as a dependency node) is refused BEFORE
+merge with `ERR_DEPENDENCY_PACKAGE_NOT_OWNED`, so it never reaches `ERR_MERGE_CONFLICT`. If
+either case reports the other code, that is an ordering regression to fix, not a corpus
+expectation to update.
 
 ## The transport arm — `transport-cases.json`
 

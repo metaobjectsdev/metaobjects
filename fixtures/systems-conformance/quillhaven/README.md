@@ -41,7 +41,8 @@ and Ledger call each other (Parcels records charges in `LedgerApi`; Ledger consu
 | `quillhaven-ledger` | `quillhaven::ledger::api`, `quillhaven::ledger` | `quillhaven-common`, `quillhaven-parcels-api`, `larkspur-pay` | `quillhaven-ledger-api`: the contract only |
 
 `publish.json` has a seventh entry, `tidewell`: the stub's facts as Tidewell would publish them
-the day it does. No repository depends on it; the case `the-stub-gives-way` adds it.
+the day it does. No repository depends on it; the cases `the-stub-refuses-a-publisher-beside-it`
+and `the-stub-gives-way` add it.
 
 - **Parcels and Ledger import each other's contract package and not each other's system
   package.** A contract package names nothing outside itself, so it publishes from its one file
@@ -131,7 +132,6 @@ The files are the design's Part 2, with these changes to load on main's vocabula
 |---|---|
 | The estate repository, settings and setups | The delivery pack's vocabulary, TypeScript only (ADR-0069). The estate repository and the placement rules' cases are the delivery pack's corpus, `packs/delivery/fixtures/quillhaven/`; settings and setups come with the settings rules |
 | `WARN_ADOPTED_KEY_UNNAMED` (the design's `ADV_ADOPTED_KEY_UNNAMED`) | Whether a provider is adopted depends on where the estate deploys it, which is the delivery pack's vocabulary. It is a delivery-pack rule (ADR-0070 Amendment 5); its case, `an-adopted-key-with-no-name`, is in `packs/delivery/fixtures/quillhaven/cases.json` |
-| A stub left in place beside the company's own package | The design expected `ERR_DEPENDENCY_PACKAGE_NOT_OWNED`. On main a local node with the same name as a dependency node merges with it, so that refusal covers only new nodes, and the stub fails with `ERR_MERGE_CONFLICT` only because it spells a reference (`owner: Tidewell`) differently from the published form (`tidewell::Tidewell`). Pinning that would pin the spelling, not a rule. The case `the-stub-refuses-a-publisher-beside-it` keeps the design's expectation, marked `knownGap`, so runners skip it until the ownership rule is decided. |
 | Multi-region facts | Estate facts |
 | `app.client @runsAs` | Quillhaven's one client, the tracker, runs in a browser; a browser holds no service secret, so it runs as no role |
 | `@memberOf` on a service, token or group role; `@credential` on a user | Dana is in `support` already. Putting another kind of role in a group changes the provisioning SQL the delivery pack writes and its hand-listed Postgres probes; no Quillhaven role needs one yet, and a person signs in rather than presenting a declared key |
