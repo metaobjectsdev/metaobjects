@@ -29,7 +29,7 @@ import {
 import type { ReferenceTargetSpec } from "./references.js";
 import {
   canonicalOpensTarget, derivedPlaceNameFor, isDrawnObject, objectAddressOf, objectVerbsOf, resolveWrittenPlace,
-  writtenPlaceNameFor,
+  transitionDeclaringPackageOf, writtenPlaceNameFor,
 } from "./surface-rules.js";
 
 const PATH_KEY_RE = /:[A-Za-z_]\w*/;
@@ -127,10 +127,11 @@ function keyCarriersIn(model: MetaModelRead, src: MetaRead, target: MetaRead): s
 }
 
 function resolvePlaceOpens(
-  model: MetaModelRead, owner: MetaRead, raw: unknown, row: MetaRead | undefined, answer?: MetaRead | undefined,
+  model: MetaModelRead, owner: MetaRead, raw: unknown, row: MetaRead | undefined,
+  answer?: MetaRead | undefined, fromPkg?: string,
 ): ActionOpensSpec | undefined {
   if (typeof raw !== "string" || raw.length === 0) return undefined;
-  const { place, needsKey, target } = canonicalOpensTarget(model, owner, raw, false);
+  const { place, needsKey, target } = canonicalOpensTarget(model, owner, raw, false, fromPkg);
   if (!needsKey) return { place };
   if (target === undefined) {
     const rk = row !== undefined ? pkFieldsOf(row) : [];
@@ -238,7 +239,8 @@ export function buildActionsDescriptor(model: MetaModelRead, object: MetaRead): 
   for (const [name, { field, from, node }] of transitionMap) {
     if (!canUpdate || claimed.has(name)) continue;
     const perm = resolvePerm(model, object, node, TRANSITION_ATTR_PUBLIC, TRANSITION_ATTR_PERMISSION, name);
-    const opens = resolvePlaceOpens(model, object, node.attr(PLACE_ATTR_OPENS), object, object);
+    const declPkg = transitionDeclaringPackageOf(model, object, field, node, lineage);
+    const opens = resolvePlaceOpens(model, object, node.attr(PLACE_ATTR_OPENS), object, object, declPkg);
     actions.push({
       name, word: `${object.name}.${name}`, ...titleAttr(node), on: "row", method: "POST", path: `${basePath}/:key/${name}`,
       ...(perm !== undefined ? { permission: perm } : {}), ...(node.attr(ACTION_ATTR_CONFIRM) === true ? { confirm: true } : {}),
@@ -260,7 +262,10 @@ export function buildActionsDescriptor(model: MetaModelRead, object: MetaRead): 
     const trs = strList(op.attr(OPERATION_ATTR_TRANSITIONS)).map((t) => transitionMap.get(t)).filter((x) => x !== undefined);
     const trFields = new Set(trs.map((t) => t.field));
     const trFrom = [...new Set(trs.flatMap((t) => t.from))];
-    const opens = resolvePlaceOpens(model, object, op.attr(PLACE_ATTR_OPENS), isKeyed ? object : undefined, op.attr(OPERATION_ATTR_MANY) === true ? undefined : output);
+    const opens = resolvePlaceOpens(
+      model, object, op.attr(PLACE_ATTR_OPENS), isKeyed ? object : undefined,
+      op.attr(OPERATION_ATTR_MANY) === true ? undefined : output, pkg,
+    );
     const showResult = output !== undefined && output !== object && opens === undefined;
     const money = showResult ? moneyOf(output) : undefined;
     actions.push({

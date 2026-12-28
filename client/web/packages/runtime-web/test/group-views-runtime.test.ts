@@ -499,4 +499,114 @@ describe("loadMetaModel + browser groupViews parity against /_meta", () => {
     const bridgeCol = auditDesc.groups.list!.find((c) => c.accessorKey === "bridgeAuthId")!;
     expect(bridgeCol.reference?.path).toBe(restPath(root.objects().find((o) => o.name === "BridgeAuth")!));
   });
+
+  test("command @opens resolves from API package and inherited transition @opens resolves from declaring entity package", async () => {
+    const { listSurfaceOf } = await import(resolve(REPO_ROOT, "server/typescript/packages/codegen-ts/src/templates/list-surface.ts"));
+    const twoPkgModel = JSON.stringify({
+      "metadata.root": {
+        children: [
+          {
+            "object.entity": {
+              package: "core",
+              name: "Audit",
+              children: [
+                { "source.rdb": { "@table": "core_audits" } },
+                { "field.long": { name: "id" } },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+              ],
+            },
+          },
+          {
+            "object.entity": {
+              package: "core",
+              name: "Order",
+              children: [
+                { "source.rdb": { "@table": "orders" } },
+                { "field.long": { name: "id" } },
+                { "field.long": { name: "auditId" } },
+                {
+                  "field.enum": {
+                    name: "status",
+                    "@values": ["open", "done"],
+                    "@default": "open",
+                    children: [{ "transition.action": { name: "cancel", "@from": ["open"], "@to": "done", "@opens": "Audit.view" } }],
+                  },
+                },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+                { "identity.reference": { name: "fkAudit", "@fields": ["auditId"], "@references": "core::Audit" } },
+                { "group.views": { name: "list", "@views": ["id", "status"] } },
+              ],
+            },
+          },
+          {
+            "object.value": {
+              package: "core",
+              name: "OrderKey",
+              children: [{ "field.long": { name: "id", extends: "core::Order.id" } }],
+            },
+          },
+          {
+            "object.entity": {
+              package: "retail",
+              name: "Audit",
+              children: [
+                { "source.rdb": { "@table": "retail_audits" } },
+                { "field.long": { name: "id" } },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+              ],
+            },
+          },
+          {
+            "object.entity": {
+              package: "retail",
+              name: "RetailOrder",
+              extends: "core::Order",
+              children: [
+                { "source.rdb": { "@table": "retail_orders" } },
+                { "field.long": { name: "retailAuditId" } },
+                { "identity.reference": { name: "fkRetailAudit", "@fields": ["retailAuditId"], "@references": "retail::Audit" } },
+              ],
+            },
+          },
+          {
+            "object.value": {
+              package: "retail",
+              name: "ReviewResult",
+              children: [{ "field.long": { name: "auditId", extends: "retail::Audit.id" } }],
+            },
+          },
+          {
+            "api.operational": {
+              package: "retail",
+              name: "RetailApi",
+              children: [
+                {
+                  "operation.command": {
+                    name: "reviewOrder",
+                    "@inputRef": "core::OrderKey",
+                    "@outputRef": "ReviewResult",
+                    "@opens": "Audit.view",
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+
+    const { root, browserModel } = await loadBoth(twoPkgModel);
+    for (const [pkg, name] of [["core", "Order"], ["retail", "RetailOrder"]] as const) {
+      const serverObj = root.objects().find((o) => o.name === name && (o.package ?? "") === pkg)!;
+      const browserObj = browserModel.objects().find((o) => o.name === name && (o.package ?? "") === pkg)!;
+      const desc = buildListDescriptor(browserModel, browserObj);
+      const genSurface = listSurfaceOf(serverObj, root, Object.keys(desc.groups), () => true);
+      expect(
+        desc.actions.map((a) => ({ name: a.name, opens: a.opens })),
+        `${pkg}::${name} action opens`,
+      ).toEqual(
+        genSurface.actions.map((a: Record<string, unknown>) => ({ name: a.name, opens: a.opens })),
+      );
+    }
+  });
 });

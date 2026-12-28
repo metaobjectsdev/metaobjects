@@ -134,7 +134,7 @@ export { buildActionsDescriptor, buildListDescriptor } from "./screens/list-desc
 export {
   objectAddressOf, isAppendOnlyObject, objectVerbsOf, isPolymorphicBase, tphBaseOf,
   isDrawnObject, objectQualifierOf, derivedPlaceNameFor, writtenPlaceNameFor,
-  screenKindOf, canonicalOpensTarget,
+  screenKindOf, canonicalOpensTarget, transitionDeclaringPackageOf,
 } from "./screens/surface-rules.js";
 export type { SurfaceCrudVerb, ResolvedOpensTarget } from "./screens/surface-rules.js";
 export type {
