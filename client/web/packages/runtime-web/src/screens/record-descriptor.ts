@@ -180,7 +180,9 @@ export function buildRecordDescriptor(
 
   if (viewGroup === undefined) {
     for (const f of object.fields()) {
-      const e = makeField(object, f.name, f, f.views()[0], true);
+      const views = f.views();
+      const recView = views.length <= 1 ? views[0] : (views.find((v) => v.name === "record") ?? views[0]);
+      const e = makeField(object, f.name, f, recView, true);
       if (e !== undefined) leadingFields.push(e);
     }
   } else {
@@ -253,7 +255,7 @@ export function buildRecordDescriptor(
                   const built = makeField(target, e.text, e.field, e.view, false);
                   if (built !== undefined) fields.push(built);
                 }
-                ownBlocks.push({ kind: "toOneGroup", key: text, title: titleOf(rel.attr(DOC_ATTR_TITLE) ? rel : tg, rel.name), fkField, targetEntity: target.name, targetPath: objectAddressOf(model, target), targetGroup: tg.name, fields });
+                ownBlocks.push({ kind: "toOneGroup", key: text, title: titleOf(tg.attr(DOC_ATTR_TITLE) ? tg : rel, rel.name), fkField, targetEntity: target.name, targetPath: objectAddressOf(model, target), targetGroup: tg.name, fields });
               }
             }
           }

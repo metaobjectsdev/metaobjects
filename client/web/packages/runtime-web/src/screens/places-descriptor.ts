@@ -20,6 +20,7 @@ import {
   canonicalOpensTarget, derivedPlaceNameFor, isAppendOnlyObject, isDrawnObject,
   objectAddressOf, objectVerbsOf, resolveWrittenPlace, screenKindOf, transitionDeclaringPackageOf, writtenPlaceNameFor,
 } from "./surface-rules.js";
+import { pluralizeWord } from "./place.js";
 import { humanizeWord } from "./words.js";
 
 export type RuntimePlaceKind = "page" | "step" | "list" | "view" | "create" | "update";
@@ -97,6 +98,25 @@ function derivedHotlinkTargetOf(model: MetaModelRead, obj: MetaRead, field: Meta
   return undefined;
 }
 
+function pluralizeDisplay(phrase: string): string {
+  if (!phrase) return phrase;
+  const parts = phrase.split(" ");
+  parts[parts.length - 1] = pluralizeWord(parts[parts.length - 1]!);
+  return parts.join(" ");
+}
+
+function derivedPlaceDefaultTitle(obj: MetaRead, group: string, groupNode: { attr(name: string): unknown } | undefined): string {
+  const gTitle = groupNode?.attr(DOC_ATTR_TITLE);
+  if (typeof gTitle === "string" && gTitle.length > 0) return gTitle;
+  const rawObjTitle = obj.attr(DOC_ATTR_TITLE);
+  const objLabel = typeof rawObjTitle === "string" && rawObjTitle.length > 0 ? rawObjTitle : humanizeWord(obj.name);
+  if (group === GROUP_NAME_LIST) return pluralizeDisplay(objLabel);
+  if (group === GROUP_NAME_VIEW) return objLabel;
+  if (group === GROUP_NAME_CREATE) return `New ${objLabel}`;
+  if (group === GROUP_NAME_UPDATE) return `Edit ${objLabel}`;
+  return humanizeWord(group);
+}
+
 /** Build the runtime places, arrows, frames/menus, and permissions descriptor from `MetaModelRead`. */
 export function buildPlacesDescriptor(model: MetaModelRead): PlacesScreenDescriptor {
   const clientFrames: Record<string, string> = {};
@@ -137,7 +157,7 @@ export function buildPlacesDescriptor(model: MetaModelRead): PlacesScreenDescrip
     writtenByName.set(placeName, p);
     const steps = p.places();
     const rawTitle = p.attr(DOC_ATTR_TITLE);
-    const title = typeof rawTitle === "string" && rawTitle.length > 0 ? rawTitle : humanizeWord(p.name);
+    const title = typeof rawTitle === "string" && rawTitle.length > 0 ? rawTitle : humanizeWord(placeName);
     const ownerStub: MetaRead = { name: p.name, subType: "page", package: pkg, attr: p.attr, fields: () => [], layouts: () => [] };
     for (const target of strList(p.attr(PLACE_ATTR_OPENS))) {
       addArrow(placeName, canonicalOpensTarget(model, ownerStub, target, false).place, "written");
@@ -190,10 +210,9 @@ export function buildPlacesDescriptor(model: MetaModelRead): PlacesScreenDescrip
       const verb = VERB_BY_GROUP[kind]!;
       const perm = crudPermissionFor(model, obj, verb);
       permissions.add(perm);
-      const rawTitle = obj.attr(DOC_ATTR_TITLE);
-      const baseTitle = typeof rawTitle === "string" && rawTitle.length > 0 ? rawTitle : humanizeWord(obj.name);
+      const explicitGroup = findGroup(obj, group);
       const desc: RuntimePlaceDescriptor = {
-        name, kind, title: baseTitle, parent: null, object: qualifier, group,
+        name, kind, title: derivedPlaceDefaultTitle(obj, group, explicitGroup), parent: null, object: qualifier, group,
         isFrame: false, hasSteps: false, addressable: true, defaultPath: defaultPathFor(model, obj, group, kind),
         permission: perm, alwaysDenied: (kind === GROUP_NAME_UPDATE && (appendOnly || !verbs.has("update"))) || (kind === GROUP_NAME_CREATE && !verbs.has("create")),
         wordKey: `${name}.title`, opens: [],
@@ -297,7 +316,7 @@ export function buildPlacesDescriptor(model: MetaModelRead): PlacesScreenDescrip
       const info = finalByName.get(target);
       if (info === undefined || info.kind === "step" || trail.has(target)) continue;
       const next = new Set(trail); next.add(target);
-      items.push({ place: target, wordKey: info.wordKey, hasSteps: info.hasSteps, children: info.kind === "page" ? buildMenu(target, next) : [] });
+      items.push({ place: target, wordKey: info.wordKey, hasSteps: info.hasSteps, children: info.kind === "page" && !info.hasSteps ? buildMenu(target, next) : [] });
     }
     return items;
   };

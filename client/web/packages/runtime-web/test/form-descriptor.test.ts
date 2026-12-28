@@ -210,4 +210,107 @@ describe("buildFormDescriptor & buildFormSchema", () => {
     expect(joined.updateSchema.safeParse({ email: "not-an-email" }).success).toBe(false);
     expect(joined.updateSchema.safeParse({ email: "a@b.com" }).success).toBe(true);
   });
+
+  test("form descriptor and schema enforce maxLength, formats, types, value objects, starting values, assigned PKs, tenancy, and joined titles", async () => {
+    const richModel = JSON.stringify({
+      "metadata.root": {
+        package: "acme",
+        children: [
+          {
+            "object.entity": {
+              name: "Org",
+              children: [
+                { "source.rdb": { "@table": "orgs" } },
+                { "field.long": { name: "id" } },
+                { "field.string": { name: "name", "@required": true } },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+              ],
+            },
+          },
+          {
+            "object.value": {
+              name: "Address",
+              children: [
+                { "field.string": { name: "city", "@required": true, "@maxLength": 20 } },
+                { "field.string": { name: "zip", "@maxLength": 10 } },
+              ],
+            },
+          },
+          {
+            "object.entity": {
+              name: "Profile",
+              children: [
+                { "source.rdb": { "@table": "profiles" } },
+                { "field.long": { name: "id" } },
+                { "field.long": { name: "orgId", "@required": true } },
+                { "field.string": { name: "bio" } },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+                { "identity.reference": { name: "fkOrg", "@fields": ["orgId"], "@references": "Org" } },
+                { "group.views": { name: "summary", "@views": ["orgId", "bio"] } },
+              ],
+            },
+          },
+          {
+            "object.entity": {
+              name: "Account",
+              children: [
+                { "source.rdb": { "@table": "accounts" } },
+                { "field.string": { name: "code" } },
+                { "field.long": { name: "orgId", "@required": true, "@default": 1 } },
+                { "field.long": { name: "profileId" } },
+                { "field.string": { name: "handle", "@required": true, "@maxLength": 8 } },
+                { "field.string": { name: "email", "@stringFormat": "email" } },
+                { "field.string": { name: "host", "@stringFormat": "hostname" } },
+                { "field.uri": { name: "website" } },
+                { "field.uri": { name: "rawLink", "@lenient": true } },
+                { "field.inet": { name: "ip" } },
+                { "field.int": { name: "seats" } },
+                { "field.timestamp": { name: "createdAt", "@required": true, "@dbDefault": "now()" } },
+                { "field.object": { name: "address", "@objectRef": "Address" } },
+                { "identity.primary": { name: "pk", "@fields": ["code"] } },
+                { "identity.reference": { name: "fkOrg", "@fields": ["orgId"], "@references": "Org" } },
+                { "identity.reference": { name: "fkProfile", "@fields": ["profileId"], "@references": "Profile" } },
+                { "relationship.association": { name: "profile", "@title": "Owner Profile", "@objectRef": "Profile", "@cardinality": "one" } },
+                { "group.views": { name: "update", "@views": ["handle", "profile.summary"] } },
+              ],
+            },
+          },
+        ],
+      },
+    });
+
+    const loaded = await MetaDataLoader.fromString(richModel, "json", { strict: true });
+    expect(loaded.errors).toEqual([]);
+    const model = loadMetaModel(canonicalSerializeEffective(loaded.root));
+    const desc = buildFormDescriptor(model, "Account", { tenancy: { tenant: "acme::Org" } });
+
+    // Tenant owner FK is omitted from create/update inputs, defaults, and joined target sections.
+    expect(desc.config.createEditableFields).not.toContain("orgId");
+    expect(desc.config.updateEditableFields).not.toContain("orgId");
+    expect(desc.config.modelDefaults).toBeUndefined();
+    const joined = desc.config.joinedSections![0]!;
+    expect(joined.title).toBe("Summary"); // group title/humanized group name, not relationship title
+    expect(joined.editableFields).toEqual(["bio"]);
+
+    // Assigned PK `code` (no @required, no starting value) is required on create; @required `createdAt` with @dbDefault is optional.
+    expect(desc.createSchema.safeParse({ handle: "alice" }).success).toBe(false);
+    expect(desc.createSchema.safeParse({ code: "A1", handle: "alice" }).success).toBe(true);
+
+    // @maxLength, @stringFormat (email/hostname), field.uri, field.inet, field.int, and nested value object checks.
+    expect(desc.createSchema.safeParse({ code: "A1", handle: "too-long-handle" }).success).toBe(false);
+    expect(desc.createSchema.safeParse({ code: "A1", handle: "alice", email: "abc" }).success).toBe(false);
+    expect(desc.createSchema.safeParse({ code: "A1", handle: "alice", email: "a@b.com" }).success).toBe(true);
+    expect(desc.createSchema.safeParse({ code: "A1", handle: "alice", host: "bad host" }).success).toBe(false);
+    expect(desc.createSchema.safeParse({ code: "A1", handle: "alice", host: "api.example.com" }).success).toBe(true);
+    expect(desc.createSchema.safeParse({ code: "A1", handle: "alice", website: "not-a-url" }).success).toBe(false);
+    expect(desc.createSchema.safeParse({ code: "A1", handle: "alice", website: "https://example.com" }).success).toBe(true);
+    expect(desc.createSchema.safeParse({ code: "A1", handle: "alice", rawLink: "not-a-url" }).success).toBe(true);
+    expect(desc.createSchema.safeParse({ code: "A1", handle: "alice", ip: "999.0.0.1" }).success).toBe(false);
+    expect(desc.createSchema.safeParse({ code: "A1", handle: "alice", ip: "192.168.1.1" }).success).toBe(true);
+    expect(desc.createSchema.safeParse({ code: "A1", handle: "alice", seats: 1.5 }).success).toBe(false);
+    expect(desc.createSchema.safeParse({ code: "A1", handle: "alice", seats: "3" }).success).toBe(false);
+    expect(desc.createSchema.safeParse({ code: "A1", handle: "alice", seats: 3 }).success).toBe(true);
+    expect(desc.createSchema.safeParse({ code: "A1", handle: "alice", address: { zip: "12345" } }).success).toBe(false);
+    expect(desc.createSchema.safeParse({ code: "A1", handle: "alice", address: { city: "Boston" } }).success).toBe(true);
+  });
 });

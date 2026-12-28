@@ -12,6 +12,7 @@ export type { MetaColumn, MetaGrid } from "./grid-from-metadata.js";
 export type {
   MetaRead, MetaFieldRead, MetaViewRead, MetaLayoutRead, MetaModelRead, AttrReader,
   MetaNodeRead, MetaOperationRead, MetaApiRead, MetaPlaceRead, MetaAppRead,
+  RuntimeTenancySettings,
 } from "./meta-read.js";
 export { loadMetaModel } from "./load-meta-model.js";
 export { canvasToJpegBlob } from "./canvas-to-jpeg-blob.js";
@@ -143,9 +144,10 @@ export type {
 } from "./screens/list-descriptor.js";
 export { buildFormDescriptor, buildFormSchema } from "./screens/form-descriptor.js";
 export type {
-  RuntimeFormIssue, RuntimeFormSchema, RuntimeFormFieldEntry, RuntimeJoinedSectionDescriptor,
-  RuntimeFormLayoutNode, RuntimeReferencePickerSpec, RuntimeEntityFieldMeta, RuntimeEntityMeta,
-  RuntimeWholeFormConfig, BuildFormDescriptorOptions, FormScreenDescriptor,
+  RuntimeFormIssue, RuntimeFormSchema, RuntimeFormSchemaOptions, RuntimeFormFieldEntry,
+  RuntimeJoinedSectionDescriptor, RuntimeFormLayoutNode, RuntimeReferencePickerSpec,
+  RuntimeEntityFieldMeta, RuntimeEntityMeta, RuntimeWholeFormConfig, BuildFormDescriptorOptions,
+  FormScreenDescriptor,
 } from "./screens/form-descriptor.js";
 export { buildRecordDescriptor } from "./screens/record-descriptor.js";
 export type {

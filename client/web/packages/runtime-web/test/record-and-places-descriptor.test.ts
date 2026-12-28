@@ -182,10 +182,10 @@ describe("buildRecordDescriptor & buildPlacesDescriptor", () => {
               ],
             },
           },
-          page("shop", "home", { "@opens": ["wizard"] }),
+          page("shop", "home", { "@opens": ["wizard", "report"] }),
           page("shop", "report"),
           page("other", "report"),
-          page("shop", "wizard", { children: [{ "place.page": { name: "pick", "@opens": ["report"] } }] }),
+          page("shop", "wizard", { "@opens": ["report"], children: [{ "place.page": { name: "pick", "@opens": ["report"] } }] }),
           { "system.software": { name: "Shop", children: [{ "app.client": { name: "web", "@shell": "home" } }] } },
         ],
       },
@@ -193,12 +193,78 @@ describe("buildRecordDescriptor & buildPlacesDescriptor", () => {
     const loaded = await MetaDataLoader.fromString(source, "json", { strict: true, registry: composeRegistry(coreProviders) });
     expect(loaded.errors).toEqual([]);
 
+    const serverModel = screensPlacesModelOf(loaded.root);
     const runtime = buildPlacesDescriptor(loadMetaModel(canonicalSerializeEffective(loaded.root)));
-    const paths = (places: readonly { name: string; addressable: boolean; defaultPath: string | null }[]) =>
-      places.map((p) => ({ name: p.name, addressable: p.addressable, defaultPath: p.defaultPath }));
-
-    expect(paths(runtime.places)).toEqual(paths(screensPlacesModelOf(loaded.root).places));
+    expect(
+      runtime.places.map((p) => ({ name: p.name, title: p.title, addressable: p.addressable, defaultPath: p.defaultPath })),
+    ).toEqual(
+      serverModel.places.map((p: { name: string; defaultTitle: string; addressable: boolean; defaultPath: string | null }) => ({
+        name: p.name, title: p.defaultTitle, addressable: p.addressable, defaultPath: p.defaultPath,
+      })),
+    );
     expect(runtime.arrows).toEqual(screenMap(loaded.root).arrows);
+    // Wizard pages (hasSteps: true) never recurse into menu children, even when they also declare @opens.
+    const homeFrame = runtime.frames.find((f) => f.framePlace === "home")!;
+    expect(homeFrame.items.find((i) => i.place === "wizard")?.children).toEqual([]);
+    expect(homeFrame.items).toEqual(serverModel.frames.find((f: { framePlace: string }) => f.framePlace === "home")!.items);
+  });
+
+  test("ungrouped record selects record-context view and toOneGroup prefers group title over relationship title", async () => {
+    const source = JSON.stringify({
+      "metadata.root": {
+        package: "shop",
+        children: [
+          {
+            "object.entity": {
+              name: "Buyer",
+              children: [
+                { "source.rdb": { "@table": "buyers" } },
+                { "field.long": { name: "id" } },
+                {
+                  "field.string": {
+                    name: "bio",
+                    children: [
+                      { "view.textarea": { name: "form", "@title": "Edit Bio" } },
+                      { "view.text": { name: "record", "@title": "Profile Bio" } },
+                    ],
+                  },
+                },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+                { "group.views": { name: "card", "@title": "Buyer Card", "@views": ["bio"] } },
+              ],
+            },
+          },
+          {
+            "object.entity": {
+              name: "Invoice",
+              children: [
+                { "source.rdb": { "@table": "invoices" } },
+                { "field.long": { name: "id" } },
+                { "field.long": { name: "buyerId" } },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+                { "identity.reference": { name: "fkBuyer", "@fields": ["buyerId"], "@references": "Buyer" } },
+                { "relationship.association": { name: "buyer", "@title": "Rel Buyer", "@objectRef": "Buyer", "@cardinality": "one" } },
+                { "group.views": { name: "view", "@views": ["id", "buyer.card"] } },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    const loaded = await MetaDataLoader.fromString(source, "json", { strict: true });
+    expect(loaded.errors).toEqual([]);
+    const model = loadMetaModel(canonicalSerializeEffective(loaded.root));
+
+    // Ungrouped Buyer picks the `record`-named view rather than `form`.
+    const buyerRec = buildRecordDescriptor(model, "Buyer");
+    const bioField = buyerRec.leadingFields.find((f) => f.field === "bio")!;
+    expect(bioField.view).toBe("text");
+    expect(bioField.label).toBe("Profile Bio");
+
+    // Invoice toOneGroup picks group `@title` ("Buyer Card") over relationship `@title` ("Rel Buyer").
+    const invoiceRec = buildRecordDescriptor(model, "Invoice");
+    const toOne = invoiceRec.blocks.find((b) => b.kind === "toOneGroup")!;
+    expect(toOne.kind === "toOneGroup" && toOne.title).toBe("Buyer Card");
   });
 
   test("places descriptor matches server screenMap places on fixtures/screen-map-conformance/model.json", async () => {

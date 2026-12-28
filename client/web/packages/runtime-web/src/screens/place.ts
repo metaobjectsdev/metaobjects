@@ -266,7 +266,7 @@ function isAlreadyPlural(s: string): boolean {
   return !ALREADY_PLURAL_EXCLUDED.has(s[s.length - 2]!.toLowerCase());
 }
 
-function pluralizeWord(s: string): string {
+export function pluralizeWord(s: string): string {
   if (isAlreadyPlural(s)) return s;
   if (/(s|x|z|ch|sh)$/i.test(s)) return `${s}es`;
   if (/[^aeiou]y$/i.test(s)) return `${s.slice(0, -1)}ies`;
