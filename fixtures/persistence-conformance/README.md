@@ -36,7 +36,7 @@ fixtures/persistence-conformance/
 ├── migrations/                   # per-scenario schema-evolution tests (TS-only)
 │   └── <name>.yaml
 ├── composite-m2m/                # composite-key many-to-many fixture (own schema.sql + seed.sql + meta.json);
-│                                 #   read by the Java, Kotlin, C# and Python SQLite composite-junction tests
+│                                 #   read by the composite-junction tests in TypeScript, Rust, Java, Kotlin, C# and Python
 └── queries/                      # query scenarios against the canonical schema (every port)
     └── <name>.yaml
 ```
