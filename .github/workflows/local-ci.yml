@@ -301,13 +301,9 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: |
             ${{ runner.os }}-bun-
-      - name: Build web runtime packages for screen proof
+      - name: Install web dependencies for screen proof
         if: matrix.shard == 'integration' || matrix.shard == 'integration-kotlin'
-        run: |
-          bun install --frozen-lockfile
-          bun --cwd client/web/packages/runtime-web run build
-          bun --cwd client/web/packages/react run build
-          bun --cwd client/web/packages/tanstack run build
+        run: bun install --frozen-lockfile
       - name: Postgres durability off (a throwaway database)
         # A service container takes no server flags, so set them on the running server. Its data
         # directory is already a tmpfs (options above); nothing in it needs to survive a crash.
@@ -367,12 +363,8 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: |
             ${{ runner.os }}-bun-
-      - name: Build web runtime packages for screen proof
-        run: |
-          bun install --frozen-lockfile
-          bun --cwd client/web/packages/runtime-web run build
-          bun --cwd client/web/packages/react run build
-          bun --cwd client/web/packages/tanstack run build
+      - name: Install web dependencies for screen proof
+        run: bun install --frozen-lockfile
       - name: Postgres durability off (a throwaway database)
         # A service container takes no server flags, so set them on the running server. Its data
         # directory is already a tmpfs (options above); nothing in it needs to survive a crash.
@@ -446,12 +438,8 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: |
             ${{ runner.os }}-bun-
-      - name: Build web runtime packages for screen proof
-        run: |
-          bun install --frozen-lockfile
-          bun --cwd client/web/packages/runtime-web run build
-          bun --cwd client/web/packages/react run build
-          bun --cwd client/web/packages/tanstack run build
+      - name: Install web dependencies for screen proof
+        run: bun install --frozen-lockfile
       - name: Postgres durability off (a throwaway database)
         # A service container takes no server flags, so set them on the running server. Its data
         # directory is already a tmpfs (options above); nothing in it needs to survive a crash.
@@ -514,12 +502,8 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: |
             ${{ runner.os }}-bun-
-      - name: Build web runtime packages for screen proof
-        run: |
-          bun install --frozen-lockfile
-          bun --cwd client/web/packages/runtime-web run build
-          bun --cwd client/web/packages/react run build
-          bun --cwd client/web/packages/tanstack run build
+      - name: Install web dependencies for screen proof
+        run: bun install --frozen-lockfile
       - env:
           MO_CI_METRICS_DIR: ${{ runner.temp }}/conformance-metrics
           MO_RUNTIME_SCREEN_EXPECT: '1'

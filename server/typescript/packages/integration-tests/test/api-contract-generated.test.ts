@@ -10,7 +10,6 @@
 // The lane itself is `src/api-contract-generated-lane.ts`, shared with the service lane.
 
 import { expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describeGeneratedLane } from "../src/api-contract-generated-lane.ts";
@@ -32,17 +31,22 @@ test("runtime browser screen against live generated TypeScript server", async ()
   try {
     server = await startGeneratedServer(pg.connectionUri, metaPath, "flat", "routes");
     await server.applySeed(seed.rows);
-    const res = spawnSync(process.execPath, ["run", script], {
+    const proc = Bun.spawn([process.execPath, "run", script], {
       cwd: repoRoot,
       env: { ...process.env, MO_LIVE_BASE_URL: `${server.baseUrl}/api`, MO_LIVE_BACKEND: "typescript" },
-      encoding: "utf8",
-      timeout: 60_000,
+      stdout: "pipe",
+      stderr: "pipe",
     });
-    if (res.stdout) console.log(res.stdout.trim());
-    if (res.status !== 0) {
-      throw new Error(`runtime screen proof failed (status=${res.status}):\nstdout:\n${res.stdout}\nstderr:\n${res.stderr}`);
+    const [stdout, stderr, status] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    if (stdout) console.log(stdout.trim());
+    if (status !== 0) {
+      throw new Error(`runtime screen proof failed (status=${status}):\nstdout:\n${stdout}\nstderr:\n${stderr}`);
     }
-    expect(res.stdout).toContain("[runtime-screen] backend=typescript ");
+    expect(stdout).toContain("[runtime-screen] backend=typescript ");
   } finally {
     if (server) await server.close();
     await pg.stop();

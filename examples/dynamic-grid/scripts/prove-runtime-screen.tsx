@@ -322,6 +322,11 @@ async function run(): Promise<void> {
   console.log(`[runtime-screen] backend=${backend} baseUrl=${baseUrl} steps=${steps.join(",")}`);
 }
 
+setTimeout(() => {
+  console.error(`[runtime-screen] FAILED backend=${backend} baseUrl=${baseUrl}: not finished after 60s`);
+  process.exit(1);
+}, 60_000);
+
 try {
   await run();
   process.exit(0);

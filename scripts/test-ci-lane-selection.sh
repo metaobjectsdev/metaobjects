@@ -46,6 +46,7 @@ shared spec/metamodel.md
 shared agent-context/skills/x.md
 shared scripts/ci-local.sh
 shared scripts/ci-lane-map.txt
+shared examples/dynamic-grid/scripts/prove-runtime-screen.tsx
 shared .github/workflows/local-ci.yml
 shared weird-new-toplevel/file.txt
 shared .no-mistakes.yaml

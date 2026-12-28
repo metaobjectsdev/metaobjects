@@ -150,16 +150,15 @@ final class ApiContractGeneratedConformanceTest {
         pb.directory(repoRoot.toFile());
         pb.environment().put("MO_LIVE_BASE_URL", baseUrl);
         pb.environment().put("MO_LIVE_BACKEND", "java");
+        pb.redirectErrorStream(true);
         Process proc = pb.start();
-        String stdout = new String(proc.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        String stderr = new String(proc.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+        String output = new String(proc.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         int exit = proc.waitFor();
-        if (!stdout.isBlank()) System.out.println(stdout.trim());
-        org.junit.jupiter.api.Assertions.assertEquals(
-            0, exit, "runtime screen proof failed:\nstdout:\n" + stdout + "\nstderr:\n" + stderr);
+        if (!output.isBlank()) System.out.println(output.trim());
+        org.junit.jupiter.api.Assertions.assertEquals(0, exit, "runtime screen proof failed:\n" + output);
         org.junit.jupiter.api.Assertions.assertTrue(
-            stdout.contains("[runtime-screen] backend=java "),
-            "missing proof summary line:\n" + stdout);
+            output.contains("[runtime-screen] backend=java "),
+            "missing proof summary line:\n" + output);
     }
 
     private static String findBunExecutable() {

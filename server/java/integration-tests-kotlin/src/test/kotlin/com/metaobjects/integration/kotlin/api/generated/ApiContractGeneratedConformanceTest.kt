@@ -91,13 +91,13 @@ internal class ApiContractGeneratedConformanceTest {
         pb.directory(repoRoot.toFile())
         pb.environment()["MO_LIVE_BASE_URL"] = baseUrl
         pb.environment()["MO_LIVE_BACKEND"] = "kotlin"
+        pb.redirectErrorStream(true)
         val proc = pb.start()
-        val stdout = proc.inputStream.readAllBytes().toString(StandardCharsets.UTF_8)
-        val stderr = proc.errorStream.readAllBytes().toString(StandardCharsets.UTF_8)
+        val output = proc.inputStream.readAllBytes().toString(StandardCharsets.UTF_8)
         val exit = proc.waitFor()
-        if (stdout.isNotBlank()) println(stdout.trim())
-        assertEquals(0, exit, "runtime screen proof failed:\nstdout:\n$stdout\nstderr:\n$stderr")
-        assertTrue(stdout.contains("[runtime-screen] backend=kotlin "), "missing proof summary line:\n$stdout")
+        if (output.isNotBlank()) println(output.trim())
+        assertEquals(0, exit, "runtime screen proof failed:\n$output")
+        assertTrue(output.contains("[runtime-screen] backend=kotlin "), "missing proof summary line:\n$output")
     }
 
     private fun findBunExecutable(): String? {
