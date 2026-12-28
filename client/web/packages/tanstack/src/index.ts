@@ -50,3 +50,7 @@ export type {
   ListSlotContext,
   ListSpec,
 } from "./list-view.js";
+export {
+  MetaModelProvider, useOptionalMetaModel, columnsFromDescriptor, MetaList,
+  type MetaModelProviderProps, type MetaListProps,
+} from "./meta-list.js";

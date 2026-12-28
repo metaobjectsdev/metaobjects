@@ -130,6 +130,11 @@ export {
 export type {
   RuntimeGroupEntryKind, RuntimeGroupActionKind, RuntimeGroupViewEntry,
 } from "./screens/group-views.js";
+export { buildActionsDescriptor, buildListDescriptor } from "./screens/list-descriptor.js";
+export type {
+  ListColumnLinkDescriptor, ListColumnDescriptor, RuntimeActionDescriptor,
+  ListScreenDescriptor, BuildListDescriptorOptions,
+} from "./screens/list-descriptor.js";
 export type {
   ScreenComponent, PageBindingObject, PageBinding, ScreenPages,
   DrawSurface, BuiltinDrawKey, DrawContext, DrawRenderer, DrawSurfaces, DrawBinding, ScreenDraw,
