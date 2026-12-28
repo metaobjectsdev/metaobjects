@@ -393,7 +393,8 @@ through the same hook. The rule has four codes:
   `grant.rdb @access: owner`, directly or through a `@memberOf` group. Keep `owner` on a migration
   role.
 - **`WARN_CREDENTIAL_SHARED`** (warning): one declared credential is presented by two or more
-  distinct roles of its system (`role @credential` or `grant.api @credential`).
+  distinct roles of its system (`role @credential`, `grant.api @credential` or a store grant's
+  `@credential`, Amendment 12).
 - **`WARN_GRANT_ALL_OPERATIONS`** (warning): a `grant.api` on an API with more than one operation
   omits `@operations`, so it grants every operation.
 
