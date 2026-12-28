@@ -1,13 +1,19 @@
 {
- "release": "1.3.6",
- "source": "metaobjects 1.3.6 from PyPI, listed by scripts/export-surface/record-published.mjs",
+ "release": "1.4.0",
+ "source": "metaobjects 1.4.0 from PyPI, listed by scripts/export-surface/record-published.mjs",
  "entries": {
   "metaobjects": [
+   "DEFAULT_TIMERS_TOP",
    "DirectorySource",
    "ErrorCode",
    "ExtractError",
    "FileSource",
+   "GroupViewActionKind",
+   "GroupViewEntry",
+   "GroupViewEntryKind",
    "InMemoryStringSource",
+   "InputMode",
+   "KnownTimer",
    "LoadResult",
    "MAX_NEST_DEPTH",
    "META_DOCS_ROUTE_PATH",
@@ -18,15 +24,35 @@
    "MetaDocs",
    "MetaError",
    "MetaObjectAware",
+   "MetaPlace",
+   "NameFacet",
    "ObjectClassRegistry",
    "ObjectFactory",
+   "OldName",
+   "RenamedFromEntry",
+   "ScreenArrow",
+   "ScreenMap",
+   "ScreenPlace",
+   "TIMERS_READ_PERMISSION",
+   "TIMERS_ROUTE_PATH",
+   "TimerRegistry",
+   "TimerSnapshotRow",
+   "TimersGuard",
+   "TimersQueryOptions",
    "UriSource",
    "ValueObject",
    "assemble",
    "canonical_serialize_effective",
+   "create_timers_guard",
    "default_object_class_registry",
+   "default_timers",
    "extract_object",
    "extract_schema_for",
+   "format_old_name",
+   "former_name_hints",
+   "get_timer_snapshot",
+   "group_settable_fields",
+   "group_views",
    "is_meta_object_aware",
    "load_directory",
    "load_string",
@@ -35,8 +61,41 @@
    "meta_docs_etag",
    "meta_docs_json",
    "meta_json",
+   "mount_timers_route",
+   "name_keys",
+   "old_names_of",
+   "open_layer",
    "or_throw",
-   "resolve_column_name"
+   "parse_old_names",
+   "present_full_name",
+   "present_name_path",
+   "renamed_from_entries",
+   "resolve_column_name",
+   "screen_map",
+   "takes_input",
+   "timed",
+   "timers_router"
+  ],
+  "metaobjects.agent_check": [
+   "COMMAND",
+   "EXIT_WRONG",
+   "GEN_COMMAND",
+   "HOOK_TIMEOUT_SECONDS",
+   "MARKER",
+   "MOST_HAND_BACKS",
+   "MOST_TEXT",
+   "Refused",
+   "SETTINGS_FILE",
+   "VERIFY_COMMAND",
+   "VERIFY_TIMEOUT_SECONDS",
+   "cut_text",
+   "decide",
+   "edit_settings",
+   "ensure_state_ignored",
+   "needs_check",
+   "run_agent_check",
+   "settings_by_hand",
+   "switch_end_of_turn_check"
   ],
   "metaobjects.agent_context": [
    "AGENT_CONTEXT_MANIFEST_PATH",
@@ -83,6 +142,7 @@
   "metaobjects.api_settings": [
    "API_KEY_GUARD",
    "API_KEY_PAGINATION",
+   "API_KEY_ROW_CHECK",
    "API_KEY_UNKNOWN_FIELDS",
    "ApiPagination",
    "ApiSettings",
@@ -96,6 +156,9 @@
    "INIT_MAX_LIMIT",
    "PAGINATION_KEY_DEFAULT_LIMIT",
    "PAGINATION_KEY_MAX_LIMIT",
+   "ROW_CHECK_MODES",
+   "ROW_CHECK_OFF",
+   "ROW_CHECK_ON",
    "UNKNOWN_FIELDS_DROP",
    "UNKNOWN_FIELDS_MODES",
    "UNKNOWN_FIELDS_REJECT",
@@ -150,6 +213,8 @@
    "register_fallback_attr_class"
   ],
   "metaobjects.cli": [
+   "ADVISORY_LIMIT_ALL",
+   "DEFAULT_ADVISORY_LIMIT",
    "DEFAULT_PROMPTS_DIR",
    "DOCS_COMMAND_REMOVED",
    "FIELD_LINT_ENV",
@@ -159,6 +224,7 @@
    "NO_GENERATORS_SELECTED",
    "NoGeneratorsSelectedError",
    "REQUIRE_IMPLEMENTERS_ENV",
+   "REQUIRE_VERIFIED_ENV",
    "TEMPLATE_SPEC_FILENAME",
    "UNKNOWN_ATTR_GEN_ADVICE",
    "VERSION_FLAGS",
@@ -193,10 +259,13 @@
    "PlanRecord"
   ],
   "metaobjects.codegen.constants": [
+   "GENERATED_EDIT_NOTE",
    "GENERATED_MARKER",
+   "RETIRED_EDIT_NOTES",
    "generated_header",
    "generated_header_lines",
-   "generated_package_init"
+   "generated_package_init",
+   "only_note_differs"
   ],
   "metaobjects.codegen.eject": [
    "EjectResult",
@@ -354,6 +423,7 @@
    "XML_NULLS",
    "XML_NULLS_EMPTY",
    "XML_NULLS_NIL",
+   "list_export_columns",
    "report_export_generator"
   ],
   "metaobjects.codegen.generators.requirement_tests_generator": [
@@ -386,6 +456,9 @@
    "ReverseFk",
    "RouterGenerator",
    "SERVICE_GENERATOR",
+   "SORT_ALL_SCALARS",
+   "SORT_DECLARED",
+   "SORT_MODES",
    "render_router",
    "reverse_fks_for",
    "router_generator"
@@ -423,7 +496,8 @@
    "path_param",
    "route_path",
    "routes_module",
-   "service_routes_generator"
+   "service_routes_generator",
+   "wire_constant"
   ],
   "metaobjects.codegen.generators.shared_model_generator": [
    "SharedModelError",
@@ -439,6 +513,8 @@
    "TphSubtypePlan",
    "is_tph_base",
    "is_tph_subtype",
+   "request_key_field_names",
+   "route_rules_suffix",
    "route_segment",
    "tph_credential_names",
    "tph_plan_for",
@@ -465,6 +541,7 @@
   ],
   "metaobjects.codegen.instance_artifacts": [
    "emits_instance_artifacts",
+   "has_composite_key",
    "has_item_route",
    "is_abstract",
    "is_served_report",
@@ -639,8 +716,10 @@
   ],
   "metaobjects.codegen.runtime.constraint_errors": [
    "ConstraintFailure",
+   "RedactedDatabaseError",
    "classify_constraint_error",
    "pydantic_issues",
+   "redacted_database_error",
    "required_null_issues",
    "unknown_body_keys",
    "unreadable_body_issues",
@@ -649,6 +728,7 @@
   ],
   "metaobjects.codegen.runtime.decimal_wire": [
    "DecimalIssue",
+   "InvalidJson",
    "MAX_DIGITS",
    "WireOutput",
    "check_decimal_range",
@@ -759,6 +839,87 @@
    "resolve_shared_enum_decl",
    "shared_enum_for_field"
   ],
+  "metaobjects.codegen.runtime.list_query": [
+   "AFTER_EXPECTED",
+   "ERROR_AFTER_WITH_OFFSET",
+   "ERROR_BARE_FIELD",
+   "ERROR_FILTER_FIELD",
+   "ERROR_FILTER_OP",
+   "ERROR_FILTER_VALUE",
+   "ERROR_INVALID_ID",
+   "ERROR_IN_TOO_LARGE",
+   "ERROR_LEADING_WILDCARD",
+   "ERROR_MARKER_UNSUPPORTED",
+   "ERROR_NESTING",
+   "ERROR_NO_IDENTITY",
+   "ERROR_PAGINATION",
+   "ERROR_SORT",
+   "ERROR_SORT_TOO_MANY",
+   "FORMAT_DATE",
+   "FORMAT_DECIMAL",
+   "FORMAT_DURATION",
+   "FORMAT_TIME",
+   "FORMAT_TIMESTAMP",
+   "FORMAT_UUID",
+   "FilterAnd",
+   "FilterLeaf",
+   "FilterOr",
+   "FilterRule",
+   "KIND_BOOLEAN",
+   "KIND_DATETIME",
+   "KIND_NUMBER",
+   "KIND_STRING",
+   "ListQuery",
+   "ListQueryRefusal",
+   "ListRules",
+   "ListSearch",
+   "ListSort",
+   "MARKER_LIMIT_EXPECTED",
+   "MAX_IN_LIST",
+   "MAX_NESTING",
+   "MAX_SAFE_INTEGER",
+   "MAX_SORT_KEYS",
+   "OPERATORS",
+   "ORDER_ASC",
+   "ORDER_DESC",
+   "PAGINATION_EXPECTED",
+   "PARAM_AFTER",
+   "PARAM_FILTER",
+   "PARAM_FORMAT",
+   "PARAM_LIMIT",
+   "PARAM_OFFSET",
+   "PARAM_SEARCH",
+   "PARAM_SORT",
+   "PARAM_WITH_COUNT",
+   "PARAM_WITH_MORE",
+   "PARAM_WITH_NEXT",
+   "RESERVED_PARAMS",
+   "SORT_EXPECTED",
+   "SORT_REPEATED_EXPECTED",
+   "SortRule",
+   "TEXT_SORT_CASE_INSENSITIVE",
+   "TEXT_SORT_CASE_SENSITIVE",
+   "TEXT_SORT_CASE_VALUES",
+   "UnsupportedListQuery",
+   "broken_marker_refusal",
+   "decode_marker",
+   "effective_sort",
+   "encode_marker",
+   "filter_rules",
+   "is_uuid_text",
+   "list_page_body",
+   "no_identity_refusal",
+   "parse_integer_id",
+   "parse_list_query",
+   "repository_count",
+   "repository_rows",
+   "search_fields",
+   "simple_leaves"
+  ],
+  "metaobjects.codegen.runtime.list_query_sql": [
+   "ListSql",
+   "render_list_sql"
+  ],
   "metaobjects.codegen.runtime.m2m_codegen": [
    "M2mDescriptor",
    "build_object_index",
@@ -770,12 +931,23 @@
    "spec_literal",
    "spec_piece"
   ],
+  "metaobjects.codegen.runtime.provided_vo_validator": [
+   "has_declared_rules",
+   "provided_fields_of",
+   "reachable_validated_vos",
+   "validator_fn_name",
+   "write_field_validators",
+   "write_provided_vo_validators"
+  ],
   "metaobjects.codegen.runtime.report_export": [
+   "ENTITY_EXPORT_FORMATS",
    "EXPORT_CONTENT_TYPES",
    "EXPORT_FORMATS",
    "content_disposition",
+   "export_paging_refusal",
    "export_too_large_envelope",
    "export_with_count_envelope",
+   "export_with_paging_envelope",
    "invalid_format_envelope",
    "is_truthy_flag",
    "requested_format"
@@ -791,14 +963,15 @@
   "metaobjects.codegen.runtime.shared_predicates": [
    "DURATION_WIRE_MODULE",
    "READ_ONLY_ROUTED_KINDS",
-   "SQL_EXPR_DEFAULT_PATTERNS",
+   "WriteGroupResolution",
    "array_default",
+   "check_create_group_required_fields",
    "emits_router",
    "emits_writable_router",
    "has_duration_field",
    "has_literal_default",
    "is_read_only_routed",
-   "is_sql_expr_default"
+   "resolve_write_group"
   ],
   "metaobjects.codegen.security_tests_walk": [
    "SURFACES",
@@ -806,6 +979,13 @@
    "SecurityTestPlan",
    "SecurityTestRoute",
    "security_tests_plan"
+  ],
+  "metaobjects.codegen.sent_secrets": [
+   "SecretSentError",
+   "hidden_names",
+   "output_hidden_names",
+   "refuse_sent_secrets",
+   "sent_objects"
   ],
   "metaobjects.codegen.skip": [
    "ABSENT",
@@ -848,6 +1028,9 @@
    "parse_template_spec",
    "template_spec_to_generators"
   ],
+  "metaobjects.codegen.tenancy": [
+   "refuse_data_access"
+  ],
   "metaobjects.codegen.type_map": [
    "PyType",
    "effective_enum_values",
@@ -858,12 +1041,15 @@
    "bound_payload_vo",
    "is_field_required",
    "is_legal_payload_target",
+   "is_provided_value_object",
    "local_name",
    "model_class_name",
    "model_import",
    "object_ref_class_name",
    "object_ref_target",
    "pkg_of",
+   "provided_value_object_import",
+   "provided_value_object_module",
    "resolve_payload_vo",
    "root_of",
    "value_object_names"
@@ -1072,8 +1258,10 @@
    "LoadResult",
    "MetaDataLoader"
   ],
+  "metaobjects.loader.prompt_payload_credential": [
+   "credentials_reached_by"
+  ],
   "metaobjects.loader.registered_validation": [
-   "SymbolTable",
    "ValidationContext",
    "run"
   ],
@@ -1098,6 +1286,13 @@
    "MetaDataFormat"
   ],
   "metaobjects.loader.sources.uri_source": [],
+  "metaobjects.loader.symbol_table": [
+   "SymbolTable"
+  ],
+  "metaobjects.loader.validate_credentials": [
+   "validate_credentials",
+   "validate_token_holds"
+  ],
   "metaobjects.loader.validate_discriminator": [
    "validate_discriminator"
   ],
@@ -1113,6 +1308,15 @@
    "is_read_only_mutability",
    "is_write_once_mutability",
    "validate_field_mutability"
+  ],
+  "metaobjects.loader.validate_groups": [
+   "validate_groups"
+  ],
+  "metaobjects.loader.validate_places": [
+   "validate_places"
+  ],
+  "metaobjects.loader.validate_renamed_from": [
+   "validate_renamed_from"
   ],
   "metaobjects.loader.validate_reporting": [
    "dimension_via_terminal",
@@ -1182,15 +1386,44 @@
   "metaobjects.meta.core.api": [],
   "metaobjects.meta.core.api.api_constants": [
    "API_SUBTYPES",
+   "API_SUBTYPE_BATCH",
+   "API_SUBTYPE_EVENTING",
    "API_SUBTYPE_OPERATIONAL",
+   "AVAILABLE_BY_EXAMPLES",
+   "AVAILABLE_BY_PATTERNS",
+   "BINDING_ATTR_COMPLETION",
+   "BINDING_ATTR_COMPRESSION",
+   "BINDING_ATTR_ENCRYPTION",
+   "BINDING_ATTR_FILE_NAME",
+   "BINDING_ATTR_FORMAT",
    "BINDING_ATTR_METHOD",
    "BINDING_ATTR_PATH",
+   "BINDING_ATTR_PROTOCOL",
+   "BINDING_ATTR_TRANSPORT",
    "BINDING_SUBTYPES",
+   "BINDING_SUBTYPE_FILE",
+   "BINDING_SUBTYPE_MESSAGING",
    "BINDING_SUBTYPE_REST",
    "BUSINESS_ERROR_CODE_PATTERN",
+   "COMPLETION_MARKER_SUFFIX",
+   "FILE_COMPLETIONS",
+   "FILE_COMPRESSIONS",
+   "FILE_ENCRYPTIONS",
+   "FILE_FORMATS",
+   "FILE_NAME_PLACEHOLDERS",
+   "FILE_TRANSPORTS",
+   "FREQUENCIES",
+   "FREQUENCY_DAILY",
+   "FREQUENCY_HOURLY",
+   "FREQUENCY_MONTHLY",
+   "FREQUENCY_WEEKLY",
    "HTTP_METHODS",
+   "MESSAGING_PROTOCOLS",
+   "OPERATION_ATTR_AVAILABLE_BY",
    "OPERATION_ATTR_ERRORS",
+   "OPERATION_ATTR_FREQUENCY",
    "OPERATION_ATTR_INPUT_REF",
+   "OPERATION_ATTR_KEY",
    "OPERATION_ATTR_MANY",
    "OPERATION_ATTR_OBJECT_REF",
    "OPERATION_ATTR_OUTPUT_REF",
@@ -1199,6 +1432,9 @@
    "OPERATION_ATTR_TRANSITIONS",
    "OPERATION_SUBTYPES",
    "OPERATION_SUBTYPE_COMMAND",
+   "OPERATION_SUBTYPE_EVENT",
+   "OPERATION_SUBTYPE_EXPORT",
+   "OPERATION_SUBTYPE_IMPORT",
    "OPERATION_SUBTYPE_QUERY",
    "PERMISSION_NAME_PATTERN",
    "RESERVED_ERROR_CODES",
@@ -1235,7 +1471,11 @@
   ],
   "metaobjects.meta.core.field": [],
   "metaobjects.meta.core.field.credential": [
-   "is_credential_field"
+   "CREDENTIAL_BY_VIEW_RULE",
+   "CREDENTIAL_BY_VIEW_RULE_ID",
+   "WARN_CREDENTIAL_BY_VIEW",
+   "is_credential_field",
+   "is_secret_field"
   ],
   "metaobjects.meta.core.field.field_constants": [
    "AUTO_SET_ON_CREATE",
@@ -1264,6 +1504,7 @@
    "FIELD_ATTR_PROVIDED",
    "FIELD_ATTR_REQUIRED",
    "FIELD_ATTR_SCALE",
+   "FIELD_ATTR_SECRET",
    "FIELD_ATTR_SORTABLE",
    "FIELD_ATTR_SORTABLE_DEFAULT_ORDER",
    "FIELD_ATTR_STORAGE",
@@ -1310,6 +1551,9 @@
    "STRING_FORMAT_HOSTNAME",
    "STRING_FORMAT_VALUES"
   ],
+  "metaobjects.meta.core.field.field_input": [
+   "takes_input"
+  ],
   "metaobjects.meta.core.field.flattened_member": [
    "FlattenedMember",
    "flat_key_of_path",
@@ -1338,7 +1582,10 @@
    "IDENTITY_UNIQUE_KEY_SUBTYPES"
   ],
   "metaobjects.meta.core.identity.meta_identity": [
-   "MetaIdentity"
+   "MetaIdentity",
+   "ReferenceKeyPair",
+   "composite_key_pairs",
+   "reference_key_pairs"
   ],
   "metaobjects.meta.core.index": [],
   "metaobjects.meta.core.index.index_constants": [
@@ -1350,6 +1597,12 @@
    "MetaIndex"
   ],
   "metaobjects.meta.core.object": [],
+  "metaobjects.meta.core.object.append_only": [
+   "APPEND_ONLY_CASCADE_DELETE_RULE",
+   "APPEND_ONLY_CASCADE_DELETE_RULE_ID",
+   "WARN_APPEND_ONLY_CASCADE_DELETE",
+   "is_append_only"
+  ],
   "metaobjects.meta.core.object.collection_names": [
    "collection_name_of",
    "declared_collection_name"
@@ -1368,11 +1621,13 @@
    "default_object_class_registry"
   ],
   "metaobjects.meta.core.object.object_constants": [
+   "OBJECT_ATTR_APPEND_ONLY",
    "OBJECT_ATTR_COLLECTION_NAME",
    "OBJECT_ATTR_DISCRIMINATOR",
    "OBJECT_ATTR_DISCRIMINATOR_VALUE",
    "OBJECT_ATTR_OBJECT",
    "OBJECT_ATTR_OBJECT_ADAPTER",
+   "OBJECT_ATTR_PROVIDED",
    "OBJECT_PROJECTION_ATTR_FILTER",
    "OBJECT_PROJECTION_ATTR_GRAIN",
    "OBJECT_PROJECTION_ATTR_GRAIN_ORDINAL",
@@ -1405,7 +1660,9 @@
   "metaobjects.meta.core.relationship.derive_m2m_fields": [
    "M2MDerivationError",
    "M2MFields",
-   "derive_m2m_fields"
+   "M2MReferences",
+   "derive_m2m_fields",
+   "derive_m2m_references"
   ],
   "metaobjects.meta.core.relationship.filter_path": [
    "FilterPath",
@@ -1434,11 +1691,37 @@
   ],
   "metaobjects.meta.core.relationship.relationship_references": [
    "PAIRING_SUFFIXES",
+   "format_reference_candidates",
+   "match_reference_by_source_ref_field",
    "reference_candidates_for",
    "reference_fields",
    "reference_pairing_keys",
    "reference_target_entity",
    "resolve_relationship_reference"
+  ],
+  "metaobjects.meta.core.renames": [],
+  "metaobjects.meta.core.renames.renamed_from": [
+   "OldName",
+   "RENAMED_FROM_KEY_NAME",
+   "RenamedFromEntry",
+   "format_old_name",
+   "former_name_hints",
+   "is_top_level",
+   "name_keys",
+   "old_names_of",
+   "parse_old_names",
+   "present_full_name",
+   "present_name_path",
+   "renamed_from_entries"
+  ],
+  "metaobjects.meta.core.renames.renames_constants": [
+   "ATTR_RENAMED_FROM",
+   "RENAMED_FROM_DEFAULT_SCHEMA",
+   "RENAMED_FROM_KEY_NAME",
+   "RENAMES_PROVIDER_ID"
+  ],
+  "metaobjects.meta.core.renames.renames_provider": [
+   "renames_provider"
   ],
   "metaobjects.meta.core.reporting": [],
   "metaobjects.meta.core.reporting.derived_expr": [
@@ -1540,6 +1823,89 @@
   "metaobjects.meta.core.rules.rules_provider": [
    "rules_provider"
   ],
+  "metaobjects.meta.core.systems": [],
+  "metaobjects.meta.core.systems.cron": [
+   "Cron",
+   "CronReading",
+   "js_number",
+   "read_cron"
+  ],
+  "metaobjects.meta.core.systems.meta_systems_node": [
+   "MetaSystemsNode"
+  ],
+  "metaobjects.meta.core.systems.systems_constants": [
+   "APP_ATTR_EXTRACTS",
+   "APP_ATTR_ON_EVENTS",
+   "APP_ATTR_ON_FILES",
+   "APP_ATTR_ON_MESSAGES",
+   "APP_ATTR_PROVIDES",
+   "APP_ATTR_RUNS_AS",
+   "APP_ATTR_SCHEDULE",
+   "APP_ATTR_TIME_ZONE",
+   "APP_SUBTYPE_CLIENT",
+   "APP_SUBTYPE_JOB",
+   "APP_SUBTYPE_SERVICE",
+   "GRANT_ACCESS_CONSUME",
+   "GRANT_ACCESS_MANAGE",
+   "GRANT_ACCESS_OWNER",
+   "GRANT_ACCESS_READ",
+   "GRANT_ACCESS_READ_WRITE",
+   "GRANT_ATTR_ACCESS",
+   "GRANT_ATTR_API",
+   "GRANT_ATTR_CREDENTIAL",
+   "GRANT_ATTR_MAINTAIN",
+   "GRANT_ATTR_OPERATIONS",
+   "GRANT_ATTR_RESOURCE",
+   "GRANT_ATTR_SCHEMA",
+   "GRANT_SUBTYPE_API",
+   "GRANT_SUBTYPE_OBJECT_STORE",
+   "GRANT_SUBTYPE_QUEUE",
+   "GRANT_SUBTYPE_RDB",
+   "GRANT_SUBTYPE_STREAM",
+   "RESOURCE_ATTR_CARRIES",
+   "ROLE_ATTR_CREDENTIAL",
+   "ROLE_ATTR_HELD_BY",
+   "ROLE_ATTR_HOLDS",
+   "ROLE_ATTR_MEMBER_OF",
+   "ROLE_SUBTYPE_SERVICE",
+   "ROLE_SUBTYPE_TOKEN",
+   "SYSTEM_SUBTYPE_SOFTWARE"
+  ],
+  "metaobjects.meta.core.systems.systems_provider": [
+   "SYSTEMS_CORE_PROVIDER_ID",
+   "systems_provider"
+  ],
+  "metaobjects.meta.core.systems.systems_rules": [
+   "APIS_RULE",
+   "ERR_API_NOT_CARRIED",
+   "ERR_API_NO_PROVIDER",
+   "ERR_API_TWO_PROVIDERS",
+   "ERR_CLIENT_STORE_GRANT",
+   "ERR_EXTRACT_NOT_GRANTED",
+   "ERR_EXTRACT_SHAPE_MISMATCH",
+   "ERR_SCHEDULE_BREAKS_PROMISE",
+   "ERR_TRIGGER_NOT_GRANTED",
+   "EXTRACTS_RULE",
+   "SCHEDULES_RULE",
+   "SECURITY_RULE",
+   "SYSTEMS_RULES",
+   "SYSTEMS_RULE_APIS",
+   "SYSTEMS_RULE_EXTRACTS",
+   "SYSTEMS_RULE_SCHEDULES",
+   "SYSTEMS_RULE_SECURITY",
+   "SYSTEMS_RULE_TRIGGERS",
+   "TRIGGERS_RULE",
+   "WARN_CREDENTIAL_SHARED",
+   "WARN_GRANT_ALL_OPERATIONS",
+   "WARN_MATVIEW_NEVER_REFRESHED",
+   "WARN_SERVICE_RUNS_AS_OWNER",
+   "apis_findings",
+   "extracts_findings",
+   "is_own_top_level",
+   "schedules_findings",
+   "security_findings",
+   "triggers_findings"
+  ],
   "metaobjects.meta.core.transition": [],
   "metaobjects.meta.core.transition.lifecycle": [
    "DerivedTarget",
@@ -1619,6 +1985,7 @@
    "DB_COLUMN_TYPE_UUID",
    "DB_COLUMN_TYPE_VARCHAR",
    "FIELD_ATTR_DB_COLUMN_TYPE",
+   "FIELD_ATTR_DB_DEFAULT",
    "FIELD_ATTR_DB_INDEXED",
    "FIELD_ATTR_LOCAL_TIME",
    "IDENTITY_PRIMARY_ATTR_SEQUENCE_NAME",
@@ -1635,6 +2002,17 @@
   ],
   "metaobjects.meta.persistence.db.db_provider": [
    "db_provider"
+  ],
+  "metaobjects.meta.persistence.db.default_expression": [
+   "DATABASE_DEFAULT_SPELLINGS",
+   "DEFAULT_IS_EXPRESSION_RULE_ID",
+   "DefaultIsExpressionRule",
+   "WARN_DEFAULT_IS_EXPRESSION",
+   "database_default_expression",
+   "database_default_spelling",
+   "default_is_expression_rule",
+   "has_starting_value",
+   "plain_default"
   ],
   "metaobjects.meta.persistence.origin": [],
   "metaobjects.meta.persistence.origin.meta_origin": [
@@ -1688,6 +2066,7 @@
    "SOURCE_ATTR_MATERIALIZED_VIEW",
    "SOURCE_ATTR_PARAMETER_REF",
    "SOURCE_ATTR_PROC",
+   "SOURCE_ATTR_RESOURCE",
    "SOURCE_ATTR_ROLE",
    "SOURCE_ATTR_SCHEMA",
    "SOURCE_ATTR_SQL",
@@ -1705,7 +2084,9 @@
    "SOURCE_ROLE_PRIMARY",
    "SOURCE_ROLE_REPLICA",
    "SOURCE_SUBTYPES",
-   "SOURCE_SUBTYPE_RDB"
+   "SOURCE_SUBTYPE_DOCUMENT",
+   "SOURCE_SUBTYPE_RDB",
+   "SOURCE_SUBTYPE_SEARCH"
   ],
   "metaobjects.meta.persistence.view_expressions": [],
   "metaobjects.meta.persistence.view_expressions.view_expressions_provider": [
@@ -1720,11 +2101,105 @@
    "LAYOUT_ATTR_FILTER",
    "LAYOUT_ATTR_FILTERABLE",
    "LAYOUT_ATTR_PAGE_SIZE",
+   "LAYOUT_ATTR_TEXT_SORT_CASE",
    "LAYOUT_SUBTYPES",
    "LAYOUT_SUBTYPE_DATA_GRID"
   ],
   "metaobjects.meta.presentation.layout.meta_layout": [
    "MetaLayout"
+  ],
+  "metaobjects.meta.presentation.screens": [
+   "ACTION_ATTR_CONFIRM",
+   "BUILT_IN_GROUP_ACTIONS",
+   "ENTITY_SCREEN_GROUP_NAMES",
+   "GROUP_ATTR_VIEWS",
+   "GROUP_NAME_CHOICE",
+   "GROUP_NAME_CREATE",
+   "GROUP_NAME_LIST",
+   "GROUP_NAME_UPDATE",
+   "GROUP_NAME_VIEW",
+   "GROUP_SUBTYPE_VIEWS",
+   "GroupViewActionKind",
+   "GroupViewEntry",
+   "GroupViewEntryKind",
+   "MetaGroup",
+   "MetaPlace",
+   "PLACE_ATTR_OPENS",
+   "PLACE_SUBTYPE_PAGE",
+   "PROJECTION_SCREEN_GROUP_NAMES",
+   "SCREENS_PROVIDER_ID",
+   "STANDARD_GROUP_NAMES",
+   "ScreenArrow",
+   "ScreenMap",
+   "ScreenPlace",
+   "group_settable_fields",
+   "group_views",
+   "is_drawn_object",
+   "resolve_group_place_entry",
+   "screen_map",
+   "screens_provider"
+  ],
+  "metaobjects.meta.presentation.screens.group_entry_resolver": [
+   "ObjectGroupEntryScope",
+   "ResolvedExtendedEntry",
+   "build_object_group_entry_scope",
+   "is_views_group",
+   "resolve_relation_section_action_candidates",
+   "resolve_relation_section_action_target",
+   "resolve_relationship_target_group"
+  ],
+  "metaobjects.meta.presentation.screens.group_views": [
+   "GroupViewEntry",
+   "group_settable_fields",
+   "group_views"
+  ],
+  "metaobjects.meta.presentation.screens.meta_group": [
+   "MetaGroup"
+  ],
+  "metaobjects.meta.presentation.screens.meta_place": [
+   "MetaPlace"
+  ],
+  "metaobjects.meta.presentation.screens.places": [
+   "DOC_ATTR_TITLE",
+   "DerivedPlaceInfo",
+   "PACKAGE_SEPARATOR",
+   "PlaceIndex",
+   "PlaceResolution",
+   "ScreenArrow",
+   "ScreenMap",
+   "ScreenPlace",
+   "WrittenPlaceInfo",
+   "build_place_index",
+   "format_unresolved_message",
+   "is_drawn_object",
+   "is_place_page",
+   "is_views_group",
+   "resolve_group_place_entry",
+   "resolve_opens_target",
+   "resolve_written_place",
+   "screen_map",
+   "string_array_attr",
+   "string_attr"
+  ],
+  "metaobjects.meta.presentation.screens.screens_constants": [
+   "ACTION_ATTR_CONFIRM",
+   "BUILT_IN_GROUP_ACTIONS",
+   "ENTITY_SCREEN_GROUP_NAMES",
+   "GROUP_ATTR_VIEWS",
+   "GROUP_NAME_CHOICE",
+   "GROUP_NAME_CREATE",
+   "GROUP_NAME_LIST",
+   "GROUP_NAME_UPDATE",
+   "GROUP_NAME_VIEW",
+   "GROUP_SUBTYPE_VIEWS",
+   "PLACE_ATTR_OPENS",
+   "PLACE_SUBTYPE_PAGE",
+   "PROJECTION_SCREEN_GROUP_NAMES",
+   "SCREENS_PROVIDER_ID",
+   "STANDARD_GROUP_NAMES"
+  ],
+  "metaobjects.meta.presentation.screens.screens_provider": [
+   "screens_provider"
   ],
   "metaobjects.meta.presentation.ui": [],
   "metaobjects.meta.presentation.ui.ui_provider": [
@@ -1823,6 +2298,20 @@
    "meta_docs_json",
    "meta_json"
   ],
+  "metaobjects.model_rules": [
+   "EMPTY_MODEL_RULE_CONTEXT",
+   "ERR_MODEL_RULE_FAILED",
+   "MODEL_RULE_SEVERITIES",
+   "MODEL_RULE_SEVERITY_ERROR",
+   "MODEL_RULE_SEVERITY_WARN",
+   "ModelRuleContext",
+   "ModelRuleFinding",
+   "ModelRulesCheckResult",
+   "ModelRulesSummary",
+   "RegisteredModelRule",
+   "check_model_rules",
+   "model_rules_of"
+  ],
   "metaobjects.naming": [
    "BUILTIN_COLUMN_NAMING_STRATEGIES",
    "BUILTIN_PLURALIZERS",
@@ -1920,6 +2409,12 @@
    "classify_per_type_attr",
    "classify_type_subtype",
    "emit_registry_manifest"
+  ],
+  "metaobjects.renames_check": [
+   "WARN_RENAMED_FROM_NOT_APPLIED",
+   "WARN_RENAMED_FROM_PERMISSION",
+   "WARN_RENAMED_FROM_STORED_JSON",
+   "check_renames"
   ],
   "metaobjects.render": [
    "ERR_OUTPUT_TAG_MISSING",
@@ -2183,18 +2678,32 @@
    "OBJECT_COVERAGE_SEVERITY",
    "RequirementScan",
    "RequirementSummary",
+   "RequirementVerificationState",
    "SEVERITY_ERROR",
    "SEVERITY_WARN",
    "WARN_REQUIREMENT_DEFERRED_UNTRACKED",
    "WARN_REQUIREMENT_DISPOSITION_NOT_APPLICABLE",
+   "WARN_REQUIREMENT_LEDGER_EMPTY",
+   "WARN_REQUIREMENT_LIVE_NOT_VERIFIED",
    "WARN_REQUIREMENT_NOTHING_IMPLEMENTS",
    "WARN_REQUIREMENT_OBJECT_UNCLAIMED",
    "check_requirements",
    "collect_addressed_requirements",
    "effective_package",
+   "format_requirement_summary",
+   "is_verifiable_live_requirement",
    "requirement_fqn",
    "scan_requirements",
    "summarise_requirements"
+  ],
+  "metaobjects.requirement_results": [
+   "OUTCOME_FAILED",
+   "OUTCOME_PASSED",
+   "OUTCOME_SKIPPED",
+   "RequirementResultsError",
+   "merge_test_outcome",
+   "parse_junit_xml",
+   "read_junit_results"
   ],
   "metaobjects.response_verify": [
    "ERR_RESPONSE_TAG_UNDECLARED",
@@ -2214,6 +2723,11 @@
    "WARN_TRANSITION_PERMISSION_SHADOWED",
    "WARN_TRANSITION_UNREACHABLE",
    "check_rules",
+   "claimed_transitions",
+   "command_entities",
+   "derived_permission_name",
+   "derives_command",
+   "needs_permission_name",
    "rules_address"
   ],
   "metaobjects.rules_settings": [
@@ -2223,6 +2737,8 @@
    "RULES_PERMISSION_NAMES",
    "RulesSettings",
    "VERIFY_LIFECYCLE_UNREACHABLE",
+   "VERIFY_REQUIREMENTS_MISSING",
+   "VERIFY_REQUIREMENTS_VERIFIED",
    "rules_settings_of"
   ],
   "metaobjects.runtime": [
@@ -2265,6 +2781,8 @@
    "PostgresDialect",
    "SQLITE",
    "SqliteDialect",
+   "like_pattern_to_glob",
+   "normalize_like_pattern",
    "sqlite_supports_returning"
   ],
   "metaobjects.runtime.drivers": [
@@ -2336,10 +2854,14 @@
    "SUBTYPE_BASE",
    "SUBTYPE_ROOT",
    "TYPE_API",
+   "TYPE_APP",
    "TYPE_ATTR",
    "TYPE_BINDING",
+   "TYPE_CREDENTIAL",
    "TYPE_DIMENSION",
    "TYPE_FIELD",
+   "TYPE_GRANT",
+   "TYPE_GROUP",
    "TYPE_IDENTITY",
    "TYPE_INDEX",
    "TYPE_LAYOUT",
@@ -2348,10 +2870,14 @@
    "TYPE_OBJECT",
    "TYPE_OPERATION",
    "TYPE_ORIGIN",
+   "TYPE_PLACE",
    "TYPE_RELATIONSHIP",
    "TYPE_REQUIREMENT",
+   "TYPE_RESOURCE",
+   "TYPE_ROLE",
    "TYPE_SEGMENT",
    "TYPE_SOURCE",
+   "TYPE_SYSTEM",
    "TYPE_TEMPLATE",
    "TYPE_TRANSITION",
    "TYPE_VALIDATOR",
@@ -2386,6 +2912,9 @@
    "artifact_file_name",
    "build_shared_model",
    "render_shared_model_files"
+  ],
+  "metaobjects.shared_table": [
+   "shared_table_base"
   ],
   "metaobjects.source": [
    "CodeSource",
@@ -2460,16 +2989,66 @@
    "AttrEntry",
    "DocFacet",
    "ExtendsTarget",
+   "NameFacet",
+   "ReferenceFacet",
    "SPEC_FILES",
    "SpecMetamodelReader",
    "StructChild",
+   "TypeTarget",
    "apply_spec_descriptions",
-   "load_provider_extends"
+   "load_provider_extends",
+   "load_provider_types"
   ],
   "metaobjects.super_resolve": [
    "EXTENDS_TARGET_MISMATCH_RULE",
    "extends_target_compatible",
    "resolve_supers"
+  ],
+  "metaobjects.timers": [
+   "MAX_TIMER_NAMES",
+   "NOOP_SCOPE",
+   "OVERFLOW_TIMER_KIND",
+   "OVERFLOW_TIMER_NAME",
+   "TIMER_BUCKET_COUNT",
+   "TimerRegistry",
+   "TimerSnapshotRow",
+   "default_timers",
+   "get_timer_snapshot",
+   "open_layer",
+   "timed"
+  ],
+  "metaobjects.timers_endpoint": [
+   "DEFAULT_TIMERS_TOP",
+   "KnownTimer",
+   "ParsedTimerQuestion",
+   "TIMERS_JSON_CONTENT_TYPE",
+   "TIMERS_READ_PERMISSION",
+   "TIMERS_ROUTE_PATH",
+   "TIMERS_TEXT_CONTENT_TYPE",
+   "TimerQueryResult",
+   "TimerQuestionParseResult",
+   "TimerRow",
+   "TimersGuard",
+   "TimersHttpOutcome",
+   "TimersQueryError",
+   "TimersQueryOptions",
+   "create_timers_guard",
+   "evaluate_timers_request",
+   "format_timers_json",
+   "format_timers_text",
+   "mount_timers_route",
+   "parse_timer_question",
+   "parse_timer_question_from_query",
+   "query_timers",
+   "timers_router",
+   "wants_timers_json"
+  ],
+  "metaobjects.timers_settings": [
+   "DEFAULT_TIMERS_SETTINGS",
+   "TIMERS_KEY",
+   "TIMERS_KEY_GENERATE",
+   "TimersSettings",
+   "timers_of"
   ],
   "metaobjects.top_level_index": [
    "STATS",
@@ -2477,7 +3056,13 @@
    "find_top_level_by_key"
   ],
   "metaobjects.validation_types": [
-   "ReferenceDescriptor"
+   "NameFacet",
+   "REF_UNRESOLVED_CODE",
+   "REF_WRONG_KIND_CODE",
+   "ReferenceDescriptor",
+   "ReferenceFacet",
+   "ReferenceMatch",
+   "reference_target_types"
   ],
   "metaobjects.wire": [
    "WIRE_DECIMALS",
