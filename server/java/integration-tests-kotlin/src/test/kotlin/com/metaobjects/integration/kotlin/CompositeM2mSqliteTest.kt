@@ -1,6 +1,7 @@
 package com.metaobjects.integration.kotlin
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import com.metaobjects.generator.kotlin.Fr019SharedEnum
 import com.metaobjects.generator.kotlin.KotlinEntityGenerator
 import com.metaobjects.generator.kotlin.KotlinExposedTableGenerator
@@ -8,6 +9,8 @@ import com.metaobjects.generator.kotlin.KotlinFilterAllowlistGenerator
 import com.metaobjects.generator.kotlin.KotlinM2mSupport
 import com.metaobjects.generator.kotlin.KotlinRelationsGenerator
 import com.metaobjects.generator.kotlin.KotlinSpringControllerGenerator
+import com.metaobjects.generator.kotlin.apidocs.ApiSymbolKind
+import com.metaobjects.generator.kotlin.apidocs.KotlinApiModelBuilder
 import com.metaobjects.loader.MetaDataLoader
 import com.tschuchort.compiletesting.KotlinCompilation
 import com.tschuchort.compiletesting.SourceFile
@@ -19,6 +22,13 @@ import org.jetbrains.exposed.sql.transactions.transaction
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.springframework.http.HttpMethod
+import org.springframework.http.MediaType
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request
+import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import java.net.URI
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.DriverManager
@@ -165,6 +175,19 @@ class CompositeM2mSqliteTest {
             assertTrue(memberCtrl.contains("@GetMapping(\"/{id}\")"), "single-PK MemberController keeps GET /{id}")
             assertTrue(memberCtrl.contains("@DeleteMapping(\"/{id}\")"), "single-PK MemberController keeps DELETE /{id}")
             assertTrue(memberCtrl.contains("@GetMapping(\"/{id}/allies\")"), "single-PK MemberController keeps GET /{id}/allies")
+
+            // 4. API docs model agrees with controllers: composite-PK Student omits /{id} routes,
+            //    while single-PK Member keeps GET/PATCH/PUT/DELETE /{id} and /{id}/allies.
+            val apiModel = KotlinApiModelBuilder(Fr019SharedEnum.ProvidedEnumConfig.DECLARATION_PACKAGE).build(loader, "composite-m2m")
+            val studentRest = apiModel.units.first { it.node == "Student" }.symbols
+                .filter { it.kind == ApiSymbolKind.REST }.map { it.name }
+            assertTrue(studentRest.any { it.startsWith("GET ") && !it.contains("{id}") }, "Student API docs keep collection GET: $studentRest")
+            assertTrue(studentRest.any { it.startsWith("POST ") }, "Student API docs keep POST: $studentRest")
+            assertTrue(studentRest.none { it.contains("{id}") }, "Student API docs must omit all /{id} routes: $studentRest")
+            val memberRest = apiModel.units.first { it.node == "Member" }.symbols
+                .filter { it.kind == ApiSymbolKind.REST }.map { it.name }
+            assertTrue(memberRest.any { it.endsWith("/{id}") && it.startsWith("GET ") }, "Member API docs keep GET /{id}: $memberRest")
+            assertTrue(memberRest.any { it.endsWith("/{id}/allies") }, "Member API docs keep GET /{id}/allies: $memberRest")
         } finally {
             Files.deleteIfExists(dbFile)
             outDir.toFile().deleteRecursively()
@@ -205,6 +228,150 @@ class CompositeM2mSqliteTest {
             assertTrue(KotlinM2mSupport.resolve(owner, l, Fr019SharedEnum.ProvidedEnumConfig.DECLARATION_PACKAGE).isEmpty())
         } finally {
             Files.deleteIfExists(tmp)
+        }
+    }
+
+    @Test
+    fun `composite-PK entity and TPH base with generation increment write both key columns on SQLite`() {
+        val model = """
+            {"metadata.root":{"package":"acme::genkey","children":[
+              {"object.entity":{"name":"Ticket","children":[
+                {"source.rdb":{"@table":"tickets"}},
+                {"field.long":{"name":"id","@required":true}},
+                {"field.long":{"name":"tenantId","@required":true}},
+                {"field.string":{"name":"title","@required":true}},
+                {"identity.primary":{"name":"pk","@fields":["id","tenantId"],"@generation":"increment"}}
+              ]}},
+              {"object.entity":{"name":"Doc","@discriminator":"kind","children":[
+                {"source.rdb":{"@table":"docs"}},
+                {"field.long":{"name":"id","@required":true}},
+                {"field.long":{"name":"tenantId","@required":true}},
+                {"field.enum":{"name":"kind","@values":["Memo","Spec"],"@required":true}},
+                {"field.string":{"name":"title","@required":true}},
+                {"identity.primary":{"name":"pk","@fields":["id","tenantId"],"@generation":"increment"}}
+              ]}},
+              {"object.entity":{"name":"Memo","extends":"Doc","@discriminatorValue":"Memo","children":[
+                {"field.string":{"name":"note"}}
+              ]}},
+              {"object.entity":{"name":"Spec","extends":"Doc","@discriminatorValue":"Spec","children":[
+                {"field.int":{"name":"rev"}}
+              ]}}
+            ]}}
+        """.trimIndent()
+        val tmp = Files.createTempFile("composite-genkey-kt-", ".json")
+        val dbFile = Files.createTempFile("composite-genkey-kt-", ".db")
+        val outDir = Files.createTempDirectory("composite-genkey-kt-out-")
+        try {
+            Files.writeString(tmp, model)
+            val loader = MetaDataLoader.fromUris("composite-genkey-kt", listOf(tmp.toUri()))
+            val args = mapOf("outputDir" to outDir.toAbsolutePath().toString())
+            for (gen in listOf(
+                KotlinEntityGenerator(),
+                KotlinExposedTableGenerator(),
+                KotlinFilterAllowlistGenerator(),
+                KotlinSpringControllerGenerator(),
+            )) {
+                gen.setArgs(args)
+                gen.execute(loader)
+            }
+
+            // 1. Compile all generated Kotlin (entities, Exposed tables, filter allowlists, Spring controllers).
+            val sources = Files.walk(outDir).use { stream ->
+                stream.filter { it.isRegularFile() && it.toString().endsWith(".kt") }
+                    .map { SourceFile.kotlin(outDir.relativize(it).toString().replace('/', '_'), it.readText()) }
+                    .toList()
+            }
+            val compilation = KotlinCompilation().apply {
+                this.sources = sources
+                inheritClassPath = true
+                messageOutputStream = System.err
+            }.compile()
+            assertEquals(KotlinCompilation.ExitCode.OK, compilation.exitCode, "generated Kotlin must compile:\n${compilation.messages}")
+
+            // 2. Run both plain (TicketController) and TPH (DocController) POST creates on real SQLite
+            //    with two tenants sharing id=7 — proves both composite key columns are bound from body
+            //    and read back by full key even when @generation: increment is declared.
+            val jdbcUrl = "jdbc:sqlite:${dbFile.toAbsolutePath()}"
+            DriverManager.getConnection(jdbcUrl).use { conn ->
+                conn.createStatement().use { st ->
+                    st.execute("CREATE TABLE tickets (id INTEGER NOT NULL, tenant_id INTEGER NOT NULL, title TEXT NOT NULL, PRIMARY KEY (id, tenant_id))")
+                    st.execute("CREATE TABLE docs (id INTEGER NOT NULL, tenant_id INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, note TEXT, rev INTEGER, PRIMARY KEY (id, tenant_id))")
+                }
+            }
+            Database.connect(jdbcUrl, driver = "org.sqlite.JDBC")
+
+            val mapper = ObjectMapper().registerKotlinModule()
+            val validator = jakarta.validation.Validation.buildDefaultValidatorFactory().validator
+            val cl = compilation.classLoader
+            val ticketCtrl = cl.loadClass("acme.genkey.TicketController")
+                .getDeclaredConstructor(ObjectMapper::class.java, jakarta.validation.Validator::class.java)
+                .newInstance(mapper, validator)
+            val docCtrl = cl.loadClass("acme.genkey.DocController")
+                .getDeclaredConstructor(ObjectMapper::class.java, jakarta.validation.Validator::class.java)
+                .newInstance(mapper, validator)
+            val converter = MappingJackson2HttpMessageConverter().apply { objectMapper = mapper }
+            val mvc = MockMvcBuilders.standaloneSetup(ticketCtrl, docCtrl).setMessageConverters(converter).build()
+
+            fun exchange(method: String, path: String, body: Any? = null): Pair<Int, String> {
+                val b = request(HttpMethod.valueOf(method), URI.create(path))
+                if (body != null) b.contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body))
+                val res = mvc.perform(b).andReturn().response
+                return res.status to res.getContentAsString(StandardCharsets.UTF_8)
+            }
+
+            // Plain composite-PK entity create with two tenants sharing id=7:
+            val (s1, b1) = exchange("POST", "/api/tickets", mapOf("id" to 7, "tenantId" to 1, "title" to "T1-7"))
+            assertEquals(201, s1, "plain POST tenant 1 failed: $b1")
+            val j1 = mapper.readTree(b1)
+            assertEquals(7L, j1["id"].asLong())
+            assertEquals(1L, j1["tenantId"].asLong())
+            assertEquals("T1-7", j1["title"].asText())
+
+            val (s2, b2) = exchange("POST", "/api/tickets", mapOf("id" to 7, "tenantId" to 2, "title" to "T2-7"))
+            assertEquals(201, s2, "plain POST tenant 2 failed: $b2")
+            val j2 = mapper.readTree(b2)
+            assertEquals(7L, j2["id"].asLong())
+            assertEquals(2L, j2["tenantId"].asLong())
+            assertEquals("T2-7", j2["title"].asText())
+
+            // TPH composite-PK subtype create with two tenants sharing id=7:
+            val (s3, b3) = exchange("POST", "/api/docs/memo", mapOf("id" to 7, "tenantId" to 1, "title" to "M1-7", "note" to "alpha"))
+            assertEquals(201, s3, "TPH POST tenant 1 failed: $b3")
+            val j3 = mapper.readTree(b3)
+            assertEquals(7L, j3["id"].asLong())
+            assertEquals(1L, j3["tenantId"].asLong())
+            assertEquals("M1-7", j3["title"].asText())
+
+            val (s4, b4) = exchange("POST", "/api/docs/memo", mapOf("id" to 7, "tenantId" to 2, "title" to "M2-7", "note" to "beta"))
+            assertEquals(201, s4, "TPH POST tenant 2 failed: $b4")
+            val j4 = mapper.readTree(b4)
+            assertEquals(7L, j4["id"].asLong())
+            assertEquals(2L, j4["tenantId"].asLong())
+            assertEquals("M2-7", j4["title"].asText())
+
+            // Both rows exist distinctly on SQLite, and single-id GET /{id} is not mounted:
+            val (ls1, lb1) = exchange("GET", "/api/tickets")
+            assertEquals(200, ls1, "GET /api/tickets failed: $lb1")
+            val ticketRows = mapper.readTree(lb1).let { if (it.isArray) it else it["items"] }
+            assertEquals(listOf(1L, 2L), ticketRows.map { it["tenantId"].asLong() }.sorted())
+            val (ls2, lb2) = exchange("GET", "/api/docs")
+            assertEquals(200, ls2, "GET /api/docs failed: $lb2")
+            val docRows = mapper.readTree(lb2).let { if (it.isArray) it else it["items"] }
+            assertEquals(listOf(1L, 2L), docRows.map { it["tenantId"].asLong() }.sorted())
+            val (noItemStatus, _) = exchange("GET", "/api/tickets/7")
+            assertEquals(404, noItemStatus, "composite-PK Ticket must not mount GET /{id}")
+
+            // Both API docs units omit /{id} routes:
+            val apiModel = KotlinApiModelBuilder(Fr019SharedEnum.ProvidedEnumConfig.DECLARATION_PACKAGE).build(loader, "genkey")
+            for (unitName in listOf("Ticket", "Doc")) {
+                val rest = apiModel.units.first { it.node == unitName }.symbols
+                    .filter { it.kind == ApiSymbolKind.REST }.map { it.name }
+                assertTrue(rest.none { it.contains("{id}") }, "$unitName API docs must omit /{id}: $rest")
+            }
+        } finally {
+            Files.deleteIfExists(tmp)
+            Files.deleteIfExists(dbFile)
+            outDir.toFile().deleteRecursively()
         }
     }
 }

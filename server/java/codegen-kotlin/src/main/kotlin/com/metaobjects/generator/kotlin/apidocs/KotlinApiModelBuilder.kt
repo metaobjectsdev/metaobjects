@@ -408,9 +408,11 @@ class KotlinApiModelBuilder(
             if (RestSurfaceGate.hasItemRoute(obj)) rest("GET $base/{id}", "fetch one by id")
             return   // a projection declares no M:N relationships to traverse
         }
-        rest("GET $base/{id}", "fetch one by id")
+        val pkCount = obj.getIdentities(true).firstOrNull { it.isPrimary }?.let { KotlinGenUtil.keyFields(obj, it).size } ?: 0
+        val hasItem = pkCount <= 1
+        if (hasItem) rest("GET $base/{id}", "fetch one by id")
         rest("POST $base", "create")
-        if (!AppendOnly.isAppendOnly(obj, loader.root)) {
+        if (hasItem && !AppendOnly.isAppendOnly(obj, loader.root)) {
             rest("PATCH $base/{id}", "update")
             // One handler serves both verbs (`method = [PATCH, PUT]` in the emitted controller).
             rest("PUT $base/{id}", "update (PUT alias)")
