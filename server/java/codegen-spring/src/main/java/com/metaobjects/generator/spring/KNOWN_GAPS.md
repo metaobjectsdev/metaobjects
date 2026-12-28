@@ -2,7 +2,7 @@
 
 This document tracks deliberate Day-1 deferrals in the Spring codegen target.
 
-## Single-field primary keys only (composite keys are not routed)
+## Single-field primary keys only (composite keys are not fully routed)
 
 **Status:** composite keys deferred; the key type is derived.
 
@@ -15,8 +15,10 @@ the DTO. The cross-port `api-contract-conformance/key-types/` corpus gates a uui
 and an int key.
 
 A composite primary key still has no URL grammar in the cross-port contract
-(`/api/<entity>/{idA}_{idB}` or similar), so such an entity gets no by-id routes it could
-address. When the primary identity is absent or composite the generator falls back to `Long`.
+(`/api/<entity>/{idA}_{idB}` or similar). For a writable entity with a composite key, the
+generated controller still mounts `/{id}` routes that take one `Long`, which cannot name a
+row by itself; a follow-up removes them. Read-only projections have no such routes. When the
+primary identity is absent or composite the generator falls back to `Long`.
 
 ## DTO equals `<Entity>` (no separate `<Entity>Insert` / `<Entity>Update`)
 

@@ -30,7 +30,7 @@ import { sendExport } from "./send-export.js";
 import type { FilterAllowlist, SortAllowlist } from "./filter-allowlist.js";
 export type { FilterAllowlist, SortAllowlist } from "./filter-allowlist.js";
 import { FilterParseError, type PageSize } from "./filter-parser.js";
-import { contractErrorCode, coerceIdForColumn, firstRow, extractRowCount } from "./util.js";
+import { assertSingleKeyItemRoute, contractErrorCode, coerceIdForColumn, firstRow, extractRowCount } from "./util.js";
 import { timestampWire } from "../timestamp-wire.js";
 import { ERROR_CODE_UNKNOWN_FIELDS, stripDeniedColumns, unknownBodyKeys, withWire, type WireOptions } from "../wire-format.js";
 import { supportsReturning, type SqlDialect } from "../sql-dialect.js";
@@ -217,19 +217,41 @@ function echoWire(opts: VerbOptions): (row: unknown) => unknown {
   return withWire(base, opts);
 }
 
+/** All key columns for row-level lookups (`keyColumns`, else `[pkOf(opts)]`). */
+function keyColsOf(opts: { idColumn?: string; keyColumns?: readonly string[] }): readonly string[] {
+  return opts.keyColumns !== undefined && opts.keyColumns.length > 0 ? opts.keyColumns : [pkOf(opts)];
+}
+
+/** Predicate matching every key column in `cols` from `primary` (falling back to `fallback`). */
+function rowKeyCond(
+  source: AnyTable,
+  cols: readonly string[],
+  primary: Record<string, unknown>,
+  fallback?: Record<string, unknown>,
+) {
+  const preds = [];
+  for (const col of cols) {
+    const val = primary[col] ?? fallback?.[col];
+    if (val === undefined) return undefined;
+    preds.push(eq(source[col], val));
+  }
+  return preds.length === 1 ? preds[0] : and(...preds);
+}
+
 /** #214 — after a write to the base table, re-read the row THROUGH the replica
- *  view by PK so the response carries derived (origin.passthrough) columns. When
+ *  view by full PK so the response carries derived (origin.passthrough) columns. When
  *  there is no `readView`, return the write row unchanged (current behaviour). */
 async function reReadThroughView(
   opts: VerbOptions,
   writeRow: unknown,
 ): Promise<unknown> {
   if (opts.readView === undefined || writeRow == null) return writeRow;
-  const pk = (writeRow as Record<string, unknown>)[pkOf(opts)];
+  const cond = rowKeyCond(opts.readView, keyColsOf(opts), writeRow as Record<string, unknown>);
+  if (cond === undefined) return writeRow;
   const rows = await opts.db
     .select()
     .from(opts.readView)
-    .where(eq(opts.readView[pkOf(opts)], pk))
+    .where(cond)
     .limit(1);
   // Fall back to the write row if the view somehow has no matching row (should
   // not happen for a just-written PK, but never 500 on a successful write).
@@ -299,6 +321,7 @@ export function mountListRoute(opts: VerbOptions): void {
 }
 
 export function mountGetRoute(opts: VerbOptions): void {
+  assertSingleKeyItemRoute(opts.path, opts.keyColumns);
   const toWire = readWire(opts);
   const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "get") : undefined;
   opts.fastify.get(`${opts.path}/:id`, routeOpts(opts), timedHandler(opts.timerName, "get", async (req, reply) => {
@@ -351,12 +374,12 @@ export function mountCreateRoute(opts: VerbOptions): void {
       if (supportsReturning(opts.dialect)) {
         row = ((await opts.db.insert(opts.table).values(values).returning()) as unknown[])[0];
       } else {
-        // MySQL has no RETURNING: take the key from the body (an assigned key) or from
+        // MySQL has no RETURNING: take every key column from the body (assigned key) or from
         // `$returningId()` (AUTO_INCREMENT / `$defaultFn`), then read the row back.
         const [inserted] = (await opts.db.insert(opts.table).values(values).$returningId()) as
           Array<Record<string, unknown> | undefined>;
-        const key = (values as Record<string, unknown>)[pkOf(opts)] ?? inserted?.[pkOf(opts)];
-        row = key === undefined ? undefined : await firstRow(opts.db, opts.table, eq(opts.table[pkOf(opts)], key));
+        const cond = rowKeyCond(opts.table, keyColsOf(opts), values as Record<string, unknown>, inserted);
+        row = cond === undefined ? undefined : await firstRow(opts.db, opts.table, cond);
       }
     } catch (e) {
       const f = classifyConstraintError(e);
@@ -370,6 +393,7 @@ export function mountCreateRoute(opts: VerbOptions): void {
 }
 
 export function mountUpdateRoute(opts: VerbOptions): void {
+  assertSingleKeyItemRoute(opts.path, opts.keyColumns);
   const toWire = echoWire(opts);
   const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "update") : undefined;
   const handler = async (
@@ -462,6 +486,7 @@ export function mountUpdateRoute(opts: VerbOptions): void {
 }
 
 export function mountDeleteRoute(opts: VerbOptions): void {
+  assertSingleKeyItemRoute(opts.path, opts.keyColumns);
   const perm = opts.guard ? requireVerbPermission(opts.guard.permissions, "delete") : undefined;
   opts.fastify.delete(`${opts.path}/:id`, routeOpts(opts), timedHandler(opts.timerName, "delete", async (req, reply) => {
     if (opts.guard && perm !== undefined) {

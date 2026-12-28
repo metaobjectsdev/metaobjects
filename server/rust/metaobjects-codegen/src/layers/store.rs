@@ -499,26 +499,31 @@ fn traversals(
                     .map(str::to_string),
             })
         };
-        let resolve_pairs = |r: NodeId| -> Result<Vec<(ColumnPlan, String)>, GenError> {
-            reference_key_pairs(tree, index, r)
-                .ok_or_else(|| {
-                    unsupported(format!(
-                        "{what}: the junction reference {} does not match its key one for one",
-                        tree.node(r).name
-                    ))
-                })?
+        let resolve_pairs = |r: NodeId| -> Result<Option<Vec<(ColumnPlan, String)>>, GenError> {
+            let Some(pairs) = reference_key_pairs(tree, index, r) else {
+                eprintln!(
+                    "warning: {what} gets no traversal route: the junction reference {} does not match its key one for one",
+                    tree.node(r).name
+                );
+                return Ok(None);
+            };
+            pairs
                 .into_iter()
                 .map(|(f, tf)| Ok((column(&f)?, tf)))
-                .collect()
+                .collect::<Result<Vec<_>, _>>()
+                .map(Some)
         };
         let composite = [refs.source_ref, refs.target_ref].iter().any(
             |&r| matches!(tree.attr(r, "fields"), Some(serde_json::Value::Array(f)) if f.len() > 1),
         );
         let (source_key, target_key) = if composite {
-            (
+            let (Some(sk), Some(tk)) = (
                 resolve_pairs(refs.source_ref)?,
                 resolve_pairs(refs.target_ref)?,
-            )
+            ) else {
+                continue;
+            };
+            (sk, tk)
         } else {
             (Vec::new(), Vec::new())
         };

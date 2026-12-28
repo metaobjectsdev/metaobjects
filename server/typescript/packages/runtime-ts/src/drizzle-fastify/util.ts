@@ -21,6 +21,15 @@ export function parseId(raw: string): number | string {
   return isCanonicalDecimal(raw) ? Number(raw) : raw;
 }
 
+/** Refuse mounting a single-id `/:id` item route for a multi-column primary key. */
+export function assertSingleKeyItemRoute(path: string, keyColumns: readonly string[] | undefined): void {
+  if (keyColumns !== undefined && keyColumns.length > 1) {
+    throw new Error(
+      `Item route ${path}/:id cannot be mounted for composite primary key (${keyColumns.join(", ")}): a single :id would match every row sharing ${keyColumns[0]}.`,
+    );
+  }
+}
+
 /**
  * Coerce a path-param id to what the PK column actually expects.
  *

@@ -427,7 +427,7 @@ function objectScreenWiring(
   const useGridDataGrid = !parts.list && obj.hasDataGrid && !obj.isTphSubtype;
   const canCreate = !obj.isProjection && obj.hasForm;
   const canUpdate = canCreate && !obj.isAppendOnly && obj.hasItemRoute;
-  const canDelete = !obj.isProjection && !obj.isAppendOnly;
+  const canDelete = !obj.isProjection && !obj.isAppendOnly && obj.hasItemRoute;
   const drawsActions = (canUpdate || canDelete) && !(parts.record && model.hasGroups);
   const hooks = {
     detail: obj.hasItemRoute && (!parts.record || (!parts.form && canUpdate)),

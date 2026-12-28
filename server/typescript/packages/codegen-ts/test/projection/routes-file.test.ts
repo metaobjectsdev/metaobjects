@@ -464,7 +464,7 @@ describe("renderRoutesFile — a served report (FR-044 Plan 3)", () => {
     }
   });
 
-  test("a projection with a composite identity keeps its item routes, as before", async () => {
+  test("a projection with a composite identity omits item routes and comments which helpers read one record", async () => {
     const root = await loadMetadata([
       {
         "object.entity": {
@@ -490,12 +490,17 @@ describe("renderRoutesFile — a served report (FR-044 Plan 3)", () => {
       },
     ]);
     const projection = declared(root, "SeatView");
-    expect(hasItemRoute(projection)).toBe(true);
+    expect(hasItemRoute(projection)).toBe(false);
     const ctx = makeRenderContext({
       dialect: "sqlite", loadedRoot: root, outDir: "/x", dbImport: "~/db",
       pkMap: buildPkMap(root), relationMap: buildRelationMap(root),
     });
-    expect(renderRoutesFile(projection, ctx)).not.toContain("itemRoutes");
+    for (const out of [renderRoutesFile(projection, ctx), renderRoutesFileHono(projection, ctx)]) {
+      expect(out).toContain("itemRoutes: false,");
+      expect(out).not.toContain("GET :id");
+      expect(out).toContain("composite primary key (row, num)");
+      expect(out).toContain("findSeatViewById(db, row, num)");
+    }
   });
 
   // I1 (whole-branch review): the read-only mount addresses `id` unless told otherwise, so
@@ -586,7 +591,7 @@ describe("renderRoutesFile — a served report (FR-044 Plan 3)", () => {
     }
   });
 
-  test("a composite identity whose first field is not `id` addresses that first field, as its by-id query does", async () => {
+  test("a composite identity projection omits item routes while its by-id query still takes both columns", async () => {
     const root = await loadMetadata([
       {
         "object.entity": {
@@ -612,12 +617,18 @@ describe("renderRoutesFile — a served report (FR-044 Plan 3)", () => {
       },
     ]);
     const projection = declared(root, "SeatView");
+    expect(hasItemRoute(projection)).toBe(false);
     const ctx = makeRenderContext({
       dialect: "sqlite", loadedRoot: root, outDir: "/x", dbImport: "~/db",
       pkMap: buildPkMap(root), relationMap: buildRelationMap(root),
     });
-    expect(renderRoutesFile(projection, ctx)).toContain('idColumn: "row",');
-    expect(renderQueriesFile(projection, ctx)).toContain("eq(seatViewView.row, row)");
+    const routes = renderRoutesFile(projection, ctx);
+    expect(routes).toContain("itemRoutes: false,");
+    expect(routes).not.toContain('idColumn: "row",');
+    expect(routes).toContain("findSeatViewById(db, row, num)");
+    const queries = renderQueriesFile(projection, ctx);
+    expect(queries).toContain("findSeatViewById(db: Db, row: number, num: number)");
+    expect(queries).toContain("and(eq(seatViewView.row, row), eq(seatViewView.num, num))");
   });
 
   test("a keyless object has no item-route field and passes no idColumn", async () => {

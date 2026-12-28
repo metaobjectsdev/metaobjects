@@ -145,7 +145,20 @@ function buildSpecs(
   const joinEntity = mustGetEntity(root, desc.joinEntityName);
   const targetEntity = mustGetEntity(root, desc.targetEntityName);
   const records = Array.isArray(source) ? source : [source];
-  const sourceKeys = distinctKeys(records.map((r) => keyValues(r, desc.sourceKey.map((p) => p.targetField))));
+  const sourceFields = desc.sourceKey.map((p) => p.targetField);
+  const targetFields = desc.targetKey.map((p) => p.targetField);
+  const sourceSorted = [...sourceFields].sort();
+  const targetSorted = [...targetFields].sort();
+  const sourceKeys = distinctNamedKeys(
+    records.map((r) => namedKeyFromRow(r, sourceFields, sourceFields)),
+    sourceSorted,
+  );
+  const symSourceKeys = desc.symmetric
+    ? distinctNamedKeys(
+      records.map((r) => namedKeyFromRow(r, targetFields, targetFields)),
+      targetSorted,
+    )
+    : sourceKeys;
 
   const columns = (key: readonly ReferenceKeyPair[]): string[] =>
     key.map((p) => resolveJoinColumnName(joinEntity, p.field, strategy));
@@ -157,34 +170,44 @@ function buildSpecs(
   // build the join spec directly off buildSelectSpec then swap in the where.
   const joinSpec = buildSelectSpec(joinEntity, undefined, {}, undefined, strategy, dialect);
   joinSpec.where = desc.symmetric
-    ? { kind: "or", clauses: [matchKeys(sourceCols, sourceKeys), matchKeys(targetCols, sourceKeys)] }
-    : matchKeys(sourceCols, sourceKeys);
+    ? {
+      kind: "or",
+      clauses: [
+        matchKeys(sourceCols, sourceFields, sourceKeys),
+        matchKeys(targetCols, targetFields, symSourceKeys),
+      ],
+    }
+    : matchKeys(sourceCols, sourceFields, sourceKeys);
 
   const makeTargetSpec = (joinRows: Row[]): SelectSpec | null => {
     const targetKeys = desc.symmetric
-      ? collectSymmetricTargetKeys(joinRows, sourceCols, targetCols, sourceKeys)
-      : distinctKeys(joinRows.map((r) => keyValues(r, targetCols)));
+      ? collectSymmetricTargetKeys(
+        joinRows, sourceCols, sourceFields, targetCols, targetFields, sourceKeys, sourceSorted, targetSorted,
+      )
+      : distinctNamedKeys(
+        joinRows.map((r) => namedKeyFromRow(r, targetCols, targetFields)),
+        targetSorted,
+      );
     if (targetKeys.length === 0) return null;
-    const fields = desc.targetKey.map((p) => p.targetField);
-    const filter: Filter = fields.length === 1
+    const filter: Filter = targetSorted.length === 1
       // PK values are always string|number; the IN filter type excludes boolean.
-      ? { [fields[0]!]: targetKeys.map((k) => k[0]!).filter((v): v is string | number => typeof v !== "boolean") }
-      : { $or: targetKeys.map((k) => Object.fromEntries(fields.map((f, n) => [f, k[n]!]))) };
+      ? { [targetSorted[0]!]: targetKeys.map((k) => k[targetSorted[0]!]!).filter((v): v is string | number => typeof v !== "boolean") }
+      : { $or: targetKeys.map((k) => Object.fromEntries(targetSorted.map((f) => [f, k[f]!]))) };
     return buildSelectSpec(targetEntity, filter, {}, undefined, strategy, dialect);
   };
 
   return { joinSpec, makeTargetSpec };
 }
 
-/** A key's values, in column order. */
-type Key = readonly PrimitiveValue[];
+/** A key's values, keyed by target field name (order-independent across references). */
+type NamedKey = Readonly<Record<string, PrimitiveValue>>;
 
 /** The rows whose `columns` hold one of `keys`: `= x`, `IN (...)`, or an OR of whole composite keys. */
-function matchKeys(columns: readonly string[], keys: readonly Key[]): WhereClause {
-  if (columns.length === 1) return inOrEq(columns[0]!, keys.map((k) => k[0]!));
+function matchKeys(columns: readonly string[], fieldNames: readonly string[], keys: readonly NamedKey[]): WhereClause {
+  if (columns.length === 1) return inOrEq(columns[0]!, keys.map((k) => k[fieldNames[0]!]!));
   if (keys.length === 0) return { kind: "in", column: columns[0]!, values: [] };
   const clauses = keys.map((k): WhereClause => ({
-    kind: "and", clauses: columns.map((column, i): WhereClause => ({ kind: "eq", column, value: k[i]! })),
+    kind: "and", clauses: columns.map((column, i): WhereClause => ({ kind: "eq", column, value: k[fieldNames[i]!]! })),
   }));
   return clauses.length === 1 ? clauses[0]! : { kind: "or", clauses };
 }
@@ -196,29 +219,40 @@ function inOrEq(column: string, ids: PrimitiveValue[]): WhereClause {
     : { kind: "in", column, values: ids };
 }
 
-/** The key `row` holds under `names`; undefined when a part of it is missing. */
-function keyValues(row: Row, names: readonly string[]): Key | undefined {
-  const values = names.map((n) => row[n]);
-  return values.some((v) => v === null || v === undefined) ? undefined : values as PrimitiveValue[];
+/** The key `row` holds under `columns`, mapped to `fieldNames`; undefined when any part is missing. */
+function namedKeyFromRow(row: Row, columns: readonly string[], fieldNames: readonly string[]): NamedKey | undefined {
+  const out: Record<string, PrimitiveValue> = {};
+  for (let i = 0; i < columns.length; i++) {
+    const v = row[columns[i]!];
+    if (v === null || v === undefined) return undefined;
+    out[fieldNames[i]!] = v as PrimitiveValue;
+  }
+  return out;
 }
 
 /**
- * A key as text, or null when a part of it is missing. String-coerced: a source key comes from
- * the in-process record (a JS number) while a junction key comes straight off the driver, where a
- * BIGINT arrives as a string.
+ * A key as canonical text sorted by target field name, or null when a part of it is missing.
+ * String-coerced: a source key comes from the in-process record (a JS number) while a junction
+ * key comes straight off the driver, where a BIGINT arrives as a string.
  */
-export function keyText(row: Row, names: readonly string[]): string | null {
-  const key = keyValues(row, names);
-  return key === undefined ? null : textOf(key);
+export function keyText(row: Row, names: readonly string[], fieldNames: readonly string[] = names): string | null {
+  const key = namedKeyFromRow(row, names, fieldNames);
+  if (key === undefined) return null;
+  const sortedFields = [...fieldNames].sort();
+  return namedKeyText(key, sortedFields);
 }
 
-function textOf(key: Key): string {
-  return JSON.stringify(key.map(String));
+function namedKeyText(key: NamedKey, sortedFields: readonly string[]): string {
+  return JSON.stringify(sortedFields.map((f) => String(key[f])));
 }
 
-function distinctKeys(keys: readonly (Key | undefined)[]): Key[] {
-  const seen = new Map<string, Key>();
-  for (const k of keys) if (k !== undefined && !seen.has(textOf(k))) seen.set(textOf(k), k);
+function distinctNamedKeys(keys: readonly (NamedKey | undefined)[], sortedFields: readonly string[]): NamedKey[] {
+  const seen = new Map<string, NamedKey>();
+  for (const k of keys) {
+    if (k === undefined) continue;
+    const text = namedKeyText(k, sortedFields);
+    if (!seen.has(text)) seen.set(text, k);
+  }
   return [...seen.values()];
 }
 
@@ -230,25 +264,33 @@ function mustGetEntity(root: MetaData, name: string): MetaData {
 }
 
 /**
- * Symmetric union-on-read: this gathers the set of related ids to FETCH for the
+ * Symmetric union-on-read: this gathers the set of related keys to FETCH for the
  * second-stage query. For each junction row (a,b) that surfaced via the
- * `a IN ids OR b IN ids` join filter, the related endpoint is the column that is
- * NOT a source — EXCEPT when BOTH columns are sources (two mutually-related
+ * `a IN ids OR b IN ids` join filter, the related endpoint is the side that is
+ * NOT a source — EXCEPT when BOTH sides are sources (two mutually-related
  * records queried in the same batch), where both must be fetched so the
  * eager-include grouping can attach a→b AND b→a. A self-loop row (a==b, a a
  * source) yields a itself.
  *
- * Membership is compared as text (`keyText`).
+ * Membership and deduplication compare every key column by canonical target field name
+ * (`namedKeyText`), so reordered composite references never swap columns or drop distinct rows.
  */
 function collectSymmetricTargetKeys(
-  joinRows: Row[], sourceCols: readonly string[], targetCols: readonly string[], sourceKeys: readonly Key[],
-): Key[] {
-  const sources = new Set(sourceKeys.map(textOf));
-  const isSource = (k: Key | undefined): boolean => k !== undefined && sources.has(textOf(k));
-  const related: (Key | undefined)[] = [];
+  joinRows: Row[],
+  sourceCols: readonly string[],
+  sourceFields: readonly string[],
+  targetCols: readonly string[],
+  targetFields: readonly string[],
+  sourceKeys: readonly NamedKey[],
+  sourceSorted: readonly string[],
+  targetSorted: readonly string[],
+): NamedKey[] {
+  const sources = new Set(sourceKeys.map((k) => namedKeyText(k, sourceSorted)));
+  const isSource = (k: NamedKey | undefined): boolean => k !== undefined && sources.has(namedKeyText(k, sourceSorted));
+  const related: (NamedKey | undefined)[] = [];
   for (const r of joinRows) {
-    const a = keyValues(r, sourceCols);
-    const b = keyValues(r, targetCols);
+    const a = namedKeyFromRow(r, sourceCols, sourceFields);
+    const b = namedKeyFromRow(r, targetCols, targetFields);
     // When a is a source, b is its related key, and the other way round. Both can hold at once
     // (mutually-related batch members): fetch both endpoints then.
     if (isSource(a)) related.push(b);
@@ -256,7 +298,7 @@ function collectSymmetricTargetKeys(
     // Surfaced by the join filter though neither side matches as text: take the side that is there.
     if (!isSource(a) && !isSource(b)) related.push(a ?? b);
   }
-  return distinctKeys(related);
+  return distinctNamedKeys(related, targetSorted);
 }
 
 export function resolveJoinColumnName(

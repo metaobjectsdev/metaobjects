@@ -32,10 +32,11 @@ open class KotlinSecurityTestsGenerator : FileEmittingGenerator() {
         val expose = parseExpose()
         val surface = parseSurface()
 
-        val plan = SecurityTestsWalk.planOf(
+        val rawPlan = SecurityTestsWalk.planOf(
             loader,
             SecurityTestsWalk.PlanOptions(apiPrefix, expose, surface, null),
         )
+        val plan = if (surface == SecurityTestsWalk.Surface.ROUTES) dropCompositeItemRoutes(rawPlan, loader) else rawPlan
         if (plan.routes().isEmpty()) return emptyList()
 
         val testPackage = validKotlinName(ARG_TEST_PACKAGE, getArg(ARG_TEST_PACKAGE, "security"))
@@ -49,6 +50,13 @@ open class KotlinSecurityTestsGenerator : FileEmittingGenerator() {
                 render(plan, testPackage, harnessClass),
             ),
         )
+    }
+
+    private fun dropCompositeItemRoutes(plan: SecurityTestsWalk.Plan, loader: MetaDataLoader): SecurityTestsWalk.Plan {
+        val composite = loader.metaObjects.filter { it.getIdentities(true).any { id -> id.isPrimary && id.fields.size > 1 } }.map { it.shortName }.toSet()
+        val dropped = plan.routes().filter { it.entityName() in composite && "/{id}" in it.path() }.map { it.method() to it.path() }.toSet()
+        if (dropped.isEmpty()) return plan
+        return SecurityTestsWalk.Plan(plan.guarded(), plan.maxLimit(), plan.routes().filter { (it.method() to it.path()) !in dropped }, plan.cases().filter { it.method() == null || (it.method() to it.path()) !in dropped })
     }
 
     private fun parseExpose(): List<String>? {

@@ -321,6 +321,38 @@ export default defineConfig({
     expect(warnings).not.toContain('"grid-hook"');
   });
 
+  test("two-part-key grouped entity without recordFile() neither imports nor asks for hooks", async () => {
+    const compositeYaml = `metadata:
+  package: acme::greenhouse
+  children:
+    - system.software:
+        name: Greenhouse
+        children:
+          - app.client: { name: web, shell: greenhouse }
+    - place.page: { name: greenhouse, title: Greenhouse, opens: [Planting.list] }
+    - object.entity:
+        name: Planting
+        children:
+          - source.rdb: { table: plantings }
+          - field.long: { name: tenantId }
+          - field.long: { name: id }
+          - field.string: { name: species, required: true, filterable: true }
+          - identity.primary: { name: pk, fields: [tenantId, id] }
+          - group.views: { name: list, views: [species] }
+          - group.views: { name: create, views: [tenantId, id, species] }
+`;
+    const warnings = (
+      await warningsForYaml(compositeYaml, [
+        gen("entity"),
+        formFile(),
+        tanstackGrid(),
+        screensRoutes(),
+      ])
+    ).join("\n");
+    expect(warnings).not.toContain('"hooks"');
+    expect(warnings).not.toContain('"grid-hook"');
+  });
+
   test("derivedScreens: custom names only entity, whose types screens.places.ts imports", async () => {
     const warnings = (
       await warningsForYaml(UNGROUPED_SCREENS_YAML, [screensRoutes({ derivedScreens: "custom" })])

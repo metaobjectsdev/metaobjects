@@ -22,6 +22,9 @@ import {
   writePagedSelect,
   writeQueryBlock,
   writeIf,
+  pkPartsOf,
+  pkWhereExpr,
+  type PkPart,
   reverseFksFor,
   useSchemaInputType,
 } from "./queries.js";
@@ -32,7 +35,7 @@ import { isTphDiscriminatorBase, tphColumnPlan, tphConcreteSubtypes } from "./tp
 import { tphStorageObject } from "@metaobjectsdev/codegen-ts/engine";
 import { isProjection, isWriteThrough } from "@metaobjectsdev/codegen-ts/engine";
 import { isReport } from "@metaobjectsdev/codegen-ts/engine";
-import { hasItemRoute } from "@metaobjectsdev/codegen-ts/engine";
+import { hasByIdQuery } from "@metaobjectsdev/codegen-ts/engine";
 import { createTakesNull, hasAutoSetFields, hasInsertRefinements } from "./zod-validators.js";
 import { isAppendOnlyObject } from "@metaobjectsdev/codegen-ts/engine";
 import { effectivePackage } from "@metaobjectsdev/codegen-ts/engine";
@@ -180,13 +183,13 @@ function writeProjectionQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderCon
   w.useType(entityName, spec);
 
   const sections: Array<() => void> = [];
-  if (hasItemRoute(obj)) {
+  if (hasByIdQuery(obj)) {
     sections.push(() => {
-      const { fieldName: pkField, tsType: pkType } = getPkInfo(obj, ctx);
-      const eq = w.use("eq", "drizzle-orm");
-      const tenant = finderTenant(w, obj, ctx, pkField);
-      writeQueryBlock(w, ctx, obj, "findById", `export async function ${findByIdFnName(entityName)}(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<${entityName} | null> {`, () => {
-        w.line(`const [row] = await db.select().from(${viewVar}).where(${tenant.and(`${eq}(${viewVar}.${pkField}, ${pkField})`, viewVar, "read")}).limit(1);`);
+      const parts = pkPartsOf(obj, ctx);
+      const pkParams = parts.map((p) => `${p.fieldName}: ${p.tsType}`).join(", ");
+      const tenant = finderTenant(w, obj, ctx, ...parts.map((p) => p.fieldName));
+      writeQueryBlock(w, ctx, obj, "findById", `export async function ${findByIdFnName(entityName)}(db: Db, ${tenant.param}${pkParams}): Promise<${entityName} | null> {`, () => {
+        w.line(`const [row] = await db.select().from(${viewVar}).where(${tenant.and(pkWhereExpr(w, viewVar, parts), viewVar, "read")}).limit(1);`);
         w.line("return row ?? null;");
       });
     });
@@ -215,7 +218,7 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
   const viewVar = `${entityName.charAt(0).toLowerCase() + entityName.slice(1)}View`;
   const tableVar = ctx.collectionName(obj);
   const singularVar = singleRowVarName(entityName, tableVar);
-  const { fieldName: pkField, tsType: pkType } = getPkInfo(obj, ctx);
+  const { fieldName: pkField } = getPkInfo(obj, ctx);
   const pkFields = getPkFields(obj);
   // ADR-0074 — an `appendOnly` object keeps its reads and its create, and nothing changes a row.
   const changes = !isAppendOnlyObject(obj);
@@ -261,7 +264,7 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
       } else {
         w.line(`const [inserted] = await db.insert(${tableVar}).values(${tenant.stamped("validated")}).$returningId();`);
         const pkUnion = (pkFields.length > 0 ? pkFields : [pkField]).map((f) => JSON.stringify(f)).join(" | ");
-        w.line(`const written = { ...validated, ...inserted } as unknown as Pick<${entityName}, ${pkUnion}>;`);
+        w.line(`const written = { ...validated${tenant.stamp}, ...inserted } as unknown as Pick<${entityName}, ${pkUnion}>;`);
         w.line(`const [row] = await db.select().from(${viewVar}).where(${readBack(viewByAllPk("written"))}).limit(1);`);
       }
       w.line("return row!;");
@@ -269,22 +272,25 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
   };
 
   const updateFn = () => {
-    const eq = w.use("eq", "drizzle-orm");
-    const tenant = finderTenant(w, obj, ctx, pkField, "patch");
-    writeQueryBlock(w, ctx, obj, "update", `export async function ${updateFnName(entityName)}(db: Db, ${tenant.param}${pkField}: ${pkType}, patch: ${entityName}Patch): Promise<${entityName} | null> {`, () => {
+    const parts = pkPartsOf(obj, ctx);
+    const pkNames = parts.map((p) => p.fieldName);
+    const pkParams = parts.map((p) => `${p.fieldName}: ${p.tsType}`).join(", ");
+    const pkArgs = pkNames.join(", ");
+    const tenant = finderTenant(w, obj, ctx, ...pkNames, "patch");
+    writeQueryBlock(w, ctx, obj, "update", `export async function ${updateFnName(entityName)}(db: Db, ${tenant.param}${pkParams}, patch: ${entityName}Patch): Promise<${entityName} | null> {`, () => {
       w.line(`const validated = ${entityName}UpdateSchema.parse(patch);`);
       w.line("// PATCH-5: an empty patch is a no-op — return the current (view) row.");
       const readWritable = () => {
-        w.line(`const [row] = await db.select().from(${viewVar}).where(${tenant.and(`${eq}(${viewVar}.${pkField}, ${pkField})`, viewVar, "write")}).limit(1);`);
+        w.line(`const [row] = await db.select().from(${viewVar}).where(${tenant.and(pkWhereExpr(w, viewVar, parts), viewVar, "write")}).limit(1);`);
         w.line("return row ?? null;");
       };
       if (tenant.builtIns) {
         w.block("if (Object.keys(validated).length === 0) {", readWritable);
       } else {
-        writeIf(w, "Object.keys(validated).length === 0", `return ${findByIdFnName(entityName)}(db, ${tenant.arg}${pkField});`);
+        writeIf(w, "Object.keys(validated).length === 0", `return ${findByIdFnName(entityName)}(db, ${tenant.arg}${pkArgs});`);
       }
-      tenant.checkUpdate(pkField);
-      const where = `.where(${tenant.and(`${eq}(${tableVar}.${pkField}, ${pkField})`, tableVar, "write")})`;
+      tenant.checkUpdate(pkArgs);
+      const where = `.where(${tenant.and(pkWhereExpr(w, tableVar, parts), tableVar, "write")})`;
       if (returning) {
         w.line(`const updated = await db.update(${tableVar}).set(validated)${where}.returning();`);
         writeIf(w, "updated.length === 0", "return null;");
@@ -325,7 +331,10 @@ function writeTphQueriesFile(w: TsWriter, base: MetaObject, ctx: RenderContext):
   const baseName = base.name;
   // ADR-0039: own — TPH discriminator, read own to identify the base level.
   const discField = base.ownAttr(OBJECT_ATTR_DISCRIMINATOR) as string;
-  const { fieldName: pkField, tsType: pkType } = getPkInfo(base, ctx);
+  const parts = pkPartsOf(base, ctx);
+  const pkNames = parts.map((p) => p.fieldName);
+  const pkParams = parts.map((p) => `${p.fieldName}: ${p.tsType}`).join(", ");
+  const pkArgs = pkNames.join(", ");
 
   writeHeader(w, base, "TPH discriminator base");
   writeDbType(w, ctx.dialect);
@@ -333,15 +342,14 @@ function writeTphQueriesFile(w: TsWriter, base: MetaObject, ctx: RenderContext):
   const table = w.use(ctx.collectionName(baseName), baseSpec);
   const baseType = w.useType(baseName, baseSpec);
   const parse = w.use(`parse${baseName}`, baseSpec);
-  const eq = w.use("eq", "drizzle-orm");
-  const byPk = `${eq}(${table}.${pkField}, ${pkField})`;
+  const byPk = pkWhereExpr(w, table, parts);
 
-  const tenant = finderTenant(w, base, ctx, pkField);
+  const tenant = finderTenant(w, base, ctx, ...pkNames);
   const baseByPk = tenant.and(byPk, table, "read");
 
   // --- Polymorphic base reads ---
   const sections: Array<() => void> = [
-    () => writeQueryBlock(w, ctx, base, "findById", `export async function find${baseName}ById(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<${baseType} | null> {`, () => {
+    () => writeQueryBlock(w, ctx, base, "findById", `export async function find${baseName}ById(db: Db, ${tenant.param}${pkParams}): Promise<${baseType} | null> {`, () => {
       w.line(`const [row] = await db.select().from(${table}).where(${baseByPk}).limit(1);`);
       w.line(`return row ? ${parse}(row) : null;`);
     }),
@@ -356,7 +364,7 @@ function writeTphQueriesFile(w: TsWriter, base: MetaObject, ctx: RenderContext):
   const colPlan = tphColumnPlan(base, ctx.loadedRoot, ctx.columnNamingStrategy);
   for (const sub of tphConcreteSubtypes(base, ctx.loadedRoot)) {
     sections.push(() =>
-      writeTphSubtypeFns(w, sub, ctx, { table, discField, pkField, pkType, byPk, colMap: colPlan.subtypeFieldsMap(sub) }),
+      writeTphSubtypeFns(w, sub, ctx, { table, discField, parts, pkParams, pkArgs, byPk, colMap: colPlan.subtypeFieldsMap(sub) }),
     );
   }
   writeSections(w, sections);
@@ -367,9 +375,12 @@ function writeTphSubtypeFns(
   w: TsWriter,
   sub: MetaObject,
   ctx: RenderContext,
-  t: { table: string; discField: string; pkField: string; pkType: string; byPk: string; colMap: Readonly<Record<string, string>> },
+  t: { table: string; discField: string; parts: readonly PkPart[]; pkParams: string; pkArgs: string; byPk: string; colMap: Readonly<Record<string, string>> },
 ): void {
-  const { table, discField, pkField, pkType, byPk, colMap } = t;
+  const { table, discField, parts, pkParams, pkArgs, byPk, colMap } = t;
+  const pkField = parts[0]!.fieldName;
+  const pkType = parts[0]!.tsType;
+  const pkNames = parts.map((p) => p.fieldName);
   const remapped = Object.entries(colMap);
   const parseRow = (rowExpr: string, subSchema: string): string =>
     remapped.length === 0
@@ -401,7 +412,7 @@ function writeTphSubtypeFns(
   const eq = w.use("eq", "drizzle-orm");
   const and = w.use("and", "drizzle-orm");
   const byDisc = `${eq}(${table}.${discField}, ${valueLit})`;
-  const tenant = finderTenant(w, sub, ctx, pkField, "data");
+  const tenant = finderTenant(w, sub, ctx, ...pkNames, "data");
   const inReach = (reach: "read" | "write") => (tenant.param === "" ? `${and}(${byPk}, ${byDisc})` : tenant.and(`${byPk}, ${byDisc}`, table, reach));
   const readable = `.where(${inReach("read")})`;
   const scoped = `.where(${inReach("write")})`;
@@ -413,7 +424,7 @@ function writeTphSubtypeFns(
     w.line(`return rows.map((r) => ${parseRow("r", subSchema)});`);
   });
   w.blank();
-  writeQueryBlock(w, ctx, sub, "findById", `export async function find${sub.name}ById(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<${subType} | null> {`, () => {
+  writeQueryBlock(w, ctx, sub, "findById", `export async function find${sub.name}ById(db: Db, ${tenant.param}${pkParams}): Promise<${subType} | null> {`, () => {
     w.line(`const [row] = await db.select().from(${table})${readable}.limit(1);`);
     w.line(`return row ? ${parseRow("row", subSchema)} : null;`);
   });
@@ -435,16 +446,28 @@ function writeTphSubtypeFns(
       w.line(`return ${parseRow("row!", subSchema)};`);
       return;
     }
-    w.line(`const [inserted] = ${insert}.$returningId();`);
-    w.line(`const key = (validated as { ${pkField}?: ${pkType} }).${pkField} ?? (inserted as { ${pkField}?: ${pkType} } | undefined)?.${pkField};`);
-    writeIf(w, "key === undefined", `throw new Error("${sub.name}: the insert produced no ${pkField}");`);
-    w.line(`return (await find${sub.name}ById(db, ${tenant.insertParam === tenant.param ? tenant.arg : "key, "}key))!;`);
+    const source = tenant.stamped("validated");
+    if (parts.length === 1) {
+      w.line(`const [inserted] = ${insert}.$returningId();`);
+      w.line(`const key = (${source} as { ${pkField}?: ${pkType} }).${pkField} ?? (inserted as { ${pkField}?: ${pkType} } | undefined)?.${pkField};`);
+      writeIf(w, "key === undefined", `throw new Error("${sub.name}: the insert produced no ${pkField}");`);
+      w.line(`return (await find${sub.name}ById(db, ${tenant.insertParam === tenant.param ? tenant.arg : "key, "}key))!;`);
+    } else {
+      w.line(`const [inserted] = ${insert}.$returningId();`);
+      const keys = parts.map((p) => {
+        const k = `key_${p.fieldName}`;
+        w.line(`const ${k} = (${source} as { ${p.fieldName}?: ${p.tsType} }).${p.fieldName} ?? (inserted as { ${p.fieldName}?: ${p.tsType} } | undefined)?.${p.fieldName};`);
+        writeIf(w, `${k} === undefined`, `throw new Error("${sub.name}: the insert produced no ${p.fieldName}");`);
+        return k;
+      });
+      w.line(`return (await find${sub.name}ById(db, ${tenant.arg}${keys.join(", ")}))!;`);
+    }
   });
   if (!changes) return;
   w.blank();
-  writeQueryBlock(w, ctx, sub, "update", `export async function update${sub.name}ById(db: Db, ${tenant.param}${pkField}: ${pkType}, data: Partial<${subCreate}>): Promise<${subType} | null> {`, () => {
+  writeQueryBlock(w, ctx, sub, "update", `export async function update${sub.name}ById(db: Db, ${tenant.param}${pkParams}, data: Partial<${subCreate}>): Promise<${subType} | null> {`, () => {
     w.line(`const validated = ${subShape}.partial().parse(data) as Record<string, unknown>;`);
-    tenant.checkUpdate(pkField, true);
+    tenant.checkUpdate(pkArgs, true);
     w.line(`// The discriminator is immutable — a ${sub.name} can never become another subtype.`);
     if (remapped.length === 0) {
       w.line(`const { [${str(discField)}]: _disc, ...safe } = validated;`);
@@ -467,10 +490,10 @@ function writeTphSubtypeFns(
       w.line(`return row ? ${parseRow("row", subSchema)} : null;`);
       return;
     }
-    w.line(`return find${sub.name}ById(db, ${tenant.arg}${pkField});`);
+    w.line(`return find${sub.name}ById(db, ${tenant.arg}${pkArgs});`);
   });
   w.blank();
-  writeQueryBlock(w, ctx, sub, "delete", `export async function delete${sub.name}ById(db: Db, ${tenant.param}${pkField}: ${pkType}): Promise<boolean> {`, () => {
+  writeQueryBlock(w, ctx, sub, "delete", `export async function delete${sub.name}ById(db: Db, ${tenant.param}${pkParams}): Promise<boolean> {`, () => {
     if (returning) {
       w.line(`const deleted = await db.delete(${table})${scoped}.returning();`);
       w.line("return deleted.length > 0;");
@@ -480,7 +503,7 @@ function writeTphSubtypeFns(
       w.line(`const existing = await db.select({ key: ${table}.${pkField} }).from(${table})${scoped}.limit(1);`);
       writeIf(w, "existing.length === 0", "return false;");
     } else {
-      writeIf(w, `(await find${sub.name}ById(db, ${tenant.arg}${pkField})) === null`, "return false;");
+      writeIf(w, `(await find${sub.name}ById(db, ${tenant.arg}${pkArgs})) === null`, "return false;");
     }
     w.line(`await db.delete(${table})${scoped};`);
     w.line("return true;");

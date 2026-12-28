@@ -23,6 +23,10 @@ export interface M2mSpec {
   readonly junctionTable: Any;
   /** The target Drizzle table const. */
   readonly targetTable: Any;
+  /** The source Drizzle table const (required when `sourceKey` or symmetric composite `targetKey` is set). */
+  readonly sourceTable?: Any;
+  /** Source entity primary-key column (physical name). Default "id". */
+  readonly sourcePkColumn?: string;
   /** Junction FK column holding the SOURCE key (physical name). */
   readonly sourceColumn: string;
   /** Junction FK column holding the TARGET key (physical name). */
@@ -50,6 +54,8 @@ export interface M2mSpec {
 
 /** Conditions the rows of one traversal meet besides the join: the tenant the caller acts for. */
 export interface M2mScopes {
+  /** On the source's row when looked up for a composite source key. */
+  readonly source?: SQL | undefined;
   /** On the junction's rows, so an id whose links are another tenant's has no relations. */
   readonly junction?: SQL | undefined;
   /** On the target rows. */
@@ -80,12 +86,39 @@ export async function m2mRelated(
     ? page
     : parseM2mPage((page ?? {}) as Record<string, unknown>, spec.pagination);
 
-  const sourceId = coerceIdForColumn(srcCol, String(id));
-  if (sourceId === undefined) throw new InvalidIdError();
+  const idFor = (column: Any): unknown => {
+    const value = coerceIdForColumn(column, String(id));
+    if (value === undefined) throw new InvalidIdError();
+    return value;
+  };
+  const sourceId = spec.sourceKey === undefined ? idFor(srcCol) : undefined;
+  const mirrorId = spec.symmetric && spec.targetKey === undefined ? idFor(tgtCol) : undefined;
 
-  // Stage 0: a TPH subtype source must be a row of THIS subtype, or it has no relations here.
-  const srcDisc = spec.sourceDiscriminator;
-  if (srcDisc !== undefined) {
+  // When a junction reference on the source side has more than one column, look up the single
+  // source row by its PK so every column of the source reference is matched (never just the first).
+  const needsSourceRow = spec.sourceKey !== undefined || (spec.symmetric && spec.targetKey !== undefined);
+  let sourceRow: Record<string, unknown> | undefined;
+  if (needsSourceRow) {
+    if (spec.sourceTable === undefined) {
+      throw new Error("m2m traversal: composite source key requires sourceTable");
+    }
+    const srcPk = columnRef(spec.sourceTable, spec.sourcePkColumn ?? "id");
+    const ownId = coerceIdForColumn(srcPk, String(id));
+    if (ownId === undefined) throw new InvalidIdError();
+    const rows = (await db
+      .select()
+      .from(spec.sourceTable)
+      .where(within(eq(srcPk, ownId), scopes.source))
+      .limit(1)) as Record<string, unknown>[];
+    sourceRow = rows[0];
+    if (sourceRow === undefined) return [];
+    if (spec.sourceDiscriminator !== undefined) {
+      const discVal = rowValueForColumn(spec.sourceTable, sourceRow, spec.sourceDiscriminator.column);
+      if (String(discVal) !== spec.sourceDiscriminator.value) return [];
+    }
+  } else if (spec.sourceDiscriminator !== undefined) {
+    // Stage 0: a TPH subtype source must be a row of THIS subtype, or it has no relations here.
+    const srcDisc = spec.sourceDiscriminator;
     const srcPk = columnRef(srcDisc.table, srcDisc.pkColumn);
     const ownId = coerceIdForColumn(srcPk, String(id));
     if (ownId === undefined) throw new InvalidIdError();
@@ -103,12 +136,30 @@ export async function m2mRelated(
     key === undefined
       ? [eq(junctionCol, targetPkCol)]
       : key.map((k) => eq(columnRef(spec.junctionTable, k.junction), columnRef(spec.targetTable, k.target)));
-  const joinMatch = spec.symmetric
-    ? or(
-      and(eq(srcCol, sourceId), ...joins(spec.targetKey, tgtCol)),
-      and(eq(tgtCol, sourceId), ...joins(spec.sourceKey, srcCol)),
-    )
-    : and(eq(srcCol, sourceId), ...joins(spec.targetKey, tgtCol));
+  const sourcePredicates = (key: readonly M2mKeyColumns[] | undefined, junctionCol: Any, own: unknown): SQL[] | null => {
+    if (key === undefined) return [eq(junctionCol, own)];
+    const preds: SQL[] = [];
+    for (const k of key) {
+      const val = rowValueForColumn(spec.sourceTable, sourceRow!, k.target);
+      if (val === null || val === undefined) return null;
+      preds.push(eq(columnRef(spec.junctionTable, k.junction), val));
+    }
+    return preds;
+  };
+  let joinMatch: SQL | undefined;
+  if (spec.symmetric) {
+    const branches: SQL[] = [];
+    const fwd = sourcePredicates(spec.sourceKey, srcCol, sourceId);
+    if (fwd !== null) branches.push(and(...fwd, ...joins(spec.targetKey, tgtCol))!);
+    const rev = sourcePredicates(spec.targetKey, tgtCol, mirrorId);
+    if (rev !== null) branches.push(and(...rev, ...joins(spec.sourceKey, srcCol))!);
+    if (branches.length === 0) return [];
+    joinMatch = branches.length === 1 ? branches[0] : or(...branches);
+  } else {
+    const fwd = sourcePredicates(spec.sourceKey, srcCol, sourceId);
+    if (fwd === null) return [];
+    joinMatch = and(...fwd, ...joins(spec.targetKey, tgtCol));
+  }
   const hasLink = exists(
     db.select({ _: sql`1` }).from(spec.junctionTable).where(within(joinMatch, scopes.junction)),
   );
@@ -162,4 +213,13 @@ function columnRef(table: Any, physicalName: string): Any {
   const direct = table[physicalName];
   if (direct !== undefined) return direct;
   throw new Error(`m2m traversal: column '${physicalName}' not found on table`);
+}
+
+/** Read a row's value for `physicalName`, mapping Drizzle's physical `.name` back to its JS key. */
+function rowValueForColumn(table: Any, row: Record<string, unknown>, physicalName: string): unknown {
+  for (const key of Object.keys(table)) {
+    const col = table[key];
+    if (col && typeof col === "object" && col.name === physicalName) return row[key];
+  }
+  return row[physicalName];
 }

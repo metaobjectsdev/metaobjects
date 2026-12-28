@@ -67,6 +67,10 @@ export interface M2mRouteOptions extends WireOptions {
   junctionTable: AnyTable;
   /** The target Drizzle table const (e.g. tags). */
   targetTable: AnyTable;
+  /** The source Drizzle table const (required when `sourceKey` or symmetric composite `targetKey` is set). */
+  sourceTable?: AnyTable;
+  /** Source entity PK column (physical column name, e.g. "id"). Defaults to "id". */
+  sourcePkColumn?: string;
   /** Junction FK column holding the SOURCE key (physical column name, e.g. "post_id"). */
   sourceColumn: string;
   /** Junction FK column holding the TARGET key (physical column name, e.g. "tag_id"). */
