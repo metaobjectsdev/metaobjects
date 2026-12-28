@@ -6,6 +6,8 @@
     path segment cannot identify a multi-column primary key without matching every row that shares
     the first column. Collection `GET` (and `POST` for writable entities) remain mounted; generation
     emits one warning per composite-key entity explaining how to address one record instead.
+    In Python and in Java's writable controller, the first key column still decides until the
+    follow-up change updates them to the same rule.
     - **What to use instead:** call the generated typed query helpers with every key column
       (`find<Entity>ById(db, k1, k2)`, `update<Entity>(db, k1, k2, patch)`,
       `delete<Entity>ById(db, k1, k2)` — now updated to take and AND every primary-key column),
