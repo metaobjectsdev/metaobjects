@@ -5,19 +5,19 @@
 import {
   ACTION_ATTR_CONFIRM, API_SUBTYPE_OPERATIONAL, BINDING_ATTR_METHOD, BINDING_ATTR_PATH, BINDING_SUBTYPE_REST,
   CHILD_REF_SEPARATOR, DEFAULT_MAX_PAGE_LIMIT, DOC_ATTR_TITLE, FIELD_ATTR_DB_COLUMN_TYPE, FIELD_ATTR_LOCAL_TIME,
-  FIELD_ATTR_SORTABLE_DEFAULT_ORDER, FIELD_ATTR_VALUES, FIELD_SUBTYPE_BOOLEAN, FIELD_SUBTYPE_CURRENCY,
+  FIELD_ATTR_VALUES, FIELD_SUBTYPE_BOOLEAN, FIELD_SUBTYPE_CURRENCY,
   FIELD_SUBTYPE_DATE, FIELD_SUBTYPE_DECIMAL, FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_ENUM, FIELD_SUBTYPE_FLOAT,
   FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_STRING, FIELD_SUBTYPE_TIME, FIELD_SUBTYPE_TIMESTAMP,
   FIELD_SUBTYPE_URI, GROUP_NAME_CREATE, GROUP_NAME_LIST, GROUP_NAME_UPDATE, GROUP_NAME_VIEW, GROUP_SUBTYPE_VIEWS,
-  LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_FIELD, LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_ORDER, LAYOUT_DATA_GRID_ATTR_FILTER,
-  LAYOUT_DATA_GRID_ATTR_FILTERABLE, LAYOUT_DATA_GRID_ATTR_PAGE_SIZE, LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE,
-  LAYOUT_SUBTYPE_DATA_GRID, OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_PROJECTION,
+  LAYOUT_DATA_GRID_ATTR_FILTER, LAYOUT_DATA_GRID_ATTR_FILTERABLE, LAYOUT_DATA_GRID_ATTR_PAGE_SIZE,
+  LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE, LAYOUT_SUBTYPE_DATA_GRID, OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_PROJECTION,
   OPERATION_ATTR_INPUT_REF, ORIGIN_PASSTHROUGH_ATTR_FROM, ORIGIN_PASSTHROUGH_ATTR_VIA,
   ORIGIN_SUBTYPE_PASSTHROUGH, OPERATION_ATTR_MANY, OPERATION_ATTR_OUTPUT_REF, PACKAGE_SEPARATOR,
   OPERATION_ATTR_PERMISSION, OPERATION_ATTR_PUBLIC, OPERATION_ATTR_TRANSITIONS, OPERATION_SUBTYPE_COMMAND,
   PLACE_ATTR_OPENS, TEXT_SORT_CASE_INSENSITIVE, TEXT_SORT_CASE_SENSITIVE, TRANSITION_ATTR_FROM,
   TRANSITION_ATTR_PERMISSION, TRANSITION_ATTR_PUBLIC, VIEW_SUBTYPE_HIDDEN, VIEW_SUBTYPE_HOTLINK, opsForField,
 } from "@metaobjectsdev/metadata/constants";
+import { resolveRuntimeGridDefaultSort } from "../grid-from-metadata.js";
 import type { MetaFieldRead, MetaModelRead, MetaNodeRead, MetaOperationRead, MetaRead } from "../meta-read.js";
 import type { UiColumnFilterKind, UiColumnFilterSpec } from "../ui-catalog.js";
 import type { ActionOpensSpec, ScreenActionSpec } from "./actions.js";
@@ -345,13 +345,7 @@ export function buildListDescriptor(
   }
 
   const rawPage = layout?.attr(LAYOUT_DATA_GRID_ATTR_PAGE_SIZE);
-  const fieldsByName = new Map(object.fields().map((f) => [f.name, f] as const));
-  const rawSortField = layout?.attr(LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_FIELD);
-  const sortTarget = typeof rawSortField === "string" ? fieldsByName.get(rawSortField) : undefined;
-  const sortField = sortTarget !== undefined && isSortableField(sortTarget) ? sortTarget.name : undefined;
-  const rawOrder = layout?.attr(LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_ORDER);
-  const sortOrder: "asc" | "desc" = rawOrder === "asc" || rawOrder === "desc"
-    ? rawOrder : sortTarget?.attr(FIELD_ATTR_SORTABLE_DEFAULT_ORDER) === "desc" ? "desc" : "asc";
+  const defaultSort = resolveRuntimeGridDefaultSort(object, layout);
   const rawCase = layout?.attr(LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE);
   const textSort = rawCase === TEXT_SORT_CASE_INSENSITIVE || rawCase === TEXT_SORT_CASE_SENSITIVE
     ? { case: rawCase as "insensitive" | "sensitive", fields: object.fields().filter((f) => isSortableField(f) && isTextSortField(f)).map((f) => f.name) } : undefined;
@@ -368,7 +362,7 @@ export function buildListDescriptor(
     ...(opts.maxLimit !== undefined ? { maxLimit: opts.maxLimit } : {}),
     filterable: layoutFilterable && object.fields().some((f) => isFilterableField(f) && isSearchField(f)),
     ...(presetFilter !== undefined ? { presetFilter } : {}),
-    ...(sortField !== undefined ? { defaultSort: { field: sortField, order: sortOrder } } : {}),
+    ...(defaultSort !== undefined ? { defaultSort } : {}),
     ...(textSort !== undefined ? { textSort } : {}),
     actions,
     ...(verbs.has("create") && createPlace !== undefined ? { create: { place: createPlace, permission: crudPermissionFor(model, object, "create") } } : {}),

@@ -7,7 +7,7 @@ export type {
 } from "./filter-qs.js";
 export type { EntityFetcher, GridConfig } from "./fetcher.js";
 export { joinBaseUrl } from "./join-base-url.js";
-export { buildGrid } from "./grid-from-metadata.js";
+export { buildGrid, resolveRuntimeGridDefaultSort } from "./grid-from-metadata.js";
 export type { MetaColumn, MetaGrid } from "./grid-from-metadata.js";
 export type {
   MetaRead, MetaFieldRead, MetaViewRead, MetaLayoutRead, MetaModelRead, AttrReader,

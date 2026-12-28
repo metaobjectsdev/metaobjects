@@ -13,7 +13,7 @@
 // imported from that package come from its browser-safe /constants subpath
 // (#287 — the metadata root barrel cannot be bundled). A real MetaObject
 // satisfies MetaRead structurally, so server callers are unaffected.
-import type { MetaRead, MetaFieldRead, MetaViewRead } from "./meta-read.js";
+import type { MetaRead, MetaFieldRead, MetaLayoutRead, MetaViewRead } from "./meta-read.js";
 // #287: metamodel VALUES come from the browser-safe constants subpath, never the package
 // root. The root exports MetaDataLoader -> library-sources.ts -> `node:url`, so a single
 // constant import from it made every browser bundle fail ("Browser polyfill for module
@@ -121,6 +121,25 @@ function gridDefaultSortOrder(
 }
 
 /**
+ * Resolve a dataGrid layout's initial sort (`field` + `order`) at runtime.
+ * Mirrors `resolveGridDefaultSort()` in `codegen-ts`'s `filter-shared.ts`:
+ * skips credentials, prefers `@defaultSortOrder`, else falls back to the field's
+ * `@sortableDefaultOrder`, else `"asc"`.
+ */
+export function resolveRuntimeGridDefaultSort(
+  meta: MetaRead,
+  layout: MetaLayoutRead | undefined,
+): { readonly field: string; readonly order: "asc" | "desc" } | undefined {
+  if (layout === undefined) return undefined;
+  const fieldName = layout.attr(LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_FIELD);
+  if (typeof fieldName !== "string" || fieldName === "") return undefined;
+  const field = meta.fields().find((f) => f.name === fieldName);
+  if (field !== undefined && isCredential(field)) return undefined;
+  const declared = layout.attr(LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_ORDER);
+  return { field: fieldName, order: gridDefaultSortOrder(declared, field) };
+}
+
+/**
  * Build a grid (config + columns) from a MetaObject at runtime.
  *
  * If the object declares a `dataGrid` layout (optionally selected by `gridName`),
@@ -150,10 +169,7 @@ export function buildGrid(meta: MetaRead, gridName?: string, maxLimit: number = 
     .map((f) => ({ field: f.name, header: header(f), viewKind: viewKind(f) }));
 
   const pageSizeAttr = layout?.attr(LAYOUT_DATA_GRID_ATTR_PAGE_SIZE);
-  const sortFieldAttr = layout?.attr(LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_FIELD);
-  const sortFieldMeta = typeof sortFieldAttr === "string" ? fieldsByName.get(sortFieldAttr) : undefined;
-  const sortField = sortFieldMeta !== undefined && isCredential(sortFieldMeta) ? undefined : sortFieldAttr;
-  const sortOrder = layout?.attr(LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_ORDER);
+  const defaultSort = resolveRuntimeGridDefaultSort(meta, layout);
 
   const rawPageSize = typeof pageSizeAttr === "number" ? pageSizeAttr : DEFAULT_PAGE_SIZE;
   const textSortCaseAttr = layout?.attr(LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE);
@@ -164,9 +180,7 @@ export function buildGrid(meta: MetaRead, gridName?: string, maxLimit: number = 
     name: layout?.name ?? gridName ?? DEFAULT_GRID_NAME,
     pageSize: Math.min(rawPageSize, maxLimit),
     filterable: layout?.attr(LAYOUT_DATA_GRID_ATTR_FILTERABLE) === true,
-    ...(typeof sortField === "string"
-      ? { defaultSort: { field: sortField, order: gridDefaultSortOrder(sortOrder, fieldsByName.get(sortField)) } }
-      : {}),
+    ...(defaultSort !== undefined ? { defaultSort } : {}),
     ...(textSortCase !== undefined ? { textSortCase } : {}),
   };
 
