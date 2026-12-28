@@ -1149,7 +1149,6 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
       entityModuleTarget,
       entityCreateBody,
       contractCreateBody,
-      warn: (msg) => warnings.push(msg),
       ...(config.providedEnumModule !== undefined && { providedEnumModule: config.providedEnumModule }),
       ...(opts.schemaSettings !== undefined && { schemaSettings: opts.schemaSettings }),
     });

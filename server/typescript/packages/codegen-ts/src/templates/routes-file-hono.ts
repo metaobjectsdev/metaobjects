@@ -31,7 +31,7 @@ import { GENERATED_HEADER, GENERATED_EDIT_NOTE, sidecarComment } from "../consta
 import { isProjection, isWriteThrough } from "../projection/projection-detector.js";
 import { isReport } from "../source-detect.js";
 import {
-  compositeKeyItemRouteWarning,
+  compositeKeyItemRouteNote,
   decimalColumnsMembers,
   hasCompositeKey,
   itemRouteField,
@@ -124,7 +124,7 @@ export function writeRoutesFileHono(
     // every report: FR-044) has no row to address, so it mounts GET list and the collection 405
     // and no `/:id` route of any verb.
     const keyed = itemRouteField(entity) !== undefined;
-    if (hasCompositeKey(entity)) ctx.warn?.(compositeKeyItemRouteWarning(entity));
+    const compositePk = hasCompositeKey(entity);
     const exposes = !keyed
       ? "Exposes GET list only. POST returns 405."
       : "Exposes GET list + GET :id only. POST/PATCH/DELETE return 405.";
@@ -146,6 +146,7 @@ export function writeRoutesFileHono(
       "Customize: register this as-is, or import individual route helpers from",
       `${runtimeSpec}.`,
       ...authSeamDoc({ framework: "hono", handlerName, mountPathExpr: authPathExpr, narrowable: false, guarded }),
+      ...(compositePk ? ["", compositeKeyItemRouteNote(entity)] : []),
     );
     writeHandler(w, handlerName, hono, depsType, mount, [
       "app,",
@@ -182,7 +183,6 @@ export function writeRoutesFileHono(
   const readView = isWriteThrough(entity) ? [`readView: ${fromEntity(`${camelName}View`)},`] : [];
   const mount = w.use("mountCrudRoutes", runtimeSpec);
   const compositePk = hasCompositeKey(entity);
-  if (compositePk) ctx.warn?.(compositeKeyItemRouteWarning(entity));
   const effectiveExpose = compositePk ? intersectExpose(["list", "create"], expose) : expose;
   const mountedVerbs = effectiveExpose ?? CRUD_VERBS;
   const depsType = guarded
@@ -196,6 +196,7 @@ export function writeRoutesFileHono(
     `${runtimeSpec} and mix with your own handlers`,
     "(auth, side effects, etc.).",
     ...authSeamDoc({ framework: "hono", handlerName, mountPathExpr: authPathExpr, narrowable: true, guarded }),
+    ...(compositePk ? ["", compositeKeyItemRouteNote(entity)] : []),
   );
   writeHandler(w, handlerName, hono, depsType, mount, [
     "app,",

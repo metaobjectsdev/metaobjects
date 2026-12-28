@@ -33,7 +33,7 @@ import { routesHandlerName } from "@metaobjectsdev/codegen-ts/engine";
 import { isProjection, isWriteThrough } from "@metaobjectsdev/codegen-ts/engine";
 import { isReport } from "@metaobjectsdev/codegen-ts/engine";
 import {
-  compositeKeyItemRouteWarning,
+  compositeKeyItemRouteNote,
   decimalColumnsMembers,
   hasCompositeKey,
   itemRouteField,
@@ -136,7 +136,7 @@ export function writeRoutesFile(
     // every report: FR-044) has no row to address, so it mounts GET list and the collection 405
     // and no `/:id` route of any verb.
     const keyed = itemRouteField(entity) !== undefined;
-    if (hasCompositeKey(entity)) ctx.warn?.(compositeKeyItemRouteWarning(entity));
+    const compositePk = hasCompositeKey(entity);
     const exposes = !keyed
       ? "Exposes GET list only. POST returns 405."
       : "Exposes GET list + GET :id only. POST/PATCH/DELETE return 405.";
@@ -162,6 +162,7 @@ export function writeRoutesFile(
       // A projection mount is read-only by construction, so `expose` cannot narrow it —
       // the paragraph drops the narrowing advice and keeps the auth seam.
       ...authSeamDoc({ framework: "fastify", handlerName, narrowable: false, guarded }),
+      ...(compositePk ? ["", compositeKeyItemRouteNote(entity)] : []),
     );
     writeHandler(w, ctx, handlerName, fastifyType, optsType, (fastify) => {
       writeMount(w, mount, [
@@ -206,7 +207,6 @@ export function writeRoutesFile(
   // SSOT) by the relation-resolver pre-pass; here we resolve them to physical
   // column names for the Drizzle two-stage join.
   const compositePk = hasCompositeKey(entity);
-  if (compositePk) ctx.warn?.(compositeKeyItemRouteWarning(entity, m2mEntriesOf(ctx, entity.name).length > 0));
   const m2mEntries = mountableM2mEntries(ctx, entity);
   const effectiveExpose = compositePk ? intersectExpose(["list", "create"], expose) : expose;
   const mountedVerbs = effectiveExpose ?? CRUD_VERBS;
@@ -230,6 +230,7 @@ export function writeRoutesFile(
     `${runtimeSpec} and mix with your own handlers`,
     "(auth, side effects, etc.).",
     ...authSeamDoc({ framework: "fastify", handlerName, narrowable: true, guarded }),
+    ...(compositePk ? ["", compositeKeyItemRouteNote(entity, m2mEntriesOf(ctx, entity.name).length > 0)] : []),
   );
   writeHandler(w, ctx, handlerName, fastifyType, optsType, (fastify) => {
     writeMount(w, mount, [
@@ -608,10 +609,7 @@ function writeTphRoutesFile(
   const subVerbs = subExpose ?? CRUD_VERBS;
   const baseM2m = mountableM2mEntries(ctx, base);
   const subM2mBySub = new Map(plan.subtypes.map(({ entity: sub }) => [sub, mountableM2mEntries(ctx, sub)]));
-  if (compositePk) {
-    const anyM2m = m2mEntriesOf(ctx, base.name).length > 0 || plan.subtypes.some(({ entity: sub }) => m2mEntriesOf(ctx, sub.name).length > 0);
-    ctx.warn?.(compositeKeyItemRouteWarning(base, anyM2m));
-  }
+  const anyM2m = compositePk && (m2mEntriesOf(ctx, base.name).length > 0 || plan.subtypes.some(({ entity: sub }) => m2mEntriesOf(ctx, sub.name).length > 0));
   const optsType = guarded
     ? writeGuardedOptions(
       w,
@@ -640,6 +638,7 @@ function writeTphRoutesFile(
     // The base path is read-only by construction (TPH_POLYMORPHIC_VERBS), but the
     // per-subtype mounts below it are full CRUD — so `expose` does narrow this file.
     ...authSeamDoc({ framework: "fastify", handlerName, narrowable: true, guarded }),
+    ...(compositePk ? ["", compositeKeyItemRouteNote(base, anyM2m)] : []),
   );
   writeHandler(w, ctx, handlerName, fastifyType, optsType, (fastify) => {
     // The polymorphic mount is read-only BY CONSTRUCTION — the discriminated union has no

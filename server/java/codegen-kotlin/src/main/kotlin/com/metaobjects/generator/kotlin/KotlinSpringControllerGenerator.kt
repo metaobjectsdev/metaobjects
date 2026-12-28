@@ -610,7 +610,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             .firstOrNull { it.isPrimary }
         val pkFields = primary?.let { KotlinGenUtil.keyFields(entity, it) } ?: emptyList()
         val hasItemRoutes = pkFields.size <= 1
-        if (!hasItemRoutes) LOG.warn("Entity \"{}\" has a composite primary key ({}); /{id} item routes are omitted — filter GET {} or query {}Table directly instead.", shortName, pkFields.joinToString(", "), routeBase, shortName)
+        if (!hasItemRoutes) LOG.info("Entity \"{}\" has a composite primary key ({}); /{id} item routes are omitted — filter GET {} or query {}Table directly instead.", shortName, pkFields.joinToString(", "), routeBase, shortName)
         val pkFieldName = pkFields.firstOrNull() ?: DEFAULT_PK_FIELD
         val pkParamType = primaryKeyParamType(entity, pkFieldName)
 
@@ -1341,7 +1341,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         val needsMapper = anyPatchFields || anyExplicitCreateGroup || rejectUnknown || strips
 
         val hasItemRoutes = identityFields.size <= 1
-        if (!hasItemRoutes) LOG.warn("Entity \"{}\" has a composite primary key ({}); /{id} item routes are omitted — filter GET {} or query {}Table directly instead.", shortName, identityFields.joinToString(", "), routeBase, shortName)
+        if (!hasItemRoutes) LOG.info("Entity \"{}\" has a composite primary key ({}); /{id} item routes are omitted — filter GET {} or query {}Table directly instead.", shortName, identityFields.joinToString(", "), routeBase, shortName)
         val nonNullFields = nonNullFieldsOf(base, identityFields)
         val keysetNames = (sortFields + identityFields).toSet()
         val keysetSpecs = filterSpecs.filter { it.name in keysetNames }

@@ -193,8 +193,6 @@ export interface RenderContext {
    * adapter copy `meta eject` placed in the repo.
    */
   httpRuntimeImport?: string;
-  /** Optional warning sink for templates (wired by `runGen` so template skips surface cleanly). */
-  warn?: (msg: string) => void;
 }
 
 /** Optional shape — `extStyle`, `omImport`, `columnNamingStrategy`, `apiPrefix` and `outputLayout` default if omitted. `collectionName` is built from `pluralizeCollections` + `collectionNameOverrides` (both default to always-pluralize). */

@@ -146,8 +146,8 @@ export function hasCompositeKey(entity: MetaObject): boolean {
   return getPkFields(tphStorageObject(entity)).length > 1;
 }
 
-/** Single per-entity warning emitted when composite-PK `/:id` item routes are omitted. */
-export function compositeKeyItemRouteWarning(entity: MetaObject, hasM2m = false): string {
+/** Comment written above a composite-PK entity's routes explaining which routes are omitted and which helpers read one record. */
+export function compositeKeyItemRouteNote(entity: MetaObject, hasM2m = false): string {
   const pkFields = getPkFields(tphStorageObject(entity));
   const omitted = hasM2m ? "/:id item routes and /:id/<relation> routes" : "/:id item routes";
   const alt = isProjection(entity)

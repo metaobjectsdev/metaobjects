@@ -241,11 +241,16 @@ describe("a reference over two columns, on a real database", () => {
     expect(res.json().map((c: { name: string }) => c.name)).toEqual(["Biology"]);
   });
 
-  test("composite-PK sources omit single-id M:N routes with a warning", async () => {
+  test("composite-PK sources omit single-id M:N routes with a comment and no warning", async () => {
     expect((await app.inject({ method: "GET", url: "/persons/1/friends" })).statusCode).toBe(404);
     expect((await app.inject({ method: "GET", url: "/students/1/courses" })).statusCode).toBe(404);
-    expect(routeWarnings.filter((w) => w.includes('"Person"') && w.includes("/:id/<relation>")).length).toBe(1);
-    expect(routeWarnings.filter((w) => w.includes('"Student"') && w.includes("/:id/<relation>")).length).toBe(1);
+    expect(routeWarnings).toEqual([]);
+    const personSrc = readFileSync(join(repo, "out", "Person.routes.ts"), "utf8");
+    const studentSrc = readFileSync(join(repo, "out", "Student.routes.ts"), "utf8");
+    expect(personSrc).toContain("/:id item routes and /:id/<relation> routes are omitted");
+    expect(personSrc).toContain("findPersonById");
+    expect(studentSrc).toContain("/:id item routes and /:id/<relation> routes are omitted");
+    expect(studentSrc).toContain("findStudentById");
   });
 
   test("single-PK source with composite link matches every column of the source key too", async () => {
@@ -319,18 +324,22 @@ describe("a reference over two columns, on a real database", () => {
     expect((await app.inject({ method: "GET", url: "/students/1" })).statusCode).toBe(404);
     expect((await app.inject({ method: "PATCH", url: "/students/1", payload: { name: "Oops" } })).statusCode).toBe(404);
     expect((await app.inject({ method: "DELETE", url: "/students/1" })).statusCode).toBe(404);
-    // Warning emitted once for Student, saying how to read one record instead.
-    const studentWarnings = routeWarnings.filter((w) => w.includes('"Student"'));
-    expect(studentWarnings.length).toBe(1);
-    expect(studentWarnings[0]).toContain("findStudentById");
+    // No generation warning; comment above Student routes explains what is omitted and how to read one record.
+    expect(routeWarnings).toEqual([]);
+    const studentRoutesSrc = readFileSync(join(repo, "out", "Student.routes.ts"), "utf8");
+    expect(studentRoutesSrc).toContain('Entity "Student" has a composite primary key (tenantId, id)');
+    expect(studentRoutesSrc).toContain("findStudentById");
 
-    // Hono routes follow the same rule (no /:id item routes).
+    // Hono routes follow the same rule (no /:id item routes, comment in generated file, no warning).
     const honoResult = await runGen({
       config: defineConfig({ outDir: join(repo, "hono"), outputLayout: "flat", dialect: "sqlite", extStyle: "none", dbImport: "../db", generators: [entityFile(), routesFileHono({ runtimeImport: "@metaobjectsdev/runtime-ts" })] }),
       metadata: root,
       projectRoot: repo,
     });
-    expect(honoResult.warnings.filter((w) => w.includes('"Student"')).length).toBe(1);
+    expect(honoResult.warnings).toEqual([]);
+    const studentHonoSrc = readFileSync(join(repo, "hono", "Student.routes.hono.ts"), "utf8");
+    expect(studentHonoSrc).toContain('Entity "Student" has a composite primary key (tenantId, id)');
+    expect(studentHonoSrc).toContain("findStudentById");
     const studentHono = (await import(pathToFileURL(join(repo, "hono", "Student.routes.hono.ts")).href)) as { registerStudentRoutes: (a: unknown, deps: { db: unknown }) => void };
     const { Hono } = await import("hono");
     const honoApp = new Hono();

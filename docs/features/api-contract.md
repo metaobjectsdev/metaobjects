@@ -1133,7 +1133,9 @@ The surface:
   **single-column** primary identity: an entity or projection with a composite primary key
   mounts no `/{id}` routes (collection `GET` and, for writable entities, `POST` stay),
   because a single path segment cannot name a multi-column key without matching other rows
-  that share the first column. Remaining exceptions until the follow-up lands: Python
+  that share the first column. Omitting those routes emits no warning: TypeScript writes a
+  comment above the entity's routes naming the omitted routes and the multi-column helpers,
+  and Kotlin logs at `INFO`. Remaining exceptions until the follow-up lands: Python
   (projections and writable entities) still binds a composite identity to its first column.
   Java's writable controller still mounts `/{id}` routes for a composite key that take one
   `Long`, which cannot name a row by itself; a follow-up removes them. Read-only projections

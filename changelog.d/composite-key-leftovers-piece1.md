@@ -4,8 +4,9 @@
   - **Item routes (`/:id` and `/:id/<relation>`) are no longer generated for entities or
     projections with composite primary keys in TypeScript (Fastify and Hono) and Kotlin.** A single
     path segment cannot identify a multi-column primary key without matching every row that shares
-    the first column. Collection `GET` (and `POST` for writable entities) remain mounted; generation
-    emits one warning per composite-key entity explaining how to address one record instead.
+    the first column. Collection `GET` (and `POST` for writable entities) remain mounted with no
+    warning: TypeScript writes a comment above the entity's generated routes explaining which
+    routes are omitted and which helpers read one record, and Kotlin logs at `INFO`.
     In Python, the first key column still decides until the follow-up change updates it to the
     same rule. Java's writable controller still mounts `/{id}` routes for a composite key that
     take one `Long`, which cannot name a row by itself; the follow-up removes them.
