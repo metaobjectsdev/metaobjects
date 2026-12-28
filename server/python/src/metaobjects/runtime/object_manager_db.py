@@ -415,6 +415,11 @@ class ObjectManagerDb(ObjectManager):
         if offset is not None:
             sql += f" OFFSET {int(offset)}"
         result = self._driver.select(sql, tuple(params))
+        return self._decode_select_rows(result, cols, fields)
+
+    def _decode_select_rows(
+        self, result: SelectResult, cols: list[str], fields: list[MetaField]
+    ) -> list[dict[str, Any]]:
         # Map raw column → metadata field name for cross-port row-shape parity.
         # Values stay native (ADR-0019); the boundary canonicalizes them.
         col_to_field = {c: f.name for c, f in zip(cols, fields)}
@@ -432,6 +437,47 @@ class ObjectManagerDb(ObjectManager):
             decode_read_row(decoded, {col_to_field.get(k, k): v for k, v in row.items()}, self._d)
             for row in result.rows
         ]
+
+    def _find_many_by_key_tuples(
+        self,
+        entity_name: str,
+        key_tuples: Iterable[tuple[tuple[str, ...], list[Any]]],
+    ) -> list[dict[str, Any]]:
+        """Internal multi-tuple lookup for composite M:N target reads.
+
+        Kept out of the public ``find_many`` filter grammar so ``{"or": ...}`` remains
+        refused as an unknown filter field on caller-supplied filters.
+        """
+        entity = self._require_entity(entity_name)
+        fields = read_fields(entity)
+        cols = [column_of(f, self._column_naming) for f in fields]
+        subtypes = self._tph_subtypes(entity)
+        or_clauses: list[str] = []
+        params: list[Any] = []
+        for field_names, vals in key_tuples:
+            compiled = _compile_filter(
+                dict(zip(field_names, vals)), entity, self._column_naming, self._d, subtypes
+            )
+            if compiled is not None:
+                or_clauses.append("(" + compiled[0] + ")")
+                params.extend(compiled[1])
+        if not or_clauses:
+            return []
+        where_sql = "(" + " OR ".join(or_clauses) + ")"
+        tph = tph_subtype_of(entity)
+        if tph is not None:
+            disc = _compile_filter(
+                {tph.field: tph.value}, entity, self._column_naming, self._d, subtypes
+            )
+            if disc is not None:
+                where_sql = f"({where_sql}) AND ({disc[0]})"
+                params.extend(disc[1])
+        sql = (
+            f'SELECT {", ".join(self._d.quote(c) for c in cols)} '
+            f"FROM {self._read_relation(entity)} WHERE {where_sql}"
+        )
+        result = self._driver.select(sql, tuple(params))
+        return self._decode_select_rows(result, cols, fields)
 
     def count(self, entity_name: str, filter: Filter | None = None) -> int:
         entity = self._require_entity(entity_name)
@@ -540,10 +586,7 @@ class ObjectManagerDb(ObjectManager):
                 desc.target_entity_name,
                 {tgt_target_fields[0]: {"in": [vals[0] for _, vals in matched.values()]}},
             )
-        return self.find_many(
-            desc.target_entity_name,
-            {"or": [dict(zip(fields, vals)) for fields, vals in matched.values()]},
-        )
+        return self._find_many_by_key_tuples(desc.target_entity_name, matched.values())
 
     # --- Helpers ---------------------------------------------------------------
 
@@ -734,21 +777,6 @@ def _compile_filter(
                 if compiled is not None:
                     parts.append("(" + compiled[0] + ")")
                     params.extend(compiled[1])
-            continue
-
-        if field_name == "or" and isinstance(ops, list):
-            or_parts: list[str] = []
-            for child in ops:
-                if not isinstance(child, dict):
-                    raise ValueError(
-                        f"Filter 'or' on '{entity.resolution_key()}' expects filter dicts"
-                    )
-                compiled = _compile_filter(child, entity, column_naming, dialect, subtypes)
-                if compiled is not None:
-                    or_parts.append("(" + compiled[0] + ")")
-                    params.extend(compiled[1])
-            if or_parts:
-                parts.append("(" + " OR ".join(or_parts) + ")")
             continue
 
         mf, col = _resolve_query_field(entity, field_name, column_naming, "filter", subtypes)

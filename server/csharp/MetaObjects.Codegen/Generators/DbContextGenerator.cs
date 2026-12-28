@@ -1768,16 +1768,17 @@ public class DbContextGenerator : IGenerator
         {
             return [];
         }
-        if (fkFields.Count > 1 && reference.KeyPairs() is null)
-        {
-            ctx.Warn($"{Name}: identity.reference \"{entity.Name}.{reference.Name}\" has {fkFields.Count} @fields ({string.Join(", ", fkFields)}), which do not match the key of \"{reference.ReferencesRaw}\" one for one; no foreign key is configured for it.");
-            return [];
-        }
 
         // G6: a reference whose fields are members of ONE flattened value object
         // (`address.countryId`) is a foreign key of that owned type, configured on its builder.
         if (fkFields.Any(f => f.Contains('.')))
             return FlattenedMemberReferenceConfig(entity, reference, target, fkFields, ctx);
+
+        if (fkFields.Count > 1 && reference.KeyPairs() is null)
+        {
+            ctx.Warn($"{Name}: identity.reference \"{entity.Name}.{reference.Name}\" has {fkFields.Count} @fields ({string.Join(", ", fkFields)}), which do not match the key of \"{reference.ReferencesRaw}\" one for one; no foreign key is configured for it.");
+            return [];
+        }
 
         var props = new List<string>(fkFields.Count);
         foreach (var name in fkFields)

@@ -41,7 +41,7 @@ from metaobjects.meta.core.identity.identity_constants import (
     IDENTITY_ATTR_FIELDS,
     IDENTITY_SUBTYPE_PRIMARY,
 )
-from metaobjects.meta.core.identity.meta_identity import ReferenceKeyPair, composite_key_pairs
+from metaobjects.meta.core.identity.meta_identity import composite_key_pairs
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.meta.core.object.object_constants import OBJECT_ATTR_DISCRIMINATOR_VALUE
 from metaobjects.codegen.generators.tph_plan import is_tph_subtype
@@ -90,9 +90,6 @@ class M2mDescriptor:
     #: package (``output_layout: "package"``) can import it from where it lives.
     target_local_name: str = ""
     target_package: str = ""
-    #: Every (junction_column, target_column) pair for a composite key; empty for a one-column key.
-    source_key_columns: tuple[tuple[str, str], ...] = ()
-    target_key_columns: tuple[tuple[str, str], ...] = ()
 
 
 def _physical_table(entity: MetaObject, *, relation_context: str) -> str:
@@ -208,8 +205,8 @@ def resolve_m2m_descriptors(
         meta_index: dict[str, MetaData] = dict(object_index)
         refs = derive_m2m_references(rel, entity, meta_index)
         try:
-            src_pairs = composite_key_pairs(junction, refs.source)
-            tgt_pairs = composite_key_pairs(junction, refs.target)
+            composite_key_pairs(junction, refs.source)
+            composite_key_pairs(junction, refs.target)
         except ValueError as err:
             msg = f'M:N relationship "{entity.name}.{rel.name}" gets no traversal route: {err}'
             if on_warn is not None:
@@ -221,13 +218,6 @@ def resolve_m2m_descriptors(
         target_field = _ref_fk_field(refs.target) or ""
         source_fk = _field_named(junction, source_field)
         target_fk = _field_named(junction, target_field)
-        def _cols(pairs: tuple[ReferenceKeyPair, ...] | None, end: MetaObject) -> tuple[tuple[str, str], ...]:
-            if pairs is None:
-                return ()
-            return tuple((_column_of(_field_named(junction, p.field), p.field, column_naming),
-                          _column_of(_field_named(end, p.target_field), p.target_field, column_naming)) for p in pairs)
-        source_key_cols = _cols(src_pairs, entity)
-        target_key_cols = _cols(tgt_pairs, target)
         # FW-8 follow-up: the target's rows live in its discriminator base's shared
         # table when @objectRef resolves to a concrete TPH subtype — @discriminatorValue
         # is the subtype's OWN value (ADR-0039 sanctioned own, same idiom as tph_plan.py).
@@ -264,8 +254,6 @@ def resolve_m2m_descriptors(
                 target_discriminator=target_discriminator,
                 target_local_name=local_name(target),
                 target_package=package_of_resolution_key(target.resolution_key()),
-                source_key_columns=source_key_cols,
-                target_key_columns=target_key_cols,
             )
         )
     return descriptors

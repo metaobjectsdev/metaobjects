@@ -2474,8 +2474,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         val creds = nav.targetCredentialFields
         val capPlusOne = (maxLimit + 1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         w.line("val fetchLimit = requestedLimit ?: $capPlusOne")
-        val ordered = if (nav.targetKeyPairs != null) {
-            "$query.orderBy(" + nav.targetKeyPairs.joinToString(", ") {
+        val targetKeyPairs = nav.targetKeyPairs
+        val ordered = if (targetKeyPairs != null) {
+            "$query.orderBy(" + targetKeyPairs.joinToString(", ") {
                 "${nav.targetTableObj}.${colProp(it.targetField)} to SortOrder.ASC"
             } + ")"
         } else {
