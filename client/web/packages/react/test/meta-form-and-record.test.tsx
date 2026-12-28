@@ -185,6 +185,61 @@ describe("<MetaForm> and <MetaRecord> over /_meta", () => {
     });
   });
 
+  test("<MetaForm> PATCHes emptied fields as null and value-object members in their declared types", async () => {
+    const model = loadMetaModel({
+      "metadata.root": {
+        package: "shop",
+        children: [
+          {
+            "object.value": {
+              name: "Packing",
+              children: [
+                { "field.int": { name: "count", "@required": true } },
+                { "field.boolean": { name: "fragile" } },
+              ],
+            },
+          },
+          {
+            "object.entity": {
+              name: "Item",
+              children: [
+                { "source.rdb": { "@table": "items" } },
+                { "field.long": { name: "id" } },
+                { "field.int": { name: "stock" } },
+                { "field.enum": { name: "grade", "@values": ["a", "b"] } },
+                { "field.object": { name: "packing", "@objectRef": "Packing", "@storage": "jsonb" } },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    const bodies: unknown[] = [];
+    const fetcher: EntityFetcher = async <T,>(_path: string, init?: RequestInit): Promise<T> => {
+      if (init?.method === "PATCH") bodies.push(JSON.parse(String(init.body)));
+      return { id: 1, stock: 3, grade: "a", packing: { count: 2, fragile: false } } as T;
+    };
+    const ui = render(
+      <ScreensProvider screens={defineScreens({ fetcher, baseUrl: "/api" })}>
+        <MetaForm entity="Item" model={model} mode="update" id={1} />
+      </ScreensProvider>,
+    );
+    await waitFor(() => {
+      expect((ui.getByLabelText("Count") as HTMLInputElement).value).toBe("2");
+    });
+
+    fireEvent.change(ui.getByLabelText("Stock"), { target: { value: "" } });
+    fireEvent.change(ui.getByLabelText("Grade"), { target: { value: "" } });
+    fireEvent.change(ui.getByLabelText("Count"), { target: { value: "5" } });
+    fireEvent.click(ui.getByLabelText("Fragile"));
+    fireEvent.click(ui.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(bodies).toEqual([{ stock: null, grade: null, packing: { count: 5, fragile: true } }]);
+    });
+  });
+
   test("<MetaRecord> renders leading fields, batched references, nested sections, to-one group, and actions", async () => {
     const model = loadMetaModel(EFFECTIVE_MODEL);
     const transitions: string[] = [];

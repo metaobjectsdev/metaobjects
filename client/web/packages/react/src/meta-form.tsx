@@ -3,7 +3,7 @@
 
 import { useMemo, type ComponentType, type ReactElement, type ReactNode, type SyntheticEvent } from "react";
 import {
-  buildFormDescriptor, humanizeWord, resolveDraw, resolveObjectRef,
+  buildFormDescriptor, entryCurrency, entryViewKind, humanizeWord, resolveDraw, resolveObjectRef,
   type MetaModelRead, type MetaRead, type RuntimeFormFieldEntry, type RuntimeFormLayoutNode,
   type RuntimeJoinedSectionDescriptor, type RuntimeReferencePickerSpec, type RuntimeTenancySettings,
   type ScreensConfig, type UiInputMode,
@@ -80,6 +80,10 @@ function mergeUiComponents(
   return out as unknown as DefaultUiComponents;
 }
 
+function writableValue(next: unknown, isEdit: boolean): unknown {
+  return isEdit && next === undefined ? null : next;
+}
+
 function renderControl(opts: {
   entry: RuntimeFormFieldEntry;
   value: unknown;
@@ -95,10 +99,13 @@ function renderControl(opts: {
   model: MetaModelRead;
   ownerPkg?: string | undefined;
   fieldErrors?: Record<string, unknown> | undefined;
+  inputName?: string | undefined;
+  enclosing?: ReadonlySet<MetaRead> | undefined;
 }): ReactNode {
-  const { entry, value, onChange, disabled, required, label, picker, isEdit, fetcher, baseUrl, ui, model, ownerPkg, fieldErrors } = opts;
+  const { entry, value, disabled, required, label, picker, isEdit, fetcher, baseUrl, ui, model, ownerPkg, fieldErrors, enclosing } = opts;
   const { field, view, viewKind, currency, options } = entry;
-  const name = field.name;
+  const name = opts.inputName ?? field.name;
+  const onChange = (next: unknown): void => opts.onChange(writableValue(next, isEdit));
 
   if (field.isArray) {
     const items = Array.isArray(value) ? value.map((v) => String(v)).join(", ") : "";
@@ -189,30 +196,39 @@ function renderControl(opts: {
   if (field.subType === "object") {
     const vo: MetaRead | undefined = resolveObjectRef(model, field.attr("objectRef"), ownerPkg ?? model.package);
     if (vo !== undefined) {
+      if (enclosing?.has(vo) === true) return <span className="metaobjects-form-readonly">—</span>;
+      const inside = new Set(enclosing).add(vo);
       const obj = typeof value === "object" && value !== null && !Array.isArray(value)
         ? (value as Record<string, unknown>) : {};
-      const nestedErrs = typeof fieldErrors?.[name] === "object" && fieldErrors[name] !== null
-        ? (fieldErrors[name] as Record<string, unknown>) : {};
+      const nestedErrs = typeof fieldErrors?.[field.name] === "object" && fieldErrors[field.name] !== null
+        ? (fieldErrors[field.name] as Record<string, unknown>) : {};
       return (
         <ui.FormSection legend={label}>
           {vo.fields().map((cf) => {
+            const cName = `${name}.${cf.name}`;
             const cLabel = humanizeWord(cf.name);
             const cReq = cf.attr("required") === true;
-            const cVal = obj[cf.name];
+            const cView = cf.views()[0];
+            const cCurrency = entryCurrency(cf, cView);
+            const cValues = cf.subType === "enum" ? cf.attr("values") : undefined;
+            const cEntry: RuntimeFormFieldEntry = {
+              key: cName, field: cf, view: cView, viewKind: entryViewKind(cf, cView), label: cLabel,
+              mode: "input", required: cReq, duplicateOfInput: false,
+              ...(cCurrency !== undefined ? { currency: cCurrency } : {}),
+              ...(Array.isArray(cValues) ? { options: cValues.map(String) } : {}),
+            };
             return (
-              <ui.Field key={cf.name} name={`${name}.${cf.name}`} label={cLabel} required={cReq} error={errorMessageOf(nestedErrs, cf.name)}>
-                <ui.TextInput
-                  name={`${name}.${cf.name}`} disabled={disabled} aria-label={cLabel}
-                  ref={syncElementRef(cVal, "text")}
-                  onChange={(e: SyntheticEvent) => {
-                    const nextVal = (e.target as HTMLInputElement).value;
+              <ui.Field key={cf.name} name={cName} label={cLabel} required={cReq} error={errorMessageOf(nestedErrs, cf.name)}>
+                {renderControl({
+                  entry: cEntry, inputName: cName, value: obj[cf.name], disabled, required: cReq, label: cLabel,
+                  isEdit, ui, model, ownerPkg: vo.package ?? ownerPkg, fieldErrors: nestedErrs, enclosing: inside,
+                  onChange: (next) => {
                     const updated: Record<string, unknown> = { ...obj };
-                    if (nextVal === "") delete updated[cf.name];
-                    else updated[cf.name] = nextVal;
+                    if (next === undefined || next === null || next === "") delete updated[cf.name];
+                    else updated[cf.name] = next;
                     onChange(Object.keys(updated).length === 0 ? undefined : updated);
-                  }}
-                  onBlur={noopBlur}
-                />
+                  },
+                })}
               </ui.Field>
             );
           })}
@@ -330,7 +346,7 @@ export function MetaForm<TRow extends Record<string, unknown> = Record<string, u
     } else if (customDraw !== undefined) {
       control = customDraw(val, {
         field: entry.key, record: values, surface: "form",
-        onChange: (next) => wf.form.setValue(name as never, next as never, { shouldDirty: true, shouldValidate: true }),
+        onChange: (next) => wf.form.setValue(name as never, writableValue(next, wf.isEdit) as never, { shouldDirty: true, shouldValidate: true }),
       });
     } else {
       control = renderControl({
