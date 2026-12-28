@@ -53,14 +53,6 @@ export function writeQueryBlock(
   });
 }
 
-// #214 — a write-through entity read-view routes READS to its replica view; the read
-// renderers below accept an optional `readVar` (the collection to SELECT from). Absent,
-// they read the entity's own table (the vanilla path, byte-identical). Writes always
-// target the table, so create/update/delete take no such override.
-// #214 — a write-through entity read-view routes READS to its replica view; the read
-// writers below accept an optional `readVar` (the collection to SELECT from). Absent,
-// they read the entity's own table (the vanilla path). Writes always target the table,
-// so create/update/delete take no such override.
 export interface PkPart {
   readonly fieldName: string;
   readonly tsType: string;
@@ -87,6 +79,10 @@ export function pkWhereExpr(w: TsWriter, varName: string, parts: readonly PkPart
   return `${and}(${parts.map((p) => `${eq}(${varName}.${p.fieldName}, ${p.fieldName})`).join(", ")})`;
 }
 
+// #214 — a write-through entity read-view routes READS to its replica view; the read
+// writers below accept an optional `readVar` (the collection to SELECT from). Absent,
+// they read the entity's own table (the vanilla path). Writes always target the table,
+// so create/update/delete take no such override.
 export function writeFindByIdFn(w: TsWriter, entity: MetaObject, ctx: RenderContext, readVar?: string): void {
   const varName = readVar ?? ctx.collectionName(entity);
   const entityName = entity.name;

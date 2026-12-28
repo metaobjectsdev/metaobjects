@@ -101,9 +101,8 @@ export function servesReadApi(entity: MetaObject): boolean {
  *   field named `id`. There is no declared key to address a row by, and "a field called
  *   `id`" is a convention, not a key. This is the JVM and C# rule
  *   (`RestSurfaceGate.hasItemRoute`), and the rule of the cross-port `projection/` corpus.
- * - A composite identity answers true: its by-id query reads the first component.
- *
- * Only the read-only templates ask. The writable surface emits item routes unconditionally.
+ * - A composite identity answers false: one `/:id` segment cannot name a row by several
+ *   columns. The by-id query is still generated, and takes every key column.
  */
 export function hasItemRoute(entity: MetaObject): boolean {
   return itemRouteField(entity) !== undefined;

@@ -52,7 +52,7 @@ export interface M2mSpec {
   readonly columnMap?: ColumnMap;
 }
 
-  /** Conditions the rows of one traversal meet besides the join: the tenant the caller acts for. */
+/** Conditions the rows of one traversal meet besides the join: the tenant the caller acts for. */
 export interface M2mScopes {
   /** On the source's row when looked up for a composite source key. */
   readonly source?: SQL | undefined;

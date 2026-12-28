@@ -480,6 +480,13 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
         return out
     }
 
+    protected open fun primaryKeyField(entity: MetaObject): String {
+        val primary = entity.getIdentities(true)
+            .filterIsInstance<MetaIdentity>()
+            .firstOrNull { it.isPrimary } ?: return "id"
+        return KotlinGenUtil.keyFields(entity, primary).firstOrNull() ?: "id"
+    }
+
     /**
      * Resolve the Kotlin type of [entity]'s primary key. Falls back to [LONG] when
      * the primary identity is missing, multi-field, or its field can't be resolved
@@ -490,13 +497,6 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
      * the table generator: defensive defaults rather than throwing on
      * partially-formed metadata.
      */
-    protected open fun primaryKeyField(entity: MetaObject): String {
-        val primary = entity.getIdentities(true)
-            .filterIsInstance<MetaIdentity>()
-            .firstOrNull { it.isPrimary } ?: return "id"
-        return KotlinGenUtil.keyFields(entity, primary).firstOrNull() ?: "id"
-    }
-
     protected open fun primaryKeyKotlinType(entity: MetaObject): com.metaobjects.generator.kotlin.writer.KotlinTypeName {
         // ADR-0039: identities are inheritable — RESOLVE via getIdentities(true);
         // entity.children (own-only) would miss an inherited primary identity.

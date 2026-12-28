@@ -323,12 +323,6 @@ function writeHandler(
 }
 
 /**
- * The M:N navigation entries of `name` — the ONE rule for which relationships get a
- * traversal mount. The vanilla entity path and the TPH path both go through it, so
- * they cannot drift apart: a rule change moves every mount at once, and the
- * independent oracle's route rule stays checkable against both emit paths alike.
- */
-/**
  * The M:N entries that can be mounted under a single-id `GET /:id/<relation>` route.
  * A source entity with a composite primary key cannot be named by a single `:id` value, so
  * its traversal routes are omitted with a warning rather than matching only the first key column.
@@ -337,6 +331,12 @@ function mountableM2mEntries(ctx: RenderContext, entity: MetaObject): M2mEntry[]
   return hasCompositeKey(entity) ? [] : m2mEntriesOf(ctx, entity.name);
 }
 
+/**
+ * The M:N navigation entries of `name` — the ONE rule for which relationships get a
+ * traversal mount. The vanilla entity path and the TPH path both go through it, so
+ * they cannot drift apart: a rule change moves every mount at once, and the
+ * independent oracle's route rule stays checkable against both emit paths alike.
+ */
 function m2mEntriesOf(ctx: RenderContext, name: string): M2mEntry[] {
   return (ctx.relationMap.get(name) ?? []).filter(
     (e): e is M2mEntry => e.junctionEntity !== undefined && e.junction !== undefined,
