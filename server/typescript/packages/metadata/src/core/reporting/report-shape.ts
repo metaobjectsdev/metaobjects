@@ -362,13 +362,13 @@ function isTimeGrain(grain: string | undefined): grain is TimeGrain {
 
 /**
  * True when every hop of `hops`, walked from `from`, is certain to match: a
- * belongs-to hop (the reference is held by the entity the hop leaves) whose first FK field is
- * required, whose reference is enforced (not `@enforce: false`, which can name a row that does
- * not exist), onto a target that hides no rows (not a TPH subtype, whose join carries the
- * discriminator). That is exactly when a LEFT OUTER join returns what INNER would, so the column
- * is never null-extended, whichever join type the view lowering picks; this is read from the
- * model, never from the join type. A hop that does not resolve, an ambiguous reference or a
- * has-many hop is not certain.
+ * belongs-to hop (the reference is held by the entity the hop leaves) whose FK fields all exist
+ * and are effectively required, whose reference is enforced (not `@enforce: false`, which can
+ * name a row that does not exist), onto a target that hides no rows (not a TPH subtype, whose
+ * join carries the discriminator). That is exactly when a LEFT OUTER join returns what INNER
+ * would, so the column is never null-extended, whichever join type the view lowering picks; this
+ * is read from the model, never from the join type. A hop that does not resolve, an ambiguous
+ * reference or a has-many hop is not certain.
  */
 function viaAlwaysMatches(hops: readonly string[], from: MetaObject, root: MetaRoot): boolean {
   let current = from;
@@ -389,9 +389,12 @@ function viaAlwaysMatches(hops: readonly string[], from: MetaObject, root: MetaR
       );
     }
     if (reference === undefined || !reference.enforce) return false;
-    const fkName = reference.fields[0];
-    const fk = fkName === undefined ? undefined : current.findField(fkName);
-    if (fk === undefined || !fk.isRequired) return false;
+    const fkFields = reference.fields;
+    if (fkFields.length === 0) return false;
+    for (const fkName of fkFields) {
+      const fk = current.findField(fkName);
+      if (fk === undefined || !fk.isRequired) return false;
+    }
     if (hidesRows(target)) return false;
     current = target;
   }

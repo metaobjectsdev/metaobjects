@@ -941,4 +941,54 @@ public class ReportShapeTest extends SharedRegistryTestBase {
         for (ReportShape.Field f : ReportShape.of(report, root).fields()) actual.put(f.name(), f.required());
         assertEquals(expected, actual);
     }
+
+    @Test
+    public void aTwoPartReferenceHopIsRequiredOnlyWhenEveryFkColumnIsEffectivelyRequired() {
+        String model = """
+            { "metadata.root": { "package": "acme", "children": [
+              { "object.entity": { "name": "Slot", "children": [
+                { "field.string": { "name": "zoneCode", "@required": true } },
+                { "field.int": { "name": "slotNo", "@required": true } },
+                { "field.string": { "name": "label", "@required": true } },
+                { "identity.primary": { "name": "pk", "@fields": ["zoneCode", "slotNo"], "@generation": "assigned" } }
+              ] } },
+              { "object.entity": { "name": "Booking", "children": [
+                { "field.long": { "name": "id" } },
+                { "field.string": { "name": "zoneCode", "@required": true } },
+                { "field.int": { "name": "slotNo", "@required": true } },
+                { "field.string": { "name": "valZoneCode", "@required": true } },
+                { "field.int": { "name": "valSlotNo", "children": [{ "validator.required": {} }] } },
+                { "field.string": { "name": "optSecondZoneCode", "@required": true } },
+                { "field.int": { "name": "optSecondSlotNo" } },
+                { "field.string": { "name": "optFirstZoneCode" } },
+                { "field.int": { "name": "optFirstSlotNo", "@required": true } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"] } },
+                { "identity.reference": { "name": "fkSlot", "@fields": ["zoneCode", "slotNo"], "@references": "Slot" } },
+                { "identity.reference": { "name": "fkValSlot", "@fields": ["valZoneCode", "valSlotNo"], "@references": "Slot" } },
+                { "identity.reference": { "name": "fkOptSecond", "@fields": ["optSecondZoneCode", "optSecondSlotNo"], "@references": "Slot" } },
+                { "identity.reference": { "name": "fkOptFirst", "@fields": ["optFirstZoneCode", "optFirstSlotNo"], "@references": "Slot" } },
+                { "relationship.association": { "name": "slot", "@objectRef": "Slot", "@cardinality": "one", "@sourceRefField": "zoneCode" } },
+                { "relationship.association": { "name": "optSecondSlot", "@objectRef": "Slot", "@cardinality": "one", "@sourceRefField": "optSecondZoneCode" } },
+                { "measure.aggregate": { "name": "bookings", "@agg": "count", "@of": "Booking.id" } },
+                { "dimension.attribute": { "name": "bothReq", "@of": "Slot.label", "@via": "Booking.fkSlot" } },
+                { "dimension.attribute": { "name": "validatorReq", "@of": "Slot.label", "@via": "Booking.fkValSlot" } },
+                { "dimension.attribute": { "name": "optSecond", "@of": "Slot.label", "@via": "Booking.fkOptSecond" } },
+                { "dimension.attribute": { "name": "optFirst", "@of": "Slot.label", "@via": "Booking.fkOptFirst" } },
+                { "dimension.attribute": { "name": "relBothReq", "@of": "Slot.label", "@via": "Booking.slot" } },
+                { "dimension.attribute": { "name": "relOptSecond", "@of": "Slot.label", "@via": "Booking.optSecondSlot" } }
+              ] } },
+              { "object.report": { "name": "BookingSlots", "@from": "Booking",
+                  "@dimensions": ["bothReq", "validatorReq", "optSecond", "optFirst", "relBothReq", "relOptSecond"],
+                  "@measures": ["bookings"] } }
+            ] } }
+            """;
+        MetaRoot root = loadJson(model);
+        java.util.Map<String, Boolean> req = requiredOf(root, "BookingSlots");
+        assertEquals(true, req.get("bothReq"));
+        assertEquals(true, req.get("validatorReq"));
+        assertEquals(false, req.get("optSecond"));
+        assertEquals(false, req.get("optFirst"));
+        assertEquals(true, req.get("relBothReq"));
+        assertEquals(false, req.get("relOptSecond"));
+    }
 }

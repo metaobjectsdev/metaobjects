@@ -85,7 +85,8 @@ public class ReportShapeTests
             ["ProgramMinutes", "FitnessTotals", "ProgramsByMonth", "ProgramsByWeek", "RecentPrograms", "AssetActivity",
              "ProgramRoster", "ProgramLongWeeks", "ProgramFlags", "ProgramFlagRoster", "FitnessTotalsFilled",
              "MeasurementStats", "MeasurementStatsFilled", "AssetDays", "AllTypesBreakdown", "ProgramsOverTime", "LiveIntroPrograms",
-             "ProgramsEmptyScope", "WeekShapes", "SessionsByProgram", "ProgramSessions", "NodesByParent", "AuthsByKind", "GadgetEventsByLabel", "EntryTotals"],
+             "ProgramsEmptyScope", "WeekShapes", "SessionsByProgram", "ProgramSessions", "NodesByParent", "AuthsByKind", "GadgetEventsByLabel", "EntryTotals",
+             "TrackBookingsBySlot", "TrackBookingsByBackupSlot"],
             reports);
     }
 
@@ -709,5 +710,56 @@ public class ReportShapeTests
         Assert.Equal("name", realmName.TypeSource?.Name);
         // Reached through the spine, over a @required field of the spine entity: not null.
         Assert.True(realmName.Required);
+    }
+
+    [Fact]
+    public void A_two_part_reference_hop_is_required_only_when_every_fk_column_is_effectively_required()
+    {
+        var root = LoadInline(AcmeFile(
+            """
+            { "object.entity": { "name": "Slot", "children": [
+                { "field.string": { "name": "zoneCode", "@required": true } },
+                { "field.int": { "name": "slotNo", "@required": true } },
+                { "field.string": { "name": "label", "@required": true } },
+                { "identity.primary": { "name": "pk", "@fields": ["zoneCode", "slotNo"], "@generation": "assigned" } } ] } }
+            """,
+            """
+            { "object.entity": { "name": "Booking", "children": [
+                { "field.long": { "name": "id" } },
+                { "field.string": { "name": "zoneCode", "@required": true } },
+                { "field.int": { "name": "slotNo", "@required": true } },
+                { "field.string": { "name": "valZoneCode", "@required": true } },
+                { "field.int": { "name": "valSlotNo", "children": [{ "validator.required": {} }] } },
+                { "field.string": { "name": "optSecondZoneCode", "@required": true } },
+                { "field.int": { "name": "optSecondSlotNo" } },
+                { "field.string": { "name": "optFirstZoneCode" } },
+                { "field.int": { "name": "optFirstSlotNo", "@required": true } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"] } },
+                { "identity.reference": { "name": "fkSlot", "@fields": ["zoneCode", "slotNo"], "@references": "Slot" } },
+                { "identity.reference": { "name": "fkValSlot", "@fields": ["valZoneCode", "valSlotNo"], "@references": "Slot" } },
+                { "identity.reference": { "name": "fkOptSecond", "@fields": ["optSecondZoneCode", "optSecondSlotNo"], "@references": "Slot" } },
+                { "identity.reference": { "name": "fkOptFirst", "@fields": ["optFirstZoneCode", "optFirstSlotNo"], "@references": "Slot" } },
+                { "relationship.association": { "name": "slot", "@objectRef": "Slot", "@cardinality": "one", "@sourceRefField": "zoneCode" } },
+                { "relationship.association": { "name": "optSecondSlot", "@objectRef": "Slot", "@cardinality": "one", "@sourceRefField": "optSecondZoneCode" } },
+                { "measure.aggregate": { "name": "bookings", "@agg": "count", "@of": "Booking.id" } },
+                { "dimension.attribute": { "name": "bothReq", "@of": "Slot.label", "@via": "Booking.fkSlot" } },
+                { "dimension.attribute": { "name": "validatorReq", "@of": "Slot.label", "@via": "Booking.fkValSlot" } },
+                { "dimension.attribute": { "name": "optSecond", "@of": "Slot.label", "@via": "Booking.fkOptSecond" } },
+                { "dimension.attribute": { "name": "optFirst", "@of": "Slot.label", "@via": "Booking.fkOptFirst" } },
+                { "dimension.attribute": { "name": "relBothReq", "@of": "Slot.label", "@via": "Booking.slot" } },
+                { "dimension.attribute": { "name": "relOptSecond", "@of": "Slot.label", "@via": "Booking.optSecondSlot" } } ] } }
+            """,
+            """
+            { "object.report": { "name": "BookingSlots", "@from": "Booking",
+                "@dimensions": ["bothReq", "validatorReq", "optSecond", "optFirst", "relBothReq", "relOptSecond"],
+                "@measures": ["bookings"] } }
+            """));
+        var req = RequiredOf(root, "BookingSlots");
+        Assert.True(req["bothReq"]);
+        Assert.True(req["validatorReq"]);
+        Assert.False(req["optSecond"]);
+        Assert.False(req["optFirst"]);
+        Assert.True(req["relBothReq"]);
+        Assert.False(req["relOptSecond"]);
     }
 }

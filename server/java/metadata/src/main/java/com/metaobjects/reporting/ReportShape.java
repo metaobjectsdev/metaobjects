@@ -386,9 +386,10 @@ public final class ReportShape {
      * True when every hop of {@code hops}, walked from {@code from}, is a belongs-to hop over a
      * required foreign key: the hops the view's LEFT OUTER join is guaranteed a match on (every
      * join is LEFT OUTER; an enforced reference means it never nulls the column either). The
-     * reference is held by the entity the hop leaves, is enforced, its first FK field
-     * is required, its target hides no rows ({@link #hidesRows}), and every earlier hop matches
-     * too. A hop that does not resolve, an ambiguous reference or a has-many hop does not.
+     * reference is held by the entity the hop leaves, is enforced, every one of its FK fields
+     * exists and is effectively required, its target hides no rows ({@link #hidesRows}), and
+     * every earlier hop matches too. A hop that does not resolve, an ambiguous reference or a
+     * has-many hop does not.
      */
     private static boolean viaJoinsInner(List<String> hops, MetaObject from, MetaRoot root) {
         MetaObject current = from;
@@ -419,8 +420,10 @@ public final class ReportShape {
                     : RelationshipReferences.resolveRelationshipReference(
                             current, rel.getShortName(), target, rel.getSourceRefField());
             if (reference == null || !reference.isEnforced() || reference.getFields().isEmpty()) return false;
-            MetaField<?> fk = current.findMetaField(reference.getFields().get(0)).orElse(null);
-            if (fk == null || !isRequiredField(fk)) return false;
+            for (String fkName : reference.getFields()) {
+                MetaField<?> fk = current.findMetaField(fkName).orElse(null);
+                if (fk == null || !isRequiredField(fk)) return false;
+            }
             if (hidesRows(target)) return false;
             current = target;
         }

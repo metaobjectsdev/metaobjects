@@ -682,6 +682,66 @@ describe("reportShape required of a dimension reached through @via", () => {
     expect(req["realmName"]).toBe(false);
     expect(req["sessionRealmId"]).toBe(true);   // on the spine, a required field
   });
+
+  test("a two-part reference hop is required only when every FK column is effectively required", async () => {
+    const slot = {
+      "object.entity": {
+        name: "Slot",
+        children: [
+          { "field.string": { name: "zoneCode", "@required": true } },
+          { "field.int": { name: "slotNo", "@required": true } },
+          { "field.string": { name: "label", "@required": true } },
+          { "identity.primary": { name: "pk", "@fields": ["zoneCode", "slotNo"], "@generation": "assigned" } },
+        ],
+      },
+    };
+    const booking = {
+      "object.entity": {
+        name: "Booking",
+        children: [
+          { "field.long": { name: "id" } },
+          { "field.string": { name: "zoneCode", "@required": true } },
+          { "field.int": { name: "slotNo", "@required": true } },
+          { "field.string": { name: "valZoneCode", "@required": true } },
+          { "field.int": { name: "valSlotNo", children: [{ "validator.required": {} }] } },
+          { "field.string": { name: "optSecondZoneCode", "@required": true } },
+          { "field.int": { name: "optSecondSlotNo" } },
+          { "field.string": { name: "optFirstZoneCode" } },
+          { "field.int": { name: "optFirstSlotNo", "@required": true } },
+          { "identity.primary": { name: "pk", "@fields": ["id"] } },
+          { "identity.reference": { name: "fkSlot", "@fields": ["zoneCode", "slotNo"], "@references": "Slot" } },
+          { "identity.reference": { name: "fkValSlot", "@fields": ["valZoneCode", "valSlotNo"], "@references": "Slot" } },
+          { "identity.reference": { name: "fkOptSecond", "@fields": ["optSecondZoneCode", "optSecondSlotNo"], "@references": "Slot" } },
+          { "identity.reference": { name: "fkOptFirst", "@fields": ["optFirstZoneCode", "optFirstSlotNo"], "@references": "Slot" } },
+          { "relationship.association": { name: "slot", "@objectRef": "Slot", "@cardinality": "one", "@sourceRefField": "zoneCode" } },
+          { "relationship.association": { name: "optSecondSlot", "@objectRef": "Slot", "@cardinality": "one", "@sourceRefField": "optSecondZoneCode" } },
+          { "measure.aggregate": { name: "bookings", "@agg": "count", "@of": "Booking.id" } },
+          { "dimension.attribute": { name: "bothReq", "@of": "Slot.label", "@via": "Booking.fkSlot" } },
+          { "dimension.attribute": { name: "validatorReq", "@of": "Slot.label", "@via": "Booking.fkValSlot" } },
+          { "dimension.attribute": { name: "optSecond", "@of": "Slot.label", "@via": "Booking.fkOptSecond" } },
+          { "dimension.attribute": { name: "optFirst", "@of": "Slot.label", "@via": "Booking.fkOptFirst" } },
+          { "dimension.attribute": { name: "relBothReq", "@of": "Slot.label", "@via": "Booking.slot" } },
+          { "dimension.attribute": { name: "relOptSecond", "@of": "Slot.label", "@via": "Booking.optSecondSlot" } },
+        ],
+      },
+    };
+    const r = {
+      "object.report": {
+        name: "BookingSlots",
+        "@from": "Booking",
+        "@dimensions": ["bothReq", "validatorReq", "optSecond", "optFirst", "relBothReq", "relOptSecond"],
+        "@measures": ["bookings"],
+      },
+    };
+    const root = await loadInline([file("a", [slot, booking, r])]);
+    const req = requiredOf(root, "BookingSlots");
+    expect(req["bothReq"]).toBe(true);
+    expect(req["validatorReq"]).toBe(true);
+    expect(req["optSecond"]).toBe(false);
+    expect(req["optFirst"]).toBe(false);
+    expect(req["relBothReq"]).toBe(true);
+    expect(req["relOptSecond"]).toBe(false);
+  });
 });
 
 describe("reportShape: bare owners the path already fixes (R5)", () => {

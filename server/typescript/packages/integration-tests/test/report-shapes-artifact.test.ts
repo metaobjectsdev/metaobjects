@@ -63,6 +63,8 @@ describe("canonical report-shapes artifact (report-shapes.json)", () => {
       ["fitness::AuthsByKind", "v_auths_by_kind"],
       ["fitness::GadgetEventsByLabel", "v_gadget_events_by_label"],
       ["fitness::EntryTotals", "v_entry_totals"],
+      ["fitness::TrackBookingsBySlot", null],
+      ["fitness::TrackBookingsByBackupSlot", null],
     ]);
   });
 
@@ -110,6 +112,15 @@ describe("canonical report-shapes artifact (report-shapes.json)", () => {
       ["top", "measure", "decimal", false],
       ["flaggedShare", "measure", "decimal", false],
       ["perFlagged", "measure", "decimal", false],
+    ]);
+    // Composite-key @via hop: required only when every FK column is required.
+    expect(fields("fitness::TrackBookingsBySlot")).toEqual([
+      ["slotTitle", "dimension", "string", true],
+      ["bookings", "measure", "long", true],
+    ]);
+    expect(fields("fitness::TrackBookingsByBackupSlot")).toEqual([
+      ["backupSlotTitle", "dimension", "string", false],
+      ["bookings", "measure", "long", true],
     ]);
   });
 

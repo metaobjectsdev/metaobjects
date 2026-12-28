@@ -122,9 +122,9 @@ def test_derived_shapes_byte_match_the_committed_artifact() -> None:
     assert generate_report_shapes_json(_root()) == expected
 
 
-def test_the_canonical_model_has_twenty_five_reports() -> None:
+def test_the_canonical_model_has_twenty_seven_reports() -> None:
     reports = [c for c in _root().children() if c.type == TYPE_OBJECT and c.sub_type == OBJECT_SUBTYPE_REPORT]
-    assert len(reports) == 25
+    assert len(reports) == 27
     assert all(isinstance(r, MetaObject) for r in reports)
 
 
@@ -947,3 +947,95 @@ def test_a_dimensions_required_is_the_shared_tables() -> None:
     )
     shape = report_shape(cast(MetaObject, report), result.root)
     assert {f.name: f.required for f in shape.fields} == doc["required"]
+
+
+def test_a_two_part_reference_hop_is_required_only_when_every_fk_column_is_effectively_required() -> None:
+    slot = {
+        "object.entity": {
+            "name": "Slot",
+            "children": [
+                {"field.string": {"name": "zoneCode", "@required": True}},
+                {"field.int": {"name": "slotNo", "@required": True}},
+                {"field.string": {"name": "label", "@required": True}},
+                {"identity.primary": {"name": "pk", "@fields": ["zoneCode", "slotNo"], "@generation": "assigned"}},
+            ],
+        }
+    }
+    booking = {
+        "object.entity": {
+            "name": "Booking",
+            "children": [
+                {"field.long": {"name": "id"}},
+                {"field.string": {"name": "zoneCode", "@required": True}},
+                {"field.int": {"name": "slotNo", "@required": True}},
+                {"field.string": {"name": "valZoneCode", "@required": True}},
+                {"field.int": {"name": "valSlotNo", "children": [{"validator.required": {}}]}},
+                {"field.string": {"name": "optSecondZoneCode", "@required": True}},
+                {"field.int": {"name": "optSecondSlotNo"}},
+                {"field.string": {"name": "optFirstZoneCode"}},
+                {"field.int": {"name": "optFirstSlotNo", "@required": True}},
+                {"identity.primary": {"name": "pk", "@fields": ["id"]}},
+                {"identity.reference": {"name": "fkSlot", "@fields": ["zoneCode", "slotNo"], "@references": "Slot"}},
+                {
+                    "identity.reference": {
+                        "name": "fkValSlot",
+                        "@fields": ["valZoneCode", "valSlotNo"],
+                        "@references": "Slot",
+                    }
+                },
+                {
+                    "identity.reference": {
+                        "name": "fkOptSecond",
+                        "@fields": ["optSecondZoneCode", "optSecondSlotNo"],
+                        "@references": "Slot",
+                    }
+                },
+                {
+                    "identity.reference": {
+                        "name": "fkOptFirst",
+                        "@fields": ["optFirstZoneCode", "optFirstSlotNo"],
+                        "@references": "Slot",
+                    }
+                },
+                {
+                    "relationship.association": {
+                        "name": "slot",
+                        "@objectRef": "Slot",
+                        "@cardinality": "one",
+                        "@sourceRefField": "zoneCode",
+                    }
+                },
+                {
+                    "relationship.association": {
+                        "name": "optSecondSlot",
+                        "@objectRef": "Slot",
+                        "@cardinality": "one",
+                        "@sourceRefField": "optSecondZoneCode",
+                    }
+                },
+                {"measure.aggregate": {"name": "bookings", "@agg": "count", "@of": "Booking.id"}},
+                {"dimension.attribute": {"name": "bothReq", "@of": "Slot.label", "@via": "Booking.fkSlot"}},
+                {"dimension.attribute": {"name": "validatorReq", "@of": "Slot.label", "@via": "Booking.fkValSlot"}},
+                {"dimension.attribute": {"name": "optSecond", "@of": "Slot.label", "@via": "Booking.fkOptSecond"}},
+                {"dimension.attribute": {"name": "optFirst", "@of": "Slot.label", "@via": "Booking.fkOptFirst"}},
+                {"dimension.attribute": {"name": "relBothReq", "@of": "Slot.label", "@via": "Booking.slot"}},
+                {"dimension.attribute": {"name": "relOptSecond", "@of": "Slot.label", "@via": "Booking.optSecondSlot"}},
+            ],
+        }
+    }
+    report = {
+        "object.report": {
+            "name": "BookingSlots",
+            "@from": "Booking",
+            "@dimensions": ["bothReq", "validatorReq", "optSecond", "optFirst", "relBothReq", "relOptSecond"],
+            "@measures": ["bookings"],
+        }
+    }
+    root = cast(MetaRoot, _load(_file("acme", [slot, booking, report])))
+    req = _required_of(root, "BookingSlots")
+    assert req["bothReq"] is True
+    assert req["validatorReq"] is True
+    assert req["optSecond"] is False
+    assert req["optFirst"] is False
+    assert req["relBothReq"] is True
+    assert req["relOptSecond"] is False
