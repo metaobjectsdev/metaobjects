@@ -728,7 +728,7 @@ describe("three-part primary key from shared composite-m2m fixture on SQLite", (
   test("Allocation (3-part PK): no /:id routes, list/create work, related reads match all 3 columns, and Drizzle + node:sqlite find/update/delete match all 3 parts", async () => {
     const fixtureDir = join(import.meta.dir, "../../../../../fixtures/persistence-conformance/composite-m2m");
     const loaded = await new MetaDataLoader().load([
-      new InMemoryStringSource(readFileSync(join(fixtureDir, "meta.json"), "utf8"), "meta.json"),
+      new InMemoryStringSource(readFileSync(join(fixtureDir, "meta.json"), "utf8"), { id: "meta.json" }),
     ]);
     expect(loaded.errors).toEqual([]);
 
