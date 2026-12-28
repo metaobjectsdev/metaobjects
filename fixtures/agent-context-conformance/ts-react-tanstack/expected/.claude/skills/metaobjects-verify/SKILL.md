@@ -120,6 +120,8 @@ On TypeScript the advice covers:
 - `ship-without-verify`: a deploy, release or publish script in `package.json` that never runs
   `meta verify`.
 - `gen-before-verify`: a script that runs `meta gen` before `meta verify`, so it can only pass.
+- `WARN_PLACE_UNREACHABLE`: a place on the screen map that no arrow leads to from any `app.client @shell` frame (advisory because a page may be reached only from an outside link such as an email).
+- `WARN_PLACE_NO_COMPONENT`: a written `place.page` (not a frame, nested step, or pure menu section) with no component bound in `defineScreens({ pages })`.
 
 **Only new findings, and declining costs one line.** `meta verify --write-advisory-baseline`
 records today's advisory findings in `.metaobjects/advisory-baseline.json` (commit it);

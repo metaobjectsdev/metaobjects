@@ -1097,17 +1097,6 @@ rows:
       generated from the same model and call any port's generated routes.
     whenMissing: >-
       The web client generators run from the Node `meta` CLI for a project on any backend.
-  - id: record-admin
-    capability: Record-admin screens through a UI component map
-    requirements: [webClient]
-    section: client
-    generators: [record-admin]
-    hunt: |-
-      **Record admin** — hunt hand-assembled list / create / edit admin screens per entity that
-      the generated form and grid compose through the app's UI component map.
-    whenMissing: >-
-      It belongs to the web client, which the Node `meta` CLI generates for a project on any
-      backend; flag hand-built admin screens only where that client is in use.
   - id: screens-routes
     capability: Screens places, menus, routes and model-typed navigation
     requirements: [placePage]

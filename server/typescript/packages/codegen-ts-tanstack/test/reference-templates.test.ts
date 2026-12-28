@@ -5,8 +5,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 describe("codegen-ts-tanstack reference templates", () => {
-  test("exposes the hooks, grid, grid-hook, record-admin and screens-routes templates", () => {
-    expect([...REFERENCE_GENERATOR_NAMES]).toEqual(["hooks", "grid", "grid-hook", "record-admin", "screens-routes"]);
+  test("exposes the hooks, grid, grid-hook and screens-routes templates", () => {
+    expect([...REFERENCE_GENERATOR_NAMES]).toEqual(["hooks", "grid", "grid-hook", "screens-routes"]);
   });
 
   test("every asset exists on disk", () => {

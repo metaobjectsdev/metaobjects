@@ -10,6 +10,11 @@
       "bun": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./target-test-kit": {
+      "bun": "./src/screens/target-test-kit.ts",
+      "types": "./dist/screens/target-test-kit.d.ts",
+      "default": "./dist/screens/target-test-kit.js"
     }
   },
   "files": [

@@ -27,7 +27,6 @@
 
 export const ENGINE_MODULES: readonly string[] = [
   "codegen-ts-tanstack/src/data-grid-gate.ts",
-  "codegen-ts-tanstack/src/record-admin-gate.ts",
   "codegen-ts/src/api-surface.ts",
   "codegen-ts/src/append-only.ts",
   "codegen-ts/src/audit-events-walk.ts",

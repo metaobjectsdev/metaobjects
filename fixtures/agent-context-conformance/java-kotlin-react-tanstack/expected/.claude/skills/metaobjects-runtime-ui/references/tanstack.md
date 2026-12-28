@@ -182,6 +182,10 @@ on the server and a fetcher that returns text for an answer that is not JSON. `u
 state and draws nothing. Settings for every list (`paging`, `pageSizes`, `rowActions`, `state`) go under `grid` in the shared screens file. Row
 actions show only when a `list` group names them, unless `grid.rowActions` is `"all"`.
 
+## Model-driven places, menus and routes (`screensRoutes()`)
+
+Wire `screensRoutes()` (from `@metaobjectsdev/codegen-ts-tanstack`) beside `entityFile()`, `formFile()`, `recordFile()`, and `tanstackGrid()` on grouped models (add `tanstackQuery()` and `tanstackGridHook()` when the model has ungrouped entities or hand pages calling generated query hooks) to emit `screens.places.ts` and `screens.routes.tsx` whenever the model declares a `place.page` or an `app.client @shell` frame. Mount `<ScreensApp screens={screens} />` inside `<QueryClientProvider>` and `<EntityFetcherProvider fetcher={screens.fetcher} baseUrl={screens.baseUrl}>`, with `screens = defineScreens<ScreensModel>({ fetcher, baseUrl: "/api", open: webOpen({ create: "panel" }), pages: { ... } })` importing `ScreensModel` from `./generated/screens.places` and `useOpen` / `ScreenRouteProps` / `ScreensApp` from `./generated/screens.routes`. Inside a bound hand page, `const open = useOpen("<place>")` accepts only places that page's `@opens` declares; pass `{ filter }` to open a filtered list or `{ field: value }` to open `<Entity>.create` with start values (which layer over `@default` without leaving create mode). See `docs/features/screens-shared-file.md` and `docs/features/screens-target-guide.md`.
+
 ## Cell renderer overrides
 
 `<EntityGrid>` routes rendering through `CellRendererProvider`, keyed by `meta.view` —

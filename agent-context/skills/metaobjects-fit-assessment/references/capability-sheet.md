@@ -287,7 +287,6 @@ run it, and the project writes it):
 | Documentation pages as generators | yes | yes | yes | yes | yes | yes |
 | Generated-code API reference | yes | yes | yes | yes | yes | — |
 | Web forms, grids and data hooks | yes | — | — | — | — | — |
-| Record-admin screens through a UI component map | yes | — | — | — | — | — |
 | Screens places, menus, routes and model-typed navigation | yes | — | — | — | — | — |
 | Declared permission points on operations instead of typed handler checks | yes | yes | yes | yes | yes | yes |
 | Guarded stock CRUD mounts and owner-scoped operations | yes | yes | yes | yes | yes | yes |

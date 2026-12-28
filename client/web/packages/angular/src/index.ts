@@ -45,6 +45,7 @@ export {
   type RecordRelatedColumnSpec, type RecordRelatedListSpec,
 } from "./record-view.component.js";
 export { EntityListViewComponent } from "./list-view.component.js";
+export { FrameComponent, filterMenuItems, type AngularMenuItem } from "./frame.component.js";
 
 // Re-exports from runtime-web — single import path for consumers.
 export type {

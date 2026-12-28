@@ -1,7 +1,7 @@
 # UI catalog and component maps (TypeScript)
 
-The generated client tier is the React generators (`formFile()`, `recordFile()`, `screensModelFile()`), the grid generators
-(`tanstackGrid()`, `tanstackGridHook()`), the record-admin screen (`recordAdmin()`) and the hooks generator (`tanstackQuery()`). It writes
+The generated client tier is the React generators (`formFile()`, `recordFile()`, `screensModelFile()`), the grid and route generators
+(`tanstackGrid()`, `tanstackGridHook()`, `screensRoutes()`) and the hooks generator (`tanstackQuery()`). It writes
 its markup through a **component map**: one module in your app that names the component to use
 for each piece of the screen. Change the look by changing that module. You never edit a
 generator to restyle.
@@ -99,7 +99,7 @@ formFile({ componentMap: "./ui/component-map" }),
 tanstackGrid({ componentMap: "./ui/component-map" }),
 tanstackGridHook(),
 tanstackQuery(),
-recordAdmin({ componentMap: "./ui/component-map" }),
+screensRoutes({ componentMap: "./ui/component-map" }),
 ```
 
 With **no** `componentMap`, `formFile()` and `tanstackGrid()` emit what they emitted before
@@ -122,40 +122,12 @@ required only on edit, so the default can fill a blank on create. With a map:
   component renders the map's `DataGrid` with the grid's columns and config, so you spread the
   grid hook's result into it. Pass `columns` to draw columns of your own instead.
 
-## The record-admin screen
+## Composing screens: the frame and places
 
-`recordAdmin()` (in `@metaobjectsdev/codegen-ts-tanstack`) writes `<Entity>.admin.tsx`: a
-list, create and edit screen, derived entirely from metadata the other generators already read.
-
-- It lists through the entity's default `layout.dataGrid` (the one named `default`, else the
-  first).
-- **New** opens the generated form in a `Panel` and saves with `useCreate<Entity>()`.
-- Clicking a row opens the same form, filled with that row, and saves with
-  `useUpdate<Entity>()`. A key the caller assigns, a `@mutability: "writeOnce"` field, and any
-  joined, `@autoSet`, or `@mutability: "readOnly"` field render as read-only values on edit.
-- The form's submit button stays disabled while a save is in flight. Every **New** or row
-  click opens a fresh form, and a save that finishes after you closed its panel or opened
-  another one leaves the open panel alone.
-- The mutation hooks invalidate the entity's queries, so the grid refreshes after a save. A
-  failed save shows the server's message in the panel.
-
-It emits for an entity that gets a generated form, declares a `layout.dataGrid`, and has a
-declared single-field primary key. An entity that declares no key gets no screen. It skips TPH subtypes: their rows live in the base's polymorphic grid. It
-imports the files of `formFile()`, `tanstackGrid()`, `tanstackGridHook()` and `tanstackQuery()`
-from the same target, so wire those beside it.
-
-Without a `componentMap`, the screen assembles the default map itself from
-`@metaobjectsdev/react` and `@metaobjectsdev/tanstack`, so it works with no map configured. It
-mounts like any component, inside `<EntityFetcherProvider>` and a React Query client:
-
-```tsx
-import { SubscriberAdmin } from "./generated/Subscriber.admin";
-
-<SubscriberAdmin title="Subscribers" />
-```
-
-`meta eject record-admin` copies the generator and its renderer into your repo to own, like
-every other reference generator.
+To generate a list, record, create, edit, and delete app shell over the same component map
+(using `Frame`, `Page`, `Panel`, `Record`, `Action`, `Notice`, and `DataGrid`), declare a
+frame `place.page` and `app.client @shell` in your model and wire `screensRoutes()`. See
+[`screens-shared-file.md#generating-places-menus-canopen-and-routes-screens-routes`](screens-shared-file.md#generating-places-menus-canopen-and-routes-screens-routes).
 
 ## Scope
 
@@ -165,8 +137,10 @@ other ports' client tiers are unchanged.
 ## See also
 
 - [`docs/features/screens-shared-file.md`](screens-shared-file.md) — shared screen file
-  (`defineScreens`, `Place`, `webOpen`, `GridState`, `PartState`, `words`) and the catalog v1
-  screen parts (`Frame`, `Record`, `RelatedList`, `Action`, `ChoicePicker`, `Notice`)
+  (`defineScreens`, `Place`, `webOpen`, `GridState`, `PartState`, `words`), `screensRoutes()`,
+  and the catalog v1 screen parts (`Frame`, `Record`, `RelatedList`, `Action`, `ChoicePicker`,
+  `Notice`)
+- [`docs/features/screens-target-guide.md`](screens-target-guide.md) — implementing screens
+  in another UI framework and running the target test kit
 - [`docs/recipes/screen-events.md`](../recipes/screen-events.md) — order of events and
-  browser tests for hand-written screens around generated lists, forms, and record-admin
-  screens
+  browser tests for hand-written screens around generated lists, forms, and routes
