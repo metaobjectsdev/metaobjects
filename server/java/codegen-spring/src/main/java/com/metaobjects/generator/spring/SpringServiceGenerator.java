@@ -2,6 +2,7 @@ package com.metaobjects.generator.spring;
 
 import com.metaobjects.generator.util.GeneratorUtil;
 import com.metaobjects.config.ApiSettings;
+import com.metaobjects.config.TimersSettings;
 import com.metaobjects.generator.FileEmittingGenerator;
 import com.metaobjects.generator.spring.Fr019SharedEnum;
 import com.metaobjects.generator.spring.SpringJavaWriter;
@@ -64,6 +65,7 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
     /** FR-019 / ADR-0026 config for resolving {@code @provided} value-object namespaces. */
     private Fr019SharedEnum.ProvidedEnumConfig fr019Config =
         new Fr019SharedEnum.ProvidedEnumConfig(null, java.util.Map.of());
+    protected boolean timersOn;
 
     @Override
     protected List<EmittedFile> generate(MetaDataLoader loader) {
@@ -71,6 +73,7 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
         String runtime = getArg(ARG_RUNTIME_PACKAGE, RUNTIME_PACKAGE);
         fr019Config = Fr019SharedEnum.ProvidedEnumConfig.of(
             getArg("providedEnumNamespace"), getArg("providedEnumPackages"));
+        timersOn = TimersSettings.of(loader.getRoot()).generate();
         boolean guardRequired = ApiSettings.of(loader.getRoot()).isGuardRequired();
         Map<String, OperationWalk.Package> opPackages = new TreeMap<>();
         for (OperationWalk.Package pkg : OperationWalk.packagesOf(loader.getRoot())) {
@@ -225,7 +228,8 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
         String ctx = w.use(runtime + ".BodyContext");
         boolean hasPolicy = !permissions(pkg).isEmpty();
         String request = hasPolicy ? w.use(runtime + ".PermissionRequest") : null;
-        String refusal = hasPolicy ? w.use(runtime + ".ServiceRefusal") : null;
+        String refusal = (hasPolicy || timersOn) ? w.use(runtime + ".ServiceRefusal") : null;
+        if (timersOn) w.use("com.metaobjects.timers.CallTimers");
         w.doc("GENERATED — the service of " + label(pkg) + "'s declared operations (ADR-0067 layer 4).",
             GeneratorUtil.EDIT_NOTE,
             "Each operation asks the policy, then calls its body. Build",
@@ -274,18 +278,39 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
             + ", then the body.");
         String out = outputTypeOf(op, fr019Config);
         try (CodeWriter.Block m = w.block("public " + out + " " + op.name() + "(" + String.join(", ", params) + ") {")) {
-            if (op.permission() != null) {
-                w.line("check(" + SpringJavaWriter.str(op.permission()) + ", actor, " + keyArg + ", " + inputArg + ");");
+            if (timersOn) {
+                String ownerName = op.target() != null ? op.target().getName()
+                    : (op.node().getParent() != null ? op.node().getParent().getName() : op.node().getName());
+                w.line("CallTimers.Scope __t = CallTimers.openLayer("
+                    + SpringJavaWriter.str(ownerName) + ", " + SpringJavaWriter.str(op.name()) + ");");
+                try (CodeWriter.Block t = w.block("try {", "} catch (Throwable __e) {")) {
+                    writeOperationBody(w, op, ctx, out, keyArg, inputArg);
+                }
+                try (CodeWriter.Block c = w.block("", "} finally {")) {
+                    w.line("if (!(__e instanceof ServiceRefusal __r && __r.status() < 500)) __t.fail();");
+                    w.line("throw __e;");
+                }
+                try (CodeWriter.Block f = w.bodyBlock()) {
+                    w.line("__t.close();");
+                }
+            } else {
+                writeOperationBody(w, op, ctx, out, keyArg, inputArg);
             }
-            List<String> errs = new ArrayList<>();
-            for (String e : op.errors()) errs.add(SpringJavaWriter.str(e));
-            String context = "new " + ctx + "<>(actor, " + keyArg + ", java.util.Set.of(" + String.join(", ", errs) + "))";
-            List<String> args = new ArrayList<>();
-            if (op.input() != null) args.add("input");
-            if (op.many()) args.add("query");
-            args.add(context);
-            String call = "bodies." + op.name() + "(" + String.join(", ", args) + ");";
-            w.line(("void".equals(out) ? "" : "return ") + call);
         }
+    }
+
+    protected void writeOperationBody(SpringJavaWriter w, Operation op, String ctx, String out, String keyArg, String inputArg) {
+        if (op.permission() != null) {
+            w.line("check(" + SpringJavaWriter.str(op.permission()) + ", actor, " + keyArg + ", " + inputArg + ");");
+        }
+        List<String> errs = new ArrayList<>();
+        for (String e : op.errors()) errs.add(SpringJavaWriter.str(e));
+        String context = "new " + ctx + "<>(actor, " + keyArg + ", java.util.Set.of(" + String.join(", ", errs) + "))";
+        List<String> args = new ArrayList<>();
+        if (op.input() != null) args.add("input");
+        if (op.many()) args.add("query");
+        args.add(context);
+        String call = "bodies." + op.name() + "(" + String.join(", ", args) + ");";
+        w.line(("void".equals(out) ? "" : "return ") + call);
     }
 }

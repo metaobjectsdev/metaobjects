@@ -831,6 +831,38 @@ Java-specific: the body keys are read off the raw `JsonNode`
 (`UnknownBodyKeys`, shipped with the generated runtime) before the body is bound, so under
 `reject` the generated create handler takes `@RequestBody JsonNode body` rather than the DTO.
 
+### Call timers: the `timers` block
+
+Off by default. Adding `"timers": { "generate": true }` to `.metaobjects/config.json` emits call
+timers into generated Spring controllers (`SpringControllerGenerator`), declared-operation
+services (`SpringServiceGenerator`), and `ObjectManagerDB` persistence calls. Absent or `false`
+leaves generated code byte-identical. Nothing about timers is metadata.
+
+```json
+{
+  "timers": { "generate": true }
+}
+```
+
+Timers live in `com.metaobjects.timers` (`metaobjects-metadata`, zero new dependencies, no
+background thread). Each `(name, kind)` pair keeps one fixed-size, thread-safe record — calls,
+failures, total, fastest, slowest and 100 logarithmic buckets for `p50Ms`, `p95Ms` and `p99Ms` —
+capped at 10,000 distinct names per process with a single overflow row (`__other__` / `overflow`)
+for any beyond the cap. A call that passes through multiple instrumented layers (for example a
+generated Spring controller calling `ObjectManagerDB`) is timed once at the outermost layer. A
+failing or throwing call is counted and its exception passes through unchanged; timer internals
+never cause a call to fail. Reading via `CallTimers.snapshot()` never resets counters.
+
+Hand-written code can time any step in one line, whether `timers.generate` is on or off:
+
+```java
+import com.metaobjects.timers.CallTimers;
+
+Quote quote = CallTimers.timed("acme::shipping::Shipment", "priceCheck", () -> priceOrder(order));
+```
+
+Pass the full model name (`package::Entity`) so the row matches generated rows.
+
 ### Which fields a list sorts on
 
 By default a generated list accepts `?sort=` on every scalar field that is not a credential, marked

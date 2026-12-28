@@ -14,6 +14,7 @@ import com.metaobjects.generator.spring.SpringTypeMapper;
 import com.metaobjects.generator.spring.TphPlan;
 
 import com.metaobjects.config.ApiSettings;
+import com.metaobjects.config.TimersSettings;
 import com.metaobjects.field.MetaField;
 import com.metaobjects.field.ObjectField;
 import com.metaobjects.query.FilterOps;
@@ -201,6 +202,34 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      * otherwise. Set with the controller's {@code hidden} list and read by {@link #writeConstraintCatch}.
      */
     protected String redactAs;
+    protected String timerEntity;
+    protected boolean timerHasRefusal;
+
+    protected interface TimedClose extends AutoCloseable {
+        @Override void close();
+    }
+
+    protected boolean timersEnabled(MetaObject entity) {
+        return loader != null ? loader.getRoot().getTimersSettings().generate() : TimersSettings.of(entity).generate();
+    }
+
+    protected TimedClose timedBody(SpringJavaWriter w, String op) {
+        if (timerEntity == null) return () -> {};
+        w.line("CallTimers.Scope __t = CallTimers.openLayer(" + javaLiteral(timerEntity) + ", " + javaLiteral(op) + ");");
+        CodeWriter.Block t = w.block("try {", "} catch (Throwable __e) {");
+        return () -> {
+            t.close();
+            try (CodeWriter.Block c = w.block("", "} finally {")) {
+                w.line(timerHasRefusal
+                    ? "if (!(__e instanceof ServiceRefusal __r && __r.status() < 500)) __t.fail();"
+                    : "__t.fail();");
+                w.line("throw __e;");
+            }
+            try (CodeWriter.Block f = w.bodyBlock()) {
+                w.line("__t.close();");
+            }
+        };
+    }
 
     @Override
     public void execute(MetaDataLoader loader) {
@@ -220,6 +249,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         Set<String> guardedPackages = new LinkedHashSet<>();
         for (MetaObject declared : loader.getMetaObjects()) {
             redactAs = null;
+            timerEntity = null;
+            timerHasRefusal = false;
             if (!isSelected(declared)) continue;
             // FR-044: a served report is emitted from its read model; any other report
             // has no shape and emits nothing.
@@ -533,6 +564,9 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         SpringJavaWriter w = newWriter(pkg);
         useWritableImports(w);
         if (guarded) useGuardImports(w);
+        timerEntity = timersEnabled(entity) ? entity.getName() : null;
+        timerHasRefusal = guarded;
+        if (timerEntity != null) w.use("com.metaobjects.timers.CallTimers");
         List<String> doc = new ArrayList<>();
         doc.add("GENERATED — REST controller for " + shortName + " entity. Implements the cross-port API contract.");
         doc.add("");
@@ -667,7 +701,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         String head = bindsRaw
             ? "public ResponseEntity<?> create(@RequestBody JsonNode body" + reqParam + ") {"
             : "public ResponseEntity<?> create(@RequestBody " + dtoName + " dto" + reqParam + ") {";
-        try (CodeWriter.Block m = w.block(head)) {
+        try (CodeWriter.Block m = w.block(head); TimedClose __tb = timedBody(w, "create")) {
             writePermissionCheck(w, permission);
             if (bindsRaw) writeFillDefaults(w, dtoName, defaultPuts, api.rejectsUnknownFields(), createGroup.allowedFields());
             // #484: a @formExclude / credential value is IGNORED (never rejected): the DTO is rebuilt
@@ -748,7 +782,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("@RequestMapping(value = \"/{id}\", method = { RequestMethod.PATCH, RequestMethod.PUT })");
         try (CodeWriter.Block m = w.block(
-                "public ResponseEntity<?> update(@PathVariable " + pkType + " id, @RequestBody JsonNode body" + reqParam + ") {")) {
+                "public ResponseEntity<?> update(@PathVariable " + pkType + " id, @RequestBody JsonNode body" + reqParam + ") {");
+             TimedClose __tb = timedBody(w, "update")) {
             writePermissionCheck(w, permission);
             writeUnknownFieldsGuard(w, api);
             writePatchBinding(w, patchName, dtoName);
@@ -786,7 +821,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
     protected void writeDeleteHandler(SpringJavaWriter w, String pkType, String permission) {
         String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("@DeleteMapping(\"/{id}\")");
-        try (CodeWriter.Block m = w.block("public ResponseEntity<?> delete(@PathVariable " + pkType + " id" + reqParam + ") {")) {
+        try (CodeWriter.Block m = w.block("public ResponseEntity<?> delete(@PathVariable " + pkType + " id" + reqParam + ") {");
+             TimedClose __tb = timedBody(w, "delete")) {
             writePermissionCheck(w, permission);
             try (CodeWriter.Block t = w.block("try {", CATCH_RUNTIME)) {
                 w.text("""
@@ -830,7 +866,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         try (CodeWriter.Block m = w.block("public ResponseEntity<?> "
                 + finder + "(@PathVariable " + pkType + " id, "
                 + "@RequestParam(required = false) String limit, "
-                + "@RequestParam(required = false) String offset" + reqParam + ") {")) {
+                + "@RequestParam(required = false) String offset" + reqParam + ") {");
+             TimedClose __tb = timedBody(w, nav.relationName())) {
             writePermissionCheck(w, permission);
             writeM2mBounds(w, maxLimit);
             try (CodeWriter.Block b = w.block("if (requestedLimit != null && requestedLimit == 0) {")) {
@@ -1028,6 +1065,9 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         SpringJavaWriter w = newWriter(pkg);
         useReadOnlyImports(w, entity, hasItem);
         if (guarded) useGuardImports(w);
+        timerEntity = timersEnabled(entity) ? entity.getName() : null;
+        timerHasRefusal = guarded;
+        if (timerEntity != null) w.use("com.metaobjects.timers.CallTimers");
         List<String> doc = new ArrayList<>();
         doc.add("GENERATED — READ-ONLY REST controller for the " + shortName + " " + noun + ".");
         if (!report) {
@@ -1414,7 +1454,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         if (reportExport) params.add(PARAM_FORMAT);
         params.add(PARAM_REQUEST);
         w.line("@GetMapping");
-        try (CodeWriter.Block m = openHandler(w, "list", params)) {
+        try (CodeWriter.Block m = openHandler(w, "list", params); TimedClose __tb = timedBody(w, "list")) {
             writePermissionCheck(w, permission);
             if (reportExport) writeFormatBranch(w, export ? "exportCsv(format, withCount, request)" : null);
             String bad = export ? "badRequest(" : "ResponseEntity.badRequest().body(";
@@ -1513,7 +1553,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         if (reportExport) params.add(PARAM_FORMAT);
         params.add(PARAM_REQUEST);
         w.line("@GetMapping");
-        try (CodeWriter.Block m = openHandler(w, "list", params)) {
+        try (CodeWriter.Block m = openHandler(w, "list", params); TimedClose __tb = timedBody(w, "list")) {
             writePermissionCheck(w, permission);
             if (export) {
                 try (CodeWriter.Block b = w.block("if (format != null) {")) {
@@ -1682,7 +1722,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
     protected void writeGetByIdHandler(SpringJavaWriter w, String pkType, List<String> hidden, String permission) {
         String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("@GetMapping(\"/{id}\")");
-        try (CodeWriter.Block m = w.block("public ResponseEntity<?> get(@PathVariable " + pkType + " id" + reqParam + ") {")) {
+        try (CodeWriter.Block m = w.block("public ResponseEntity<?> get(@PathVariable " + pkType + " id" + reqParam + ") {");
+             TimedClose __tb = timedBody(w, "get")) {
             writePermissionCheck(w, permission);
             w.line("return repository.findById(id)");
             w.continuation(".<ResponseEntity<?>>map(" + okMapper(hidden) + ")");
@@ -1750,6 +1791,9 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         // exactly the vanilla update handler's dependency set.
         useWritableImports(w);
         if (guarded) useGuardImports(w);
+        timerEntity = timersEnabled(base) ? base.getName() : null;
+        timerHasRefusal = guarded;
+        if (timerEntity != null) w.use("com.metaobjects.timers.CallTimers");
         List<String> doc = new ArrayList<>();
         doc.add("GENERATED — TPH discriminator-base controller for " + shortName
             + " (polymorphic collection + per-subtype CRUD).");
@@ -1861,7 +1905,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         if (export) params.set(0, "@RequestParam(required = false, name = \"withCount\") String withCount");
         if (reportExport) params.add(PARAM_FORMAT);
         params.add(PARAM_REQUEST);
-        try (CodeWriter.Block m = openHandler(w, "list", params)) {
+        try (CodeWriter.Block m = openHandler(w, "list", params); TimedClose __tb = timedBody(w, "list")) {
             writePermissionCheck(w, permission);
             if (reportExport) writeFormatBranch(w, export ? "exportCsv(format, withCount, request)" : null);
             writeListQueryCore(w, "request.getQueryString(), LIST_RULES" + (reportExport ? ", \"format\"" : ""),
@@ -1885,7 +1929,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("// Polymorphic get — one row of whatever subtype it is.");
         w.line("@GetMapping(\"/{id}\")");
-        try (CodeWriter.Block m = w.block("public ResponseEntity<?> get(@PathVariable " + pkType + " id" + reqParam + ") {")) {
+        try (CodeWriter.Block m = w.block("public ResponseEntity<?> get(@PathVariable " + pkType + " id" + reqParam + ") {");
+             TimedClose __tb = timedBody(w, "get")) {
             writePermissionCheck(w, permission);
             w.line("return repository.findById(id)");
             w.continuation(".<ResponseEntity<?>>map(" + okMapper(hidden) + ")");
@@ -1902,6 +1947,9 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         String disc = st.value();                    // discriminator value (e.g. "Bridge")
         String suffix = SpringNaming.capitalize(disc); // method-name suffix (e.g. "Bridge")
         boolean guarded = api.isGuardRequired();
+        String prevTimerEntity = timerEntity;
+        if (timerEntity != null) timerEntity = st.entity().getName();
+        try {
         w.line("// --- subtype " + disc + " (segment /" + seg + ") ---");
         writeTphSubtypeList(w, seg, disc, suffix, repoName, allowlistName, api, hidden,
             guarded ? CrudPermissions.permission(st.entity(), CrudPermissions.VERB_LIST) : null,
@@ -1925,6 +1973,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             writeTphSubtypeM2mHandler(w, st, seg, disc, nav, pkType, api.pagination(),
                 guarded ? CrudPermissions.m2mTargetListPermission(st.entity(), nav.relationName()) : null);
         }
+        } finally { timerEntity = prevTimerEntity; }
     }
 
     /** Per-subtype list, scoped by the discriminator. */
@@ -1936,7 +1985,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         if (export) params.add("@RequestParam(required = false, name = \"withCount\") String withCount");
         if (reportExport) params.add(PARAM_FORMAT);
         params.add(PARAM_REQUEST);
-        try (CodeWriter.Block m = openHandler(w, "list" + suffix, params)) {
+        try (CodeWriter.Block m = openHandler(w, "list" + suffix, params); TimedClose __tb = timedBody(w, "list")) {
             writePermissionCheck(w, permission);
             if (reportExport) {
                 writeFormatBranch(w, export ? "exportCsv" + suffix + "(format, withCount, request)" : null);
@@ -1960,7 +2009,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                                       List<String> hidden, String permission) {
         String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("@GetMapping(\"/" + seg + "/{id}\")");
-        try (CodeWriter.Block m = w.block("public ResponseEntity<?> get" + suffix + "(@PathVariable " + pkType + " id" + reqParam + ") {")) {
+        try (CodeWriter.Block m = w.block("public ResponseEntity<?> get" + suffix + "(@PathVariable " + pkType + " id" + reqParam + ") {");
+             TimedClose __tb = timedBody(w, "get")) {
             writePermissionCheck(w, permission);
             w.line("return repository.findByIdAndType(id, \"" + disc + "\")");
             w.continuation(".<ResponseEntity<?>>map(" + okMapper(hidden) + ")");
@@ -2020,7 +2070,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         String head = bindsRaw
             ? "public ResponseEntity<?> create" + suffix + "(@RequestBody JsonNode body" + reqParam + ") {"
             : "public ResponseEntity<?> create" + suffix + "(@RequestBody " + dtoName + " dto" + reqParam + ") {";
-        try (CodeWriter.Block m = w.block(head)) {
+        try (CodeWriter.Block m = w.block(head); TimedClose __tb = timedBody(w, "create")) {
             writePermissionCheck(w, permission);
             if (bindsRaw) writeFillDefaults(w, dtoName, subDefaultPuts, api.rejectsUnknownFields(), stCreateGroup.allowedFields());
             w.line("ValidationIssues __issues = new ValidationIssues();");
@@ -2108,7 +2158,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("@RequestMapping(value = \"/" + seg + "/{id}\", method = { RequestMethod.PATCH, RequestMethod.PUT })");
         try (CodeWriter.Block m = w.block("public ResponseEntity<?> update" + suffix + "(@PathVariable " + pkType
-                + " id, @RequestBody JsonNode body" + reqParam + ") {")) {
+                + " id, @RequestBody JsonNode body" + reqParam + ") {");
+             TimedClose __tb = timedBody(w, "update")) {
             writePermissionCheck(w, permission);
             writeUnknownFieldsGuard(w, api);
             writePatchBinding(w, subPatch, subDto);
@@ -2144,7 +2195,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                                          String permission) {
         String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("@DeleteMapping(\"/" + seg + "/{id}\")");
-        try (CodeWriter.Block m = w.block("public ResponseEntity<?> delete" + suffix + "(@PathVariable " + pkType + " id" + reqParam + ") {")) {
+        try (CodeWriter.Block m = w.block("public ResponseEntity<?> delete" + suffix + "(@PathVariable " + pkType + " id" + reqParam + ") {");
+             TimedClose __tb = timedBody(w, "delete")) {
             writePermissionCheck(w, permission);
             try (CodeWriter.Block t = w.block("try {", CATCH_RUNTIME)) {
                 w.line("if (repository.deleteByIdAndType(id, \"" + disc + "\")) return ResponseEntity.noContent().build();");
@@ -2189,7 +2241,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         try (CodeWriter.Block m = w.block("public ResponseEntity<?> " + subFinder
                 + "(@PathVariable " + pkType + " id, "
                 + "@RequestParam(required = false) String limit, "
-                + "@RequestParam(required = false) String offset" + reqParam + ") {")) {
+                + "@RequestParam(required = false) String offset" + reqParam + ") {");
+             TimedClose __tb = timedBody(w, nav.relationName())) {
             writePermissionCheck(w, permission);
             writeM2mBounds(w, maxLimit);
             try (CodeWriter.Block b = w.block("if (repository.findByIdAndType(id, \"" + disc + "\").isEmpty()) {")) {

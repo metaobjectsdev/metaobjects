@@ -292,6 +292,17 @@ public class MetaRoot extends MetaData implements com.metaobjects.database.Physi
         this.migrateSettings = (migrateSettings != null) ? migrateSettings : com.metaobjects.config.MigrateSettings.DEFAULT;
     }
 
+    private transient com.metaobjects.config.TimersSettings timersSettings =
+        com.metaobjects.config.TimersSettings.DEFAULT;
+
+    public com.metaobjects.config.TimersSettings getTimersSettings() {
+        return timersSettings;
+    }
+
+    public void setTimersSettings(com.metaobjects.config.TimersSettings timersSettings) {
+        this.timersSettings = (timersSettings != null) ? timersSettings : com.metaobjects.config.TimersSettings.DEFAULT;
+    }
+
     /** The project's wire-format setting for this tree. Never {@code null}. */
     public com.metaobjects.config.WireFormat getWireFormat() {
         return wireFormat;

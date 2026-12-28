@@ -30,5 +30,6 @@ public final class ProjectSettings {
         root.setTenancySet(config.map(NeutralConfig::isTenancySet).orElse(false));
         root.setRulesSettings(config.map(NeutralConfig::getRulesSettings).orElse(RulesSettings.DEFAULT));
         root.setMigrateSettings(config.map(NeutralConfig::getMigrateSettings).orElse(MigrateSettings.DEFAULT));
+        root.setTimersSettings(config.map(NeutralConfig::getTimersSettings).orElse(TimersSettings.DEFAULT));
     }
 }
