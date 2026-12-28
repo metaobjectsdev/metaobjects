@@ -5,10 +5,12 @@ import {
   MetaDataLoader,
   canonicalSerializeEffective,
   groupViews as serverGroupViews,
+  screenMap,
   takesInput as serverTakesInput,
 } from "@metaobjectsdev/metadata";
 import {
   buildListDescriptor,
+  buildPlacesDescriptor,
   choiceEntriesFor,
   commandTargetOf,
   crudPermissionFor,
@@ -608,5 +610,6 @@ describe("loadMetaModel + browser groupViews parity against /_meta", () => {
         genSurface.actions.map((a: Record<string, unknown>) => ({ name: a.name, opens: a.opens })),
       );
     }
+    expect(buildPlacesDescriptor(browserModel).arrows).toEqual(screenMap(root).arrows);
   });
 });

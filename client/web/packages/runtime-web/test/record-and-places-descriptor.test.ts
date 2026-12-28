@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { MetaDataLoader, canonicalSerializeEffective, screenMap } from "@metaobjectsdev/metadata";
+import {
+  MetaDataLoader, canonicalSerializeEffective, composeRegistry, coreProviders, screenMap,
+} from "@metaobjectsdev/metadata";
 import { buildPlacesDescriptor, buildRecordDescriptor, loadMetaModel } from "../src/index.js";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../../../..");
@@ -138,6 +140,65 @@ describe("buildRecordDescriptor & buildPlacesDescriptor", () => {
       createParentField: "customerId",
     });
     expect(o2m.columns.map((c) => c.field)).not.toContain("customerId");
+  });
+
+  test("a bare to-one entry is a relationship-labelled hotlink and a reserved action name is no section", async () => {
+    const source = JSON.parse(RECORD_PARITY_MODEL);
+    const order = source["metadata.root"].children[3]["object.entity"];
+    order.children.find((c: { "group.views"?: { name: string } }) => c["group.views"]?.name === "view")["group.views"]["@views"] = ["customer", "update"];
+    order.children.push({ "group.views": { name: "update", "@views": ["code"] } });
+    const loaded = await MetaDataLoader.fromString(JSON.stringify(source), "json", { strict: true });
+    expect(loaded.errors).toEqual([]);
+
+    const record = buildRecordDescriptor(loadMetaModel(canonicalSerializeEffective(loaded.root)), "Order");
+
+    expect(record.leadingFields).toMatchObject([
+      { key: "customer", field: "customerId", label: "Customer", view: "hotlink", link: true, reference: { entity: "Customer", path: "/customers" } },
+    ]);
+    expect(record.references.map((r) => r.fieldName)).toEqual(["customerId"]);
+    expect(record.blocks).toEqual([]);
+  });
+
+  test("places paths, addressability and step arrows match the generated screens", async () => {
+    const { screensPlacesModelOf } = await import(resolve(REPO_ROOT, "server/typescript/packages/codegen-ts/src/screens-places-walk.ts"));
+    const page = (pkg: string, name: string, extra: Record<string, unknown> = {}) => ({ "place.page": { name, package: pkg, ...extra } });
+    const source = JSON.stringify({
+      "metadata.root": {
+        children: [
+          {
+            "object.entity": {
+              package: "shop",
+              name: "Item",
+              children: [
+                { "source.rdb": { "@table": "items" } },
+                { "field.long": { name: "id" } },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+                { "group.views": { name: "list", "@views": ["id"] } },
+                { "group.views": { name: "view", "@views": ["id"] } },
+                { "group.views": { name: "create", "@views": ["id"] } },
+                { "group.views": { name: "recent", extends: "Item.list", "@views": ["id"] } },
+                { "group.views": { name: "brief", extends: "Item.view", "@views": ["id"] } },
+                { "group.views": { name: "quick", extends: "Item.create", "@views": ["id"] } },
+              ],
+            },
+          },
+          page("shop", "home", { "@opens": ["wizard"] }),
+          page("shop", "report"),
+          page("other", "report"),
+          page("shop", "wizard", { children: [{ "place.page": { name: "pick", "@opens": ["report"] } }] }),
+          { "system.software": { name: "Shop", children: [{ "app.client": { name: "web", "@shell": "home" } }] } },
+        ],
+      },
+    });
+    const loaded = await MetaDataLoader.fromString(source, "json", { strict: true, registry: composeRegistry(coreProviders) });
+    expect(loaded.errors).toEqual([]);
+
+    const runtime = buildPlacesDescriptor(loadMetaModel(canonicalSerializeEffective(loaded.root)));
+    const paths = (places: readonly { name: string; addressable: boolean; defaultPath: string | null }[]) =>
+      places.map((p) => ({ name: p.name, addressable: p.addressable, defaultPath: p.defaultPath }));
+
+    expect(paths(runtime.places)).toEqual(paths(screensPlacesModelOf(loaded.root).places));
+    expect(runtime.arrows).toEqual(screenMap(loaded.root).arrows);
   });
 
   test("places descriptor matches server screenMap places on fixtures/screen-map-conformance/model.json", async () => {

@@ -121,11 +121,7 @@ describe("buildFormDescriptor & buildFormSchema", () => {
     // Defaults, lock field, dependent rules, and reference pickers agree with codegen-ts.
     expect(orderDesc.config.modelDefaults).toEqual(extractModelDefaults(serverOrder));
     expect(orderDesc.config.lockField).toBe(findLockField(serverOrder));
-    expect(orderDesc.config.dependentRules).toEqual(
-      extractDependentFieldRules(serverOrder).map((r: { kind: string; field: string; when: string; equals: unknown }) => ({
-        kind: r.kind, field: r.field, when: r.when, equals: r.equals,
-      })),
-    );
+    expect(orderDesc.config.dependentRules).toEqual(extractDependentFieldRules(serverOrder));
 
     const serverPickers = extractReferencePickers(serverOrder, loaded.root);
     expect(Object.keys(orderDesc.pickers)).toEqual([...serverPickers.keys()]);
@@ -198,6 +194,16 @@ describe("buildFormDescriptor & buildFormSchema", () => {
     // Valid create payload passes.
     const good = desc.createSchema.safeParse({ customerId: 1, code: "ORD-100", kind: "standard", gift: false, total: 250 });
     expect(good.success).toBe(true);
+
+    // presentIff: required while its gate holds, refused while it does not.
+    const express = { customerId: 1, code: "ORD-100", kind: "express", gift: false };
+    expect(desc.createSchema.safeParse(express).success).toBe(false);
+    expect(desc.createSchema.safeParse({ ...express, rushNote: "today" }).success).toBe(true);
+    expect(desc.createSchema.safeParse({ ...express, kind: "standard", rushNote: "today" }).success).toBe(false);
+    expect(desc.createSchema.safeParse({ ...express, kind: "standard", gift: "true" }).success).toBe(false);
+
+    // The lifecycle field takes no input on create, so the create layout does not show it.
+    expect(desc.createLayout.map((n) => (n.kind === "field" ? n.entry.field.name : n.kind))).toEqual(["customerId", "section"]);
 
     // Joined section updateSchema enforces Customer.email.entry view regex validator.
     const joined = desc.config.joinedSections![0]!;

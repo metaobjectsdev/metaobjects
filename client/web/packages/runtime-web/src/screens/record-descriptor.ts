@@ -11,7 +11,7 @@ import {
 } from "@metaobjectsdev/metadata/constants";
 import type { MetaFieldRead, MetaModelRead, MetaNodeRead, MetaRead, MetaViewRead } from "../meta-read.js";
 import {
-  crudPermissionFor, entryCurrency, entryLabel, entryViewKind, findGroup, groupViews,
+  choiceEntriesFor, crudPermissionFor, entryCurrency, entryLabel, entryViewKind, findGroup, findSectionGroup, groupViews,
   isCredentialField, pkFieldsOf, referenceTargetFor, resolveObjectRef, strList,
 } from "./group-views.js";
 import { buildActionsDescriptor, type RuntimeActionDescriptor } from "./list-descriptor.js";
@@ -105,6 +105,12 @@ export function buildRecordDescriptor(
   const refSeen = new Set<string>();
   const relatedLists: RelatedListDescriptor[] = [];
 
+  const trackReference = (fieldName: string, reference: ReferenceTargetSpec): void => {
+    if (refSeen.has(`${fieldName}\0${reference.path}`)) return;
+    refSeen.add(`${fieldName}\0${reference.path}`);
+    references.push({ fieldName, reference });
+  };
+
   const makeField = (owner: MetaRead, key: string, field: MetaFieldRead, view: MetaViewRead | undefined, trackRef: boolean): RecordFieldDescriptor | undefined => {
     if (isCredentialField(field)) return undefined;
     const viewKind = view?.subType ?? (field.subType === FIELD_SUBTYPE_OBJECT ? FIELD_SUBTYPE_OBJECT : entryViewKind(field, view));
@@ -114,10 +120,7 @@ export function buildRecordDescriptor(
     const refTitle = ref?.target.attr(DOC_ATTR_TITLE);
     const label = entryLabel(field, view, ref !== undefined ? { entity: ref.entity, title: typeof refTitle === "string" && refTitle.length > 0 ? refTitle : undefined } : undefined);
     const currency = entryCurrency(field, view);
-    if (trackRef && refSpec !== undefined && !refSeen.has(`${field.name}\0${refSpec.path}`)) {
-      refSeen.add(`${field.name}\0${refSpec.path}`);
-      references.push({ fieldName: field.name, reference: refSpec });
-    }
+    if (trackRef && refSpec !== undefined) trackReference(field.name, refSpec);
     return {
       key, field: field.name, label, view: viewKind, isArray: field.isArray === true,
       ...(currency !== undefined ? { currency } : {}), ...(refSpec !== undefined ? { reference: refSpec } : {}),
@@ -211,11 +214,18 @@ export function buildRecordDescriptor(
               const target = resolveObjectRef(model, rel.attr(RELATIONSHIP_ATTR_OBJECT_REF), object.package ?? model.package);
               const fk = target ? resolveFkOn(model, object, target, rel.attr(RELATIONSHIP_ATTR_SOURCE_REF_FIELD)) : undefined;
               const fkField = fk ? fieldMap.get(fk) : undefined;
-              if (fkField) { const e = makeField(object, text, fkField, fkField.views()[0], true); if (e) pending.push(e); }
+              if (target !== undefined && fkField !== undefined && !isCredentialField(fkField)) {
+                const reference: ReferenceTargetSpec = {
+                  entity: target.name, path: objectAddressOf(model, target), pkField: pkFieldsOf(target)[0] ?? "id",
+                  choice: choiceEntriesFor(model, target), ...(opts.maxLimit !== undefined ? { maxLimit: opts.maxLimit } : {}),
+                };
+                trackReference(fkField.name, reference);
+                pending.push({ key: text, field: fkField.name, label: titleOf(rel, rel.name), view: VIEW_SUBTYPE_HOTLINK, isArray: fkField.isArray === true, reference, link: true });
+              }
             }
             continue;
           }
-          const sub = findGroup(object, text);
+          const sub = findSectionGroup(object, text);
           if (sub !== undefined && !visiting.has(sub.name)) {
             flush(); seenBlock = true; visiting.add(sub.name);
             const inner = walk(sub, false);

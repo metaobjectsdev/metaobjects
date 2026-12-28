@@ -195,6 +195,13 @@ export function commandTargetOf(
   return { target, ...(keys.length === 1 && !keys[0]!.isArray ? { keyField: keys[0]!.name } : {}) };
 }
 
+/** Whether a command addresses one row: its input borrows one entity's whole key, with no array field. */
+export function commandIsKeyed(model: MetaModelRead, op: MetaOperationRead, apiPkg?: string): boolean {
+  const input = resolveObjectRef(model, op.attr(OPERATION_ATTR_INPUT_REF), op.package ?? apiPkg ?? model.package);
+  const borrowed = input?.subType === OBJECT_SUBTYPE_VALUE ? [...borrowedKeys(model, input).values()] : [];
+  return borrowed.length === 1 && !borrowed[0]!.some((f) => f.isArray);
+}
+
 export function restPathFor(object: MetaRead, model?: MetaModelRead): string {
   if (model !== undefined) return objectAddressOf(model, object);
   const custom = object.attr(OBJECT_ATTR_COLLECTION_NAME);
@@ -296,6 +303,12 @@ export function referenceTargetFor(
 
 export function findGroup(object: MetaRead, name: string): MetaNodeRead | undefined {
   return object.groups?.().find((g) => g.subType === GROUP_SUBTYPE_VIEWS && g.name === name);
+}
+
+/** The `group.views` a member name nests; on an entity "create"/"update" name the built-in action instead. */
+export function findSectionGroup(object: MetaRead, name: string): MetaNodeRead | undefined {
+  const isActionName = object.subType === OBJECT_SUBTYPE_ENTITY && (name === GROUP_NAME_CREATE || name === GROUP_NAME_UPDATE);
+  return isActionName ? undefined : findGroup(object, name);
 }
 
 function isRequired(field: MetaFieldRead): boolean {
@@ -418,8 +431,7 @@ export function groupViews(model: MetaModelRead, object: MetaRead, name: string)
             out.push({ text, kind: "relationship", relationship: rel, ...(target ? { target } : {}), ...(section ? { section } : {}) });
             continue;
           }
-          const isActionName = isEntity && (text === GROUP_NAME_CREATE || text === GROUP_NAME_UPDATE);
-          const sub = isActionName ? undefined : findGroup(object, text);
+          const sub = findSectionGroup(object, text);
           if (sub !== undefined) {
             if (!visiting.has(sub.name)) { visiting.add(sub.name); walk(sub, sub); visiting.delete(sub.name); }
             continue;

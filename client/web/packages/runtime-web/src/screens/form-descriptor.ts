@@ -20,9 +20,9 @@ import {
   VIEW_SUBTYPE_IMAGE, databaseDefaultSpelling, isCurrentTimestampExpression,
 } from "@metaobjectsdev/metadata/constants";
 import type { MetaFieldRead, MetaModelRead, MetaNodeRead, MetaRead, MetaViewRead } from "../meta-read.js";
-import type { DependentFieldRule } from "./form-helpers.js";
+import { matchesDependentGate, type DependentFieldRule } from "./form-helpers.js";
 import {
-  crudPermissionFor, entryCurrency, entryLabel, entryViewKind, findGroup, groupViews,
+  crudPermissionFor, entryCurrency, entryLabel, entryViewKind, findGroup, findSectionGroup, groupViews,
   hasItemRouteFor, isCredentialField, lifecycleTransitionsOf, lineageOf, pkFieldsOf,
   resolveObjectRef, strList, takesInput,
 } from "./group-views.js";
@@ -138,11 +138,10 @@ function extractDependentRules(object: MetaRead): DependentFieldRule[] {
     const whenField = byName.get(when);
     if (!byName.has(field) || whenField === undefined || whenField.isArray) continue;
     const raw = v.attr(VALIDATOR_ATTR_EQUALS);
-    const numeric = NUMERIC_SUBTYPES.has(whenField.subType) && whenField.subType !== FIELD_SUBTYPE_DECIMAL;
-    const equals = whenField.subType === FIELD_SUBTYPE_BOOLEAN
-      ? raw === true || raw === "true" || raw === "1"
-      : numeric ? Number(raw) : String(raw);
-    out.push({ kind: v.subType === VALIDATOR_SUBTYPE_PRESENT_IFF ? "presentIff" : "requiredWhen", field, when, equals });
+    const isBoolean = whenField.subType === FIELD_SUBTYPE_BOOLEAN;
+    const numeric = NUMERIC_SUBTYPES.has(whenField.subType) && /^-?\d+(\.\d+)?$/.test(String(raw));
+    const equals = isBoolean ? ["true", "1", "TRUE"].includes(String(raw)) : numeric ? Number(raw) : String(raw);
+    out.push({ kind: v.subType === VALIDATOR_SUBTYPE_PRESENT_IFF ? "presentIff" : "requiredWhen", field, when, equals, numeric });
   }
   return out;
 }
@@ -207,12 +206,16 @@ export function buildFormSchema(
       for (const entry of inputEntries) {
         const { field, view, label } = entry;
         const val = data[field.name];
-        const presentIff = rules.filter((r) => r.field === field.name && r.kind === "presentIff");
-        if (presentIff.length > 0 && !presentIff.every((r) => data[r.when] === r.equals)) continue;
+        const own = rules.filter((r) => r.field === field.name);
+        const closed = own.some((r) => r.kind === "presentIff" && (mode === "create" || r.when in data) && !matchesDependentGate(r, data));
+        if (closed) {
+          if (val !== undefined && val !== null) issues.push({ path: [field.name], message: `${label} must be empty` });
+          continue;
+        }
         const validators = [...(field.validators?.() ?? []), ...(view?.validators?.() ?? [])];
         const allowEmptyStr = validators.some((v) => v.subType === VALIDATOR_SUBTYPE_LENGTH && v.attr(VALIDATOR_ATTR_MIN) === 0);
         const missing = val === undefined || val === null || (val === "" && !allowEmptyStr);
-        const isReq = hasRequiredValidator(field, view);
+        const isReq = hasRequiredValidator(field, view) || own.some((r) => matchesDependentGate(r, data));
         if (missing) {
           if (isReq && (mode === "create" || field.name in data)) {
             issues.push({ path: [field.name], message: `${label} is required` });
@@ -248,16 +251,6 @@ export function buildFormSchema(
             const min = v.attr(VALIDATOR_ATTR_MIN); const max = v.attr(VALIDATOR_ATTR_MAX);
             if (typeof min === "number" && val.length < min) issues.push({ path: [field.name], message: `Must have at least ${min} items` });
             if (typeof max === "number" && val.length > max) issues.push({ path: [field.name], message: `Must have at most ${max} items` });
-          }
-        }
-      }
-      for (const rule of rules) {
-        if (rule.kind !== "requiredWhen") continue;
-        if (data[rule.when] === rule.equals) {
-          const val = data[rule.field];
-          if (val === undefined || val === null || val === "") {
-            const label = inputEntries.find((e) => e.field.name === rule.field)?.label ?? humanizeWord(rule.field);
-            issues.push({ path: [rule.field], message: `${label} is required` });
           }
         }
       }
@@ -332,11 +325,13 @@ export function buildFormDescriptor(
 
   const buildLayout = (mode: "create" | "update"): RuntimeFormLayoutNode[] => {
     const seenInput = new Set<string>();
+    const fieldNodes = (key: string, field: MetaFieldRead, view: MetaViewRead | undefined): RuntimeFormLayoutNode[] =>
+      isCredentialField(field) || field.name === discField || (mode === "create" && !canInput(field, mode))
+        ? [] : [{ kind: "field", entry: makeEntry(key, field, view, mode, seenInput) }];
     const group = findGroup(object, mode);
     if (group === undefined) {
       return groupViews(model, object, mode)
-        .filter((e) => e.kind === "field" && e.field !== undefined && !isCredentialField(e.field) && e.field.name !== discField)
-        .map((e) => ({ kind: "field", entry: makeEntry(e.text, e.field!, e.view, mode, seenInput) }));
+        .flatMap((e) => (e.kind === "field" && e.field !== undefined ? fieldNodes(e.text, e.field, e.view) : []));
     }
     const fieldMap = new Map(object.fields().map((f) => [f.name, f] as const));
     const relMap = new Map((object.relationships?.() ?? []).map((r) => [r.name, r] as const));
@@ -348,14 +343,15 @@ export function buildFormDescriptor(
         if (dot < 0) {
           const f = fieldMap.get(text);
           if (f !== undefined) {
-            if (!isCredentialField(f) && f.name !== discField) items.push({ kind: "field", entry: makeEntry(text, f, f.views()[0], mode, seenInput) });
+            items.push(...fieldNodes(text, f, f.views()[0]));
             continue;
           }
-          const sub = findGroup(object, text);
+          const sub = findSectionGroup(object, text);
           if (sub !== undefined && !visiting.has(sub.name)) {
             visiting.add(sub.name);
             const rawT = sub.attr(DOC_ATTR_TITLE);
-            items.push({ kind: "section", key: sub.name, title: typeof rawT === "string" && rawT.length > 0 ? rawT : humanizeWord(sub.name), items: walk(sub) });
+            const inner = walk(sub);
+            if (mode === "update" || inner.length > 0) items.push({ kind: "section", key: sub.name, title: typeof rawT === "string" && rawT.length > 0 ? rawT : humanizeWord(sub.name), items: inner });
             visiting.delete(sub.name);
           }
         } else {
@@ -363,7 +359,7 @@ export function buildFormDescriptor(
           const f = fieldMap.get(left);
           const v = f?.views().find((x) => x.name === right);
           if (f !== undefined && v !== undefined) {
-            if (!isCredentialField(f) && f.name !== discField) items.push({ kind: "field", entry: makeEntry(text, f, v, mode, seenInput) });
+            items.push(...fieldNodes(text, f, v));
             continue;
           }
           const rel = relMap.get(left);

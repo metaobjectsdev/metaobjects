@@ -6,18 +6,19 @@ import {
   GROUP_NAME_CREATE, GROUP_NAME_LIST, GROUP_NAME_UPDATE, GROUP_NAME_VIEW,
   GROUP_SUBTYPE_VIEWS, IDENTITY_ATTR_FIELDS, IDENTITY_REFERENCE_ATTR_REFERENCES,
   IDENTITY_SUBTYPE_REFERENCE, OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_PROJECTION,
-  ORIGIN_PASSTHROUGH_ATTR_FROM, ORIGIN_PASSTHROUGH_ATTR_VIA, ORIGIN_SUBTYPE_PASSTHROUGH,
+  OPERATION_SUBTYPE_COMMAND, ORIGIN_PASSTHROUGH_ATTR_FROM, ORIGIN_PASSTHROUGH_ATTR_VIA, ORIGIN_SUBTYPE_PASSTHROUGH,
   PLACE_ATTR_OPENS, PROJECTION_SCREEN_GROUP_NAMES, RELATIONSHIP_ATTR_CARDINALITY,
   RELATIONSHIP_ATTR_OBJECT_REF, STANDARD_GROUP_NAMES, VIEW_SUBTYPE_HOTLINK,
 } from "@metaobjectsdev/metadata/constants";
 import type { MetaFieldRead, MetaModelRead, MetaPlaceRead, MetaRead } from "../meta-read.js";
 import {
-  crudPermissionFor, findGroup, groupViews, pkFieldsOf, resolveObjectRef, strList,
+  commandIsKeyed, commandTargetOf, crudPermissionFor, findGroup, groupViews, lifecycleTransitionsOf, lineageOf, pkFieldsOf,
+  resolveObjectRef, strList,
 } from "./group-views.js";
 import { buildActionsDescriptor } from "./list-descriptor.js";
 import {
   canonicalOpensTarget, derivedPlaceNameFor, isAppendOnlyObject, isDrawnObject,
-  objectAddressOf, objectVerbsOf, resolveWrittenPlace, screenKindOf, writtenPlaceNameFor,
+  objectAddressOf, objectVerbsOf, resolveWrittenPlace, screenKindOf, transitionDeclaringPackageOf, writtenPlaceNameFor,
 } from "./surface-rules.js";
 import { humanizeWord } from "./words.js";
 
@@ -61,7 +62,8 @@ function defaultPathFor(model: MetaModelRead, object: MetaRead, group: string, k
   if (group === GROUP_NAME_CREATE) return `${base}/new`;
   if (group === GROUP_NAME_UPDATE) return `${base}/:key/edit`;
   if (group === GROUP_NAME_VIEW) return `${base}/:key`;
-  return kind === GROUP_NAME_LIST ? `${base}/${group}` : `${base}/:key/${group}`;
+  const segment = `~${encodeURIComponent(group)}`;
+  return kind === GROUP_NAME_VIEW || kind === GROUP_NAME_UPDATE ? `${base}/:key/${segment}` : `${base}/${segment}`;
 }
 
 function derivedHotlinkTargetOf(model: MetaModelRead, obj: MetaRead, field: MetaFieldRead): MetaRead | undefined {
@@ -129,29 +131,29 @@ export function buildPlacesDescriptor(model: MetaModelRead): PlacesScreenDescrip
   const placeByName = new Map<string, RuntimePlaceDescriptor>();
   const writtenByName = new Map<string, MetaPlaceRead>();
 
-  const visitPlace = (p: MetaPlaceRead, parent: string | null) => {
+  const visitPlace = (p: MetaPlaceRead, parent: string | null, pkg: string | undefined) => {
     const isStep = parent !== null;
     const placeName = isStep ? p.name : writtenPlaceNameFor(model, p);
     writtenByName.set(placeName, p);
     const steps = p.places();
     const rawTitle = p.attr(DOC_ATTR_TITLE);
     const title = typeof rawTitle === "string" && rawTitle.length > 0 ? rawTitle : humanizeWord(p.name);
-    const ownerStub: MetaRead = { name: p.name, subType: "page", package: p.package, attr: p.attr, fields: () => [], layouts: () => [] };
+    const ownerStub: MetaRead = { name: p.name, subType: "page", package: pkg, attr: p.attr, fields: () => [], layouts: () => [] };
     for (const target of strList(p.attr(PLACE_ATTR_OPENS))) {
       addArrow(placeName, canonicalOpensTarget(model, ownerStub, target, false).place, "written");
     }
     const desc: RuntimePlaceDescriptor = {
       name: placeName, kind: isStep ? "step" : "page", title, parent, object: null, group: null,
       isFrame: !isStep && frameSet.has(placeName), hasSteps: steps.length > 0, addressable: !isStep,
-      defaultPath: isStep ? null : `/p/${placeName}`, permission: null, alwaysDenied: false,
+      defaultPath: isStep ? null : `/p/${encodeURIComponent(placeName)}`, permission: null, alwaysDenied: false,
       wordKey: `${placeName}.title`, opens: [],
     };
     places.push(desc);
     placeByName.set(desc.name, desc);
     if (steps[0] !== undefined) addArrow(placeName, steps[0].name, "free");
-    for (const step of steps) visitPlace(step, placeName);
+    for (const step of steps) visitPlace(step, placeName, pkg);
   };
-  for (const p of model.places?.() ?? []) visitPlace(p, null);
+  for (const p of model.places?.() ?? []) visitPlace(p, null, p.package);
 
   for (const obj of model.objects()) {
     if (!isDrawnObject(obj)) continue;
@@ -248,21 +250,39 @@ export function buildPlacesDescriptor(model: MetaModelRead): PlacesScreenDescrip
     if (isEntity) {
       for (const act of buildActionsDescriptor(model, obj)) {
         if (act.permission) permissions.add(act.permission);
-        if (act.opens?.place === undefined || act.name === "edit" || act.name === "delete") continue;
-        const defaultKind: RuntimePlaceKind = act.on === "row" ? GROUP_NAME_VIEW : GROUP_NAME_LIST;
+      }
+      const drawOpens = (raw: unknown, fromPkg: string | undefined, defaultKind: RuntimePlaceKind, action: string) => {
+        if (typeof raw !== "string" || raw === "") return;
+        const to = canonicalOpensTarget(model, obj, raw, false, fromPkg).place;
         for (const { group, kind } of derivedSpecs) {
           const dpName = derivedPlaceNameFor(model, obj, group)!;
-          if (kind === defaultKind || listedActions.get(dpName)?.has(act.name)) {
-            addArrow(dpName, act.opens.place, "written");
-          }
+          if (kind === defaultKind || listedActions.get(dpName)?.has(action)) addArrow(dpName, to, "written");
+        }
+      };
+      const lineage = lineageOf(model, obj);
+      for (const field of obj.fields()) {
+        for (const tr of lifecycleTransitionsOf(model, obj, field, lineage)) {
+          drawOpens(tr.attr(PLACE_ATTR_OPENS), transitionDeclaringPackageOf(model, obj, field.name, tr, lineage), GROUP_NAME_VIEW, tr.name);
+        }
+      }
+      for (const api of model.apis?.() ?? []) {
+        for (const op of api.operations()) {
+          if (op.subType !== OPERATION_SUBTYPE_COMMAND) continue;
+          const hit = commandTargetOf(model, op, api.package);
+          if (hit === undefined || !lineage.includes(hit.target)) continue;
+          drawOpens(op.attr(PLACE_ATTR_OPENS), op.package ?? api.package ?? model.package, commandIsKeyed(model, op, api.package) ? GROUP_NAME_VIEW : GROUP_NAME_LIST, op.name);
         }
       }
     }
   }
 
   const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  const incoming = new Set(arrows.map((a) => a.to));
   const finalizedPlaces = places
-    .map((p) => ({ ...p, opens: opensByPlace.get(p.name) ?? [] }))
+    .map((p) => ({
+      ...p, opens: opensByPlace.get(p.name) ?? [],
+      ...(p.isFrame && !incoming.has(p.name) ? { addressable: false, defaultPath: null } : {}),
+    }))
     .sort((a, b) => cmp(a.name, b.name));
   const sortedArrows = [...arrows].sort((a, b) => cmp(a.from, b.from) || cmp(a.to, b.to) || cmp(a.kind, b.kind));
   const finalByName = new Map(finalizedPlaces.map((p) => [p.name, p] as const));
