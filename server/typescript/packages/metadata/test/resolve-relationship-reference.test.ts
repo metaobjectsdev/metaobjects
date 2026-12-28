@@ -171,4 +171,183 @@ describe("resolveRelationshipReference", () => {
     const match = root.findObject("Match")!;
     expect(resolveRelationshipReference(match, "valid", teamOf(match))).toBeUndefined();
   });
+
+  test("composite @sourceRefField picks a candidate by a later column and refuses shared columns", async () => {
+    const doc = {
+      "metadata.root": {
+        package: "repro",
+        children: [
+          { "object.entity": { name: "Party", children: [
+            { "field.int": { name: "tenantId" } },
+            { "field.int": { name: "partyId" } },
+            { "identity.primary": { name: "pk", "@fields": ["tenantId", "partyId"] } },
+          ] } },
+          { "object.entity": { name: "Contract", children: [
+            { "field.int": { name: "id" } },
+            { "field.int": { name: "tenantId" } },
+            { "field.int": { name: "buyerId" } },
+            { "field.int": { name: "sellerId" } },
+            { "identity.primary": { name: "pk", "@fields": ["id"] } },
+            { "identity.reference": { name: "buyerRef", "@fields": ["tenantId", "buyerId"], "@references": "Party" } },
+            { "identity.reference": { name: "sellerRef", "@fields": ["tenantId", "sellerId"], "@references": "Party" } },
+            { "relationship.association": { name: "firstParty", "@objectRef": "Party", "@cardinality": "one", "@sourceRefField": "buyerId" } },
+            { "relationship.association": { name: "secondParty", "@objectRef": "Party", "@cardinality": "one", "@sourceRefField": "sellerId" } },
+          ] } },
+        ],
+      },
+    };
+    const { root, errors } = await new MetaDataLoader().load([
+      new InMemoryStringSource(JSON.stringify(doc), { id: "meta.repro.json" }),
+    ]);
+    expect(errors).toEqual([]);
+    const contract = root.findObject("Contract")!;
+    const party = root.findObject("Party")!;
+    expect(resolveRelationshipReference(contract, "firstParty", party, "buyerId")?.name).toBe("buyerRef");
+    expect(resolveRelationshipReference(contract, "secondParty", party, "sellerId")?.name).toBe("sellerRef");
+    // Shared first column must return undefined (never pick first declared, never fall through to name pairing)
+    expect(resolveRelationshipReference(contract, "buyer", party, "tenantId")).toBeUndefined();
+  });
+
+  test("composite @sourceRefField shared first column fails load even when name would pair", async () => {
+    const doc = {
+      "metadata.root": {
+        package: "repro",
+        children: [
+          { "object.entity": { name: "Party", children: [
+            { "field.int": { name: "tenantId" } },
+            { "field.int": { name: "partyId" } },
+            { "identity.primary": { name: "pk", "@fields": ["tenantId", "partyId"] } },
+          ] } },
+          { "object.entity": { name: "Contract", children: [
+            { "field.int": { name: "id" } },
+            { "field.int": { name: "tenantId" } },
+            { "field.int": { name: "buyerId" } },
+            { "field.int": { name: "sellerId" } },
+            { "identity.primary": { name: "pk", "@fields": ["id"] } },
+            { "identity.reference": { name: "buyerRef", "@fields": ["tenantId", "buyerId"], "@references": "Party" } },
+            { "identity.reference": { name: "sellerRef", "@fields": ["tenantId", "sellerId"], "@references": "Party" } },
+            { "relationship.association": { name: "buyer", "@objectRef": "Party", "@cardinality": "one", "@sourceRefField": "tenantId" } },
+          ] } },
+        ],
+      },
+    };
+    const { errors } = await new MetaDataLoader().load([
+      new InMemoryStringSource(JSON.stringify(doc), { id: "meta.repro.json" }),
+    ]);
+    expect(errors.map((e) => (e as { code?: string }).code)).toEqual(["ERR_INVALID_RELATIONSHIP"]);
+    const msg = errors[0]!.message;
+    expect(msg).toContain("buyerRef(tenantId, buyerId)");
+    expect(msg).toContain("sellerRef(tenantId, sellerId)");
+    expect(msg).toContain("only one of them");
+  });
+
+  test("composite three-part key picks by third column and refuses shared middle column", async () => {
+    const doc = {
+      "metadata.root": {
+        package: "repro",
+        children: [
+          { "object.entity": { name: "Hub", children: [
+            { "field.int": { name: "tenantId" } },
+            { "field.int": { name: "regionId" } },
+            { "field.string": { name: "hubCode" } },
+            { "identity.primary": { name: "pk", "@fields": ["tenantId", "regionId", "hubCode"] } },
+          ] } },
+          { "object.entity": { name: "Shipment", children: [
+            { "field.int": { name: "id" } },
+            { "field.int": { name: "tenantId" } },
+            { "field.int": { name: "regionId" } },
+            { "field.string": { name: "originCode" } },
+            { "field.string": { name: "destCode" } },
+            { "identity.primary": { name: "pk", "@fields": ["id"] } },
+            { "identity.reference": { name: "originRef", "@fields": ["tenantId", "regionId", "originCode"], "@references": "Hub" } },
+            { "identity.reference": { name: "destRef", "@fields": ["tenantId", "regionId", "destCode"], "@references": "Hub" } },
+            { "relationship.association": { name: "departure", "@objectRef": "Hub", "@cardinality": "one", "@sourceRefField": "originCode" } },
+            { "relationship.association": { name: "middle", "@objectRef": "Hub", "@cardinality": "one", "@sourceRefField": "regionId" } },
+          ] } },
+        ],
+      },
+    };
+    const { root, errors } = await new MetaDataLoader().load([
+      new InMemoryStringSource(JSON.stringify(doc), { id: "meta.repro.json" }),
+    ]);
+    expect(errors.map((e) => (e as { code?: string }).code)).toEqual(["ERR_INVALID_RELATIONSHIP"]);
+    expect(errors[0]!.message).toContain("originRef(tenantId, regionId, originCode)");
+    expect(errors[0]!.message).toContain("destRef(tenantId, regionId, destCode)");
+    expect(errors[0]!.message).toContain("only one of them");
+    const shipment = root.findObject("Shipment")!;
+    const hub = root.findObject("Hub")!;
+    expect(resolveRelationshipReference(shipment, "departure", hub, "originCode")?.name).toBe("originRef");
+    expect(resolveRelationshipReference(shipment, "arrival", hub, "destCode")?.name).toBe("destRef");
+    expect(resolveRelationshipReference(shipment, "middle", hub, "regionId")).toBeUndefined();
+  });
+
+  test("first-column match wins over later-column match when unique", async () => {
+    const doc = {
+      "metadata.root": {
+        package: "repro",
+        children: [
+          { "object.entity": { name: "Node", children: [
+            { "field.int": { name: "a" } },
+            { "field.int": { name: "b" } },
+            { "identity.primary": { name: "pk", "@fields": ["a", "b"] } },
+          ] } },
+          { "object.entity": { name: "Pair", children: [
+            { "field.int": { name: "id" } },
+            { "field.int": { name: "x" } },
+            { "field.int": { name: "y" } },
+            { "field.int": { name: "z" } },
+            { "identity.primary": { name: "pk", "@fields": ["id"] } },
+            { "identity.reference": { name: "firstRef", "@fields": ["x", "y"], "@references": "Node" } },
+            { "identity.reference": { name: "secondRef", "@fields": ["z", "x"], "@references": "Node" } },
+            { "relationship.association": { name: "picked", "@objectRef": "Node", "@cardinality": "one", "@sourceRefField": "x" } },
+          ] } },
+        ],
+      },
+    };
+    const { root, errors } = await new MetaDataLoader().load([
+      new InMemoryStringSource(JSON.stringify(doc), { id: "meta.repro.json" }),
+    ]);
+    expect(errors).toEqual([]);
+    const pair = root.findObject("Pair")!;
+    const node = root.findObject("Node")!;
+    expect(resolveRelationshipReference(pair, "picked", node, "x")?.name).toBe("firstRef");
+    expect(resolveRelationshipReference(pair, "x", node)?.name).toBe("firstRef");
+  });
+
+  test("composite name pairing matches a unique later column and refuses a shared first column", async () => {
+    const doc = {
+      "metadata.root": {
+        package: "repro",
+        children: [
+          { "object.entity": { name: "Party", children: [
+            { "field.int": { name: "tenantId" } },
+            { "field.int": { name: "partyId" } },
+            { "identity.primary": { name: "pk", "@fields": ["tenantId", "partyId"] } },
+          ] } },
+          { "object.entity": { name: "Contract", children: [
+            { "field.int": { name: "id" } },
+            { "field.int": { name: "tenantId" } },
+            { "field.int": { name: "buyerId" } },
+            { "field.int": { name: "sellerId" } },
+            { "identity.primary": { name: "pk", "@fields": ["id"] } },
+            { "identity.reference": { name: "refA", "@fields": ["tenantId", "buyerId"], "@references": "Party" } },
+            { "identity.reference": { name: "refB", "@fields": ["tenantId", "sellerId"], "@references": "Party" } },
+            { "relationship.association": { name: "buyer", "@objectRef": "Party", "@cardinality": "one" } },
+            { "relationship.association": { name: "seller", "@objectRef": "Party", "@cardinality": "one" } },
+            { "relationship.association": { name: "tenant", "@objectRef": "Party", "@cardinality": "one" } },
+          ] } },
+        ],
+      },
+    };
+    const { root, errors } = await new MetaDataLoader().load([
+      new InMemoryStringSource(JSON.stringify(doc), { id: "meta.repro.json" }),
+    ]);
+    expect(errors.map((e) => (e as { code?: string }).code)).toEqual(["ERR_INVALID_RELATIONSHIP"]);
+    expect(errors[0]!.message).toContain("Contract.tenant");
+    const contract = root.findObject("Contract")!;
+    const party = root.findObject("Party")!;
+    expect(resolveRelationshipReference(contract, "buyer", party)?.name).toBe("refA");
+    expect(resolveRelationshipReference(contract, "seller", party)?.name).toBe("refB");
+    expect(resolveRelationshipReference(contract, "tenant", party)).toBeUndefined();
+  });
 });

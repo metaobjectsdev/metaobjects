@@ -194,6 +194,8 @@ from ..meta.core.field.flattened_member import resolve_flattened_member
 from ..meta.core.object.effective_projection_filter import effective_projection_filter
 from ..meta.core.relationship.filter_path import resolve_filter_path
 from ..meta.core.relationship.relationship_references import (
+    format_reference_candidates,
+    match_reference_by_source_ref_field,
     reference_candidates_for,
     reference_fields,
     resolve_relationship_reference,
@@ -3595,36 +3597,17 @@ def _validate_origin_paths(
 # reference (validation-passes.ts validateRelationships).
 
 
-def _junction_reference_fk_fields(junction: MetaData) -> list[str]:
-    """FK field names declared by an entity's effective identity.reference children.
-
-    ADR-0039 — RESOLVING (children() + get_meta_attr): mirrors the TS
-    _junctionReferences, which uses the EFFECTIVE view (`referenceIdentities()` over
-    `children()`) + `ref.fields` (resolving) so a junction defined through `extends`
-    is validated identically to resolution time.
-    """
-    out: list[str] = []
-    for child in junction.children():
-        if child.type != TYPE_IDENTITY or child.sub_type != IDENTITY_SUBTYPE_REFERENCE:
-            continue
-        fields = child.get_meta_attr(IDENTITY_ATTR_FIELDS)  # ADR-0039: resolving (identity attr)
-        if isinstance(fields, str):
-            first = fields.split(",")[0].strip()
-            if first:
-                out.append(first)
-        elif isinstance(fields, (list, tuple)) and fields and isinstance(fields[0], str):
-            out.append(fields[0])
-    return out
+def _junction_references(junction: MetaData) -> list[MetaData]:
+    """Effective ``identity.reference`` children of a junction (ADR-0039 resolving)."""
+    return [
+        c
+        for c in junction.children()
+        if c.type == TYPE_IDENTITY and c.sub_type == IDENTITY_SUBTYPE_REFERENCE
+    ]
 
 
 def _count_junction_references(junction: MetaData) -> int:
-    # ADR-0039 — RESOLVING (children()): count the EFFECTIVE identity.reference
-    # children so an extends-defined junction is counted like the TS _junctionReferences.
-    return sum(
-        1
-        for c in junction.children()
-        if c.type == TYPE_IDENTITY and c.sub_type == IDENTITY_SUBTYPE_REFERENCE
-    )
+    return len(_junction_references(junction))
 
 
 def _validate_relationships(root: MetaData, errors: list[MetaError]) -> None:
@@ -3788,17 +3771,29 @@ def _validate_relationships(root: MetaData, errors: list[MetaError]) -> None:
                     envelope=rel.source,
                 ))
                 continue
-            # @sourceRefField (if present) must match one of the junction's
-            # reference FK fields.
+            # @sourceRefField (if present) must identify exactly one of the
+            # junction's references.
             if has_source_ref_field:
-                fk_fields = _junction_reference_fk_fields(junction)
-                if source_ref_field not in fk_fields:
-                    available = ", ".join(fk_fields) or "(none)"
+                refs = _junction_references(junction)
+                kind, _, _ = match_reference_by_source_ref_field(refs, source_ref_field)
+                if kind == "ambiguous":
+                    errors.append(MetaError(
+                        f'relationship "{declaring_entity.name}.{rel.name}" '
+                        f'@{RELATIONSHIP_ATTR_SOURCE_REF_FIELD} "{source_ref_field}" '
+                        f'matches multiple identity.reference nodes on junction '
+                        f'"{through}" and cannot tell them apart. '
+                        f'Candidates: {format_reference_candidates(refs)}. '
+                        f'Name a column only one of them has.',
+                        ErrorCode.ERR_INVALID_RELATIONSHIP,
+                        envelope=rel.source,
+                    ))
+                elif kind == "none":
                     errors.append(MetaError(
                         f'relationship "{declaring_entity.name}.{rel.name}" '
                         f'@{RELATIONSHIP_ATTR_SOURCE_REF_FIELD} "{source_ref_field}" '
                         f'does not match any identity.reference FK field on junction '
-                        f'"{through}". Available: {available}.',
+                        f'"{through}". Candidates: {format_reference_candidates(refs)}. '
+                        f'Name a column only one of them has.',
                         ErrorCode.ERR_INVALID_RELATIONSHIP,
                         envelope=rel.source,
                     ))
@@ -3872,18 +3867,30 @@ def _validate_one_side_reference_resolution(
                 # resolve_relationship_reference, whose step 1 ("exactly one
                 # candidate -> that one") would otherwise silently return the
                 # lone candidate even when it disagrees with the declared
-                # field. The author named a specific FK; it must exist,
-                # whether there are zero, one, or many candidates.
-                matches_declared = any(
-                    reference_fields(c)[:1] == [declared] for c in candidates
-                )
-                if matches_declared:
+                # field. The author named a specific FK; it must pick exactly
+                # one candidate, never fall through to name pairing.
+                kind, _, match_count = match_reference_by_source_ref_field(candidates, declared)
+                if kind == "matched":
                     continue
+                if kind == "ambiguous":
+                    msg = (
+                        f'relationship "{obj.name}.{rel.name}" sets '
+                        f'@{RELATIONSHIP_ATTR_SOURCE_REF_FIELD} "{declared}", which '
+                        f'matches {match_count} identity.reference nodes targeting '
+                        f'"{object_ref}" and cannot tell them apart. '
+                        f'Candidates: {format_reference_candidates(candidates)}. '
+                        f'Name a column only one of them has.'
+                    )
+                else:
+                    suffix = " Name a column only one of them has." if len(candidates) > 1 else ""
+                    msg = (
+                        f'relationship "{obj.name}.{rel.name}" sets '
+                        f'@{RELATIONSHIP_ATTR_SOURCE_REF_FIELD} "{declared}", which names '
+                        f'no identity.reference targeting "{object_ref}". '
+                        f'Candidates: {format_reference_candidates(candidates)}.{suffix}'
+                    )
                 errors.append(MetaError(
-                    f'relationship "{obj.name}.{rel.name}" sets '
-                    f'@{RELATIONSHIP_ATTR_SOURCE_REF_FIELD} "{declared}", which names '
-                    f'no identity.reference targeting "{object_ref}". '
-                    f'Candidates: {_format_reference_candidates(candidates)}.',
+                    msg,
                     ErrorCode.ERR_INVALID_RELATIONSHIP,
                     envelope=rel.source,
                 ))
@@ -3902,7 +3909,7 @@ def _validate_one_side_reference_resolution(
                 f'relationship "{obj.name}.{rel.name}" is ambiguous: "{obj.name}" declares '
                 f'{len(candidates)} identity.reference nodes targeting "{object_ref}" and '
                 f'the relationship name does not pair with exactly one. '
-                f'Candidates: {_format_reference_candidates(candidates)}. '
+                f'Candidates: {format_reference_candidates(candidates)}. '
                 f'Set @{RELATIONSHIP_ATTR_SOURCE_REF_FIELD} to the FK field this '
                 f'relationship navigates.',
                 ErrorCode.ERR_INVALID_RELATIONSHIP,
@@ -4050,22 +4057,9 @@ def _is_junction_shape_error_owned_by_rule_d(rel: MetaData, root: MetaData) -> b
         return True
     source_ref_field = rel.get_meta_attr(RELATIONSHIP_ATTR_SOURCE_REF_FIELD)
     if isinstance(source_ref_field, str) and source_ref_field != "":
-        if source_ref_field not in _junction_reference_fk_fields(junction):
+        if match_reference_by_source_ref_field(_junction_references(junction), source_ref_field)[0] != "matched":
             return True
     return False
-
-
-def _format_reference_candidates(candidates: list[MetaData]) -> str:
-    """Render a candidate reference as ``name(fkField)``, or
-    ``name(fieldA, fieldB)`` for a composite reference — so two composite
-    references sharing a first column still print distinguishably.
-
-    NOTE: this is display only. Matching (both here and in
-    resolve_relationship_reference) still keys on the first field alone — a
-    composite reference cannot actually be disambiguated by @sourceRefField.
-    That's a documented limitation, not fixed by this rendering.
-    """
-    return ", ".join(f"{c.name}({', '.join(reference_fields(c))})" for c in candidates)
 
 
 # NOTE: identity.reference @references resolution moved to the validation registry

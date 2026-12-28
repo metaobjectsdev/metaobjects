@@ -337,16 +337,21 @@ Resolution follows a ladder, checked in order:
 1. **Exactly one candidate** `identity.reference` targeting the relationship's
    `@objectRef` → that one. This is the common case (one reference per target) and
    needs no extra authoring.
-2. **`@sourceRefField` declared** on the relationship → the candidate whose first FK
-   field it names. This is a short-circuit: a declared value that names no candidate's
-   FK field is a load error regardless of how many candidates exist — it never falls
-   through to name-pairing.
+2. **`@sourceRefField` declared** on the relationship → the unique candidate whose
+   first FK field it names; otherwise the unique candidate that carries it in any FK
+   column (so two composite references `(tenantId, buyerId)` and `(tenantId, sellerId)`
+   are told apart by `sourceRefField: buyerId` or `sellerId`). This is a short-circuit:
+   a declared value that names no candidate, or matches more than one candidate (such
+   as a shared column like `tenantId`), is a load error regardless of how many
+   candidates exist — it never picks the first declared one and never falls through to
+   name-pairing.
 3. **Exactly one candidate name-pairs with the relationship** → that one. A candidate
    pairs when its own name or its FK field — lowercased, with one trailing suffix from
    `reference` / `ref` / `id` / `key` optionally stripped — equals the relationship's
-   name (lowercased, never stripped). A relationship named `awayTeam` pairs with a
-   reference named `awayTeamRef` or with one whose FK field is `awayTeamId`, with no
-   extra authoring.
+   name (lowercased, never stripped): first checking each candidate's name and first FK
+   column for a unique match, and otherwise checking its name and any FK column for a
+   unique match. A relationship named `awayTeam` pairs with a reference named
+   `awayTeamRef` or with one whose FK field is `awayTeamId`, with no extra authoring.
 4. **Otherwise** → `ERR_INVALID_RELATIONSHIP` at load, naming every candidate. Fix it
    by declaring `@sourceRefField` with the FK field this relationship means, or by
    naming the relationship so it pairs with exactly one candidate.
@@ -369,14 +374,15 @@ Resolution follows a ladder, checked in order:
 
 **Limitations, documented rather than fixed:**
 
-- The ladder matches a candidate's **first** FK field only, so two composite
-  references sharing a first column are indistinguishable from each other — and this
-  does **not** refuse. Rule (e) accepts a `@sourceRefField` that matches *any*
-  candidate's first column (`candidates.some(c => c.fields[0] === declared)`), and the
-  ladder's `.find()` then returns the **first** such candidate. The model loads clean
-  and resolves to whichever composite reference is declared first, which may not be the
-  one meant. Where an error *is* raised, it still renders each candidate's full field
-  tuple (`name(fieldA, fieldB)`) so the collision is at least visible.
+- Two composite references sharing a prefix column (such as `(tenantId, buyerId)` and
+  `(tenantId, sellerId)`) can be told apart by naming any column unique to one of them
+  in `@sourceRefField` (or by name-pairing on that unique column), and naming a shared
+  column now refuses at load with `ERR_INVALID_RELATIONSHIP` listing every candidate's
+  full field tuple (`name(fieldA, fieldB, ...)`). The remaining limitation is two
+  composite references whose column sets have **no** column unique to one of them (for
+  example, the exact same columns in a different order): `@sourceRefField` names a
+  single column, so it cannot tell them apart and the loader refuses rather than
+  picking one silently.
 - The load-time gate covers `@cardinality: one` relationships only. A
   `many`-cardinality relationship, and a bare `identity.reference` pair with no
   relationship wrapper at all, reach codegen unvalidated — an ambiguous reference set

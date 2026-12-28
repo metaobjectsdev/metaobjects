@@ -1,0 +1,39 @@
+{
+  "metadata.root": {
+    "package": "acme::graph",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Vertex",
+          "children": [
+            { "field.long": { "name": "tenantId" } },
+            { "field.long": { "name": "vertexId" } },
+            { "identity.primary": { "name": "pk", "@fields": ["tenantId", "vertexId"] } },
+            {
+              "relationship.association": {
+                "name": "outgoing",
+                "@cardinality": "many",
+                "@objectRef": "acme::graph::Vertex",
+                "@through": "Edge",
+                "@sourceRefField": "tenantId"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Edge",
+          "children": [
+            { "field.long": { "name": "tenantId" } },
+            { "field.long": { "name": "fromVertexId" } },
+            { "field.long": { "name": "toVertexId" } },
+            { "identity.primary": { "name": "pk", "@fields": ["tenantId", "fromVertexId", "toVertexId"] } },
+            { "identity.reference": { "name": "fromRef", "@fields": ["tenantId", "fromVertexId"], "@references": "acme::graph::Vertex" } },
+            { "identity.reference": { "name": "toRef", "@fields": ["tenantId", "toVertexId"], "@references": "acme::graph::Vertex" } }
+          ]
+        }
+      }
+    ]
+  }
+}
