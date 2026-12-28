@@ -272,14 +272,20 @@ function computedImports(text: string): { line: number; text: string; dir?: stri
   return out;
 }
 
-/** Every complete string literal in a text, with its 1-based line. Comment lines are skipped. */
-function stringLiterals(text: string): { value: string; line: number }[] {
-  const out: { value: string; line: number }[] = [];
+/** Every complete string literal in a text, with its 1-based line and offsets. Comment lines are skipped. */
+function stringLiterals(text: string): { value: string; line: number; start: number; end: number }[] {
+  const out: { value: string; line: number; start: number; end: number }[] = [];
   const lines = text.split("\n");
+  let offset = 0;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
-    if (COMMENT_LINE.test(line)) continue;
-    for (const m of line.matchAll(STRING_LITERAL)) out.push({ value: m[1] ?? m[2] ?? m[3] ?? "", line: i + 1 });
+    if (!COMMENT_LINE.test(line)) {
+      for (const m of line.matchAll(STRING_LITERAL)) {
+        const start = offset + (m.index ?? 0);
+        out.push({ value: m[1] ?? m[2] ?? m[3] ?? "", line: i + 1, start, end: start + m[0].length });
+      }
+    }
+    offset += line.length + 1;
   }
   return out;
 }
@@ -763,6 +769,45 @@ export interface RetypedScanOptions {
 }
 
 /**
+ * Whether the literal at `[start, end)` sits in a TypeScript type position: nearest non-space
+ * char before or after is a single `|` (never `||`), `<` before, or `>` after. Covers
+ * `Pick<Row, "a" | "b">`, `Omit<Row, "a">`, `Record<"a" | "b", string>` and union declarations.
+ * Accepted limits: `Row["a"]` may still be reported, and a really retyped name in a file that
+ * declares an unrelated string union is missed. It is advice, so simple beats complete.
+ */
+function isTypePositionLiteral(text: string, start: number, end: number): boolean {
+  let before = start - 1;
+  while (before >= 0 && /\s/.test(text[before]!)) before--;
+  if (before >= 0 && (text[before] === "<" || (text[before] === "|" && text[before - 1] !== "|"))) {
+    return true;
+  }
+  let after = end;
+  while (after < text.length && /\s/.test(text[after]!)) after++;
+  return after < text.length && (text[after] === ">" || (text[after] === "|" && text[after + 1] !== "|"));
+}
+
+/** Members of string-literal unions (`"a" | "b"`) with at least one member not in `defined`. */
+function unrelatedUnionMembers(
+  text: string,
+  literals: readonly { value: string; start: number; end: number }[],
+  defined: ReadonlyMap<string, unknown>,
+): Set<string> {
+  const out = new Set<string>();
+  for (let i = 0; i < literals.length; ) {
+    let j = i;
+    while (j + 1 < literals.length && /^\s*\|\s*$/.test(text.slice(literals[j]!.end, literals[j + 1]!.start))) j++;
+    if (j > i) {
+      const members = literals.slice(i, j + 1).map((l) => l.value);
+      if (members.some((m) => !defined.has(m))) {
+        for (const m of members) out.add(m);
+      }
+    }
+    i = j + 1;
+  }
+  return out;
+}
+
+/**
  * String literals in hand-written source equal to a name a generated names module exports, in
  * files that import none of the modules defining it. One finding per literal. Migrations are
  * left alone: an applied one must not change when the model is renamed.
@@ -808,9 +853,12 @@ export function scanRetypedGeneratedNames(opts: RetypedScanOptions): CleanupFind
     const rel = relPosix(reportRoot, file.abs);
     if (file.json || isExcludedSource(rel, ignore)) continue;
     let imported: Set<string> | undefined;
-    for (const { value, line } of stringLiterals(file.text)) {
+    const literals = stringLiterals(file.text);
+    const unionSkip = unrelatedUnionMembers(file.text, literals, defined);
+    for (const { value, line, start, end } of literals) {
       const d = defined.get(value);
       if (d === undefined) continue;
+      if (unionSkip.has(value) || isTypePositionLiteral(file.text, start, end)) continue;
       imported ??= referencedFiles(file, moduleIndex, opts.projectRoot).hits;
       if ([...d.modules].some((m) => imported!.has(m)) || [...barrels].some((b) => imported!.has(b))) continue;
       const from = relPosix(reportRoot, d.module);

@@ -376,6 +376,113 @@ public class FieldTeachingAttrsTest extends SharedRegistryTestBase {
     }
 
     @Test
+    public void declaredPropertiesAttrRefusesNullValuesInlineChildOverlayAndYaml() {
+        // 1. Inline JSON @enumDoc with null
+        String inlineJson = "{ \"metadata.root\": { \"package\": \"acme::ai\", \"children\": ["
+            + " { \"object.value\": { \"name\": \"AnswerPayload\", \"children\": ["
+            + "   { \"field.enum\": { \"name\": \"confidence\", \"@values\": [\"HIGH\", \"LOW\"],"
+            + "     \"@enumDoc\": { \"HIGH\": \"Direct.\", \"LOW\": null } } }"
+            + " ] } } ] } }";
+        try {
+            newStrictLoader("nullInline").load(java.util.List.of(
+                new com.metaobjects.loader.InMemoryStringSource(
+                    inlineJson, "meta.ai.json", com.metaobjects.loader.MetaDataSource.MetaDataFormat.JSON)));
+            fail("expected ERR_BAD_ATTR_VALUE for null in @enumDoc");
+        } catch (com.metaobjects.MetaDataException ex) {
+            assertEquals(com.metaobjects.ErrorCode.ERR_BAD_ATTR_VALUE, ex.getCode().orElse(null));
+            assertTrue(ex.getMessage().contains("field.enum 'confidence'"));
+            assertTrue(ex.getMessage().contains("@enumDoc"));
+            assertTrue(ex.getMessage().contains("'LOW'"));
+            assertTrue(ex.getMessage().contains("cannot be empty (null)"));
+            assertTrue(ex.getMessage().contains("single text, number or true/false"));
+        }
+
+        // 2. Explicit attr.properties child for declared @enumAlias with null
+        String childJson = "{ \"metadata.root\": { \"package\": \"acme::ai\", \"children\": ["
+            + " { \"object.value\": { \"name\": \"AnswerPayload\", \"children\": ["
+            + "   { \"field.enum\": { \"name\": \"confidence\", \"@values\": [\"HIGH\", \"LOW\"], \"children\": ["
+            + "     { \"attr.properties\": { \"name\": \"enumAlias\", \"value\": { \"hi\": null } } }"
+            + "   ] } }"
+            + " ] } } ] } }";
+        try {
+            newStrictLoader("nullChild").load(java.util.List.of(
+                new com.metaobjects.loader.InMemoryStringSource(
+                    childJson, "meta.ai.json", com.metaobjects.loader.MetaDataSource.MetaDataFormat.JSON)));
+            fail("expected ERR_BAD_ATTR_VALUE for null in attr.properties child enumAlias");
+        } catch (com.metaobjects.MetaDataException ex) {
+            assertEquals(com.metaobjects.ErrorCode.ERR_BAD_ATTR_VALUE, ex.getCode().orElse(null));
+            assertTrue(ex.getMessage().contains("@enumAlias"));
+            assertTrue(ex.getMessage().contains("'hi'"));
+            assertTrue(ex.getMessage().contains("cannot be empty (null)"));
+        }
+
+        // 3. @stringValueMap with null
+        String svmJson = "{ \"metadata.root\": { \"package\": \"acme::ai\", \"children\": ["
+            + " { \"object.value\": { \"name\": \"AnswerPayload\", \"children\": ["
+            + "   { \"field.enum\": { \"name\": \"confidence\", \"@values\": [\"HIGH\", \"LOW\"],"
+            + "     \"@stringValueMap\": { \"HIGH\": \"hi\", \"LOW\": null } } }"
+            + " ] } } ] } }";
+        try {
+            newStrictLoader("nullSvm").load(java.util.List.of(
+                new com.metaobjects.loader.InMemoryStringSource(
+                    svmJson, "meta.ai.json", com.metaobjects.loader.MetaDataSource.MetaDataFormat.JSON)));
+            fail("expected ERR_BAD_ATTR_VALUE for null in @stringValueMap");
+        } catch (com.metaobjects.MetaDataException ex) {
+            assertEquals(com.metaobjects.ErrorCode.ERR_BAD_ATTR_VALUE, ex.getCode().orElse(null));
+            assertTrue(ex.getMessage().contains("@stringValueMap"));
+            assertTrue(ex.getMessage().contains("'LOW'"));
+            assertTrue(ex.getMessage().contains("cannot be empty (null)"));
+        }
+
+        // 4. Overlay file adding @enumDoc with null
+        String baseJson = "{ \"metadata.root\": { \"package\": \"acme::ai\", \"children\": ["
+            + " { \"object.value\": { \"name\": \"AnswerPayload\", \"children\": ["
+            + "   { \"field.enum\": { \"name\": \"confidence\", \"@values\": [\"HIGH\", \"LOW\"] } }"
+            + " ] } } ] } }";
+        String overlayJson = "{ \"metadata.root\": { \"package\": \"acme::ai\", \"children\": ["
+            + " { \"object.value\": { \"name\": \"AnswerPayload\", \"overlay\": true, \"children\": ["
+            + "   { \"field.enum\": { \"name\": \"confidence\", \"overlay\": true, \"@enumDoc\": { \"LOW\": null } } }"
+            + " ] } } ] } }";
+        com.metaobjects.loader.MetaDataLoader overlayLoader = newStrictLoader("nullOverlay");
+        overlayLoader.load(java.util.List.of(
+            new com.metaobjects.loader.InMemoryStringSource(
+                baseJson, "meta.base.json", com.metaobjects.loader.MetaDataSource.MetaDataFormat.JSON),
+            new com.metaobjects.loader.InMemoryStringSource(
+                overlayJson, "meta.overlay.json", com.metaobjects.loader.MetaDataSource.MetaDataFormat.JSON)));
+        assertEquals(1, overlayLoader.getErrors().size());
+        assertEquals(com.metaobjects.ErrorCode.ERR_BAD_ATTR_VALUE, overlayLoader.getErrors().get(0).getCode().orElse(null));
+        assertTrue(overlayLoader.getErrors().get(0).getMessage().contains("'LOW'"));
+        assertTrue(overlayLoader.getErrors().get(0).getMessage().contains("cannot be empty (null)"));
+
+        // 5. YAML inline enumDoc with null
+        String yaml = String.join("\n",
+            "metadata:",
+            "  package: acme::ai",
+            "  children:",
+            "    - object.value:",
+            "        name: AnswerPayload",
+            "        children:",
+            "          - field.enum:",
+            "              name: confidence",
+            "              values: [HIGH, LOW]",
+            "              enumDoc:",
+            "                HIGH: Direct.",
+            "                LOW: null");
+        try {
+            newStrictLoader("nullYaml").load(java.util.List.of(
+                new com.metaobjects.loader.InMemoryStringSource(
+                    yaml, "meta.ai.yaml", com.metaobjects.loader.MetaDataSource.MetaDataFormat.YAML)));
+            fail("expected ERR_BAD_ATTR_VALUE for null in YAML enumDoc");
+        } catch (com.metaobjects.MetaDataException ex) {
+            assertEquals(com.metaobjects.ErrorCode.ERR_BAD_ATTR_VALUE, ex.getCode().orElse(null));
+            assertTrue(ex.getMessage().contains("field.enum 'confidence'"));
+            assertTrue(ex.getMessage().contains("@enumDoc"));
+            assertTrue(ex.getMessage().contains("'LOW'"));
+            assertTrue(ex.getMessage().contains("cannot be empty (null)"));
+        }
+    }
+
+    @Test
     public void freePropertiesBagPreservesListObjectAndNumberAcrossLoadWriteLoadRoundTrip() {
         String bagJson = "{ \"metadata.root\": { \"package\": \"acme::ai\", \"children\": ["
             + " { \"object.value\": { \"name\": \"ToolSpec\", \"children\": ["

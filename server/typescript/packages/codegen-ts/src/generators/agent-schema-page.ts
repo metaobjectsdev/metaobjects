@@ -32,6 +32,7 @@ import {
   FIELD_SUBTYPE_ENUM,
   GENERATION_INCREMENT,
   GENERATION_UUID,
+  OBJECT_ATTR_DISCRIMINATOR,
   ORIGIN_AGGREGATE_ATTR_AGG,
   ORIGIN_AGGREGATE_ATTR_OF,
   ORIGIN_AGGREGATE_ATTR_VIA,
@@ -265,21 +266,29 @@ function enumRows(
   constants: ReadonlyMap<string, string> | undefined,
 ): AgentSchemaEnumRow[] {
   const rows: AgentSchemaEnumRow[] = [];
+  const seen = new Set<string>();
   for (const obj of objects) {
+    const discriminator = obj.attr(OBJECT_ATTR_DISCRIMINATOR);
     for (const field of obj.fields()) {
       if (field.subType !== FIELD_SUBTYPE_ENUM) continue;
       const members = enumValues(field);
       if (members === undefined || members.length === 0) continue;
+      const owner = field.name === discriminator && field.parent !== obj && field.parent !== undefined
+        ? field.parent
+        : obj;
+      const key = `${owner.resolutionKey()}.${field.name}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
       const intMap = intValueMapOf(field);
       const storage =
         intMap === undefined
           ? "string-backed"
           : `int-backed (${members.map((m) => `${m}=${intMap[m]}`).join(", ")})`;
       rows.push({
-        field: `${obj.resolutionKey()}.${field.name}`,
+        field: key,
         members: members.map((m) => `\`${m}\``).join(", "),
         storage,
-        ...enumConstantCell(constants, `${obj.resolutionKey()}.${field.name}`),
+        ...enumConstantCell(constants, key),
       });
     }
   }

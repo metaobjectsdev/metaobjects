@@ -836,3 +836,26 @@ def test_the_manifest_writes_a_target_type_list_sorted() -> None:
     assert json.dumps(holder["ref"]) == json.dumps(
         {"targetType": ["app", "system"], "targetSubTypes": ["service", "software"]}
     )
+
+
+def test_single_type_with_subtype_keeps_indefinite_article() -> None:
+    missing = _load(_model().replace("grant.rdb: { name: g1, resource: db }", "grant.rdb: { name: g1, resource: Missing }"))
+    assert _codes(missing) == ["ERR_REF_UNRESOLVED"]
+    assert "does not resolve to a resource.rdb." in missing.errors[0].message
+
+    wrong = _load(_model().replace("grant.rdb: { name: g1, resource: db }", "grant.rdb: { name: g1, resource: jobs }"))
+    assert _codes(wrong) == ["ERR_REF_WRONG_KIND"]
+    assert "not a resource.rdb." in wrong.errors[0].message
+
+    loader = MetaDataLoader(strict=True)
+    vowel = loader.load([InMemoryStringSource("""
+metadata.root:
+  package: acme
+  children:
+    - system.software:
+        name: S
+        children:
+          - app.job: { name: j, extracts: NoSuchObj }
+""", id="vowel.yaml", format=MetaDataFormat.YAML)])
+    assert _codes(vowel) == ["ERR_REF_UNRESOLVED"]
+    assert "does not resolve to an object.entity or an object.projection." in vowel.errors[0].message

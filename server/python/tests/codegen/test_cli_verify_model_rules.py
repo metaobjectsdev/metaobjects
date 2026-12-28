@@ -111,8 +111,10 @@ def test_warn_credential_by_view_advises_without_failing(
     assert (
         'WARN_CREDENTIAL_BY_VIEW [acme::auth::Account.legacyPin]: field "legacyPin" uses '
         "view.password without @secret: true. Marking a credential through a UI view is deprecated "
-        "and will stop hiding the field at the next major; add @secret: true (or run `meta upgrade --apply`)."
+        "and will stop hiding the field at the next major; add @secret: true in the model file "
+        "and re-run `metaobjects verify`."
     ) in err
+    assert "meta upgrade" not in err
     assert "migratedPin" not in err
     assert "apiKey" not in err
 

@@ -63,4 +63,50 @@ describe("enumConstantNames", () => {
       expect(file).not.toContain("RegionEnum");
     }
   });
+
+  test("omits inherited discriminator enum on TPH subtypes and keeps it on the base", async () => {
+    const tphModel = {
+      "metadata.root": {
+        package: "acme::pay",
+        children: [
+          {
+            "object.entity": {
+              name: "Payment",
+              "@discriminator": "kind",
+              children: [
+                { "source.rdb": { "@table": "payments" } },
+                { "field.long": { name: "id", "@required": true } },
+                { "field.enum": { name: "kind", "@values": ["card", "bank"] } },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+              ],
+            },
+          },
+          {
+            "object.entity": {
+              name: "CardPayment",
+              extends: "Payment",
+              "@discriminatorValue": "card",
+              children: [{ "field.string": { name: "last4" } }],
+            },
+          },
+          {
+            "object.entity": {
+              name: "BankPayment",
+              extends: "Payment",
+              "@discriminatorValue": "bank",
+              children: [{ "field.string": { name: "routing" } }],
+            },
+          },
+        ],
+      },
+    };
+    const { root, errors } = await new MetaDataLoader().load([
+      new InMemoryStringSource(JSON.stringify(tphModel), { id: "meta.json", format: "json" }),
+    ]);
+    expect(errors).toEqual([]);
+    const names = enumConstantNames(root);
+    expect(Object.fromEntries(names)).toEqual({
+      "acme::pay::Payment.kind": "PaymentKindEnum",
+    });
+  });
 });

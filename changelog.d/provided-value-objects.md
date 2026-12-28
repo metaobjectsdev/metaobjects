@@ -11,4 +11,5 @@
   unmapped. Output for projects that do not mark a value object `@provided` is unchanged, except
   C# `AppDbContext` now emits nested `OwnsOne`/`OwnsMany` registrations for nested `field.object`
   members inside owned `ToJson` blocks, fixing an EF Core crash when persisting nested value
-  objects.
+  objects. A project that declared its own `@provided` on `object.value` removes that declaration
+  and keeps its own extra checks.

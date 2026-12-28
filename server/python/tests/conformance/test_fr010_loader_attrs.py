@@ -773,3 +773,177 @@ def test_declared_properties_attr_refuses_object_values_and_undeclared_bag_allow
         """
     )
     assert bag_res.errors == []
+
+
+def test_declared_properties_attr_refuses_null_values_and_undeclared_bag_allows_them() -> None:
+    from metaobjects.loader.sources import InMemoryStringSource, MetaDataFormat
+
+    # 1. Inline JSON @enumDoc with null
+    inline_res = _load_json(
+        """
+        { "metadata.root": {
+            "package": "acme::ai",
+            "children": [
+              { "object.value": {
+                  "name": "AnswerPayload",
+                  "children": [
+                    { "field.enum": {
+                        "name": "confidence",
+                        "@values": ["HIGH", "LOW"],
+                        "@enumDoc": { "HIGH": "Direct.", "LOW": null }
+                    } }
+                  ]
+              } }
+            ]
+          } }
+        """
+    )
+    assert [e.code for e in inline_res.errors] == [ErrorCode.ERR_BAD_ATTR_VALUE]
+    assert "field.enum 'confidence'" in inline_res.errors[0].message
+    assert "@enumDoc" in inline_res.errors[0].message
+    assert "'LOW'" in inline_res.errors[0].message
+    assert "cannot be empty (null)" in inline_res.errors[0].message
+    assert "single text, number or true/false" in inline_res.errors[0].message
+
+    # 2. Explicit attr.properties child for declared @enumAlias with null
+    child_res = _load_json(
+        """
+        { "metadata.root": {
+            "package": "acme::ai",
+            "children": [
+              { "object.value": {
+                  "name": "AnswerPayload",
+                  "children": [
+                    { "field.enum": {
+                        "name": "confidence",
+                        "@values": ["HIGH", "LOW"],
+                        "children": [
+                          { "attr.properties": { "name": "enumAlias", "value": { "hi": null } } }
+                        ]
+                    } }
+                  ]
+              } }
+            ]
+          } }
+        """
+    )
+    assert [e.code for e in child_res.errors] == [ErrorCode.ERR_BAD_ATTR_VALUE]
+    assert "@enumAlias" in child_res.errors[0].message
+    assert "'hi'" in child_res.errors[0].message
+    assert "cannot be empty (null)" in child_res.errors[0].message
+
+    # 3. @stringValueMap with null emits one ERR_BAD_ATTR_VALUE
+    svm_res = _load_json(
+        """
+        { "metadata.root": {
+            "package": "acme::ai",
+            "children": [
+              { "object.value": {
+                  "name": "AnswerPayload",
+                  "children": [
+                    { "field.enum": {
+                        "name": "confidence",
+                        "@values": ["HIGH", "LOW"],
+                        "@stringValueMap": { "HIGH": "hi", "LOW": null }
+                    } }
+                  ]
+              } }
+            ]
+          } }
+        """
+    )
+    assert [e.code for e in svm_res.errors] == [ErrorCode.ERR_BAD_ATTR_VALUE]
+    assert "@stringValueMap" in svm_res.errors[0].message
+    assert "'LOW'" in svm_res.errors[0].message
+    assert "cannot be empty (null)" in svm_res.errors[0].message
+
+    # 4. Overlay file adding @enumDoc with null
+    overlay_res = MetaDataLoader(strict=True).load(
+        [
+            InMemoryStringSource(
+                """
+                { "metadata.root": {
+                    "package": "acme::ai",
+                    "children": [
+                      { "object.value": {
+                          "name": "AnswerPayload",
+                          "children": [
+                            { "field.enum": { "name": "confidence", "@values": ["HIGH", "LOW"] } }
+                          ]
+                      } }
+                    ]
+                  } }
+                """,
+                id="meta.base.json",
+            ),
+            InMemoryStringSource(
+                """
+                { "metadata.root": {
+                    "package": "acme::ai",
+                    "children": [
+                      { "object.value": {
+                          "name": "AnswerPayload",
+                          "overlay": true,
+                          "children": [
+                            { "field.enum": { "name": "confidence", "overlay": true, "@enumDoc": { "LOW": null } } }
+                          ]
+                      } }
+                    ]
+                  } }
+                """,
+                id="meta.overlay.json",
+            ),
+        ]
+    )
+    assert [e.code for e in overlay_res.errors] == [ErrorCode.ERR_BAD_ATTR_VALUE]
+    assert "'LOW'" in overlay_res.errors[0].message
+    assert "cannot be empty (null)" in overlay_res.errors[0].message
+
+    # 5. YAML inline enumDoc with null
+    yaml_res = MetaDataLoader(strict=True).load(
+        [
+            InMemoryStringSource(
+                "\n".join(
+                    [
+                        "metadata:",
+                        "  package: acme::ai",
+                        "  children:",
+                        "    - object.value:",
+                        "        name: AnswerPayload",
+                        "        children:",
+                        "          - field.enum:",
+                        "              name: confidence",
+                        "              values: [HIGH, LOW]",
+                        "              enumDoc:",
+                        "                HIGH: Direct.",
+                        "                LOW: null",
+                    ]
+                ),
+                id="meta.ai.yaml",
+                format=MetaDataFormat.YAML,
+            )
+        ]
+    )
+    assert [e.code for e in yaml_res.errors] == [ErrorCode.ERR_BAD_ATTR_VALUE]
+    assert "field.enum 'confidence'" in yaml_res.errors[0].message
+    assert "@enumDoc" in yaml_res.errors[0].message
+    assert "'LOW'" in yaml_res.errors[0].message
+    assert "cannot be empty (null)" in yaml_res.errors[0].message
+
+    # 6. Undeclared attr.properties bag stays free-form and allows null
+    bag_res = _load_json(
+        """
+        { "metadata.root": {
+            "package": "acme::ai",
+            "children": [
+              { "object.value": {
+                  "name": "Cli",
+                  "children": [
+                    { "attr.properties": { "name": "cli", "value": { "bin": "tool", "empty": null } } }
+                  ]
+              } }
+            ]
+          } }
+        """
+    )
+    assert bag_res.errors == []

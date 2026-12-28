@@ -291,7 +291,8 @@ public sealed class TypeRegistry
             throw new MetaModelException(
                 $"Provider \"{claimant}\" declares attribute \"{name}\" on \"{type}.{subType}\", but provider " +
                 $"\"{commonOwner}\" already registers it as a common attribute, which every node type accepts; " +
-                $"provider \"{claimant}\" cannot declare it again (ADR-0062)",
+                $"provider \"{claimant}\" cannot declare it again (ADR-0062). If \"{commonOwner}\" is part of " +
+                "MetaObjects, MetaObjects now has this itself: remove yours.",
                 ErrorCode.ERR_PROVIDER_ATTR_CONFLICT);
         }
 
@@ -320,7 +321,8 @@ public sealed class TypeRegistry
             {
                 throw new MetaModelException(
                     $"TypeRegistry.Extend: attribute \"{name}\" is already declared on \"{type}.{subType}\" " +
-                    $"by provider \"{owner}\"; provider \"{claimant}\" cannot declare it again (ADR-0062)",
+                    $"by provider \"{owner}\"; provider \"{claimant}\" cannot declare it again (ADR-0062). " +
+                    $"If \"{owner}\" is part of MetaObjects, MetaObjects now has this itself: remove yours.",
                     ErrorCode.ERR_PROVIDER_ATTR_CONFLICT);
             }
 
@@ -516,7 +518,8 @@ public sealed class TypeRegistry
             {
                 throw new MetaModelException(
                     $"Provider \"{claimant}\" registers common attribute \"{attr.Name}\", but provider \"{owner}\" " +
-                    $"already registers it as a common attribute; provider \"{claimant}\" cannot declare it again (ADR-0062)",
+                    $"already registers it as a common attribute; provider \"{claimant}\" cannot declare it again " +
+                    $"(ADR-0062). If \"{owner}\" is part of MetaObjects, MetaObjects now has this itself: remove yours.",
                     ErrorCode.ERR_PROVIDER_ATTR_CONFLICT);
             }
 
@@ -526,7 +529,8 @@ public sealed class TypeRegistry
                 throw new MetaModelException(
                     $"Provider \"{claimant}\" registers common attribute \"{attr.Name}\", which every node type accepts, " +
                     $"but provider \"{slotOwner}\" already declares it on \"{slotType}.{slotSubType}\"; provider " +
-                    $"\"{claimant}\" cannot declare it again (ADR-0062)",
+                    $"\"{claimant}\" cannot declare it again (ADR-0062). If \"{slotOwner}\" is part of MetaObjects, " +
+                    "MetaObjects now has this itself: remove yours.",
                     ErrorCode.ERR_PROVIDER_ATTR_CONFLICT);
             }
         }

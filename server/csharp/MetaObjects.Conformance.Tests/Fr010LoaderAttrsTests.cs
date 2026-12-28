@@ -707,4 +707,163 @@ public class Fr010LoaderAttrsTests
         """, "meta.cli.json");
         Assert.Empty(bagRes.Errors);
     }
+
+    [Fact]
+    public void Declared_properties_attr_refuses_null_values_and_undeclared_bag_allows_them()
+    {
+        // 1. Inline JSON @enumDoc with null
+        var inlineRes = LoadJson("""
+        { "metadata.root": {
+            "package": "acme::ai",
+            "children": [
+              { "object.value": {
+                  "name": "AnswerPayload",
+                  "children": [
+                    { "field.enum": {
+                        "name": "confidence",
+                        "@values": ["HIGH", "LOW"],
+                        "@enumDoc": { "HIGH": "Direct.", "LOW": null }
+                    } }
+                  ]
+              } }
+            ]
+          } }
+        """, "meta.ai.json");
+        Assert.Single(inlineRes.Errors);
+        Assert.Equal(ErrorCode.ERR_BAD_ATTR_VALUE, inlineRes.Errors[0].Code);
+        Assert.Contains("field.enum 'confidence'", inlineRes.Errors[0].Message);
+        Assert.Contains("@enumDoc", inlineRes.Errors[0].Message);
+        Assert.Contains("'LOW'", inlineRes.Errors[0].Message);
+        Assert.Contains("cannot be empty (null)", inlineRes.Errors[0].Message);
+        Assert.Contains("single text, number or true/false", inlineRes.Errors[0].Message);
+
+        // 2. Explicit attr.properties child for declared @enumAlias with null
+        var childRes = LoadJson("""
+        { "metadata.root": {
+            "package": "acme::ai",
+            "children": [
+              { "object.value": {
+                  "name": "AnswerPayload",
+                  "children": [
+                    { "field.enum": {
+                        "name": "confidence",
+                        "@values": ["HIGH", "LOW"],
+                        "children": [
+                          { "attr.properties": { "name": "enumAlias", "value": { "hi": null } } }
+                        ]
+                    } }
+                  ]
+              } }
+            ]
+          } }
+        """, "meta.ai.json");
+        Assert.Single(childRes.Errors);
+        Assert.Equal(ErrorCode.ERR_BAD_ATTR_VALUE, childRes.Errors[0].Code);
+        Assert.Contains("@enumAlias", childRes.Errors[0].Message);
+        Assert.Contains("'hi'", childRes.Errors[0].Message);
+        Assert.Contains("cannot be empty (null)", childRes.Errors[0].Message);
+
+        // 3. @stringValueMap with null emits one ERR_BAD_ATTR_VALUE
+        var svmRes = LoadJson("""
+        { "metadata.root": {
+            "package": "acme::ai",
+            "children": [
+              { "object.value": {
+                  "name": "AnswerPayload",
+                  "children": [
+                    { "field.enum": {
+                        "name": "confidence",
+                        "@values": ["HIGH", "LOW"],
+                        "@stringValueMap": { "HIGH": "hi", "LOW": null }
+                    } }
+                  ]
+              } }
+            ]
+          } }
+        """, "meta.ai.json");
+        Assert.Single(svmRes.Errors);
+        Assert.Equal(ErrorCode.ERR_BAD_ATTR_VALUE, svmRes.Errors[0].Code);
+        Assert.Contains("@stringValueMap", svmRes.Errors[0].Message);
+        Assert.Contains("'LOW'", svmRes.Errors[0].Message);
+        Assert.Contains("cannot be empty (null)", svmRes.Errors[0].Message);
+
+        // 4. Overlay file adding @enumDoc with null
+        var overlayLoader = new MetaDataLoader(FullCoreRegistry.Compose());
+        var overlayRes = overlayLoader.Load(new IMetaDataSource[]
+        {
+            new InMemoryStringSource("""
+            { "metadata.root": {
+                "package": "acme::ai",
+                "children": [
+                  { "object.value": {
+                      "name": "AnswerPayload",
+                      "children": [
+                        { "field.enum": { "name": "confidence", "@values": ["HIGH", "LOW"] } }
+                      ]
+                  } }
+                ]
+              } }
+            """, format: MetaDataFormat.Json, id: "meta.base.json"),
+            new InMemoryStringSource("""
+            { "metadata.root": {
+                "package": "acme::ai",
+                "children": [
+                  { "object.value": {
+                      "name": "AnswerPayload",
+                      "overlay": true,
+                      "children": [
+                        { "field.enum": { "name": "confidence", "overlay": true, "@enumDoc": { "LOW": null } } }
+                      ]
+                  } }
+                ]
+              } }
+            """, format: MetaDataFormat.Json, id: "meta.overlay.json"),
+        });
+        Assert.Single(overlayRes.Errors);
+        Assert.Equal(ErrorCode.ERR_BAD_ATTR_VALUE, overlayRes.Errors[0].Code);
+        Assert.Contains("'LOW'", overlayRes.Errors[0].Message);
+        Assert.Contains("cannot be empty (null)", overlayRes.Errors[0].Message);
+
+        // 5. YAML inline enumDoc with null
+        var yamlLoader = new MetaDataLoader(FullCoreRegistry.Compose());
+        var yamlRes = yamlLoader.Load(new IMetaDataSource[]
+        {
+            new InMemoryStringSource(string.Join("\n",
+                "metadata:",
+                "  package: acme::ai",
+                "  children:",
+                "    - object.value:",
+                "        name: AnswerPayload",
+                "        children:",
+                "          - field.enum:",
+                "              name: confidence",
+                "              values: [HIGH, LOW]",
+                "              enumDoc:",
+                "                HIGH: Direct.",
+                "                LOW: null"),
+                format: MetaDataFormat.Yaml, id: "meta.ai.yaml"),
+        });
+        Assert.Single(yamlRes.Errors);
+        Assert.Equal(ErrorCode.ERR_BAD_ATTR_VALUE, yamlRes.Errors[0].Code);
+        Assert.Contains("field.enum 'confidence'", yamlRes.Errors[0].Message);
+        Assert.Contains("@enumDoc", yamlRes.Errors[0].Message);
+        Assert.Contains("'LOW'", yamlRes.Errors[0].Message);
+        Assert.Contains("cannot be empty (null)", yamlRes.Errors[0].Message);
+
+        // 6. Undeclared attr.properties bag stays free-form and allows null
+        var bagRes = LoadJson("""
+        { "metadata.root": {
+            "package": "acme::ai",
+            "children": [
+              { "object.value": {
+                  "name": "Cli",
+                  "children": [
+                    { "attr.properties": { "name": "cli", "value": { "bin": "tool", "empty": null } } }
+                  ]
+              } }
+            ]
+          } }
+        """, "meta.cli.json");
+        Assert.Empty(bagRes.Errors);
+    }
 }
