@@ -33,15 +33,16 @@ DEFAULT_TIMERS_TOP = 50
 _MAX_INT32 = 2_147_483_647
 _MAX_SAFE_INT = 9_007_199_254_740_991
 _KNOWN_FIELDS = frozenset({"includeZero", "slowerThanMs", "minCalls", "changedSince", "top"})
-_NUMBER_RE = re.compile(r"-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?")
-_UINT_RE = re.compile(r"\d+")
-_POS_INT_RE = re.compile(r"[1-9]\d*")
-_CLOCK_RE = re.compile(r"([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?")
+_NUMBER_RE = re.compile(r"-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?", re.ASCII)
+_UINT_RE = re.compile(r"\d{1,16}", re.ASCII)
+_POS_INT_RE = re.compile(r"[1-9]\d{0,15}", re.ASCII)
+_CLOCK_RE = re.compile(r"([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?", re.ASCII)
 _BEARER_RE = re.compile(r"Bearer[ \t]+(.+)", re.IGNORECASE)
-_Q_RE = re.compile(r"q=([01](?:\.\d+)?)", re.IGNORECASE)
+_Q_RE = re.compile(r"q=([01](?:\.\d+)?)", re.IGNORECASE | re.ASCII)
 _TIMESTAMP_RE = re.compile(
     r"(\d{4})-(\d{2})-(\d{2})(?:[T ]([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.(\d{1,9}))?)?"
-    r"(?:([Zz])|([+-])([01]\d|2[0-3]):?([0-5]\d))?)?"
+    r"(?:([Zz])|([+-])([01]\d|2[0-3]):?([0-5]\d))?)?",
+    re.IGNORECASE | re.ASCII,
 )
 _COPY_IDS: "weakref.WeakKeyDictionary[TimerRegistry, str]" = weakref.WeakKeyDictionary()
 
@@ -270,7 +271,7 @@ def parse_timer_question_from_query(raw_query: str | None, now_ms: int | None = 
     """Parse and validate ``TimerQuestion`` fields from a URL query string."""
     now = _now_ms() if now_ms is None else now_ms
     grouped: dict[str, list[str]] = {}
-    q = (raw_query or "").lstrip("?")
+    q = (raw_query or "").removeprefix("?")
     if q:
         for k, v in parse_qsl(q, keep_blank_values=True):
             grouped.setdefault(k, []).append(v)

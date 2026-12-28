@@ -203,6 +203,28 @@ def test_fastapi_custom_404_handler_and_prefix_parity() -> None:
     assert ok.status_code == 200 and "acme::shop::Order,create,1,0" in ok.text
 
 
+def test_query_parsing_accepts_and_rejects_what_typescript_does() -> None:
+    lowercase = parse_timer_question_from_query("changedSince=2026-12-27t13:55:00z")
+    assert lowercase.ok and lowercase.question is not None
+    assert lowercase.question.changed_since_ms == _epoch_ms("2026-12-27T13:55:00Z")
+
+    doubled = parse_timer_question_from_query("??top=5")
+    assert doubled.error is not None
+    assert doubled.error.to_dict() == {"error": "invalid_filter_field", "field": "?top"}
+
+    arabic_five = "%D9%A5"
+    for field, raw in (
+        ("top", arabic_five),
+        ("minCalls", arabic_five),
+        ("slowerThanMs", arabic_five),
+        ("top", "1" * 5000),
+        ("minCalls", "1" * 5000),
+    ):
+        refused = parse_timer_question_from_query(f"{field}={raw}")
+        assert refused.error is not None, field
+        assert (refused.error.error, refused.error.field) == ("invalid_filter_value", field)
+
+
 def test_default_top_50_midnight_wraparound_and_guard_safety() -> None:
     reg = TimerRegistry()
     for i in range(1, 61):
