@@ -389,10 +389,9 @@
     },
     {
       "name": "the-stub-refuses-a-publisher-beside-it",
-      "about": "Tidewell starts publishing its package while the stub is still in quillhaven-common. The design expects the load to refuse the stub's nodes in a package a dependency owns.",
+      "about": "Tidewell starts publishing its package while the stub is still in quillhaven-common. The load refuses the unmarked local declaration in a package a dependency owns before merge.",
       "repo": "quillhaven-common",
       "stage": "load",
-      "knownGap": "Main merges a local node with a dependency node of the same name, so ERR_DEPENDENCY_PACKAGE_NOT_OWNED covers only new nodes; this load instead fails with ERR_MERGE_CONFLICT, and only because the stub spells owner: Tidewell where the published form has tidewell::Tidewell. Skipped until the ownership rule is decided.",
       "changes": [
         {
           "op": "addDependency",

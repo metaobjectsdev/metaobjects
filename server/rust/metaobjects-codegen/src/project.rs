@@ -29,8 +29,8 @@ pub struct LoadedProject {
 
 /// Resolve and load the project that `start_dir` belongs to (or `explicit_dir`, when given).
 /// Every load error (and every unreadable file) comes back together; the model is only
-/// returned when there are none. A new node declared into a package a dependency owns is
-/// refused after the loader's own errors (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`).
+/// returned when there are none. An unmarked local declaration in a package a dependency
+/// owns is refused before the load (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`).
 pub fn load_project(
     start_dir: &Path,
     explicit_dir: Option<&Path>,
@@ -50,6 +50,10 @@ pub fn load_project_with(
     let naming = NamingRegistry::builtin();
     let collection = resolve_collection(start_dir, explicit_dir, &naming).map_err(|e| vec![e])?;
     let (sources, mut read_errors) = collection.read_sources();
+    if !read_errors.is_empty() {
+        return Err(read_errors);
+    }
+    refuse_unowned_packages(&sources, &collection.resolved_dependencies).map_err(|e| vec![e])?;
     let registry = registry_with(providers).map_err(|e| vec![e])?;
     let mut result = Loader::new(&registry)
         .naming(naming, collection.physical_naming.clone())
@@ -59,13 +63,6 @@ pub fn load_project_with(
     if !read_errors.is_empty() {
         return Err(read_errors);
     }
-    refuse_unowned_packages(
-        &result.tree,
-        result.root,
-        &collection.imported_packages,
-        &collection.imported_nodes,
-    )
-    .map_err(|e| vec![e])?;
     let mut reference_nodes =
         reference_nodes_of(&result.tree, result.root, &collection.reference_ids)
             .map_err(|e| vec![e])?;

@@ -357,15 +357,15 @@ abstract resolves and a foreign node re-opens exactly like a local one. Neither
 actually depends on that ordering: `extends` resolves after every source is parsed
 (#188) and `overlay: true` is applied in a deferred pass after that (ADR-0055), so
 file order is not what makes either work. **One rule
-is stricter across that boundary, though: say `overlay: true` on every amendment to
-a node you do not own.** Within one project the parser merges a same-`(type,
-package::name)` redeclaration whether or not it carries the flag; only the flagged
-form fails loudly (`ERR_OVERLAY_NO_TARGET`) when the target disappears. Skip the flag
-on a dependency's node and an upstream removal turns your amendment into a silent
-new local object under the same name instead of a build failure — the flag is what
-makes that loud. Declaring a brand-new top-level node into a dependency's package
-(rather than amending one it already exports) is refused outright
-(`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`); see
+is stricter across that boundary, though: a dependency owns its package, and a local
+top-level declaration there is allowed only when it says `overlay: true`.** Within
+one project the parser merges an unmarked same-`(type, package::name)` redeclaration
+(advised by `WARN_OVERLAY_IMPLICIT`), while across a dependency boundary any local
+top-level declaration in a dependency's package without `overlay: true` — whether a
+new name or a same-name placeholder left beside the published package — is refused
+before merge with `ERR_DEPENDENCY_PACKAGE_NOT_OWNED`. Marking an amendment with
+`overlay: true` both permits it in the dependency's package and guarantees an upstream
+removal fails loudly with `ERR_OVERLAY_NO_TARGET`; see
 [`metadata-dependencies.md`](metadata-dependencies.md) for the full rule and what
 fails when the base you extended, or the node you overlaid, changes upstream.
 

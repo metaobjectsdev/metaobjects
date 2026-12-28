@@ -193,19 +193,61 @@ afterEach(() => {
   console.error = origErr;
 });
 
+/** Two own files declaring app::Subscriber, the second unflagged (so the overlay lint
+ *  reports it; a same-name unmarked declaration in a dependency package is refused at load
+ *  with ERR_DEPENDENCY_PACKAGE_NOT_OWNED before verify runs). */
+function twoWayOwnProject(): string {
+  const root = mkdtempSync(join(tmpdir(), "vov-2way-"));
+  dirs.push(root);
+  mkdirSync(join(root, "metaobjects"), { recursive: true });
+  writeFileSync(
+    join(root, "metaobjects", "meta.a.json"),
+    JSON.stringify({
+      "metadata.root": {
+        package: "app",
+        children: [
+          {
+            "object.entity": {
+              name: "Subscriber",
+              children: [
+                { "field.long": { name: "id" } },
+                { "identity.primary": { name: "pk", "@fields": ["id"] } },
+              ],
+            },
+          },
+        ],
+      },
+    }),
+    "utf8",
+  );
+  writeFileSync(
+    join(root, "metaobjects", "meta.b.json"),
+    JSON.stringify({
+      "metadata.root": {
+        package: "app",
+        children: [
+          { "object.entity": { name: "Subscriber", children: [{ "field.string": { name: "email" } }] } },
+        ],
+      },
+    }),
+    "utf8",
+  );
+  return root;
+}
+
 describe("meta verify — the overlay authoring lint (FR-023 §11.1 item 4)", () => {
-  test("(a) an unflagged redeclaration of an imported node is an advisory finding, exit 0", async () => {
-    const root = overlayProject(false);
+  test("(a) an unflagged redeclaration across two own files is an advisory finding, exit 0", async () => {
+    const root = twoWayOwnProject();
     const exit = await run(["verify", "--format", "text", "--cwd", root]);
     expect(exit).toBe(0);
 
     const all = [...out, ...err].join("\n");
     expect(all).toContain(
-      "acme::common::Customer is redeclared in metaobjects/meta.ov.json without overlay: true",
+      "app::Subscriber is redeclared in metaobjects/meta.b.json without overlay: true",
     );
   });
 
-  test("(b) the same redeclaration WITH overlay: true produces no finding", async () => {
+  test("(b) a dependency redeclaration WITH overlay: true produces no finding", async () => {
     const root = overlayProject(true);
     const exit = await run(["verify", "--format", "text", "--cwd", root]);
     expect(exit).toBe(0);
@@ -232,7 +274,7 @@ describe("meta verify — the overlay authoring lint (FR-023 §11.1 item 4)", ()
   });
 
   test("(d) --no-overlay-lint silences the finding from (a)", async () => {
-    const root = overlayProject(false);
+    const root = twoWayOwnProject();
     const exit = await run(["verify", "--format", "text", "--cwd", root, "--no-overlay-lint"]);
     expect(exit).toBe(0);
 
@@ -241,7 +283,7 @@ describe("meta verify — the overlay authoring lint (FR-023 §11.1 item 4)", ()
   });
 
   test("META_NO_OVERLAY_LINT=1 also silences the finding from (a)", async () => {
-    const root = overlayProject(false);
+    const root = twoWayOwnProject();
     const prev = process.env.META_NO_OVERLAY_LINT;
     process.env.META_NO_OVERLAY_LINT = "1";
     try {

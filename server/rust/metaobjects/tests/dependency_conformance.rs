@@ -125,17 +125,16 @@ fn top_level_objects(result: &LoadResult) -> Vec<String> {
 }
 
 fn clean_load(collection: &Collection) -> Result<LoadResult, String> {
+    let (sources, read_errors) = collection.read_sources();
+    if let Some(e) = read_errors.first() {
+        return Err(format!("read failed: {} {}", e.code, e.message));
+    }
+    refuse_unowned_packages(&sources, &collection.resolved_dependencies)
+        .map_err(|e| format!("refused: {} {}", e.code, e.message))?;
     let result = load(collection);
     if let Some(e) = result.errors.first() {
         return Err(format!("the model did not load: {} {}", e.code, e.message));
     }
-    refuse_unowned_packages(
-        &result.tree,
-        result.root,
-        &collection.imported_packages,
-        &collection.imported_nodes,
-    )
-    .map_err(|e| format!("refused: {} {}", e.code, e.message))?;
     Ok(result)
 }
 
@@ -302,21 +301,22 @@ fn run_case(case: &Value) -> Result<(), String> {
     }
 
     if let Some(code) = case.get("expectLoadError").and_then(Value::as_str) {
-        let result = load(&collection);
-        // The loader's own errors come first; the ownership refusal runs only after a clean
-        // load (an overlay whose target the upstream removed fails with its own code).
-        let (got, files) = match result.errors.first() {
-            Some(e) => (e.code, e.source.files().to_vec()),
-            None => match refuse_unowned_packages(
-                &result.tree,
-                result.root,
-                &collection.imported_packages,
-                &collection.imported_nodes,
-            ) {
+        let (sources, read_errors) = collection.read_sources();
+        assert!(read_errors.is_empty(), "{read_errors:?}");
+        // Ownership refusal runs BEFORE merge: an unmarked local declaration in a dependency's
+        // package fails with ERR_DEPENDENCY_PACKAGE_NOT_OWNED rather than merging or hitting
+        // ERR_MERGE_CONFLICT.
+        let (got, files) =
+            match refuse_unowned_packages(&sources, &collection.resolved_dependencies) {
                 Err(e) => (e.code, e.source.files().to_vec()),
-                Ok(()) => return Err(format!("loaded clean, expected {code}")),
-            },
-        };
+                Ok(()) => {
+                    let result = load(&collection);
+                    match result.errors.first() {
+                        Some(e) => (e.code, e.source.files().to_vec()),
+                        None => return Err(format!("loaded clean, expected {code}")),
+                    }
+                }
+            };
         if got != code {
             return Err(format!("load failed with {got}, expected {code}"));
         }
@@ -345,9 +345,9 @@ fn every_resolution_case_resolves_and_loads_as_in_every_port() {
         .iter()
         .filter(|c| c.get("expectCheck").is_none())
         .collect();
-    // The corpus README counts 40 resolution cases, 7 of them with a ledger arm, 1
+    // The corpus README counts 44 resolution cases, 7 of them with a ledger arm, 1
     // with a rules arm and 3 with a codegen arm: a silently shrunk corpus is a failed gate, not a pass.
-    assert_eq!(cases.len(), 40, "the resolution arm's case count");
+    assert_eq!(cases.len(), 44, "the resolution arm's case count");
     assert_eq!(
         cases
             .iter()

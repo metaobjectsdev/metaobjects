@@ -19,6 +19,7 @@ import com.metaobjects.MetaRoot;
 import com.metaobjects.loader.FileSource;
 import com.metaobjects.loader.InMemoryStringSource;
 import com.metaobjects.loader.MetaDataSource;
+import com.metaobjects.registry.MetaDataRegistry;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -202,8 +203,8 @@ public final class DependencySet {
         });
     }
 
-    /** The post-load ownership refusal (DESIGN §11.5); call AFTER the loader's own errors. */
-    public void refuseUnownedPackages(MetaRoot root) {
-        Dependencies.refuseUnownedPackages(root, importedPackages, importedNodes);
+    /** Pre-merge ownership refusal (FR-023): refuses any unmarked local declaration in a dependency's package. */
+    public void refuseUnownedPackages(List<MetaDataSource> sources, MetaDataRegistry registry) {
+        Dependencies.refuseUnownedPackages(sources, dependencies, registry);
     }
 }

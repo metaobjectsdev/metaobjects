@@ -22,18 +22,18 @@ what to install when it is missing. Prefer the package transport over a `path` i
 someone else's checkout when the publisher releases a package. Two rules are
 specific to that boundary:
 
-- **Say `overlay: true` on every amendment to a node you don't own.** Within one
-  project the parser merges a same-`(type, package::name)` redeclaration whether
-  or not it carries the flag; only the flagged form fails loudly
-  (`ERR_OVERLAY_NO_TARGET`) when the target is gone. Skip the flag on a
-  dependency's node and its removal upstream silently becomes a new, disconnected
-  local object instead of a build failure — always flag a contribution to a node
-  you did not declare.
-- **A brand-new top-level node declared into a dependency's package is refused**,
-  not silently excluded: `ERR_DEPENDENCY_PACKAGE_NOT_OWNED`, naming the object,
-  the package, and the fix (declare it in your own package and `extends` the
-  dependency's node, or give it that node's exact name with `overlay: true` if you
-  meant to amend it). A *local node in your own package* is unaffected — this
+- **Say `overlay: true` on every amendment to a node you don't own.** A
+  dependency owns its package: any local top-level declaration in that package
+  without `overlay: true` is refused before merge
+  (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`), and the flagged form also fails loudly
+  (`ERR_OVERLAY_NO_TARGET`) when the target disappears upstream.
+- **Any unmarked local top-level node declared into a dependency's package is
+  refused before merge**, whether it introduces a new name or matches a node the
+  dependency already exports (such as a local placeholder left behind beside the
+  real dependency): `ERR_DEPENDENCY_PACKAGE_NOT_OWNED`, naming the object, the
+  file it is in, the dependency, and the fix (delete the local declaration or
+  move it to a package you own, or mark it with `overlay: true` to amend the
+  dependency's node). A *local node in your own package* is unaffected — this
   refusal fires only for a package a dependency owns.
 
 What fails when upstream changes (a node removed/renamed, a member's shape

@@ -475,7 +475,7 @@ _(FR-032 was developed under the working number "FR-026" — see commit history;
   excluded from codegen, schema, and the requirements ledger unless the consumer's
   own `scope.include` / `migrate.scope` names the package — with a loud refusal
   (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`) rather than a silent drop when a consumer
-  declares a brand-new node into a package it does not own. Overlay/`extends`
+  declares a node into a package it does not own without `overlay: true`. Overlay/`extends`
   across the boundary is expected and documented. **Superseded from the v2 design**
   (§11.3): per-dependency `mode: reference | own`, the usage-aware breaking-change
   classifier + `--accept-breaking`, and node-level (rather than package-level)

@@ -9,6 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use saphyr::LoadableYamlNode;
 use serde_json::{Map, Value};
 
 use crate::config::DependencySpec;
@@ -19,9 +20,9 @@ use crate::errors::{
     MetaError,
 };
 use crate::manifest::METAMODEL_VERSION;
-use crate::node::{NodeId, PACKAGE_SEP, Tree};
-use crate::parser::TYPE_OBJECT;
+use crate::node::PACKAGE_SEP;
 use crate::sha256::sha256_hex;
+use crate::source::ErrorSource;
 use crate::sources::DEFAULT_METAOBJECTS_DIR;
 
 /// The directory under `.metaobjects/` holding one snapshot directory per dependency.
@@ -36,8 +37,6 @@ pub const MANIFEST_FILE: &str = "metaobjects.pkg.json";
 pub const DEPENDENCY_SOURCE_ID_PREFIX: &str = "dep:";
 /// The prefix of an `integrity` value: `sha256-` and 64 lowercase hex digits.
 pub const INTEGRITY_PREFIX: &str = "sha256-";
-
-const TYPE_REQUIREMENT: &str = "requirement";
 
 const MANIFEST_KEYS: &[&str] = &[
     "schema_version",
@@ -478,41 +477,97 @@ pub fn verify_snapshot(
     Ok(resolved)
 }
 
-/// Refuse a NEW top-level object or requirement declared into a package a dependency
-/// owns (FR-023 §11.5). Imported-ness is decided by package, so such a node would drop out
-/// of this project's codegen, migrate and ledger with no output and no error. An overlay
-/// of the dependency's own node is not refused: its key is one of `imported_nodes`.
-///
-/// Run it AFTER the loader's own errors: an overlay whose target the upstream removed
-/// fails first, with its own code.
+/// Refuse any unmarked local top-level declaration in a package a dependency owns
+/// before merge (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`). Only `overlay: true` is allowed.
 pub fn refuse_unowned_packages(
-    tree: &Tree,
-    root: NodeId,
-    imported_packages: &BTreeSet<String>,
-    imported_nodes: &BTreeSet<String>,
+    sources: &[(String, String)],
+    dependencies: &[ResolvedDependency],
 ) -> Result<(), MetaError> {
-    if imported_packages.is_empty() {
+    let mut owners: BTreeMap<&str, &str> = BTreeMap::new();
+    for dep in dependencies {
+        for pkg in &dep.packages {
+            owners.entry(pkg.as_str()).or_insert(dep.name.as_str());
+        }
+    }
+    if owners.is_empty() {
         return Ok(());
     }
-    // ADR-0039 sanctioned own: the metadata root has no super chain, so its own children
-    // are its top-level nodes, which is exactly what this asks about.
-    for &id in tree.own_children(root) {
-        let node = tree.node(id);
-        if node.type_name != TYPE_OBJECT && node.type_name != TYPE_REQUIREMENT {
+    for (id, raw) in sources {
+        if id.starts_with(DEPENDENCY_SOURCE_ID_PREFIX) || id.starts_with("library:") {
             continue;
         }
-        let key = tree.resolution_key(id);
-        let pkg = package_of_resolution_key(&key);
-        if !imported_packages.contains(pkg) || imported_nodes.contains(&key) {
+        let is_yaml = Path::new(id)
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("yaml") || e.eq_ignore_ascii_case("yml"));
+        let text = raw.strip_prefix('\u{feff}').unwrap_or(raw);
+        let doc = if is_yaml {
+            saphyr::MarkedYaml::load_from_str(text)
+                .ok()
+                .and_then(|d| d.first().map(crate::yaml::to_value))
+        } else {
+            serde_json::from_str::<Value>(text).ok()
+        };
+        let Some(root) = doc
+            .as_ref()
+            .and_then(|v| v.get("metadata.root").or_else(|| v.get("metadata")))
+        else {
             continue;
+        };
+        let root_pkg = root.get("package").and_then(Value::as_str).unwrap_or("");
+        let Some(children) = root.get("children").and_then(Value::as_array) else {
+            continue;
+        };
+        for body in children
+            .iter()
+            .filter_map(Value::as_object)
+            .flat_map(|w| w.values())
+        {
+            let (name, pkg, overlay) = match body {
+                Value::Object(m) => {
+                    let Some(n) = m.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    let own = m.get("package").and_then(Value::as_str).unwrap_or("");
+                    let p = if own.is_empty() {
+                        root_pkg.to_string()
+                    } else if !root_pkg.trim().is_empty() && own.starts_with(PACKAGE_SEP) {
+                        format!("{root_pkg}{own}")
+                    } else {
+                        own.to_string()
+                    };
+                    (n, p, m.get("overlay") == Some(&Value::Bool(true)))
+                }
+                Value::String(n) => (n.as_str(), root_pkg.to_string(), false),
+                _ => continue,
+            };
+            if name.is_empty() || overlay {
+                continue;
+            }
+            let Some(&dep) = owners.get(pkg.as_str()) else {
+                continue;
+            };
+            let fqn = if pkg.is_empty() {
+                name.to_string()
+            } else {
+                format!("{pkg}{PACKAGE_SEP}{name}")
+            };
+            let file = Path::new(id)
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or(id);
+            let env = if is_yaml {
+                ErrorSource::yaml(id, "$", None)
+            } else {
+                ErrorSource::json(id, "$")
+            };
+            return Err(MetaError::at(
+                ERR_DEPENDENCY_PACKAGE_NOT_OWNED,
+                format!(
+                    "\"{fqn}\" is declared in \"{file}\", but package \"{pkg}\" belongs to dependency \"{dep}\". Delete the local declaration (or move it to a package you own), or mark it with overlay: true to amend the dependency's node."
+                ),
+                env,
+            ));
         }
-        return Err(MetaError::at(
-            ERR_DEPENDENCY_PACKAGE_NOT_OWNED,
-            format!(
-                "\"{key}\" is declared here, but the package \"{pkg}\" belongs to a metadata dependency this project imports, and \"{key}\" is not one of the nodes that dependency exports. Declare it in a package this project owns and 'extends' the dependency's node if it needs its shape; if it was meant to AMEND the dependency's node, give it that node's name and 'overlay: true'; if this project really does own \"{pkg}\", name it in 'scope.include' and stop importing it."
-            ),
-            node.source.clone(),
-        ));
     }
     Ok(())
 }

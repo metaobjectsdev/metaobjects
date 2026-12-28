@@ -591,8 +591,8 @@ def _load_collection_result(
     libraries: list[str] | None = None,
 ) -> LoadResult:
     """Load a resolved `Collection`'s files — its dependency artifacts leading,
-    each under its `dep:<name>/<artifact>` source id (FR-023) — then run the
-    post-load ownership refusal (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`, DESIGN
+    each under its `dep:<name>/<artifact>` source id (FR-023) — after running the
+    pre-merge ownership refusal (`ERR_DEPENDENCY_PACKAGE_NOT_OWNED`, DESIGN
     §11.5). Mirrors the TS `loadMemory` (`sdk/src/memory.ts`).
 
     ``libraries`` is ADDITIVE to ``collection.libraries`` (the neutral
@@ -605,9 +605,9 @@ def _load_collection_result(
     `LoadResult` (structured `MetaError`s, a code + provenance on each) rather
     than the CLI's flattened `(root, message-strings)` contract, so a caller
     that needs the CODE or the offending FILE — the dependency corpus runner —
-    can read them. ``refuse_unowned_packages`` runs AFTER the loader's own
-    errors, never before: an unflagged overlay whose target the upstream
-    removed fails first, with its own coded error.
+    can read them. ``refuse_unowned_packages`` runs BEFORE the load and raises
+    ``ParseError``: an unmarked local declaration in a dependency's package is
+    reported without any loader error.
     """
     # `collection.libraries` (FR-043 §12 Q4 — the neutral `.metaobjects/config.json`,
     # read at every rung) is merged with whatever the caller additionally passes
@@ -624,6 +624,11 @@ def _load_collection_result(
 
     sources = [FileSource(p, id=collection.file_ids.get(p)) for p in collection.files]
 
+    # FR-023 — before the merge: refuse any unmarked local declaration in a package a
+    # dependency owns with ERR_DEPENDENCY_PACKAGE_NOT_OWNED rather than merging or
+    # raising ERR_MERGE_CONFLICT.
+    refuse_unowned_packages(sources, collection.dependencies)
+
     if providers:
         from metaobjects.core_types import core_providers
 
@@ -633,7 +638,6 @@ def _load_collection_result(
 
     result = loader.load([*lib_sources, *sources])
     if not result.errors:
-        refuse_unowned_packages(result.root, collection.imported_packages, collection.imported_nodes)
         # FR-043 §3.4 / §3.5 — the same rule for a shipped LIBRARY's package, where the
         # two ways to get it wrong are opposite: a node the library also declares (an
         # ejected copy, still opted in) and one it does not (a new node in someone
