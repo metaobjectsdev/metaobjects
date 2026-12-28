@@ -1134,8 +1134,10 @@ The surface:
   mounts no `/{id}` routes (collection `GET` and, for writable entities, `POST` stay),
   because a single path segment cannot name a multi-column key without matching other rows
   that share the first column. Remaining exceptions until the follow-up lands: Python
-  (projections and writable entities) and Java's writable controller still bind a composite
-  identity to its first column.
+  (projections and writable entities) still binds a composite identity to its first column.
+  Java's writable controller still mounts `/{id}` routes for a composite key that take one
+  `Long`, which cannot name a row by itself; a follow-up removes them. Read-only projections
+  have no such routes.
 - Filters apply to a projection's `field.decimal` and `field.float` fields as they do to
   an entity's. A decimal is written as "Type encodings" and [the wire setting](#the-wire-setting)
   say, as for an entity.
