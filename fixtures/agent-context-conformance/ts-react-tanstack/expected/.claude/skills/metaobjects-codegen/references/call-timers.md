@@ -24,19 +24,20 @@ metadata.
   the `GET /timers` read address in your application (passing the environment variable name
   holding the secret key; when unset or empty, the address is not mounted). This is
   independent of `"timers": { "generate": true }` and works with manual timer calls alone.
+  Rust has no `GET /timers` address yet: there is nothing to mount, and timings are read in code
+  with `default_timers().snapshot()`.
 
 ## What is timed by itself
 
 When `"timers": { "generate": true }` is enabled, only generated web routes, declared service
-operations, and generated database calls are timed automatically. Nothing else is timed
-automatically.
+operations, and the generated database calls listed here are timed automatically. Nothing else
+is timed automatically.
 
 Built-in generators and runtimes that emit or run timers on `main`:
 
-- **TypeScript:** `routesFile()` (`routes-file`), `routesFileHono()` (`routes-file-hono`),
-  `serviceFile()` (`service-file`, which also times requests routed through `serviceRoutesFile()`
-  and `serviceRoutesHonoFile()`), and `queriesFile()` (`queries`). `nodeSqliteQueriesFile()`
-  (`node-sqlite-queries`) does not emit timers.
+- **TypeScript:** `routesFile()` (`routes`), `routesFileHono()` (`routes-hono`),
+  `serviceFile()` (`service`, which also times requests routed through `serviceRoutesFile()`
+  and `serviceRoutesHonoFile()`), and `queriesFile()` (`queries`).
 - **Java:** `SpringControllerGenerator`, `SpringServiceGenerator` (which also times
   `SpringServiceRoutesGenerator` calls), and `ObjectManagerDB`.
 - **Kotlin:** `KotlinSpringControllerGenerator`, `KotlinServiceGenerator` (which also times
@@ -48,18 +49,25 @@ Built-in generators and runtimes that emit or run timers on `main`:
 - **Rust:** `repository` (`meta_store`), `service` (`meta_service`), and `service-routes`
   (`meta_http`).
 
+Some generated database callers emit no timer, so wrap calls to them by hand: TypeScript
+`nodeSqliteQueriesFile()` (`node-sqlite-queries`) and `callableFile()` (`callable`), C#
+`CallableGenerator`, and Kotlin `KotlinStoredProcGenerator` (the last three call stored
+procedures and table functions).
+
 ## When the project has its own generators
 
 A project whose own or ejected generator writes the routes, repositories, or queries gets no
 timers from `"timers": { "generate": true }` unless that generator reads the setting too.
 Either copy the same timer call the built-in generator emits into your own template, or wrap
-those calls by hand (or resync an unmodified ejected copy with `eject --force`).
+those calls by hand (or resync an unmodified ejected copy with `eject --force`, spelled
+`-Dforce=true` on `mvn metaobjects:eject`).
 
 ## When to wrap by hand — and when not to
 
 - **Wrap by hand only:**
   - Calls that leave the process: an outside HTTP or RPC service, an AI provider, a
     hand-written database query, a file or object-store read/write, or a queue call.
+  - Calls to the generated database callers that emit no timer (see "What is timed by itself").
   - Jobs or heavy steps that can take long (batch runs, imports, report rendering).
   - Wrap the slow call itself, not the whole operation around it: in Java, Kotlin, C#, Python,
     and Rust a manual timer hides the automatic rows inside it, so a timer around a whole job
@@ -77,13 +85,15 @@ those calls by hand (or resync an unmodified ejected copy with `eject --force`).
    `metaobjects-metadata` / `metaobjects-core-spring`, `metaobjects`).
 2. Add `"timers": { "generate": true }` and `"libraries": ["timers"]` to
    `.metaobjects/config.json`, then regenerate.
-3. Mount the `GET /timers` read address with the environment variable name holding the secret.
+3. Mount the `GET /timers` read address with the environment variable name holding the secret
+   (not in Rust, which has no such address).
 4. Find the calls in custom code that leave the process (HTTP clients, AI providers, own SQL,
-   queues, files) and long jobs.
+   untimed generated database callers, queues, files) and long jobs.
 5. Wrap each slow call itself, once, with the model name and a fixed operation name; not the
    whole operation around it.
-6. Run the application, exercise a normal call and a failing call, read `GET /timers`, and
-   verify that the rows appear and that the failed call is counted.
+6. Run the application, exercise a normal call and one that fails with a server error, read
+   `GET /timers` (Rust: `default_timers().snapshot()`), and verify that the rows appear and that
+   the failed call is counted.
 
 ## Naming rules
 
@@ -101,10 +111,17 @@ timings.
   layers are suppressed while an outer timer is active so a call crossing generated layers is
   timed once at the outermost layer; an explicit manual timer call still records its own row
   (and suppresses automatic layers inside it).
-- **Failures:** A client refusal with HTTP status below 500 counts as a call, not a failure.
-  5xx errors, uncaught exceptions, panics, `Err` results (`try_timed*`), and cancelled async
-  calls count as calls and failures. Errors pass through unchanged, and timer internals never
-  make a call fail.
+- **Failures:** Every timed call counts as a call; errors pass through unchanged, and timer
+  internals never make a call fail. What also counts as a failure depends on the timer:
+  - Generated routes and services, the Rust generated repository, and every TypeScript timer
+    (manual ones included): a client refusal (HTTP status below 500) is not a failure; a 5xx
+    error or uncaught exception is. The Rust repository also does not count constraint
+    violations.
+  - Manual timers in Java, Kotlin, C#, and Python, and the automatic timers of
+    `ObjectManagerDB`, the Kotlin repository, and Python `ObjectManager` / `ObjectManagerDb`:
+    anything thrown is a failure, including a 404 thrown by an HTTP client.
+  - Rust manual timers: `try_timed` / `try_timed_async` count every returned `Err` as a
+    failure; `timed` / `timed_async` never do. Panics and cancelled (dropped) futures count.
 
 ## Per-language API and mount
 
@@ -120,5 +137,7 @@ let quote = try_timed_async("acme::shipping::Shipment", "priceCheck", price_orde
 let rows = default_timers().snapshot(); // cumulative; never resets counters
 ```
 
-Use `timed` / `try_timed` for sync calls and `timed_async` / `try_timed_async` for async calls;
-manual calls work whether `timers.generate` is on or off.
+Use `try_timed` (sync) or `try_timed_async` (async) for anything returning `Result`, and `timed`
+/ `timed_async` only for calls that cannot fail that way; manual calls work whether
+`timers.generate` is on or off. Rust has no `GET /timers` address yet, so
+`default_timers().snapshot()` is the way to read timings.
