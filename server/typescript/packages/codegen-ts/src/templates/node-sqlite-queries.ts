@@ -11,12 +11,14 @@ import {
   FIELD_ATTR_AUTO_SET, AUTO_SET_ON_CREATE, AUTO_SET_ON_UPDATE,
   FIELD_ATTR_LOCAL_TIME,
   FIELD_ATTR_VALUE_TYPE,
-  FIELD_SUBTYPE_CURRENCY, FIELD_SUBTYPE_DECIMAL, FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG,
+  FIELD_SUBTYPE_BOOLEAN, FIELD_SUBTYPE_CURRENCY, FIELD_SUBTYPE_DECIMAL, FIELD_SUBTYPE_DOUBLE,
+  FIELD_SUBTYPE_ENUM, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG,
   FIELD_SUBTYPE_MAP, FIELD_SUBTYPE_OBJECT, FIELD_SUBTYPE_TIMESTAMP,
-  GENERATION_UUID, IDENTITY_ATTR_EXPR, IDENTITY_ATTR_GENERATION, IDENTITY_ATTR_WHERE,
+  GENERATION_INCREMENT, GENERATION_UUID, IDENTITY_ATTR_EXPR, IDENTITY_ATTR_GENERATION, IDENTITY_ATTR_WHERE,
   OBJECT_ATTR_DISCRIMINATOR, OBJECT_ATTR_DISCRIMINATOR_VALUE,
   apiPaginationOf,
   isMetaObject,
+  opsForField,
   type MetaField,
   type MetaObject,
 } from "@metaobjectsdev/metadata";
@@ -25,9 +27,10 @@ import { isAppendOnlyObject } from "../append-only.js";
 import { isRequired, mapColumnType } from "../column-mapper.js";
 import { GENERATED_EDIT_NOTE, GENERATED_HEADER, sidecarComment } from "../constants.js";
 import { effectivePackage } from "../docs-paths.js";
+import { enumValues } from "../enum-meta.js";
 import { flatSurfaceFields, flattenedMembersOf } from "../flattened.js";
 import {
-  createFnName, deleteByIdFnName, findByIdFnName, findByKeyFnName, insertPreservingFnName, listFnName,
+  collectionPascal, createFnName, deleteByIdFnName, findByIdFnName, findByKeyFnName, insertPreservingFnName, listFnName,
   reverseFinderFnName, reverseFinderInFnName, tableNameFromEntity, TS_RESERVED_WORDS, updateFnName,
 } from "../naming.js";
 import { relativeModuleSpecifier } from "../import-path.js";
@@ -39,6 +42,7 @@ import { refuseTenantScoped } from "../service-tenancy.js";
 import { isReport } from "../source-detect.js";
 import { str, TsWriter } from "../writer/ts-writer.js";
 import { filterAllowlistRules, sortAllowlistRules } from "./filter-allowlist.js";
+import { credentialFieldNames, declaredSortDefaultOrder } from "./filter-shared.js";
 import { writeFilterType } from "./filter-type.js";
 import { fieldTsTypeString, mapValueTsType } from "./inferred-types.js";
 import { NODE_SQLITE_SUPPORT_MODULE } from "./node-sqlite-support.js";
@@ -49,10 +53,16 @@ import {
   type SchemaFieldShape,
 } from "./zod-validators.js";
 
+/** Options controlling what `renderNodeSqliteQueriesFile` emits. */
+export interface NodeSqliteQueriesRenderOpts { readonly allFields?: boolean | undefined; }
+
 /** The largest `limit` a list takes when the metadata's `api.pagination` names none, as the routes have it. */
 const DEFAULT_MAX_LIMIT = 1000;
 /** The same for a report's list (runtime-ts `REPORT_MAX_ROWS`). */
 const REPORT_MAX_LIMIT = 10_000;
+const ALL_FIELDS_PAGE_KEYS: ReadonlySet<string> = new Set(["limit", "offset", "sort", "onBadRow"]);
+const ALL_FIELDS_BRANCH_KEYS: ReadonlySet<string> = new Set(["or", "and"]);
+const FILTER_NUMBER_SUBTYPES: ReadonlySet<string> = new Set([FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_CURRENCY]);
 
 /** One column the module reads or writes: its field, the key it has in the type, its database name. */
 interface Column {
@@ -67,6 +77,8 @@ interface Surface {
   readonly obj: MetaObject;
   /** The columns `selectConst` reads. */
   readonly columns: readonly Column[];
+  /** The unquoted table or view name `selectConst` reads from. */
+  readonly from: string;
   /** Names of the module's constants. */
   readonly columnsConst: string;
   readonly rulesConst: string;
@@ -77,21 +89,22 @@ interface Surface {
   readonly scope?: string;
 }
 
-export function renderNodeSqliteQueriesFile(obj: MetaObject, ctx: RenderContext): string {
+export function renderNodeSqliteQueriesFile(obj: MetaObject, ctx: RenderContext, opts: NodeSqliteQueriesRenderOpts = {}): string {
   const w = new TsWriter();
-  writeNodeSqliteQueriesFile(w, obj, ctx);
+  writeNodeSqliteQueriesFile(w, obj, ctx, opts);
   return w.toString();
 }
 
 /** Write {@link renderNodeSqliteQueriesFile}'s module into `w`. */
-export function writeNodeSqliteQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderContext): void {
+export function writeNodeSqliteQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderContext, opts: NodeSqliteQueriesRenderOpts = {}): void {
   refuseTenantScoped("node-sqlite-queries", obj, ctx.loadedRoot, "Use queriesFile(), whose functions take the tenant, or leave the object out with this generator's `filter`.");
+  const allFields = opts.allFields === true;
   if (isTphDiscriminatorBase(obj, ctx.loadedRoot)) {
-    writeTphFile(w, obj, ctx);
+    writeTphFile(w, obj, ctx, allFields);
   } else if (isProjection(obj)) {
-    writeReadOnlyFile(w, obj, ctx);
+    writeReadOnlyFile(w, obj, ctx, allFields);
   } else {
-    writeEntityFile(w, obj, ctx);
+    writeEntityFile(w, obj, ctx, allFields);
   }
 }
 
@@ -100,33 +113,43 @@ export function writeNodeSqliteQueriesFile(w: TsWriter, obj: MetaObject, ctx: Re
 // ---------------------------------------------------------------------------
 
 /** A table's entity; a write-through entity reads its replica view and writes its table. */
-function writeEntityFile(w: TsWriter, obj: MetaObject, ctx: RenderContext): void {
+function writeEntityFile(w: TsWriter, obj: MetaObject, ctx: RenderContext, allFields: boolean): void {
   const s = support(obj, ctx);
   const throughView = isWriteThrough(obj);
   writeHeader(w, obj, throughView ? "write-through entity (reads the view, writes the table)" : undefined);
   const written = tableColumns(obj, ctx);
   const read = throughView ? viewColumns(obj, ctx) : written;
+  const from = throughView ? projectionViewName(obj, ctx.columnNamingStrategy) : tableName(obj, ctx);
+  const vos = collectValueObjects([...read, ...written], ctx);
 
   writeTypes(w, ctx, () => {
     writeReadType(w, obj.name, read, ctx);
-    writeInputTypes(w, obj, written, ctx);
-    writeFilterType(w, obj, undefined, ctx.loadedRoot);
-  }, [...read, ...written]);
+    writeInputTypes(w, obj, written, ctx, vos);
+    writeFilter(w, obj, read, undefined, ctx, allFields);
+  }, vos);
 
   writeColumns(w, "COLUMNS", read, obj, s);
   if (throughView) writeColumns(w, "TABLE_COLUMNS", written, obj, s);
   writeTable(w, "TABLE", tableName(obj, ctx), throughView ? "TABLE_COLUMNS" : "COLUMNS", obj, s);
-  writeRules(w, "LIST", "COLUMNS", obj, ctx, s);
-  writeSelect(w, "SELECT", read, throughView ? projectionViewName(obj, ctx.columnNamingStrategy) : tableName(obj, ctx));
+  writeRules(w, "LIST", "COLUMNS", read, obj, ctx, s, allFields);
+  writeSelect(w, "SELECT", read, from);
 
   const surface: Surface = {
-    obj, columns: read, columnsConst: "COLUMNS", rulesConst: "LIST", selectConst: "SELECT",
+    obj, columns: read, from, columnsConst: "COLUMNS", rulesConst: "LIST", selectConst: "SELECT",
     decode: (row) => `${w.use("decodeRow", s)}<${obj.name}>(COLUMNS, ${row})`,
   };
-  writeFindById(w, findByIdFnName(obj.name), surface, ctx);
   const reverse = reverseFksFor(obj).flatMap((fk) => [reverseFinderFnName(obj, fk.fkField), reverseFinderInFnName(obj, fk.fkField)]);
-  writeFindByKeys(w, surface, ctx, obj, reverse);
+  const taken = new Set<string>([
+    findByIdFnName(obj.name), listFnName(obj), createFnName(obj.name),
+    ...(hasAutoSetFields(obj) ? [insertPreservingFnName(obj.name)] : []),
+    ...(!isAppendOnlyObject(obj) ? [updateFnName(obj.name), deleteByIdFnName(obj.name)] : []),
+    ...reverse,
+  ]);
+
+  writeFindById(w, findByIdFnName(obj.name), surface, ctx);
+  writeFindByKeys(w, surface, ctx, obj, taken);
   writeList(w, surface, ctx);
+  writeCount(w, surface, ctx, obj, taken);
   const parts = pkPartsOf(obj, ctx);
   const keys = parts.map((p) => p.fieldName);
   const pkParams = parts.map((p) => `${p.fieldName}: ${p.tsType}`).join(", ");
@@ -155,7 +178,9 @@ function writeEntityFile(w: TsWriter, obj: MetaObject, ctx: RenderContext): void
       returnRow(`${w.use("insertRow", s)}(db, TABLE, data, true)`);
     });
   }
+  writeImport(w, obj, "TABLE", s, ctx, vos, taken, undefined, returnRow);
   if (!isAppendOnlyObject(obj)) {
+    writeUpserts(w, surface, written, "TABLE", ctx, obj, taken, undefined, returnRow);
     w.blank();
     w.block(`export function ${updateFnName(obj.name)}(db: ${db}, ${pkParams}, patch: ${obj.name}Patch): ${obj.name} | null {`, () => {
       writeUpdateBody(w, "TABLE", keyWhere(w, s, throughView ? "TABLE_COLUMNS" : "COLUMNS", keys), `${findByIdFnName(obj.name)}(db, ${pkArgs})`, s, returnRow);
@@ -168,32 +193,37 @@ function writeEntityFile(w: TsWriter, obj: MetaObject, ctx: RenderContext): void
   writeReverseFinders(w, surface, ctx);
 }
 
-/** A projection or a served report: `list`, and `find…ById` when a row has a key. */
-function writeReadOnlyFile(w: TsWriter, obj: MetaObject, ctx: RenderContext): void {
+/** A projection or a served report: `list`, `count`, and `find…ById` when a row has a key. */
+function writeReadOnlyFile(w: TsWriter, obj: MetaObject, ctx: RenderContext, allFields: boolean): void {
   writeHeader(w, obj, `${isReport(obj) ? "report" : "projection"} (read-only)`);
   const s = support(obj, ctx);
   const read = viewColumns(obj, ctx);
+  const from = projectionViewName(obj, ctx.columnNamingStrategy);
+  const vos = collectValueObjects(read, ctx);
   writeTypes(w, ctx, () => {
     writeReadType(w, obj.name, read, ctx);
-    writeFilterType(w, obj, undefined, ctx.loadedRoot);
-  }, read);
+    writeFilter(w, obj, read, undefined, ctx, allFields);
+  }, vos);
   writeColumns(w, "COLUMNS", read, obj, s);
-  writeRules(w, "LIST", "COLUMNS", obj, ctx, s);
-  writeSelect(w, "SELECT", read, projectionViewName(obj, ctx.columnNamingStrategy));
+  writeRules(w, "LIST", "COLUMNS", read, obj, ctx, s, allFields);
+  writeSelect(w, "SELECT", read, from);
   const surface: Surface = {
-    obj, columns: read, columnsConst: "COLUMNS", rulesConst: "LIST", selectConst: "SELECT",
+    obj, columns: read, from, columnsConst: "COLUMNS", rulesConst: "LIST", selectConst: "SELECT",
     decode: (row) => `${w.use("decodeRow", s)}<${obj.name}>(COLUMNS, ${row})`,
   };
+  const taken = new Set<string>([...(hasByIdQuery(obj) ? [findByIdFnName(obj.name)] : []), listFnName(obj)]);
   if (hasByIdQuery(obj)) writeFindById(w, findByIdFnName(obj.name), surface, ctx);
-  writeFindByKeys(w, surface, ctx);
+  writeFindByKeys(w, surface, ctx, obj, taken);
   writeList(w, surface, ctx);
+  writeCount(w, surface, ctx, obj, taken);
 }
 
 /** A single-table inheritance base: reads over the union, and each concrete subtype's own functions. */
-function writeTphFile(w: TsWriter, base: MetaObject, ctx: RenderContext): void {
+function writeTphFile(w: TsWriter, base: MetaObject, ctx: RenderContext, allFields: boolean): void {
   // ADR-0039: own — the discriminator identifies the hierarchy level that declares it.
   const disc = base.ownAttr(OBJECT_ATTR_DISCRIMINATOR) as string;
   const s = support(base, ctx);
+  const from = tableName(base, ctx);
   const subs = tphConcreteSubtypes(base, ctx.loadedRoot).map((sub) => ({
     sub,
     // ADR-0039: own — the value names this subtype's rows, never a descendant's.
@@ -209,26 +239,27 @@ function writeTphFile(w: TsWriter, base: MetaObject, ctx: RenderContext): void {
       return c.key === col.key ? col : { ...col, key: c.key };
     }),
   ];
+  const vos = collectValueObjects(subs.flatMap((x) => x.columns), ctx);
 
   writeTypes(w, ctx, () => {
     for (const { sub, value, columns } of subs) {
       writeReadType(w, sub.name, columns, ctx, { key: disc, value });
-      writeInputTypes(w, sub, columns, ctx);
-      writeFilterType(w, sub, disc, ctx.loadedRoot);
+      writeInputTypes(w, sub, columns, ctx, vos);
+      writeFilter(w, sub, columns, disc, ctx, allFields);
     }
     w.blank();
     w.line(`export type ${base.name} = ${subs.map((x) => x.sub.name).join(" | ") || "never"};`);
-    writeFilterType(w, base, undefined, ctx.loadedRoot);
-  }, subs.flatMap((x) => x.columns));
+    writeFilter(w, base, shared, undefined, ctx, allFields);
+  }, vos);
 
   writeColumns(w, "COLUMNS", shared, base, s);
-  writeRules(w, "LIST", "COLUMNS", base, ctx, s);
-  writeSelect(w, "SELECT", shared, tableName(base, ctx));
+  writeRules(w, "LIST", "COLUMNS", shared, base, ctx, s, allFields);
+  writeSelect(w, "SELECT", shared, from);
   for (const { sub, prefix, columns, value } of subs) {
     writeColumns(w, `${prefix}_COLUMNS`, columns, sub, s);
-    writeTable(w, `${prefix}_TABLE`, tableName(base, ctx), `${prefix}_COLUMNS`, sub, s);
-    writeRules(w, `${prefix}_LIST`, `${prefix}_COLUMNS`, sub, ctx, s, disc);
-    writeSelect(w, `${prefix}_SELECT`, columns, tableName(base, ctx));
+    writeTable(w, `${prefix}_TABLE`, from, `${prefix}_COLUMNS`, sub, s);
+    writeRules(w, `${prefix}_LIST`, `${prefix}_COLUMNS`, columns, sub, ctx, s, allFields, disc);
+    writeSelect(w, `${prefix}_SELECT`, columns, from);
     w.line(`const ${prefix}_ROWS = ${w.use("whereField", s)}(${prefix}_COLUMNS, ${str(disc)}, ${str(value)});`);
   }
 
@@ -247,29 +278,37 @@ function writeTphFile(w: TsWriter, base: MetaObject, ctx: RenderContext): void {
     });
   });
 
+  // Seed with every fixed export of the whole TPH module so no generated finder/count/import/upsert collides.
+  const taken = new Set<string>([
+    `find${base.name}ById`, listFnName(base),
+    ...subs.flatMap(({ sub }) => [
+      listFnName(sub), `find${sub.name}ById`, `create${sub.name}`,
+      ...(!isAppendOnlyObject(sub) ? [`update${sub.name}ById`, `delete${sub.name}ById`] : []),
+    ]),
+  ]);
+
   const baseSurface: Surface = {
-    obj: base, columns: shared, columnsConst: "COLUMNS", rulesConst: "LIST", selectConst: "SELECT",
+    obj: base, columns: shared, from, columnsConst: "COLUMNS", rulesConst: "LIST", selectConst: "SELECT",
     decode: (row) => `decode${base.name}(${row})`,
   };
   writeFindById(w, `find${base.name}ById`, baseSurface, ctx);
-  writeFindByKeys(w, baseSurface, ctx);
+  writeFindByKeys(w, baseSurface, ctx, base, taken);
   writeList(w, baseSurface, ctx);
+  writeCount(w, baseSurface, ctx, base, taken);
   for (const { sub, prefix, columns, value } of subs) {
     const surface: Surface = {
-      obj: sub, columns, columnsConst: `${prefix}_COLUMNS`, rulesConst: `${prefix}_LIST`, selectConst: `${prefix}_SELECT`,
+      obj: sub, columns, from, columnsConst: `${prefix}_COLUMNS`, rulesConst: `${prefix}_LIST`, selectConst: `${prefix}_SELECT`,
       decode: (row) => `${w.use("decodeRow", s)}<${sub.name}>(${prefix}_COLUMNS, ${row})`,
       scope: `${prefix}_ROWS`,
     };
-    writeSubtypeFns(w, surface, base, { table: `${prefix}_TABLE`, disc, value }, ctx);
+    writeSubtypeFns(w, surface, base, { table: `${prefix}_TABLE`, disc, value }, ctx, vos, taken);
   }
 }
 
 function writeSubtypeFns(
-  w: TsWriter,
-  surface: Surface,
-  base: MetaObject,
+  w: TsWriter, surface: Surface, base: MetaObject,
   of: { readonly table: string; readonly disc: string; readonly value: string },
-  ctx: RenderContext,
+  ctx: RenderContext, vos: ReadonlyMap<string, MetaObject>, taken: Set<string>,
 ): void {
   const { name } = surface.obj;
   const s = support(base, ctx);
@@ -278,17 +317,22 @@ function writeSubtypeFns(
   const pkParams = parts.map((p) => `${p.fieldName}: ${p.tsType}`).join(", ");
   const pkArgs = parts.map((p) => p.fieldName).join(", ");
   const where = `${w.use("whereBoth", s)}(${keyWhere(w, s, surface.columnsConst, parts.map((p) => p.fieldName))}, ${surface.scope})`;
+  const pin = { disc: of.disc, value: of.value };
+  const returnRow = (row: string): void => { w.line(`return ${surface.decode(row)};`); };
   writeList(w, surface, ctx, base);
+  writeCount(w, surface, ctx, base, taken);
   writeFindById(w, `find${name}ById`, surface, ctx, base);
-  writeFindByKeys(w, surface, ctx, base);
+  writeFindByKeys(w, surface, ctx, base, taken);
   w.blank();
   w.block(`export function create${name}(db: ${db}, data: ${createInputName(surface.obj)}): ${name} {`, () => {
     w.line(`return ${surface.decode(`${w.use("insertRow", s)}(db, ${of.table}, { ...data, ${of.disc}: ${str(of.value)} })`)};`);
   });
+  writeImport(w, surface.obj, of.table, s, ctx, vos, taken, pin, returnRow);
   if (isAppendOnlyObject(surface.obj)) return;
+  writeUpserts(w, surface, surface.columns, of.table, ctx, base, taken, pin, returnRow);
   w.blank();
   w.block(`export function update${name}ById(db: ${db}, ${pkParams}, patch: ${name}Patch): ${name} | null {`, () => {
-    writeUpdateBody(w, of.table, where, `find${name}ById(db, ${pkArgs})`, s, (row) => w.line(`return ${surface.decode(row)};`));
+    writeUpdateBody(w, of.table, where, `find${name}ById(db, ${pkArgs})`, s, returnRow);
   });
   w.blank();
   w.block(`export function delete${name}ById(db: ${db}, ${pkParams}): boolean {`, () => {
@@ -336,18 +380,17 @@ function writeFindById(w: TsWriter, fnName: string, surface: Surface, ctx: Rende
 /**
  * `find<Entity>By<Key>` for each `identity.secondary`. One with a `@where` or an `@expr` is left out:
  * its fields alone do not name one row. Two keys over the same fields share the one function.
- * A name in `taken` (a reverse finder of the same module) stays with its owner, so that key gets none.
+ * A name in `taken` stays with its owner, so that key gets none.
  */
-function writeFindByKeys(w: TsWriter, surface: Surface, ctx: RenderContext, keyed: MetaObject = surface.obj, taken: readonly string[] = []): void {
+function writeFindByKeys(w: TsWriter, surface: Surface, ctx: RenderContext, keyed: MetaObject, taken: Set<string>): void {
   const { obj } = surface;
   const columns = new Map(surface.columns.map((c) => [c.key, c.field]));
-  const written = new Set([findByIdFnName(obj.name), ...taken]);
   for (const identity of obj.secondaryIdentities()) {
     if (identity.attr(IDENTITY_ATTR_WHERE) !== undefined || identity.attr(IDENTITY_ATTR_EXPR) !== undefined) continue;
     const { fields } = identity;
     const fnName = findByKeyFnName(obj.name, fields);
-    if (fields.length === 0 || written.has(fnName) || !fields.every((f) => columns.has(f))) continue;
-    written.add(fnName);
+    if (fields.length === 0 || taken.has(fnName) || !fields.every((f) => columns.has(f))) continue;
+    taken.add(fnName);
     const key = fields.map((f) => ({ field: f, param: paramName(f), type: tsType(undefined, columns.get(f)!, ctx) }));
     writeFindOne(w, fnName, key, surface, support(keyed, ctx));
   }
@@ -380,15 +423,100 @@ function paramName(field: string): string {
   return FINDER_LOCALS.has(field) || TS_RESERVED_WORDS.has(field) ? `${field}Value` : field;
 }
 
+function rowKeyType(w: TsWriter, obj: MetaObject, supportSpec: string): string {
+  const keys = primaryIdentityFieldNames(obj);
+  if (keys.length === 0) return "null";
+  const value = w.useType("SqliteValue", supportSpec);
+  if (keys.length === 1) return value;
+  return `{ ${keys.map((k) => `readonly ${k}: ${value}`).join("; ")} }`;
+}
+
 function writeList(w: TsWriter, surface: Surface, ctx: RenderContext, keyed: MetaObject = surface.obj): void {
   const { name } = surface.obj;
   const s = support(keyed, ctx);
   const scope = surface.scope === undefined ? "" : `, ${surface.scope}`;
+  const filter = surface.columns.some((c) => c.key === "onBadRow") ? `Omit<${name}Filter, "onBadRow">` : `${name}Filter`;
+  const listOpts = `${w.useType("SqliteListOptions", s)}<${rowKeyType(w, keyed, s)}>`;
   w.blank();
-  w.block(`export function ${listFnName(surface.obj)}(db: ${w.useType("DatabaseSync", "node:sqlite")}, opts?: ${name}Filter): ${name}[] {`, () => {
+  w.block(`export function ${listFnName(surface.obj)}(db: ${w.useType("DatabaseSync", "node:sqlite")}, opts?: ${filter} & ${listOpts}): ${name}[] {`, () => {
     w.line(`const query = ${w.use("listQuery", s)}(${surface.rulesConst}, ${surface.selectConst}, opts${scope});`);
-    w.line(`return ${w.use("selectAll", s)}(db, query).map((row) => ${surface.decode("row")});`);
+    w.line(`return ${w.use("decodeRows", s)}(${surface.rulesConst}, ${w.use("selectAll", s)}(db, query), (row) => ${surface.decode("row")}, opts?.onBadRow);`);
   });
+}
+
+function writeCount(w: TsWriter, surface: Surface, ctx: RenderContext, keyed: MetaObject, taken: Set<string>): void {
+  const fnName = `count${collectionPascal(surface.obj)}`;
+  if (taken.has(fnName)) return;
+  taken.add(fnName);
+  const s = support(keyed, ctx);
+  const scope = surface.scope === undefined ? "" : `, ${surface.scope}`;
+  w.blank();
+  w.block(`export function ${fnName}(db: ${w.useType("DatabaseSync", "node:sqlite")}, opts?: ${surface.obj.name}Filter): number {`, () => {
+    w.line(`return ${w.use("countRows", s)}(db, ${surface.rulesConst}, ${str(surface.from)}, opts${scope});`);
+  });
+}
+
+function writeImport(
+  w: TsWriter, obj: MetaObject, tableConst: string, supportSpec: string, ctx: RenderContext,
+  vos: ReadonlyMap<string, MetaObject>, taken: Set<string>,
+  pin: { readonly disc: string; readonly value: string } | undefined, returnRow: (row: string) => void,
+): void {
+  const genPk = generatedPkParts(obj, ctx);
+  const fnName = `import${obj.name}`;
+  if (genPk.length === 0 || taken.has(fnName)) return;
+  taken.add(fnName);
+  const payload = pin === undefined ? "data" : `{ ...data, ${pin.disc}: ${str(pin.value)} }`;
+  w.blank();
+  w.block(`export function ${fnName}(db: ${w.useType("DatabaseSync", "node:sqlite")}, data: ${importTypeExpr(obj, genPk, vos)}): ${obj.name} {`, () => {
+    returnRow(`${w.use("insertRow", supportSpec)}(db, ${tableConst}, ${payload}, true, true)`);
+  });
+}
+
+function writeUpserts(
+  w: TsWriter, surface: Surface, written: readonly Column[], tableConst: string, ctx: RenderContext,
+  keyed: MetaObject, taken: Set<string>,
+  pin: { readonly disc: string; readonly value: string } | undefined, returnRow: (row: string) => void,
+): void {
+  const { obj } = surface;
+  const s = support(keyed, ctx);
+  const db = w.useType("DatabaseSync", "node:sqlite");
+  const byKey = new Map(written.map((c) => [c.key, c.field]));
+  const writableCreate = new Set(insertSchemaFields(obj).map((f) => f.name));
+  const baseSecondaries = pin === undefined ? undefined : new Set(keyed.secondaryIdentities());
+  const concreteSubs = pin === undefined ? [] : tphConcreteSubtypes(keyed, ctx.loadedRoot);
+  const discColName = pin === undefined ? undefined : written.find((c) => c.key === pin.disc)?.dbName;
+  const discField = pin === undefined ? undefined : keyed.findField(pin.disc);
+
+  for (const identity of obj.secondaryIdentities()) {
+    if (identity.attr(IDENTITY_ATTR_WHERE) !== undefined || identity.attr(IDENTITY_ATTR_EXPR) !== undefined) continue;
+    const { fields } = identity;
+    const fnName = `upsert${obj.name}By${fields.map((f) => f.charAt(0).toUpperCase() + f.slice(1)).join("And")}`;
+    if (fields.length === 0 || taken.has(fnName) || !fields.every((f) => byKey.has(f) && writableCreate.has(f))) continue;
+    taken.add(fnName);
+    const keyProps = fields.filter((f) => f !== pin?.disc).map((f) => `${f}: ${inputFieldType(byKey.get(f)!, ctx)}`).join("; ");
+    const dataType = keyProps.length === 0 ? createInputName(obj) : `${createInputName(obj)} & { ${keyProps} }`;
+    const payload = pin === undefined ? "data" : `{ ...data, ${pin.disc}: ${str(pin.value)} }`;
+    let upsertOpts = "";
+    if (pin !== undefined && surface.scope !== undefined) {
+      if (baseSecondaries!.has(identity)) {
+        upsertOpts = `, { updateWhere: ${surface.scope} }`;
+      } else if (discColName !== undefined) {
+        const values = concreteSubs.filter((sub) => sub.secondaryIdentities().includes(identity))
+          .map((sub) => sub.ownAttr(OBJECT_ATTR_DISCRIMINATOR_VALUE)).filter((v): v is string => typeof v === "string").sort();
+        const codec = discField === undefined ? undefined : mapColumnType(discField, "sqlite").enumIntCustomType;
+        const lit = (v: string): string => {
+          const stored = codec?.storedByMember?.[v] ?? codec?.intByMember?.[v];
+          return typeof stored === "number" ? String(stored) : `'${(typeof stored === "string" ? stored : v).replaceAll("'", "''")}'`;
+        };
+        const cw = values.length === 1 ? `${quoted(discColName)} = ${lit(values[0]!)}` : `${quoted(discColName)} IN (${values.map(lit).join(", ")})`;
+        upsertOpts = `, { conflictWhere: ${str(cw)}${values.length > 1 ? `, updateWhere: ${surface.scope}` : ""} }`;
+      }
+    }
+    w.blank();
+    w.block(`export function ${fnName}(db: ${db}, data: ${dataType}): ${obj.name} {`, () => {
+      returnRow(`${w.use("upsertRow", s)}(db, ${tableConst}, ${payload}, ${list(fields)}${upsertOpts})`);
+    });
+  }
 }
 
 function writeReverseFinders(w: TsWriter, surface: Surface, ctx: RenderContext): void {
@@ -421,16 +549,17 @@ function writeReverseFinders(w: TsWriter, surface: Surface, ctx: RenderContext):
 function writeColumns(w: TsWriter, constName: string, columns: readonly Column[], obj: MetaObject, supportSpec: string): void {
   const s = w.useType("SqliteColumns", supportSpec);
   const keys = new Set(primaryIdentityFieldNames(obj));
-  const uuidKey = obj.primaryIdentity()?.attr(IDENTITY_ATTR_GENERATION) === GENERATION_UUID;
+  const generation = obj.primaryIdentity()?.attr(IDENTITY_ATTR_GENERATION);
+  const keyAuto = generation === GENERATION_UUID ? "uuid" : generation === GENERATION_INCREMENT ? "increment" : undefined;
   w.blank();
   w.block(`const ${constName} = {`, () => {
     for (const c of columns) {
-      w.line(`${c.key}: ${columnLiteral(c, keys.has(c.key), uuidKey)},`);
+      w.line(`${c.key}: ${columnLiteral(c, keys.has(c.key), keyAuto)},`);
     }
   }, `} as const satisfies ${s};`);
 }
 
-function columnLiteral(c: Column, isKey: boolean, uuidKey: boolean): string {
+function columnLiteral(c: Column, isKey: boolean, keyAuto: "uuid" | "increment" | undefined): string {
   const spec = mapColumnType(c.field, "sqlite");
   const codec = spec.enumIntCustomType;
   const parts = [`name: ${str(c.dbName)}`, `kind: ${str(kindOf(c.field))}`];
@@ -440,7 +569,7 @@ function columnLiteral(c: Column, isKey: boolean, uuidKey: boolean): string {
     parts.push(`stored: { ${Object.entries(stored).map(([m, v]) => `${str(m)}: ${typeof v === "number" ? v : str(v)}`).join(", ")} }`);
   }
   const autoSet = c.field.attr(FIELD_ATTR_AUTO_SET);
-  if (isKey && uuidKey) parts.push('auto: "uuid"');
+  if (isKey && keyAuto !== undefined) parts.push(`auto: ${str(keyAuto)}`);
   else if (autoSet === AUTO_SET_ON_CREATE || autoSet === AUTO_SET_ON_UPDATE) parts.push(`auto: ${str(autoSet)}`);
   return `{ ${parts.join(", ")} }`;
 }
@@ -468,7 +597,8 @@ function kindOf(field: MetaField): string {
 
 function writeTable(w: TsWriter, constName: string, dbName: string, columnsConst: string, obj: MetaObject, supportSpec: string): void {
   const created = insertSchemaFields(obj);
-  const keys = obj.primaryIdentity()?.attr(IDENTITY_ATTR_GENERATION) === GENERATION_UUID ? primaryIdentityFieldNames(obj) : [];
+  const generation = obj.primaryIdentity()?.attr(IDENTITY_ATTR_GENERATION);
+  const keys = generation === GENERATION_UUID || generation === GENERATION_INCREMENT ? primaryIdentityFieldNames(obj) : [];
   const names = (fields: readonly SchemaFieldShape[]): string => list(fields.map((f) => f.name));
   w.blank();
   w.block(`const ${constName}: ${w.useType("SqliteTable", supportSpec)} = {`, () => {
@@ -480,20 +610,86 @@ function writeTable(w: TsWriter, constName: string, dbName: string, columnsConst
   }, "};");
 }
 
-function writeRules(w: TsWriter, constName: string, columnsConst: string, obj: MetaObject, ctx: RenderContext, supportSpec: string, exclude?: string): void {
-  const filter = filterAllowlistRules(obj, exclude, ctx);
-  const sort = sortAllowlistRules(obj, exclude, ctx);
+interface AllFieldsFilterEntry { readonly key: string; readonly field: MetaField; readonly ops: readonly string[]; readonly members?: readonly string[] | undefined; }
+
+function allFieldsPlan(
+  obj: MetaObject, columns: readonly Column[], exclude: string | undefined, ctx: RenderContext,
+): { readonly filter: readonly AllFieldsFilterEntry[]; readonly sort: readonly { readonly key: string; readonly defaultOrder: "asc" | "desc" }[] } {
+  const credentials = credentialFieldNames(obj, ctx.loadedRoot);
+  const filter: AllFieldsFilterEntry[] = [];
+  const sort: { readonly key: string; readonly defaultOrder: "asc" | "desc" }[] = [];
+  for (const c of columns) {
+    if (c.key === exclude || credentials.has(c.key) || ALL_FIELDS_BRANCH_KEYS.has(c.key)) continue;
+    const kind = kindOf(c.field);
+    const scalar = !c.field.resolvedIsArray() && kind !== "json" && kind !== "enumArray";
+    const fieldOps = scalar ? opsForField(c.field) : [];
+    const members = scalar && c.field.subType === FIELD_SUBTYPE_ENUM ? enumValues(c.field) : undefined;
+    filter.push({ key: c.key, field: c.field, ops: fieldOps.length > 0 ? fieldOps : ["isNull"], ...(members?.length ? { members } : {}) });
+    if (fieldOps.length > 0) sort.push({ key: c.key, defaultOrder: declaredSortDefaultOrder(c.field) ?? "asc" });
+  }
+  return { filter, sort };
+}
+
+function writeRules(
+  w: TsWriter, constName: string, columnsConst: string, columns: readonly Column[],
+  obj: MetaObject, ctx: RenderContext, supportSpec: string, allFields: boolean, exclude?: string,
+): void {
+  const plan = allFields ? allFieldsPlan(obj, columns, exclude, ctx) : undefined;
+  const filterRows = plan !== undefined
+    ? plan.filter.map((e) => `${e.key}: { ops: ${list(e.ops)}${e.members === undefined ? "" : `, members: ${list(e.members)}`} },`)
+    : filterAllowlistRules(obj, exclude, ctx).map(([name, rule]) => `${name}: { ops: ${list(rule.ops)}${rule.enumValues === undefined ? "" : `, members: ${list(rule.enumValues)}`} },`);
+  const sortRows = plan !== undefined
+    ? plan.sort.map((e) => `${e.key}: ${str(e.defaultOrder)},`)
+    : sortAllowlistRules(obj, exclude, ctx).map(([name, rule]) => `${name}: ${str(rule.defaultOrder ?? "asc")},`);
   const maxLimit = apiPaginationOf(ctx.loadedRoot)?.maxLimit ?? DEFAULT_MAX_LIMIT;
   w.blank();
   w.block(`const ${constName}: ${w.useType("SqliteListRules", supportSpec)} = {`, () => {
     w.line(`columns: ${columnsConst},`);
-    writeEntries(w, "filter", filter.map(([name, rule]) => {
-      const members = rule.enumValues === undefined ? "" : `, members: ${list(rule.enumValues)}`;
-      return `${name}: { ops: ${list(rule.ops)}${members} },`;
-    }));
-    writeEntries(w, "sort", sort.map(([name, rule]) => `${name}: ${str(rule.defaultOrder ?? "asc")},`));
+    writeEntries(w, "filter", filterRows);
+    writeEntries(w, "sort", sortRows);
     w.line(`key: ${list(primaryIdentityFieldNames(obj))},`);
-    w.line(`maxLimit: ${isReport(obj) ? REPORT_MAX_LIMIT : maxLimit},`);
+    if (!allFields) w.line(`maxLimit: ${isReport(obj) ? REPORT_MAX_LIMIT : maxLimit},`);
+  }, "};");
+}
+
+function renderAllFieldsFilterMember(field: MetaField, ops: readonly string[]): string {
+  const members = field.subType === FIELD_SUBTYPE_ENUM ? enumValues(field) : undefined;
+  const tsName = field.subType === FIELD_SUBTYPE_BOOLEAN ? "boolean"
+    : FILTER_NUMBER_SUBTYPES.has(field.subType) ? "number"
+      : members !== undefined && members.length > 0 ? members.map((m) => str(m)).join(" | ") : "string";
+  const elem = tsName.includes(" | ") ? `(${tsName})` : tsName;
+  const opEntries = ops.map((op) =>
+    op === "in" ? `in?: ${elem}[]` : op === "isNull" ? "isNull?: boolean" : op === "like" ? "like?: string" : `${op}?: ${tsName}`);
+  return ops.includes("eq") ? `${tsName} | { ${opEntries.join("; ")} }` : `{ ${opEntries.join("; ")} }`;
+}
+
+function writeFilter(
+  w: TsWriter, obj: MetaObject, columns: readonly Column[], exclude: string | undefined, ctx: RenderContext, allFields: boolean,
+): void {
+  if (!allFields) {
+    writeFilterType(w, obj, exclude, ctx.loadedRoot);
+    return;
+  }
+  const filterName = `${obj.name}Filter`;
+  const plan = allFieldsPlan(obj, columns, exclude, ctx);
+  const branchOnly = plan.filter.filter((e) => ALL_FIELDS_PAGE_KEYS.has(e.key));
+  const sortUnion = plan.sort.map((e) => str(e.key)).join(" | ");
+  const sortType = plan.sort.length === 0
+    ? "string | readonly string[]"
+    : `(\`\${${sortUnion}}:\${"asc" | "desc"}\` | ${sortUnion}) | readonly (\`\${${sortUnion}}:\${"asc" | "desc"}\` | ${sortUnion})[]`;
+  const member = (e: AllFieldsFilterEntry): string => `${e.key}?: ${renderAllFieldsFilterMember(e.field, e.ops)};`;
+  const branch = branchOnly.length === 0
+    ? filterName
+    : `(Omit<${filterName}, ${branchOnly.map((e) => str(e.key)).join(" | ")}> & { ${branchOnly.map(member).join(" ")} })`;
+
+  w.blank();
+  w.block(`export type ${filterName} = {`, () => {
+    w.line("limit?: number;");
+    w.line("offset?: number;");
+    w.line(`sort?: ${sortType};`);
+    for (const entry of plan.filter) if (!ALL_FIELDS_PAGE_KEYS.has(entry.key)) w.line(member(entry));
+    w.line(`or?: ${branch}[];`);
+    w.line(`and?: ${branch}[];`);
   }, "};");
 }
 
@@ -513,9 +709,7 @@ function writeSelect(w: TsWriter, constName: string, columns: readonly Column[],
 // Types
 // ---------------------------------------------------------------------------
 
-/** The module's types, then the value objects their JSON columns hold. */
-function writeTypes(w: TsWriter, ctx: RenderContext, body: () => void, columns: readonly Column[]): void {
-  body();
+function collectValueObjects(columns: readonly Column[], ctx: RenderContext): Map<string, MetaObject> {
   const seen = new Map<string, MetaObject>();
   const collect = (field: MetaField): void => {
     const vo = ctx.resolveValueObject(field);
@@ -526,7 +720,13 @@ function writeTypes(w: TsWriter, ctx: RenderContext, body: () => void, columns: 
     vo.fields().forEach(collect);
   };
   columns.forEach((c) => collect(c.field));
-  for (const [name, vo] of seen) {
+  return seen;
+}
+
+/** The module's types, then the value objects their JSON columns hold. */
+function writeTypes(w: TsWriter, ctx: RenderContext, body: () => void, vos: ReadonlyMap<string, MetaObject>): void {
+  body();
+  for (const [name, vo] of vos) {
     w.blank();
     w.block(`export interface ${name} {`, () => {
       for (const f of vo.fields()) {
@@ -552,19 +752,34 @@ function writeReadType(
   });
 }
 
+function generatedPkParts(obj: MetaObject, ctx: RenderContext): readonly { readonly fieldName: string; readonly tsType: string }[] {
+  const generation = obj.primaryIdentity()?.attr(IDENTITY_ATTR_GENERATION);
+  return generation === GENERATION_INCREMENT || generation === GENERATION_UUID ? pkPartsOf(obj, ctx) : [];
+}
+
+function importTypeExpr(
+  obj: MetaObject, genPk: readonly { readonly fieldName: string; readonly tsType: string }[], vos: ReadonlyMap<string, MetaObject>,
+): string {
+  const alias = `${obj.name}Import`;
+  return vos.has(alias) ? `${createInputName(obj)} & { ${genPk.map((p) => `${p.fieldName}?: ${p.tsType} | undefined`).join("; ")} }` : alias;
+}
+
+function inputFieldType(field: MetaField, ctx: RenderContext): string {
+  const declared = tsType(undefined, field, ctx);
+  return field.subType === FIELD_SUBTYPE_DECIMAL && !field.resolvedIsArray() ? `${declared} | number` : declared;
+}
+
 /** The type a create function of `obj` takes. */
 function createInputName(obj: MetaObject): string {
   return `${obj.name}Create${createTakesNull(obj) ? "WithNulls" : ""}`;
 }
 
-function writeInputTypes(w: TsWriter, obj: MetaObject, columns: readonly Column[], ctx: RenderContext): void {
+function writeInputTypes(
+  w: TsWriter, obj: MetaObject, columns: readonly Column[], ctx: RenderContext, vos: ReadonlyMap<string, MetaObject>,
+): void {
   const byKey = new Map(columns.map((c) => [c.key, c.field]));
   // A decimal is text, so it stays exact; a number is taken too, as the column's own NUMERIC does.
-  const type = (key: string): string => {
-    const field = byKey.get(key)!;
-    const declared = tsType(undefined, field, ctx);
-    return field.subType === FIELD_SUBTYPE_DECIMAL && !field.resolvedIsArray() ? `${declared} | number` : declared;
-  };
+  const type = (key: string): string => inputFieldType(byKey.get(key)!, ctx);
   w.blank();
   w.line(`/** What a create takes. An omitted field keeps its column default${hasAutoSetFields(obj) ? "; the automatic timestamps are stamped" : ""}. */`);
   w.block(`export interface ${obj.name}Create {`, () => {
@@ -578,6 +793,13 @@ function writeInputTypes(w: TsWriter, obj: MetaObject, columns: readonly Column[
     w.blank();
     w.line(`/** What the create functions accept: ${obj.name}Create, and an explicit null, which stores no value. */`);
     w.line(`export type ${createInputName(obj)} = { [K in keyof ${obj.name}Create]: ${obj.name}Create[K] | (K extends ${keys} ? null : never) };`);
+  }
+  const genPk = generatedPkParts(obj, ctx);
+  if (genPk.length > 0 && !vos.has(`${obj.name}Import`)) {
+    const keyProps = genPk.map((p) => `${p.fieldName}?: ${p.tsType} | undefined`).join("; ");
+    w.blank();
+    w.line(`/** What an import insert takes: ${createInputName(obj)}, plus an optional generated key to keep. */`);
+    w.line(`export type ${obj.name}Import = ${createInputName(obj)} & { ${keyProps} };`);
   }
   if (isAppendOnlyObject(obj)) return;
   w.blank();

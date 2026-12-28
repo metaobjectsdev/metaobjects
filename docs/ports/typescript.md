@@ -90,21 +90,40 @@ exists. Its options are `package`, `file` and `prefix`. SQLite is the only diale
 
 Each `identity.secondary` also gives a `find<Entity>By<Key>` that returns the one row or null:
 `findUserByEmail(db, "a@example.com")`, or `findSeatByRowAndNumber(db, 4, 12)` for a key of two fields.
-A key with a `@where` or an `@expr` gets none, because its fields alone do not name one row.
+On writable non-append-only entities, each such key also gives an `upsert<Entity>By<Key>(db, data)`
+built on SQLite `ON CONFLICT` over those exact fields; `@autoSet: onCreate` timestamps are stamped
+only on insert and `@autoSet: onUpdate` timestamps only on update (unless the column is `NOT NULL`).
+A key with a `@where` or an `@expr` gets neither a finder nor an upsert, because its fields alone do
+not name one row. If a generated name would clash with an existing function in the module, the new
+function is left out.
+
+Every list also has a companion `count<Plural>(db, opts?)` that takes the same filter (ignoring
+`limit`, `offset` and `sort`) and returns the matching row count as a number, under the same subtype
+scope as its list. On an entity with a generated primary key (`increment` or `uuid`), normal
+`create<Entity>` keeps refusing a caller-supplied id; a separate `import<Entity>(db, data)` accepts
+an optional id (and any `@autoSet` timestamps) to keep on insert while optional fields still accept
+`null`. Passing `onBadRow: (key, error) => ...` on a list call skips rows that fail to decode and
+reports each row's primary key and error to the callback; throwing stays the default.
 
 **Mark the fields a list may filter and sort by.** `@filterable: true` on a field opens it to filters,
 and to sorting unless it says `@sortable: false`; `@sortable: true` opens sorting alone. A field with
 neither is refused, in the list functions as in the routes. A mark opens the field on the web API only
 if the project also generates routes for that entity. Index the fields you mark (`index.lookup`), or
-the query reads the whole table. When a sort is given, rows with equal values follow the primary key,
-so paging neither repeats nor skips a row.
+the query reads the whole table. Every list ends its `ORDER BY` with the primary key, even when no
+sort is given, so row order is repeatable and paging neither repeats nor skips a row.
 
-The list functions apply the generated routes' rules: an unknown filter field or operator, an
-unsortable field, or a `limit` above the page ceiling throws before any SQL runs. A `field.decimal`
-is a string and a `field.long` outside JavaScript's safe integers throws. The functions check
-column types and required values; they do not run the Zod schemas' format and length checks. A field
-named `limit`, `offset` or `sort` is filtered inside `and` or `or`, since beside them the name is the
-list option: `{ and: [{ sort: 3 }], sort: "sort:desc" }`.
+Pass `nodeSqliteQueriesFile({ allFields: true })` (off by default) to let server-side lists and counts
+filter and sort on every stored non-secret field without opening them on the web API, and to lift the
+upper `limit` ceiling. Secret fields (`@secret: true` or `view.password`) stay refused, JSON/array
+columns take `isNull` only, and generated HTTP routes keep their own allowlists unchanged.
+
+The list functions apply the generated routes' rules (unless `allFields: true` lifts the field and
+limit caps): an unknown filter field or operator, an unsortable field, or a `limit` above the page
+ceiling throws before any SQL runs. A `field.decimal` is a string and a `field.long` outside
+JavaScript's safe integers throws. The functions check column types and required values; they do not
+run the Zod schemas' format and length checks. A field named `limit`, `offset`, `sort` or `onBadRow`
+is filtered inside `and` or `or`, since beside them the name is the list option:
+`{ and: [{ sort: 3 }], sort: "sort:desc" }`.
 
 Both generators are **preview**: their names, options and output may change in a minor release.
 
