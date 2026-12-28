@@ -10,4 +10,6 @@
     `@default` via `mergeFormDefaults`, coercing URL string values for numeric and boolean fields)
     without switching to edit mode (`defaultValues` continues to select edit mode), so saving
     always submits a create rather than an update.
-  - Projects that pass neither a filter nor start values keep the same runtime behavior.
+  - Behavior change: a plain create form now starts with the model's `@default` values, as grouped forms already do.
+    A checkbox with `@default true` opens checked and is saved as `true`; before, it opened unchecked and saved `false`.
+    Lists that get no filter behave as before. Regenerate to pick this up.
