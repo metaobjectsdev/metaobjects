@@ -270,3 +270,45 @@ async fn main() {{
     assert_formatted(&ws);
     run_probe(&ws);
 }
+
+#[test]
+fn timers_library_without_entities_emits_no_meta_http_or_dangling_deps() {
+    let gens = crate_generator_list();
+    let project = Scratch::project(
+        "timers-lib-no-entities",
+        &[
+            (
+                "metaobjects/meta.json",
+                r#"{ "metadata.root": { "package": "acme::empty", "children": [] } }"#,
+            ),
+            (".metaobjects/config.json", CONFIG_LIBRARY_ONLY),
+            (GENERATOR_LIST_FILE, &gens),
+        ],
+    );
+    generate_all(&project, &[]);
+
+    let out = project.path().join("generated");
+    assert!(
+        !out.join("meta_http").exists(),
+        "meta_http must not be emitted when the project has no generated routes"
+    );
+    if out.is_dir() {
+        for entry in std::fs::read_dir(&out).unwrap() {
+            let dir = entry.unwrap().path();
+            let manifest = dir.join("Cargo.toml");
+            if manifest.is_file() {
+                let text = std::fs::read_to_string(&manifest).unwrap();
+                for dep in ["../meta_service", "../meta_store"] {
+                    if text.contains(dep) {
+                        let target = dir.join(dep).join("Cargo.toml");
+                        assert!(
+                            target.is_file(),
+                            "{} has dangling path dependency {dep}",
+                            manifest.display()
+                        );
+                    }
+                }
+            }
+        }
+    }
+}

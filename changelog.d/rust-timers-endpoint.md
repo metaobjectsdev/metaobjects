@@ -2,8 +2,9 @@
   Adds framework-free `metaobjects::timers_endpoint` (`TimersGuard`, `create_timers_guard`,
   `parse_query`, `query_timers`, `wants_timers_json`, `format_timers_text`, `format_timers_json`,
   `evaluate_timers_request`) and the generated axum mount `meta_http::timers_router` /
-  `timers_router_with` (emitted when `"libraries"` includes `"timers"` or `"timers": { "generate":
-  true }`; projects with neither stay byte-identical). Reads the bearer key by environment variable
+  `timers_router_with` (emitted into `meta_http` when the project has generated routes and either
+  `"libraries"` includes `"timers"` or `"timers": { "generate": true }`; projects with neither stay
+  byte-identical). Reads the bearer key by environment variable
   name only, omits the route when unset or empty, answers missing/wrong keys and non-GET probes
   with the same empty `404` as any unknown address using constant-time salted SHA-256 comparison
   (`forbid(unsafe_code)`, zero new dependencies, never logs or stores the plaintext key), supports

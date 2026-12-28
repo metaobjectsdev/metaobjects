@@ -535,13 +535,7 @@ pub fn render<P: ServiceRoutesParts + ?Sized>(
             );
         }
     }
-    let has_timers_lib = ctx
-        .collection
-        .config
-        .libraries
-        .iter()
-        .any(|l| l == "timers" || l.starts_with("timers/"));
-    if !files.is_empty() || has_timers_lib {
+    if !files.is_empty() {
         let mut crate_files = parts.http_crate();
         if model_has_text_sort_case(ctx.tree, ctx.root) {
             for f in &mut crate_files {
@@ -553,6 +547,12 @@ pub fn render<P: ServiceRoutesParts + ?Sized>(
             }
         }
         let timers_on = ctx.collection.config.timers_generate();
+        let has_timers_lib = ctx
+            .collection
+            .config
+            .libraries
+            .iter()
+            .any(|l| l == "timers" || l.starts_with("timers/"));
         if timers_on {
             apply_timers_crate(&mut crate_files, HTTP_CRATE, http_rs_timed);
         }
