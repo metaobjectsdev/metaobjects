@@ -17,6 +17,13 @@ one by hand. The core table stays last, because the core script adds its row at 
 | compose | 0.1.0-rc.1 | the commit that merged this row into `main` | after that merge |
 | railway | 0.1.0-rc.1 | the commit that merged this row into `main` | after that merge |
 | systemd | 0.1.0-rc.1 | the commit that merged this row into `main` | after that merge |
+| config | 0.1.0-rc.4 | `fa9ec22cb273` | 2026-12-30 20:34 |
+| delivery | 0.1.0-rc.4 | `fa9ec22cb273` | 2026-12-30 20:34 |
+| files | 0.1.0-rc.4 | `fa9ec22cb273` | 2026-12-30 20:34 |
+| railway | 0.1.0-rc.3 | `fa9ec22cb273` | 2026-12-30 20:34 |
+| systemd | 0.1.0-rc.3 | `fa9ec22cb273` | 2026-12-30 20:34 |
+| compose | 0.1.0-rc.4 | `e27557b4d3a6` | 2026-12-30 20:40 |
+| cloudflare | 0.1.0-rc.5 | `e27557b4d3a6` | 2026-12-30 20:40 |
 
 ## Core
 
