@@ -33,6 +33,7 @@ export * from "./instance-artifacts.js";
 export * from "./metaobjects-config.js";
 export * from "./model-walk.js";
 export * from "./names.js";
+export * from "./names-only.js";
 export * from "./naming.js";
 export * from "./naming/name-claims.js";
 export * from "./owned-runtime.js";

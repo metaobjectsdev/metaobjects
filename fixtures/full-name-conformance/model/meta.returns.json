@@ -1,0 +1,24 @@
+{
+  "metadata.root": {
+    "package": "acme::shipping::returns",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Shipment",
+          "extends": "acme::common::BaseRecord",
+          "children": [
+            { "source.rdb": { "@table": "returned_shipments" } },
+            { "field.string": { "name": "reason" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "Address",
+          "children": [{ "field.string": { "name": "depotCode" } }]
+        }
+      }
+    ]
+  }
+}

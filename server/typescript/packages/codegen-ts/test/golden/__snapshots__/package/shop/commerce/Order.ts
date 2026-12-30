@@ -75,6 +75,7 @@ export type OrderPatch = z.input<typeof OrderUpdateSchema>;
  */
 export const Order = {
   $entity: "Order",
+  $fullName: OrderNames.fullName,
   $table: OrderNames.sources.primary.table,
   $path: "/orders",
   id: {

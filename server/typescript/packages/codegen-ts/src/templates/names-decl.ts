@@ -33,6 +33,11 @@ export const FLATTENED_COLUMN_DEPRECATION =
 /** The physical-name alias keys, in the metamodel's own order. */
 const PHYSICAL_NAME_ALIASES = [...PHYSICAL_NAME_ATTR_BY_KIND.values()] as const;
 
+/** What each of the object's two names is for, written above it in every names file. */
+const SHORT_NAME_DOC = "/** Short name: unique inside its package; what the object manager takes. */";
+const FULL_NAME_DOC =
+  "/** Full name: package and name, unique in the whole model; what timers, logs and loader lookups take. */";
+
 export interface NamesDeclOpts {
   readonly strategy?: ColumnNamingStrategy | undefined;
   /**
@@ -48,6 +53,13 @@ export interface NamesDeclOpts {
    * columns and no physical name. See `resolveSuperFragmentNames`.
    */
   readonly fragment?: boolean | undefined;
+  /**
+   * Render the form for an object stored in no table (a value object, a report with no view):
+   * its type, its two names and its field names, and no source, column, identity or index.
+   * Opt-in, because a caller that passes neither flag relies on `""` meaning "this object
+   * takes no part in the database" (#248).
+   */
+  readonly logical?: boolean | undefined;
 }
 
 /** Back-compat: the second argument was the naming strategy, and an ejected copy still passes it. */
@@ -65,7 +77,8 @@ export function renderNamesDecl(
 
 /**
  * Write `<Entity>Names` into `w`, header included. False, with nothing written, when the
- * object has no names artifact (no primary source, #248).
+ * object takes no part in the database (no primary source, #248) and the caller did not ask
+ * for the `logical` form.
  */
 export function writeNamesDecl(
   w: TsWriter,
@@ -73,6 +86,10 @@ export function writeNamesDecl(
   opts?: ColumnNamingStrategy | NamesDeclOpts,
 ): boolean {
   const o = normalize(opts);
+  if (o.logical === true) {
+    writeLogicalNames(w, obj);
+    return true;
+  }
   // `fragment` says "this is an ANCESTOR render" — emit even though the walk reached this
   // object by climbing rather than by matching. It does NOT say which shape to render, and
   // it must not: a caller that hardcodes `true` is correct for an abstract base with
@@ -167,7 +184,10 @@ export function writeNamesDecl(
     // here a hand-written consumer adopts without a compile error.
     w.line(`type: ${q(n.type)},`);
     w.line(`subType: ${q(n.subType)},`);
+    w.line(SHORT_NAME_DOC);
     w.line(`name: ${q(n.name)},`);
+    w.line(FULL_NAME_DOC);
+    w.line(`fullName: ${q(n.fullName)},`);
     // A fragment declares no source and must never acquire one; a TPH subtype INHERITS its
     // base's, so it spreads rather than restating — structural (the two resolve to the SAME
     // node), never an equality test on the resolved strings.
@@ -177,4 +197,31 @@ export function writeNamesDecl(
     collection("indexes", superSym !== undefined, ownOrAll(n.indexes, n.ownIndexes), keyRow);
   }, "} as const;");
   return true;
+}
+
+/**
+ * The `logical` form. Flat, with inherited fields included: it extends no other names file, so
+ * it never depends on whether an ancestor has one.
+ */
+function writeLogicalNames(w: TsWriter, obj: MetaObject): void {
+  const q = (v: string): string => JSON.stringify(v);
+  w.header(`// ${GENERATED_HEADER} — ${NAMES_EDIT_NOTE}`, `// Source metadata: ${obj.name}`);
+  w.blank();
+  w.block(`export const ${obj.name}Names = {`, () => {
+    w.line(`type: ${q(obj.type)},`);
+    w.line(`subType: ${q(obj.subType)},`);
+    w.line(SHORT_NAME_DOC);
+    w.line(`name: ${q(obj.name)},`);
+    w.line(FULL_NAME_DOC);
+    w.line(`fullName: ${q(obj.resolutionKey())},`);
+    // ADR-0039: fields() resolves, so an inherited field is here too.
+    const fields = obj.fields().map((f) => f.name).sort();
+    if (fields.length === 0) {
+      w.line("fields: {},");
+      return;
+    }
+    w.block("fields: {", () => {
+      for (const f of fields) w.line(`${f}: { name: ${q(f)} },`);
+    }, "},");
+  }, "} as const;");
 }

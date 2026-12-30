@@ -70,6 +70,7 @@ export type TagPatch = z.input<typeof TagUpdateSchema>;
  */
 export const Tag = {
   $entity: "Tag",
+  $fullName: TagNames.fullName,
   $table: TagNames.sources.primary.table,
   $path: "/tags",
   id: {

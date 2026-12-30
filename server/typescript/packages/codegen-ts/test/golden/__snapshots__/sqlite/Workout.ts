@@ -80,6 +80,7 @@ export type WorkoutPatch = z.input<typeof WorkoutUpdateSchema>;
  */
 export const Workout = {
   $entity: "Workout",
+  $fullName: "trainer::Workout",
   $table: "workouts",
   $path: "/workouts",
   id: {

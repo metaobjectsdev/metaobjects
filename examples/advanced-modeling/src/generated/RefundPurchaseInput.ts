@@ -22,6 +22,7 @@ export const RefundPurchaseInputInsertSchema = z.object({
  */
 export const RefundPurchaseInput = {
   $entity: "RefundPurchaseInput",
+  $fullName: "acme::learn::RefundPurchaseInput",
   purchaseId: {
     name: "purchaseId",
     label: "Purchase Id",

@@ -612,7 +612,10 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   const selectedKeys = new Set([...filtered, ...generatable].map((o) => o.resolutionKey()));
   const isSelected = (o: MetaObject): boolean => selectedKeys.has(o.resolutionKey());
   const wholeModel = scope ? allObjects.filter((o) => scope(o.resolutionKey())) : allObjects;
-  if (generatable.length === 0 && noEntities === undefined) {
+  // The names generator is the one that writes a file for a report no view serves.
+  const namesReports = opts.config.generators.some((g) => (typeof g === "string" ? g === "names" : g.provides?.names === true)) &&
+    filtered.some((o) => isReport(o) && o.isAbstract !== true);
+  if (generatable.length === 0 && noEntities === undefined && !namesReports) {
     warnings.push(
       "No entities to generate — every selected object is an object.report that is not " +
         "served (it is abstract, or its read source is not a `source.rdb @kind: view`), " +
@@ -662,7 +665,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   }
   // The entities this run writes per-entity output for: all of them, or the ones named.
   const selectedEntities = entityNarrowed ? safeEntities.filter(isSelected) : safeEntities;
-  if (selectedEntities.length === 0 && noEntities === undefined) {
+  if (selectedEntities.length === 0 && noEntities === undefined && !namesReports) {
     return { files: [], warnings, conflicts: [] };
   }
 
@@ -1222,7 +1225,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
     try {
       files = await generator.generate(ctx);
       // A generator the author DELIBERATELY WIRED that matched nothing is a fact
-      // worth one line. `namesFile()` on a model with no DB-backed object emitted
+      // worth one line. `namesFile()` on a model with no DB-backed object once emitted
       // zero files with no line, no count and no warning, and an adopter could not
       // tell that from a run that had done the work. 0.21.4 gave `tanstackGrid()`
       // a self-extinguishing warning for exactly this shape.

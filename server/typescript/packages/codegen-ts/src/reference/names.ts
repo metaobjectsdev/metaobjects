@@ -9,15 +9,17 @@
 // targets:       the emit step. Replace `renderNamesDecl` to change the artifact's SHAPE
 //                (e.g. flat `SUBSCRIBER_TABLE` constants instead of a nested object); keep
 //                `resolveObjectNames` so the names still come from the same resolver as the DDL.
-// use-when:      you want the physical database names (table/view + column names) for each
-//                object available as importable constants, so a hand-written consumer never
-//                has to embed a name as a string literal a second time.
-// emits:         <target>/<Entity>.names.ts per concrete object with a primary source
-//                (under outputLayout: "package", <target>/<pkg>/<Entity>.names.ts — beside
-//                the entity module it describes). An object with no primary source (#248)
-//                gets no names artifact — EXCEPT an abstract base that a sourced object
-//                extends, which gets a fragment (columns, no physical name) so its
-//                children extend it instead of restating every inherited column.
+// use-when:      you want each object's short name, full name (`acme::crm::Subscriber`), field
+//                names and physical database names (table/view + column names) available as
+//                importable constants, so a hand-written consumer never has to embed a name
+//                as a string literal a second time.
+// emits:         <target>/<Entity>.names.ts per concrete object (under outputLayout:
+//                "package", <target>/<pkg>/<Entity>.names.ts — beside the entity module it
+//                describes). An object with no primary source (#248) — a value object, a
+//                report with no view — gets its type, names and field names, and no source or
+//                column. An abstract base that a sourced object extends gets a fragment
+//                (columns, no physical name) so its children extend it instead of restating
+//                every inherited column; any other abstract object gets no file.
 // customize:     swap `renderNamesDecl` for your own shape; keep `resolveObjectNames` as the
 //                one resolver so the constant and the DDL it describes cannot disagree.
 // composes-with: entity.ts, routes.ts — both reference these constants instead of
@@ -35,6 +37,7 @@ import {
   DEFAULT_OUTPUT_LAYOUT,
   entityOutputPath,
   namesArtifactSuperOf,
+  namesOnlyObjects,
   resolveObjectNames,
   NAMES_FILE_SUFFIX,
   type EmittedFile,
@@ -104,7 +107,7 @@ export function namesFile(opts?: NamesFileOpts): Generator {
         const content = renderNamesDecl(entity, {
           strategy, superSpecifier: superSpecifierFor(entity),
         });
-        if (content === "") continue;   // no primary source ⇒ no names artifact (#248)
+        if (content === "") continue;   // no primary source: pass 3 (#248)
         emitted.add(entity.resolutionKey());
         out.push({ path: pathOf(entity), content });
       }
@@ -114,7 +117,7 @@ export function namesFile(opts?: NamesFileOpts): Generator {
       //
       // Reached by walking UP from a participant, never by scanning for abstracts: that is
       // what keeps #248 intact. A sourceless object nothing persistable extends — an
-      // `object.value`, say — is not reached, so it acquires no artifact and no phantom
+      // `object.value`, say — is not reached, so it acquires no column and no phantom
       // participation. Two children of one base both reach it and emit the same file at
       // the same path with the same bytes; the runner collapses byte-identical duplicates
       // (#266), so it is written once. `emitted` keeps that from even arising, and keeps
@@ -139,6 +142,24 @@ export function namesFile(opts?: NamesFileOpts): Generator {
           if (content === "") continue;
           out.push({ path: pathOf(sup), content });
         }
+      }
+      // Pass 3 — every object stored nowhere: a value object, a report with no view. Its file
+      // holds its type, its two names and its field names, and no source or column (#248).
+      const taken = new Set(out.map((f) => f.path));
+      for (const { object, fragment } of namesOnlyObjects(ctx, emitted)) {
+        const path = pathOf(object);
+        if (taken.has(path)) {
+          ctx.warn(
+            `no names file for "${object.resolutionKey()}": another object's names file is already at ` +
+            `${path}. Set outputLayout: "package", or leave one of the two out with namesFile({ filter }).`,
+          );
+          continue;
+        }
+        const content = renderNamesDecl(object, fragment
+          ? { strategy, superSpecifier: superSpecifierFor(object), fragment: true }
+          : { logical: true });
+        taken.add(path);
+        out.push({ path, content });
       }
       return out;
     },

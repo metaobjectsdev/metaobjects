@@ -1,0 +1,66 @@
+{
+  "metadata.root": {
+    "package": "acme::shipping",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Shipment",
+          "extends": "acme::common::BaseRecord",
+          "children": [
+            { "source.rdb": { "@table": "shipments" } },
+            { "field.string": { "name": "trackingNumber", "@maxLength": 40, "@required": true } },
+            { "field.string": { "name": "carrier", "@maxLength": 40 } },
+            { "field.object": { "name": "destination", "@objectRef": "Address", "@storage": "jsonb" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "dimension.attribute": { "name": "byCarrier", "@of": "Shipment.carrier" } },
+            { "measure.aggregate": { "name": "shipmentCount", "@agg": "count", "@of": "Shipment.id" } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "Address",
+          "children": [
+            { "field.string": { "name": "street" } },
+            { "field.string": { "name": "postCode" } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ReturnLabel",
+          "extends": "acme::common::Labelled",
+          "children": [{ "field.string": { "name": "barcode" } }]
+        }
+      },
+      {
+        "object.projection": {
+          "name": "ShipmentSummary",
+          "children": [
+            { "source.rdb": { "@kind": "view", "@view": "v_shipment_summary" } },
+            { "field.long": { "name": "id", "extends": "Shipment.id" } },
+            { "field.string": { "name": "trackingNumber", "extends": "Shipment.trackingNumber" } },
+            { "identity.primary": { "name": "pk", "extends": "Shipment.pk" } }
+          ]
+        }
+      },
+      {
+        "object.report": {
+          "name": "ShipmentsByCarrier",
+          "@from": "Shipment",
+          "@dimensions": ["byCarrier"],
+          "@measures": ["shipmentCount"],
+          "children": [{ "source.rdb": { "@kind": "view", "@view": "v_shipments_by_carrier" } }]
+        }
+      },
+      {
+        "object.report": {
+          "name": "CarrierVolume",
+          "@from": "Shipment",
+          "@dimensions": ["byCarrier"],
+          "@measures": ["shipmentCount"]
+        }
+      }
+    ]
+  }
+}

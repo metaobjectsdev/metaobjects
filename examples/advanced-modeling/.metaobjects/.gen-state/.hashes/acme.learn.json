@@ -5,7 +5,7 @@
     "sourceNode": "acme::learn::ArchivePurchasesInput"
   },
   "src/generated/ArchivePurchasesInput.ts": {
-    "hash": "e2bd2c63e6c94f05db11aef6d75075efa20d597f3d64e1db25f495cd8fd5ff61",
+    "hash": "242e85e8a195040a1c3e9dea253e17a581d41346c00eeb5fc49907a0bf7a7d19",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::ArchivePurchasesInput"
   },
@@ -25,12 +25,12 @@
     "sourceNode": "acme::learn::Author"
   },
   "src/generated/Author.ts": {
-    "hash": "d857d59fe004ff44ea567448c5c94da57adcad520ffbf23d8ba99cb593cd3712",
+    "hash": "985acf34987edf27f300cfc32c43e86f816fe442fd638c41f5153823c31f0212",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::Author"
   },
   "src/generated/InstructorProfile.ts": {
-    "hash": "d783589e611a389f5b4ea735058e39ed577575934fae5cbede8365d8d649061d",
+    "hash": "5068b8481d94455a64ae2d76670f6b4233a591ae57eb42164256dd9f6a475bcc",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::InstructorProfile"
   },
@@ -50,7 +50,7 @@
     "sourceNode": "acme::learn::Lesson"
   },
   "src/generated/Lesson.ts": {
-    "hash": "1aecc8f266067903516fd11db5210815e614796977c2380ec8f7cef33127d810",
+    "hash": "b9ade97c38015d576d24d9762f0318cf51d8ada4298d21a88c450dafa9e6b0b7",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::Lesson"
   },
@@ -70,7 +70,7 @@
     "sourceNode": "acme::learn::Program"
   },
   "src/generated/Program.ts": {
-    "hash": "0e6c19433e97851894ce39855b1bceb7a1046c7d907c9df9c326fe0d043c1b49",
+    "hash": "d1d5e92dcdfee2259762feadace6935b6939d3a30aef109b38c332b950d7ff2a",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::Program"
   },
@@ -91,7 +91,7 @@
     "sourceNode": "acme::learn::ProgramSummary"
   },
   "src/generated/ProgramSummary.ts": {
-    "hash": "b8aea03a8aa4cd7397c8905fc3b43128ad65affae94540f43c6244b98b7a7c1c",
+    "hash": "2c90126232b2ee93f0d394aa325af6a18c6d745ae872b1739811ac4e284c10e0",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::ProgramSummary"
   },
@@ -112,7 +112,7 @@
     "sourceNode": "acme::learn::Purchase"
   },
   "src/generated/Purchase.meta.ts": {
-    "hash": "2ab3e1b4ee6f5ddc0d7e254ca06103915449b33be61305eb95f9e8aa8a5ee6c1",
+    "hash": "fae4588fea832370d0f92ad3810dd0811bf9cdf0f8c69cf380a17401d90eb1b6",
     "generatedBy": "tanstack-query",
     "sourceNode": "acme::learn::Purchase"
   },
@@ -132,7 +132,7 @@
     "sourceNode": "acme::learn::Purchase"
   },
   "src/generated/Purchase.ts": {
-    "hash": "dea342586b04c42c0d375703768bfbc5002f4fc673de99bf99417502c1fdba12",
+    "hash": "3573d50ee91d63bda4d20e466805e506d49fdd38474b96f2ce948603592e2f34",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::Purchase"
   },
@@ -142,17 +142,17 @@
     "sourceNode": "acme::learn::RefundPurchaseInput"
   },
   "src/generated/RefundPurchaseInput.ts": {
-    "hash": "e1abbb4e2d1be06944009476b4d2400c3c78c18d4474fada7219dfca6cdb4f0e",
+    "hash": "0565db41a84fef668f2508e744a832497f7d3d1001b9daae349230aff369db8e",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::RefundPurchaseInput"
   },
   "src/generated/RefundReceipt.ts": {
-    "hash": "929e9e70f33f710ddcb0343d4991cf199414c0a7e5272d016f2b07f12fda6913",
+    "hash": "230a5faece0d9c4bad4de80bcb3215388699107c894f7ca100f07c325c82cca2",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::RefundReceipt"
   },
   "src/generated/SyllabusSection.ts": {
-    "hash": "42a55c112fb490382dc14fac8b7023a257786d1ef90bd399faaaa51ffcedcea4",
+    "hash": "cfa2680eb7ec43aee17d68788dc3d22e43e28f0572acff5096d3dc4bf06638dc",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::SyllabusSection"
   },

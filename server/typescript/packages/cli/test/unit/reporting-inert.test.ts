@@ -6,7 +6,8 @@
 // lists the views migrate would create). Plan 3 serves that same report: the TypeScript
 // generators emit its keyless read-only surface, and nothing else.
 //
-// So this file holds two lines. A SOURCELESS report is inert everywhere. A SERVED report
+// So this file holds two lines. A SOURCELESS report has a names file (`names` writes one for
+// every object) and is inert everywhere else. A SERVED report
 // (`StoreTotals`) adds exactly its read-only files: the entity module (Drizzle view
 // binding, Zod read schema, descriptor, allowlists), the list query, the Fastify and Hono
 // routes, the names artifact and its barrel export. It adds nothing from the UI tier
@@ -144,9 +145,15 @@ beforeAll(async () => {
 /** Table E, TypeScript: the files a served report adds, by the catalog generator that
  *  writes them. A generator that is not listed adds none. */
 const OUT = "src/generated";
+/** `ProgramCatalogue` declares `@spine` and lists `programKey`, a dimension reached by
+ *  `@via`; `avgDaysPerStarter` declares `@default`. Sourceless, so still inert. */
+const SOURCELESS_REPORTS = ["ProgramEngagement", "DailyRevenue", "ProgramCatalogue"] as const;
+/** The one thing a sourceless report has: the names file `names` writes for every object. */
+const UNSERVED_REPORT_NAMES = SOURCELESS_REPORTS.map((name) => `${OUT}/${name}.names.ts`);
 const SERVED_REPORT_FILES: Readonly<Record<string, readonly string[]>> = {
   entity: [`${OUT}/StoreTotals.ts`],
-  names: [`${OUT}/StoreTotals.names.ts`],
+  // Every report has a name to refer to it by, served or not.
+  names: [`${OUT}/StoreTotals.names.ts`, ...UNSERVED_REPORT_NAMES],
   queries: [`${OUT}/StoreTotals.queries.ts`],
   routes: [`${OUT}/StoreTotals.routes.ts`],
   "routes-hono": [`${OUT}/StoreTotals.routes.hono.ts`],
@@ -210,9 +217,6 @@ const SECURITY_SUITE = `${OUT}/security/security.test.ts`;
 /** The client UI generators that emit NOTHING for a report: a report has a list hook and no
  *  grid, grid hook or form. */
 const UI_TIER = ["grid", "grid-hook", "form"] as const;
-/** `ProgramCatalogue` declares `@spine` and lists `programKey`, a dimension reached by
- *  `@via`; `avgDaysPerStarter` declares `@default`. Sourceless, so still inert. */
-const SOURCELESS_REPORTS = ["ProgramEngagement", "DailyRevenue", "ProgramCatalogue"] as const;
 
 /** Assert `actual` is `expected` plus exactly `added`, with every shared file
  *  byte-identical except the barrel and any whole-model page named in `grows`. */
@@ -228,9 +232,9 @@ function expectOnlyAdds(
     if (path === BARREL || grows.includes(path)) continue;
     expect({ path, content: actual[path] }).toEqual({ path, content });
   }
-  // Nothing at all for a sourceless report, in any file name.
+  // Nothing else for a sourceless report, in any file name.
   for (const name of SOURCELESS_REPORTS) {
-    expect(Object.keys(actual).filter((p) => p.includes(name))).toEqual([]);
+    expect(Object.keys(actual).filter((p) => p.includes(name) && !added.includes(p))).toEqual([]);
   }
 }
 
@@ -480,11 +484,11 @@ describe("FR-044 a selection of only reports", () => {
     Object.values(composeCatalog())
       .filter((e) => e.name !== "shared-model" && e.name !== "audit-events" && !SQLITE_ONLY.has(e.name) && e.layer !== "docs")
       .map((e) => factoryOf(e.name, e));
-  const run = async (entityFilter: string[]) => {
+  const run = async (entityFilter: string[], generators: Generator[] = allGenerators()) => {
     const root = mkdtempSync(join(tmpdir(), "reporting-inert-only-"));
     try {
       return await runGen({
-        config: { outDir: "src/generated", outputLayout: "flat", extStyle: "js", dialect: "postgres", dbImport: "../db", generators: allGenerators() },
+        config: { outDir: "src/generated", outputLayout: "flat", extStyle: "js", dialect: "postgres", dbImport: "../db", generators },
         metadata: withReporting,
         projectRoot: root,
         genStateDir: join(root, GEN_STATE),
@@ -496,9 +500,19 @@ describe("FR-044 a selection of only reports", () => {
   };
 
   test("only sourceless reports: warns that there is nothing to generate, like an empty selection", async () => {
-    const result = await run([...SOURCELESS_REPORTS]);
+    const result = await run([...SOURCELESS_REPORTS], allGenerators().filter((g) => g.name !== "names"));
     expect(result.files).toEqual([]);
     expect(result.warnings.some((w) => w.startsWith("No entities to generate") && w.includes("object.report"))).toBe(true);
+  });
+
+  test("only sourceless reports, with the names generator: their names files, beside the whole-model files", async () => {
+    const result = await run([...SOURCELESS_REPORTS]);
+    const names = result.files.map((f) => f.path.split(sep).pop()!);
+    expect(names.filter((n) => SOURCELESS_REPORTS.some((name) => n.includes(name))).sort())
+      .toEqual(SOURCELESS_REPORTS.map((name) => `${name}.names.ts`).sort());
+    // No file of an object the run did not name.
+    expect(names.filter((n) => /Program\b|Purchase|StoreTotals|WorkoutEvent/.test(n))).toEqual([]);
+    expect(result.warnings.some((w) => w.startsWith("No entities to generate"))).toBe(false);
   });
 
   test("a served report among them generates, and only for itself", async () => {
@@ -509,7 +523,7 @@ describe("FR-044 a selection of only reports", () => {
       expect(names).toContain(file.split("/").pop()!);
     }
     for (const name of SOURCELESS_REPORTS) {
-      expect(names.filter((n) => n.includes(name))).toEqual([]);
+      expect(names.filter((n) => n.includes(name))).toEqual([`${name}.names.ts`]);
     }
     // A report is never an entity of its own to cube: its rollup rides with its @from cube,
     // and a selection that names no entity with the vocabulary writes no cube file.

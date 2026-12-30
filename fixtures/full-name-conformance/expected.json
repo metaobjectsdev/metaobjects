@@ -1,0 +1,14 @@
+{
+  "objects": [
+    { "fullName": "acme::common::BaseRecord", "name": "BaseRecord", "package": "acme::common", "subType": "entity", "form": "fragment", "fields": ["createdAt", "id"] },
+    { "fullName": "acme::shipping::Shipment", "name": "Shipment", "package": "acme::shipping", "subType": "entity", "form": "stored", "physical": "shipments", "fields": ["carrier", "createdAt", "destination", "id", "trackingNumber"] },
+    { "fullName": "acme::shipping::Address", "name": "Address", "package": "acme::shipping", "subType": "value", "form": "names", "fields": ["postCode", "street"] },
+    { "fullName": "acme::shipping::ReturnLabel", "name": "ReturnLabel", "package": "acme::shipping", "subType": "value", "form": "names", "fields": ["barcode", "label"] },
+    { "fullName": "acme::shipping::ShipmentSummary", "name": "ShipmentSummary", "package": "acme::shipping", "subType": "projection", "form": "stored", "physical": "v_shipment_summary", "fields": ["id", "trackingNumber"] },
+    { "fullName": "acme::shipping::ShipmentsByCarrier", "name": "ShipmentsByCarrier", "package": "acme::shipping", "subType": "report", "form": "stored", "physical": "v_shipments_by_carrier", "fields": ["byCarrier", "shipmentCount"] },
+    { "fullName": "acme::shipping::CarrierVolume", "name": "CarrierVolume", "package": "acme::shipping", "subType": "report", "form": "names", "fields": ["byCarrier", "shipmentCount"] },
+    { "fullName": "acme::shipping::returns::Shipment", "name": "Shipment", "package": "acme::shipping::returns", "subType": "entity", "form": "stored", "physical": "returned_shipments", "fields": ["createdAt", "id", "reason"] },
+    { "fullName": "acme::shipping::returns::Address", "name": "Address", "package": "acme::shipping::returns", "subType": "value", "form": "names", "fields": ["depotCode"] }
+  ],
+  "noFile": ["acme::common::Labelled"]
+}

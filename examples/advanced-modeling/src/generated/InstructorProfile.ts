@@ -22,6 +22,7 @@ export const InstructorProfileInsertSchema = z.object({
  */
 export const InstructorProfile = {
   $entity: "InstructorProfile",
+  $fullName: "acme::learn::InstructorProfile",
   displayName: {
     name: "displayName",
     label: "Display Name",

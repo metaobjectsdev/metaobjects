@@ -5,6 +5,7 @@
 //
 //   export const Subscriber = {
 //     $entity: "Subscriber",
+//     $fullName: "acme::crm::Subscriber",
 //     $table:  "subscribers",
 //     $path:   "/subscribers",
 //
@@ -30,7 +31,7 @@ import type { Frag } from "@metaobjectsdev/codegen-ts/engine";
 import { key as tsKey, TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 import { MetaObject } from "@metaobjectsdev/metadata";
 import { resolveTableName } from "@metaobjectsdev/metadata";
-import { physicalNameExpr } from "@metaobjectsdev/codegen-ts/engine";
+import { fullNameExpr, physicalNameExpr } from "@metaobjectsdev/codegen-ts/engine";
 import {
   buildEntityUiDescriptor,
   buildUiGroupDescriptors,
@@ -196,7 +197,7 @@ export function writeGroupTypes(w: TsWriter, entityName: string, groups: readonl
 }
 
 /**
- * The field-rules constant of an `object.value`: `export const <VO> = { $entity, <field>: { name,
+ * The field-rules constant of an `object.value`: `export const <VO> = { $entity, $fullName, <field>: { name,
  * label, view, rules, ... } } as const`. The same per-field shape an entity's constant carries,
  * minus `$table` and `$path` — a value object has no source and no route — so a caller reads a
  * limit as `<VO>.<field>.rules.maxLength.value` instead of reaching through the Zod schema's
@@ -223,6 +224,9 @@ export function writeValueObjectConstants(w: TsWriter, obj: MetaObject, emittedN
   `);
   w.block(`export const ${name} = {`, () => {
     w.line(`$entity: ${JSON.stringify(descriptor.entity)},`);
+    // The literal, not the names constant: an ejected names generator may write no names
+    // file for an object with no table.
+    w.line("$fullName: ", fullNameExpr(undefined, obj), ",");
     writeGroupsMember(w, groups);
     for (const f of descriptor.fields) writeFieldEntry(w, f);
   }, "} as const;");
@@ -294,6 +298,7 @@ export function writeEntityConstants(
   `);
   w.block(`export const ${entityName} = {`, () => {
     w.line(`$entity: ${JSON.stringify(entityName)},`);
+    w.line("$fullName: ", fullNameExpr(names, obj), ",");
     // A6/B2 — reference the constant whenever the artifact is in the run. No equality
     // guard: primaryRdbSource (@metaobjectsdev/metadata) refuses any object whose
     // @role: primary sources disagree on a physical name, and both the constant and the

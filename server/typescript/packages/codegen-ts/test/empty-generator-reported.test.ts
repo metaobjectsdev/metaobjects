@@ -1,6 +1,6 @@
 // A wired generator that matches nothing must say so.
 //
-// `namesFile()` on a model with no DB-backed object emits zero files — with no
+// `queriesFile()` on a model with no DB-backed object emits zero files — with no
 // line, no count and no warning — and an adopter cannot tell that from a run that
 // did the work. The same shape was fixed for `tanstackGrid()` in 0.21.4 with a
 // self-extinguishing warning naming the metadata that enables it.
@@ -17,10 +17,10 @@ import { join } from "node:path";
 import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
 import { runGen, defineConfig } from "../src/index.js";
 import { entityFile } from "../src/generators/entity-file.js";
-import { namesFile } from "../src/generators/index.js";
+import { queriesFile } from "../src/generators/index.js";
 import { removeTree } from "../src/scratch-dir.js";
 
-/** A value object only: nothing DB-backed, so the names generator matches nothing. */
+/** A value object only: nothing DB-backed, so the queries generator matches nothing. */
 const NO_DB_MODEL = {
   "metadata.root": {
     package: "acme::shapes",
@@ -35,7 +35,7 @@ const NO_DB_MODEL = {
   },
 };
 
-/** One entity with a source — the names generator has work to do. */
+/** One entity with a source — the queries generator has work to do. */
 const DB_MODEL = {
   "metadata.root": {
     package: "acme::shapes",
@@ -64,7 +64,7 @@ async function warningsFor(model: unknown): Promise<string[]> {
     const r = await runGen({
       config: defineConfig({
         outDir: dir, extStyle: "none", dbImport: "~/db", dialect: "sqlite",
-        generators: [entityFile(), namesFile()],
+        generators: [entityFile(), queriesFile()],
       }),
       metadata: root,
     });
@@ -79,7 +79,7 @@ describe("a wired generator that matched nothing is reported", () => {
     const w = await warningsFor(NO_DB_MODEL);
     const line = w.find((m) => m.includes("matched nothing"));
     expect(line).toBeDefined();
-    expect(line).toContain("names");
+    expect(line).toContain("queries");
   });
 
   test("silent when every wired generator had work to do", async () => {
@@ -99,7 +99,7 @@ describe("a wired generator that matched nothing is reported", () => {
       const r = await runGen({
         config: defineConfig({
           outDir: dir, extStyle: "none", dbImport: "~/db", dialect: "sqlite",
-          generators: [entityFile(), namesFile()],
+          generators: [entityFile(), queriesFile()],
         }),
         metadata: root,
       });

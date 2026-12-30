@@ -4,12 +4,14 @@ import { DEFAULT_OUTPUT_LAYOUT, entityOutputPath, crossEntitySpecifier } from ".
 import { NAMES_FILE_SUFFIX } from "../constants.js";
 import { renderNamesDecl } from "../templates/names-decl.js";
 import { namesArtifactSuperOf, resolveObjectNames } from "../names.js";
+import { namesOnlyObjects } from "../names-only.js";
 import type { MetaObject } from "@metaobjectsdev/metadata";
 import { effectivePackage } from "../docs-paths.js";
 
 /**
- * §A1/§A2/§A6 — `<Entity>Names`: the physical database names for one object, as constants a
- * hand-written consumer references instead of a string literal.
+ * §A1/§A2/§A6 — `<Entity>Names`: one object's short and full name, its field names and, for a
+ * stored object, its physical database names, as constants a hand-written consumer references
+ * instead of a string literal.
  *
  * This is the built-in twin of `src/reference/names.ts` (ADR-0034 scaffold-and-own —
  * `meta init` copies the reference file into the adopter's repo; this one stays the
@@ -29,9 +31,8 @@ export interface NamesFileOpts {
    * A multi-package model is the reason this exists: one metadata tree can drive
    * several consumers (a TypeScript data layer, a wire protocol, a JVM rail), and
    * only some of those objects belong to the tier being generated. Without a
-   * filter, wiring this generator emitted an artifact for every persistable object
-   * in the tree — including the ones another rail owns — while every sibling
-   * generator carried `filter` and narrowed correctly.
+   * filter, wiring this generator emits an artifact for every object
+   * in the tree, including the ones another rail owns.
    *
    * Note the abstract bases a MATCHED object extends are still emitted, filter or
    * not: the matched object's own artifact `extends` them, so excluding them would
@@ -84,7 +85,7 @@ export function namesFile(opts?: NamesFileOpts): Generator {
         const content = renderNamesDecl(entity, {
           strategy, superSpecifier: superSpecifierFor(entity),
         });
-        if (content === "") continue;   // no primary source ⇒ no names artifact (#248)
+        if (content === "") continue;   // no primary source: pass 3 (#248)
         emitted.add(entity.resolutionKey());
         out.push({ path: pathOf(entity), content });
       }
@@ -94,7 +95,7 @@ export function namesFile(opts?: NamesFileOpts): Generator {
       //
       // Reached by walking UP from a participant, never by scanning for abstracts: that is
       // what keeps #248 intact. A sourceless object nothing persistable extends — an
-      // `object.value`, say — is not reached, so it acquires no artifact and no phantom
+      // `object.value`, say — is not reached, so it acquires no column and no phantom
       // participation. Two children of one base both reach it and emit the same file at
       // the same path with the same bytes; the runner collapses byte-identical duplicates
       // (#266), so it is written once. `emitted` keeps that from even arising, and keeps
@@ -116,6 +117,24 @@ export function namesFile(opts?: NamesFileOpts): Generator {
           if (content === "") continue;
           out.push({ path: pathOf(sup), content });
         }
+      }
+      // Pass 3 — every object stored nowhere: a value object, a report with no view. Its file
+      // holds its type, its two names and its field names, and no source or column (#248).
+      const taken = new Set(out.map((f) => f.path));
+      for (const { object, fragment } of namesOnlyObjects(ctx, emitted)) {
+        const path = pathOf(object);
+        if (taken.has(path)) {
+          ctx.warn(
+            `no names file for "${object.resolutionKey()}": another object's names file is already at ` +
+            `${path}. Set outputLayout: "package", or leave one of the two out with namesFile({ filter }).`,
+          );
+          continue;
+        }
+        const content = renderNamesDecl(object, fragment
+          ? { strategy, superSpecifier: superSpecifierFor(object), fragment: true }
+          : { logical: true });
+        taken.add(path);
+        out.push({ path, content });
       }
       return out;
     },

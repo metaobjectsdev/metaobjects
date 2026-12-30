@@ -81,6 +81,7 @@ export type VideoPatch = z.input<typeof VideoUpdateSchema>;
  */
 export const Video = {
   $entity: "Video",
+  $fullName: "trainer::Video",
   $table: "videos",
   $path: "/videos",
   id: {
