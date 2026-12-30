@@ -329,6 +329,8 @@ public object KotlinGenUtil {
         val indexes: Map<String, KotlinKeyNames> = emptyMap(),
         val ownIndexes: Map<String, KotlinKeyNames> = emptyMap(),
         val superObject: MetaObject? = null,
+        /** Package and name, unique in the whole model. */
+        val fullName: String = name,
     )
 
     /**
@@ -532,6 +534,7 @@ public object KotlinGenUtil {
             type = obj.type,
             subType = obj.subType,
             name = obj.shortName,
+            fullName = obj.name,
             fields = fieldMap(obj.metaFields, strategy, columnless),
             ownFields = fieldMap(own, strategy, columnless),
             identities = keysOf(obj.getIdentities(true)),
@@ -609,6 +612,7 @@ public object KotlinGenUtil {
             // property stopped meaning a table, a view and a procedure depending on the
             // object.
             name = obj.shortName,
+            fullName = obj.name,
             sources = sourcesOf(obj, true),
             ownSources = sourcesOf(obj, false),
             // ADR-0039: metaFields is the RESOLVING accessor (getMetaFields() defaults to

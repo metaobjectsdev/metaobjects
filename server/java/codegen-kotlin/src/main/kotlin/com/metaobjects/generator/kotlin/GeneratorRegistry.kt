@@ -282,7 +282,7 @@ val GENERATOR_REGISTRY: Map<String, GeneratorInfo> = linkedMapOf(
     ),
     "names" to GeneratorInfo(
         name = "names",
-        description = "Per-object physical database name constants (table/view name, schema, columns).",
+        description = "Per-object name constants: short name, full name and fields; for a stored object also table/view name, schema, columns.",
         tier = GeneratorTier.NATIVE,
         layer = GeneratorLayer.MODEL,
         factory = ::KotlinNamesGenerator,

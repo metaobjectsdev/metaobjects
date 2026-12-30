@@ -30,8 +30,8 @@ import kotlin.test.assertTrue
  *    the resolver (explicit vs. strategy-derived) is distinguished from the other.
  *  - `SOURCE_<ROLE>_SCHEMA` omitted (never emitted as a null const) when undeclared,
  *    present when declared.
- *  - #248: an object with no primary source emits nothing — participation is never
- *    gated on the object subtype.
+ *  - #248: an object with no primary source emits its names and nothing physical —
+ *    participation is never gated on the object subtype.
  *  - Two fields colliding on their SCREAMING_SNAKE member name is refused, naming the
  *    model.
  *  - R19: a per-package layout puts `<Entity>Names` beside the entity it describes.
@@ -236,8 +236,11 @@ class KotlinNamesGeneratorTest {
         assertTrue("const val SUB_TYPE: String = \"report\"" in src, src)
         assertTrue("const val CHANNEL_COLUMN: String = \"channel\"" in src, src)
         assertTrue("const val SALES_COLUMN: String = \"sales\"" in src, src)
-        // A report with no view has nothing to name.
-        assertFalse("acme/UnservedNames.kt" in files, files.keys.toString())
+        // A report with no view has names and fields, and no column.
+        val unserved = files.getValue("acme/UnservedNames.kt")
+        assertTrue("const val FULL_NAME: String = \"acme::Unserved\"" in unserved, unserved)
+        assertTrue("const val SALES_FIELD: String = \"sales\"" in unserved, unserved)
+        assertFalse("COLUMN" in unserved || "SOURCE_" in unserved, unserved)
     }
 
     @Test fun `an inherited field and its inherited @column both resolve`() {
@@ -323,13 +326,16 @@ class KotlinNamesGeneratorTest {
         assertFalse("IDENTITY_BY_EMAIL_NAME: String = \"by_email\"" in widget, widget)
     }
 
-    @Test fun `an object with no primary source emits nothing`() {
+    @Test fun `an object with no primary source emits its names and nothing physical`() {
         // #248 -- participation derives from a declared/inherited primary source, never
         // from the object subtype. AddressValue (object.value) has no source at all
-        // (FR-024 value purity) and must not appear in the output.
+        // (FR-024 value purity), so its file holds its names and no table or column.
         val files = emit(authorModel)
-        assertTrue(files.keys.none { "AddressValue" in it }, files.keys.toString())
-        assertTrue(files.keys.single() == "acme/blog/AuthorNames.kt", files.keys.toString())
+        assertTrue(
+            files.keys == setOf("acme/blog/AuthorNames.kt", "acme/blog/AddressValueNames.kt"), files.keys.toString())
+        val value = files.getValue("acme/blog/AddressValueNames.kt")
+        assertTrue("const val FULL_NAME: String = \"acme::blog::AddressValue\"" in value, value)
+        assertFalse("COLUMN" in value || "SOURCE_" in value || "IDENTITY_" in value, value)
     }
 
     @Test fun `two fields colliding on their SCREAMING_SNAKE form is refused naming the model`() {

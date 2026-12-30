@@ -22,8 +22,8 @@ import kotlin.test.assertTrue
  * FR-044 — what the reporting vocabulary generates in Kotlin, and what stays INERT.
  *
  * `dimension.*`, `measure.*` and `segment.*` generate nothing anywhere. An `object.report`
- * with no read-only source generates nothing anywhere. A report that declares a read-only
- * `source.rdb @kind: view` is lowered to that view (by TypeScript migrate), and Kotlin
+ * with no read-only source generates its names file ([KotlinNamesGenerator]) and nothing else.
+ * A report that declares a read-only `source.rdb @kind: view` is lowered to that view (by TypeScript migrate), and Kotlin
  * generates exactly five files for it (FR-044 Plan 3), one from each of five generators:
  * its read-only Exposed table ([KotlinExposedTableGenerator]), its row data class
  * ([KotlinEntityGenerator]), its filter allowlist ([KotlinFilterAllowlistGenerator]), its
@@ -166,7 +166,7 @@ class ReportingInertTest {
         assertTrue(problems.isEmpty(), problems.joinToString("\n"))
     }
 
-    /** What a generator may add for the with-model: one file of the view-backed report, from five generators. */
+    /** What a generator may add for the with-model: one file of the view-backed report, from five generators, and each report's names. */
     private fun allowedFor(info: GeneratorInfo): Set<String> = STORE_TOTALS_FILES[info.name]?.split('|')?.toSet() ?: emptySet()
 
     @Test
@@ -181,7 +181,7 @@ class ReportingInertTest {
     }
 
     @Test
-    fun `only five generators emit for a report, each one file, for the view-backed one`() {
+    fun `only five generators emit for a report, and only names for one with no view`() {
         // Every generator is compared before anything is asserted, so one red run names
         // every leak rather than the first.
         val leaks = codeGenerators.mapNotNull { info ->
@@ -199,7 +199,7 @@ class ReportingInertTest {
     }
 
     @Test
-    fun `the view-backed report emits exactly one file from each of the five generators`() {
+    fun `the five generators emit exactly these files for the reports`() {
         // Else the allowance above is vacuous: each file really is emitted.
         for ((name, path) in STORE_TOTALS_FILES) {
             val info = GENERATOR_REGISTRY.getValue(name)
@@ -209,12 +209,12 @@ class ReportingInertTest {
     }
 
     @Test
-    fun `a sourceless report appears in no generated file`() {
+    fun `a sourceless report appears in its names file and in no other`() {
         val files = emit("with", codeGenerators.toList())
         assertFalse(THREW in files, "the combined suite threw: ${files[THREW]}")
         for (report in SOURCELESS_REPORTS) {
             val hits = files.filter { (path, text) -> report in path || report in text }.keys
-            assertTrue(hits.isEmpty(), "$report leaked into $hits")
+            assertEquals(setOf("acme/shop/${report}Names.kt"), hits, "$report leaked")
         }
         // The view-backed report is named by its five files and by nothing else.
         val hits = files.filter { (path, text) -> "StoreTotals" in path || "StoreTotals" in text }.keys
@@ -297,7 +297,7 @@ class ReportingInertTest {
 
         const val STORE_TOTALS_TABLE_PATH = "acme/shop/StoreTotalsTable.kt"
 
-        /** The with-model's reports that declare no source: inert everywhere. */
+        /** The with-model's reports that declare no source: inert in every generator but `names`. */
         val SOURCELESS_REPORTS = listOf("DailyRevenue", "ProgramCatalogue", "ProgramEngagement")
 
         /** Registry id of each generator that emits for a served report, to the one file it adds. */
@@ -307,7 +307,9 @@ class ReportingInertTest {
             "filter-allowlist" to "acme/shop/StoreTotalsFilterAllowlist.kt",
             "routes" to "acme/shop/StoreTotalsController.kt",
             // D7: the served report's view and derived columns get names constants too.
-            "names" to "acme/shop/StoreTotalsNames.kt",
+            // Every report has a names file, served or not.
+            "names" to "acme/shop/StoreTotalsNames.kt|acme/shop/DailyRevenueNames.kt" +
+                "|acme/shop/ProgramCatalogueNames.kt|acme/shop/ProgramEngagementNames.kt",
             // report-export (opt-in, standalone): the shared writer and entity exports exist in
             // without/ already, so adding a served report adds only its own export module.
             "report-export" to "acme/shop/StoreTotalsExport.kt",

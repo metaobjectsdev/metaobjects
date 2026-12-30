@@ -4,7 +4,10 @@ package acme.demo
 object AuthorNames {
     const val TYPE: String = "object"
     const val SUB_TYPE: String = "entity"
+    /** Short name: unique inside its package; what the object manager takes. */
     const val NAME: String = "Author"
+    /** Full name: package and name, unique in the whole model; what timers, logs and loader lookups take. */
+    const val FULL_NAME: String = "acme::demo::Author"
 
     const val SOURCE_PRIMARY_TYPE: String = "source"
     const val SOURCE_PRIMARY_SUB_TYPE: String = "rdb"
