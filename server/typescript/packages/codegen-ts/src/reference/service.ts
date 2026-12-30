@@ -66,7 +66,11 @@ export function serviceFile(opts?: ServiceFileOpts): Generator {
     provides: { service: { interactiveTransactions: opts?.interactiveTransactions !== false, ...(opts?.filter && { filter: opts.filter }) } },
     generate: (ctx: GenContext): EmittedFile[] => {
       const matches = serviceMatcher(ctx, "service");
-      const model = serviceModelOf(ctx.loadedRoot, { matches });
+      const model = serviceModelOf(ctx.loadedRoot, {
+        matches,
+        skipRuntimeLibraryOperations: true,
+        ...(ctx.libraries !== undefined && { libraries: ctx.libraries }),
+      });
       if (model.length === 0) return [];
       const runtimeImport =
         opts?.runtimeImport ?? (ctx.renderContext && ownedRuntimeImport(ctx.projectRoot ?? ".", ctx.renderContext.selfTarget.outDir));

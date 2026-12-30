@@ -510,7 +510,7 @@ fn contradiction_hint(label: &str) -> String {
         )
     };
     format!(
-        "{why} — drop one. Declaring both previously loaded but silently discarded @fields, so {effect}. `meta upgrade --apply` drops it for you."
+        "{why} — drop one. Declaring both previously loaded but silently discarded @fields, so {effect}."
     )
 }
 
@@ -858,5 +858,39 @@ mod tests {
         assert!(js_blank("  \u{feff}\t"));
         assert!(!js_blank("\u{85}"));
         assert!(!js_blank(" x "));
+    }
+
+    #[test]
+    fn index_contradiction_message_omits_node_upgrade_command() {
+        let registry = default_registry().unwrap();
+        let doc = r#"{
+            "metadata.root": {
+                "package": "shop",
+                "children": [{
+                    "object.entity": {
+                        "name": "Item",
+                        "children": [
+                            { "source.rdb": { "@table": "items" } },
+                            { "field.long": { "name": "id" } },
+                            { "field.string": { "name": "code" } },
+                            { "identity.primary": { "name": "pk", "@fields": ["id"] } },
+                            { "index.lookup": { "name": "idxCode", "@fields": ["code"], "@expr": "lower(code)" } },
+                            { "identity.secondary": { "name": "uqCode", "@fields": ["code"], "@expr": "lower(code)" } }
+                        ]
+                    }
+                }]
+            }
+        }"#;
+        let r = Loader::new(&registry).load_sources(&[("m.json".into(), doc.into())]);
+        let errs: Vec<_> = r
+            .errors
+            .iter()
+            .filter(|e| e.code == ERR_INVALID_INDEX)
+            .collect();
+        assert_eq!(errs.len(), 2, "{:?}", r.errors);
+        for e in errs {
+            assert!(e.message.contains("drop one"), "{}", e.message);
+            assert!(!e.message.contains("meta upgrade"), "{}", e.message);
+        }
     }
 }

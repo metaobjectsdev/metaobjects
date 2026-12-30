@@ -56,14 +56,14 @@ import {
   type MetaObject,
   type MetaRoot,
 } from "@metaobjectsdev/metadata";
-import { libraryManifests, type LibraryManifest } from "@metaobjectsdev/metadata/library";
+import type { LibraryManifest } from "@metaobjectsdev/metadata/library";
 import { compareCodeUnits } from "./code-unit-order.js";
 import { hasCompositeKey, hasItemRoute, itemRouteField, servedPath, servesReadApi } from "./api-surface.js";
 import { enumValues } from "./enum-meta.js";
 import { isProjection } from "./projection/projection-detector.js";
 import { buildRelationMap, type RelationMap } from "./relation-resolver.js";
 import { CRUD_VERBS, type CrudVerb, type ExposeOption, intersectExpose, resolveExpose, TPH_POLYMORPHIC_VERBS } from "./routes-expose.js";
-import { serviceModelOf, type ServiceEntity, type ServiceOperation } from "./service-walk.js";
+import { libraryRuntimeByPackage, serviceModelOf, type LibraryRuntimeInfo, type ServiceEntity, type ServiceOperation } from "./service-walk.js";
 import { refusedVerb } from "./append-only.js";
 import { rowCheckOn, tenantScopedClassOf } from "./service-tenancy.js";
 import { generatableObjects, isReport } from "./source-detect.js";
@@ -671,26 +671,11 @@ function addDeclaredOperationRoute(
   });
 }
 
-function libraryRuntimeByPackage(
-  libraries: readonly LibraryManifest[] | undefined,
-): ReadonlyMap<string, { readonly library: string; readonly runtimePackages: readonly string[] }> {
-  const manifests = libraries ?? Object.values(libraryManifests());
-  const out = new Map<string, { readonly library: string; readonly runtimePackages: readonly string[] }>();
-  for (const m of manifests) {
-    const runtimePackages = m.runtime?.typescript;
-    if (runtimePackages === undefined || runtimePackages.length === 0) continue;
-    for (const pkg of m.packages ?? []) {
-      out.set(pkg, { library: m.name, runtimePackages });
-    }
-  }
-  return out;
-}
-
 function addLibraryRuntimeRoute(
   out: SecurityTestLibraryRuntimeRoute[],
   op: ServiceOperation,
   prefix: string,
-  lib: { readonly library: string; readonly runtimePackages: readonly string[] },
+  lib: LibraryRuntimeInfo,
 ): void {
   out.push({
     method: op.method,

@@ -49,7 +49,11 @@ export function serviceRoutesFile(opts?: ServiceRoutesFileOpts): Generator {
     name: "service-routes",
     generate: (ctx: GenContext): EmittedFile[] => {
       const matches = serviceMatcher(ctx, "service-routes");
-      const model = serviceModelOf(ctx.loadedRoot, { matches });
+      const model = serviceModelOf(ctx.loadedRoot, {
+        matches,
+        skipRuntimeLibraryOperations: true,
+        ...(ctx.libraries !== undefined && { libraries: ctx.libraries }),
+      });
       if (model.length === 0) return [];
       const runtimeImport =
         opts?.runtimeImport ?? (ctx.renderContext && ownedRuntimeImport(ctx.projectRoot ?? ".", ctx.renderContext.selfTarget.outDir));

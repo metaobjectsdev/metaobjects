@@ -162,9 +162,43 @@ public sealed class VerifyModelRulesTests : IDisposable
         Assert.Contains(
             "WARN_CREDENTIAL_BY_VIEW [acme::auth::Account.legacyPin]: field \"legacyPin\" uses " +
             "view.password without @secret: true. Marking a credential through a UI view is deprecated " +
-            "and will stop hiding the field at the next major; add @secret: true (or run `meta upgrade --apply`).",
+            "and will stop hiding the field at the next major; add @secret: true in the model file and re-run `dotnet meta verify`.",
             Lines(stderr));
+        Assert.DoesNotContain("meta upgrade", stderr);
         Assert.DoesNotContain("migratedPin", stderr);
         Assert.DoesNotContain("apiKey", stderr);
+    }
+
+    [Fact]
+    public void Model_rule_warnings_replace_upgrade_hint()
+    {
+        const string yaml = """
+            metadata:
+              package: acme::auth
+              children:
+                - object.entity:
+                    name: Account
+                    children:
+                      - field.long: { name: id }
+                      - field.string:
+                          name: legacyPin
+                          children:
+                            - view.password: {}
+                      - field.timestamp: { name: createdAt, default: "now()" }
+                      - identity.primary: { name: pk, fields: [id] }
+            """;
+
+        var (exitCode, _, stderr) = CliProcess.Run(_tmp, Project(yaml));
+
+        Assert.True(exitCode == 0, $"exit={exitCode}\nstderr={stderr}");
+        var lines = Lines(stderr);
+        var defaultWarns = lines.Where(l => l.StartsWith("WARN_DEFAULT_IS_EXPRESSION [", StringComparison.Ordinal)).ToList();
+        var credWarns = lines.Where(l => l.StartsWith("WARN_CREDENTIAL_BY_VIEW [", StringComparison.Ordinal)).ToList();
+
+        Assert.Single(defaultWarns);
+        Assert.Single(credWarns);
+        Assert.Contains("in the model file and re-run `dotnet meta verify`", defaultWarns[0]);
+        Assert.Contains("in the model file and re-run `dotnet meta verify`", credWarns[0]);
+        Assert.DoesNotContain("meta upgrade", stderr);
     }
 }

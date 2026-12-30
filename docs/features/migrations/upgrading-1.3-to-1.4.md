@@ -188,9 +188,9 @@ a secret is set, expose a boolean with `origin.computed`. If the field is not a 
 - Move every database-computed expression to `@dbDefault`. Run `meta upgrade --apply` to rewrite
   the six legacy spellings automatically.
 - **Maven, C#, and Rust projects without Node:** `mvn metaobjects:verify`, `dotnet meta verify`,
-  and `cargo meta verify` print the same `WARN_DEFAULT_IS_EXPRESSION` advisory and suggest
-  `meta upgrade --apply`, which only the Node `meta` CLI provides (the advisory does not fail the
-  build; Python's `metaobjects verify` already tells you to edit the model file). Without Node,
+  and `cargo meta verify` print the same `WARN_DEFAULT_IS_EXPRESSION` advisory (it does not fail
+  the build). In `1.4.0` (Maven `8.4.0`) it suggests `meta upgrade --apply`, which only the Node
+  `meta` CLI provides; later releases tell you to edit the model file. Without Node,
   for each field the warning names, replace `@default` with `@dbDefault` by hand in the model file
   using the expression printed in the warning (bare `"now"` becomes `"now()"`) and run the verify
   command again (`mvn metaobjects:verify`, `dotnet meta verify`, or `cargo meta verify`).

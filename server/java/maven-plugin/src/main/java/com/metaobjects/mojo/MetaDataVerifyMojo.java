@@ -481,6 +481,13 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
         return runRequirementLedger(loader) + runRulesGate(loader) + runModelRulesGate(loader);
     }
 
+    private static final String UPGRADE_HINT = " (or run `meta upgrade --apply`)";
+    private static final String MAVEN_VERIFY_HINT = " in the model file and re-run `mvn metaobjects:verify`";
+
+    private static String formatModelRuleDiagnostic(RequirementCheck.Diagnostic d) {
+        return RequirementCheck.formatDiagnostic(d).replace(UPGRADE_HINT, MAVEN_VERIFY_HINT);
+    }
+
     /**
      * The model-rules gate (round 2 call 16(a)): the whole-model rules the providers registered,
      * which the loader carries on the root without running. Each runs once, in registration order;
@@ -499,11 +506,11 @@ public class MetaDataVerifyMojo extends AbstractMetaDataMojo {
         for (RequirementCheck.Diagnostic d : result.diagnostics()) {
             if (d.severity() != RequirementCheck.Severity.ERROR) continue;
             errors++;
-            getLog().error(RequirementCheck.formatDiagnostic(d));
+            getLog().error(formatModelRuleDiagnostic(d));
         }
         for (RequirementCheck.Diagnostic d : result.diagnostics()) {
             if (d.severity() == RequirementCheck.Severity.ERROR) continue;
-            getLog().warn(RequirementCheck.formatDiagnostic(d));
+            getLog().warn(formatModelRuleDiagnostic(d));
         }
         if (errors > 0) getLog().error(PREFIX + "model rules: " + errors + " error(s).");
         return errors;
