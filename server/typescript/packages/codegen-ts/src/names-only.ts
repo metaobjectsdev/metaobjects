@@ -7,9 +7,9 @@
  * in the database" to every binding that reads it (#248: an object with no source once became
  * a table nobody declared), so an object with no source must go on resolving to nothing there.
  */
-import { reportReadModel, type MetaObject } from "@metaobjectsdev/metadata";
+import { isRdbSource, reportReadModel, SOURCE_ROLE_PRIMARY, type MetaObject } from "@metaobjectsdev/metadata";
 import { selectedEntities, type GenContext } from "./generator.js";
-import { namesArtifactSuperOf, resolveObjectNames } from "./names.js";
+import { namesArtifactSuperOf } from "./names.js";
 import { isReport, servedReport } from "./source-detect.js";
 
 export interface NamesOnlyObject {
@@ -26,7 +26,9 @@ export interface NamesOnlyObject {
 export function namesOnlyObjects(ctx: GenContext, written: ReadonlySet<string>): NamesOnlyObject[] {
   const ancestors = new Set<string>();
   for (const entity of ctx.entities) {
-    if (resolveObjectNames(entity) === undefined) continue;
+    // Asked without `resolveObjectNames`, which refuses an object whose primary sources disagree:
+    // an object this run did not select must not fail it.
+    if (!entity.children().some((c) => isRdbSource(c) && c.role === SOURCE_ROLE_PRIMARY)) continue;
     for (let sup = namesArtifactSuperOf(entity); sup !== undefined; sup = namesArtifactSuperOf(sup)) {
       const key = sup.resolutionKey();
       if (ancestors.has(key)) break;
