@@ -9,7 +9,10 @@ from typing import Final
 
 PROGRAMSEMPTYSCOPE_TYPE: Final[str] = "object"
 PROGRAMSEMPTYSCOPE_SUB_TYPE: Final[str] = "report"
+# Short name: unique inside its package; what the object manager takes.
 PROGRAMSEMPTYSCOPE_NAME: Final[str] = "ProgramsEmptyScope"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+PROGRAMSEMPTYSCOPE_FULL_NAME: Final[str] = "fitness::ProgramsEmptyScope"
 
 PROGRAMSEMPTYSCOPE_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 PROGRAMSEMPTYSCOPE_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

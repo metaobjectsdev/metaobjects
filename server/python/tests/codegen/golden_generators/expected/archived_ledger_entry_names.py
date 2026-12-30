@@ -9,7 +9,10 @@ from typing import Final
 
 ARCHIVEDLEDGERENTRY_TYPE: Final[str] = "object"
 ARCHIVEDLEDGERENTRY_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 ARCHIVEDLEDGERENTRY_NAME: Final[str] = "ArchivedLedgerEntry"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+ARCHIVEDLEDGERENTRY_FULL_NAME: Final[str] = "fitness::ArchivedLedgerEntry"
 
 ARCHIVEDLEDGERENTRY_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 ARCHIVEDLEDGERENTRY_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

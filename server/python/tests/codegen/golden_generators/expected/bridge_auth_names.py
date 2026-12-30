@@ -25,7 +25,10 @@ from .auth_names import (
 
 BRIDGEAUTH_TYPE: Final[str] = "object"
 BRIDGEAUTH_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 BRIDGEAUTH_NAME: Final[str] = "BridgeAuth"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+BRIDGEAUTH_FULL_NAME: Final[str] = "fitness::BridgeAuth"
 
 BRIDGEAUTH_SOURCE_PRIMARY_TYPE: Final[str] = AUTH_SOURCE_PRIMARY_TYPE
 BRIDGEAUTH_SOURCE_PRIMARY_SUB_TYPE: Final[str] = AUTH_SOURCE_PRIMARY_SUB_TYPE

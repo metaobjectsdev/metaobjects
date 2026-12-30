@@ -9,7 +9,10 @@ from typing import Final
 
 POSTREFERRAL_TYPE: Final[str] = "object"
 POSTREFERRAL_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 POSTREFERRAL_NAME: Final[str] = "PostReferral"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+POSTREFERRAL_FULL_NAME: Final[str] = "fitness::PostReferral"
 
 POSTREFERRAL_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 POSTREFERRAL_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

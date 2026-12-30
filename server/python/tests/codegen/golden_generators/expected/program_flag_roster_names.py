@@ -9,7 +9,10 @@ from typing import Final
 
 PROGRAMFLAGROSTER_TYPE: Final[str] = "object"
 PROGRAMFLAGROSTER_SUB_TYPE: Final[str] = "report"
+# Short name: unique inside its package; what the object manager takes.
 PROGRAMFLAGROSTER_NAME: Final[str] = "ProgramFlagRoster"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+PROGRAMFLAGROSTER_FULL_NAME: Final[str] = "fitness::ProgramFlagRoster"
 
 PROGRAMFLAGROSTER_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 PROGRAMFLAGROSTER_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

@@ -191,7 +191,7 @@ def test_report_allowlist_names_the_report_s_own_derived_fields() -> None:
     assert '"reference"' not in src
 
 
-def test_run_gen_serves_four_reports_and_nothing_for_the_sourceless_one(tmp_path: Path) -> None:
+def test_run_gen_serves_four_reports_and_only_names_the_sourceless_one(tmp_path: Path) -> None:
     root = _load()
     templates = tmp_path / "t"
     templates.mkdir()
@@ -207,8 +207,7 @@ def test_run_gen_serves_four_reports_and_nothing_for_the_sourceless_one(tmp_path
         assert f"{snake}_router.py" in files
         assert f"{snake}_filter_allowlist.py" in files
         assert f"{snake}_names.py" in files
-    assert not any(f.startswith("invoice_days") for f in files)
-    assert not any("invoice_days" in f for f in files)
+    assert {f for f in files if "invoice_days" in f or "InvoiceDays" in f} == {"invoice_days_names.py"}
 
 
 def _row_fields(report: str) -> list[str]:

@@ -9,7 +9,10 @@ from typing import Final
 
 INTENUMARRAY_TYPE: Final[str] = "object"
 INTENUMARRAY_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 INTENUMARRAY_NAME: Final[str] = "IntEnumArray"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+INTENUMARRAY_FULL_NAME: Final[str] = "fitness::IntEnumArray"
 
 INTENUMARRAY_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 INTENUMARRAY_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

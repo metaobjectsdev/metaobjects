@@ -9,7 +9,10 @@ from typing import Final
 
 PERSON_TYPE: Final[str] = "object"
 PERSON_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 PERSON_NAME: Final[str] = "Person"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+PERSON_FULL_NAME: Final[str] = "fitness::Person"
 
 PERSON_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 PERSON_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

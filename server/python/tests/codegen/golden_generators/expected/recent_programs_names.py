@@ -9,7 +9,10 @@ from typing import Final
 
 RECENTPROGRAMS_TYPE: Final[str] = "object"
 RECENTPROGRAMS_SUB_TYPE: Final[str] = "report"
+# Short name: unique inside its package; what the object manager takes.
 RECENTPROGRAMS_NAME: Final[str] = "RecentPrograms"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+RECENTPROGRAMS_FULL_NAME: Final[str] = "fitness::RecentPrograms"
 
 RECENTPROGRAMS_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 RECENTPROGRAMS_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

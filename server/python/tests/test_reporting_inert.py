@@ -1,5 +1,5 @@
 """FR-044 — the reporting vocabulary is INERT in every Python generator, except for the one
-report Plan 3 serves.
+report Plan 3 serves and the names file of every report.
 
 Plan 1 registers ``dimension.*``, ``measure.*``, ``segment.*`` and ``object.report`` and
 validates them at load. A model that USES the vocabulary must generate exactly what the
@@ -7,7 +7,7 @@ same model without it generates, byte for byte, through every registered generat
 ONE exception: a report that declares a read-only ``source.rdb @kind: view`` is SERVED
 (Plan 3, Table A) and gains exactly the files below, all for ``StoreTotals``. The other three
 reports (``DailyRevenue``, ``ProgramEngagement`` and ``ProgramCatalogue``, which declares
-``@spine`` and lists a dimension reached by ``@via``) declare no view and generate nothing,
+``@spine`` and lists a dimension reached by ``@via``) declare no view and generate their names file alone,
 and a measure ``@default`` (``avgDaysPerStarter``) changes nothing either.
 
 The model pair is ``fixtures/codegen-noop/reporting/{with,without}``, shared with the other
@@ -45,12 +45,16 @@ from metaobjects.shared.base_types import TYPE_MEASURE, TYPE_OBJECT
 MODELS = Path(__file__).parents[3] / "fixtures" / "codegen-noop" / "reporting"
 THREW = "<threw>"
 
-#: What a served report adds, by generator (Table E: row model, allowlist, names, router).
+#: What the reports add, by generator: every report its names file, and the served one
+#: its row model, allowlist and router (Table E).
 #: Every other generator emits the same files with and without the vocabulary.
-SERVED_REPORT_FILES: dict[str, list[str]] = {
+REPORT_FILES: dict[str, list[str]] = {
     "entity": ["StoreTotals.py"],
     "filter-allowlist": ["store_totals_filter_allowlist.py"],
-    "names": ["store_totals_names.py"],
+    "names": [
+        "daily_revenue_names.py", "program_catalogue_names.py", "program_engagement_names.py",
+        "store_totals_names.py",
+    ],
     "routes": ["store_totals_router.py"],
     # `report-export` emits the shared writer and entity CSV exports in `without/` already, so
     # adding a served report adds only its own export module.
@@ -137,7 +141,7 @@ def test_generator_emits_the_same_files_with_and_without_reporting_nodes(
 ) -> None:
     expected = _emit("without", [entry], tmp_path / "a")
     actual = _emit("with", [entry], tmp_path / "b")
-    added = SERVED_REPORT_FILES.get(entry.name, [])
+    added = REPORT_FILES.get(entry.name, [])
     # Nothing that exists without the vocabulary changes by a byte; the served report
     # adds exactly its own files, and only for the generators Table E names.
     assert sorted(actual) == sorted([*expected, *added])
@@ -154,8 +158,8 @@ def test_every_runnable_generator_in_one_run_emits_the_same_files(tmp_path: Path
     assert THREW not in expected, expected.get(THREW)
     assert len(expected) > 10, f"only {len(expected)} files — the suite barely ran"
     # `__init__.py` is already in `expected` once any other generator ran.
-    added = sorted({f for files in SERVED_REPORT_FILES.values() for f in files} - {"__init__.py"})
-    assert len(added) == 5
+    added = sorted({f for files in REPORT_FILES.values() for f in files} - {"__init__.py"})
+    assert len(added) == 8
     assert sorted(set(actual) - set(expected)) == added
     assert set(expected) <= set(actual)
     assert {k: v for k, v in actual.items() if k in expected} == expected
@@ -212,7 +216,7 @@ def test_exactly_these_generators_cannot_run_from_a_bare_model(tmp_path: Path) -
     assert threw == []
 
 
-def test_a_selection_of_only_unserved_reports_warns_that_there_is_nothing_to_generate(
+def test_a_selection_of_only_unserved_reports_generates_their_names_and_nothing_else(
     tmp_path: Path,
 ) -> None:
     result = run_gen(
@@ -221,13 +225,24 @@ def test_a_selection_of_only_unserved_reports_warns_that_there_is_nothing_to_gen
         generators=[_build(e, tmp_path) for e in list_generators()],
         entity_filter=["DailyRevenue", "ProgramEngagement", "ProgramCatalogue"],
     )
+    selected = ["DailyRevenue", "ProgramEngagement", "ProgramCatalogue"]
+    names = {Path(path).name for path, _ in result.files}
+    assert {n for n in names if n.endswith("_names.py")} == set(REPORT_FILES["names"]) - {"store_totals_names.py"}
+
+    # With no names generator there is nothing to write, and the run says so.
+    result = run_gen(
+        GenConfig(out_dir=str(tmp_path / "out2")),
+        _load("with"),
+        generators=[_build(e, tmp_path) for e in list_generators() if e.name != "names"],
+        entity_filter=selected,
+    )
     assert result.files == []
     assert any(
         w.startswith("No entities to generate") and "object.report" in w for w in result.warnings
     ), result.warnings
 
 
-def test_a_selection_of_only_reports_generates_only_the_served_one(tmp_path: Path) -> None:
+def test_a_selection_of_only_reports_generates_the_served_one_and_their_names(tmp_path: Path) -> None:
     result = run_gen(
         GenConfig(out_dir=str(tmp_path / "out")),
         _load("with"),
@@ -236,5 +251,5 @@ def test_a_selection_of_only_reports_generates_only_the_served_one(tmp_path: Pat
     )
     names = sorted(Path(path).name for path, _ in result.files)
     assert names == sorted(
-        {"__init__.py", "report_export_writer.py", *(f for files in SERVED_REPORT_FILES.values() for f in files)}
+        {"__init__.py", "report_export_writer.py", *(f for files in REPORT_FILES.values() for f in files)}
     )

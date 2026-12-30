@@ -9,7 +9,10 @@ from typing import Final
 
 NODE_TYPE: Final[str] = "object"
 NODE_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 NODE_NAME: Final[str] = "Node"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+NODE_FULL_NAME: Final[str] = "fitness::Node"
 
 NODE_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 NODE_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

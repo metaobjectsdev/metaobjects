@@ -9,7 +9,10 @@ from typing import Final
 
 PROGRAMMINUTES_TYPE: Final[str] = "object"
 PROGRAMMINUTES_SUB_TYPE: Final[str] = "report"
+# Short name: unique inside its package; what the object manager takes.
 PROGRAMMINUTES_NAME: Final[str] = "ProgramMinutes"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+PROGRAMMINUTES_FULL_NAME: Final[str] = "fitness::ProgramMinutes"
 
 PROGRAMMINUTES_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 PROGRAMMINUTES_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

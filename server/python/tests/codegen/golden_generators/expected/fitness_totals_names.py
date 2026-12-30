@@ -9,7 +9,10 @@ from typing import Final
 
 FITNESSTOTALS_TYPE: Final[str] = "object"
 FITNESSTOTALS_SUB_TYPE: Final[str] = "report"
+# Short name: unique inside its package; what the object manager takes.
 FITNESSTOTALS_NAME: Final[str] = "FitnessTotals"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+FITNESSTOTALS_FULL_NAME: Final[str] = "fitness::FitnessTotals"
 
 FITNESSTOTALS_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 FITNESSTOTALS_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

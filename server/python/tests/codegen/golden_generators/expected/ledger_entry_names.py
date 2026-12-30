@@ -9,7 +9,10 @@ from typing import Final
 
 LEDGERENTRY_TYPE: Final[str] = "object"
 LEDGERENTRY_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 LEDGERENTRY_NAME: Final[str] = "LedgerEntry"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+LEDGERENTRY_FULL_NAME: Final[str] = "fitness::LedgerEntry"
 
 LEDGERENTRY_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 LEDGERENTRY_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

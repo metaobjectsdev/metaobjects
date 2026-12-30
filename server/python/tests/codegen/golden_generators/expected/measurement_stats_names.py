@@ -9,7 +9,10 @@ from typing import Final
 
 MEASUREMENTSTATS_TYPE: Final[str] = "object"
 MEASUREMENTSTATS_SUB_TYPE: Final[str] = "report"
+# Short name: unique inside its package; what the object manager takes.
 MEASUREMENTSTATS_NAME: Final[str] = "MeasurementStats"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+MEASUREMENTSTATS_FULL_NAME: Final[str] = "fitness::MeasurementStats"
 
 MEASUREMENTSTATS_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 MEASUREMENTSTATS_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

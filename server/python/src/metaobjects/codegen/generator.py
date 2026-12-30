@@ -65,6 +65,9 @@ class GenContext:
     #: one): what the others emitted in this run, ``manifest key -> (generated_by,
     #: source_node)``, keyed as the hash manifest keys it. ``None`` for any other generator.
     run_provenance: dict[str, tuple[str, str | None]] | None = None
+    #: The concrete reports no view serves, in the model's scope. They are left out of
+    #: ``entities`` because every generator but ``names`` has nothing to write for one.
+    unserved_reports: list[MetaObject] = field(default_factory=list)
 
     def is_selected(self, entity: MetaObject) -> bool:
         return self.selected is None or self.selected(entity)

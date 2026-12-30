@@ -9,7 +9,10 @@ from typing import Final
 
 ENTRY_TYPE: Final[str] = "object"
 ENTRY_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 ENTRY_NAME: Final[str] = "Entry"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+ENTRY_FULL_NAME: Final[str] = "fitness::Entry"
 
 ENTRY_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 ENTRY_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

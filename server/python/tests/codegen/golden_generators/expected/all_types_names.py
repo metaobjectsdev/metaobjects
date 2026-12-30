@@ -9,7 +9,10 @@ from typing import Final
 
 ALLTYPES_TYPE: Final[str] = "object"
 ALLTYPES_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 ALLTYPES_NAME: Final[str] = "AllTypes"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+ALLTYPES_FULL_NAME: Final[str] = "fitness::AllTypes"
 
 ALLTYPES_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 ALLTYPES_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

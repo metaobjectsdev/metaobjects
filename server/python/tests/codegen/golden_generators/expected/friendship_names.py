@@ -9,7 +9,10 @@ from typing import Final
 
 FRIENDSHIP_TYPE: Final[str] = "object"
 FRIENDSHIP_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 FRIENDSHIP_NAME: Final[str] = "Friendship"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+FRIENDSHIP_FULL_NAME: Final[str] = "fitness::Friendship"
 
 FRIENDSHIP_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 FRIENDSHIP_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

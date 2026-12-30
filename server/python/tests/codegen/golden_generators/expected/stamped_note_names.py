@@ -9,7 +9,10 @@ from typing import Final
 
 STAMPEDNOTE_TYPE: Final[str] = "object"
 STAMPEDNOTE_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 STAMPEDNOTE_NAME: Final[str] = "StampedNote"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+STAMPEDNOTE_FULL_NAME: Final[str] = "fitness::StampedNote"
 
 STAMPEDNOTE_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 STAMPEDNOTE_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

@@ -9,7 +9,10 @@ from typing import Final
 
 LABELED_TYPE: Final[str] = "object"
 LABELED_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 LABELED_NAME: Final[str] = "Labeled"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+LABELED_FULL_NAME: Final[str] = "fitness::Labeled"
 
 LABELED_ID_FIELD: Final[str] = "id"
 LABELED_ID_COLUMN: Final[str] = "id"

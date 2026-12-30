@@ -9,7 +9,10 @@ from typing import Final
 
 GADGETEVENT_TYPE: Final[str] = "object"
 GADGETEVENT_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 GADGETEVENT_NAME: Final[str] = "GadgetEvent"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+GADGETEVENT_FULL_NAME: Final[str] = "fitness::GadgetEvent"
 
 GADGETEVENT_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 GADGETEVENT_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

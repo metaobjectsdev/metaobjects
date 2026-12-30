@@ -9,7 +9,10 @@ from typing import Final
 
 SESSION_TYPE: Final[str] = "object"
 SESSION_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 SESSION_NAME: Final[str] = "Session"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+SESSION_FULL_NAME: Final[str] = "fitness::Session"
 
 SESSION_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 SESSION_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

@@ -310,8 +310,9 @@ def run_gen(
             return result
 
     # FR-044: a served report (Table A) is generated from its read model, which the
-    # read-only generators emit as a keyless object. Every other report generates nothing:
-    # a sourceless report, or one over a kind the lowering skips, has no relation to read.
+    # read-only generators emit as a keyless object. Every other report generates its names
+    # file alone (``ctx.unserved_reports``): a sourceless report, or one over a kind the
+    # lowering skips, has no relation to read.
     # Decided here, at the entity set every generator reads, and not per generator.
     def _generatable(candidates: list[MetaObject]) -> list[MetaObject]:
         return [
@@ -327,12 +328,20 @@ def run_gen(
     def is_selected(o: MetaObject) -> bool:
         return o.resolution_key() in selected_keys
 
+    unserved_reports = [
+        o for o in whole
+        if o.sub_type == OBJECT_SUBTYPE_REPORT and not is_abstract(o) and not is_served_report(o)
+        and _VALID_NAME.match(o.name)
+    ]
     if not selected_objs and objs:
-        result.warnings.append(
+        no_entities = (
             "No entities to generate — every selected object is an object.report with no "
-            "view source, which has no generated output (FR-044)."
+            "view source, which has no generated output but its names file (FR-044)."
         )
-        return result
+        # The names generator is the one that writes a file for such a report.
+        if not (any(g.name == "names" for g in generators) and any(is_selected(o) for o in unserved_reports)):
+            result.warnings.append(no_entities)
+            return result
 
     base_objs = _generatable(whole) if narrowed else selected_objs
     reached_keys: set[str] = set()
@@ -442,6 +451,7 @@ def run_gen(
             in_scope=effective_select,
             claims=claims,
             selected=is_selected if narrowed else None,
+            unserved_reports=unserved_reports,
             run_provenance=(
                 _run_provenance(config, emitted, sources) if reads_output else None
             ),

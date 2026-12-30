@@ -752,17 +752,18 @@ def test_the_run_emits_real_output_so_the_clean_result_above_is_not_vacuous(
         "vehicle_router.py", "widget_router.py", "account_router.py",
     ):
         assert router in non_names, sorted(non_names)
-    # ...and the names modules exist for exactly the sourced objects plus the ONE abstract
-    # fragment a sourced object extends (Address and ProcArgs are object.values — no
-    # source, so no module, per #248).
+    # ...and the names modules exist for every object plus the ONE abstract fragment a sourced
+    # object extends (Address and ProcArgs are object.values: names alone, per #248).
     assert sorted(p for p in tree if _is_names_module(p)) == [
         "abstract_keyed_names.py",
         "account_names.py",
+        "address_names.py",
         "car_names.py",
         "customer_names.py",
         "customer_summary_names.py",
         "order_names.py",
         "order_tag_names.py",
+        "proc_args_names.py",
         "proc_out_names.py",
         "tag_names.py",
         "vehicle_names.py",

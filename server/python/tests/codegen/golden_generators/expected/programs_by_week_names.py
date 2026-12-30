@@ -9,7 +9,10 @@ from typing import Final
 
 PROGRAMSBYWEEK_TYPE: Final[str] = "object"
 PROGRAMSBYWEEK_SUB_TYPE: Final[str] = "report"
+# Short name: unique inside its package; what the object manager takes.
 PROGRAMSBYWEEK_NAME: Final[str] = "ProgramsByWeek"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+PROGRAMSBYWEEK_FULL_NAME: Final[str] = "fitness::ProgramsByWeek"
 
 PROGRAMSBYWEEK_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 PROGRAMSBYWEEK_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"
