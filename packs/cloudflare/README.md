@@ -116,8 +116,7 @@ deploy/<platform>/
 ```
 
 A Pages project has no `wrangler.jsonc`: `wrangler pages deploy` takes the directory, the project and
-the branch as arguments. `sync-secrets.sh` is written when an app reads a secret whose store is an
-Infisical one.
+the branch as arguments. `sync-secrets.sh` is written when an app reads a secret.
 
 | Model or settings | `wrangler.jsonc` ([configuration](https://developers.cloudflare.com/workers/wrangler/configuration/)) |
 |---|---|

@@ -109,12 +109,13 @@ metadata:
 Change these for your app:
 
 - **`command`** is how the process starts inside the built app, for example
-  `exec uvicorn app.main:app --host 0.0.0.0 --port 8000` or `exec java -jar app.jar`. It must listen on
-  `0.0.0.0` in a container.
+  `exec uvicorn app.main:app --host 0.0.0.0 --port 8000` or `exec java -jar /app/app.jar`. It must listen
+  on `0.0.0.0` in a container. A shell runs it (`/bin/sh -c` in a container), so `$NAME` is a variable of
+  the app.
 - **`port` and `healthPath`**: a page that answers 2xx when the app is well. The deploy script waits
   for it.
 - **`build.dockerfile`**: the Dockerfile's path, from the repository's root. The packs do not write a
-  Dockerfile.
+  Dockerfile. If your app has none, write one first, and list `deployment` in `.dockerignore`.
 - **`object.settings`**: one field for each variable the app reads. `envName` is the variable's exact
   name. Give it `secret: true` when the value is a password or a key. Keep at least one group: a model
   with no object generates nothing.
@@ -123,8 +124,46 @@ Change these for your app:
 - **No database?** Leave out `resource.rdb` and the `grant.rdb`.
 
 **The app gets its database's address in five variables**, named after the resource: `MAIN_HOST`,
-`MAIN_PORT`, `MAIN_NAME`, `MAIN_USERNAME` and `MAIN_PASSWORD` for one called `main`. An app that reads
-one address such as `DATABASE_URL` has to put it together from them when it starts.
+`MAIN_PORT`, `MAIN_NAME`, `MAIN_USERNAME` and `MAIN_PASSWORD` for one called `main`. When your app reads
+other names, or one address, set them in front of the `command`:
+
+```yaml
+# Spring Boot, with an application.properties that reads POSTGRES_URL, POSTGRES_USER and POSTGRES_PASS
+command: POSTGRES_URL="jdbc:postgresql://$MAIN_HOST:$MAIN_PORT/$MAIN_NAME" POSTGRES_USER="$MAIN_USERNAME" POSTGRES_PASS="$MAIN_PASSWORD" exec java -jar /app/app.jar
+# Python, with one DATABASE_URL
+command: DATABASE_URL="postgresql://$MAIN_USERNAME:$MAIN_PASSWORD@$MAIN_HOST:$MAIN_PORT/$MAIN_NAME" exec uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+In one address, choose a password of letters and digits, or encode it: `@`, `/` and `:` mean something
+there.
+
+### Who makes the tables
+
+The generated scripts make the database, its roles and their rights. **They make no tables and run no
+migrations.** `access` on the grant says what the app may do:
+
+- **The app makes its own tables when it starts** (Spring's `schema.sql`, Flyway or Alembic at startup):
+  give it `access: owner`. With `readWrite` it may not create a table, and it fails to start.
+  `npx meta verify` then warns `WARN_SERVICE_RUNS_AS_OWNER`. That is advice and nothing fails.
+- **A separate step makes them**, which is safer: the app keeps `access: readWrite`, and a job with a role
+  of its own owns the tables. Add these beside the app:
+
+```yaml
+          - role.service:
+              name: migrator
+              children:
+                - grant.rdb: { resource: main, access: owner }
+          - app.job:
+              name: migrate
+              runsAs: migrator
+              children:
+                - build.dockerfile: { path: Dockerfile, context: . }
+                - runtime.process: { name: migrate, command: exec alembic upgrade head }
+```
+
+The job gets the same five `MAIN_*` variables, with its own user and password; set `DATABASE_URL` in front
+of its command in the same way when it reads one. Nothing starts it by itself:
+[Docker Compose, step by step](#docker-compose-step-by-step) says when you do.
 
 The full list of words is in the [delivery](../../packs/delivery/README.md) and
 [config](../../packs/config/README.md) packs' READMEs.
@@ -281,8 +320,10 @@ In the model, leave out `build.dockerfile` and `runtime.process`: a Worker has n
 `databaseId` are your own; `npx wrangler d1 create shop` prints the second.
 
 **A store is a name for a place, and it holds no value.** `product` can be the one you use (`infisical`,
-`openbao`, `1password` or another word); it is printed in the lists of what has to be set. All settings
-are in [Settings](settings.md).
+`openbao`, `1password` or another word); it is printed in the lists of what has to be set. The `secrets`
+block is needed even when you have no store and only export variables. Then say that:
+`"stores": { "by-hand": { "product": "exported-by-hand" } }`, with `by-hand` in place of `vault` below it.
+All settings are in [Settings](settings.md).
 
 ## 5. Generate and check
 
@@ -293,7 +334,9 @@ npx meta verify
 
 `npx meta verify` exits 0 when the generated files are what the model says. Run it in CI, and it fails
 when somebody edits one by hand. A mistake in the settings, such as a name that is not in the model, is
-an error there and names the line to change.
+an error there and names the line to change. It prints a long report: `exitCode: 0` in it, and the
+command's own exit code, mean it passed. `meta gen` ends with a hint to run `npx tsc`, which is for
+TypeScript projects only.
 
 For Compose this writes:
 
@@ -372,12 +415,34 @@ infisical run --env=prod -- bash $D/deploy.sh
 bash $D/control.sh status
 ```
 
+- **The first line that looks like an error is not one.** For an image you built here and never pushed,
+  `deploy.sh` prints Docker's `pull access denied`, and then that it uses the copy on this machine.
+- **A Dockerfile that is not in the root** needs its path given again, because `build.sh web .` reads
+  `./Dockerfile` whatever the model says: `build.sh web --file docker/Dockerfile .`
 - **To deploy to another machine**, `export DOCKER_HOST=ssh://deploy@server-1.example` first, for both
   scripts. Or build here, `build.sh --push web .` to a registry, and deploy there.
 - **The app's port is open on `127.0.0.1` of that machine only.** Put your own reverse proxy with TLS in
   front of it.
 - **The keys** for this example are `SHOP_MAIN_ADMIN_PASSWORD`, `SHOP_WEB_MAIN_PASSWORD` and
   `SIGNING_KEY`. You choose the two passwords; `provision.sh` gives them to the database.
+
+**With the migration job** of [Who makes the tables](#who-makes-the-tables), make the tables before the app
+starts. Also export `SHOP_MIGRATE_IMAGE`, the same image, and `SHOP_MIGRATOR_MAIN_PASSWORD`:
+
+```bash
+bash $D/provision.sh                                          # the database and its roles
+docker compose -f $D/compose.yaml run --rm migrate            # the tables
+bash $D/deploy.sh                                             # the app
+```
+
+Run the same three at each later deployment, all with the same variables set.
+
+**To remove it**, with the same variables set, because Compose reads the whole file first:
+
+```bash
+docker compose -f $D/compose.yaml down                        # keeps the database's data
+docker compose -f $D/compose.yaml down --volumes              # DELETES the database's data too
+```
 
 ## What has been proven
 

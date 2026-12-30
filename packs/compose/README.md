@@ -218,7 +218,8 @@ survives a stop, a start and a reboot, and a deployment that changes nothing kee
 **Building.** `bash build.sh [--push] <app> [the arguments of docker build]` builds an app's image from the
 checkout it is run in. An app whose model has a `build.dockerfile` needs no arguments when the generated files
 are in the repository's root; generated in a folder of their own, give the folder to build as the last argument
-(`build.sh web .` from the root). A Dockerfile that has the
+(`build.sh web .` from the root), and `--file` with the path when the Dockerfile is not in that folder's root
+(`build.sh web --file docker/Dockerfile .`). A Dockerfile that has the
 line `COPY --from=metaobjects build-info.json ./` keeps the record inside the image too. That copy needs
 Docker's `buildx` plugin; without it the image gets the labels only, and `build.sh` says so. A Dockerfile that uses
 BuildKit features, such as `RUN --mount`, does not build without `buildx`. An image built some
