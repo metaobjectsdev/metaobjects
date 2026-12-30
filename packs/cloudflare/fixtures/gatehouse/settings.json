@@ -10,8 +10,8 @@
   },
   "secrets": {
     "stores": {
-      "deploy": { "product": "infisical", "project": "gatehouse-deploy", "env": "prod" },
-      "production": { "product": "infisical", "project": "gatehouse", "env": "prod" }
+      "deploy": { "product": "infisical", "project": "gatehouse-deploy", "env": "prod", "reader": "keys-axi" },
+      "production": { "product": "infisical", "project": "gatehouse", "env": "prod", "reader": "keys-axi" }
     },
     "generated": { "cloudflare": "deploy" },
     "adopted": "production"

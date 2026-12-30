@@ -1,5 +1,5 @@
 import { STORE_KEY_ENV, STORE_KEY_PROJECT, STORE_PRODUCT_INFISICAL } from "@metaobjectsdev/pack-config";
-import { DELIVERY_SETTINGS_KEYS } from "@metaobjectsdev/pack-delivery";
+import { DELIVERY_SETTINGS_KEYS, STORE_KEY_READER } from "@metaobjectsdev/pack-delivery";
 import { DEFAULT_METAOBJECTS_DIR, SETTINGS_FILE, type SettingsKeys } from "@metaobjectsdev/sdk";
 
 // The settings this pack reads and the Cloudflare spellings it writes, one constant each. The
@@ -139,5 +139,5 @@ export const CLOUDFLARE_SETTINGS_KEYS: SettingsKeys = {
     SETTING_BUCKET,
     SETTING_QUEUE,
   ],
-  stores: { [STORE_PRODUCT_INFISICAL]: [STORE_KEY_PROJECT, STORE_KEY_ENV] },
+  stores: { [STORE_PRODUCT_INFISICAL]: [STORE_KEY_PROJECT, STORE_KEY_ENV, STORE_KEY_READER] },
 };

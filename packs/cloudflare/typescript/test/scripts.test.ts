@@ -16,9 +16,9 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { cloudflareTree } from "../src/index.js";
-import { load, settingsFrom, settingsOf, yamlOf } from "./estates.js";
+import { dirname, join } from "node:path";
+import { cloudflareTree, type CloudflareFile } from "../src/index.js";
+import { ESTATES, load, settingsFrom, settingsOf, yamlOf, type Estate } from "./estates.js";
 import { GOLDEN } from "./golden.js";
 
 const LIST = `held() {
@@ -112,11 +112,15 @@ afterAll(() => {
   for (const dir of staged) rmSync(dir, { recursive: true, force: true });
 });
 
-/** A git checkout holding `estate`'s golden tree, the stubs in `bin/` and a fake key store of `names`. */
-function stage(estate: string, names: readonly string[]): string {
+/** A git checkout holding `estate`'s golden tree, or the `files` given, the stubs in `bin/` and a fake key store of `names`. */
+function stage(estate: string, names: readonly string[], files?: readonly CloudflareFile[]): string {
   const dir = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-cloudflare-scripts-"));
   staged.push(dir);
-  cpSync(join(GOLDEN, estate), dir, { recursive: true });
+  if (files === undefined) cpSync(join(GOLDEN, estate), dir, { recursive: true });
+  for (const { path, content } of files ?? []) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), content);
+  }
   const git = (...args: string[]): void => void spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" });
   git("init", "-q");
   writeFileSync(join(dir, ".git/info/exclude"), "/bin/\n/stub/\n/tmp/\n/names\n/.npm/\n");
@@ -225,6 +229,80 @@ describe("wrangler.sh", () => {
     expect({ status: r.status, npx: r.calls("npx") }).toEqual({ status: 2, npx: [] });
     expect(r.stderr).toContain("(environments: production, staging)");
   });
+});
+
+describe("keys read from the environment, which is the default", () => {
+  /** A checkout of `estate` as its settings without `"reader": "keys-axi"` write it. */
+  async function plain(estate: Estate, held: readonly string[] = []): Promise<string> {
+    const settings = JSON.parse(settingsOf(estate)) as { secrets: { stores: Record<string, { reader?: string }> } };
+    for (const store of Object.values(settings.secrets.stores)) delete store.reader;
+    return stage(estate, held, cloudflareTree(await load(estate, yamlOf(estate)), await settingsFrom(JSON.stringify(settings)), "ab".repeat(32)));
+  }
+  const given = (...keys: string[]): Record<string, string> => Object.fromEntries(keys.map((k) => [k, `value-of-${k}`]));
+  /** No key store's tool was called, and no value is printed, on a command line or in a file. */
+  const kept = (dir: string, r: Run): void => {
+    expect(r.calls("keys-axi")).toEqual([]);
+    expect([r.stdout, r.stderr, ...r.calls("npx"), ...r.calls("npm")].join("\n")).not.toContain("value-of-");
+    // The stand-ins themselves keep what they were given in stub/.
+    expect(spawnSync("grep", ["-rl", "--exclude-dir=stub", "--exclude-dir=bin", "-e", "value-of-", dir], { encoding: "utf8" }).stdout).toBe("");
+  };
+
+  test("wrangler.sh runs as the target's token alone, whatever else the shell holds", async () => {
+    const dir = await plain("quizbowl");
+    const r = run(dir, `${QUIZ}/wrangler.sh`, ["staging", "whoami"], given(QUIZ_TOKEN));
+    expect({ status: r.status, stderr: r.stderr, npx: r.calls("npx") }).toEqual({ status: 0, stderr: "", npx: [`npx --yes wrangler@${W} whoami`] });
+    const env = r.envOf("npx");
+    expect({ token: env["CLOUDFLARE_API_TOKEN"], account: env["CLOUDFLARE_ACCOUNT_ID"] }).toEqual({ token: `value-of-${QUIZ_TOKEN}`, account: QUIZ_ACCOUNT });
+    for (const gone of [QUIZ_TOKEN, "CLOUDFLARE_EMAIL", "CLOUDFLARE_API_KEY", "token_value"]) expect(env[gone]).toBeUndefined();
+    kept(dir, r);
+  });
+
+  test("wrangler.sh stops before wrangler when the token is not set or empty", async () => {
+    const dir = await plain("quizbowl");
+    for (const env of [{}, { [QUIZ_TOKEN]: "" }]) {
+      const r = run(dir, `${QUIZ}/wrangler.sh`, ["production", "deploy"], env);
+      expect({ status: r.status, npx: r.calls("npx"), stderr: r.stderr }).toEqual({ status: 1, npx: [], stderr: `wrangler.sh: the deploy token ${QUIZ_TOKEN} is not set in the environment\n` });
+    }
+  });
+
+  test("a Worker's deploy.sh pipes each secret, then deploys", async () => {
+    const dir = await plain("waypost");
+    const keys = TRIPS_SECRETS.map(([key]) => key);
+    const r = run(dir, `${TRIPS}/deploy.sh`, ["production"], given(TRIPS_TOKEN, ...keys));
+    expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
+    expect(r.calls("npx").slice(0, 2)).toEqual(TRIPS_SECRETS.map(([, name]) => `npx --yes wrangler@${W} secret put ${name} --config ${TRIPS}/wrangler.jsonc`));
+    expect(r.calls("npx")[2]).toStartWith(`npx --yes wrangler@${W} deploy --config `);
+    expect(r.npxStdin()).toBe(keys.map((key) => `value-of-${key}`).join(""));
+    expect(r.envOf("npx")["CLOUDFLARE_API_TOKEN"]).toBe(`value-of-${TRIPS_TOKEN}`);
+    kept(dir, r);
+  });
+
+  test("sync-secrets.sh stops at a key that is not set, and a dry run needs none", async () => {
+    const dir = await plain("waypost");
+    const [first, second] = TRIPS_SECRETS;
+    const r = run(dir, `${TRIPS}/sync-secrets.sh`, ["production"], given(TRIPS_TOKEN, first[0]));
+    expect({ status: r.status, stderr: r.stderr, npx: r.calls("npx").length }).toEqual({ status: 1, stderr: `sync-secrets: ${second[0]} is not set in the environment\n`, npx: 1 });
+    const dry = run(dir, `${TRIPS}/sync-secrets.sh`, ["production", "--dry-run"]);
+    expect({ status: dry.status, stdout: dry.stdout, npx: dry.calls("npx") }).toEqual({ status: 0, stdout: TRIPS_SECRETS.map(([key, name]) => `would copy ${key} from the environment to ${name} on the Worker (production)\n`).join(""), npx: [] });
+  });
+
+  doctorTest("doctor.sh says by name which are set", async () => {
+    const dir = await plain("waypost", TRIPS_SECRETS.map(([, name]) => name));
+    const r = run(dir, `${TRIPS}/doctor.sh`, ["production"], given(TRIPS_TOKEN, TRIPS_SECRETS[0][0]));
+    expect(findings(r)).toEqual([`FAIL ${TRIPS_SECRETS[1][0]} is not set in the environment`]);
+    expect(r.stdout).toContain(`ok   ${TRIPS_TOKEN} is set in the environment`);
+    kept(dir, r);
+  });
+
+  test("no file names keys-axi, and ShellCheck finds nothing", async () => {
+    for (const estate of ESTATES) {
+      const dir = await plain(estate);
+      expect(spawnSync("grep", ["-rliE", "--exclude-dir=bin", "--exclude-dir=.git", "keys[-_]axi", dir], { encoding: "utf8" }).stdout).toBe("");
+      if (Bun.which("shellcheck") === null) continue;
+      const scripts = spawnSync("find", [join(dir, "deploy"), "-name", "*.sh"], { encoding: "utf8" }).stdout.trim().split("\n");
+      expect(spawnSync("shellcheck", ["--shell=bash", "--severity=style", ...scripts], { encoding: "utf8" }).stdout).toBe("");
+    }
+  }, 60_000);
 });
 
 describe("a Worker's sync-secrets.sh and deploy.sh", () => {

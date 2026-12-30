@@ -7,19 +7,25 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { READER_ENVIRONMENT, READER_KEYS_AXI, STORE_KEY_READER, readableKey, type SecretReader } from "../src/secret-reader.js";
 
 export const TOKEN = "s3nd.the~snapshot+token/42==";
 export const TOKEN_KEY = "SNAPSHOT_TOKEN";
 
-/** The settings with a snapshot server at `address`, its token in a store of its own. */
-export function namingServer(settingsJson: string, address: string): string {
+export const READERS = [READER_ENVIRONMENT, READER_KEYS_AXI] as const;
+
+/** The settings with a snapshot server at `address`, its token in a store of its own that `reader` reads. */
+export function namingServer(settingsJson: string, address: string, reader: SecretReader = READER_ENVIRONMENT): string {
   const settings = JSON.parse(settingsJson) as { secrets?: { stores?: object } };
   return JSON.stringify({
     ...settings,
-    secrets: { ...settings.secrets, stores: { ...settings.secrets?.stores, snapshots: { product: "infisical", project: "release-tools", env: "prod" } } },
+    secrets: { ...settings.secrets, stores: { ...settings.secrets?.stores, snapshots: { product: "infisical", project: "release-tools", env: "prod", ...(reader === READER_ENVIRONMENT ? {} : { [STORE_KEY_READER]: reader }) } } },
     snapshotServer: { address, key: TOKEN_KEY, store: "snapshots" },
   });
 }
+
+/** What the machine that deploys has in its environment for `reader`: the token, or nothing. */
+export const holding = (reader: SecretReader, token: string = TOKEN): Readonly<Record<string, string>> => (reader === READER_ENVIRONMENT ? { [TOKEN_KEY]: token } : {});
 
 /** Logs a call with its arguments on one line, then does `then`. */
 export const logged = (name: string, then = ""): string => `#!/usr/bin/env bash\necho "${name} $*" | tr "\\n" " " >> "$STUB_LOG"; echo >> "$STUB_LOG"\n${then}\n`;
@@ -283,27 +289,28 @@ export interface Placement {
 
 /** The checks every pack's deploy script passes when the settings name a server. */
 export function checkPlacement(p: Placement): void {
-  const run = async (address: string, env: Readonly<Record<string, string>> = {}): Promise<{ r: Result; repo: Checkout }> => {
-    const repo = checkout(await p.render(namingServer(p.settings, address)), p.stubs);
-    return { r: await repo.run(p.script, p.args, { ...p.env, ...env }), repo };
+  const run = async (address: string, env: Readonly<Record<string, string>> = {}, reader: SecretReader = READER_ENVIRONMENT): Promise<{ r: Result; repo: Checkout }> => {
+    const repo = checkout(await p.render(namingServer(p.settings, address, reader)), p.stubs);
+    return { r: await repo.run(p.script, p.args, { ...p.env, ...holding(reader), ...env }), repo };
   };
 
-  test("the snapshot is sent once, last, from the project's directory", async () => {
+  test.each(READERS)("the snapshot is sent once, last, from the project's directory, its token read from %s", async (reader) => {
     const server = snapshotServer();
     try {
-      const { r, repo } = await run(server.address);
+      const { r, repo } = await run(server.address, {}, reader);
       expect(`${r.stdout}${r.stderr}`).not.toMatch(/warning:|FAIL/);
       expect(r.status).toBe(0);
       expect(server.received).toEqual([
         { method: "POST", path: "/snapshots", authorization: `Bearer ${TOKEN}`, contentType: "application/json", body: '{"snapshot":true}\n' },
       ]);
-      const [meta, at, key, curl] = r.calls.slice(-4);
+      const last = r.calls.slice(reader === READER_KEYS_AXI ? -4 : -3);
+      const [meta, at] = last;
       expect(meta).toStartWith(`meta metadata-snapshot --application ${p.names.system} --environment ${p.names.environment} --out `);
       expect(meta!.trimEnd()).toEndWith(` --organization ${p.names.organization} --commit ${repo.commit} --build-version 1.2.3`);
       expect(at).toBe(`in ${repo.project}`);
-      expect(key).toStartWith(`keys-axi run --project release-tools --env prod --only ${TOKEN_KEY} -- bash -c`);
-      expect(curl).toStartWith("curl -q --config - ");
-      expect(r.calls.slice(0, -4).some((c) => c.startsWith(p.deploys))).toBe(true);
+      if (reader === READER_KEYS_AXI) expect(last[2]).toStartWith(`keys-axi run --project release-tools --env prod --only ${TOKEN_KEY} -- bash -c`);
+      expect(last.at(-1)).toStartWith("curl -q --config - ");
+      expect(r.calls.slice(0, -last.length).some((c) => c.startsWith(p.deploys))).toBe(true);
       expect(r.stdout.trimEnd().split("\n").at(-1)).toBe(`sent the metadata snapshot of ${p.names.system} in ${p.names.environment} to ${server.address}`);
       keptToken(r);
     } finally {
@@ -334,6 +341,19 @@ export function checkPlacement(p: Placement): void {
     }
   }, 30_000);
 
+  test("by default no script asks for a tool that is not public, and no name a script sets is one a key may have", async () => {
+    const settings = JSON.parse(namingServer(p.settings, "https://snapshots.example.com/in")) as { secrets: { stores: Record<string, Record<string, string>> } };
+    for (const store of Object.values(settings.secrets.stores)) delete store[STORE_KEY_READER];
+    for (const [path, text] of await p.render(JSON.stringify(settings))) {
+      expect({ path, asks: /keys[-_]axi/i.test(text) }).toEqual({ path, asks: false });
+      // A key of a name one of these assigns would be overwritten before it is read. Left out: what
+      // the test models name themselves, and what a script sets for one command from a value it has read.
+      if (!/\/(deploy|doctor|provision|sync-secrets|wrangler)\.sh$/.test(path)) continue;
+      const set = [...text.matchAll(/(?:^|[;(\s])([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]!).filter((n) => !/_IMAGE$|^SITE_URL$|^ON_ERROR_STOP$|^REDISCLI_AUTH$|^CLOUDFLARE_API_TOKEN$/.test(n));
+      expect({ path, free: set.filter((key) => readableKey({ reader: READER_ENVIRONMENT, key })) }).toEqual({ path, free: [] });
+    }
+  });
+
   test("only the deploy scripts and what describes them differ from a project that names no server", async () => {
     const without = await p.render(p.settings);
     const named = await p.render(namingServer(p.settings, "https://snapshots.example.com/in"));
@@ -354,11 +374,13 @@ export function checkPlacement(p: Placement): void {
   });
 
   test.skipIf(Bun.which("shellcheck") === null)("ShellCheck finds nothing in the scripts that send", async () => {
-    const files = await p.render(namingServer(p.settings, "https://snapshots.example.com/in"));
-    const repo = checkout(files);
-    const scripts = [...files.keys()].filter((f) => f.endsWith("/deploy.sh")).map((f) => join(repo.project, "out", f));
-    const r = spawnSync("shellcheck", ["--shell=bash", "--severity=style", ...scripts], { encoding: "utf8" });
-    expect(r.stdout).toBe("");
-    expect(r.status).toBe(0);
+    for (const reader of READERS) {
+      const files = await p.render(namingServer(p.settings, "https://snapshots.example.com/in", reader));
+      const repo = checkout(files);
+      const scripts = [...files.keys()].filter((f) => f.endsWith("/deploy.sh")).map((f) => join(repo.project, "out", f));
+      const r = spawnSync("shellcheck", ["--shell=bash", "--severity=style", ...scripts], { encoding: "utf8" });
+      expect(r.stdout).toBe("");
+      expect(r.status).toBe(0);
+    }
   }, 60_000);
 }

@@ -3,7 +3,8 @@
 import { describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkPlacement, checkout, logged, namingServer, snapshotServer, warnings } from "../../../delivery/typescript/test/sending.js";
+import { READER_ENVIRONMENT } from "@metaobjectsdev/pack-delivery";
+import { checkPlacement, checkout, holding, logged, namingServer, snapshotServer, warnings } from "../../../delivery/typescript/test/sending.js";
 import { SETTINGS, lighthouse } from "./lighthouse.js";
 import { render } from "./render.js";
 
@@ -35,11 +36,11 @@ describe("the systemd pack's deploy.sh", () => {
     try {
       const repo = checkout(await render(await lighthouse(), namingServer(SETTINGS, server.address)), stubs);
       const refused = async (commit: string, args: string[]): Promise<void> => {
-        const r = await repo.run(SCRIPT, args, { STUB_RUNNING: commit });
+        const r = await repo.run(SCRIPT, args, { ...holding(READER_ENVIRONMENT), STUB_RUNNING: commit });
         expect(r.status).toBe(0);
         expect(warnings(r)).toHaveLength(1);
         expect(warnings(r)[0]).toContain(`the checkout is not commit ${commit} without changes`);
-        expect(r.calls.filter((c) => /^(meta|keys-axi) /.test(c))).toEqual([]);
+        expect(r.calls.filter((c) => /^(meta|curl) /.test(c))).toEqual([]);
       };
       writeFileSync(join(repo.project, "notes.txt"), "not committed");
       await refused(repo.commit, []);

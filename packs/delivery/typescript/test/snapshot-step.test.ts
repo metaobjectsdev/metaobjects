@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { InMemoryStringSource, MetaDataLoader, composeRegistry, coreProviders, type MetaData, type MetaRoot } from "@metaobjectsdev/metadata";
 import { loadSettingsFile, type Settings } from "@metaobjectsdev/sdk";
-import { SnapshotServerError, projectDirFrom, provider, snapshotStep, type SnapshotCall } from "../src/index.js";
-import { TOKEN, checkout, closedAddress, keptToken, logged, namingServer, snapshotServer, warnings, type Result, type SnapshotServer } from "./sending.js";
+import { READER_ENVIRONMENT, READER_KEYS_AXI, SnapshotServerError, projectDirFrom, provider, snapshotStep, type SecretReader, type SnapshotCall } from "../src/index.js";
+import { TOKEN, checkout, closedAddress, holding, keptToken, logged, namingServer, snapshotServer, warnings, type Result, type SnapshotServer } from "./sending.js";
 
 const MODEL = `
 metadata:
@@ -45,8 +45,8 @@ async function settings(json: string): Promise<Settings> {
 const node = (name: string): MetaData => root.children().find((c) => c.name === name && c.type !== "organization")!;
 
 /** A deploy script whose deployment is one line, with the step for `address` last. */
-async function script(address: string, call: Partial<SnapshotCall> = {}): Promise<string> {
-  const step = snapshotStep(await settings(namingServer("{}", address)))!;
+async function script(address: string, call: Partial<SnapshotCall> = {}, reader: SecretReader = READER_ENVIRONMENT): Promise<string> {
+  const step = snapshotStep(await settings(namingServer("{}", address, reader)))!;
   const calls = step.calls({ root: "..", deployed: [node("Ferry")], environment: node("Production"), commit: "abc123", version: "v1", ...call });
   return `${["#!/usr/bin/env bash", "set -euo pipefail", 'cd "$(dirname "$0")"', ...step.definition, "", "echo deployed", ...calls].join("\n")}\n`;
 }
@@ -56,10 +56,11 @@ interface Options {
   readonly stubs?: Readonly<Record<string, string>>;
   readonly call?: Partial<SnapshotCall>;
   readonly edit?: (text: string) => string;
+  readonly reader?: SecretReader;
 }
 
-async function send(address: string, { env, stubs, call, edit = (t) => t }: Options = {}): Promise<Result> {
-  const r = await checkout(new Map([["deploy.sh", edit(await script(address, call))]]), stubs).run("deploy.sh", [], env);
+async function send(address: string, { env, stubs, call, edit = (t) => t, reader = READER_ENVIRONMENT }: Options = {}): Promise<Result> {
+  const r = await checkout(new Map([["deploy.sh", edit(await script(address, call, reader))]]), stubs).run("deploy.sh", [], { ...holding(reader), ...env });
   expect(r.status).toBe(0);
   expect(r.stdout).toStartWith("deployed\n");
   keptToken(r);
@@ -147,12 +148,12 @@ describe("what is missing on the machine that deploys", () => {
   }
 
   test.each([
-    ["meta", "the meta command is not installed"],
-    ["curl", "curl is not installed"],
-    ["keys-axi", "keys-axi, which reads the server's token, is not installed"],
-  ])("no %s", (tool, said) =>
+    ["meta", "the meta command is not installed", READER_ENVIRONMENT],
+    ["curl", "curl is not installed", READER_ENVIRONMENT],
+    ["keys-axi", "keys-axi, which reads the server's token, is not installed", READER_KEYS_AXI],
+  ] as const)("no %s", (tool, said, reader) =>
     serving(undefined, async (server) => {
-      expect(why(await send(server.address, { env: without(tool) }), server.address)).toBe(said);
+      expect(why(await send(server.address, { env: without(tool), reader }), server.address)).toBe(said);
       expect(server.received).toEqual([]);
     }));
 
@@ -162,6 +163,12 @@ describe("what is missing on the machine that deploys", () => {
       expect(server.received).toHaveLength(1);
     }));
 
+  test("a token in the environment needs no keys-axi", () =>
+    serving(undefined, async (server) => {
+      expect((await send(server.address, { env: without("keys-axi") })).stderr).toBe("");
+      expect(server.received.map((r) => r.authorization)).toEqual([`Bearer ${TOKEN}`]);
+    }));
+
   test("the project's own meta is used before the one on the path", () =>
     serving(undefined, async (server) => {
       const repo = checkout(new Map([["deploy.sh", await script(server.address)]]));
@@ -169,17 +176,20 @@ describe("what is missing on the machine that deploys", () => {
       mkdirSync(bin, { recursive: true });
       writeFileSync(join(bin, "meta"), logged("own-meta", 'while [ "$#" -gt 1 ] && [ "$1" != --out ]; do shift; done; echo {} > "$2"'));
       chmodSync(join(bin, "meta"), 0o755);
-      const r = await repo.run("deploy.sh");
+      const r = await repo.run("deploy.sh", [], holding(READER_ENVIRONMENT));
       expect(r.calls[0]).toStartWith("own-meta metadata-snapshot ");
       expect(server.received).toHaveLength(1);
     }));
 
+  const BREAKING = `${TOKEN}"\nurl = "http://127.0.0.1:1"`;
   test.each<[string, Options, string]>([
     ["meta fails", { env: { STUB_META_ERROR: "meta: the model does not load" } }, "meta metadata-snapshot failed: meta: the model does not load"],
     ["meta hangs", { env: { STUB_META_SLEEP: "5" }, edit: (t) => t.replace("limited 60 \"$meta\"", "limited 1 \"$meta\"") }, "meta metadata-snapshot did not finish within 60 seconds"],
-    ["keys-axi fails", { env: { STUB_KEYS_FAIL: "1" } }, "keys-axi could not read key SNAPSHOT_TOKEN (keys-axi project release-tools, environment prod)"],
-    ["the token is empty", { env: { STUB_TOKEN: "" } }, "its token is empty or is not in the store"],
-    ["the token would break the header", { env: { STUB_TOKEN: `${TOKEN}"\nurl = "http://127.0.0.1:1"` } }, "its token holds a character a bearer token cannot have"],
+    ["keys-axi fails", { reader: READER_KEYS_AXI, env: { STUB_KEYS_FAIL: "1" } }, "keys-axi could not read key SNAPSHOT_TOKEN (keys-axi project release-tools, environment prod)"],
+    ["the token is empty", { reader: READER_KEYS_AXI, env: { STUB_TOKEN: "" } }, "its token is empty or is not in the store"],
+    ["the token from keys-axi would break the header", { reader: READER_KEYS_AXI, env: { STUB_TOKEN: BREAKING } }, "its token holds a character a bearer token cannot have"],
+    ["the token is not set", { env: holding(READER_ENVIRONMENT, "") }, "its token SNAPSHOT_TOKEN is not set in the environment"],
+    ["the token would break the header", { env: holding(READER_ENVIRONMENT, BREAKING) }, "its token holds a character a bearer token cannot have"],
     ["the pack refuses", { call: { refusal: "'the checkout has changes'" } }, "the checkout has changes"],
     ["the project is gone", { call: { root: "../nowhere" } }, "the project directory ../nowhere is not there"],
   ])("%s", (_name, options, said) =>
@@ -236,8 +246,10 @@ describe("the settings", () => {
 
   const server = { address: "https://snapshots.example.com/in", key: "SNAPSHOT_TOKEN" };
   test.each<[string, object, string]>([
-    ["a store keys-axi cannot read", { snapshotServer: { ...server, store: "bao" }, secrets: { stores: { bao: { product: "openbao" } } } }, "snapshotServer.store is store bao, a openbao store"],
-    ["a store with no project", { snapshotServer: { ...server, store: "v" }, secrets: { stores: { v: { product: "infisical" } } } }, "secrets.stores.v.project is not set"],
+    ["a store keys-axi cannot read", { snapshotServer: { ...server, store: "bao" }, secrets: { stores: { bao: { product: "openbao", reader: "keys-axi" } } } }, 'secrets.stores.bao.reader is "keys-axi", which reads an infisical store'],
+    ["a reader there is not", { snapshotServer: { ...server, store: "v" }, secrets: { stores: { v: { product: "infisical", reader: "curl" } } } }, 'secrets.stores.v.reader is "curl"'],
+    ["a key the script sets itself", { snapshotServer: { ...server, key: "TOKEN", store: "v" }, secrets: { stores: { v: { product: "infisical" } } } }, 'snapshotServer.key is "TOKEN"'],
+    ["a store with no project for keys-axi", { snapshotServer: { ...server, store: "v" }, secrets: { stores: { v: { product: "infisical", reader: "keys-axi" } } } }, "secrets.stores.v.project is not set"],
     ["no store at all", { snapshotServer: server }, "names no store"],
     ["a key a shell cannot read", { snapshotServer: { ...server, key: "snapshot-token", store: "v" }, secrets: { stores: { v: { product: "infisical", project: "p" } } } }, 'snapshotServer.key is "snapshot-token"'],
   ])("%s is refused", async (_name, json, said) => {

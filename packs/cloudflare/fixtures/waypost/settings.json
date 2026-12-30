@@ -16,9 +16,9 @@
   },
   "secrets": {
     "stores": {
-      "deploy": { "product": "infisical", "project": "waypost-deploy", "env": "prod" },
-      "production": { "product": "infisical", "project": "waypost", "env": "prod" },
-      "staging": { "product": "infisical", "project": "waypost", "env": "staging" }
+      "deploy": { "product": "infisical", "project": "waypost-deploy", "env": "prod", "reader": "keys-axi" },
+      "production": { "product": "infisical", "project": "waypost", "env": "prod", "reader": "keys-axi" },
+      "staging": { "product": "infisical", "project": "waypost", "env": "staging", "reader": "keys-axi" }
     },
     "generated": { "cloudflare": "deploy" },
     "adopted": "production"

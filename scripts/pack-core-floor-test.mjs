@@ -13,6 +13,7 @@
  *       [--core-version <X.Y.Z>]      # another core than the lowest
  *       [--registry <url>]            # packages from a registry instead; https://registry.npmjs.org
  *                                     # is the check to run right after a publish
+ *       [--tag <dist-tag>]            # with --registry: that tag, not the version in pack.json
  */
 import { execFile } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -93,9 +94,9 @@ const JOBS = 3;
  * Install `names` and the packs they depend on into one empty project, and generate with each.
  *
  * @param {string[]} names
- * @param {{ root?: string, coreVersion?: string, registry?: string }} [opts]
+ * @param {{ root?: string, coreVersion?: string, registry?: string, tag?: string }} [opts]
  */
-export async function runCoreFloorTest(names, { root = REPO_ROOT, coreVersion, registry } = {}) {
+export async function runCoreFloorTest(names, { root = REPO_ROOT, coreVersion, registry, tag } = {}) {
   const order = inDependencyOrder(names, root);
   const packs = order.map((n) => readPack(n, root));
   const core = coreVersion ?? packs.map((p) => extractCoreFloor(p.manifest.ports.typescript.core)).sort(compareSemver).at(-1);
@@ -103,7 +104,7 @@ export async function runCoreFloorTest(names, { root = REPO_ROOT, coreVersion, r
   try {
     const wanted = registry === undefined
       ? (await packReleases(order, join(scratch, "tarballs"), join(scratch, "assembled"), root)).map((p) => join(scratch, "tarballs", p.file))
-      : packs.map((p) => `${p.pkg.name}@${p.manifest.version}`);
+      : packs.map((p) => `${p.pkg.name}@${tag ?? p.manifest.version}`);
     const app = join(scratch, "project");
     mkdirSync(app);
     writeFileSync(join(app, "package.json"), `${JSON.stringify({ name: "pack-floor-check", private: true, type: "module" })}\n`);
@@ -174,12 +175,12 @@ export async function runCoreFloorTest(names, { root = REPO_ROOT, coreVersion, r
 if (import.meta.main) {
   const argv = process.argv.slice(2);
   const option = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
-  const names = argv.includes("--all") ? publishedPacks() : argv.filter((a, i) => !a.startsWith("--") && !["--core-version", "--registry"].includes(argv[i - 1]));
+  const names = argv.includes("--all") ? publishedPacks() : argv.filter((a, i) => !a.startsWith("--") && !["--core-version", "--registry", "--tag"].includes(argv[i - 1]));
   if (names.length === 0) {
-    console.error("Usage: bun scripts/pack-core-floor-test.mjs <pack>... | --all [--core-version <X.Y.Z>] [--registry <url>]");
+    console.error("Usage: bun scripts/pack-core-floor-test.mjs <pack>... | --all [--core-version <X.Y.Z>] [--registry <url> [--tag <dist-tag>]]");
     process.exit(2);
   }
   const registry = option("--registry");
-  const res = await runCoreFloorTest(names, { coreVersion: option("--core-version"), registry });
+  const res = await runCoreFloorTest(names, { coreVersion: option("--core-version"), registry, tag: option("--tag") });
   console.log(`\x1b[32m✓\x1b[0m ${res.packs.join(", ")} installed from ${registry ?? "this tree"} beside core ${res.coreFloor}; generated and verified: ${res.proved.join(", ")}`);
 }

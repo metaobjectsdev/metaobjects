@@ -39,6 +39,8 @@ async function problems(settings: string, yaml: string = YAML): Promise<string[]
 }
 
 const RAILWAY_TS = "deploy/railway/signals/.railway/railway.ts";
+const OPENBAO = { product: "openbao", address: "https://bao.switchyard.example" };
+const SEALED = { product: "railway-sealed-variables" };
 const CONSOLE = "switchyard::Signals.console";
 const YARD = "switchyard::Signals.yard";
 
@@ -53,7 +55,8 @@ describe("refused", () => {
     ["two services of one name", [["environments", "Production", "apps", YARD, "service"], "console"], `ERR_RAILWAY_NAME_CLASH: app.service ${CONSOLE} and app.service ${YARD} would both be service "console"`],
     ["a database and a service of one name", [["environments", "Production", "apps", YARD, "service"], "signals-db"], 'would both be service "signals-db"'],
     ["two projects of one skill", [["targets", "signals-staging", "project"], "Signals"], 'would both be written to .claude/skills/railway-signals/SKILL.md'],
-    ["an Infisical store with no project", [["secrets", "stores", "production", "project"], undefined], "secrets.stores.production.project is not set"],
+    ["a store keys-axi reads with no project", [["secrets", "stores", "production", "project"], undefined], "secrets.stores.production.project is not set"],
+    ["a reader there is not", [["secrets", "stores", "production", "reader"], "vault"], 'secrets.stores.production.reader is "vault"'],
     ["a source Railway has no such thing as", [["environments", "Production", "apps", YARD, "source"], "zip"], `environments.Production.apps.${YARD}.source is "zip": give "repo" or "upload"`],
     ["an upload that also names a repository", [["environments", "Production", "apps", YARD, "source"], "upload"], `environments.Production.apps.${YARD}.source is "upload", and environments.Production.apps.${YARD}.githubRepo names switchyard/signals: a service has one source`],
     ["a repository source with no repository", [["environments", "Staging", "apps", YARD], { source: "repo" }], `environments.Staging.apps.${YARD}.source is "repo", and environments.Staging.apps.${YARD}.githubRepo is not set`],
@@ -92,11 +95,23 @@ describe("refused", () => {
 });
 
 describe("secrets", () => {
-  test("in a store no script reads, each is listed with the command that sets it", async () => {
-    const files = await tree(changed([["secrets", "stores", "production"], { product: "openbao", address: "https://bao.switchyard.example" }]));
-    expect(files.get("deploy/railway/unexpressed.md")).toContain("`SESSION_SECRET` (key `CONSOLE_SESSION_SECRET` in store production (openbao, address https://bao.switchyard.example))");
+  test("a store of any product is read from the environment", async () => {
+    const files = await tree(changed([["secrets", "stores", "production"], OPENBAO], [["secrets", "stores", "staging", "reader"], undefined]));
+    expect(files.get("deploy/railway/signals/sync-secrets.sh")).toContain("copy CONSOLE_SESSION_SECRET console production SESSION_SECRET\n");
+    expect([...files.values()].join("\n")).not.toMatch(/keys[-_]axi/i);
+  });
+
+  test("a store read with keys-axi and one read from the environment do not share a project's scripts", async () => {
+    const [found, ...more] = await problems(changed([["secrets", "stores", "production", "reader"], undefined]));
+    expect(more).toEqual([]);
+    expect(found).toBe('ERR_RAILWAY_SETTING: Railway project "signals": the same scripts read stores production and staging, and only one of them has "reader": "keys-axi": give both the same reader');
+  });
+
+  test("in the store Railway itself is, whose values nothing reads back, each is listed with the command that sets it", async () => {
+    const files = await tree(changed([["secrets", "stores", "production"], SEALED]));
+    expect(files.get("deploy/railway/unexpressed.md")).toContain("`SESSION_SECRET` (key `CONSOLE_SESSION_SECRET` in store production (railway-sealed-variables))");
     expect(files.get("deploy/railway/signals/sync-secrets.sh")).toContain("no key to copy in production");
-    expect(files.get("deploy/railway/unexpressed.md")).toContain("Login signals_yard of Signals.db: its password is key `SIGNALS_YARD_DB_PASSWORD` in store production");
+    expect(files.get("deploy/railway/signals/provision.sh")).toContain("new_password signals-db production signals_yard ");
   });
 
   test("no value reaches any file: a variable the settings give is written, a key is only named", async () => {
@@ -141,9 +156,9 @@ describe("builds and ports as written", () => {
     expect(ts).not.toContain("9100");
   });
 
-  test("a login no service runs as still names the store that keeps its password", async () => {
-    const files = await tree(changed([["secrets", "stores", "production"], { product: "openbao", address: "https://bao.switchyard.example" }]));
-    expect(files.get("deploy/railway/unexpressed.md")).toContain("Login signals_reports of Signals.db: its password is key `SIGNALS_REPORTS_DB_PASSWORD` in store production");
+  test("a login no service runs as is listed, where Railway is the store and so keeps its password nowhere", async () => {
+    const files = await tree(changed([["secrets", "stores", "production"], SEALED]));
+    expect(files.get("deploy/railway/unexpressed.md")).toContain("Login signals_reports of Signals.db: no service here runs as it, so its password is kept nowhere on Railway");
   });
 });
 

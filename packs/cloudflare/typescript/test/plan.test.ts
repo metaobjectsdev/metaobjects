@@ -34,11 +34,23 @@ describe("the settings Cloudflare would refuse are reported together", () => {
     ]);
   });
 
-  test("a deploy token kept where the scripts cannot read it", async () => {
+  test("a deploy token under a name the scripts use themselves", async () => {
     const found = await problems("quizbowl", (s) => {
-      s.secrets.stores.production = { product: "openbao", address: "https://bao.example.com" };
+      for (const store of Object.values<Json>(s.secrets.stores)) delete store.reader;
+      s.targets.quiz.token = "TOKEN";
     });
-    expect(found).toContain("ERR_CLOUDFLARE_SETTING: secrets.default is store production, a openbao store: the deploy scripts read the token with keys-axi, so keep it in an infisical store");
+    expect(found).toEqual(['ERR_CLOUDFLARE_SETTING: targets.quiz.token is "TOKEN", a name the generated scripts use themselves: keep the deploy token under another one']);
+  });
+
+  test("a deploy token in a store of another product is read from the environment, and not beside keys-axi", async () => {
+    const bao = { product: "openbao", address: "https://bao.example.com" };
+    expect(await problems("quizbowl", (s) => { for (const name of Object.keys(s.secrets.stores)) s.secrets.stores[name] = bao; })).toEqual([]);
+    expect(await problems("quizbowl", (s) => { s.secrets.stores.production = bao; })).toEqual([
+      'ERR_CLOUDFLARE_SETTING: app.service Quiz.site: the same scripts read stores production and staging, and only one of them has "reader": "keys-axi": give both the same reader',
+    ]);
+    expect(await problems("quizbowl", (s) => { s.secrets.stores.production = { ...bao, reader: "keys-axi" }; })).toContain(
+      'ERR_CLOUDFLARE_SETTING: secrets.stores.production.reader is "keys-axi", which reads an infisical store, and production is a openbao store: leave it out',
+    );
   });
 
   test("a Worker with no compatibility date, a date in another form, and a value of the wrong kind", async () => {

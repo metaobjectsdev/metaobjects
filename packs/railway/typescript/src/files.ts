@@ -3,14 +3,15 @@
  * databases, copy secrets, deploy and check, the skill an agent follows to deploy, and the facts
  * the file cannot hold.
  *
- * The scripts call `railway`, `keys-axi`, `jq`, `npm` and `curl`; MetaObjects writes them and
- * stops. A secret's value only ever passes through a pipe, or through the environment `keys-axi
- * run` gives a command: no script prints one, writes one to a file or puts one on a command line.
+ * The scripts call `railway`, `jq`, `npm` and `curl`, and `keys-axi` where the store's settings ask
+ * for it; MetaObjects writes them and stops. A secret's value only ever passes through a pipe, or
+ * through an environment, the script's own or the one `keys-axi run` gives a command: no script
+ * prints one, writes one to a file or puts one on a command line.
  */
 import { posix } from "node:path";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
 import { type MetaRoot } from "@metaobjectsdev/metadata";
-import { CONTROL_ARGS_SH, CONTROL_LOG_LINES, CONTROL_ROW_SH, FILE_CONTROL, envRef, nodeAddress, snapshotStep, stampChecks, stampFiles, STAMP_FILE, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
+import { CONTROL_ARGS_SH, CONTROL_LOG_LINES, CONTROL_ROW_SH, FILE_CONTROL, READER_ENVIRONMENT, READER_KEYS_AXI, envRef, nodeAddress, readerNeeds, snapshotStep, stampChecks, stampFiles, STAMP_FILE, type SecretPlace, type SecretReader, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
 import { resolveApp, type Settings } from "@metaobjectsdev/sdk";
 import {
   FILE_DEPLOY,
@@ -23,7 +24,7 @@ import {
   RAILWAY_SDK_VERSION,
   SETTINGS_INPUT,
 } from "./constants.js";
-import { cmp, local, railwayProjects, RELEASE_VARIABLES, shellWord as sh, skillName, type Project, type RailwayEnvironment, type Service } from "./plan.js";
+import { cmp, local, placesRead, railwayProjects, RELEASE_VARIABLES, shellWord as sh, skillName, type Project, type RailwayEnvironment, type Service } from "./plan.js";
 import { renderRailwayTs } from "./railway-ts.js";
 
 /** One file, its path relative to the generator's output directory. */
@@ -37,7 +38,12 @@ const text = (lines: readonly string[]): string => `${lines.join("\n")}\n`;
 const services = (p: Project): Service[] => p.environments.flatMap((e) => e.services);
 const logins = (p: Project) => p.environments.flatMap((e) => e.databases.flatMap((d) => d.logins));
 const copies = (p: Project): boolean => services(p).some((s) => s.variables.some((v) => v.copy !== undefined));
-const readsVault = (p: Project): boolean => copies(p) || logins(p).some((l) => l.password.kind === "copy");
+/** What reads the project's keys: one reader for all its scripts, undefined when they read none. */
+const reader = (p: Project): SecretReader | undefined => p.environments.flatMap(placesRead)[0]?.reader;
+/** A key a script reads, as its arguments: with keys-axi, where to read it, then its name. */
+const placeArgs = (p: SecretPlace): string => (p.reader === READER_KEYS_AXI ? `${sh(p.project)} ${sh(p.env)} ${p.key}` : p.key);
+/** What the scripts need to read their keys, as an entry of a list of tools. */
+const readerTool = (p: Project): string => (reader(p) === undefined ? "" : reader(p) === READER_KEYS_AXI ? "keys-axi, " : "each key in the environment variable of its name, ");
 const provisions = (p: Project): boolean => p.environments.some((e) => e.databases.some((d) => d.script !== undefined));
 const uploaded = (s: Service): s is Service & { readonly source: { readonly upload: string } } => s.source !== undefined && "upload" in s.source;
 /** The one script that says which release this is, from a project's directory (`deploy/<platform>/<slug>`). */
@@ -135,7 +141,7 @@ function provisionSh(project: Project, dir: string): string {
         "login, where Railway is the store, and the store's own where a script can read it. Each service",
         `keeps its old password until it is deployed again, so run \`${FILE_DEPLOY} <environment> --redeploy\` next.`,
         "",
-        `Needs: railway (logged in, with an SSH key registered: \`railway ssh keys\`)${reads ? " and keys-axi (an identity that may read the keys)" : ""}.`,
+        `Needs: railway (logged in, with an SSH key registered: \`railway ssh keys\`)${reads ? ` and ${readerNeeds(reader(project)!)}` : ""}.`,
       ],
       "set -euo pipefail",
     ),
@@ -185,7 +191,14 @@ function provisionSh(project: Project, dir: string): string {
           "}",
         ]
       : []),
-    ...(reads
+    ...(reads && reader(project) === READER_ENVIRONMENT
+      ? [
+          "",
+          "# stored <KEY>: the key's value from the environment, for a pipe",
+          'stored() { [ -n "${!1:-}" ] || { echo "provision: $1 is not set in the environment" >&2; return 1; }; printf %s "${!1}"; }',
+        ]
+      : []),
+    ...(reads && reader(project) === READER_KEYS_AXI
       ? [
           "",
           "# stored <vault project> <vault environment> <KEY>: the key's value, for a pipe",
@@ -206,7 +219,7 @@ function provisionSh(project: Project, dir: string): string {
         body.push('if [ "$PASSWORDS" = 1 ]; then');
         for (const l of d.logins) {
           if (l.password.kind === "generate") body.push(`  new_password ${at} ${l.name}${l.password.to.map((t) => ` ${sh(t.service)} ${t.variable}`).join("")}`);
-          else body.push(`  stored ${sh(l.password.from.project)} ${sh(l.password.from.env)} ${l.password.from.key} | password ${at} ${l.name}`);
+          else body.push(`  stored ${placeArgs(l.password.from)} | password ${at} ${l.name}`);
         }
         body.push("fi");
       }
@@ -219,16 +232,24 @@ function provisionSh(project: Project, dir: string): string {
 
 function syncSecretsSh(project: Project, dir: string): string {
   const s: Script = { project, file: FILE_SYNC_SECRETS, dir, args: "<environment> [--dry-run]" };
+  const keysAxi = reader(project) === READER_KEYS_AXI;
   return text([
     ...head(
       s,
       [
-        "Copies every key the services read from its Infisical store to their Railway variables, for one",
-        "environment. A value goes from keys-axi's environment through a pipe into `railway variable set",
+        ...(keysAxi
+          ? [
+              "Copies every key the services read from its Infisical store to their Railway variables, for one",
+              "environment. A value goes from keys-axi's environment through a pipe into `railway variable set",
+            ]
+          : [
+              "Copies every key the services read from this script's environment to their Railway variables, for",
+              "one environment. A value goes from its variable through a pipe into `railway variable set",
+            ]),
         "--stdin`: it is never printed and never on a command line. It sets with --skip-deploys, so the",
         "next deploy picks the values up.",
         "",
-        "Needs: keys-axi (an identity that may read the keys) and railway (logged in).",
+        `Needs: ${readerNeeds(reader(project)!)} and railway (logged in).`,
       ],
       "set -euo pipefail",
     ),
@@ -237,20 +258,32 @@ function syncSecretsSh(project: Project, dir: string): string {
     "",
     ...LINK,
     "",
-    "# copy <vault project> <vault environment> <KEY> <service> <railway environment> <VARIABLE>",
-    "copy() {",
-    '  if [ "$DRY_RUN" = 1 ]; then echo "would copy $3 from $1/$2 to $6 on service $4 ($5)"; return; fi',
-    "  # shellcheck disable=SC2016 # the inner shell expands it: the value never enters this one",
-    `  keys-axi run --project "$1" --env "$2" --only "$3" -- bash -c '`,
-    `    [ -n "\${!1:-}" ] || { echo "sync-secrets: $1 is not in the vault" >&2; exit 1; }`,
-    `    printf %s "\${!1}" | railway variable set "$4" --stdin --service "$2" --environment "$3" --skip-deploys >/dev/null`,
-    `  ' sync-secrets "$3" "$4" "$5" "$6"`,
-    '  echo "copied $3 to $6 on service $4 ($5)"',
-    "}",
+    ...(keysAxi
+      ? [
+          "# copy <vault project> <vault environment> <KEY> <service> <railway environment> <VARIABLE>",
+          "copy() {",
+          '  if [ "$DRY_RUN" = 1 ]; then echo "would copy $3 from $1/$2 to $6 on service $4 ($5)"; return; fi',
+          "  # shellcheck disable=SC2016 # the inner shell expands it: the value never enters this one",
+          `  keys-axi run --project "$1" --env "$2" --only "$3" -- bash -c '`,
+          `    [ -n "\${!1:-}" ] || { echo "sync-secrets: $1 is not in the vault" >&2; exit 1; }`,
+          `    printf %s "\${!1}" | railway variable set "$4" --stdin --service "$2" --environment "$3" --skip-deploys >/dev/null`,
+          `  ' sync-secrets "$3" "$4" "$5" "$6"`,
+          '  echo "copied $3 to $6 on service $4 ($5)"',
+          "}",
+        ]
+      : [
+          "# copy <KEY> <service> <railway environment> <VARIABLE>",
+          "copy() {",
+          '  if [ "$DRY_RUN" = 1 ]; then echo "would copy $1 from the environment to $4 on service $2 ($3)"; return; fi',
+          '  [ -n "${!1:-}" ] || { echo "sync-secrets: $1 is not set in the environment" >&2; exit 1; }',
+          `  printf %s "\${!1}" | railway variable set "$4" --stdin --service "$2" --environment "$3" --skip-deploys >/dev/null`,
+          '  echo "copied $1 to $4 on service $2 ($3)"',
+          "}",
+        ]),
     "",
     ...perEnvironment(s, (env) => {
       const body = env.services.flatMap((x) =>
-        x.variables.flatMap((v) => (v.copy === undefined ? [] : [`copy ${sh(v.copy.project)} ${sh(v.copy.env)} ${v.copy.key} ${sh(x.name)} ${sh(env.name)} ${v.name}`])),
+        x.variables.flatMap((v) => (v.copy === undefined ? [] : [`copy ${placeArgs(v.copy)} ${sh(x.name)} ${sh(env.name)} ${v.name}`])),
       );
       return body.length === 0 ? [`echo ${sh(`no key to copy in ${env.name}`)}`] : [`[ "$DRY_RUN" = 1 ] || link ${sh(env.name)}`, ...body];
     }),
@@ -261,7 +294,7 @@ function syncSecretsSh(project: Project, dir: string): string {
 
 function doctorSh(project: Project, dir: string): string {
   const s: Script = { project, file: FILE_DOCTOR, dir, args: "<environment>" };
-  const vault = readsVault(project);
+  const from = reader(project);
   const kept = (x: Service): string[] => x.variables.filter((v) => v.value === undefined && v.release !== true).map((v) => v.name);
   const anyKept = services(project).some((x) => kept(x).length > 0);
   const fix = [...(copies(project) ? [FILE_SYNC_SECRETS] : []), ...(logins(project).length > 0 ? [`${FILE_PROVISION} --passwords`] : []), `../${FILE_UNEXPRESSED}`];
@@ -270,23 +303,34 @@ function doctorSh(project: Project, dir: string): string {
       s,
       [
         "Checks the project against the model, for one environment, by name only:",
-        `${vault ? "every key the services and logins read is in its store; " : ""}every variable whose value Railway holds is set;`,
+        `${from === undefined ? "" : `every key the services and logins read is in ${from === READER_KEYS_AXI ? "its store" : "the environment"}; `}every variable whose value Railway holds is set;`,
         `\`${FILE_RAILWAY_TS}\` matches what Railway runs (\`railway config plan\`); each domain answers on the`,
         "health path. Exits 1 when a check fails. It prints names, never a value.",
         "",
-        `Needs: railway (logged in), ${vault ? "keys-axi, " : ""}jq, npm, curl.`,
+        `Needs: railway (logged in), ${readerTool(project)}jq, npm, curl.`,
       ],
       "set -uo pipefail",
     ),
     "FAIL=0",
     'ok() { echo "ok   $*"; }',
     'bad() { echo "FAIL $*"; FAIL=1; }',
-    `for tool in railway${vault ? " keys-axi" : ""} jq npm curl; do`,
+    `for tool in railway${from === READER_KEYS_AXI ? " keys-axi" : ""} jq npm curl; do`,
     '  command -v "$tool" >/dev/null || { echo "doctor: $tool is not installed" >&2; exit 2; }',
     "done",
     ...LINK,
     ...ENSURE_SDK,
-    ...(vault
+    ...(from === READER_ENVIRONMENT
+      ? [
+          "",
+          "# in_environment <KEY>...",
+          "in_environment() {",
+          '  for n in "$@"; do',
+          '    if [ -n "${!n:-}" ]; then ok "$n is set in the environment"; else bad "$n is not set in the environment"; fi',
+          "  done",
+          "}",
+        ]
+      : []),
+    ...(from === READER_KEYS_AXI
       ? [
           "",
           "# in_vault <vault project> <vault environment> <KEY>...",
@@ -333,15 +377,11 @@ function doctorSh(project: Project, dir: string): string {
     ...perEnvironment(s, (env) => {
       const body = [`link ${sh(env.name)} || { echo ${sh(`doctor: cannot link environment ${env.name} of Railway project ${project.name}`)} >&2; exit 2; }`];
       const keys = new Map<string, Set<string>>();
-      const read = [
-        ...env.services.flatMap((x) => x.variables.flatMap((v) => (v.copy === undefined ? [] : [v.copy]))),
-        ...env.databases.flatMap((d) => d.logins.flatMap((l) => (l.password.kind === "copy" ? [l.password.from] : []))),
-      ];
-      for (const k of read) {
-        const at = `${sh(k.project)} ${sh(k.env)}`;
+      for (const k of placesRead(env)) {
+        const at = k.reader === READER_KEYS_AXI ? `in_vault ${sh(k.project)} ${sh(k.env)}` : "in_environment";
         keys.set(at, (keys.get(at) ?? new Set()).add(k.key));
       }
-      for (const [at, names] of [...keys].sort(([a], [b]) => cmp(a, b))) body.push(`in_vault ${at} ${[...names].sort().join(" ")}`);
+      for (const [at, names] of [...keys].sort(([a], [b]) => cmp(a, b))) body.push(`${at} ${[...names].sort().join(" ")}`);
       for (const x of env.services) if (kept(x).length > 0) body.push(`on_railway ${sh(x.name)} ${sh(env.name)} ${kept(x).join(" ")}`);
       body.push(`plan_clean ${sh(env.name)}`);
       for (const x of env.services) for (const url of healthUrls(x)) body.push(`answers ${sh(url)}`);
@@ -360,7 +400,6 @@ const HEALTH_SECONDS = 300;
 function deploySh(project: Project, dir: string, send: SnapshotStep | undefined, projectDir: string, settings: Settings): string {
   const s: Script = { project, file: FILE_DEPLOY, dir, args: "<environment> [--first] [--yes] [--redeploy]" };
   const sync = copies(project);
-  const vault = readsVault(project);
   const provision = provisions(project);
   const upload = uploads(project);
   const checks = (env: RailwayEnvironment): string => {
@@ -390,7 +429,7 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
         "prompt (never a destructive change: Railway refuses one without --confirm-destructive).",
         ...(upload ? ["A service whose source is an upload is deployed by this script alone, at every run."] : []),
         "",
-        `Needs: railway (logged in), ${vault ? "keys-axi, " : ""}git, jq, npm, curl${send === undefined ? "" : `; ${send.needs}`}.`,
+        `Needs: railway (logged in), ${readerTool(project)}git, jq, npm, curl${send === undefined ? "" : `; ${send.needs}`}.`,
       ],
       "set -euo pipefail",
     ),
@@ -658,7 +697,18 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
     "  `.railway/node_modules/` and `.railway/config.json` there out of git.",
     `- The project and its environments (${envs.map(md).join(", ")}) exist: \`railway environment new <name>\` makes one.`,
     ...(provision ? ["- An SSH key registered with Railway (`railway ssh keys`): the databases are set up through `railway ssh`."] : []),
-    ...(readsVault(project) ? ["- A `keys-axi` identity that may read the keys (`keys-axi` with no arguments shows it)."] : []),
+    ...(reader(project) === READER_KEYS_AXI ? ["- A `keys-axi` identity that may read the keys (`keys-axi` with no arguments shows it)."] : []),
+    ...(reader(project) === READER_ENVIRONMENT
+      ? [
+          "- Each script reads a key from the environment variable of its name, and passes it on without printing",
+          "  it. Run a script under your store's own tool, with the keys of the environment it is for, such as",
+          `  \`infisical run --env=<slug> -- ${script(FILE_DEPLOY)} <environment>\`.`,
+          ...envs.flatMap((name, i) => {
+            const read = [...new Set(placesRead(project.environments[i]!).map((k) => k.key))].sort();
+            return read.length === 0 ? [] : [`  ${md(name)} reads ${read.map(md).join(", ")}.`];
+          }),
+        ]
+      : []),
     "- `jq`, `npm` and `curl` on the path.",
     ...(send === undefined ? [] : [`- For its last step, ${FILE_DEPLOY} ${send.summary}: ${send.neededTools}.`]),
     "- If the project has services or databases already: an apply takes over every one of the same name, and",

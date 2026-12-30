@@ -10,7 +10,7 @@
 // A named partial: it manages only the services, databases and volumes below, and an apply deletes one it
 // declared before and no longer does. What it cannot hold is in ../../unexpressed.md.
 // It owns every variable of its services: an apply deletes one it does not name.
-// preserve() names a variable whose value Railway holds and this file never does: provision.sh sets a database login's.
+// preserve() names a variable whose value Railway holds and this file never does: sync-secrets.sh copies it from its store, provision.sh sets a database login's.
 import { defineRailway, image, postgres, preserve, project, redis, service, volume } from "railway/iac";
 
 export const partial = "wayfinder-us";

@@ -22,6 +22,10 @@ them. To change a deployment, change those and run `meta gen`, never the generat
   `.railway/node_modules/` and `.railway/config.json` there out of git.
 - The project and its environments (`production`, `staging`) exist: `railway environment new <name>` makes one.
 - An SSH key registered with Railway (`railway ssh keys`): the databases are set up through `railway ssh`.
+- Each script reads a key from the environment variable of its name, and passes it on without printing
+  it. Run a script under your store's own tool, with the keys of the environment it is for, such as
+  `infisical run --env=<slug> -- bash deploy/railway/wayfinder-eu/deploy.sh <environment>`.
+  `production` reads `ROUTING_MAPS_API_KEY`.
 - `jq`, `npm` and `curl` on the path.
 - If the project has services or databases already: an apply takes over every one of the same name, and
   deletes each variable of it the file does not name. Read the plan first. A variable set by hand in
@@ -34,10 +38,11 @@ them. To change a deployment, change those and run `meta gen`, never the generat
 ## Deploy
 
 1. `bash deploy/railway/wayfinder-eu/doctor.sh <environment>` to see where things stand. It prints names, never values.
-2. `bash deploy/railway/wayfinder-eu/deploy.sh <environment>`: shows the plan of `.railway/railway.ts` and applies it after
+2. `bash deploy/railway/wayfinder-eu/sync-secrets.sh <environment> --dry-run` to see which keys will be copied.
+3. `bash deploy/railway/wayfinder-eu/deploy.sh <environment>`: shows the plan of `.railway/railway.ts` and applies it after
    confirmation. Read the plan before confirming: stop if it deletes a service, a database or a volume.
    Add `--redeploy` to deploy again now and wait for the health check.
-3. `bash deploy/railway/wayfinder-eu/doctor.sh <environment>` again. Every line should be `ok`.
+4. `bash deploy/railway/wayfinder-eu/doctor.sh <environment>` again. Every line should be `ok`.
 
 ## Start, stop and look
 
@@ -49,6 +54,7 @@ look at `status`. A push to a connected branch deploys a stopped service again.
 ## Rules
 
 - Never print a secret value, put one on a command line, or paste one into a file.
+- To rotate a key, change it in its store, then run `sync-secrets.sh` and deploy with `--redeploy`.
 - To rotate a database password: `provision.sh <environment> --passwords`, then `deploy.sh <environment> --redeploy`. Between
   the two, a service that opens a new connection is refused.
 - Never pass `--confirm-destructive` without a person's explicit go-ahead for that plan.
