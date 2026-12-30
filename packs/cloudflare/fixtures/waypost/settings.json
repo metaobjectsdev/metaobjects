@@ -20,6 +20,7 @@
       "production": { "product": "infisical", "project": "waypost", "env": "prod" },
       "staging": { "product": "infisical", "project": "waypost", "env": "staging" }
     },
+    "generated": { "cloudflare": "deploy" },
     "adopted": "production"
   },
   "credentials": {

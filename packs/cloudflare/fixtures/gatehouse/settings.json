@@ -13,6 +13,7 @@
       "deploy": { "product": "infisical", "project": "gatehouse-deploy", "env": "prod" },
       "production": { "product": "infisical", "project": "gatehouse", "env": "prod" }
     },
+    "generated": { "cloudflare": "deploy" },
     "adopted": "production"
   },
   "environments": {

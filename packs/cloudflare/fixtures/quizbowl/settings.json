@@ -19,6 +19,7 @@
       "production": { "product": "infisical", "project": "quiz", "env": "prod" },
       "staging": { "product": "infisical", "project": "quiz", "env": "staging" }
     },
+    "generated": { "cloudflare": "production" },
     "adopted": "production",
     "default": "production"
   },

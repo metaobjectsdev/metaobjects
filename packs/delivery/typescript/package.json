@@ -1,8 +1,7 @@
 {
   "name": "@metaobjectsdev/pack-delivery",
   "version": "0.1.0",
-  "description": "The delivery pack: environments, builds, runtime, deployments and value bindings (ADR-0069 independent pack, preview).",
-  "private": true,
+  "description": "MetaObjects delivery pack: environments, builds, runtimes, deployments and value bindings, the vocabulary every deploy pack generates from.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -24,11 +23,11 @@
     "embed": "bun scripts/embed-definition.ts"
   },
   "dependencies": {
-    "@metaobjectsdev/pack-config": "workspace:*"
+    "@metaobjectsdev/pack-config": "workspace:^"
   },
   "peerDependencies": {
-    "@metaobjectsdev/metadata": ">=1.4.0-0 <2.0.0",
-    "@metaobjectsdev/sdk": ">=1.4.0-0 <2.0.0"
+    "@metaobjectsdev/metadata": ">=1.4.0 <2.0.0",
+    "@metaobjectsdev/sdk": ">=1.4.0 <2.0.0"
   },
   "devDependencies": {
     "@metaobjectsdev/metadata": "workspace:*",
@@ -38,5 +37,19 @@
     "kysely": "^0.27.0",
     "pg": "^8.20.0"
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "author": "MetaObjects contributors",
+  "homepage": "https://metaobjects.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/metaobjectsdev/metaobjects.git",
+    "directory": "packs/delivery/typescript"
+  },
+  "keywords": [
+    "metaobjects",
+    "deployment",
+    "environments",
+    "infrastructure",
+    "codegen"
+  ]
 }

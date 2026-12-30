@@ -8,6 +8,12 @@
   "platforms": {
     "docker": { "emitter": "compose" }
   },
+  "secrets": {
+    "stores": {
+      "vault": { "product": "infisical", "project": "pilotage", "env": "prod" }
+    },
+    "generated": { "docker": "vault" }
+  },
   "environments": {
     "Production": {
       "apps": {

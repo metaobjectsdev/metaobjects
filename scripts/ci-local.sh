@@ -806,8 +806,9 @@ gate_core_vocabulary_pin() { bun_install && bun scripts/check-core-vocabulary-pi
 # ── independent packs (ADR-0069) ───────────────────────────────────────────────
 # The boundary: core never names a pack, the bundle holds none, and core's release tooling
 # never enumerates packs/. The manifests: each pack.json agrees with the native manifest of
-# every port that carries it. One test file covers both, and the pack tooling below.
-gate_pack_boundary()  { bun_install && bun scripts/check-pack-boundary.ts && bun test scripts/packs.test.ts; }
+# every port that carries it. The test files cover both, the pack tooling below, and the two
+# routes that ship a pack (the private pre-release and the npm release).
+gate_pack_boundary()  { bun_install && bun scripts/check-pack-boundary.ts && bun test scripts/packs.test.ts scripts/pack-prerelease.test.mjs scripts/pack-release.test.mjs; }
 gate_pack_manifests() { bun_install && bun scripts/check-pack-manifests.ts; }
 # One pack's TypeScript checks, against core's working tree.
 gate_pack_ts() { # gate_pack_ts <name>
