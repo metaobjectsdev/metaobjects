@@ -4,7 +4,8 @@
     into `"timers"` no longer emits unused `metaobjects/timers/service/*` or
     `metaobjects/timers/transport/*` files while `GET /timers` and `GET /timers/page` keep working
     from `@metaobjectsdev/runtime-ts` and entity-backed libraries (`ai/db`, `audit/db`) keep their
-    generated services and transports.
+    generated services and transports. Generated-output change — regenerate to pick it up; three-way
+    merge preserves hand edits.
   - `verify` in the Java/Kotlin Maven plugin (`mvn metaobjects:verify`), C# (`dotnet meta verify`),
     and Rust (`cargo meta verify`) now rewrites the Node-only `meta upgrade --apply` hint on
     `WARN_DEFAULT_IS_EXPRESSION` and `WARN_CREDENTIAL_BY_VIEW` to edit the model file and re-run
