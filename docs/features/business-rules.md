@@ -17,8 +17,8 @@ same rules gate, held to `fixtures/rules-check-conformance/` ([Rust port](../por
 A requirement can claim an operation or a transition. The flat generators generate nothing from
 the vocabulary. The layer generators of ADR-0067 do, and an app adds them to its generator list as
 it adds any generator. The first is `rules-names`, which writes the states, transitions,
-permissions and error codes as constants, in TypeScript (see
-[The names layer](#the-names-layer-typescript)), C# and Rust. The second is `contract-types`: in
+permissions and error codes as constants, in all six ports (see
+[The names layer](#the-names-layer-typescript) and each port's page). The second is `contract-types`: in
 TypeScript it writes the shapes and errors an operation takes and returns (see
 [The contract types layer](#the-contract-types-layer-typescript)), and in C# and Rust so far each
 entity's create and update records ([C# port](../ports/csharp.md), [Rust port](../ports/rust.md));
@@ -434,8 +434,8 @@ export const PurchaseRequestCommands = {
 } as const;
 
 export const Operations = {
-  decide: { kind: "command", permission: "purchasing.decide", transitions: ["approve", "reject"], errors: ["over_budget", "already_decided"] },
-  openRequests: { kind: "query", public: true },
+  decide: { name: "decide", api: "acme::purchasing::Purchasing", kind: "command", permission: "purchasing.decide", transitions: ["approve", "reject"], errors: ["over_budget", "already_decided"] },
+  openRequests: { name: "openRequests", api: "acme::purchasing::Purchasing", kind: "query", public: true },
 } as const;
 
 export const Permissions = ["acme::purchasing.PurchaseRequest.submit", "purchasing.decide"] as const;

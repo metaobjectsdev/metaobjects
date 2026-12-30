@@ -414,14 +414,18 @@ changes nothing for a model without rules.
   crate's own enum, so a value read off a record compares directly), `FIELD`, `STATES`, `INITIAL`,
   `TERMINAL` and `Transition` (`name()`, `from()`, `to()`), plus `Command`, the commands derived
   from the transitions no operation claims, with the permission each asks about;
-- `Operation` (`kind()`, `permission()`, `transitions()`, `errors()`), `Permission` (every
+- `Operation` (`name()`, `api()`, `kind()`, `permission()`, `transitions()`, `errors()`), `Permission` (every
   permission the package asks about, declared or derived: `<package>.<operation>`,
   `<package>.<Entity>.<transition>`, and under `api.guard: required` every derived CRUD verb
   `<package>.<Entity>.<verb>` and M:N target `<targetPackage>.<TargetEntity>.list`), `BusinessError`
   and `ShellError` (the five codes the
   enforcing shell answers with). Each is a closed enum with `ALL`. Under `api.guard: required`,
   `rules-names` emits a rules crate for every package with a stored object even when it declares no
-  lifecycle or operation.
+  lifecycle or operation;
+- a `<system>_jobs` module per `system.software` that has a job with a `@schedule`, whose entries
+  carry the job's full name, and a `<system>_resources` module per system with a resource
+  (`warehouse_resources::DROPS_NAME`, `DROPS_KIND`, `DROPS_FULL_NAME`). A full name is the node's
+  address in the model: `acme::shipping::Warehouse.drops`.
 
 `contract-types` (layer 1) writes a `<package>_contract` crate. Its `operations` module has, per
 operation, `<Op>Input` and `<Op>Output` (the model's own types, a `Vec` for `@many`),

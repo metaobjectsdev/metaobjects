@@ -300,10 +300,10 @@ below say which ports generate from it.
   hand-named variables. The generated client takes them from the operation model the routes are
   mounted from, and its variables from the names contract (`<API>_ADDRESS`, `<API>_CREDENTIAL`).
   - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** Only TypeScript generates it today; the other ports' clients are planned. A hand-written client in another port is expected, and is not an adopter defect.
-- **Rule names and contract types** — hunt state, transition, permission and error-code names
-  typed as string literals beside the generated constants, and hand-written input/output types
-  for a declared operation.
-  - **CALIBRATION — generated in TypeScript, C# and Rust; not in Java, Kotlin and Python.** A port without these generators has no rule-name constants or contract types to point at: hand-written names and operation types there are expected. The declarations still drive `verify`.
+- **Rule names** — hunt state, transition, permission and error-code names typed as string
+  literals beside the generated constants.
+- **Contract types** — hunt hand-written input/output types for a declared operation.
+  - **CALIBRATION — generated in TypeScript, C# and Rust; not in Java, Kotlin and Python.** A port without this generator has no contract types to point at: hand-written operation input and output types there are expected. The declarations still drive `verify`.
 - **`api.eventing` / `api.batch`** (`operation.event`, `operation.export`, `operation.import`,
   `binding.messaging`, `binding.file`) — hunt a topic name, payload type, file path or schedule
   written in code and in a runbook that the model could declare once. Score only the second

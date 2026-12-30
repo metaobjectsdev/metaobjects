@@ -551,6 +551,7 @@ name in every port.
 | `service` | `SpringServiceGenerator` | `metaobjects-codegen-spring` | Per metadata package with a declared `operation.command` / `operation.query` (ADR-0066): `<Stem>Bodies<A>` (the interface you implement, one method per operation), `<Stem>Policy<A>` (the permission point, when an operation asks one) and the generated `<Stem>Service<A>`, which asks the policy and then calls the body. Declared operations only: derived CRUD stays on `routes`, and an operation that needs the service layer the JVM does not have yet (`@transitions`, a command answering its target's row) is refused at generation. Needs `dto` (which needs `value-object`) in the run: a keyed query answers `<Entity>Dto`. See [Declared operations](#declared-operations--service-and-service-routes). |
 | `service-routes` | `SpringServiceRoutesGenerator` | `metaobjects-codegen-spring` | One `<Stem>ServiceRoutes<A>` `@RestController` per package `service` covers, mounting each declared operation at its `binding.rest` method and path under `/api`: it reads and validates the input, resolves the actor through your `Actors<A>`, and calls `<Stem>Service`. Needs `service` in the run. |
 | `names` | `SpringNamesGenerator` | `metaobjects-codegen-spring` | One `<Entity>Names.java` per object, value objects and reports included — `public static final` constants for its short name, its full name and its field names, and for one a table or view holds its physical names (table/view name, schema, per-field columns). An abstract object gets one only when it has its own table or a stored object extends it. See "`<Entity>Names`" below. |
+| `rules-names` | `SpringRulesNamesGenerator` | `metaobjects-codegen-spring` | The names of the business rules as constants: `<Api>Operations.java`, `<Entity>Rules.java`, and per package `RulePermissions.java` and `RuleErrorCodes.java`. Nothing for a model without lifecycles or operations. See [The business-rules names](#the-business-rules-names--rules-names). |
 | `requirement-tests` | `JUnitRequirementTestsGenerator` | `metaobjects-codegen-spring` | Per metamodel package that holds a tested requirement, two files in `testPackage`: `Requirements_<pkgKey>_Witnesses.java` (an interface with one default member per non-skipped test, failing with `unimplemented requirement: ...`) and `Requirements_<pkgKey>_Test.java` (one JUnit Jupiter `@Test` per requirement, calling that member on your `witnessClass`; a planned or retired requirement is `@Disabled`). Args: `testPackage` and `witnessClass` (required), `grain` (`concern` or `member`), `filter` and `renderer` (class names on your project classpath), `warnUncovered`. Your test classpath needs `org.junit.jupiter:junit-jupiter-api`. A model with no requirement writes nothing. See "Requirement tests" below. |
 | `security-tests` | `JUnitSecurityTestsGenerator` | `metaobjects-codegen-spring` | One `GeneratedSecurityTest.java` (JUnit Jupiter) in `testPackage` proving over Spring `MockMvc` and `RequestMappingHandlerMapping` (with zero MetaObjects imports) that every guarded route answers `401` with no actor, `403` without its named permission, non-`401`/`403` with it, `400 limit_too_large` above `maxLimit` on paginated list routes, and that every route in `RequestMappingHandlerMapping.getHandlerMethods()` is declared in the model or listed in `harness.allow()`. Args: `testPackage` (default `security`), `harnessClass` (default `<testPackage>.SecurityHarness`), `apiPrefix` (default `/api`), `expose`, `surface`. Ejectable. |
 | `shared-model` | `SharedModelGenerator` | `metaobjects-codegen-base` | FR-023 publishing: writes `<name>.metaobjects.json` (the shared model artifact) and `metaobjects.pkg.json` (its manifest) into `outputDir`, from the top-level nodes your `include` (and optional `exclude`) scope selects out of `files`. Args: `outputDir`, `name`, `include` and `files` (comma-separated paths, resolved against the module basedir) are required; `version` is optional and defaults to the Maven project's `<version>`. A selection that is empty, not closed over `extends` and reference attributes, or that uses vocabulary outside the core set is refused with the reason, and nothing is written. See "Publishing a shared model" below. |
@@ -1085,6 +1086,35 @@ declares `"naming": { "columns": "literal" }`. The 1.0 `columnNaming` generator 
 `SimpleMappingHandlerDB.setColumnNaming(...)` are refused
 ([physical-naming.md](../features/migrations/physical-naming.md)), so codegen and the runtime
 cannot be configured apart.
+
+### The business-rules names — `rules-names`
+
+`rules-names` (`SpringRulesNamesGenerator`) is ADR-0067's layer 0 for the
+[business rules](../features/business-rules.md) vocabulary. It is opt-in, like every Java generator,
+and writes nothing for a model that declares no lifecycle and no operation. For one that does it
+writes, in the package of the node each file is about:
+
+- `<Api>Operations.java` per `api.operational`: `API_FULL_NAME`, and a nested class per operation
+  with `NAME`, `PERMISSION` (absent when `@public`) and `Errors` (its `@errors`);
+- `<Entity>Rules.java` per entity with a lifecycle: a nested class per lifecycle field with
+  `FIELD`, `INITIAL`, `TERMINAL_STATES`, the enums `States` and `Transitions`, and `Permissions`,
+  one per transition that derives a command;
+- `RulePermissions.java` per package that asks a permission: `ALL`, declared and derived;
+- `RuleErrorCodes.java` per package: the codes the enforcing shell answers on its own, and
+  `BUSINESS_ERRORS`, every `@errors` code the package declares.
+
+```java
+if (!grants.contains(ShippingOperations.PriceCheck.PERMISSION)) { /* 403 */ }
+```
+
+The names generator (`names`) writes the names of each `system.software` beside the object names:
+`<System>Jobs` holds an entry per job with a `@schedule`, and `NIGHTLY_EXPORT_FULL_NAME`, the job's
+address in the model (`acme::shipping::Warehouse.nightlyExport`); `<System>Resources` holds
+`DROPS_NAME`, `DROPS_KIND` (the subtype, such as `objectStore`) and `DROPS_FULL_NAME` per resource.
+
+Rename a node, and code that used its constant stops compiling. Two names that fold into one
+constant are refused, naming both. A file never takes the name of a class another object or an
+earlier file has: the later one is left out with a warning.
 
 ### Requirement tests — `JUnitRequirementTestsGenerator`
 

@@ -23,7 +23,7 @@ use crate::rules_check::{
 };
 use crate::systems_rules::{
     APP_ATTR_SCHEDULE, APP_ATTR_TIME_ZONE, APP_SUBTYPE_JOB, SYSTEM_SUBTYPE_SOFTWARE, TYPE_APP,
-    TYPE_SYSTEM, UTC_TIME_ZONE,
+    TYPE_RESOURCE, TYPE_SYSTEM, UTC_TIME_ZONE,
 };
 use crate::validate::Env;
 use crate::validate::rules::{
@@ -123,6 +123,9 @@ impl OperationKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RulesNamesOperation {
     pub name: String,
+    /// The full name of the API that declares it (`acme::shipping::Shipping`). An operation two
+    /// APIs declare identically is listed once, with the first of them.
+    pub api: String,
     pub node: NodeId,
     pub kind: OperationKind,
     /// The permission it asks the policy about; `None` when it is `@public`.
@@ -198,6 +201,8 @@ pub struct SystemJobSchedule {
     pub name: String,
     pub schedule: String,
     pub time_zone: String,
+    /// The job's address in the model: `acme::shipping::Warehouse.nightlyExport`.
+    pub full_name: String,
 }
 
 /// The scheduled jobs of one own `system.software`.
@@ -208,6 +213,69 @@ pub struct SystemJobsGroup {
     pub jobs: Vec<SystemJobSchedule>,
 }
 
+/// One `resource.*` of a `system.software`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SystemResource {
+    pub name: String,
+    /// The resource's subtype: `objectStore`, `queue`, `rdb`, `stream`, …
+    pub kind: String,
+    /// The resource's address in the model: `acme::shipping::Warehouse.drops`.
+    pub full_name: String,
+}
+
+/// The resources of one own `system.software`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SystemResourcesGroup {
+    pub package: String,
+    pub system: String,
+    pub resources: Vec<SystemResource>,
+}
+
+/// Every in-scope `system.software`, in model order.
+fn systems_in(tree: &Tree, root: NodeId, in_scope: &dyn Fn(&str) -> bool) -> Vec<NodeId> {
+    tree.own_children(root)
+        .iter()
+        .copied()
+        .filter(|&node| {
+            let n = tree.node(node);
+            n.type_name == TYPE_SYSTEM
+                && n.sub_type == SYSTEM_SUBTYPE_SOFTWARE
+                && in_scope(&tree.resolution_key(node))
+        })
+        .collect()
+}
+
+/// The model address of a system's child, as the loader's systems rules write it.
+fn child_full_name(tree: &Tree, system: NodeId, child: NodeId) -> String {
+    format!("{}.{}", tree.resolution_key(system), tree.node(child).name)
+}
+
+/// Every in-scope `system.software` with at least one resource, in model order.
+pub fn system_resources_of(
+    tree: &Tree,
+    root: NodeId,
+    in_scope: &dyn Fn(&str) -> bool,
+) -> Vec<SystemResourcesGroup> {
+    systems_in(tree, root, in_scope)
+        .into_iter()
+        .map(|node| SystemResourcesGroup {
+            package: package_of(tree, node),
+            system: tree.node(node).name.clone(),
+            resources: tree
+                .children(node)
+                .iter()
+                .filter(|&&c| tree.node(c).type_name == TYPE_RESOURCE)
+                .map(|&c| SystemResource {
+                    name: tree.node(c).name.clone(),
+                    kind: tree.node(c).sub_type.clone(),
+                    full_name: child_full_name(tree, node, c),
+                })
+                .collect(),
+        })
+        .filter(|g| !g.resources.is_empty())
+        .collect()
+}
+
 /// Every in-scope `system.software` with at least one `app.job` declaring `@schedule`, in model
 /// order. A model with no scheduled job yields nothing.
 pub fn system_jobs_of(
@@ -216,15 +284,7 @@ pub fn system_jobs_of(
     in_scope: &dyn Fn(&str) -> bool,
 ) -> Vec<SystemJobsGroup> {
     let mut out = Vec::new();
-    for &node in tree.own_children(root) {
-        let n = tree.node(node);
-        if n.type_name != TYPE_SYSTEM || n.sub_type != SYSTEM_SUBTYPE_SOFTWARE {
-            continue;
-        }
-        let key = tree.resolution_key(node);
-        if !in_scope(&key) {
-            continue;
-        }
+    for node in systems_in(tree, root, in_scope) {
         let mut jobs = Vec::new();
         for &child in tree.children(node).iter() {
             let cn = tree.node(child);
@@ -242,12 +302,13 @@ pub fn system_jobs_of(
                 name: cn.name.clone(),
                 schedule: schedule.to_string(),
                 time_zone: time_zone.to_string(),
+                full_name: child_full_name(tree, node, child),
             });
         }
         if !jobs.is_empty() {
             out.push(SystemJobsGroup {
                 package: package_of(tree, node),
-                system: n.name.clone(),
+                system: tree.node(node).name.clone(),
                 jobs,
             });
         }
@@ -378,6 +439,7 @@ pub fn rules_names_of(
             .1
             .push(RulesNamesOperation {
                 name: n.name.clone(),
+                api: tree.resolution_key(tree.top_level_of(op)),
                 node: op,
                 kind,
                 permission: operation_permission(tree, op),

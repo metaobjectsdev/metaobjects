@@ -15,8 +15,8 @@ It amends ADR-0045 (§6). It depends on the line between core and helpers: ADR-0
 Amendment 3, as ADR-0066 §8 restates it. The core is the contracts and the conformance kits,
 and every generator below is a helper.
 
-Layer 0 and layer 1 are generated: `rules-names` and `contract-types` write in TypeScript, and C#
-writes its own names and create and update records. In TypeScript, layers 4 and 5 have started:
+Layer 0 and layer 1 are generated: `rules-names` writes in all six ports, `contract-types` in
+TypeScript and Rust, and C# writes its own create and update records. In TypeScript, layers 4 and 5 have started:
 `service` writes each package's derived list, get, create, update and delete in one transaction with
 the declared write rules, for every object the flat routes serve: a projection's and a served
 report's reads (their writes answer 405), a write-through entity's writes read back through its

@@ -81,7 +81,6 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 
-import re
 from dataclasses import dataclass
 
 from metaobjects.apidocs.naming import snake_case as _snake_case
@@ -89,6 +88,8 @@ from metaobjects.codegen.constants import generated_header_lines
 from metaobjects.codegen.import_path import ModuleScope
 from metaobjects.codegen.instance_artifacts import is_abstract
 from metaobjects.codegen.name_claims import claimed_module_path, module_scope_label
+from metaobjects.codegen.rule_names_walk import Members, NamesModules, child_full_name, own_systems, prefix
+from metaobjects.codegen.rule_names_walk import member as _member
 from metaobjects.codegen.value_objects import pkg_of
 from metaobjects.codegen.writer import PyWriter
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
@@ -114,14 +115,12 @@ from metaobjects.naming import (
     resolve_flattened_column_name,
     resolve_index_name,
     strip_package,
-    to_snake_case,
 )
-from metaobjects.shared.base_types import TYPE_APP, TYPE_FIELD, TYPE_IDENTITY, TYPE_INDEX, TYPE_SYSTEM
+from metaobjects.shared.base_types import TYPE_APP, TYPE_FIELD, TYPE_IDENTITY, TYPE_INDEX, TYPE_RESOURCE
 from metaobjects.meta.core.systems.systems_constants import (
     APP_ATTR_SCHEDULE,
     APP_ATTR_TIME_ZONE,
     APP_SUBTYPE_JOB,
-    SYSTEM_SUBTYPE_SOFTWARE,
 )
 from metaobjects.naming_refs import ref_target
 from metaobjects.meta.core.object.object_constants import OBJECT_SUBTYPE_ENTITY
@@ -138,32 +137,12 @@ INDEX_NAMED_SUBTYPES: frozenset[str] = frozenset({
     f"{TYPE_INDEX}.{INDEX_SUBTYPE_LOOKUP}",
 })
 
-#: Anything a Python identifier may not contain. An ``index.lookup`` name is
-#: author-chosen and need not be an identifier (``uq_cust_email`` is, ``2fa-idx`` is
-#: not); a dict key can be quoted, a module-level constant cannot, so the character
-#: is folded to ``_``. Two names that fold together are caught by the collision guard
-#: below, which names both nodes — the same answer a quoted key would have avoided
-#: needing, reached honestly instead of by silently keeping one.
-_NON_MEMBER_CHAR = re.compile(r"[^0-9A-Za-z_]")
-
 
 def _effective_fqn(entity: MetaObject) -> str:
     """``package::name`` via the canonical :meth:`MetaData.resolution_key`.
     Mirror of the filter-allowlist / router generators' helper of the same
     name."""
     return entity.resolution_key()
-
-
-def _member(name: str) -> str:
-    """The SCREAMING_SNAKE member-name segment for a metadata name — the same
-    camelCase-to-snake_case algorithm :func:`metaobjects.naming.to_snake_case`
-    already applies for the ``snake_case`` column-naming strategy, upper-cased.
-    ``createdAt`` -> ``CREATED_AT``.
-
-    Package-stripped and identifier-folded, because this is applied to author-chosen
-    index names as well as to field names.
-    """
-    return _NON_MEMBER_CHAR.sub("_", to_snake_case(strip_package(name))).upper()
 
 
 @dataclass(frozen=True)
@@ -682,7 +661,7 @@ def _render_system_jobs(system: MetaData, jobs: list[MetaData]) -> str:
     w = PyWriter()
     w.header(*generated_header_lines(sys_short, system.resolution_key()))
     w.module_doc(
-        f"GENERATED — scheduled jobs of system {sys_short}: name, cron schedule and time zone."
+        f"GENERATED — scheduled jobs of system {sys_short}: name, cron schedule, time zone and full name."
     )
     w.use_future()
     w.use("Final", "typing")
@@ -695,19 +674,13 @@ def _render_system_jobs(system: MetaData, jobs: list[MetaData]) -> str:
     w.close()
     w.blank()
 
-    seen: dict[str, str] = {}
+    sys_upper = prefix(system.name)
+    names = Members(f"names: system {system.name!r}")
+    summary = names.add(f"{sys_upper}_JOBS", "the system's job list")
     members: list[str] = []
     for job in jobs:
         job_name = strip_package(job.name)
-        member = _member(job_name)
-        if member and member[0].isdigit():
-            member = "_" + member
-        if member in seen:
-            raise ValueError(
-                f"names: system {system.name!r}: job {seen[member]!r} and job {job_name!r} "
-                f"both yield constant member {member!r}. Rename one."
-            )
-        seen[member] = job_name
+        member = names.add(prefix(job_name), f"job {job_name!r}")
         members.append(member)
         schedule = _non_empty_str_attr(job, APP_ATTR_SCHEDULE)
         assert schedule is not None
@@ -718,19 +691,35 @@ def _render_system_jobs(system: MetaData, jobs: list[MetaData]) -> str:
         w.line(f"time_zone={_q(time_zone)},")
         w.close(")")
     w.blank()
-    sys_upper = _member(strip_package(system.name))
-    if sys_upper and sys_upper[0].isdigit():
-        sys_upper = "_" + sys_upper
-    summary = f"{sys_upper}_JOBS"
-    if summary in seen:
-        raise ValueError(
-            f"names: system {system.name!r}: job {seen[summary]!r} and the system's job list "
-            f"both yield constant {summary!r}. Rename one."
-        )
+    for job in jobs:
+        job_name = strip_package(job.name)
+        full = names.add(f"{sys_upper}_JOB_{_member(job_name)}_FULL_NAME", f"job {job_name!r}")
+        w.line(f"{full}: Final[str] = {_q(child_full_name(system, job))}")
+    w.blank()
     w.open(f"{summary}: Final[tuple[JobSchedule, ...]] = (")
     for member in members:
         w.line(f"{member},")
     w.close(")")
+    return w.to_string()
+
+
+def _render_system_resources(system: MetaData, resources: list[MetaData]) -> str:
+    """Render ``<system_snake>_resources.py``: each declared resource's name, kind and full name."""
+    sys_short = strip_package(system.name)
+    w = PyWriter()
+    w.header(*generated_header_lines(sys_short, system.resolution_key()))
+    w.module_doc(f"GENERATED — resources of system {sys_short}: name, kind and full name.")
+    w.use_future()
+    w.use("Final", "typing")
+    names = Members(f"names: system {system.name!r}")
+    for resource in resources:
+        name = strip_package(resource.name)
+        constant = f"{prefix(system.name)}_RESOURCE_{_member(name)}"
+        w.blank()
+        for suffix, value in (
+            ("NAME", name), ("KIND", resource.sub_type), ("FULL_NAME", child_full_name(system, resource)),
+        ):
+            w.line(f"{names.add(f'{constant}_{suffix}', f'resource {name!r}')}: Final[str] = {_q(value)}")
     return w.to_string()
 
 
@@ -794,43 +783,29 @@ class NamesGenerator:
         # Pass 3 — every other object: its names and its field names, nothing physical.
         files += self._unstored(ctx, emitted, one, ancestors_of)
 
-        # Pass 4 — one `<system_snake>_jobs.py` per in-scope `system.software` with at
-        # least one scheduled `app.job`.
-        if ctx.loaded_root is not None:
-            ref_nodes: set[str] = getattr(ctx.loaded_root, "reference_nodes", set())
-            for node in ctx.loaded_root.children():
-                if node.type != TYPE_SYSTEM or node.sub_type != SYSTEM_SUBTYPE_SOFTWARE:
-                    continue
-                key = node.resolution_key()
-                if key in ref_nodes:
-                    continue
-                if ctx.in_scope is not None and not ctx.in_scope(key):
-                    continue
-                jobs = [
-                    c
-                    for c in node.children()
-                    if c.type == TYPE_APP
-                    and c.sub_type == APP_SUBTYPE_JOB
-                    and _non_empty_str_attr(c, APP_ATTR_SCHEDULE) is not None
-                ]
-                if not jobs:
-                    continue
-                sys_short = strip_package(node.name)
-                files.append(
-                    EmittedFile(
-                        path=claimed_module_path(
-                            ctx.claims,
-                            ctx.config,
-                            pkg_of(node),
-                            f"{_snake_case(sys_short)}_jobs",
-                            key,
-                        ),
-                        content=_render_system_jobs(node, jobs),
-                        source_node=key,
-                    )
-                )
+        # Pass 4 — per in-scope `system.software`: `<system_snake>_jobs.py` when it has a
+        # scheduled `app.job`, `<system_snake>_resources.py` when it has a resource.
+        modules = NamesModules(ctx, self.name)
+        for system in own_systems(ctx):
+            key = system.resolution_key()
+            stem = _snake_case(strip_package(system.name))
+            jobs = [
+                c
+                for c in system.children()
+                if c.type == TYPE_APP
+                and c.sub_type == APP_SUBTYPE_JOB
+                and _non_empty_str_attr(c, APP_ATTR_SCHEDULE) is not None
+            ]
+            resources = [c for c in system.children() if c.type == TYPE_RESOURCE]
+            if jobs:
+                path = claimed_module_path(ctx.claims, ctx.config, pkg_of(system), f"{stem}_jobs", key)
+                files.append(EmittedFile(path=path, content=_render_system_jobs(system, jobs), source_node=key))
+            resources_path = modules.place(pkg_of(system), f"{stem}_resources", key) if resources else None
+            if resources_path is not None:
+                files.append(EmittedFile(
+                    path=resources_path, content=_render_system_resources(system, resources), source_node=key,
+                ))
         return files
-
 
     @staticmethod
     def _unstored(

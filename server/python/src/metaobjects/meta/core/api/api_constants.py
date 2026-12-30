@@ -110,14 +110,19 @@ PERMISSION_NAME_PATTERN = re.compile(
 # A declared business error code: lower snake case.
 BUSINESS_ERROR_CODE_PATTERN = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")
 
-# Wire error codes an operation's route answers on its own, so a body may not declare them in
-# @errors (O5). Order matters: it appears in a message.
-RESERVED_ERROR_CODES = (
+# The rule codes the enforcing shell answers on its own (ADR-0066 section 6).
+SHELL_ERROR_CODES = (
     "not_found",
     "forbidden",
     "invalid_transition",
     "transition_condition_failed",
     "state_managed",
+)
+
+# Wire error codes an operation's route answers on its own, so a body may not declare them in
+# @errors (O5). Order matters: it appears in a message.
+RESERVED_ERROR_CODES = (
+    *SHELL_ERROR_CODES,
     "validation",
     "invalid_json",
     "invalid_id",

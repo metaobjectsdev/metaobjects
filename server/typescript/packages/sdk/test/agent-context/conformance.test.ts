@@ -59,7 +59,7 @@ describe("layer hints", () => {
   test("a row takes its section's layers and its generators' layers", () => {
     expect([...row("business-rules-services").layers].sort()).toEqual(["api", "service"]);
     // The rules section is service and api; its contract-types generator adds model.
-    expect([...row("rules-contract-types").layers].sort()).toEqual(["api", "model", "service"]);
+    expect([...row("contract-types").layers].sort()).toEqual(["api", "model", "service"]);
     expect(row("source-rdb").layers).toEqual(["persistence"]);
     expect(row("web-forms-grids-hooks").layers).toEqual(["client"]);
     // A section with no layers (requirements, cross-cutting) applies to every change.

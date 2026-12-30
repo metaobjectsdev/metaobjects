@@ -42,6 +42,7 @@ import com.metaobjects.generator.spring.SpringDtoGenerator;
 import com.metaobjects.generator.spring.SpringEnumWriter;
 import com.metaobjects.generator.spring.SpringFilterAllowlistGenerator;
 import com.metaobjects.generator.spring.SpringNamesGenerator;
+import com.metaobjects.generator.spring.SpringRulesNamesGenerator;
 import com.metaobjects.generator.spring.SpringOutputParserGenerator;
 import com.metaobjects.generator.spring.SpringOutputPromptGenerator;
 import com.metaobjects.generator.spring.SpringRecordBuilder;
@@ -521,8 +522,13 @@ public final class GeneratorRegistry {
                     + "project's version.]", Tier.NATIVE, Layer.CAPABILITY, ejectPath(SharedModelGenerator.class));
         register(m, "names", SpringNamesGenerator.class.getName(),
                 "Per-object name constants (short name, full name, fields; for a stored object also "
-                    + "table/view/schema/column) for a hand-written consumer to reference instead of a string literal.", Tier.NATIVE, Layer.MODEL,
+                    + "table/view/schema/column), and each system's scheduled jobs and resources, for a hand-written "
+                    + "consumer to reference instead of a string literal.", Tier.NATIVE, Layer.MODEL,
                 ejectPath(SpringNamesGenerator.class));
+        register(m, "rules-names", SpringRulesNamesGenerator.class.getName(),
+                "Business-rules name constants: each entity's states, transitions and permissions, each API's "
+                    + "operations with their permissions and declared errors, and each package's permission and error lists.",
+                Tier.NATIVE, Layer.MODEL, ejectPath(SpringRulesNamesGenerator.class));
         // The generators below were wirable by class name and in no registry, so no catalog,
         // eject command or test saw them (ADR-0034 Amendment 8). Each is a generator and the writer
         // that emits its file; eject copies both.

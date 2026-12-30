@@ -236,6 +236,8 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   permission point and the declared-error answers are generated, and the body is the one piece
   written by hand. Java, Kotlin, Python and C# refuse an operation with `@transitions` at
   generation until their service layer lands.
+- *Layers: model, api, service.* **Rule names** — hunt state, transition, permission and error-code names typed as string
+  literals beside the generated constants.
 - *Layers: model, api, persistence.* **`object.report`** (`dimension.attribute`, `dimension.time`, `measure.aggregate`,
   `measure.ratio`, `measure.derived`, `segment.filter`) — hunt a hand-written `GROUP BY` query
   or view with its own endpoint, a totals table assembled in application code, and a filter
@@ -367,7 +369,7 @@ job is a finding.
 - **Function-call derived fields** (in TypeScript, C# and Python only). The subtype is registered only in the ports that implement it; a model using it does not load elsewhere, so a hand-written column there is expected.
 - **Business rules enforced in a generated service layer** (in TypeScript and Rust only). The vocabulary still loads and `verify` still checks it; a hand-written service is expected in a port with no service generator, and is not an adopter defect. Do NOT audit for the generated shape there.
 - **A typed client of an API's declared operations** (in TypeScript only). Only TypeScript generates it today; the other ports' clients are planned. A hand-written client in another port is expected, and is not an adopter defect.
-- **Business-rule names and persistence-free contract types** (in TypeScript, C# and Rust only). A port without these generators has no rule-name constants or contract types to point at: hand-written names and operation types there are expected. The declarations still drive `verify`.
+- **Persistence-free contract types** (in TypeScript, C# and Rust only). A port without this generator has no contract types to point at: hand-written operation input and output types there are expected. The declarations still drive `verify`.
 - **Eventing and batch APIs** (in no port). They load and verify; nothing is generated from them yet.
 - **Cube data model export** (in TypeScript only). A project on another port can still run the Node `meta` CLI's generator over the same model.
 - **Systems, apps, resources, roles and grants** (in no port). The vocabulary loads and verifies; the core generates no code from it.

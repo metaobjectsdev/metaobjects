@@ -149,3 +149,29 @@ fn main() {
         "manifestExport | 30 17 * * * | America/New_York\nnightlyCleanup | 0 3 * * * | UTC\n"
     );
 }
+
+#[test]
+fn a_job_name_ending_in_a_resource_suffix_does_not_collide_with_another_job() {
+    let model = r#"{
+  "metadata.root": {
+    "package": "acme::parcels",
+    "children": [
+      {
+        "system.software": {
+          "name": "Parcels",
+          "children": [
+            { "app.job": { "name": "nightly", "@schedule": "0 3 * * *" } },
+            { "app.job": { "name": "nightly_full", "@schedule": "0 4 * * 0" } }
+          ]
+        }
+      }
+    ]
+  }
+}"#;
+    let p = Scratch::project(
+        "rules-names-job-suffixes",
+        &[("metaobjects/meta.parcels.json", model)],
+    );
+    generate_all(&p, &[]);
+    assert!(p.exists("generated/acme_parcels_rules/src/parcels_jobs.rs"));
+}

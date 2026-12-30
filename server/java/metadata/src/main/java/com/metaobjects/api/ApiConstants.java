@@ -86,6 +86,10 @@ public final class ApiConstants {
     /** The derived CRUD verbs a transition or operation may not be named. */
     public static final List<String> RESERVED_OPERATION_NAMES = List.of("create", "get", "list", "update", "delete");
 
+    /** The reserved codes the enforcing service shell answers on its own (ADR-0066 §6): the head of {@link #RESERVED_ERROR_CODES}. */
+    public static final List<String> SHELL_ERROR_CODES = List.of(
+        "not_found", "forbidden", "invalid_transition", "transition_condition_failed", "state_managed");
+
     /** Wire error codes the route answers itself, so an operation's {@code @errors} may not declare them (O5); the order appears in a message. */
     public static final List<String> RESERVED_ERROR_CODES = List.of(
         "not_found", "forbidden", "invalid_transition", "transition_condition_failed", "state_managed",

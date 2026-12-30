@@ -2,15 +2,20 @@
 // every state, transition, permission and error the model declares or derives (ADR-0066), so hand
 // code that names one stops compiling when the model renames it.
 //
-// Three kinds of file, each only when the model has something to put in it:
+// Each file is written only when the model has something to put in it:
 //
 //   <Entity>Rules.g.cs        one per in-scope object.entity with a lifecycle: a nested class per
 //                             lifecycle field holding its states, initial state, terminal states,
 //                             transitions and, for each transition that derives a command, the
 //                             permission that command asks the policy about.
-//   <Api>Operations.g.cs      one per api.operational: a nested class per operation holding its
-//                             name, its permission and its declared @errors codes.
+//   <Api>Operations.g.cs      one per api.operational: the API's full name, and a nested class per
+//                             operation holding its name, its permission and its declared @errors
+//                             codes.
 //   RuleErrorCodes.g.cs       once per run: the codes the enforcing shell answers on its own.
+//   <System>Jobs.g.cs         one per system.software with a scheduled job: a nested class per job
+//                             holding its name, schedule, time zone and full name.
+//   <System>Resources.g.cs    one per system.software with a resource: a nested class per resource
+//                             holding its name, kind and full name.
 //
 // Everything here is DERIVED through the same code `verify`'s rules gate runs
 // (MetaObjects.Core.Transition), so a permission name codegen writes is the one `verify` reports.
@@ -87,6 +92,27 @@ public class RulesNamesGenerator : IGenerator
             if (ScheduledJobs(system).Count == 0) continue;
             if (RenderSystemJobs(system, ctx) is { } file) files.Add(file);
         }
+
+        var owners = ResourcesOwners(ctx);
+        foreach (var system in Systems(ctx.Root))
+        {
+            if (Include is not null && !packages.Contains(PackageBindingResolver.EffectivePackage(system) ?? "")) continue;
+            if (Resources(system).Count == 0) continue;
+            var cls = ResourcesClass(system);
+            if (Places(system, cls, ctx.Config).Select(p => owners[p]).FirstOrDefault(o => o != system.ResolutionKey()) is { } owner)
+            {
+                ctx.Warn($"rules-names: {system.ResolutionKey()}: no resources file is written, because {owner} already gives " +
+                    $"the name \"{cls}\" in the same place. Rename one, or map the packages to distinct namespaces and write " +
+                    "them apart (csharp.packageNamespaces and csharp.outputLayout \"package\" in .metaobjects/config.json).");
+                continue;
+            }
+            if (NamespaceOf(system, ctx.Config, out var refusal) is null)
+            {
+                ctx.Warn($"rules-names: {system.ResolutionKey()}: no resources file is written: {refusal}");
+                continue;
+            }
+            if (RenderSystemResources(system, ctx) is { } file) files.Add(file);
+        }
         return files;
     }
 
@@ -110,6 +136,17 @@ public class RulesNamesGenerator : IGenerator
     protected static IReadOnlyList<MetaData> ScheduledJobs(MetaData system) =>
         system.Children().Where(c => c.Type == TYPE_APP && c.SubType == APP_SUBTYPE_JOB
                 && NonEmptyStringAttr(c, APP_ATTR_SCHEDULE) is not null).ToList();
+
+    /// <summary>The <c>resource.*</c> children of a system, in declaration order.</summary>
+    protected static IReadOnlyList<MetaData> Resources(MetaData system) =>
+        system.Children().Where(c => c.Type == TYPE_RESOURCE).ToList();
+
+    /// <summary>The full name of the system whose file is being written, set before its members are:
+    /// a member a system inherits is named by the system that has it, not the one that declares it.</summary>
+    protected string SystemFullName { get; set; } = "";
+
+    /// <summary>The model address of a system's child, as the loader's systems rules write it.</summary>
+    protected string ChildFullName(MetaData child) => $"{SystemFullName}.{child.Name}";
 
     private static string? NonEmptyStringAttr(MetaData node, string attr) =>
         node.Attr(attr) is string s && s.Length > 0 ? s : null;
@@ -205,11 +242,11 @@ public class RulesNamesGenerator : IGenerator
         using (w.Braced($"public static class {cls}"))
         {
             var members = new Members($"api \"{api.Name}\" operations");
-            var first = true;
+            w.DocSummary("The API's full name.");
+            Const(w, members.Add("ApiFullName", "the generated code"), api.ResolutionKey());
             foreach (var op in Operations(api))
             {
-                if (!first) w.Blank();
-                first = false;
+                w.Blank();
                 WriteOperation(w, op, members.Add(Ident(op.Name), $"operation \"{op.Name}\""));
             }
         }
@@ -243,6 +280,7 @@ public class RulesNamesGenerator : IGenerator
     /// <summary>The <c>&lt;System&gt;Jobs.g.cs</c> file of a <c>system.software</c> with at least one scheduled job.</summary>
     protected virtual EmittedFile? RenderSystemJobs(MetaData system, GenContext ctx)
     {
+        SystemFullName = system.ResolutionKey();
         var cls = CSharpNaming.Pascal(system.Name) + "Jobs";
         var ns = Namespace(ctx, system, cls);
 
@@ -251,11 +289,11 @@ public class RulesNamesGenerator : IGenerator
         w.Blank();
         w.Line($"namespace {ns};");
         w.Blank();
-        w.DocSummary($"GENERATED — the scheduled jobs of system \"{system.Name}\": each job's name, cron schedule and time zone.");
+        w.DocSummary($"GENERATED — the scheduled jobs of system \"{system.Name}\": each job's name, cron schedule, time zone and full name.");
         using (w.Braced($"public static class {cls}"))
         {
             var members = new Members($"system \"{system.Name}\" jobs");
-            foreach (var taken in new[] { cls, "Name", "Schedule", "TimeZone" }) members.Add(taken, "the generated code");
+            foreach (var taken in new[] { cls, "Name", "Schedule", "TimeZone", "FullName" }) members.Add(taken, "the generated code");
             var first = true;
             foreach (var job in ScheduledJobs(system))
             {
@@ -278,6 +316,92 @@ public class RulesNamesGenerator : IGenerator
             Const(w, "Name", job.Name);
             Const(w, "Schedule", schedule);
             Const(w, "TimeZone", timeZone);
+            Const(w, "FullName", ChildFullName(job));
+        }
+    }
+
+    // ---- the system resources file --------------------------------------------------------------
+
+    private static string ResourcesClass(MetaData system) => CSharpNaming.Pascal(system.Name) + "Resources";
+
+    /// <summary>The <c>&lt;System&gt;Resources.g.cs</c> file of a <c>system.software</c> with at least one resource.</summary>
+    protected virtual EmittedFile? RenderSystemResources(MetaData system, GenContext ctx)
+    {
+        SystemFullName = system.ResolutionKey();
+        var cls = ResourcesClass(system);
+        var ns = Namespace(ctx, system, cls);
+
+        var w = NewWriter();
+        WriteFileHeader(w);
+        w.Blank();
+        w.Line($"namespace {ns};");
+        w.Blank();
+        w.DocSummary($"GENERATED — the resources of system \"{system.Name}\": each one's name, kind and full name.");
+        using (w.Braced($"public static class {cls}"))
+        {
+            var members = new Members($"system \"{system.Name}\" resources");
+            foreach (var taken in new[] { cls, "Name", "Kind", "FullName" }) members.Add(taken, "the generated code");
+            var first = true;
+            foreach (var resource in Resources(system))
+            {
+                if (!first) w.Blank();
+                first = false;
+                WriteResource(w, resource, members.Add(Ident(resource.Name), $"resource \"{resource.Name}\""));
+            }
+        }
+        return new EmittedFile(OutputPaths.Of(system, ctx, $"{cls}.g.cs"), w.ToString()) { SourceNode = system.ResolutionKey() };
+    }
+
+    /// <summary>One resource as a nested class.</summary>
+    protected virtual void WriteResource(CsWriter w, MetaData resource, string cls)
+    {
+        w.DocSummary($"resource.{resource.SubType} \"{resource.Name}\".");
+        using (w.Braced($"public static class {cls}"))
+        {
+            Const(w, "Name", resource.Name);
+            Const(w, "Kind", resource.SubType);
+            Const(w, "FullName", ChildFullName(resource));
+        }
+    }
+
+    /// <summary>
+    /// Which node owns each place a resources file would take, read from the whole model so that the
+    /// answer does not depend on what this entry selects. An object keeps the name it always had; then
+    /// the systems, in model order.
+    /// </summary>
+    private static Dictionary<string, string> ResourcesOwners(GenContext ctx)
+    {
+        var owners = new Dictionary<string, string>(StringComparer.Ordinal);
+        void Own(MetaData node, string cls)
+        {
+            foreach (var place in Places(node, cls, ctx.Config)) owners.TryAdd(place, node.ResolutionKey());
+        }
+        foreach (var o in ctx.Root.Objects().Where(ctx.Root.InScope)) Own(o, CSharpNaming.Pascal(o.Name));
+        foreach (var s in Systems(ctx.Root).Where(s => Resources(s).Count > 0)) Own(s, ResourcesClass(s));
+        return owners;
+    }
+
+    // The file and the type name a class takes.
+    private static IEnumerable<string> Places(MetaData node, string cls, GenConfig config)
+    {
+        yield return "file " + OutputPaths.Of(node, config, $"{cls}.g.cs");
+        if (NamespaceOf(node, config, out _) is { } ns) yield return $"type {ns}.{cls}";
+    }
+
+    /// <summary>The namespace a node's class is written in, or null with the reason it has none (a
+    /// package the project's strict package map leaves out).</summary>
+    private static string? NamespaceOf(MetaData node, GenConfig config, out string? refusal)
+    {
+        refusal = null;
+        try
+        {
+            return PackageBindingResolver.Resolve(
+                config, PackageBindingResolver.EffectivePackage(node), node.Name, fallbackContext: node.Name);
+        }
+        catch (InvalidOperationException e)
+        {
+            refusal = e.Message;
+            return null;
         }
     }
 

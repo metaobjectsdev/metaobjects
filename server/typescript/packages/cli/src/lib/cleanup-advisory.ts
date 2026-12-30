@@ -678,8 +678,9 @@ export function scanUnconsumedCategories(opts: UnconsumedScanOptions): Unconsume
 
 /** Keys whose string value in a `<Entity>Names` constant is a physical name worth importing. */
 const PHYSICAL_KEYS = new Set(["table", "view", "materializedView", "storedProc", "tableFunction", "schema", "column"]);
-/** Keys of a `rules.names.ts` constant whose values are descriptive, not a name to import. */
-const RULES_SKIP_KEYS = new Set(["field", "kind", "lifecycle"]);
+/** Keys of a `rules.names.ts` constant this rule does not look for: descriptive values, and an
+ *  operation's own name and API, which a file may spell for reasons of its own. */
+const RULES_SKIP_KEYS = new Set(["field", "kind", "lifecycle", "name", "api"]);
 
 /** Precision filter: long enough, and not a plain lowercase word a literal is often by chance. */
 function isDistinctive(value: string): boolean {
