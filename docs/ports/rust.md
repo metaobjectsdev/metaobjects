@@ -3,9 +3,9 @@
 The Rust port is a full language of 1.3.0 ([ADR-0065](../../spec/decisions/ADR-0065-rust-is-the-sixth-port.md)).
 It reads a project, validates it, serializes it and generates code from it, and it is held to the
 same shared conformance corpora as the other five ports. Its command, `cargo meta`, runs the whole
-codegen loop on a JSON or YAML model: `init`, `gen`, `verify --codegen`, `verify --templates` and `eject`. Eighteen
+codegen loop on a JSON or YAML model: `init`, `gen`, `verify --codegen`, `verify --templates` and `eject`. Nineteen
 generators ship — from the model crate through the store, the rules, the service and its axum routes
-to a typed client, its commands, prompt helpers, `requirement-tests`, the opt-in `shared-model` publisher and four opt-in
+to a typed client, its commands, prompt helpers, `requirement-tests`, the opt-in `names` constants, the opt-in `shared-model` publisher and four opt-in
 docs generators — and a project chooses which of them run in
 `metaobjects.config.json`. A generated service passes 149 scenarios of the shared API-contract corpus
 over HTTP (see [Conformance](#conformance)); [`examples/rust-service/`](../../examples/rust-service/README.md)
@@ -38,7 +38,7 @@ The loader is the `metaobjects` crate, and the workspace at `server/rust/` adds 
 | Report shapes | `metaobjects::report_shape::report_shape` derives an `object.report`'s fields (FR-044 Table B, with Table C's `required`): each dimension and measure, its subtype, and the `@of` field it takes its type from. It byte-matches `fixtures/persistence-conformance/report-shapes.json`, as every port does. |
 | Docs view | `metaobjects::docs_view::build` builds the port-neutral docs view (`docs/features/docs-view.md`) from the loaded model, with the requirement ledger, the generated files and the routes when it is given them. It byte-matches `fixtures/explorer-conformance/`, as every port does. |
 | Metadata routes | `metaobjects::meta_endpoint` holds the bodies of `GET /_meta` (`meta_json`) and `GET /_meta/docs` (`docs`, with its ETag and the `If-None-Match` check), framework-free, for the host to mount ([Metadata API](../features/metadata-api.md#rust--axum)). |
-| Code generation (`cargo meta`) | The run engine, eighteen generators (`entity`, `rules-names`, `contract-types`, `repository`, `service`, `service-routes`, `client`, `commands`, `render-helper`, `output-parser`, `output-prompt`, the opt-in `security-tests` suite — proving 401/403/granted and `limit_too_large` over `tower::ServiceExt::oneshot`, omitting route inventory because axum exposes no route table — `requirement-tests`, the opt-in `shared-model` publisher, and four opt-in docs generators: `metamodel-docs`, the metamodel reference pages rendered from the shared Mustache set, `requirements` and `agent-docs`, the requirement and agent pages read off the docs view, and `docs-site`, the model explorer), the codegen, template, rules, model-rules and requirement drift gates and `eject`. See [The command](#the-command-cargo-meta) and [What `gen` writes](#what-gen-writes) below. |
+| Code generation (`cargo meta`) | The run engine, nineteen generators (`entity`, the opt-in `names`, `rules-names`, `contract-types`, `repository`, `service`, `service-routes`, `client`, `commands`, `render-helper`, `output-parser`, `output-prompt`, the opt-in `security-tests` suite — proving 401/403/granted and `limit_too_large` over `tower::ServiceExt::oneshot`, omitting route inventory because axum exposes no route table — `requirement-tests`, the opt-in `shared-model` publisher, and four opt-in docs generators: `metamodel-docs`, the metamodel reference pages rendered from the shared Mustache set, `requirements` and `agent-docs`, the requirement and agent pages read off the docs view, and `docs-site`, the model explorer), the codegen, template, rules, model-rules and requirement drift gates and `eject`. See [The command](#the-command-cargo-meta) and [What `gen` writes](#what-gen-writes) below. |
 
 ## The command: `cargo meta`
 
@@ -78,7 +78,7 @@ and the same `git` + `rev` on a `metaobjects` dependency). The candidate log
 The generators a project runs are the list in `metaobjects.config.json` at the project root, the way the
 other ports choose theirs (`metaobjects.config.ts`, `codegen/Generators.cs`, the pom,
 `metaobjects.config.yaml`). `cargo meta init` writes every shipped generator but the opt-in
-ones: the transport, `service-routes`, which `cargo meta init --transport` adds, the
+ones: the transport, `service-routes`, which `cargo meta init --transport` adds, [`names`](#names-the-names-of-every-object), the
 [`shared-model`](#shared-model-publishing-a-shared-model) publisher, and the four docs
 generators, `metamodel-docs`, `requirements`, `agent-docs` and `docs-site`, which you add by name. Delete a line to stop running
 one, and no eject is needed:
@@ -101,7 +101,7 @@ naming the options it takes). Of the shipped generators only `shared-model`, `me
 (`metamodel-docs` and `agent-docs` take `subDir`; `docs-site` takes the six in [its section](#docs-site-the-model-explorer);
 `shared-model` the six in [its section](#shared-model-publishing-a-shared-model)), so
 any other option fails the run, also a run `--generators` narrows to other generators. A project with
-no such file runs every generator but `service-routes`, `shared-model` and the four docs generators, which run
+no such file runs every generator but `service-routes`, `names`, `shared-model` and the four docs generators, which run
 only when they are listed: an HTTP server is a choice the project makes, not a default, and so are
 the metamodel reference pages and the model explorer. A generator that leaves the list has its files removed
 on the next `gen` (a file somebody edited is refused by name instead), and the run fails, naming the
@@ -128,6 +128,7 @@ per generator, plus one shared crate per generator. For a package `shop`:
 ```text
 generated/
   shop/           entity     the model: structs, enums, create and patch bodies, validate()
+  shop_names/     names      a module per object: its short and full name, its field names, its table and column names (when listed)
   shop_client/    client     a typed HTTP client and list query per served entity
   shop_cli/       commands   clap commands over the client
   shop_prompts/   render-helper   a typed render function per template (when the package has templates)
@@ -362,6 +363,42 @@ match got.value {
     None => log_the_report(&got.outcome.report),
 }
 ```
+
+### `names`: the names of every object
+
+`names` writes a `<package>_names` crate with no dependencies: a module per object, value objects
+and reports included, of `pub const` strings. Name an object through it, and a rename of that object
+in the model stops the code from compiling.
+
+```rust
+// generated/shop_names/src/lib.rs (excerpt)
+pub mod order {
+    pub const TYPE: &str = "object";
+    pub const SUB_TYPE: &str = "entity";
+    /// Short name: unique inside its package; what the object manager takes.
+    pub const NAME: &str = "Order";
+    /// Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+    pub const FULL_NAME: &str = "shop::Order";
+    pub const TABLE: &str = "orders";
+
+    pub mod field {
+        pub const PLACED_AT: &str = "placedAt";
+    }
+
+    pub mod column {
+        pub const PLACED_AT: &str = "placed_at";
+    }
+}
+```
+
+`TABLE` is `VIEW`, `MATERIALIZED_VIEW`, `PROC` or `FUNCTION` for a source of that `@kind`, a read
+replica's is prefixed with its role (`REPLICA_VIEW`), and `SCHEMA` is there when `@schema` is. A
+member of a flattened value object is a column of its owner (`column::SHIP_TO_STREET`). An object no
+table holds has `NAME`, `FULL_NAME` and `field`, and nothing about a table or a column. An abstract
+object gets a module only when a stored object extends it, with its columns and no table.
+
+It is **opt-in**: it runs only when `metaobjects.config.json` lists `names`. Two names that become
+one constant, one module or one crate are refused with `ERR_NAME_COLLISION`, naming both.
 
 ### `rules-names` and `contract-types`: the rules layers
 

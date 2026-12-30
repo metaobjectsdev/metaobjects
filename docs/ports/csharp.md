@@ -515,7 +515,8 @@ The codegen emits:
   filterable and sortable (on a report an enum dimension sorts too; an entity's enum field
   does only when marked, under `RoutesSort.Declared`). A derived field that can be null is a
   nullable member (`long?`, `decimal?`); a measure with `@default`, and in a `@spine` report a key or `@required` column of the spine
-  entity, is not (`long`, `decimal`). No names artifact. An enum dimension reaches the wire
+  entity, is not (`long`, `decimal`). The opt-in `names` generator writes `<Report>Names.g.cs`, its view and
+  column names included. An enum dimension reaches the wire
   as its string symbol only when the host serializes enums as strings (`ConfigureHttpJsonOptions` with a
   `JsonStringEnumConverter`): the routes return the row object and the host owns serialization.
   See [reporting](../features/reporting.md#how-a-report-is-served).
@@ -753,14 +754,14 @@ on write. `TimeSpan`'s own range is the only limit: a longer span is refused, ne
 `DurationWire.g.cs` is emitted once per namespace that has a duration, and an owned `routes`
 generator also copies `DurationWire.cs`.
 
-### `<Entity>Names` — the physical names, as constants
+### `<Entity>Names` — the names, as constants
 
 `names` is opt-in — list `new MetaObjects.Codegen.Generators.NamesGenerator()` in
 `codegen/Generators.cs` (`dotnet meta gen --list` names the whole catalog). Listing a generator is not
 owning it: to change what `names` emits, `dotnet meta eject names` copies its source
 into `codegen/generators/` (see "Own a generator" above). When listed, a project gets
-`<Entity>Names.g.cs`. It carries the physical
-database names for one object as `const string`s:
+one `<Entity>Names.g.cs` per object. It carries that object's short name, full name and field
+names as `const string`s, and its physical database names when a table or view holds it:
 
 ```csharp
 // SubscriberNames.g.cs (using/namespace elided)
@@ -768,7 +769,10 @@ public abstract class SubscriberNames
 {
     public const string Type = "object";
     public const string SubType = "entity";
+    /// <summary>Short name: unique inside its package; what the object manager takes.</summary>
     public const string Name = "Subscriber";
+    /// <summary>Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.</summary>
+    public const string FullName = "acme::Subscriber";
 
     public const string SourcePrimaryType = "source";
     public const string SourcePrimarySubType = "rdb";
@@ -791,6 +795,15 @@ public abstract class SubscriberNames
     };
 }
 ```
+
+**An object with no table has names too.** A value object, and a projection or report with no
+source, gets `Type`, `SubType`, `Name`, `FullName` and one `<Field>Field` per field, and nothing
+about a table or a column. An abstract object gets a class only when a stored object extends it.
+A new file never takes a name another object's file already has: that object is skipped with
+a warning naming it.
+Upgrading to 1.4.1 adds files: a project that already lists the generator gets one for each
+value object, and for each projection and report with no source, on its next `gen`. An ejected copy from before 1.4.1
+writes none until you eject it again.
 
 **The artifact mirrors the metadata tree.** Every node it describes — the object, each
 `source.rdb`, each identity, each index — carries its own `Type`, `SubType` and `Name`,

@@ -104,7 +104,7 @@ the pluralized snake_case name (`InvoicesByMonth` is `/invoices_by_months`), wit
 wired, and filter and sort on every derived field whose type has filter operators (an `object` or
 `map` derived field is neither filterable nor sortable), `405` on `POST` and no `/{id}`
 route. A report with
-no `source.*` is checked at load and generates nothing.
+no `source.*` is checked at load and generates only its names (the `names` generator).
 
 A report `@from` a TPH subtype is refused when its view is derived (the subtype shares its
 base's table): declare it `@from` the base with an `@filter` on the discriminator field.

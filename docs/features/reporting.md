@@ -697,8 +697,8 @@ encodings"), applied to the column types above:
 | Port | Generated |
 |---|---|
 | TypeScript | `<R>.ts` (Drizzle view binding, Zod read schema, row type, descriptor, filter and sort allowlists), `<R>.queries.ts` (the list query only), `<R>.routes.ts` (and `<R>.routes.hono.ts` from the Hono routes generator), `<R>.names.ts`, `<R>.hooks.ts` (the TanStack list hook only) with the `<R>.meta.ts` descriptor it imports, the barrel export |
-| C# | `<R>.g.cs` (keyless row class) and its `DbContext` mapping, `<R>Routes.g.cs`, `<R>FilterAllowlist.g.cs` |
-| Java | `<R>Dto`, `<R>Repository` (`list` and `count` only), `<R>FilterAllowlist`, `<R>Controller` |
+| C# | `<R>.g.cs` (keyless row class) and its `DbContext` mapping, `<R>Routes.g.cs`, `<R>FilterAllowlist.g.cs`, and `<R>Names.g.cs` when the opt-in `names` is wired |
+| Java | `<R>Dto`, `<R>Repository` (`list` and `count` only), `<R>FilterAllowlist`, `<R>Controller`, and `<R>Names` when the opt-in `SpringNamesGenerator` is wired |
 | Kotlin | `<R>Table` (Exposed), the `<R>` data class, `<R>FilterAllowlist`, `<R>Controller`, and `<R>Names` when the opt-in `KotlinNamesGenerator` is wired |
 | Python | `<R>.py` (Pydantic row model), `<snake>_filter_allowlist.py`, `<snake>_router.py`, `<snake>_names.py` |
 
@@ -710,10 +710,10 @@ hook generator asks `servesClientHooks`, which is true for a served report; the 
 generators ask `servesClientTier`, which is false for one. A hook generator you own was
 copied with the predicate it had then and emits no report hook until you resync it
 (`meta eject hooks`, then merge your edits); the other UI generators you own need
-nothing. TypeScript, Python and Kotlin write a names artifact from the report's read model: the
-view name and one constant per derived column, for hand-written SQL over the view to use.
-Kotlin's is opt-in like every `<Entity>Names`, and its Exposed table still binds the view and
-its columns by literal, as C# and Java do, which write no names artifact for a report. These
+nothing. Every port's opt-in `names` generator writes a names artifact from the report's read model: its
+short and full name, the view name and one constant per derived column, for hand-written SQL over
+the view to use. Kotlin's Exposed table still binds the view and its columns by literal, as C#
+does. A concrete report with no view gets its names there too, with no view or column. These
 are reference helpers, not core: copy and own them with your port's `eject`.
 
 **The documentation generators.** Every report gets a model page (kind `report`, its `@from`, its view or

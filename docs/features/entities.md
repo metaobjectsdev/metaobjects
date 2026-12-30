@@ -163,7 +163,7 @@ add C#'s `-sis` → `-ses` rule).
 `@metaobjectsdev/codegen-ts` emits one file per entity with a Drizzle table, a Zod
 schema, a TS type, and (with `queriesFile()` + `routesFile()`) typed finders and
 Fastify routes. `namesFile()` — wired by `meta init` — emits `Author.names.ts` beside
-it, holding the physical table and column names as constants; the table binding
+it, holding the short name, the full name, and the physical table and column names as constants; the table binding
 references those rather than respelling them.
 
 ```ts
@@ -171,7 +171,10 @@ references those rather than respelling them.
 export const AuthorNames = {
   type: "object",
   subType: "entity",
+  /** Short name: unique inside its package; what the object manager takes. */
   name: "Author",
+  /** Full name: package and name, unique in the whole model; what timers, logs and loader lookups take. */
+  fullName: "acme::blog::Author",
   sources: {
     primary: { type: "source", subType: "rdb", kind: "table", table: "authors" },
   },

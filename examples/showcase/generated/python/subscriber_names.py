@@ -9,7 +9,10 @@ from typing import Final
 
 SUBSCRIBER_TYPE: Final[str] = "object"
 SUBSCRIBER_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 SUBSCRIBER_NAME: Final[str] = "Subscriber"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+SUBSCRIBER_FULL_NAME: Final[str] = "acme::Subscriber"
 
 SUBSCRIBER_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 SUBSCRIBER_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"
