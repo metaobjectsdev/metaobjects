@@ -181,7 +181,7 @@ public class CodegenCompileConformanceTests
 
         // FR-044 — every view-backed report of the corpus (twenty-five today) generates a keyless
         // row class and a filter allowlist (their routes file is in the excluded framework tier),
-        // and no names artifact. Named, because a compile gate passes trivially over a file that
+        // and, when the selection has the names generator, a names artifact. Named, because a compile gate passes trivially over a file that
         // was never emitted. ProgramRoster, ProgramLongWeeks and FitnessTotalsFilled carry
         // @spine / a measure @default; the rest reach the numeric, temporal, boolean/uuid/
         // int-enum, multi-hop, self-reference and empty-scope vocabulary the first nine do not.
@@ -197,8 +197,8 @@ public class CodegenCompileConformanceTests
             Assert.True(files.Any(f => Leaf(f.Path) == report + ".g.cs"), $"no row class was generated for report {report}");
             Assert.True(files.Any(f => Leaf(f.Path) == report + "FilterAllowlist.g.cs"),
                 $"no filter allowlist was generated for report {report}");
-            Assert.False(files.Any(f => Leaf(f.Path).StartsWith(report + "Names", StringComparison.Ordinal)),
-                $"report {report} leaked into the names tier");
+            Assert.True(includeNames == files.Any(f => Leaf(f.Path) == report + "Names.g.cs"),
+                $"report {report}: a names artifact is written exactly when the selection has the generator");
         }
 
         if (isTemplateTier)

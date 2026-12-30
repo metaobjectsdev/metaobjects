@@ -12,7 +12,10 @@ public abstract class CouponAuthNames : AuthNames
 {
     public new const string Type = "object";
     public new const string SubType = "entity";
+    /// <summary>Short name: unique inside its package; what the object manager takes.</summary>
     public new const string Name = "CouponAuth";
+    /// <summary>Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.</summary>
+    public new const string FullName = "fitness::CouponAuth";
 
     public const string CouponAmountField = "couponAmount";
     public const string CouponAmountColumn = "couponAmount";

@@ -1,7 +1,7 @@
-// names-generator — emits one <Entity>Names.g.cs per object with a declared (or
-// inherited) primary source (#248): GENERATED per-object physical database name
-// constants (spec A1/A2/A6) a hand-written consumer references instead of a string
-// literal.
+// names-generator — emits one <Entity>Names.g.cs per object: GENERATED name constants
+// (spec A1/A2/A6) a hand-written consumer references instead of a string literal. Every object
+// gets its short name, its full name and its field names. One with a declared (or inherited)
+// primary source also gets its physical database names (#248); one with no source gets none.
 //
 // The artifact MIRRORS THE METADATA TREE. Every node it describes — the object, each
 // source, each identity, each index — carries its own `type`, `subType` and `name`, and a
@@ -28,7 +28,7 @@ using static MetaObjects.Persistence.Source.SourceConstants;
 
 namespace MetaObjects.Codegen.Generators;
 
-/// <summary>Generates one <c>&lt;Entity&gt;Names.g.cs</c> per object with a declared primary source.</summary>
+/// <summary>Generates one <c>&lt;Entity&gt;Names.g.cs</c> per object.</summary>
 public class NamesGenerator : PerEntityGenerator
 {
     public override string Name => "names";
@@ -44,22 +44,25 @@ public class NamesGenerator : PerEntityGenerator
     /// <summary>
     /// Pass 1 — every matched object that participates in the database (#248). Pass 2 — the
     /// abstract bases those participants EXTEND, each carrying the columns it declares so a
-    /// child states them once rather than restating its parent's.
+    /// child states them once rather than restating its parent's. Pass 3 — every other matched
+    /// object: a value object, a report no view serves, an entity or projection with no source.
+    /// Its file carries its names and its field names only.
     /// <para>Pass 2 is reached by walking UP from a participant, never by scanning for
-    /// abstracts: that is what keeps #248 intact. A sourceless object nothing persistable
-    /// extends — an <c>object.value</c>, say — is not reached, so it acquires no artifact
-    /// and no phantom participation.</para>
+    /// abstracts: that is what keeps #248 intact. An object pass 3 writes has no source member and
+    /// no column member, so it acquires no phantom participation.</para>
     /// </summary>
     public override IEnumerable<EmittedFile> Generate(GenContext ctx)
     {
         Fx = CSharpNaming.FrameworkPrefix(ctx.Config);
+        // By full name: two packages may each hold an object of one short name.
         var emitted = new HashSet<string>(StringComparer.Ordinal);
         var files = new List<EmittedFile>();
 
-        var participants = ctx.Narrow(Include).Entities.Where(Filter).ToList();
+        var matched = Objects(ctx.Narrow(Include)).Where(Filter).ToList();
+        var participants = matched.Where(IsStored).ToList();
         foreach (var entity in participants)
         {
-            emitted.Add(entity.Name);
+            emitted.Add(entity.ResolutionKey());
             // A null here is an override's "no file for this one"; stock Render never answers null
             // for a participant (it throws, below).
             if (Render(entity, ctx, fragment: false) is { } file) files.Add(file);
@@ -67,35 +70,131 @@ public class NamesGenerator : PerEntityGenerator
 
         foreach (var entity in participants)
         {
-            for (var sup = CSharpNaming.NamesArtifactSuperOf(entity); sup is not null;
-                 sup = CSharpNaming.NamesArtifactSuperOf(sup))
+            foreach (var sup in NamesAncestors(entity))
             {
                 // Already emitted, and so is everything above it.
-                if (!emitted.Add(sup.Name)) break;
-                // "Fragment" means "declares no source", so it is DERIVED rather than
-                // asserted. Hardcoding true was right for the shape this pass was written
-                // for — an abstract base with columns and no table — and wrong for the one
-                // it also reaches: a scoped run walks up to a TPH BASE, which owns the
-                // shared table, and a fragment renders no source members at all while the
-                // subtype's class still inherits them.
-                var fragment = Render(sup, ctx,
-                    fragment: SourceResolution.PrimaryRdbSource(sup) is null);
-                if (fragment is not null) files.Add(fragment);
+                if (!emitted.Add(sup.ResolutionKey())) break;
+                AddAncestor(sup);
             }
         }
+
+        var rest = matched.Where(o => !IsStored(o)).ToList();
+        if (rest.Count == 0) return files;
+        // Read from the whole model, never from what this entry or this run selected: what a file
+        // holds, and which object owns a contested name, must not depend on the selection.
+        var model = Objects(ctx, wholeModel: true).ToList();
+        var ancestors = model.Where(IsStored).SelectMany(NamesAncestors)
+            .Select(o => o.ResolutionKey()).ToHashSet(StringComparer.Ordinal);
+        var owners = NameOwners(model, ancestors, ctx.Config);
+        foreach (var obj in rest)
+        {
+            var key = obj.ResolutionKey();
+            if (!emitted.Add(key)) continue;
+            // A stored object's class extends this one, so it is that object's column fragment.
+            if (ancestors.Contains(key)) { AddAncestor(obj); continue; }
+            var cls = CSharpNaming.NamesClassName(obj);
+            var taken = Claims(obj, cls, ctx.Config).FirstOrDefault(c => owners[c] != key);
+            if (taken is not null)
+            {
+                ctx.Warn($"names: {key}: no names file is written, because {owners[taken]} already gives the name " +
+                    $"\"{cls}\" in the same place. Rename one, or map the packages to distinct namespaces and write " +
+                    "them apart (csharp.packageNamespaces and csharp.outputLayout \"package\" in .metaobjects/config.json).");
+                continue;
+            }
+            if (NamespaceOf(obj, ctx.Config, out var refusal) is null)
+            {
+                ctx.Warn($"names: {key}: no names file is written: {refusal}");
+                continue;
+            }
+            if (Render(obj, ctx, fragment: false) is { } file) files.Add(file);
+        }
         return files;
+
+        void AddAncestor(MetaObject sup)
+        {
+            // "Fragment" means "declares no source", so it is DERIVED rather than
+            // asserted. Hardcoding true was right for the shape this pass was written
+            // for — an abstract base with columns and no table — and wrong for the one
+            // it also reaches: a scoped run walks up to a TPH BASE, which owns the
+            // shared table, and a fragment renders no source members at all while the
+            // subtype's class still inherits them.
+            if (Render(sup, ctx, fragment: SourceResolution.PrimaryRdbSource(sup) is null) is { } file) files.Add(file);
+        }
     }
 
-    // #248: participation derives from a declared primary source, never from the
-    // object subtype — never gate on IsEntity()/abstract/etc. A cheap existence check;
-    // the strategy-sensitive full resolve happens once, in GenerateOne, against the real
-    // ctx.Config.ColumnNamingStrategy. The divergence refusal is not this generator's to
+    // A run's entity set never holds a report (CodegenRunner), so the reports come from the root,
+    // held to the same scope. A dependency's report is not this project's to generate for.
+    private static IEnumerable<MetaObject> Objects(GenContext ctx, bool wholeModel = false) =>
+        (wholeModel ? ctx.Root.Objects().Where(ctx.Root.InScope) : ctx.Entities).Where(o => !o.IsReport())
+        .Concat(ctx.Root.Objects().Where(o => o.IsReport() && !o.IsAbstract && ctx.Root.InScope(o)
+            && (wholeModel || (ctx.Scope?.Invoke(o) ?? true))));
+
+    /// <summary>True when a table, a view or a procedure holds the object (#248: a declared or
+    /// inherited primary source decides, never the object subtype).</summary>
+    private static bool IsStored(MetaObject obj) =>
+        obj.IsReport() ? ReportRows.IsViewBacked(obj) : CSharpNaming.HasPrimarySource(obj);
+
+    private static IEnumerable<MetaObject> NamesAncestors(MetaObject obj)
+    {
+        for (var sup = CSharpNaming.NamesArtifactSuperOf(obj); sup is not null;
+             sup = CSharpNaming.NamesArtifactSuperOf(sup))
+            yield return sup;
+    }
+
+    /// <summary>
+    /// Which object owns each generated name and file in the whole model. A file for an object with
+    /// no source is additional to what a project had, so it never takes a name from a file that was
+    /// there before: stored objects and their bases come first, then the objects' own classes (one
+    /// may itself be called <c>AddressNames</c>), then the rest in model order.
+    /// </summary>
+    private static Dictionary<string, string> NameOwners(
+        IReadOnlyList<MetaObject> model, IReadOnlySet<string> ancestors, GenConfig config)
+    {
+        var owners = new Dictionary<string, string>(StringComparer.Ordinal);
+        void Own(IEnumerable<MetaObject> objects, Func<MetaObject, string> className)
+        {
+            foreach (var o in objects)
+                foreach (var claim in Claims(o, className(o), config))
+                    owners.TryAdd(claim, o.ResolutionKey());
+        }
+        bool First(MetaObject o) => IsStored(o) || ancestors.Contains(o.ResolutionKey());
+        Own(model.Where(First), CSharpNaming.NamesClassName);
+        Own(model, o => CSharpNaming.Pascal(o.Name));
+        Own(model.Where(o => !First(o) && !o.IsAbstract), CSharpNaming.NamesClassName);
+        return owners;
+    }
+
+    // The type name and the file a class takes.
+    private static IEnumerable<string> Claims(MetaObject obj, string cls, GenConfig config)
+    {
+        yield return "file " + OutputPaths.Of(obj, config, $"{cls}.g.cs");
+        if (NamespaceOf(obj, config, out _) is { } ns) yield return $"type {ns}.{cls}";
+    }
+
+    /// <summary>The namespace the object's class is written in, or null with the reason it has none
+    /// (a package the project's strict package map leaves out).</summary>
+    private static string? NamespaceOf(MetaObject obj, GenConfig config, out string? refusal)
+    {
+        refusal = null;
+        try
+        {
+            return PackageBindingResolver.Resolve(
+                config, PackageBindingResolver.EffectivePackage(obj), obj.Name, fallbackContext: obj.Name);
+        }
+        catch (InvalidOperationException e)
+        {
+            refusal = e.Message;
+            return null;
+        }
+    }
+
+    // Every object has names, except an abstract one nothing stored extends: code names it only
+    // through the objects that extend it. An abstract object with its own primary source is a TPH
+    // base, which owns the shared table. The divergence refusal is not this generator's to
     // own and never was — it lives in MetaObjects.Meta.SourceResolution, which every
     // caller that resolves a physical name goes through, codegen and runtime alike.
-    // FR-044 — a report has no names artifact (ResolveObjectNames answers null for one):
-    // its generated row binds its view and columns by literal.
     public override bool Filter(MetaObject entity) =>
-        !entity.IsReport() && CSharpNaming.HasPrimarySource(entity);
+        !entity.IsAbstract || (!entity.IsReport() && CSharpNaming.HasPrimarySource(entity));
 
     protected override EmittedFile GenerateOne(MetaObject entity, GenContext ctx) =>
         Render(entity, ctx, fragment: false)
@@ -103,8 +202,13 @@ public class NamesGenerator : PerEntityGenerator
 
     /// <summary>One emitted constant: its member name, its declaration body, the metadata
     /// node it came from (named in the collision refusal, so a failure points at the model), and an
-    /// optional attribute line above it.</summary>
-    protected readonly record struct Member(string Name, string Decl, string NodePath, string? Attribute = null);
+    /// optional attribute line and one-line doc above it.</summary>
+    protected readonly record struct Member(
+        string Name, string Decl, string NodePath, string? Attribute = null, string? Doc = null);
+
+    private const string ShortNameDoc = "Short name: unique inside its package; what the object manager takes.";
+    private const string FullNameDoc =
+        "Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.";
 
     // A @storage: flattened field's own column constant names no column of the table: its members
     // are the columns. It is still emitted (owned copies and existing code that read it must keep
@@ -148,7 +252,8 @@ public class NamesGenerator : PerEntityGenerator
         [
             Str(CSharpNaming.Pascal(CSharpNaming.MEMBER_TYPE), n.Type, "object"),
             Str(CSharpNaming.Pascal(CSharpNaming.MEMBER_SUB_TYPE), n.SubType, "object"),
-            Str(CSharpNaming.Pascal(CSharpNaming.MEMBER_NAME), n.Name, "object"),
+            Str(CSharpNaming.Pascal(CSharpNaming.MEMBER_NAME), n.Name, "object") with { Doc = ShortNameDoc },
+            Str(CSharpNaming.Pascal(CSharpNaming.MEMBER_FULL_NAME), n.FullName, "object") with { Doc = FullNameDoc },
         ]);
 
         var sources = ownOnly ? n.OwnSources : n.Sources;
@@ -231,6 +336,7 @@ public class NamesGenerator : PerEntityGenerator
             CSharpNaming.Pascal(CSharpNaming.MEMBER_TYPE),
             CSharpNaming.Pascal(CSharpNaming.MEMBER_SUB_TYPE),
             CSharpNaming.Pascal(CSharpNaming.MEMBER_NAME),
+            CSharpNaming.Pascal(CSharpNaming.MEMBER_FULL_NAME),
         };
         foreach (var (role, src) in n.Sources)
         {
@@ -265,8 +371,8 @@ public class NamesGenerator : PerEntityGenerator
     /// <summary>
     /// The member names this artifact's BASE CLASS CHAIN already declares — what a member
     /// emitted here would HIDE, so it is emitted with <c>new</c>.
-    /// <para>Not cosmetic: every artifact now declares <c>Type</c>/<c>SubType</c>/<c>Name</c>
-    /// of its own, so every derived one hides three of its base's members (CS0108). A
+    /// <para>Not cosmetic: every artifact now declares <c>Type</c>/<c>SubType</c>/<c>Name</c>/<c>FullName</c>
+    /// of its own, so every derived one hides four of its base's members (CS0108). A
     /// generator that emits warnings trains a reader to ignore them.</para>
     /// </summary>
     private static HashSet<string> InheritedMembers(MetaObject obj, ColumnNamingStrategy strategy)
@@ -291,7 +397,8 @@ public class NamesGenerator : PerEntityGenerator
     /// Hook — the one <c>&lt;Entity&gt;Names.g.cs</c> file for <paramref name="entity"/>, or null for
     /// none. Called once per artifact: for every participant (<paramref name="fragment"/> false), and
     /// for every base a participant extends (true when that base declares no source of its own, so
-    /// its artifact carries columns only). Override to adjust the file base returns, or to emit none
+    /// its artifact carries columns only), and for every other object (false; it has names and no
+    /// columns). Override to adjust the file base returns, or to emit none
     /// for an object whose names an adopter supplies itself.
     /// </summary>
     protected virtual EmittedFile? Render(MetaObject entity, GenContext ctx, bool fragment)
@@ -302,8 +409,10 @@ public class NamesGenerator : PerEntityGenerator
         // A3: the SAME resolver the EF Core bindings are meant to call, with the same
         // arguments, in the same run — CSharpNaming.ResolveObjectNames (beside
         // NamesClassName) is the ONE place a data name is resolved.
-        var names = fragment
-            ? CSharpNaming.ResolveSuperFragmentNames(entity, strategy)
+        var stored = fragment || IsStored(entity);
+        var names = fragment ? CSharpNaming.ResolveSuperFragmentNames(entity, strategy)
+            : !stored ? CSharpNaming.ResolveNamesOnly(entity, ctx.Root)
+            : entity.IsReport() ? CSharpNaming.ResolveReportNames(entity, ctx.Root, strategy)
             : CSharpNaming.ResolveObjectNames(entity, strategy);
         if (names is null)
         {
@@ -335,9 +444,18 @@ public class NamesGenerator : PerEntityGenerator
         foreach (var m in MemberGroups(names, ownOnly: false).SelectMany(g => g))
         {
             if (byMember.TryGetValue(m.Name, out var first))
+            {
+                // An object with no source had no file before, so its names never stop a run.
+                if (!stored || entity.IsReport())
+                {
+                    ctx.Warn($"names: {entity.ResolutionKey()}: no names file is written, because {first} and " +
+                        $"{m.NodePath} both yield the constant \"{m.Name}\". Rename one to get it.");
+                    return null;
+                }
                 throw new ModelRefusedException(
                     $"{entity.Name}: {first} and {m.NodePath} both yield the constant member " +
                     $"\"{m.Name}\". Rename one, or give it an explicit @column.");
+            }
             byMember[m.Name] = m.NodePath;
         }
 
@@ -350,7 +468,8 @@ public class NamesGenerator : PerEntityGenerator
         // object resolves a field differently from its base (a flattened field redeclared as
         // jsonb, say), a base constant can name a column this table does not have; then the
         // artifact is emitted complete, with no base, rather than inheriting it.
-        var inherited = InheritedMembers(entity, strategy);
+        // An object nothing stores is written flat, with no base class and so nothing to hide.
+        var inherited = superCls is null ? [] : InheritedMembers(entity, strategy);
         var full = MemberGroups(names, ownOnly: false).SelectMany(g => g).Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
         if (superCls is not null && !inherited.IsSubsetOf(full))
         {
@@ -383,7 +502,8 @@ public class NamesGenerator : PerEntityGenerator
         // per-package override is configured.
         w.Line($"namespace {ns};");
         w.Blank();
-        WriteTypeDoc(w, entity);
+        if (stored) WriteTypeDoc(w, entity);
+        else WriteNamesOnlyTypeDoc(w, entity);
         // `abstract class`, not `static class`: a static class can neither inherit nor be
         // inherited, and this artifact now extends its parent's rather than restating it.
         // Abstract keeps the "never instantiate this" guarantee a static class gave, and a
@@ -393,7 +513,7 @@ public class NamesGenerator : PerEntityGenerator
         using (w.Braced($"public abstract class {cls}{extends}"))
         {
             WriteMembers(w, groups.Where(g => g.Count > 0), inherited);
-            WriteColumnsByField(w, names, hasBase: superCls is not null);
+            if (stored) WriteColumnsByField(w, names, hasBase: superCls is not null);
         }
 
         return new EmittedFile(OutputPaths.Of(entity, ctx, $"{cls}.g.cs"), w.ToString()) { SourceNode = entity.ResolutionKey() };
@@ -418,6 +538,10 @@ public class NamesGenerator : PerEntityGenerator
     protected virtual void WriteTypeDoc(CsWriter w, MetaObject entity) => w.DocSummary(
         $"GENERATED — per-object physical database names for {CSharpNaming.Pascal(entity.Name)} (spec A1/A2/A6).");
 
+    /// <summary>The XML doc on the class of an object no table, view or procedure stores.</summary>
+    protected virtual void WriteNamesOnlyTypeDoc(CsWriter w, MetaObject entity) => w.DocSummary(
+        $"GENERATED — the names of {CSharpNaming.Pascal(entity.Name)} and of its fields. No table, view or procedure stores it.");
+
     /// <summary>The constants, one group after another, a blank line after each.</summary>
     protected virtual void WriteMembers(CsWriter w, IEnumerable<List<Member>> groups, IReadOnlySet<string> inherited)
     {
@@ -425,6 +549,7 @@ public class NamesGenerator : PerEntityGenerator
         {
             foreach (var m in group)
             {
+                if (m.Doc is { } doc) w.Line($"/// <summary>{doc}</summary>");
                 if (m.Attribute is { } attribute) w.Line(attribute);
                 w.Line($"public {(inherited.Contains(m.Name) ? "new " : "")}{m.Decl}");
             }

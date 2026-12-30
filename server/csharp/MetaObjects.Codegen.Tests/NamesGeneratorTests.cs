@@ -15,8 +15,8 @@
 //    of the resolver (explicit vs. strategy-derived) is distinguished from the other,
 //    which is the exact coverage gap that hid an earlier defect in this codebase.
 //  - Schema line omitted (never emitted null) when undeclared, present when declared.
-//  - #248: an object with no primary source emits nothing — participation is never
-//    gated on the object subtype.
+//  - #248: an object with no primary source gets its names and its fields' names, and no
+//    source, table or column — participation is never gated on the object subtype.
 //  - Two nodes colliding on their constant member name is refused, naming BOTH nodes. The
 //    guard is over the artifact's whole emitted member set, not per-collection: four node
 //    kinds now share one flat namespace.
@@ -79,7 +79,7 @@ public class NamesGeneratorTests
     """;
 
     private static string SubscriberSource() =>
-        Assert.Single(new NamesGenerator().Generate(Ctx(Load(SubscriberModel)))).Content;
+        Assert.Single(new NamesGenerator().Generate(Ctx(Load(SubscriberModel))), f => f.Path == "SubscriberNames.g.cs").Content;
 
     [Fact]
     public void Emits_const_string_members_for_table_and_columns()
@@ -98,6 +98,9 @@ public class NamesGeneratorTests
         Assert.Contains("public const string Type = \"object\";", src);
         Assert.Contains("public const string SubType = \"entity\";", src);
         Assert.Contains("public const string Name = \"Subscriber\";", src);
+        Assert.Contains("public const string FullName = \"acme::Subscriber\";", src);
+        Assert.Contains("/// <summary>Short name: unique inside its package; what the object manager takes.</summary>", src);
+        Assert.Contains("/// <summary>Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.</summary>", src);
 
         // The source, under the role it plays, with the physical name under the alias for
         // its @kind. `SubscriberNames.SourcePrimaryView` does not exist, and that is the
@@ -258,14 +261,17 @@ public class NamesGeneratorTests
     }
 
     [Fact]
-    public void An_object_with_no_primary_source_emits_nothing()
+    public void An_object_with_no_primary_source_names_itself_and_no_table_or_column()
     {
         // #248 — participation in the database derives from a declared primary source,
         // never from the object subtype. AddressValue (object.value) has no source at
-        // all and must not appear in the output.
+        // all, so its file claims none.
         var files = new NamesGenerator().Generate(Ctx(Load(SubscriberModel))).ToList();
-        var file = Assert.Single(files);
-        Assert.Equal("SubscriberNames.g.cs", System.IO.Path.GetFileName(file.Path));
+        var src = Assert.Single(files, f => f.Path == "AddressValueNames.g.cs").Content;
+        Assert.Contains("public const string FullName = \"acme::AddressValue\";", src);
+        Assert.Contains("public const string StreetField = \"street\";", src);
+        Assert.DoesNotContain("Source", src);
+        Assert.DoesNotContain("Column", src);
     }
 
     [Fact]

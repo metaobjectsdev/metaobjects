@@ -464,8 +464,10 @@ public class DbContextCompileTests
         var entityFiles = new EntityGenerator().Generate(ctx).ToList();
         var namesFiles = new NamesGenerator().Generate(ctx).ToList();
 
-        // #248 -- no primary source, so no names artifact at all, regardless of the run.
-        Assert.Empty(namesFiles);
+        // #248 -- no primary source, so its names artifact has no table or column to bind to.
+        var ledgerNames = Assert.Single(namesFiles).Content;
+        Assert.DoesNotContain("Source", ledgerNames);
+        Assert.DoesNotContain("Column", ledgerNames);
 
         var ledger = entityFiles.Single(f => System.IO.Path.GetFileName(f.Path) == "Ledger.g.cs").Content;
         Assert.DoesNotContain("LedgerNames", ledger);

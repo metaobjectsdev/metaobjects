@@ -12,7 +12,10 @@ public abstract class ProgramStatNames
 {
     public const string Type = "object";
     public const string SubType = "projection";
+    /// <summary>Short name: unique inside its package; what the object manager takes.</summary>
     public const string Name = "ProgramStat";
+    /// <summary>Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.</summary>
+    public const string FullName = "fitness::ProgramStat";
 
     public const string SourcePrimaryType = "source";
     public const string SourcePrimarySubType = "rdb";

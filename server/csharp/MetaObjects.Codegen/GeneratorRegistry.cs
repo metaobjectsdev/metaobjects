@@ -258,7 +258,7 @@ public static class GeneratorRegistry
             ["names"] = new()
             {
                 Name = "names",
-                Description = "Per-object physical database name constants (table/view name, schema, columns).",
+                Description = "Per-object name constants: the short and full name and the fields of every object, and the table/view name, schema and columns of a stored one.",
                 Tier = GeneratorTier.Native,
                 Layer = GeneratorLayer.Model,
                 Factory = _ => new NamesGenerator(),

@@ -155,9 +155,10 @@ public class ReportRowCodegenTests
         Assert.Contains("    public DbSet<SalesTotal> SalesTotals { get; set; } = default!;", ctx);
         Assert.Contains("        modelBuilder.Entity<SalesTotal>().HasNoKey().ToView(\"v_sales\");", ctx);
 
-        // Its read surface (Plan 3): the allowlist and the routes file. No names artifact.
+        // Its read surface (Plan 3): the allowlist and the routes file. And its names.
+        Assert.Contains("SourcePrimaryView = \"v_sales\";", files["SalesTotalNames.g.cs"]);
         Assert.Equal(
-            ["SalesTotal.g.cs", "SalesTotalFilterAllowlist.g.cs", "SalesTotalRoutes.g.cs"],
+            ["SalesTotal.g.cs", "SalesTotalFilterAllowlist.g.cs", "SalesTotalNames.g.cs", "SalesTotalRoutes.g.cs"],
             files.Keys.Where(k => k.Contains("SalesTotal", StringComparison.Ordinal))
                 .OrderBy(k => k, StringComparer.Ordinal).ToList());
     }
@@ -169,11 +170,14 @@ public class ReportRowCodegenTests
 
     [Theory]
     [MemberData(nameof(InertSources))]
-    public void A_sourceless_report_generates_nothing(string what, string source)
+    public void A_sourceless_report_generates_its_names_and_nothing_else(string what, string source)
     {
         var with = EmitAll(RunnerContext(Load(Report("SalesTotal", source))));
         var without = EmitAll(RunnerContext(Load()));
 
+        Assert.True(with.Remove("SalesTotalNames.g.cs", out var names), $"{what}: no names artifact");
+        Assert.DoesNotContain("Source", names);
+        Assert.DoesNotContain("Column", names);
         Assert.True(without.Keys.OrderBy(k => k).SequenceEqual(with.Keys.OrderBy(k => k)), $"{what}: the file set changed");
         foreach (var (path, content) in without)
             Assert.True(content == with[path], $"{what}: {path} changed");
@@ -197,7 +201,7 @@ public class ReportRowCodegenTests
     {
         // Many callers (and most tests) pass `root.Objects()` as the entity set, reports
         // included. The row must come out the same, and the raw report node must not leak
-        // into the names, allowlist or routes tiers as an empty projection.
+        // into the allowlist or routes tiers as an empty projection.
         var root = Load(
             Report("SalesTotal", "\"@kind\": \"view\", \"@view\": \"v_sales\""),
             Report("Sourceless", ""));
@@ -208,7 +212,7 @@ public class ReportRowCodegenTests
         Assert.Equal(expected.Keys.OrderBy(k => k).ToList(), actual.Keys.OrderBy(k => k).ToList());
         foreach (var (path, content) in expected)
             Assert.True(content == actual[path], $"{path} differs for an unfiltered entity set");
-        Assert.DoesNotContain(actual.Keys, k => k.Contains("Sourceless", StringComparison.Ordinal));
+        Assert.Equal(["SourcelessNames.g.cs"], actual.Keys.Where(k => k.Contains("Sourceless", StringComparison.Ordinal)));
     }
 
     // ---------------------------------------------------------------------
@@ -667,9 +671,9 @@ public class ReportRowCodegenTests
     [Fact]
     public void A_report_row_binds_by_literal_even_when_the_names_generator_runs()
     {
-        // A report has no names artifact, so a reference to one would not compile.
+        // A project may run `entity` without `names`, and an ejected `names` may predate reports.
         var files = EmitAll(RunnerContext(Cube(), Config(includeNames: true)));
-        Assert.DoesNotContain(files.Keys, k => k.StartsWith("SalesCubeNames", StringComparison.Ordinal));
+        Assert.Contains("SalesCubeNames.g.cs", files.Keys);
         Assert.DoesNotContain("SalesCubeNames", files["SalesCube.g.cs"]);
         Assert.DoesNotContain("SalesCubeNames", files["AppDbContext.g.cs"]);
         // An entity in the same run still binds through its artifact.
@@ -765,6 +769,7 @@ public class ReportRowCodegenTests
         // It generates no row, so there is no class for the name to collide with.
         var with = EmitAll(RunnerContext(Load(Report("Channel", "", "\"channel\"", "\"sales\""))));
         var without = EmitAll(RunnerContext(Load()));
+        Assert.True(with.Remove("ChannelNames.g.cs"));
         Assert.Equal(without.Keys.OrderBy(k => k).ToList(), with.Keys.OrderBy(k => k).ToList());
         foreach (var (path, content) in without)
             Assert.True(content == with[path], $"{path} changed");
