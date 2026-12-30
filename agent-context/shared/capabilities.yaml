@@ -769,20 +769,29 @@ rows:
     whenMissing: >-
       Only TypeScript generates it today; the other ports' clients are planned. A hand-written
       client in another port is expected, and is not an adopter defect.
-  - id: rules-contract-types
-    capability: Business-rule names and persistence-free contract types
+  - id: rules-names
+    capability: Business-rule name constants
     requirements: [transitionAction, operationCommand, operationQuery]
     section: rules
     types: [transition.action, operation.command, operation.query]
-    generators: [rules-names, contract-types]
+    generators: [rules-names]
     hunt: |-
-      **Rule names and contract types** — hunt state, transition, permission and error-code names
-      typed as string literals beside the generated constants, and hand-written input/output types
-      for a declared operation.
+      **Rule names** — hunt state, transition, permission and error-code names typed as string
+      literals beside the generated constants.
     whenMissing: >-
-      A port without these generators has no rule-name constants or contract types to point at:
-      hand-written names and operation types there are expected. The declarations still drive
-      `verify`.
+      A port without this generator has no rule-name constants to point at: hand-written names
+      there are expected. The declarations still drive `verify`.
+  - id: contract-types
+    capability: Persistence-free contract types
+    requirements: [operationCommand, operationQuery]
+    section: rules
+    types: [operation.command, operation.query]
+    generators: [contract-types]
+    hunt: |-
+      **Contract types** — hunt hand-written input/output types for a declared operation.
+    whenMissing: >-
+      A port without this generator has no contract types to point at: hand-written operation
+      input and output types there are expected. The declarations still drive `verify`.
   - id: eventing-batch
     capability: Eventing and batch APIs
     requirements: [apiEventing, apiBatch, operationEvent, operationExport, operationImport, bindingMessaging, bindingFile]

@@ -1458,8 +1458,8 @@
       ]
     },
     {
-      "id": "rules-contract-types",
-      "capability": "Business-rule names and persistence-free contract types",
+      "id": "rules-names",
+      "capability": "Business-rule name constants",
       "kind": "generator",
       "ports": [
         "typescript",
@@ -1475,12 +1475,36 @@
         "operation.query"
       ],
       "generators": [
-        "rules-names",
+        "rules-names"
+      ],
+      "whenMissing": "A port without this generator has no rule-name constants to point at: hand-written names there are expected. The declarations still drive `verify`.",
+      "notAGap": false,
+      "hunt": "**Rule names** — hunt state, transition, permission and error-code names typed as string\nliterals beside the generated constants.",
+      "layers": [
+        "model",
+        "api",
+        "service"
+      ]
+    },
+    {
+      "id": "contract-types",
+      "capability": "Persistence-free contract types",
+      "kind": "generator",
+      "ports": [
+        "typescript",
+        "csharp",
+        "rust"
+      ],
+      "types": [
+        "operation.command",
+        "operation.query"
+      ],
+      "generators": [
         "contract-types"
       ],
-      "whenMissing": "A port without these generators has no rule-name constants or contract types to point at: hand-written names and operation types there are expected. The declarations still drive `verify`.",
+      "whenMissing": "A port without this generator has no contract types to point at: hand-written operation input and output types there are expected. The declarations still drive `verify`.",
       "notAGap": false,
-      "hunt": "**Rule names and contract types** — hunt state, transition, permission and error-code names\ntyped as string literals beside the generated constants, and hand-written input/output types\nfor a declared operation.",
+      "hunt": "**Contract types** — hunt hand-written input/output types for a declared operation.",
       "layers": [
         "model",
         "api",

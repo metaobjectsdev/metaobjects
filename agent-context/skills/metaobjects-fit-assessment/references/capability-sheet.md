@@ -264,7 +264,8 @@ run it, and the project writes it):
 | Business rules enforced in a generated service layer | yes | — | — | — | — | yes |
 | Declared commands and queries served by generated routes over a hand-written body | yes | yes | yes | yes | yes | yes |
 | A typed client of an API's declared operations | yes | — | — | — | — | — |
-| Business-rule names and persistence-free contract types | yes | yes | yes | yes | yes | yes |
+| Business-rule name constants | yes | yes | yes | yes | yes | yes |
+| Persistence-free contract types | yes | yes | — | — | — | yes |
 | Deploy settings checked against the model (`meta verify` settings rules) | yes | — | — | — | — | — |
 | The names an app reads, derived from the model (`names.json`, `addresses.md`) | yes | — | — | — | — | — |
 | Each relational database's roles and grants as a PostgreSQL script that can run again | yes | — | — | — | — | — |
