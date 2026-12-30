@@ -7,11 +7,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use metaobjects::config::ApiGuardMode;
 use metaobjects::rules_names::{
     RulesNamesEntity, RulesNamesLifecycle, RulesNamesOperation, RulesNamesPackage,
-    SystemJobSchedule, SystemJobsGroup, rules_names_of, system_jobs_of,
+    SystemJobSchedule, SystemJobsGroup, SystemResource, SystemResourcesGroup, rules_names_of,
+    system_jobs_of, system_resources_of,
 };
 use metaobjects::validate::util::ObjectIndex;
 
 use crate::generator::{ERR_NAME_COLLISION, ERR_UNSUPPORTED, GenContext, GenError};
+use crate::layers::object_names::const_ident;
 use crate::layers::store::stored_crates_in;
 use crate::names::{crate_name, module_name, pascal, type_ident};
 use crate::plan::{EnumPlan, Plan, Ty};
@@ -53,6 +55,15 @@ pub struct SystemJobsNames {
     pub jobs: Vec<(SystemJobSchedule, String)>,
 }
 
+/// One system's resources in a rules crate.
+pub struct SystemResourcesNames {
+    pub system: String,
+    /// The module/file stem: `<system_snake>_resources`.
+    pub module: String,
+    /// Each resource with the stem of its constants (`DROPS`), in model order.
+    pub resources: Vec<(SystemResource, String)>,
+}
+
 /// One package's rules crate.
 pub struct RulesCrate {
     /// The package (`acme::shop`), or `""` for a model with none.
@@ -69,6 +80,8 @@ pub struct RulesCrate {
     pub errors: Vec<(String, String)>,
     /// Each own `system.software` of this package with at least one scheduled job.
     pub systems: Vec<SystemJobsNames>,
+    /// Each own `system.software` of this package with at least one resource.
+    pub resources: Vec<SystemResourcesNames>,
 }
 
 impl RulesCrate {
@@ -156,26 +169,35 @@ pub fn rules_crates_in(
             entry.permissions = perms.into_iter().collect();
         }
     }
-    let mut systems_by_crate: BTreeMap<String, Vec<SystemJobsGroup>> = BTreeMap::new();
-    for sys in system_jobs_of(ctx.tree, ctx.root, &|key| {
-        !ctx.reference_nodes.contains(key) && ctx.collection.in_scope(key)
-    }) {
-        let model = crate_name(&sys.package);
+    let in_scope = |key: &str| !ctx.reference_nodes.contains(key) && ctx.collection.in_scope(key);
+    let mut crate_for = |package: &str| {
+        let model = crate_name(package);
         by_crate
             .entry(model.clone())
             .or_insert_with(|| RulesNamesPackage {
-                package: sys.package.clone(),
+                package: package.to_string(),
                 entities: Vec::new(),
                 operations: Vec::new(),
                 permissions: Vec::new(),
                 errors: Vec::new(),
             });
-        systems_by_crate.entry(model).or_default().push(sys);
+        model
+    };
+    let mut jobs_by_crate: BTreeMap<String, Vec<SystemJobsGroup>> = BTreeMap::new();
+    for sys in system_jobs_of(ctx.tree, ctx.root, &in_scope) {
+        let model = crate_for(&sys.package);
+        jobs_by_crate.entry(model).or_default().push(sys);
+    }
+    let mut resources_by_crate: BTreeMap<String, Vec<SystemResourcesGroup>> = BTreeMap::new();
+    for sys in system_resources_of(ctx.tree, ctx.root, &in_scope) {
+        let model = crate_for(&sys.package);
+        resources_by_crate.entry(model).or_default().push(sys);
     }
     let mut out = BTreeMap::new();
     for (model, pkg) in by_crate {
-        let sys_groups = systems_by_crate.remove(&model).unwrap_or_default();
-        out.insert(model, crate_of(plan, pkg, sys_groups)?);
+        let jobs = jobs_by_crate.remove(&model).unwrap_or_default();
+        let resources = resources_by_crate.remove(&model).unwrap_or_default();
+        out.insert(model, crate_of(plan, pkg, jobs, resources)?);
     }
     Ok(out)
 }
@@ -265,10 +287,54 @@ fn state_enum<'p>(
     }
 }
 
+/// The constants a node's name starts: its own, its kind and its full name.
+const CONST_SUFFIXES: [&str; 3] = ["NAME", "KIND", "FULL_NAME"];
+
+/// Each name's constant stem (`DROPS`), refusing two names that would write one constant.
+fn constants<'a>(
+    what: &str,
+    names: impl IntoIterator<Item = &'a str>,
+) -> Result<Vec<String>, GenError> {
+    let mut taken: BTreeMap<String, &str> = BTreeMap::new();
+    let mut stems = Vec::new();
+    for name in names {
+        let stem = const_ident(name);
+        for suffix in CONST_SUFFIXES {
+            let ident = format!("{stem}_{suffix}");
+            if let Some(other) = taken.insert(ident.clone(), name) {
+                return Err(GenError::new(
+                    ERR_NAME_COLLISION,
+                    format!("{what} {other:?} and {name:?} would both write the constant {ident}"),
+                ));
+            }
+        }
+        stems.push(stem);
+    }
+    Ok(stems)
+}
+
+/// The module `<system>_<suffix>`, refused when the crate already has a module of that name.
+fn claim_module(
+    modules: &mut BTreeSet<String>,
+    package: &str,
+    system: &str,
+    suffix: &str,
+) -> Result<String, GenError> {
+    let module = format!("{}_{suffix}", module_name(system));
+    if modules.insert(module.clone()) {
+        return Ok(module);
+    }
+    Err(GenError::new(
+        ERR_NAME_COLLISION,
+        format!("two items of {package:?} would both be the module {module}"),
+    ))
+}
+
 pub fn crate_of(
     plan: &Plan,
     pkg: RulesNamesPackage,
-    sys_groups: Vec<SystemJobsGroup>,
+    job_groups: Vec<SystemJobsGroup>,
+    resource_groups: Vec<SystemResourcesGroup>,
 ) -> Result<RulesCrate, GenError> {
     let mut model_crate = None;
     let mut entities = Vec::new();
@@ -332,28 +398,33 @@ pub fn crate_of(
         type_ident,
     )?;
     let mut systems = Vec::new();
-    for sys in sys_groups {
-        let module = format!("{}_jobs", module_name(&sys.system));
-        if !modules.insert(module.clone()) {
-            return Err(GenError::new(
-                ERR_NAME_COLLISION,
-                format!(
-                    "two items of {:?} would both be the module {module}",
-                    pkg.package
-                ),
-            ));
-        }
+    for sys in job_groups {
+        let module = claim_module(&mut modules, &pkg.package, &sys.system, "jobs")?;
         let enum_name = format!("{}Jobs", type_ident(&sys.system));
         let job_variants = variant_list(
             &format!("the jobs of system {:?}", sys.system),
             sys.jobs.iter().map(|j| j.name.as_str()),
         )?;
+        constants("the jobs", sys.jobs.iter().map(|j| j.name.as_str()))?;
         let jobs = sys.jobs.into_iter().zip(job_variants).collect();
         systems.push(SystemJobsNames {
             system: sys.system,
             module,
             enum_name,
             jobs,
+        });
+    }
+    let mut resources = Vec::new();
+    for sys in resource_groups {
+        let module = claim_module(&mut modules, &pkg.package, &sys.system, "resources")?;
+        let stems = constants(
+            &format!("the resources of system {:?}", sys.system),
+            sys.resources.iter().map(|r| r.name.as_str()),
+        )?;
+        resources.push(SystemResourcesNames {
+            system: sys.system,
+            module,
+            resources: sys.resources.into_iter().zip(stems).collect(),
         });
     }
     Ok(RulesCrate {
@@ -365,5 +436,6 @@ pub fn crate_of(
         permissions,
         errors,
         systems,
+        resources,
     })
 }

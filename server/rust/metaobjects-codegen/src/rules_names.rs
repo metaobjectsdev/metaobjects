@@ -19,11 +19,13 @@
 //!   `INITIAL`, `TERMINAL`, and `Transition` with each transition's `from()` and `to()`;
 //! - the entity's `Command`s, derived from its unclaimed transitions (ADR-0066 §2), each with
 //!   its lifecycle and the `Permission` it asks the policy about (`None` when `@public`);
-//! - `Operation`: the package's declared operations, with kind, permission, transitions and
+//! - `Operation`: the package's declared operations, with API, kind, permission, transitions and
 //!   business errors;
 //! - `Permission`: every permission a point of the package asks about, what a grant table
 //!   names, with its dotted `name()`;
-//! - `BusinessError`: the business errors the package's commands declare, with `code()`.
+//! - `BusinessError`: the business errors the package's commands declare, with `code()`;
+//! - a module per system with scheduled jobs (`warehouse_jobs`) and one per system with resources
+//!   (`warehouse_resources`), each naming its nodes by full name.
 //!
 //! What the names ARE comes from [`metaobjects::rules_names::rules_names_of`], the same
 //! derivations `cargo meta verify`'s rules gate checks, so a generated name and a verify message
@@ -32,14 +34,17 @@
 //! no crate, so a model without the rules vocabulary generates nothing here.
 
 use metaobjects::config::ApiGuardMode;
-use metaobjects::rules_names::{rules_names_of, shell_error_codes, system_jobs_of};
+use metaobjects::rules_names::{
+    rules_names_of, shell_error_codes, system_jobs_of, system_resources_of,
+};
 use metaobjects::validate::util::ObjectIndex;
 use metaobjects_codegen::generator::{
     ERR_NAME_COLLISION, ERR_UNSUPPORTED, EmittedFile, GenContext, GenError, Generator,
 };
+use metaobjects_codegen::layers::object_names::const_ident;
 use metaobjects_codegen::layers::rules::{
-    EntityNames, LifecycleNames, RULES_SUFFIX, RulesCrate, SystemJobsNames, permission_variant,
-    rules_crates_in,
+    EntityNames, LifecycleNames, RULES_SUFFIX, RulesCrate, SystemJobsNames, SystemResourcesNames,
+    permission_variant, rules_crates_in,
 };
 use metaobjects_codegen::names::{literal, pascal, type_ident};
 use metaobjects_codegen::plan::Plan;
@@ -48,7 +53,7 @@ use metaobjects_codegen::writer::{
 };
 
 /// Bump when the emitted text changes shape, so a stored skip key never survives it.
-const FORMAT: u32 = 3;
+const FORMAT: u32 = 4;
 
 /// The line every generated Rust file starts with.
 pub const BANNER: &str = concat!(
@@ -131,6 +136,11 @@ pub trait RulesNamesParts {
     fn system_jobs_file(&self, sys: &SystemJobsNames) -> Result<String, GenError> {
         system_jobs_file(sys)
     }
+
+    /// One system's `<system>_resources.rs` module file.
+    fn system_resources_file(&self, sys: &SystemResourcesNames) -> Result<String, GenError> {
+        system_resources_file(sys)
+    }
 }
 
 /// The shipped [`RulesNamesParts::render`], through `parts`.
@@ -148,10 +158,12 @@ pub fn render<P: RulesNamesParts + ?Sized>(
             &ctx.collection.config.rules,
             &|_| true,
         );
-        let systems = system_jobs_of(ctx.tree, ctx.root, &|key| {
-            !ctx.reference_nodes.contains(key) && ctx.collection.in_scope(key)
-        });
-        if packages.is_empty() && systems.is_empty() {
+        let in_scope =
+            |key: &str| !ctx.reference_nodes.contains(key) && ctx.collection.in_scope(key);
+        if packages.is_empty()
+            && system_jobs_of(ctx.tree, ctx.root, &in_scope).is_empty()
+            && system_resources_of(ctx.tree, ctx.root, &in_scope).is_empty()
+        {
             return Ok(Vec::new());
         }
     }
@@ -190,6 +202,12 @@ pub fn render<P: RulesNamesParts + ?Sized>(
             files.push(EmittedFile::new(
                 format!("{name}/src/{}.rs", sys.module),
                 parts.system_jobs_file(sys)?,
+            ));
+        }
+        for sys in &c.resources {
+            files.push(EmittedFile::new(
+                format!("{name}/src/{}.rs", sys.module),
+                parts.system_resources_file(sys)?,
             ));
         }
     }
@@ -253,6 +271,14 @@ pub fn lib_file<P: RulesNamesParts + ?Sized>(
             .map_err(wrap)?,
         );
     }
+    for sys in &c.resources {
+        items.push(
+            item(|w| {
+                w.line(format!("pub mod {};", sys.module));
+            })
+            .map_err(wrap)?,
+        );
+    }
     if c.has_rules() {
         items.push(item(|w| parts.shell_errors(w)).map_err(wrap)?);
         for e in &c.entities {
@@ -272,7 +298,7 @@ pub fn system_jobs_file(sys: &SystemJobsNames) -> Result<String, GenError> {
     let variants: Vec<String> = sys.jobs.iter().map(|(_, v)| v.clone()).collect();
     let body = item(|w| {
         w.doc(&format!(
-            "Scheduled jobs of system `{}`: each job's name, cron schedule and time zone.",
+            "Scheduled jobs of system `{}`: each job's name, cron schedule, time zone and full name.",
             sys.system
         ));
         closed_enum(w, &sys.enum_name, &variants, |w| {
@@ -302,9 +328,62 @@ pub fn system_jobs_file(sys: &SystemJobsNames) -> Result<String, GenError> {
                     .map(|(j, v)| (v.clone(), str_lit(&j.time_zone))),
             );
         });
+        for (j, _) in &sys.jobs {
+            let doc = format!("The full name of job `{}`.", j.name);
+            str_const(w, &doc, &format!("{}_FULL_NAME", const_ident(&j.name)), &j.full_name);
+        }
     })
     .map_err(wrap)?;
     Ok(file(BANNER, &[body]))
+}
+
+/// The shipped [`RulesNamesParts::system_resources_file`].
+pub fn system_resources_file(sys: &SystemResourcesNames) -> Result<String, GenError> {
+    let head = format!(
+        "//! Resources of system `{}`: each one's name, kind and full name.",
+        sys.system
+    );
+    let mut items = vec![
+        item(|w| {
+            w.line(head);
+        })
+        .map_err(wrap)?,
+    ];
+    for (r, stem) in &sys.resources {
+        items.push(
+            item(|w| {
+                let of = &r.name;
+                w.doc(&format!("The name of resource `{of}`."));
+                w.assign(
+                    &format!("pub const {stem}_NAME: &str ="),
+                    format!("{};", str_lit(of)),
+                );
+                str_const(
+                    w,
+                    &format!("The kind of resource `{of}`."),
+                    &format!("{stem}_KIND"),
+                    &r.kind,
+                );
+                str_const(
+                    w,
+                    &format!("The full name of resource `{of}`."),
+                    &format!("{stem}_FULL_NAME"),
+                    &r.full_name,
+                );
+            })
+            .map_err(wrap)?,
+        );
+    }
+    Ok(file(BANNER, &items))
+}
+
+/// A documented `pub const <ident>: &str`, after a blank line.
+fn str_const(w: &mut CodeWriter, doc: &str, ident: &str, value: &str) {
+    w.blank().doc(doc);
+    w.assign(
+        &format!("pub const {ident}: &str ="),
+        format!("{};", str_lit(value)),
+    );
 }
 
 /// `pub enum <name> { A, B }` and the `impl` head with `ALL`; `body` adds the rest of the impl.
@@ -562,6 +641,13 @@ pub fn operations(w: &mut CodeWriter, c: &RulesCrate) {
             "name(self) -> &'static str",
             "Operation",
             vs.iter().cloned().zip(ops.iter().map(|o| str_lit(&o.name))),
+        );
+        match_fn(
+            w,
+            "The full name of the API that declares it.",
+            "api(self) -> &'static str",
+            "Operation",
+            vs.iter().cloned().zip(ops.iter().map(|o| str_lit(&o.api))),
         );
         match_fn(
             w,
