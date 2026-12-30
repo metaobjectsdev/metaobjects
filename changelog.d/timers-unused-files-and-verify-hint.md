@@ -9,4 +9,5 @@
   - `verify` in the Java/Kotlin Maven plugin (`mvn metaobjects:verify`), C# (`dotnet meta verify`),
     and Rust (`cargo meta verify`) now rewrites the Node-only `meta upgrade --apply` hint on
     `WARN_DEFAULT_IS_EXPRESSION` and `WARN_CREDENTIAL_BY_VIEW` to edit the model file and re-run
-    that tool's own verify command.
+    that tool's own verify command. The Rust loader's `ERR_INVALID_INDEX` message for an index that
+    declares both `@fields` and `@expr` no longer names `meta upgrade --apply`.

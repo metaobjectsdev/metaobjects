@@ -666,6 +666,9 @@ permission `timers.read`). It declares no tables and no new metadata words, load
 ports, and is independent of `"timers": { "generate": true }` — it works with hand-written
 `timed()` calls alone.
 
+The runtime package answers this address, so `service`, `service-routes` and
+`service-routes-hono` write no service or transport files for the library's operations.
+
 Mount the TypeScript answering route with `mountTimersRoute` (`@metaobjectsdev/runtime-ts/fastify`)
 or `mountTimersRouteHono` (`@metaobjectsdev/runtime-ts/hono`), passing the **name** of the
 environment variable that holds a declared secret of the project (`credential.secret` or a
