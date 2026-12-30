@@ -757,8 +757,8 @@ SUBSCRIBER_COLUMNS_BY_FIELD: Final[dict[str, str]] = {
 
 **An object with no table has names too.** A value object, and a projection or report with no
 source, gets `_TYPE`, `_SUB_TYPE`, `_NAME`, `_FULL_NAME` and one `<E>_<FIELD>_FIELD` per field, and
-nothing about a table or a column. An abstract object gets a module only when a stored object
-extends it. A new file never takes a name another object's file already has: that object is skipped with
+nothing about a table or a column. An abstract object gets a module only when it has its own
+table or a stored object extends it. A new file never takes a name another object's file already has: that object is skipped with
 a warning naming it.
 Upgrading to 1.4.1 adds files: a project that already lists the generator gets one for each
 value object, and for each projection and report with no source, on its next `gen`. An ejected copy from before 1.4.1

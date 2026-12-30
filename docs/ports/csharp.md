@@ -798,7 +798,7 @@ public abstract class SubscriberNames
 
 **An object with no table has names too.** A value object, and a projection or report with no
 source, gets `Type`, `SubType`, `Name`, `FullName` and one `<Field>Field` per field, and nothing
-about a table or a column. An abstract object gets a class only when a stored object extends it.
+about a table or a column. An abstract object gets a class only when it has its own table or a stored object extends it.
 A new file never takes a name another object's file already has: that object is skipped with
 a warning naming it.
 Upgrading to 1.4.1 adds files: a project that already lists the generator gets one for each

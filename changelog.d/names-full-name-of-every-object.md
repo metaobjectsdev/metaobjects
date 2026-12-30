@@ -7,7 +7,7 @@
   preserves hand edits.
   - Value objects, and projections and reports with no source, get a names file too, holding their names and
     field names and nothing about a table. In Java and C# a report served from a view gets one as
-    well. An abstract object gets one only when a stored object extends it.
+    well. An abstract object gets one only when it has its own table or a stored object extends it.
   - Rust gets its first `names` generator: a `<package>_names` crate with a module per object
     (`acme_shipping_names::shipment::FULL_NAME`, `::TABLE`, `::field::TRACKING_NUMBER`,
     `::column::TRACKING_NUMBER`). It is opt-in: add `"names"` to `metaobjects.config.json`.

@@ -875,7 +875,7 @@ export const ProgramNames = {
 
 **An object with no table has names too.** A value object, and a projection or report with no
 source, gets `type`, `subType`, `name`, `fullName` and `fields.<field>.name`, and nothing about a
-table or a column. An abstract object gets a file only when a stored object extends it. A new file never takes a name another object's file already has: that object is skipped with
+table or a column. An abstract object gets a file only when it has its own table or a stored object extends it. A new file never takes a name another object's file already has: that object is skipped with
 a warning naming it.
 Upgrading to 1.4.1 adds files: a project that already lists the generator gets one for each
 value object, and for each projection and report with no source, on its next `gen`. An ejected copy from before 1.4.1

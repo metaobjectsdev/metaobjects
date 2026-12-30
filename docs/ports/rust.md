@@ -395,7 +395,8 @@ pub mod order {
 replica's is prefixed with its role (`REPLICA_VIEW`), and `SCHEMA` is there when `@schema` is. A
 member of a flattened value object is a column of its owner (`column::SHIP_TO_STREET`). An object no
 table holds has `NAME`, `FULL_NAME` and `field`, and nothing about a table or a column. An abstract
-object gets a module only when a stored object extends it, with its columns and no table.
+object gets a module only when it has its own table or a stored object extends it; in the second
+case the module has its columns and no table.
 
 It is **opt-in**: it runs only when `metaobjects.config.json` lists `names`. Two names that become
 one constant, one module or one crate are refused with `ERR_NAME_COLLISION`, naming both.

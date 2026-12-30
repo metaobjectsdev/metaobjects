@@ -140,11 +140,10 @@ internal class ReportGeneratedSqliteApiContractConformanceTest : ReportGenerated
     }
 
     @Test
-    fun `the sourceless report generates nothing`() {
+    fun `the sourceless report generates only its names file`() {
         // InvoiceDays declares no view. A port that served every report it found would emit
-        // a table no schema has and a route no scenario calls.
-        val leaked = HARNESS.emittedFiles.filter { "InvoiceDays" in it }
-        assertTrue(leaked.isEmpty(), "InvoiceDays leaked into $leaked")
+        // a table no schema has and a route no scenario calls. Its names file holds only names.
+        assertEquals(listOf("acme/sales/InvoiceDaysNames.kt"), HARNESS.emittedFiles.filter { "InvoiceDays" in it })
         for (report in GeneratedReportControllerHarness.SERVED) {
             for (suffix in listOf("", "Table", "FilterAllowlist", "Controller")) {
                 assertTrue("acme/sales/$report$suffix.kt" in HARNESS.emittedFiles, "$report$suffix was not generated")

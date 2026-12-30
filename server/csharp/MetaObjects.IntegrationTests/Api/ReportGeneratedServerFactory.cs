@@ -166,9 +166,8 @@ internal sealed class ReportGeneratedServerFactory : IAsyncDisposable
                 Namespace = GeneratedNamespace,
                 ColumnNamingStrategy = ApiContractCorpusPaths.Naming.Columns,
                 EmitAbstractShapes = false,
-                // The entities bind through their names artifacts. A report has none (it binds its
-                // view and columns by literal), so this also proves no generated report file
-                // references a <Report>Names class that was never emitted.
+                // The entities bind through their names artifacts; compiling the output proves every
+                // <Name>Names class a generated file refers to was emitted.
                 IncludeNames = true,
             },
         };
@@ -181,8 +180,8 @@ internal sealed class ReportGeneratedServerFactory : IAsyncDisposable
             .Concat(reportExport.Generate(ctx))
             .ToList();
 
-        // The emitted tree itself: a routes file for each expected name, and no file at
-        // all for the sourceless report.
+        // The emitted tree itself: a routes file for each expected name, and only a names
+        // file for the sourceless report.
         foreach (var name in ExpectedRoutedNames)
             if (!files.Any(f => Path.GetFileName(f.Path) == name + "Routes.g.cs"))
                 throw new InvalidOperationException($"no {name}Routes.g.cs was generated");
@@ -194,9 +193,13 @@ internal sealed class ReportGeneratedServerFactory : IAsyncDisposable
         if (!exportFiles.SequenceEqual(wantExport))
             throw new InvalidOperationException(
                 "expected export files " + string.Join(", ", wantExport) + ", got: " + string.Join(", ", exportFiles));
-        if (files.FirstOrDefault(f => f.Path.Contains(SourcelessReport, StringComparison.Ordinal)) is { } leaked)
+        // Every object has names; a report with no view has nothing else.
+        var sourcelessFiles = files.Where(f => f.Path.Contains(SourcelessReport, StringComparison.Ordinal))
+            .Select(f => Path.GetFileName(f.Path)).ToList();
+        if (!sourcelessFiles.SequenceEqual([$"{SourcelessReport}Names.g.cs"]))
             throw new InvalidOperationException(
-                $"the sourceless report {SourcelessReport} must generate nothing, but {leaked.Path} was emitted");
+                $"the sourceless report {SourcelessReport} must generate its names file and nothing else, got: " +
+                string.Join(", ", sourcelessFiles));
 
         var trees = files
             .Select(f => CSharpSyntaxTree.ParseText(f.Content, new CSharpParseOptions(LanguageVersion.CSharp12)))

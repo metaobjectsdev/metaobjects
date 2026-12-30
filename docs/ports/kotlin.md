@@ -174,7 +174,7 @@ The 22 generators registered in `codegen-kotlin` (`GeneratorRegistry.kt`):
 |---|---|---|
 | `KotlinEntityGenerator` | `<Entity>.kt` — Kotlin `data class` (Jackson-compatible; no `@Serializable`). For a value object this data class IS the template tier's payload/response type (ADR-0056); a value object a responding prompt parses into also gets `<Vo>Extracted.kt` (the lenient mirror, written by the parser tier once per run, beside it) | every `object.entity`, `object.value`, and `object.projection` |
 | `KotlinExposedTableGenerator` | `<Entity>Table.kt` — Exposed `Table` object with PK + FK + `@storage` columns | entities with `source.rdb` |
-| `KotlinNamesGenerator` | `<Entity>Names.kt` — name constants mirroring the metadata tree: the short name, the full name and the field names, and for an object a table or view holds its physical names (per-role source name + kind + schema, columns, identity/index names) | every object, value objects and reports included; an abstract one only when a stored object extends it |
+| `KotlinNamesGenerator` | `<Entity>Names.kt` — name constants mirroring the metadata tree: the short name, the full name and the field names, and for an object a table or view holds its physical names (per-role source name + kind + schema, columns, identity/index names) | every object, value objects and reports included; an abstract one only when it has its own table or a stored object extends it |
 | `KotlinRelationsGenerator` | `<Entity>Relations.kt` — extension fns for `cardinality=many` query helpers | entities with to-many relationships |
 | `KotlinRepositoryGenerator` | `<Entity>RepositoryBase.kt` — persistence repository base (row-mapper + CRUD + patch; finders and more are [optional](#optional-repository-methods)) | writable entities (`source.rdb @kind="table"`) |
 | `KotlinFilterAllowlistGenerator` | `<Entity>FilterAllowlist.kt` — FR-009 filter allowlist (filterable field names + allowed ops per field) | writable entities (`source.rdb @kind="table"`) |
@@ -1014,7 +1014,7 @@ object AuthorNames {
 
 **An object with no table has names too.** A value object, and a projection or report with no
 source, gets `TYPE`, `SUB_TYPE`, `NAME`, `FULL_NAME` and one `<FIELD>_FIELD` per field, and nothing
-about a table or a column. An abstract object gets a file only when a stored object extends it.
+about a table or a column. An abstract object gets a file only when it has its own table or a stored object extends it.
 A new file never takes a name another object's file already has: that object is skipped with
 a warning naming it.
 Upgrading to 1.4.1 adds files: a project that already lists the generator gets one for each
