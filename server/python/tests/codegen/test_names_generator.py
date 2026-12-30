@@ -347,9 +347,10 @@ def test_an_index_name_that_is_not_an_identifier_is_folded_not_dropped() -> None
     compile(src, "<names>", "exec")
 
 
-def test_no_primary_source_emits_nothing() -> None:
+def test_no_primary_source_has_no_physical_names() -> None:
     # #248: participation derives from a declared source, never from the object
-    # subtype -- an object.value (no source, ever) resolves to None here.
+    # subtype -- an object.value (no source, ever) resolves to None here, and its module of
+    # names alone comes from render_names_only.
     entity = _entity("SubscriberBlurbPayload", [_f("text")], source_kind=None)
     assert render_names(entity, "literal") is None
 

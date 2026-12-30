@@ -39,17 +39,17 @@ import static org.junit.Assert.assertTrue;
  * FR-044 — what the reporting vocabulary does and does not change in the Java generators.
  *
  * <p>{@code dimension.*}, {@code measure.*}, {@code segment.*} and a report that declares no
- * view source are INERT: a model that uses them generates exactly what the same model
+ * view source are INERT but for the report's own {@code names} file: a model that uses them generates exactly what the same model
  * without them generates, byte for byte, through every generator in
  * {@link GeneratorRegistry}.
  *
  * <p>Since Plan 3 a report that declares a read-only {@code source.rdb @kind: view} is
  * SERVED: the REST-surface generators emit its read-only files and nothing else changes.
  * {@code StoreTotals} is that report, so {@code with/} differs from {@code without/} in
- * exactly {@link #SERVED_REPORT_FILES} (one file per generator, the api-docs page among them).
+ * exactly {@link #REPORT_FILES} (the api-docs page among them).
  * {@code DailyRevenue}, {@code ProgramEngagement} and {@code ProgramCatalogue} (which declares
- * {@code @spine} and lists a dimension reached by {@code @via}) declare no source and stay
- * inert, as does a measure {@code @default} ({@code avgDaysPerStarter}).
+ * {@code @spine} and lists a dimension reached by {@code @via}) declare no source and add
+ * their names file only; so does a measure {@code @default} ({@code avgDaysPerStarter}).
  *
  * <p>The model pair is {@code fixtures/codegen-noop/reporting/{with,without}}, shared with the
  * other four ports' copies of this test.
@@ -61,16 +61,16 @@ public class ReportingInertTest extends SharedRegistryTestBase {
 
     private static final String THREW = "<threw>";
 
-    /** The with-model's reports that declare no source: inert everywhere. */
+    /** The with-model's reports that declare no source: inert in every generator but {@code names}. */
     private static final List<String> SOURCELESS_REPORTS =
         List.of("DailyRevenue", "ProgramEngagement", "ProgramCatalogue");
 
     /**
-     * The one file each REST-surface generator adds for the served report {@code StoreTotals}
-     * (contract Table E), by generator stable name. Every generator not named here must emit
+     * The file each REST-surface generator adds for the served report {@code StoreTotals}
+     * (contract Table E), and the names file of every report, by generator stable name. Every generator not named here must emit
      * byte-identical output with and without the reporting nodes.
      */
-    private static final Map<String, String> SERVED_REPORT_FILES = Map.of(
+    private static final Map<String, String> REPORT_FILES = Map.of(
         "dto", "acme/shop/StoreTotalsDto.java",
         "repository", "acme/shop/StoreTotalsRepository.java",
         "filter-allowlist", "acme/shop/StoreTotalsFilterAllowlist.java",
@@ -78,6 +78,8 @@ public class ReportingInertTest extends SharedRegistryTestBase {
         // report-export already emits ReportExportWriter.java for the model's entities,
         // so adding the served report adds only its own export module.
         "report-export", "acme/shop/StoreTotalsExport.java",
+        "names", "acme/shop/StoreTotalsNames.java|acme/shop/DailyRevenueNames.java"
+            + "|acme/shop/ProgramEngagementNames.java|acme/shop/ProgramCatalogueNames.java",
         // The api reference documents the served report as one more unit.
         "api-docs", "api/java/acme/shop/StoreTotals.md");
 
@@ -158,13 +160,13 @@ public class ReportingInertTest extends SharedRegistryTestBase {
 
     /**
      * {@link #assertSame} once {@code extras} are taken out of {@code actual}: each must be
-     * there (the served report's file) and nothing else may differ.
+     * there (a report's own file) and nothing else may differ.
      */
     private static void assertSameBut(String label, Map<String, String> expected, Map<String, String> actual,
             Collection<String> extras) {
         Map<String, String> rest = new TreeMap<>(actual);
         for (String extra : extras) {
-            assertTrue(label + ": the served report's " + extra + " was not emitted; got " + actual.keySet(),
+            assertTrue(label + ": the report's " + extra + " was not emitted; got " + actual.keySet(),
                 rest.remove(extra) != null);
             assertFalse(label + ": " + extra + " is emitted without any report", expected.containsKey(extra));
         }
@@ -205,7 +207,7 @@ public class ReportingInertTest extends SharedRegistryTestBase {
                     without.getOrDefault(file, "").contains("/api/store_totals"));
                 continue;
             }
-            String extra = SERVED_REPORT_FILES.get(info.stableName());
+            String extra = REPORT_FILES.get(info.stableName());
             if (extra != null) seen.add(info.stableName());
             try {
                 Map<String, String> without = emit("without", List.of(info));
@@ -225,8 +227,8 @@ public class ReportingInertTest extends SharedRegistryTestBase {
         }
         assertTrue(String.join("\n", leaks), leaks.isEmpty());
         seen.sort(null);
-        assertEquals("every generator SERVED_REPORT_FILES names is registered under that name",
-            new ArrayList<>(new java.util.TreeSet<>(SERVED_REPORT_FILES.keySet())), seen);
+        assertEquals("every generator REPORT_FILES names is registered under that name",
+            new ArrayList<>(new java.util.TreeSet<>(REPORT_FILES.keySet())), seen);
     }
 
     @Test
@@ -238,8 +240,9 @@ public class ReportingInertTest extends SharedRegistryTestBase {
     }
 
     @Test
-    public void noGeneratorEmitsAnythingForASourcelessReport() throws Exception {
+    public void onlyTheNamesGeneratorEmitsForASourcelessReport() throws Exception {
         for (GeneratorInfo info : GeneratorRegistry.list().values()) {
+            if ("names".equals(info.stableName())) continue;
             for (String path : emit("with", List.of(info)).keySet()) {
                 assertFalse(info.stableName() + " emitted " + path,
                     SOURCELESS_REPORTS.stream().anyMatch(path::contains));
@@ -280,7 +283,7 @@ public class ReportingInertTest extends SharedRegistryTestBase {
             Map<String, String> expected = emit("without", suite);
             assertFalse(tier + " threw: " + expected.get(THREW), expected.containsKey(THREW));
             assertTrue(tier + ": only " + expected.size() + " files — the suite barely ran", expected.size() >= 3);
-            List<String> extras = tier.stream().map(SERVED_REPORT_FILES::get)
+            List<String> extras = tier.stream().map(REPORT_FILES::get)
                 .filter(java.util.Objects::nonNull).flatMap(e -> java.util.Arrays.stream(e.split("\\|")))
                 .collect(Collectors.toList());
             assertSameBut(tier.toString(), expected, emit("with", suite), extras);

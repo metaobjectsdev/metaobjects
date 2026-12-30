@@ -85,6 +85,7 @@ export type ExercisePatch = z.input<typeof ExerciseUpdateSchema>;
  */
 export const Exercise = {
   $entity: "Exercise",
+  $fullName: "trainer::Exercise",
   $table: "exercises",
   $path: "/exercises",
   id: {

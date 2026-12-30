@@ -114,11 +114,11 @@
       "ports": ["typescript"]
     },
     "names": {
-      "concept": "Per-entity physical database name constants (table/view name, schema, column names).",
+      "concept": "Per-object name constants: the short name, the full name (package and name) and the field names of every object, and for one a table or view holds its physical names (table/view name, schema, column names). An abstract object has names only when a stored object extends it. On rust they are a module per object in a `<package>_names` crate.",
       "tier": "native",
       "layer": "model",
       "eject": "full",
-      "ports": ["typescript", "csharp", "kotlin", "python", "java"]
+      "ports": ["typescript", "csharp", "kotlin", "python", "java", "rust"]
     },
     "rules-names": {
       "concept": "Business-rules name constants (ADR-0067 layer 0): each lifecycle's states, initial and terminal states and transitions, the permission each derived command and each operation asks for, and the error codes. A layer generator: it acts on the rules vocabulary, so the codegen-noop rules corpus does not hold it. On rust they are closed enums in a `<package>_rules` crate, which also names each derived command and declared operation.",
@@ -500,6 +500,7 @@
           "codegen-ts/src/instance-artifacts.ts",
           "codegen-ts/src/metaobjects-config.ts",
       "codegen-ts/src/model-walk.ts",
+          "codegen-ts/src/names-only.ts",
           "codegen-ts/src/names.ts",
           "codegen-ts/src/naming.ts",
           "codegen-ts/src/naming/name-claims.ts",

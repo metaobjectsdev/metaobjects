@@ -4,7 +4,10 @@
 export const ProductNames = {
   type: "object",
   subType: "entity",
+  /** Short name: unique inside its package; what the object manager takes. */
   name: "Product",
+  /** Full name: package and name, unique in the whole model; what timers, logs and loader lookups take. */
+  fullName: "shop::commerce::Product",
   sources: {
     primary: { type: "source", subType: "rdb", kind: "table", table: "products" },
   },

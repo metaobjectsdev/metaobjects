@@ -101,6 +101,7 @@ export type ProgramPatch = z.input<typeof ProgramUpdateSchema>;
  */
 export const Program = {
   $entity: "Program",
+  $fullName: "trainer::Program",
   $table: "programs",
   $path: "/programs",
   id: {

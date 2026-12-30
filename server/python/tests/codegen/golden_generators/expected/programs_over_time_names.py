@@ -9,7 +9,10 @@ from typing import Final
 
 PROGRAMSOVERTIME_TYPE: Final[str] = "object"
 PROGRAMSOVERTIME_SUB_TYPE: Final[str] = "report"
+# Short name: unique inside its package; what the object manager takes.
 PROGRAMSOVERTIME_NAME: Final[str] = "ProgramsOverTime"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+PROGRAMSOVERTIME_FULL_NAME: Final[str] = "fitness::ProgramsOverTime"
 
 PROGRAMSOVERTIME_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 PROGRAMSOVERTIME_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

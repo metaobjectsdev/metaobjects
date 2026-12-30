@@ -70,6 +70,7 @@ export type ProductPatch = z.input<typeof ProductUpdateSchema>;
  */
 export const Product = {
   $entity: "Product",
+  $fullName: ProductNames.fullName,
   $table: ProductNames.sources.primary.table,
   $path: "/products",
   id: {

@@ -4,7 +4,10 @@
 export const TechnicianNames = {
   type: "object",
   subType: "entity",
+  /** Short name: unique inside its package; what the object manager takes. */
   name: "Technician",
+  /** Full name: package and name, unique in the whole model; what timers, logs and loader lookups take. */
+  fullName: "demo::workshop::Technician",
   sources: {
     primary: { type: "source", subType: "rdb", kind: "table", table: "technicians" },
   },

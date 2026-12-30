@@ -97,6 +97,7 @@ export type PurchasePatch = z.input<typeof PurchaseUpdateSchema>;
  */
 export const Purchase = {
   $entity: "Purchase",
+  $fullName: "trainer::Purchase",
   $table: "purchases",
   $path: "/purchases",
   id: {

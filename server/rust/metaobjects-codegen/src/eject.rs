@@ -98,6 +98,20 @@ pub const REFERENCES: &[Reference] = &[
         source: include_str!("entity.rs"),
     },
     Reference {
+        name: "names",
+        tier: "native",
+        opt_in: true,
+        package_only: false,
+        layer: "model",
+        module: "object_names",
+        type_name: "ObjectNamesGenerator",
+        needs: &[],
+        summary: "names crates, one per package: a module per object with its short and full \
+                  name, its field names and, when a table or view holds it, its table and \
+                  column names, as `pub const` items (ADR-0067 §4)",
+        source: include_str!("object_names.rs"),
+    },
+    Reference {
         name: "rules-names",
         tier: "native",
         opt_in: false,

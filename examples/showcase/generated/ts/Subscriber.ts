@@ -121,6 +121,7 @@ export type SubscriberCreatePreserving = z.input<typeof SubscriberInsertPreservi
  */
 export const Subscriber = {
   $entity: "Subscriber",
+  $fullName: "acme::Subscriber",
   $table: "subscribers",
   $path: "/subscribers",
   id: {

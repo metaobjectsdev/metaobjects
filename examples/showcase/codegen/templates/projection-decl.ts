@@ -22,7 +22,7 @@ import type { ColumnNamingStrategy } from "@metaobjectsdev/codegen-ts/engine";
 import type { RenderContext } from "@metaobjectsdev/codegen-ts/engine";
 import { valueObjectFieldImport } from "@metaobjectsdev/codegen-ts/engine";
 import type { Dialect } from "@metaobjectsdev/codegen-ts/engine";
-import { columnExpr, physicalNameExpr, sourceSchemaExpr, type ObjectNames } from "@metaobjectsdev/codegen-ts/engine";
+import { columnExpr, fullNameExpr, physicalNameExpr, sourceSchemaExpr, type ObjectNames } from "@metaobjectsdev/codegen-ts/engine";
 import { writeFilterAllowlist, writeSortAllowlist } from "./filter-allowlist.js";
 import { writeFilterType } from "./filter-type.js";
 import { buildUiFieldDescriptor, buildUiGroupDescriptors, resourcePath } from "@metaobjectsdev/codegen-ts/engine";
@@ -91,7 +91,7 @@ export interface ProjectionDeclOpts {
  *   - `<camel>View`          — Drizzle `pgView` / `sqliteView` with `.existing()`
  *   - `<Projection>Schema`   — Zod read schema (no insert/update)
  *   - `<Projection>`         — `z.infer` type alias
- *   - `<Projection>` const   — constants block ($entity, $view, $path, per-field metadata)
+ *   - `<Projection>` const   — constants block ($entity, $fullName, $view, $path, per-field metadata)
  *
  * @param projection  The projection entity (has a source[dbView] child).
  * @param root        The loader's root (all top-level objects as direct children,
@@ -221,6 +221,7 @@ export function writeProjectionDecl(
   w.blank();
   w.block(`export const ${projName} = {`, () => {
     w.line(`$entity: ${JSON.stringify(projName)},`);
+    w.line("$fullName: ", fullNameExpr(names, projection), ",");
     w.line(viewLine, ",");
     w.line(`$path: ${JSON.stringify(path)},`);
     writeGroupsMember(w, groups);

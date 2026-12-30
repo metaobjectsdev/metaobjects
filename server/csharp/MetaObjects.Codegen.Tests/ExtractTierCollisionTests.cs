@@ -245,7 +245,7 @@ public sealed class ExtractTierCollisionTests
         // §A6 (task 4) — GenConfig.IncludeNames is not set here (defaults to false),
         // so the Report entity below does NOT reference ReportNames; this compiles
         // ReportNames in alongside it as an unreferenced sibling class only.
-        var namesSrc = Assert.Single(new NamesGenerator().Generate(ctx)).Content;
+        var namesSrc = Assert.Single(new NamesGenerator().Generate(ctx), f => f.Path == "acme/alpha/ReportNames.g.cs").Content;
         var parserFiles = new OutputParserGenerator().Generate(ctx).ToList();
         var parserSrc = Assert.Single(parserFiles, f => f.Path == "acme/beta/ReportDoc.response.cs").Content;
 

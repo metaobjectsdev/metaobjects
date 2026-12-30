@@ -1,18 +1,18 @@
 // FR-044 — what the reporting vocabulary generates in C#, and what it does not.
 //
-// `dimension.*`, `measure.*` and `segment.*` generate nothing. A report generates nothing
-// either, with ONE exception: a report that declares a read-only `source.rdb @kind: view`
+// `dimension.*`, `measure.*` and `segment.*` generate nothing. A report generates its names
+// file (`names`) and nothing else, with ONE exception: a report that declares a read-only `source.rdb @kind: view`
 // is a database view. C# reads it through a generated keyless row class and its
 // `HasNoKey().ToView(...)` mapping plus a DbSet (Plan 2), and serves it through a filter
 // allowlist and a read-only routes file (Plan 3). So:
 //
 //   - a SOURCELESS report (`ProgramEngagement`, `DailyRevenue`, and `ProgramCatalogue`,
 //     which declares `@spine` and lists a dimension reached by `@via`) stays inert in every
-//     registered generator and in the api docs, as does a measure `@default`
+//     registered generator but `names` and in the api docs, as does a measure `@default`
 //     (`avgDaysPerStarter`);
-//   - the VIEW-BACKED report (`StoreTotals`) adds exactly three files (its row class, its
-//     filter allowlist, its routes file), exactly its lines in AppDbContext.g.cs, one unit
-//     in the api docs, and nothing in the names tier or in any other generator.
+//   - the VIEW-BACKED report (`StoreTotals`) adds its row class, its filter allowlist,
+//     its routes file and its names file, exactly its lines in AppDbContext.g.cs, one unit
+//     in the api docs, and nothing in any other generator.
 //
 // The model pair is fixtures/codegen-noop/reporting/{with,without}, shared with the other
 // four ports' copies of this test.
@@ -30,7 +30,7 @@ namespace MetaObjects.Codegen.Tests;
 
 public class ReportingInertTests
 {
-    /// <summary>The with-model's reports that declare no source: inert everywhere.</summary>
+    /// <summary>The with-model's reports that declare no source: inert in every generator but <c>names</c>.</summary>
     private static readonly string[] SourcelessReports = ["ProgramEngagement", "DailyRevenue", "ProgramCatalogue"];
 
     private static string Model(string variant) =>
@@ -107,6 +107,7 @@ public class ReportingInertTests
     private const string RowFile = "StoreTotals.g.cs";
     private const string AllowlistFile = "StoreTotalsFilterAllowlist.g.cs";
     private const string RoutesFile = "StoreTotalsRoutes.g.cs";
+    private const string NamesFile = "StoreTotalsNames.g.cs";
     private const string DbContextFile = "AppDbContext.g.cs";
 
     /// <summary>The file each report-aware generator adds for the view-backed report.</summary>
@@ -115,6 +116,10 @@ public class ReportingInertTests
         (EntityGeneratorName, RowFile),
         (FilterAllowlistGeneratorName, AllowlistFile),
         (RoutesGeneratorName, RoutesFile),
+        ("names", NamesFile),
+        ("names", "ProgramEngagementNames.g.cs"),
+        ("names", "DailyRevenueNames.g.cs"),
+        ("names", "ProgramCatalogueNames.g.cs"),
         // api-docs is an entry `gen` runs (ADR-0034 Amendment 9), so the served report's one api
         // page arrives through the runner too; Api_docs_add_one_page_for_the_served_report_and_change_nothing_else
         // pins its content.
@@ -307,7 +312,7 @@ public class ReportingInertTests
         var entry = GeneratorRegistry.Entries[name];
         var expected = Emit(Load("without"), [Build(entry)]);
         var actual = Emit(Load("with"), [Build(entry)]);
-        // For every generator but `entity`, `db-context`, `filter-allowlist` and `routes`
+        // For every generator but `entity`, `db-context`, `filter-allowlist`, `routes` and `names`
         // this is plain equality.
         AssertSameExceptTheReportRow(expected, actual, [name]);
     }
@@ -361,7 +366,7 @@ public class ReportingInertTests
     }
 
     [Fact]
-    public void A_report_reaches_no_tier_but_its_row_its_mapping_its_allowlist_and_its_routes()
+    public void A_report_reaches_no_tier_but_its_row_its_names_its_mapping_its_allowlist_and_its_routes()
     {
         // docs-site documents every node the model declares, a report included, by design: it is held
         // to the docs view corpus (fixtures/explorer-conformance/) instead.
@@ -369,23 +374,23 @@ public class ReportingInertTests
             .Where(e => e.Name != SharedModelTestSupport.Name && e.Name != "docs-site").Select(Build).ToList());
         Assert.False(files.ContainsKey("<threw>"), files.GetValueOrDefault("<threw>"));
 
-        // The view-backed report: its row, its allowlist and its routes file; nothing in the
-        // names tier.
+        // The view-backed report: its row, its names, its allowlist and its routes file.
         Assert.Equal(
-            [RowFile, ExportModuleFile, AllowlistFile, RoutesFile, ApiDocsReportPage],
+            [RowFile, ExportModuleFile, AllowlistFile, NamesFile, RoutesFile, ApiDocsReportPage],
             files.Keys.Where(k => k.Contains("StoreTotals", StringComparison.Ordinal)).ToList());
-        // A sourceless report: no file at all, and no mention in any file.
+        // A sourceless report: its names file, and no mention in any other.
         foreach (var sourceless in SourcelessReports)
         {
-            Assert.DoesNotContain(files.Keys, k => k.Contains(sourceless, StringComparison.Ordinal));
-            Assert.DoesNotContain(files.Values, c => c.Contains(sourceless, StringComparison.Ordinal));
+            string[] names = [$"{sourceless}Names.g.cs"];
+            Assert.Equal(names, files.Keys.Where(k => k.Contains(sourceless, StringComparison.Ordinal)));
+            Assert.Equal(names, files.Where(f => f.Value.Contains(sourceless, StringComparison.Ordinal)).Select(f => f.Key));
         }
-        // Outside those three, the DbContext, the api reference and the schema page (its view), no
+        // Outside those files, the DbContext, the api reference and the schema page (its view), no
         // generated file mentions the report.
         var mentions = files.Where(f => f.Value.Contains("StoreTotals", StringComparison.Ordinal))
             .Select(f => f.Key).OrderBy(k => k, StringComparer.Ordinal).ToList();
         Assert.Equal(
-            ((string[])[DbContextFile, RowFile, AllowlistFile, RoutesFile, ExportModuleFile, ApiDocsReportPage, AgentSchemaPage, .. ApiDocsSharedPages])
+            ((string[])[DbContextFile, RowFile, NamesFile, AllowlistFile, RoutesFile, ExportModuleFile, ApiDocsReportPage, AgentSchemaPage, .. ApiDocsSharedPages])
                 .OrderBy(k => k, StringComparer.Ordinal).ToList(),
             mentions);
     }

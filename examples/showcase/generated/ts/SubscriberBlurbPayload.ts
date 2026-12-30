@@ -23,6 +23,7 @@ export const SubscriberBlurbPayloadInsertSchema = z.object({
  */
 export const SubscriberBlurbPayload = {
   $entity: "SubscriberBlurbPayload",
+  $fullName: "acme::SubscriberBlurbPayload",
   name: {
     name: "name",
     label: "Name",

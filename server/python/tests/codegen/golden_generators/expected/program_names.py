@@ -9,7 +9,10 @@ from typing import Final
 
 PROGRAM_TYPE: Final[str] = "object"
 PROGRAM_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 PROGRAM_NAME: Final[str] = "Program"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+PROGRAM_FULL_NAME: Final[str] = "fitness::Program"
 
 PROGRAM_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 PROGRAM_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

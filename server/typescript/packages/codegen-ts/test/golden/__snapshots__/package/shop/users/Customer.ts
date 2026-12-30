@@ -62,6 +62,7 @@ export type CustomerPatch = z.input<typeof CustomerUpdateSchema>;
  */
 export const Customer = {
   $entity: "Customer",
+  $fullName: CustomerNames.fullName,
   $table: CustomerNames.sources.primary.table,
   $path: "/customers",
   id: {

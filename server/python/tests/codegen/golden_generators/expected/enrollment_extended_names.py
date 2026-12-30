@@ -24,7 +24,10 @@ from .enrollment_base_names import (
 
 ENROLLMENTEXTENDED_TYPE: Final[str] = "object"
 ENROLLMENTEXTENDED_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 ENROLLMENTEXTENDED_NAME: Final[str] = "EnrollmentExtended"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+ENROLLMENTEXTENDED_FULL_NAME: Final[str] = "fitness::EnrollmentExtended"
 
 ENROLLMENTEXTENDED_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 ENROLLMENTEXTENDED_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

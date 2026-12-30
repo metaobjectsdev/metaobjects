@@ -9,7 +9,10 @@ from typing import Final
 
 ASSETACTIVITY_TYPE: Final[str] = "object"
 ASSETACTIVITY_SUB_TYPE: Final[str] = "report"
+# Short name: unique inside its package; what the object manager takes.
 ASSETACTIVITY_NAME: Final[str] = "AssetActivity"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+ASSETACTIVITY_FULL_NAME: Final[str] = "fitness::AssetActivity"
 
 ASSETACTIVITY_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 ASSETACTIVITY_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

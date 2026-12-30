@@ -118,7 +118,7 @@ public class GeneratorGoldenTests
         if (Environment.GetEnvironmentVariable("GOLDEN_WRITE") == "1")
         {
             Directory.CreateDirectory(dir);
-            foreach (var f in files) File.WriteAllText(Path.Combine(dir, f.Path), f.Content);
+            foreach (var f in files) File.WriteAllText(Path.Combine(dir, f.Path), WithCapturedNote(f.Content));
             return;
         }
         var expected = Directory.GetFiles(dir).Select(p => Path.GetFileName(p)).Order().ToList();
@@ -218,7 +218,7 @@ public class GeneratorGoldenTests
         if (Environment.GetEnvironmentVariable("GOLDEN_WRITE") == "1")
         {
             Directory.CreateDirectory(dir);
-            foreach (var f in files) File.WriteAllText(Path.Combine(dir, f.Path), f.Content);
+            foreach (var f in files) File.WriteAllText(Path.Combine(dir, f.Path), WithCapturedNote(f.Content));
             return;
         }
         var expected = Directory.GetFiles(dir).Select(p => Path.GetFileName(p)).Order().ToList();

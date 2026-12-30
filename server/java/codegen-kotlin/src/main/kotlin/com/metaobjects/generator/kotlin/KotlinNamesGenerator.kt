@@ -18,9 +18,13 @@ import com.metaobjects.generator.util.GeneratedFileWriter
 import com.metaobjects.generator.util.GeneratorUtil
 import com.metaobjects.generator.util.RestSurfaceGate
 import com.metaobjects.reporting.ReportReadModel
+import com.metaobjects.reporting.ReportShape
 import com.metaobjects.loader.MetaDataLoader
 import com.metaobjects.`object`.MetaObject
 import com.metaobjects.MetaData
+import com.metaobjects.MetaDataException
+import com.metaobjects.field.MetaField
+import com.metaobjects.source.MetaSource
 import com.metaobjects.systems.SystemsConstants
 import com.metaobjects.systems.SystemsNode
 import java.io.OutputStream
@@ -29,11 +33,18 @@ import java.nio.file.Path
 import java.nio.file.Paths
 
 /**
- * Generator: one `<Entity>Names.kt` per object with a declared (or inherited) primary
- * `source.rdb` (#248) — GENERATED per-object physical database name `const val`s a
- * hand-written consumer references instead of a string literal, and which
+ * Generator: one `<Entity>Names.kt` per object — GENERATED name `const val`s a hand-written
+ * consumer references instead of a string literal, and whose physical names
  * [KotlinExposedTableGenerator] / [KotlinStoredProcGenerator] bind against instead of
  * re-deriving the same names independently.
+ *
+ * Every file carries the object's short name (`NAME`), its full name (`FULL_NAME`) and its field
+ * names. An object with a declared (or inherited) primary `source.rdb`, and a report a view
+ * serves, also carries its physical database names. An object nothing stores (a value object, a
+ * report no view serves, an entity or projection with no source) carries no source, column or key
+ * member: #248, participation in the database derives from a declared source, never from the
+ * object subtype. An abstract object has a file only when a stored object extends it or it
+ * declares a primary source itself.
  *
  * ## The artifact MIRRORS THE METADATA TREE
  *
@@ -104,12 +115,13 @@ open class KotlinNamesGenerator :
         val strategy = com.metaobjects.database.PhysicalNaming.of(loader.root).columns()
         // Pass 1 — every object that participates in the database (#248).
         val emitted = mutableSetOf<String>()
-        for (entity in GeneratorUtil.ownMetaObjects(loader)) {
+        val ownObjects = GeneratorUtil.ownMetaObjects(loader)
+        for (entity in ownObjects) {
             if (!isSelected(entity)) continue
             // FR-044: a served report (a view-backed one) gets a names artifact built from its
             // READ MODEL, so the derived columns have constants for hand-written SQL over the
             // view to use; its Exposed table still binds by literal. A report that is not
-            // served has no view, so there is nothing to name.
+            // served has no view, so pass 3 writes its names alone.
             if (GeneratorUtil.isReport(entity)) {
                 if (RestSurfaceGate.isServedReport(entity) &&
                     emit(ReportReadModel.of(entity), outRoot, strategy)) emitted += entity.name
@@ -122,25 +134,107 @@ open class KotlinNamesGenerator :
         //
         // Reached by walking UP from a participant, never by scanning for abstracts: that is
         // what keeps #248 intact. A sourceless object nothing persistable extends — an
-        // `object.value`, say — is not reached, so it acquires no artifact and no phantom
+        // `object.value`, say — is not reached, so it acquires no column and no phantom
         // participation.
         for (entity in GeneratorUtil.ownMetaObjects(loader)) {
             if (entity.name !in emitted) continue
-            var sup = KotlinGenUtil.namesArtifactSuperOf(entity)
-            while (sup != null) {
-                // Already emitted, and so is everything above it.
-                if (!emitted.add(sup.name)) break
-                // "Fragment" means "declares no source", DERIVED rather than asserted:
-                // this walk reaches a TPH base, which owns the shared table, and a
-                // fragment renders no source constants at all.
-                emit(sup, outRoot, strategy,
-                    fragment = KotlinGenUtil.primaryRdbSource(sup) == null)
-                sup = KotlinGenUtil.namesArtifactSuperOf(sup)
-            }
+            emitAncestors(entity, emitted, outRoot, strategy)
         }
-        // Pass 3 — one `<System>Jobs.kt` per own `system.software` with at least one
+        // Pass 3 — every other object: its names and its field names, nothing physical.
+        emitUnstored(ownObjects, emitted, outRoot, strategy)
+        // Pass 4 — one `<System>Jobs.kt` per own `system.software` with at least one
         // scheduled `app.job`.
         emitSystemJobs(loader, outRoot)
+    }
+
+    private fun emitAncestors(obj: MetaObject, emitted: MutableSet<String>, outRoot: Path, strategy: String) {
+        var sup = KotlinGenUtil.namesArtifactSuperOf(obj)
+        while (sup != null) {
+            // Already emitted, and so is everything above it.
+            if (!emitted.add(sup.name)) break
+            // "Fragment" means "declares no source", DERIVED rather than asserted:
+            // this walk reaches a TPH base, which owns the shared table, and a
+            // fragment renders no source constants at all.
+            emit(sup, outRoot, strategy, fragment = KotlinGenUtil.primaryRdbSource(sup) == null)
+            sup = KotlinGenUtil.namesArtifactSuperOf(sup)
+        }
+    }
+
+    private fun emitUnstored(
+        ownObjects: Collection<MetaObject>, emitted: MutableSet<String>, outRoot: Path, strategy: String,
+    ) {
+        // Read from the whole model, never from what this run selected: what a file holds must
+        // not depend on the selection.
+        val ancestors = mutableSetOf<String>()
+        for (entity in ownObjects) {
+            if (GeneratorUtil.isReport(entity) || !hasPrimarySource(entity)) continue
+            var sup = KotlinGenUtil.namesArtifactSuperOf(entity)
+            while (sup != null && ancestors.add(sup.name)) sup = KotlinGenUtil.namesArtifactSuperOf(sup)
+        }
+        for (obj in ownObjects) {
+            // Code names an abstract object only through the objects that extend it.
+            if (!isSelected(obj) || GeneratorUtil.isAbstract(obj) || obj.name in emitted) continue
+            // A stored object's constants reference this one's, so it is that object's column fragment.
+            if (obj.name in ancestors) {
+                emitted += obj.name
+                emit(obj, outRoot, strategy, fragment = true)
+                emitAncestors(obj, emitted, outRoot, strategy)
+            } else {
+                emitNamesOnly(obj, outRoot)
+            }
+        }
+    }
+
+    /**
+     * Whether a table or view holds [obj]. It asks without the refusal
+     * [KotlinGenUtil.primaryRdbSource] makes, so an object this run did not select cannot fail it.
+     */
+    private fun hasPrimarySource(obj: MetaObject): Boolean =
+        obj.getSources(true).any { it.isRdb && MetaSource.ROLE_PRIMARY == it.role }
+
+    /**
+     * The object for a model object nothing stores: its names and its field names, inherited ones
+     * included. It references no base, because its base has no artifact of its own.
+     */
+    protected open fun emitNamesOnly(obj: MetaObject, outRoot: Path) {
+        if (nameIsTaken(obj)) return
+        val (pkg, shortName) = PackageMapping.splitFqn(obj.name)
+        val className = KotlinNaming.namesObjectName(shortName)
+        val members = selfMembers(obj.type, obj.subType, obj.shortName, obj.name).toMutableList()
+        try {
+            for (field in fieldNamesOnly(obj)) {
+                members += NameConst(
+                    "${KotlinNaming.namesMember(field)}_FIELD", field, "${obj.shortName}.fields.$field", "fields")
+            }
+            refuseCollidingMembers(obj, members)
+        } catch (e: MetaDataException) {
+            LOG.warn("names: {}: no names file is written: {}", obj.name, e.message)
+            return
+        }
+        val w = KotlinWriter().packageName(pkg)
+        w.doc("GENERATED — the names of $shortName and its fields. No table holds it.")
+        w.block("object $className {") { writeConstants(w, members) }
+        GeneratedFileWriter.write(outRoot.resolve(pkg.replace('.', '/')).resolve("$className.kt"), w.toString())
+    }
+
+    /** Resolved field names, sorted; a report's come from its derived shape. */
+    private fun fieldNamesOnly(obj: MetaObject): List<String> =
+        (if (GeneratorUtil.isReport(obj)) ReportShape.of(obj).fields().map { it.name() }
+         else obj.metaFields.map { it.name }).sorted()
+
+    /**
+     * True, with a warning, when the model already holds a type of this object's name in the same
+     * package: an object or a shared enum that is itself called `AddressNames`. Its file was there
+     * first, so the new one gives way.
+     */
+    private fun nameIsTaken(obj: MetaObject): Boolean {
+        val taken = KotlinNaming.namesObjectName(obj.name)
+        val clash = obj.loader.root.children.any { (it is MetaObject || it is MetaField<*>) && it.name == taken }
+        if (clash) {
+            LOG.warn("names: {}: no names file is written, because {} already gives the name \"{}\" in the " +
+                "same package. Rename one.", obj.name, taken, KotlinNaming.namesObjectName(obj.shortName))
+        }
+        return clash
     }
 
     private fun emitSystemJobs(loader: MetaDataLoader, outRoot: Path) {
@@ -234,8 +328,9 @@ open class KotlinNamesGenerator :
         val section: String,
         /** A flattened value object's member column: left out, not refused, when it collides. */
         val flattened: Boolean = false,
+        /** The one-line comment written above the constant, if any. */
+        val doc: String? = null,
     )
-
 
     /**
      * The flattened-member constants of [names] that would share a name with another
@@ -324,12 +419,7 @@ open class KotlinNamesGenerator :
         val w = KotlinWriter().packageName(pkg)
         w.doc("GENERATED — per-object physical database names for $shortName.")
         w.block("object $className {") {
-            var section: String? = null
-            for (c in declared) {
-                if (section != null && section != c.section) w.blank()
-                section = c.section
-                w.line("const val ${c.member}: String = ", KotlinWriter.str(c.value))
-            }
+            writeConstants(w, declared)
             w.blank()
             for (c in inherited) w.line("const val ${c.member}: String = $superRef.${c.member}")
             w.blank()
@@ -344,6 +434,17 @@ open class KotlinNamesGenerator :
         return true
     }
 
+    /** The constants, one blank line between the sections of the tree. */
+    private fun writeConstants(w: KotlinWriter, members: List<NameConst>) {
+        var section: String? = null
+        for (c in members) {
+            if (section != null && section != c.section) w.blank()
+            section = c.section
+            c.doc?.let { w.commentLine("/** $it */") }
+            w.line("const val ${c.member}: String = ", KotlinWriter.str(c.value))
+        }
+    }
+
     /**
      * Every constant this artifact describes, in emission order.
      *
@@ -351,7 +452,7 @@ open class KotlinNamesGenerator :
      * object with no super) over the OWN set (what an object with a super declares, the rest
      * being re-exported by reference).
      *
-     * The object's own `TYPE`/`SUB_TYPE`/`NAME` are in BOTH, base or no base: they differ
+     * The object's own `TYPE`/`SUB_TYPE`/`NAME`/`FULL_NAME` are in BOTH, base or no base: they differ
      * per object, so `CarNames.NAME` must say `"Car"` while `VehicleNames.NAME` says
      * `"Vehicle"`. Everything else follows the own/all split, INCLUDING the sources — a TPH
      * subtype declares none of its own, so its source members land in the inherited half and
@@ -365,9 +466,7 @@ open class KotlinNamesGenerator :
     private fun rawMembersOf(names: KotlinGenUtil.KotlinObjectNames, all: Boolean): List<NameConst> {
         val out = mutableListOf<NameConst>()
         val self = names.name
-        out += NameConst("TYPE", names.type, self, "self")
-        out += NameConst("SUB_TYPE", names.subType, self, "self")
-        out += NameConst("NAME", names.name, self, "self")
+        out += selfMembers(names.type, names.subType, names.name, names.fullName)
 
         val sources = if (all) names.sources else names.ownSources
         for (role in sources.keys.sorted()) {
@@ -412,6 +511,13 @@ open class KotlinNamesGenerator :
         addKeys(out, self, "indexes", if (all) names.indexes else names.ownIndexes)
         return out
     }
+
+    private fun selfMembers(type: String, subType: String, name: String, fullName: String) = listOf(
+        NameConst("TYPE", type, name, "self"),
+        NameConst("SUB_TYPE", subType, name, "self"),
+        NameConst("NAME", name, name, "self", doc = SHORT_NAME_DOC),
+        NameConst("FULL_NAME", fullName, name, "self", doc = FULL_NAME_DOC),
+    )
 
     private fun addKeys(
         out: MutableList<NameConst>,
@@ -462,5 +568,8 @@ open class KotlinNamesGenerator :
     private companion object {
         val LOG = LoggerFactory.getLogger(KotlinNamesGenerator::class.java)
         const val UTC_TIME_ZONE = "UTC"
+        const val SHORT_NAME_DOC = "Short name: unique inside its package; what the object manager takes."
+        const val FULL_NAME_DOC =
+            "Full name: package and name, unique in the whole model; what timers, logs and loader lookups take."
     }
 }

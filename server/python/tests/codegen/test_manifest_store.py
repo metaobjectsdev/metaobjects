@@ -168,9 +168,9 @@ def test_gen_on_a_multi_package_model_writes_one_manifest_per_package(tmp_path: 
     state = tmp_path / ".metaobjects" / ".gen-state"
     files = manifest_files(state)
     assert "acme.shop.json" in files and "acme.crm.json" in files
-    assert all(k.endswith(("Order.py", "Order.json")) or "Order" in os.path.basename(k)
+    assert all("order" in os.path.basename(k).lower()
                for k in files["acme.shop.json"])
-    assert all("Customer" in os.path.basename(k) for k in files["acme.crm.json"])
+    assert all("customer" in os.path.basename(k).lower() for k in files["acme.crm.json"])
     assert not (state / ".hashes.json").exists()
     # Each key is recorded exactly once across the files.
     keys = [k for entries in files.values() for k in entries]

@@ -294,8 +294,8 @@ run it, and the project writes it):
 | Generated HTTP security test suite for guarded routes and route inventory | yes | yes | yes | yes | yes | yes |
 | Audit history of the generated services' writes | yes | — | — | — | — | — |
 | Generated authorization policy over the iam library's roles | yes | — | — | — | — | — |
-| Physical-name constants | yes | yes | yes | yes | yes | — |
-| Generated constants for every metadata-derived value | yes | yes | yes | yes | yes | — |
+| Physical-name constants | yes | yes | yes | yes | yes | yes |
+| Generated constants for every metadata-derived value | yes | yes | yes | yes | yes | yes |
 | Generated REST routes with the filter, sort and paging grammar | yes | yes | yes | yes | yes | yes |
 | The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating) | yes | yes | — | — | — | yes |
 | ORM tables and data-access wiring | yes | yes | yes | yes | — | yes |

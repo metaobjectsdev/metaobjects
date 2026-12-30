@@ -375,7 +375,7 @@ exit code is 0 on success, 1 when the model or the run fails, and 2 for a usage 
 it refuses to overwrite because someone edited it is a warning naming the file, as in Maven.
 It does not fail the run.
 
-**Constants.** `names` writes `<Entity>Names` (the physical names, below) and nothing else
+**Constants.** `names` writes `<Entity>Names` (the object, field and physical names, below) and nothing else
 in the list needs to come with it. `dto` needs `value-object` beside it: a DTO uses the record
 that generator writes for each value object, and a model with no value object gets no file
 from it. A shared `field.enum` (a root-level abstract one that fields `extend`) is written by
@@ -550,7 +550,7 @@ name in every port.
 | `value-object` | `SpringValueObjectGenerator` | `metaobjects-codegen-spring` | One Java `record` per concrete `object.value` and per sourceless `object.projection`, in the value object's own package. It carries jakarta bean-validation constraints plus `@Valid` on nested members, so a VO jsonb column POSTs and PATCHes with validation cascading to depth ≥ 2. It is THE Java type for the value object (ADR-0056): `<Entity>Dto` / `<Entity>Patch` bind to it, a render helper takes it, and a response parser returns it. The template tier declares no copy, so it needs this generator in the same run. |
 | `service` | `SpringServiceGenerator` | `metaobjects-codegen-spring` | Per metadata package with a declared `operation.command` / `operation.query` (ADR-0066): `<Stem>Bodies<A>` (the interface you implement, one method per operation), `<Stem>Policy<A>` (the permission point, when an operation asks one) and the generated `<Stem>Service<A>`, which asks the policy and then calls the body. Declared operations only: derived CRUD stays on `routes`, and an operation that needs the service layer the JVM does not have yet (`@transitions`, a command answering its target's row) is refused at generation. Needs `dto` (which needs `value-object`) in the run: a keyed query answers `<Entity>Dto`. See [Declared operations](#declared-operations--service-and-service-routes). |
 | `service-routes` | `SpringServiceRoutesGenerator` | `metaobjects-codegen-spring` | One `<Stem>ServiceRoutes<A>` `@RestController` per package `service` covers, mounting each declared operation at its `binding.rest` method and path under `/api`: it reads and validates the input, resolves the actor through your `Actors<A>`, and calls `<Stem>Service`. Needs `service` in the run. |
-| `names` | `SpringNamesGenerator` | `metaobjects-codegen-spring` | One `<Entity>Names.java` per object with a declared/inherited primary `source.rdb` — `public static final` physical database name constants (table/view name, schema, per-field columns). See "`<Entity>Names`" below. |
+| `names` | `SpringNamesGenerator` | `metaobjects-codegen-spring` | One `<Entity>Names.java` per object, value objects and reports included — `public static final` constants for its short name, its full name and its field names, and for one a table or view holds its physical names (table/view name, schema, per-field columns). An abstract object gets one only when it has its own table or a stored object extends it. See "`<Entity>Names`" below. |
 | `requirement-tests` | `JUnitRequirementTestsGenerator` | `metaobjects-codegen-spring` | Per metamodel package that holds a tested requirement, two files in `testPackage`: `Requirements_<pkgKey>_Witnesses.java` (an interface with one default member per non-skipped test, failing with `unimplemented requirement: ...`) and `Requirements_<pkgKey>_Test.java` (one JUnit Jupiter `@Test` per requirement, calling that member on your `witnessClass`; a planned or retired requirement is `@Disabled`). Args: `testPackage` and `witnessClass` (required), `grain` (`concern` or `member`), `filter` and `renderer` (class names on your project classpath), `warnUncovered`. Your test classpath needs `org.junit.jupiter:junit-jupiter-api`. A model with no requirement writes nothing. See "Requirement tests" below. |
 | `security-tests` | `JUnitSecurityTestsGenerator` | `metaobjects-codegen-spring` | One `GeneratedSecurityTest.java` (JUnit Jupiter) in `testPackage` proving over Spring `MockMvc` and `RequestMappingHandlerMapping` (with zero MetaObjects imports) that every guarded route answers `401` with no actor, `403` without its named permission, non-`401`/`403` with it, `400 limit_too_large` above `maxLimit` on paginated list routes, and that every route in `RequestMappingHandlerMapping.getHandlerMethods()` is declared in the model or listed in `harness.allow()`. Args: `testPackage` (default `security`), `harnessClass` (default `<testPackage>.SecurityHarness`), `apiPrefix` (default `/api`), `expose`, `surface`. Ejectable. |
 | `shared-model` | `SharedModelGenerator` | `metaobjects-codegen-base` | FR-023 publishing: writes `<name>.metaobjects.json` (the shared model artifact) and `metaobjects.pkg.json` (its manifest) into `outputDir`, from the top-level nodes your `include` (and optional `exclude`) scope selects out of `files`. Args: `outputDir`, `name`, `include` and `files` (comma-separated paths, resolved against the module basedir) are required; `version` is optional and defaults to the Maven project's `<version>`. A selection that is empty, not closed over `extends` and reference attributes, or that uses vocabulary outside the core set is refused with the reason, and nothing is written. See "Publishing a shared model" below. |
@@ -783,10 +783,10 @@ reached through `@via` whose `@of` field is required and whose every hop is an e
 reference over a required foreign key (the join always finds a match, so the view's `LEFT OUTER`
 join never nulls the column), and in a `@spine` report a
 key or `@required` column of the spine entity (`@NotNull Long programKey`).
-No other generator emits for a report: no names
-class, no entity class. `gen` fails, naming the report and the dimension or measure, when a
-derived field reads a `field.object`. A report with no view source, or an abstract one,
-generates nothing. The contract is in
+`SpringNamesGenerator` writes `<R>Names` for it,
+the view and column names included; no generator writes an entity class. `gen` fails, naming the report and the dimension or measure, when a
+derived field reads a `field.object`. A report with no view source generates only its
+`<R>Names`, with no view or column; an abstract one generates nothing. The contract is in
 [reporting](../features/reporting.md#how-a-report-is-served).
 
 ### Report export
@@ -955,7 +955,7 @@ OPS_BY_FIELD, DECIMAL_FIELDS)` hands the repository `BigDecimal` operands. These
 `com.metaobjects.generator.spring.runtime`. `mvn metaobjects:verify` names the `wire`
 block that reproduces committed output generated under another setting.
 
-### `<Entity>Names` — the physical names, as constants
+### `<Entity>Names` — the names, as constants
 
 `SpringNamesGenerator` is opt-in, like every Java generator — there is no
 default suite on the JVM; `<generators>` in the pom is the complete list, one
@@ -968,15 +968,17 @@ default suite on the JVM; `<generators>` in the pom is the complete list, one
 </generator>
 ```
 
-It emits one `<Entity>Names.java` per object with a declared or inherited
-primary `source.rdb`:
+It emits one `<Entity>Names.java` per object. This is the file for an object a table holds:
 
 ```java
 // generated/acme/blog/AuthorNames.java (package line + import elided)
 public abstract class AuthorNames {
     public static final String TYPE = "object";
     public static final String SUB_TYPE = "entity";
+    /** Short name: unique inside its package; what the object manager takes. */
     public static final String NAME = "Author";
+    /** Full name: package and name, unique in the whole model; what timers, logs and loader lookups take. */
+    public static final String FULL_NAME = "acme::blog::Author";
 
     public static final String SOURCE_PRIMARY_TYPE = "source";
     public static final String SOURCE_PRIMARY_SUB_TYPE = "rdb";
@@ -997,6 +999,15 @@ public abstract class AuthorNames {
     protected AuthorNames() {}
 }
 ```
+
+**An object with no table has names too.** A value object, and a projection or report with no
+source, gets `TYPE`, `SUB_TYPE`, `NAME`, `FULL_NAME` and one `<FIELD>_FIELD` per field, and nothing
+about a table or a column. An abstract object gets a class only when it has its own table or a stored object extends it.
+A new file never takes a name another object's file already has: that object is skipped with
+a warning naming it.
+Upgrading to 1.4.1 adds files: a project that already lists the generator gets one for each
+value object, and for each projection and report with no source, on its next `gen`. An ejected copy from before 1.4.1
+writes none until you eject it again.
 
 **The class MIRRORS THE METADATA TREE.** Every node carries its own `TYPE`,
 `SUB_TYPE` and `NAME`, so `AuthorNames.NAME` is the OBJECT's name (`"Author"`)
@@ -1030,6 +1041,7 @@ public abstract class CouponAuthNames extends AuthNames {
     public static final String TYPE = "object";
     public static final String SUB_TYPE = "entity";
     public static final String NAME = "CouponAuth";      // its OWN name, not the base's
+    public static final String FULL_NAME = "acme::billing::CouponAuth";
 
     public static final String COUPON_AMOUNT_FIELD = "couponAmount";
     public static final String COUPON_AMOUNT_COLUMN = "coupon_cents";
@@ -1041,7 +1053,7 @@ public abstract class CouponAuthNames extends AuthNames {
 Which members a class declares is structural, and follows one rule: it declares
 what the object DECLARES, and inherits the rest. A TPH subtype sharing its
 base's single table declares no source of its own, so its whole
-`SOURCE_PRIMARY_*` block comes from the base. Its `TYPE`/`SUB_TYPE`/`NAME` are
+`SOURCE_PRIMARY_*` block comes from the base. Its `TYPE`/`SUB_TYPE`/`NAME`/`FULL_NAME` are
 always restated, because they differ — `CouponAuthNames.NAME` has to say
 `"CouponAuth"`. An abstract base a persisted entity extends gets a class of its
 own carrying the columns and keys it declares and **no `SOURCE_*` block at all**

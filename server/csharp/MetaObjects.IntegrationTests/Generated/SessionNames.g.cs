@@ -12,7 +12,10 @@ public abstract class SessionNames
 {
     public const string Type = "object";
     public const string SubType = "entity";
+    /// <summary>Short name: unique inside its package; what the object manager takes.</summary>
     public const string Name = "Session";
+    /// <summary>Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.</summary>
+    public const string FullName = "fitness::Session";
 
     public const string SourcePrimaryType = "source";
     public const string SourcePrimarySubType = "rdb";

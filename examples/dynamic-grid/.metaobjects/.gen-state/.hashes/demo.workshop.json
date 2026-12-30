@@ -1,34 +1,35 @@
 {
+  "src/generated/Address.names.ts": "53cd41455db44a78534afd36293cbc0e331e6220fea45c39c59de44f850ffa95",
   "src/generated/Address.ts": {
-    "hash": "fbb1b2b28250917f28afbcef0e123103bdbd02f5e138a4527e3773331ed1c14b",
+    "hash": "7a3aa05a5c9f30235a77dd70d7c9ee9243b3ac57de5b7e6bb72d1fa1eb746f65",
     "generatedBy": "entity-file",
     "sourceNode": "demo::workshop::Address"
   },
-  "src/generated/Customer.names.ts": "ede855e0e854eafb6cc2ea95af567f4cc8f0f031879b19c30b82edb03e0c2f56",
+  "src/generated/Customer.names.ts": "923a96dbae7564ef9d4d72d2fe992fb2ae028e71841ec515b358a4ecea3630fe",
   "src/generated/Customer.ts": {
     "hash": "ed4876b707aa7820fdfa3a796b32da4b5ef604378cd37495adf25006bb4b8fe5",
     "generatedBy": "entity-file",
     "sourceNode": "demo::workshop::Customer"
   },
-  "src/generated/Part.names.ts": "7915d3078101b10327c0969cc236f5a4d1929b79f1f8ed2ebd2316d461b03f29",
+  "src/generated/Part.names.ts": "37c468a3f208b48132a92af4048c4b2a0fa6a551502daa49c46baa55c401f64b",
   "src/generated/Part.ts": {
     "hash": "a913b8433053f0ccb18f4c08f371646515385c4412f44ea81d63b9c1dabdf1b0",
     "generatedBy": "entity-file",
     "sourceNode": "demo::workshop::Part"
   },
-  "src/generated/Technician.names.ts": "0319b77d3c8c0fd560c354b3633ffaa61896cf460e6e69607bcc8f8c3c900db9",
+  "src/generated/Technician.names.ts": "bc65d7a8259a803f7a16eead5713819366db42e155936f4ba4df03e2f9055226",
   "src/generated/Technician.ts": {
     "hash": "5e3c4178e12c3f02a261b11dc7f9d55c99ad9c0aba52396cf3c7eb5f4e9b39e6",
     "generatedBy": "entity-file",
     "sourceNode": "demo::workshop::Technician"
   },
-  "src/generated/WorkOrder.names.ts": "22e89e3a4f582a85521737c63c38989894cbc5785a01bc92d60399571ba850fa",
+  "src/generated/WorkOrder.names.ts": "091c7d9498f8e4dc1a2a0696c3eaf9793050311d0d6062426d503ef3754eb4bb",
   "src/generated/WorkOrder.ts": {
     "hash": "3f657c5c5d6c8011e248a5d55f99361ab060ac49296619191134a4debb2f9103",
     "generatedBy": "entity-file",
     "sourceNode": "demo::workshop::WorkOrder"
   },
-  "src/generated/WorkOrderLine.names.ts": "24f8b878515388bcff88104fcb5ef8a089ffca56670b6cbbe3206c7a29a4a278",
+  "src/generated/WorkOrderLine.names.ts": "4132e78679d8af4c4129dd628380a7cd9b7870562de4ccc33a72ff5d20bc8933",
   "src/generated/WorkOrderLine.ts": {
     "hash": "a55cefa860c4d940cc7bdb513c0a2faf2e6db36f58963d0492bbf0aa4fd3b36f",
     "generatedBy": "entity-file",

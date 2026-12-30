@@ -6,6 +6,7 @@
 // use the modern DateOnly/TimeOnly/DateTime trio.
 
 using MetaObjects.Core.Field;
+using MetaObjects.Core.Reporting;
 using MetaObjects.Meta;
 using MetaObjects.Codegen.Generators;
 using MetaObjects.Persistence.Db;
@@ -122,6 +123,12 @@ public sealed record ObjectNames
     /// because the code that breaks is not generated.</para>
     /// </summary>
     public required string Name { get; init; }
+    /// <summary>
+    /// The object's FULL name, <c>package::Name</c>: the loaded node's own
+    /// <see cref="MetaData.ResolutionKey"/>, never joined here. It is the only one of the two that
+    /// is unique in the whole model.
+    /// </summary>
+    public string FullName { get; init; } = "";
     /// <summary>
     /// Every <c>source.rdb</c> child, keyed by effective <c>@role</c> (<c>primary</c> |
     /// <c>replica</c>).
@@ -682,6 +689,7 @@ public static class CSharpNaming
             // through Sources[role].PhysicalName, which is the point of the restructure: one
             // key stopped meaning a table, a view and a procedure depending on the object.
             Name = obj.Name,
+            FullName = obj.ResolutionKey(),
             Sources = SourcesOf(obj.Sources().Where(s => s.IsRdb).ToList(), obj.Name),
             OwnSources = SourcesOf(obj.OwnSources().Where(s => s.IsRdb).ToList(), obj.Name),
             Fields = fields,
@@ -692,6 +700,62 @@ public static class CSharpNaming
             OwnIndexes = KeysOf(obj.OwnLookupIndexes()),
             SuperNames = SuperRefOf(superObj),
             InheritsSource = inheritsSource,
+        };
+    }
+
+    /// <summary>
+    /// The names of an object no table, view or procedure stores: its type, its two names and its
+    /// field names. No source, no column and no key, and the inherited fields are listed here
+    /// because there is no base artifact to inherit them from.
+    /// <para>Apart from <see cref="ResolveObjectNames"/> on purpose: an answer there means "takes
+    /// part in the database" to every binding that reads it (#248), so an object with no source
+    /// must go on resolving to <c>null</c> there.</para>
+    /// </summary>
+    public static ObjectNames ResolveNamesOnly(MetaObject obj, MetaRoot root) =>
+        NamesOf(obj, FieldNameList(obj, root).Select(name => new FieldNames(name, null)), source: null);
+
+    /// <summary>
+    /// The names of a view-backed report: its view, and a column per field it derives. Apart from
+    /// <see cref="ResolveObjectNames"/>, which answers <c>null</c> for a report because the
+    /// generated row binds its view and columns by literal.
+    /// </summary>
+    public static ObjectNames ResolveReportNames(
+        MetaObject report, MetaRoot root, ColumnNamingStrategy? strategy = null)
+    {
+        strategy ??= ColumnNamingStrategy.SnakeCase;
+        // Read from the shape, not from the row model: the row model refuses a report the EF
+        // generators cannot type, and a name is not a type.
+        var fields = ReportShapes.Of(report, root).Fields.Select(f =>
+            new FieldNames(f.Name, Column(new MetaField(new TypeId(TYPE_FIELD, f.SubType), f.Name), strategy)));
+        return NamesOf(report, fields, ReportShapes.ReadSource(report));
+    }
+
+    private static IEnumerable<string> FieldNameList(MetaObject obj, MetaRoot root) =>
+        obj.IsReport()
+            ? ReportShapes.Of(obj, root).Fields.Select(f => f.Name)
+            : obj.Fields().Select(f => f.Name);
+
+    /// <summary>An artifact with no base: what it declares is all it has.</summary>
+    private static ObjectNames NamesOf(MetaObject obj, IEnumerable<FieldNames> fieldList, MetaSource? source)
+    {
+        var fields = fieldList.ToDictionary(f => f.Name, StringComparer.Ordinal);
+        var sources = new Dictionary<string, SourceNames>(StringComparer.Ordinal);
+        if (source is not null) sources[SOURCE_ROLE_PRIMARY] = SourceNamesOf(source);
+        var none = new Dictionary<string, KeyNames>(StringComparer.Ordinal);
+        return new ObjectNames
+        {
+            Type = TYPE_OBJECT,
+            SubType = obj.SubType,
+            Name = obj.Name,
+            FullName = obj.ResolutionKey(),
+            Sources = sources,
+            OwnSources = sources,
+            Fields = fields,
+            OwnFields = fields,
+            Identities = none,
+            OwnIdentities = none,
+            Indexes = none,
+            OwnIndexes = none,
         };
     }
 
@@ -867,6 +931,7 @@ public static class CSharpNaming
             Type = TYPE_OBJECT,
             SubType = obj.SubType,
             Name = obj.Name,
+            FullName = obj.ResolutionKey(),
             // Empty. A fragment declares no source and must never acquire a physical name it
             // never wrote — the phantom-table failure #248 exists to prevent.
             Sources = new Dictionary<string, SourceNames>(StringComparer.Ordinal),
@@ -975,6 +1040,8 @@ public static class CSharpNaming
     public static string FieldMemberName(string fieldName, string member) =>
         Pascal(fieldName) + Pascal(member);
 
+    /// <summary>The member key of an object's package and name, unique in the whole model.</summary>
+    public const string MEMBER_FULL_NAME = "fullName";
     /// <summary>The <c>type</c>/<c>subType</c>/<c>name</c> member keys every node carries.</summary>
     public const string MEMBER_TYPE = "type";
     public const string MEMBER_SUB_TYPE = "subType";

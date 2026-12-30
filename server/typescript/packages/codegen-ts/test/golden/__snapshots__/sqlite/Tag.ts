@@ -64,6 +64,7 @@ export type TagPatch = z.input<typeof TagUpdateSchema>;
  */
 export const Tag = {
   $entity: "Tag",
+  $fullName: "trainer::Tag",
   $table: "tags",
   $path: "/tags",
   id: {

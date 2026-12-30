@@ -192,10 +192,10 @@ none of them is configured separately. Table names follow the same pattern:
 is made plural.
 
 Every port ships a per-object `names` generator that resolves physical names through
-that setting: one generated constants file per object, so a hand-written consumer
+that setting: one generated constants file per object (on Rust, one module), so a hand-written consumer
 references a constant instead of respelling a physical name as a string literal.
 Enablement differs by port; see each port's own doc
-(`docs/ports/{typescript,csharp,java,kotlin,python}.md`).
+(`docs/ports/{typescript,csharp,java,kotlin,python,rust}.md`).
 
 **The setting is the answer.** Set it once, to the rule `meta migrate` created the schema
 with (that is `snake_case` unless you changed it), and every generated artifact in every

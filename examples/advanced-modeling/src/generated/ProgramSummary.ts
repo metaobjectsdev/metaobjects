@@ -30,6 +30,7 @@ export type ProgramSummary = z.infer<typeof ProgramSummarySchema>;
 
 export const ProgramSummary = {
   $entity: "ProgramSummary",
+  $fullName: "acme::learn::ProgramSummary",
   $view: "v_program_summary",
   $path: "/program_summaries",
   id: { name: "id", label: "Id", view: "text", dbCol: "id" },

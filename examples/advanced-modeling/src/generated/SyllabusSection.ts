@@ -22,6 +22,7 @@ export const SyllabusSectionInsertSchema = z.object({
  */
 export const SyllabusSection = {
   $entity: "SyllabusSection",
+  $fullName: "acme::learn::SyllabusSection",
   heading: {
     name: "heading",
     label: "Heading",

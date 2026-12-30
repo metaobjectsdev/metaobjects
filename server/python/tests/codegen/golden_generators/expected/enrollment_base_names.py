@@ -9,7 +9,10 @@ from typing import Final
 
 ENROLLMENTBASE_TYPE: Final[str] = "object"
 ENROLLMENTBASE_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 ENROLLMENTBASE_NAME: Final[str] = "EnrollmentBase"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+ENROLLMENTBASE_FULL_NAME: Final[str] = "fitness::EnrollmentBase"
 
 ENROLLMENTBASE_ID_FIELD: Final[str] = "id"
 ENROLLMENTBASE_ID_COLUMN: Final[str] = "id"

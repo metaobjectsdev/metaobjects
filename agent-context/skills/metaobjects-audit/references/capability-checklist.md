@@ -466,8 +466,9 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
   pass-through bag, a third-party/LLM raw response, or an array of scalars (`isArray`).
 - **A metadata-derived value spelled a second time (drift signature 11 — one rule, not two halves).**
   A literal in non-generated code or config that must EQUAL a value the metadata declares or a
-  generator derives is a second spelling. The constants to reference: `<Entity>Names` (physical
-  table / schema / column / index names, from the `names` generator); on TypeScript also the entity module's
+  generator derives is a second spelling. The constants to reference: `<Entity>Names` (an
+  object's short and full name, and its physical table / schema / column / index names, from the
+  `names` generator); on TypeScript also the entity module's
   `$entity` / `$table` / `$path` and per-field `name` / `label` / `view` / `htmlType` / `rules` /
   `options`, with the browser-safe `<Entity>.meta.ts` twin, whose docblock says to use them INSTEAD
   of magic strings. A port with a generated ORM answers the physical-name surface with a typed
@@ -481,7 +482,6 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
   the hand-built form are the three commonest shapes, never the set; a GraphQL field, a queue topic, a
   cache key or a `COPY` header scores by the same rule. Procedure, the emitted-vs-adopted ratio and the
   deferral rule: `drift-signatures.md` signature 11.
-  - **CALIBRATION — generated in TypeScript, C#, Java, Kotlin and Python; not in Rust.** Without the `names` generator a physical-name literal has no constant to point at; score it, but route the fix to the port's typed ORM handle or to a project-owned generator.
 - **`extends`** (any depth, cross-package `::`) — hunt copy-pasted base-entity field blocks
   that should be an abstract base inherited via `extends` (the inheritance mechanism;
   `origin.*` never inherits).

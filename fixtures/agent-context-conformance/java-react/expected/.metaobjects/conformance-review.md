@@ -325,8 +325,9 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   pass-through bag, a third-party/LLM raw response, or an array of scalars (`isArray`).
 - *Layers: every change.* **A metadata-derived value spelled a second time (drift signature 11 — one rule, not two halves).**
   A literal in non-generated code or config that must EQUAL a value the metadata declares or a
-  generator derives is a second spelling. The constants to reference: `<Entity>Names` (physical
-  table / schema / column / index names, from the `names` generator); on TypeScript also the entity module's
+  generator derives is a second spelling. The constants to reference: `<Entity>Names` (an
+  object's short and full name, and its physical table / schema / column / index names, from the
+  `names` generator); on TypeScript also the entity module's
   `$entity` / `$table` / `$path` and per-field `name` / `label` / `view` / `htmlType` / `rules` /
   `options`, with the browser-safe `<Entity>.meta.ts` twin, whose docblock says to use them INSTEAD
   of magic strings. A port with a generated ORM answers the physical-name surface with a typed

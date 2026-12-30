@@ -12,7 +12,10 @@ public abstract class ReferralAuthNames : AuthNames
 {
     public new const string Type = "object";
     public new const string SubType = "entity";
+    /// <summary>Short name: unique inside its package; what the object manager takes.</summary>
     public new const string Name = "ReferralAuth";
+    /// <summary>Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.</summary>
+    public new const string FullName = "fitness::ReferralAuth";
 
     public const string UrgencyField = "urgency";
     public const string UrgencyColumn = "urgency";

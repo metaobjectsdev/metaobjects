@@ -252,7 +252,8 @@ and `count` only, which you implement against the view), and `names` writes
 row-model field that can be null is `T | None = None`; a measure with `@default`, and in a
 `@spine` report a key or `@required` column of the spine entity, is the bare type
 (`revenueOrZero: int` beside `revenueCents: int | None = None`). A
-report with no view source, or an abstract one, generates nothing. The contract is in
+report with no view source generates only `<snake>_names.py`, with no view or column; an abstract
+one generates nothing. The contract is in
 [reporting](../features/reporting.md#how-a-report-is-served).
 
 **Publishing a shared model.** The `shared-model` generator (FR-023) writes `<name>.metaobjects.json`
@@ -358,12 +359,12 @@ targets:
     generators: [names]
 ```
 
-It emits one `<entity>_names.py` per object and nothing else. Each carries
+It emits one `<entity>_names.py` per object and nothing else. Each carries `<ENTITY>_NAME`,
+`<ENTITY>_FULL_NAME` and a `<ENTITY>_<FIELD>_FIELD` per field, and for an object a table holds
 `<ENTITY>_SOURCE_PRIMARY_TABLE`, a `<ENTITY>_<FIELD>_COLUMN` per field (not a derived field of a table-read entity, which is no column of that table), a
 `<ENTITY>_COLUMNS_BY_FIELD` map, and `<ENTITY>_SOURCE_PRIMARY_SCHEMA` when the
-source declares a `@schema`. On the 16-entity persistence-conformance model the full
-server-side selection emits 68 files and this emits 19 — so adopting the names tier does
-not drag a REST surface into a repo that does not want one.
+source declares a `@schema`. Declaring it alone
+adopts the names tier without dragging a REST surface into a repo that does not want one.
 
 **The column names come from the project's `naming` setting in `.metaobjects/config.json`**
 (ADR-0058), the one `meta migrate`, the `ObjectManager` and every other port read. It
@@ -702,7 +703,7 @@ filter or invalid value answers `400` (`invalid_filter_field` / `invalid_filter_
 never resets counters. Compact text (`text/plain; charset=utf-8`) is the default; send
 `Accept: application/json` for a `TimerRow[]` JSON array.
 
-### `<entity>_names.py` — the physical names, as constants
+### `<entity>_names.py` — the names, as constants
 
 The `names` generator is opt-in — list `names` in a target's `generators` in
 `metaobjects.config.yaml` (`metaobjects gen --list` names the whole catalog). Listing a generator is not
@@ -718,7 +719,10 @@ the member named for **what kind of database object it is**:
 # generated/subscriber_names.py (excerpt)
 SUBSCRIBER_TYPE: Final[str] = "object"
 SUBSCRIBER_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 SUBSCRIBER_NAME: Final[str] = "Subscriber"          # the OBJECT's name, not the table's
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+SUBSCRIBER_FULL_NAME: Final[str] = "acme::Subscriber"
 
 SUBSCRIBER_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 SUBSCRIBER_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"
@@ -740,7 +744,8 @@ SUBSCRIBER_COLUMNS_BY_FIELD: Final[dict[str, str]] = {
 | member | means |
 |---|---|
 | `<E>_TYPE` / `<E>_SUB_TYPE` | the metamodel type of the object — `object.entity`, `object.projection`, … |
-| `<E>_NAME` | the **object's** metamodel name |
+| `<E>_NAME` | the **object's** metamodel name, unique inside its package |
+| `<E>_FULL_NAME` | the object's package and name, unique in the whole model: what timers, logs and loader lookups take |
 | `<E>_SOURCE_<ROLE>_*` | one `source.rdb` child, keyed by its `@role` (`PRIMARY` \| `REPLICA`) |
 | `<E>_SOURCE_<ROLE>_KIND` | the source's `@kind` — `table`, `view`, `materializedView`, `storedProc`, `tableFunction` |
 | `<E>_SOURCE_<ROLE>_TABLE` / `_VIEW` / `_PROC` / … | the physical name, under the member for that `kind` |
@@ -749,6 +754,15 @@ SUBSCRIBER_COLUMNS_BY_FIELD: Final[dict[str, str]] = {
 | `<E>_<FIELD>_COLUMN` | the **physical** column — `@column` if declared, else the name through the project's `naming.columns` rule |
 | `<E>_IDENTITY_<NAME>_*` / `<E>_INDEX_<NAME>_*` | one `identity.*` / `index.*` child, keyed by its metamodel name |
 | `…_INDEX` | the index name — on `identity.secondary` and `index.lookup` only. It holds the declared name; on Postgres `meta migrate` creates a name over 63 bytes as its first 63 bytes ([stored names](../features/migrations-and-drift.md#schema-conventions-names-for-objects-no-code-addresses)) |
+
+**An object with no table has names too.** A value object, and a projection or report with no
+source, gets `_TYPE`, `_SUB_TYPE`, `_NAME`, `_FULL_NAME` and one `<E>_<FIELD>_FIELD` per field, and
+nothing about a table or a column. An abstract object gets a module only when it has its own
+table or a stored object extends it. A new file never takes a name another object's file already has: that object is skipped with
+a warning naming it.
+Upgrading to 1.4.1 adds files: a project that already lists the generator gets one for each
+value object, and for each projection and report with no source, on its next `gen`. An ejected copy from before 1.4.1
+writes none until you eject it again.
 
 **Why the physical name is not just `<E>_NAME`.** One member cannot hold a
 table, a view and a stored procedure and still mean something. In a single run
@@ -799,6 +813,7 @@ from .auth_names import (
 )
 
 COUPONAUTH_NAME: Final[str] = "CouponAuth"            # its own name, always
+COUPONAUTH_FULL_NAME: Final[str] = "acme::CouponAuth"
 COUPONAUTH_SOURCE_PRIMARY_TABLE: Final[str] = AUTH_SOURCE_PRIMARY_TABLE  # SHARED, spelled once
 COUPONAUTH_ID_COLUMN: Final[str] = AUTH_ID_COLUMN
 COUPONAUTH_COUPON_AMOUNT_COLUMN: Final[str] = "coupon_cents"
@@ -807,7 +822,7 @@ COUPONAUTH_COUPON_AMOUNT_COLUMN: Final[str] = "coupon_cents"
 Two forms, and which one you get is structural. An object with its OWN source
 declares its own `_SOURCE_<ROLE>_*` constants; one that INHERITS its source — a
 TPH subtype sharing its base's single table — takes them from the base module.
-Either way each object keeps its own `_NAME`/`_TYPE`/`_SUB_TYPE`, which is what
+Either way each object keeps its own `_NAME`/`_FULL_NAME`/`_TYPE`/`_SUB_TYPE`, which is what
 a single-table hierarchy legitimately has two of. An abstract base a persisted
 entity extends gets a module of its own carrying the columns and keys it
 declares and **no `_SOURCE_*` at all** — it has no table, and must never

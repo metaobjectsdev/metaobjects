@@ -72,6 +72,7 @@ export type WeekPatch = z.input<typeof WeekUpdateSchema>;
  */
 export const Week = {
   $entity: "Week",
+  $fullName: "trainer::Week",
   $table: "weeks",
   $path: "/weeks",
   id: {

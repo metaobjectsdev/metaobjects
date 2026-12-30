@@ -224,6 +224,7 @@ export type PurchaseCreatePreserving = z.input<typeof PurchaseInsertPreservingSc
  */
 export const Purchase = {
   $entity: "Purchase",
+  $fullName: "acme::learn::Purchase",
   $table: "purchases",
   $path: "/purchases",
   $groups: {

@@ -9,13 +9,18 @@
     "generatedBy": "entity",
     "sourceNode": "acme::SubscriberBlurbPayload"
   },
+  "generated/csharp/SubscriberBlurbPayloadNames.g.cs": {
+    "hash": "2aed84c9fc013d6c58b3390fb76ffaa127909bfcc4a1cd9ed716df2cc371f861",
+    "generatedBy": "names",
+    "sourceNode": "acme::SubscriberBlurbPayload"
+  },
   "generated/csharp/SubscriberFilterAllowlist.g.cs": {
     "hash": "5576bfa8a2ac5215824b34a113dc957e3945240dcd543dc9cdf63c40c814d709",
     "generatedBy": "filter-allowlist",
     "sourceNode": "acme::Subscriber"
   },
   "generated/csharp/SubscriberNames.g.cs": {
-    "hash": "2d23689e4074613c289c068718f6ad6349d45ea69656caa9be76490a7427c3ae",
+    "hash": "ab02137bc761f51d6a563cbcb460ab249d16e041c7f8312d2cc831263243f203",
     "generatedBy": "names",
     "sourceNode": "acme::Subscriber"
   },
@@ -34,13 +39,18 @@
     "generatedBy": "entity",
     "sourceNode": "acme::SubscriberBlurbPayload"
   },
+  "generated/python/subscriber_blurb_payload_names.py": {
+    "hash": "9dde64ab312dc03737c88ab64e9370107e33cf406e25e843d3af23cd8a09aeb5",
+    "generatedBy": "names",
+    "sourceNode": "acme::SubscriberBlurbPayload"
+  },
   "generated/python/subscriber_filter_allowlist.py": {
     "hash": "fff92785a7693d0b2e7a65183d691b803c93475c2a8d521873feac92230af0cc",
     "generatedBy": "filter-allowlist",
     "sourceNode": "acme::Subscriber"
   },
   "generated/python/subscriber_names.py": {
-    "hash": "566db7dc02eb88c941cc71eb63a8f299a697b91fbd2f2cd9ffb250f7f5613998",
+    "hash": "04471f4ab16e4adca890bd57f2187d77d826df6e7cded6495411833648881788",
     "generatedBy": "names",
     "sourceNode": "acme::Subscriber"
   },
@@ -60,12 +70,12 @@
     "sourceNode": "acme::Subscriber"
   },
   "generated/ts/Subscriber.ts": {
-    "hash": "c312faa4600ce84ac5c1ed898fc8a313d1a3e7cda1a972d123d970fbe1b8fdfd",
+    "hash": "8645f987619f430d9fc2b43407a11483bdffb8b8635afecc2989e4a591b925bc",
     "generatedBy": "entity-file",
     "sourceNode": "acme::Subscriber"
   },
   "generated/ts/SubscriberBlurbPayload.ts": {
-    "hash": "dccd70c4ee683c1e379a7bd5083a0aafe00034915eb00ea3d32186d6ba35b6a0",
+    "hash": "f586154779c7026c08998dbeac21f7ca23a7976505502a6467f25f4e5f584e1a",
     "generatedBy": "entity-file",
     "sourceNode": "acme::SubscriberBlurbPayload"
   },

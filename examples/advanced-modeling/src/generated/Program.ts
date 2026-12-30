@@ -155,6 +155,7 @@ export type ProgramCreatePreserving = z.input<typeof ProgramInsertPreservingSche
  */
 export const Program = {
   $entity: "Program",
+  $fullName: "acme::learn::Program",
   $table: "programs",
   $path: "/programs",
   $groups: {

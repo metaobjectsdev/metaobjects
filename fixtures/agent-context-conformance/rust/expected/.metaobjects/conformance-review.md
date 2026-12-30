@@ -317,6 +317,24 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   typed Exposed jsonb codec — never a JSON string the consumer casts. Remedy: an `object.value` +
   `field.object` `@objectRef` `@storage: jsonb` — the column stays jsonb. Not a finding for a
   pass-through bag, a third-party/LLM raw response, or an array of scalars (`isArray`).
+- *Layers: every change.* **A metadata-derived value spelled a second time (drift signature 11 — one rule, not two halves).**
+  A literal in non-generated code or config that must EQUAL a value the metadata declares or a
+  generator derives is a second spelling. The constants to reference: `<Entity>Names` (an
+  object's short and full name, and its physical table / schema / column / index names, from the
+  `names` generator); on TypeScript also the entity module's
+  `$entity` / `$table` / `$path` and per-field `name` / `label` / `view` / `htmlType` / `rules` /
+  `options`, with the browser-safe `<Entity>.meta.ts` twin, whose docblock says to use them INSTEAD
+  of magic strings. A port with a generated ORM answers the physical-name surface with a typed
+  handle (an EF property, an Exposed `Column`), already the gold standard; Python generates no
+  ORM, so there its `<entity_snake>_names.py` constants are the only reference. **Hunt VALUE-first**
+  — grep the non-generated tree, config included, for the values those artifacts carry, and trace each
+  hit to its consumer — and **score only a site regeneration would not break.** Resolved references
+  (typed handles, property access, typed filter keys, enum members narrowed by the generated union)
+  and values the metadata does not own (a page route or link; the `/api` deployment prefix, which is `baseUrl` and deliberately not a
+  constant) are exempt as consequences of that rule, not as a list. Raw SQL, the API resource path and
+  the hand-built form are the three commonest shapes, never the set; a GraphQL field, a queue topic, a
+  cache key or a `COPY` header scores by the same rule. Procedure, the emitted-vs-adopted ratio and the
+  deferral rule: `drift-signatures.md` signature 11.
 - *Layers: every change.* **`extends`** (any depth, cross-package `::`) — hunt copy-pasted base-entity field blocks
   that should be an abstract base inherited via `extends` (the inheritance mechanism;
   `origin.*` never inherits).
@@ -355,7 +373,6 @@ job is a finding.
 - **Screens places, menus, routes and model-typed navigation** (in TypeScript only). It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built menus and routes only where that client is in use.
 - **Audit history of the generated services' writes** (in TypeScript only). Only TypeScript generates the rows. On another port the library's table is available and the application writes to it; check that it does so in the transaction of the change.
 - **Generated authorization policy over the iam library's roles** (in TypeScript only). Only TypeScript generates it. On another port the application's own policy behind the generated guard is expected; a hand-kept permission list is still worth checking against the generated code.
-- **Generated constants for every metadata-derived value** (in TypeScript, C#, Java, Kotlin and Python only). Without the `names` generator a physical-name literal has no constant to point at; score it, but route the fix to the port's typed ORM handle or to a project-owned generator.
 
 
 ## 6. What agents skip: check these on every change

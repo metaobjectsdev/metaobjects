@@ -9,7 +9,10 @@ from typing import Final
 
 WORKSHEET_TYPE: Final[str] = "object"
 WORKSHEET_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 WORKSHEET_NAME: Final[str] = "Worksheet"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+WORKSHEET_FULL_NAME: Final[str] = "fitness::Worksheet"
 
 WORKSHEET_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 WORKSHEET_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

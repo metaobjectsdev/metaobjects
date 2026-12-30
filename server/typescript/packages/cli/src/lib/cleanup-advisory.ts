@@ -740,9 +740,16 @@ function walkLiteral(text: string, at: number, path: string[], onString: (v: str
   return i;
 }
 
+/** Past white space and comments: a generated names module documents its members. */
 function skipWs(text: string, i: number): number {
-  while (i < text.length && /\s/.test(text[i]!)) i++;
-  return i;
+  for (;;) {
+    while (i < text.length && /\s/.test(text[i]!)) i++;
+    const close = text.startsWith("/*", i) ? "*/" : text.startsWith("//", i) ? "\n" : undefined;
+    if (close === undefined) return i;
+    const end = text.indexOf(close, i + 2);
+    if (end < 0) return text.length;
+    i = end + close.length;
+  }
 }
 
 function stringEnd(text: string, open: number): number {

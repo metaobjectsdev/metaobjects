@@ -150,7 +150,8 @@ def test_flat_output_is_unchanged_for_a_model_without_a_clash(tmp_path: Path) ->
                  {"field.object": {"name": "a", "@objectRef": "acme::alpha::Note"}})]))
     out = tmp_path / "gen"
     _gen(root, out, "flat")
-    assert sorted(p.name for p in out.glob("*.py")) == ["Digest.py", "Note.py", "__init__.py"]
+    assert sorted(p.name for p in out.glob("*.py")) == [
+        "Digest.py", "Note.py", "__init__.py", "digest_names.py", "note_names.py"]
     assert "from .Note import Note" in (out / "Digest.py").read_text()
 
 

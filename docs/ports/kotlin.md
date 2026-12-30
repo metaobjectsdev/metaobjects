@@ -174,7 +174,7 @@ The 22 generators registered in `codegen-kotlin` (`GeneratorRegistry.kt`):
 |---|---|---|
 | `KotlinEntityGenerator` | `<Entity>.kt` — Kotlin `data class` (Jackson-compatible; no `@Serializable`). For a value object this data class IS the template tier's payload/response type (ADR-0056); a value object a responding prompt parses into also gets `<Vo>Extracted.kt` (the lenient mirror, written by the parser tier once per run, beside it) | every `object.entity`, `object.value`, and `object.projection` |
 | `KotlinExposedTableGenerator` | `<Entity>Table.kt` — Exposed `Table` object with PK + FK + `@storage` columns | entities with `source.rdb` |
-| `KotlinNamesGenerator` | `<Entity>Names.kt` — physical database name constants mirroring the metadata tree (per-role source name + kind + schema, columns, identity/index names) | every object with a declared/inherited primary `source.rdb`, and every served report (its view and derived columns) |
+| `KotlinNamesGenerator` | `<Entity>Names.kt` — name constants mirroring the metadata tree: the short name, the full name and the field names, and for an object a table or view holds its physical names (per-role source name + kind + schema, columns, identity/index names) | every object, value objects and reports included; an abstract one only when it has its own table or a stored object extends it |
 | `KotlinRelationsGenerator` | `<Entity>Relations.kt` — extension fns for `cardinality=many` query helpers | entities with to-many relationships |
 | `KotlinRepositoryGenerator` | `<Entity>RepositoryBase.kt` — persistence repository base (row-mapper + CRUD + patch; finders and more are [optional](#optional-repository-methods)) | writable entities (`source.rdb @kind="table"`) |
 | `KotlinFilterAllowlistGenerator` | `<Entity>FilterAllowlist.kt` — FR-009 filter allowlist (filterable field names + allowed ops per field) | writable entities (`source.rdb @kind="table"`) |
@@ -827,9 +827,9 @@ writes `<Report>FilterAllowlist`, and `KotlinSpringControllerGenerator` writes
 `<Report>Controller`: one `@GetMapping` list handler, a `@PostMapping` answering 405, and no
 `/{id}` mapping. Every derived field with filter operators is filterable and sortable. A fifth,
 the opt-in `KotlinNamesGenerator`, writes `<Report>Names` when you wire it: the view name and
-one constant per derived column (see [`<Entity>Names`](#entitynames--the-physical-names-as-constants)).
-Nothing is written by any other generator. A report with no view source, or an abstract one,
-generates nothing. See [reporting](../features/reporting.md) for the vocabulary, the columns a
+one constant per derived column (see [`<Entity>Names`](#entitynames--the-names-as-constants)).
+Nothing is written by any other generator. A report with no view source generates only its
+`<Report>Names` (its names, and no view or column); an abstract one generates nothing. See [reporting](../features/reporting.md) for the vocabulary, the columns a
 report gets and the REST contract. An excerpt of the table, under the default snake_case
 column naming:
 
@@ -969,7 +969,7 @@ SQLite and MySQL as well as Postgres; the exposed-table generator writes it. Eje
 `routes` or `exposed-table` copies `KotlinDecimalWireEmitter.kt` with the generator. `mvn metaobjects:verify` names the `wire`
 block that reproduces committed output generated under another setting.
 
-### `<Entity>Names` — the physical names, as constants
+### `<Entity>Names` — the names, as constants
 
 `names` (`KotlinNamesGenerator`) is **not** wired above — it is opt-in, like
 every Kotlin generator (there is no default suite on the JVM; `<generators>`
@@ -982,15 +982,17 @@ in the pom is the complete list, per generator). Add it explicitly:
 </generator>
 ```
 
-It emits one `<Entity>Names.kt` per object with a declared or inherited
-primary `source.rdb`:
+It emits one `<Entity>Names.kt` per object. This is the file for an object a table holds:
 
 ```kotlin
 // generated/acme/blog/AuthorNames.kt (package line elided)
 object AuthorNames {
     const val TYPE: String = "object"
     const val SUB_TYPE: String = "entity"
+    /** Short name: unique inside its package; what the object manager takes. */
     const val NAME: String = "Author"
+    /** Full name: package and name, unique in the whole model; what timers, logs and loader lookups take. */
+    const val FULL_NAME: String = "acme::blog::Author"
 
     const val SOURCE_PRIMARY_TYPE: String = "source"
     const val SOURCE_PRIMARY_SUB_TYPE: String = "rdb"
@@ -1009,6 +1011,15 @@ object AuthorNames {
     )
 }
 ```
+
+**An object with no table has names too.** A value object, and a projection or report with no
+source, gets `TYPE`, `SUB_TYPE`, `NAME`, `FULL_NAME` and one `<FIELD>_FIELD` per field, and nothing
+about a table or a column. An abstract object gets a file only when it has its own table or a stored object extends it.
+A new file never takes a name another object's file already has: that object is skipped with
+a warning naming it.
+Upgrading to 1.4.1 adds files: a project that already lists the generator gets one for each
+value object, and for each projection and report with no source, on its next `gen`. An ejected copy from before 1.4.1
+writes none until you eject it again.
 
 **The object MIRRORS THE METADATA TREE.** Every node carries its own `TYPE`,
 `SUB_TYPE` and `NAME`, so `AuthorNames.NAME` is the OBJECT's name (`"Author"`)

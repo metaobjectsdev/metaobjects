@@ -25,7 +25,10 @@ from .auth_names import (
 
 COUPONAUTH_TYPE: Final[str] = "object"
 COUPONAUTH_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 COUPONAUTH_NAME: Final[str] = "CouponAuth"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+COUPONAUTH_FULL_NAME: Final[str] = "fitness::CouponAuth"
 
 COUPONAUTH_SOURCE_PRIMARY_TYPE: Final[str] = AUTH_SOURCE_PRIMARY_TYPE
 COUPONAUTH_SOURCE_PRIMARY_SUB_TYPE: Final[str] = AUTH_SOURCE_PRIMARY_SUB_TYPE

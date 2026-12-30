@@ -567,7 +567,7 @@ GENERATOR_REGISTRY: dict[str, GeneratorEntry] = {
     ),
     "names": GeneratorEntry(
         name="names",
-        description="Per-entity physical database name constants (table/view name, schema, column names).",
+        description="Per-object name constants: short name, full name and fields; for a stored object also table/view name, schema, columns.",
         tier="native",
         layer="model",
         factory=lambda _ctx: names_generator(),

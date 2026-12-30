@@ -151,6 +151,11 @@ export interface ObjectNames {
    */
   readonly name: string;
   /**
+   * The object's FULL name, `package::Name`: the loaded node's own `resolutionKey()`, never
+   * joined here. It is the only one of the two that is unique in the whole model.
+   */
+  readonly fullName: string;
+  /**
    * Every `source.rdb` child, keyed by effective `@role` (`primary` | `replica`).
    *
    * Role is the honest axis: the loader requires exactly one primary, and every consumer
@@ -434,6 +439,7 @@ export function resolveObjectNames(
     // reached through `sources.<role>.<alias>`, which is the point of the restructure:
     // one key stopped meaning a table, a view and a procedure depending on the object.
     name: obj.name,
+    fullName: obj.resolutionKey(),
     sources: sourcesOf(rdbSourcesOf(obj, false), obj.name),
     ownSources: sourcesOf(rdbSourcesOf(obj, true), obj.name),
     fields,
@@ -487,6 +493,7 @@ export function resolveSuperFragmentNames(
     type: TYPE_OBJECT,
     subType: obj.subType,
     name: obj.name,
+    fullName: obj.resolutionKey(),
     // Empty, and emitted as empty rather than omitted: a child spreads `...Super.sources`
     // unconditionally, so the key has to exist. A fragment declares no source and must
     // never acquire a physical name it never wrote.
@@ -618,6 +625,14 @@ export function physicalNameExpr(
   // a table binding, which would fail at the database rather than at the compiler.
   if (names === undefined || alias === undefined) return frag(JSON.stringify(literal));
   return frag(names.symbol, `.sources${member(role)}.${alias}`);
+}
+
+/**
+ * The object's full name for a generated `$fullName`: the names constant when the artifact
+ * is in the run, the literal otherwise. Both read `resolutionKey()`.
+ */
+export function fullNameExpr(names: { readonly symbol: Frag } | undefined, obj: MetaObject): Frag {
+  return names === undefined ? frag(JSON.stringify(obj.resolutionKey())) : frag(names.symbol, ".fullName");
 }
 
 /**

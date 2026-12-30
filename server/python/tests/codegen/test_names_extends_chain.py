@@ -223,13 +223,15 @@ def test_a_key_only_abstract_is_a_link_in_the_chain_not_a_node_to_walk_past(
     assert 'WIDGET_IDENTITY_BY_EMAIL_NAME: Final[str] = "by_email"' not in widget
 
 
-def test_a_sourceless_object_nothing_persistable_extends_still_gets_nothing(tmp_path: Path) -> None:
+def test_a_sourceless_object_nothing_persistable_extends_gets_no_column(tmp_path: Path) -> None:
     # #248 intact. The fragment is reached by walking `extends` UPWARD from a database
     # participant — the only context in which an object's fields are columns at all. An
-    # object.value carrying fields is not reached, so it acquires no module and no phantom
+    # object.value carrying fields is not reached, so it acquires no column and no phantom
     # participation. Without this the "abstract base" relaxation would have quietly become
     # "anything with fields".
-    assert "money_names.py" not in _generate(tmp_path)
+    money = _generate(tmp_path)["money_names.py"]
+    assert "MONEY_FULL_NAME" in money
+    assert "COLUMN" not in money and "SOURCE_" not in money
 
 
 def test_the_emitted_modules_import_and_an_inherited_constant_resolves(tmp_path: Path) -> None:

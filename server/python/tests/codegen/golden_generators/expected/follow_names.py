@@ -9,7 +9,10 @@ from typing import Final
 
 FOLLOW_TYPE: Final[str] = "object"
 FOLLOW_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 FOLLOW_NAME: Final[str] = "Follow"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+FOLLOW_FULL_NAME: Final[str] = "fitness::Follow"
 
 FOLLOW_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 FOLLOW_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

@@ -8,7 +8,10 @@ import java.util.Map;
 public abstract class OrderNames {
     public static final String TYPE = "object";
     public static final String SUB_TYPE = "entity";
+    /** Short name: unique inside its package; what the object manager takes. */
     public static final String NAME = "Order";
+    /** Full name: package and name, unique in the whole model; what timers, logs and loader lookups take. */
+    public static final String FULL_NAME = "acme::shop::Order";
 
     public static final String SOURCE_PRIMARY_TYPE = "source";
     public static final String SOURCE_PRIMARY_SUB_TYPE = "rdb";

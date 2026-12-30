@@ -8,8 +8,9 @@
 // `HasNoKey().ToView(...)` mapping plus a DbSet (DbContextGenerator). Its read surface
 // (Plan 3) is a filter allowlist (FilterAllowlistGenerator) and a routes file
 // (RoutesGenerator) that mounts the list GET and refuses POST with a 405: a report has no
-// identity, so there is no item route and no write. No names artifact is generated; the
-// row binds its view and columns by literal.
+// identity, so there is no item route and no write. The names generator writes a report's
+// names from its shape (CSharpNaming.ResolveReportNames); the row itself still binds its
+// view and columns by literal.
 //
 // The view's existence is what matters, not who creates it. `@unmanaged: true` (migrate
 // never creates it) and `@sql` (the author wrote the body) both still name a view with

@@ -9,7 +9,10 @@ from typing import Final
 
 PROGRAMVIEW_TYPE: Final[str] = "object"
 PROGRAMVIEW_SUB_TYPE: Final[str] = "projection"
+# Short name: unique inside its package; what the object manager takes.
 PROGRAMVIEW_NAME: Final[str] = "ProgramView"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+PROGRAMVIEW_FULL_NAME: Final[str] = "fitness::ProgramView"
 
 PROGRAMVIEW_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 PROGRAMVIEW_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

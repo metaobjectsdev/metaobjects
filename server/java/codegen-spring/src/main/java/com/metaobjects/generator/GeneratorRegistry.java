@@ -520,8 +520,8 @@ public final class GeneratorRegistry {
                     + "[Args: outputDir, name, include, files; optional exclude and version, which defaults to the "
                     + "project's version.]", Tier.NATIVE, Layer.CAPABILITY, ejectPath(SharedModelGenerator.class));
         register(m, "names", SpringNamesGenerator.class.getName(),
-                "Per-object physical database name constants (table/view/schema/column) "
-                    + "for a hand-written consumer to reference instead of a string literal.", Tier.NATIVE, Layer.MODEL,
+                "Per-object name constants (short name, full name, fields; for a stored object also "
+                    + "table/view/schema/column) for a hand-written consumer to reference instead of a string literal.", Tier.NATIVE, Layer.MODEL,
                 ejectPath(SpringNamesGenerator.class));
         // The generators below were wirable by class name and in no registry, so no catalog,
         // eject command or test saw them (ADR-0034 Amendment 8). Each is a generator and the writer

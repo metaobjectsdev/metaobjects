@@ -9,7 +9,10 @@ from typing import Final
 
 PROGRAMSTAT_TYPE: Final[str] = "object"
 PROGRAMSTAT_SUB_TYPE: Final[str] = "projection"
+# Short name: unique inside its package; what the object manager takes.
 PROGRAMSTAT_NAME: Final[str] = "ProgramStat"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+PROGRAMSTAT_FULL_NAME: Final[str] = "fitness::ProgramStat"
 
 PROGRAMSTAT_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 PROGRAMSTAT_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

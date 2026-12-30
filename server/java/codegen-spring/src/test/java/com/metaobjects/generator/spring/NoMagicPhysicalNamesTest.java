@@ -257,16 +257,16 @@ public class NoMagicPhysicalNamesTest {
      * repo, and it is what it did: the replica view and the two index names sat here until
      * 0.25.0 gave them members, and this test is what said so.
      *
-     * <p>What is left is the class of name that has no OBJECT to hang a slot on. Both
-     * entries below belong to an {@code object.value}, which carries no source and so gets
-     * no artifact at all (#248) — not a slot the artifact has yet to grow, a slot that would
-     * require the value taxonomy to change.</p>
+     * <p>What is left is the class of name that has no STORED object to hang a slot on. Both
+     * entries below belong to an {@code object.value}, which carries no source, so its
+     * artifact holds no column (#248) — not a slot the artifact has yet to grow, a slot that
+     * would require the value taxonomy to change.</p>
      */
     private static final Map<String, String> NO_SLOT = Map.of(
-        VO_MEMBER_COL, "A member of an object.value: no source, so no <Vo>Names (#248). It "
+        VO_MEMBER_COL, "A member of an object.value: no source, so <Vo>Names holds no column (#248). It "
             + "reaches output only through the owning entity's single jsonb column.",
         PROC_ARG_COL, "A member of the callable's @parameterRef value object: no source, so "
-            + "no <Vo>Names, and a callable binds its arguments POSITIONALLY."
+            + "<Vo>Names holds no column, and a callable binds its arguments POSITIONALLY."
     );
 
     /**
@@ -579,16 +579,16 @@ public class NoMagicPhysicalNamesTest {
             assertTrue("expected " + expected + " among " + nonNames,
                 nonNames.stream().anyMatch(p -> p.endsWith("/" + expected) || p.equals(expected)));
         }
-        // ...and the names artifacts exist for exactly the sourced objects plus the ONE
+        // ...and the names artifacts exist for exactly the concrete objects plus the ONE
         // abstract base a sourced object extends (its fragment). Address and ProcArgs are
-        // object.values — no source, so no artifact, per #248; the TPH subtype gets its own
-        // class because it declares a column of its own.
+        // object.values: their files name fields and no column (#248).
         Set<String> names = tree.keySet().stream().filter(NoMagicPhysicalNamesTest::isNamesArtifact)
             .map(p -> p.substring(p.lastIndexOf('/') + 1))
             .collect(Collectors.toCollection(TreeSet::new));
         assertEquals(new TreeSet<>(List.of(
-            "AbstractKeyedNames.java", "AccountNames.java", "CarNames.java", "CustomerNames.java",
-            "CustomerSummaryNames.java", "OrderNames.java", "ProcOutNames.java", "VehicleNames.java",
+            "AbstractKeyedNames.java", "AccountNames.java", "AddressNames.java", "CarNames.java",
+            "CustomerNames.java", "CustomerSummaryNames.java", "OrderNames.java", "ProcArgsNames.java",
+            "ProcOutNames.java", "VehicleNames.java",
             "WidgetNames.java")), names);
     }
 

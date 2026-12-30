@@ -104,6 +104,7 @@ export type WorkoutEventPatch = z.input<typeof WorkoutEventUpdateSchema>;
  */
 export const WorkoutEvent = {
   $entity: "WorkoutEvent",
+  $fullName: "trainer::WorkoutEvent",
   $table: "workout_events",
   $path: "/workout_events",
   id: {

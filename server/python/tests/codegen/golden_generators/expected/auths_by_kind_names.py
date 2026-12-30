@@ -9,7 +9,10 @@ from typing import Final
 
 AUTHSBYKIND_TYPE: Final[str] = "object"
 AUTHSBYKIND_SUB_TYPE: Final[str] = "report"
+# Short name: unique inside its package; what the object manager takes.
 AUTHSBYKIND_NAME: Final[str] = "AuthsByKind"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+AUTHSBYKIND_FULL_NAME: Final[str] = "fitness::AuthsByKind"
 
 AUTHSBYKIND_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 AUTHSBYKIND_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

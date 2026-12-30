@@ -2233,7 +2233,8 @@
         "csharp",
         "java",
         "kotlin",
-        "python"
+        "python",
+        "rust"
       ],
       "types": [],
       "generators": [
@@ -2274,7 +2275,8 @@
         "csharp",
         "java",
         "kotlin",
-        "python"
+        "python",
+        "rust"
       ],
       "types": [],
       "generators": [
@@ -2282,7 +2284,7 @@
       ],
       "whenMissing": "Without the `names` generator a physical-name literal has no constant to point at; score it, but route the fix to the port's typed ORM handle or to a project-owned generator.",
       "notAGap": false,
-      "hunt": "**A metadata-derived value spelled a second time (drift signature 11 — one rule, not two halves).**\nA literal in non-generated code or config that must EQUAL a value the metadata declares or a\ngenerator derives is a second spelling. The constants to reference: `<Entity>Names` (physical\ntable / schema / column / index names, from the `names` generator); on TypeScript also the entity module's\n`$entity` / `$table` / `$path` and per-field `name` / `label` / `view` / `htmlType` / `rules` /\n`options`, with the browser-safe `<Entity>.meta.ts` twin, whose docblock says to use them INSTEAD\nof magic strings. A port with a generated ORM answers the physical-name surface with a typed\nhandle (an EF property, an Exposed `Column`), already the gold standard; Python generates no\nORM, so there its `<entity_snake>_names.py` constants are the only reference. **Hunt VALUE-first**\n— grep the non-generated tree, config included, for the values those artifacts carry, and trace each\nhit to its consumer — and **score only a site regeneration would not break.** Resolved references\n(typed handles, property access, typed filter keys, enum members narrowed by the generated union)\nand values the metadata does not own (a page route or link; the `/api` deployment prefix, which is `baseUrl` and deliberately not a\nconstant) are exempt as consequences of that rule, not as a list. Raw SQL, the API resource path and\nthe hand-built form are the three commonest shapes, never the set; a GraphQL field, a queue topic, a\ncache key or a `COPY` header scores by the same rule. Procedure, the emitted-vs-adopted ratio and the\ndeferral rule: `drift-signatures.md` signature 11.",
+      "hunt": "**A metadata-derived value spelled a second time (drift signature 11 — one rule, not two halves).**\nA literal in non-generated code or config that must EQUAL a value the metadata declares or a\ngenerator derives is a second spelling. The constants to reference: `<Entity>Names` (an\nobject's short and full name, and its physical table / schema / column / index names, from the\n`names` generator); on TypeScript also the entity module's\n`$entity` / `$table` / `$path` and per-field `name` / `label` / `view` / `htmlType` / `rules` /\n`options`, with the browser-safe `<Entity>.meta.ts` twin, whose docblock says to use them INSTEAD\nof magic strings. A port with a generated ORM answers the physical-name surface with a typed\nhandle (an EF property, an Exposed `Column`), already the gold standard; Python generates no\nORM, so there its `<entity_snake>_names.py` constants are the only reference. **Hunt VALUE-first**\n— grep the non-generated tree, config included, for the values those artifacts carry, and trace each\nhit to its consumer — and **score only a site regeneration would not break.** Resolved references\n(typed handles, property access, typed filter keys, enum members narrowed by the generated union)\nand values the metadata does not own (a page route or link; the `/api` deployment prefix, which is `baseUrl` and deliberately not a\nconstant) are exempt as consequences of that rule, not as a list. Raw SQL, the API resource path and\nthe hand-built form are the three commonest shapes, never the set; a GraphQL field, a queue topic, a\ncache key or a `COPY` header scores by the same rule. Procedure, the emitted-vs-adopted ratio and the\ndeferral rule: `drift-signatures.md` signature 11.",
       "layers": []
     },
     {

@@ -9,7 +9,10 @@ from typing import Final
 
 WEEKSHAPES_TYPE: Final[str] = "object"
 WEEKSHAPES_SUB_TYPE: Final[str] = "report"
+# Short name: unique inside its package; what the object manager takes.
 WEEKSHAPES_NAME: Final[str] = "WeekShapes"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+WEEKSHAPES_FULL_NAME: Final[str] = "fitness::WeekShapes"
 
 WEEKSHAPES_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 WEEKSHAPES_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

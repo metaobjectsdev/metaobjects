@@ -505,7 +505,7 @@ like a keyless read-only projection. For a report `<R>` the generators you have 
 | `entityFile()` | `<R>.ts` | Drizzle view binding, Zod read schema, row type, descriptor, filter and sort allowlists |
 | `queriesFile()` | `<R>.queries.ts` | `list<Plural>` only. No by-id query |
 | `routesFile()` / `routesFileHono()` | `<R>.routes.ts` / `<R>.routes.hono.ts` | GET list; `POST` answers 405; no `/:id` route |
-| `namesFile()` | `<R>.names.ts` | the view and column names |
+| `namesFile()` | `<R>.names.ts` | the short and full name, and the view and column names |
 | `tanstackQuery()` | `<R>.hooks.ts`, `<R>.meta.ts` | the list hook (`use<plural of R>`, or `use<R>List` when the plural is the name; with the report's filter type) and its descriptor. No detail hook, no mutation |
 | `barrel()` | `index.ts` | one export |
 
@@ -521,7 +521,7 @@ it: the hook generator gates on `servesClientHooks`, which is true for a served 
 the grid generators on `servesClientTier`, which is false. An ejected hook generator keeps
 the gate it was copied with and writes no report hook until you resync it with `meta eject`.
 A report with no view
-source, or an abstract one, generates nothing. The contract is in
+source generates only `<R>.names.ts`, with no view or column; an abstract one generates nothing. The contract is in
 [reporting](../features/reporting.md#how-a-report-is-served).
 
 ### Report export
@@ -825,7 +825,7 @@ table to insert into, so do not expect `Create` or `Patch` there; read its gener
 for what it exports. `test/entity-type-names.test.ts` in `codegen-ts` checks the table
 against the golden `Subscriber` module.
 
-### `<Entity>Names` — the physical names, as constants
+### `<Entity>Names` — the names, as constants
 
 `meta init` scaffolds a `names` generator, so a new project gets `<Entity>.names.ts`
 without configuring anything. The artifact mirrors the metadata that declared it: every
@@ -836,7 +836,10 @@ that says **what kind of database object it is**.
 export const ProgramNames = {
   type: "object",
   subType: "entity",
+  /** Short name: unique inside its package; what the object manager takes. */
   name: "Program",                      // the OBJECT's name, not the table's
+  /** Full name: package and name, unique in the whole model; what timers, logs and loader lookups take. */
+  fullName: "acme::Program",
   sources: {
     primary: { type: "source", subType: "rdb", kind: "table", table: "programs" },
   },
@@ -859,7 +862,8 @@ export const ProgramNames = {
 | key | means |
 |---|---|
 | `type` / `subType` | the metamodel type of this node — `object.entity`, `object.projection`, … |
-| `name` | the **object's** metamodel name |
+| `name` | the **object's** metamodel name, unique inside its package |
+| `fullName` | the object's package and name, unique in the whole model: what timers, logs and loader lookups take. The generated entity module carries the same value as `$fullName` |
 | `sources.<role>` | one `source.rdb` child, keyed by its `@role` (`primary` \| `replica`) |
 | `sources.<role>.kind` | the source's `@kind` — `table`, `view`, `materializedView`, `storedProc`, `tableFunction` |
 | `sources.<role>.table` / `.view` / `.proc` / … | the physical name, under the alias for that `kind` |
@@ -868,6 +872,14 @@ export const ProgramNames = {
 | `fields.<field>.column` | the **physical** column — `@column` if declared, else `name` through the project's `naming.columns` rule (`.metaobjects/config.json`) |
 | `identities.<name>` / `indexes.<name>` | one `identity.*` / `index.*` child, keyed by its metamodel name |
 | `…​.index` | the index name — on `identity.secondary` and `index.lookup` only. It holds the declared name; on Postgres `meta migrate` creates a name over 63 bytes as its first 63 bytes, so the Drizzle table spells the cut form while this member keeps the declared name ([stored names](../features/migrations-and-drift.md#schema-conventions-names-for-objects-no-code-addresses)) |
+
+**An object with no table has names too.** A value object, and a projection or report with no
+source, gets `type`, `subType`, `name`, `fullName` and `fields.<field>.name`, and nothing about a
+table or a column. An abstract object gets a file only when it has its own table or a stored object extends it. A new file never takes a name another object's file already has: that object is skipped with
+a warning naming it.
+Upgrading to 1.4.1 adds files: a project that already lists the generator gets one for each
+value object, and for each projection and report with no source, on its next `gen`. An ejected copy from before 1.4.1
+writes none until you eject it again.
 
 **Why the physical name is not just `name`.** One key cannot hold a table, a view and a
 stored procedure and still mean something. In a single run it used to:

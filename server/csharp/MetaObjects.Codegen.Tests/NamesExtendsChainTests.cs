@@ -171,14 +171,17 @@ public class NamesExtendsChainTests
     }
 
     [Fact]
-    public void A_sourceless_object_nothing_persistable_extends_still_gets_nothing()
+    public void A_sourceless_object_nothing_persistable_extends_claims_no_column()
     {
         // #248 intact. The fragment is reached by walking `extends` UPWARD from a database
         // participant — the only context in which an object's fields are columns at all.
-        // An object.value carrying fields is not reached, so it acquires no artifact and no
-        // phantom participation. Without this the "abstract base" relaxation would have
+        // An object.value carrying fields is not reached, so its file names its fields and no
+        // column: no phantom participation. Without this the "abstract base" relaxation would have
         // quietly become "anything with fields".
-        Assert.DoesNotContain("MoneyNames.g.cs", Generate().Keys);
+        var money = Generate()["MoneyNames.g.cs"];
+        Assert.Contains("Field = ", money);
+        Assert.DoesNotContain("Column", money);
+        Assert.DoesNotContain("Source", money);
     }
 
     [Fact]

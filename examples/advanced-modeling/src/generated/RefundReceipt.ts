@@ -22,6 +22,7 @@ export const RefundReceiptInsertSchema = z.object({
  */
 export const RefundReceipt = {
   $entity: "RefundReceipt",
+  $fullName: "acme::learn::RefundReceipt",
   receiptNumber: {
     name: "receiptNumber",
     label: "Receipt Number",

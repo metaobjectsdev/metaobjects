@@ -335,10 +335,12 @@ export {
   namesConstArg,
   physicalNameExpr,
   columnExpr,
+  fullNameExpr,
   type ObjectNames,
   type FieldNames,
   type SuperNames,
 } from "./names.js";
+export { namesOnlyObjects, type NamesOnlyObject } from "./names-only.js";
 export { renderProjectionDecl } from "./templates/projection-decl.js";
 export type { ProjectionDeclOpts } from "./templates/projection-decl.js";
 export { extractViewSpec } from "./projection/extract-view-spec.js";

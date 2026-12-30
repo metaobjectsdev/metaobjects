@@ -1,5 +1,6 @@
-"""Per-object physical database name constants — one ``<entity_snake>_names.py``
-per object with a declared (or inherited) primary ``source.rdb`` (#248).
+"""Per-object name constants — one ``<entity_snake>_names.py`` per object: its short
+name, its full name and its field names, and, for an object with a declared (or
+inherited) primary ``source.rdb``, its physical database names (#248).
 
 The module MIRRORS THE METADATA TREE. Every node it describes — the object itself,
 each ``source.rdb`` child, each ``identity.*`` and ``index.*`` child — carries its
@@ -61,9 +62,12 @@ dialect-conditional formula in an artifact whose whole promise is that a name is
 spelled once.
 
 Participation derives from a declared/inherited primary source, never from the
-object subtype (#248): an ``object.value`` (no source, ever) and a sourceless
-``object.projection`` both resolve to no artifact here, the same as any other
-consumer of :mod:`metaobjects.source_resolution` — THE resolver for "which
+object subtype (#248): an ``object.value`` (no source, ever), a sourceless
+``object.projection`` and a report no view serves get a module of names alone
+(:func:`render_names_only`), with no source, column or key member, so nothing here can
+make one a table nobody declared. An abstract object has a module only when a stored
+object extends it or it declares a primary source itself. Whether an object is stored
+is the answer of :mod:`metaobjects.source_resolution` — THE resolver for "which
 ``source.rdb`` is this object's primary", so this generator does not hand-roll a
 sixth copy of that predicate.
 
@@ -75,7 +79,7 @@ resolver's answer, materialized as importable constants.
 """
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
 import re
 from dataclasses import dataclass
@@ -83,17 +87,21 @@ from dataclasses import dataclass
 from metaobjects.apidocs.naming import snake_case as _snake_case
 from metaobjects.codegen.constants import generated_header_lines
 from metaobjects.codegen.import_path import ModuleScope
-from metaobjects.codegen.name_claims import claimed_module_path
+from metaobjects.codegen.instance_artifacts import is_abstract
+from metaobjects.codegen.name_claims import claimed_module_path, module_scope_label
 from metaobjects.codegen.value_objects import pkg_of
 from metaobjects.codegen.writer import PyWriter
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
 from metaobjects.meta.core.identity.identity_constants import IDENTITY_SUBTYPE_SECONDARY
 from metaobjects.meta.core.index.index_constants import INDEX_SUBTYPE_LOOKUP
 from metaobjects.meta.core.object.meta_object import MetaObject
+from metaobjects.meta.core.reporting.report_shape import report_shape
 from metaobjects.meta.meta_data import MetaData
+from metaobjects.meta.meta_root import MetaRoot
 from metaobjects.meta.persistence.source.meta_source import MetaSource
 from metaobjects.meta.persistence.source.source_constants import (
     PHYSICAL_NAME_ATTR_BY_KIND,
+    SOURCE_ROLE_PRIMARY,
 )
 from metaobjects.meta.core.field.field_constants import (
     FIELD_ATTR_OBJECT_REF,
@@ -174,6 +182,15 @@ class _Const:
     literal: str
     #: The node this constant describes, for a collision diagnostic that can be acted on.
     path: str
+    #: The one-line comment written above the constant, if any.
+    doc: str | None = None
+
+
+_SHORT_NAME_DOC = "Short name: unique inside its package; what the object manager takes."
+_FULL_NAME_DOC = (
+    "Full name: package and name, unique in the whole model; "
+    "what timers, logs and loader lookups take."
+)
 
 
 def _q(value: str) -> str:
@@ -187,7 +204,8 @@ def _object_consts(entity: MetaObject) -> list[_Const]:
     return [
         _Const("TYPE", _q(entity.type), path),
         _Const("SUB_TYPE", _q(entity.sub_type), path),
-        _Const("NAME", _q(entity.name), path),
+        _Const("NAME", _q(entity.name), path, _SHORT_NAME_DOC),
+        _Const("FULL_NAME", _q(entity.resolution_key()), path, _FULL_NAME_DOC),
     ]
 
 
@@ -321,6 +339,15 @@ def declares_names_content(entity: MetaObject) -> bool:
     return any(c.type in _NAMES_CONTENT_TYPES for c in entity.own_children())
 
 
+def _has_primary_source(obj: MetaObject) -> bool:
+    """Whether a table or view holds *obj*. Asked without the refusal
+    :func:`primary_rdb_source` makes, so an object this run did not select cannot fail it."""
+    return any(
+        isinstance(c, MetaSource) and c.is_rdb() and c.role() == SOURCE_ROLE_PRIMARY
+        for c in obj.children()
+    )
+
+
 def names_artifact_super_of(entity: MetaObject) -> MetaObject | None:
     """The nearest ancestor of ``entity`` carrying a names module of its own, or None.
 
@@ -331,7 +358,7 @@ def names_artifact_super_of(entity: MetaObject) -> MetaObject | None:
     cur = entity.super_data
     while cur is not None:
         if isinstance(cur, MetaObject) and (
-            declares_names_content(cur) or primary_rdb_source(cur) is not None
+            declares_names_content(cur) or _has_primary_source(cur)
         ):
             return cur
         cur = cur.super_data
@@ -590,6 +617,8 @@ def render_names(
                 )
                 w.line(f"{name}: Final[str] = {referenced}")
             else:
+                if const.doc is not None:
+                    w.line(f"# {const.doc}")
                 w.line(f"{name}: Final[str] = {const.literal}")
     w.blank()
 
@@ -605,6 +634,37 @@ def render_names(
         # holding a quote emitted a module that does not parse.
         w.line(f"{_q(key)}: {upper}_{member},")
     w.close("}")
+    return w.to_string()
+
+
+def render_names_only(entity: MetaObject, field_names: Iterable[str]) -> str:
+    """The module of an object nothing stores: its names and *field_names* (inherited ones
+    included, so it imports no other module). Two field names that fold into one constant
+    are refused, as they are for a stored object."""
+    upper = entity.name.upper()
+    consts = _object_consts(entity)
+    fields: dict[str, str] = {}
+    for name in sorted(field_names):
+        member = f"{_member(name)}_FIELD"
+        if member in fields:
+            raise ValueError(
+                f"{entity.name}: field {fields[member]!r} and field {name!r} both yield the "
+                f"constant {upper}_{member}. Rename one."
+            )
+        fields[member] = name
+    w = PyWriter()
+    w.header(*generated_header_lines(entity.name, _effective_fqn(entity)))
+    w.module_doc(f"GENERATED — the names of {entity.name} and its fields. No table holds it.")
+    w.use_future()
+    w.use("Final", "typing")
+    for const in consts:
+        if const.doc is not None:
+            w.line(f"# {const.doc}")
+        w.line(f"{upper}_{const.member}: Final[str] = {const.literal}")
+    if fields:
+        w.blank()
+    for member, name in fields.items():
+        w.line(f"{upper}_{member}: Final[str] = {_q(name)}")
     return w.to_string()
 
 
@@ -675,8 +735,8 @@ def _render_system_jobs(system: MetaData, jobs: list[MetaData]) -> str:
 
 
 class NamesGenerator:
-    """``object.entity`` (or any object) + a declared/inherited primary
-    ``source.rdb`` -> one ``<entity_snake>_names.py`` per object (#248)."""
+    """One ``<entity_snake>_names.py`` per object: its names, and the physical names of one
+    with a declared/inherited primary ``source.rdb`` (#248)."""
 
     name = "names"
 
@@ -702,16 +762,8 @@ class NamesGenerator:
                 )
             ]
 
-        # Pass 1 — every matched object that participates in the database (#248).
-        files = per_entity(lambda e, _c: one(e, fragment=False))(ctx)
-
-        # Pass 2 — the abstract bases those participants EXTEND, each carrying the
-        # columns it declares so a child states them once rather than restating its
-        # parent's. Reached by walking UP from a participant, never by scanning for
-        # abstracts: that is what keeps #248 intact.
-        for entity in ctx.entities:
-            if entity.resolution_key() not in emitted:
-                continue
+        def ancestors_of(entity: MetaObject) -> list[EmittedFile]:
+            found: list[EmittedFile] = []
             sup = names_artifact_super_of(entity)
             while sup is not None:
                 if sup.resolution_key() in emitted:
@@ -723,10 +775,26 @@ class NamesGenerator:
                 # BASE, which owns the shared table. Rendered as a fragment it emitted no
                 # SOURCE_* constants at all, while the subtype's module still referenced
                 # them by name -- an ImportError on a module the tool had just written.
-                files += one(sup, fragment=primary_rdb_source(sup) is None)
+                found += one(sup, fragment=primary_rdb_source(sup) is None)
                 sup = names_artifact_super_of(sup)
+            return found
 
-        # Pass 3 — one `<system_snake>_jobs.py` per in-scope `system.software` with at
+        # Pass 1 — every matched object that participates in the database (#248).
+        files = per_entity(lambda e, _c: one(e, fragment=False))(ctx)
+
+        # Pass 2 — the abstract bases those participants EXTEND, each carrying the
+        # columns it declares so a child states them once rather than restating its
+        # parent's. Reached by walking UP from a participant, never by scanning for
+        # abstracts: that is what keeps #248 intact.
+        for entity in ctx.entities:
+            if entity.resolution_key() not in emitted:
+                continue
+            files += ancestors_of(entity)
+
+        # Pass 3 — every other object: its names and its field names, nothing physical.
+        files += self._unstored(ctx, emitted, one, ancestors_of)
+
+        # Pass 4 — one `<system_snake>_jobs.py` per in-scope `system.software` with at
         # least one scheduled `app.job`.
         if ctx.loaded_root is not None:
             ref_nodes: set[str] = getattr(ctx.loaded_root, "reference_nodes", set())
@@ -764,7 +832,88 @@ class NamesGenerator:
         return files
 
 
+    @staticmethod
+    def _unstored(
+        ctx: GenContext,
+        emitted: set[str],
+        one: Callable[..., list[EmittedFile]],
+        ancestors_of: Callable[[MetaObject], list[EmittedFile]],
+    ) -> list[EmittedFile]:
+        """The files of the objects nothing stores. What a file holds, and which object owns a
+        contested module name, is read from the whole model and never from ``ctx.selected``,
+        so a run that names one entity writes the bytes a whole run writes."""
+        ancestors: set[str] = set()
+        for entity in ctx.entities:
+            if not _has_primary_source(entity):
+                continue
+            sup = names_artifact_super_of(entity)
+            while sup is not None and sup.resolution_key() not in ancestors:
+                ancestors.add(sup.resolution_key())
+                sup = names_artifact_super_of(sup)
+
+        def module_of(obj: MetaObject) -> tuple[str, str]:
+            return module_scope_label(ctx.config, pkg_of(obj)), f"{_snake_case(obj.name)}_names"
+
+        objects = [
+            o for o in [*ctx.entities, *ctx.unserved_reports]
+            if ctx.matches(o) or o.resolution_key() in ancestors
+        ]
+        # The names that were there first: a stored object's module, a base's, and the entity
+        # module of an object that is itself called `address_names`.
+        owners: dict[tuple[str, str], str] = {}
+        first = [o for o in objects if _has_primary_source(o) or o.resolution_key() in ancestors]
+        for obj in first:
+            owners.setdefault(module_of(obj), obj.resolution_key())
+        for obj in ctx.entities:
+            owners.setdefault(
+                (module_scope_label(ctx.config, pkg_of(obj)), obj.name), obj.resolution_key()
+            )
+
+        files: list[EmittedFile] = []
+        for obj in objects:
+            key = obj.resolution_key()
+            # Code names an abstract object only through the objects that extend it.
+            if key in emitted or is_abstract(obj):
+                continue
+            if key in ancestors:
+                # A stored object's constants reference this one's: it is their column fragment.
+                if ctx.matches(obj) and ctx.is_selected(obj):
+                    files += one(obj, fragment=True)
+                    files += ancestors_of(obj)
+                continue
+            if _has_primary_source(obj) and obj not in ctx.unserved_reports:
+                continue
+            owner = owners.setdefault(module_of(obj), key)
+            if not ctx.is_selected(obj):
+                continue
+            if owner != key:
+                ctx.warn(
+                    f"names: {key}: no names file is written, because {owner} already takes the "
+                    f'module name "{module_of(obj)[1]}". Rename one, set output_layout: '
+                    '"package", or leave one of the two out.'
+                )
+                continue
+            try:
+                if obj in ctx.unserved_reports:
+                    assert isinstance(ctx.loaded_root, MetaRoot)
+                    names = [f.name for f in report_shape(obj, ctx.loaded_root).fields]
+                else:
+                    names = [f.name for f in obj.fields()]
+                content = render_names_only(obj, names)
+            except ValueError as exc:
+                ctx.warn(f"names: {key}: no names file is written: {exc}")
+                continue
+            emitted.add(key)
+            files.append(EmittedFile(
+                path=claimed_module_path(
+                    ctx.claims, ctx.config, pkg_of(obj), module_of(obj)[1], key
+                ),
+                content=content,
+                source_node=key,
+            ))
+        return files
+
+
 def names_generator() -> Generator:
-    """Generator factory: one ``<entity_snake>_names.py`` per object with a
-    declared/inherited primary source. Returns a :class:`NamesGenerator`."""
+    """Generator factory: one ``<entity_snake>_names.py`` per object. Returns a :class:`NamesGenerator`."""
     return NamesGenerator()

@@ -68,6 +68,7 @@ export type LessonPatch = z.input<typeof LessonUpdateSchema>;
  */
 export const Lesson = {
   $entity: "Lesson",
+  $fullName: "acme::learn::Lesson",
   $table: "lessons",
   $path: "/lessons",
   id: {

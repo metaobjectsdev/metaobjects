@@ -22,6 +22,7 @@ export const AddressInsertSchema = z.object({
  */
 export const Address = {
   $entity: "Address",
+  $fullName: "demo::workshop::Address",
   street: {
     name: "street",
     label: "Street",

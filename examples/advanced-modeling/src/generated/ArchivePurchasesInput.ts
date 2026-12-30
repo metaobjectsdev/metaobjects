@@ -18,6 +18,7 @@ export const ArchivePurchasesInputInsertSchema = z.object({
  */
 export const ArchivePurchasesInput = {
   $entity: "ArchivePurchasesInput",
+  $fullName: "acme::learn::ArchivePurchasesInput",
   purchaseIds: {
     name: "purchaseIds",
     label: "Purchase Ids",

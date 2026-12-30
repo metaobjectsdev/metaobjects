@@ -9,7 +9,10 @@ from typing import Final
 
 POST_TYPE: Final[str] = "object"
 POST_SUB_TYPE: Final[str] = "entity"
+# Short name: unique inside its package; what the object manager takes.
 POST_NAME: Final[str] = "Post"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+POST_FULL_NAME: Final[str] = "fitness::Post"
 
 POST_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 POST_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

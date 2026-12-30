@@ -98,6 +98,7 @@ export type SubscriberPatch = z.input<typeof SubscriberUpdateSchema>;
  */
 export const Subscriber = {
   $entity: "Subscriber",
+  $fullName: "trainer::Subscriber",
   $table: "subscribers",
   $path: "/subscribers",
   id: {

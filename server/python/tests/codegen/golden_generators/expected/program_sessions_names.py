@@ -9,7 +9,10 @@ from typing import Final
 
 PROGRAMSESSIONS_TYPE: Final[str] = "object"
 PROGRAMSESSIONS_SUB_TYPE: Final[str] = "report"
+# Short name: unique inside its package; what the object manager takes.
 PROGRAMSESSIONS_NAME: Final[str] = "ProgramSessions"
+# Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.
+PROGRAMSESSIONS_FULL_NAME: Final[str] = "fitness::ProgramSessions"
 
 PROGRAMSESSIONS_SOURCE_PRIMARY_TYPE: Final[str] = "source"
 PROGRAMSESSIONS_SOURCE_PRIMARY_SUB_TYPE: Final[str] = "rdb"

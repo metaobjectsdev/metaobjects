@@ -72,6 +72,7 @@ export type AuthorPatch = z.input<typeof AuthorUpdateSchema>;
  */
 export const Author = {
   $entity: "Author",
+  $fullName: "acme::learn::Author",
   $table: "authors",
   $path: "/authors",
   id: {
