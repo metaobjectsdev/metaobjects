@@ -22,7 +22,7 @@ Before changing pillar scope, port parity, or maturity claims, read [`docs/proje
 ## Status
 
 Released versions live in [`CHANGELOG.md`](CHANGELOG.md) and [`examples/showcase/site-payload.json`](examples/showcase/site-payload.json) (latest `1.4.0` / Maven `8.4.0`; merged tree `metamodelVersion` `1.4`).
-Conformance: `fixtures/conformance/` (717 fixtures; 61 shared corpora in total) — before changing conformance claims or checking port matrices, read [`docs/CONFORMANCE.md`](docs/CONFORMANCE.md).
+Conformance: `fixtures/conformance/` (717 fixtures; 62 shared corpora in total) — before changing conformance claims or checking port matrices, read [`docs/CONFORMANCE.md`](docs/CONFORMANCE.md).
 Before checking per-port capabilities, shipped features, or the last-refreshed date, read [`docs/project-status.md#status`](docs/project-status.md#status).
 Before cutting a release or judging a lagging registry version (information, not drift), read [`docs/RELEASING.md#versioning-policy`](docs/RELEASING.md#versioning-policy).
 Before proposing a waiting gate, read [`docs/1.0-readiness.md`](docs/1.0-readiness.md) and [`ADR-0035`](spec/decisions/ADR-0035-one-zero-stability-commitment-and-version-unification.md) Amendment 3 — never reintroduce a waiting gate in any form.
@@ -325,8 +325,7 @@ task. A database you mean to keep gets the label `dev.keep=true`.
 - **Generators and tools never rewrite a file whose bytes did not change**, write any manifest once per
 run (not once per file), and verify drift in memory rather than by rendering everything to a temp
 directory.
-- **Run the narrowest tests that prove the change** while iterating (one module, the affected test
-classes); before a PR, run the narrow tests of the changed files, the type check, and
+- Run the tests for what you changed, once. Run the full suite once at the end, unless GitHub runs the full tests on the PR. Don't benchmark, compare old and new, or re-run passing tests unless the task or the project's own rules ask. For a bug that is hard to reproduce, or a risky change like a migration, check as much as you need to. Before a PR, run the narrow tests of the changed files, the type check, and
 `scripts/ci-local.sh --only gates` — `pr-ci` on GitHub runs the full suite once.
 - **No background processes outlive the task.** Kill test watchers, dev servers and sandboxes you
 started before you finish.

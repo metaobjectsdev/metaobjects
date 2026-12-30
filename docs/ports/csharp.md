@@ -903,7 +903,7 @@ regenerate. See the "Column naming" section of
 
 The `rules-names` generator (`RulesNamesGenerator`) is ADR-0067's layer 0 for the business-rules
 vocabulary ([business rules](../features/business-rules.md)). It writes nothing for a model that
-declares no lifecycle and no operation. For one that does, it writes:
+declares no lifecycle, operation, scheduled job or resource. For one that does, it writes:
 
 - `<Entity>Rules.g.cs` for each entity with a lifecycle. Each lifecycle field becomes a nested class
   holding `Field`, `Initial` (the enum's `@default`), `TerminalStates` (the members no transition
@@ -912,10 +912,15 @@ declares no lifecycle and no operation. For one that does, it writes:
   derived `<package>.<Entity>.<transition>`. A `@public` transition, and one a declared command
   claims, has none. `rules.lifecycle.commands` decides which transitions derive a command, and
   `verify`'s rules gate uses the same derivation.
-- `<Api>Operations.g.cs` for each `api.operational`, with a nested class per operation holding
+- `<Api>Operations.g.cs` for each `api.operational`, with `ApiFullName` and a nested class per operation holding
   `Name`, `Permission` (absent when `@public`) and `Errors` (its `@errors` codes).
 - `RuleErrorCodes.g.cs`, once per run, with the codes the enforcing shell answers on its own
   (`not_found`, `forbidden`, `invalid_transition`, `transition_condition_failed`, `state_managed`).
+- `<System>Jobs.g.cs` for each `system.software` that has a job with a `@schedule`: a nested class
+  per such job with `Name`, `Schedule`, `TimeZone` and `FullName`, its address in the model
+  (`acme::shipping::Warehouse.nightlyExport`).
+- `<System>Resources.g.cs` for each `system.software` with a resource: a nested class per resource
+  with `Name`, `Kind` (the subtype, such as `objectStore`) and `FullName`.
 
 ```csharp
 if (!policy.Allows(user, PurchaseRequestRules.Status.Permissions.Submit)) return Results.Forbid();

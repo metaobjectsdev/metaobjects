@@ -168,13 +168,14 @@ Every generator lays its output out with `KotlinWriter`
 The layout ratchet (`KotlinLayoutRatchetTest`) fails a generator that types its own line breaks
 or indentation, or imports KotlinPoet; its shrink-only allowlist of unconverted emitters is empty.
 
-The 22 generators registered in `codegen-kotlin` (`GeneratorRegistry.kt`):
+The 23 generators registered in `codegen-kotlin` (`GeneratorRegistry.kt`):
 
 | Generator | Output | Per |
 |---|---|---|
 | `KotlinEntityGenerator` | `<Entity>.kt` — Kotlin `data class` (Jackson-compatible; no `@Serializable`). For a value object this data class IS the template tier's payload/response type (ADR-0056); a value object a responding prompt parses into also gets `<Vo>Extracted.kt` (the lenient mirror, written by the parser tier once per run, beside it) | every `object.entity`, `object.value`, and `object.projection` |
 | `KotlinExposedTableGenerator` | `<Entity>Table.kt` — Exposed `Table` object with PK + FK + `@storage` columns | entities with `source.rdb` |
 | `KotlinNamesGenerator` | `<Entity>Names.kt` — name constants mirroring the metadata tree: the short name, the full name and the field names, and for an object a table or view holds its physical names (per-role source name + kind + schema, columns, identity/index names) | every object, value objects and reports included; an abstract one only when it has its own table or a stored object extends it |
+| `KotlinRulesNamesGenerator` | `<Api>Operations.kt`, `<Entity>Rules.kt`, `RulePermissions.kt`, `RuleErrorCodes.kt` — the names of the business rules as constants (see [The business-rules names](#the-business-rules-names--rules-names)) | every API, every entity with a lifecycle, and each package that declares either |
 | `KotlinRelationsGenerator` | `<Entity>Relations.kt` — extension fns for `cardinality=many` query helpers | entities with to-many relationships |
 | `KotlinRepositoryGenerator` | `<Entity>RepositoryBase.kt` — persistence repository base (row-mapper + CRUD + patch; finders and more are [optional](#optional-repository-methods)) | writable entities (`source.rdb @kind="table"`) |
 | `KotlinFilterAllowlistGenerator` | `<Entity>FilterAllowlist.kt` — FR-009 filter allowlist (filterable field names + allowed ops per field) | writable entities (`source.rdb @kind="table"`) |
@@ -331,7 +332,7 @@ copies `KotlinSharedModelGenerator.kt` into a `codegen/` module under your packa
 
 ### Declarative template-codegen (`TemplateScopeGenerator`)
 
-The 22 generators above are not the ceiling. When you need a shape
+The 23 generators above are not the ceiling. When you need a shape
 none of them emits, Kotlin has **both** authoring paths — and which to reach for is a
 real decision (tradeoff table: [`codegen-concepts.md` §3](../features/codegen-concepts.md)).
 
@@ -1104,6 +1105,35 @@ object CouponAuthNames {
 An abstract base a persisted entity extends gets an object of its own carrying the columns
 and keys it declares and **no `SOURCE_*` block at all** — it has no table, and must never
 acquire one.
+
+### The business-rules names — `rules-names`
+
+`rules-names` (`KotlinRulesNamesGenerator`) is ADR-0067's layer 0 for the
+[business rules](../features/business-rules.md) vocabulary. It is opt-in, like every Kotlin generator,
+and writes nothing for a model that declares no lifecycle and no operation. For one that does it
+writes, in the package of the node each file is about:
+
+- `<Api>Operations.kt` per `api.operational`: `API_FULL_NAME`, and a nested object per operation
+  with `NAME`, `PERMISSION` (absent when `@public`) and `Errors` (its `@errors`);
+- `<Entity>Rules.kt` per entity with a lifecycle: a nested object per lifecycle field with
+  `FIELD`, `INITIAL`, `TERMINAL_STATES`, the enums `States` and `Transitions`, and `Permissions`,
+  one per transition that derives a command;
+- `RulePermissions.kt` per package that asks a permission: `ALL`, declared and derived;
+- `RuleErrorCodes.kt` per package: the codes the enforcing shell answers on its own, and
+  `BUSINESS_ERRORS`, every `@errors` code the package declares.
+
+```kotlin
+if (!grants.contains(ShippingOperations.PriceCheck.PERMISSION)) { /* 403 */ }
+```
+
+The names generator (`names`) writes the names of each `system.software` beside the object names:
+`<System>Jobs` holds an entry per job with a `@schedule`, and `NIGHTLY_EXPORT_FULL_NAME`, the job's
+address in the model (`acme::shipping::Warehouse.nightlyExport`); `<System>Resources` holds
+`DROPS_NAME`, `DROPS_KIND` (the subtype, such as `objectStore`) and `DROPS_FULL_NAME` per resource.
+
+Rename a node, and code that used its constant stops compiling. Two names that fold into one
+constant are refused, naming both. A file never takes the name of a class another object or an
+earlier file has: the later one is left out with a warning.
 
 ## FR-004 — render
 

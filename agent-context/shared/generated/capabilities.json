@@ -1464,6 +1464,9 @@
       "ports": [
         "typescript",
         "csharp",
+        "java",
+        "kotlin",
+        "python",
         "rust"
       ],
       "types": [

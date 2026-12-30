@@ -303,7 +303,6 @@ below say which ports generate from it.
 - **Rule names and contract types** — hunt state, transition, permission and error-code names
   typed as string literals beside the generated constants, and hand-written input/output types
   for a declared operation.
-  - **CALIBRATION — generated in TypeScript, C# and Rust; not in Java, Kotlin and Python.** A port without these generators has no rule-name constants or contract types to point at: hand-written names and operation types there are expected. The declarations still drive `verify`.
 - **`api.eventing` / `api.batch`** (`operation.event`, `operation.export`, `operation.import`,
   `binding.messaging`, `binding.file`) — hunt a topic name, payload type, file path or schedule
   written in code and in a runbook that the model could declare once. Score only the second

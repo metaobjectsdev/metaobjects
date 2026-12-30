@@ -1,6 +1,6 @@
 # Conformance coverage
 
-The MetaObjects standard ships **61 shared conformance corpora** under
+The MetaObjects standard ships **62 shared conformance corpora** under
 [`fixtures/`](../fixtures/). Every port runs every corpus that is *applicable to
 it* and asserts the same expected behaviour against the same fixtures. **This page
 is the inverse index**: fixture → feature doc + per-port pass status, and it is the
@@ -47,6 +47,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/template-output-render-conformance/`](../fixtures/template-output-render-conformance/) | 5 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ (generated `render-helper` crates) |
 | [`fixtures/generator-registry-conformance/`](../fixtures/generator-registry-conformance/) | 1 canonical manifest | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [`fixtures/full-name-conformance/`](../fixtures/full-name-conformance/) (the names each port's `names` generator writes for every object: short name, full name, fields, and a table or view only where one exists; and a renamed object breaks code that used the old name) | 1 model, 9 objects + 1 with no file | ✓ (`full-name-conformance.test.ts`) | ✓ (`SpringFullNameConformanceTest`) | ✓ (`KotlinFullNameConformanceTest`) | ✓ (`FullNameConformanceTests`) | ✓ (`test_full_name_conformance.py`) | ✓ (`full_name_conformance.rs`) |
+| [`fixtures/rules-names-conformance/`](../fixtures/rules-names-conformance/) (the names each port generates for declared operations, permissions, errors, lifecycles, scheduled jobs and system resources; and a renamed operation breaks code that used the old name) | 1 model, 2 packages | ✓ (`rules-names-conformance.test.ts`) | ✓ (`SpringRulesNamesConformanceTest`) | ✓ (`KotlinRulesNamesConformanceTest`) | ✓ (`RulesNamesConformanceTests`) | ✓ (`test_rules_names_conformance.py`) | ✓ (`rules_names_conformance.rs`) |
 | [`fixtures/provider-composition-conformance/`](../fixtures/provider-composition-conformance/) | 18 (11 error-shape + 4 compose-load + 3 attr-ownership) | ✓ | ✓ | — (JVM registry via Java) | ✓ | ✓ | ✓ |
 | [`fixtures/source-resolution-conformance/`](../fixtures/source-resolution-conformance/) | 30 cases | ✓ (reference implementation) | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/reference-source-conformance/`](../fixtures/reference-source-conformance/) | 6 cases | ✓ (reference implementation) | ✓ | inherits via Java (plus its own codegen exclusion test) | ✓ | ✓ | ✓ |
@@ -142,6 +143,8 @@ the contracts and the conformance corpora this repository runs against every por
 - **Generator quality checks — a supported helper's tests, not a core promise.** The generated lane of
   `api-contract-conformance/`, `generator-registry-conformance/` (stable generator names),
   `full-name-conformance/` (the names every port's `names` generator writes for each object),
+  `rules-names-conformance/` (the names every port writes for operations, permissions, errors, jobs
+  and resources),
   `codegen-noop/` (vocabulary with no lowering yet emits nothing, an unmarked entity beside an
   `@appendOnly` entity gets unchanged output, and a project without `tenancy` or `api.rowCheck`
   gets unchanged output), `writer-conformance/` (the code

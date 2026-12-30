@@ -1017,7 +1017,12 @@ recipe above).
 package's directory in either layout: each lifecycle's states, initial and terminal states and
 transitions (`<Entity><Field>Lifecycle`, with `<Entity><Field>State` and `…Transition` unions), the
 commands derived from unclaimed transitions (`<Entity>Commands`), the declared `Operations`, every
-`Permission` the package asks about and its `BusinessError` codes. It is not scaffolded; add it to
+`Permission` the package asks about and its `BusinessError` codes. Each operation carries its `name`
+and `api`, the full name of the API that declares it. Beside that file it writes, per
+`system.software`, `<System>Jobs.names.ts` (each job with a `@schedule`: `name`, `schedule`,
+`timeZone`, `fullName`) and `<System>Resources.names.ts` (each resource: `name`, `kind`, `fullName`);
+a job's or resource's full name is its address in the model,
+`acme::shipping::Warehouse.nightlyExport`. It is not scaffolded; add it to
 `generators` or `meta eject rules-names`. The derivations are the ones `meta verify`'s rules gate
 checks. See [Business rules](../features/business-rules.md#the-names-layer-typescript).
 

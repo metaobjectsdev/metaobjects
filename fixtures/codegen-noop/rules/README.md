@@ -26,7 +26,8 @@ The generators of the rules layers themselves (ADR-0067) are the other exception
 vocabulary is their job. Each adds only files of its own for `with/`, and moves none of what it
 writes for `without/`. Today those are TypeScript's `rules-names`, which writes nothing for
 `without/`, and `contract-types`, whose entity contracts do not depend on the vocabulary and whose
-operations module (and the value object only an operation reaches) does. In Rust, `rules-names`
+operations module (and the value object only an operation reaches) does. In C#, Java, Kotlin and
+Python, `rules-names` writes nothing for `without/`. In Rust, `rules-names`
 and `contract-types` write nothing for `without/` and, for `with/`, only files of their own. The
 Rust data-access generator (`repository`, ADR-0067 layer 3) writes the same files for both models,
 because it stores every entity either way; the vocabulary changes only the file of the entity that

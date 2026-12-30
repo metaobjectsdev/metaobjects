@@ -343,6 +343,34 @@ signatures stay, and `BodyContext` and `PermissionRequest` gain the loaded row. 
 api-contract `operations/` sub-corpus in the generated lane, both output layouts
 (`tests/integration/test_api_contract_operations.py`).
 
+### The business-rules names — `rules-names`
+
+`rules-names` is ADR-0067's layer 0 for the [business rules](../features/business-rules.md)
+vocabulary. Like `names` it runs only when a target lists it, and it writes nothing for a model that
+declares no lifecycle and no operation. For one that does it writes modules of `Final` constants, in
+the package of the node each is about:
+
+- `<api>_operations.py` per `api.operational`: `SHIPPING_API_FULL_NAME`, and per operation
+  `SHIPPING_PRICE_CHECK_NAME`, `SHIPPING_PRICE_CHECK_PERMISSION` (absent when `@public`) and a
+  `SHIPPING_BOOK_PICKUP_ERROR_ALREADY_BOOKED` per `@errors` code;
+- `<entity>_rules.py` per entity with a lifecycle: the `StrEnum` classes `ShipmentStatusState` and
+  `ShipmentStatusTransition`, `SHIPMENT_STATUS_FIELD`, `_INITIAL`, `_TERMINAL_STATES`, and a
+  `_<TRANSITION>_PERMISSION` per transition that derives a command;
+- `<package>_rule_permissions.py` per package that asks a permission: every one, declared and
+  derived;
+- `<package>_rule_error_codes.py` per package: the codes the enforcing shell answers on its own, and
+  every `@errors` code the package declares.
+
+`names` writes the names of each `system.software` beside the object names. `<system>_jobs.py` holds
+an entry per job with a `@schedule`, and `WAREHOUSE_JOB_NIGHTLY_EXPORT_FULL_NAME`, the job's address
+in the model (`acme::shipping::Warehouse.nightlyExport`). `<system>_resources.py` holds
+`WAREHOUSE_RESOURCE_DROPS_NAME`, `_KIND` (the subtype, such as `objectStore`) and `_FULL_NAME` per
+resource.
+
+Rename a node, and a module that imports its constant no longer imports. Two names that fold into
+one constant are refused, naming both. A module never takes the name another object or an earlier
+module has: the later one is left out with a warning.
+
 ### Taking one tier and not the rest
 
 A target lists exactly the generators it runs, from the catalog (`--list` names all of
