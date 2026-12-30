@@ -23,7 +23,9 @@ import com.metaobjects.index.Index;
 import com.metaobjects.index.LookupIndex;
 import com.metaobjects.generator.util.GeneratorUtil;
 import com.metaobjects.generator.util.RestSurfaceGate;
+import com.metaobjects.generator.util.RuleNamesWalk;
 import com.metaobjects.loader.MetaDataLoader;
+import com.metaobjects.loader.References;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.reporting.ReportReadModel;
 import com.metaobjects.reporting.ReportShape;
@@ -170,9 +172,9 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
         }
         // Pass 3 — every other object: its names and its field names, nothing physical.
         emitUnstored(loader, own, emitted, outRoot, strategy);
-        // Pass 4 — one `<System>Jobs.java` per own `system.software` with at least one
-        // scheduled `app.job`.
-        emitSystemJobs(loader, outRoot);
+        // Pass 4 — per own `system.software`: `<System>Jobs.java` when it has a scheduled
+        // `app.job`, `<System>Resources.java` when it has a resource.
+        emitSystems(loader, outRoot);
     }
 
     private void emitAncestors(MetaObject obj, Set<String> emitted, Path outRoot, String strategy) {
@@ -305,29 +307,27 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
 
     private static final String UTC_TIME_ZONE = "UTC";
 
-    private void emitSystemJobs(MetaDataLoader loader, Path outRoot) {
-        var root = loader.getRoot();
-        Set<String> refNodes = root.getReferenceNodes();
-        var deps = root.getDependencySet();
-        for (MetaData node : root.getChildren()) {
-            if (!SystemsNode.TYPE_SYSTEM.equals(node.getType())
-                    || !SystemsConstants.SYSTEM_SUBTYPE_SOFTWARE.equals(node.getSubType())) {
-                continue;
-            }
-            String fqn = node.getName();
-            if (refNodes.contains(fqn)) continue;
-            if (!deps.isEmpty() && !deps.inScope(fqn)) continue;
+    private void emitSystems(MetaDataLoader loader, Path outRoot) {
+        for (MetaData system : RuleNamesWalk.systems(loader)) {
             List<MetaData> jobs = new ArrayList<>();
-            for (MetaData child : node.getChildren()) {
+            List<MetaData> resources = new ArrayList<>();
+            for (MetaData child : system.getChildren()) {
                 if (SystemsConstants.TYPE_APP.equals(child.getType())
                         && SystemsConstants.APP_SUBTYPE_JOB.equals(child.getSubType())
                         && nonEmptyStringAttr(child, SystemsConstants.APP_ATTR_SCHEDULE) != null) {
                     jobs.add(child);
+                } else if (SystemsNode.TYPE_RESOURCE.equals(child.getType())) {
+                    resources.add(child);
                 }
             }
-            if (jobs.isEmpty()) continue;
-            writeSystemJobs(node, jobs, outRoot);
+            if (!jobs.isEmpty()) writeSystemJobs(system, jobs, outRoot);
+            if (!resources.isEmpty()) writeSystemResources(system, resources, outRoot);
         }
+    }
+
+    /** The model address of a system's child: a member it inherits is named by the system that has it. */
+    private static String childFullName(MetaData system, MetaData child) {
+        return system.getName() + "." + child.getShortName();
     }
 
     private static String nonEmptyStringAttr(MetaData node, String attrName) {
@@ -381,10 +381,16 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
         SpringJavaWriter w = new SpringJavaWriter();
         if (!pkg.isEmpty()) w.packageName(pkg);
         w.line("/**");
-        w.commentLine(" * GENERATED — scheduled jobs of system " + shortName + ": name, cron schedule and time zone.");
+        w.commentLine(" * GENERATED — scheduled jobs of system " + shortName + ": name, cron schedule, time zone and full name.");
         w.commentLine(" */");
         try (var cls = w.block("public final class " + className + " {")) {
             w.line("private " + className + "() {}");
+            RuleNamesWalk.Members constants = new RuleNamesWalk.Members(system.getName() + " jobs");
+            for (MetaData job : jobs) {
+                w.line("public static final String "
+                    + constants.add(systemMember(job) + "_FULL_NAME", "job '" + job.getShortName() + "'")
+                    + " = " + javaStringLiteral(childFullName(system, job)) + ";");
+            }
             for (MetaData job : jobs) {
                 String jobName = job.getShortName();
                 String member = pascalIdent(jobName);
@@ -419,6 +425,46 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
             throw new GeneratorException(
                 "Failed to write " + className + ".java for system " + system.getName(), e);
         }
+    }
+
+    /** The {@code <System>Resources} class: each declared resource's name, kind and full name. */
+    private void writeSystemResources(MetaData system, List<MetaData> resources, Path outRoot) {
+        String[] split = SpringNaming.splitFqn(system.getName());
+        String pkg = split[0];
+        String className = pascalIdent(split[1]) + "Resources";
+        String owner = RuleNamesWalk.ownerOf(system.getLoader().getRoot(), References.effectivePackageOf(system), className);
+        if (owner != null) {
+            LOG.warn("names: {}: no resources file is written, because {} already gives the name \"{}\" in the "
+                + "same package. Rename one.", system.getName(), owner, className);
+            return;
+        }
+        SpringJavaWriter w = new SpringJavaWriter();
+        if (!pkg.isEmpty()) w.packageName(pkg);
+        w.doc("GENERATED — resources of system " + split[1] + ": name, kind and full name.");
+        try (var cls = w.block("public final class " + className + " {")) {
+            w.line("private " + className + "() {}");
+            RuleNamesWalk.Members constants = new RuleNamesWalk.Members(system.getName() + " resources");
+            for (MetaData resource : resources) {
+                String node = "resource '" + resource.getShortName() + "'";
+                String prefix = "public static final String ";
+                String member = systemMember(resource);
+                w.blank();
+                w.line(prefix + constants.add(member + "_NAME", node) + " = " + javaStringLiteral(resource.getShortName()) + ";");
+                w.line(prefix + constants.add(member + "_KIND", node) + " = " + javaStringLiteral(resource.getSubType()) + ";");
+                w.line(prefix + constants.add(member + "_FULL_NAME", node) + " = "
+                    + javaStringLiteral(childFullName(system, resource)) + ";");
+            }
+        }
+        try {
+            GeneratedFileWriter.write(outRoot.resolve(pkg.replace('.', '/')).resolve(className + ".java"), w.toString(), system);
+        } catch (IOException e) {
+            throw new GeneratorException("Failed to write " + className + ".java for system " + system.getName(), e);
+        }
+    }
+
+    private static String systemMember(MetaData child) {
+        String member = namesMember(child.getShortName());
+        return Character.isDigit(member.charAt(0)) ? "_" + member : member;
     }
 
     // -------------------------------------------------------------------------

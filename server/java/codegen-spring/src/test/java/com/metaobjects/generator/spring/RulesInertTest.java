@@ -61,7 +61,7 @@ public class RulesInertTest extends SharedRegistryTestBase {
     }
 
     /** The generators that act on the rules vocabulary (ADR-0067 layers 4 and 5, plus security-tests). */
-    private static final java.util.Set<String> LAYER_GENERATORS = java.util.Set.of("service", "service-routes", "security-tests");
+    private static final java.util.Set<String> LAYER_GENERATORS = java.util.Set.of("rules-names", "service", "service-routes", "security-tests");
 
     private MetaDataLoader load(String variant) throws Exception {
         String json = Files.readString(model(variant), StandardCharsets.UTF_8);

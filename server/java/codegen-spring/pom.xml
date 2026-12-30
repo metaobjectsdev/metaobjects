@@ -234,6 +234,7 @@
                                         <include>SpringValueObjectGenerator.java</include>
                                         <include>LlmTraceHelperGenerator.java</include>
                                         <include>SpringNamesGenerator.java</include>
+                                        <include>SpringRulesNamesGenerator.java</include>
                                         <include>JUnitRequirementTestsGenerator.java</include>
                                         <include>JUnitSecurityTestsGenerator.java</include>
                                         <include>SpringReportExportGenerator.java</include>
