@@ -134,11 +134,11 @@ public class GeneratorWritePathTest {
     }
 
     /** Generators keyed off model nodes the fitness corpus does not declare, so they write nothing over it
-     *  (the service tiers write from declared operations; EjectContractTest feeds them the operations corpus). */
+     *  (the service tiers and the rules names write from declared operations; EjectContractTest feeds them the operations corpus). */
     private static final List<String> NO_INPUT_IN_CORPUS =
             List.of("java-trace-helper", "java-service", "java-service-routes", "java-requirement-tests",
-                    "java-requirements", "kotlin-service", "kotlin-service-routes", "kotlin-stored-proc",
-                    "kotlin-requirements", "kotlin-requirement-tests");
+                    "java-rules-names", "java-requirements", "kotlin-service", "kotlin-service-routes",
+                    "kotlin-rules-names", "kotlin-stored-proc", "kotlin-requirements", "kotlin-requirement-tests");
 
     /** What each run wrote: the files left on disk, and the paths the writer was asked for. */
     private record Result(Map<Path, byte[]> disk, Set<Path> emitted) {}
