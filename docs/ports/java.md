@@ -968,7 +968,7 @@ default suite on the JVM; `<generators>` in the pom is the complete list, one
 </generator>
 ```
 
-It emits one `<Entity>Names.java` per object. This is one a table holds:
+It emits one `<Entity>Names.java` per object. This is the file for an object a table holds:
 
 ```java
 // generated/acme/blog/AuthorNames.java (package line + import elided)

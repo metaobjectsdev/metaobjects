@@ -982,7 +982,7 @@ in the pom is the complete list, per generator). Add it explicitly:
 </generator>
 ```
 
-It emits one `<Entity>Names.kt` per object. This is one a table holds:
+It emits one `<Entity>Names.kt` per object. This is the file for an object a table holds:
 
 ```kotlin
 // generated/acme/blog/AuthorNames.kt (package line elided)
