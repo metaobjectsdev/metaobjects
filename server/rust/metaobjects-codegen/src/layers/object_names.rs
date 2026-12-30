@@ -5,7 +5,7 @@
 //! Which objects, the same set in every port:
 //!
 //! - every concrete object, whether or not a table holds it;
-//! - an abstract object only when it declares a primary source itself, or a stored object
+//! - an abstract object only when it declares or inherits a primary source, or a stored object
 //!   extends it: that is the one way code reaches its columns. Any other abstract object is named
 //!   only through the objects that extend it.
 //!
