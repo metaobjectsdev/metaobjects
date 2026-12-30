@@ -7,7 +7,7 @@ their own file, `.metaobjects/settings.json`, beside `config.json` (ADR-0070, ca
 **TypeScript only, and experimental.** Only TypeScript reads the settings file, so no other port's
 config reader changes and `config.json` gains no keys. The reader and the resolver ship in
 `@metaobjectsdev/sdk` in 1.4.0. The independent packs' generators read them (Compose, systemd,
-Railway, Cloudflare and the config pack), and the file's shape may change in a minor release while the systems
+Railway, Cloudflare and the config pack; install them from npm as [Generate a deployment](deployments.md) shows), and the file's shape may change in a minor release while the systems
 work lands. A project with no settings file has no settings,
 and nothing changes for it.
 
@@ -215,6 +215,19 @@ set to an `infisical` store, gives the top-level `scope` and `default_environmen
 `keyManifestFile()` lists every store. These names are Infisical's, not the model's: an `env` is
 an Infisical environment slug and is not checked against the model's environments. See
 [packs/config/README.md](../../packs/config/README.md).
+
+**How the deploy scripts read a store.** A generated script reads each key from the environment variable of its name,
+whatever the store's `product` is: run it through the store's own command, or export the variables
+([secrets](deployments.md#secrets)). A store may say otherwise with `reader`:
+
+| `reader` | The scripts read a key |
+|---|---|
+| absent, or `"environment"` | from the environment variable of the key's name |
+| `"keys-axi"` | with the `keys-axi` tool, from the store's `project` and `env`; the `product` must be `infisical` |
+
+Stores that one set of scripts reads must have the same `reader`. With the environment, two of them cannot hold a key
+of the same name in one environment. Railway's sealed variables (`"product": "railway-sealed-variables"`) are not read
+by a script: Railway keeps them.
 
 ## Errors
 

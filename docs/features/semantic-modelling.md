@@ -17,7 +17,7 @@ It sits above three pages that each answer a narrower question:
 > **About the examples.** `plan`, `entitlement`, `role`, `grant` and `action` below are invented
 > for this page; a provider of your own would register them. None of them ships, and the infrastructure
 > names in particular are not a proposal. The independent packs under
-> [`packs/`](../../packs/README.md) are preview and their vocabulary is not settled: where one
+> [`packs/`](../../packs/README.md), which npm installs by name, are preview and their vocabulary is not settled: where one
 > of them records a product or a version on a node today, its README states the current fact
 > and this page states the principle new vocabulary is held to.
 

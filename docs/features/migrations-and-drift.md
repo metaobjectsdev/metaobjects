@@ -169,8 +169,8 @@ which role; it never holds a password. Every subcommand that connects (`--from-d
    run checks `session_user` on the server and refuses the same way if it is not the owner.
 
 ```bash
-# the address without a login; the owner's password from the key store
-keys-axi run -- meta migrate apply-pending --db postgres://db.internal:5432/fit
+# the address without a login; the owner's password from the environment, filled here by a key store's own command
+infisical run --env=prod -- npx meta migrate apply-pending --db postgres://db.internal:5432/fit
 ```
 
 Nothing changes for a model whose sources name no `resource.rdb`, for a resource that grants

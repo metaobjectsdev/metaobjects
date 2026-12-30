@@ -3,9 +3,12 @@
 Independent pack changelog ([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)).
 Pack releases are tagged `pack-files-v<version>`.
 
-## [0.1.0] - Unreleased (preview)
+## [0.1.0] (preview)
 
-- **Requires core 1.4 (`>=1.4.0-0 <2.0.0`).** The range was `>=1.3.0 <2.0.0`; `-0` lets a 1.4.0 release candidate in.
+The first version on npm: `npm install --save-dev @metaobjectsdev/pack-files`. The entries below also say what changed since the
+test builds (`0.1.0-rc.N`).
+
+- **Requires core 1.4 (`>=1.4.0 <2.0.0`).** The range of the first test builds was `>=1.3.0 <2.0.0`.
   Upgrading: move core to 1.4 in the same change.
 - Added provider `metaobjects-files` extending core `field.*` with optional `@fileKey`,
   per-subtype `@fileFormat` (`timestamp`: `iso8601 | unixSeconds | unixMillis`; `date`:

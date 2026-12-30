@@ -20,7 +20,7 @@ Two modules:
 - **`metaobjects-metadata-ktx`** — thin Kotlin facade over the Java loader + render
   engine for idiomatic Kotlin runtime use.
 
-> **The reference migration helper and the database check run in the Node `meta` tool.** The Maven plugin generates and verifies code. If you take the reference helper for migrations (`npx meta migrate`, `npx meta migrate apply-pending`) rather than your own tool, or check a live database against the model (`npx meta verify --db`), you need Node: `npm i -D @metaobjectsdev/cli`, then `npx meta init --config-only` to point it at your metadata. Node is needed where migrations are written or applied, not in your running service. What else behaves differently in this port is listed in [What differs by language](../features/language-differences.md).
+> **The database schema comes from the Node `meta` tool.** The Maven plugin generates and verifies code. Printing the schema for your own migration tool (`npx meta schema`), the reference migration helper (`npx meta migrate`, `npx meta migrate apply-pending`) and checking a live database against the model (`npx meta verify --db`) need Node: `npm i -D @metaobjectsdev/cli`, then `npx meta init --config-only` to point it at your metadata. So does [generating a deployment](../features/deployments.md). Node is needed on the machine that runs those commands, not in your running service. What else behaves differently in this port is listed in [What differs by language](../features/language-differences.md).
 
 ## Regeneration and hand edits
 
@@ -588,7 +588,7 @@ initialization timeout for a large model. Both are the Maven plugin's, shared wi
 and the refusals.
 
 Schema migrations run in your own migration tool (Exposed's migration support, Flyway):
-`meta schema` prints the schema the metadata expects to hand it. The Node `meta migrate` is the
+the Node command `meta schema` prints the schema the metadata expects to hand it. `meta migrate` is the
 reference migration helper, one option — see the
 [Migrations section](../features/migrations-and-drift.md#kotlin) for its commands.
 

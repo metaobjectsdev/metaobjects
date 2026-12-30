@@ -23,19 +23,25 @@ import { promisify } from "node:util";
 import { REPO_ROOT, inDependencyOrder, packReleases, publishedPacks, readPack } from "./lib/pack-package.mjs";
 import { compareSemver } from "./lib/pack-versions.mjs";
 
-/** Extract the lowest X.Y.Z version floor from a bounded SemVer range (e.g. `>=1.3.0 <2.0.0` -> `1.3.0`). */
+/**
+ * Extract the lowest X.Y.Z version floor from a bounded SemVer range (e.g. `>=1.3.0 <2.0.0` -> `1.3.0`).
+ * @param {unknown} range
+ */
 export function extractCoreFloor(range) {
   if (typeof range !== "string" || range.trim() === "") {
     throw new Error(`extractCoreFloor: range must be a non-empty string, got ${JSON.stringify(range)}`);
   }
   const match = range.match(/(?:>=|\^|~)?\s*(\d+\.\d+\.\d+)/);
-  if (!match) {
+  if (match?.[1] === undefined) {
     throw new Error(`extractCoreFloor: could not extract an X.Y.Z floor from range "${range}"`);
   }
   return match[1];
 }
 
-/** The estates of a pack that have a golden tree: what the check generates and compares. */
+/**
+ * The estates of a pack that have a golden tree: what the check generates and compares.
+ * @param {{ dir: string, tsDir: string }} pack
+ */
 export function goldenEstates({ dir, tsDir }) {
   const fixtures = join(dir, "fixtures");
   if (!existsSync(fixtures)) return [];
@@ -44,15 +50,26 @@ export function goldenEstates({ dir, tsDir }) {
 
 const exec = promisify(execFile);
 
+/**
+ * @param {string} cmd
+ * @param {string[]} args
+ * @param {string} cwd
+ */
 async function run(cmd, args, cwd) {
   try {
     return (await exec(cmd, args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })).stdout;
-  } catch (e) {
+  } catch (thrown) {
+    const e = /** @type {{ stdout?: string, stderr?: string }} */ (thrown);
     throw new Error(`${[cmd, ...args].join(" ")} failed:\n${e.stdout ?? ""}${e.stderr ?? ""}`);
   }
 }
 
-/** The config a stranger writes: the providers of the installed packs and the generators of one. */
+/**
+ * The config a stranger writes: the providers of the installed packs and the generators of one.
+ * @param {string[]} packs
+ * @param {string} from
+ * @param {string[]} generators
+ */
 const configSource = (packs, from, generators) => [
   `import { defineConfig } from "@metaobjectsdev/cli";`,
   ...packs.map((p) => `import { provider as ${p} } from "@metaobjectsdev/pack-${p}";`),
@@ -94,7 +111,7 @@ const JOBS = 3;
  * Install `names` and the packs they depend on into one empty project, and generate with each.
  *
  * @param {string[]} names
- * @param {{ root?: string, coreVersion?: string, registry?: string, tag?: string }} [opts]
+ * @param {{ root?: string, coreVersion?: string | undefined, registry?: string | undefined, tag?: string | undefined }} [opts]
  */
 export async function runCoreFloorTest(names, { root = REPO_ROOT, coreVersion, registry, tag } = {}) {
   const order = inDependencyOrder(names, root);
@@ -117,7 +134,15 @@ export async function runCoreFloorTest(names, { root = REPO_ROOT, coreVersion, r
     if (found.length !== 1 || found[0] !== core) throw new Error(`expected one @metaobjectsdev/metadata at ${core}, found ${found.join(", ") || "none"}`);
 
     const meta = join(app, "node_modules/.bin/meta");
+    /** @type {{ label: string, start: () => Promise<void> }[]} */
     const jobs = [];
+    /**
+     * @param {string} label
+     * @param {string} from
+     * @param {string[]} generators
+     * @param {(project: string) => void} prepare
+     * @param {(project: string) => unknown} check
+     */
     const inProject = (label, from, generators, prepare, check) => jobs.push({ label, start: async () => {
       const project = join(app, label);
       mkdirSync(join(project, "metaobjects"), { recursive: true });
@@ -159,10 +184,11 @@ export async function runCoreFloorTest(names, { root = REPO_ROOT, coreVersion, r
         });
     }
     const waiting = [...jobs];
+    /** @type {string[]} */
     const failed = [];
     await Promise.all(Array.from({ length: JOBS }, async () => {
       for (let job = waiting.shift(); job !== undefined; job = waiting.shift()) {
-        await job.start().catch((e) => failed.push(`${job.label}: ${e.message}`));
+        await job.start().catch((/** @type {Error} */ e) => failed.push(`${job.label}: ${e.message}`));
       }
     }));
     if (failed.length > 0) throw new Error(failed.join("\n\n"));
@@ -174,8 +200,9 @@ export async function runCoreFloorTest(names, { root = REPO_ROOT, coreVersion, r
 
 if (import.meta.main) {
   const argv = process.argv.slice(2);
+  /** @param {string} flag */
   const option = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
-  const names = argv.includes("--all") ? publishedPacks() : argv.filter((a, i) => !a.startsWith("--") && !["--core-version", "--registry", "--tag"].includes(argv[i - 1]));
+  const names = argv.includes("--all") ? publishedPacks() : argv.filter((a, i) => !a.startsWith("--") && !["--core-version", "--registry", "--tag"].includes(argv[i - 1] ?? ""));
   if (names.length === 0) {
     console.error("Usage: bun scripts/pack-core-floor-test.mjs <pack>... | --all [--core-version <X.Y.Z>] [--registry <url> [--tag <dist-tag>]]");
     process.exit(2);

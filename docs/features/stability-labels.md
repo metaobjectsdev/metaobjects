@@ -26,6 +26,9 @@ the [compatibility policy](../compatibility-policy.md), which stands as written.
 | Angular packages | source-only, on their own `0.6` line, not published | ADR-0048 |
 | Business-rules vocabulary: `api.*`, `operation.*`, `binding.*`, `transition.*`, `@permission`, `@public`, and the `rules` and `verify.lifecycle` settings | experimental | [Business rules](business-rules.md), ADR-0066 |
 | Systems vocabulary: `organization.*`, `system.*`, `app.*`, `build.*`, `resource.*`, `role.*`, `grant.*`, `credential.*`, `source.document`, `source.search`, `api.eventing`, `api.batch`, and the `credentials` setting | experimental | [Compatibility policy](../compatibility-policy.md), ADR-0070 |
+| Deployment on Cloudflare (`@metaobjectsdev/pack-cloudflare`) | preview; the only platform with a generated deployment running live today | [Generate a deployment](deployments.md) |
+| Deployment with Docker Compose, systemd and Railway (`pack-compose`, `pack-systemd`, `pack-railway`) | preview; generated, checked and run in tests, not yet proven on a live system | [Generate a deployment](deployments.md#what-has-been-proven) |
+| Packs `@metaobjectsdev/pack-delivery`, `pack-config` and `pack-files` | preview, each with its own version | [`packs/`](../../packs/README.md), ADR-0069 |
 | Reserved names (`transition.timed`, `index.fulltext`, `index.vector`, `index.spatial`, `credential.keyPair`, `credential.certificate`) | reserved: not in the registry | [Compatibility policy](../compatibility-policy.md) |
 
 ## What is not here yet
@@ -42,4 +45,5 @@ the [compatibility policy](../compatibility-policy.md), which stands as written.
 - A library's `stability` is in its manifest and is printed by `meta gen --list`.
 - The business-rules label is in the compatibility policy, the CHANGELOG entry for 1.3.0, and
   [Business rules](business-rules.md).
+- An independent pack's label is `stability` in its `pack.json`, and is in its README.
 - A port's status is on its page under `docs/ports/`.

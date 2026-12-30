@@ -2,9 +2,16 @@
 
 This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
-## [0.1.0] - unreleased
+## [0.1.0] (preview)
 
-- **Requires core 1.4 (`>=1.4.0-0 <2.0.0`).** The range was `>=1.3.0 <2.0.0`; `-0` lets a 1.4.0 release candidate in.
+The first version on npm: `npm install --save-dev @metaobjectsdev/pack-systemd`. The entries below also say what changed since the
+test builds (`0.1.0-rc.N`).
+
+- **The metadata snapshot's token is read from the environment**, from the variable `snapshotServer.key` names. `"reader": "keys-axi"`
+  on its store keeps the step of the test builds.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+
+- **Requires core 1.4 (`>=1.4.0 <2.0.0`).** The range of the first test builds was `>=1.3.0 <2.0.0`.
   Upgrading: move every pack you use in the same change as core. `pack-config` `0.1.0-rc.1` does not load on core 1.4.
 
 - **New: `app.job @timeZone` and `write: "job-units"`.** A scheduled job with an IANA `@timeZone` (such as

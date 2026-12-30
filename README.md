@@ -56,10 +56,11 @@ gated by `meta verify --codegen`, which is what keeps output from drifting. See
 
 Java, Kotlin, C#, Python and Rust start the same way from their own package: see
 [`docs/ports/`](docs/ports/). **Their schema migrations run in the language's own tool**
-(Flyway, Liquibase, Alembic, EF Core Migrations, sqlx), handed the schema `meta schema` prints; the Node
-`meta migrate` is the reference helper, one option. Only an adopter who takes the helper, or
-checks a live database with `meta verify --db`, needs Node. Where the ports behave differently (list defaults, error
-bodies, field names, data access) is listed in
+(Flyway, Liquibase, Alembic, EF Core Migrations, sqlx), handed the schema `meta schema` prints; the
+`meta migrate` command is the reference helper, one option. `meta schema`, `meta migrate` and the
+live-database check `meta verify --db` are in the Node `meta` CLI only, so the machine that runs one of
+them needs Node, and the running app never does. Where the ports behave differently (list defaults,
+error bodies, field names, data access) is listed in
 [What differs by language](docs/features/language-differences.md).
 
 The metamodel is the **durable spine**; generated code is **regenerated
@@ -350,8 +351,8 @@ metaobjects/
 │   ├── audit/                      #   who changed what, with the values before and after (preview)
 │   ├── iam/                        #   users, groups, roles, grants; optional sign-in records (preview)
 │   └── timers/                     #   one guarded read address for recorded call timings (preview)
-├── packs/                          # independent packs, outside the default bundle, each with its
-│                                   #   own version (ADR-0069; listed in packs/README.md)
+├── packs/                          # independent packs (deployments, settings, record files), installed
+│                                   #   from npm by name, each with its own version (packs/README.md)
 ├── templates/                      # canonical api/docs Mustache templates (the SSOT the
 │                                   #   ports embed; byte-gated so copies cannot drift)
 ├── agent-context/                  # the shared source the per-port AI-assistant context
@@ -380,11 +381,17 @@ metaobjects/
 | Python | `pip install metaobjects` → [`docs/ports/python.md`](docs/ports/python.md) |
 | Rust | `cargo install metaobjects-cli && cargo meta init` → [`docs/ports/rust.md`](docs/ports/rust.md) |
 
-A team that takes the reference migration helper or the live-database check needs the Node
-`meta` CLI for it: `npm i -D @metaobjectsdev/cli`, then `npx meta init --config-only` in a
-Maven-, .NET-, pip- or Cargo-rooted project, and `npx meta migrate` / `npx meta verify --db` from
-there. Teams on their own migration tool need no Node. The per-language differences are in
+The database schema comes from the Node `meta` CLI in every language: `npx meta schema` prints it for
+your own migration tool, `npx meta migrate` is the reference migration helper, and
+`npx meta verify --db` checks a live database. In a Maven-, .NET-, pip- or Cargo-rooted project,
+`npm i -D @metaobjectsdev/cli`, then `npx meta init --config-only`. Node is needed on the machine that
+runs those commands, not in the running app. A .NET team that makes its migrations with EF Core from
+the generated `AppDbContext` needs none of them. The per-language differences are in
 [What differs by language](docs/features/language-differences.md).
+
+**Generate the deployment too.** The deployment packs write the Docker Compose, systemd, Railway or
+Cloudflare files and the scripts that deploy them, for an app in any language:
+[Generate a deployment](docs/features/deployments.md).
 
 ## Cross-language conformance
 

@@ -4,11 +4,18 @@ Railway as a deployment platform. For every target whose platform's `emitter` se
 `railway-ts`, the pack writes Railway's Infrastructure as Code file for the target's project, the
 scripts that deploy it, and the list of what that file cannot hold. It reads the same model and
 settings as the [`compose`](../compose/README.md) and [`systemd`](../systemd/README.md) packs, and
-registers no vocabulary of its own. Preview, unpublished, TypeScript only
+registers no vocabulary of its own. Preview, TypeScript only
 ([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)).
 
+**Install.** `npm install --save-dev @metaobjectsdev/cli @metaobjectsdev/pack-config @metaobjectsdev/pack-delivery @metaobjectsdev/pack-railway`. Generating needs
+Node.js, whatever language your app is written in; what it writes does not. Start with
+[Generate a deployment](../../docs/features/deployments.md), a complete example.
+
 The generator writes files and stops: MetaObjects never talks to Railway or to a key store. The
-scripts do, with the `railway` and `keys-axi` CLIs, when someone runs them.
+scripts do, with the `railway` CLI, when someone runs them. They read each secret from the environment variable
+of its name, so any key store works through its own command
+([secrets](../../docs/features/deployments.md#secrets)). `"reader": "keys-axi"` on an Infisical store makes them
+fetch each key with that tool instead.
 
 **Coming from `deployment.railway`?** The steps are in [CHANGELOG.md](CHANGELOG.md#moving-off-deploymentrailway).
 
@@ -96,7 +103,7 @@ deploy/<platform>/
 └── <project>/
     ├── .railway/railway.ts        the project, one branch per environment
     ├── deploy.sh                  bash deploy.sh <environment> [--first] [--yes] [--redeploy]
-    ├── sync-secrets.sh            copies each key from its Infisical store to Railway
+    ├── sync-secrets.sh            copies each key from the environment, or its store, to Railway
     ├── provision.sh               sets up each database's roles, schemas and passwords
     ├── provision/<database>.sql   the delivery pack's script for each database
     ├── control.sh                 starts, stops, restarts and shows the services; not tried on Railway
@@ -104,7 +111,7 @@ deploy/<platform>/
 .claude/skills/<platform>-<project>/SKILL.md   how an agent deploys with them, and the rules it keeps
 ```
 
-`sync-secrets.sh` is written when a service reads a key from an Infisical store, `provision.sh` when
+`sync-secrets.sh` is written when a service reads a key that Railway does not hold itself, `provision.sh` when
 the project has a PostgreSQL database.
 
 **An upload is deployed by `deploy.sh` alone.** A push deploys nothing for it, so `deploy.sh` uploads
@@ -286,7 +293,7 @@ delivery pack's corpus) and this pack's own [`switchyard`](fixtures/switchyard/)
 [`tollbridge`](fixtures/tollbridge/) fixtures (a database, a cache, a volume, an upload and two
 services on one repository; its `names.json` is byte-identical under its Railway, Compose and systemd
 settings). It compiles
-each `railway.ts`, runs `bash -n` and ShellCheck on every script, runs the scripts against stand-ins
+each `railway.ts`, runs `bash -n` and ShellCheck on every script, runs the scripts with secrets from the environment and from `keys-axi`, against stand-ins
 for `railway`, `keys-axi`, `npm` and `curl` (also with a snapshot server that answers and one that is down), and checks that an app has the same variables under
 Compose, systemd and Railway. Nothing in the tests reaches Railway: no generated file has been applied
 to a real project by them. The compile check uses a hand-written copy of the part of the `railway`

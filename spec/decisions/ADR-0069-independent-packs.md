@@ -182,6 +182,8 @@ Core's own `build` and `typecheck` (the root `package.json` scripts, used by the
 
 ### 8. Publishing
 
+*Amendment 1 below replaces the bar and the "later work" in this section.*
+
 A pack stays **unpublished** (`"publish": false`, its npm package `private`) until one estate
 project runs it with the drift gate enforced; only then does it publish, as `0.x` `preview`.
 A pack's prerelease path — publishing it to the private registry for that adopter run — does
@@ -221,6 +223,27 @@ in the range) is later work, built before the first publish.
   visible.
 - The boundary is held by gates, not by convention. A refactor that makes a core release script
   sweep every `package.json`, or a core file that imports a pack, fails the `gates` lane.
+
+## Amendment 1 (2026-12-30): the seven packs publish as `0.x` `preview`
+
+Owner's ruling: the seven packs (`config`, `delivery`, `files`, `compose`, `systemd`, `railway`,
+`cloudflare`) publish on npm now, without waiting for each to be run by an estate project with the
+drift gate enforced. An unpublished pack could be used only from a checkout of this repository, so
+nobody outside it could supply the evidence section 8 waits for.
+
+- **What the bar was guarding moves to the label.** A published pack is `0.x` and `preview`, which
+  allows any change in a minor. What has been proven on a live system, per platform, is stated in
+  [Stability labels](../../docs/features/stability-labels.md), and on 2026-12-30 that is Cloudflare
+  alone. Promotion out of `preview` keeps the evidence bar.
+- **What was later work exists.** `scripts/pack-prerelease.mjs` publishes test builds to the private
+  registry; `scripts/pack-release.mjs` plans and packs a release and checks each version against its
+  last tag; `scripts/pack-core-floor-test.mjs` installs the packed files beside the lowest core in
+  the range and generates with them; `.github/workflows/publish-packs.yml` publishes, by npm trusted
+  publishing ([Releasing a pack](../../docs/RELEASING.md#releasing-a-pack)).
+- **A generated deployment needs no private tool.** The scripts read a secret from the environment
+  by default, so any key store works.
+- Nothing else in this ADR changes: a pack release moves no core package, no `metamodelVersion` and
+  no root changelog entry, and core still depends on no pack.
 
 ## Related
 

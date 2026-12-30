@@ -166,6 +166,9 @@ describe("eject release gate — the publish workflows", () => {
     },
   ];
 
+  /** The independent packs: no core package, so no eject contract to hold, but the tests must have passed there too. */
+  const PACKS_WORKFLOW = "publish-packs.yml";
+
   const jobsOf = (workflow: string) => (Bun.YAML.parse(readFileSync(join(WORKFLOWS, workflow), "utf8")) as Workflow).jobs;
   /** Each job's steps in the order they run, after those of the job it needs. */
   const stepsOf = (workflow: string): Step[][] => {
@@ -192,8 +195,24 @@ describe("eject release gate — the publish workflows", () => {
 
   test("every publish workflow is listed here", () => {
     const found = readdirSync(WORKFLOWS).filter((f) => f.startsWith("publish-")).sort();
-    expect(found).toEqual(PUBLISHERS.map((p) => p.workflow).sort());
+    expect(found).toEqual([...PUBLISHERS.map((p) => p.workflow), PACKS_WORKFLOW].sort());
   });
+
+  // The tests must have passed on the commit before anything is published from it.
+  for (const workflow of [...PUBLISHERS.map((p) => p.workflow), PACKS_WORKFLOW]) {
+    test(`${workflow} checks for a green test run before its first publishing step`, () => {
+      const publishing = stepsOf(workflow).filter((steps) => steps.some(publishes));
+      expect(publishing.length).toBeGreaterThan(0);
+      for (const steps of publishing) {
+        const check = steps.findIndex(isCiCheck);
+        expect(check).toBeGreaterThan(-1);
+        expect(check).toBeLessThan(steps.findIndex(publishes));
+        // Skipped only when the publishing job is skipped too (a dry run).
+        const publisher = Object.values(jobsOf(workflow)).find((job) => job.steps.some(publishes));
+        expect(steps[check]?.if).toEqual(publisher?.if);
+      }
+    });
+  }
 
   for (const p of PUBLISHERS) {
     test(`${p.workflow} asks the gate after checkout and before its first publishing step`, () => {
@@ -205,20 +224,6 @@ describe("eject release gate — the publish workflows", () => {
         expect(checkout).toBeGreaterThan(-1);
         expect(gate).toBeGreaterThan(checkout);
         expect(gate).toBeLessThan(steps.findIndex(publishes));
-      }
-    });
-
-    // The tests must have passed on the commit before anything is published from it.
-    test(`${p.workflow} checks for a green test run before its first publishing step`, () => {
-      const publishing = stepsOf(p.workflow).filter((steps) => steps.some(publishes));
-      expect(publishing.length).toBeGreaterThan(0);
-      for (const steps of publishing) {
-        const check = steps.findIndex(isCiCheck);
-        expect(check).toBeGreaterThan(-1);
-        expect(check).toBeLessThan(steps.findIndex(publishes));
-        // Skipped only when the publishing job is skipped too (a dry run).
-        const publisher = Object.values(jobsOf(p.workflow)).find((job) => job.steps.some(publishes));
-        expect(steps[check]?.if).toEqual(publisher?.if);
       }
     });
 

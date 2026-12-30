@@ -18,7 +18,8 @@ sections for your languages before you regenerate and migrate.
   `metamodelVersion` `1.4`. If you use any TypeScript deploy pack (`config`, `delivery`,
   `cloudflare`, `compose`, `railway`, `systemd`, `files`), upgrade every pack in the same change
   as core: `1.4.0` core now declares attributes such as `@secret` and systems types that earlier
-  pack versions declared themselves.
+  pack versions declared themselves. The packs are on npm from `0.1.0`
+  ([Generate a deployment](../deployments.md)); a `0.1.0-rc` test build before `rc.2` does not load on core 1.4.
 - **Upgrade every machine that runs `meta migrate` together.** Schema snapshots move from format 4
   to format 5 so `@renamedFrom` can track model provenance. An older `meta` CLI cannot read a
   format 5 snapshot.
@@ -485,7 +486,9 @@ model's `@default` values.
   (default `active`) and `source` (default `manual`); permission keys use dotted names
   (`purchasing.approve`). Backfill `iam_group.organisation_id` before making it `NOT NULL`. Copies
   made with `meta eject iam` do not change. See `docs/features/libraries.md`.
-- **Deploy packs (TypeScript preview packs):**
+- **Deploy packs (preview, on npm from `0.1.0`; this is for projects that ran an earlier test build):**
+  - The generated scripts read each secret from the environment variable of its name. To keep reading an Infisical store
+    with `keys-axi`, add `"reader": "keys-axi"` to that store under `secrets.stores`.
   - Replace `backup` with `backupSchedule` and `keepBackups` with `backupDays` in
     `.metaobjects/settings.json` (`ERR_SETTINGS_INVALID`), and update `RESOURCE_SETTING_BACKUP` /
     `RESOURCE_SETTING_KEEP_BACKUPS` imports from `@metaobjectsdev/pack-systemd` to

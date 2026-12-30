@@ -132,8 +132,9 @@ default bundle and in `expected-registry.json`, and moves with core's version. A
 pack** lives in [`packs/<name>/`](packs/README.md), is outside the default bundle, has its own
 version and changelog, and is carried only by the ports its `pack.json` lists. Metamodel N.M
 names the default bundle only. A pack may depend on core; core never depends on a pack, and the
-`gates` lane fails a change that makes it. A new independent pack starts at `0.1.0` `preview` and
-stays unpublished until an estate project runs it with the drift gate enforced. Because they are
+`gates` lane fails a change that makes it. A new independent pack starts at `0.1.0` `preview`,
+publishes under that label (ADR-0069 Amendment 1), and leaves `preview` when an estate project runs it
+with the drift gate enforced. Because they are
 the rulings this rests on, changing the kinds, the one-way dependency or the naming rule is a
 model-format and compatibility change, and so needs a core maintainer. Building a pack inside
 those rules does not.

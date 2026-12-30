@@ -58,6 +58,7 @@ function plan() {
   return result.release;
 }
 
+/** @param {string} outDir */
 async function pack(outDir) {
   const names = plan();
   mkdirSync(outDir, { recursive: true });

@@ -3,11 +3,14 @@
 This pack's own changelog (ADR-0069). Its versions are its own; they never move core's
 `metamodelVersion` or package versions.
 
-## [0.1.0] — unreleased (preview, unpublished)
+## [0.1.0] (preview)
+
+The first version on npm: `npm install --save-dev @metaobjectsdev/pack-config`. The entries below also say what changed since the
+test builds (`0.1.0-rc.N`).
 
 First version. TypeScript only.
 
-- **Requires core 1.4 (`>=1.4.0-0 <2.0.0`).** The range was `>=1.3.0 <2.0.0`; `-0` lets a 1.4.0 release candidate in.
+- **Requires core 1.4 (`>=1.4.0 <2.0.0`).** The range of the first test builds was `>=1.3.0 <2.0.0`.
   Upgrading from `0.1.0-rc.1`: that build declares `@secret`, which core 1.4 registers itself, so on core 1.4 the
   model fails to load (`attribute "secret" is already declared on "field.base"`). Move every pack you use to
   `0.1.0-rc.2` or later in the same change as core.
