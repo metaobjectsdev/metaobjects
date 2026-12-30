@@ -156,8 +156,8 @@
       "name": "@metaobjectsdev/pack-cloudflare",
       "version": "0.1.0",
       "dependencies": {
-        "@metaobjectsdev/pack-config": "workspace:*",
-        "@metaobjectsdev/pack-delivery": "workspace:*",
+        "@metaobjectsdev/pack-config": "workspace:^",
+        "@metaobjectsdev/pack-delivery": "workspace:^",
       },
       "devDependencies": {
         "@metaobjectsdev/codegen-ts": "workspace:*",
@@ -166,16 +166,16 @@
         "ajv": "^8.20.0",
       },
       "peerDependencies": {
-        "@metaobjectsdev/codegen-ts": ">=1.4.0-0 <2.0.0",
-        "@metaobjectsdev/metadata": ">=1.4.0-0 <2.0.0",
-        "@metaobjectsdev/sdk": ">=1.4.0-0 <2.0.0",
+        "@metaobjectsdev/codegen-ts": ">=1.4.0 <2.0.0",
+        "@metaobjectsdev/metadata": ">=1.4.0 <2.0.0",
+        "@metaobjectsdev/sdk": ">=1.4.0 <2.0.0",
       },
     },
     "packs/compose/typescript": {
       "name": "@metaobjectsdev/pack-compose",
       "version": "0.1.0",
       "dependencies": {
-        "@metaobjectsdev/pack-delivery": "workspace:*",
+        "@metaobjectsdev/pack-delivery": "workspace:^",
       },
       "devDependencies": {
         "@metaobjectsdev/codegen-ts": "workspace:*",
@@ -184,9 +184,9 @@
         "@metaobjectsdev/sdk": "workspace:*",
       },
       "peerDependencies": {
-        "@metaobjectsdev/codegen-ts": ">=1.4.0-0 <2.0.0",
-        "@metaobjectsdev/metadata": ">=1.4.0-0 <2.0.0",
-        "@metaobjectsdev/sdk": ">=1.4.0-0 <2.0.0",
+        "@metaobjectsdev/codegen-ts": ">=1.4.0 <2.0.0",
+        "@metaobjectsdev/metadata": ">=1.4.0 <2.0.0",
+        "@metaobjectsdev/sdk": ">=1.4.0 <2.0.0",
       },
     },
     "packs/config/typescript": {
@@ -200,16 +200,16 @@
         "typescript": "^5.6.0",
       },
       "peerDependencies": {
-        "@metaobjectsdev/codegen-ts": ">=1.4.0-0 <2.0.0",
-        "@metaobjectsdev/metadata": ">=1.4.0-0 <2.0.0",
-        "@metaobjectsdev/sdk": ">=1.4.0-0 <2.0.0",
+        "@metaobjectsdev/codegen-ts": ">=1.4.0 <2.0.0",
+        "@metaobjectsdev/metadata": ">=1.4.0 <2.0.0",
+        "@metaobjectsdev/sdk": ">=1.4.0 <2.0.0",
       },
     },
     "packs/delivery/typescript": {
       "name": "@metaobjectsdev/pack-delivery",
       "version": "0.1.0",
       "dependencies": {
-        "@metaobjectsdev/pack-config": "workspace:*",
+        "@metaobjectsdev/pack-config": "workspace:^",
       },
       "devDependencies": {
         "@metaobjectsdev/metadata": "workspace:*",
@@ -220,8 +220,8 @@
         "pg": "^8.20.0",
       },
       "peerDependencies": {
-        "@metaobjectsdev/metadata": ">=1.4.0-0 <2.0.0",
-        "@metaobjectsdev/sdk": ">=1.4.0-0 <2.0.0",
+        "@metaobjectsdev/metadata": ">=1.4.0 <2.0.0",
+        "@metaobjectsdev/sdk": ">=1.4.0 <2.0.0",
       },
     },
     "packs/files/typescript": {
@@ -236,16 +236,16 @@
         "typescript": "^5.6.0",
       },
       "peerDependencies": {
-        "@metaobjectsdev/codegen-ts": ">=1.4.0-0 <2.0.0",
-        "@metaobjectsdev/metadata": ">=1.4.0-0 <2.0.0",
+        "@metaobjectsdev/codegen-ts": ">=1.4.0 <2.0.0",
+        "@metaobjectsdev/metadata": ">=1.4.0 <2.0.0",
       },
     },
     "packs/railway/typescript": {
       "name": "@metaobjectsdev/pack-railway",
       "version": "0.1.0",
       "dependencies": {
-        "@metaobjectsdev/pack-config": "workspace:*",
-        "@metaobjectsdev/pack-delivery": "workspace:*",
+        "@metaobjectsdev/pack-config": "workspace:^",
+        "@metaobjectsdev/pack-delivery": "workspace:^",
       },
       "devDependencies": {
         "@metaobjectsdev/codegen-ts": "workspace:*",
@@ -253,16 +253,16 @@
         "@metaobjectsdev/sdk": "workspace:*",
       },
       "peerDependencies": {
-        "@metaobjectsdev/codegen-ts": ">=1.4.0-0 <2.0.0",
-        "@metaobjectsdev/metadata": ">=1.4.0-0 <2.0.0",
-        "@metaobjectsdev/sdk": ">=1.4.0-0 <2.0.0",
+        "@metaobjectsdev/codegen-ts": ">=1.4.0 <2.0.0",
+        "@metaobjectsdev/metadata": ">=1.4.0 <2.0.0",
+        "@metaobjectsdev/sdk": ">=1.4.0 <2.0.0",
       },
     },
     "packs/systemd/typescript": {
       "name": "@metaobjectsdev/pack-systemd",
       "version": "0.1.0",
       "dependencies": {
-        "@metaobjectsdev/pack-delivery": "workspace:*",
+        "@metaobjectsdev/pack-delivery": "workspace:^",
       },
       "devDependencies": {
         "@metaobjectsdev/codegen-ts": "workspace:*",
@@ -271,9 +271,9 @@
         "@metaobjectsdev/sdk": "workspace:*",
       },
       "peerDependencies": {
-        "@metaobjectsdev/codegen-ts": ">=1.4.0-0 <2.0.0",
-        "@metaobjectsdev/metadata": ">=1.4.0-0 <2.0.0",
-        "@metaobjectsdev/sdk": ">=1.4.0-0 <2.0.0",
+        "@metaobjectsdev/codegen-ts": ">=1.4.0 <2.0.0",
+        "@metaobjectsdev/metadata": ">=1.4.0 <2.0.0",
+        "@metaobjectsdev/sdk": ">=1.4.0 <2.0.0",
       },
     },
     "server/typescript/packages/ai-runtime": {

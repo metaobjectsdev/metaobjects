@@ -5,10 +5,16 @@ setting is `wrangler`, the pack writes a Worker's `wrangler.jsonc` or a Pages pr
 scripts that deploy it, and the list of what those files cannot hold. It reads the same model and
 settings as the [`railway`](../railway/README.md), [`compose`](../compose/README.md) and
 [`systemd`](../systemd/README.md) packs, and registers no vocabulary of its own. Preview,
-unpublished, TypeScript only ([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)).
+TypeScript only ([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)).
+
+**Install.** `npm install --save-dev @metaobjectsdev/cli @metaobjectsdev/pack-config @metaobjectsdev/pack-delivery @metaobjectsdev/pack-cloudflare`. Generating needs
+Node.js, whatever language your app is written in; what it writes does not. Start with
+[Generate a deployment](../../docs/features/deployments.md), a complete example.
 
 The generator writes files and stops: MetaObjects never talks to Cloudflare or to a key store. The
-scripts do, with `wrangler` and the `keys-axi` CLI, when someone runs them.
+scripts do, with `wrangler`, when someone runs them. They read each secret from the environment variable of its
+name, so any key store works through its own command
+([secrets](../../docs/features/deployments.md#secrets)).
 
 **Coming from `deployment.worker`, `deployment.pages` or `cloudflare.*`?** The steps are in
 [CHANGELOG.md](CHANGELOG.md#moving-off-deploymentworker-deploymentpages-and-cloudflare).
@@ -30,7 +36,7 @@ export default defineConfig({
 // .metaobjects/settings.json
 {
   "targets": {
-    "edge": { "platform": "cloudflare", "accountId": "0123456789abcdef0123456789abcdef",
+    "edge": { "platform": "cloudflare", "country": "NL", "accountId": "0123456789abcdef0123456789abcdef",
               "token": "SHOP_DEPLOY_TOKEN", "tokenStore": "deploy" }
   },
   "placement": [{ "target": "edge" }],
@@ -40,8 +46,8 @@ export default defineConfig({
   "environments": { "Production": {
     "apps": { "acme::Shop.api": { "main": "src/index.ts", "compatibilityDate": "2026-07-01",
                                   "compatibilityFlags": ["nodejs_compat"] } },
-    "provisions": { "shop-db": { "databaseName": "shop", "databaseId": "…" },
-                    "shop-cache": { "namespaceId": "…" } },
+    "resources": { "acme::Shop.db": { "databaseName": "shop", "databaseId": "…" },
+                   "acme::Shop.cache": { "namespaceId": "…" } },
     "hosts": { "acme::Shop.api": "api.shop.example" },
     "variables": { "acme::Shop.api": { "LOG_LEVEL": "info", "MAIL_KEY": { "key": "SHOP_MAIL_KEY" } } }
   } },
@@ -61,7 +67,7 @@ there. `cloudflareFiles({ dir })` puts the tree in a subdirectory.
 | Setting | Means |
 |---|---|
 | target `accountId` | The Cloudflare account's id, 32 hex digits. Required |
-| target `token`, `tokenStore` | The key the narrow deploy token is kept under, and the store that keeps it (else `secrets.default`). The store is an Infisical one: the scripts read it with `keys-axi` |
+| target `token`, `tokenStore` | The key the narrow deploy token is kept under, and the store that keeps it (else `secrets.default`). The scripts read it from the environment variable of that name, or with `keys-axi` where the store says `"reader": "keys-axi"` |
 | app `product` | `workers` or `pages`. Absent: `pages` for an `app.client` with no `runtime.process`, else `workers` |
 | app `name` | The Worker's or Pages project's name. Absent: `<system>-<app>`, with `-<environment>` outside production |
 | app `main`, `compatibilityDate`, `compatibilityFlags`, `workersDev` | A Worker's `main`, `compatibility_date`, `compatibility_flags`, `workers_dev`. A Worker needs a compatibility date, and a `main` unless it only serves files |
@@ -103,15 +109,14 @@ deploy/<platform>/
     ├── wrangler.jsonc            a Worker's configuration, one env block per other environment
     ├── wrangler.sh               wrangler as the narrow deploy token, the global-key variables unset
     ├── deploy.sh                 bash deploy.sh <environment>
-    ├── sync-secrets.sh           copies each secret from its Infisical store to Cloudflare
+    ├── sync-secrets.sh           copies each secret from the environment, or its store, to Cloudflare
     ├── control.sh                status, logs, pause and resume; not tried on Cloudflare
     └── doctor.sh                 keys, secrets, the configuration and the hosts, by name only
 .claude/skills/<platform>-<system>-<app>/SKILL.md   how an agent deploys with them
 ```
 
 A Pages project has no `wrangler.jsonc`: `wrangler pages deploy` takes the directory, the project and
-the branch as arguments. `sync-secrets.sh` is written when an app reads a secret whose store is an
-Infisical one.
+the branch as arguments. `sync-secrets.sh` is written when an app reads a secret.
 
 | Model or settings | `wrangler.jsonc` ([configuration](https://developers.cloudflare.com/workers/wrangler/configuration/)) |
 |---|---|
@@ -216,7 +221,7 @@ Every case is listed at once.
 
 | Code | When |
 |---|---|
-| `ERR_CLOUDFLARE_SETTING` | A target with no `accountId` of 32 hex digits, no `token`, or a token store that is not Infisical; a Worker with no compatibility date, or no `main` and no files; asset settings and no `build.static`; a Pages project with no `branch` or no `build.static @directory`; a name Cloudflare refuses; a setting of the wrong type |
+| `ERR_CLOUDFLARE_SETTING` | A target with no `accountId` of 32 hex digits, no `token`, or a token the scripts cannot read; one secret name in two stores of one environment; a Worker with no compatibility date, or no `main` and no files; asset settings and no `build.static`; a Pages project with no `branch` or no `build.static @directory`; a name Cloudflare refuses; a setting of the wrong type |
 | `ERR_CLOUDFLARE_VOLUME` | An app whose role is granted a volume ([no volumes](#no-volumes)) |
 | `ERR_CLOUDFLARE_SCHEDULE` | A schedule Cloudflare's cron cannot keep |
 | `ERR_CLOUDFLARE_NAME_CLASH` | One app on two targets in an environment, two apps or two environments that would be one Worker or Pages project, two binding or variable names that collide, or a job folded into a Worker that reads a variable with another value than its service |
@@ -232,7 +237,7 @@ project with a custom domain in production and a host name on its preview branch
 (a Worker with static assets, D1 and KV in two environments) and [`waypost`](fixtures/waypost/) (a
 Worker with R2, a queue it both publishes and consumes, a cron job and an API credential, and two
 Pages projects). It validates each `wrangler.jsonc` against Wrangler 4.168.0's schema, runs `bash -n`
-and ShellCheck on every script, runs the scripts against stand-ins for `npx`, `keys-axi`, `npm` and
+and ShellCheck on every script, runs the scripts with secrets from the environment and from `keys-axi`, against stand-ins for `npx`, `keys-axi`, `npm` and
 `curl` (also with a snapshot server that answers and one that is down), checks that waypost's `names.json` is byte-identical under its Cloudflare and Compose settings,
 and that each retired type is refused with its replacement named. Nothing in the tests reaches
 Cloudflare.

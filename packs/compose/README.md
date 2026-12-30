@@ -6,6 +6,10 @@ system that starts the system's relational databases (PostgreSQL) and key-value 
 declares its volumes, runs each process of its apps, and sets up each role, user and password from the grants.
 Preview, TypeScript only (ADR-0069). It registers no vocabulary of its own.
 
+**Install.** `npm install --save-dev @metaobjectsdev/cli @metaobjectsdev/pack-delivery @metaobjectsdev/pack-compose`. Generating needs
+Node.js, whatever language your app is written in; what it writes does not. Start with
+[Generate a deployment](../../docs/features/deployments.md), a complete example.
+
 ```ts
 import { provider as deliveryProvider } from "@metaobjectsdev/pack-delivery";
 import { provider as composeProvider, composeFiles } from "@metaobjectsdev/pack-compose";
@@ -212,9 +216,13 @@ tides-production-harbour-01-web-1
 survives a stop, a start and a reboot, and a deployment that changes nothing keeps it. `started` is its last start.
 
 **Building.** `bash build.sh [--push] <app> [the arguments of docker build]` builds an app's image from the
-checkout it is run in. An app whose model has a `build.dockerfile` needs no arguments. A Dockerfile that has the
+checkout it is run in. An app whose model has a `build.dockerfile` needs no arguments when the generated files
+are in the repository's root; generated in a folder of their own, give the folder to build as the last argument
+(`build.sh web .` from the root), and `--file` with the path when the Dockerfile is not in that folder's root
+(`build.sh web --file docker/Dockerfile .`). A Dockerfile that has the
 line `COPY --from=metaobjects build-info.json ./` keeps the record inside the image too. That copy needs
-Docker's `buildx` plugin; without it the image gets the labels only, and `build.sh` says so. An image built some
+Docker's `buildx` plugin; without it the image gets the labels only, and `build.sh` says so. A Dockerfile that uses
+BuildKit features, such as `RUN --mount`, does not build without `buildx`. An image built some
 other way still runs, and its record says which parts are missing.
 
 **What runs is the image, not the tag.** `deploy.sh` pulls each app's image and gives Compose its digest, or its

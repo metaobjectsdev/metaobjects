@@ -2,9 +2,17 @@
 
 This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
-## [0.1.0] - unreleased
+## [0.1.0] (preview)
 
-- **Requires core 1.4 (`>=1.4.0-0 <2.0.0`).** The range was `>=1.3.0 <2.0.0`; `-0` lets a 1.4.0 release candidate in.
+The first version on npm: `npm install --save-dev @metaobjectsdev/pack-railway`. The entries below also say what changed since the
+test builds (`0.1.0-rc.N`).
+
+- **The scripts read secrets from the environment.** `deploy.sh`, `sync-secrets.sh`, `doctor.sh` and the others read each key from the
+  environment variable of its name, and no longer need the `keys-axi` tool. `"reader": "keys-axi"` on an Infisical store
+  keeps the scripts of the test builds. See [secrets](../../docs/features/deployments.md#secrets).
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+
+- **Requires core 1.4 (`>=1.4.0 <2.0.0`).** The range of the first test builds was `>=1.3.0 <2.0.0`.
   Upgrading: move every pack you use in the same change as core. `pack-config` `0.1.0-rc.1` does not load on core 1.4.
 
 - **Refused: `app.job @timeZone` other than `UTC` (`ERR_RAILWAY_SCHEDULE`).** Railway runs schedules in UTC only.

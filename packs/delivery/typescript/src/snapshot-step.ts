@@ -3,9 +3,10 @@
 // step, its settings and its shell text; the packs that write a deploy script only place it.
 // docs/features/metadata-snapshot-format.md ("Sending a snapshot") states what it does.
 //
-// The step never fails a deployment: whatever goes wrong is one warning. The token is read by
-// keys-axi into one inner shell and reaches curl on its input, so it is never in the script, in a
-// process's arguments or in anything printed.
+// The step never fails a deployment: whatever goes wrong is one warning. The token is read from the
+// environment, or by keys-axi where its store says so (secret-reader.ts), in one inner shell, and
+// reaches curl on its input, so it is never in the script, in a process's arguments or in anything
+// printed.
 
 import {
   TYPE_SYSTEM,
@@ -14,6 +15,7 @@ import {
 } from "@metaobjectsdev/metadata";
 import { resolveSnapshotStore, type Settings } from "@metaobjectsdev/sdk";
 import { relative, resolve, sep } from "node:path";
+import { READER_KEYS_AXI, readableKey, secretPlace, type SecretPlace } from "./secret-reader.js";
 import { ownerOf } from "./stamp.js";
 
 /** How long one try to send may take, in seconds. */
@@ -24,9 +26,6 @@ export const SNAPSHOT_RETRIES = 2;
 const WRITE_SECONDS = 60;
 /** How long reading the key and every try to send may take together, in seconds. */
 const SEND_TOTAL_SECONDS = 60;
-
-const STORE_PRODUCT = "infisical";
-const KEY_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** The settings name a snapshot server the deploy scripts cannot send to. */
 export class SnapshotServerError extends Error {
@@ -68,16 +67,17 @@ export function snapshotStep(settings: Settings): SnapshotStep | undefined {
   const server = settings.data.snapshotServer;
   if (server === undefined) return undefined;
   const { address, loopback } = serverAddress(server.address);
-  if (!KEY_NAME.test(server.key)) {
-    throw new SnapshotServerError(`snapshotServer.key is "${server.key}": give the name the token is kept under, one a shell can read (letters, digits and _)`);
+  const place = tokenPlace(settings, server.key);
+  if (!readableKey(place)) {
+    throw new SnapshotServerError(`snapshotServer.key is "${server.key}": give the name the token is kept under, one a shell can read (letters, digits and _) and the scripts do not use themselves`);
   }
-  const place = tokenPlace(settings);
+  const keysAxi = place.reader === READER_KEYS_AXI;
   return {
     address,
     summary: `sends the metadata snapshot to ${address} (a failure here is a warning, never a failed deployment)`,
-    needs: "to send the snapshot, meta, keys-axi and curl",
-    neededTools: "`meta` (from the project's `node_modules` or the path), `keys-axi` with an identity that may read the token, and `curl`",
-    definition: definition(address, loopback, server.key, place),
+    needs: keysAxi ? "to send the snapshot, meta, keys-axi and curl" : `to send the snapshot, meta, curl and ${server.key} in the environment`,
+    neededTools: `\`meta\` (from the project's \`node_modules\` or the path), ${keysAxi ? "`keys-axi` with an identity that may read the token, and `curl`" : `\`curl\`, and the server's token in the environment variable \`${server.key}\``}`,
+    definition: definition(address, loopback, place),
     calls: ({ root, deployed, environment, commit, version, refusal }) =>
       [...new Set(deployed.map(topLevelNodeOf))].filter((n) => n.type === TYPE_SYSTEM).map((system) => `send_snapshot ${[root, word(system.name), word(ownerOf(system)?.name ?? ""), word(environment.resolutionKey()), commit, version, ...(refusal === undefined ? [] : [refusal])].join(" ")} || true`),
   };
@@ -110,23 +110,15 @@ function serverAddress(given: string): { address: string; loopback: boolean } {
   return { address: url.href, loopback };
 }
 
-/**
- * Where keys-axi reads the token. pack-config's `infisicalPlace` says the same of a store; this
- * pack cannot use it, because that pack depends on the code generator and this one must not.
- */
-function tokenPlace(settings: Settings): { project: string; env: string } {
+/** Where the script reads the token. */
+function tokenPlace(settings: Settings, key: string): SecretPlace {
   const store = resolveSnapshotStore(settings);
   if (store === undefined) {
     throw new SnapshotServerError("snapshotServer names no store, and the settings have no secrets.default: name the store that keeps the token");
   }
-  const { product, project, env } = store.store;
-  if (product !== STORE_PRODUCT) {
-    throw new SnapshotServerError(`${store.chosenBy.join(".")} is store ${store.name}, a ${product} store: the deploy scripts read the token with keys-axi, so keep it in an ${STORE_PRODUCT} store`);
-  }
-  if (project === undefined) {
-    throw new SnapshotServerError(`secrets.stores.${store.name}.project is not set: give the Infisical project its keys are in`);
-  }
-  return { project, env: env ?? store.name };
+  const place = secretPlace(store, key);
+  if ("problem" in place) throw new SnapshotServerError(place.problem);
+  return place;
 }
 
 /** A word for bash: bare when safe, else single-quoted. */
@@ -134,8 +126,16 @@ function word(s: string): string {
   return /^[A-Za-z0-9_@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, "'\\''")}'`;
 }
 
-function definition(address: string, loopback: boolean, key: string, place: { project: string; env: string }): string[] {
-  const keyAt = `key ${key} (keys-axi project ${place.project}, environment ${place.env})`;
+function definition(address: string, loopback: boolean, place: SecretPlace): string[] {
+  const { key } = place;
+  // keys-axi starts the inner shell with the key in its environment; without it, the script's own has it.
+  const keysAxi = place.reader !== READER_KEYS_AXI ? undefined : {
+    found: `
+  keys_axi="\${KEYS_AXI:-$(command -v keys-axi || echo "$HOME/.local/bin/keys-axi")}"
+  command -v "$keys_axi" >/dev/null || not_sent "keys-axi, which reads the server's token, is not installed"`,
+    run: `"$keys_axi" run --project ${word(place.project)} --env ${word(place.env)} --only ${key} -- `,
+    failed: word(`keys-axi could not read key ${key} (keys-axi project ${place.project}, environment ${place.env})`),
+  };
   return `
 # send_snapshot <project directory> <system> <organization> <environment> <commit> <version> [<why not>]
 # The last step: sends the metadata snapshot of what was deployed. Whatever goes wrong here is one
@@ -161,9 +161,7 @@ send_snapshot() (
     dir="$(dirname "$dir")"
   done
   [ -n "$meta" ] || meta="$(command -v meta)" || not_sent "the meta command is not installed"
-  command -v curl >/dev/null || not_sent "curl is not installed"
-  keys_axi="\${KEYS_AXI:-$(command -v keys-axi || echo "$HOME/.local/bin/keys-axi")}"
-  command -v "$keys_axi" >/dev/null || not_sent "keys-axi, which reads the server's token, is not installed"
+  command -v curl >/dev/null || not_sent "curl is not installed"${keysAxi?.found ?? ""}
   work="$(mktemp -d)" || not_sent "no temporary directory could be made"
   trap 'rm -rf "$work"' EXIT
 
@@ -181,13 +179,13 @@ send_snapshot() (
 
   # The inner shell alone holds the token, and hands it to curl on its input.
   # shellcheck disable=SC2016 # the inner shell expands these
-  answer="$(limited ${SEND_TOTAL_SECONDS} "$keys_axi" run --project ${word(place.project)} --env ${word(place.env)} --only ${key} -- bash -c '
+  answer="$(limited ${SEND_TOTAL_SECONDS} ${keysAxi?.run ?? ""}bash -c '
     set +x
     LC_ALL=C
     token="\${!1}"
     unset "$1"
     case "$token" in
-      "") echo "snapshot: its token is empty or is not in the store"; exit ;;
+      "") echo "snapshot: its token ${keysAxi === undefined ? `${key} is not set in the environment` : "is empty or is not in the store"}"; exit ;;
       *[!A-Za-z0-9._~+/=-]*) echo "snapshot: its token holds a character a bearer token cannot have"; exit ;;
     esac
     for try in ${Array.from({ length: SNAPSHOT_RETRIES + 1 }, (_, i) => i).join(" ")}; do
@@ -218,7 +216,7 @@ send_snapshot() (
       ;;
     *)
       [ "$status" != 124 ] || not_sent "reading its token and sending did not finish within ${SEND_TOTAL_SECONDS} seconds"
-      not_sent ${word(`keys-axi could not read ${keyAt}`)}
+      not_sent ${keysAxi?.failed ?? '"sending it ended with exit status $status"'}
       ;;
   esac
 )

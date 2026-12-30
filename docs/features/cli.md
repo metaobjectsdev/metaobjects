@@ -7,11 +7,13 @@ and [ADR-0015](../../spec/decisions/ADR-0015-single-shared-migrate-engine.md), t
 command surface splits in two:
 
 - **Schema is language-agnostic** — it operates on the shared canonical metadata +
-  a DB connection. It lives in **one canonical Node `meta` CLI** (`migrate`,
+  a DB connection. It lives in **one canonical Node `meta` CLI** (`schema`, `migrate`,
   `verify --db`), used by any project regardless of backend language. This is the
   "Flyway/Atlas-style standalone tool" model — not re-implemented per language.
 
-  **A non-TS adopter needs Node (or Bun) to create or evolve a database.** No
+  **A non-TS adopter needs Node (or Bun) to create or evolve a database**, also with a
+  migration tool of their own, because `meta schema` prints the schema that tool applies. The
+  exception is a tool that reads the generated code itself (EF Core Migrations). No
   pre-built binary is published today — releases carry no binaries, and a
   self-built single-file executable still needs the `pg` peer resolvable for the
   Postgres dialect (see the `@metaobjectsdev/cli` README). Plan for `npx meta …`
@@ -1115,7 +1117,7 @@ The always-on `.metaobjects/AGENTS.md` and the `metaobjects-*` skills (under
 `.claude/skills/` by default, or wherever `--skills-dir` puts them, such as `.agents/skills/`
 for assistants that read that) are assembled by **one** tool: the
 Node `meta agent-docs` command. Per [ADR-0033](../../spec/decisions/ADR-0033-single-agent-context-assembler.md)
-the per-port assemblers do not re-derive the content: each port copies a pre-built tree (see below), so no port needs Node for `agent-docs`. Node is needed only for the reference migration helper or `verify --db` (ADR-0015 Amendment 2).
+the per-port assemblers do not re-derive the content: each port copies a pre-built tree (see below), so no port needs Node for `agent-docs`. Node is needed only for the schema commands (`meta schema`, the reference migration helper, `verify --db`; ADR-0015 Amendment 2) and for the [deployment packs](deployments.md).
 
 ```bash
 npx meta agent-docs --server <lang>    # csharp | java | kotlin | python | rust | node

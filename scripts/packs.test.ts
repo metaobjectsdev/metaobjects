@@ -130,6 +130,42 @@ describe("pack.json check", () => {
     expect(problems).toContain("packs/demo/python: the directory exists but pack.json does not list the port");
   });
 
+  test("a published pack needs what npm's page and an install need", () => {
+    const ports = { typescript: { package: "@metaobjectsdev/pack-demo", core: ">=1.3.0 <2.0.0", publish: true } };
+    const complete = {
+      private: undefined,
+      description: "Demo.",
+      license: "Apache-2.0",
+      author: "MetaObjects contributors",
+      homepage: "https://metaobjects.dev",
+      keywords: ["metaobjects"],
+      files: ["dist", "src", "README.md"],
+      repository: { type: "git", url: "https://github.com/metaobjectsdev/metaobjects.git", directory: "packs/demo/typescript" },
+    };
+    const root = scratchRoot();
+    makePack(root, "demo", { manifest: { ports }, pkg: complete });
+    expect(checkPackManifests(root)).toEqual([]);
+
+    const bare = scratchRoot();
+    makePack(bare, "demo", { manifest: { ports }, pkg: { private: undefined, peerDependencies: { "@metaobjectsdev/metadata": ">=1.3.0 <2.0.0", "@metaobjectsdev/sdk": "^1.0.0" } } });
+    const problems = checkPackManifests(bare).join("\n");
+    for (const part of ['needs "description"', 'needs "author"', 'needs "homepage"', '"license": "Apache-2.0"', 'keyword "metaobjects"', '"repository" must be',
+      '"files" must list "dist"', 'peerDependencies["@metaobjectsdev/sdk"] is "^1.0.0"']) expect(problems).toContain(part);
+  });
+
+  test("a sibling pack is workspace:^, inside requires.packs, and published when the pack is", () => {
+    const root = scratchRoot();
+    makePack(root, "base");
+    makePack(root, "top", {
+      manifest: { requires: { metamodel: ">=1.3 <2", packs: { "metaobjects-base": ">=0.2.0 <0.3.0" } }, ports: { typescript: { package: "@metaobjectsdev/pack-top", core: ">=1.3.0 <2.0.0", publish: true } } },
+      pkg: { private: undefined, dependencies: { "@metaobjectsdev/pack-base": "workspace:*" } },
+    });
+    const problems = checkPackManifests(root).join("\n");
+    expect(problems).toContain('dependencies["@metaobjectsdev/pack-base"] is "workspace:*", must be "workspace:^"');
+    expect(problems).toContain('requires "metaobjects-base" >=0.2.0 <0.3.0, and packs/base is 0.1.0');
+    expect(problems).toContain('is published and depends on "@metaobjectsdev/pack-base", which is not');
+  });
+
   test("the naming rule fixes each registry coordinate", () => {
     const root = scratchRoot();
     makePack(root, "data-flow", {

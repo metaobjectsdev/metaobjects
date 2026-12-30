@@ -153,6 +153,18 @@ export {
   type ProvisioningScript,
 } from "./provisioning.js";
 export {
+  READER_ENVIRONMENT,
+  READER_KEYS_AXI,
+  STORE_KEY_READER,
+  placesProblem,
+  readableKey,
+  readerNeeds,
+  secretPlace,
+  secretReader,
+  type SecretPlace,
+  type SecretReader,
+} from "./secret-reader.js";
+export {
   SNAPSHOT_RETRIES,
   SNAPSHOT_SEND_SECONDS,
   SnapshotServerError,

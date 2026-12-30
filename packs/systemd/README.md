@@ -8,6 +8,10 @@ target get a directory of their own with a `provision.sh` (plan row HS3): a data
 cluster already running on the host, a SQLite file, or a volume. Preview, TypeScript only
 (ADR-0069). It registers no vocabulary of its own.
 
+**Install.** `npm install --save-dev @metaobjectsdev/cli @metaobjectsdev/pack-delivery @metaobjectsdev/pack-systemd`. Generating needs
+Node.js, whatever language your app is written in; what it writes does not. Start with
+[Generate a deployment](../../docs/features/deployments.md), a complete example.
+
 ```ts
 import { provider as deliveryProvider } from "@metaobjectsdev/pack-delivery";
 import { provider as systemdProvider, systemdFiles } from "@metaobjectsdev/pack-systemd";

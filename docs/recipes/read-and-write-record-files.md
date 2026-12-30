@@ -8,6 +8,12 @@ code using standard Node built-ins (`node:fs/promises`).
 The generated codecs import nothing outside their own generated directory — no Zod, no
 `@metaobjectsdev/*` runtime, and no filesystem calls.
 
+Install the pack beside the tool. It needs Node.js, and its version is its own:
+
+```bash
+npm install --save-dev @metaobjectsdev/cli @metaobjectsdev/pack-files
+```
+
 ## 1. Model the records
 
 Register `filesProvider` alongside `coreProviders` when loading metadata so the loader recognizes

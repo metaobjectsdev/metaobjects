@@ -18,7 +18,7 @@ stays hand-written, and the generated `<Entity>Repository` is an interface *you*
 with Spring Data JPA, jOOQ or plain JDBC. Wire only the generators you want in
 `<generators>`.
 
-Schema migrations run in your own migration tool (Flyway, Liquibase): `meta schema` prints the
+Schema migrations run in your own migration tool (Flyway, Liquibase): the Node command `meta schema` prints the
 schema the metadata expects, as DDL or as a neutral JSON document, to hand it. The Node
 `meta migrate` is the reference migration helper, one option (`--migration-format flyway`
 writes Flyway-named files). The Java diff-and-converge migration engine and its `meta:migrate`
@@ -26,7 +26,7 @@ writes Flyway-named files). The Java diff-and-converge migration engine and its 
 runtime auto-create path — OMDB is pure data-access (CRUD/query/codec/transactions).
 Prompt / template drift is still checked via the `metaobjects-render` `Verify` API.
 
-> **The reference migration helper and the database check run in the Node `meta` tool.** The Maven plugin generates and verifies code. If you take the reference helper for migrations (`npx meta migrate`, `npx meta migrate apply-pending`) rather than your own tool, or check a live database against the model (`npx meta verify --db`), you need Node: `npm i -D @metaobjectsdev/cli`, then `npx meta init --config-only` to point it at your metadata. Node is needed where migrations are written or applied, not in your running service. What else behaves differently in this port is listed in [What differs by language](../features/language-differences.md).
+> **The database schema comes from the Node `meta` tool.** The Maven plugin generates and verifies code. Printing the schema for your own migration tool (`npx meta schema`), the reference migration helper (`npx meta migrate`, `npx meta migrate apply-pending`) and checking a live database against the model (`npx meta verify --db`) need Node: `npm i -D @metaobjectsdev/cli`, then `npx meta init --config-only` to point it at your metadata. So does [generating a deployment](../features/deployments.md). Node is needed on the machine that runs those commands, not in your running service. What else behaves differently in this port is listed in [What differs by language](../features/language-differences.md).
 
 **Start a project.** `mvn metaobjects:init` writes `.metaobjects/config.json` (a page size of 50 on
 every generated list route, `api.unknownFields: reject`, `verify.handEdits: fail`,

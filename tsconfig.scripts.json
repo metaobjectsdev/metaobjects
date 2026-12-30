@@ -151,6 +151,9 @@
     "scripts/check-release-tag.mjs",
     "scripts/lock-versions.mjs",
     "scripts/npm-tarballs.mjs",
+    "scripts/pack-release.mjs",
+    "scripts/pack-core-floor-test.mjs",
+    "scripts/lib/pack-package.mjs",
   "scripts/npm-dist-tag.mjs",
     "scripts/check-release-ci.mjs",
     "scripts/check-export-surface.mjs"

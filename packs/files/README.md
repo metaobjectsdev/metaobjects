@@ -6,7 +6,12 @@ how modeled objects serialize to and from local/record files (JSON, JSON Lines, 
 
 - **Provider id:** `metaobjects-files` (`filesProvider` / `provider`)
 - **Stability:** `preview` (`0.1.0`)
-- **Core range:** `>=1.4.0-0 <2.0.0` (metamodel `>=1.3 <2`, zero core metamodel changes)
+- **Core range:** `>=1.4.0 <2.0.0` (metamodel `>=1.3 <2`, zero core metamodel changes)
+
+## Install
+
+`npm install --save-dev @metaobjectsdev/cli @metaobjectsdev/pack-files`. Generating needs Node.js. The code it
+writes is TypeScript and imports nothing.
 
 ## Vocabulary
 

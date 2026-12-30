@@ -1,7 +1,6 @@
 {
   "name": "@metaobjectsdev/pack-config",
   "version": "0.1.0",
-  "private": true,
   "description": "MetaObjects config pack: settings groups, secret settings, and the .env.example, key manifest and .keys-axi.toml generators, which read the secret stores from the project's settings file.",
   "type": "module",
   "main": "./dist/index.js",
@@ -39,9 +38,9 @@
     "env"
   ],
   "peerDependencies": {
-    "@metaobjectsdev/metadata": ">=1.4.0-0 <2.0.0",
-    "@metaobjectsdev/codegen-ts": ">=1.4.0-0 <2.0.0",
-    "@metaobjectsdev/sdk": ">=1.4.0-0 <2.0.0"
+    "@metaobjectsdev/metadata": ">=1.4.0 <2.0.0",
+    "@metaobjectsdev/codegen-ts": ">=1.4.0 <2.0.0",
+    "@metaobjectsdev/sdk": ">=1.4.0 <2.0.0"
   },
   "devDependencies": {
     "@metaobjectsdev/metadata": "workspace:*",

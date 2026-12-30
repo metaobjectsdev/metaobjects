@@ -3,16 +3,17 @@
  * token wrapper every Wrangler call goes through, the scripts that deploy, copy secrets and check,
  * and the skill an agent follows to deploy; per platform, the facts the files cannot hold.
  *
- * `wrangler.sh` reads the target's deploy token with `keys-axi run`, unsets the global-key
- * variables (which Wrangler would otherwise prefer) and any token the shell already holds, maps the
- * store's token to CLOUDFLARE_API_TOKEN, sets CLOUDFLARE_ACCOUNT_ID from the settings and runs a
- * pinned wrangler. A secret's value only ever passes from `keys-axi run`'s environment through a
- * pipe into `wrangler secret put`: no script prints one or puts one on a command line.
+ * `wrangler.sh` reads the target's deploy token from the environment, or with `keys-axi run` where
+ * its store's settings ask for that, unsets the global-key variables (which Wrangler would otherwise
+ * prefer) and any other token the shell holds, maps the target's token to CLOUDFLARE_API_TOKEN, sets
+ * CLOUDFLARE_ACCOUNT_ID from the settings and runs a pinned wrangler. A secret's value only ever
+ * passes from an environment through a pipe into `wrangler secret put`: no script prints one or puts
+ * one on a command line.
  */
 import { posix } from "node:path";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
 import type { MetaRoot } from "@metaobjectsdev/metadata";
-import { CONTROL_ARGS_SH, CONTROL_ROW_SH, NOTHING_PAUSABLE, FILE_CONTROL, envRef, nodeAddress, snapshotStep, stampChecks, stampFiles, STAMP_FILE, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
+import { CONTROL_ARGS_SH, CONTROL_ROW_SH, NOTHING_PAUSABLE, FILE_CONTROL, READER_KEYS_AXI, envRef, nodeAddress, readerNeeds, snapshotStep, stampChecks, stampFiles, STAMP_FILE, type SecretPlace, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
 import { resolveApp, type Settings } from "@metaobjectsdev/sdk";
 import {
   ACCOUNT_ID_VARIABLE,
@@ -31,7 +32,7 @@ import {
   WRANGLER_VERSION,
   VERSION_TAG_BYTES,
 } from "./constants.js";
-import { cloudflareSites, cmp, local, shellWord as sh, skillName, type Site, type SiteEnvironment } from "./plan.js";
+import { cloudflareSites, cmp, local, placesRead, shellWord as sh, skillName, type Site, type SiteEnvironment } from "./plan.js";
 import { renderWrangler } from "./wrangler.js";
 
 /** One file, its path relative to the generator's output directory. */
@@ -44,6 +45,10 @@ const md = (s: string): string => `\`${s}\``;
 const text = (lines: readonly string[]): string => `${lines.join("\n")}\n`;
 const pages = (s: Site): boolean => s.product === PRODUCT_PAGES;
 const copies = (s: Site): boolean => s.environments.some((e) => e.secrets.some((v) => v.copy !== undefined));
+/** True where the scripts read every key with keys-axi; else each comes from their own environment. */
+const usesKeysAxi = (s: Site): boolean => s.environments[0]!.token.reader === READER_KEYS_AXI;
+/** A key a script reads, as its arguments: with keys-axi, where to read it, then its name. */
+const placeArgs = (p: SecretPlace): string => (p.reader === READER_KEYS_AXI ? `${sh(p.project)} ${sh(p.env)} ${p.key}` : p.key);
 const kind = (s: Site): string => (pages(s) ? "Pages project" : "Worker");
 const names = (s: Site): string => [...new Set(s.environments.map((e) => e.cfName))].join(", ");
 
@@ -119,6 +124,35 @@ const KEYS_AXI = 'KEYS_AXI="${KEYS_AXI:-$(command -v keys-axi || echo "$HOME/.lo
 
 function runnerSh(s: Site, p: Paths): string {
   const usage = `bash ${p.runner} <environment> <wrangler arguments>...`;
+  if (!usesKeysAxi(s)) {
+    return text([
+      ...head(
+        s,
+        FILE_RUNNER,
+        [
+          `Runs wrangler ${WRANGLER_VERSION} (WRANGLER_VERSION overrides) for ${kind(s)} ${names(s)}, as the deploy token of one`,
+          `environment's target. The token is read from the environment variable of its name; ${ACCOUNT_ID_VARIABLE}`,
+          `is the target's account. The global-key variables (${GLOBAL_KEY_VARIABLES.join(", ")}) are unset so`,
+          `Wrangler cannot fall back to them, and ${API_TOKEN_VARIABLE} becomes the target's token.`,
+          "",
+          "Needs: the deploy token in the environment, and npx.",
+        ],
+        usage,
+        "set -euo pipefail",
+        p.runner,
+      ),
+      '[ "$#" -gt 0 ] && shift',
+      `WRANGLER_VERSION="\${WRANGLER_VERSION:-${WRANGLER_VERSION}}"`,
+      "",
+      ...perEnvironment(s, usage, (e) => [`TOKEN=${e.token.key} ACCOUNT=${e.accountId}`]),
+      "",
+      '[ -n "${!TOKEN:-}" ] || { echo "wrangler.sh: the deploy token $TOKEN is not set in the environment" >&2; exit 1; }',
+      'token_value="${!TOKEN}"',
+      `unset ${CLEARED_VARIABLES.join(" ")} "$TOKEN"`,
+      `export ${API_TOKEN_VARIABLE}="$token_value" ${ACCOUNT_ID_VARIABLE}="$ACCOUNT"`,
+      'exec npx --yes "wrangler@$WRANGLER_VERSION" "$@"',
+    ]);
+  }
   return text([
     ...head(
       s,
@@ -139,7 +173,7 @@ function runnerSh(s: Site, p: Paths): string {
     `WRANGLER_VERSION="\${WRANGLER_VERSION:-${WRANGLER_VERSION}}"`,
     KEYS_AXI,
     "",
-    ...perEnvironment(s, usage, (e) => [`STORE_PROJECT=${sh(e.token.project)} STORE_ENV=${sh(e.token.env)} TOKEN=${e.token.key} ACCOUNT=${e.accountId}`]),
+    ...perEnvironment(s, usage, (e) => [`${e.token.reader === READER_KEYS_AXI ? `STORE_PROJECT=${sh(e.token.project)} STORE_ENV=${sh(e.token.env)} ` : ""}TOKEN=${e.token.key} ACCOUNT=${e.accountId}`]),
     "",
     "# shellcheck disable=SC2016 # the inner shell expands them: the token never enters this one",
     `exec env ${CLEARED_VARIABLES.map((v) => `-u ${v}`).join(" ")} \\`,
@@ -161,19 +195,21 @@ function runnerSh(s: Site, p: Paths): string {
 function syncSecretsSh(s: Site, p: Paths): string {
   const usage = `bash ${p.syncSecrets} <environment> [--dry-run]`;
   const isPages = pages(s);
+  const keysAxi = usesKeysAxi(s);
+  const source = keysAxi ? "its store" : "this script's environment";
   return text([
     ...head(
       s,
       FILE_SYNC_SECRETS,
       [
         isPages
-          ? `Copies every secret ${local(s.app)} reads from its store to the Pages project's environment`
-          : `Copies every secret ${local(s.app)} reads from its store to the Worker, for one environment.`,
+          ? `Copies every secret ${local(s.app)} reads from ${source} to the Pages project's environment`
+          : `Copies every secret ${local(s.app)} reads from ${source} to the Worker, for one environment.`,
         ...(isPages ? ["(production or preview), for one environment."] : []),
-        `A value goes from keys-axi's environment through a pipe into \`wrangler ${isPages ? "pages secret put" : "secret put"}\`:`,
+        `A value goes from ${keysAxi ? "keys-axi's environment" : "its variable"} through a pipe into \`wrangler ${isPages ? "pages secret put" : "secret put"}\`:`,
         "it is never printed and never on a command line.",
         "",
-        `Needs: keys-axi (an identity that may read the keys) and what ${p.runner} needs.`,
+        `Needs: ${readerNeeds(s.environments[0]!.token.reader)} and what ${p.runner} needs.`,
       ],
       usage,
       "set -euo pipefail",
@@ -181,31 +217,54 @@ function syncSecretsSh(s: Site, p: Paths): string {
     ),
     "DRY_RUN=0",
     ...flags(usage, { "--dry-run": "DRY_RUN=1" }),
-    KEYS_AXI,
-    "",
-    `# copy <store project> <store environment> <KEY> <${isPages ? "Pages project> <Pages environment" : "wrangler target arguments"}> <NAME>`,
-    "copy() {",
-    isPages
-      ? '  if [ "$DRY_RUN" = 1 ]; then echo "would copy $3 from $1/$2 to $6 on Pages project $4, $5 environment ($ENVIRONMENT)"; return; fi'
-      : '  if [ "$DRY_RUN" = 1 ]; then echo "would copy $3 from $1/$2 to $5 on the Worker ($ENVIRONMENT)"; return; fi',
-    "  # shellcheck disable=SC2016 # the inner shell expands it: the value never enters this one",
-    '  "$KEYS_AXI" run --project "$1" --env "$2" --only "$3" -- bash -c \'',
-    '    [ -n "${!1+set}" ] || { echo "sync-secrets: $1 is not in its store" >&2; exit 1; }',
-    '    value="${!1}"',
-    '    unset "$1"',
-    isPages
-      ? `    printf %s "$value" | bash ${sh(p.runner)} "$2" pages secret put "$5" --project-name "$3" --env "$4" >/dev/null`
-      : "    # shellcheck disable=SC2086 # the target arguments are words",
-    ...(isPages ? [] : [`    printf %s "$value" | bash ${sh(p.runner)} "$2" secret put "$4" $3 >/dev/null`]),
-    isPages ? `  ' sync-secret "$3" "$ENVIRONMENT" "$4" "$5" "$6"` : `  ' sync-secret "$3" "$ENVIRONMENT" "$4" "$5"`,
-    isPages ? '  echo "copied $3 to $6 on Pages project $4, $5 environment ($ENVIRONMENT)"' : '  echo "copied $3 to $5 on the Worker ($ENVIRONMENT)"',
-    "}",
+    ...(keysAxi
+      ? [
+          KEYS_AXI,
+          "",
+          `# copy <store project> <store environment> <KEY> <${isPages ? "Pages project> <Pages environment" : "wrangler target arguments"}> <NAME>`,
+          "copy() {",
+          isPages
+            ? '  if [ "$DRY_RUN" = 1 ]; then echo "would copy $3 from $1/$2 to $6 on Pages project $4, $5 environment ($ENVIRONMENT)"; return; fi'
+            : '  if [ "$DRY_RUN" = 1 ]; then echo "would copy $3 from $1/$2 to $5 on the Worker ($ENVIRONMENT)"; return; fi',
+          "  # shellcheck disable=SC2016 # the inner shell expands it: the value never enters this one",
+          '  "$KEYS_AXI" run --project "$1" --env "$2" --only "$3" -- bash -c \'',
+          '    [ -n "${!1+set}" ] || { echo "sync-secrets: $1 is not in its store" >&2; exit 1; }',
+          '    value="${!1}"',
+          '    unset "$1"',
+          isPages
+            ? `    printf %s "$value" | bash ${sh(p.runner)} "$2" pages secret put "$5" --project-name "$3" --env "$4" >/dev/null`
+            : "    # shellcheck disable=SC2086 # the target arguments are words",
+          ...(isPages ? [] : [`    printf %s "$value" | bash ${sh(p.runner)} "$2" secret put "$4" $3 >/dev/null`]),
+          isPages ? `  ' sync-secret "$3" "$ENVIRONMENT" "$4" "$5" "$6"` : `  ' sync-secret "$3" "$ENVIRONMENT" "$4" "$5"`,
+          isPages ? '  echo "copied $3 to $6 on Pages project $4, $5 environment ($ENVIRONMENT)"' : '  echo "copied $3 to $5 on the Worker ($ENVIRONMENT)"',
+          "}",
+        ]
+      : [
+          "",
+          `# copy <KEY> <${isPages ? "Pages project> <Pages environment" : "wrangler target arguments"}> <NAME>`,
+          "copy() {",
+          isPages
+            ? '  if [ "$DRY_RUN" = 1 ]; then echo "would copy $1 from the environment to $4 on Pages project $2, $3 environment ($ENVIRONMENT)"; return; fi'
+            : '  if [ "$DRY_RUN" = 1 ]; then echo "would copy $1 from the environment to $3 on the Worker ($ENVIRONMENT)"; return; fi',
+          '  [ -n "${!1+set}" ] || { echo "sync-secrets: $1 is not set in the environment" >&2; exit 1; }',
+          ...(isPages
+            ? [
+                `  printf %s "\${!1}" | bash ${sh(p.runner)} "$ENVIRONMENT" pages secret put "$4" --project-name "$2" --env "$3" >/dev/null`,
+                '  echo "copied $1 to $4 on Pages project $2, $3 environment ($ENVIRONMENT)"',
+              ]
+            : [
+                "  # shellcheck disable=SC2086 # the target arguments are words",
+                `  printf %s "\${!1}" | bash ${sh(p.runner)} "$ENVIRONMENT" secret put "$3" $2 >/dev/null`,
+                '  echo "copied $1 to $3 on the Worker ($ENVIRONMENT)"',
+              ]),
+          "}",
+        ]),
     "",
     ...perEnvironment(s, usage, (e) => {
       const copied = e.secrets.filter((v) => v.copy !== undefined);
       if (copied.length === 0) return [`echo ${sh(`no secret to copy in ${e.name}`)}`];
       const target = isPages ? `${sh(e.cfName)} ${e.pagesEnvironment!}` : sh(workerTarget(s, e, p));
-      return copied.map((v) => `copy ${sh(v.copy!.project)} ${sh(v.copy!.env)} ${v.copy!.key} ${target} ${v.name}`);
+      return copied.map((v) => `copy ${placeArgs(v.copy!)} ${target} ${v.name}`);
     }),
   ]);
 }
@@ -232,7 +291,7 @@ function deploySh(s: Site, p: Paths, send: SnapshotStep | undefined, projectDir:
   const steps = [
     `reads the release from the checkout (${STAMP_FILE}), which refuses production a checkout with uncommitted changes,`,
     ...(build?.command === undefined ? [] : [`builds it (\`${build.command}\`, skipped with --no-build),`]),
-    ...(sync ? [`copies its secrets from their store (${FILE_SYNC_SECRETS}, skipped with --no-secrets),`] : []),
+    ...(sync ? [`copies its secrets from ${usesKeysAxi(s) ? "their store" : "the environment"} (${FILE_SYNC_SECRETS}, skipped with --no-secrets),`] : []),
     isPages ? "uploads the build to the environment's Pages project and branch, recording the commit." : `runs \`wrangler deploy\` with the environment's block of ${FILE_WRANGLER}, telling the Worker its release.`,
     ...(send === undefined ? [] : [`${send.summary}.`]),
   ];
@@ -286,6 +345,8 @@ function deploySh(s: Site, p: Paths, send: SnapshotStep | undefined, projectDir:
 function doctorSh(s: Site, p: Paths): string {
   const usage = `bash ${p.doctor} <environment>`;
   const isPages = pages(s);
+  const keysAxi = usesKeysAxi(s);
+  const source = keysAxi ? "in its store" : "in the environment";
   const anyDomain = s.environments.some((e) => e.hosts.length > 0);
   const anySecret = s.environments.some((e) => e.secrets.length > 0);
   return text([
@@ -294,11 +355,11 @@ function doctorSh(s: Site, p: Paths): string {
       FILE_DOCTOR,
       [
         `Checks ${kind(s)} ${names(s)} on Cloudflare against the model, for one environment, by name only:`,
-        "the deploy token is in its store; every secret the app reads is in its store and set on",
+        `the deploy token is ${source}; every secret the app reads is ${source} and set on`,
         isPages ? "the Pages project's environment; each domain answers." : `the Worker; ${FILE_WRANGLER} builds (\`wrangler deploy --dry-run\`); each domain answers.`,
         "Exits 1 when a check fails. It prints names, never a value.",
         "",
-        `Needs: keys-axi, jq, curl, and what ${p.runner} needs.`,
+        `Needs: ${keysAxi ? "keys-axi" : readerNeeds(s.environments[0]!.token.reader)}, jq, curl, and what ${p.runner} needs.`,
       ],
       usage,
       "set -uo pipefail",
@@ -307,21 +368,31 @@ function doctorSh(s: Site, p: Paths): string {
     "FAIL=0",
     'ok() { echo "ok   $*"; }',
     'bad() { echo "FAIL $*"; FAIL=1; }',
-    KEYS_AXI,
-    '[ -x "$KEYS_AXI" ] || { echo "doctor: keys-axi is not installed" >&2; exit 2; }',
+    ...(keysAxi ? [KEYS_AXI, '[ -x "$KEYS_AXI" ] || { echo "doctor: keys-axi is not installed" >&2; exit 2; }'] : []),
     "for tool in jq curl npx; do",
     '  command -v "$tool" >/dev/null || { echo "doctor: $tool is not installed" >&2; exit 2; }',
     "done",
     "",
-    "# in_store <store project> <store environment> <KEY>...",
-    "in_store() {",
-    "  local names",
-    `  names=$("$KEYS_AXI" ls --project "$1" --env "$2" --json | jq -r '.secrets[].name') || { bad "cannot list the keys of $1/$2"; return; }`,
-    '  local where="$1/$2"; shift 2',
-    '  for n in "$@"; do',
-    '    if grep -Fxq -e "$n" <<<"$names"; then ok "$n is in its store ($where)"; else bad "$n is not in its store ($where)"; fi',
-    "  done",
-    "}",
+    ...(keysAxi
+      ? [
+          "# in_store <store project> <store environment> <KEY>...",
+          "in_store() {",
+          "  local names",
+          `  names=$("$KEYS_AXI" ls --project "$1" --env "$2" --json | jq -r '.secrets[].name') || { bad "cannot list the keys of $1/$2"; return; }`,
+          '  local where="$1/$2"; shift 2',
+          '  for n in "$@"; do',
+          '    if grep -Fxq -e "$n" <<<"$names"; then ok "$n is in its store ($where)"; else bad "$n is not in its store ($where)"; fi',
+          "  done",
+          "}",
+        ]
+      : [
+          "# in_environment <KEY>...",
+          "in_environment() {",
+          '  for n in "$@"; do',
+          '    if [ -n "${!n+set}" ]; then ok "$n is set in the environment"; else bad "$n is not set in the environment"; fi',
+          "  done",
+          "}",
+        ]),
     "",
     ...(anySecret
       ? isPages
@@ -366,14 +437,11 @@ function doctorSh(s: Site, p: Paths): string {
         ]),
     ...(anyDomain ? ["# answers <url>", "answers() {", '  if curl -fsS -o /dev/null --max-time 10 "$1"; then ok "$1 answers"; else bad "$1 does not answer 2xx"; fi', "}", ""] : []),
     ...perEnvironment(s, usage, (e) => {
-      const body = [`in_store ${sh(e.token.project)} ${sh(e.token.env)} ${e.token.key}`];
+      const check = (k: SecretPlace): string => (k.reader === READER_KEYS_AXI ? `in_store ${sh(k.project)} ${sh(k.env)}` : "in_environment");
+      const body = [`${check(e.token)} ${e.token.key}`];
       const stores = new Map<string, Set<string>>();
-      for (const v of e.secrets) {
-        if (v.copy === undefined) continue;
-        const at = `${sh(v.copy.project)} ${sh(v.copy.env)}`;
-        stores.set(at, (stores.get(at) ?? new Set()).add(v.copy.key));
-      }
-      for (const [at, keys] of [...stores].sort(([a], [b]) => cmp(a, b))) body.push(`in_store ${at} ${[...keys].sort().join(" ")}`);
+      for (const v of e.secrets) if (v.copy !== undefined) stores.set(check(v.copy), (stores.get(check(v.copy)) ?? new Set()).add(v.copy.key));
+      for (const [at, keys] of [...stores].sort(([a], [b]) => cmp(a, b))) body.push(`${at} ${[...keys].sort().join(" ")}`);
       if (e.secrets.length > 0) body.push(`on_cloudflare ${isPages ? `${sh(e.cfName)} ${e.pagesEnvironment!}` : sh(workerTarget(s, e, p))} ${e.secrets.map((v) => v.name).join(" ")}`);
       if (!isPages) body.push(`builds ${sh(workerTarget(s, e, p))}`);
       for (const host of e.hosts) body.push(`answers ${sh(`https://${host}${e.healthPath}`)}`);
@@ -518,8 +586,15 @@ function skillMd(s: Site, p: Paths, platformDir: string, send: SnapshotStep | un
     "",
     "## Before the first deploy",
     "",
-    "- A `keys-axi` identity that may read the deploy token and the app's keys (`keys-axi` with no arguments shows it).",
-    `- The deploy token is in its store (${[...new Set(s.environments.map((e) => `${md(e.token.key)} in ${md(`${e.token.project}/${e.token.env}`)}`))].join(", ")}): a Cloudflare API token limited to the account and what deploying needs, never the global key.`,
+    ...(usesKeysAxi(s)
+      ? ["- A `keys-axi` identity that may read the deploy token and the app's keys (`keys-axi` with no arguments shows it)."]
+      : [
+          "- Each script reads a key from the environment variable of its name, and passes it on without printing",
+          "  it. Run a script under your store's own tool, with the keys of the environment it is for, such as",
+          `  \`infisical run --env=<slug> -- bash ${p.deploy} <environment>\`.`,
+          ...s.environments.map((e) => `  ${md(e.name)} reads ${[...new Set(placesRead(e).map((k) => k.key))].sort().map(md).join(", ")}.`),
+        ]),
+    `- The deploy token is in its store (${[...new Set(s.environments.map((e) => `${md(e.token.key)} in ${md(e.token.reader === READER_KEYS_AXI ? `${e.token.project}/${e.token.env}` : e.token.store)}`))].join(", ")}): a Cloudflare API token limited to the account and what deploying needs, never the global key.`,
     ...(pages(s) ? [`- The Pages project exists: \`bash ${p.runner} <environment> pages project create <name> --production-branch <branch>\`.`] : []),
     "- `git`, `jq`, `curl` and `npx` on the path.",
     ...(send === undefined ? [] : [`- For its last step, ${FILE_DEPLOY} ${send.summary}: ${send.neededTools}.`]),

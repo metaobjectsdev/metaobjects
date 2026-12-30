@@ -39,7 +39,6 @@ import {
   type MetaData,
   type MetaRoot,
 } from "@metaobjectsdev/metadata";
-import { STORE_PRODUCT_INFISICAL, infisicalPlace } from "@metaobjectsdev/pack-config";
 import {
   BUILD_SUBTYPE_STATIC,
   GRANT_ACCESS_CONSUME,
@@ -51,19 +50,23 @@ import {
   isExistingResource,
   namesContract,
   nodeAddress,
+  placesProblem,
   providers,
   publicHosts,
   publicPaths,
   readBuild,
   readCron,
   readProcesses,
+  readableKey,
   refList,
   resolveIn,
+  secretPlace,
   stringAttr,
   usesOf,
   type Build,
   type EstateTargets,
   type KeySource,
+  type SecretPlace,
   type NameResource,
   type NameVariable,
   SETTING_REQUIRE_IMAGE_DIGEST,
@@ -140,13 +143,6 @@ export class CloudflareError extends Error {
   }
 }
 
-/** Where a key's value is copied from, when a script can copy it. */
-export interface InfisicalKey {
-  readonly project: string;
-  readonly env: string;
-  readonly key: string;
-}
-
 export interface Variable {
   readonly name: string;
   /** What gives it, for the comment beside it. */
@@ -154,8 +150,8 @@ export interface Variable {
   readonly value?: string;
   /** A secret's key-store name; the value is never in a file. */
   readonly key?: string;
-  /** The Infisical key sync-secrets.sh copies it from. */
-  readonly copy?: InfisicalKey;
+  /** Where sync-secrets.sh reads the value it copies, when it can. */
+  readonly copy?: SecretPlace;
 }
 
 interface BindingBase {
@@ -187,6 +183,9 @@ export interface Cron {
   readonly from: string;
 }
 
+/** Every key the scripts read for one environment: the deploy token, and each secret they copy. */
+export const placesRead = (e: SiteEnvironment): SecretPlace[] => [e.token, ...e.secrets.flatMap((v) => (v.copy === undefined ? [] : [v.copy]))];
+
 /** One environment of a Worker or a Pages project. */
 export interface SiteEnvironment {
   readonly node: MetaData;
@@ -195,7 +194,7 @@ export interface SiteEnvironment {
   readonly target: string;
   readonly accountId: string;
   /** The deploy token's key and where the runner reads it. */
-  readonly token: InfisicalKey;
+  readonly token: SecretPlace;
   /** The Worker's or the Pages project's name on Cloudflare. */
   readonly cfName: string;
   readonly apps: readonly MetaData[];
@@ -235,7 +234,7 @@ export interface Site {
 }
 
 const OUTPUT_ADDRESS = "address";
-/** A name a shell can read from its environment, which is how keys-axi hands a key to a command. */
+/** A name a shell can read from its environment, which is where a script reads a key. */
 const SHELL_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** Cloudflare's Cron Triggers number Sunday 1 to Saturday 7; the names say the same thing everywhere. */
 const CRON_WEEKDAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
@@ -432,6 +431,8 @@ class Planner {
       s.environments.sort((a, b) => cmp(a.name, b.name));
       s.top = s.environments.find((e) => envRef(e.node)?.purpose === "production") ?? s.environments[0]!;
       this.distinct(s);
+      const unread = placesProblem(s.environments.map((e) => ({ name: e.node.name, places: placesRead(e) })));
+      if (unread !== undefined) this.problem(ERR_CLOUDFLARE_SETTING, `${what(s.app)}: ${unread}`);
     }
     return out.sort((a, b) => cmp(a.platform, b.platform) || cmp(a.slug, b.slug));
   }
@@ -469,7 +470,7 @@ class Planner {
 
   // ── the account and the token ────────────────────────────────────────────────────────────
 
-  private account(target: string): { accountId: string; token: InfisicalKey } | undefined {
+  private account(target: string): { accountId: string; token: SecretPlace } | undefined {
     const { target: values } = resolveTarget(this.settings, target);
     const accountId = values[TARGET_ACCOUNT_ID];
     const key = values[TARGET_TOKEN];
@@ -491,12 +492,17 @@ class Planner {
       this.problem(ERR_CLOUDFLARE_SETTING, named === undefined ? `targets.${target} names no ${TARGET_TOKEN_STORE}, and the settings have no secrets.default: name the store that keeps the deploy token` : `${where} is "${named}", which secrets.stores does not declare`);
       return undefined;
     }
-    const place = key === undefined ? undefined : this.infisical(store, key);
-    if (store.store.product !== STORE_PRODUCT_INFISICAL) {
-      this.problem(ERR_CLOUDFLARE_SETTING, `${where} is store ${store.name}, a ${store.store.product} store: the deploy scripts read the token with keys-axi, so keep it in an ${STORE_PRODUCT_INFISICAL} store`);
+    if (!ok) return undefined;
+    const place = secretPlace(store, key!);
+    if ("problem" in place) {
+      this.problem(ERR_CLOUDFLARE_SETTING, place.problem);
       return undefined;
     }
-    return ok && place !== undefined ? { accountId: accountId!, token: place } : undefined;
+    if (!readableKey(place)) {
+      this.problem(ERR_CLOUDFLARE_SETTING, `targets.${target}.${TARGET_TOKEN} is "${key}", a name the generated scripts use themselves: keep the deploy token under another one`);
+      return undefined;
+    }
+    return { accountId: accountId!, token: place };
   }
 
   // ── secrets ────────────────────────────────────────────────────────────────────────────────
@@ -506,15 +512,15 @@ class Planner {
     return source === "adopted" ? resolveAdoptedStore(this.settings, env.name) : resolveGeneratedStore(this.settings, target);
   }
 
-  private infisical(store: ResolvedStore | undefined, key: string): InfisicalKey | undefined {
-    if (store?.store.product !== STORE_PRODUCT_INFISICAL || !SHELL_NAME.test(key)) return undefined;
-    const { product, ...values } = store.store;
-    const { project, env } = infisicalPlace({ name: store.name, product, values: values as Record<string, string> });
-    if (project === undefined) {
-      this.problem(ERR_CLOUDFLARE_SETTING, `secrets.stores.${store.name}.project is not set: give the Infisical project its keys are in`);
+  /** Where the scripts read `key`: undefined when they cannot, so that it is set by hand. */
+  private readable(store: ResolvedStore | undefined, key: string): SecretPlace | undefined {
+    if (store === undefined) return undefined;
+    const place = secretPlace(store, key);
+    if ("problem" in place) {
+      this.problem(ERR_CLOUDFLARE_SETTING, place.problem);
       return undefined;
     }
-    return { project, env, key };
+    return readableKey(place) ? place : undefined;
   }
 
   // ── Access ─────────────────────────────────────────────────────────────────────────────────
@@ -955,7 +961,7 @@ class Planner {
   private variable(e: SiteEnvironment, app: MetaData, v: NameVariable): Variable {
     if (v.secret === true && v.key !== undefined) {
       const store = this.store(e.node, e.target, v.keySource, v.credential);
-      const copy = this.infisical(store, v.key);
+      const copy = this.readable(store, v.key);
       return { name: v.name, from: `key ${v.key}, in store ${store?.name ?? "(none named)"}`, key: v.key, ...(copy !== undefined ? { copy } : {}) };
     }
     if (v.value !== undefined) return { name: v.name, from: v.of === nodeAddress(app) ? `environments.${e.node.name}.variables.${v.of}.${v.name}` : `the ${v.output} of ${shortened(v.of)}`, value: v.value };

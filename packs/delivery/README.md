@@ -1,8 +1,13 @@
 # delivery pack
 
-`metaobjects-delivery`, version 0.1.0, **preview**, unpublished. An independent pack
+`metaobjects-delivery`, version 0.1.0, **preview**. An independent pack
 ([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)). Requires core only: systems,
 apps and resources are core vocabulary (ADR-0070).
+
+**Install.** `npm install --save-dev @metaobjectsdev/cli @metaobjectsdev/pack-delivery`. Add the pack of your platform to it:
+`pack-compose`, `pack-systemd`, `pack-railway` or `pack-cloudflare`. Generating needs
+Node.js, whatever language your app is written in; what it writes does not. Start with
+[Generate a deployment](../../docs/features/deployments.md), a complete example.
 
 It answers: **where do systems and apps run, and how are their copies arranged?** Facts true in
 every environment sit under the app (how it is built, how its process runs). The estate words
@@ -502,6 +507,15 @@ script's last statements, and tells the call the project's directory (`projectDi
 deployed, the environment, the commit and the version. Whatever goes wrong in the step is one warning.
 An address, key or store the scripts cannot use throws `SnapshotServerError` at generation.
 
+## Reading secrets
+
+Every generated script reads a secret one way, from `secretPlace` and its shell text: the environment variable
+of the key's name, or, where the store's settings say `"reader": "keys-axi"`, that tool. No value is printed, put
+on a command line or written to a file. One environment variable holds one value, so the scripts of one
+environment cannot read the same key name from two stores, nor a name they use themselves; both are refused at
+generation, or listed as a step by hand. [Generate a deployment](../../docs/features/deployments.md#secrets) shows
+the use.
+
 ## Ports
 
 TypeScript only (ADR-0069's port rule: elsewhere a model that uses it fails by name). The settings rules need `@metaobjectsdev/sdk`, which reads the settings, as a peer.
@@ -515,7 +529,7 @@ scripts/ci-local.sh --only packs
 ```
 
 `typescript/test/snapshot-step.test.ts` runs the sending step's real text against a server on the
-machine, a closed port, and stand-ins for `meta` and `keys-axi`. `typescript/test/stamp.test.ts` runs
+machine, a closed port, and stand-ins for `meta` and `keys-axi`. `typescript/test/secret-reader.test.ts` holds how a script reads a secret. `typescript/test/stamp.test.ts` runs
 `stamp.sh` in real git repositories, with branches, tags and names that hold quotes and commands, and runs
 ShellCheck on it. The script's source is `stamp/stamp.sh`; `bun run embed` copies it into the package. `test/sending.ts` holds the checks each
 of the four packs runs on its own `deploy.sh`.

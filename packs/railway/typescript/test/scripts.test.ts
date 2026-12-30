@@ -6,12 +6,16 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { railwayTree } from "../src/index.js";
 import { GOLDEN } from "./golden.js";
+import { SETTINGS, settingsFrom, switchyard } from "./switchyard.js";
 
 const SIGNALS = "switchyard/deploy/railway/signals";
 const WAYFINDER = "quillhaven-b/deploy/railway/wayfinder-eu";
 const TOLLS = "tollbridge/deploy/railway/tolls";
+/** Signals again, from the same settings without `"reader": "keys-axi"`: its scripts read their environment. */
+const PLAIN = "plain/deploy/railway/signals";
 /** What the stand-in key store holds under every name: it has what a shell or SQL would trip on. */
 const SECRET = `p'a"ss $word\\1`;
 
@@ -44,7 +48,7 @@ exec "$@"
 const LOGGED = (name: string): string => `#!/usr/bin/env bash\nprintf '${name}' >> "$LOG"; printf ' %s' "$@" >> "$LOG"; printf '\\n' >> "$LOG"\n`;
 
 let dir = "";
-beforeAll(() => {
+beforeAll(async () => {
   dir = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-railway-scripts-"));
   mkdirSync(join(dir, "bin"));
   mkdirSync(join(dir, "state"));
@@ -53,6 +57,12 @@ beforeAll(() => {
   }
   for (const p of [SIGNALS, WAYFINDER, TOLLS]) cpSync(join(GOLDEN, p), join(dir, p), { recursive: true });
   for (const p of [SIGNALS, WAYFINDER, TOLLS]) for (const f of ["stamp.sh", "stamp.model"]) cpSync(join(GOLDEN, p, "../..", f), join(dir, p, "../..", f));
+  const settings = JSON.parse(SETTINGS) as { secrets: { stores: Record<string, { reader?: string }> } };
+  for (const store of Object.values(settings.secrets.stores)) delete store.reader;
+  for (const { path, content } of railwayTree(await switchyard(), await settingsFrom(JSON.stringify(settings)), "ab".repeat(32))) {
+    mkdirSync(dirname(join(dir, "plain", path)), { recursive: true });
+    writeFileSync(join(dir, "plain", path), content);
+  }
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -260,6 +270,78 @@ describe("doctor.sh", () => {
     expect(r.output).toContain("FAIL SIGNALS_CONSOLE_DB_PASSWORD is read from the vault and is not in it (signals/prod)");
     expect(r.output).toContain("FAIL DB_PASSWORD is not listed on service console (production)");
     expect(r.output).toContain("FAIL .railway/railway.ts differs from Railway (production): run deploy.sh production");
+  });
+});
+
+describe("keys read from the environment, which is the default", () => {
+  const KEYS = ["CONSOLE_SESSION_SECRET", "SIGNALS_CONSOLE_DB_PASSWORD", "SIGNALS_CONSOLE_YARD_API_CREDENTIAL", "SIGNALS_REPORTS_DB_PASSWORD", "SIGNALS_YARD_DB_PASSWORD", "SIGNALS_YARD_MOVES_PASSWORD", "TIMETABLE_API_KEY"];
+  /** Each key with a value of its own, holding what a shell or SQL would trip on. */
+  const value = (key: string): string => `${SECRET}-${key}`;
+  const given = (...without: string[]): Record<string, string> => Object.fromEntries(KEYS.filter((k) => !without.includes(k)).map((k) => [k, value(k)]));
+  /** The run without a key store's tool: a call of it would be in the log. */
+  const plain = (script: string, args: readonly string[], env: Readonly<Record<string, string>>): Run => {
+    const r = run(PLAIN, script, args, env);
+    expect(r.calls.filter((c) => c.startsWith("keys-axi"))).toEqual([]);
+    keptSecret(r);
+    // No file under the scratch folder but the log of what was piped holds a value.
+    expect(spawnSync("grep", ["-rlF", "--exclude=stdin", "-e", SECRET, dir], { encoding: "utf8" }).stdout).toBe("");
+    return r;
+  };
+
+  test("sync-secrets.sh pipes each to its variable", () => {
+    const r = plain("sync-secrets.sh", ["production"], given());
+    expect(r.status).toBe(0);
+    expect(r.calls[0]).toBe("railway link --project signals --environment production");
+    expect(r.calls).toContain("railway variable set SESSION_SECRET --stdin --service console --environment production --skip-deploys");
+    expect(r.output).toContain("copied CONSOLE_SESSION_SECRET to SESSION_SECRET on service console (production)");
+    const copied = [...r.output.matchAll(/^copied (\S+) /gm)].map((m) => value(m[1]!));
+    expect(copied.length).toBeGreaterThan(5);
+    expect(r.piped.trimEnd().split("\n")).toEqual(copied);
+  });
+
+  test("sync-secrets.sh stops at one that is not set, and a dry run needs none", () => {
+    const r = plain("sync-secrets.sh", ["production"], given("CONSOLE_SESSION_SECRET"));
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("sync-secrets: CONSOLE_SESSION_SECRET is not set in the environment");
+    expect(r.calls.some((c) => c.includes("variable set SESSION_SECRET"))).toBe(false);
+    const dry = plain("sync-secrets.sh", ["production", "--dry-run"], {});
+    expect({ status: dry.status, calls: dry.calls }).toEqual({ status: 0, calls: [] });
+    expect(dry.output).toContain("would copy CONSOLE_SESSION_SECRET from the environment to SESSION_SECRET on service console (production)");
+  });
+
+  test("provision.sh --passwords gives a login its own, and stops at one that is not set", () => {
+    const r = plain("provision.sh", ["production", "--passwords"], given());
+    expect(r.status).toBe(0);
+    expect(r.piped).toContain(`ALTER ROLE signals_yard PASSWORD '${value("SIGNALS_YARD_DB_PASSWORD").replace("'", "''")}';`);
+    const none = plain("provision.sh", ["production", "--passwords"], given("SIGNALS_YARD_DB_PASSWORD"));
+    expect(none.status).not.toBe(0);
+    expect(none.output).toContain("provision: SIGNALS_YARD_DB_PASSWORD is not set in the environment");
+    expect(none.piped).not.toContain("ALTER ROLE signals_yard PASSWORD");
+  });
+
+  test("doctor.sh says by name which are set", () => {
+    const r = plain("doctor.sh", ["production"], given("TIMETABLE_API_KEY"));
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("ok   CONSOLE_SESSION_SECRET is set in the environment");
+    expect(r.output).toContain("FAIL TIMETABLE_API_KEY is not set in the environment");
+  });
+
+  test("deploy.sh --first does it all", () => {
+    const names = ["DB_PASSWORD", "SESSION_SECRET", "TIMES_API_CREDENTIAL", "YARD_API_CREDENTIAL", "MOVES_HOST", "MOVES_PASSWORD", "MOVES_PORT"];
+    const r = plain("deploy.sh", ["production", "--first", "--yes"], { ...given(), VARIABLES: JSON.stringify(Object.fromEntries(names.map((n) => [n, "x"]))) });
+    expect(r.output).not.toContain("FAIL");
+    expect(r.status).toBe(0);
+  });
+
+  test("the skill names each environment's keys and a public way to give them", () => {
+    const skill = readFileSync(join(dir, "plain/.claude/skills/railway-signals/SKILL.md"), "utf8");
+    expect(skill).toContain("`infisical run --env=<slug> -- bash deploy/railway/signals/deploy.sh <environment>`");
+    expect(skill).toContain(`\`production\` reads ${KEYS.map((k) => `\`${k}\``).join(", ")}.`);
+  });
+
+  test.skipIf(Bun.which("shellcheck") === null)("ShellCheck finds nothing", () => {
+    const r = spawnSync("shellcheck", ["--shell=bash", "--severity=style", ...["deploy.sh", "doctor.sh", "provision.sh", "sync-secrets.sh"].map((f) => join(dir, PLAIN, f))], { encoding: "utf8" });
+    expect(r.stdout).toBe("");
   });
 });
 

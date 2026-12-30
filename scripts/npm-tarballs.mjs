@@ -131,7 +131,7 @@ export function publishPlan(packed, published) {
   if (packed.length === 0) refusal = "no packages were packed";
   else if (unknown.length > 0) {
     refusal = `npm has no package named ${unknown.join(", ")}. A trusted publisher can only be registered on a ` +
-      "package that exists, so publish a new name once with a token (docs/RELEASING.md, \"A brand-new package\")";
+      "package that exists, so the owner creates a new name first (docs/RELEASING.md, \"Prerequisites\" and \"Releasing a pack\")";
   } else if (publish.length === 0) {
     refusal = `all ${packed.length} packages are already on npm at ${packed[0]?.version}: nothing to publish`;
   }

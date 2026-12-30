@@ -96,6 +96,9 @@ $ vite dev                    # SPA dev server
 $ wrangler dev                # worker dev server (proxied for /api)
 ```
 
+To generate the Wrangler file, the deploy script and the secrets step from the model instead of writing them, see
+[Generate a deployment](../features/deployments.md).
+
 The deploy loop:
 
 ```bash

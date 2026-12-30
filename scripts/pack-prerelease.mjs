@@ -13,19 +13,20 @@
  *   4. `bun publish --dry-run` output is parsed and its reported `Registry:` checked.
  *   5. Pack version gate against `pack-<name>-v<X.Y.Z>` git tags.
  *   6. Lowest-published-core floor test (`scripts/pack-core-floor-test.mjs`) unless `--skip-floor-test`.
- *   7. Temporary edits (`package.json`, copied `CHANGELOG.md`) are ALWAYS restored on exit.
+ *
+ * The package is laid out by `scripts/lib/pack-package.mjs`, as the public release's is, in a
+ * scratch directory: no file in the repository is edited.
  *
  * Usage:
  *   bun scripts/pack-prerelease.mjs <pack-name> [--dry-run] [--iter <N>] [--skip-floor-test]
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { PACK_SCOPE, REPO_ROOT, assemblePack, buildPacks, inDependencyOrder, readPack, siblingPacks } from "./lib/pack-package.mjs";
+import { compareSemver, packTagState } from "./lib/pack-versions.mjs";
 import { runCoreFloorTest } from "./pack-core-floor-test.mjs";
-
-const REPO_ROOT = join(fileURLToPath(new URL("..", import.meta.url)));
 
 export const PUBLIC_HOSTS = [
   "registry.npmjs.org",
@@ -56,62 +57,17 @@ export function assertPackRegistryTarget(url, expectedHost, what) {
   return url;
 }
 
-/** Parse a strict `X.Y.Z` version tuple. */
-export function parseSemver(version) {
-  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
-  if (!m) throw new Error(`expected X.Y.Z version, got "${version}"`);
-  return [Number(m[1]), Number(m[2]), Number(m[3])];
-}
-
-/** Compare two `X.Y.Z` strings: -1 if a < b, 0 if equal, 1 if a > b. */
-export function compareSemver(a, b) {
-  const pa = parseSemver(a);
-  const pb = parseSemver(b);
-  for (let i = 0; i < 3; i++) {
-    if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1;
-  }
-  return 0;
-}
-
 /**
- * ADR-0069 §8 pack version gate against `pack-<name>-v<X.Y.Z>` git tags.
- *
- * - No prior tag: allowed (initial release / pre-release line).
- * - `manifestVersion < lastTag`: refused.
- * - `manifestVersion === lastTag && hasChangesSinceTag`: refused (bump `pack.json` and native manifests first).
- * - `manifestVersion === lastTag && !hasChangesSinceTag && !prerelease`: refused (already tagged).
+ * ADR-0069 §8 pack version gate for a pre-release, from `packTagState`: a version that was already
+ * tagged takes no more pre-releases once the pack has changed, and one behind the last tag none at all.
+ * Returns the reason to refuse, or null.
  */
-export function checkPackVersionGate({ packName, manifestVersion, tags, hasChangesSinceTag, prerelease = true }) {
-  parseSemver(manifestVersion);
-  const prefix = `pack-${packName}-v`;
-  const released = tags
-    .map((t) => t.trim())
-    .filter((t) => t.startsWith(prefix))
-    .map((t) => t.slice(prefix.length))
-    .filter((v) => /^\d+\.\d+\.\d+$/.test(v))
-    .sort(compareSemver);
-
-  if (released.length === 0) {
-    return { ok: true, lastTag: null };
+export function packVersionRefusal(packName, version, { lastVersion, cmp, changed }) {
+  if (cmp < 0) return `pack ${packName}: version ${version} is behind the last released tag pack-${packName}-v${lastVersion}`;
+  if (cmp === 0 && changed) {
+    return `pack ${packName}: version ${version} was already tagged as pack-${packName}-v${lastVersion}; bump pack.json and package.json before publishing changes`;
   }
-  const lastVersion = released[released.length - 1];
-  const lastTag = `${prefix}${lastVersion}`;
-  const cmp = compareSemver(manifestVersion, lastVersion);
-  if (cmp < 0) {
-    return {
-      ok: false,
-      lastTag,
-      reason: `pack ${packName}: version ${manifestVersion} is behind last released tag ${lastTag}`,
-    };
-  }
-  if (cmp === 0 && (hasChangesSinceTag || !prerelease)) {
-    return {
-      ok: false,
-      lastTag,
-      reason: `pack ${packName}: version ${manifestVersion} was already tagged as ${lastTag}; bump pack.json and package.json before publishing changes`,
-    };
-  }
-  return { ok: true, lastTag };
+  return null;
 }
 
 /** Compute the next free `<baseVersion>-rc.<N>` iteration skipping both private and public burned numbers. */
@@ -150,41 +106,13 @@ export function newestPackRc(versions) {
 }
 
 /**
- * A pack that depends on a sibling pack through `workspace:*` is published naming the exact
- * private version of that sibling — the newest private `-rc.N` the registry holds for it
- * (`siblingVersions`: sibling package name -> the versions the private registry lists for it).
- * A sibling with no `-rc.N` is a refusal, not a guess: a published `workspace:*` dependency
- * names nothing a consumer can install, so the sibling's own pre-release must exist first.
+ * The exact private version a pre-release names a sibling pack with: the newest `-rc.N` the private
+ * registry holds of it. None is a refusal, not a guess: the sibling's pre-release must exist first.
  */
-export function pinSiblingPackVersions(pkg, siblingVersions) {
-  const deps = pkg.dependencies ?? {};
-  const pinned = {};
-  let changed = false;
-  for (const [name, range] of Object.entries(deps)) {
-    if (!name.startsWith("@metaobjectsdev/pack-") || range !== "workspace:*") {
-      pinned[name] = range;
-      continue;
-    }
-    const rc = newestPackRc(siblingVersions[name] ?? []);
-    if (rc === null) {
-      throw new Error(
-        `${pkg.name} depends on sibling pack ${name} through workspace:*, and the private registry holds no -rc.N of it: publish ${name} first`,
-      );
-    }
-    pinned[name] = rc;
-    changed = true;
-  }
-  return changed ? { ...pkg, dependencies: pinned } : pkg;
-}
-
-/** Build the temporary publishable `package.json` for a pack pre-release (always restored on exit). */
-export function preparePackPackageJson(pkg, rcVersion, siblingVersions = {}) {
-  const out = { ...pinSiblingPackVersions(pkg, siblingVersions), version: rcVersion };
-  delete out.private;
-  if (Array.isArray(out.files) && !out.files.includes("CHANGELOG.md")) {
-    out.files = [...out.files, "CHANGELOG.md"];
-  }
-  return out;
+export function siblingRc(sibling, versions) {
+  const rc = newestPackRc(versions);
+  if (rc === null) throw new Error(`the private registry holds no -rc.N of ${PACK_SCOPE}${sibling}: publish ${sibling} first`);
+  return rc;
 }
 
 /** Extract the reported registry URL from `bun publish --dry-run` output. */
@@ -253,73 +181,28 @@ async function main() {
 
   const ok = (m) => console.log(`\x1b[32m✓\x1b[0m ${m}`);
   const root = REPO_ROOT;
-  const packDir = join(root, "packs", packName);
-  const manifestPath = join(packDir, "pack.json");
-  const tsDir = join(packDir, "typescript");
-  const pkgRel = join("packs", packName, "typescript", "package.json");
-  const pkgPath = join(root, pkgRel);
-  const changelogSrc = join(packDir, "CHANGELOG.md");
-  const changelogDst = join(tsDir, "CHANGELOG.md");
-
-  if (!existsSync(manifestPath)) throw new Error(`unknown pack "${packName}": ${manifestPath} not found`);
-  if (!existsSync(pkgPath)) throw new Error(`pack "${packName}" has no TypeScript port at ${tsDir}`);
-  if (!existsSync(changelogSrc)) throw new Error(`pack "${packName}" is missing ${changelogSrc}`);
+  const pack = readPack(packName);
 
   // Gate 0: manifest check.
   execFileSync("bun", ["scripts/check-pack-manifests.ts"], { cwd: root, stdio: "inherit" });
   ok("pack manifests valid");
 
-  // Gate 1: clean package.json + absent temporary CHANGELOG.md so restore never clobbers work.
-  const dirty = execFileSync("git", ["-C", root, "status", "--porcelain", "--", pkgRel], { encoding: "utf8" }).trim();
-  if (dirty !== "") {
-    throw new Error(`${pkgRel} has uncommitted changes; commit or stash them before running pack-prerelease`);
-  }
-  if (existsSync(changelogDst)) {
-    throw new Error(`${changelogDst} already exists; remove it before running pack-prerelease`);
-  }
+  const baseVersion = pack.manifest.version;
+  const packageName = pack.pkg.name;
 
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
-  const baseVersion = manifest.version;
-  const packageName = manifest.ports?.typescript?.package;
-  if (!packageName || pkg.name !== packageName) {
-    throw new Error(`pack ${packName}: package name mismatch between pack.json (${packageName}) and package.json (${pkg.name})`);
-  }
+  // Gate 1: pack version gate against pack-<name>-v* git tags.
+  const tagged = packTagState(packName, baseVersion);
+  const refusal = packVersionRefusal(packName, baseVersion, tagged);
+  if (refusal !== null) throw new Error(refusal);
+  ok(`pack version gate passed (${baseVersion}, ${tagged.lastVersion === null ? "first release line" : `last release ${tagged.lastVersion}`})`);
 
-  // Gate 2: pack version gate against pack-<name>-v* git tags.
-  const tags = execFileSync("git", ["-C", root, "tag", "--list", `pack-${packName}-v*`], { encoding: "utf8" })
-    .split("\n")
-    .filter(Boolean);
-  let hasChangesSinceTag = false;
-  if (tags.length > 0) {
-    const sorted = [...tags]
-      .filter((t) => new RegExp(`^pack-${packName}-v\\d+\\.\\d+\\.\\d+$`).test(t))
-      .sort((a, b) => compareSemver(a.slice(`pack-${packName}-v`.length), b.slice(`pack-${packName}-v`.length)));
-    const lastTag = sorted[sorted.length - 1];
-    if (lastTag) {
-      const diff = execFileSync("git", ["-C", root, "diff", "--name-only", lastTag, "HEAD", "--", `packs/${packName}`], {
-        encoding: "utf8",
-      }).trim();
-      hasChangesSinceTag = diff !== "";
-    }
-  }
-  const gate = checkPackVersionGate({
-    packName,
-    manifestVersion: baseVersion,
-    tags,
-    hasChangesSinceTag,
-    prerelease: true,
-  });
-  if (!gate.ok) throw new Error(gate.reason);
-  ok(`pack version gate passed (${baseVersion}${gate.lastTag ? `, last tag ${gate.lastTag}` : ", first release line"})`);
-
-  // Gate 3: registry target validation.
+  // Gate 2: registry target validation.
   const reg = loadRegistryConfig(root);
   ok(`private registry verified: ${reg.npmRegistry}`);
 
-  // Gate 4: lowest-published-core floor test.
+  // Gate 3: lowest-published-core floor test.
   if (!skipFloorTest) {
-    const floorRes = runCoreFloorTest(packName, { root });
+    const floorRes = await runCoreFloorTest([packName]);
     ok(`lowest-core floor test passed against ${floorRes.coreFloor}`);
   }
 
@@ -331,52 +214,30 @@ async function main() {
   const rcVersion = `${baseVersion}-rc.${iter}`;
   ok(`selected pre-release version: ${packageName}@${rcVersion}`);
 
-  // A sibling pack this one depends on through workspace:* is pinned to the newest private
-  // -rc.N of it; a sibling the registry holds none of refuses the publish. Their versions are
-  // fetched here, and the publishable manifest is built before anything on disk is touched.
-  const siblingVersions = {};
-  for (const [name, range] of Object.entries(pkg.dependencies ?? {})) {
-    if (!name.startsWith("@metaobjectsdev/pack-") || range !== "workspace:*") continue;
-    siblingVersions[name] = (await fetchNpmVersions(reg.npmRegistry, name, auth)) ?? [];
+  // The siblings' versions are read before anything is built.
+  const siblings = new Map();
+  for (const name of siblingPacks(pack.pkg)) {
+    siblings.set(name, siblingRc(name, (await fetchNpmVersions(reg.npmRegistry, `${PACK_SCOPE}${name}`, auth)) ?? []));
   }
-  const publishPkg = preparePackPackageJson(pkg, rcVersion, siblingVersions);
 
-  // Mutate package.json + copy CHANGELOG.md, always restoring in finally / signal handler.
-  const originalPkgText = readFileSync(pkgPath, "utf8");
-  const scratchHome = mkdtempSync(join(tmpdir(), `mo-pack-npmhome-${packName}-`));
-  let restored = false;
-  const restore = () => {
-    if (restored) return;
-    restored = true;
-    writeFileSync(pkgPath, originalPkgText, "utf8");
-    rmSync(changelogDst, { force: true });
-    rmSync(scratchHome, { recursive: true, force: true });
-  };
-  const onSig = (sig) => {
-    restore();
-    process.exit(sig === "SIGINT" ? 130 : 143);
-  };
-  process.on("SIGINT", onSig);
-  process.on("SIGTERM", onSig);
-
+  const scratch = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), `mo-pack-prerelease-${packName}-`));
   try {
-    writeFileSync(pkgPath, JSON.stringify(publishPkg, null, 2) + "\n", "utf8");
-    writeFileSync(changelogDst, readFileSync(changelogSrc, "utf8"), "utf8");
-
-    execFileSync("bun", ["run", "build"], { cwd: tsDir, stdio: "inherit" });
+    await buildPacks(inDependencyOrder([packName]));
+    const dest = join(scratch, "package");
+    assemblePack(pack, dest, { version: rcVersion, siblingRange: (name) => siblings.get(name) });
 
     writeFileSync(
-      join(scratchHome, ".npmrc"),
+      join(scratch, ".npmrc"),
       `@metaobjectsdev:registry=${reg.npmRegistry}\n${reg.npmRegistry.replace(/^https?:/, "")}:_authToken=${reg.token}\n`,
-      "utf8",
+      { encoding: "utf8", mode: 0o600 },
     );
-    const pubEnv = { ...process.env, HOME: scratchHome };
+    const pubEnv = { ...process.env, HOME: scratch };
 
-    // Gate 5: parse `bun publish --dry-run` and verify target registry verbatim.
-    const probe = execFileSync("bun", ["publish", "--dry-run", "--tag", "prerelease"], { cwd: tsDir, env: pubEnv, encoding: "utf8" });
+    // Gate 4: parse `bun publish --dry-run` and verify target registry verbatim.
+    const probe = execFileSync("bun", ["publish", "--dry-run", "--tag", "prerelease"], { cwd: dest, env: pubEnv, encoding: "utf8" });
     const seen = parseDryRunRegistry(probe);
     if (seen !== reg.npmRegistry) {
-      throw new Error(`bun publish --dry-run reported registry "${seen}", expected "${reg.npmRegistry}" — aborting`);
+      throw new Error(`bun publish --dry-run reported registry "${seen}", expected "${reg.npmRegistry}": aborting`);
     }
     ok(`bun publish target verified by dry-run: ${seen}`);
 
@@ -385,12 +246,10 @@ async function main() {
       return;
     }
 
-    execFileSync("bun", ["publish", "--tag", "prerelease"], { cwd: tsDir, env: pubEnv, stdio: "inherit" });
+    execFileSync("bun", ["publish", "--tag", "prerelease"], { cwd: dest, env: pubEnv, stdio: "inherit" });
     ok(`published ${packageName}@${rcVersion} to ${reg.npmRegistry}`);
   } finally {
-    process.off("SIGINT", onSig);
-    process.off("SIGTERM", onSig);
-    restore();
+    rmSync(scratch, { recursive: true, force: true });
   }
 }
 

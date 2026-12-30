@@ -3,11 +3,11 @@
 # Railway project wayfinder-us (platform railway), from the model and .metaobjects/settings.json.
 #
 # Checks the project against the model, for one environment, by name only:
-# every variable whose value Railway holds is set;
+# every key the services and logins read is in the environment; every variable whose value Railway holds is set;
 # `.railway/railway.ts` matches what Railway runs (`railway config plan`); each domain answers on the
 # health path. Exits 1 when a check fails. It prints names, never a value.
 #
-# Needs: railway (logged in), jq, npm, curl.
+# Needs: railway (logged in), each key in the environment variable of its name, jq, npm, curl.
 #
 #   bash deploy/railway/wayfinder-us/doctor.sh <environment>
 set -uo pipefail
@@ -27,13 +27,20 @@ ensure_sdk() {
   [ -d .railway/node_modules/railway ] || npm install --no-save --prefix .railway railway@3.17.0 >/dev/null
 }
 
+# in_environment <KEY>...
+in_environment() {
+  for n in "$@"; do
+    if [ -n "${!n:-}" ]; then ok "$n is set in the environment"; else bad "$n is not set in the environment"; fi
+  done
+}
+
 # on_railway <service> <environment> <NAME>...
 on_railway() {
   local names
   names=$(railway variable list --service "$1" --environment "$2" --json | jq -r 'if type == "object" then keys[] else .[].name end') || { bad "cannot list the variables of service $1 ($2)"; return; }
   local where="service $1 ($2)"; shift 2
   for n in "$@"; do
-    if grep -qx "$n" <<<"$names"; then ok "$n is set on $where"; else bad "$n is not listed on $where: set it (provision.sh --passwords, ../unexpressed.md), or see in Railway that it is sealed"; fi
+    if grep -qx "$n" <<<"$names"; then ok "$n is set on $where"; else bad "$n is not listed on $where: set it (sync-secrets.sh, provision.sh --passwords, ../unexpressed.md), or see in Railway that it is sealed"; fi
   done
 }
 
@@ -51,6 +58,7 @@ plan_clean() {
 case "$ENVIRONMENT" in
   production)
     link production || { echo 'doctor: cannot link environment production of Railway project wayfinder-us' >&2; exit 2; }
+    in_environment ROUTING_MAPS_API_KEY
     on_railway wayfinder-nightly-solve production DB_PASSWORD ROUTING_MAPS_API_KEY
     on_railway wayfinder-planner production DB_PASSWORD ROUTING_MAPS_API_KEY
     plan_clean production

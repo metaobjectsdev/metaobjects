@@ -12,7 +12,7 @@ releases with a verified one-command revert.
 
 | | |
 |---|---|
-| Registry | one Gitea instance serving npm, PyPI, NuGet, Maven and Cargo — the address is configuration (`MO_REGISTRY_BASE`), never a committed default; see [§7](#7-running-your-own-registry) |
+| Registry | one Gitea instance serving npm, PyPI, NuGet, Maven and Cargo — the address is configuration (`MO_REGISTRY_BASE`), never a committed default; see [§7](#7-pointing-the-tooling-at-a-registry) |
 | Reads | **anonymous** — a consumer needs the URL and the owner, no account and no token |
 | Writes | token only, in gitignored local config, never in a committed file |
 | Publisher | `bun run prerelease:publish` (`scripts/prerelease.mjs`) |
@@ -476,45 +476,41 @@ The publisher and the link helper are registry-agnostic; nothing else changes.
 
 Independent packs ([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)) carry
 their own versions and are never enumerated by core's `scripts/prerelease.mjs` or
-`scripts/release.mjs`. To publish a pack pre-release (`<pack-version>-rc.<N>`) to the same
-private registry for estate validation before flipping `publish: true`:
+`scripts/release.mjs`. Their public release is
+[Releasing a pack](../RELEASING.md#releasing-a-pack). To publish a test build
+(`<pack-version>-rc.<N>`) to the same private registry first:
 
 ```bash
-# Verify the pack builds and passes its smoke test against the lowest published core
-# allowed by packs/<name>/pack.json (1.4.0 for ">=1.4.0-0 <2.0.0"):
+# Install the pack beside the lowest published core its pack.json allows (1.4.0 for
+# ">=1.4.0 <2.0.0"), generate its worked example and verify it:
 bun scripts/pack-core-floor-test.mjs files
 
 # Publish @metaobjectsdev/pack-files@0.1.0-rc.<N> to the configured private npm registry
-# (enforces pack manifests, pack-<name>-v* tag gate, floor test, dry-run target check,
-# and always restores package.json and temporary CHANGELOG.md on exit):
+# (checks the manifests, the pack-<name>-v* tags, the floor test and the target registry; edits no
+# file in the repository):
 bun scripts/pack-prerelease.mjs files --dry-run
 bun scripts/pack-prerelease.mjs files
 ```
 
 `scripts/pack-prerelease.mjs` uses the same `MO_REGISTRY_BASE` / `MO_REGISTRY_OWNER` /
-`MO_REGISTRY_TOKEN` configuration and public-registry deny-list as `scripts/prerelease.mjs`.
+`MO_REGISTRY_TOKEN` configuration and public-registry deny-list as `scripts/prerelease.mjs`. It
+writes no row in `tools/prerelease/candidates.md`; add one by hand.
 
 ### The floor test, and a pack that needs a newer metamodel
 
 The floor test installs the pack against the **lowest** core version `pack.json`'s
-`ports.typescript.core` allows and composes the pack onto it. That is the right question for a
-pack written against vocabulary every core in the range carries — but a pack written against a
-metamodel newer than the floor cannot pass it: the composed registry is missing vocabulary, or
-a provider, the pack's definition needs, and the failure says nothing about the cores the pack
-will actually run on. Do not weaken the check to make it pass; skip it, and say why.
+`ports.typescript.core` allows. That is the right question for a pack written against vocabulary
+every core in the range carries. A pack written against a core that is not released yet cannot pass
+it. Do not weaken the check: publish that test build with `--skip-floor-test`, say why in its
+`candidates.md` row, and raise the pack's range before its public release, whose workflow has no
+such flag.
 
-Every pack's range is `>=1.4.0-0 <2.0.0`: each needs core 1.4, and the `-0` admits a 1.4.0 release
-candidate, which a plain `>=1.4.0` does not. The floor test installs 1.4.0 itself from the public
-registry, so until that release is published every pack publishes with `--skip-floor-test`; after
-it, none needs the flag.
-
-The packs publish in dependency order, and `pack-prerelease.mjs` enforces it: `cloudflare`
-depends on `config` and `delivery` through `workspace:*`, and the run pins each such dependency
-to the newest private `-rc.N` of that sibling — refusing the publish when the sibling has none
-yet. So the two the cloudflare pack stands on go first:
+A pack that needs another pack is pinned to that sibling's newest private `-rc.N`, and the publish
+is refused when the sibling has none. So the packs publish in dependency order, `delivery` and
+`config` before the platform packs:
 
 ```bash
-bun scripts/pack-prerelease.mjs config --skip-floor-test
-bun scripts/pack-prerelease.mjs delivery --skip-floor-test
-bun scripts/pack-prerelease.mjs cloudflare --skip-floor-test
+bun scripts/pack-prerelease.mjs config
+bun scripts/pack-prerelease.mjs delivery
+bun scripts/pack-prerelease.mjs cloudflare
 ```

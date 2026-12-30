@@ -116,9 +116,12 @@ An owned generator crate that fails to build, or a generator in it that panics, 
 with the compiler's or the panic's own message.
 
 There is no `migrate`, no `verify --db` and no `fmt` in `cargo meta`. Schema migrations run in your
-own migration tool (sqlx migrations, say), handed the schema `meta schema` prints; the Node
-`meta migrate` is the reference migration helper, one option, and the database check is the Node
-`meta verify --db` ([ADR-0015](../../spec/decisions/ADR-0015-single-shared-migrate-engine.md)).
+own migration tool (sqlx migrations, say), handed the schema `npx meta schema` prints;
+`npx meta migrate` is the reference migration helper, one option, and the database check is
+`npx meta verify --db` ([ADR-0015](../../spec/decisions/ADR-0015-single-shared-migrate-engine.md)).
+Those three are in the Node `meta` CLI (`npm i -D @metaobjectsdev/cli`), and so is
+[generating a deployment](../features/deployments.md): Node is needed on the machine that runs them,
+not in your running service.
 
 ## What `gen` writes
 

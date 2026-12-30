@@ -330,13 +330,14 @@ each one. Without the block the scripts have no such step.
 ```
 
 `key` is the **name** the token is kept under, never the token. `store` is one of `secrets.stores`;
-absent, it is `secrets.default`. The scripts read the token with `keys-axi`, so the store's `product`
-is `infisical` and it has a `project`. The address must be `https`; `http` is accepted for a loopback
+absent, it is `secrets.default`. The scripts read the token from the
+environment variable of that name; a store with `"reader": "keys-axi"` is read with that tool instead
+([settings](settings.md#secret-stores-and-the-config-pack)). The address must be `https`; `http` is accepted for a loopback
 host only (`localhost`, `127.x.x.x`, `[::1]`). It is written in the script and printed, so put no
 secret in it. Generation refuses settings that break one of these rules.
 
 The machine that runs `deploy.sh` needs the project's checkout, `meta` (the project's own in
-`node_modules`, else the one on the path), `keys-axi` and `curl`.
+`node_modules`, else the one on the path) and `curl`.
 
 **What is sent.** One snapshot for each system the script deployed, with the environment, the commit
 and the version of the deployment. The systemd pack writes a script for each app, so a system with

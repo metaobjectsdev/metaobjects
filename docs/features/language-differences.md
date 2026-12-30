@@ -22,7 +22,13 @@ team generates code with its own build tool (`dotnet meta`, `mvn metaobjects:*`,
 `meta agent-docs`, which writes the agent instructions. Install it per project with
 `npm i -D @metaobjectsdev/cli` and run it as `npx meta`. Node is needed on the machine that
 runs those commands (a developer machine, CI, the deploy step), not in your running
-service. `npx meta init --config-only` writes just `.metaobjects/config.json`, so a Maven- or
+service. **Your own migration tool does not remove that need:** the schema it applies is printed by
+`meta schema`, which is one of those commands. The exception is a tool that reads the generated code
+itself, as EF Core Migrations reads the generated `AppDbContext`.
+
+The [deployment packs](deployments.md) are the other place: they are npm packages the Node CLI loads,
+so generating a deployment needs Node on the machine that generates, whatever language the app is
+written in. `npx meta init --config-only` writes just `.metaobjects/config.json`, so a Maven- or
 pip-rooted project can point the Node CLI at its metadata without gaining a TypeScript
 project.
 

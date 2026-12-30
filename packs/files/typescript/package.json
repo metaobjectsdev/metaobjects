@@ -1,7 +1,6 @@
 {
   "name": "@metaobjectsdev/pack-files",
   "version": "0.1.0",
-  "private": true,
   "description": "MetaObjects files pack: @fileKey, @fileFormat and @fileListFormat field attributes, plus the zero-dependency recordCodecFile() generator for JSON, JSON Lines and flat key=value files.",
   "type": "module",
   "main": "./dist/index.js",
@@ -40,8 +39,8 @@
     "key-value"
   ],
   "peerDependencies": {
-    "@metaobjectsdev/metadata": ">=1.4.0-0 <2.0.0",
-    "@metaobjectsdev/codegen-ts": ">=1.4.0-0 <2.0.0"
+    "@metaobjectsdev/metadata": ">=1.4.0 <2.0.0",
+    "@metaobjectsdev/codegen-ts": ">=1.4.0 <2.0.0"
   },
   "devDependencies": {
     "@metaobjectsdev/metadata": "workspace:*",

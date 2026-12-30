@@ -4,6 +4,11 @@ A directory here is an **independent pack**: vocabulary, generators and runtime 
 that is not part of core, built and versioned as if it were its own repository
 ([ADR-0069](../spec/decisions/ADR-0069-independent-packs.md)).
 
+**To use one, install it from npm**, for example `npm install --save-dev @metaobjectsdev/pack-compose`. Generating
+needs Node.js on the machine that generates, whatever language your app is written in. For the deployment packs,
+follow [Generate a deployment](../docs/features/deployments.md). All of them are `preview`. The rest of this page is
+for people who work on a pack.
+
 | Pack | What it declares | Requires | Ports |
 |---|---|---|---|
 | [`config`](config/README.md) | settings groups, `@secret` / `@envName` / `@phase`; `.env.example`, key manifest and `.keys-axi.toml` generators, the last two reading secret stores from `secrets.stores` in `.metaobjects/settings.json` | core | TypeScript |
@@ -40,8 +45,8 @@ packs/<name>/
     conformance/<scenario>/    load fixtures, in the shared format; providers.json names the pack
     ERROR-CODES.json           only if the pack defines error codes of its own
   typescript/           @metaobjectsdev/pack-<name>, a member of the root Bun workspace
-    package.json        peer @metaobjectsdev/metadata in the core range, dev workspace:*,
-                        a "typecheck" script, "private": true while unpublished
+    package.json        peer @metaobjectsdev/metadata in the core range, and as a dev
+                        dependency workspace:*, a "typecheck" script, public npm fields
     src/index.ts        exports `provider`, whose id is pack.json's id
     conformance-expected-failures.json   optional: the TypeScript port's known gaps
   java/ kotlin/ python/ csharp/ rust/   only for the ports pack.json lists
@@ -56,7 +61,7 @@ packs/<name>/
   "stability": "preview",
   "requires": { "metamodel": ">=1.3 <2", "packs": {} },
   "ports": {
-    "typescript": { "package": "@metaobjectsdev/pack-<name>", "core": ">=1.4.0-0 <2.0.0", "publish": false }
+    "typescript": { "package": "@metaobjectsdev/pack-<name>", "core": ">=1.4.0 <2.0.0", "publish": true }
   }
 }
 ```
@@ -70,7 +75,7 @@ packs/<name>/
 | `requires.packs` | `{ "<pack id>": "<range>" }` for packs in this directory, each range bounded |
 | `ports.<port>.package` | npm `@metaobjectsdev/pack-<name>`, Maven `com.metaobjects.packs:<name>` (Kotlin `com.metaobjects.packs:<name>-<suffix>`), PyPI `metaobjects-pack-<name>`, NuGet `MetaObjects.Packs.<Name>`, Cargo `metaobjects-pack-<name>` |
 | `ports.<port>.core` | the core range that port's native manifest states (npm peer range, NuGet `[1.3.0,2.0.0)`, PyPI `>=1.3,<2`, ...) |
-| `ports.<port>.publish` | `false` until an estate project runs the pack with the drift gate enforced |
+| `ports.<port>.publish` | `true` for a pack released on that port's registry ([Releasing a pack](../docs/RELEASING.md#releasing-a-pack)); `false` for one that is not ready, whose npm package is then `private` |
 
 `scripts/check-pack-manifests.ts` (the `gates` lane) checks every field and checks that each
 native manifest agrees with it.

@@ -1,8 +1,7 @@
 {
   "name": "@metaobjectsdev/pack-cloudflare",
   "version": "0.1.0",
-  "description": "The cloudflare pack: for apps placed on a target whose platform's emitter is wrangler, a Worker's wrangler.jsonc or a Pages project's deploy, a token-scoped wrangler wrapper, the deploy, secret sync and doctor scripts, a deploy skill and the unexpressed facts (ADR-0069 independent pack, preview).",
-  "private": true,
+  "description": "MetaObjects cloudflare pack: generates a Worker's wrangler.jsonc or a Pages project's deploy, with the deploy, secret sync and doctor scripts and a token-scoped wrangler wrapper.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -23,13 +22,13 @@
     "typecheck": "tsc -p tsconfig.typecheck.json"
   },
   "dependencies": {
-    "@metaobjectsdev/pack-config": "workspace:*",
-    "@metaobjectsdev/pack-delivery": "workspace:*"
+    "@metaobjectsdev/pack-config": "workspace:^",
+    "@metaobjectsdev/pack-delivery": "workspace:^"
   },
   "peerDependencies": {
-    "@metaobjectsdev/codegen-ts": ">=1.4.0-0 <2.0.0",
-    "@metaobjectsdev/metadata": ">=1.4.0-0 <2.0.0",
-    "@metaobjectsdev/sdk": ">=1.4.0-0 <2.0.0"
+    "@metaobjectsdev/codegen-ts": ">=1.4.0 <2.0.0",
+    "@metaobjectsdev/metadata": ">=1.4.0 <2.0.0",
+    "@metaobjectsdev/sdk": ">=1.4.0 <2.0.0"
   },
   "devDependencies": {
     "@metaobjectsdev/codegen-ts": "workspace:*",
@@ -37,5 +36,20 @@
     "@metaobjectsdev/sdk": "workspace:*",
     "ajv": "^8.20.0"
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "author": "MetaObjects contributors",
+  "homepage": "https://metaobjects.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/metaobjectsdev/metaobjects.git",
+    "directory": "packs/cloudflare/typescript"
+  },
+  "keywords": [
+    "metaobjects",
+    "cloudflare",
+    "cloudflare-workers",
+    "wrangler",
+    "deployment",
+    "codegen"
+  ]
 }

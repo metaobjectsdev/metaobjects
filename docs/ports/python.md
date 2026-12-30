@@ -6,11 +6,11 @@ shared corpora, the FR-004 render engine, and the entity / payload / router
 codegen. **Keep your ORM:** the `entity` generator writes Pydantic v2 models (Pydantic 2.8 or later:
 a `validator.regex` field passes a compiled `re.ASCII` pattern, whose flags Pydantic keeps from 2.8)
 with no ORM of any kind, so your SQLAlchemy or Django models stay hand-written beside them. Schema migrations run in your own
-migration tool (Alembic, say), handed the schema `meta schema` prints; the Node `meta migrate` is
+migration tool (Alembic, say), handed the schema the Node command `meta schema` prints; `meta migrate` is
 the reference migration helper, one option (ADR-0015). The Python port has no `migrate` command
 by design.
 
-> **The reference migration helper and the database check run in the Node `meta` tool.** `metaobjects` generates and verifies code. If you take the reference helper for migrations (`npx meta migrate`, `npx meta migrate apply-pending`) rather than your own tool, or check a live database against the model (`npx meta verify --db`), you need Node: `npm i -D @metaobjectsdev/cli`, then `npx meta init --config-only` to point it at your metadata. Node is needed where migrations are written or applied, not in your running service. What else behaves differently in this port is listed in [What differs by language](../features/language-differences.md).
+> **The database schema comes from the Node `meta` tool.** `metaobjects` generates and verifies code. Printing the schema for your own migration tool (`npx meta schema`), the reference migration helper (`npx meta migrate`, `npx meta migrate apply-pending`) and checking a live database against the model (`npx meta verify --db`) need Node: `npm i -D @metaobjectsdev/cli`, then `npx meta init --config-only` to point it at your metadata. So does [generating a deployment](../features/deployments.md). Node is needed on the machine that runs those commands, not in your running service. What else behaves differently in this port is listed in [What differs by language](../features/language-differences.md).
 
 ## Regeneration and hand edits
 

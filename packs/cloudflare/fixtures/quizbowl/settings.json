@@ -16,9 +16,10 @@
   },
   "secrets": {
     "stores": {
-      "production": { "product": "infisical", "project": "quiz", "env": "prod" },
-      "staging": { "product": "infisical", "project": "quiz", "env": "staging" }
+      "production": { "product": "infisical", "project": "quiz", "env": "prod", "reader": "keys-axi" },
+      "staging": { "product": "infisical", "project": "quiz", "env": "staging", "reader": "keys-axi" }
     },
+    "generated": { "cloudflare": "production" },
     "adopted": "production",
     "default": "production"
   },

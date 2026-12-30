@@ -1,0 +1,119 @@
+name: publish-packs
+
+# Publishes the independent packs (`packs/*`, ADR-0069) to npm, and no core package. A core release
+# (publish-npm.yml) never publishes a pack. Built like that workflow: npm trusted publishing, so no
+# npm token is stored anywhere, and each package carries provenance.
+#
+# WHICH packs, and in WHAT ORDER, comes from `scripts/pack-release.mjs`: every pack whose `pack.json`
+# says `publish: true` and whose version is newer than its last `pack-<name>-v<X.Y.Z>` tag. Each pack
+# has its own version. Pushing a tag publishes nothing; the tags are made after the publish
+# (docs/RELEASING.md, "Releasing a pack").
+#
+# Two jobs, so the one that installs dependencies and runs the build cannot publish:
+#   pack     builds, checks and packs, installs the result beside the published core, rehearses.
+#   publish  the only job with `id-token: write`; uploads the files `pack` made.
+#
+# One-time setup per name: `scripts/npm-register-trusted-publisher.sh --packs`, at most 2 days before
+# the first publish. npm binds the registration to this repository and this FILE NAME.
+#
+# Manual run only, and a dry run unless `dry_run` is unticked: it stops after `pack`, which has no
+# permission to publish.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build, pack, check and rehearse only; publish nothing'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Two runs of one release would race on a version npm keeps for good.
+concurrency:
+  group: publish-packs
+  cancel-in-progress: false
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read     # reads the result of the test run
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the plan compares each pack with its own pack-<name>-v* tag
+          persist-credentials: false
+
+      # The packs' own tests run in the `packs` lane of that run (scripts/check-release-ci.mjs).
+      - name: Tests are green on this commit
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-release-ci.mjs
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+
+      # Node 24 carries an npm with trusted publishing (11.5.1 or later; the script checks).
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install + build
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+
+      - name: Pack manifests agree
+        run: bun scripts/check-pack-manifests.ts
+
+      # A stranger's install: npm puts the packed files beside the lowest core release they accept,
+      # and each worked example has to generate the committed files and verify clean.
+      - name: Install and generate beside the published core
+        run: bun scripts/pack-core-floor-test.mjs --all
+
+      - name: Pack what was bumped
+        run: node scripts/pack-release.mjs pack "${RUNNER_TEMP}/npm-packages"
+
+      - name: Rehearse the publish (dry run)
+        run: node scripts/npm-tarballs.mjs publish "${RUNNER_TEMP}/npm-packages" --dry-run
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pack-packages
+          path: ${{ runner.temp }}/npm-packages
+          if-no-files-found: error
+
+  publish:
+    needs: pack
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write   # lets npm check this workflow's identity in place of a token
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # No `registry-url:`. It would write an .npmrc that names a token this job does not have.
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: pack-packages
+          path: ${{ runner.temp }}/npm-packages
+
+      # npm versions are permanent. If this stops part way, use "Re-run failed jobs": it uploads the
+      # same files and skips the packages that are already on npm.
+      - name: Publish in dependency order
+        run: node scripts/npm-tarballs.mjs publish "${RUNNER_TEMP}/npm-packages"

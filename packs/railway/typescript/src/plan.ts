@@ -32,7 +32,6 @@ import {
   type MetaData,
   type MetaRoot,
 } from "@metaobjectsdev/metadata";
-import { STORE_PRODUCT_INFISICAL, infisicalPlace } from "@metaobjectsdev/pack-config";
 import {
   ADDRESS_RESOLVED,
   BUILD_SUBTYPE_STATIC,
@@ -47,19 +46,23 @@ import {
   isExistingResource,
   namesContract,
   nodeAddress,
+  placesProblem,
   providers,
   provisioningSql,
   publicHosts,
   publicPaths,
   readBuild,
   readProcesses,
+  readableKey,
   refList,
   regionOf,
+  secretPlace,
   stringAttr,
   volumeMounts,
   type Build,
   type EstateTargets,
   type KeySource,
+  type SecretPlace,
   type Lifespan,
   type NamesContract,
   type NameVariable,
@@ -143,13 +146,6 @@ export class RailwayError extends Error {
   }
 }
 
-/** Where a secret's value is copied from, when a script can copy it. */
-export interface InfisicalKey {
-  readonly project: string;
-  readonly env: string;
-  readonly key: string;
-}
-
 export interface Variable {
   readonly name: string;
   /** What gives it, for the comment beside it. */
@@ -160,8 +156,8 @@ export interface Variable {
   readonly release?: true;
   /** A secret's key-store name. */
   readonly key?: string;
-  /** The Infisical key sync-secrets.sh copies it from. */
-  readonly copy?: InfisicalKey;
+  /** Where sync-secrets.sh reads the value it copies, when it can. */
+  readonly copy?: SecretPlace;
 }
 
 export interface Service {
@@ -198,7 +194,7 @@ export interface Login {
   readonly name: string;
   readonly password:
     | { readonly kind: "generate"; readonly to: readonly { readonly service: string; readonly variable: string }[] }
-    | { readonly kind: "copy"; readonly from: InfisicalKey };
+    | { readonly kind: "copy"; readonly from: SecretPlace };
 }
 
 export interface Database {
@@ -238,14 +234,18 @@ export interface Project {
   readonly environments: RailwayEnvironment[];
 }
 
+/** Every key the scripts read for one environment. */
+export const placesRead = (env: RailwayEnvironment): SecretPlace[] => [
+  ...env.services.flatMap((s) => s.variables.flatMap((v) => (v.copy === undefined ? [] : [v.copy]))),
+  ...env.databases.flatMap((d) => d.logins.flatMap((l) => (l.password.kind === "copy" ? [l.password.from] : []))),
+];
+
 /** What says which release an uploaded service is, as stamp.sh names it. */
 export const RELEASE_VARIABLES = ["RELEASE_COMMIT", "RELEASE_VERSION", "RELEASE_CREATED", "RELEASE_REPOSITORY", "RELEASE_MODEL"] as const;
 
 const LIFESPAN_EPHEMERAL: Lifespan = "ephemeral";
 const OUTPUT_ADDRESS = "address";
 const PORT = "PORT";
-/** A name a shell can read from its environment, which is how keys-axi hands a key to a command. */
-const SHELL_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 const kebab = (s: string): string => toKebabCase(s);
 export const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -314,6 +314,8 @@ class Planner {
         for (const s of env.services) this.variables(env, s);
         for (const d of env.databases) this.logins(env, d);
       }
+      const unread = placesProblem(p.environments.map((e) => ({ name: e.node.name, places: placesRead(e) })));
+      if (unread !== undefined) this.problem(ERR_RAILWAY_SETTING, `Railway project "${p.name}": ${unread}`);
     }
     return this.projects.sort((a, b) => cmp(a.platform, b.platform) || cmp(a.slug, b.slug));
   }
@@ -558,7 +560,7 @@ class Planner {
     for (const l of d.script?.logins ?? []) {
       const to = env.services.flatMap((s) => s.variables.filter((v) => v.key === l.key).map((v) => ({ service: s.name, variable: v.name })));
       const store = this.store(env, l.keySource);
-      const from = this.infisical(store, l.key);
+      const from = this.readable(store, l.key);
       if (from !== undefined) d.logins.push({ name: l.name, password: { kind: "copy", from } });
       else if (l.keySource === "generated" && store?.store.product === STORE_PRODUCT_RAILWAY && to.length > 0) d.logins.push({ name: l.name, password: { kind: "generate", to } });
       else {
@@ -576,16 +578,16 @@ class Planner {
     return source === "adopted" ? resolveAdoptedStore(this.settings, env.node.name) : resolveGeneratedStore(this.settings, env.target);
   }
 
-  private infisical(store: ResolvedStore | undefined, key: string): InfisicalKey | undefined {
-    if (store?.store.product !== STORE_PRODUCT_INFISICAL || !SHELL_NAME.test(key)) return undefined;
-    const { product, ...values } = store.store;
-    const { project, env } = infisicalPlace({ name: store.name, product, values: values as Record<string, string> });
-    if (project === undefined) {
-      const message = `secrets.stores.${store.name}.project is not set: give the Infisical project its keys are in`;
-      if (!this.problems.some((p) => p.message === message)) this.problem(ERR_RAILWAY_SETTING, message);
+  /** Where the scripts read `key`: undefined when they cannot, so that it is set by hand. */
+  private readable(store: ResolvedStore | undefined, key: string): SecretPlace | undefined {
+    // Railway never gives a sealed variable's value back.
+    if (store === undefined || store.store.product === STORE_PRODUCT_RAILWAY) return undefined;
+    const place = secretPlace(store, key);
+    if ("problem" in place) {
+      if (!this.problems.some((p) => p.message === place.problem)) this.problem(ERR_RAILWAY_SETTING, place.problem);
       return undefined;
     }
-    return { project, env, key };
+    return readableKey(place) ? place : undefined;
   }
 
   // ── services ───────────────────────────────────────────────────────────────────────────────
@@ -817,7 +819,7 @@ class Planner {
     }
     if (v.secret === true && v.key !== undefined) {
       const store = this.store(env, v.keySource, v.credential);
-      const copy = this.infisical(store, v.key);
+      const copy = this.readable(store, v.key);
       const from = `key ${v.key}, in store ${store?.name ?? "(none named)"}`;
       return { name: v.name, from, key: v.key, ...(copy !== undefined ? { copy } : {}) };
     }

@@ -526,8 +526,8 @@ files before it promotes that section. To write a release section by hand ahead 
 
 - The JS/TS **workspace root is the repo root** (`/package.json`), globbing
   `server/typescript/packages/*` + `client/web/packages/*` (and the private `examples/dynamic-grid`,
-  plus the private pack workspaces under `packs/*/typescript` (ADR-0069) — no core release
-  publishes anything from either). This is what makes `workspace:*`
+  plus the pack workspaces under `packs/*/typescript` (ADR-0069), which
+  [release on their own](#releasing-a-pack) — no core release publishes anything from either). This is what makes `workspace:*`
   resolve uniformly at publish time — don't move it.
 - **npm trusted publishing (default route, `publish-npm.yml`).** `publish-npm.yml` has no
   tag trigger; it is started manually on the pushed release commit (`dry_run=true`, then
@@ -550,7 +550,8 @@ files before it promotes that section. To write a release section by hand ahead 
     registered again. The workflow must run on a GitHub-hosted runner.
   - A trusted publisher can only be registered on a package that EXISTS, so the workflow cannot
     publish a brand-new name — stage it (`--stage`, which creates new packages) or publish it
-    once from an interactive `npm login`.
+    once from an interactive `npm login`. The script does the first of these itself: it stages an
+    empty `0.0.1` of a name npm does not have, and registers it.
 - **An npm with `npm stage`, and a login — only for the `--stage` fallback.** When `--stage` is
   passed, `scripts/release.mjs` probes for the command (`npm stage --help`) and checks `npm whoami`
   in its preflight, before the version bump is committed. **Any token type stages** — a Granular
@@ -899,13 +900,49 @@ maintenance-branch procedure either, because core can be cut from `main` with pa
 flight.
 
 A pack is released on its own, tagged `pack-<name>-v<version>`. Core's tag patterns, the site
-deploy and the metamodel gate's baseline all ignore that tag. A pack stays unpublished
-(`"publish": false` in `pack.json`, `"private": true` on its npm package) until an estate
-project runs it with the drift gate enforced. A pack's prerelease path — publishing it to the
-private registry for that adopter run — does not exist yet (`docs/features/prerelease.md`
-covers the core lockstep set only) and is built in a follow-up before the first adopter run.
-The pack release script, the pack version gate and the test against the lowest published core
-in its range are built before that first publish.
+deploy and the metamodel gate's baseline all ignore that tag. A pack that is not ready says
+`"publish": false` in `pack.json` and `"private": true` in its npm package, and no route
+publishes it. Test builds go to the private registry first
+([prerelease.md section 8](features/prerelease.md#8-independent-packs-packs)).
+
+### Releasing a pack
+
+npm only, by `publish-packs.yml` (trusted publishing, no stored token). Pushing a tag publishes
+nothing.
+
+1. **Bump and merge.** For each pack that goes out: the version in `packs/<name>/pack.json` and in
+   `packs/<name>/typescript/package.json`, and its section in `packs/<name>/CHANGELOG.md`. A pack
+   that is released on top of a changed sibling needs that sibling bumped too; the plan refuses
+   otherwise. `node scripts/pack-release.mjs plan` shows what goes out, in order.
+2. **A name npm does not have yet: register it, once, at most two days before the publish.** The
+   owner runs it with an interactive login and 2FA:
+
+   ```bash
+   scripts/npm-register-trusted-publisher.sh --packs --dry-run   # what it would do; needs no login
+   scripts/npm-register-trusted-publisher.sh --packs
+   ```
+
+   npm registers a publisher only for a package it knows, so the script first stages an empty
+   `0.0.1` of each new name, which nobody can install. **Never approve that staged version.** A name
+   registered earlier keeps its registration, and the script names it under `NOT registered`, because
+   npm takes one per package.
+3. **Dry run on the merged commit.** Actions → `publish-packs` → Run workflow, with `dry_run`
+   ticked, or `gh workflow run publish-packs.yml -f dry_run=true`. It builds and packs, installs the
+   result beside the lowest core release the packs accept, generates and verifies each worked
+   example, and rehearses the upload.
+4. **Publish.** The same with `dry_run` unticked (`-f dry_run=false`). It refuses a commit whose
+   `local-ci` run is not green. A run that stops half-way can be started again: a version npm already
+   has is skipped.
+5. **Look, then tag.** `npm view @metaobjectsdev/pack-<name> dist-tags` must say `latest` is the new
+   version. `bun scripts/pack-core-floor-test.mjs --all --registry https://registry.npmjs.org`
+   installs what npm serves and generates with it. Then `node scripts/pack-release.mjs tag` prints the
+   tag command of each live version; push those tags.
+
+**If npm refuses to register a publisher for a name that has only a staged version**, publish that
+name once by hand: `node scripts/pack-release.mjs pack <dir>` on the merged commit, then
+`npm publish <dir>/<file>.tgz --access public` from an interactive login, in the order
+`<dir>/packages.json` lists them; then run the script of step 2. Such a version carries no
+provenance, and later ones do.
 
 # Releasing the C# packages to NuGet
 

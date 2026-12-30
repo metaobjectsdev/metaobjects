@@ -20,6 +20,10 @@
  *    peer range (never a dependency, so a project never gets a second copy of
  *    `@metaobjectsdev/metadata`), a `workspace:*` dev dependency to build against core's
  *    working tree, a `typecheck` script, and the pinned vocabulary the pack lane checks.
+ *    Every core package is a peer at the one range, and a pack it depends on at run time is
+ *    `workspace:^`, which ships as `^<version>` and has to agree with `requires.packs`.
+ *  - TypeScript, published (`publish: true`): what npm's page and an install need, which is a
+ *    description, the licence, the repository with this directory, and the files that ship.
  *
  * Usage: bun scripts/check-pack-manifests.ts [--root <dir>]
  */
@@ -43,6 +47,8 @@ import {
 const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const SEMVER = /^\d+\.\d+\.\d+$/;
 const CORE_NPM = "@metaobjectsdev/metadata";
+const PACK_SCOPE = "@metaobjectsdev/pack-";
+const REPOSITORY = "https://github.com/metaobjectsdev/metaobjects.git";
 
 /**
  * A range is bounded when it states an upper limit: `<X` or `<=X` (npm, PyPI, Cargo), a
@@ -61,7 +67,7 @@ function readText(path: string): string | undefined {
 
 type Problems = string[];
 
-function checkTypeScript(name: string, m: PackManifest, dir: string, out: Problems): void {
+function checkTypeScript(name: string, m: PackManifest, dir: string, out: Problems, root: string): void {
   const entry = m.ports.typescript;
   if (entry === undefined) return;
   const where = `packs/${name}/typescript/package.json`;
@@ -74,6 +80,13 @@ function checkTypeScript(name: string, m: PackManifest, dir: string, out: Proble
     name?: string;
     version?: string;
     private?: boolean;
+    description?: string;
+    license?: string;
+    author?: string;
+    homepage?: string;
+    keywords?: string[];
+    repository?: { url?: string; directory?: string };
+    files?: string[];
     scripts?: Record<string, string>;
     dependencies?: Record<string, string>;
     peerDependencies?: Record<string, string>;
@@ -84,14 +97,44 @@ function checkTypeScript(name: string, m: PackManifest, dir: string, out: Proble
   if ((pkg.private === true) !== !entry.publish) {
     out.push(`${where}: "private" must be ${!entry.publish} while pack.json says publish: ${entry.publish}`);
   }
-  const peer = pkg.peerDependencies?.[CORE_NPM];
-  if (peer !== entry.core) out.push(`${where}: peerDependencies["${CORE_NPM}"] is "${peer}", pack.json says "${entry.core}"`);
+  for (const dep of new Set([CORE_NPM, ...Object.keys(pkg.peerDependencies ?? {}).filter((d) => d.startsWith("@metaobjectsdev/"))])) {
+    const peer = pkg.peerDependencies?.[dep];
+    if (peer !== entry.core) out.push(`${where}: peerDependencies["${dep}"] is "${peer}", pack.json says "${entry.core}"`);
+  }
   if (pkg.devDependencies?.[CORE_NPM] !== "workspace:*") {
     out.push(`${where}: devDependencies["${CORE_NPM}"] must be "workspace:*" so the pack builds against core's working tree`);
   }
   for (const dep of Object.keys(pkg.dependencies ?? {})) {
     if (dep.startsWith("@metaobjectsdev/") && !dep.startsWith("@metaobjectsdev/pack-")) {
       out.push(`${where}: "${dep}" is a dependency; a core package must be a peer dependency (one copy per project)`);
+    }
+  }
+  for (const [dep, range] of Object.entries(pkg.dependencies ?? {})) {
+    if (!dep.startsWith(PACK_SCOPE)) continue;
+    if (range !== "workspace:^") out.push(`${where}: dependencies["${dep}"] is "${range}", must be "workspace:^", which ships as ^<version>`);
+    const sibling = dep.slice(PACK_SCOPE.length);
+    if (!existsSync(join(root, "packs", sibling, PACK_MANIFEST))) continue; // requires.packs reports it
+    const target = JSON.parse(readFileSync(join(root, "packs", sibling, PACK_MANIFEST), "utf8")) as PackManifest;
+    const required = m.requires?.packs?.[packProviderId(sibling)];
+    if (required !== undefined && !Bun.semver.satisfies(target.version, required)) {
+      out.push(`packs/${name}/${PACK_MANIFEST}: requires "${packProviderId(sibling)}" ${required}, and packs/${sibling} is ${target.version}`);
+    }
+    if (entry.publish && target.ports.typescript?.publish !== true) {
+      out.push(`${where}: is published and depends on "${dep}", which is not`);
+    }
+  }
+  if (entry.publish) {
+    for (const key of ["description", "author", "homepage"] as const) {
+      if (!pkg[key]) out.push(`${where}: a published pack needs "${key}"`);
+    }
+    if (pkg.license !== "Apache-2.0") out.push(`${where}: a published pack needs "license": "Apache-2.0"`);
+    if (!(pkg.keywords ?? []).includes("metaobjects")) out.push(`${where}: a published pack needs the keyword "metaobjects"`);
+    // npm refuses a publish with provenance when the repository is not the one the workflow runs in.
+    if (pkg.repository?.url !== REPOSITORY || pkg.repository.directory !== `packs/${name}/typescript`) {
+      out.push(`${where}: "repository" must be ${REPOSITORY} with the directory packs/${name}/typescript`);
+    }
+    for (const f of ["dist", "src", "README.md"]) {
+      if (!(pkg.files ?? []).includes(f)) out.push(`${where}: "files" must list "${f}"`);
     }
   }
   if (pkg.scripts?.typecheck === undefined) out.push(`${where}: needs a "typecheck" script (the packs lane runs it)`);
@@ -173,7 +216,7 @@ function checkRust(name: string, m: PackManifest, dir: string, out: Problems): v
 }
 
 /** Each port's native-manifest check, one per port so a new port cannot fall through to another's. */
-const NATIVE_CHECKS: Record<PackPort, (name: string, m: PackManifest, dir: string, out: Problems) => void> = {
+const NATIVE_CHECKS: Record<PackPort, (name: string, m: PackManifest, dir: string, out: Problems, root: string) => void> = {
   typescript: checkTypeScript,
   java: (name, m, dir, out) => checkMaven("java", name, m, dir, out),
   kotlin: (name, m, dir, out) => checkMaven("kotlin", name, m, dir, out),
@@ -235,7 +278,7 @@ export function checkPackManifests(root: string = REPO_ROOT): string[] {
       if (typeof entry.publish !== "boolean") out.push(`${where}: ports.${port}.publish must be true or false`);
       if (!present) continue;
       const dir = join(base, port);
-      NATIVE_CHECKS[port](name, m, dir, out);
+      NATIVE_CHECKS[port](name, m, dir, out, root);
     }
   }
   return out;

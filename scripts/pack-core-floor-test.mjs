@@ -1,167 +1,198 @@
 #!/usr/bin/env bun
 /**
- * ADR-0069 §8 — Lowest-published-core compatibility test for an independent pack.
+ * ADR-0069 §8: do packs install and generate for somebody who has only npm?
  *
- * Installs the pack's packed tarball against the LOWEST published core version
- * allowed by `packs/<name>/pack.json` (`ports.typescript.core`, e.g. `1.3.0` for
- * `>=1.3.0 <2.0.0`) in an isolated scratch directory outside the repo, then loads
- * the pack's provider against that published core and runs a real smoke check.
+ * Installs packs with `npm install` into an empty project outside the repository, beside the LOWEST
+ * published core their `pack.json` allows (`ports.typescript.core`, e.g. `1.4.0` for
+ * `>=1.4.0 <2.0.0`). Then, under Node, `meta gen` runs on every estate a pack keeps under
+ * `packs/<name>/fixtures/<estate>/`, the result has to match `test/golden/<estate>/` byte for byte,
+ * and `meta verify --codegen` has to pass.
  *
  * Usage:
- *   bun scripts/pack-core-floor-test.mjs <pack-name> [--core-version <X.Y.Z>]
+ *   bun scripts/pack-core-floor-test.mjs <pack>... | --all   # packages built and packed from this tree
+ *       [--core-version <X.Y.Z>]      # another core than the lowest
+ *       [--registry <url>]            # packages from a registry instead; https://registry.npmjs.org
+ *                                     # is the check to run right after a publish
+ *       [--tag <dist-tag>]            # with --registry: that tag, not the version in pack.json
  */
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { REPO_ROOT, inDependencyOrder, packReleases, publishedPacks, readPack } from "./lib/pack-package.mjs";
+import { compareSemver } from "./lib/pack-versions.mjs";
 
-const REPO_ROOT = join(fileURLToPath(new URL("..", import.meta.url)));
-
-/** Extract the lowest X.Y.Z version floor from a bounded SemVer range (e.g. `>=1.3.0 <2.0.0` -> `1.3.0`). */
+/**
+ * Extract the lowest X.Y.Z version floor from a bounded SemVer range (e.g. `>=1.3.0 <2.0.0` -> `1.3.0`).
+ * @param {unknown} range
+ */
 export function extractCoreFloor(range) {
   if (typeof range !== "string" || range.trim() === "") {
     throw new Error(`extractCoreFloor: range must be a non-empty string, got ${JSON.stringify(range)}`);
   }
   const match = range.match(/(?:>=|\^|~)?\s*(\d+\.\d+\.\d+)/);
-  if (!match) {
+  if (match?.[1] === undefined) {
     throw new Error(`extractCoreFloor: could not extract an X.Y.Z floor from range "${range}"`);
   }
   return match[1];
 }
 
-/** Collect core `@metaobjectsdev/*` peer dependencies (excluding sibling packs) pinned to `coreFloor`. */
-export function floorCoreDependencies(pkg, coreFloor) {
-  const peers = pkg.peerDependencies ?? {};
-  const deps = {};
-  for (const [name] of Object.entries(peers)) {
-    if (!name.startsWith("@metaobjectsdev/")) continue;
-    if (name.startsWith("@metaobjectsdev/pack-")) continue;
-    deps[name] = coreFloor;
-  }
-  if (!deps["@metaobjectsdev/metadata"]) {
-    deps["@metaobjectsdev/metadata"] = coreFloor;
-  }
-  return deps;
+/**
+ * The estates of a pack that have a golden tree: what the check generates and compares.
+ * @param {{ dir: string, tsDir: string }} pack
+ */
+export function goldenEstates({ dir, tsDir }) {
+  const fixtures = join(dir, "fixtures");
+  if (!existsSync(fixtures)) return [];
+  return readdirSync(fixtures).filter((e) => existsSync(join(fixtures, e, `meta.${e}.yaml`)) && existsSync(join(tsDir, "test/golden", e))).sort();
 }
 
-function runCmd(cmd, args, cwd, env = process.env) {
-  return execFileSync(cmd, args, { cwd, env, encoding: "utf8", stdio: "pipe" });
-}
+const exec = promisify(execFile);
 
-export function runCoreFloorTest(packName, opts = {}) {
-  const root = opts.root ?? REPO_ROOT;
-  const packDir = join(root, "packs", packName);
-  const manifestPath = join(packDir, "pack.json");
-  const tsDir = join(packDir, "typescript");
-  const pkgPath = join(tsDir, "package.json");
-
-  if (!existsSync(manifestPath)) throw new Error(`pack ${packName}: missing ${manifestPath}`);
-  if (!existsSync(pkgPath)) throw new Error(`pack ${packName}: no TypeScript port at ${tsDir}`);
-
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const tsPort = manifest.ports?.typescript;
-  if (!tsPort?.core || !tsPort?.package) {
-    throw new Error(`pack ${packName}: pack.json is missing ports.typescript.core or ports.typescript.package`);
-  }
-
-  const coreFloor = opts.coreVersion ?? extractCoreFloor(tsPort.core);
-  const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
-  const coreDeps = floorCoreDependencies(pkg, coreFloor);
-
-  // Build the pack in-tree first so dist/ is current.
-  runCmd("bun", ["run", "build"], tsDir);
-
-  const scratch = mkdtempSync(join(tmpdir(), `mo-pack-floor-${packName}-`));
+/**
+ * @param {string} cmd
+ * @param {string[]} args
+ * @param {string} cwd
+ */
+async function run(cmd, args, cwd) {
   try {
-    const packOut = join(scratch, "tarballs");
-    mkdirSync(packOut, { recursive: true });
-    runCmd("bun", ["pm", "pack", "--destination", packOut], tsDir);
-    const tarballs = readdirSync(packOut).filter((f) => f.endsWith(".tgz"));
-    if (tarballs.length !== 1) {
-      throw new Error(`pack ${packName}: expected 1 packed tarball, found ${tarballs.length}`);
+    return (await exec(cmd, args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })).stdout;
+  } catch (thrown) {
+    const e = /** @type {{ stdout?: string, stderr?: string }} */ (thrown);
+    throw new Error(`${[cmd, ...args].join(" ")} failed:\n${e.stdout ?? ""}${e.stderr ?? ""}`);
+  }
+}
+
+/**
+ * The config a stranger writes: the providers of the installed packs and the generators of one.
+ * @param {string[]} packs
+ * @param {string} from
+ * @param {string[]} generators
+ */
+const configSource = (packs, from, generators) => [
+  `import { defineConfig } from "@metaobjectsdev/cli";`,
+  ...packs.map((p) => `import { provider as ${p} } from "@metaobjectsdev/pack-${p}";`),
+  `import { ${generators.join(", ")} } from "@metaobjectsdev/pack-${from}";`,
+  `export default defineConfig({`,
+  `  outDir: "out", extStyle: "none", dbImport: "../db", dialect: "sqlite",`,
+  `  providers: [${packs.join(", ")}],`,
+  `  generators: [${generators.map((g) => `${g}()`).join(", ")}],`,
+  `});`,
+  ``,
+].join("\n");
+
+const CONFIG_MODEL = `metadata:
+  package: floor::config
+  children:
+    - object.settings:
+        name: Database
+        children:
+          - field.string: { name: url, required: true, secret: true }
+          - field.int: { name: poolSize, default: 10 }
+    - system.software:
+        name: Floor
+        children:
+          - app.service: { name: Api, settings: [Database] }
+`;
+
+const FILES_CHECK = `import { readFileSync } from "node:fs";
+import { decodeSampleEntry, encodeSampleEntry } from "./out/SampleEntry.codec.ts";
+const read = (n) => JSON.parse(readFileSync(process.argv[2] + "/" + n, "utf8"));
+const good = decodeSampleEntry(read("record-valid.json"));
+if (!good.ok || !decodeSampleEntry(encodeSampleEntry(good.value)).ok) throw new Error("the valid record does not decode: " + JSON.stringify(good));
+if (decodeSampleEntry(read("record-invalid.json")).ok) throw new Error("the invalid record decodes");
+`;
+
+/** How many projects generate at the same time. */
+const JOBS = 3;
+
+/**
+ * Install `names` and the packs they depend on into one empty project, and generate with each.
+ *
+ * @param {string[]} names
+ * @param {{ root?: string, coreVersion?: string | undefined, registry?: string | undefined, tag?: string | undefined }} [opts]
+ */
+export async function runCoreFloorTest(names, { root = REPO_ROOT, coreVersion, registry, tag } = {}) {
+  const order = inDependencyOrder(names, root);
+  const packs = order.map((n) => readPack(n, root));
+  const core = coreVersion ?? packs.map((p) => extractCoreFloor(p.manifest.ports.typescript.core)).sort(compareSemver).at(-1);
+  const scratch = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "mo-pack-floor-"));
+  try {
+    const wanted = registry === undefined
+      ? (await packReleases(order, join(scratch, "tarballs"), join(scratch, "assembled"), root)).map((p) => join(scratch, "tarballs", p.file))
+      : packs.map((p) => `${p.pkg.name}@${tag ?? p.manifest.version}`);
+    const app = join(scratch, "project");
+    mkdirSync(app);
+    writeFileSync(join(app, "package.json"), `${JSON.stringify({ name: "pack-floor-check", private: true, type: "module" })}\n`);
+    await run("npm", ["install", "--save-dev", "--no-audit", "--no-fund",
+      ...(registry === undefined ? [] : ["--registry", registry, "--prefer-online"]), `@metaobjectsdev/cli@${core}`, ...wanted], app);
+
+    // One copy of core, at the version asked for: with two, every node check fails without a word.
+    const copies = (await run("find", ["node_modules", "-path", "*/@metaobjectsdev/metadata/package.json"], app)).trim().split("\n");
+    const found = copies.map((c) => JSON.parse(readFileSync(join(app, c), "utf8")).version);
+    if (found.length !== 1 || found[0] !== core) throw new Error(`expected one @metaobjectsdev/metadata at ${core}, found ${found.join(", ") || "none"}`);
+
+    const meta = join(app, "node_modules/.bin/meta");
+    /** @type {{ label: string, start: () => Promise<void> }[]} */
+    const jobs = [];
+    /**
+     * @param {string} label
+     * @param {string} from
+     * @param {string[]} generators
+     * @param {(project: string) => void} prepare
+     * @param {(project: string) => unknown} check
+     */
+    const inProject = (label, from, generators, prepare, check) => jobs.push({ label, start: async () => {
+      const project = join(app, label);
+      mkdirSync(join(project, "metaobjects"), { recursive: true });
+      mkdirSync(join(project, ".metaobjects"));
+      prepare(project);
+      writeFileSync(join(project, "metaobjects.config.ts"), configSource(order, from, generators));
+      await run(meta, ["gen"], project);
+      await check(project);
+      await run(meta, ["verify", "--codegen"], project);
+    } });
+
+    for (const pack of packs) {
+      const { name, dir, tsDir, manifest } = pack;
+      const id = await run("node", ["--input-type=module", "-e", `import { provider } from "${manifest.ports.typescript.package}"; process.stdout.write(provider.id)`], app);
+      if (id !== manifest.id) throw new Error(`${name}: provider.id is "${id}", pack.json says "${manifest.id}"`);
+      for (const estate of goldenEstates(pack)) {
+        const from = join(dir, "fixtures", estate);
+        inProject(`${name}-${estate}`, name, [`${name}Files`], (project) => {
+          cpSync(join(from, `meta.${estate}.yaml`), join(project, "metaobjects", `meta.${estate}.yaml`));
+          cpSync(join(from, "settings.json"), join(project, ".metaobjects/settings.json"));
+        }, (project) => run("diff", ["-r", join(tsDir, "test/golden", estate), join(project, "out")], app));
+      }
     }
-    const tarballPath = join(packOut, tarballs[0]);
-
-    const appDir = join(scratch, "consumer");
-    mkdirSync(appDir, { recursive: true });
-    const appPkg = {
-      name: `mo-pack-floor-check-${packName}`,
-      private: true,
-      type: "module",
-      dependencies: {
-        ...coreDeps,
-        [tsPort.package]: `file:${tarballPath}`,
-      },
-    };
-    writeFileSync(join(appDir, "package.json"), JSON.stringify(appPkg, null, 2) + "\n", "utf8");
-
-    // Install published core floor packages + local pack tarball in complete isolation.
-    runCmd("bun", ["install", "--no-cache"], appDir);
-
-    const hasCodegen = Boolean(coreDeps["@metaobjectsdev/codegen-ts"]);
-    const smokeLines = [
-      `import { buildRegistryManifest, composeRegistry, coreProviders, MetaDataLoader } from "@metaobjectsdev/metadata";`,
-      `import * as packMod from ${JSON.stringify(tsPort.package)};`,
-      `const expectedId = ${JSON.stringify(manifest.id)};`,
-      `if (!packMod.provider || packMod.provider.id !== expectedId) {`,
-      `  throw new Error("provider.id mismatch: got " + packMod.provider?.id + ", expected " + expectedId);`,
-      `}`,
-      `const reg = composeRegistry([...coreProviders, packMod.provider]);`,
-      `const m = buildRegistryManifest(reg);`,
-      `if (m.types.length === 0) throw new Error("empty composed manifest");`,
-    ];
-
-    if (hasCodegen) {
-      smokeLines.push(
-        `if (typeof packMod.recordCodecFile === "function") {`,
-        `  const { runGen } = await import("@metaobjectsdev/codegen-ts");`,
-        `  const { mkdtempSync, rmSync } = await import("node:fs");`,
-        `  const { join } = await import("node:path");`,
-        `  const { tmpdir } = await import("node:os");`,
-        `  const { pathToFileURL } = await import("node:url");`,
-        `  const doc = JSON.stringify({`,
-        `    "metadata.root": {`,
-        `      package: "floor::smoke",`,
-        `      children: [{`,
-        `        "object.value": {`,
-        `          name: "SmokeRecord",`,
-        `          children: [`,
-        `            { "field.timestamp": { name: "occurredAt", "@required": true, "@fileKey": "ts", "@fileFormat": "unixSeconds" } },`,
-        `            { "field.boolean": { name: "enabled", "@default": true, "@fileFormat": "onOff" } }`,
-        `          ]`,
-        `        }`,
-        `      }]`,
-        `    }`,
-        `  });`,
-        `  const loaded = await MetaDataLoader.fromString(doc, "json", { registry: reg, strict: true });`,
-        `  if (loaded.errors.length > 0 || !loaded.root) throw new Error("strict load failed: " + loaded.errors.map((e) => e.message).join("; "));`,
-        `  const outDir = mkdtempSync(join(tmpdir(), "mo-floor-out-"));`,
-        `  try {`,
-        `    await runGen({ metadata: loaded.root, config: { outDir, generators: [packMod.recordCodecFile()] } });`,
-        `    const codec = await import(pathToFileURL(join(outDir, "SmokeRecord.codec.ts")).href);`,
-        `    const dec = codec.decodeSmokeRecord({ ts: 1766188800, enabled: "off" });`,
-        `    if (!dec.ok || dec.value.occurredAt !== "2025-12-20T00:00:00Z" || dec.value.enabled !== false) {`,
-        `      throw new Error("decode mismatch: " + JSON.stringify(dec));`,
-        `    }`,
-        `    const enc = codec.encodeSmokeRecord(dec.value);`,
-        `    if (enc.ts !== 1766188800 || enc.enabled !== "off") {`,
-        `      throw new Error("encode mismatch: " + JSON.stringify(enc));`,
-        `    }`,
-        `    const kv = codec.parseSmokeRecordKeyValue("ts=1766188800\\nenabled=on\\n");`,
-        `    if (!kv.ok || kv.value.enabled !== true) throw new Error("kv parse mismatch: " + JSON.stringify(kv));`,
-        `  } finally {`,
-        `    rmSync(outDir, { recursive: true, force: true });`,
-        `  }`,
-        `}`,
-      );
+    if (order.includes("config")) {
+      inProject("config-settings", "config", ["envExampleFile", "keyManifestFile"],
+        (project) => writeFileSync(join(project, "metaobjects/meta.settings.yaml"), CONFIG_MODEL),
+        (project) => {
+          const env = readFileSync(join(project, "out/.env.example"), "utf8");
+          if (!env.includes("DATABASE_URL=") || !env.includes("DATABASE_POOL_SIZE=10")) throw new Error(`.env.example is not as declared:\n${env}`);
+        });
     }
-
-    smokeLines.push(`console.log("OK floor=" + ${JSON.stringify(coreFloor)} + " pack=" + ${JSON.stringify(tsPort.package)});`);
-    writeFileSync(join(appDir, "smoke.mjs"), smokeLines.join("\n") + "\n", "utf8");
-
-    const out = runCmd("bun", ["smoke.mjs"], appDir);
-    return { packName, packageName: tsPort.package, coreFloor, output: out.trim() };
+    if (order.includes("files")) {
+      const samples = join(readPack("files", root).tsDir, "samples");
+      inProject("files-sample", "files", ["recordCodecFile"],
+        (project) => cpSync(join(samples, "meta.sample.json"), join(project, "metaobjects/meta.sample.json")),
+        (project) => {
+          writeFileSync(join(project, "check.mjs"), FILES_CHECK);
+          return run("bun", ["check.mjs", samples], project);
+        });
+    }
+    const waiting = [...jobs];
+    /** @type {string[]} */
+    const failed = [];
+    await Promise.all(Array.from({ length: JOBS }, async () => {
+      for (let job = waiting.shift(); job !== undefined; job = waiting.shift()) {
+        await job.start().catch((/** @type {Error} */ e) => failed.push(`${job.label}: ${e.message}`));
+      }
+    }));
+    if (failed.length > 0) throw new Error(failed.join("\n\n"));
+    return { packs: order, coreFloor: core, proved: jobs.map((j) => j.label) };
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -169,13 +200,14 @@ export function runCoreFloorTest(packName, opts = {}) {
 
 if (import.meta.main) {
   const argv = process.argv.slice(2);
-  const packName = argv.find((a, i) => !a.startsWith("--") && argv[i - 1] !== "--core-version");
-  const floorIdx = argv.indexOf("--core-version");
-  const coreVersion = floorIdx !== -1 ? argv[floorIdx + 1] : undefined;
-  if (!packName) {
-    console.error("Usage: bun scripts/pack-core-floor-test.mjs <pack-name> [--core-version <X.Y.Z>]");
+  /** @param {string} flag */
+  const option = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
+  const names = argv.includes("--all") ? publishedPacks() : argv.filter((a, i) => !a.startsWith("--") && !["--core-version", "--registry", "--tag"].includes(argv[i - 1] ?? ""));
+  if (names.length === 0) {
+    console.error("Usage: bun scripts/pack-core-floor-test.mjs <pack>... | --all [--core-version <X.Y.Z>] [--registry <url> [--tag <dist-tag>]]");
     process.exit(2);
   }
-  const res = runCoreFloorTest(packName, { coreVersion });
-  console.log(`\x1b[32m✓\x1b[0m pack ${res.packName} (${res.packageName}) passed lowest-core floor test against ${res.coreFloor}`);
+  const registry = option("--registry");
+  const res = await runCoreFloorTest(names, { coreVersion: option("--core-version"), registry, tag: option("--tag") });
+  console.log(`\x1b[32m✓\x1b[0m ${res.packs.join(", ")} installed from ${registry ?? "this tree"} beside core ${res.coreFloor}; generated and verified: ${res.proved.join(", ")}`);
 }

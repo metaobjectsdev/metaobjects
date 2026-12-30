@@ -3,8 +3,12 @@
 Settings and secrets declared in the model, and the files a project needs from them. Where
 the secrets live is a setting, read from the project's settings file (`secrets.stores` in
 `.metaobjects/settings.json`, [docs/features/settings.md](../../docs/features/settings.md)). An **independent pack** ([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)):
-version `0.1.0`, `preview`, unpublished, outside the default bundle and outside
+version `0.1.0`, `preview`, outside the default bundle and outside
 `metamodelVersion`. A project opts in by naming its provider.
+
+**Install.** `npm install --save-dev @metaobjectsdev/cli @metaobjectsdev/pack-config`. Generating needs
+Node.js, whatever language your app is written in; what it writes does not. Start with
+[Generate a deployment](../../docs/features/deployments.md), a complete example.
 
 | | |
 |---|---|
@@ -79,7 +83,7 @@ And in `.metaobjects/settings.json`, the stores:
 |---|---|---|
 | `envExampleFile()` | `.env.example` | Every setting by name, grouped; the default of a non-secret setting; a comment line with type, required, secret and build-time |
 | `keyManifestFile()` | `keys.manifest.json` | Every setting's name, model name, type, required, secret, phase and default, sorted by name; every store in `secrets.stores` with its product and keys (an `infisical` store's `env` written out even when it defaults), and `defaultStore` when `secrets.default` is set. A script or agent reads the names and stores here without the model; the `railway` pack's deploy scripts read the model instead |
-| `keysAxiTomlFile()` | `.keys-axi.toml` | `backend = "infisical"` and one `[environments.<env>]` table per `infisical` store, keyed by the store's `env` (absent: its name) with its `project` as the scope; the top-level `scope` and `default_environment` from the store `secrets.default` names, written only when that store is an `infisical` store and left out otherwise. The file `keys-axi` reads so `keys-axi run` needs no project flag. Not written when no store is an `infisical` store |
+| `keysAxiTomlFile()` | `.keys-axi.toml` | `backend = "infisical"` and one `[environments.<env>]` table per `infisical` store, keyed by the store's `env` (absent: its name) with its `project` as the scope; the top-level `scope` and `default_environment` from the store `secrets.default` names, written only when that store is an `infisical` store and left out otherwise. The file the `keys-axi` tool reads so `keys-axi run` needs no project flag; a project without that tool leaves this generator out. Not written when no store is an `infisical` store |
 
 The two store readers load `.metaobjects/settings.json` themselves and declare it as an input,
 so editing it makes the next `meta gen` regenerate. A change only in a file the settings
