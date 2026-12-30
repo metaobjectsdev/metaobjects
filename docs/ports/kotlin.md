@@ -168,7 +168,7 @@ Every generator lays its output out with `KotlinWriter`
 The layout ratchet (`KotlinLayoutRatchetTest`) fails a generator that types its own line breaks
 or indentation, or imports KotlinPoet; its shrink-only allowlist of unconverted emitters is empty.
 
-The 23 generators registered in `codegen-kotlin` (`GeneratorRegistry.kt`):
+The 26 generators registered in `codegen-kotlin` (`GeneratorRegistry.kt`):
 
 | Generator | Output | Per |
 |---|---|---|
@@ -332,7 +332,7 @@ copies `KotlinSharedModelGenerator.kt` into a `codegen/` module under your packa
 
 ### Declarative template-codegen (`TemplateScopeGenerator`)
 
-The 23 generators above are not the ceiling. When you need a shape
+The 26 generators above are not the ceiling. When you need a shape
 none of them emits, Kotlin has **both** authoring paths — and which to reach for is a
 real decision (tradeoff table: [`codegen-concepts.md` §3](../features/codegen-concepts.md)).
 
