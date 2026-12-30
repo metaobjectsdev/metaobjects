@@ -5,7 +5,7 @@
 //! files whose bytes changed, keeping one hash manifest ([`hashes`]) that it saves once per
 //! run. Each shipped code generator writes one crate per metadata package (ADR-0065): [`entity`]
 //! (serde structs, enums, value objects and the bodies a caller sends, with `validate()`),
-//! [`rules_names`] and [`contract_types`] (the rules layers 0 and 1, ADR-0067), [`repository`]
+//! [`object_names`] (the names of every object, as constants), [`rules_names`] and [`contract_types`] (the rules layers 0 and 1, ADR-0067), [`repository`]
 //! (data access over `sqlx` for each stored entity), [`service`] (the service layer over it:
 //! transactions, permission points, lifecycles and declared operations), [`service_routes`]
 //! (an `axum` REST transport over that service), [`client`] (a
@@ -39,6 +39,7 @@ pub mod layers;
 pub mod metamodel_docs;
 pub mod metamodel_templates;
 pub mod names;
+pub mod object_names;
 pub mod output_parser;
 pub mod output_prompt;
 pub mod plan;
@@ -77,6 +78,7 @@ pub use metamodel_docs::MetamodelDocsGenerator;
 /// The prompt render crate the `render-helper` generator checks templates with, so an owned
 /// copy of it names `metaobjects_codegen::render` and needs no dependency of its own.
 pub use metaobjects_render as render;
+pub use object_names::ObjectNamesGenerator;
 pub use output_parser::OutputParserGenerator;
 pub use output_prompt::OutputPromptGenerator;
 pub use render_helper::{RenderHelperGenerator, TemplateCheck, check_templates};
@@ -93,6 +95,7 @@ pub use shared_model::SharedModelGenerator;
 pub fn shipped_generators() -> Vec<Box<dyn Generator>> {
     vec![
         Box::new(EntityGenerator),
+        Box::new(ObjectNamesGenerator),
         Box::new(RulesNamesGenerator),
         Box::new(ContractTypesGenerator),
         Box::new(RepositoryGenerator),

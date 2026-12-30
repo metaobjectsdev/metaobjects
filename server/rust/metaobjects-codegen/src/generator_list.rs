@@ -15,7 +15,8 @@
 //! `docs-site` take options.
 //! The list carries no layer or set settings,
 //! because a layer is only a generator. A project with no such file runs every generator its host
-//! offers but the opt-in ones (the `service-routes` transport, which brings a web framework into
+//! offers but the opt-in ones (the `names` constants, a crate per package no project asked for, the
+//! `service-routes` transport, which brings a web framework into
 //! the build, the `shared-model` publisher, and the docs generators `metamodel-docs`,
 //! `requirements`, `agent-docs` and `docs-site`, which write pages no project asked for), which is
 //! what a project did before the file existed. A list may leave a generator
@@ -549,7 +550,7 @@ mod tests {
         let e = check(&s(&["entity", "nope"]), &available).unwrap_err();
         assert!(
             e.contains("\"nope\"")
-                && e.contains("available: entity, rules-names, contract-types, repository, service, service-routes, client, commands, render-helper, output-parser, output-prompt, requirement-tests, security-tests, shared-model, metamodel-docs, requirements, agent-docs"),
+                && e.contains("available: entity, names, rules-names, contract-types, repository, service, service-routes, client, commands, render-helper, output-parser, output-prompt, requirement-tests, security-tests, shared-model, metamodel-docs, requirements, agent-docs"),
             "{e}"
         );
         let e = check(&s(&["client"]), &available).unwrap_err();

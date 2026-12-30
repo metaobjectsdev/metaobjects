@@ -287,7 +287,7 @@ fn init_writes_the_generator_list_and_gen_list_shows_it_against_what_is_availabl
         "{out}"
     );
     assert_eq!(out.matches("[configured]").count(), 10, "{out}");
-    assert_eq!(out.matches("[not configured]").count(), 8, "{out}");
+    assert_eq!(out.matches("[not configured]").count(), 9, "{out}");
     assert!(
         out.contains("(layer: docs) [not configured] [package-only]"),
         "docs-site is listed as package-only: {out}"
@@ -304,7 +304,7 @@ fn init_writes_the_generator_list_and_gen_list_shows_it_against_what_is_availabl
     );
     let out = ok(&p.run(&["meta", "gen", "--list"]));
     assert!(out.contains("runs: entity\n"), "{out}");
-    assert_eq!(out.matches("[not configured]").count(), 17, "{out}");
+    assert_eq!(out.matches("[not configured]").count(), 18, "{out}");
 }
 
 #[test]
@@ -632,7 +632,7 @@ fn eject_copies_the_generator_never_overwrites_and_undo_takes_back_only_identica
     assert_eq!(r.status.code(), Some(2));
     assert!(
         text(&r.stderr).contains(
-            "unknown or non-ejectable generator(s): nope; ejectable: entity, rules-names, contract-types, repository, service, service-routes, client, commands, render-helper, output-parser, output-prompt, requirement-tests, security-tests, shared-model, metamodel-docs, requirements, agent-docs"
+            "unknown or non-ejectable generator(s): nope; ejectable: entity, names, rules-names, contract-types, repository, service, service-routes, client, commands, render-helper, output-parser, output-prompt, requirement-tests, security-tests, shared-model, metamodel-docs, requirements, agent-docs"
         ),
         "{}",
         text(&r.stderr)
