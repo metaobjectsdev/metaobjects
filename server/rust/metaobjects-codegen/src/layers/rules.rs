@@ -287,19 +287,17 @@ fn state_enum<'p>(
     }
 }
 
-/// The constants a node's name starts: its own, its kind and its full name.
-const CONST_SUFFIXES: [&str; 3] = ["NAME", "KIND", "FULL_NAME"];
-
 /// Each name's constant stem (`DROPS`), refusing two names that would write one constant.
 fn constants<'a>(
     what: &str,
     names: impl IntoIterator<Item = &'a str>,
+    suffixes: &[&str],
 ) -> Result<Vec<String>, GenError> {
     let mut taken: BTreeMap<String, &str> = BTreeMap::new();
     let mut stems = Vec::new();
     for name in names {
         let stem = const_ident(name);
-        for suffix in CONST_SUFFIXES {
+        for suffix in suffixes {
             let ident = format!("{stem}_{suffix}");
             if let Some(other) = taken.insert(ident.clone(), name) {
                 return Err(GenError::new(
@@ -405,7 +403,11 @@ pub fn crate_of(
             &format!("the jobs of system {:?}", sys.system),
             sys.jobs.iter().map(|j| j.name.as_str()),
         )?;
-        constants("the jobs", sys.jobs.iter().map(|j| j.name.as_str()))?;
+        constants(
+            "the jobs",
+            sys.jobs.iter().map(|j| j.name.as_str()),
+            &["FULL_NAME"],
+        )?;
         let jobs = sys.jobs.into_iter().zip(job_variants).collect();
         systems.push(SystemJobsNames {
             system: sys.system,
@@ -420,6 +422,7 @@ pub fn crate_of(
         let stems = constants(
             &format!("the resources of system {:?}", sys.system),
             sys.resources.iter().map(|r| r.name.as_str()),
+            &["NAME", "KIND", "FULL_NAME"],
         )?;
         resources.push(SystemResourcesNames {
             system: sys.system,
