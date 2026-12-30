@@ -61,6 +61,7 @@ from metaobjects.codegen.generators.router_generator import (
     RUNTIME_MODULES as _ROUTER_RUNTIME,
     router_generator,
 )
+from metaobjects.codegen.generators.rules_names_generator import rules_names_generator
 from metaobjects.codegen.generators.service_generator import (
     RUNTIME_MODULES as _SERVICE_RUNTIME,
     service_generator,
@@ -364,7 +365,7 @@ _DOCS_SCHEMA = "docs_schema"
 #: The metamodel reference pages' builder.
 _DOCS_METAMODEL = "docs_metamodel"
 
-#: Stable name -> GeneratorEntry. The 12 native generators whose manifest `ports`
+#: Stable name -> GeneratorEntry. The native generators whose manifest `ports`
 #: include `python` (ADR-0021 D3). Set equality, tier AND layer are conformance-tested
 #: against the manifest.
 GENERATOR_REGISTRY: dict[str, GeneratorEntry] = {
@@ -411,6 +412,18 @@ GENERATOR_REGISTRY: dict[str, GeneratorEntry] = {
         },
         source=router_generator,
         runtime=_ROUTER_RUNTIME + (_EXPORT_RUNTIME, _GUARD_RUNTIME) + _SHARED_PREDICATES + (_FR010_FIELD_MAPPING, _M2M_CODEGEN),
+    ),
+    "rules-names": GeneratorEntry(
+        name="rules-names",
+        description=(
+            "The business-rules names as constants: lifecycle states, transitions and permissions, "
+            "each API's operations with their permission and errors, and each package's permission "
+            "and error lists (ADR-0067 layer 0)."
+        ),
+        tier="native",
+        layer="model",
+        factory=lambda _ctx: rules_names_generator(),
+        source=rules_names_generator,
     ),
     "service": GeneratorEntry(
         name="service",
