@@ -1,0 +1,44 @@
+{
+  "metadata.root": {
+    "package": "acme::shipping",
+    "children": [
+      { "object.entity": { "name": "Shipment", "children": [
+        { "source.rdb": { "@table": "shipments" } },
+        { "field.long": { "name": "id" } },
+        { "identity.primary": { "name": "pk", "@fields": ["id"] } },
+        { "field.enum": {
+          "name": "status",
+          "@values": ["draft", "booked", "in_transit", "cancelled"],
+          "@default": "draft",
+          "children": [
+            { "transition.action": { "name": "book", "@from": ["draft"], "@to": "booked" } },
+            { "transition.action": { "name": "collect", "@from": ["booked"], "@to": "in_transit", "@public": true } },
+            { "transition.action": { "name": "cancel", "@from": ["draft", "booked"], "@to": "cancelled", "@permission": "shipping.cancel" } },
+            { "transition.action": { "name": "reopen", "@from": ["cancelled"], "@to": "draft" } }
+          ]
+        } }
+      ] } },
+      { "object.value": { "name": "PriceCheckInput", "children": [
+        { "field.string": { "name": "region" } }
+      ] } },
+      { "object.value": { "name": "PriceCheckResult", "children": [
+        { "field.int": { "name": "cents" } }
+      ] } },
+      { "object.value": { "name": "PickupInput", "children": [
+        { "field.long": { "name": "shipmentId", "extends": "Shipment.id" } }
+      ] } },
+      { "api.operational": { "name": "Shipping", "children": [
+        { "operation.query": { "name": "priceCheck", "@inputRef": "PriceCheckInput", "@outputRef": "PriceCheckResult" } },
+        { "operation.command": {
+          "name": "bookPickup",
+          "@inputRef": "PickupInput",
+          "@objectRef": "Shipment",
+          "@transitions": ["book"],
+          "@permission": "shipping.pickups.book",
+          "@errors": ["no_carrier_available", "already_booked"]
+        } },
+        { "operation.query": { "name": "openShipments", "@outputRef": "Shipment", "@many": true, "@public": true } }
+      ] } }
+    ]
+  }
+}

@@ -4,8 +4,8 @@ import type { EmittedFile, GenContext, Generator } from "../generator.js";
 import { packageToPath } from "../import-path.js";
 import { NAMES_FILE_SUFFIX } from "../constants.js";
 import { toPascalCase } from "../naming.js";
-import { rulesNamesOf, systemJobsOf, warnUnplacedOperations } from "../rules-walk.js";
-import { renderRulesNames, renderSystemJobs } from "../templates/rules-names.js";
+import { namesFileTaken, rulesNamesOf, systemJobsOf, systemResourcesOf, warnUnplacedOperations } from "../rules-walk.js";
+import { renderRulesNames, renderSystemJobs, renderSystemResources } from "../templates/rules-names.js";
 
 /**
  * `rules.names.ts`: the rules names of one metadata package (ADR-0067 §1, layer 0) — its
@@ -49,7 +49,14 @@ export function rulesNamesFile(opts?: RulesNamesFileOpts): Generator {
         const file = `${toPascalCase(sys.system)}Jobs${NAMES_FILE_SUFFIX}`;
         return { path: dir === "" ? file : `${dir}/${file}`, content: renderSystemJobs(sys) };
       });
-      return [...rulesFiles, ...jobFiles];
+      const resourceFiles = systemResourcesOf(ctx.loadedRoot, walkOpts).flatMap((sys) => {
+        const dir = packageToPath(sys.package);
+        const stem = `${toPascalCase(sys.system)}Resources`;
+        if (namesFileTaken(ctx, sys.package, stem, `the resources of system "${sys.system}"`)) return [];
+        const file = `${stem}${NAMES_FILE_SUFFIX}`;
+        return [{ path: dir === "" ? file : `${dir}/${file}`, content: renderSystemResources(sys) }];
+      });
+      return [...rulesFiles, ...jobFiles, ...resourceFiles];
     },
   };
   if (opts?.filter) generator.filter = opts.filter;

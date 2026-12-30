@@ -23,6 +23,7 @@ import {
   RESERVED_ERROR_CODES,
   SYSTEM_SUBTYPE_SOFTWARE,
   TYPE_APP,
+  TYPE_RESOURCE,
   TYPE_SYSTEM,
   claimedTransitions,
   commandPermission,
@@ -92,6 +93,9 @@ export interface RulesNamesEntity {
 /** A declared operation. */
 export interface RulesNamesOperation {
   readonly name: string;
+  /** The full name of the API that declares it (`acme::shipping::Shipping`). An operation two APIs
+   *  declare identically is listed once, with the first of them. */
+  readonly api: string;
   readonly kind: "command" | "query";
   /** The permission it asks the policy about; undefined when it is `@public`. */
   readonly permission: string | undefined;
@@ -190,6 +194,7 @@ function operationNames(op: MetaData): RulesNamesOperation {
   const kind = op.subType === OPERATION_SUBTYPE_COMMAND ? "command" : "query";
   return {
     name: op.name,
+    api: topLevelNodeOf(op).resolutionKey(),
     kind,
     permission: isPublicPoint(op) ? undefined : operationPermission(op),
     transitions: kind === "command" ? strings(op, OPERATION_ATTR_TRANSITIONS) : [],
@@ -252,6 +257,8 @@ export interface SystemJobSchedule {
   readonly name: string;
   readonly schedule: string;
   readonly timeZone: string;
+  /** The job's address in the model: `acme::shipping::Warehouse.nightlyExport`. */
+  readonly fullName: string;
 }
 
 /** The scheduled jobs of one own `system.software`. */
@@ -259,6 +266,61 @@ export interface SystemJobsGroup {
   readonly package: string;
   readonly system: string;
   readonly jobs: readonly SystemJobSchedule[];
+}
+
+/** One `resource.*` of a `system.software`. */
+export interface SystemResource {
+  readonly name: string;
+  /** The resource's subtype: `objectStore`, `queue`, `rdb`, `stream`, … */
+  readonly kind: string;
+  /** The resource's address in the model: `acme::shipping::Warehouse.drops`. */
+  readonly fullName: string;
+}
+
+/** The resources of one own `system.software`. */
+export interface SystemResourcesGroup {
+  readonly package: string;
+  readonly system: string;
+  readonly resources: readonly SystemResource[];
+}
+
+/** The model address of a system's child, as the loader's systems rules write it. */
+function childFullName(system: MetaData, child: MetaData): string {
+  return `${system.resolutionKey()}.${child.name}`;
+}
+
+/** The project's own `system.software` nodes the walk writes for, in model order. */
+function ownSystems(root: MetaData, opts: RulesNamesOpts): MetaData[] {
+  const matches = opts.matches ?? (() => true);
+  return root.children().filter((node) =>
+    node.type === TYPE_SYSTEM && node.subType === SYSTEM_SUBTYPE_SOFTWARE &&
+    isOwnTopLevel(root as MetaRoot, node) &&
+    (opts.filtered !== true || untargetedOperationPlaced(root, packageOf(node), matches)));
+}
+
+/** Every own `system.software` with at least one resource, in model order. */
+export function systemResourcesOf(root: MetaData, opts: RulesNamesOpts = {}): SystemResourcesGroup[] {
+  return ownSystems(root, opts)
+    .map((node) => ({
+      package: packageOf(node),
+      system: node.name,
+      resources: node.children()
+        .filter((child) => child.type === TYPE_RESOURCE)
+        .map((child) => ({ name: child.name, kind: child.subType, fullName: childFullName(node, child) })),
+    }))
+    .filter((group) => group.resources.length > 0);
+}
+
+/**
+ * Whether an object's own `<stem>.names.ts` takes the path a system's file would have. The caller
+ * then leaves the system's file out: this warns, naming both.
+ */
+export function namesFileTaken(ctx: GenContext, pkg: string, stem: string, what: string): boolean {
+  if (ctx.config.outputLayout !== "package" && pkg !== "") return false;
+  const owner = ctx.loadedRoot.children().find((c) => isMetaObject(c) && c.name === stem && packageOf(c) === pkg);
+  if (owner === undefined) return false;
+  ctx.warn(`no names file for ${what}: ${stem}.names.ts is the names file of "${owner.resolutionKey()}". Rename one of the two.`);
+  return true;
 }
 
 function nonEmptyString(node: MetaData, attr: string): string | undefined {
@@ -271,14 +333,8 @@ function nonEmptyString(node: MetaData, attr: string): string | undefined {
  * A model with no scheduled job yields `[]`.
  */
 export function systemJobsOf(root: MetaData, opts: RulesNamesOpts = {}): SystemJobsGroup[] {
-  const matches = opts.matches ?? (() => true);
   const out: SystemJobsGroup[] = [];
-  const metaRoot = root as MetaRoot;
-  for (const node of root.children()) {
-    if (node.type !== TYPE_SYSTEM || node.subType !== SYSTEM_SUBTYPE_SOFTWARE) continue;
-    if (!isOwnTopLevel(metaRoot, node)) continue;
-    const pkg = packageOf(node);
-    if (opts.filtered === true && !untargetedOperationPlaced(root, pkg, matches)) continue;
+  for (const node of ownSystems(root, opts)) {
     const jobs: SystemJobSchedule[] = [];
     for (const child of node.children()) {
       if (child.type !== TYPE_APP || child.subType !== APP_SUBTYPE_JOB) continue;
@@ -288,9 +344,10 @@ export function systemJobsOf(root: MetaData, opts: RulesNamesOpts = {}): SystemJ
         name: child.name,
         schedule,
         timeZone: nonEmptyString(child, APP_ATTR_TIME_ZONE) ?? UTC_TIME_ZONE,
+        fullName: childFullName(node, child),
       });
     }
-    if (jobs.length > 0) out.push({ package: pkg, system: node.name, jobs });
+    if (jobs.length > 0) out.push({ package: packageOf(node), system: node.name, jobs });
   }
   return out;
 }

@@ -1,0 +1,16 @@
+{
+  "metadata.root": {
+    "package": "acme::shipping",
+    "children": [
+      { "system.software": { "name": "Warehouse", "children": [
+        { "resource.rdb": { "name": "db" } },
+        { "resource.objectStore": { "name": "drops" } },
+        { "resource.queue": { "name": "labelJobs" } },
+        { "resource.stream": { "name": "events" } },
+        { "app.job": { "name": "nightlyExport", "@schedule": "30 17 * * *", "@timeZone": "America/New_York" } },
+        { "app.job": { "name": "hourlySweep", "@schedule": "0 * * * *" } },
+        { "app.job": { "name": "manualBackfill" } }
+      ] } }
+    ]
+  }
+}

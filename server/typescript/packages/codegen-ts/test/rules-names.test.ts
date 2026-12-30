@@ -125,12 +125,14 @@ describe("rulesNamesFile — what one package's file names", () => {
   test("operations, the permission list and the business errors", async () => {
     const file = (await emit(await load(purchasing())))[PATH]!;
     expect(file).toContain(`  decide: {
+    name: "decide",
+    api: "acme::purchasing::Purchasing",
     kind: "command",
     permission: "acme::purchasing.decide",
     transitions: ["approve", "reject"],
     errors: ["over_budget", "already_decided"],
   },
-  openRequests: { kind: "query", public: true },`);
+  openRequests: { name: "openRequests", api: "acme::purchasing::Purchasing", kind: "query", public: true },`);
     // decide's own permission and submit's derived one; withdraw and openRequests are public, and
     // the claimed reject's @permission is the command's to ask, not a point of its own.
     expect(file).toContain(`export const Permissions = ["acme::purchasing.PurchaseRequest.submit", "acme::purchasing.decide"] as const;`);
@@ -309,8 +311,18 @@ describe("rulesNamesFile — scheduled job constants (<System>Jobs.names.ts)", (
     expect(Object.keys(files)).toEqual(["acme/parcels/ParcelsJobs.names.ts"]);
     const content = files["acme/parcels/ParcelsJobs.names.ts"]!;
     expect(content).toContain(`export const ParcelsJobs = {
-  manifestExport: { name: "manifestExport", schedule: "30 17 * * *", timeZone: "America/New_York" },
-  nightlyCleanup: { name: "nightlyCleanup", schedule: "0 3 * * *", timeZone: "UTC" },
+  manifestExport: {
+    name: "manifestExport",
+    schedule: "30 17 * * *",
+    timeZone: "America/New_York",
+    fullName: "acme::parcels::Parcels.manifestExport",
+  },
+  nightlyCleanup: {
+    name: "nightlyCleanup",
+    schedule: "0 3 * * *",
+    timeZone: "UTC",
+    fullName: "acme::parcels::Parcels.nightlyCleanup",
+  },
 } as const;`);
     expect(content).toContain("export type ParcelsJob = keyof typeof ParcelsJobs;");
     expect(content).not.toContain("manualBackfill");

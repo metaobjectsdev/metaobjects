@@ -1,0 +1,65 @@
+{
+  "shellErrors": ["not_found", "forbidden", "invalid_transition", "transition_condition_failed", "state_managed"],
+  "packages": [
+    {
+      "package": "acme::shipping",
+      "permissions": ["acme::shipping.Shipment.reopen", "acme::shipping.priceCheck", "shipping.cancel", "shipping.pickups.book"],
+      "businessErrors": ["already_booked", "no_carrier_available"]
+    },
+    {
+      "package": "acme::shipping::returns",
+      "permissions": ["acme::shipping::returns.priceCheck"],
+      "businessErrors": []
+    }
+  ],
+  "lifecycles": [
+    {
+      "package": "acme::shipping", "entity": "Shipment", "field": "status",
+      "states": ["draft", "booked", "in_transit", "cancelled"], "initial": "draft", "terminal": ["in_transit"],
+      "transitions": [
+        { "name": "book", "from": ["draft"], "to": "booked", "command": false, "permission": null },
+        { "name": "collect", "from": ["booked"], "to": "in_transit", "command": true, "permission": null },
+        { "name": "cancel", "from": ["draft", "booked"], "to": "cancelled", "command": true, "permission": "shipping.cancel" },
+        { "name": "reopen", "from": ["cancelled"], "to": "draft", "command": true, "permission": "acme::shipping.Shipment.reopen" }
+      ]
+    }
+  ],
+  "apis": [
+    {
+      "package": "acme::shipping", "name": "Shipping", "fullName": "acme::shipping::Shipping",
+      "operations": [
+        { "name": "priceCheck", "permission": "acme::shipping.priceCheck", "errors": [] },
+        { "name": "bookPickup", "permission": "shipping.pickups.book", "errors": ["no_carrier_available", "already_booked"] },
+        { "name": "openShipments", "permission": null, "errors": [] }
+      ]
+    },
+    {
+      "package": "acme::shipping::returns", "name": "Shipping", "fullName": "acme::shipping::returns::Shipping",
+      "operations": [
+        { "name": "priceCheck", "permission": "acme::shipping::returns.priceCheck", "errors": [] }
+      ]
+    }
+  ],
+  "systems": [
+    {
+      "package": "acme::shipping", "name": "Warehouse",
+      "jobs": [
+        { "name": "nightlyExport", "schedule": "30 17 * * *", "timeZone": "America/New_York", "fullName": "acme::shipping::Warehouse.nightlyExport" },
+        { "name": "hourlySweep", "schedule": "0 * * * *", "timeZone": "UTC", "fullName": "acme::shipping::Warehouse.hourlySweep" }
+      ],
+      "resources": [
+        { "name": "db", "kind": "rdb", "fullName": "acme::shipping::Warehouse.db" },
+        { "name": "drops", "kind": "objectStore", "fullName": "acme::shipping::Warehouse.drops" },
+        { "name": "labelJobs", "kind": "queue", "fullName": "acme::shipping::Warehouse.labelJobs" },
+        { "name": "events", "kind": "stream", "fullName": "acme::shipping::Warehouse.events" }
+      ]
+    },
+    {
+      "package": "acme::shipping::returns", "name": "Warehouse",
+      "jobs": [],
+      "resources": [
+        { "name": "drops", "kind": "objectStore", "fullName": "acme::shipping::returns::Warehouse.drops" }
+      ]
+    }
+  ]
+}

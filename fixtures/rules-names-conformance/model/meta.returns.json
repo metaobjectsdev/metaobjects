@@ -1,0 +1,19 @@
+{
+  "metadata.root": {
+    "package": "acme::shipping::returns",
+    "children": [
+      { "object.value": { "name": "ReturnQuery", "children": [
+        { "field.string": { "name": "depotCode" } }
+      ] } },
+      { "object.value": { "name": "ReturnQuote", "children": [
+        { "field.int": { "name": "cents" } }
+      ] } },
+      { "api.operational": { "name": "Shipping", "children": [
+        { "operation.query": { "name": "priceCheck", "@inputRef": "ReturnQuery", "@outputRef": "ReturnQuote" } }
+      ] } },
+      { "system.software": { "name": "Warehouse", "children": [
+        { "resource.objectStore": { "name": "drops" } }
+      ] } }
+    ]
+  }
+}
