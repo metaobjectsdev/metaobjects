@@ -282,11 +282,20 @@ val GENERATOR_REGISTRY: Map<String, GeneratorInfo> = linkedMapOf(
     ),
     "names" to GeneratorInfo(
         name = "names",
-        description = "Per-object name constants: short name, full name and fields; for a stored object also table/view name, schema, columns.",
+        description = "Per-object name constants: short name, full name and fields; for a stored object also table/view name, schema, columns; and each system's scheduled jobs and resources.",
         tier = GeneratorTier.NATIVE,
         layer = GeneratorLayer.MODEL,
         factory = ::KotlinNamesGenerator,
         ejectResourcePath = ejectPath("KotlinNamesGenerator"),
+    ),
+    "rules-names" to GeneratorInfo(
+        name = "rules-names",
+        description = "Business-rules name constants: each entity's states, transitions and permissions, each API's " +
+            "operations with their permissions and declared errors, and each package's permission and error lists.",
+        tier = GeneratorTier.NATIVE,
+        layer = GeneratorLayer.MODEL,
+        factory = ::KotlinRulesNamesGenerator,
+        ejectResourcePath = ejectPath("KotlinRulesNamesGenerator"),
     ),
     "exposed-table" to GeneratorInfo(
         name = "exposed-table",

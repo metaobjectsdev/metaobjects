@@ -209,7 +209,7 @@ class RulesInertTest {
 
     private companion object {
         /** The generators that act on the rules vocabulary (ADR-0067 layers 4 and 5, plus security-tests). */
-        val LAYER_GENERATORS = setOf("service", "service-routes", "security-tests")
+        val LAYER_GENERATORS = setOf("rules-names", "service", "service-routes", "security-tests")
         const val THREW = "<threw>"
     }
 }

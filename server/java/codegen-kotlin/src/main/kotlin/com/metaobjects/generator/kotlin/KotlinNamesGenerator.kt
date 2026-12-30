@@ -17,9 +17,11 @@ import com.metaobjects.generator.direct.MultiFileDirectGeneratorBase
 import com.metaobjects.generator.util.GeneratedFileWriter
 import com.metaobjects.generator.util.GeneratorUtil
 import com.metaobjects.generator.util.RestSurfaceGate
+import com.metaobjects.generator.util.RuleNamesWalk
 import com.metaobjects.reporting.ReportReadModel
 import com.metaobjects.reporting.ReportShape
 import com.metaobjects.loader.MetaDataLoader
+import com.metaobjects.loader.References
 import com.metaobjects.`object`.MetaObject
 import com.metaobjects.MetaData
 import com.metaobjects.MetaDataException
@@ -142,9 +144,9 @@ open class KotlinNamesGenerator :
         }
         // Pass 3 — every other object: its names and its field names, nothing physical.
         emitUnstored(ownObjects, emitted, outRoot, strategy)
-        // Pass 4 — one `<System>Jobs.kt` per own `system.software` with at least one
-        // scheduled `app.job`.
-        emitSystemJobs(loader, outRoot)
+        // Pass 4 — per own `system.software`: `<System>Jobs.kt` when it has a scheduled
+        // `app.job`, `<System>Resources.kt` when it has a resource.
+        emitSystems(loader, outRoot)
     }
 
     private fun emitAncestors(obj: MetaObject, emitted: MutableSet<String>, outRoot: Path, strategy: String) {
@@ -237,25 +239,52 @@ open class KotlinNamesGenerator :
         return clash
     }
 
-    private fun emitSystemJobs(loader: MetaDataLoader, outRoot: Path) {
-        val root = loader.root
-        val refNodes = root.referenceNodes
-        val deps = root.dependencySet
-        for (node in root.children) {
-            if (node.type != SystemsNode.TYPE_SYSTEM || node.subType != SystemsConstants.SYSTEM_SUBTYPE_SOFTWARE) {
-                continue
-            }
-            val fqn = node.name
-            if (fqn in refNodes) continue
-            if (!deps.isEmpty && !deps.inScope(fqn)) continue
-            val jobs = node.children.filter { child ->
+    private fun emitSystems(loader: MetaDataLoader, outRoot: Path) {
+        for (system in RuleNamesWalk.systems(loader)) {
+            val jobs = system.children.filter { child ->
                 child.type == SystemsConstants.TYPE_APP &&
                     child.subType == SystemsConstants.APP_SUBTYPE_JOB &&
                     nonEmptyStringAttr(child, SystemsConstants.APP_ATTR_SCHEDULE) != null
             }
-            if (jobs.isEmpty()) continue
-            writeSystemJobs(node, jobs, outRoot)
+            val resources = system.children.filter { it.type == SystemsNode.TYPE_RESOURCE }
+            if (jobs.isNotEmpty()) writeSystemJobs(system, jobs, outRoot)
+            if (resources.isNotEmpty()) writeSystemResources(loader, system, resources, outRoot)
         }
+    }
+
+    /** The model address of a system's child: a member it inherits is named by the system that has it. */
+    private fun childFullName(system: MetaData, child: MetaData): String = "${system.name}.${child.shortName}"
+
+    private fun systemMember(child: MetaData): String =
+        KotlinNaming.namesMember(child.shortName).let { if (it[0].isDigit()) "_$it" else it }
+
+    /** The `<System>Resources` object: each declared resource's name, kind and full name. */
+    private fun writeSystemResources(
+        loader: MetaDataLoader, system: MetaData, resources: List<MetaData>, outRoot: Path,
+    ) {
+        val (pkg, shortName) = PackageMapping.splitFqn(system.name)
+        val objectName = "${pascalIdent(shortName)}Resources"
+        val owner = RuleNamesWalk.ownerOf(loader.root, References.effectivePackageOf(system), objectName)
+        if (owner != null) {
+            LOG.warn("names: {}: no resources file is written, because {} already gives the name \"{}\" in the " +
+                "same package. Rename one.", system.name, owner, objectName)
+            return
+        }
+        val w = KotlinWriter().packageName(pkg)
+        w.doc("GENERATED — resources of system $shortName: name, kind and full name.")
+        w.block("object $objectName {") {
+            val constants = RuleNamesWalk.Members("${system.name} resources")
+            for (resource in resources) {
+                val node = "resource '${resource.shortName}'"
+                val member = systemMember(resource)
+                w.blank()
+                w.line("const val ${constants.add("${member}_NAME", node)}: String = ", KotlinWriter.str(resource.shortName))
+                w.line("const val ${constants.add("${member}_KIND", node)}: String = ", KotlinWriter.str(resource.subType))
+                w.line("const val ${constants.add("${member}_FULL_NAME", node)}: String = ",
+                    KotlinWriter.str(childFullName(system, resource)))
+            }
+        }
+        GeneratedFileWriter.write(outRoot.resolve(pkg.replace('.', '/')).resolve("$objectName.kt"), w.toString())
     }
 
     private fun nonEmptyStringAttr(node: MetaData, attrName: String): String? {
@@ -286,9 +315,13 @@ open class KotlinNamesGenerator :
         val seen = linkedMapOf<String, String>()
 
         val w = KotlinWriter().packageName(pkg)
-        w.doc("GENERATED — scheduled jobs of system $shortName: name, cron schedule and time zone.")
+        w.doc("GENERATED — scheduled jobs of system $shortName: name, cron schedule, time zone and full name.")
         w.block("object $objectName {") {
-            var first = true
+            val constants = RuleNamesWalk.Members("${system.name} jobs")
+            for (job in jobs) {
+                w.line("const val ${constants.add("${systemMember(job)}_FULL_NAME", "job '${job.shortName}'")}: String = ",
+                    KotlinWriter.str(childFullName(system, job)))
+            }
             for (job in jobs) {
                 val jobName = job.shortName
                 val member = pascalIdent(jobName)
@@ -300,8 +333,7 @@ open class KotlinNamesGenerator :
                 }
                 val schedule = requireNotNull(nonEmptyStringAttr(job, SystemsConstants.APP_ATTR_SCHEDULE))
                 val tz = nonEmptyStringAttr(job, SystemsConstants.APP_ATTR_TIME_ZONE) ?: UTC_TIME_ZONE
-                if (!first) w.blank()
-                first = false
+                w.blank()
                 w.block("object $member {") {
                     w.line("const val NAME: String = ", KotlinWriter.str(jobName))
                     w.line("const val SCHEDULE: String = ", KotlinWriter.str(schedule))

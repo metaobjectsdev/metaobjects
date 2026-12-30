@@ -279,6 +279,7 @@
                     <include>KotlinExtractorGenerator.kt</include>
                     <include>KotlinFilterAllowlistGenerator.kt</include>
                     <include>KotlinNamesGenerator.kt</include>
+                    <include>KotlinRulesNamesGenerator.kt</include>
                     <include>KotlinExposedTableGenerator.kt</include>
                     <include>KotlinRelationsGenerator.kt</include>
                     <include>KotlinSpringConfigGenerator.kt</include>
