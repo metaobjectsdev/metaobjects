@@ -48,8 +48,8 @@ import static org.junit.Assert.fail;
  *       hand-rolled re-derivation.</li>
  *   <li>{@code SOURCE_<ROLE>_SCHEMA} omitted (never emitted as a null/literal placeholder)
  *       when undeclared, present when declared.</li>
- *   <li>#248: an object with no primary source emits nothing — participation is never
- *       gated on the object subtype.</li>
+ *   <li>#248: an object with no primary source emits its names and nothing physical —
+ *       participation is never gated on the object subtype.</li>
  *   <li>Two fields colliding on their SCREAMING_SNAKE member name is refused, naming
  *       the model.</li>
  *   <li>{@code codegen-spring} has no per-package namespace-override mechanism — a
@@ -422,10 +422,10 @@ public class SpringNamesGeneratorTest extends SharedRegistryTestBase {
     }
 
     @Test
-    public void anObjectWithNoPrimarySourceEmitsNothing() throws IOException {
+    public void anObjectWithNoPrimarySourceEmitsItsNamesAndNothingPhysical() throws IOException {
         // #248 -- participation derives from a declared/inherited primary source,
         // never from the object subtype. AddressValue (object.value) carries no
-        // source at all (FR-024 value purity forbids one) and must not appear.
+        // source at all (FR-024 value purity forbids one), so its file names no table or column.
         String model = """
             {
               "metadata.root": { "package": "acme", "children": [
@@ -445,11 +445,10 @@ public class SpringNamesGeneratorTest extends SharedRegistryTestBase {
         gen.setArgs(args);
         gen.execute(loader);
 
-        assertFalse("expected no AddressValueNames.java to be emitted",
-            Files.exists(outDir.resolve("acme/AddressValueNames.java")));
-        try (var stream = Files.walk(outDir)) {
-            assertEquals("expected NOTHING written under outDir", 0, stream.filter(Files::isRegularFile).count());
-        }
+        String names = Files.readString(outDir.resolve("acme/AddressValueNames.java"));
+        assertTrue(names, names.contains("String FULL_NAME = \"acme::AddressValue\";"));
+        assertTrue(names, names.contains("String STREET_FIELD = \"street\";"));
+        assertFalse(names, names.contains("SOURCE_") || names.contains("COLUMN"));
     }
 
     @Test

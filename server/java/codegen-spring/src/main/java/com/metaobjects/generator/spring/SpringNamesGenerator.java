@@ -8,6 +8,7 @@ import com.metaobjects.generator.spring.SpringJavaWriter;
 import com.metaobjects.generator.spring.SpringNaming;
 
 import com.metaobjects.MetaData;
+import com.metaobjects.MetaDataException;
 import com.metaobjects.database.ColumnNaming;
 import com.metaobjects.database.IndexNaming;
 import com.metaobjects.field.MetaField;
@@ -21,8 +22,11 @@ import com.metaobjects.identity.MetaIdentity;
 import com.metaobjects.index.Index;
 import com.metaobjects.index.LookupIndex;
 import com.metaobjects.generator.util.GeneratorUtil;
+import com.metaobjects.generator.util.RestSurfaceGate;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.object.MetaObject;
+import com.metaobjects.reporting.ReportReadModel;
+import com.metaobjects.reporting.ReportShape;
 import com.metaobjects.source.MetaSource;
 import com.metaobjects.source.SourceResolution;
 import com.metaobjects.systems.SystemsConstants;
@@ -43,10 +47,16 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Generator: one {@code <Entity>Names.java} per object with a declared (or inherited)
- * primary {@code source.rdb} (#248) — GENERATED per-object physical database name
- * constants (spec A1/A2/A6) a hand-written consumer references instead of a string
- * literal.
+ * Generator: one {@code <Entity>Names.java} per object — GENERATED name constants (spec
+ * A1/A2/A6) a hand-written consumer references instead of a string literal.
+ *
+ * <p>Every file carries the object's short name ({@code NAME}), its full name
+ * ({@code FULL_NAME}) and its field names. An object with a declared (or inherited) primary
+ * {@code source.rdb}, and a report a view serves, also carries its physical database names. An
+ * object nothing stores (a value object, a report no view serves, an entity or projection with
+ * no source) carries no source, column or key member: #248, participation in the database derives
+ * from a declared source, never from the object subtype. An abstract object has a file only when
+ * a stored object extends it or it declares a primary source itself.</p>
  *
  * <p><b>Java has nowhere generated to consume this.</b> {@code codegen-spring} emits
  * no physical name anywhere else — the generated {@code <Entity>Dto} record is keyed by
@@ -135,12 +145,16 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
                     "the columnNaming generator arg in pom.xml", getArg("columnNaming")));
         }
         String strategy = com.metaobjects.database.PhysicalNaming.of(loader.getRoot()).columns();
-        // Pass 1 — every object that participates in the database (#248).
+        // Pass 1 — every object that participates in the database (#248), and every report a
+        // view serves, through its read model (a report declares no fields of its own).
+        List<MetaObject> own = GeneratorUtil.ownMetaObjects(loader);
         Set<String> emitted = new HashSet<>();
-        for (MetaObject entity : GeneratorUtil.ownMetaObjects(loader)) {
+        for (MetaObject entity : own) {
             if (!isSelected(entity)) continue;
-            // FR-044 Plan 1: object.report has no output until its lowering lands (Plan 2/3).
-            if (GeneratorUtil.isReport(entity)) continue;
+            if (GeneratorUtil.isReport(entity)) {
+                if (RestSurfaceGate.isServedReport(entity)) emitServedReport(entity, outRoot, strategy);
+                continue;
+            }
             if (emit(entity, outRoot, strategy, false)) emitted.add(entity.getName());
         }
         // Pass 2 — the abstract bases those participants EXTEND, each carrying the columns
@@ -148,7 +162,7 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
         //
         // Reached by walking UP from a participant, never by scanning for abstracts: that
         // is what keeps #248 intact. A sourceless object nothing persistable extends — an
-        // object.value, say — is not reached, so it acquires no class and no phantom
+        // object.value, say — is not reached, so it acquires no column and no phantom
         // participation.
         for (MetaObject entity : loader.getMetaObjects()) {
             if (!emitted.contains(entity.getName())) continue;
@@ -163,9 +177,126 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
                     SourceResolution.primaryRdbSource(sup) == null);
             }
         }
-        // Pass 3 — one `<System>Jobs.java` per own `system.software` with at least one
+        // Pass 3 — every other object: its names and its field names, nothing physical.
+        emitUnstored(loader, own, emitted, outRoot, strategy);
+        // Pass 4 — one `<System>Jobs.java` per own `system.software` with at least one
         // scheduled `app.job`.
         emitSystemJobs(loader, outRoot);
+    }
+
+    /**
+     * A report a view serves. Its file is additional to what a project had before 1.4.1, so a
+     * report this artifact cannot describe is left out with a warning instead of failing a run
+     * that used to pass.
+     */
+    private void emitServedReport(MetaObject report, Path outRoot, String strategy) {
+        if (nameIsTaken(report)) return;
+        ReportReadModel model;
+        try {
+            model = ReportReadModel.of(report);
+            refuseCollidingMembers(report, membersOf(resolveObjectNames(model, strategy), true));
+        } catch (MetaDataException e) {
+            LOG.warn("names: {}: no names file is written: {}", report.getName(), e.getMessage());
+            return;
+        }
+        emit(model, outRoot, strategy, false);
+    }
+
+    private void emitUnstored(MetaDataLoader loader, List<MetaObject> own, Set<String> emitted,
+                              Path outRoot, String strategy) {
+        // Read from the whole model, never from what this run selected: what a file holds must
+        // not depend on the selection.
+        Set<String> ancestors = new HashSet<>();
+        for (MetaObject entity : own) {
+            if (GeneratorUtil.isReport(entity) || !hasPrimarySource(entity)) continue;
+            for (MetaObject sup = namesArtifactSuperOf(entity); sup != null; sup = namesArtifactSuperOf(sup)) {
+                if (!ancestors.add(sup.getName())) break;
+            }
+        }
+        for (MetaObject obj : own) {
+            // Code names an abstract object only through the objects that extend it.
+            if (!isSelected(obj) || GeneratorUtil.isAbstract(obj) || emitted.contains(obj.getName())
+                    || RestSurfaceGate.isServedReport(obj)) continue;
+            // A stored object's class extends this one, so it is that object's column fragment.
+            if (ancestors.contains(obj.getName())) {
+                emit(obj, outRoot, strategy, true);
+            } else {
+                emitNamesOnly(obj, outRoot);
+            }
+        }
+    }
+
+    /**
+     * Whether a table or view holds {@code obj}. It asks without the refusal
+     * {@link SourceResolution#primaryRdbSource} makes, so an object this run did not select
+     * cannot fail it.
+     */
+    private static boolean hasPrimarySource(MetaObject obj) {
+        for (MetaSource s : obj.getSources(true)) {
+            if (s.isRdb() && MetaSource.ROLE_PRIMARY.equals(s.getRole())) return true;
+        }
+        return false;
+    }
+
+    /**
+     * The class for an object nothing stores: its names and its field names, inherited ones
+     * included. It has no base class, because its base has no class of its own to extend.
+     */
+    protected void emitNamesOnly(MetaObject obj, Path outRoot) {
+        if (nameIsTaken(obj)) return;
+        List<Member> members = new ArrayList<>();
+        addSelf(members, obj.getType(), obj.getSubType(), obj.getShortName(), obj.getName());
+        try {
+            for (String field : fieldNamesOnly(obj)) {
+                members.add(str(namesMember(field) + "_FIELD", field,
+                    obj.getShortName() + ".fields." + field, "fields"));
+            }
+            refuseCollidingMembers(obj, members);
+        } catch (MetaDataException e) {
+            LOG.warn("names: {}: no names file is written: {}", obj.getName(), e.getMessage());
+            return;
+        }
+        SpringJavaWriter w = new SpringJavaWriter();
+        String[] split = SpringNaming.splitFqn(obj.getName());
+        String className = SpringNaming.namesName(split[1]);
+        if (!split[0].isEmpty()) w.packageName(split[0]);
+        w.line("/**");
+        w.commentLine(" * GENERATED — the names of " + split[1] + " and its fields. No table holds it.");
+        w.commentLine(" */");
+        try (var cls = w.block("public abstract class " + className + " {")) {
+            writeConstants(w, members);
+            w.blank();
+            w.line("protected " + className + "() {}");
+        }
+        writeFile(w, split[0], className, obj, outRoot);
+    }
+
+    /** Resolved field names, sorted; a report's come from its derived shape. */
+    private static Set<String> fieldNamesOnly(MetaObject obj) {
+        Set<String> out = new java.util.TreeSet<>();
+        if (GeneratorUtil.isReport(obj)) {
+            for (ReportShape.Field f : ReportShape.of(obj).fields()) out.add(f.name());
+        } else {
+            for (MetaField<?> f : obj.getMetaFields()) out.add(f.getName());
+        }
+        return out;
+    }
+
+    /**
+     * True, with a warning, when the model already holds a type of this class's name in the same
+     * package: an object or a shared enum that is itself called {@code AddressNames}. Its file was
+     * there first, so the new one gives way.
+     */
+    private static boolean nameIsTaken(MetaObject obj) {
+        String taken = SpringNaming.namesName(obj.getName());
+        for (MetaData node : obj.getLoader().getRoot().getChildren()) {
+            if ((node instanceof MetaObject || node instanceof MetaField) && taken.equals(node.getName())) {
+                LOG.warn("names: {}: no names file is written, because {} already gives the name \"{}\" in the "
+                    + "same package. Rename one.", obj.getName(), taken, SpringNaming.namesName(obj.getShortName()));
+                return true;
+            }
+        }
+        return false;
     }
 
     private static final String UTC_TIME_ZONE = "UTC";
@@ -352,7 +483,7 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
      * could disagree with it.</p>
      */
     private record ObjectNames(
-            String type, String subType, String name,
+            String type, String subType, String name, String fullName,
             Map<String, SourceNames> sources, Map<String, SourceNames> ownSources,
             Map<String, FieldNames> fields, Map<String, FieldNames> ownFields,
             Map<String, KeyNames> identities, Map<String, KeyNames> ownIdentities,
@@ -401,7 +532,7 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
             // The object's OWN name. The physical name is reached through
             // SOURCE_<ROLE>_<ALIAS>, which is the point of the restructure: one member
             // stopped meaning a table, a view and a procedure depending on the object.
-            obj.getShortName(),
+            obj.getShortName(), obj.getName(),
             sourcesOf(obj, true), sourcesOf(obj, false),
             fields, ownFields,
             keysOf(obj.getIdentities(true)), keysOf(obj.getIdentities(false)),
@@ -604,7 +735,7 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
         // rc.21 (U7): an abstract ENTITY's derived field is no column of the tables extending it.
         boolean columnless = MetaObject.SUBTYPE_ENTITY.equals(obj.getSubType());
         return new ObjectNames(
-            obj.getType(), obj.getSubType(), obj.getShortName(),
+            obj.getType(), obj.getSubType(), obj.getShortName(), obj.getName(),
             Map.of(), Map.of(),
             fieldMap(obj.getMetaFields(), strategy, columnless), fieldMap(own, strategy, columnless),
             keysOf(obj.getIdentities(true)), keysOf(obj.getIdentities(false)),
@@ -632,7 +763,17 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
      * one blank line between the object's own identity, its sources, its fields, its
      * identities and its indexes. It is never read as data.</p>
      */
-    protected record Member(String member, String literal, String path, String section, boolean flattened) {}
+    protected record Member(
+            String member, String literal, String path, String section, boolean flattened, String doc) {
+        public Member(String member, String literal, String path, String section, boolean flattened) {
+            this(member, literal, path, section, flattened, null);
+        }
+    }
+
+    private static final String SHORT_NAME_DOC =
+        "Short name: unique inside its package; what the object manager takes.";
+    private static final String FULL_NAME_DOC =
+        "Full name: package and name, unique in the whole model; what timers, logs and loader lookups take.";
 
     private static Member str(String member, String value, String path, String section) {
         return new Member(member, "\"" + value + "\"", path, section, false);
@@ -672,9 +813,13 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
         String shortName = split[1];
         String className = SpringNaming.namesName(shortName);
 
-        String superClass = names.superObject() == null
-            ? null
-            : SpringNaming.namesName(SpringNaming.splitFqn(names.superObject().getName())[1]);
+        String superClass = null;
+        if (names.superObject() != null) {
+            String[] base = SpringNaming.splitFqn(names.superObject().getName());
+            superClass = SpringNaming.namesName(base[1]);
+            // The base may live in another package, which this file does not import.
+            if (!base[0].equals(pkg) && !base[0].isEmpty()) superClass = base[0] + "." + superClass;
+        }
 
         for (String skipped : collidingFlattenedMembers(names)) {
             LOG.warn("names: {}: the flattened column constant {} would share its name with another "
@@ -776,6 +921,12 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
             w.line("protected " + className + "() {}");
         }
 
+        writeFile(w, pkg, className, entity, outRoot);
+        return true;
+    }
+
+    private static void writeFile(
+            SpringJavaWriter w, String pkg, String className, MetaObject entity, Path outRoot) {
         try {
             Path outFile = outRoot.resolve(pkg.replace('.', '/')).resolve(className + ".java");
             GeneratedFileWriter.write(outFile, w.toString(), entity);
@@ -783,7 +934,6 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
             throw new GeneratorException(
                 "failed writing " + className + ".java for entity " + entity.getName() + ": " + e, e);
         }
-        return true;
     }
 
     /**
@@ -795,6 +945,7 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
         for (Member m : declared) {
             if (section != null && !section.equals(m.section())) w.blank();
             section = m.section();
+            if (m.doc() != null) w.commentLine("/** " + m.doc() + " */");
             w.line("public static final String " + m.member() + " = " + m.literal() + ";");
         }
     }
@@ -826,7 +977,7 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
      * declaration set of a class with no base) over the OWN set (what a class with a base
      * declares, reaching the rest through static inheritance).</p>
      *
-     * <p>The object's own {@code TYPE}/{@code SUB_TYPE}/{@code NAME} are always declared,
+     * <p>The object's own {@code TYPE}/{@code SUB_TYPE}/{@code NAME}/{@code FULL_NAME} are always declared,
      * base or no base: they differ per object, and static hiding is what makes
      * {@code CarNames.NAME} say {@code "Car"} while {@code VehicleNames.NAME} says
      * {@code "Vehicle"}. The SOURCE block is the mirror image and needs no special case —
@@ -845,9 +996,7 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
     private static List<Member> rawMembersOf(ObjectNames names, boolean all) {
         List<Member> out = new ArrayList<>();
         String self = names.name();
-        out.add(str("TYPE", names.type(), self, "self"));
-        out.add(str("SUB_TYPE", names.subType(), self, "self"));
-        out.add(str("NAME", names.name(), self, "self"));
+        addSelf(out, names.type(), names.subType(), names.name(), names.fullName());
 
         Map<String, SourceNames> sources = all ? names.sources() : names.ownSources();
         for (String role : sorted(sources)) {
@@ -888,6 +1037,14 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
         addKeys(out, self, "identities", all ? names.identities() : names.ownIdentities());
         addKeys(out, self, "indexes", all ? names.indexes() : names.ownIndexes());
         return out;
+    }
+
+    private static void addSelf(
+            List<Member> out, String type, String subType, String name, String fullName) {
+        out.add(str("TYPE", type, name, "self"));
+        out.add(str("SUB_TYPE", subType, name, "self"));
+        out.add(new Member("NAME", "\"" + name + "\"", name, "self", false, SHORT_NAME_DOC));
+        out.add(new Member("FULL_NAME", "\"" + fullName + "\"", name, "self", false, FULL_NAME_DOC));
     }
 
     private static void addKeys(
