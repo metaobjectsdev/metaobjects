@@ -90,8 +90,10 @@ export function namesFile(opts?: NamesFileOpts): Generator {
         out.push({ path: pathOf(entity), content });
       }
 
-      // Pass 2 — the abstract bases those participants EXTEND. Each carries the columns it
-      // declares, so a child states them once rather than restating its parent's.
+      const namesOnly = namesOnlyObjects(ctx, emitted);
+      // Pass 2 — the abstract bases those participants, and pass 3's fragments, EXTEND. Each
+      // carries the columns it declares, so a child states them once rather than restating its
+      // parent's.
       //
       // Reached by walking UP from a participant, never by scanning for abstracts: that is
       // what keeps #248 intact. A sourceless object nothing persistable extends — an
@@ -100,8 +102,11 @@ export function namesFile(opts?: NamesFileOpts): Generator {
       // the same path with the same bytes; the runner collapses byte-identical duplicates
       // (#266), so it is written once. `emitted` keeps that from even arising, and keeps
       // the walk from re-rendering the same base once per child.
-      for (const entity of participants) {
-        if (resolveObjectNames(entity, strategy) === undefined) continue;
+      const extending = [
+        ...participants.filter((e) => resolveObjectNames(e, strategy) !== undefined),
+        ...namesOnly.filter((n) => n.fragment).map((n) => n.object),
+      ];
+      for (const entity of extending) {
         for (let sup = namesArtifactSuperOf(entity); sup !== undefined;
              sup = namesArtifactSuperOf(sup)) {
           const key = sup.resolutionKey();
@@ -121,7 +126,8 @@ export function namesFile(opts?: NamesFileOpts): Generator {
       // Pass 3 — every object stored nowhere: a value object, a report with no view. Its file
       // holds its type, its two names and its field names, and no source or column (#248).
       const taken = new Set(out.map((f) => f.path));
-      for (const { object, fragment } of namesOnlyObjects(ctx, emitted)) {
+      for (const { object, fragment } of namesOnly) {
+        if (emitted.has(object.resolutionKey())) continue;
         const path = pathOf(object);
         if (taken.has(path)) {
           ctx.warn(

@@ -5,8 +5,9 @@
 //! Which objects, the same set in every port:
 //!
 //! - every concrete object, whether or not a table holds it;
-//! - an abstract object only when a stored object extends it: that is the one way code reaches
-//!   its columns. Any other abstract object is named only through the objects that extend it.
+//! - an abstract object only when it declares a primary source itself, or a stored object
+//!   extends it: that is the one way code reaches its columns. Any other abstract object is named
+//!   only through the objects that extend it.
 //!
 //! What each holds:
 //!
@@ -383,13 +384,7 @@ pub fn names_crates_in(
         has_primary_source(tree, id)
             && (tree.node(id).sub_type != OBJECT_REPORT || is_served_read(tree, id))
     };
-    let ancestors = stored_ancestors(
-        tree,
-        objects
-            .iter()
-            .copied()
-            .filter(|&id| !tree.node(id).is_abstract && stored(id)),
-    );
+    let ancestors = stored_ancestors(tree, objects.iter().copied().filter(|&id| stored(id)));
 
     let mut picked: BTreeSet<String> = BTreeSet::new();
     let mut unknown: BTreeSet<&str> = ctx.entities.iter().map(String::as_str).collect();
@@ -402,7 +397,7 @@ pub fn names_crates_in(
         } else {
             Form::Unstored
         };
-        if tree.node(id).is_abstract && !ancestors.contains(&id) {
+        if form == Form::Unstored && tree.node(id).is_abstract {
             continue;
         }
         let package = tree.effective_package(id);

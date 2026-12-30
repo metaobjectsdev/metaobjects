@@ -138,23 +138,26 @@ open class KotlinNamesGenerator :
         // participation.
         for (entity in GeneratorUtil.ownMetaObjects(loader)) {
             if (entity.name !in emitted) continue
-            var sup = KotlinGenUtil.namesArtifactSuperOf(entity)
-            while (sup != null) {
-                // Already emitted, and so is everything above it.
-                if (!emitted.add(sup.name)) break
-                // "Fragment" means "declares no source", DERIVED rather than asserted:
-                // this walk reaches a TPH base, which owns the shared table, and a
-                // fragment renders no source constants at all.
-                emit(sup, outRoot, strategy,
-                    fragment = KotlinGenUtil.primaryRdbSource(sup) == null)
-                sup = KotlinGenUtil.namesArtifactSuperOf(sup)
-            }
+            emitAncestors(entity, emitted, outRoot, strategy)
         }
         // Pass 3 — every other object: its names and its field names, nothing physical.
         emitUnstored(ownObjects, emitted, outRoot, strategy)
         // Pass 4 — one `<System>Jobs.kt` per own `system.software` with at least one
         // scheduled `app.job`.
         emitSystemJobs(loader, outRoot)
+    }
+
+    private fun emitAncestors(obj: MetaObject, emitted: MutableSet<String>, outRoot: Path, strategy: String) {
+        var sup = KotlinGenUtil.namesArtifactSuperOf(obj)
+        while (sup != null) {
+            // Already emitted, and so is everything above it.
+            if (!emitted.add(sup.name)) break
+            // "Fragment" means "declares no source", DERIVED rather than asserted:
+            // this walk reaches a TPH base, which owns the shared table, and a
+            // fragment renders no source constants at all.
+            emit(sup, outRoot, strategy, fragment = KotlinGenUtil.primaryRdbSource(sup) == null)
+            sup = KotlinGenUtil.namesArtifactSuperOf(sup)
+        }
     }
 
     private fun emitUnstored(
@@ -172,7 +175,13 @@ open class KotlinNamesGenerator :
             // Code names an abstract object only through the objects that extend it.
             if (!isSelected(obj) || GeneratorUtil.isAbstract(obj) || obj.name in emitted) continue
             // A stored object's constants reference this one's, so it is that object's column fragment.
-            if (obj.name in ancestors) emit(obj, outRoot, strategy, fragment = true) else emitNamesOnly(obj, outRoot)
+            if (obj.name in ancestors) {
+                emitted += obj.name
+                emit(obj, outRoot, strategy, fragment = true)
+                emitAncestors(obj, emitted, outRoot, strategy)
+            } else {
+                emitNamesOnly(obj, outRoot)
+            }
         }
     }
 

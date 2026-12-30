@@ -68,15 +68,7 @@ public class NamesGenerator : PerEntityGenerator
             if (Render(entity, ctx, fragment: false) is { } file) files.Add(file);
         }
 
-        foreach (var entity in participants)
-        {
-            foreach (var sup in NamesAncestors(entity))
-            {
-                // Already emitted, and so is everything above it.
-                if (!emitted.Add(sup.ResolutionKey())) break;
-                AddAncestor(sup);
-            }
-        }
+        foreach (var entity in participants) AddAncestors(entity);
 
         var rest = matched.Where(o => !IsStored(o)).ToList();
         if (rest.Count == 0) return files;
@@ -91,7 +83,12 @@ public class NamesGenerator : PerEntityGenerator
             var key = obj.ResolutionKey();
             if (!emitted.Add(key)) continue;
             // A stored object's class extends this one, so it is that object's column fragment.
-            if (ancestors.Contains(key)) { AddAncestor(obj); continue; }
+            if (ancestors.Contains(key))
+            {
+                AddAncestor(obj);
+                AddAncestors(obj);
+                continue;
+            }
             var cls = CSharpNaming.NamesClassName(obj);
             var taken = Claims(obj, cls, ctx.Config).FirstOrDefault(c => owners[c] != key);
             if (taken is not null)
@@ -109,6 +106,16 @@ public class NamesGenerator : PerEntityGenerator
             if (Render(obj, ctx, fragment: false) is { } file) files.Add(file);
         }
         return files;
+
+        void AddAncestors(MetaObject obj)
+        {
+            foreach (var sup in NamesAncestors(obj))
+            {
+                // Already emitted, and so is everything above it.
+                if (!emitted.Add(sup.ResolutionKey())) break;
+                AddAncestor(sup);
+            }
+        }
 
         void AddAncestor(MetaObject sup)
         {

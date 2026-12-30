@@ -762,16 +762,8 @@ class NamesGenerator:
                 )
             ]
 
-        # Pass 1 — every matched object that participates in the database (#248).
-        files = per_entity(lambda e, _c: one(e, fragment=False))(ctx)
-
-        # Pass 2 — the abstract bases those participants EXTEND, each carrying the
-        # columns it declares so a child states them once rather than restating its
-        # parent's. Reached by walking UP from a participant, never by scanning for
-        # abstracts: that is what keeps #248 intact.
-        for entity in ctx.entities:
-            if entity.resolution_key() not in emitted:
-                continue
+        def ancestors_of(entity: MetaObject) -> list[EmittedFile]:
+            found: list[EmittedFile] = []
             sup = names_artifact_super_of(entity)
             while sup is not None:
                 if sup.resolution_key() in emitted:
@@ -783,11 +775,24 @@ class NamesGenerator:
                 # BASE, which owns the shared table. Rendered as a fragment it emitted no
                 # SOURCE_* constants at all, while the subtype's module still referenced
                 # them by name -- an ImportError on a module the tool had just written.
-                files += one(sup, fragment=primary_rdb_source(sup) is None)
+                found += one(sup, fragment=primary_rdb_source(sup) is None)
                 sup = names_artifact_super_of(sup)
+            return found
+
+        # Pass 1 — every matched object that participates in the database (#248).
+        files = per_entity(lambda e, _c: one(e, fragment=False))(ctx)
+
+        # Pass 2 — the abstract bases those participants EXTEND, each carrying the
+        # columns it declares so a child states them once rather than restating its
+        # parent's. Reached by walking UP from a participant, never by scanning for
+        # abstracts: that is what keeps #248 intact.
+        for entity in ctx.entities:
+            if entity.resolution_key() not in emitted:
+                continue
+            files += ancestors_of(entity)
 
         # Pass 3 — every other object: its names and its field names, nothing physical.
-        files += self._unstored(ctx, emitted, one)
+        files += self._unstored(ctx, emitted, one, ancestors_of)
 
         # Pass 4 — one `<system_snake>_jobs.py` per in-scope `system.software` with at
         # least one scheduled `app.job`.
@@ -829,7 +834,10 @@ class NamesGenerator:
 
     @staticmethod
     def _unstored(
-        ctx: GenContext, emitted: set[str], one: Callable[..., list[EmittedFile]]
+        ctx: GenContext,
+        emitted: set[str],
+        one: Callable[..., list[EmittedFile]],
+        ancestors_of: Callable[[MetaObject], list[EmittedFile]],
     ) -> list[EmittedFile]:
         """The files of the objects nothing stores. What a file holds, and which object owns a
         contested module name, is read from the whole model and never from ``ctx.selected``,
@@ -871,6 +879,7 @@ class NamesGenerator:
                 # A stored object's constants reference this one's: it is their column fragment.
                 if ctx.matches(obj) and ctx.is_selected(obj):
                     files += one(obj, fragment=True)
+                    files += ancestors_of(obj)
                 continue
             if _has_primary_source(obj) and obj not in ctx.unserved_reports:
                 continue

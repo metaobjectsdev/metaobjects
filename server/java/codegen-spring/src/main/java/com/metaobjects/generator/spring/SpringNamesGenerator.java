@@ -166,22 +166,24 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
         // participation.
         for (MetaObject entity : loader.getMetaObjects()) {
             if (!emitted.contains(entity.getName())) continue;
-            for (MetaObject sup = namesArtifactSuperOf(entity); sup != null;
-                 sup = namesArtifactSuperOf(sup)) {
-                // Already emitted, and so is everything above it.
-                if (!emitted.add(sup.getName())) break;
-                // "Fragment" means "declares no source", DERIVED rather than asserted:
-                // this walk reaches a TPH base, which owns the shared table, and a
-                // fragment emits no source members at all.
-                emit(sup, outRoot, strategy,
-                    SourceResolution.primaryRdbSource(sup) == null);
-            }
+            emitAncestors(entity, emitted, outRoot, strategy);
         }
         // Pass 3 — every other object: its names and its field names, nothing physical.
         emitUnstored(loader, own, emitted, outRoot, strategy);
         // Pass 4 — one `<System>Jobs.java` per own `system.software` with at least one
         // scheduled `app.job`.
         emitSystemJobs(loader, outRoot);
+    }
+
+    private void emitAncestors(MetaObject obj, Set<String> emitted, Path outRoot, String strategy) {
+        for (MetaObject sup = namesArtifactSuperOf(obj); sup != null; sup = namesArtifactSuperOf(sup)) {
+            // Already emitted, and so is everything above it.
+            if (!emitted.add(sup.getName())) break;
+            // "Fragment" means "declares no source", DERIVED rather than asserted:
+            // this walk reaches a TPH base, which owns the shared table, and a
+            // fragment emits no source members at all.
+            emit(sup, outRoot, strategy, SourceResolution.primaryRdbSource(sup) == null);
+        }
     }
 
     /**
@@ -219,7 +221,9 @@ public class SpringNamesGenerator extends MultiFileDirectGeneratorBase<MetaObjec
                     || RestSurfaceGate.isServedReport(obj)) continue;
             // A stored object's class extends this one, so it is that object's column fragment.
             if (ancestors.contains(obj.getName())) {
+                emitted.add(obj.getName());
                 emit(obj, outRoot, strategy, true);
+                emitAncestors(obj, emitted, outRoot, strategy);
             } else {
                 emitNamesOnly(obj, outRoot);
             }

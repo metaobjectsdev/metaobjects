@@ -112,6 +112,27 @@ describe("namesFile() generator", () => {
     for (const absent of ["sources", "column", "identities", "indexes"]) expect(stamp).not.toContain(absent);
   });
 
+  test("a run narrowed to a sourceless base of a stored object writes the bases it spreads", async () => {
+    const root = await loadRoot([
+      { "object.value": { name: "GrandBase", abstract: true, children: [{ "field.string": { name: "tenantId" } }] } },
+      { "object.value": { name: "Audit", extends: "GrandBase", children: [{ "field.string": { name: "createdBy" } }] } },
+      {
+        "object.entity": {
+          name: "Order",
+          extends: "Audit",
+          children: [
+            { "source.rdb": { "@table": "orders" } },
+            { "field.string": { name: "id" } },
+            { "identity.primary": { name: "pk", "@fields": "id" } },
+          ],
+        },
+      },
+    ]);
+    const out = await runGen({ config: genConfig(tmp), metadata: root, entityFilter: ["Audit"] });
+    expect(out.warnings).toEqual([]);
+    expect(readdirSync(tmp).sort()).toEqual(["Audit.names.ts", "GrandBase.names.ts"]);
+  });
+
   // The names artifact DESCRIBES the entity module, and §A6 makes the entity module
   // IMPORT it — so the two have to land in the same directory. Every other per-entity
   // generator routes its path through entityOutputPath (entity-file.ts, queries-file.ts,
