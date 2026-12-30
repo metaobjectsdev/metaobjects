@@ -23,8 +23,8 @@ import { packTagState } from "./lib/pack-versions.mjs";
 
 /**
  * What a run releases. A pack already tagged at its version is left alone; a pack behind its tag is
- * refused, and so is one released on top of a sibling that changed and was not bumped, because the
- * released pack was tested with code its users would not get.
+ * refused, and so is one released on top of a sibling, direct or through another pack, that changed
+ * and was not bumped, because the released pack was tested with code its users would not get.
  *
  * @param {{ name: string, version: string, lastVersion: string | null, cmp: number, changed: boolean, siblings: string[] }[]} packs in dependency order
  */
@@ -33,8 +33,10 @@ export function releasePlan(packs) {
   const stale = packs.filter((p) => p.lastVersion !== null && p.cmp === 0 && p.changed);
   const refusals = packs.filter((p) => p.lastVersion !== null && p.cmp < 0)
     .map((p) => `${p.name}: version ${p.version} is behind its last release ${p.lastVersion}`);
+  const needs = new Map();
+  for (const p of packs) needs.set(p.name, new Set(p.siblings.flatMap((s) => [s, ...(needs.get(s) ?? [])])));
   for (const p of release) {
-    for (const s of stale.filter((q) => p.siblings.includes(q.name))) {
+    for (const s of stale.filter((q) => needs.get(p.name).has(q.name))) {
       refusals.push(`${p.name} depends on ${s.name}, which changed since ${s.lastVersion}: bump ${s.name} too`);
     }
   }

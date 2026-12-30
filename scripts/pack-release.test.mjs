@@ -26,6 +26,8 @@ describe("what a run releases", () => {
     const stale = at("config", { ...released, changed: true });
     expect(releasePlan([stale, at("files")])).toEqual({ release: ["files"], stale: ["config"], refusals: [] });
     expect(releasePlan([stale, at("railway", { siblings: ["config"] })]).refusals).toEqual(["railway depends on config, which changed since 0.1.0: bump config too"]);
+    const through = [stale, at("delivery", { ...released, siblings: ["config"] }), at("compose", { siblings: ["delivery"] })];
+    expect(releasePlan(through).refusals).toEqual(["compose depends on config, which changed since 0.1.0: bump config too"]);
   });
 
   test("a version behind its tag is refused", () => {
@@ -98,12 +100,15 @@ describe("the workflow and the owner's setup", () => {
   const read = (path) => readFileSync(join(REPO_ROOT, path), "utf8");
 
   test("publish-packs.yml is manual, a dry run by default, and only its publish job may publish", () => {
-    const workflow = read(".github/workflows/publish-packs.yml");
-    expect(workflow).toMatch(/^on:\n  workflow_dispatch:\n    inputs:\n      dry_run:\n(?:        .*\n)*?        default: true\n\npermissions:/m);
-    expect(workflow.match(/id-token: write   #/g)).toHaveLength(1);
-    expect(workflow.indexOf("id-token: write   #")).toBeGreaterThan(workflow.indexOf("\n  publish:\n"));
-    expect(workflow).toMatch(/\n  publish:\n    needs: pack\n    if: \$\{\{ !inputs\.dry_run \}\}\n/);
-    expect(workflow).not.toContain("secrets.");
+    const workflow = Bun.YAML.parse(read(".github/workflows/publish-packs.yml"));
+    expect(Object.keys(workflow.on)).toEqual(["workflow_dispatch"]);
+    expect(workflow.on.workflow_dispatch.inputs.dry_run.default).toBe(true);
+    expect(workflow.permissions).toEqual({ contents: "read" });
+    const mayPublish = Object.keys(workflow.jobs).filter((job) => workflow.jobs[job].permissions?.["id-token"] === "write");
+    expect(mayPublish).toEqual(["publish"]);
+    expect(workflow.jobs.publish.needs).toBe("pack");
+    expect(workflow.jobs.publish.if).toBe("${{ !inputs.dry_run }}");
+    expect(JSON.stringify(workflow)).not.toContain("secrets.");
   });
 
   /** Run the setup script with an npm and a curl that only record: npm has the names in `live`. */
