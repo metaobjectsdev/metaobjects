@@ -45,6 +45,7 @@ describe("service/hono — sendOpResult", () => {
   const app = new Hono();
   app.get("/ok", (c) => sendOpResult(c, { ok: true, value: { n: 1 } }, 201, (v) => ({ wire: v.n })));
   app.get("/refused", (c) => sendOpResult(c, { ok: false, status: 409, error: { error: "state_conflict" } }));
+  app.get("/nothing", (c) => sendOpResult(c, { ok: true, value: undefined }));
   app.get("/gone", (c) => sendOpResult(c, { ok: true, value: undefined }, 204));
 
   test("a success is sent with its status, mapped to the wire", async () => {
@@ -57,6 +58,13 @@ describe("service/hono — sendOpResult", () => {
     const res = await app.request("/refused");
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: "state_conflict" });
+  });
+
+  test("a success without a value is an empty JSON body, on Hono 4 and 5", async () => {
+    const res = await app.request("/nothing");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/json");
+    expect(await res.text()).toBe("");
   });
 
   test("204 sends no body", async () => {

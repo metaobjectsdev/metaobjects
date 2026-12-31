@@ -99,8 +99,19 @@ export async function genMigrateAdvice(input: GenMigrateAdviceInput): Promise<st
       `--slug <name>\`, then apply it with \`wrangler d1 migrations apply ${db} --local\``;
   }
   return snapshot === null
-    ? `create your database tables with \`meta migrate --from-db --db <url> --dialect ${input.dialect} --slug init --apply\``
+    ? firstMigrationAdvice(input.dialect)
     : `migrate the schema change with \`meta migrate --db <url> --dialect ${input.dialect} --slug <name> --apply\``;
+}
+
+/**
+ * Before the first migration. `meta gen` opens no database, so it cannot tell a new one from
+ * one that already has tables: name the command for each. The second only prints the plan.
+ */
+function firstMigrationAdvice(dialect: "sqlite" | "postgres"): string {
+  const command = `meta migrate --from-db --db <url> --dialect ${dialect}`;
+  return `new database: create your tables with \`${command} --slug init --apply\`. ` +
+    `Database that already has tables: run \`${command} --dry-run\` first, which only shows the plan; ` +
+    "tables that are not in the model show up there as drops, so do not allow those";
 }
 
 /**

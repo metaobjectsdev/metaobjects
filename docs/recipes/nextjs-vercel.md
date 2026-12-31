@@ -17,7 +17,7 @@ else.
 | Framework | Next.js App Router (Server Components + Route Handlers) |
 | Bundler | Turbopack (Next's default) |
 | HTTP layer for generated routes | Hono, via `routesFileHono()` + `@metaobjectsdev/runtime-ts/hono` |
-| Route mount | `app/api/[[...route]]/route.ts` using `hono/vercel` |
+| Route mount | `app/api/[[...route]]/route.ts` using `@hono/vercel` |
 | Client tier | `@metaobjectsdev/codegen-ts-react` (forms) + `@metaobjectsdev/codegen-ts-tanstack` (hooks, grids) |
 | Host | Vercel (Fluid compute) |
 | Database | any Postgres/SQLite reachable from a Node runtime |
@@ -89,7 +89,7 @@ once, in a catch-all Route Handler:
 ```ts
 // app/api/[[...route]]/route.ts
 import { Hono } from "hono";
-import { handle } from "hono/vercel";
+import { handle } from "@hono/vercel"; // Hono 4.13.9 or later; older 4.x: "hono/vercel"
 import { db } from "@/lib/db";
 import { registerAuthorRoutes } from "@/generated/Author.routes.hono";
 import { registerBookRoutes } from "@/generated/Book.routes.hono";
