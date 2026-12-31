@@ -20,7 +20,7 @@ _Last refreshed 2026-12-31._
 **1.0 gating is closed and the quiet period is retired.** Before proposing any release waiting gate, read [`1.0-readiness.md`](1.0-readiness.md) and [`ADR-0035` Amendment 3](../spec/decisions/ADR-0035-one-zero-stability-commitment-and-version-unification.md) — do not reintroduce a waiting gate in any form.
 
 **Where the versions are.** `latest` is **`1.4.0`** on npm, crates.io, PyPI and NuGet, and **`8.4.0`** on Maven Central
-(the Maven major is always **npm major + 7**, so 1.4.0 is 8.4.0). **1.1.0 through 1.2.0, 1.2.1 (Python only), 1.2.2, 1.2.3, 1.3.0 through 1.3.6 and 1.4.0 are released.** The seven independent deployment packs (`@metaobjectsdev/pack-*`) are published on npm at **`0.1.0`** on their own version lines (ADR-0069).
+(the Maven major is always **npm major + 7**, so 1.4.0 is 8.4.0). **1.1.0 through 1.2.0, 1.2.1 (Python only), 1.2.2, 1.2.3, 1.3.0 through 1.3.6 and 1.4.0 are released.** The independent packs (`@metaobjectsdev/pack-*`) keep their own version lines (ADR-0069); each pack's `pack.json` and `CHANGELOG.md` carry its current version.
 The 1.2.x line has `1.2.4-rc.N` candidates cut. 1.0.13 is the last 1.0.x release; the four registries moved together on 1.0.13, 1.0.12, 1.0.11, 1.0.10 and 1.0.9 (Maven skipped 8.0.8), and earlier Maven alone took 1.0.6 (8.0.6) while the other three skipped that
 number. Both patterns are the convergent-publishing rule working as intended. **1.0 is CUT** and **1.1 is released**: the 1.0.0-rc candidates through 1.0.13 are superseded, and npm's `next` tag is REPOINTED onto each release — not deleted, because
 `dist-tag rm` 403s for every token we hold ([`RELEASING.md`](RELEASING.md) §4).
