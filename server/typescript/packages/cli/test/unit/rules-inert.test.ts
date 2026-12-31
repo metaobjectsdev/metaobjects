@@ -139,6 +139,17 @@ const SERVICE_LAYER: Record<string, { added: string[]; changed: string[] }> = {
 };
 
 /**
+ * A value object referenced by an `operation.command`'s `@inputRef` accepts explicit `null` on its
+ * optional fields (so edit forms built from it can clear them): `entity` adds
+ * `<Input>InsertWithNullsSchema` in `DecisionInput.ts` and `contract-schema` marks those optional
+ * fields nullable in `DecisionInput.create.schema.json`. Every other file stays byte-identical.
+ */
+const COMMAND_INPUT_CHANGED: Record<string, string[]> = {
+  entity: ["src/generated/DecisionInput.ts"],
+  "contract-schema": ["src/generated/schemas/acme/purchasing/DecisionInput.create.schema.json"],
+};
+
+/**
  * Writes the permissions the vocabulary declares and the policy that answers them, from the `iam`
  * library's tables, which this model does not have. So it writes nothing until the model asks about
  * a permission, and then names the library it needs.
@@ -165,7 +176,7 @@ describe("ADR-0066 the business-rules vocabulary is inert in every generator and
 
   const catalog = composeCatalog();
   for (const [name, entry] of Object.entries(catalog)) {
-    if (name === DOCS_SITE || name === IAM_POLICY || name in RULES_LAYER || name in SERVICE_LAYER) continue;
+    if (name === DOCS_SITE || name === IAM_POLICY || name in RULES_LAYER || name in SERVICE_LAYER || name in COMMAND_INPUT_CHANGED) continue;
     test(`generator "${name}" emits the same files, byte for byte`, async () => {
       const expected = await emit(withoutRules, [entry.factory()]);
       const actual = await emit(withRules, [entry.factory()]);
@@ -191,6 +202,17 @@ describe("ADR-0066 the business-rules vocabulary is inert in every generator and
       expect(expected["<threw>"]).toBeUndefined();
       expect(Object.keys(expected).filter((p) => !(p in actual))).toEqual([]);
       expect(Object.keys(actual).filter((p) => !(p in expected)).sort()).toEqual(added);
+      expect(Object.keys(expected).filter((p) => actual[p] !== expected[p]).sort()).toEqual(changed);
+    });
+  }
+
+  for (const [name, changed] of Object.entries(COMMAND_INPUT_CHANGED)) {
+    test(`generator "${name}" changes only the command-input schema file(s) and keeps every other file byte-identical`, async () => {
+      const expected = await emit(withoutRules, [catalog[name]!.factory()]);
+      const actual = await emit(withRules, [catalog[name]!.factory()]);
+      expect(expected["<threw>"]).toBeUndefined();
+      expect(Object.keys(expected).filter((p) => !(p in actual))).toEqual([]);
+      expect(Object.keys(actual).filter((p) => !(p in expected))).toEqual([]);
       expect(Object.keys(expected).filter((p) => actual[p] !== expected[p]).sort()).toEqual(changed);
     });
   }
@@ -292,8 +314,8 @@ describe("ADR-0066 the business-rules vocabulary is inert in every generator and
     const added = [...Object.values(RULES_LAYER).flat(), ...Object.values(SERVICE_LAYER).flatMap((l) => l.added)].filter((p) => !(p in expected));
     expect(Object.keys(actual).filter((p) => !(p in expected)).sort()).toEqual([...added].sort());
     for (const p of added) delete actual[p];
-    // The service generators' changed files are pinned by their own tests above.
-    for (const p of Object.values(SERVICE_LAYER).flatMap((l) => l.changed)) {
+    // The service generators' and command-input schema changed files are pinned by their own tests above.
+    for (const p of [...Object.values(SERVICE_LAYER).flatMap((l) => l.changed), ...Object.values(COMMAND_INPUT_CHANGED).flat()]) {
       delete actual[p];
       delete expected[p];
     }
