@@ -27,6 +27,7 @@ import {
 } from "@metaobjectsdev/codegen-ts";
 import { AUDIT_ENTRY, AUDIT_EVENTS_STABLE_NAME } from "@metaobjectsdev/codegen-ts/engine";
 import { entityFile, serviceFile } from "@metaobjectsdev/codegen-ts/generators";
+import { tanstackGrid } from "@metaobjectsdev/codegen-ts-tanstack";
 import { ENGINE_MODULES } from "@metaobjectsdev/codegen-ts/engine";
 import type { AgentSchemaInput, DocsRunFacts, GenContext, Generator, SchemaColumnLike } from "@metaobjectsdev/codegen-ts";
 import { MetaDataLoader } from "@metaobjectsdev/metadata";
@@ -341,12 +342,15 @@ function build(factory: Factory, name: string, owned: boolean): Generator {
 
 /**
  * What a generator needs beside it in the run: `audit-events` writes the hook of the services the
- * run generates, over the entity generator's table module, and refuses a run without them.
+ * run generates, over the entity generator's table module, and refuses a run without them;
+ * `screens-pages` writes the pages around the lists that the run generates.
  */
-const beside = (name: string): Generator[] =>
-  name === AUDIT_EVENTS_STABLE_NAME
-    ? [entityFile(), serviceFile({ filter: (e) => e.resolutionKey() !== AUDIT_ENTRY })]
-    : [];
+const beside = (name: string): Generator[] => {
+  if (name === AUDIT_EVENTS_STABLE_NAME) {
+    return [entityFile(), serviceFile({ filter: (e) => e.resolutionKey() !== AUDIT_ENTRY })];
+  }
+  return name === "screens-pages" ? [tanstackGrid()] : [];
+};
 
 /** The key a refusal is recorded under, in place of the files a run would have written. */
 const REFUSED = "<refused>";
