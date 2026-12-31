@@ -1,6 +1,6 @@
 ---
 name: metaobjects-runtime-ui
-description: Use when writing application code that reads or writes data a MetaObjects model declares — a query, an insert or update, a status or state change, comparing or assigning an enum value, an event or message name, a hand-written repository — and when calling or serving the generated REST API (collection URLs, filters, sort, pagination, wire format) or wiring the web client (fetcher and base URL, forms, grids).
+description: Use when writing application code that reads or writes data a MetaObjects model declares — a query, an insert or update, a status or state change, comparing or assigning an enum value, an event or message name, a hand-written repository, a page or screen that shows data — and when calling or serving the generated REST API (collection URLs, filters, sort, pagination, wire format) or wiring the web client (fetcher and base URL, forms, grids).
 ---
 
 # Wiring MetaObjects runtime + web client
@@ -15,6 +15,8 @@ the imports and types for this project's stack are in the reference files.
   the names you type (imports, generated symbols, generator names) are per language.
 - **Generated finders and CRUD helpers take the persistence context as a parameter.** They
   never import a module-level `db`, so you own the connection and pass it in.
+- **One screen, one read.** Load a page with one declared read, never with a read per row, and
+  store a result that is costly to work out.
 - **A table or column name comes from the generated names artifact, never a string literal.**
   `@column` is free-form, so a name guessed from the field is wrong silently. The artifact is
   opt-in: check it exists first.
@@ -41,6 +43,7 @@ Only the files for the servers and clients in this project's stack are installed
 | File | Open it when |
 |---|---|
 | TypeScript `references/typescript.md`, Java `references/java.md`, Kotlin `references/kotlin.md`, C# `references/csharp.md`, Python `references/python.md` (only the stack's are installed; Rust has none) | the project's server language is that one: the runtime and REST specifics |
+| `references/screen-reads.md` | a page shows a list, joined columns, counts, totals or a costly result |
 | `references/react.md` | the web client is React |
 | `references/tanstack.md` | the web client uses TanStack Query or Table (grids, hooks, filters) |
 
@@ -56,6 +59,36 @@ A port's runtime returns the language's own in-process types, never wire strings
 
 Wire encoding (integer minor units, ISO-8601 strings, canonical UUID hex) is applied only where
 a row leaves over HTTP. Compute with native types in-process and let the HTTP layer encode.
+
+## One screen, one read
+
+Load the rows of a screen with one declared read. Never call a finder, a route, a hook or a file
+read once per row, and never load the rows of another object to count or add them up in code: each
+row then makes the page slower. The declared read joins and adds up in the database, so a page
+costs the same number of reads with 5 rows and with 500.
+
+| The screen shows | Declare | Load it with |
+|---|---|---|
+| a list | the entity | its list: `GET /authors?sort=name:asc&limit=50` |
+| a list with a column of another entity | a read-view on the entity, `origin.passthrough` | the same list: `GET /posts` returns `authorName` |
+| a count or a total on each row | a read-view on the entity, `origin.aggregate` | the same list: `GET /authors?sort=postCount:desc` |
+| totals per month, status or person | an `object.report` | its list: `GET /views_by_months` |
+| a result that is costly to work out (a score, a summary, anything read from files or another service) | an entity that stores the result, joined into the read-view | the same list: `GET /posts` returns `readingLevel` |
+
+- **Server code uses the generated list or finder over the same view**, not a query per row.
+- **A screen with separate parts makes one read per part**, never one per row.
+- **Ask for a permission once per request**, before the rows load. When a person may see only some
+  rows, put that condition in the read, so the other rows never load.
+- **Store a costly result. The page only reads the stored one.** Store it with a key that holds
+  everything the answer depends on: the version of the input and the version of the calculation. Do
+  not join a result that differs per person into a shared list. Read it in its own part, only for the
+  signed-in person. Work it out again when the key changes: when the input is saved, and in a regular
+  job over all rows. The job also catches a changed calculation. Until then the page shows the last
+  result, or "not worked out yet". MetaObjects does not work out, store or refresh a result for you:
+  that part is ordinary code.
+
+The model and the code behind each row: `references/screen-reads.md`. How to write a read-view,
+projection or report: the `metaobjects-authoring` skill.
 
 ## The persistence context is a parameter
 

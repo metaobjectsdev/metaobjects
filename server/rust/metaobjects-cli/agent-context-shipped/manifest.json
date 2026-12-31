@@ -215,7 +215,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -461,7 +465,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -709,11 +717,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -961,11 +973,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -1214,11 +1230,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
@@ -1471,11 +1491,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
@@ -1727,7 +1751,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -1975,7 +2003,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -2197,11 +2229,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
           "file": "28a8b5fb00d1e691.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -2419,11 +2455,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
           "file": "28a8b5fb00d1e691.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -2643,7 +2683,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -2652,6 +2692,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -2871,7 +2915,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -2880,6 +2924,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -3100,7 +3148,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -3109,6 +3157,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
@@ -3333,7 +3385,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -3342,6 +3394,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
@@ -3565,11 +3621,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
           "file": "28a8b5fb00d1e691.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -3789,11 +3849,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
           "file": "28a8b5fb00d1e691.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -4011,11 +4075,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
           "file": "fc178a0fbc4159e5.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -4233,11 +4301,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
           "file": "fc178a0fbc4159e5.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -4457,7 +4529,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -4466,6 +4538,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -4685,7 +4761,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -4694,6 +4770,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -4914,7 +4994,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -4923,6 +5003,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
@@ -5147,7 +5231,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -5156,6 +5240,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
@@ -5379,11 +5467,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
           "file": "fc178a0fbc4159e5.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -5603,11 +5695,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
           "file": "fc178a0fbc4159e5.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -5825,11 +5921,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
           "file": "f7a1f970f5f59bcd.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -6047,11 +6147,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
           "file": "f7a1f970f5f59bcd.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -6271,7 +6375,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -6280,6 +6384,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -6499,7 +6607,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -6508,6 +6616,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -6728,7 +6840,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -6737,6 +6849,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
@@ -6961,7 +7077,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -6970,6 +7086,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
@@ -7193,11 +7313,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
           "file": "f7a1f970f5f59bcd.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -7417,11 +7541,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
           "file": "f7a1f970f5f59bcd.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -7639,11 +7767,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
           "file": "056474c600022c7f.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -7861,11 +7993,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
           "file": "056474c600022c7f.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -8085,7 +8221,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
@@ -8094,6 +8230,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -8313,7 +8453,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
@@ -8322,6 +8462,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -8542,7 +8686,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
@@ -8551,6 +8695,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
@@ -8775,7 +8923,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
@@ -8784,6 +8932,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
@@ -9007,11 +9159,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
           "file": "056474c600022c7f.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -9231,11 +9387,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
           "file": "056474c600022c7f.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -9445,7 +9605,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -9655,7 +9819,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -9867,11 +10035,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -10083,11 +10255,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -10300,11 +10476,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
@@ -10521,11 +10701,15 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
@@ -10741,7 +10925,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -10953,7 +11141,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -11188,7 +11380,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -11197,6 +11389,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
           "file": "fc178a0fbc4159e5.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -11431,7 +11627,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -11440,6 +11636,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
           "file": "fc178a0fbc4159e5.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -11676,7 +11876,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -11689,6 +11889,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -11925,7 +12129,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -11938,6 +12142,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -12175,7 +12383,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -12188,6 +12396,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
@@ -12429,7 +12641,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -12442,6 +12654,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
           "file": "4d2115422d060884.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/tanstack.md",
@@ -12682,7 +12898,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -12691,6 +12907,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
           "file": "fc178a0fbc4159e5.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -12927,7 +13147,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "43c2d1124b9b7ca7.md"
+          "file": "9eaffa168b47c99e.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -12936,6 +13156,10 @@
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
           "file": "fc178a0fbc4159e5.md"
+        },
+        {
+          "path": ".claude/skills/metaobjects-runtime-ui/references/screen-reads.md",
+          "file": "460dea742f63efd8.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
