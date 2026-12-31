@@ -289,6 +289,26 @@ public sealed class RenderHelperConformanceTests
         Proof.Case("template-output-render-conformance/xpkg-collision");
     }
 
+    [Fact]
+    public void Prompt_ScorePrompt_renders_float_digits()
+    {
+        var corpus = Corpus();
+        var root = LoadFromFile(Path.Combine(corpus, "float-digits", "meta.json"));
+        var templates = Path.Combine(corpus, "templates");
+
+        var file = Assert.Single(new RenderHelperGenerator(templates).Generate(Ctx(root)), f => f.Path == "ScorePrompt.render.cs");
+        var asm = CompileToAssembly([file.Content, .. GeneratedValueObjects.Sources(root)]);
+
+        var scoreType = asm.GetType("Acme.Generated.Score")!;
+        var score = Activator.CreateInstance(scoreType)!;
+        scoreType.GetProperty("Value")!.SetValue(score, 0.7f);
+
+        var helper = asm.GetType("Acme.Generated.ScorePromptRenderHelper")!;
+        var outText = (string)helper.GetMethod("Render")!.Invoke(null, [score, new FilesystemProvider(templates)])!;
+        Assert.Equal("score=0.7", outText);
+        Proof.Case("template-output-render-conformance/float-digits");
+    }
+
     // ---------------------------------------------------------------------
     // drift/ → the generator THROWS ERR_VAR_NOT_ON_PAYLOAD (fails codegen).
     // ---------------------------------------------------------------------

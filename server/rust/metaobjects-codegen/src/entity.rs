@@ -64,7 +64,7 @@ use metaobjects_codegen::writer::{
 };
 
 /// Bump when the emitted text changes shape, so a stored skip key never survives it.
-const FORMAT: u32 = 3;
+const FORMAT: u32 = 4;
 
 /// The line every generated Rust file starts with.
 pub const BANNER: &str = concat!(
@@ -569,6 +569,9 @@ pub fn struct_item(
                     attrs.push(format!("deserialize_with = \"{WIRE}::present\""));
                     attrs.push("skip_serializing_if = \"Option::is_none\"".to_string());
                 }
+            }
+            if f.ty.has_float() {
+                attrs.push(format!("serialize_with = \"{WIRE}::float\""));
             }
             // rustfmt breaks an attribute's arguments without a trailing comma, a form the
             // writer's lists do not have, so arguments that do not fit one line are written

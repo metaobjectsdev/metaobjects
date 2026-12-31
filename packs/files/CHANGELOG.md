@@ -3,6 +3,18 @@
 Independent pack changelog ([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)).
 Pack releases are tagged `pack-files-v<version>`.
 
+## [Unreleased]
+
+- Added `databaseKeys` option to `recordCodecFile()`: `"include"` (default) keeps all primary
+  identity fields in the codec; `"omit"` excludes primary key fields with `generation: increment`
+  or `uuid` from the type, decode, and encode. Useful when the file format does not include
+  database-made keys. Assigned keys and keys without a generation always stay.
+- Added `optionalFields` option to `recordCodecFile()`: `"null"` (default) types optional fields
+  as `T | null` and writes absent values as `null`; `"omit"` types them as `name?: T`, leaves absent
+  values out on decode, and omits them on encode. Works recursively in nested objects and lists.
+  Fields with `@default` are unaffected.
+  In this mode `rewrite<Name>` takes an optional field out of the record when its change is `null`.
+
 ## [0.1.0] (preview)
 
 The first version on npm: `npm install --save-dev @metaobjectsdev/pack-files`. The entries below also say what changed since the

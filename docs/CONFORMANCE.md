@@ -149,7 +149,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | `source-resolution-conformance/` | all 30 | all 30 | all 30 | all 30 | all 30 | all 30 |
 | `systems-conformance/` | all 59 | 35 of 59 | 35 of 59 | 35 of 59 | 35 of 59 | 35 of 59 |
 | `template-codegen-conformance/` | all 2 | 1 of 2 | 1 of 2 | none | 1 of 2 | none |
-| `template-output-render-conformance/` | all 6 | all 6 | all 6 | all 6 | all 6 | all 6 |
+| `template-output-render-conformance/` | all 7 | all 7 | all 7 | all 7 | all 7 | all 7 |
 | `timers-endpoint-conformance/` | all 35 | all 35 | all 35 | all 35 | all 35 | all 35 |
 | `validation-conformance/` | all 98 | 97 of 98 | 97 of 98 | 97 of 98 | all 98 | 97 of 98 |
 | `verify-conformance/` | all 45 | all 45 | all 45 | all 45 | all 45 | all 45 |

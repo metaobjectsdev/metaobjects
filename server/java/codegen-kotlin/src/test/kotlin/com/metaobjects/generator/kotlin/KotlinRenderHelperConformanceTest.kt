@@ -311,6 +311,28 @@ class KotlinRenderHelperConformanceTest {
         Proof.proveCase("template-output-render-conformance/xpkg-collision")
     }
 
+    @Test fun `prompt ScorePrompt renders float digits`() {
+        val outDir = Files.createTempDirectory("krhc-float-")
+        val templates = corpus.resolve("templates")
+        try {
+            generate(corpus.resolve("float-digits").resolve("meta.json"), outDir, templates)
+            val result = compile(outDir)
+            assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode, result.messages)
+            val cl = result.classLoader
+
+            val payloadClass = cl.loadClass("acme.ai.Score")
+            val payload = payloadClass.getDeclaredConstructor(Float::class.javaPrimitiveType).newInstance(0.7f)
+            val providerClass = cl.loadClass("com.metaobjects.render.Provider")
+            val helperClass = cl.loadClass("acme.ai.prompts.ScorePromptRenderHelper")
+            val instance = helperClass.getDeclaredField("INSTANCE").get(null)
+            val render = helperClass.getDeclaredMethod("render", payloadClass, providerClass)
+            assertEquals("score=0.7", render.invoke(instance, payload, fsProvider(cl, templates)))
+        } finally {
+            outDir.toFile().deleteRecursively()
+        }
+        Proof.proveCase("template-output-render-conformance/float-digits")
+    }
+
     // -------------------------------------------------------------------------
     // drift/ → the GENERATOR throws GeneratorException (ERR_VAR_NOT_ON_PAYLOAD).
     // -------------------------------------------------------------------------

@@ -239,3 +239,19 @@ clean, then renders it once against each of `runtime-drift/email-subject/`, `ema
 `email-text/`. Each of those directories is a full copy of the three email parts with exactly one
 part drifted to `{{nmae}}`, so the subject, the html body and the text body are each shown to
 raise `ERR_VAR_NOT_ON_PAYLOAD (nmae)`.
+
+## Float digits — `float-digits/`, `ScorePrompt`
+
+`float-digits/meta.json` declares `object.value Score { value: field.float (@required: true) }`
+and a `template.prompt` `ScorePrompt` (`@payloadRef=Score`, `@textRef="prompts/score"`,
+`@format="text"`), with `templates/prompts/score.mustache` = `score={{value}}`.
+
+Constructed from the port's REAL generated `Score` type with `0.7` (single-precision `0.7f` /
+`0.7_f32` in ports with a 32-bit float type) and rendered through the generated `ScorePrompt`
+helper:
+
+- `renderScorePrompt(...)` = `"score=0.7"`
+
+Ports whose native type for `field.float` is 32-bit IEEE 754 (`f32` / `float` / `Float`) must
+preserve the float's shortest decimal digits (`0.7`) rather than widening it through 64-bit
+binary representation (`0.699999988079071`).
