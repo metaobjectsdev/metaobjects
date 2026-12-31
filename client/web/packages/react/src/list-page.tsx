@@ -17,9 +17,12 @@ import {
   createWords,
   decodeRecordKey,
   encodeRecordKey,
+  mergeGridPresentation,
   recordKeyOf,
   recordsChanged,
   type AddressAdapter,
+  type GridLabels,
+  type GridPresentation,
   type OpenFn,
   type PagePresentation,
   type RecordKey,
@@ -148,7 +151,10 @@ export function RecordDrawer(props: RecordDrawerProps): ReactElement {
 export interface OpenRowHooks<Row> {
   readonly onRowClick?: (row: Row) => void;
   readonly onRowKeys: (keys: readonly RecordKey[]) => void;
-  readonly table: { readonly isCurrent?: (row: Row) => boolean };
+  readonly table: {
+    readonly isCurrent?: (row: Row) => boolean;
+    readonly labels?: Partial<GridLabels> | undefined;
+  };
 }
 
 export interface UseOpenRecordOptions {
@@ -215,7 +221,7 @@ export function joinListHooks<Row, P extends object>(
   return {
     ...hooks,
     ...given,
-    table: { ...hooks.table, ...own?.table },
+    table: mergeGridPresentation(hooks.table as GridPresentation | undefined, own?.table as GridPresentation | undefined) ?? {},
     ...(own?.onRowKeys !== undefined && hooks.onRowKeys !== undefined
       ? { onRowKeys: (keys: readonly RecordKey[]) => { own.onRowKeys!(keys); hooks.onRowKeys!(keys); } }
       : {}),
@@ -277,6 +283,12 @@ export function ListPage<Row extends object>(props: ListPageProps<Row>): ReactEl
   const title = props.title ?? pageTitle(kit, spec.entity, spec.group, spec.title);
   const { openKey } = opened;
   const viewPlace = spec.viewPlace;
+  const listLabels = props.look?.labels?.tryAgain !== undefined ? { labels: { tryAgain: props.look.labels.tryAgain } } : undefined;
+  const listHooks: Partial<OpenRowHooks<Row>> = props.record === undefined
+    ? { table: { ...listLabels } }
+    : listLabels === undefined
+      ? opened.list
+      : { ...opened.list, table: { ...opened.list.table, ...listLabels } };
   return (
     <div data-entity={spec.entity} {...kit.attrs("page", about)}>
       <header {...kit.attrs("header", about)}>
@@ -285,7 +297,7 @@ export function ListPage<Row extends object>(props: ListPageProps<Row>): ReactEl
       </header>
       {props.description !== undefined && <div {...kit.attrs("description", about)}>{props.description}</div>}
       {props.extras}
-      {props.children(props.record === undefined ? { table: {} } : opened.list)}
+      {props.children(listHooks)}
       {props.record !== undefined && openKey !== undefined && (
         <RecordDrawer
           label={spec.entity}

@@ -8,6 +8,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ComponentType, type ReactElement, type ReactNode } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
+  DEFAULT_PAGE_LABELS,
   actionFormError,
   actionDone, actionLabel,
   actionRefusal,
@@ -703,7 +704,11 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
         <Notice
           tone="error"
           message={partState.message || "The list could not be read."}
-          action={<button type="button" onClick={() => { acted.current = true; list.refetch(); }}>Try again</button>}
+          action={(
+            <button type="button" onClick={() => { acted.current = true; list.refetch(); }}>
+              {table?.labels?.tryAgain ?? screens?.page?.labels?.tryAgain ?? DEFAULT_PAGE_LABELS.tryAgain}
+            </button>
+          )}
         />
       )}
       {asked !== undefined && <ActionPanel target={asked} runner={runner} onClose={() => setAsked(undefined)} />}
