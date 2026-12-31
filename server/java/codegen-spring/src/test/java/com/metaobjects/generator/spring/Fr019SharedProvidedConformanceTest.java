@@ -812,6 +812,85 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
     }
 
     @Test
+    public void providedValueObjectChecksReadTheEscapedMemberNameAndFallBackToTheDeclaredOne() throws Exception {
+        // `notify` is a no-arg method of Object, so generated records carry it as `notify_`
+        // (JavaIdentifiers.escapeMember / SpringNaming.recordComponentName). A hand-written
+        // class uses either the safe member or the declared raw name; the generated check must
+        // read the safe name FIRST and still find the raw name second.
+        MetaDataLoader loader = SpringTestFixtures.loadFixture(tmp.newFolder().toPath(), "escapedNotice", """
+            { "metadata.root": { "package": "acme::rules", "children": [
+              { "object.value": { "name": "Notice", "@provided": true, "children": [
+                { "field.string": { "name": "notify", "@required": true, "@maxLength": 5 } }
+              ]}},
+              { "object.entity": { "name": "Alert", "children": [
+                { "field.long": { "name": "id", "@required": true } },
+                { "field.object": { "name": "notice", "@objectRef": "acme::rules::Notice", "@storage": "jsonb", "@required": true } },
+                { "source.rdb": { "@table": "alerts" } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+              ]}}
+            ]}}
+            """);
+
+        // Hand-written class under the SAFE name — the one generated records use.
+        verifyEscapedNoticeReading(loader, "safe", """
+            package com.example.ext.rules;
+            public record Notice(String notify_) {}
+            """,
+            "{\"id\":1,\"notice\":{\"notify_\":\"ping\"}}",
+            "{\"id\":1,\"notice\":{\"notify_\":null}}",
+            "{\"id\":1,\"notice\":{\"notify_\":\"toolongvalue\"}}");
+
+        // Hand-written class under the DECLARED raw name — the fallback must still read it.
+        verifyEscapedNoticeReading(loader, "raw", """
+            package com.example.ext.rules;
+            public class Notice {
+                public String notify;
+                public Notice() {}
+                public Notice(String notify) { this.notify = notify; }
+            }
+            """,
+            "{\"id\":1,\"notice\":{\"notify\":\"ping\"}}",
+            "{\"id\":1,\"notice\":{\"notify\":null}}",
+            "{\"id\":1,\"notice\":{\"notify\":\"toolongvalue\"}}");
+    }
+
+    private void verifyEscapedNoticeReading(MetaDataLoader loader, String label, String noticeSrc,
+            String validJson, String nullJson, String tooLongJson) throws Exception {
+        Path genDir = tmp.newFolder("escaped-notice-gen-" + label).toPath();
+        Map<String, String> args = Map.of(
+            "outputDir", genDir.toString(),
+            "providedEnumPackages", "acme::rules=com.example.ext.rules");
+        new SpringValueObjectGenerator().setArgs(args).execute(loader);
+        new SpringDtoGenerator().setArgs(args).execute(loader);
+        Path external = genDir.resolve("com/example/ext/rules/Notice.java");
+        Files.createDirectories(external.getParent());
+        Files.writeString(external, noticeSrc);
+        Path classesDir = tmp.newFolder("escaped-notice-classes-" + label).toPath();
+        SpringTestFixtures.compileGenerated(genDir, classesDir);
+
+        try (URLClassLoader cl = new URLClassLoader(new URL[] { classesDir.toUri().toURL() }, getClass().getClassLoader());
+             ValidatorFactory vf = Validation.buildDefaultValidatorFactory()) {
+            Validator validator = vf.getValidator();
+            ObjectMapper mapper = new ObjectMapper();
+            Class<?> alertCls = cl.loadClass("acme.rules.AlertDto");
+
+            Object valid = mapper.readValue(validJson, alertCls);
+            Set<ConstraintViolation<Object>> validViolations = validator.validate(valid);
+            assertTrue(label + ": valid AlertDto must pass; saw: " + validViolations, validViolations.isEmpty());
+
+            List<String> nullPaths = validator.validate(mapper.readValue(nullJson, alertCls)).stream()
+                .map(v -> v.getPropertyPath().toString()).toList();
+            assertTrue(label + ": null notify must fail at notice.notify; saw: " + nullPaths,
+                nullPaths.contains("notice.notify"));
+
+            List<String> longPaths = validator.validate(mapper.readValue(tooLongJson, alertCls)).stream()
+                .map(v -> v.getPropertyPath().toString()).toList();
+            assertTrue(label + ": over-length notify must fail at notice.notify; saw: " + longPaths,
+                longPaths.contains("notice.notify"));
+        }
+    }
+
+    @Test
     public void providedResponseValueObjectWithInlineEnumCompilesAndKeepsTheMemberStrings() throws Exception {
         MetaDataLoader loader = SpringTestFixtures.loadFixture(tmp.newFolder().toPath(), "providedInlineEnum", """
             { "metadata.root": { "package": "acme::rules", "children": [
