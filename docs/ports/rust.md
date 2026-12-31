@@ -17,6 +17,207 @@ library crates with `cargo add metaobjects` (and `metaobjects-render` for the pr
 This page says what runs today, what does not exist yet, and how to build and test it. For the
 decisions behind the port (why Rust, the layout, the conformance rules), read the ADR.
 
+## Quick start
+
+Go from an empty folder to a running, guarded Axum app backed by `sqlx` and SQLite, then watch `cargo meta verify` catch a stale generated file. Requires Rust 1.80+.
+
+### 1. Create a folder, install, and initialize
+
+```bash
+mkdir my-tasks && cd my-tasks
+cargo install metaobjects-cli
+cargo meta init --transport
+```
+
+`cargo meta init --transport` writes `metaobjects/meta.app.yaml`, `metaobjects.config.json` (with `service-routes` enabled), and `.metaobjects/config.json` with `api.guard: "required"` so generated routes stay protected by default.
+
+### 2. Declare the model and generate
+
+Create `metaobjects/meta.tasks.yaml`:
+
+```yaml
+# metaobjects/meta.tasks.yaml
+metadata:
+  package: app
+  children:
+    - object.entity:
+        name: Task
+        children:
+          - source.rdb:       { table: tasks }
+          - field.long:       { name: id }
+          - field.string:     { name: title, required: true, maxLength: 120, filterable: true }
+          - field.enum:       { name: status, values: [open, active, done], filterable: true }
+          - field.timestamp:  { name: createdAt, required: true, autoSet: onCreate }
+          - identity.primary: { fields: [id], generation: increment }
+```
+
+Run codegen:
+
+```bash
+cargo meta gen
+```
+
+### 3. Add the workspace `Cargo.toml` and `src/main.rs`
+
+Create `Cargo.toml` at the project root so Cargo builds the generated crates alongside your app:
+
+```toml
+# Cargo.toml
+[workspace]
+members = [
+  ".",
+  "generated/app",
+  "generated/app_cli",
+  "generated/app_client",
+  "generated/app_http",
+  "generated/app_rules",
+  "generated/app_service",
+  "generated/app_store",
+  "generated/meta_cli",
+  "generated/meta_client",
+  "generated/meta_http",
+  "generated/meta_service",
+  "generated/meta_store",
+  "generated/meta_support",
+]
+resolver = "2"
+
+[package]
+name = "tasks-demo"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+app = { path = "generated/app" }
+app_http = { path = "generated/app_http" }
+app_rules = { path = "generated/app_rules" }
+app_service = { path = "generated/app_service" }
+meta_http = { path = "generated/meta_http" }
+meta_store = { path = "generated/meta_store" }
+axum = "0.8"
+serde_json = "1"
+sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
+```
+
+`app_store` and `app_service` already implement the SQLite persistence layer, so no hand-written repository class is needed. `src/main.rs` creates the `tasks` table once on startup (Rust has no built-in schema migration command) and implements `AppPolicy` reading an `x-user` header: `admin` can read and write, `reader` can list tasks only, and requests without `x-user` get `401`.
+
+Create `src/main.rs`:
+
+```rust
+// src/main.rs
+use app_service::{AppError, AppPolicy, AppService};
+use axum::http::HeaderMap;
+use sqlx::sqlite::SqlitePoolOptions;
+
+struct Actor(String);
+struct SimplePolicy;
+
+impl<C: meta_store::Conn + ?Sized> AppPolicy<Actor, C> for SimplePolicy {
+    async fn allows<'a>(
+        &'a self,
+        permission: app_rules::Permission,
+        actor: Option<&'a Actor>,
+        _row: Option<&'a serde_json::Value>,
+        _input: Option<&'a serde_json::Value>,
+        _conn: &'a mut C,
+    ) -> Result<bool, AppError> {
+        let Some(actor) = actor else {
+            return Ok(false);
+        };
+        Ok(actor.0 == "admin"
+            || (actor.0 == "reader" && permission == app_rules::Permission::AppTaskList))
+    }
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite:tasks.db?mode=rwc")
+        .await?;
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, status TEXT, created_at TEXT NOT NULL)",
+    )
+    .execute(&pool)
+    .await?;
+
+    let service = AppService::new(pool, SimplePolicy);
+    let actor = meta_http::ActorFn(|headers: &HeaderMap| {
+        headers
+            .get("x-user")
+            .and_then(|v| v.to_str().ok())
+            .map(|s| Actor(s.to_string()))
+    });
+    let app = axum::Router::new().nest("/api", app_http::router(service, actor));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:3030").await?;
+    println!("Listening on http://127.0.0.1:3030");
+    axum::serve(listener, app).await?;
+    Ok(())
+}
+```
+
+### 4. Start the app and call it over HTTP
+
+Start the server:
+
+```bash
+cargo run
+```
+
+In another terminal, save a record and read it back:
+
+```bash
+# No sign-in header -> 401
+curl -i -X POST -H 'content-type: application/json' \
+  -d '{"title":"Write Rust guide","status":"open"}' \
+  http://127.0.0.1:3030/api/tasks
+
+# Save as admin -> 201
+curl -i -X POST -H 'x-user: admin' -H 'content-type: application/json' \
+  -d '{"title":"Write Rust guide","status":"open"}' \
+  http://127.0.0.1:3030/api/tasks
+
+# Read list as reader with a filter -> 200
+curl -g -H 'x-user: reader' \
+  'http://127.0.0.1:3030/api/tasks?filter[status][eq]=open'
+
+# Read one record as reader -> 403, then as admin -> 200
+curl -i -H 'x-user: reader' http://127.0.0.1:3030/api/tasks/1
+curl -H 'x-user: admin' http://127.0.0.1:3030/api/tasks/1
+```
+
+### 5. Change a field and catch the stale code
+
+Add a `priority` field to `metaobjects/meta.tasks.yaml`:
+
+```yaml
+# metaobjects/meta.tasks.yaml
+metadata:
+  package: app
+  children:
+    - object.entity:
+        name: Task
+        children:
+          - source.rdb:       { table: tasks }
+          - field.long:       { name: id }
+          - field.string:     { name: title, required: true, maxLength: 120, filterable: true }
+          - field.enum:       { name: status, values: [open, active, done], filterable: true }
+          - field.int:        { name: priority }
+          - field.timestamp:  { name: createdAt, required: true, autoSet: onCreate }
+          - identity.primary: { fields: [id], generation: increment }
+```
+
+Run `cargo meta verify` to see the drift check fail on the stale generated files, regenerate, and verify again:
+
+```bash
+cargo meta verify   # exits 1: lists stale generated files
+cargo meta gen      # updates the stale files
+cargo meta verify   # exits 0: back in sync
+```
+
+Before restarting the app after adding `priority`, delete the sample `tasks.db` (updating the `CREATE TABLE` statement in `src/main.rs`) or run `ALTER TABLE tasks ADD COLUMN priority INTEGER`.
+
 ## What works today
 
 The loader is the `metaobjects` crate, and the workspace at `server/rust/` adds the codegen crate
@@ -567,8 +768,26 @@ when `metaobjects.config.json` lists it, which `cargo meta init --transport` doe
 `/api`):
 
 ```rust
+struct SimplePolicy;
+
+impl<C: meta_store::Conn + ?Sized> tasks_service::TasksPolicy<Actor, C> for SimplePolicy {
+    async fn allows<'a>(
+        &'a self,
+        permission: tasks_rules::Permission,
+        actor: Option<&'a Actor>,
+        _row: Option<&'a serde_json::Value>,
+        _input: Option<&'a serde_json::Value>,
+        _conn: &'a mut C,
+    ) -> Result<bool, tasks_service::TasksError> {
+        let Some(actor) = actor else {
+            return Ok(false);
+        };
+        Ok(actor.id == "admin" || (actor.id == "reader" && permission == tasks_rules::Permission::TasksTaskList))
+    }
+}
+
 let app = axum::Router::new().nest("/api", tasks_http::router(
-    TasksService::new(pool, Team),            // the generated service, with the app's policy
+    TasksService::new(pool, SimplePolicy),    // the generated service, with the app's policy
     meta_http::ActorFn(|headers: &HeaderMap| user(headers)),
 ));
 ```

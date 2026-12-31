@@ -29,12 +29,361 @@ Prompt / template drift is still checked via the `metaobjects-render` `Verify` A
 > **The database schema comes from the Node `meta` tool.** The Maven plugin generates and verifies code. Printing the schema for your own migration tool (`npx meta schema`), the reference migration helper (`npx meta migrate`, `npx meta migrate apply-pending`) and checking a live database against the model (`npx meta verify --db`) need Node: `npm i -D @metaobjectsdev/cli`, then `npx meta init --config-only` to point it at your metadata. So does [generating a deployment](../features/deployments.md). Node is needed on the machine that runs those commands, not in your running service. What else behaves differently in this port is listed in [What differs by language](../features/language-differences.md).
 
 **Start a project.** `mvn metaobjects:init` writes `.metaobjects/config.json` (a page size of 50 on
-every generated list route, `api.unknownFields: reject`, `verify.handEdits: fail`,
+every generated list route, `api.unknownFields: reject`, `api.guard: required`, `verify.handEdits: fail`,
 `migrate.foreignKeyIndexes: true`) and an empty, loadable `metaobjects/meta.app.json`, and reports
 what it wrote. It never overwrites a file it finds; it says it kept it. The generator list is the
 `<generators>` of the plugin in your `pom.xml`, which the goal never edits: it prints the `<plugin>`
 entry to add, with an empty `<generators/>`. `-Dmeta.init.withDocs=true` is the opt-in that puts the api
 reference generator in the printed entry; without it no documentation generator is wired.
+
+## Quick start
+
+Go from an empty folder to a running, guarded Spring Boot app backed by `ObjectManagerDB` and SQLite, then watch `mvn metaobjects:verify` catch a stale generated file. Requires Java 21 and Maven 3.9+.
+
+### 1. Create a folder and `pom.xml`
+
+```bash
+mkdir my-blog && cd my-blog
+```
+
+Create `pom.xml`:
+
+```xml
+<!-- pom.xml -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.acme</groupId>
+  <artifactId>blog-demo</artifactId>
+  <version>1.0.0</version>
+  <properties>
+    <metaobjects.version>8.4.0</metaobjects.version>
+    <spring-boot.version>3.3.5</spring-boot.version>
+    <maven.compiler.release>21</maven.compiler.release>
+    <maven.compiler.parameters>true</maven.compiler.parameters>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+  <dependencies>
+    <dependency><groupId>com.metaobjects</groupId><artifactId>metaobjects-metadata</artifactId><version>${metaobjects.version}</version></dependency>
+    <dependency><groupId>com.metaobjects</groupId><artifactId>metaobjects-omdb</artifactId><version>${metaobjects.version}</version></dependency>
+    <dependency><groupId>com.metaobjects</groupId><artifactId>metaobjects-codegen-spring</artifactId><version>${metaobjects.version}</version></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId><version>${spring-boot.version}</version></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-validation</artifactId><version>${spring-boot.version}</version></dependency>
+    <dependency><groupId>org.xerial</groupId><artifactId>sqlite-jdbc</artifactId><version>3.46.1.3</version></dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>com.metaobjects</groupId>
+        <artifactId>metaobjects-maven-plugin</artifactId>
+        <version>${metaobjects.version}</version>
+        <configuration>
+          <loader><sourceDir>metaobjects</sourceDir></loader>
+          <generators>
+            <generator><classname>com.metaobjects.generator.spring.SpringDtoGenerator</classname><args><outputDir>${project.build.directory}/generated-sources/java</outputDir></args></generator>
+            <generator><classname>com.metaobjects.generator.spring.SpringControllerGenerator</classname><args><outputDir>${project.build.directory}/generated-sources/java</outputDir></args></generator>
+            <generator><classname>com.metaobjects.generator.spring.SpringRepositoryGenerator</classname><args><outputDir>${project.build.directory}/generated-sources/java</outputDir></args></generator>
+            <generator><classname>com.metaobjects.generator.spring.SpringValueObjectGenerator</classname><args><outputDir>${project.build.directory}/generated-sources/java</outputDir></args></generator>
+            <generator><classname>com.metaobjects.generator.spring.SpringFilterAllowlistGenerator</classname><args><outputDir>${project.build.directory}/generated-sources/java</outputDir></args></generator>
+            <generator><classname>com.metaobjects.generator.spring.SpringServiceGenerator</classname><args><outputDir>${project.build.directory}/generated-sources/java</outputDir></args></generator>
+          </generators>
+        </configuration>
+        <executions>
+          <execution><id>generate</id><phase>generate-sources</phase><goals><goal>generate</goal></goals></execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <version>${spring-boot.version}</version>
+      </plugin>
+    </plugins>
+  </build>
+</project>
+```
+
+### 2. Initialize and declare the model
+
+```bash
+mvn metaobjects:init
+```
+
+`mvn metaobjects:init` writes `metaobjects/meta.app.json` and `.metaobjects/config.json` with `api.guard: "required"` so generated routes stay protected by default (`SpringServiceGenerator` is listed in `pom.xml` for that guard).
+
+Create `metaobjects/meta.blog.json`:
+
+```json
+{ "metadata.root": {
+    "package": "acme::blog",
+    "children": [
+      { "object.entity": {
+        "name": "Author",
+        "children": [
+          { "source.rdb": { "@table": "authors" } },
+          { "field.long":   { "name": "id" } },
+          { "field.string": { "name": "name", "@required": true, "@maxLength": 200, "@filterable": true } },
+          { "field.string": { "name": "bio", "@maxLength": 2000 } },
+          { "identity.primary": { "@fields": "id", "@generation": "increment" } }
+        ]
+      }}
+    ]
+}}
+```
+
+### 3. Generate the code
+
+```bash
+mvn metaobjects:generate
+```
+
+### 4. Wire the app, SQLite storage, and test sign-in
+
+Allow bracketed filter query parameters (`?filter[name][eq]=...`) in Tomcat by creating `src/main/resources/application.properties`:
+
+```properties
+server.tomcat.relaxed-query-chars=[,]
+```
+
+`SpringRepositoryGenerator` emits an interface (`AuthorRepository`), and Java has no built-in schema migration goal, so `BlogApp.java` creates the `authors` table once on startup and implements `AuthorRepository` over MetaObjects' `ObjectManagerDB` (`SQLiteDriver`). It also registers `Actors<String>` and `BlogPolicy<String>` reading an `x-user` header: `admin` can read and write, `reader` can list authors only, and requests without `x-user` get `401`.
+
+Create `src/main/java/acme/blog/BlogApp.java`:
+
+```java
+package acme.blog;
+
+import com.metaobjects.generator.spring.runtime.FilterPredicate;
+import com.metaobjects.loader.MetaDataLoader;
+import com.metaobjects.manager.ObjectConnection;
+import com.metaobjects.manager.QueryOptions;
+import com.metaobjects.manager.db.ObjectManagerDB;
+import com.metaobjects.manager.exp.Expression;
+import com.metaobjects.object.MetaObject;
+import com.metaobjects.object.value.ValueObject;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
+import org.sqlite.SQLiteDataSource;
+
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.Statement;
+import java.util.*;
+
+@SpringBootApplication
+public class BlogApp {
+    public static void main(String[] args) {
+        SpringApplication.run(BlogApp.class, args);
+    }
+
+    @Bean
+    Actors<String> actors() {
+        return request -> request.getHeader("x-user");
+    }
+
+    @Bean
+    BlogPolicy<String> blogPolicy() {
+        return req -> "admin".equals(req.actor())
+                || ("reader".equals(req.actor()) && "acme::blog.Author.list".equals(req.permission()));
+    }
+
+    @Bean
+    AuthorRepository authorRepository() throws Exception {
+        MetaDataLoader loader = MetaDataLoader.fromDirectory("app", Path.of("metaobjects"));
+        SQLiteDataSource ds = new SQLiteDataSource();
+        ds.setUrl("jdbc:sqlite:blog.db");
+        try (Connection c = ds.getConnection(); Statement st = c.createStatement()) {
+            st.execute("CREATE TABLE IF NOT EXISTS authors (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, bio TEXT)");
+        }
+        ObjectManagerDB om = new ObjectManagerDB();
+        om.setDataSource(ds);
+        om.setDriverClass("com.metaobjects.manager.db.driver.SQLiteDriver");
+        om.init();
+        return new OmdbAuthorRepository(om, loader.getMetaObjectByName("acme::blog::Author"));
+    }
+
+    static final class OmdbAuthorRepository implements AuthorRepository {
+        private final ObjectManagerDB om;
+        private final MetaObject meta;
+
+        OmdbAuthorRepository(ObjectManagerDB om, MetaObject meta) {
+            this.om = om;
+            this.meta = meta;
+        }
+
+        private static AuthorDto toDto(ValueObject vo) {
+            return new AuthorDto(vo.getLong("id"), vo.getString("name"), vo.getString("bio"));
+        }
+
+        private static Expression toExpr(List<FilterPredicate> filters) {
+            Expression expr = null;
+            for (FilterPredicate f : filters) {
+                Expression next = new Expression(f.field(), f.value());
+                expr = (expr == null) ? next : expr.and(next);
+            }
+            return expr;
+        }
+
+        @Override
+        public List<AuthorDto> list(int limit, int offset, SortClause sort, List<FilterPredicate> filters) {
+            ObjectConnection oc = om.getConnection();
+            try {
+                Collection<?> rows = om.getObjects(oc, meta, new QueryOptions(toExpr(filters)));
+                return rows.stream().skip(offset).limit(limit).map(r -> toDto((ValueObject) r)).toList();
+            } finally {
+                om.releaseConnection(oc);
+            }
+        }
+
+        @Override
+        public long count(List<FilterPredicate> filters) {
+            return list(Integer.MAX_VALUE, 0, null, filters).size();
+        }
+
+        @Override
+        public Optional<AuthorDto> findById(Long id) {
+            ObjectConnection oc = om.getConnection();
+            try {
+                Collection<?> rows = om.getObjects(oc, meta, new QueryOptions(new Expression("id", id)));
+                return rows.stream().findFirst().map(r -> toDto((ValueObject) r));
+            } finally {
+                om.releaseConnection(oc);
+            }
+        }
+
+        @Override
+        public AuthorDto create(AuthorDto dto) {
+            ObjectConnection oc = om.getConnection();
+            try {
+                oc.setAutoCommit(false);
+                ValueObject row = (ValueObject) meta.newInstance();
+                row.setString("name", dto.name());
+                row.setString("bio", dto.bio());
+                om.createObject(oc, row);
+                oc.commit();
+                return toDto(row);
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            } finally {
+                om.releaseConnection(oc);
+            }
+        }
+
+        @Override
+        public Optional<AuthorDto> update(Long id, AuthorDto dto) {
+            ObjectConnection oc = om.getConnection();
+            try {
+                oc.setAutoCommit(false);
+                Map<String, Object> fields = new LinkedHashMap<>();
+                fields.put("name", dto.name());
+                fields.put("bio", dto.bio());
+                int n = om.updateObjects(oc, meta, new Expression("id", id), fields);
+                oc.commit();
+                return n == 0 ? Optional.empty() : findById(id);
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            } finally {
+                om.releaseConnection(oc);
+            }
+        }
+
+        @Override
+        public Optional<AuthorDto> patch(Long id, AuthorPatch patch) {
+            ObjectConnection oc = om.getConnection();
+            try {
+                oc.setAutoCommit(false);
+                int n = om.updateObjects(oc, meta, new Expression("id", id), patch.assignedValues());
+                oc.commit();
+                return n == 0 ? Optional.empty() : findById(id);
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            } finally {
+                om.releaseConnection(oc);
+            }
+        }
+
+        @Override
+        public boolean delete(Long id) {
+            ObjectConnection oc = om.getConnection();
+            try {
+                oc.setAutoCommit(false);
+                Collection<?> rows = om.getObjects(oc, meta, new QueryOptions(new Expression("id", id)));
+                if (rows.isEmpty()) return false;
+                om.deleteObject(oc, rows.iterator().next());
+                oc.commit();
+                return true;
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            } finally {
+                om.releaseConnection(oc);
+            }
+        }
+    }
+}
+```
+
+### 5. Start the app and call it over HTTP
+
+Start the server:
+
+```bash
+mvn spring-boot:run
+```
+
+In another terminal, save a record and read it back:
+
+```bash
+# No sign-in header -> 401
+curl -i -X POST -H 'content-type: application/json' \
+  -d '{"name":"Ada Lovelace","bio":"First programmer"}' \
+  http://127.0.0.1:8080/api/authors
+
+# Save as admin -> 201
+curl -i -X POST -H 'x-user: admin' -H 'content-type: application/json' \
+  -d '{"name":"Ada Lovelace","bio":"First programmer"}' \
+  http://127.0.0.1:8080/api/authors
+
+# Read list as reader with a filter -> 200
+curl -g -H 'x-user: reader' \
+  'http://127.0.0.1:8080/api/authors?filter[name][eq]=Ada%20Lovelace'
+
+# Read one record as reader -> 403, then as admin -> 200
+curl -i -H 'x-user: reader' http://127.0.0.1:8080/api/authors/1
+curl -H 'x-user: admin' http://127.0.0.1:8080/api/authors/1
+```
+
+### 6. Change a field and catch the stale code
+
+Add a `website` field to `metaobjects/meta.blog.json`:
+
+```json
+{ "metadata.root": {
+    "package": "acme::blog",
+    "children": [
+      { "object.entity": {
+        "name": "Author",
+        "children": [
+          { "source.rdb": { "@table": "authors" } },
+          { "field.long":   { "name": "id" } },
+          { "field.string": { "name": "name", "@required": true, "@maxLength": 200, "@filterable": true } },
+          { "field.string": { "name": "bio", "@maxLength": 2000 } },
+          { "field.string": { "name": "website", "@maxLength": 500 } },
+          { "identity.primary": { "@fields": "id", "@generation": "increment" } }
+        ]
+      }}
+    ]
+}}
+```
+
+Run `mvn metaobjects:verify` to see the drift check fail on the stale generated files, regenerate, and verify again:
+
+```bash
+mvn metaobjects:verify     # exits 1: lists stale generated files
+mvn metaobjects:generate   # updates the stale files
+mvn metaobjects:verify     # exits 0: back in sync
+```
+
+Before restarting the app after adding `website`, update `OmdbAuthorRepository` for the new `AuthorDto` component and either delete `blog.db` (updating the `CREATE TABLE` statement) or run `ALTER TABLE authors ADD COLUMN website TEXT`.
 
 ## Regeneration and hand edits
 
@@ -147,7 +496,7 @@ These two blocks go in your `pom.xml` beside your own `<groupId>`, `<artifactId>
       <version>${metaobjects.version}</version>
       <configuration>
         <loader>
-          <sourceDir>src/main/metaobjects</sourceDir>
+          <sourceDir>metaobjects</sourceDir>
         </loader>
         <generators>
           <generator>
@@ -180,6 +529,12 @@ These two blocks go in your `pom.xml` beside your own `<groupId>`, `<artifactId>
               <outputDir>${project.build.directory}/generated-sources/java</outputDir>
             </args>
           </generator>
+          <generator>
+            <classname>com.metaobjects.generator.spring.SpringServiceGenerator</classname>
+            <args>
+              <outputDir>${project.build.directory}/generated-sources/java</outputDir>
+            </args>
+          </generator>
         </generators>
       </configuration>
       <executions>
@@ -194,7 +549,7 @@ These two blocks go in your `pom.xml` beside your own `<groupId>`, `<artifactId>
 </build>
 ```
 
-Drop metadata under `src/main/metaobjects/`, for example `src/main/metaobjects/meta.blog.json`:
+Drop metadata under `metaobjects/` (the directory `mvn metaobjects:init` creates), for example `metaobjects/meta.blog.json`:
 
 ```json
 { "metadata.root": {
@@ -450,26 +805,36 @@ import com.metaobjects.manager.exp.Expression;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.object.value.ValueObject;
 
-import javax.sql.DataSource;
+import org.sqlite.SQLiteDataSource;
+
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.util.Collection;
 import java.util.Map;
 
 public class App {
     public static void main(String[] args) throws Exception {
         MetaDataLoader loader = MetaDataLoader.fromDirectory(
-            "app", Path.of("src/main/metaobjects"));
+            "app", Path.of("metaobjects"));
 
-        DataSource ds = /* your javax.sql.DataSource */;
+        SQLiteDataSource ds = new SQLiteDataSource();
+        ds.setUrl("jdbc:sqlite:blog.db");
+        try (Connection c = ds.getConnection(); Statement st = c.createStatement()) {
+            st.execute("CREATE TABLE IF NOT EXISTS authors (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, bio TEXT)");
+        }
 
         ObjectManagerDB om = new ObjectManagerDB();
         om.setDataSource(ds);
+        om.setDriverClass("com.metaobjects.manager.db.driver.SQLiteDriver"); // or PostgresDriver / MySQLDriver
         om.init();
 
         MetaObject author = loader.getMetaObjectByName("acme::blog::Author");
 
         ObjectConnection oc = om.getConnection();
         try {
+            oc.setAutoCommit(false);
+
             // CREATE — a generic ValueObject typed by the Author MetaObject
             ValueObject row = (ValueObject) author.newInstance();
             row.setString("name", "Ada");

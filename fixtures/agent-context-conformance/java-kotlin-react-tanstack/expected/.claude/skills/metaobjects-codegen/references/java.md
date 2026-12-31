@@ -55,8 +55,10 @@ The plugin's `generate` goal binds to the `generate-sources` phase. Point its
 `<loader><sourceDir>` at your metadata and list one `<generator>` per output you
 want, by fully-qualified class name. The example is the whole Spring REST tier: the
 controller's output names the DTO, the repository and the filter allowlist, and a DTO
-names the value-object records its `field.object` columns carry, so the five move
-together. `mvn metaobjects:generate` refuses a list that declares a generator without
+names the value-object records its `field.object` columns carry, and under `api.guard: required`
+(the `mvn metaobjects:init` default) the controller also injects the policy from
+`SpringServiceGenerator`, so the six move together. Keep `<configuration>` at plugin level
+so `mvn metaobjects:generate` and `mvn metaobjects:verify` read it directly. `mvn metaobjects:generate` refuses a list that declares a generator without
 the ones its output references (each registry entry's `requires`), naming what to add;
 set `<allowUnmetRequires>true</allowUnmetRequires>` only when you supply those files by
 hand or declare them in another `<execution>`.
@@ -68,38 +70,42 @@ hand or declare them in another `<execution>`.
       <groupId>com.metaobjects</groupId>
       <artifactId>metaobjects-maven-plugin</artifactId>
       <version>${metaobjects.version}</version>
+      <configuration>
+        <loader>
+          <sourceDir>metaobjects</sourceDir>
+        </loader>
+        <generators>
+          <generator>
+            <classname>com.metaobjects.generator.spring.SpringDtoGenerator</classname>
+            <args><outputDir>${project.build.directory}/generated-sources/java</outputDir></args>
+          </generator>
+          <generator>
+            <classname>com.metaobjects.generator.spring.SpringValueObjectGenerator</classname>
+            <args><outputDir>${project.build.directory}/generated-sources/java</outputDir></args>
+          </generator>
+          <generator>
+            <classname>com.metaobjects.generator.spring.SpringRepositoryGenerator</classname>
+            <args><outputDir>${project.build.directory}/generated-sources/java</outputDir></args>
+          </generator>
+          <generator>
+            <classname>com.metaobjects.generator.spring.SpringFilterAllowlistGenerator</classname>
+            <args><outputDir>${project.build.directory}/generated-sources/java</outputDir></args>
+          </generator>
+          <generator>
+            <classname>com.metaobjects.generator.spring.SpringServiceGenerator</classname>
+            <args><outputDir>${project.build.directory}/generated-sources/java</outputDir></args>
+          </generator>
+          <generator>
+            <classname>com.metaobjects.generator.spring.SpringControllerGenerator</classname>
+            <args><outputDir>${project.build.directory}/generated-sources/java</outputDir></args>
+          </generator>
+        </generators>
+      </configuration>
       <executions>
         <execution>
           <id>generate</id>
           <phase>generate-sources</phase>
           <goals><goal>generate</goal></goals>
-          <configuration>
-            <loader>
-              <sourceDir>src/main/metaobjects</sourceDir>
-            </loader>
-            <generators>
-              <generator>
-                <classname>com.metaobjects.generator.spring.SpringDtoGenerator</classname>
-                <args><outputDir>${project.build.directory}/generated-sources/java</outputDir></args>
-              </generator>
-              <generator>
-                <classname>com.metaobjects.generator.spring.SpringValueObjectGenerator</classname>
-                <args><outputDir>${project.build.directory}/generated-sources/java</outputDir></args>
-              </generator>
-              <generator>
-                <classname>com.metaobjects.generator.spring.SpringRepositoryGenerator</classname>
-                <args><outputDir>${project.build.directory}/generated-sources/java</outputDir></args>
-              </generator>
-              <generator>
-                <classname>com.metaobjects.generator.spring.SpringFilterAllowlistGenerator</classname>
-                <args><outputDir>${project.build.directory}/generated-sources/java</outputDir></args>
-              </generator>
-              <generator>
-                <classname>com.metaobjects.generator.spring.SpringControllerGenerator</classname>
-                <args><outputDir>${project.build.directory}/generated-sources/java</outputDir></args>
-              </generator>
-            </generators>
-          </configuration>
         </execution>
       </executions>
     </plugin>
