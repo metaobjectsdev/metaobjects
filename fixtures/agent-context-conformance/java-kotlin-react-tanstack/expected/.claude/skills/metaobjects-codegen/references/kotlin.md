@@ -73,8 +73,11 @@ The plugin's `generate` goal binds to the `generate-sources` phase. Point its
 `<loader><sourceDir>` at your metadata and list one `<generator>` per output you
 want, by fully-qualified class name. The Kotlin generators run through the same
 Java plugin via the shared SPI. The example is the whole REST tier: the controller's
-output names the entity data classes, the Exposed tables, the filter allowlists and the
-relation queries `KotlinRelationsGenerator` writes, so the five move together.
+output names the entity data classes, the Exposed tables, the filter allowlists, the
+relation queries `KotlinRelationsGenerator` writes, and (under `api.guard: required`, the
+`mvn metaobjects:init` default) the policy from `KotlinServiceGenerator`, so the six move
+together. Keep `<configuration>` at plugin level so `mvn metaobjects:generate` and
+`mvn metaobjects:verify` read it directly.
 `mvn metaobjects:generate` refuses a list that declares a generator without the ones its
 output references, naming what to add (`<allowUnmetRequires>true</allowUnmetRequires>`
 only when you supply those files by hand or declare them in another `<execution>`):
@@ -86,38 +89,42 @@ only when you supply those files by hand or declare them in another `<execution>
       <groupId>com.metaobjects</groupId>
       <artifactId>metaobjects-maven-plugin</artifactId>
       <version>${metaobjects.version}</version>
+      <configuration>
+        <loader>
+          <sourceDir>metaobjects</sourceDir>
+        </loader>
+        <generators>
+          <generator>
+            <classname>com.metaobjects.generator.kotlin.KotlinEntityGenerator</classname>
+            <args><outputDir>${project.build.directory}/generated-sources/kotlin</outputDir></args>
+          </generator>
+          <generator>
+            <classname>com.metaobjects.generator.kotlin.KotlinExposedTableGenerator</classname>
+            <args><outputDir>${project.build.directory}/generated-sources/kotlin</outputDir></args>
+          </generator>
+          <generator>
+            <classname>com.metaobjects.generator.kotlin.KotlinRelationsGenerator</classname>
+            <args><outputDir>${project.build.directory}/generated-sources/kotlin</outputDir></args>
+          </generator>
+          <generator>
+            <classname>com.metaobjects.generator.kotlin.KotlinFilterAllowlistGenerator</classname>
+            <args><outputDir>${project.build.directory}/generated-sources/kotlin</outputDir></args>
+          </generator>
+          <generator>
+            <classname>com.metaobjects.generator.kotlin.KotlinServiceGenerator</classname>
+            <args><outputDir>${project.build.directory}/generated-sources/kotlin</outputDir></args>
+          </generator>
+          <generator>
+            <classname>com.metaobjects.generator.kotlin.KotlinSpringControllerGenerator</classname>
+            <args><outputDir>${project.build.directory}/generated-sources/kotlin</outputDir></args>
+          </generator>
+        </generators>
+      </configuration>
       <executions>
         <execution>
           <id>generate</id>
           <phase>generate-sources</phase>
           <goals><goal>generate</goal></goals>
-          <configuration>
-            <loader>
-              <sourceDir>src/main/metaobjects</sourceDir>
-            </loader>
-            <generators>
-              <generator>
-                <classname>com.metaobjects.generator.kotlin.KotlinEntityGenerator</classname>
-                <args><outputDir>${project.build.directory}/generated-sources/kotlin</outputDir></args>
-              </generator>
-              <generator>
-                <classname>com.metaobjects.generator.kotlin.KotlinExposedTableGenerator</classname>
-                <args><outputDir>${project.build.directory}/generated-sources/kotlin</outputDir></args>
-              </generator>
-              <generator>
-                <classname>com.metaobjects.generator.kotlin.KotlinRelationsGenerator</classname>
-                <args><outputDir>${project.build.directory}/generated-sources/kotlin</outputDir></args>
-              </generator>
-              <generator>
-                <classname>com.metaobjects.generator.kotlin.KotlinFilterAllowlistGenerator</classname>
-                <args><outputDir>${project.build.directory}/generated-sources/kotlin</outputDir></args>
-              </generator>
-              <generator>
-                <classname>com.metaobjects.generator.kotlin.KotlinSpringControllerGenerator</classname>
-                <args><outputDir>${project.build.directory}/generated-sources/kotlin</outputDir></args>
-              </generator>
-            </generators>
-          </configuration>
         </execution>
       </executions>
     </plugin>

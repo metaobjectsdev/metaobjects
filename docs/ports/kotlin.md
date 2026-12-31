@@ -22,6 +22,245 @@ Two modules:
 
 > **The database schema comes from the Node `meta` tool.** The Maven plugin generates and verifies code. Printing the schema for your own migration tool (`npx meta schema`), the reference migration helper (`npx meta migrate`, `npx meta migrate apply-pending`) and checking a live database against the model (`npx meta verify --db`) need Node: `npm i -D @metaobjectsdev/cli`, then `npx meta init --config-only` to point it at your metadata. So does [generating a deployment](../features/deployments.md). Node is needed on the machine that runs those commands, not in your running service. What else behaves differently in this port is listed in [What differs by language](../features/language-differences.md).
 
+## Quick start
+
+Go from an empty folder to a running, guarded Spring Boot app in Kotlin backed by JetBrains Exposed and SQLite, then watch `mvn metaobjects:verify` catch a stale generated file. Requires Java 21 and Maven 3.9+.
+
+### 1. Create a folder and `pom.xml`
+
+```bash
+mkdir my-blog && cd my-blog
+```
+
+Create `pom.xml`:
+
+```xml
+<!-- pom.xml -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.acme</groupId>
+  <artifactId>kotlin-blog-demo</artifactId>
+  <version>1.0.0</version>
+  <properties>
+    <metaobjects.version>8.4.0</metaobjects.version>
+    <kotlin.version>2.0.21</kotlin.version>
+    <spring-boot.version>3.3.5</spring-boot.version>
+    <exposed.version>0.55.0</exposed.version>
+    <jackson.version>2.17.2</jackson.version>
+    <maven.compiler.release>21</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+  <dependencies>
+    <dependency><groupId>org.jetbrains.kotlin</groupId><artifactId>kotlin-stdlib</artifactId><version>${kotlin.version}</version></dependency>
+    <dependency><groupId>org.jetbrains.kotlin</groupId><artifactId>kotlin-reflect</artifactId><version>${kotlin.version}</version></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId><version>${spring-boot.version}</version></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-validation</artifactId><version>${spring-boot.version}</version></dependency>
+    <dependency><groupId>com.metaobjects</groupId><artifactId>metaobjects-metadata</artifactId><version>${metaobjects.version}</version></dependency>
+    <dependency><groupId>com.metaobjects</groupId><artifactId>metaobjects-metadata-ktx</artifactId><version>${metaobjects.version}</version></dependency>
+    <dependency><groupId>org.jetbrains.exposed</groupId><artifactId>exposed-core</artifactId><version>${exposed.version}</version></dependency>
+    <dependency><groupId>org.jetbrains.exposed</groupId><artifactId>exposed-jdbc</artifactId><version>${exposed.version}</version></dependency>
+    <dependency><groupId>org.jetbrains.exposed</groupId><artifactId>exposed-java-time</artifactId><version>${exposed.version}</version></dependency>
+    <dependency><groupId>org.jetbrains.exposed</groupId><artifactId>exposed-json</artifactId><version>${exposed.version}</version></dependency>
+    <dependency><groupId>com.fasterxml.jackson.core</groupId><artifactId>jackson-databind</artifactId><version>${jackson.version}</version></dependency>
+    <dependency><groupId>com.fasterxml.jackson.module</groupId><artifactId>jackson-module-kotlin</artifactId><version>${jackson.version}</version></dependency>
+    <dependency><groupId>com.fasterxml.jackson.datatype</groupId><artifactId>jackson-datatype-jsr310</artifactId><version>${jackson.version}</version></dependency>
+    <dependency><groupId>org.xerial</groupId><artifactId>sqlite-jdbc</artifactId><version>3.46.1.3</version></dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>com.metaobjects</groupId>
+        <artifactId>metaobjects-maven-plugin</artifactId>
+        <version>${metaobjects.version}</version>
+        <configuration>
+          <loader><sourceDir>metaobjects</sourceDir></loader>
+          <generators>
+            <generator><classname>com.metaobjects.generator.kotlin.KotlinEntityGenerator</classname><args><outputDir>${project.build.directory}/generated-sources/kotlin</outputDir></args></generator>
+            <generator><classname>com.metaobjects.generator.kotlin.KotlinExposedTableGenerator</classname><args><outputDir>${project.build.directory}/generated-sources/kotlin</outputDir></args></generator>
+            <generator><classname>com.metaobjects.generator.kotlin.KotlinRelationsGenerator</classname><args><outputDir>${project.build.directory}/generated-sources/kotlin</outputDir></args></generator>
+            <generator><classname>com.metaobjects.generator.kotlin.KotlinFilterAllowlistGenerator</classname><args><outputDir>${project.build.directory}/generated-sources/kotlin</outputDir></args></generator>
+            <generator><classname>com.metaobjects.generator.kotlin.KotlinServiceGenerator</classname><args><outputDir>${project.build.directory}/generated-sources/kotlin</outputDir></args></generator>
+            <generator><classname>com.metaobjects.generator.kotlin.KotlinSpringControllerGenerator</classname><args><outputDir>${project.build.directory}/generated-sources/kotlin</outputDir></args></generator>
+          </generators>
+        </configuration>
+        <executions>
+          <execution><id>generate</id><phase>generate-sources</phase><goals><goal>generate</goal></goals></execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.jetbrains.kotlin</groupId>
+        <artifactId>kotlin-maven-plugin</artifactId>
+        <version>${kotlin.version}</version>
+        <configuration>
+          <jvmTarget>21</jvmTarget>
+          <args><arg>-java-parameters</arg></args>
+        </configuration>
+        <executions>
+          <execution>
+            <id>compile</id><phase>compile</phase><goals><goal>compile</goal></goals>
+            <configuration>
+              <sourceDirs>
+                <sourceDir>${project.basedir}/src/main/kotlin</sourceDir>
+                <sourceDir>${project.build.directory}/generated-sources/kotlin</sourceDir>
+              </sourceDirs>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <version>${spring-boot.version}</version>
+      </plugin>
+    </plugins>
+  </build>
+</project>
+```
+
+### 2. Initialize and declare the model
+
+```bash
+mvn metaobjects:init
+```
+
+`mvn metaobjects:init` writes `metaobjects/meta.app.json` and `.metaobjects/config.json` with `api.guard: "required"` so generated routes stay protected by default (`KotlinServiceGenerator` is listed in `pom.xml` for that guard).
+
+Create `metaobjects/meta.blog.json`:
+
+```json
+{ "metadata.root": {
+    "package": "acme::blog",
+    "children": [
+      { "object.entity": {
+        "name": "Author",
+        "children": [
+          { "source.rdb": { "@table": "authors" } },
+          { "field.long":   { "name": "id" } },
+          { "field.string": { "name": "name", "@required": true, "@maxLength": 200, "@filterable": true } },
+          { "field.string": { "name": "bio", "@maxLength": 2000 } },
+          { "identity.primary": { "@fields": "id", "@generation": "increment" } }
+        ]
+      }}
+    ]
+}}
+```
+
+### 3. Generate the code
+
+```bash
+mvn metaobjects:generate
+```
+
+### 4. Wire the app, SQLite database, and test sign-in
+
+Allow bracketed filter query parameters (`?filter[name][eq]=...`) in Tomcat by creating `src/main/resources/application.properties`:
+
+```properties
+server.tomcat.relaxed-query-chars=[,]
+```
+
+The generated `AuthorController` reads and writes through the generated Exposed `AuthorTable` directly, so no hand-written repository class is needed. `BlogApp.kt` connects Exposed to SQLite, creates the table once on startup, and registers `Actors<String?>` and `BlogPolicy<String?>` reading an `x-user` header: `admin` can read and write, `reader` can list authors only, and requests without `x-user` get `401`.
+
+Create `src/main/kotlin/acme/blog/BlogApp.kt`:
+
+```kotlin
+package acme.blog
+
+import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.sql.SchemaUtils
+import org.jetbrains.exposed.sql.transactions.transaction
+import org.springframework.boot.autoconfigure.SpringBootApplication
+import org.springframework.boot.runApplication
+import org.springframework.context.annotation.Bean
+
+@SpringBootApplication
+open class BlogApp {
+    @Bean
+    open fun database(): Database {
+        val db = Database.connect("jdbc:sqlite:blog.db", driver = "org.sqlite.JDBC")
+        transaction(db) { SchemaUtils.create(AuthorTable) }
+        return db
+    }
+
+    @Bean
+    open fun actors(): Actors<String?> = Actors { request -> request.getHeader("x-user") }
+
+    @Bean
+    open fun blogPolicy(): BlogPolicy<String?> = BlogPolicy { req ->
+        req.actor == "admin" || (req.actor == "reader" && req.permission == "acme::blog.Author.list")
+    }
+}
+
+fun main(args: Array<String>) {
+    runApplication<BlogApp>(*args)
+}
+```
+
+### 5. Start the app and call it over HTTP
+
+Start the server:
+
+```bash
+mvn spring-boot:run
+```
+
+In another terminal, save a record and read it back:
+
+```bash
+# No sign-in header -> 401
+curl -i -X POST -H 'content-type: application/json' \
+  -d '{"name":"Ada Lovelace","bio":"First programmer"}' \
+  http://127.0.0.1:8080/api/authors
+
+# Save as admin -> 201
+curl -i -X POST -H 'x-user: admin' -H 'content-type: application/json' \
+  -d '{"name":"Ada Lovelace","bio":"First programmer"}' \
+  http://127.0.0.1:8080/api/authors
+
+# Read list as reader with a filter -> 200
+curl -g -H 'x-user: reader' \
+  'http://127.0.0.1:8080/api/authors?filter[name][eq]=Ada%20Lovelace'
+
+# Read one record as reader -> 403, then as admin -> 200
+curl -i -H 'x-user: reader' http://127.0.0.1:8080/api/authors/1
+curl -H 'x-user: admin' http://127.0.0.1:8080/api/authors/1
+```
+
+### 6. Change a field and catch the stale code
+
+Add a `website` field to `metaobjects/meta.blog.json`:
+
+```json
+{ "metadata.root": {
+    "package": "acme::blog",
+    "children": [
+      { "object.entity": {
+        "name": "Author",
+        "children": [
+          { "source.rdb": { "@table": "authors" } },
+          { "field.long":   { "name": "id" } },
+          { "field.string": { "name": "name", "@required": true, "@maxLength": 200, "@filterable": true } },
+          { "field.string": { "name": "bio", "@maxLength": 2000 } },
+          { "field.string": { "name": "website", "@maxLength": 500 } },
+          { "identity.primary": { "@fields": "id", "@generation": "increment" } }
+        ]
+      }}
+    ]
+}}
+```
+
+Run `mvn metaobjects:verify` to see the drift check fail on the stale generated files, regenerate, and verify again:
+
+```bash
+mvn metaobjects:verify     # exits 1: lists stale generated files
+mvn metaobjects:generate   # updates the stale files
+mvn metaobjects:verify     # exits 0: back in sync
+```
+
+Before restarting the app after adding `website`, delete the sample `blog.db` (or run `ALTER TABLE authors ADD COLUMN website TEXT`): `SchemaUtils.create(AuthorTable)` does not add columns to an existing table.
+
 ## Regeneration and hand edits
 
 Change the model and run `mvn metaobjects:generate`; do not edit a generated file. `mvn metaobjects:verify`
@@ -258,6 +497,10 @@ plugin generated; it has to be told about `generated-sources/kotlin` and your ow
   <groupId>org.jetbrains.kotlin</groupId>
   <artifactId>kotlin-maven-plugin</artifactId>
   <version>${kotlin.version}</version>
+  <configuration>
+    <jvmTarget>21</jvmTarget>
+    <args><arg>-java-parameters</arg></args>
+  </configuration>
   <executions>
     <execution>
       <id>compile</id>
@@ -277,7 +520,25 @@ plugin generated; it has to be told about `generated-sources/kotlin` and your ow
 ```
 
 The `KotlinSpringConfigGenerator` reads its model from the classpath (`<metadataResource>`), so the
-same file goes under `src/main/resources/` as well as `src/main/metaobjects/`.
+same `meta.blog.json` goes under `src/main/resources/` as well as `src/main/metaobjects/`:
+
+```json
+{ "metadata.root": {
+    "package": "acme::blog",
+    "children": [
+      { "object.entity": {
+        "name": "Author",
+        "children": [
+          { "source.rdb": { "@table": "authors" } },
+          { "field.long":   { "name": "id" } },
+          { "field.string": { "name": "name", "@required": true, "@maxLength": 200 } },
+          { "field.string": { "name": "bio", "@maxLength": 2000 } },
+          { "identity.primary": { "@fields": "id", "@generation": "increment" } }
+        ]
+      }}
+    ]
+}}
+```
 
 **Requirement tests.** `mvn metaobjects:verify` checks the model's `requirement.*` nodes on every run (the Java goal; Kotlin has no CLI of its own), and `-Dmeta.verify.requireImplementers=true` or `META_REQUIRE_IMPLEMENTERS=1` also fails the build on a live functional requirement that nothing implements; once the ledger is clean, set it in the build or pre-push hook that runs the goal. Those checks are core and are not ejectable. `KotlinRequirementTestsGenerator` is the other half: a reference helper and a recommended approach, not a contract. It is the Kotlin sibling of the Java `JUnitRequirementTestsGenerator` (the same args, the same test identities, one conformance corpus for both). It writes one JUnit Jupiter test per tested requirement; the test calls a **witness**, a function you write, and a live requirement with no witness fails. A JUnit 4 project replaces the text through the `renderer` arg, or ejects the generator.
 
@@ -655,6 +916,17 @@ business logic:
 
 ```kotlin
 // Your AuthorService.kt — handwritten
+package com.yourapp
+
+import acme.blog.Author
+import acme.blog.AuthorTable
+import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.sql.SchemaUtils
+import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.transactions.transaction
+import org.springframework.stereotype.Service
+
 @Service
 class AuthorService(private val db: Database) {
     fun list(): List<Author> = transaction(db) {
@@ -674,7 +946,17 @@ class AuthorService(private val db: Database) {
         } get AuthorTable.id
     }
 }
+
+fun main() {
+    val db = Database.connect("jdbc:sqlite:blog.db", driver = "org.sqlite.JDBC")
+    transaction(db) { SchemaUtils.create(AuthorTable) }
+    val svc = AuthorService(db)
+    svc.create("Ada Lovelace", "First programmer")
+    println(svc.list())
+}
 ```
+
+Add `org.xerial:sqlite-jdbc` (or your PostgreSQL/MySQL JDBC driver) to `pom.xml` for the database connection above. See [Quick start](#quick-start) for serving the generated guarded `AuthorController` over HTTP.
 
 ### Declared operations — `service` and `service-routes`
 

@@ -94,6 +94,7 @@ import { tanstackQuery, tanstackGrid } from "@metaobjectsdev/codegen-ts-tanstack
 export default defineConfig({
   outDir: "src/generated",
   dialect: "postgres",                 // "postgres" | "sqlite" | "mysql" (D1 is "sqlite" here; mysql: migrate does not own it)
+  outputLayout: "package",             // "package" (meta init default) | "flat"
   // orm: "prisma",                    // keep Prisma: contract-only targets + prismaSchemaFile(); see `typescript-prisma.md`
   extStyle: "js",                      // "js" (default) for Node ESM / plain tsc; "none" for a bundler-resolution toolchain — see `owning-generators.md` "Your framework isn't the default"
   apiPrefix: "/api",                   // where the generated routes mount; the web client sets `baseUrl` on its fetcher provider

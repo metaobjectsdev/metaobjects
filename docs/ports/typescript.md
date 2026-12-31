@@ -7,6 +7,191 @@ build), and Bun is simply the fastest dev workflow in this repo.
 
 > The Node `meta` CLI also carries the reference migration helper and the live-database check for the other ports, so a Java, Kotlin, C#, Python or Rust team that takes them runs `npx meta migrate` and `npx meta verify --db` too; a native migration tool is equally good. Where the TypeScript output behaves differently from theirs (list defaults, error bodies, filter extensions) is listed in [What differs by language](../features/language-differences.md).
 
+## Quick start
+
+Go from an empty folder to a running, guarded Fastify app backed by Drizzle and SQLite, then watch `meta verify` catch a stale generated file. Requires Node 20+.
+
+### 1. Create a folder, install, and initialize
+
+```bash
+mkdir my-blog && cd my-blog
+npm init -y
+npm install --save-dev @metaobjectsdev/cli @metaobjectsdev/codegen-ts typescript tsx
+npm install @metaobjectsdev/metadata @metaobjectsdev/runtime-ts drizzle-orm zod fastify @libsql/client
+npx meta init
+```
+
+`npx meta init` sets `"type": "module"` in `package.json` and writes `metaobjects.config.ts`, `metaobjects/`, and `.metaobjects/config.json` with `api.guard: "required"` so generated routes stay protected by default.
+
+### 2. Declare the model
+
+Create `metaobjects/meta.blog.yaml`:
+
+```yaml
+# metaobjects/meta.blog.yaml
+metadata:
+  package: acme::blog
+  children:
+    - object.entity:
+        name: Author
+        children:
+          - source.rdb:
+              table: authors
+          - field.long:
+              name: id
+          - field.string:
+              name: name
+              required: true
+              maxLength: 200
+              filterable: true
+          - field.string:
+              name: bio
+              maxLength: 2000
+          - identity.primary:
+              fields: id
+              generation: increment
+```
+
+### 3. Configure the generators and generate
+
+Replace `metaobjects.config.ts`:
+
+```ts
+// metaobjects.config.ts
+import { defineConfig } from "@metaobjectsdev/cli";
+import { entityFile, routesFile } from "@metaobjectsdev/codegen-ts/generators";
+
+export default defineConfig({
+  outDir: "src/generated",
+  dialect: "sqlite",
+  outputLayout: "package",
+  extStyle: "js",
+  apiPrefix: "/api",
+  dbImport: "../db",
+  generators: [entityFile(), routesFile()],
+});
+```
+
+Run codegen:
+
+```bash
+npx meta gen
+```
+
+### 4. Wire the database, create the table, and start the server
+
+Create `src/db.ts`:
+
+```ts
+// src/db.ts
+import { createClient } from "@libsql/client";
+import { drizzle } from "drizzle-orm/libsql";
+
+export const db = drizzle(createClient({ url: "file:dev.sqlite" }));
+```
+
+Create the SQLite table and TypeScript config:
+
+```bash
+npx meta migrate --from-db --db file:dev.sqlite --dialect sqlite --slug init --apply
+npx tsc --init
+```
+
+Create `src/server.ts`. It mounts the generated guarded `authorRoutes` with a small test sign-in reading an `x-user` header: `admin` can read and write, `reader` can list authors only, and requests without `x-user` get `401`.
+
+```ts
+// src/server.ts
+import Fastify, { type FastifyRequest } from "fastify";
+import { authorRoutes, type AuthorPermission } from "./generated/acme/blog/Author.routes.js";
+
+type Actor = { id: string };
+const app = Fastify();
+await app.register(authorRoutes, {
+  getActor: (req: FastifyRequest): Actor | undefined => {
+    const user = req.headers["x-user"];
+    return typeof user === "string" ? { id: user } : undefined;
+  },
+  policy: {
+    allows: (perm: AuthorPermission, actor: Actor | undefined) =>
+      actor?.id === "admin" || (actor?.id === "reader" && perm === "acme::blog.Author.list"),
+  },
+});
+
+await app.listen({ host: "127.0.0.1", port: 3000 });
+```
+
+Typecheck and start the server:
+
+```bash
+npx tsc --noEmit
+npx tsx src/server.ts
+```
+
+### 5. Save a record and read it back over HTTP
+
+In another terminal:
+
+```bash
+# No sign-in header -> 401
+curl -i -X POST -H 'content-type: application/json' \
+  -d '{"name":"Ada Lovelace","bio":"First programmer"}' \
+  http://127.0.0.1:3000/api/authors
+
+# Save as admin -> 201
+curl -i -X POST -H 'x-user: admin' -H 'content-type: application/json' \
+  -d '{"name":"Ada Lovelace","bio":"First programmer"}' \
+  http://127.0.0.1:3000/api/authors
+
+# Read list as reader with a filter -> 200
+curl -g -H 'x-user: reader' \
+  'http://127.0.0.1:3000/api/authors?filter[name][eq]=Ada%20Lovelace'
+
+# Read one record as reader -> 403, then as admin -> 200
+curl -i -H 'x-user: reader' http://127.0.0.1:3000/api/authors/1
+curl -H 'x-user: admin' http://127.0.0.1:3000/api/authors/1
+```
+
+### 6. Change a field and catch the stale code
+
+Add a `website` field to `metaobjects/meta.blog.yaml`:
+
+```yaml
+# metaobjects/meta.blog.yaml
+metadata:
+  package: acme::blog
+  children:
+    - object.entity:
+        name: Author
+        children:
+          - source.rdb:
+              table: authors
+          - field.long:
+              name: id
+          - field.string:
+              name: name
+              required: true
+              maxLength: 200
+              filterable: true
+          - field.string:
+              name: bio
+              maxLength: 2000
+          - field.string:
+              name: website
+              maxLength: 500
+          - identity.primary:
+              fields: id
+              generation: increment
+```
+
+Run `npx meta verify --codegen` to see the drift check fail on the stale generated files, regenerate, apply the migration, and verify both code and database:
+
+```bash
+npx meta verify --codegen                                                             # exits 1: lists stale generated files
+npx meta gen                                                                          # updates the stale files
+npx meta migrate --from-db --db file:dev.sqlite --dialect sqlite --slug add-website --apply
+npx meta verify --codegen && npx meta verify --db file:dev.sqlite                     # exits 0: back in sync
+```
+
 ## Regeneration and hand edits
 
 Change the model and run `meta gen`; do not edit a generated file. `meta verify --codegen` fails
@@ -177,17 +362,18 @@ npm install drizzle-orm zod
 
 The default Fastify routes generator (`routesFile()`) additionally needs `fastify`
 at runtime — it is an **optional** peer of `@metaobjectsdev/runtime-ts` (so it is
-*not* auto-installed); add it explicitly:
+*not* auto-installed); add it explicitly, along with a database driver (`@libsql/client`
+for SQLite, or `pg` for Postgres):
 
 ```bash
-npm install fastify
+npm install fastify @libsql/client
 ```
 
-Nothing above installs a TypeScript compiler. If you intend to run the `npx tsc`
-that every `meta gen` hint prints, add one:
+Nothing above installs a TypeScript compiler or runner. If you intend to run `npx tsc`
+or `npx tsx`, add them as dev dependencies:
 
 ```bash
-npm install --save-dev typescript
+npm install --save-dev typescript tsx
 ```
 
 ## Configure
@@ -243,6 +429,33 @@ Documentation is generated the same way, from the same list: there is no docs co
 A 1.0 project that ran `meta docs` follows
 [docs-are-generators.md, "TypeScript"](../features/migrations/docs-are-generators.md#typescript).
 
+Drop metadata under `metaobjects/`, for example `metaobjects/meta.blog.yaml`:
+
+```yaml
+# metaobjects/meta.blog.yaml
+metadata:
+  package: acme::blog
+  children:
+    - object.entity:
+        name: Author
+        children:
+          - source.rdb:
+              table: authors
+          - field.long:
+              name: id
+          - field.string:
+              name: name
+              required: true
+              maxLength: 200
+              filterable: true
+          - field.string:
+              name: bio
+              maxLength: 2000
+          - identity.primary:
+              fields: id
+              generation: increment
+```
+
 ```ts
 // metaobjects.config.ts
 import { defineConfig } from "@metaobjectsdev/cli";
@@ -251,7 +464,8 @@ import { entityFile, queriesFile, routesFile, barrel, docsSiteFile, apiDocsFile 
 
 export default defineConfig({
   outDir: "src/generated",
-  dialect: "postgres",                 // "postgres" | "sqlite" | "mysql"  (Cloudflare D1: "sqlite")
+  dialect: "sqlite",                   // "sqlite" | "postgres" | "mysql"  (Cloudflare D1: "sqlite")
+  outputLayout: "package",             // "package" (meta init default) | "flat"
   extStyle: "js",                      // ".js"-extensioned imports — nodenext- AND bundler-safe ("none" to opt out)
   apiPrefix: "/api",
   dbImport: "../db",                   // the module routesFile() imports `db` from — yours to write
@@ -992,13 +1206,23 @@ export const db = drizzle(createClient({ url: "file:dev.sqlite" }));
 
 ```ts
 // src/server.ts
-import Fastify from "fastify";
-import { authorRoutes } from "./generated/acme/blog/Author.routes.js";
+import Fastify, { type FastifyRequest } from "fastify";
+import { authorRoutes, type AuthorPermission } from "./generated/acme/blog/Author.routes.js";
 
+type Actor = { id: string };
 const app = Fastify();
-await app.register(authorRoutes);   // mounts GET/POST/PATCH/PUT/DELETE for Author
+await app.register(authorRoutes, {   // mounts guarded GET/POST/PATCH/PUT/DELETE under apiPrefix
+  getActor: (req: FastifyRequest): Actor | undefined => {
+    const user = req.headers["x-user"];
+    return typeof user === "string" ? { id: user } : undefined;
+  },
+  policy: {
+    allows: (perm: AuthorPermission, actor: Actor | undefined) =>
+      actor?.id === "admin" || (actor?.id === "reader" && perm === "acme::blog.Author.list"),
+  },
+});
 
-await app.listen({ port: 3000 });
+await app.listen({ host: "127.0.0.1", port: 3000 });
 ```
 
 `authorRoutes` is a Fastify plugin — `async function authorRoutes(fastify:
@@ -1091,25 +1315,33 @@ Now exercise the generated routes. Three calls are enough to show codegen,
 persistence and validation are all live:
 
 ```bash
-# 1. create -> 201 with the persisted row (id assigned by the DB)
-curl -isS -X POST localhost:3000/authors \
+# 0. unauthenticated -> 401 (api.guard: "required")
+curl -isS -X POST http://127.0.0.1:3000/api/authors \
+  -H 'content-type: application/json' \
+  -d '{"name":"Ada Lovelace"}' | head -1
+# HTTP/1.1 401 Unauthorized
+
+# 1. create as admin -> 201 with the persisted row (id assigned by the DB)
+curl -isS -X POST http://127.0.0.1:3000/api/authors \
+  -H 'x-user: admin' \
   -H 'content-type: application/json' \
   -d '{"name":"Ada Lovelace"}' | head -1
 # HTTP/1.1 201 Created
 
 # 2. read it back -> 200 and a JSON array containing the row
-curl -sS localhost:3000/authors
+curl -sS -H 'x-user: reader' http://127.0.0.1:3000/api/authors
 
 # 3. violate a declared constraint -> 400, NOT a 500
-curl -isS -X POST localhost:3000/authors \
+curl -isS -X POST http://127.0.0.1:3000/api/authors \
+  -H 'x-user: admin' \
   -H 'content-type: application/json' \
   -d '{"name":""}' | head -1
 # HTTP/1.1 400 Bad Request
 ```
 
 A 400 on step 3 is the point: `@required` in the metadata became a real wire-tier
-rejection, with no hand-written validation. If you set `apiPrefix` in
-`metaobjects.config.ts`, prefix the paths accordingly (`/api/authors`).
+rejection, with no hand-written validation. If you change `apiPrefix` in
+`metaobjects.config.ts`, update the `/api/authors` path accordingly.
 
 The `runtime-ts` package supplies the helpers the generated routes lean on
 (`mountCrudRoutes`, `parseFilterParams`, the `ObjectManager` for full-runtime CRUD).
