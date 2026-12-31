@@ -1,11 +1,12 @@
 import "./setup.js";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
   addressState,
   createGridState,
   defineScreens,
+  memoryAddress,
   type EntityFetcher,
   type ScreensConfig,
 } from "@metaobjectsdev/runtime-web";
@@ -465,6 +466,25 @@ describe("a whole list: moving on", () => {
     fireEvent.click(screen.getByRole("link", { name: "2" }));
     expect(opened).toEqual([["Order.create"], ["Order.view", 3], ["Order.view", 4], ["Order.view", 2]]);
     expect(screen.getByRole("link", { name: "2" }).getAttribute("href")).toBe("#/Order.view/2");
+  });
+
+  test("New starts its form with the values it is given, and the list says how many rows there are", async () => {
+    const totals: unknown[] = [];
+    const { opened } = setup({ props: { createValues: { customerId: 7 }, onTotal: (n) => { totals.push(n); } } });
+    await ready();
+    fireEvent.click(button("New"));
+    expect(opened).toEqual([["Order.create", undefined, { customerId: 7 }]]);
+    await waitFor(() => expect(totals).toEqual([ROWS.length]));
+  });
+
+  test("a parameter of the page's own in the address reads nothing again", async () => {
+    const address = memoryAddress("/orders");
+    const { calls } = setup({ screens: { grid: { state: addressState({ address }) } } });
+    await ready();
+    act(() => address.push("/orders?open=2"));
+    act(() => address.back());
+    await new Promise((done) => setTimeout(done, 30));
+    expect(calls).toHaveLength(1);
   });
 
   test("neither New nor a row opens what the person may not", async () => {

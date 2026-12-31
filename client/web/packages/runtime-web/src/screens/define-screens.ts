@@ -1,11 +1,12 @@
 // `defineScreens({...})` — the one shared file per app and target (§7.1).
 //
-// Holds the ten fields of section 7.1: `fetcher`, `baseUrl`, `can`, `open`, `pages`,
+// Holds the fields of section 7.1: `fetcher`, `baseUrl`, `can`, `open`, `pages`, `page`,
 // `parts`, `draw`, `grid`, `form`, `words`. There is no `menu` key (the menu is the
 // frame's `opens` in the model) and no `places` key (`pages` binds a place to its
 // component and optional address). `defineScreens` returns the typed value and does
 // nothing else.
 
+import type { PagePresentation } from "./page-presentation.js";
 import type { EntityFetcher } from "../fetcher.js";
 import type { GridPresentation } from "./grid-presentation.js";
 import type { GridStateAdapter, StorageLike } from "./grid-state.js";
@@ -267,6 +268,8 @@ export interface ScreensConfig<M extends ScreenModelSpec = ScreenModelSpec> {
   readonly parts?: PartsOf<M> | undefined;
   readonly draw?: ScreenDraw<DrawKeyOf<M>, RenderOf<M>> | undefined;
   readonly grid?: ScreenGridConfig | undefined;
+  /** How the generated list pages, record pages and drawers look. */
+  readonly page?: PagePresentation | undefined;
   readonly form?: ScreenFormConfig | undefined;
   readonly words?: WordsTable<WordKeyOf<M>, WordRecordsOf<M>> | undefined;
 }

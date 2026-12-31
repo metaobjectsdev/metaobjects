@@ -141,6 +141,10 @@ export interface EntityListHooks<Row extends object, Filter = Record<string, unk
   table?: GridPresentation<Row, ReactNode> | undefined;
   /** Called with the keys of the rows on the page, in order, whenever they change. */
   onRowKeys?: ((keys: readonly RecordKey[]) => void) | undefined;
+  /** Called with how many rows there are, whenever a read tells it. */
+  onTotal?: ((total: number | undefined) => void) | undefined;
+  /** What the New button starts its form with, such as the parent of a related list. */
+  createValues?: Readonly<Record<string, unknown>> | undefined;
   /** Offer row selection although no declared action needs it. */
   selectable?: boolean | undefined;
 }
@@ -534,6 +538,11 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
     onRowKeys?.(rowKeys);
     // The keys are the same rows as long as their text is.
   }, [rowKeysText, onRowKeys]);
+  const { onTotal } = props;
+  const known = list.partState.status === "ready";
+  useEffect(() => {
+    if (known) onTotal?.(list.rowCount);
+  }, [known, list.rowCount, onTotal]);
 
   const { Notice, DataGrid, Action } = parts;
   const { partState } = list;
@@ -562,7 +571,9 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
             name="create"
             label={lookupWordOverride(words, `${spec.object}.create.label`) ?? "New"}
             variant="primary"
-            onRun={() => open(create.place)}
+            onRun={() => (props.createValues === undefined
+              ? open(create.place)
+              : open(create.place, undefined, props.createValues))}
           />
         )}
         {listActions.map((a) => <ListAction key={a.name} spec={a} runner={runner} />)}

@@ -100,3 +100,30 @@ export {
 } from "./image-adapter-provider.js";
 // <ImageUpload> and cropToBlob live on the `@metaobjectsdev/react/image-upload` subpath, which
 // needs the optional peer react-easy-crop (see src/image-upload.tsx).
+export {
+  RecordPage,
+  type RecordFact,
+  type RecordPageProps,
+  type RecordPageSlots,
+  type RecordPageSpec,
+  type RecordTab,
+  type RecordTabContext,
+  type RecordTabSpec,
+} from "./record-page.js";
+export {
+  ListPage,
+  RecordDrawer,
+  ScreenRoutes,
+  joinListHooks,
+  useOpenRecord,
+  type ListPageProps,
+  type ListPageSlots,
+  type ListPageSpec,
+  type OpenRowHooks,
+  type RecordDrawerProps,
+  type ScreenRoutePageProps,
+  type ScreenRoutesProps,
+  type UseOpenRecordOptions,
+  type UseOpenRecordResult,
+} from "./list-page.js";
+export { useAddressParameter } from "./page-kit.js";

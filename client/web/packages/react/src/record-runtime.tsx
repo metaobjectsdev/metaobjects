@@ -615,6 +615,9 @@ export interface RecordRelatedListSectionProps {
 
 const noopGridChange = (): void => {};
 
+/** Where a related list tells the tab it stands in how many rows there are. */
+export const RelatedListTotalContext = createContext<((total: number | undefined) => void) | undefined>(undefined);
+
 /**
  * Generated related-list section (ADR-0075 §7.3 rule 4):
  * draws the target's `list` (or named) group without the back-reference field, up to 20
@@ -729,6 +732,10 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
 
   const isEmpty = state.status === "ready" && visibleRows.length === 0;
   const totalCount = state.status === "ready" ? total : undefined;
+  const tellTotal = useContext(RelatedListTotalContext);
+  useEffect(() => {
+    if (state.status === "ready") tellTotal?.(totalCount);
+  }, [state.status, totalCount]);
   let countLabel: string | undefined;
   if (!canSeeAll && totalCount !== undefined && totalCount > visibleRows.length) {
     countLabel = `${visibleRows.length} of ${totalCount}`;
