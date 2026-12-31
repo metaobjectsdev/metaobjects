@@ -238,7 +238,18 @@ const INFISICAL: Reader = {
     return [id, secret];
   },
   tools: ["curl", "awk"],
-  functions: `${JSON_SH}
+  functions: `mo_nl="
+"
+
+# A login: a variable, or a file that <variable>_FILE names.
+mo_take() { # <variable>
+  eval "mo_given=\\\${$1:-} mo_from=\\\${$1_FILE:-}"
+  unset "$1" "$1_FILE"
+  [ -n "$mo_from" ] || return 0
+  mo_given=$(cat -- "$mo_from" 2>/dev/null) || mo_cannot "$mo_from, which $1_FILE names, cannot be read by user $(id -u)"
+}
+
+${JSON_SH}
 
 # Asks a store one thing. The request comes in on a pipe, so curl's command line shows no login and no key.
 # Leaves mo_answer: the body, and the HTTP status on a last line.
@@ -467,8 +478,6 @@ export function renderStartScript(script: StartScript): string {
     "# A shell that prints what it runs would print the values.",
     "set +x +v +a",
     `mo_app=${quoted(script.app)}`,
-    'mo_nl="',
-    '"',
     `mo_cannot() { # <why>`,
     `  printf 'start: %s cannot start: %s\\n' "$mo_app" "$1" >&2`,
     "  exit 1",
@@ -482,16 +491,10 @@ export function renderStartScript(script: StartScript): string {
     `  command -v "$mo_tool" >/dev/null 2>&1 || mo_cannot "$mo_tool is not installed where it runs, and reading its keys needs it"`,
     "done",
     "",
-    "# What the host gives to open a store: a variable, or a file that <variable>_FILE names. The app never sees it.",
-    "mo_take() { # <variable>",
-    '  eval "mo_given=\\${$1:-} mo_from=\\${$1_FILE:-}"',
-    '  unset "$1" "$1_FILE"',
-    '  [ -n "$mo_from" ] || return 0',
-    `  mo_given=$(cat -- "$mo_from" 2>/dev/null) || mo_cannot "$mo_from, which $1_FILE names, cannot be read by user $(id -u)"`,
-    "}",
-    ...stores.flatMap((s) => READERS[s.product]!.take(s, number(s.name))),
-    "",
     readers.map((r) => r.functions).join("\n\n"),
+    "",
+    "# What the host gives to open each store. The app never sees it.",
+    ...stores.flatMap((s) => READERS[s.product]!.take(s, number(s.name))),
     "",
     ...stores.flatMap((s) => [
       `# Store ${oneLine(s.name)}: ${s.product}.`,

@@ -193,7 +193,7 @@ for (const { kind, fill, broken } of KINDS) {
       expect((await run(script, ["sh", "-c", "exit 7"], env)).code).toBe(7);
       const file = join(dir(), "load-keys.sh");
       writeFileSync(file, script);
-      const child = spawn("sh", [file, "python3", "-Iuc", "import os,signal,sys\nsignal.signal(signal.SIGTERM, lambda *_: sys.exit(42))\nprint(os.getpid(), len(os.environ['STRIPE_KEY']))\nsignal.pause()"], { env: { PATH: process.env["PATH"]!, ...env } });
+      const child = spawn("sh", [file, "python3", "-Iuc", "import os,signal,sys\nsignal.signal(signal.SIGTERM, lambda *_: sys.exit(42))\nsys.stdout.write('%d %d\\n' % (os.getpid(), len(os.environ['STRIPE_KEY'])))\nsignal.pause()"], { env: { PATH: process.env["PATH"]!, ...env } });
       const line = await new Promise<string>((done) => child.stdout.once("data", (d) => done(String(d))));
       expect(line).toBe(`${child.pid} 10\n`);
       child.kill("SIGTERM");
