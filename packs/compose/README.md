@@ -265,11 +265,15 @@ themselves must stay private, use a separate `resource.keyValue`, which is a cac
 `control.sh` runs the apps of a project that `deploy.sh` deployed. It reaches Docker as `deploy.sh` does, needs
 only bash, `docker` and, for a health page, `curl` where you run it, and needs neither MetaObjects nor Node.
 
+- `status` shows each process, its health and the release.
+- `stop`, `start` and `restart` act on every process when none is named.
+- `pause` holds what the model marks `@pausable`; `resume` ends it.
+
 ```bash
-bash control.sh status                # each process, its health and the release
-bash control.sh stop [<process>]      # start and restart too; every process when none is named
+bash control.sh status
+bash control.sh stop [<process>]
 bash control.sh logs [<process>] [--follow]
-bash control.sh pause                 # hold what the model marks @pausable; resume ends it
+bash control.sh pause
 ```
 
 | Exit | Means |
@@ -306,15 +310,26 @@ check too, it says that.
 
 To go back by hand:
 
+- With no name, it starts the newest good release that does not run; again goes further back.
+- `--list` shows the releases kept here, and which one runs.
+- `<version>` is also a commit, or an image.
+
 ```bash
-bash rollback.sh                      # the newest good release that does not run; again goes further back
-bash rollback.sh --list               # the releases kept here, and which one runs
-bash rollback.sh <version>            # or a commit, or an image
+bash rollback.sh
+bash rollback.sh --list
+bash rollback.sh <version>
 ```
 
 With no name it starts the newest kept release that passed its health checks, does not run now (Docker's containers
 say which does, also after a deploy that was cut off) and was not left by an earlier rollback. A release that a later
 start failed with is not chosen either. When there is none, it says so and changes nothing. Any kept release can be named.
+
+**A try that stops before it starts anything changes nothing.** Every variable and image is asked for first, and an image is
+fetched only when the Docker host does not have it. Only then are the releases marked that it goes away from.
+
+**A release deployed during a pause is not kept as good** when the pause holds a process that `deploy.sh` checks: nothing
+checked it. No rollback starts it by itself. `control.sh resume` does not change that, so run `deploy.sh` once more after
+it. A release that was good before stays good through a rollback or a deploy during the pause.
 
 It needs the same variables as `deploy.sh`, starts the kept image, builds and migrates nothing, and waits for the same
 health check. Exit 0 means that the older release runs and is healthy, 1 that it does not or that there is none, 2 wrong use.

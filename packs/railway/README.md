@@ -183,10 +183,14 @@ against a stand-in.
 
 ## Go back a version
 
+- With only the environment, it starts the release before the running one; again goes further back.
+- `--list` shows the releases Railway lists, and which one runs.
+- `<version>` is also a commit, or the id Railway gives the deployment.
+
 ```bash
-bash rollback.sh <environment>             # the release before the running one; again goes further back
-bash rollback.sh <environment> --list      # the releases Railway lists, and which one runs
-bash rollback.sh <environment> <version>   # or a commit, or the id Railway gives the deployment
+bash rollback.sh <environment>
+bash rollback.sh <environment> --list
+bash rollback.sh <environment> <version>
 ```
 
 With no name it starts the newest release that ran before the running one first did and whose latest start did not fail.

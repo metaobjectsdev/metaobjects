@@ -126,6 +126,8 @@ LEDGER_SETTLEMENT_EXPORT_IMAGE=$(sh ../../../../stamp.sh pin --check staging "${
 export LEDGER_SETTLEMENT_EXPORT_IMAGE
 
 bash provision.sh
+# A variable that is not set stops here, before anything changes.
+docker compose config --quiet
 # From here the apps change. When this release does not start or is not healthy, the last good one is started again.
 go_back() {
   local code=$?
@@ -161,5 +163,8 @@ is_held db || waited+=(db)
 [ "${#waited[@]}" -eq 0 ] || docker compose up -d --no-deps --wait "${waited[@]}"
 is_held payments-sync || healthy payments-sync 1 60 cmd -
 trap - EXIT INT
-# This release is good: the next one that fails goes back to it.
-bash rollback.sh --keep
+# This release is good, unless a pause held something back from its check: the next one that fails goes back to it.
+unchecked=""
+! is_held api || unchecked="$unchecked "api
+! is_held payments-sync || unchecked="$unchecked "payments-sync
+bash rollback.sh --keep "${unchecked# }"

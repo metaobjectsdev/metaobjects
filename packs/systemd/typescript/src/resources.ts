@@ -477,9 +477,11 @@ function readme(r: HostResource): string {
         ? [
             `2. Installs \`${at}/${BACKUP_SCRIPT}\` and starts \`${r.name}-backup.timer\`, which backs up ${what} at \`${r.schedule}\` in UTC${r.kind === "sqlite" ? " with SQLite's own `.backup`, safe while the file is in use" : " as a tar archive"}, and keeps backups for ${r.backupDays} ${r.backupDays === 1 ? "day" : "days"}.`,
             "",
+            "The first command shows when the next backup is due, the second makes one now:",
+            "",
             "```bash",
             `systemctl ${user ? "--user " : ""}list-timers ${r.name}-backup.timer`,
-            `bash ${at}/${BACKUP_SCRIPT}        # one backup now`,
+            `bash ${at}/${BACKUP_SCRIPT}`,
             "```",
           ]
         : r.kind === "sqlite"

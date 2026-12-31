@@ -13,6 +13,14 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   starts the newest good release that does not run now and that no rollback has left. It builds and
   migrates nothing. The project's `README.md` says how to go back when the newer release changed a table.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+- **Going back only starts a release that was checked.** A release first deployed while `control.sh pause` holds a process with a check is not
+  kept as good, and `deploy.sh` says so: deploy it once more after `resume`. A release that was good before the pause stays good.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+- **A try to go back that stops before it starts anything changes nothing**, as with a variable that is not set or an image that cannot
+  be fetched: the next try starts the same release. `deploy.sh` checks the variables too before it changes an app.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+- **Every command block in the READMEs pastes whole into bash and zsh**: what stood behind a command stands above the block.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 - Releases deployed before this version are not kept: the first `deploy.sh` that passes keeps the first one.
 - **Requires `pack-delivery` 0.2** (`>=0.2.0 <0.3.0`). Upgrade the packs you use together.
 - **New: a container can get its app's own keys when it starts.** Set `"loadKeys": true` on the app: `deploy.sh` then needs the login of the

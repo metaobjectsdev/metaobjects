@@ -7,9 +7,11 @@
 
 ## Deploy
 
+With no name it deploys the current commit; `<commit>` is another commit, a tag or a branch.
+
 ```bash
-bash deploy.sh            # the current commit
-bash deploy.sh <commit>   # another commit, tag or branch
+bash deploy.sh
+bash deploy.sh <commit>
 ```
 
 The commit has to hold this directory's `release/`, so commit what `meta gen` writes first. It connects with `ssh`, without a password prompt. Every step on the host runs as root: the account connects as root, or may run `sudo` without a password.
@@ -23,10 +25,12 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 
 ## Go back a version
 
+With no name it starts the newest good release that does not run now; `<version>` is also a commit or a tag; `--list` shows the releases kept.
+
 ```bash
-bash rollback.sh                  # the newest good release that does not run now
-bash rollback.sh <version>        # or a commit or a tag
-bash rollback.sh --list           # the releases kept
+bash rollback.sh
+bash rollback.sh <version>
+bash rollback.sh --list
 ```
 
 It starts a release that is still on the host: nothing is built, copied or migrated.
@@ -60,10 +64,12 @@ systemd makes a read-only volume unwritable for this app. The files' own permiss
 
 ## Start, stop and look
 
+`status` shows each process, its health and the release. `stop`, `start` and `restart` take a process name for one alone. `pause` holds what is marked `@pausable`, until `resume`.
+
 ```bash
-bash control.sh status             # each process, its health and the release
-bash control.sh stop               # start and restart too; add a process name for one
-bash control.sh pause              # hold what is marked @pausable, until resume
+bash control.sh status
+bash control.sh stop
+bash control.sh pause
 bash control.sh logs [--follow]
 ```
 

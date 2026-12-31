@@ -86,11 +86,20 @@ export default defineConfig({
 
 ## Development checks
 
+In order, these:
+
+1. regenerate `fixtures/expected-vocabulary.json`;
+2. check that it is current and that the pack leaves core alone;
+3. run the pack's load conformance fixtures;
+4. check that `pack.json` agrees with `package.json`;
+5. check that core never depends on packs;
+6. install and test against the lowest published core (1.3.0).
+
 ```bash
-bun scripts/pack-vocabulary.ts files --write   # regenerate fixtures/expected-vocabulary.json
-bun scripts/pack-vocabulary.ts files           # pin current + leaves core alone
-bun scripts/pack-conformance.ts files          # run pack load conformance fixtures
-bun scripts/check-pack-manifests.ts            # pack.json agrees with package.json
-bun scripts/check-pack-boundary.ts             # core never depends on packs
-bun scripts/pack-core-floor-test.mjs files     # install & test against lowest published core (1.3.0)
+bun scripts/pack-vocabulary.ts files --write
+bun scripts/pack-vocabulary.ts files
+bun scripts/pack-conformance.ts files
+bun scripts/check-pack-manifests.ts
+bun scripts/check-pack-boundary.ts
+bun scripts/pack-core-floor-test.mjs files
 ```

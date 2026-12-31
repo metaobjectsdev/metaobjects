@@ -167,10 +167,14 @@ a log only while it is written.
 
 ## Go back a version
 
+- `<version>` is also a commit, or the id Cloudflare gives it.
+- `--list` shows the releases Cloudflare keeps, and which one runs.
+- With neither, it changes nothing: it lists the releases to name one of, and exits 2.
+
 ```bash
-bash rollback.sh <environment> <version>   # or a commit, or the id Cloudflare gives it
-bash rollback.sh <environment> --list      # the releases Cloudflare keeps, and which one runs
-bash rollback.sh <environment>             # changes nothing: lists the releases to name one of, and exits 2
+bash rollback.sh <environment> <version>
+bash rollback.sh <environment> --list
+bash rollback.sh <environment>
 ```
 
 **You name the release.** The other platforms' scripts can choose the last good release by themselves. Cloudflare keeps
