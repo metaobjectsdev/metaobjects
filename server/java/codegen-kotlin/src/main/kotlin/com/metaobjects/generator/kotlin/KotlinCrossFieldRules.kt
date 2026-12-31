@@ -725,8 +725,10 @@ object KotlinCrossFieldRules {
                 val cls = target.javaClass
                 for (name in names) {
                     try {
-                        val m = cls.getMethod(name)
-                        if (m.parameterCount == 0 && m.declaringClass != Any::class.java) return m.invoke(target)
+                        if (name !in setOf("clone", "finalize", "getClass", "hashCode", "notify", "notifyAll", "toString", "wait")) {
+                            val m = cls.getMethod(name)
+                            if (m.parameterCount == 0) return m.invoke(target)
+                        }
                     } catch (_: NoSuchMethodException) {
                     } catch (e: ReflectiveOperationException) {
                         throw IllegalStateException("failed reading property '" + name + "' on " + cls.name, e)

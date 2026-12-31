@@ -813,14 +813,14 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
 
     @Test
     public void providedValueObjectChecksReadTheEscapedMemberNameAndFallBackToTheDeclaredOne() throws Exception {
-        // `notify` is a no-arg method of Object, so generated records carry it as `notify_`
+        // `toString` is a no-arg method of Object, so generated records carry it as `toString_`
         // (JavaIdentifiers.escapeMember / SpringNaming.recordComponentName). A hand-written
         // class uses either the safe member or the declared raw name; the generated check must
         // read the safe name FIRST and still find the raw name second.
         MetaDataLoader loader = SpringTestFixtures.loadFixture(tmp.newFolder().toPath(), "escapedNotice", """
             { "metadata.root": { "package": "acme::rules", "children": [
               { "object.value": { "name": "Notice", "@provided": true, "children": [
-                { "field.string": { "name": "notify", "@required": true, "@maxLength": 5 } }
+                { "field.string": { "name": "toString", "@required": true, "@maxLength": 5 } }
               ]}},
               { "object.entity": { "name": "Alert", "children": [
                 { "field.long": { "name": "id", "@required": true } },
@@ -834,24 +834,25 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
         // Hand-written class under the SAFE name — the one generated records use.
         verifyEscapedNoticeReading(loader, "safe", """
             package com.example.ext.rules;
-            public record Notice(String notify_) {}
+            public record Notice(String toString_) {}
             """,
-            "{\"id\":1,\"notice\":{\"notify_\":\"ping\"}}",
-            "{\"id\":1,\"notice\":{\"notify_\":null}}",
-            "{\"id\":1,\"notice\":{\"notify_\":\"toolongvalue\"}}");
+            "{\"id\":1,\"notice\":{\"toString_\":\"ping\"}}",
+            "{\"id\":1,\"notice\":{\"toString_\":null}}",
+            "{\"id\":1,\"notice\":{\"toString_\":\"toolongvalue\"}}");
 
         // Hand-written class under the DECLARED raw name — the fallback must still read it.
         verifyEscapedNoticeReading(loader, "raw", """
             package com.example.ext.rules;
             public class Notice {
-                public String notify;
+                public String toString;
                 public Notice() {}
-                public Notice(String notify) { this.notify = notify; }
+                public Notice(String toString) { this.toString = toString; }
+                @Override public String toString() { return "x"; }
             }
             """,
-            "{\"id\":1,\"notice\":{\"notify\":\"ping\"}}",
-            "{\"id\":1,\"notice\":{\"notify\":null}}",
-            "{\"id\":1,\"notice\":{\"notify\":\"toolongvalue\"}}");
+            "{\"id\":1,\"notice\":{\"toString\":\"ping\"}}",
+            "{\"id\":1,\"notice\":{\"toString\":null}}",
+            "{\"id\":1,\"notice\":{\"toString\":\"toolongvalue\"}}");
     }
 
     private void verifyEscapedNoticeReading(MetaDataLoader loader, String label, String noticeSrc,
@@ -880,13 +881,13 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
 
             List<String> nullPaths = validator.validate(mapper.readValue(nullJson, alertCls)).stream()
                 .map(v -> v.getPropertyPath().toString()).toList();
-            assertTrue(label + ": null notify must fail at notice.notify; saw: " + nullPaths,
-                nullPaths.contains("notice.notify"));
+            assertTrue(label + ": null toString must fail at notice.toString; saw: " + nullPaths,
+                nullPaths.contains("notice.toString"));
 
             List<String> longPaths = validator.validate(mapper.readValue(tooLongJson, alertCls)).stream()
                 .map(v -> v.getPropertyPath().toString()).toList();
-            assertTrue(label + ": over-length notify must fail at notice.notify; saw: " + longPaths,
-                longPaths.contains("notice.notify"));
+            assertTrue(label + ": over-length toString must fail at notice.toString; saw: " + longPaths,
+                longPaths.contains("notice.toString"));
         }
     }
 

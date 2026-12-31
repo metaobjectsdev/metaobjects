@@ -1812,8 +1812,10 @@ public final class SpringGeneratorSupport {
                 Class<?> cls = target.getClass();
                 for (String name : names) {
                     try {
-                        java.lang.reflect.Method m = cls.getMethod(name);
-                        if (m.getParameterCount() == 0 && m.getDeclaringClass() != Object.class) return m.invoke(target);
+                        if (!java.util.Set.of("clone", "finalize", "getClass", "hashCode", "notify", "notifyAll", "toString", "wait").contains(name)) {
+                            java.lang.reflect.Method m = cls.getMethod(name);
+                            if (m.getParameterCount() == 0) return m.invoke(target);
+                        }
                     } catch (NoSuchMethodException ignored) {
                     } catch (ReflectiveOperationException e) {
                         throw new IllegalStateException("failed reading property '" + name + "' on " + cls.getName(), e);
