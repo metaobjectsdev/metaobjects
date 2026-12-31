@@ -2,13 +2,15 @@
 // asks the config reader and `meta eject` for every one, and checks that the answer names the generator,
 // the language and its row of the public page.
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { resolveGenerators } from "@metaobjectsdev/codegen-ts";
-import { OTHER_LANGUAGES_GENERATORS } from "../../codegen-ts/src/port-gaps.generated.js";
 import { ejectCommand, ejectGenerator } from "../src/commands/eject.js";
+
+const REGISTRY = resolve(import.meta.dir, "../../../../../fixtures/generator-registry-conformance/registry.json");
+const { generators } = JSON.parse(readFileSync(REGISTRY, "utf8")) as { generators: Record<string, { ports: string[] }> };
 
 async function messageOf(ask: () => unknown): Promise<string> {
   try {
@@ -22,7 +24,7 @@ async function messageOf(ask: () => unknown): Promise<string> {
 describe("a generator only another language ships", () => {
   test("gets a clear answer from the config and from eject", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "meta-port-gaps-"));
-    const elsewhere = Object.keys(OTHER_LANGUAGES_GENERATORS);
+    const elsewhere = Object.keys(generators).filter((name) => !generators[name]!.ports.includes("typescript"));
     const rows = new Set<string>();
     try {
       expect(elsewhere.length).toBeGreaterThan(0);

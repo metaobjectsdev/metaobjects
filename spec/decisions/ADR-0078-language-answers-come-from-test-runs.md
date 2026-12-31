@@ -35,17 +35,23 @@ port hides a skip in another.
    fails. A gap whose cases all pass fails. A `partly` gap names exactly the unproved cases; `*` in a
    name stands for any text in the row's own case names.
 5. **Loading a word is not having the feature.** A port that ships none of a row's generators never
-   works for that row, even when every shared case passes there. It needs a gap.
+   works for that row, even when every shared case passes there. It needs a gap. A row about a word
+   every port only loads (`loadsOnly`) reaches no port.
 6. **Users are told.** Each port ships its own gaps. Asking for a capability that is `missing` or
    `refused` by generator name, setting, metamodel word or command produces an error or warning. It
-   names the capability, the port, the alternative and the public page. A test in each port asks for
-   every such gap, and its proof is required like any other.
+   names the capability, the port, the alternative and the public page. The build writes one message
+   file per port from the list, and the port's tools read it. A test in each port asks for every such
+   gap (`asks/<row>`), and its proof is required like any other. A gap may name the words that
+   announce it (`tells`), or say why nothing can (`quiet`), for example when the word is valid there
+   for another feature. Maven answers an unknown goal itself.
 7. **New capabilities need an answer in every port, and a release waits for them.** A generator,
    project setting, metamodel type, command or conformance directory that no row names fails the
    shared gates. A final version is refused while the released commit has no successful run in all
    ports with the comparison in it. A documented gap does not block a release.
 8. **Generated views.** The coverage tables of the language-differences page, the README and the
-   conformance page are generated from the list. Per-port "not run" lists in test code are removed.
+   conformance page are generated from the list. Per-port "not run" lists in test code are removed: a
+   runner that skips a case reads the list. Other pages link to the generated page and do not repeat
+   which port has what.
 9. **Kotlin may answer `through: java`** for what it takes from Java: the loader, the build-tool goals
    and the render library. The answer is Java's, whatever Java's is. With `cases`, Kotlin takes only
    those cases from Java's run and needs its own run for the rest. No other port may use it.

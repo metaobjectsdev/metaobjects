@@ -281,11 +281,9 @@ canonical (`fixtures/registry-conformance/expected-registry.json`).
 - *Implemented in C#, Python and TypeScript* (`implementedIn: ["csharp", "python",
   "typescript"]`): the rc.21 view vocabulary, `origin.function` and the `object.projection`
   attrs `@union`, `@unionAll`, `@grain`, `@grainOrdinal`. The TypeScript view emitter lowers
-  them; the C# and Python loaders validate them (mirroring the TypeScript checks), gated by
-  `error-origin-function-free-sql` and `projection-view-vocabulary-rc21`. Java (and so Kotlin)
-  loads them strictly, validates the `@union` / `@unionAll` / `@grain` / `@grainOrdinal` shape
-  rules and checks that an `origin.function` names plain identifiers, but does not yet resolve
-  its `@args`, `@params` and `@returns`: Java and Kotlin are the pending ports. No port other
+  them; the C#, Python and Java loaders (and so Kotlin's) validate them (mirroring the
+  TypeScript checks, including what `@args`, `@params` and `@returns` name), gated by
+  `error-origin-function-free-sql` and `projection-view-vocabulary-rc21`. No port other
   than TypeScript lowers them to a view.
 - *Language-specific to TypeScript* (`ports: ["typescript"]`): the generic `view.*` controls,
   which the TypeScript web client and TypeScript form codegen consume for every backend (a Java

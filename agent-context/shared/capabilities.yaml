@@ -1243,7 +1243,7 @@ rows:
       hand-named variables. The generated client takes them from the operation model the routes are
       mounted from, and its variables from the names contract (`<API>_ADDRESS`, `<API>_CREDENTIAL`).
     whenMissing: >-
-      Only TypeScript generates it today; the other ports' clients are planned. A hand-written
+      Only TypeScript generates it today. A hand-written
       client in another port is expected, and is not an adopter defect.
   - id: rules-names
     capability: Business-rule name constants

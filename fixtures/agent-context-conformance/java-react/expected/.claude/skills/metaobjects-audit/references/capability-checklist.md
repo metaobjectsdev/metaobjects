@@ -300,7 +300,7 @@ below say which ports generate from it.
   switch onto the operation's error codes, and the base URL and bearer token read from
   hand-named variables. The generated client takes them from the operation model the routes are
   mounted from, and its variables from the names contract (`<API>_ADDRESS`, `<API>_CREDENTIAL`).
-  - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** Only TypeScript generates it today; the other ports' clients are planned. A hand-written client in another port is expected, and is not an adopter defect.
+  - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** Only TypeScript generates it today. A hand-written client in another port is expected, and is not an adopter defect.
 - **Rule names** — hunt state, transition, permission and error-code names typed as string
   literals beside the generated constants.
 - **Contract types** — hunt hand-written input/output types for a declared operation.

@@ -364,7 +364,7 @@ job is a finding.
 - **One-to-many and many-to-one relationships** (in TypeScript, C#, Java, Kotlin and Python only). Declare the relationship all the same: projections and the generated foreign keys read it. The hand-written read of the related records is expected.
 - **Web form widgets** (in TypeScript only). Audit the other widgets only where the web client consumes them.
 - **Data grids from a layout** (in TypeScript only). The declaration is valid metadata everywhere; nothing generates a server-rendered grid from it, so a hand-built grid outside the web client is expected.
-- **A typed client of an API's declared operations** (in TypeScript only). Only TypeScript generates it today; the other ports' clients are planned. A hand-written client in another port is expected, and is not an adopter defect.
+- **A typed client of an API's declared operations** (in TypeScript only). Only TypeScript generates it today. A hand-written client in another port is expected, and is not an adopter defect.
 - **Eventing and batch APIs** (in no port). They load and verify; nothing is generated from them yet.
 - **CSV, JSON and XML report export** (in TypeScript, C#, Java, Kotlin and Python only). Rust has no `report-export`: its report list route answers `?format=csv`, and a hand-written XML export there is expected.
 - **Cube data model export** (in TypeScript only). A project on another port can still run the Node `meta` CLI's generator over the same model.
