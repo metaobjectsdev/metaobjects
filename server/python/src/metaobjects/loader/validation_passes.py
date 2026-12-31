@@ -6059,13 +6059,12 @@ def _validate_column_name_collisions(root: MetaData, errors: list[MetaError]) ->
 def _validate_json_name_collisions(root: MetaData, errors: list[MetaError]) -> None:
     """ADR-0079: validate ``@jsonName`` is non-empty and detect per-object JSON name collisions
     (``ERR_JSON_NAME_COLLISION``)."""
-    from ..meta.core.field.field_constants import FIELD_ATTR_JSON_NAME
     from ..meta.core.field.meta_field import MetaField
 
     def _check_blank(node: MetaData) -> None:
         if isinstance(node, MetaField):
             # ADR-0039 sanctioned own: report blank @jsonName at the field that declared it.
-            own = node.attr(FIELD_ATTR_JSON_NAME)
+            own = node.own_json_name_raw()
             if isinstance(own, str) and not own.strip():
                 errors.append(MetaError(
                     code=ErrorCode.ERR_BAD_ATTR_VALUE,
@@ -6085,8 +6084,7 @@ def _validate_json_name_collisions(root: MetaData, errors: list[MetaError]) -> N
         for field in obj.children():
             if not isinstance(field, MetaField):
                 continue
-            raw = field.get_meta_attr(FIELD_ATTR_JSON_NAME)
-            json_name = raw if isinstance(raw, str) and raw.strip() else field.name
+            json_name = field.effective_json_name
             first = seen.get(json_name)
             if first is None:
                 seen[json_name] = field

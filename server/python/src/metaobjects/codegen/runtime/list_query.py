@@ -681,6 +681,21 @@ def _marker_value(value: Any) -> Any:
 def _row_value(row: Any, name: str) -> Any:
     if isinstance(row, Mapping):
         return row.get(name)
+    model_fields = getattr(type(row), "model_fields", None)
+    if isinstance(model_fields, Mapping):
+        for py_name, field_info in model_fields.items():
+            ser_alias = getattr(field_info, "serialization_alias", None)
+            alias = getattr(field_info, "alias", None)
+            wire = ser_alias if isinstance(ser_alias, str) else alias
+            if wire == name:
+                return getattr(row, py_name, None)
+        if name in model_fields:
+            field_info = model_fields[name]
+            ser_alias = getattr(field_info, "serialization_alias", None)
+            alias = getattr(field_info, "alias", None)
+            if ser_alias is None and alias is None:
+                return getattr(row, name, None)
+        return None
     return getattr(row, name, None)
 
 

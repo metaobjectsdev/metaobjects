@@ -38,6 +38,7 @@ from __future__ import annotations
 
 from metaobjects.apidocs.naming import snake_case as _snake_case
 from metaobjects.codegen.constants import generated_header_lines
+from metaobjects.codegen.field_names import field_names_of
 from metaobjects.codegen.writer import PyWriter, call, group, str_lit
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator
 from metaobjects.codegen.generators.tph_plan import tph_credential_names
@@ -197,6 +198,7 @@ class ReportExportGenerator:
             class ExportColumn:
                 name: str
                 kind: str  # "string" | "scalar" | "json"
+                xml_name: str | None = None
             '''
         )
         w.gap()
@@ -259,11 +261,12 @@ class ReportExportGenerator:
                 for row in rows:
                     body.append("<row>")
                     for c in columns:
+                        tag = c.xml_name or c.name
                         value = row.get(c.name)
                         if value is None:
-                            body.append(f'<{c.name} xsi:nil="true"/>' if nil else f"<{c.name}/>")
+                            body.append(f'<{tag} xsi:nil="true"/>' if nil else f"<{tag}/>")
                         else:
-                            body.append(f"<{c.name}>{xml_text(wire_text(value))}</{c.name}>")
+                            body.append(f"<{tag}>{xml_text(wire_text(value))}</{tag}>")
                     body.append("</row>")
                 if body:
                     out.append(">" + "".join(body) + f"</{root}>")
@@ -298,10 +301,13 @@ class ReportExportGenerator:
             w.use(name, scope.root(WRITER_MODULE))
         if is_report:
             w.line(f"EXPORT_ROOT = {str_lit(report.name)}")
-        cols = [
-            call("ExportColumn", [str_lit(f.name), str_lit(_column_kind(f))])
-            for f in list_export_columns(report, object_index)
-        ]
+        cols = []
+        for f in list_export_columns(report, object_index):
+            fn = field_names_of(f)
+            args = [fn.json_lit, str_lit(_column_kind(f))]
+            if is_report and fn.json != fn.model:
+                args.append(str_lit(fn.model))
+            cols.append(call("ExportColumn", args))
         w.line("EXPORT_COLUMNS = ", group("[", cols, "]"))
         w.gap()
         w.open("def export_csv(rows: Iterable[Mapping[str, Any]]) -> str:")

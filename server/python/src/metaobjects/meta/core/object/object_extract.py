@@ -127,7 +127,7 @@ def extract_object(
     """
     schema = extract_schema_for(mo, format)
     outcome = extract(text, schema, opts)
-    obj = assemble(mo, outcome.data)
+    obj = assemble(mo, outcome.data, format)
     return ExtractionResult(data=obj, report=outcome.report)
 
 
@@ -253,7 +253,11 @@ def _numeric_bound(field: MetaField, attr_name: str) -> float | None:
 # =============================================================================
 
 
-def assemble(mo: MetaObject, data: dict[str, object] | None) -> object:
+def assemble(
+    mo: MetaObject,
+    data: dict[str, object] | None,
+    format: Format = Format.JSON,
+) -> object:
     """Assemble a extracted ``dict`` (the engine's forgiving tree) into a populated
     object graph described by ``mo``.
 
@@ -269,19 +273,23 @@ def assemble(mo: MetaObject, data: dict[str, object] | None) -> object:
     Cycle/depth-guarded identically to :func:`extract_schema_for`. NEVER raises on
     lost/malformed data — those were classified in the report during the engine pass.
     """
-    return _assemble(mo, data, set(), 0)
+    return _assemble(mo, data, format, set(), 0)
 
 
 def _assemble(
-    mo: MetaObject, data: dict[str, object] | None, visited: set[int], depth: int
+    mo: MetaObject,
+    data: dict[str, object] | None,
+    format: Format,
+    visited: set[int],
+    depth: int,
 ) -> object:
     o = mo.new_instance()
     if data is None:
         return o
     visited.add(id(mo))
     for field in mo.fields():
-        j_name = field.effective_json_name
-        value = data[j_name] if j_name in data else data.get(field.name)
+        key = field.effective_json_name if format == Format.JSON else field.name
+        value = data.get(key)
 
         is_object_field = (
             field.sub_type == fc.FIELD_SUBTYPE_OBJECT or field.object_ref is not None
@@ -303,7 +311,7 @@ def _assemble(
             # Array-of-objects: map each element dict -> assembled child.
             if isinstance(value, list) and ref is not None and not cyclic_or_deep:
                 children: list[object] = [
-                    _assemble(ref, elem, visited, depth + 1)
+                    _assemble(ref, elem, format, visited, depth + 1)
                     for elem in value
                     if isinstance(elem, dict)
                 ]
@@ -315,7 +323,7 @@ def _assemble(
         else:
             # Single object.
             if ref is not None and not cyclic_or_deep and isinstance(value, dict):
-                child = _assemble(ref, value, visited, depth + 1)
+                child = _assemble(ref, value, format, visited, depth + 1)
                 field.set_value(o, child)
             # else leave unset.
     visited.discard(id(mo))

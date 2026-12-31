@@ -20,9 +20,12 @@ from __future__ import annotations
 
 import keyword
 from collections.abc import Iterable
+from dataclasses import dataclass
 
-from metaobjects.meta.core.field import field_constants as fc
+from metaobjects.codegen.writer import str_lit
+from metaobjects.meta.core.field.meta_field import MetaField
 from metaobjects.meta.meta_data import MetaData
+from metaobjects.naming import resolve_column_name
 
 #: Pydantic v2 BaseModel members that cannot safely be declared as model fields (they either
 #: raise PydanticUserError / ValueError at class creation or shadow BaseModel methods/state).
@@ -77,13 +80,45 @@ def python_field_name(declared: str) -> str:
     return declared
 
 
+@dataclass(frozen=True)
+class FieldNames:
+    """Prepared field name views across all four namespaces (ADR-0079):
+
+    * ``model``: logical metamodel field name (``contentType``) — model lookups, XML tags, docs.
+    * ``json``: effective JSON wire name (``content-type``) — JSON bodies, query filters, sorts,
+      CSV headers & cells, error paths, security-test probes.
+    * ``json_lit``: safely escaped Python string literal of ``json`` (``"content-type"``).
+    * ``column``: physical database column name (from ``model`` / ``@column``, never ``@jsonName``).
+    * ``code``: safe Python / Pydantic attribute identifier (``contentType``, ``from_``).
+    """
+
+    model: str
+    json: str
+    json_lit: str
+    column: str
+    code: str
+
+
 def json_name_of(field: MetaData) -> str:
-    """Effective JSON property name for *field*: declared ``@jsonName`` (resolving through
-    ``extends``), else ``field.name`` (ADR-0079)."""
-    v = field.get_meta_attr(fc.FIELD_ATTR_JSON_NAME)
-    if isinstance(v, str) and v.strip():
-        return v
+    """Effective JSON property name for *field*: delegates to :attr:`MetaField.effective_json_name`
+    (the single core reader of ``@jsonName``, ADR-0079)."""
+    if isinstance(field, MetaField):
+        return field.effective_json_name
     return field.name
+
+
+def field_names_of(field: MetaData, *, column_naming: str | None = None) -> FieldNames:
+    """Construct the prepared :class:`FieldNames` record for *field*."""
+    model = field.name
+    wire = json_name_of(field)
+    col = resolve_column_name(field, column_naming) if isinstance(field, MetaField) else model
+    return FieldNames(
+        model=model,
+        json=wire,
+        json_lit=str_lit(wire),
+        column=col,
+        code=python_field_name(model),
+    )
 
 
 def needs_alias(field: MetaData) -> bool:

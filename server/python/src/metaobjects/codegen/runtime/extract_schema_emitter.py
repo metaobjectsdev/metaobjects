@@ -15,6 +15,7 @@ array-of-enum deferred.
 from __future__ import annotations
 
 from . import fr010_field_mapping as fm
+from metaobjects.codegen.field_names import field_names_of
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.meta.meta_data import MetaData
 from metaobjects.codegen.writer import Piece, flat, seq, str_lit
@@ -34,8 +35,9 @@ def _format_enum(fmt: str) -> str:
     return "Format.XML" if fmt.lower() == "xml" else "Format.JSON"
 
 
-def _field_spec_literal(field: MetaData, owner: MetaData) -> str:
-    name = field.name
+def _field_spec_literal(field: MetaData, owner: MetaData, *, is_json: bool = True) -> str:
+    fn = field_names_of(field)
+    name_lit = fn.json_lit if is_json else str_lit(fn.model)
     required = fm.is_required(field)
     req = "True" if required else "False"
 
@@ -48,7 +50,7 @@ def _field_spec_literal(field: MetaData, owner: MetaData) -> str:
     # (the self-contained baked path drops arrays as MALFORMED before kind is read, so
     # the kind is inert either way — but emitting the true kind is correct + clearer).
     if fm.is_array(field) and field.sub_type == fc.FIELD_SUBTYPE_ENUM:
-        return f'FieldSpec.scalar("{name}", FieldKind.STRING, {req})'
+        return f"FieldSpec.scalar({name_lit}, FieldKind.STRING, {req})"
 
     if field.sub_type == fc.FIELD_SUBTYPE_ENUM:
         values_lit = fm.string_list_literal(fm.enum_values(field))
@@ -64,12 +66,12 @@ def _field_spec_literal(field: MetaData, owner: MetaData) -> str:
             and default_value is None
             and normalize == fc.NORMALIZE_DEFAULT
         ):
-            return f'FieldSpec.enum_field("{name}", {req}, {values_lit}, {alias_lit})'
+            return f"FieldSpec.enum_field({name_lit}, {req}, {values_lit}, {alias_lit})"
         cd_lit = "None" if coerce_default is None else fm.py_string_literal(coerce_default)
         norm_lit = fm.py_string_literal(normalize)
         dv_lit = "None" if default_value is None else fm.py_string_literal(default_value)
         return (
-            f'FieldSpec.enum_field("{name}", {req}, {values_lit}, {alias_lit}, '
+            f"FieldSpec.enum_field({name_lit}, {req}, {values_lit}, {alias_lit}, "
             f"{cd_lit}, {norm_lit}, {dv_lit})"
         )
 
@@ -78,21 +80,22 @@ def _field_spec_literal(field: MetaData, owner: MetaData) -> str:
         # slot — it does not recurse. The runtime-delegating ``*_with_loader`` entry
         # populates the real nested graph. (No trailing inline comment: this literal is
         # joined into a ``[...]`` argument list, where a ``#`` comment would be illegal.)
-        return f'FieldSpec.scalar("{name}", FieldKind.STRING, {req})'
+        return f"FieldSpec.scalar({name_lit}, FieldKind.STRING, {req})"
 
     kind = fm.scalar_kind(field.sub_type) or "STRING"
     # @xmlText: a scalar field marked to receive its element's XML text content
     # (JAXB @XmlValue / Jackson @JacksonXmlText / .NET [XmlText]). Mirrors the TS
     # extract-schema-emitter textContentField branch. No effect for JSON.
     if fm.xml_text(field):
-        return f'FieldSpec.text_content_field("{name}", FieldKind.{kind}, {req})'
-    return f'FieldSpec.scalar("{name}", FieldKind.{kind}, {req})'
+        return f"FieldSpec.text_content_field({name_lit}, FieldKind.{kind}, {req})"
+    return f"FieldSpec.scalar({name_lit}, FieldKind.{kind}, {req})"
 
 
 def schema_piece(vo: MetaData, fmt: str, root_name: str) -> Piece:
     """``ExtractSchema(Format.X, "rootName", [FieldSpec(...), …])`` as a writer piece, so the
     writer breaks the field list one spec per line when it does not fit."""
-    specs = [_field_spec_literal(f, vo) for f in fm.fields(vo)]
+    is_json = fmt.lower() != "xml"
+    specs = [_field_spec_literal(f, vo, is_json=is_json) for f in fm.fields(vo)]
     return (f"ExtractSchema({_format_enum(fmt)}, {str_lit(root_name)}, ", seq(specs), ")")
 
 

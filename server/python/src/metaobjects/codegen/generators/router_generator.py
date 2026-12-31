@@ -51,7 +51,7 @@ from metaobjects.apidocs.naming import crud_permission, reverse_finder_fn, rever
 from metaobjects.apidocs.naming import service_module_name, service_stem
 from metaobjects.apidocs.naming import snake_case as _snake_case
 from metaobjects.codegen.constants import GENERATED_EDIT_NOTE, GENERATED_MARKER, generated_header_lines
-from metaobjects.codegen.field_names import json_name_of, needs_alias
+from metaobjects.codegen.field_names import field_names_of, json_name_of, needs_alias
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
 from metaobjects.codegen.generators.tph_plan import (
     TphPlan,
@@ -845,7 +845,7 @@ def _auto_set_stamp_step(fields: list[MetaField], comment: str) -> BodyStep:
         w.line(f"# {comment}")
         w.line("_asnow = _dt.datetime.now(_dt.timezone.utc)")
         for f in fields:
-            w.line(f'dto["{f.name}"] = {_auto_set_stamp_expr(f, "_asnow")}')
+            w.line(f'dto[{field_names_of(f).json_lit}] = {_auto_set_stamp_expr(f, "_asnow")}')
     return step
 
 
@@ -857,7 +857,7 @@ def _update_autoset_step(on_create: list[MetaField], on_update: list[MetaField])
 
     def step(w: PyWriter) -> None:
         for f in on_create:
-            w.line(f'dto.pop("{f.name}", None)  # onCreate @autoSet is write-once (server-owned)')
+            w.line(f"dto.pop({field_names_of(f).json_lit}, None)  # onCreate @autoSet is write-once (server-owned)")
         bump(w)
     return step
 
@@ -1362,27 +1362,31 @@ def _identity_fields(entity: MetaObject, *, writable: bool) -> tuple[str, ...]:
     """Primary identity field names on *entity* (for keyset tie-breaks and markers), or ``()``."""
     if entity.sub_type == OBJECT_SUBTYPE_REPORT:
         return ()
+    entity_fields = list(entity.fields())
+    by_name = {f.name: f for f in entity_fields}
     primary = entity.primary_identity()
     if primary is None:
-        return ("id",) if writable else ()
+        if not writable:
+            return ()
+        id_field = by_name.get("id")
+        return (field_names_of(id_field).json,) if id_field is not None else ("id",)
     raw_fields = primary.get_meta_attr("fields")
     names: list[str] = []
     if isinstance(raw_fields, (list, tuple)):
         names = [str(f).strip() for f in raw_fields if str(f).strip()]
     elif isinstance(raw_fields, str) and raw_fields.strip():
         names = [p.strip() for p in raw_fields.split(",") if p.strip()]
-    entity_fields = list(entity.fields())
-    by_name = {f.name for f in entity_fields}
     resolved: list[str] = []
     for n in names:
         if n in by_name:
-            resolved.append(n)
+            resolved.append(field_names_of(by_name[n]).json)
             continue
-        ext = next((f.name for f in entity_fields if (f.super_ref or "").endswith(f".{n}")), None)
+        ext = next((f for f in entity_fields if (f.super_ref or "").endswith(f".{n}")), None)
         if ext is not None:
-            resolved.append(ext)
+            resolved.append(field_names_of(ext).json)
     if not resolved and writable:
-        return ("id",)
+        id_field = by_name.get("id")
+        return (field_names_of(id_field).json,) if id_field is not None else ("id",)
     return tuple(resolved)
 
 
@@ -2659,7 +2663,13 @@ class RouterGenerator:
             # The route's subtype is the only source of the discriminator: a body value is
             # dropped silently before validation (as the TypeScript route's `.omit` does), so
             # a foreign tag is never a 400 and never reaches the repository.
-            w.line(f'dto.pop("{plan.discriminator_field}", None)')
+            disc_field = next((f for f in entity.fields() if f.name == plan.discriminator_field), None)
+            disc_lit = (
+                field_names_of(disc_field).json_lit
+                if disc_field is not None
+                else str_lit(plan.discriminator_field)
+            )
+            w.line(f"dto.pop({disc_lit}, None)")
             _write_validated_check(
                 w, f"{sub}Create", "FR-036: run the subtype's field constraints before persisting."
             )
@@ -2698,7 +2708,7 @@ class RouterGenerator:
                 key = _write_id_check(w, pk_param, pk_type, **bits)
                 _write_prelude(w, reject)
                 denied_strip_tph(w)
-                w.line(f'dto.pop("{plan.discriminator_field}", None)')
+                w.line(f"dto.pop({disc_lit}, None)")
                 sub_req_expr = (
                     _py_set_literal(_required_field_names(st.entity), frozen=True)
                     if resolve_write_group(st.entity, "update").explicit

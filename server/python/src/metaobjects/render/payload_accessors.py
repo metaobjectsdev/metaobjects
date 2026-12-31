@@ -17,6 +17,7 @@ failing, silently dropping the section. Gated cross-port by the
 from __future__ import annotations
 
 import dataclasses
+import keyword
 import numbers
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -26,6 +27,7 @@ __all__ = [
     "has_accessor_name",
     "capitalize",
     "accessor_value",
+    "pydantic_model_to_template_mapping",
     "with_derived_accessors",
     "is_boolean_accessor",
     "LAST_ACCESSOR",
@@ -91,6 +93,123 @@ def accessor_value(value: Any) -> bool | None:
     return True
 
 
+_PYDANTIC_RESERVED_NAMES: frozenset[str] = frozenset({
+    "model_config",
+    "model_fields",
+    "model_computed_fields",
+    "model_fields_set",
+    "model_extra",
+    "model_dump",
+    "model_dump_json",
+    "model_validate",
+    "model_validate_json",
+    "model_validate_strings",
+    "model_copy",
+    "model_construct",
+    "model_json_schema",
+    "model_rebuild",
+    "model_parametrized_name",
+    "model_post_init",
+})
+
+_ANNOTATION_BUILTIN_NAMES: frozenset[str] = frozenset({
+    "str",
+    "int",
+    "bool",
+    "float",
+    "list",
+    "dict",
+    "object",
+})
+
+
+def _escaped_py_attr(declared: str) -> str:
+    """Mirror of ``codegen.field_names.python_field_name`` (kept local so the render layer
+    stays metadata/codegen-free)."""
+    if declared.startswith("_"):
+        stripped = declared.lstrip("_")
+        if not stripped:
+            return "field_"
+        if stripped[0].isdigit():
+            return f"f_{stripped}_"
+        return f"{stripped}_"
+    if (
+        keyword.iskeyword(declared)
+        or declared in _PYDANTIC_RESERVED_NAMES
+        or declared in _ANNOTATION_BUILTIN_NAMES
+    ):
+        return f"{declared}_"
+    return declared
+
+
+def _logical_template_key(py_name: str, alias: Any) -> str:
+    """Recover the logical model field name for a Pydantic model field.
+
+    Templates keep MODEL names across all ports (ADR-0079): a Pydantic payload model with
+    ``serialize_by_alias=True`` carries ``alias`` both for ``@jsonName`` renames (e.g.
+    ``contentType`` → ``alias="content-type"``) and for Python-escaped model names (e.g.
+    ``from_`` → ``alias="from"``, ``links_`` → ``alias="_links"``). When ``alias`` is the
+    un-escaped form of ``py_name``, keep ``alias``; otherwise drop the ``@jsonName`` alias
+    and restore ``py_name`` (un-escaping a keyword/reserved suffix like ``class_`` → ``class``).
+    """
+    if isinstance(alias, str) and alias != py_name and _escaped_py_attr(alias) == py_name:
+        return alias
+    if py_name.endswith("_"):
+        stem = py_name[:-1]
+        if (
+            keyword.iskeyword(stem)
+            or stem in _PYDANTIC_RESERVED_NAMES
+            or stem in _ANNOTATION_BUILTIN_NAMES
+        ):
+            return stem
+    return py_name
+
+
+def _is_pydantic_instance(value: Any) -> bool:
+    return callable(getattr(value, "model_dump", None)) and not isinstance(value, type)
+
+
+def _remap_nested_for_template(live: Any, dumped: Any, depth: int) -> Any:
+    if depth > _MAX_DEPTH:
+        return dumped
+    if _is_pydantic_instance(live):
+        return pydantic_model_to_template_mapping(live, depth + 1)
+    if isinstance(live, (list, tuple)) and isinstance(dumped, list) and len(live) == len(dumped):
+        return [_remap_nested_for_template(v, dv, depth + 1) for v, dv in zip(live, dumped)]
+    if isinstance(live, Mapping) and isinstance(dumped, Mapping):
+        return {
+            k: _remap_nested_for_template(live[k], dv, depth + 1) if k in live else dv
+            for k, dv in dumped.items()
+        }
+    return dumped
+
+
+def pydantic_model_to_template_mapping(payload: Any, depth: int = 0) -> dict[str, Any]:
+    """Convert a Pydantic v2 model instance to a JSON-mode dict keyed by logical MODEL
+    field names (recursively across nested models/lists/mappings), ignoring ``@jsonName``
+    aliases while preserving Python-escaped logical names such as ``from`` / ``_links``."""
+    try:
+        raw = payload.model_dump(mode="json", by_alias=False)
+    except TypeError:
+        raw = payload.model_dump(mode="json")
+    if not isinstance(raw, Mapping):
+        return dict(raw)
+    model_fields = getattr(type(payload), "model_fields", None)
+    if not isinstance(model_fields, Mapping):
+        return dict(raw)
+    out: dict[str, Any] = {}
+    for py_name, field_info in model_fields.items():
+        if py_name not in raw:
+            continue
+        key = _logical_template_key(py_name, getattr(field_info, "alias", None))
+        live_val = getattr(payload, py_name, None)
+        out[key] = _remap_nested_for_template(live_val, raw[py_name], depth)
+    for k, v in raw.items():
+        if k not in model_fields and k not in out:
+            out[k] = v
+    return out
+
+
 def with_derived_accessors(payload: Any, depth: int = 0) -> Any:
     """A view over ``payload`` carrying its derived ``has<Field>`` accessors, recursively.
 
@@ -103,17 +222,15 @@ def with_derived_accessors(payload: Any, depth: int = 0) -> Any:
     accessors of the ability it is currently iterating.
 
     A Pydantic model (the generated value-object models a render helper is typed with,
-    ADR-0056) is viewed as its JSON-mode dump: a mapping keyed by field name, with enums
-    as their wire values and nested models as mappings. Without this the renderer, which
-    looks names up in mappings only, resolved every slot of a model payload to nothing and
-    rendered an empty body without complaint. Duck-typed on ``model_dump`` so the render
-    runtime takes no dependency on pydantic.
+    ADR-0056) is viewed as its JSON-mode dump keyed by logical MODEL field names, with
+    enums as their wire values and nested models as mappings (ADR-0079: templates keep
+    model names even when a field carries ``@jsonName``). Duck-typed on ``model_dump`` so
+    the render runtime takes no dependency on pydantic.
     """
     if depth > _MAX_DEPTH:
         return payload  # pathological graph; render is not a validator
-    dump = getattr(payload, "model_dump", None)
-    if callable(dump) and not isinstance(payload, type):
-        payload = dump(mode="json")
+    if _is_pydantic_instance(payload):
+        payload = pydantic_model_to_template_mapping(payload, depth)
     elif dataclasses.is_dataclass(payload) and not isinstance(payload, type):
         payload = {f.name: getattr(payload, f.name) for f in dataclasses.fields(payload)}
     if isinstance(payload, Mapping):

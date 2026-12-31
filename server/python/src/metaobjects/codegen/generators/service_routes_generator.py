@@ -23,7 +23,7 @@ from pathlib import Path
 
 from metaobjects.apidocs.naming import snake_case
 from metaobjects.codegen.constants import GENERATED_EDIT_NOTE, GENERATED_MARKER
-from metaobjects.codegen.field_names import json_name_of
+from metaobjects.codegen.field_names import field_names_of
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator
 from metaobjects.codegen.import_path import ModuleScope, import_line, use_import
 from metaobjects.codegen.name_claims import claimed_module_path
@@ -222,7 +222,7 @@ class ServiceRoutesGenerator:
             if op.input is None:
                 continue
             # ADR-0039: fields() resolves, so an inherited member is a known one.
-            names = ", ".join(str_lit(json_name_of(f)) for f in op.input.fields())
+            names = ", ".join(field_names_of(f).json_lit for f in op.input.fields())
             w.gap()
             w.line(f"{known_constant(op)}: frozenset[str] = frozenset({{{names}}})")
         w.gap()
@@ -231,7 +231,7 @@ class ServiceRoutesGenerator:
         for op in pkg.operations:
             if hidden := self.hidden_fields(op):
                 w.gap()
-                names = "".join(f'"{n}", ' for n in hidden).rstrip()
+                names = "".join(f"{str_lit(n)}, " for n in hidden).rstrip()
                 w.line(f"{wire_constant(op)} = WireOutput({settings}, hidden=({names}))")
 
     def hidden_fields(self, op: Operation) -> list[str]:
@@ -370,9 +370,15 @@ class ServiceRoutesGenerator:
             else:
                 w.line("given = body")
             if op.input_key_field is not None:
+                key_node = next((f for f in op.input.fields() if f.name == op.input_key_field), None)
+                key_lit = (
+                    field_names_of(key_node).json_lit
+                    if key_node is not None
+                    else str_lit(op.input_key_field)
+                )
                 w.line("# The key is the path's: it replaces any the input names.")
                 w.open("if given is not None:")
-                w.line(f'given = {{**given, "{op.input_key_field}": {path_param(op.key_field or "")}}}')
+                w.line(f"given = {{**given, {key_lit}: {path_param(op.key_field or '')}}}")
                 w.dedent()
             if is_provided_value_object(op.input) and pvv.has_declared_rules(op.input, wire=True):
                 w.line(f"data = _read_input(given, {known}, {model}, {pvv.validator_fn_name(op.input)})")

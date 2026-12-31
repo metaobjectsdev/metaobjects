@@ -28,6 +28,7 @@ from typing import Any
 from . import escapers
 from .engine import TEMPLATE_ENGINE_JINJA, partial_engine_message, partial_engine_mismatch
 from .jinja_verify import jinja2_module, parse_jinja, ref_of_template_name
+from .payload_accessors import pydantic_model_to_template_mapping
 from .renderer import TEMPLATE_CACHE_SIZE, _stringify
 from .verify import ERR_VAR_NOT_ON_PAYLOAD, MAX_DEPTH, Provider
 
@@ -47,12 +48,14 @@ def _concat(parts: Any) -> _Rendered:
 
 def _context(payload: Any) -> dict[str, Any]:
     """The template's top-level names. A Pydantic model (a generated payload model,
-    ADR-0056) is its JSON-mode dump, as on the Mustache path: field names as keys, enums as
-    their wire values. A mapping, a dataclass or a plain object is read by its fields;
-    anything else has no names a template could address, and is refused."""
+    ADR-0056) is its JSON-mode dump keyed by logical MODEL field names (ADR-0079:
+    templates keep model names even when fields carry ``@jsonName``), as on the Mustache
+    path: enums as their wire values, nested models as mappings. A mapping, a dataclass
+    or a plain object is read by its fields; anything else has no names a template could
+    address, and is refused."""
     dump = getattr(payload, "model_dump", None)
     if callable(dump) and not isinstance(payload, type):
-        payload = dump(mode="json")
+        return pydantic_model_to_template_mapping(payload)
     if isinstance(payload, Mapping):
         return dict(payload)
     if dataclasses.is_dataclass(payload) and not isinstance(payload, type):

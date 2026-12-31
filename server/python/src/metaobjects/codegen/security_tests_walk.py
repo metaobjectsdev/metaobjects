@@ -19,6 +19,7 @@ from metaobjects.apidocs.naming import (
     collection_segment,
     crud_permission,
 )
+from metaobjects.codegen.field_names import field_names_of
 from metaobjects.codegen.generators.tph_plan import (
     is_tph_subtype,
     tph_plan_for,
@@ -249,7 +250,7 @@ def _sample_payload_for_entity(entity: MetaObject) -> str:
         if c.get_meta_attr("autoSet") is not None:
             continue
         if c.get_meta_attr("required") is True:
-            payload[c.name] = _sample_value_for_field(c)
+            payload[field_names_of(c).json] = _sample_value_for_field(c)
     return json.dumps(payload, separators=(",", ":"))
 
 
@@ -263,7 +264,7 @@ def _sample_payload_for_object(obj: MetaObject | None, skip_field: str | None) -
         if skip_field and c.name == skip_field:
             continue
         if c.get_meta_attr("required") is True:
-            payload[c.name] = _sample_value_for_field(c)
+            payload[field_names_of(c).json] = _sample_value_for_field(c)
     return json.dumps(payload, separators=(",", ":"))
 
 
@@ -278,7 +279,7 @@ def _sample_query_for_object(obj: MetaObject | None, skip_field: str | None) -> 
             continue
         if c.get_meta_attr("required") is True:
             val = _sample_value_for_field(c)
-            out.append((c.name, str(val).lower() if isinstance(val, bool) else str(val)))
+            out.append((field_names_of(c).json, str(val).lower() if isinstance(val, bool) else str(val)))
     return tuple(out)
 
 
