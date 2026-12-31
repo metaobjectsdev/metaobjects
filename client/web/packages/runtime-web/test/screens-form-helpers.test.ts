@@ -182,6 +182,33 @@ describe("screens form helpers (runtime-web)", () => {
       { field: "email", message: "That email is already registered.", code: "email_taken" },
     ]);
   });
+
+  test("extractServerFormError lets words override the refused-save validation sentence", () => {
+    const err = {
+      status: 400,
+      body: { issues: [{ path: ["email"], message: "Invalid email address" }] },
+    };
+    expect(extractServerFormError(err, { entity: "Order", action: "update" }).message).toBe(
+      "Please fix the highlighted fields.",
+    );
+    expect(
+      extractServerFormError(err, {
+        entity: "Order",
+        action: "update",
+        words: { "form.validation": "Review the marked fields before saving." },
+      }).message,
+    ).toBe("Review the marked fields before saving.");
+    expect(
+      extractServerFormError(err, {
+        entity: "Order",
+        action: "update",
+        words: {
+          "form.validation": "Review the marked fields before saving.",
+          "Order.update.validation": "Fix this order before saving.",
+        },
+      }).message,
+    ).toBe("Fix this order before saving.");
+  });
 });
 
 describe("form state module (runtime-web)", () => {
