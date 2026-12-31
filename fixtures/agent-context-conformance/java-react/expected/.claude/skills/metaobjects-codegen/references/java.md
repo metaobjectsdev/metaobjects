@@ -159,9 +159,11 @@ between JVM runs.
 
 A generator named in `<classname>` is one you chose to run, and its output for your model
 is yours. When it emits Java that does not compile, the wrong shape, or a declaration that
-collides with yours, fix the generator in your own build and keep going. Do not file it
-upstream, wait for or pin a MetaObjects release, or patch a clone of the MetaObjects
-repository.
+collides with yours, fix the generator in your own build and keep going. Do not wait for
+or pin a MetaObjects release, or patch a clone of the MetaObjects repository to unblock
+your build; once it is unblocked, follow the rule 'When MetaObjects itself is at fault'
+before reporting a defect in the shipped reference generator (send nothing without your
+person's clear yes).
 
 1. **Add a codegen module** to your build (for example `<app>-codegen`) that depends on
    `metaobjects-codegen-spring`.

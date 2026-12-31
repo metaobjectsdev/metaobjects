@@ -917,14 +917,15 @@ yours. Fix it in your build, in the same change, and keep going:
 - **Python:** edit your ejected copy (`metaobjects eject <name>` first), or replace the
   artifact with a generator of your own or a template spec.
 
-Do not file it upstream, pin or wait for a MetaObjects release, or patch a clone of this
-repository. The reference generators are conformance-gated so that the copy you start
+Do not wait for or pin a MetaObjects release, or patch a clone of this repository to
+unblock your build. The reference generators are conformance-gated so that the copy you start
 from is correct. That gate does not make your project's output the library's
-responsibility. What *is* upstream is only what you cannot own: the loader and metamodel,
-the core runtime (the metadata-driven `ObjectManager`, render, the reply parser — not an
-HTTP adapter you ejected), the codegen engine itself (runner, merge, `verify`), and `meta
-migrate`. The test is mechanical: if changing a generator, or a file eject copied beside
-it, fixes it, it is yours.
+responsibility. Once your build is unblocked, if the defect is in a shipped reference
+generator or in MetaObjects core (the loader and metamodel, the core runtime — the
+metadata-driven `ObjectManager`, render, the reply parser, not an HTTP adapter you ejected —
+the codegen engine itself: runner, merge, `verify`, or `meta migrate`), you may report it or
+send a fix (an agent follows the rule 'When MetaObjects itself is at fault' and sends nothing
+without your clear yes).
 
 **Choosing between the two paths** where you have both: reach for a template when the
 output *shape* is what you are iterating on, or when you want the same output across
