@@ -87,15 +87,29 @@ means adding/updating a conformance fixture** so every port verifies it — see
 
 ## Running tests
 
-```bash
-# TypeScript — once, at the repo root:
-bun install
-cd server/typescript && bun test          # TS server suite (run scoped, never a bare root `bun test`)
+TypeScript: run `bun install` once, at the repo root. Then run the TypeScript server suite scoped,
+never as a bare root `bun test`:
 
-cd server/csharp     && dotnet test       # C#
-cd server/java       && mvn test          # Java + Kotlin
-cd server/python     && pytest            # Python (in its .venv)
+```bash
+bun install
+cd server/typescript && bun test
 ```
+
+The other ports run from their own directories:
+
+```bash
+cd server/csharp && dotnet test
+```
+
+```bash
+cd server/java && mvn test
+```
+
+```bash
+cd server/python && pytest
+```
+
+The Java suite covers Java and Kotlin. Run the Python suite in its `.venv`.
 
 Cross-language persistence / api-contract corpora (Docker + Testcontainers) run via
 `scripts/integration-test.sh`.
@@ -129,24 +143,25 @@ outside a port's directory that the selector does not recognise, touches every p
 change only to the root prose files above runs just the offline gates). Its `pr-ci` job is
 green only when every selected lane is, a newer push cancels the superseded run, and branch
 protection requires `pr-ci` and `leak-scan` to merge — `pr-ci` on GitHub is the full test.
-Before opening a pull request, run the narrow tests of the changed files, the type check, and
-`scripts/ci-local.sh --only gates`. The broader local modes stay available as options when you
-want to reproduce a lane or run before a release tag:
+Before opening a pull request, run the narrow tests of the changed files, the type check, and the
+offline drift and hygiene gates. The broader local modes stay available as options when you want to
+reproduce a lane or run before a release tag:
 
 ```bash
-scripts/ci-local.sh --only gates   # offline drift/hygiene gates (run before a PR)
-scripts/ci-local.sh                # optional full parity: hygiene.yml's leak-scan, all-port
-                                   # conformance, the java reactor, the drift/mutation
-                                   # gates, the showcase current in all five ports, +
-                                   # integration-tests.yml's docker suite (used before a tag)
-scripts/ci-local.sh --quick        # optional: hygiene.yml in full + the TypeScript half of
-                                   # conformance.yml; skips the C#/Java/Kotlin/Python
-                                   # ports, the java reactor and the docker suite
-scripts/ci-local.sh --affected     # optional: only the lanes this change needs (see below)
-scripts/ci-local.sh --only java-slow --java-shard reactor   # one of the parts the pull request
-                                   # checks run side by side (scripts/lib/java-shards.sh)
-MO_CI_LIST_ONLY=1 scripts/ci-local.sh --quick   # print the steps, run nothing
+scripts/ci-local.sh --only gates
 ```
+
+The optional modes, each on its own line:
+
+- `scripts/ci-local.sh` — full parity: hygiene.yml's leak-scan, all-port conformance, the java
+  reactor, the drift and mutation gates, the showcase current in all five ports, and
+  integration-tests.yml's docker suite (used before a tag).
+- `scripts/ci-local.sh --quick` — hygiene.yml in full plus the TypeScript half of
+  conformance.yml; skips the C#, Java, Kotlin and Python ports, the java reactor and the docker suite.
+- `scripts/ci-local.sh --affected` — only the lanes this change needs (see below).
+- `scripts/ci-local.sh --only java-slow --java-shard reactor` — one of the parts the pull request
+  checks run side by side (`scripts/lib/java-shards.sh`).
+- `MO_CI_LIST_ONLY=1 scripts/ci-local.sh --quick` — prints the steps and runs nothing.
 
 **`--affected` runs only the languages a change touches.** It lists the paths you changed since the
 merge base with the base branch (committed, uncommitted and untracked), maps each to lanes
