@@ -17,12 +17,14 @@ same rules gate, held to `fixtures/rules-check-conformance/` ([Rust port](../por
 A requirement can claim an operation or a transition. The flat generators generate nothing from
 the vocabulary. The layer generators of ADR-0067 do, and an app adds them to its generator list as
 it adds any generator. The first is `rules-names`, which writes the states, transitions,
-permissions and error codes as constants, in all six ports (see
+permissions and error codes as constants: in `1.4.0` it ships in TypeScript, C# and Rust, and in
+Java, Kotlin and Python in the next release (see
 [The names layer](#the-names-layer-typescript) and each port's page). The second is `contract-types`: in
 TypeScript it writes the shapes and errors an operation takes and returns (see
-[The contract types layer](#the-contract-types-layer-typescript)), and in C# and Rust so far each
-entity's create and update records ([C# port](../ports/csharp.md), [Rust port](../ports/rust.md));
-the Rust generators write only for a package that declares rules. The TypeScript runtime makes the
+[The contract types layer](#the-contract-types-layer-typescript)), in C# each entity's create and
+update records ([C# port](../ports/csharp.md)), and in Rust `<pkg>_contract` for packages that
+declare rules ([Rust port](../ports/rust.md)); Java, Kotlin and Python have no `contract-types`
+generator. The TypeScript runtime makes the
 guarded update a transition writes, `ObjectManager.guardedUpdate`, held to the shared
 persistence scenario `guarded-update.yaml`. The service layer starts in TypeScript: `service` writes
 each package's derived list, get, create, update and delete, every write in one transaction with the
@@ -32,11 +34,11 @@ declared write rules, behind a thin Fastify transport (`service-routes`) or Hono
 operations and checks over its generated store, behind the opt-in axum transport `service-routes`,
 which answers the same shared API tests ([Rust port](../ports/rust.md)). It also writes a command per transition and a
 shell per declared command and query, and enforces at run time what this page declares: the
-permission point, the state check, the guarded update, `state_managed` and the declared errors, held to the shared API tests' `rules/` corpus. Java, Kotlin, Python and C# mount the declared
+permission point, the state check, the guarded update, `state_managed` and the declared errors, held to the shared API tests' `rules/` corpus. Java, Kotlin, Python and C# mount value-object-returning declared
 commands and queries alone: their `service` writes a bodies interface, a policy and a service that
 asks it, behind a Spring, FastAPI or ASP.NET Core `service-routes` ([Java port](../ports/java.md#declared-operations--service-and-service-routes), [Python port](../ports/python.md#declared-operations--service-and-service-routes), [C# port](../ports/csharp.md#declared-operations-and-guarded-crud--service-service-routes-and-apiguard)),
 held to the shared API tests' `operations/` corpus, and refuses an operation that needs the service
-layer they do not have yet (`@transitions`). The other ports' services are later 1.3.0 work. A lifecycle in a project that wires no service generator covering it is
+layer they do not have yet (`@transitions` or a command whose `@outputRef` is its target entity, `FR-024`). A lifecycle in a project that wires no service generator covering it is
 named by Node `meta verify` as an advisory (rule `unenforced-lifecycle`, never an exit code); the
 flat routes enforce nothing. Every flat generator writes byte-identical code for
 a model with this vocabulary and the same model without it. The design is [ADR-0066](../../spec/decisions/ADR-0066-business-rules-operations-and-lifecycles.md).
@@ -385,9 +387,9 @@ setting behaves as it does today.
 
 | Setting | Values | When absent | Effect |
 |---|---|---|---|
-| `rules.permissions.names` | `derive`, `advise`, `require` | `derive` | `derive` accepts derived permission names. `advise` warns about each one. `require` fails `verify` on each one, and the TypeScript, Java, Kotlin, Python and C# service generators refuse to generate such a point, naming the permission it would derive. |
+| `rules.permissions.names` | `derive`, `advise`, `require` | `derive` | `derive` accepts derived permission names. `advise` warns about each one. `require` fails `verify` on each one, and the TypeScript, C#, Java, Kotlin, Python and Rust service generators refuse to generate such a point, naming the permission it would derive. |
 | `rules.lifecycle.commands` | `unclaimed`, `all`, `none` | `unclaimed` | Which transitions derive a command of their own, and so are permission points: those no declared command claims, every one, or none. A command claims a transition for its target entity and every entity extending it. |
-| `rules.lifecycle.create` | `initial`, `any` | `initial` | Whether a create may start a row in a state other than the initial one. Under `initial` the generated service fills an omitted state with the initial one and answers a different one 409 `state_managed`; under `any` it accepts any state of the lifecycle. The TypeScript service acts on it; a port whose service has not landed has nothing to act on. |
+| `rules.lifecycle.create` | `initial`, `any` | `initial` | Whether a create may start a row in a state other than the initial one. Under `initial` the generated service fills an omitted state with the initial one and answers a different one 409 `state_managed`; under `any` it accepts any state of the lifecycle. The TypeScript and Rust services act on it; ports without a lifecycle service layer have nothing to act on. |
 | `verify.lifecycle.unreachable` | `warn`, `error`, `off` | `warn` | The severity of the two reachability checks. `off` skips them. |
 
 ```json
@@ -769,7 +771,7 @@ else if (renamed.error.error === "title_unchanged") keepEditing();
 A test generates the operations corpus's service, transport and client in one run and calls every
 operation through the client against the running routes, on Fastify and on Hono
 (`integration-tests/test/api-client-roundtrip.test.ts`); the service compile gate builds the client
-with the rest of the tier. Clients for the other ports are planned.
+with the rest of the tier. Only TypeScript ships `api-client` (Rust's `client` covers entity routes only).
 
 ## Requirements can claim operations and transitions
 

@@ -619,7 +619,8 @@ Call timers are **off by default**: leaving them off keeps generated code byte-i
 2. Add `"timers": { "generate": true }` to `.metaobjects/config.json` and regenerate. Generated
    routes, declared services, and supported data-access layers (plus `iamPolicyFile()`'s
    `allows(...)` in TypeScript) then record calls, failures, and percentiles in fixed memory.
-3. To serve `GET /timers`, add `"libraries": ["timers"]` to `.metaobjects/config.json` and mount
+3. To serve `GET /timers`, add `"libraries": ["timers"]` to `.metaobjects/config.json` (Java and
+   Kotlin: declare `timers` under `<loader><libraries>` in `pom.xml` instead) and mount
    your port's timers endpoint, passing the environment variable name holding the secret key (when
    unset or empty, the route is not mounted):
    - **TypeScript:** `mountTimersRoute` (`@metaobjectsdev/runtime-ts/fastify`) or

@@ -239,6 +239,8 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   restated in several dashboards. A report with a read-only `source.rdb @kind: view` is
   lowered to a SQL view by `meta migrate` and served as one read-only list route (rows past a
   10,000 cap answer `report_too_large`); the web client gets a list hook, never a grid or form.
+  Rust serves it from `service-routes`, paged like an entity list; the shared API tests do not
+  cover that route yet.
 - *Layers: every change.* `requirement.functional` — `@statement`, `@status`, `@level`, `@counterexample` — hunt a
   `CAPABILITIES.md`, a features table in a README, a `docs/status/` tree, or a spreadsheet
   that lists what the system does and how done each item is. Prose goes stale silently; a
@@ -351,7 +353,9 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   **Flag hand-rolled filter parsing** in a port that generates routes.
 - *Layers: every change.* **The richer list surface** (ADR-0068: free-text `?search=`, explicit `filter[or][N]` /
   `filter[and][N]` combinators and their nesting-depth cap, leading-wildcard gating) — hunt
-  hand-written search and OR-filter handling beside a generated list route.
+  hand-written search and OR-filter handling beside a generated list route. Java binds
+  `ListQuery` for a consumer-implemented repository; Python's router parses the parameters
+  and its default repository raises `UnsupportedListQuery` until implemented.
 
 ## 5. Never flag these
 
@@ -365,7 +369,7 @@ job is a finding.
 - **Data grids from a layout** (in TypeScript only). The declaration is valid metadata everywhere; nothing generates a server-rendered grid from it, so a hand-built grid outside the web client is expected.
 - **A typed client of an API's declared operations** (in TypeScript only). Only TypeScript generates it today; the other ports' clients are planned. A hand-written client in another port is expected, and is not an adopter defect.
 - **Eventing and batch APIs** (in no port). They load and verify; nothing is generated from them yet.
-- **CSV, JSON and XML report export** (in TypeScript, C#, Java, Kotlin and Python only). A port without the generator serves no report route either; a hand-written export there is expected.
+- **CSV, JSON and XML report export** (in TypeScript, C#, Java, Kotlin and Python only). Rust has no `report-export`: its report list route answers `?format=csv`, and a hand-written XML export there is expected.
 - **Cube data model export** (in TypeScript only). A project on another port can still run the Node `meta` CLI's generator over the same model.
 - **Systems, apps, resources, roles and grants** (in no port). The vocabulary loads and verifies; the core generates no code from it.
 - **Data residency rules and the address list** (in TypeScript only). The rule ships in the delivery pack, which runs in TypeScript's `meta verify` only (ADR-0069); in another port, a residency check written by hand is expected.

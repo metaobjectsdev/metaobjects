@@ -27,15 +27,27 @@ use serde_json::Value;
 
 /// The sub-corpora the Rust lane does not run, and what each needs.
 const LEDGER: &[(&str, &str)] = &[
-    ("tph", "single-table inheritance routes"),
-    ("secret-fields/tph", "single-table inheritance routes"),
+    (
+        "tph",
+        "routes are generated; this sub-corpus is not run yet",
+    ),
+    (
+        "secret-fields/tph",
+        "routes are generated; this sub-corpus is not run yet",
+    ),
     (
         "m2m",
-        "many-to-many traversal and junction writes on the served store",
+        "routes are generated; the TPH-scoped and full sub-corpus is not run yet",
     ),
     ("jsonb", "value objects stored as jsonb"),
-    ("projection", "view-only projections"),
-    ("report", "view-backed reports"),
+    (
+        "projection",
+        "routes are generated; this sub-corpus is not run yet",
+    ),
+    (
+        "report",
+        "routes are generated; this sub-corpus is not run yet",
+    ),
     ("decimal", "decimal columns on the wire"),
     ("duration", "duration columns on the wire"),
     (

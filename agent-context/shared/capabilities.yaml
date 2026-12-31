@@ -906,7 +906,7 @@ rows:
     requirements: [reporting, objectReport, dimensionAttribute, dimensionTime, measureAggregate, measureRatio, measureDerived, segmentFilter]
     section: reporting
     types: [object.report, dimension.attribute, dimension.time, measure.aggregate, measure.ratio, measure.derived, segment.filter]
-    generators: [entity, routes]
+    generators: [entity, routes, service-routes]
     hunt: |-
       **`object.report`** (`dimension.attribute`, `dimension.time`, `measure.aggregate`,
       `measure.ratio`, `measure.derived`, `segment.filter`) — hunt a hand-written `GROUP BY` query
@@ -914,6 +914,8 @@ rows:
       restated in several dashboards. A report with a read-only `source.rdb @kind: view` is
       lowered to a SQL view by `meta migrate` and served as one read-only list route (rows past a
       10,000 cap answer `report_too_large`); the web client gets a list hook, never a grid or form.
+      Rust serves it from `service-routes`, paged like an entity list; the shared API tests do not
+      cover that route yet.
   - id: report-export
     capability: CSV, JSON and XML report export
     requirements: [objectReport]
@@ -924,8 +926,8 @@ rows:
       **Report export** — hunt a hand-written CSV or spreadsheet writer over a report's rows that
       `?format=csv|json|xml` on the generated route replaces.
     whenMissing: >-
-      A port without the generator serves no report route either; a hand-written export there is
-      expected.
+      Rust has no `report-export`: its report list route answers `?format=csv`, and a
+      hand-written XML export there is expected.
   - id: cube-model
     capability: Cube data model export
     requirements: [objectReport]
@@ -1346,16 +1348,15 @@ rows:
     capability: The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating)
     requirements: [typedQueryAndFilter, failClosedFilters]
     section: crosscutting
-    ports: [typescript, csharp, rust]
+    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/api-contract-conformance/list-query]
     aliases: ["?search=", "filter[or]"]
     hunt: |-
       **The richer list surface** (ADR-0068: free-text `?search=`, explicit `filter[or][N]` /
       `filter[and][N]` combinators and their nesting-depth cap, leading-wildcard gating) — hunt
-      hand-written search and OR-filter handling beside a generated list route.
-    whenMissing: >-
-      Not generated in that port yet; hand-written search or OR-filter handling beside its
-      generated list route is expected there. Do NOT flag its absence.
+      hand-written search and OR-filter handling beside a generated list route. Java binds
+      `ListQuery` for a consumer-implemented repository; Python's router parses the parameters
+      and its default repository raises `UnsupportedListQuery` until implemented.
   - id: orm-wiring
     capability: ORM tables and data-access wiring
     requirements: [dataAccess]

@@ -43,8 +43,9 @@ first, then the generator or the template. **Which lever you have depends on the
 so establish that before planning:** every port can copy a reference generator into your
 repo to own (`meta eject`, `metaobjects eject`, `dotnet meta eject`, `mvn metaobjects:eject`,
 `cargo meta eject`), and on the JVM a generator class of your own loads from the project
-classpath. A **Mustache template** is the lighter customization path in every port — a real
-one, with `scope` and `outputPattern` doing the walk and the file naming. The `metaobjects-codegen` skill has the per-port
+classpath. A **Mustache template** is the lighter customization path in TypeScript, C#, Java (shared with
+Kotlin in Maven) and Python (not Rust) — a real one, with `scope` and `outputPattern` doing the
+walk and the file naming. The `metaobjects-codegen` skill has the per-port
 matrix and defines `outputPattern`; read it before concluding a shape is unreachable.
 **Whichever lever you get, it is yours to edit.** A standing instruction not to
 change the MetaObjects repo says nothing about your own generators or templates —

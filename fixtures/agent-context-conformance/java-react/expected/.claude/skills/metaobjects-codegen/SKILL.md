@@ -224,7 +224,10 @@ makes that choice cheap:
    to model, opt in and adapt it: you inherit its entities, its requirements and the rulings
    recorded with them. The bare name is the core layer, which is sourceless and so adds no
    tables and no generated code; `<lib>/db` is the separate opt-in that proposes the schema.
-   Opt in with `"libraries": ["iam", "iam/db"]` in `.metaobjects/config.json`. A library row
+   Opt in with `"libraries": ["iam", "iam/db"]` in `.metaobjects/config.json` (on Java and
+   Kotlin, declare libraries under `<loader><libraries>` in `pom.xml` instead because the Maven
+   plugin ignores the `config.json` key; on C#, set an explicit namespace such as
+   `csharp.namespace`). A library row
    carries `provides` and, under `--probe`, a `project` block: the layers selected, the tables
    and requirements they added, which of your entities `extends` into it, and any generator it
    implies that is not wired.
@@ -341,7 +344,9 @@ metadata changes where supported, and entity names scope a run to those entities
 ## Two ways to author a generator
 
 A generator is **programmatic** (code that builds the output) or **declarative** (a Mustache
-template plus a `scope` and an `outputPattern`). Both ship in every port. Use code when the
+template plus a `scope` and an `outputPattern`). Programmatic generators ship in every port;
+declarative templates ship in TypeScript, C#, Java (shared with Kotlin in Maven) and Python, not
+Rust. Use code when the
 logic is involved; use a template when the shape is what you are iterating on, or you want
 one output across languages. The per-port wiring is in `references/template-or-code.md`.
 Whether a base/extension split or a write-if-absent file exists is answered in

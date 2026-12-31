@@ -260,6 +260,8 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   restated in several dashboards. A report with a read-only `source.rdb @kind: view` is
   lowered to a SQL view by `meta migrate` and served as one read-only list route (rows past a
   10,000 cap answer `report_too_large`); the web client gets a list hook, never a grid or form.
+  Rust serves it from `service-routes`, paged like an entity list; the shared API tests do not
+  cover that route yet.
 - *Layers: api, persistence.* **Report export** — hunt a hand-written CSV or spreadsheet writer over a report's rows that
   `?format=csv|json|xml` on the generated route replaces.
 - *Layers: api, capability, persistence.* **Cube export** — hunt hand-maintained Cube (or other semantic-layer) cube files that restate
@@ -403,7 +405,9 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   **Flag hand-rolled filter parsing** in a port that generates routes.
 - *Layers: every change.* **The richer list surface** (ADR-0068: free-text `?search=`, explicit `filter[or][N]` /
   `filter[and][N]` combinators and their nesting-depth cap, leading-wildcard gating) — hunt
-  hand-written search and OR-filter handling beside a generated list route.
+  hand-written search and OR-filter handling beside a generated list route. Java binds
+  `ListQuery` for a consumer-implemented repository; Python's router parses the parameters
+  and its default repository raises `UnsupportedListQuery` until implemented.
 
 ## 5. Never flag these
 

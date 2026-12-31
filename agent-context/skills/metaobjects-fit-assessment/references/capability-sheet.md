@@ -168,8 +168,9 @@ before 1.3.0 counts these as generators the project writes, from the examples in
   a read-only `source.rdb @kind: view` is lowered to a SQL view by `meta migrate` (Postgres, SQLite,
   D1; MySQL SQL from `buildReportViews`), and the TypeScript, C#, Java, Kotlin and Python generators
   serve it as one read-only list route (rows past a 10,000 cap answer `report_too_large`). The
-  `report-export` generator adds `?format=csv|json|xml` in the same five; Rust has neither
-  (`docs/features/reporting.md`, "Exporting a report"). The TypeScript `cube-model` reference
+  `report-export` generator adds `?format=csv|json|xml` in the same five. Rust has no
+  `report-export`: its `service-routes` report list pages like an entity list and answers
+  `?format=csv` (`docs/features/reporting.md`, "Exporting a report"). The TypeScript `cube-model` reference
   generator exports it to Cube. TanStack gets a list hook only: no grid or form for a report.
 - **Requirements** (`docs/features/requirements.md`): `requirement.functional` / `.architectural`
   load in every port. The `verify` requirement gate runs in all six ports (TypeScript, C#, Java,
@@ -299,7 +300,7 @@ run it, and the project writes it):
 | Physical-name constants | yes | yes | yes | yes | yes | yes |
 | Generated constants for every metadata-derived value | yes | yes | yes | yes | yes | yes |
 | Generated REST routes with the filter, sort and paging grammar | yes | yes | yes | yes | yes | yes |
-| The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating) | yes | yes | — | — | — | yes |
+| The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating) | yes | yes | yes | yes | yes | yes |
 | ORM tables and data-access wiring | yes | yes | yes | yes | — | yes |
 | Contracts and parsers with no run-time dependency | yes | — | — | — | — | — |
 | Publishing a model for other repositories | yes | yes | yes | yes | yes | yes |

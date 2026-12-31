@@ -34,7 +34,7 @@ allowed:
     text: "**Report export** — hunt a hand-written CSV or spreadsheet writer over a report's rows that `?format=csv|json|xml` on the generated route replaces."
   - file: agent-context/shared/capabilities.yaml
     reason: "Port-gap note for Rust, which ships no report-export generator."
-    text: "A port without the generator serves no report route either; a hand-written export there is expected."
+    text: "Rust has no `report-export`: its report list route answers `?format=csv`, and a hand-written XML export there is expected."
   - file: agent-context/shared/capabilities.yaml
     reason: "Audit hunt flagging hand-written client forms/grids/hooks that call generated routes."
     text: "**Forms, grids and hooks** — hunt hand-written form components, TanStack Query hooks and table column definitions over a modeled entity, whatever the backend: the client tiers are generated from the same model and call any port's generated routes."
@@ -44,9 +44,6 @@ allowed:
   - file: agent-context/shared/capabilities.yaml
     reason: "Audit hunt flagging hand-written search/OR-filter handling beside a generated list route."
     text: "**The richer list surface** (ADR-0068: free-text `?search=`, explicit `filter[or][N]` / `filter[and][N]` combinators and their nesting-depth cap, leading-wildcard gating) — hunt hand-written search and OR-filter handling beside a generated list route."
-  - file: agent-context/shared/capabilities.yaml
-    reason: "Port-gap note for ports without the richer list surface generator yet."
-    text: "Not generated in that port yet; hand-written search or OR-filter handling beside its generated list route is expected there."
   - file: agent-context/skills/metaobjects-audit/references/calibration.md
     reason: "Audit instruction telling the auditor to flag hand-written copies of generated features."
     text: "So check that the port's `gen --list` shows the generator, then flag a hand-written copy of it (hand-rolled filter parsing beside generated routes, a hand parser for a responding `template.prompt`)."

@@ -6,11 +6,15 @@ the migration, and `meta verify --db` checks a database against the file.
 
 ```
 metaobjects/
-├── meta.shop.yaml
-└── rows/
-    ├── OrderStatus.yaml
-    └── ShippingRule.yaml
+└── meta.shop.yaml
+rows/
+├── OrderStatus.yaml
+└── ShippingRule.yaml
 ```
+
+Keep `rows/` beside `metaobjects/`, not inside it: everything under a metadata source root is read
+as metadata, so putting `rows/` inside `metaobjects/` fails `meta verify` and `meta migrate` with
+`ERR_UNKNOWN_TYPE`.
 
 A rows file maps an entity's full name to two lists: rows that must be there, and rows to delete.
 The key, the references, the load order and the column types come from the model. YAML and JSON both

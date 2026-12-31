@@ -356,9 +356,9 @@ Quote quote = CallTimers.timed("acme::shipping::Shipment", "priceCheck", () -> p
 // Void work: CallTimers.timedRun("acme::shipping::Shipment", "notify", () -> sendNotice(order));
 ```
 
-To read timings over HTTP, add `"libraries": ["timers"]` to `.metaobjects/config.json` and
-mount the Spring Web MVC route (`metaobjects-core-spring`), passing the env var name that holds
-the secret key:
+To read timings over HTTP, declare `timers` under `<loader><libraries>` in `pom.xml` (the Maven
+plugin ignores `"libraries"` in `.metaobjects/config.json`) and mount the Spring Web MVC route
+(`metaobjects-core-spring`), passing the env var name that holds the secret key:
 
 ```java
 import com.metaobjects.spring.TimersRoute;
