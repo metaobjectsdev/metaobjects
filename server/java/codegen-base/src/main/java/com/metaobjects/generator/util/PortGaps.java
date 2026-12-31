@@ -136,7 +136,9 @@ public final class PortGaps {
     private static boolean fits(MetaData node, JsonObject match) {
         return node.getType().equals(match.get("type").getAsString())
                 && (!match.has("subType") || node.getSubType().equals(match.get("subType").getAsString()))
-                && (!match.has("attr") || match.get("value").getAsString().equals(valueOf(node, match.get("attr"))))
+                && (!match.has("attr") || (match.has("value")
+                        ? match.get("value").getAsString().equals(valueOf(node, match.get("attr")))
+                        : valueOf(node, match.get("attr")) != null))
                 && (!match.has("without") || valueOf(node, match.get("without")) == null);
     }
 

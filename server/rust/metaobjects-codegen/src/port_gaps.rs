@@ -107,10 +107,13 @@ impl Match {
         let value = |name: &str| tree.attr(id, name);
         node.type_name == self.type_name
             && self.sub_type.as_ref().is_none_or(|s| *s == node.sub_type)
-            && self
-                .attr
-                .as_ref()
-                .is_none_or(|a| value(a).and_then(|v| v.as_str()) == self.value.as_deref())
+            && self.attr.as_ref().is_none_or(|a| {
+                value(a).is_some_and(|v| {
+                    self.value
+                        .as_deref()
+                        .is_none_or(|want| v.as_str() == Some(want))
+                })
+            })
             && self.without.as_ref().is_none_or(|a| value(a).is_none())
     }
 }

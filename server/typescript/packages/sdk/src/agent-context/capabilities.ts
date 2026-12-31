@@ -231,14 +231,18 @@ const WITHOUT_IT = new Set(["missing", "refused"]);
 /** Every pack is a TypeScript pack (ADR-0069). */
 const PACK_PORT = "typescript";
 
-/** The ports a row reaches: every one its gaps do not rule out. One gap may name several ports (`java, kotlin`). */
+/** The ports a row reaches: every one its gaps do not rule out. One gap may name several ports
+ *  (`java, kotlin` or `[java, kotlin]`), and one with no state of its own takes the `through` port's. */
 function reachedPorts(row: CapabilityRow, order: string[]): string[] {
   if (row.loadsOnly === true) return [];
   if (row.pack !== undefined) return [PACK_PORT];
-  const without = new Set(Object.entries(row.gaps ?? {})
-    .filter(([, gap]) => WITHOUT_IT.has((gap as { state?: string } | null)?.state ?? ""))
-    .flatMap(([ports]) => ports.split(",").map((p) => p.trim())));
-  return order.filter((p) => !without.has(p));
+  const gaps = new Map(Object.entries(row.gaps ?? {}).flatMap(([ports, gap]) =>
+    ports.replace(/[[\]]/g, "").split(",").map((p) => [p.trim(), gap as { state?: string; through?: string } | null] as const)));
+  return order.filter((p) => {
+    const own = gaps.get(p);
+    const gap = own?.state === undefined && own?.through !== undefined ? gaps.get(own.through) : own;
+    return !WITHOUT_IT.has(gap?.state ?? "");
+  });
 }
 
 /** Join every row with the ports it reaches, and (given the ledger) each row's non-live status. */

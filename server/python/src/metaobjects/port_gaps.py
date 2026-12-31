@@ -77,6 +77,9 @@ def _matches(node: MetaData, match: dict[str, str]) -> bool:
     return (
         node.type == match["type"]
         and match.get("subType", node.sub_type) == node.sub_type
-        and ("attr" not in match or node.get_meta_attr(match["attr"]) == match["value"])
+        and ("attr" not in match or (
+            node.get_meta_attr(match["attr"]) == match["value"] if "value" in match
+            else node.get_meta_attr(match["attr"]) is not None
+        ))
         and ("without" not in match or node.get_meta_attr(match["without"]) is None)
     )

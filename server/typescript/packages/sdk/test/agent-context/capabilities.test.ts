@@ -77,6 +77,8 @@ describe("the join", () => {
     expect(ports({ generators: ["a"], gaps: { "csharp, rust": { state: "missing", why } } })).toEqual(["typescript"]);
     expect(ports({ evidence: ["x"], gaps: { csharp: { state: "partly", why, without: ["c"] }, rust: { state: "untested", why } } }))
       .toEqual(["typescript", "csharp", "rust"]);
+    expect(ports({ generators: ["a"], gaps: { "[csharp, rust]": { state: "missing", why } } })).toEqual(["typescript"]);
+    expect(ports({ generators: ["a"], gaps: { csharp: { state: "missing", why }, rust: { through: "csharp" } } })).toEqual(["typescript"]);
   });
 
   test("words no tool writes code from reach no port, and a pack is a TypeScript one", () => {
