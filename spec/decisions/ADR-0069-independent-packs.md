@@ -258,7 +258,8 @@ shows. A `stable` pack stays `0.x` until its maintainer calls it `1.0`, and a br
 - **Every deployment pack writes a `rollback.sh`** beside `deploy.sh`, with the same arguments where the
   platform allows it. With no name it starts the newest release that passed its health check, does not run now
   and was not left by a rollback. Where the platform does not say which that is (Cloudflare), it lists the
-  releases and asks for one by name. No pack changes a database back: that loses data, so it is the operator's decision.
+  releases and asks for one by name. A release that a pause held back from its check has not passed it, and a try that
+  stops before it starts anything leaves every release as it was. No pack changes a database back: that loses data, so it is the operator's decision.
 
 ## Related
 

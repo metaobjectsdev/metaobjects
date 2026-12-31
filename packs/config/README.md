@@ -128,9 +128,12 @@ declares no object writes none of these files, whatever its settings say.
 
 ## Checks
 
+The first command checks the pinned vocabulary and that the pack leaves core alone; the second runs `fixtures/conformance/`
+through the TypeScript port.
+
 ```
-bun scripts/pack-vocabulary.ts config      # the pinned vocabulary; leaves core alone
-bun scripts/pack-conformance.ts config     # fixtures/conformance/ through the TypeScript port
+bun scripts/pack-vocabulary.ts config
+bun scripts/pack-conformance.ts config
 (cd packs/config/typescript && bun run typecheck && bun test)
 ```
 
