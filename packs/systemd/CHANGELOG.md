@@ -9,6 +9,12 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   it starts the newest release that passed its health checks, does not run now and that no rollback has left. It builds,
   copies and migrates nothing. The app's `README.md` says how to go back when the newer release changed a table.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+- **Going back only starts a release that was checked.** A release first deployed while `control.sh pause` holds a process with a check is not
+  kept as good, and `deploy.sh` says so: deploy it once more after `resume`. A release that was good before the pause stays good.
+  When the release that a failed one replaced was never checked, `deploy.sh` goes back to the newest good one.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+- **Every command block in the READMEs pastes whole into bash and zsh**: what stood behind a command stands above the block.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 - **The first deployment says to make the app's directory.** The README has the command to run before `app.env` is written, and
   `deploy.sh` names it when the file is missing.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**

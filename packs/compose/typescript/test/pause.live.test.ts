@@ -146,12 +146,16 @@ test.skipIf(!LIVE)("pause holds the marked services and only those, over a deplo
     }
 
     // A deploy and a rollback: the held container is the new release's, and was never started.
-    expect(deploy()).toMatch(new RegExp(`paused ${SINCE}: board-worker left stopped`));
+    const held = deploy();
+    expect(held).toMatch(new RegExp(`paused ${SINCE}: board-worker left stopped`));
+    // Nothing checked the worker, so this release is not one to go back to: the one from before the pause is.
+    expect(held).toContain("a pause holds board-worker, so it was not checked");
+    expect(script("rollback.sh", ["--list"]).out.trim().split("\n")).toEqual([expect.stringContaining(first.slice(0, 12))]);
     expect(states()).toBe("true false true");
     expect([releaseOf("board"), releaseOf("board-worker")]).toEqual([second, second]);
     expect(inspect("board-worker", "{{.State.Status}}")).toBe("created");
     git("checkout", "-q", first);
-    deploy();
+    expect(deploy()).not.toContain("so it was not checked");
     expect(states()).toBe("true false true");
     expect([releaseOf("board"), releaseOf("board-worker")]).toEqual([first, first]);
     expect(control("status").status).toBe(0);

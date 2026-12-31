@@ -8,7 +8,7 @@
 #   bash rollback.sh [<version, commit or image> | --list]
 #
 # With no argument: the newest kept release that does not run now and that no rollback has left. deploy.sh keeps each release
-# that passed its health checks (--keep), the last 5 of them, and goes back by itself when a new one does not (--after-failure).
+# that passed its health checks (--keep), so not one a pause held back from them, the last 5 of them, and goes back by itself when a new one does not (--after-failure).
 # Every variable README.md lists must be set. Exit 0: the older release runs and is healthy. 1: not. 2: wrong use.
 #
 # Needs: docker.
@@ -19,12 +19,13 @@ name="${COMPOSE_PROJECT_NAME:-parcels-preview-lab-rotterdam}"
 usage() { echo "usage: bash rollback.sh [<version, commit or image> | --list]" >&2; exit 2; }
 mode=hand
 case "${1:-}" in
-  --list | --keep | --after-failure) mode="${1#--}"; shift; [ $# -eq 0 ] || usage ;;
+  --list | --after-failure) mode="${1#--}"; shift; [ $# -eq 0 ] || usage ;;
+  --keep) mode=keep; shift ;; # deploy.sh gives what a pause held, so that nothing checked it
   -*) usage ;;
 esac
 [ $# -le 1 ] || usage
 wanted="${1:-}"
-file="" release="" others=""
+file="" release="" others="" unchecked="" touched="" leaving=""
 
 # The kept releases, the newest first. Each is an empty volume on the Docker host whose labels hold the release.
 kept_releases() { docker volume ls --quiet --filter "label=dev.metaobjects.release-of=$name" | sort -r; }
@@ -53,6 +54,8 @@ runs_of() { docker volume inspect --format '{{index .Labels "dev.metaobjects.run
 is_left() { grep -Fxq -- "$1-left" <<<"$left_before"; }
 leave() { docker volume create --label "dev.metaobjects.left-of=$name" "$1-left" >/dev/null; }
 unleave() { ! is_left "$1" || docker volume rm "$1-left" >/dev/null; }
+not_checked() { echo "a pause holds $unchecked, so it was not checked"; }
+not_good="It is not kept as good, so nothing goes back to it by itself: after bash control.sh resume, deploy it once more."
 # Keeps "release" under this name, with what runs now.
 record() { # <volume>
   docker volume create --label "dev.metaobjects.release-of=$name" --label "dev.metaobjects.release=$(title)" \
@@ -176,15 +179,23 @@ healthy() { # <service> <copies> <seconds it may take> <port, cmd, or -> <path>
 compose() { docker compose --project-directory . --file "$file" "$@"; }
 
 # Starts the release in "release" and waits until it is healthy. What a pause holds gets its container and stays stopped.
+# What can be known to be missing is asked for first: until "touched" is set, no container and no mark has changed.
 start_release() {
-  local line id service services going=() left=() waited=()
+  local line id service services all=() going=() left=() waited=()
   while IFS= read -r line; do export "${line?}"; done < <(facts set)
   file="$(mktemp)" || return 1
   sed '1,/^---$/d' <<<"$release" >"$file"
   services="$(facts service)"
+  while read -r service; do all+=("$service"); done <<<"$services"
+  compose config --quiet || return 1
+  # An image may be on the Docker host only, so just what is missing there is fetched.
+  compose pull --quiet --policy missing "${all[@]}" || return 1
   # A service only the other release has would go on running beside this one.
   others="$(docker ps --all --filter "label=com.docker.compose.project=$name" --filter label=com.docker.compose.oneoff=False --filter label=dev.metaobjects.app \
     --format '{{.ID}} {{.Label "com.docker.compose.service"}}')" || return 1
+  # Marked before the first change, so that a start that is cut off leaves no release good that did not pass.
+  touched=1
+  for id in $leaving "$chosen"; do leave "$id" || return 1; done
   while read -r id service; do
     [ -n "$id" ] || continue
     ! grep -Fxq -- "$service" <<<"$services" || continue
@@ -209,15 +220,17 @@ start_release() {
     for id in $(compose ps --all --quiet "$service"); do docker update --restart on-failure "$id" >/dev/null || return 1; done
   done < <(facts restart)
   while read -r service; do
-    [ -z "$service" ] || is_held "$service" || waited+=("$service")
+    [ -n "$service" ] || continue
+    if is_held "$service"; then unchecked="$unchecked $service"; else waited+=("$service"); fi
   done < <(facts wait)
   [ "${#waited[@]}" -eq 0 ] || compose up -d --no-deps --wait "${waited[@]}" || return 1
   while read -r service line; do
     [ -n "$service" ] || continue
-    ! is_held "$service" || continue
+    if is_held "$service"; then unchecked="$unchecked $service"; continue; fi
     # shellcheck disable=SC2086 # the copies, the seconds, the port and the path are words
     healthy "$service" $line || return 1
   done < <(facts check)
+  unchecked="${unchecked# }"
 }
 # Asks for what a health page needs, when the release has one.
 ready_to_ask() {
@@ -260,8 +273,24 @@ case "$mode" in
     exit 0
     ;;
   keep)
-    this="$(this_release)"
-    volume="$name-release-$(date -u +%Y-%m-%dT%H.%M.%SZ)"
+    this="$(this_release)" unchecked="$wanted"
+    if [ -n "$unchecked" ]; then
+      # Nothing failed and not everything was checked: a release that is good stays good, and no other becomes it.
+      was_good=""
+      while read -r volume; do
+        [ -n "$volume" ] || continue
+        read_release "$volume"
+        [ "$this" = "$release" ] || continue
+        is_left "$volume" || was_good=1
+        break
+      done <<<"$kept"
+      if [ -z "$was_good" ]; then
+        release="$this"
+        echo "$name: release $(title) is running, but $(not_checked). $not_good"
+        exit 0
+      fi
+    fi
+    volume="$name-release-$(date -u +%Y-%m-%dT%H.%M.%SZ)" release=""
     [ -z "$newest" ] || read_release "$newest"
     if [ "$this" = "$release" ]; then
       unleave "$newest"
@@ -316,13 +345,13 @@ case "$mode" in
       echo "$name: ${wanted:+$wanted is not kept here. }No ${wanted:+such }release to go back to is kept, so nothing was changed. The kept ones: bash rollback.sh --list. For an older one, deploy its image again." >&2
       exit 1
     fi
-    # What this goes away from is not chosen by itself again: the newer releases, and the one that runs.
+    # What this goes away from is not chosen by itself again: the newer releases, and the one that runs. start_release marks them.
     newer=1
     while read -r volume; do
       if [ "$volume" = "$chosen" ]; then
         newer=""
       elif [ -n "$newer" ] || [ "$(runs_of "$volume")" = "$now" ]; then
-        leave "$volume"
+        leaving="$leaving $volume"
       fi
     done <<<"$kept"
     read_release "$chosen"
@@ -335,20 +364,31 @@ older="If a migration changed a table so that $goal cannot use it, README.md say
 ready_to_ask
 read_pause
 if ! start_release; then
-  leave "$chosen"
-  if [ "$mode" = after-failure ]; then
+  if [ -z "$touched" ]; then
+    echo "$name: THE ROLLBACK STOPPED before it started anything: release $goal cannot be started, for the reason above. It changed no container and no mark, so nothing was changed by it: try again when that is put right." >&2
+  elif [ "$mode" = after-failure ]; then
     echo "$name: THE ROLLBACK FAILED TOO: release $goal was started again and is not healthy. $older" >&2
   else
     echo "$name: THE ROLLBACK FAILED: release $goal was started and is not healthy. $older The other releases are still kept: bash rollback.sh --list" >&2
   fi
   exit 1
 fi
-unleave "$chosen"
+if [ -z "$unchecked" ]; then
+  passed="and passed its health checks."
+else
+  passed="but $(not_checked)."
+fi
+# Not checked, it is as good as it was before.
+if [ -n "$unchecked" ] && is_left "$chosen"; then
+  passed="$passed $not_good"
+else
+  docker volume rm "$chosen-left" >/dev/null
+fi
 now="$(runs_now)"
 docker volume rm "$chosen" >/dev/null
 record "$chosen"
 if [ "$mode" = after-failure ]; then
-  echo "$name: rolled back: release $goal is running again and passed its health checks. Release $failed failed. $older" >&2
+  echo "$name: rolled back: release $goal is running again $passed Release $failed failed. $older" >&2
 else
-  echo "$name: rolled back: release $goal is running and passed its health checks. $older"
+  echo "$name: rolled back: release $goal is running $passed $older"
 fi

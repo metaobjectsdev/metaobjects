@@ -193,11 +193,15 @@ unit reads `RELEASE_IMAGE` from that release file.
 `control.sh` runs an app that `deploy.sh` deployed. It reaches the host as `deploy.sh` does, needs only
 bash and `ssh` where you run it, and needs neither MetaObjects nor Node on the host.
 
+- `status` shows each process, its health and the release.
+- `stop`, `start` and `restart` act on every process when none is named.
+- `pause` holds what the model marks `@pausable`; `resume` ends it.
+
 ```bash
-bash control.sh status                # each process, its health and the release
-bash control.sh stop [<process>]      # start and restart too; every process when none is named
+bash control.sh status
+bash control.sh stop [<process>]
 bash control.sh logs [<process>] [--follow]
-bash control.sh pause                 # hold what the model marks @pausable; resume ends it
+bash control.sh pause
 ```
 
 | Exit | Means |
@@ -230,15 +234,26 @@ The words, answers and exit codes are the [compose pack's](../compose/README.md#
 
 When an update fails after the swap, `deploy.sh` goes back by itself (above). To go back by hand:
 
+- With no name, it starts the newest good release that does not run; again goes further back.
+- `--list` shows the releases kept on the host, and which one runs.
+- `<version>` is also a commit or a tag.
+
 ```bash
-bash rollback.sh                      # the newest good release that does not run; again goes further back
-bash rollback.sh --list               # the releases kept on the host, and which one runs
-bash rollback.sh <version>            # or a commit or a tag
+bash rollback.sh
+bash rollback.sh --list
+bash rollback.sh <version>
 ```
 
 With no name it starts the newest release that passed its health checks, does not run now and was not left by an earlier
 rollback. A release that a later start failed with is not chosen either. When there is none, it says so and changes
-nothing. Any release that passed can be named.
+nothing. Any release that passed can be named. A try that stops before it starts anything leaves every release as it was.
+
+**A release deployed during a pause is not kept as good** when the pause holds a process that `deploy.sh` checks: nothing
+checked it. No rollback starts it by itself. `control.sh resume` does not change that, so run `deploy.sh` once more after
+it. A release that was good before stays good through a rollback or a deploy during the pause. A held timer
+does not matter here: nothing checks one.
+
+When a new release fails and the one it replaced was never checked, `deploy.sh` goes back to the newest good one instead.
 
 It swaps to a release the host still keeps (`keepReleases`), so it builds, copies and migrates nothing, and waits for
 the health check `deploy.sh` uses. Exit 0 means that the older release runs and is healthy, 1 that it does not or that

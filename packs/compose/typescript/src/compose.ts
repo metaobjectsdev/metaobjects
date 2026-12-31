@@ -146,7 +146,7 @@ import {
 import { controlBody, type ControlledService } from "./control.js";
 import { DOCKER_HOST_SH, HEALTHY_SH } from "./health.js";
 import { PAUSE_SH } from "./pause.js";
-import { GO_BACK_SH, KEEP_SH, ROLLBACK_USAGE, rollbackBody } from "./rollback.js";
+import { GO_BACK_SH, keepSh, ROLLBACK_USAGE, rollbackBody } from "./rollback.js";
 import { composeLiteral, required, yamlKey, yamlString } from "./yaml.js";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
 
@@ -1108,7 +1108,7 @@ function rollbackSh(p: Project): string {
     `#   ${ROLLBACK_USAGE}`,
     "#",
     "# With no argument: the newest kept release that does not run now and that no rollback has left. deploy.sh keeps each release",
-    `# that passed its health checks (--keep), the last ${KEPT_RELEASES} of them, and goes back by itself when a new one does not (--after-failure).`,
+    `# that passed its health checks (--keep), so not one a pause held back from them, the last ${KEPT_RELEASES} of them, and goes back by itself when a new one does not (--after-failure).`,
     "# Every variable README.md lists must be set. Exit 0: the older release runs and is healthy. 1: not. 2: wrong use.",
     "#",
     `# Needs: docker${running.some((s) => s.page !== undefined) ? ", and curl on the machine Docker runs on" : ""}.`,
@@ -1197,7 +1197,7 @@ function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefi
                 ...resumed.map((x) => `is_held ${shellWord(x)} || docker compose ps --all --quiet ${shellWord(x)} | while read -r id; do docker update --restart on-failure "$id"; done >/dev/null`),
               ]),
           ...checks.map((c) => `is_held ${shellWord(c.service)} || healthy ${checkWords(c, shellWord)}`),
-          ...(running.length === 0 ? [] : KEEP_SH),
+          ...(running.length === 0 ? [] : keepSh(running.map((r) => r.service).filter((s) => services.includes(s) || checks.some((c) => c.service === s)).map(shellWord))),
         ]
       : [`echo ${shellWord(`${p.name}: no service to start`)}`]),
     ...(send?.calls({
@@ -1474,10 +1474,12 @@ function rollbackReadme(p: Project, databases: readonly Database[]): string[] {
     "",
     `## ${ROLLBACK_SECTION}`,
     "",
+    "With no name it starts the newest good release that does not run now; `<version>` is also a commit, or an image as `--list` shows it; `--list` shows the releases kept.",
+    "",
     "```bash",
-    "bash rollback.sh                  # the newest good release that does not run now",
-    "bash rollback.sh <version>        # or a commit, or an image as --list shows it",
-    "bash rollback.sh --list           # the releases kept",
+    "bash rollback.sh",
+    "bash rollback.sh <version>",
+    "bash rollback.sh --list",
     "```",
     "",
     `\`deploy.sh\` keeps each release that passed its health checks, the last ${KEPT_RELEASES} of them. When a new one does not start or is not healthy, it starts the last good one again,`,
@@ -1485,6 +1487,10 @@ function rollbackReadme(p: Project, databases: readonly Database[]): string[] {
     "",
     "With no name, `rollback.sh` starts the newest kept release that does not run now, was not left by an earlier rollback and has not failed a later start.",
     "When there is none it says so and changes nothing. Any kept release can be named.",
+    "It asks for every variable and image before it starts anything: when one is missing, no container and no kept release has changed, and the same command works once it is there.",
+    ...(rolledBack(p).some((s) => s.pausable)
+      ? ["", "A release deployed while `control.sh pause` holds a process was not checked, so it is not kept as good. `control.sh resume` does not change that: run `bash deploy.sh` once more after it. A release that was good before the pause stays good."]
+      : []),
     "",
     "A release is the exact image of each app, its version and the Compose file it ran with. The variables below come from your environment, as for `deploy.sh`.",
     `Each is an empty volume \`${p.name}-release-<time>\` on the Docker host, so it is the same from any checkout; no password is in it. \`docker volume prune --all\` removes them.`,
@@ -1579,10 +1585,12 @@ function controlReadme(p: Project): string[] {
     "",
     "## Start, stop and look",
     "",
+    "`status` shows each process, its health and the release. `stop`, `start` and `restart` take a process name for one alone. `pause` holds what is marked `@pausable`, until `resume`.",
+    "",
     "```bash",
-    "bash control.sh status             # each process, its health and the release",
-    "bash control.sh stop               # start and restart too; add a process name for one",
-    "bash control.sh pause              # hold what is marked @pausable, until resume",
+    "bash control.sh status",
+    "bash control.sh stop",
+    "bash control.sh pause",
     "bash control.sh logs [--follow]",
     "```",
     "",
@@ -1610,10 +1618,10 @@ function testStackReadme(p: Project): string[] {
     "## Throwaway test stack",
     "",
     `\`${COMPOSE_TEST_FILE}\` is the same project for a test run: each database's and cache's data in memory (at most ${TEST_DATA_CAP} each),`,
-    "PostgreSQL's durability off, and each of their ports on 127.0.0.1 of the Docker host, on a free port Docker picks. With the variables below set:",
+    "PostgreSQL's durability off, and each of their ports on 127.0.0.1 of the Docker host, on a free port Docker picks. With the variables below set, and a project name of this run's own:",
     "",
     "```bash",
-    `export COMPOSE_FILE=${COMPOSE_TEST_FILE} COMPOSE_PROJECT_NAME=${p.name}${TEST_PROJECT_SUFFIX}-$$   # a name of this run's own`,
+    `export COMPOSE_FILE=${COMPOSE_TEST_FILE} COMPOSE_PROJECT_NAME=${p.name}${TEST_PROJECT_SUFFIX}-$$`,
     "trap 'docker compose down -v' EXIT",
     ...(servers.length > 0 ? ["bash provision.sh"] : []),
     "docker compose up -d --wait",
