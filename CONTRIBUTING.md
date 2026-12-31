@@ -73,17 +73,18 @@ is the one list; its header describes every key.
 1. Add the shared test cases under `fixtures/`, and name them in the feature's row under `proof`.
 2. In the shared test runner of the language you build in, write a proof line after the last
    assertion of each case. Each language has a small helper for it: `proof.ts`, `Proof.java` (Java and
-   Kotlin), `proof.py`, `Proof.cs`, `common/proof.rs`.
+   Kotlin), `proof.py`, `Proof.cs`, `proof.rs`.
 3. For each other language write a gap: `state` (`missing`, `refused`, `partly` or `untested`), `why`,
    and `instead` when there is another way. You cannot write `works`; only a passing test run says that.
 4. Rebuild the generated files: `bun server/typescript/packages/sdk/scripts/build-agent-context-shared.ts`
    and `bun scripts/build-port-answers.ts`.
 
-To compare one language with the list on your own machine, run its tests with the proof folder set,
-then the check:
+To compare one language with the list on your own machine, run its unit and database tests with the
+proof folder set, then the check. The second command needs docker:
 
 ```bash
 MO_CI_PROOF_DIR=<dir> scripts/ci-local.sh --only python
+MO_CI_PROOF_DIR=<dir> scripts/integration-test.sh python
 node scripts/port-answers.mjs --proof <dir> --ports "python"
 ```
 
