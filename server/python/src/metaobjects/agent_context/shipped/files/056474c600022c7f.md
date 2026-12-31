@@ -39,6 +39,8 @@ with om.transaction():                     # one commit for every write in the b
     om.create("Author", {"name": "Ada"})   # a raise inside rolls all of it back
 ```
 
+Outside `om.transaction()`, every write is committed at once. Use the block when writes belong together.
+
 ## CRUD + query
 
 Rows come back as **plain dicts keyed by metadata field name**, values native (see
