@@ -26,8 +26,8 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 
 | Corpus | Fixtures | TS | Java | Kotlin | C# | Python | Rust |
 |---|---|---|---|---|---|---|---|
-| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 717 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (717 / 717, empty ledger) |
-| [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 25 | 25 / 25 | 25 / 25 | inherits via Java | 24 / 25 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 25 / 25 | 25 / 25 |
+| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 718 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (718 / 718, empty ledger) |
+| [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 26 | 26 / 26 | 26 / 26 | inherits via Java | 25 / 26 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 26 / 26 | 26 / 26 |
 | [`fixtures/verify-conformance/`](../fixtures/verify-conformance/) | 45 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 | ✓ | — | — | — | ✓ | — |
 | [`fixtures/render-conformance/`](../fixtures/render-conformance/) | 26 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
@@ -473,7 +473,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 
 ## Fixture-to-doc mapping
 
-### `fixtures/conformance/` — metamodel loader + canonical serializer (717)
+### `fixtures/conformance/` — metamodel loader + canonical serializer (718)
 
 | Fixture prefix | Feature doc |
 |---|---|
@@ -1123,7 +1123,7 @@ shared input.
 
 ## Orphaned fixtures (tested but not yet documented)
 
-The fixtures in the nine corpora mapped above (metamodel 717 + yaml 25 + verify 45
+The fixtures in the nine corpora mapped above (metamodel 718 + yaml 26 + verify 45
 + render 26 + persistence 76 + api-contract 307 + source-resolution 30 + scope 10 +
 dependency 55) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `shared-table-conformance`, `rules-check-conformance`, `renamed-from-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, `screen-map-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining

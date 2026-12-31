@@ -511,6 +511,19 @@ public class CanonicalJsonParser extends BaseMetaDataParser implements MetaDataF
         }
     }
 
+    private static String rootNotMetadataMessage(String file, String rootKey, boolean isYaml) {
+        if (isYaml) {
+            return file + ": missing top-level \"metadata:\" wrapper — found \"" + rootKey
+                + "\" at the top level instead. Start the file with \"metadata:\" and put "
+                + "declarations under \"children:\", for example:\n"
+                + "metadata:\n  children:\n    - " + rootKey + ":";
+        }
+        return file + ": missing top-level \"metadata.root\" wrapper — found \"" + rootKey
+            + "\" at the top level instead. Start the file with \"metadata.root\" (or \"metadata\") "
+            + "and put declarations under \"children\", for example:\n"
+            + "{ \"metadata.root\": { \"children\": [{ \"" + rootKey + "\": { ... } }] } }";
+    }
+
     private void buildTreeInternal(JsonObject canonical) {
         // Find the single wrapper key (skip $schema if present)
         String rootKey = null;
@@ -557,11 +570,30 @@ public class CanonicalJsonParser extends BaseMetaDataParser implements MetaDataF
                         ErrorCode.ERR_MISSING_SUBTYPE, currentSourceEnvelope());
             }
 
-            // Validate that the root type is known
-            if (!getTypeRegistry().hasType(rootType)) {
+            // Validate that the root type and subtype are known
+            boolean knownRootType = getTypeRegistry().hasType(rootType);
+            boolean knownRootNode = knownRootType
+                && getTypeRegistry().getTypeDefinition(rootType, rootSplit.subType) != null;
+            if (!knownRootNode) {
+                ErrorCode code = knownRootType
+                    ? ErrorCode.ERR_UNKNOWN_SUBTYPE
+                    : ErrorCode.ERR_UNKNOWN_TYPE;
                 throw new MetaDataException(
-                    "Unknown root type '" + rootType + "' in canonical JSON file [" + getFilename() + "]",
-                    ErrorCode.ERR_UNKNOWN_TYPE, currentSourceEnvelope());
+                    "Unknown root type '" + typeDisplayName(rootType, rootSplit.subType)
+                        + "' in canonical JSON file [" + getFilename() + "]",
+                    code, currentSourceEnvelope());
+            }
+
+            // The top-level wrapper must be metadata / metadata.root — checked before
+            // body shape and before processBody so a file starting with e.g. `object.entity`
+            // is refused cleanly instead of feeding its children directly into metadata.root.
+            if (!MetaData.TYPE_METADATA.equals(rootType)
+                    || !MetaData.SUBTYPE_ROOT.equals(rootSplit.subType)) {
+                String file = (getFilename() != null && !getFilename().isEmpty())
+                    ? getFilename() : "<unknown>";
+                throw new MetaDataException(
+                    rootNotMetadataMessage(file, rootKey, yamlPositionsByPath != null),
+                    ErrorCode.ERR_ROOT_NOT_METADATA, currentSourceEnvelope());
             }
 
             JsonElement rootBodyEl = canonical.get(rootKey);

@@ -1,0 +1,8 @@
+object.entity:
+  name: Customer
+  children:
+    - field.long:
+        name: id
+    - identity.primary:
+        name: id
+        fields: [id]

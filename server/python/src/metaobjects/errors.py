@@ -11,6 +11,9 @@ if TYPE_CHECKING:  # avoid runtime import cycles
 class ErrorCode(str, Enum):
     ERR_MALFORMED_JSON = "ERR_MALFORMED_JSON"
     ERR_TOP_LEVEL_NOT_OBJECT = "ERR_TOP_LEVEL_NOT_OBJECT"
+    # The document's top-level wrapper key is a registered type other than `metadata` /
+    # `metadata.root` (for example `object.entity` at the top level without `metadata:`).
+    ERR_ROOT_NOT_METADATA = "ERR_ROOT_NOT_METADATA"
     # A child wrapper's BODY is not a JSON object. Distinct from ERR_TOP_LEVEL_NOT_OBJECT,
     # which is about the document root — a code named TOP_LEVEL cannot honestly describe a
     # field three levels down, and the other ports borrowed it for that until 1.0.5. Raised

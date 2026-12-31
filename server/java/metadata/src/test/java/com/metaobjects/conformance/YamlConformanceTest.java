@@ -166,7 +166,7 @@ public class YamlConformanceTest {
                     // YAML desugar errors don't carry an envelope yet — synthesize
                     // a root-level yaml shape.
                     envelopesSeen.add(new YamlEnvelopeRecord(code, "yaml",
-                        Collections.singletonList("input.yaml"), "$"));
+                        Collections.singletonList("input.yaml"), "$", err.message));
                 }
             }
             // 3. Hand the canonical to buildTree — capture any subsequent build-time
@@ -247,6 +247,16 @@ public class YamlConformanceTest {
                             failures.add("envelope[" + i + "].code: expected '" + w.code
                                 + "', got '" + g.code + "'");
                             continue;
+                        }
+                        if (w.messageIncludes != null) {
+                            for (String needle : w.messageIncludes) {
+                                if (g.message == null) {
+                                    failures.add("envelope[" + i + "].messageIncludes: adapter exposes no message");
+                                } else if (!g.message.contains(needle)) {
+                                    failures.add("envelope[" + i + "].messageIncludes: message lacks '"
+                                        + needle + "': " + g.message);
+                                }
+                            }
                         }
                         if (w.source == null) continue;
                         if (!w.source.format.equals(g.format)) {
@@ -424,11 +434,13 @@ public class YamlConformanceTest {
         final String format;
         final List<String> files;
         final String jsonPath;
-        YamlEnvelopeRecord(String code, String format, List<String> files, String jsonPath) {
+        final String message;
+        YamlEnvelopeRecord(String code, String format, List<String> files, String jsonPath, String message) {
             this.code = code;
             this.format = format;
             this.files = files;
             this.jsonPath = jsonPath;
+            this.message = message;
         }
     }
 
@@ -439,24 +451,25 @@ public class YamlConformanceTest {
      */
     private static YamlEnvelopeRecord buildYamlEnvelopeFromException(MetaDataException ex, String code) {
         ErrorSource env = ex.getEnvelope().orElse(null);
+        String message = ex.getMessage();
         if (env instanceof JsonSource js) {
             return new YamlEnvelopeRecord(code, "json",
-                Collections.singletonList("input.yaml"), js.jsonPath());
+                Collections.singletonList("input.yaml"), js.jsonPath(), message);
         }
         if (env instanceof YamlSource ys) {
             return new YamlEnvelopeRecord(code, "yaml",
-                Collections.singletonList("input.yaml"), ys.jsonPath());
+                Collections.singletonList("input.yaml"), ys.jsonPath(), message);
         }
         if (env instanceof MergedSource ms) {
-            return new YamlEnvelopeRecord(code, "merged", ms.files(), ms.jsonPath());
+            return new YamlEnvelopeRecord(code, "merged", ms.files(), ms.jsonPath(), message);
         }
         if (env instanceof ResolvedSource rs) {
-            return new YamlEnvelopeRecord(code, "resolved", rs.files(), rs.jsonPath());
+            return new YamlEnvelopeRecord(code, "resolved", rs.files(), rs.jsonPath(), message);
         }
         if (env instanceof CodeSource) {
-            return new YamlEnvelopeRecord(code, "code", Collections.emptyList(), null);
+            return new YamlEnvelopeRecord(code, "code", Collections.emptyList(), null, message);
         }
-        return new YamlEnvelopeRecord(code, "yaml", Collections.singletonList("input.yaml"), "$");
+        return new YamlEnvelopeRecord(code, "yaml", Collections.singletonList("input.yaml"), "$", message);
     }
 
     /**

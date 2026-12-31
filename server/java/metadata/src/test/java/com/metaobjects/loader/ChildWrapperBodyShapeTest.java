@@ -23,8 +23,10 @@ import org.junit.Test;
 import java.util.Collections;
 import java.util.List;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 /**
  * A child wrapper's BODY must be an object (in LAX mode as well as strict), and an
@@ -189,5 +191,51 @@ public class ChildWrapperBodyShapeTest extends SharedRegistryTestBase {
             .orElseThrow(() -> new AssertionError("no ERR_UNKNOWN_TYPE: " + loader.getErrors()));
         assertTrue(msg, msg.contains("'madeup'"));
         assertFalse(msg, msg.contains("'madeup.'"));
+    }
+
+    @Test
+    public void rootWrapperMustBeMetadataRootWhileValidFormsAndUnknownSubtypeStayDistinct() {
+        // Bare metadata and explicit metadata.root both load cleanly in JSON and YAML.
+        MetaDataLoader bareJson = MetaDataLoader.fromString("bare-json",
+            "{ \"metadata\": { \"package\": \"acme\", \"children\": [] } }",
+            MetaDataSource.MetaDataFormat.JSON, LoaderOptions.create(false, false, true));
+        assertTrue("bare metadata JSON should load: " + bareJson.getErrors(), bareJson.getErrors().isEmpty());
+
+        MetaDataLoader bareYaml = MetaDataLoader.fromString("bare-yaml",
+            "metadata:\n  package: acme\n  children: []\n",
+            MetaDataSource.MetaDataFormat.YAML, LoaderOptions.create(false, false, true));
+        assertTrue("bare metadata YAML should load: " + bareYaml.getErrors(), bareYaml.getErrors().isEmpty());
+
+        // Unknown subtype of metadata reports ERR_UNKNOWN_SUBTYPE, not ERR_ROOT_NOT_METADATA.
+        try {
+            MetaDataLoader.fromString("bad-sub", "{ \"metadata.bogus\": {} }",
+                MetaDataSource.MetaDataFormat.JSON, LoaderOptions.create(false, false, true));
+            fail("expected ERR_UNKNOWN_SUBTYPE");
+        } catch (MetaDataException ex) {
+            MetaDataException rootEx = ex.getCode().isPresent()
+                ? ex
+                : (MetaDataException) ex.getCause();
+            assertEquals(ErrorCode.ERR_UNKNOWN_SUBTYPE, rootEx.getCode().orElse(null));
+        }
+
+        // A second file in a multi-file load missing metadata: is refused with ERR_ROOT_NOT_METADATA.
+        MetaDataLoader multi = new MetaDataLoader(LoaderOptions.create(false, false, true),
+            MetaDataLoader.SUBTYPE_MANUAL, "multi-root-check");
+        multi.init();
+        try {
+            multi.load(java.util.List.of(
+                new InMemoryStringSource(
+                    "{ \"metadata.root\": { \"package\": \"acme\", \"children\": [{ \"object.entity\": { \"name\": \"Order\", \"children\": [{ \"field.long\": { \"name\": \"id\" } }, { \"identity.primary\": { \"name\": \"id\", \"@fields\": [\"id\"] } }] } }] } }",
+                    "meta.order.json", MetaDataSource.MetaDataFormat.JSON),
+                new InMemoryStringSource(
+                    "object.entity:\n  name: Customer\n  children:\n    - field.long:\n        name: id\n",
+                    "meta.customer.yaml", MetaDataSource.MetaDataFormat.YAML)));
+            fail("expected ERR_ROOT_NOT_METADATA");
+        } catch (com.metaobjects.MetaDataException ex) {
+            assertEquals(ErrorCode.ERR_ROOT_NOT_METADATA, ex.getCode().orElse(null));
+            assertTrue(ex.getMessage(), ex.getMessage().contains("meta.customer.yaml"));
+            assertTrue(ex.getMessage(), ex.getMessage().contains("object.entity"));
+            assertTrue(ex.getMessage(), ex.getMessage().contains("metadata:"));
+        }
     }
 }

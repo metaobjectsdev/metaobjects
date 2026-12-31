@@ -1,0 +1,22 @@
+{
+  "errors": [
+    {
+      "code": "ERR_ROOT_NOT_METADATA",
+      "messageIncludes": [
+        "input.yaml",
+        "object.entity",
+        "metadata:",
+        "children:"
+      ],
+      "source": {
+        "format": "yaml",
+        "files": [
+          "input.yaml"
+        ],
+        "jsonPath": "$['object.entity']",
+        "yamlPosition": { "line": 1, "col": 1 }
+      }
+    }
+  ],
+  "warnings": []
+}

@@ -490,30 +490,44 @@ describe("parseJson — attr child nodes (materialized instances)", () => {
   it("attr child instance has subType matching declared subType", () => {
     const registry = makeRegistry();
     const input = JSON.stringify({
-      "field.long": {
-        name: "id",
+      "metadata.root": {
         children: [
-          { "attr.boolean": { name: "isKey", value: true } },
+          {
+            "field.long": {
+              name: "id",
+              children: [
+                { "attr.boolean": { name: "isKey", value: true } },
+              ],
+            },
+          },
         ],
       },
     });
     const { root } = parseJson(input, { registry });
-    const attrInst = root.ownMetaAttr("isKey")!;
+    const field = root.ownChildren()[0]!;
+    const attrInst = field.ownMetaAttr("isKey")!;
     expect(attrInst.subType).toBe(ATTR_SUBTYPE_BOOLEAN);
   });
 
   it("attr child instance stores the desugared value", () => {
     const registry = makeRegistry();
     const input = JSON.stringify({
-      "field.long": {
-        name: "id",
+      "metadata.root": {
         children: [
-          { "attr.boolean": { name: "isKey", value: true } },
+          {
+            "field.long": {
+              name: "id",
+              children: [
+                { "attr.boolean": { name: "isKey", value: true } },
+              ],
+            },
+          },
         ],
       },
     });
     const { root } = parseJson(input, { registry });
-    const attrInst = root.ownMetaAttr("isKey")!;
+    const field = root.ownChildren()[0]!;
+    const attrInst = field.ownMetaAttr("isKey")!;
     // The instance itself holds the value.
     expect(attrInst.value).toBe(true);
   });
@@ -521,32 +535,46 @@ describe("parseJson — attr child nodes (materialized instances)", () => {
   it("multiple attr children are all stored correctly", () => {
     const registry = makeRegistry();
     const input = JSON.stringify({
-      "field.long": {
-        name: "id",
+      "metadata.root": {
         children: [
-          { "attr.boolean": { name: "isKey", value: true } },
-          { "attr.long": { name: "maxValue", value: 9999 } },
+          {
+            "field.long": {
+              name: "id",
+              children: [
+                { "attr.boolean": { name: "isKey", value: true } },
+                { "attr.long": { name: "maxValue", value: 9999 } },
+              ],
+            },
+          },
         ],
       },
     });
     const { root } = parseJson(input, { registry });
-    expect(root.ownAttr("isKey")).toBe(true);
-    expect(root.ownAttr("maxValue")).toBe(9999);
-    expect(root.ownMetaAttrs().length).toBe(2);
+    const field = root.ownChildren()[0]!;
+    expect(field.ownAttr("isKey")).toBe(true);
+    expect(field.ownAttr("maxValue")).toBe(9999);
+    expect(field.ownMetaAttrs().length).toBe(2);
   });
 
   it("integer attr child value is coerced to number on parent", () => {
     const registry = makeRegistry();
     const input = JSON.stringify({
-      "object.entity": {
-        name: "Store",
+      "metadata.root": {
         children: [
-          { "attr.int": { name: "sortOrder", value: 42 } },
+          {
+            "object.entity": {
+              name: "Store",
+              children: [
+                { "attr.int": { name: "sortOrder", value: 42 } },
+              ],
+            },
+          },
         ],
       },
     });
     const { root } = parseJson(input, { registry });
-    expect(root.ownAttr("sortOrder")).toBe(42);
+    const obj = root.ownChildren()[0]!;
+    expect(obj.ownAttr("sortOrder")).toBe(42);
   });
 });
 
@@ -1658,5 +1686,73 @@ describe("errors.ts exports", () => {
     });
     expect(err.source.format).toBe("code");
     expect(err.message).toBe("bare message");
+  });
+});
+
+describe("top-level root wrapper validation (ERR_ROOT_NOT_METADATA)", () => {
+  it("refuses object.entity at top level in fresh-root and merge modes without corrupting root", async () => {
+    const { MetaDataLoader } = await import("../src/loader/meta-data-loader.js");
+    const { InMemoryStringSource } = await import("../src/loader/meta-data-source.js");
+
+    // Single file starting with object.entity — returns synthetic MetaRoot (never crashes root.objects())
+    const single = await new MetaDataLoader().load([
+      new InMemoryStringSource(
+        JSON.stringify({ "object.entity": { name: "Customer", children: [{ "field.long": { name: "id" } }] } }),
+        { id: "meta.customer.json", format: "json" },
+      ),
+    ]);
+    expect(single.root.objects()).toEqual([]);
+    expect(single.errors.length).toBe(1);
+    const singleErr = single.errors[0] as ParseError;
+    expect(singleErr.code).toBe("ERR_ROOT_NOT_METADATA");
+    expect(singleErr.message).toContain("meta.customer.json");
+    expect(singleErr.message).toContain("object.entity");
+    expect(singleErr.message).toContain("metadata.root");
+
+    // Multi-file: file 1 valid, file 2 missing metadata wrapper — refuses file 2 without merging into root
+    const multi = await new MetaDataLoader().load([
+      new InMemoryStringSource(
+        JSON.stringify({ "metadata.root": { package: "acme", children: [{ "object.entity": { name: "Order", children: [{ "field.long": { name: "id" } }, { "identity.primary": { name: "id", "@fields": ["id"] } }] } }] } }),
+        { id: "meta.order.json", format: "json" },
+      ),
+      new InMemoryStringSource(
+        "object.entity:\n  name: Customer\n  children:\n    - field.long:\n        name: id\n",
+        { id: "meta.customer.yaml", format: "yaml" },
+      ),
+    ]);
+    expect(multi.root.objects().map((o) => o.name)).toEqual(["Order"]);
+    expect(multi.root.ownChildren().every((c) => c.type === "object")).toBe(true);
+    expect(multi.errors.length).toBe(1);
+    const multiErr = multi.errors[0] as ParseError;
+    expect(multiErr.code).toBe("ERR_ROOT_NOT_METADATA");
+    expect(multiErr.message).toContain("meta.customer.yaml");
+    expect(multiErr.message).toContain("metadata:");
+    expect(multiErr.message).toContain("children:");
+  });
+
+  it("still accepts bare metadata and metadata.root in JSON and YAML, and reports ERR_UNKNOWN_SUBTYPE for metadata.bogus", async () => {
+    const { MetaDataLoader } = await import("../src/loader/meta-data-loader.js");
+    const { InMemoryStringSource } = await import("../src/loader/meta-data-source.js");
+
+    const bareJson = await new MetaDataLoader().load([
+      new InMemoryStringSource(JSON.stringify({ metadata: { package: "acme", children: [] } }), { id: "meta.bare.json", format: "json" }),
+    ]);
+    expect(bareJson.errors).toEqual([]);
+
+    const bareYaml = await new MetaDataLoader().load([
+      new InMemoryStringSource("metadata:\n  package: acme\n  children: []\n", { id: "meta.bare.yaml", format: "yaml" }),
+    ]);
+    expect(bareYaml.errors).toEqual([]);
+
+    const explicitYaml = await new MetaDataLoader().load([
+      new InMemoryStringSource("metadata.root:\n  package: acme\n  children: []\n", { id: "meta.root.yaml", format: "yaml" }),
+    ]);
+    expect(explicitYaml.errors).toEqual([]);
+
+    const badSub = await new MetaDataLoader().load([
+      new InMemoryStringSource(JSON.stringify({ "metadata.bogus": {} }), { id: "meta.bad.json", format: "json" }),
+    ]);
+    expect(badSub.errors.length).toBe(1);
+    expect((badSub.errors[0] as ParseError).code).toBe("ERR_UNKNOWN_SUBTYPE");
   });
 });

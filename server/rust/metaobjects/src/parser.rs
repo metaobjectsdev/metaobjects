@@ -10,8 +10,9 @@ use serde_json::{Map, Value};
 
 use crate::errors::{
     ERR_ABSTRACT_SUBTYPE_AUTHORED, ERR_BAD_ATTR_VALUE, ERR_CHILD_NOT_OBJECT, ERR_DUPLICATE_NAME,
-    ERR_MISSING_REQUIRED_ATTR, ERR_MISSING_SUBTYPE, ERR_RESERVED_ATTR, ERR_TOP_LEVEL_NOT_OBJECT,
-    ERR_UNKNOWN_SUBTYPE, ERR_UNKNOWN_TYPE, ERR_UNRESOLVED_SUPER, MetaError,
+    ERR_MISSING_REQUIRED_ATTR, ERR_MISSING_SUBTYPE, ERR_RESERVED_ATTR, ERR_ROOT_NOT_METADATA,
+    ERR_TOP_LEVEL_NOT_OBJECT, ERR_UNKNOWN_SUBTYPE, ERR_UNKNOWN_TYPE, ERR_UNRESOLVED_SUPER,
+    MetaError,
 };
 use crate::json::{js_display, safe_whole_i64};
 use crate::loader::root_child_key;
@@ -186,6 +187,23 @@ fn abstract_subtype_message(type_name: &str) -> String {
     )
 }
 
+fn root_not_metadata_message(file: &str, root_key: &str, is_yaml: bool) -> String {
+    let file = if file.is_empty() { "<unknown>" } else { file };
+    if is_yaml {
+        format!(
+            "{file}: missing top-level \"metadata:\" wrapper — found \"{root_key}\" at the top level instead. \
+             Start the file with \"metadata:\" and put declarations under \"children:\", for example:\n\
+             metadata:\n  children:\n    - {root_key}:"
+        )
+    } else {
+        format!(
+            "{file}: missing top-level \"metadata.root\" wrapper — found \"{root_key}\" at the top level instead. \
+             Start the file with \"metadata.root\" (or \"metadata\") and put declarations under \"children\", for example:\n\
+             {{ \"metadata.root\": {{ \"children\": [{{ \"{root_key}\": {{ ... }} }}] }} }}"
+        )
+    }
+}
+
 fn child_not_object_message(wrapper: &str, body: &Value) -> String {
     format!(
         "child wrapper '{wrapper}' must contain an object — a child is one {{ \"<type>.<subType>\": {{ …node body… }} }} pair, and this one holds {}. Give it a node body, or remove the entry.",
@@ -283,6 +301,14 @@ fn build(
         );
         return None;
     };
+    if scope.is_root && (type_name != TYPE_METADATA || sub_type != SUBTYPE_ROOT) {
+        ctx.error(
+            ERR_ROOT_NOT_METADATA,
+            root_not_metadata_message(ctx.file, wrapper, ctx.positions.is_some()),
+            path,
+        );
+        return None;
+    }
     let Some(body) = body.as_object() else {
         if scope.is_root {
             ctx.error(

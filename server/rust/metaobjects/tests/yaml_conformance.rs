@@ -53,6 +53,16 @@ fn check(dir: &std::path::Path) -> Vec<String> {
                 ));
                 continue;
             }
+            if let Some(includes) = w.get("messageIncludes").and_then(Value::as_array) {
+                for needle in includes.iter().filter_map(Value::as_str) {
+                    if !g.message.contains(needle) {
+                        failures.push(format!(
+                            "errors[{i}].messageIncludes: missing {needle:?} in {:?}",
+                            g.message
+                        ));
+                    }
+                }
+            }
             let Some(src) = w.get("source") else { continue };
             let want_format = src["format"].as_str().unwrap_or_default();
             if want_format != g.source.format() {
