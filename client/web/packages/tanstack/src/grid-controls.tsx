@@ -1,7 +1,7 @@
 // What a whole list draws around its table: the column menu and the pager.
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { orderGridColumns, rangeWords, type UiGridPaging } from "@metaobjectsdev/runtime-web";
+import { orderGridColumns, rangeWords, type GridLabels, type UiGridPaging } from "@metaobjectsdev/runtime-web";
 
 export interface ColumnChoice {
   readonly id: string;
@@ -168,6 +168,32 @@ export function GridPager({ paging, shown, isLoading }: { paging: UiGridPaging; 
           ))}
         </select>
       </label>
+    </nav>
+  );
+}
+
+/** The range with Previous and Next, for a table inside a page. */
+export function SimplePager(props: {
+  paging: UiGridPaging;
+  range: string;
+  isLoading: boolean;
+  labels: GridLabels;
+  /** Leave the buttons out while there is one page only. */
+  alone: boolean;
+}): ReactNode {
+  const { paging, range, isLoading, labels, alone } = props;
+  const step = (label: string, on: boolean, run: () => void): ReactNode => (
+    <button type="button" aria-disabled={!on} onClick={() => (on && !isLoading ? run() : undefined)}>
+      {label}
+    </button>
+  );
+  const buttons = !alone || paging.hasPrevious || paging.hasNext;
+  if (!buttons && range === "") return null;
+  return (
+    <nav aria-label="Pages" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+      <span role="status">{range}</span>
+      {buttons && step(labels.previous, paging.hasPrevious, paging.previous)}
+      {buttons && step(labels.next, paging.hasNext, paging.next)}
     </nav>
   );
 }

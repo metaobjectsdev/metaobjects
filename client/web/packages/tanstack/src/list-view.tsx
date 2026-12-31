@@ -16,6 +16,7 @@ import {
   encodeRecordKey,
   isActionOffered,
   lookupWordOverride,
+  mergeGridPresentation,
   openAfterAction,
   readAgainOnConflict,
   recordKeyOf,
@@ -26,6 +27,7 @@ import {
   type DrawRenderer,
   type GridExportFormat,
   type GridPagingMode,
+  type GridPresentation,
   type GridRowActionsMode,
   type GridStateAdapter,
   type OpenFn,
@@ -134,6 +136,11 @@ export interface EntityListHooks<Row extends object, Filter = Record<string, unk
   gridState?: GridStateAdapter | false | undefined;
   /** The files this list offers to download. The list's route must serve them. */
   exports?: readonly GridExportFormat[] | undefined;
+  /** How this list's table looks, over the screens file's `grid.table`. With either of them, a row
+   *  is a link to its own page when the model gives the object one. */
+  table?: GridPresentation<Row, ReactNode> | undefined;
+  /** Called with the keys of the rows on the page, in order, whenever they change. */
+  onRowKeys?: ((keys: readonly RecordKey[]) => void) | undefined;
   /** Offer row selection although no declared action needs it. */
   selectable?: boolean | undefined;
 }
@@ -150,7 +157,7 @@ export interface EntityListViewProps<Row extends object, Filter = Record<string,
 }
 
 interface ListParts {
-  readonly DataGrid: ComponentType<UiDataGridProps<any, any, ReactNode>>;
+  readonly DataGrid: ComponentType<UiDataGridProps<any, any, ReactNode> & { table?: GridPresentation<any, ReactNode> | undefined }>;
   readonly Action: ComponentType<UiActionProps<ReactNode>>;
   readonly Notice: ComponentType<UiNoticeProps<ReactNode>>;
   readonly Panel: ComponentType<UiPanelProps<ReactNode>>;
@@ -520,6 +527,14 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
     openAfterAction(action.opens, open, result, row);
   };
 
+  const { onRowKeys } = props;
+  const rowKeys = list.data.map((row) => recordKeyOf(row, spec.keyFields)).filter((key) => key !== undefined);
+  const rowKeysText = rowKeys.map(encodeRecordKey).join("\n");
+  useEffect(() => {
+    onRowKeys?.(rowKeys);
+    // The keys are the same rows as long as their text is.
+  }, [rowKeysText, onRowKeys]);
+
   const { Notice, DataGrid, Action } = parts;
   const { partState } = list;
   if (partState.status === "gone" || (partState.status === "refused" && partState.reason !== "validation")) {
@@ -594,6 +609,16 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
       }
     : undefined;
   const onRowClick = props.onRowClick ?? openRow;
+  const presented = mergeGridPresentation(screens?.grid?.table as GridPresentation<Row, ReactNode> | undefined, props.table);
+  const table = presented === undefined || presented.rowHref !== undefined || openRow === undefined
+    ? presented
+    : {
+        ...presented,
+        rowHref: (row: Row): string | undefined => {
+          const key = recordKeyOf(row, spec.keyFields);
+          return key === undefined ? undefined : open!.href(view!.place, key);
+        },
+      };
   const failed = partState.status === "failed" || partState.status === "refused";
 
   return (
@@ -649,6 +674,7 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
         draw={props.draw ?? (screens?.draw as EntityListViewProps<Row>["draw"])}
         screens={screens}
         controls={list.controls}
+        {...(table !== undefined ? { table } : {})}
       />
       {footer !== null && footer !== undefined && <div className="metaobjects-list-footer">{footer}</div>}
     </section>

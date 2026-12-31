@@ -7,6 +7,7 @@
 // nothing else.
 
 import type { EntityFetcher } from "../fetcher.js";
+import type { GridPresentation } from "./grid-presentation.js";
 import type { GridStateAdapter, StorageLike } from "./grid-state.js";
 import type { OpenFn } from "./place.js";
 import type { WordsTable } from "./words.js";
@@ -114,6 +115,8 @@ export interface ScreenGridConfig {
   readonly defaultPageSize?: number | undefined;
   readonly state?: GridStateAdapter | undefined;
   readonly rowActions?: GridRowActionsMode | undefined;
+  /** How every list draws its table: class names, test ids, phone cards. A list's own wins over it. */
+  readonly table?: GridPresentation | undefined;
 }
 
 /** Persistence adapter for unsaved form drafts (`form.draft`). */
