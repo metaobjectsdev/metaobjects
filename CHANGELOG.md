@@ -10,6 +10,16 @@ here.**
 
 ## [Unreleased]
 
+- **codegen-ts: one request reads a person's permissions once.** The policy `iamPolicyFile()` writes
+  gains `policy.forRequest()`. It reads what the person holds in the current organisation in at most
+  two database reads and answers every question of that request from it, also questions asked at the
+  same time: 21 questions took up to 63 reads and now take 2. Wiring it is one line where a request
+  begins. Nothing is kept between requests, a question asked with a transaction still reads through
+  that transaction, and a read that fails is not kept. An application that changes nothing gets the
+  same answers as before, in at most two reads a question instead of three. Run `meta gen` to get it;
+  an ejected copy of the generator keeps what it has. See `docs/features/libraries.md`, "`iam`: the
+  generated policy".
+
 ## [1.4.0] — 2026-12-28
 
 _npm `1.4.0` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates), PyPI `1.4.0`, NuGet `1.4.0`, Maven Central `8.4.0` and crates.io `1.4.0`. **`metamodelVersion` moves `1.3` to `1.4`.**_

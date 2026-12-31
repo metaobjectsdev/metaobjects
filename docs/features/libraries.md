@@ -290,6 +290,33 @@ await seedPermissions(db); // when you deploy, after the migrations
 const service = createAcmeService({ db, policy, tenantOf: organisationOf });
 ```
 
+**Ask many questions, read once.** `policy` reads the tables for every question, at most twice each.
+A page that asks about twenty buttons reads them twenty times over. Where a request begins, make the
+form for that request and use it in its place:
+
+```ts
+const inRequest = policy.forRequest(); // one line, once per request
+const service = createAcmeService({ db, policy: inRequest, tenantOf: organisationOf });
+const mayApprove = await inRequest.allows("purchasing.approve", actor);
+```
+
+It reads what the person holds in the current organisation once, in at most two reads, and answers
+every question of the request from that, also questions asked at the same time. The rules and the
+answers are those of `policy`:
+
+- **Make a new one for each request and never keep one.** It goes on counting a role that was taken
+  away after it read, also when the same request took it away outside a transaction. The next request
+  reads again.
+- **A question with a transaction** (`tx`) reads through that transaction. It neither uses nor changes
+  what the request keeps. The connection you gave as `db` is not a transaction, so the generated
+  services' plain reads are answered from what is kept.
+- **Another person or another organisation** in the same request gets its own read.
+- **A read that fails** throws for every question waiting for it and is not kept.
+- `userOf`, `organisationOf` and `allowsRow` are still called for each question, so keep them cheap.
+
+The flat routes take their policy once, when they are mounted, and ask one question per request, so
+give them `policy` itself.
+
 **What counts**
 
 | Role | Counts when |
@@ -351,8 +378,9 @@ Without `api.rowCheck` the policy has no `allowsRow`, and the derived record rou
 
 **Testing it.** `securityTests()` writes `policy.test.ts` beside the suite. It covers a role with
 and without the permission, a customer's own role, a role held in a team, another organisation's
-role, a membership that is not active, and an unknown permission. It inserts rows with new ids, so
-give it a migrated test database, from the harness file the suite already uses:
+role, a membership that is not active, and an unknown permission. It asks each of these of both
+`policy` and `policy.forRequest()`, and proves what a request keeps and what it does not. It inserts
+rows with new ids, so give it a migrated test database, from the harness file the suite already uses:
 
 ```ts
 // security/security.harness.ts, beside `harness`
@@ -361,8 +389,7 @@ export const policyHarness: PolicyHarness = { db: () => testDatabase };
 
 `policyHarness.extra` gives values for required columns you added to the library's entities.
 
-Nothing is cached: each check reads the tables, so a role taken away stops counting on the next
-request. The other languages do not generate this policy yet.
+Nothing is kept between requests, so a role taken away stops counting on the next request. The other languages do not generate this policy yet.
 
 ## `iam`: the sign-in records
 
