@@ -41,7 +41,10 @@ from metaobjects.codegen.writer import PyWriter, call, group, str_lit
 from metaobjects.codegen.name_claims import claimed_module_path
 from metaobjects.codegen.value_objects import pkg_of
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
+from metaobjects.wire_name_tables import renames
+from metaobjects.codegen.sent_secrets import sent_objects
 from metaobjects.codegen.generators.tph_plan import (
+    tph_unclear_words,
     request_key_field_names,
     route_rules_suffix,
     tph_credential_names,
@@ -228,6 +231,12 @@ class FilterAllowlistGenerator:
         subtype-only column. Non-TPH entities are unaffected. The unmarked request keys
         are those of *route* (a subtype of ``entity``), by default of ``entity`` itself."""
         out: dict[str, tuple[str, ...]] = {}
+        # A hierarchy that renames a field: a subtype route knows that subtype's words only, and
+        # the whole table knows no word that means a different field in another subtype.
+        unclear = tph_unclear_words(entity, object_index) if object_index is not None else {}
+        renaming = object_index is not None and any(
+            renames(o) for o in sent_objects(entity, object_index)
+        )
         hierarchy_credentials = (
             tph_credential_names(entity, object_index) if object_index is not None else frozenset()
         )
@@ -238,10 +247,12 @@ class FilterAllowlistGenerator:
             wire_name = json_name_of(f)
             if f.sub_type in (fc.FIELD_SUBTYPE_OBJECT, fc.FIELD_SUBTYPE_MAP) or wire_name in out:
                 return
+            if route is None and wire_name in unclear:
+                return
             # #484: a credential is never a filter key (eq/like probing is an oracle); not on
             # the allowlist, so the existing invalid_filter_field refusal answers it. A column
             # any sibling subtype of the same table marks as a credential is one too.
-            if is_credential_field(f) or f.name in hierarchy_credentials:
+            if is_credential_field(f) or (not renaming and f.name in hierarchy_credentials):
                 return
             # A derived report field over an array or a map is not filterable.
             if entity.sub_type == OBJECT_SUBTYPE_REPORT and (
@@ -258,6 +269,10 @@ class FilterAllowlistGenerator:
             if ops:
                 out[wire_name] = ops
 
+        if renaming and route is not None:
+            for f in route.fields():
+                add(f)
+            return out
         for f in entity.fields():
             add(f)
         if plan is not None:

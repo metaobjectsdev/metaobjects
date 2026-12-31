@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from metaobjects.wire_name_tables import renames
 from metaobjects.meta.core.identity.identity_constants import (
     IDENTITY_REFERENCE_ATTR_REFERENCES,
     IDENTITY_SUBTYPE_REFERENCE,
@@ -246,8 +247,33 @@ def route_rules_suffix(
 ) -> str:
     """``""`` when a TPH subtype route answers with the base's allowlist, else the suffix
     of the constants that are its own."""
-    if request_key_field_names(subtype.entity, object_index) == request_key_field_names(
+    # A hierarchy that renames a field gives each subtype route an allowlist of its own words.
+    plan = None if object_index is None else tph_plan_for(base, object_index)
+    renaming = plan is not None and any(renames(o) for o in (base, *(t.entity for t in plan.subtypes)))
+    if not renaming and request_key_field_names(subtype.entity, object_index) == request_key_field_names(
         base, object_index
     ):
         return ""
     return f"_{subtype.value}"
+
+
+def tph_unclear_words(base: MetaObject, object_index: dict[str, MetaObject]) -> dict[str, list[str]]:
+    """The query words the whole-table route of *base* refuses, each with the route segments
+    that accept it. A word is clear only when it names the same field in every subtype that
+    has it, and the repository, which is asked by model name, can tell that field apart. Only a
+    hierarchy that renames a field (``@jsonName``) has any."""
+    plan = tph_plan_for(base, object_index)
+    if plan is None or not any(renames(o) for o in (base, *(t.entity for t in plan.subtypes))):
+        return {}
+    pairs = [(f.effective_json_name, f.name, t.route_segment) for t in plan.subtypes for f in t.entity.fields()]
+    models: dict[str, set[str]] = {}
+    words: dict[str, set[str]] = {}
+    for word, model, _ in pairs:
+        models.setdefault(word, set()).add(model)
+        words.setdefault(model, set()).add(word)
+    out: dict[str, list[str]] = {}
+    for word, model, segment in pairs:
+        if len(models[word]) > 1 or len(words[model]) > 1:
+            if segment not in out.setdefault(word, []):
+                out[word].append(segment)
+    return out

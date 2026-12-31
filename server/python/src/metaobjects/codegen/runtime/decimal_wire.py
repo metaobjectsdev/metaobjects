@@ -24,7 +24,9 @@ import re
 from datetime import timedelta
 from decimal import Context, Decimal, InvalidOperation
 from collections.abc import Mapping
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, overload
+
+from .wire_names import Names, SubtypeNames, WireBody, WireRows, to_wire_names
 
 #: A string body value and a filter operand: the JSON-number grammar. An exponent is allowed on
 #: input only. No sign other than ``-``, no leading zeros, no bare point, no whitespace.
@@ -364,16 +366,27 @@ class WireOutput:
     #: (the router hands in ``pydantic_core.to_jsonable_python``). ``None`` for an entity with
     #: no duration field.
     duration: DurationFormat | None = None
+    #: The name table of a type that renames a field (``@jsonName``): the rows are under model
+    #: names, and are sent under their JSON names, each by its own subtype's table.
+    names: Names | SubtypeNames | None = None
 
 
+@overload
+def render_wire(value: list[Any], wire: WireOutput) -> WireRows: ...
+@overload
+def render_wire(value: Any, wire: WireOutput) -> WireBody: ...
 def render_wire(value: Any, wire: WireOutput) -> Any:
     """A response *value* (a row, a list of rows, a Pydantic model) in the form *wire* asks
     for. Input rules do not depend on *wire*."""
+    if wire.names is not None:
+        value = to_wire_names(value, wire.names)
     if wire.hidden:
         value = _drop_hidden(value, wire.hidden)
     if wire.null_members != "native" and wire.shapes:
         value = _shape_members(value, wire)
-    return to_wire(value, wire.duration) if wire.decimals == "string" else to_native(value, wire.duration)
+    render = to_wire if wire.decimals == "string" else to_native
+    body = render(value, wire.duration)
+    return WireRows(body) if isinstance(body, list) else WireBody(body)
 
 
 def _drop_hidden(value: Any, hidden: tuple[str, ...]) -> Any:

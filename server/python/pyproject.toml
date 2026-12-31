@@ -50,7 +50,7 @@ Issues = "https://github.com/metaobjectsdev/metaobjects/issues"
 Changelog = "https://github.com/metaobjectsdev/metaobjects/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-xdist>=3.6", "mypy>=1.10", "ruff>=0.6", "pydantic>=2.8"]
+dev = ["pytest>=8", "pytest-xdist>=3.6", "mypy>=1.10", "ruff>=0.6", "pydantic>=2.11"]
 # On-demand cross-language conformance suites — persistence + api-contract.
 # pg8000 is pure-python so this extra installs cleanly without native deps;
 # the persistence harness shells out to the docker CLI directly (matches the
@@ -66,9 +66,10 @@ mysql = ["PyMySQL>=1.1"]
 # `.jinja` / `.j2` / `.jinja2` template is rendered or checked, so a Mustache-only project
 # installs nothing extra.
 jinja = ["jinja2>=3.1"]
-# Pydantic 2.8 is the minimum for generated Python models (1.2.0). Generated code imports
+# Pydantic 2.11 is the minimum for generated Python models: a route chooses by call whether it
+# reads JSON names or model names (`by_alias` / `by_name`). Generated code imports
 # pydantic; the core loader does not, so it stays out of the base dependencies.
-pydantic = ["pydantic>=2.8"]
+pydantic = ["pydantic>=2.11"]
 
 [[tool.mypy.overrides]]
 # PyMySQL ships no type information.
@@ -117,7 +118,7 @@ dev = [
     # The validator-parity corpus (tests/codegen/test_validation_conformance.py)
     # imports pydantic to exercise the generated Pydantic models, so it must be here
     # or the CI `uv run pytest` collection fails with ModuleNotFoundError.
-    "pydantic>=2.8",
+    "pydantic>=2.11",
     # ruff is not part of codegen (the generators lay out their own output, ADR-0063):
     # the codegen-compile gate and the ejected-router test lint the emitted code with
     # `ruff check` (F821, undefined names), so the group carries it for those tests.

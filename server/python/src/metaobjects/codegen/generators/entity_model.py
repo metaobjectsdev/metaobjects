@@ -563,20 +563,9 @@ def _literal_default_expr(field: MetaField, enum_type_name: str | None) -> str:
     return py_literal(default_raw)
 
 
-def _alias_parts(
-    py_name: str, wire_name: str, shadowed: frozenset[str], imports: set[str]
-) -> list[str]:
-    """The ``Field(...)`` alias keywords of a member, empty when its JSON name is *py_name*.
-
-    A model with *shadowed* attribute names does not turn ``populate_by_name`` on, so each
-    member whose attribute name is no other field's alias lists both keys it accepts."""
-    if py_name == wire_name:
-        return []
-    parts = [f"alias={str_lit(wire_name)}"]
-    if shadowed and py_name not in shadowed:
-        imports.add("from pydantic import AliasChoices")
-        parts.append(f"validation_alias=AliasChoices({str_lit(wire_name)}, {str_lit(py_name)})")
-    return parts
+def _alias_parts(py_name: str, wire_name: str) -> list[str]:
+    """The ``Field(...)`` alias keyword of a member, empty when its JSON name is *py_name*."""
+    return [] if py_name == wire_name else [f"alias={str_lit(wire_name)}"]
 
 
 def _field_line(
@@ -584,7 +573,6 @@ def _field_line(
     imports: set[str],
     config: GenConfig,
     scope: ModuleScope = ModuleScope(),
-    shadowed: frozenset[str] = frozenset(),
 ) -> tuple[Piece, bool]:
     """Return (member, uses_field). Collects required imports into *imports*."""
     type_expr, enum_type_name = _type_expr_for_field(field, imports, config, wire=False, scope=scope)
@@ -596,7 +584,7 @@ def _field_line(
 
     parts, _extra_patterns = _field_parts(field, wire=False)
     py_name = python_field_name(field.name)
-    parts = [*_alias_parts(py_name, json_name_of(field), shadowed, imports), *parts]
+    parts = [*_alias_parts(py_name, json_name_of(field)), *parts]
     uses_field = bool(parts)
 
     default_expr = _literal_default_expr(field, enum_type_name) if has_default else None
@@ -1075,7 +1063,6 @@ def _create_field_line(
     scope: ModuleScope = ModuleScope(),
     extra_validators: tuple[MetaData, ...] = (),
     extra_steps: list[WriteStep] | None = None,
-    shadowed: frozenset[str] = frozenset(),
 ) -> tuple[Piece, bool]:
     """A CREATE-model member (FR-036): keyed by the WIRE name (``field.name``) and
     carrying the WIRE-TIER per-field constraints (#224 — includes FR-036 Pin 1
@@ -1110,7 +1097,7 @@ def _create_field_line(
     if extra_patterns and extra_steps is not None:
         extra_steps.append(_extra_pattern_validator_step(field.name, extra_patterns, imports))
     py_name = python_field_name(field.name)
-    parts = [*_alias_parts(py_name, json_name_of(field), shadowed, imports), *parts]
+    parts = [*_alias_parts(py_name, json_name_of(field)), *parts]
     uses_field = bool(parts)
 
     if literal_default:
@@ -1136,7 +1123,6 @@ def _patch_field_line(
     scope: ModuleScope = ModuleScope(),
     extra_validators: tuple[MetaData, ...] = (),
     extra_steps: list[WriteStep] | None = None,
-    shadowed: frozenset[str] = frozenset(),
 ) -> tuple[Piece, bool]:
     """A PATCH-model member: the field is made Optional (default ``None``) yet
     carries the SAME wire-tier per-field constraints as the create model (#224), so a
@@ -1148,24 +1134,18 @@ def _patch_field_line(
     if extra_patterns and extra_steps is not None:
         extra_steps.append(_extra_pattern_validator_step(field.name, extra_patterns, imports))
     py_name = python_field_name(field.name)
-    parts = [*_alias_parts(py_name, json_name_of(field), shadowed, imports), *parts]
+    parts = [*_alias_parts(py_name, json_name_of(field)), *parts]
     if parts:
         return _member(py_name, _optional(type_expr), _field_call(parts, "None")), True
     return _member(py_name, _optional(type_expr), "None"), False
 
 
-def _discriminator_member(
-    name: str,
-    value: str,
-    wire_name: str | None,
-    shadowed: frozenset[str],
-    imports: set[str],
-) -> tuple[str, bool]:
+def _discriminator_member(name: str, value: str, wire_name: str | None) -> tuple[str, bool]:
     """FR-017 TPH: a subtype's discriminator pinned to its own value. Returns (line, uses_field)."""
     py_name = python_field_name(name)
     alias = wire_name if wire_name is not None else name
     if py_name != alias:
-        parts = ", ".join(_alias_parts(py_name, alias, shadowed, imports))
+        parts = ", ".join(_alias_parts(py_name, alias))
         return f'{py_name}: Literal["{value}"] = Field(default="{value}", {parts})', True
     return f'{name}: Literal["{value}"] = "{value}"', False
 
@@ -1315,9 +1295,8 @@ class EntityModelGenerator:
             entity.super_data
         )
         fields_iter = entity.fields() if sup_is_provided else entity.own_fields()
-        shadowed = shadowed_attribute_names(entity.fields())
         for f in fields_iter:
-            line, used = _field_line(f, imports, cfg, scope, shadowed)
+            line, used = _field_line(f, imports, cfg, scope)
             uses_field = uses_field or used
             lines.append(line)
 
@@ -1369,7 +1348,6 @@ class EntityModelGenerator:
         assigned_pk = _assigned_pk_field_names(entity)
         binding = tph_subtype_binding(entity)
         disc_field = binding[0] if binding is not None else None
-        shadowed = shadowed_attribute_names(entity.fields())
         uses_field = False
         lines: list[Piece] = []
         self._create_extra_steps: list[WriteStep] = []
@@ -1396,7 +1374,6 @@ class EntityModelGenerator:
                 scope=scope,
                 extra_validators=create_group.view_validators_by_field.get(f.name, ()),
                 extra_steps=self._create_extra_steps,
-                shadowed=shadowed,
             )
             uses_field = uses_field or used
             lines.append(line)
@@ -1409,8 +1386,6 @@ class EntityModelGenerator:
                 disc_name,
                 disc_value,
                 json_name_of(disc_f) if disc_f is not None else None,
-                shadowed,
-                imports,
             )
             lines = [disc_line, *lines]
             uses_field = uses_field or disc_uses_field
@@ -1450,7 +1425,6 @@ class EntityModelGenerator:
         self._patch_extra_steps: list[WriteStep] = []
         # RESOLVING (fields()): the flat Patch model is self-contained (subclasses
         # BaseModel, not the entity base), so it restates inherited fields too.
-        shadowed = shadowed_attribute_names(entity.fields())
         for f in entity.fields():
             if f.name in pk_fields:
                 continue  # FR-036 #4 — the PK is route-authoritative, never patched
@@ -1472,7 +1446,6 @@ class EntityModelGenerator:
                 scope,
                 extra_validators=update_group.view_validators_by_field.get(f.name, ()),
                 extra_steps=self._patch_extra_steps,
-                shadowed=shadowed,
             )
             uses_field = uses_field or used
             lines.append(line)
@@ -1522,8 +1495,6 @@ class EntityModelGenerator:
                 disc_field,
                 disc_value,
                 json_name_of(disc_f) if disc_f is not None else None,
-                shadowed_attribute_names(entity.fields()),
-                imports,
             )
             lines = [disc_line, *lines]
             uses_field = uses_field or disc_uses_field

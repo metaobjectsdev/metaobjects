@@ -214,10 +214,10 @@ def test_full_surface_crud_autoset_tph_list_cursor_and_csv(tmp_path: Path) -> No
             def create(self, dto: dict[str, Any]) -> Any:
                 created_dtos.append(dict(dto))
                 row_data = dict(dto)
-                row_data.setdefault("record_id", len(records_store) + 1)
-                row_data.setdefault("status-code", 200)
-                row_data.setdefault("order_state", "draft")
-                row = Record.model_validate(row_data)
+                row_data.setdefault("id", len(records_store) + 1)
+                row_data.setdefault("statusCode", 200)
+                row_data.setdefault("orderState", "draft")
+                row = Record.model_validate(row_data, by_name=True, by_alias=False)
                 records_store.append(row)
                 return row
 
@@ -229,9 +229,9 @@ def test_full_surface_crud_autoset_tph_list_cursor_and_csv(tmp_path: Path) -> No
                 existing = self.find_by_id(pk)
                 if existing is None:
                     return None
-                merged = existing.model_dump(by_alias=True)
+                merged = existing.model_dump(by_alias=False)
                 merged.update(dto)
-                updated = Record.model_validate(merged)
+                updated = Record.model_validate(merged, by_name=True, by_alias=False)
                 for idx, item in enumerate(records_store):
                     if item.id == pk:
                         records_store[idx] = updated
@@ -243,9 +243,9 @@ def test_full_surface_crud_autoset_tph_list_cursor_and_csv(tmp_path: Path) -> No
                 if query.sort:
                     primary = query.sort[0]
                     rev = primary.order == "desc"
-                    if primary.field == "record_id":
+                    if primary.field == "id":
                         rows.sort(key=lambda r: r.id, reverse=rev)
-                    elif primary.field == "code":
+                    elif primary.field == "statusLabel":
                         rows.sort(key=lambda r: r.statusLabel or "", reverse=rev)
                 if query.after is not None:
                     vals = decode_marker(query.after, query.sort, rec_router_mod._IDENTITY)
@@ -260,7 +260,7 @@ def test_full_surface_crud_autoset_tph_list_cursor_and_csv(tmp_path: Path) -> No
 
         class GroupedRepo:
             def create(self, dto: dict[str, Any]) -> dict[str, Any]:
-                return {"record_id": 1, **dto}
+                return {"id": 1, **dto}
 
         tph_create_dtos: list[tuple[str, dict[str, Any]]] = []
         tph_update_dtos: list[tuple[str, int, dict[str, Any]]] = []
@@ -270,8 +270,9 @@ def test_full_surface_crud_autoset_tph_list_cursor_and_csv(tmp_path: Path) -> No
             def create(self, kind: str, dto: dict[str, Any]) -> Any:
                 tph_create_dtos.append((kind, dict(dto)))
                 pk = len(assets_store) + 1
-                payload = {"asset_id": pk, "@kind": kind, **dto}
-                row = BridgeAsset.model_validate(payload) if kind == "Bridge" else TunnelAsset.model_validate(payload)
+                payload = {"id": pk, "kind": kind, **dto}
+                model = BridgeAsset if kind == "Bridge" else TunnelAsset
+                row = model.model_validate(payload, by_name=True, by_alias=False)
                 assets_store[pk] = row
                 return row
 
@@ -280,9 +281,10 @@ def test_full_surface_crud_autoset_tph_list_cursor_and_csv(tmp_path: Path) -> No
                 existing = assets_store.get(pk)
                 if existing is None:
                     return None
-                merged = existing.model_dump(by_alias=True)
+                merged = existing.model_dump(by_alias=False)
                 merged.update(dto)
-                row = BridgeAsset.model_validate(merged) if kind == "Bridge" else TunnelAsset.model_validate(merged)
+                model = BridgeAsset if kind == "Bridge" else TunnelAsset
+                row = model.model_validate(merged, by_name=True, by_alias=False)
                 assets_store[pk] = row
                 return row
 
@@ -304,17 +306,16 @@ def test_full_surface_crud_autoset_tph_list_cursor_and_csv(tmp_path: Path) -> No
             bound = model_cls.model_validate(alone)
             assert (bound.statusLabel, bound.code) == (alone["code"], None), model_cls.__name__
             assert bound.model_fields_set == {"contentType", "atType", "statusLabel"}, model_cls.__name__
-            assert model_cls(statusLabel="by-attribute", **{"content-type": "a", "@type": "b"}).statusLabel == "by-attribute"
 
         # 1. POST with spoofed created_at (@autoSet onCreate) and omitted @default status-code.
         spoofed_body = {**rec_case["createValid"], "created_at": "1999-01-01T00:00:00Z"}
         r_create = client.post("/api/records", json=spoofed_body)
         assert r_create.status_code == 201, r_create.text
-        # #2: _auto_set_stamp_step stamps "created_at", never "createdAt", and overwrites spoofed value.
-        assert "created_at" in created_dtos[-1]
-        assert "createdAt" not in created_dtos[-1]
-        assert isinstance(created_dtos[-1]["created_at"], datetime.datetime)
-        assert created_dtos[-1]["created_at"].year >= 2026
+        # #2: _auto_set_stamp_step stamps "createdAt", never "created_at", and overwrites spoofed value.
+        assert "createdAt" in created_dtos[-1]
+        assert "created_at" not in created_dtos[-1]
+        assert isinstance(created_dtos[-1]["createdAt"], datetime.datetime)
+        assert created_dtos[-1]["createdAt"].year >= 2026
 
         body = r_create.json()
         for k in rec_case["expectedReadKeys"]:
@@ -340,11 +341,11 @@ def test_full_surface_crud_autoset_tph_list_cursor_and_csv(tmp_path: Path) -> No
         # 2. PATCH only renamed fields + spoofed onCreate created_at (#2 & #3).
         r_patch = client.patch("/api/records/1", json=rec_case["patchOnlyRenamed"])
         assert r_patch.status_code == 200, r_patch.text
-        assert "created_at" not in updated_dtos[-1], f"onCreate @autoSet was not popped: {updated_dtos[-1]}"
-        assert "createdAt" not in updated_dtos[-1]
-        assert "updated_at" in updated_dtos[-1], f"onUpdate @autoSet was not stamped: {updated_dtos[-1]}"
-        assert "updatedAt" not in updated_dtos[-1]
-        assert updated_dtos[-1]["content-type"] == "application/xml"
+        assert "createdAt" not in updated_dtos[-1], f"onCreate @autoSet was not popped: {updated_dtos[-1]}"
+        assert "created_at" not in updated_dtos[-1]
+        assert "updatedAt" in updated_dtos[-1], f"onUpdate @autoSet was not stamped: {updated_dtos[-1]}"
+        assert "updated_at" not in updated_dtos[-1]
+        assert updated_dtos[-1]["contentType"] == "application/xml"
 
         # PATCH null on @required renamed field -> 400.
         r_null = client.patch("/api/records/1", json=rec_case["patchNullRequired"])
@@ -401,11 +402,11 @@ def test_full_surface_crud_autoset_tph_list_cursor_and_csv(tmp_path: Path) -> No
         # Default sort order on created_at -> desc.
         list_queries.clear()
         assert client.get(f"/api/records?sort={list_case['sortDefaultOrder']}").status_code == 200
-        assert list_queries[-1].sort[0].field == "created_at"
+        assert list_queries[-1].sort[0].field == "createdAt"
         assert list_queries[-1].sort[0].order == list_case["expectedSortDefaultDir"]
 
-        # #4: _IDENTITY uses "record_id" (not "id").
-        assert rec_router_mod._IDENTITY == ("record_id",)
+        # #4: _IDENTITY names the key the way the repository does.
+        assert rec_router_mod._IDENTITY == ("id",)
 
         # #4 & #7: Keyset pagination with renamed PK over Pydantic Record model rows.
         r_page1 = client.get(f"/api/records?sort={list_case['sortRenamedPk']}&limit=1&withNext=1")
@@ -458,7 +459,7 @@ def test_full_surface_crud_autoset_tph_list_cursor_and_csv(tmp_path: Path) -> No
         tph_case = FULL_CASES["tph"]
         r_bridge = client.post("/api/assets/bridge", json=tph_case["bridgeCreateWithSpoofedKind"])
         assert r_bridge.status_code == 201, r_bridge.text
-        assert "@kind" not in tph_create_dtos[-1][1], f"@kind was not stripped on POST: {tph_create_dtos[-1]}"
+        assert "kind" not in tph_create_dtos[-1][1], f"@kind was not stripped on POST: {tph_create_dtos[-1]}"
         bridge_body = r_bridge.json()
         assert sorted(bridge_body) == sorted(tph_case["expectedBridgeKeys"])
         assert bridge_body["@kind"] == "Bridge"
@@ -469,7 +470,7 @@ def test_full_surface_crud_autoset_tph_list_cursor_and_csv(tmp_path: Path) -> No
             json={"@kind": "Tunnel", "bridge_span": 150},
         )
         assert r_bridge_patch.status_code == 200, r_bridge_patch.text
-        assert "@kind" not in tph_update_dtos[-1][2], f"@kind was not stripped on PATCH: {tph_update_dtos[-1]}"
+        assert "kind" not in tph_update_dtos[-1][2], f"@kind was not stripped on PATCH: {tph_update_dtos[-1]}"
         assert r_bridge_patch.json()["bridge_span"] == 150
 
         r_tunnel = client.post("/api/assets/tunnel", json=tph_case["tunnelCreate"])

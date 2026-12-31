@@ -25,7 +25,9 @@ from metaobjects.apidocs.naming import snake_case
 from metaobjects.codegen.constants import GENERATED_EDIT_NOTE, GENERATED_MARKER
 from metaobjects.codegen.field_names import field_names_of
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator
+from metaobjects.codegen.generators.tph_plan import tph_plan_for
 from metaobjects.codegen.import_path import ModuleScope, import_line, use_import
+from ..runtime.wire_names_emit import write_names
 from metaobjects.codegen.name_claims import claimed_module_path
 from metaobjects.codegen.operation_walk import (
     Operation,
@@ -40,6 +42,7 @@ from metaobjects.codegen.value_objects import is_provided_value_object, local_na
 from metaobjects.codegen.writer import CodeWriter, PyWriter, group, str_lit
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.wire import WireFormat, wire_of
+from metaobjects.wire_name_tables import renames
 
 from ..runtime import provided_vo_validator as pvv
 
@@ -51,7 +54,7 @@ OWNED_RUNTIME = False
 
 #: The helper runtime modules the emitted routes import. Listed on the registry entry too,
 #: which is what ``eject`` copies.
-RUNTIME_MODULES: tuple[str, ...] = ("constraint_errors", "decimal_wire", "service_runtime")
+RUNTIME_MODULES: tuple[str, ...] = ("constraint_errors", "decimal_wire", "service_runtime", "wire_names")
 
 #: The generated subpackage an owned generator emits the runtime into.
 RUNTIME_SUBPACKAGE = "_runtime"
@@ -118,6 +121,11 @@ def known_constant(op: Operation) -> str:
 def wire_constant(op: Operation) -> str:
     """The constant an answer that leaves fields out is written through: ``_FIND_ACCOUNT_WIRE``."""
     return f"_{snake_case(op.name).upper()}_WIRE"
+
+
+def names_constant(op: Operation) -> str:
+    """The name table of an answer that renames a field: ``_FIND_ACCOUNT_NAMES``."""
+    return f"_{snake_case(op.name).upper()}_NAMES"
 
 
 def path_param(variable: str) -> str:
@@ -229,10 +237,29 @@ class ServiceRoutesGenerator:
         settings = f'decimals="{wire.decimals}", null_members="{wire.null_members}"'
         w.line(f"_WIRE = WireOutput({settings})")
         for op in pkg.operations:
-            if hidden := self.hidden_fields(op):
+            if entities := self.renamed_output(op):
+                # The table renames the answer and drops the hidden members, row by row.
+                constant = names_constant(op)
+                write_names(w, entities, constant, _runtime_module("wire_names", scope))
+                w.gap()
+                w.line(f"{wire_constant(op)} = WireOutput({settings}, names={constant})")
+            elif hidden := self.hidden_fields(op):
                 w.gap()
                 names = "".join(f"{str_lit(n)}, " for n in hidden).rstrip()
                 w.line(f"{wire_constant(op)} = WireOutput({settings}, hidden=({names}))")
+
+    def renamed_output(self, op: Operation) -> list[MetaObject]:
+        """*op*'s answer type (with its subtypes, after it) when a field of one of them has a
+        ``@jsonName``, else nothing."""
+        if op.output is None:
+            return []
+        index = {o.resolution_key(): o for o in op.output.root().children() if isinstance(o, MetaObject)}
+        plan = tph_plan_for(op.output, index)
+        entities = [op.output, *(s.entity for s in plan.subtypes if s.entity is not op.output)] if plan else [op.output]
+        if not any(renames(e) for e in entities):
+            return []
+        self.hidden_fields(op)  # refuses an answer that would carry a secret it cannot leave out
+        return entities
 
     def hidden_fields(self, op: Operation) -> list[str]:
         """The credential fields left out of *op*'s answer, as its entity's own routes leave them
@@ -265,6 +292,11 @@ class ServiceRoutesGenerator:
             return
         for name in ("pydantic_issues", "unknown_body_keys", "unreadable_body_issues", "validation_envelope"):
             w.use(name, errors)
+        by_json_name = (
+            ", by_alias=True, by_name=False"
+            if any(op.input is not None and renames(op.input) for op in pkg.operations)
+            else ""
+        )
         provided_inputs = [
             op.input
             for op in pkg.operations
@@ -297,7 +329,7 @@ class ServiceRoutesGenerator:
                         raise {refusal}(400, {{"error": "unknown_fields", "fields": unknown}})
                     try:
                         target: Any = Annotated[model, AfterValidator(validator)] if validator is not None else model
-                        return TypeAdapter(target).validate_python(given)
+                        return TypeAdapter(target).validate_python(given{by_json_name})
                     except ValidationError as exc:
                         raise {refusal}(400, validation_envelope(pydantic_issues(exc.errors()))) from None
             ''')
@@ -317,7 +349,7 @@ class ServiceRoutesGenerator:
                 if unknown:
                     raise {refusal}(400, {{"error": "unknown_fields", "fields": unknown}})
                 try:
-                    return model.model_validate(given)
+                    return model.model_validate(given{by_json_name})
                 except ValidationError as exc:
                     raise {refusal}(400, validation_envelope(pydantic_issues(exc.errors()))) from None
         ''')
@@ -398,7 +430,7 @@ class ServiceRoutesGenerator:
             w.line("return Response(status_code=204)")
         else:
             w.use("render_wire", _runtime_module("decimal_wire", scope))
-            w.line(f"return render_wire({call}, {wire_constant(op) if self.hidden_fields(op) else '_WIRE'})")
+            w.line(f"return render_wire({call}, {wire_constant(op) if self.renamed_output(op) or self.hidden_fields(op) else '_WIRE'})")
         w.dedent()
         w.open(f"except {refusal} as exc:")
         w.line("return JSONResponse(status_code=exc.status, content=exc.body)")

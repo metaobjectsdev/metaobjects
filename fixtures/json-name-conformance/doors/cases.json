@@ -1547,8 +1547,7 @@
             "x",
             "id",
             "kind",
-            "tag",
-            "bridge_span"
+            "tag"
           ],
           "stored": {
             "object": "Bridge",
@@ -1710,7 +1709,7 @@
             "@kind": "Tunnel",
             "tag-x": "t2",
             "span": 22,
-            "mark": "Long tunnel",
+            "mark": "Renamed",
             "x": "ty"
           },
           "absent": [

@@ -12,8 +12,8 @@ identifier and pairs an escaped field with ``Field(alias="<declared>")`` and
 metadata name, JSON wire name, and database column stay as written.
 
 Where one field's attribute name is another field's JSON name (:func:`shadowed_attribute_names`),
-the model leaves ``populate_by_name`` off and names each member's accepted keys itself, so input
-under a shared key only ever means the field it is the JSON name of.
+the model leaves ``populate_by_name`` off, so a key only ever means the field it is the JSON name of,
+and generated code that builds the model passes those members under their JSON names.
 
 When two distinct fields on one object map to the same Python attribute name (for
 example ``from`` and ``from_``, or ``_links`` and ``links_``),

@@ -3,7 +3,7 @@
 Two kinds of module live here, and eject copies both into the adopter's
 ``codegen/runtime/`` (helper tier, not core: ADR-0034 Amendment 3).
 
-``filter_parser``, ``list_query``, ``list_query_sql``, ``constraint_errors`` and ``decimal_wire`` are
+``filter_parser``, ``list_query``, ``list_query_sql``, ``constraint_errors``, ``decimal_wire`` and ``wire_names`` are
 what generated routers and hand-written repositories import. Generated
 code from the PACKAGED ``routes`` generator imports them from this package directly; an
 owned ``routes`` emits the adopter's copy into the generated package instead. So each must

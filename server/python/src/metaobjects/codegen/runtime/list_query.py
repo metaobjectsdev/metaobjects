@@ -23,6 +23,8 @@ from dataclasses import dataclass, field as dc_field, replace
 from typing import Any, Literal
 from urllib.parse import unquote
 
+from .wire_names import WireBody, WireRows
+
 MAX_NESTING = 5
 MAX_IN_LIST = 100
 MAX_SORT_KEYS = 3
@@ -131,6 +133,11 @@ class ListRules:
     values: Mapping[str, FilterRule] = dc_field(default_factory=dict)
     #: The route answers ``?format=``, so it is never a bare field.
     reserves_format: bool = False
+    #: Model name per word the client names a renamed field by (``@jsonName``). The query handed
+    #: to the repository names every field by its model name; *identity* is already in them.
+    models: Mapping[str, str] = dc_field(default_factory=dict)
+    #: Per word that names a different field in each subtype of a table, where to use it.
+    elsewhere: Mapping[str, str] = dc_field(default_factory=dict)
 
 
 def filter_rules(
@@ -194,6 +201,8 @@ class ListQuery:
     after: str | None = None
     #: Per int-backed enum field, the number the column stores for each member symbol.
     stored: Mapping[str, Mapping[str, int]] = dc_field(default_factory=dict)
+    #: The client's word for each renamed field this query names, by model name.
+    words: Mapping[str, str] = dc_field(default_factory=dict)
 
 
 class ListQueryRefusal(ValueError):
@@ -478,6 +487,18 @@ def _leaf(name: str, rule: FilterRule, op: str, operand: str) -> FilterLeaf:
     return FilterLeaf(name, op, _operand(operand, rule, name, op), operand)
 
 
+def _unclear(word: str, rules: ListRules) -> dict[str, str]:
+    """The ``message`` a refusal of *word* carries when it is a word of a subtype route."""
+    return {"message": rules.elsewhere[word]} if word in rules.elsewhere else {}
+
+
+def _to_models(node: FilterNode, models: Mapping[str, str]) -> FilterNode:
+    """*node* with every field under its model name."""
+    if isinstance(node, FilterLeaf):
+        return replace(node, field=models.get(node.field, node.field))
+    return replace(node, nodes=tuple(_to_models(c, models) for c in node.nodes))
+
+
 def _node(node: dict[str, Any], rules: ListRules, depth: int) -> FilterNode | None:
     if depth > MAX_NESTING:
         raise ListQueryRefusal(ERROR_NESTING, limit=MAX_NESTING)
@@ -500,7 +521,9 @@ def _node(node: dict[str, Any], rules: ListRules, depth: int) -> FilterNode | No
             continue
         rule = rules.filters.get(key)
         if rule is None:
-            raise ListQueryRefusal(ERROR_FILTER_FIELD, field=key, allowed=list(rules.filters))
+            raise ListQueryRefusal(
+                ERROR_FILTER_FIELD, field=key, allowed=list(rules.filters), **_unclear(key, rules)
+            )
         if isinstance(value, dict):
             parts.extend(_leaf(key, rule, op, _text(operand)) for op, operand in _entries(value))
         else:
@@ -539,17 +562,20 @@ def _page_bound(query: dict[str, Any], param: str) -> int | None:
 def _sort_key(spec: str, rules: ListRules) -> ListSort:
     parts = spec.split(":")
     name = parts[0]
+    refusal = ListQueryRefusal(
+        ERROR_SORT, field=name, expected=SORT_EXPECTED, allowed=list(rules.sort), **_unclear(name, rules)
+    )
     rule = rules.sort.get(name)
     if rule is None or len(parts) > 3:
-        raise ListQueryRefusal(ERROR_SORT, field=name, expected=SORT_EXPECTED, allowed=list(rules.sort))
+        raise refusal
     order = (rule.default_order if len(parts) == 1 else parts[1]).lower()
     if order not in (ORDER_ASC, ORDER_DESC):
-        raise ListQueryRefusal(ERROR_SORT, field=name, expected=SORT_EXPECTED, allowed=list(rules.sort))
+        raise refusal
     text_case: Literal["insensitive", "sensitive"] | None = None
     if len(parts) == 3:
         case_raw = parts[2]
         if case_raw not in TEXT_SORT_CASE_VALUES or case_raw not in rule.text_sort_cases:
-            raise ListQueryRefusal(ERROR_SORT, field=name, expected=SORT_EXPECTED, allowed=list(rules.sort))
+            raise refusal
         text_case = "insensitive" if case_raw == TEXT_SORT_CASE_INSENSITIVE else "sensitive"
     return ListSort(name, "asc" if order == ORDER_ASC else "desc", text_case)
 
@@ -633,6 +659,14 @@ def parse_list_query(raw_query: str, rules: ListRules) -> ListQuery:
         if not isinstance(raw_after, str) or raw_after == "":
             raise broken_marker_refusal(raw_after)
         after = raw_after
+    models = rules.models
+    if models:
+        # Refusals above name the client's words; from here on a field has its model name.
+        node = None if node is None else _to_models(node, models)
+        sort = tuple(replace(k, field=models.get(k.field, k.field)) for k in sort)
+        if search is not None:
+            search = replace(search, fields=tuple(models.get(f, f) for f in search.fields))
+    values_by_field = {models.get(name, name): rule for name, rule in rules.values.items()}
     if after is not None and rules.identity:
         try:
             values = decode_marker(after, sort, rules.identity)
@@ -643,10 +677,11 @@ def parse_list_query(raw_query: str, rules: ListRules) -> ListQuery:
                 if value is not None and not isinstance(value, str):
                     raise broken_marker_refusal(after)
                 continue
-            if not _marker_value_fits(value, rules.values.get(key.field)):
+            if not _marker_value_fits(value, values_by_field.get(key.field)):
                 raise broken_marker_refusal(after)
-    stored = {name: rule.stored for name, rule in rules.values.items() if rule.stored}
-    return ListQuery(node, search, sort, limit, offset, with_more, with_next, after, stored)
+    stored = {name: rule.stored for name, rule in values_by_field.items() if rule.stored}
+    words = {model: word for word, model in models.items()}
+    return ListQuery(node, search, sort, limit, offset, with_more, with_next, after, stored, words)
 
 
 # ---------------------------------------------------------------------------
@@ -679,23 +714,13 @@ def _marker_value(value: Any) -> Any:
 
 
 def _row_value(row: Any, name: str) -> Any:
+    """The value of the field *name* (a model name) on a row the repository returned."""
     if isinstance(row, Mapping):
         return row.get(name)
     model_fields = getattr(type(row), "model_fields", None)
-    if isinstance(model_fields, Mapping):
-        for py_name, field_info in model_fields.items():
-            ser_alias = getattr(field_info, "serialization_alias", None)
-            alias = getattr(field_info, "alias", None)
-            wire = ser_alias if isinstance(ser_alias, str) else alias
-            if wire == name:
-                return getattr(row, py_name, None)
-        if name in model_fields:
-            field_info = model_fields[name]
-            ser_alias = getattr(field_info, "serialization_alias", None)
-            alias = getattr(field_info, "alias", None)
-            if ser_alias is None and alias is None:
-                return getattr(row, name, None)
-        return None
+    # A name Python or Pydantic reserves is declared with a trailing underscore.
+    if isinstance(model_fields, Mapping) and name not in model_fields and f"{name}_" in model_fields:
+        name = f"{name}_"
     return getattr(row, name, None)
 
 
@@ -786,7 +811,7 @@ def _marker_value_fits(value: Any, rule: FilterRule | None) -> bool:
 
 
 def list_page_body(
-    wire_rows: Any,
+    wire_rows: WireRows | WireBody,
     *,
     total: int | None = None,
     more: bool | None = None,
@@ -848,9 +873,9 @@ def _unknown_field_refusal(exc: ValueError, query: ListQuery) -> ListQueryRefusa
     kind = getattr(exc, "query_field_kind", None)
     field = getattr(exc, "query_field_name", None)
     if kind == "filter" and field in _filter_fields(query.filter):
-        return ListQueryRefusal(ERROR_FILTER_FIELD, field=field)
+        return ListQueryRefusal(ERROR_FILTER_FIELD, field=query.words.get(field, field))
     if kind == "sort" and any(s.field == field for s in query.sort):
-        return ListQueryRefusal(ERROR_SORT, field=field)
+        return ListQueryRefusal(ERROR_SORT, field=query.words.get(field, field))
     return None
 
 

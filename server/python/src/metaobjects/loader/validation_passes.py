@@ -6089,6 +6089,8 @@ def _validate_json_name_collisions(root: MetaData, errors: list[MetaError]) -> N
             if first is None:
                 seen[json_name] = field
                 continue
+            if first.name == field.name:
+                continue  # one field declared twice: reported as a duplicate, not a collision
             first_own = first.parent is obj
             field_own = field.parent is obj
             if not first_own and not field_own:

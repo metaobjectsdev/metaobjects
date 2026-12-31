@@ -15,6 +15,7 @@ from metaobjects.codegen.writer import Piece, call, flat, kwarg, seq, str_lit
 from metaobjects.codegen.generators.find_inbound import is_xml, response_format_of
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.meta.meta_data import MetaData
+from metaobjects.wire_name_tables import nested_target, renames
 from metaobjects.meta.template import template_constants as tc
 
 
@@ -40,7 +41,9 @@ def _opt_string_attr(field: MetaData, attr_name: str) -> str:
     return fm.py_string_literal(v) if isinstance(v, str) else "None"
 
 
-def _prompt_field_piece(field: MetaData, *, is_json: bool = True) -> Piece:
+def _prompt_field_piece(
+    field: MetaData, *, is_json: bool = True, nested: Piece | None = None
+) -> Piece:
     name = json_name_of(field) if is_json else field.name
     name_lit = str_lit(name)
     req = "True" if fm.is_required(field) else "False"
@@ -52,9 +55,10 @@ def _prompt_field_piece(field: MetaData, *, is_json: bool = True) -> Piece:
         # literal: a Python '#' inline comment would swallow the rest of its line,
         # including a closing bracket, so the literal must carry no comment. The other
         # ports use `/* */` block comments, which are inline-safe; Python has none.
-        return call(
-            "PromptField", [name_lit, "FieldKind.OBJECT", req, kwarg("array", array)]
-        )
+        args: list[Piece] = [name_lit, "FieldKind.OBJECT", req, kwarg("array", array)]
+        if nested is not None:
+            args.append(("nested=", nested))
+        return call("PromptField", args)
 
     example = _opt_string_attr(field, fc.FIELD_ATTR_EXAMPLE)
     instruction = _opt_string_attr(field, fc.FIELD_ATTR_INSTRUCTION)
@@ -81,10 +85,18 @@ def _prompt_field_piece(field: MetaData, *, is_json: bool = True) -> Piece:
     )
 
 
-def spec_piece(vo: MetaData, template: MetaData, root_name: str) -> Piece:
-    """The ``OutputFormatSpec(...)`` literal as a writer piece: a generator on
-    :class:`~metaobjects.codegen.writer.PyWriter` writes it, and it breaks one field per
-    line when it does not fit."""
+def _renamed_object(
+    field: MetaData, template: MetaData, seen: frozenset[str]
+) -> Piece | None:
+    """The spec of the value object *field* holds, when a member of it has a ``@jsonName``:
+    the reply must use that name, so the fragment has to show it."""
+    target = nested_target(field)
+    if target is None or target.resolution_key() in seen or not renames(target):
+        return None
+    return _spec(target, template, target.name, seen | {target.resolution_key()})
+
+
+def _spec(vo: MetaData, template: MetaData, root_name: str, seen: frozenset[str]) -> Piece:
     is_json = not is_xml(response_format_of(template))
     return call(
         "OutputFormatSpec",
@@ -92,9 +104,23 @@ def spec_piece(vo: MetaData, template: MetaData, root_name: str) -> Piece:
             _format_enum(template),
             f'"{root_name}"',
             _prompt_style_enum(template),
-            seq([_prompt_field_piece(f, is_json=is_json) for f in fm.fields(vo)]),
+            seq([
+                _prompt_field_piece(
+                    f,
+                    is_json=is_json,
+                    nested=_renamed_object(f, template, seen) if is_json else None,
+                )
+                for f in fm.fields(vo)
+            ]),
         ],
     )
+
+
+def spec_piece(vo: MetaData, template: MetaData, root_name: str) -> Piece:
+    """The ``OutputFormatSpec(...)`` literal as a writer piece: a generator on
+    :class:`~metaobjects.codegen.writer.PyWriter` writes it, and it breaks one field per
+    line when it does not fit."""
+    return _spec(vo, template, root_name, frozenset())
 
 
 def spec_literal(vo: MetaData, template: MetaData, root_name: str) -> str:

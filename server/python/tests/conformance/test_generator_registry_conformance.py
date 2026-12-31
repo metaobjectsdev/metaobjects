@@ -125,3 +125,16 @@ def test_registry_factories_construct_without_throwing() -> None:
     for name, entry in GENERATOR_REGISTRY.items():
         gen = entry.factory(GeneratorBuildContext())
         assert hasattr(gen, "name"), f"{name}: factory produced a non-Generator"
+
+
+def test_every_python_entry_names_its_json_door() -> None:
+    """Each generator says which case of the JSON-name door corpus drives its output, or why
+    it has no door (``@jsonName``)."""
+    corpus = _find_manifest().parents[1] / "json-name-conformance" / "doors" / "cases.json"
+    cases = {c["name"] for c in json.loads(corpus.read_text(encoding="utf-8"))["cases"]}
+    for name, spec in _manifest_python_slice().items():
+        door = spec.get("jsonDoor")
+        if isinstance(door, dict):
+            assert door.get("none"), f"{name}: a generator with no door says why"
+        else:
+            assert door in cases, f"{name}: jsonDoor {door!r} is not a case the door runner runs"

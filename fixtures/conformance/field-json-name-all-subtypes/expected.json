@@ -63,11 +63,11 @@
             {
               "field.enum": {
                 "name": "fEnum",
+                "@jsonName": "f_enum",
                 "@values": [
                   "A",
                   "B"
-                ],
-                "@jsonName": "f_enum"
+                ]
               }
             },
             {
@@ -97,15 +97,15 @@
             {
               "field.map": {
                 "name": "fMap",
-                "@valueType": "string",
-                "@jsonName": "f_map"
+                "@jsonName": "f_map",
+                "@valueType": "string"
               }
             },
             {
               "field.object": {
                 "name": "fObject",
-                "@objectRef": "demo::NestedItem",
-                "@jsonName": "f_object"
+                "@jsonName": "f_object",
+                "@objectRef": "demo::NestedItem"
               }
             },
             {
