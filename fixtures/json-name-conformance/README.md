@@ -10,3 +10,7 @@ Cross-language conformance corpus for the optional `@jsonName` attribute on `fie
 4. **Load-time collision rejection**: `collisions/duplicate-json-name.json` declares two fields whose effective JSON names collide (one via `@jsonName`, one via field name) and must fail load with `ERR_JSON_NAME_COLLISION` naming both fields.
 
 Every port's conformance test loads `model/meta.json-name.json`, generates, compiles/lints, **reads and writes** `payload.json` verifying exact wire keys and values, verifies database column names match `expectedColumns`, verifies filter/sort allowlists use the JSON names, and verifies `collisions/duplicate-json-name.json` fails load with `ERR_JSON_NAME_COLLISION`.
+
+## Full-surface suite (`full-surface/`)
+
+`full-surface/` adds a cross-language full-surface model (`model/meta.json-name-full.json`), flattened-storage model (`model/meta.json-name-flattened.json`), prompt templates (`prompts/`), and shared test cases (`cases.json`) exercising read, write, nested VOs, list/filter/sort/keyset pagination, CSV export, TPH discriminator & sibling columns, view groups, keyed operations, lifecycles, template/prompt payload & reply separation, and validation error paths.

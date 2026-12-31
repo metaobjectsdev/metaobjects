@@ -1,0 +1,148 @@
+{
+  "schema": "json-name-full-surface.v1",
+  "record": {
+    "createValid": {
+      "content-type": "application/json",
+      "@type": "WebhookEvent",
+      "$tag": "v1",
+      "unit_price": "12.50",
+      "legacy_code": 42,
+      "code": "active-label",
+      "secret_key": "top-secret",
+      "class": "public-tier",
+      "api_envelope": {
+        "mime-type": "text/plain",
+        "@type": "Inner",
+        "$tag": "nested"
+      },
+      "line_items": [
+        { "mime-type": "text/csv", "@type": "Row", "$tag": "r1" }
+      ],
+      "meta_labels": {
+        "primary": { "mime-type": "text/html", "@type": "Tag", "$tag": "t1" }
+      }
+    },
+    "expectedReadKeys": [
+      "record_id",
+      "content-type",
+      "@type",
+      "$tag",
+      "created_at",
+      "status-code",
+      "unit_price",
+      "legacy_code",
+      "code",
+      "class",
+      "api_envelope",
+      "line_items",
+      "meta_labels",
+      "order_state"
+    ],
+    "forbiddenReadKeys": [
+      "secret_key",
+      "contentType",
+      "atType",
+      "createdAt",
+      "statusCode",
+      "unitPrice",
+      "statusLabel",
+      "publicClass",
+      "envelope",
+      "items",
+      "labels",
+      "orderState"
+    ],
+    "expectedDefaultStatusCode": 200,
+    "patchOnlyRenamed": {
+      "content-type": "application/xml",
+      "created_at": "1999-01-01T00:00:00Z"
+    },
+    "patchNullRequired": {
+      "content-type": null
+    },
+    "invalidNested": {
+      "content-type": "application/json",
+      "@type": "WebhookEvent",
+      "api_envelope": { "mime-type": "this-mime-type-is-definitely-too-long", "@type": "Inner" },
+      "line_items": [{ "mime-type": "this-mime-type-is-definitely-too-long", "@type": "Row" }],
+      "meta_labels": { "k1": { "mime-type": "this-mime-type-is-definitely-too-long", "@type": "Tag" } }
+    },
+    "expectedErrorPaths": {
+      "missingRequired": ["content-type", "@type"],
+      "scalarConstraint": ["content-type"],
+      "nestedSingle": ["api_envelope", "mime-type"],
+      "nestedArray": ["line_items", 0, "mime-type"],
+      "nestedMap": ["meta_labels", "k1", "mime-type"],
+      "groupedCreateView": ["display_name"]
+    },
+    "list": {
+      "filterValid": "filter[content-type][eq]=application/json",
+      "filterSwappedString": "filter[code][eq]=active-label",
+      "filterSwappedInt": "filter[legacy_code][eq]=42",
+      "filterModelNameRejected": "filter[contentType][eq]=application/json",
+      "sortDefaultOrder": "created_at",
+      "expectedSortDefaultDir": "desc",
+      "sortSwappedString": "code:asc",
+      "sortRenamedPk": "record_id:desc",
+      "sortModelNameRejected": "contentType:asc"
+    },
+    "csv": {
+      "expectedHeaders": [
+        "record_id",
+        "content-type",
+        "@type",
+        "$tag",
+        "created_at",
+        "updated_at",
+        "status-code",
+        "unit_price",
+        "legacy_code",
+        "code",
+        "class",
+        "order_state"
+      ],
+      "forbiddenHeaders": [
+        "contentType",
+        "atType",
+        "createdAt",
+        "statusCode",
+        "secret_key"
+      ]
+    }
+  },
+  "tph": {
+    "discriminatorJsonName": "@kind",
+    "bridgeCreate": {
+      "created_at": "2026-12-31T00:00:00Z",
+      "bridge_span": 120
+    },
+    "bridgeCreateWithSpoofedKind": {
+      "@kind": "Tunnel",
+      "created_at": "2026-12-31T00:00:00Z",
+      "bridge_span": 120
+    },
+    "tunnelCreate": {
+      "created_at": "2026-12-31T00:00:00Z",
+      "span": 85
+    },
+    "expectedTunnelKeys": ["asset_id", "@kind", "created_at", "span"],
+    "expectedBridgeKeys": ["asset_id", "@kind", "created_at", "bridge_span"]
+  },
+  "keyedOp": {
+    "operation": "archiveRecord",
+    "pathKeyJsonName": "record_id",
+    "body": { "archive_reason": "obsolete" }
+  },
+  "templatePrompt": {
+    "templateBodyModelNames": "Type: {{contentType}} at {{createdAt}}",
+    "payload": { "contentType": "application/json", "createdAt": "2026-12-31" },
+    "expectedRendered": "Type: application/json at 2026-12-31",
+    "jsonReply": "{\"mime-type\":\"text/plain\",\"@type\":\"Note\",\"$tag\":\"ok\"}",
+    "xmlReply": "<Envelope><mimeType>text/plain</mimeType><atType>Note</atType><dollarTag>ok</dollarTag></Envelope>"
+  },
+  "flattened": {
+    "tsExpectedFlatKeys": ["order_id", "billToStreet", "billToCity", "shipToStreet", "shipToCity"],
+    "tsExpectedWarningSubstrings": ["street", "shipTo"],
+    "nestedPortsExpectedKeys": ["order_id", "billTo", "ship_to"]
+  }
+}

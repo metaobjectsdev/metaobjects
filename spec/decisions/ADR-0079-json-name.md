@@ -66,6 +66,13 @@ every concrete `field.*` subtype and resolved through `extends` (ADR-0039).
   the model and set `@jsonName` on it to keep its JSON wire name.
 - OpenAPI 3.1, JSON Schema 2020-12, validators, REST filter/sort allowlists, and error issue paths
   use the effective JSON name so every HTTP surface speaks one wire vocabulary.
+- CSV export headers and row cells use the effective JSON name (a file leaves the system through the
+  same door as JSON); XML export tags, template/prompt payload slots, database names, and code
+  identifiers keep the model name.
+- When `@jsonName` is declared on a member of a `@storage: flattened` value object, ports that emit
+  flat entity keys (TypeScript) keep `<field><Member>` and emit one clear warning naming the field
+  (no mapping and no refusal, since the same value object may also be used nested elsewhere); ports
+  that keep flattened value objects nested on the JSON wire apply `@jsonName` on the nested member.
 
 ## Consequences
 

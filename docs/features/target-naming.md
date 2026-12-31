@@ -60,8 +60,10 @@ conflict:
 
 Each target owns its own override independently:
 
-- **REST API / HTTP JSON / prompt JSON / OpenAPI** reads `@jsonName` (falling back to `field.name`) and ignores `@fileKey`.
+- **REST API / HTTP JSON / CSV export / JSON prompt replies / OpenAPI** reads `@jsonName` (falling back to `field.name`) and ignores `@fileKey`.
 - **Record files (`json`, `jsonLines`, `keyValue` from `packs/files`)** read `@fileKey` first — **`@fileKey` always wins for files** — and keep their per-file `keys` rule and `field.name` default unchanged. Setting `@jsonName` on a field never changes the key written to or read from a JSON or JSONL record file.
+- **Templates/prompt payload slots, XML tags, database columns, and code identifiers** keep the model name (or `@column`) and are unaffected by `@jsonName`.
+- **Flattened value objects (`@storage: flattened`)**: when a member of a flattened value object carries `@jsonName`, flat wire surfaces (TypeScript) keep `<field><Member>` and emit one clear warning naming the field (no mapping, no refusal, because the same value object may also be used nested elsewhere); nested JSON surfaces apply `@jsonName` on the nested member as usual.
 
 ## Precedence (always metadata-first)
 

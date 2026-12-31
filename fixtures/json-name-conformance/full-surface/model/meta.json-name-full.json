@@ -1,0 +1,186 @@
+{
+  "metadata.root": {
+    "package": "acme::jsonnamefull",
+    "children": [
+      {
+        "object.value": {
+          "name": "Envelope",
+          "children": [
+            { "field.string": { "name": "mimeType", "@jsonName": "mime-type", "@required": true, "@maxLength": 20 } },
+            { "field.string": { "name": "atType", "@jsonName": "@type", "@required": true } },
+            { "field.string": { "name": "dollarTag", "@jsonName": "$tag", "@maxLength": 20 } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "PromptPayload",
+          "children": [
+            { "field.string": { "name": "contentType", "@jsonName": "content-type", "@required": true } },
+            { "field.string": { "name": "createdAt", "@jsonName": "created_at", "@required": true } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Record",
+          "children": [
+            { "source.rdb": { "@table": "full_records" } },
+            { "field.long": { "name": "id", "@jsonName": "record_id", "@filterable": true, "@sortable": true } },
+            { "field.string": { "name": "contentType", "@jsonName": "content-type", "@required": true, "@maxLength": 40, "@filterable": true, "@sortable": true } },
+            { "field.string": { "name": "atType", "@jsonName": "@type", "@required": true, "@filterable": true } },
+            { "field.string": { "name": "dollarTag", "@jsonName": "$tag", "@filterable": true } },
+            { "field.timestamp": { "name": "createdAt", "@jsonName": "created_at", "@autoSet": "onCreate", "@sortable": true, "@sortableDefaultOrder": "desc" } },
+            { "field.timestamp": { "name": "updatedAt", "@jsonName": "updated_at", "@autoSet": "onUpdate" } },
+            { "field.int": { "name": "statusCode", "@jsonName": "status-code", "@default": 200, "@filterable": true, "@sortable": true } },
+            { "field.decimal": { "name": "unitPrice", "@jsonName": "unit_price", "@precision": 8, "@scale": 2 } },
+            { "field.int": { "name": "code", "@jsonName": "legacy_code", "@filterable": true, "@sortable": true } },
+            { "field.string": { "name": "statusLabel", "@jsonName": "code", "@filterable": true, "@sortable": true } },
+            { "field.string": { "name": "class", "@jsonName": "secret_key", "@secret": true } },
+            { "field.string": { "name": "publicClass", "@jsonName": "class" } },
+            { "field.object": { "name": "envelope", "@objectRef": "Envelope", "@storage": "jsonb", "@jsonName": "api_envelope" } },
+            { "field.object": { "name": "items", "@objectRef": "Envelope", "@storage": "jsonb", "isArray": true, "@jsonName": "line_items" } },
+            { "field.map": { "name": "labels", "@objectRef": "Envelope", "@jsonName": "meta_labels" } },
+            {
+              "field.enum": {
+                "name": "orderState",
+                "@jsonName": "order_state",
+                "@values": ["draft", "active", "archived"],
+                "@default": "draft",
+                "children": [
+                  {
+                    "transition.action": {
+                      "name": "activate",
+                      "@from": ["draft"],
+                      "@to": "active",
+                      "@condition": {
+                        "op": "gt",
+                        "left": { "field": "unitPrice" },
+                        "right": { "value": 0 }
+                      }
+                    }
+                  },
+                  { "transition.action": { "name": "archive", "@from": ["active"], "@to": "archived" } }
+                ]
+              }
+            },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "GroupedRecord",
+          "children": [
+            { "source.rdb": { "@table": "grouped_records" } },
+            { "field.long": { "name": "id", "@jsonName": "record_id" } },
+            {
+              "field.string": {
+                "name": "displayName",
+                "@jsonName": "display_name",
+                "@required": true,
+                "children": [
+                  {
+                    "view.text": {
+                      "name": "create",
+                      "children": [
+                        { "validator.length": { "name": "minLen", "@min": 3, "@max": 20 } }
+                      ]
+                    }
+                  },
+                  {
+                    "view.text": {
+                      "name": "update",
+                      "children": [
+                        { "validator.length": { "name": "minLen", "@min": 3, "@max": 20 } }
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            { "field.object": { "name": "envelope", "@objectRef": "Envelope", "@storage": "jsonb", "@jsonName": "api_envelope" } },
+            { "group.views": { "name": "create", "@views": ["displayName.create", "envelope"] } },
+            { "group.views": { "name": "update", "@views": ["displayName.update", "envelope"] } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Asset",
+          "@discriminator": "kind",
+          "children": [
+            { "source.rdb": { "@table": "assets" } },
+            { "field.long": { "name": "id", "@jsonName": "asset_id", "@filterable": true, "@sortable": true } },
+            { "field.enum": { "name": "kind", "@jsonName": "@kind", "@values": ["Bridge", "Tunnel"], "@filterable": true } },
+            { "field.string": { "name": "createdAt", "@jsonName": "created_at", "@required": true, "@filterable": true, "@sortable": true } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "BridgeAsset",
+          "extends": "Asset",
+          "@discriminatorValue": "Bridge",
+          "children": [
+            { "field.int": { "name": "span", "@jsonName": "bridge_span", "@required": true, "@filterable": true, "@sortable": true } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "TunnelAsset",
+          "extends": "Asset",
+          "@discriminatorValue": "Tunnel",
+          "children": [
+            { "field.int": { "name": "span", "@required": true, "@filterable": true, "@sortable": true } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ArchiveInput",
+          "children": [
+            { "field.long": { "name": "recordId", "extends": "Record.id" } },
+            { "field.string": { "name": "reason", "@jsonName": "archive_reason", "@required": true, "@maxLength": 100 } }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "RecordApi",
+          "children": [
+            {
+              "operation.command": {
+                "name": "archiveRecord",
+                "@inputRef": "ArchiveInput",
+                "@outputRef": "Record",
+                "@public": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "template.prompt": {
+          "name": "SummarizeJson",
+          "@payloadRef": "PromptPayload",
+          "@responseRef": "Envelope",
+          "@responseFormat": "json",
+          "@textRef": "prompts/summarize.mustache"
+        }
+      },
+      {
+        "template.prompt": {
+          "name": "SummarizeXml",
+          "@payloadRef": "PromptPayload",
+          "@responseRef": "Envelope",
+          "@responseFormat": "xml",
+          "@textRef": "prompts/summarize-xml.mustache"
+        }
+      }
+    ]
+  }
+}
