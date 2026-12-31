@@ -4,10 +4,11 @@
 import type { CapabilityList, CapabilityRow, GeneratorManifest, TypeRegistryEntry } from "../../server/typescript/packages/sdk/src/agent-context/capabilities.js";
 import { joinNames } from "../../server/typescript/packages/sdk/src/agent-context/joined-capabilities.js";
 import { RETIRED_COMMANDS } from "./port-inventories.js";
-import { type Gap, LANGUAGES, type Row, TOLD_STATES } from "../port-answers.mjs";
+import { DIFFERENCES_PAGE } from "./port-page.js";
+import { type Gap, LANGUAGES, type Row, stated, TOLD_STATES } from "../port-answers.mjs";
 
 /** The public page every message ends with. Its anchors are the ids of the rows. */
-const PAGE = "https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/language-differences.md#";
+const PAGE = `https://github.com/metaobjectsdev/metaobjects/blob/main/${DIFFERENCES_PAGE}#`;
 
 /** Where each language's tool keeps its file, relative to the repository root. */
 export const MESSAGE_FILES: Record<string, string> = {
@@ -59,12 +60,6 @@ function worksIn(have: string[], row: Row, names: Record<string, string>): strin
   const partly = have.filter((l) => state(l) === "partly").map((l) => names[l] ?? l);
   if (full.length === 0) return partly.length === 0 ? "" : `It works partly in ${joinNames(partly)}. `;
   return `It works in ${joinNames(full)}${partly.length === 0 ? "" : `, and partly in ${joinNames(partly)}`}. `;
-}
-
-/** A language's written gap: its own, or, for Kotlin, the one it takes from Java. */
-function stated(row: Row, language: string): Gap | undefined {
-  const gap = row.gaps[language];
-  return gap?.state === undefined && gap?.through !== undefined ? row.gaps[gap.through] : gap;
 }
 
 const told = (gap: Gap | undefined): gap is Gap => gap?.state !== undefined && TOLD_STATES.includes(gap.state);

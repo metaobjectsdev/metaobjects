@@ -3,10 +3,10 @@
 // the pull request's last job reads is current.
 //
 // It also writes what each language's tool says to a user who asks for a feature the language lacks
-// (lib/port-messages.ts).
+// (lib/port-messages.ts), and the tables of features by language in the public pages (lib/port-page.ts).
 //
-//   bun scripts/build-port-answers.ts           write agent-context/shared/generated/port-answers.json
-//                                               and one message file per language
+//   bun scripts/build-port-answers.ts           write agent-context/shared/generated/port-answers.json,
+//                                               one message file per language and the pages' tables
 //   bun scripts/build-port-answers.ts --check   exit 1, one line per problem, writing nothing
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -14,6 +14,7 @@ import { type CapabilityList, type CapabilityRow, type GeneratorManifest, loadCa
 import { portDisplayNames } from "../server/typescript/packages/sdk/src/agent-context/joined-capabilities.js";
 import { commandNames, commandsByLanguage, settingNames } from "./lib/port-inventories.js";
 import { buildPortMessages, MESSAGE_FILES, type PortMessages, renderMessages } from "./lib/port-messages.js";
+import { buildPages } from "./lib/port-page.js";
 import { expandProof, type Gap, gapProblems, globPattern, LANGUAGES, PORT_ANSWERS_FILE, type Row, unnamedCases, unnamedFolders, unprovedRows } from "./port-answers.mjs";
 
 /** What the pull request's last job reads. `noFeature` is the folders whose proof lines it ignores. */
@@ -141,10 +142,12 @@ export function buildPortAnswers(repoRoot: string, list: CapabilityList = loadCa
 
 if (import.meta.main) {
   const root = resolve(import.meta.dirname, "..");
-  const { rows, noFeature, messages, problems } = buildPortAnswers(root);
+  const list = loadCapabilityList(join(root, "agent-context"));
+  const { rows, noFeature, messages, problems } = buildPortAnswers(root, list);
   const files: Array<[string, string]> = [
     [PORT_ANSWERS_FILE, `${JSON.stringify({ $comment: "GENERATED from agent-context/shared/capabilities.yaml by scripts/build-port-answers.ts. Do not edit.", noFeature, rows }, null, 1)}\n`],
     ...Object.entries(messages).map(([language, m]): [string, string] => [MESSAGE_FILES[language]!, renderMessages(language, m)]),
+    ...buildPages(root, { list, rows, names: portDisplayNames(join(root, "agent-context")) }),
   ];
   const stale = files.filter(([path, body]) => !existsSync(join(root, path)) || readFileSync(join(root, path), "utf8") !== body);
   const check = process.argv.includes("--check");

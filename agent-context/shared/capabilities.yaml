@@ -50,6 +50,9 @@
 #     (`timers.generate`), or a word of the model: `source.rdb[@kind=tableFunction]`,
 #     `relationship.*[!@through]`. A `refused` gap stops the tool there; any other prints a warning;
 #   - `quiet`, in the gap or for the whole row: the reason why the tool says nothing.
+# The public tables of features by language are written from this list too, by the same script: the page
+# docs/features/language-differences.md, the README's short table and the table of docs/CONFORMANCE.md.
+#
 # A new shared test folder, setting or command stops the build until a row, or `noFeature` at the end
 # of this file, names it. The checks: scripts/build-port-answers.ts and scripts/port-answers.mjs.
 #
@@ -470,7 +473,15 @@ rows:
   - id: source-rdb
     capability: Relational sources and physical names
     requirements: [sourceRdb, unmanaged]
-    proof: [persistence-conformance/queries/schema-qualified-same-name.yaml, "shared-table-conformance/cases.json#*"]
+    proof:
+      - persistence-conformance/queries/schema-qualified-same-name.yaml
+      - persistence-conformance/queries/list-programs-sorted.yaml
+      - persistence-conformance/queries/sort-desc-non-id.yaml
+      - persistence-conformance/queries/pagination-limit-offset.yaml
+      - persistence-conformance/queries/filter-in-with-second-predicate.yaml
+      - persistence-conformance/queries/filter-is-null.yaml
+      - persistence-conformance/queries/filter-range-and.yaml
+      - shared-table-conformance/cases.json#*
     gaps:
       kotlin:
         through: java
@@ -2042,6 +2053,7 @@ rows:
     proof:
       - api-contract-conformance/scenarios/*
       - api-contract-conformance/declared-sort/scenarios/*
+      - api-contract-conformance/text-sort-case/scenarios/*
       - api-contract-conformance/request-key-filters/scenarios/*
       - api-contract-conformance/groups/scenarios/*
     section: crosscutting
@@ -2498,6 +2510,7 @@ rows:
       - "!conformance/template-doc-document"
       - "!conformance/template-doc-email"
       - yaml-conformance/*
+      - screen-map-conformance/expected.json
     quiet: 'The tool cannot see it: the reader has already turned the text into a number.'
     gaps:
       csharp:
@@ -2732,7 +2745,6 @@ noFeature:
   corpora:
     generator-registry-conformance: "The list of generators each language ships, held to its real ones; every row that names a generator reads it."
     writer-conformance: "How a generator lays out text inside one language; an adopter sees it only as generated code."
-    requirement-harness: "One skipped slot per promise, written before a language could answer from its own tests."
     template-codegen-conformance/expected: "What the case in `spec.json` must write."
     template-codegen-conformance/metadata: "The model of the case in `spec.json`."
     template-codegen-conformance/templates: "The templates of the case in `spec.json`."

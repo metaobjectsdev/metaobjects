@@ -21,7 +21,7 @@ The contract has two halves: the **URL grammar** (paths + query-string
 shape) and the **wire format** (JSON request / response bodies). Both
 halves are language-agnostic and stable across all six shipped
 language ports. Every port ships a generated route implementation today
-(see "Per-port route codegen status" below). That route code is a
+(see [Which language serves what](#which-language-serves-what)). That route code is a
 [reference helper](own-your-codegen.md): it implements this contract on the
 reference fixtures, and you eject it and own the copy when you need to change
 it. The contract is what stays fixed.
@@ -896,16 +896,20 @@ Responses may carry additional diagnostic members beyond `field` (TS adds `op`,
 Outside those four, treat any 4xx as user-facing and any 5xx as retryable /
 log-only.
 
-## Per-port route codegen status
+## Which language serves what
 
-| Port | Route codegen | Notes |
-|---|---|---|
-| TypeScript | shipped — `@metaobjectsdev/codegen-ts` `routesFile()` → Fastify (`@metaobjectsdev/runtime-ts/drizzle-fastify`) AND `routesFileHono()` → Hono (`@metaobjectsdev/runtime-ts/hono`) | Reference implementation; full filter/sort + `withCount` support. Both flavors emit byte-identical on-the-wire responses for the same metadata (same envelopes, same status codes, same filter operator parser), so consumers can pick the server framework that matches their runtime (Fastify for long-lived Node, Hono for Workers / Bun / edge). |
-| C# | shipped — `MetaObjects.Codegen` `RoutesGenerator` → ASP.NET Minimal API | `MapGet` / `MapPost` / `MapPut` / `MapDelete` mounted under `apiPrefix`; full CRUD and list query (`?format=csv` when `report-export` is wired). Sorts unmarked fields by default unless opted into `RoutesSort.Declared`. |
-| Java | shipped — `metaobjects-codegen-spring` `SpringControllerGenerator` + `SpringDtoGenerator` + `SpringRepositoryGenerator` → Spring `@RestController` (Spring Boot 3.x / Spring Web MVC) | One controller per writable entity (`source.rdb @kind="table"`) plus a READ-ONLY one per view-kind `object.projection` (F22, see "Read-only projections" below); 5 CRUD endpoints (GET list / GET by id / POST / PATCH + PUT / DELETE); full list query (multi-sort, `?limit/?offset`, `?withCount=1`, `?withMore=1`, `?withNext=1`/`?after=`, `?search=`, `filter[or]`/`filter[and]`, `?format=csv` when `report-export` is wired), 404 + 400 envelopes per the contract. Java 21 record DTOs for request/response; a `<Entity>Repository` interface the consumer implements against their persistence layer (JPA / jOOQ / JDBC). Filter and sort rules ship via the generated `<Entity>FilterAllowlist` (`SpringFilterAllowlistGenerator`) + `ListQueryParser` / `ListMarker` / `ListQuerySql`. |
-| Kotlin | shipped — `metaobjects-codegen-kotlin` `KotlinSpringControllerGenerator` → Spring `@RestController` | One controller per writable entity (`source.rdb @kind="table"`) plus a READ-ONLY one per view-kind `object.projection` (F22, see "Read-only projections" below); 5 CRUD endpoints (GET list / GET by id / POST / PATCH+PUT / DELETE); full list query (multi-sort, `?limit/?offset`, `?withCount=1`, `?withMore=1`, `?withNext=1`/`?after=`, `?search=`, `filter[or]`/`filter[and]`, `?format=csv` when `report-export` is wired), 404 + 400 envelopes per the contract. Filter and sort rules ship via the generated `<Entity>FilterAllowlist` (`KotlinFilterAllowlistGenerator`) + the emitted `ListQueryParser` / `ListMarker` / `ListQueryExposed`. |
-| Python | shipped — `metaobjects.codegen.generators.router_generator` → FastAPI `APIRouter` | One router per writable entity (`source.rdb @kind="table"`) plus a READ-ONLY one per view-kind `object.projection` (F22, see "Read-only projections" below); 5 CRUD endpoints (GET list / GET by id / POST / PATCH+PUT / DELETE); 404 + 400 envelopes per the contract; `?format=csv` when `report-export` is wired. The router parses the full list query (multi-sort, `?limit/?offset`, `?withCount=1`, `?withMore=1`, `?withNext=1`/`?after=`, `?search=`, `filter[or]`/`filter[and]`) via `<entity>_filter_allowlist.py` + `list_query` and passes it to the consumer's repository `Protocol`, whose default raises `UnsupportedListQuery` until implemented (consumer wires the repository via FastAPI `app.dependency_overrides`). |
-| Rust | shipped — `metaobjects-codegen` `service-routes` → axum (`meta_http` + `meta_service` + `meta_store`) | Per-entity CRUD, write-through, secret-fields, full entity list query (`meta_http/src/list_query.rs` + store: multi-sort, `?search=`, `filter[or]`/`filter[and]`, `?withCount=1`, `?withMore=1`, `?withNext=1`/`?after=`, entity `?format=csv`), key-types, guarded routes, declared operations, and business-rules lifecycle enforcement (`state_managed`, guarded updates). Also M:N traversal, projection, report and TPH routes, with `?format=csv` on projection and report lists (a report list pages like an entity list; there is no `report-export`). The shared `projection`, `report`, `tph`, TPH-scoped `m2m`, `jsonb`, `decimal` and `duration` API tests are not run yet (ledgered in `api_contract.rs`). |
+All six ports generate routes for this contract. Which part works in which language, and the reason where one
+does not, is in [What differs by language](language-differences.md#rest-routes); the framework and the
+generator of each port are in
+[What each language does its own way](language-differences.md#what-each-language-does-its-own-way).
+
+- **TypeScript** has two flavours, `routesFile()` for Fastify and `routesFileHono()` for Hono. Both answer with
+  the same bytes, so choose by where the server runs: Fastify for a long-lived Node process, Hono for Workers,
+  Bun and the edge.
+- **Java and Python** routes call a repository that you write. Java gets a `<Entity>Repository` interface to
+  implement with JPA, jOOQ or JDBC. Python gets a repository `Protocol` that you wire through FastAPI
+  `app.dependency_overrides`; its default raises `UnsupportedListQuery` for the richer list queries until you
+  define them.
 
 ## Credentials and excluded fields
 

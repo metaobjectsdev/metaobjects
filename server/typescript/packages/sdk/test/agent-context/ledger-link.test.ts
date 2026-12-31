@@ -119,9 +119,7 @@ describe("the real ledger", () => {
     const ledger = await loadLedger(join(REPO_ROOT, "metaobjects"));
     const fieldString = resolveRef(ledger, "fieldString");
     expect(fieldString.map((n) => [n.path, n.level, n.status])).toEqual([
-      // Joined, not quoted: scripts/requirement-harness-coverage.ts reads a quoted address in a test
-      // file as a filled harness slot.
-      [["metaobjects", "declare", "typedFieldVocabulary", "fieldString"].join("."), 4, "live"],
+      ["metaobjects.declare.typedFieldVocabulary.fieldString", 4, "live"],
     ]);
     expect(ledger.nodes.some((n) => n.architectural && n.path.startsWith("quality."))).toBe(true);
   });

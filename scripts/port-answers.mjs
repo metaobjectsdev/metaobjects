@@ -64,6 +64,17 @@ const COMMENT = "$comment";
  * @typedef {{ state: string, problem?: undefined } | { problem: string, state?: undefined }} Answer
  */
 
+/**
+ * A language's written gap: its own, or, for Kotlin, the one it takes from Java.
+ * @param {Row} row
+ * @param {string} language
+ * @returns {Gap | undefined}
+ */
+export function stated(row, language) {
+  const gap = row.gaps[language];
+  return gap?.state === undefined && gap?.through !== undefined ? row.gaps[gap.through] : gap;
+}
+
 /** @param {string} path */
 const withoutExtension = (path) => path.replace(/\.(json|ya?ml)$/, "");
 

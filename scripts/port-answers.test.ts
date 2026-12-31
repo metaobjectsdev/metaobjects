@@ -6,8 +6,10 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { loadCapabilityList } from "../server/typescript/packages/sdk/src/agent-context/capabilities.js";
 import { buildPortAnswers } from "./build-port-answers.js";
 import { parseWord } from "./lib/port-messages.js";
+import { buildPages, DIFFERENCES_PAGE, type PageInput, renderCorpora, renderDifferences, renderReadmeTable } from "./lib/port-page.js";
 import { answerFor, expandProof, type Gap, gapProblems, joinAnswers, readProofLines, unnamedCases, unnamedFolders, unprovedRows } from "./port-answers.mjs";
 
 const created: string[] = [];
@@ -395,6 +397,64 @@ describe("what a user is told about a feature their language lacks", () => {
   test("a gap cannot both tell and be quiet, and an untested one tells nothing", () => {
     expect(gapProblems("t", "rust", { ...missing, tells: ["tenancy"], quiet: "x" })[0]).toContain("both tells and quiet");
     expect(gapProblems("t", "rust", { state: "untested", why: "x", tells: ["tenancy"] })[0]).toContain("is not told to a user");
+  });
+});
+
+describe("the public tables of features by language", () => {
+  const names = { typescript: "TypeScript", csharp: "C#", java: "Java", kotlin: "Kotlin", python: "Python", rust: "Rust" };
+  const listed = [
+    { id: "eq-filter", capability: "The equals filter", section: "s", requirements: [] },
+    { id: "calls", capability: "Stored | procedures", section: "s", requirements: [] },
+    { id: "words", capability: "New words", section: "s", loadsOnly: true, requirements: [] },
+    { id: "aws", capability: "Terraform", pack: "aws", requirements: [] },
+  ];
+  const input: PageInput = {
+    names,
+    list: { sections: [{ id: "s", title: "Queries" }], rows: listed } as unknown as PageInput["list"],
+    rows: [
+      { id: "eq-filter", capability: "The equals filter", cases: ["q/eq", "q/in"], gaps: {} },
+      { id: "calls", capability: "Stored | procedures", cases: ["q/proc", "q/table", "own/calls"], gaps: {
+        java: { state: "missing", why: "No code is written.", instead: "Call it yourself." }, kotlin: { through: "java" },
+        python: { state: "partly", why: "Only a procedure.", without: ["q/table"] },
+        rust: { state: "untested", why: "No test runs it." },
+      } },
+      { id: "words", capability: "New words", cases: [], gaps: {} },
+      { id: "aws", capability: "Terraform", cases: [], gaps: {}, pack: "aws" },
+    ],
+  };
+  const page = renderDifferences(input).split("\n");
+
+  test("every feature has one answer in each of the six languages", () => {
+    expect(page).toContain('| <a id="eq-filter"></a>The equals filter | Works | Works | Works | Works | Works | Works |');
+    expect(page).toContain("| [Stored \\| procedures](#calls) | Works | Works | Missing | Missing | Partly | Not tested |");
+    expect(page.find((l) => l.includes('id="words"'))).toContain("Reads the model | Reads the model");
+  });
+  test("every gap has its reason, once for the languages that share it, Kotlin with Java's", () => {
+    expect(page).toContain("  - Missing in Java and Kotlin: No code is written. Call it yourself.");
+    expect(page).toContain("  - Partly in Python: Only a procedure.");
+    expect(page).toContain("  - Not tested in Rust: No test runs it.");
+  });
+  test("a pack stands outside the tables", () => {
+    expect(page).toContain('- <a id="aws"></a>Terraform');
+  });
+  test("the README's table links each feature to the page, and stops on one the list does not have", () => {
+    expect(renderReadmeTable(input, ["calls"])).toContain(`](${DIFFERENCES_PAGE}#calls) | Works | Works | Missing |`);
+    expect(() => renderReadmeTable(input, ["gone"])).toThrow("gone");
+  });
+  test("the shared tests count what each language passes, never its own test's line", () => {
+    expect(renderCorpora(input).split("\n").slice(2)).toEqual(["| `q/` | all 4 | all 4 | 2 of 4 | 2 of 4 | 3 of 4 | 2 of 4 |"]);
+  });
+
+  test("the page has a place for every feature, and for every link a tool prints", () => {
+    const repo = join(import.meta.dirname, "..");
+    const list = loadCapabilityList(join(repo, "agent-context"));
+    const { rows, messages } = buildPortAnswers(repo, list);
+    const text = buildPages(repo, { list, rows, names }).find(([path]) => path === DIFFERENCES_PAGE)![1];
+    const places = [...text.matchAll(/<a id="([^"]+)">/g)].map((m) => m[1]!);
+    expect(places.toSorted()).toEqual(list.rows.map((r) => r.id).toSorted());
+    const links = [...JSON.stringify(messages).matchAll(/language-differences\.md#([a-z0-9-]+)/g)].map((m) => m[1]!);
+    expect(links.length).toBeGreaterThan(0);
+    expect(links.filter((id) => !places.includes(id))).toEqual([]);
   });
 });
 

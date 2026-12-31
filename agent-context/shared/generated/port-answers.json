@@ -3,7 +3,6 @@
  "noFeature": [
   "generator-registry-conformance",
   "writer-conformance",
-  "requirement-harness",
   "template-codegen-conformance/expected",
   "template-codegen-conformance/metadata",
   "template-codegen-conformance/templates",
@@ -473,7 +472,13 @@
    "id": "source-rdb",
    "capability": "Relational sources and physical names",
    "cases": [
+    "persistence-conformance/queries/filter-in-with-second-predicate",
+    "persistence-conformance/queries/filter-is-null",
+    "persistence-conformance/queries/filter-range-and",
+    "persistence-conformance/queries/list-programs-sorted",
+    "persistence-conformance/queries/pagination-limit-offset",
     "persistence-conformance/queries/schema-qualified-same-name",
+    "persistence-conformance/queries/sort-desc-non-id",
     "shared-table-conformance/cases#added-check",
     "shared-table-conformance/cases#added-field",
     "shared-table-conformance/cases#added-index",
@@ -3722,7 +3727,14 @@
     "api-contract-conformance/scenarios/update-partial-omitted-field-survives",
     "api-contract-conformance/scenarios/update-patch-and-put",
     "api-contract-conformance/scenarios/validation-lists-issues",
-    "api-contract-conformance/scenarios/writeonce-patch-stripped"
+    "api-contract-conformance/scenarios/writeonce-patch-stripped",
+    "api-contract-conformance/text-sort-case/scenarios/sort-text-case-cursor",
+    "api-contract-conformance/text-sort-case/scenarios/sort-text-case-cursor-nulls",
+    "api-contract-conformance/text-sort-case/scenarios/sort-text-case-insensitive",
+    "api-contract-conformance/text-sort-case/scenarios/sort-text-case-multi-key",
+    "api-contract-conformance/text-sort-case/scenarios/sort-text-case-refusals",
+    "api-contract-conformance/text-sort-case/scenarios/sort-text-case-sensitive",
+    "api-contract-conformance/text-sort-case/scenarios/sort-text-case-unmarked-refused"
    ],
    "gaps": {},
    "asks": [
@@ -5681,6 +5693,7 @@
     "conformance/xpkg-node-level-package-no-root-package",
     "conformance/xpkg-origin-passthrough",
     "conformance/xpkg-relationship-objectref",
+    "screen-map-conformance/expected",
     "yaml-conformance/error-yaml-coerced-bool-in-int",
     "yaml-conformance/error-yaml-coerced-bool-in-string",
     "yaml-conformance/error-yaml-coerced-bool-in-stringarray",

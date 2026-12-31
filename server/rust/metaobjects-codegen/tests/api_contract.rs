@@ -4,11 +4,9 @@
 //! every scenario), and every scenario's requests are sent to it and checked against what the
 //! scenario expects.
 //!
-//! The Rust lane runs `core` (the root corpus), `declared-sort`, `write-through`, `extended`,
-//! `secret-fields`, `list-query`, `key-types`, `guarded`, `operations` (two of its scenarios are on
-//! [`SCENARIO_LEDGER`]) and `rules` with its settings variants. The rest are on [`LEDGER`]: what
-//! each needs is a capability the Rust port does not have yet, and `docs/ports/rust.md` lists the
-//! same set.
+//! Which sub-corpora this lane does not run, and why, is in `agent-context/shared/capabilities.yaml`
+//! under each feature's `gaps`. The last job of a pull request compares that list with the proof lines
+//! written here, so a sub-corpus nobody runs cannot go unnamed.
 
 #[path = "../../test-support/proof.rs"]
 mod proof;
@@ -22,62 +20,11 @@ use std::process::{Child, Command, Stdio};
 
 use common::{
     Scratch, assert_builds, assert_formatted, assert_pinned, cargo, generate_all,
-    generated_workspace, target_dir,
+    generated_workspace, listed_gaps, target_dir,
 };
 use metaobjects_codegen::generator_list::GENERATOR_LIST_FILE;
 use saphyr::{LoadableYamlNode, Scalar, Yaml};
 use serde_json::Value;
-
-/// The sub-corpora the Rust lane does not run, and what each needs.
-const LEDGER: &[(&str, &str)] = &[
-    (
-        "tph",
-        "routes are generated; this sub-corpus is not run yet",
-    ),
-    (
-        "secret-fields/tph",
-        "routes are generated; this sub-corpus is not run yet",
-    ),
-    (
-        "m2m",
-        "routes are generated; the TPH-scoped and full sub-corpus is not run yet",
-    ),
-    ("jsonb", "value objects stored as jsonb"),
-    (
-        "projection",
-        "routes are generated; this sub-corpus is not run yet",
-    ),
-    (
-        "report",
-        "routes are generated; this sub-corpus is not run yet",
-    ),
-    ("decimal", "decimal columns on the wire"),
-    ("duration", "duration columns on the wire"),
-    (
-        "api-settings",
-        "the api block's pagination and unknown-field settings",
-    ),
-    ("enum-default", "an enum's declared default on create"),
-    (
-        "tenant",
-        "tenant scoping: the port refuses to generate data access while `tenancy` is set",
-    ),
-];
-
-/// Scenarios of a corpus the lane runs that the transport does not answer yet, by scenario
-/// directory and name, and why.
-const SCENARIO_LEDGER: &[(&str, &str, &str)] = &[
-    (
-        "operations/scenarios",
-        "command-input-refused",
-        "an operation's input is bound member by member: an undeclared key is dropped, not refused, and the first missing member ends the check",
-    ),
-    (
-        "operations/scenarios",
-        "query-input-from-query-string",
-        "a query bound to GET reads its input from the body, not from the query string",
-    ),
-];
 
 fn corpus_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/api-contract-conformance")
@@ -1480,17 +1427,8 @@ fn run_corpus(c: &Corpus) {
     let binary = target_dir().join("debug").join(&package);
     let mut faults = Vec::new();
     let mut list = scenarios(&root.join(c.scenarios));
-    for (dir, name, _) in SCENARIO_LEDGER {
-        if *dir == c.scenarios {
-            let before = list.len();
-            list.retain(|(n, _)| n != name);
-            assert_eq!(
-                list.len() + 1,
-                before,
-                "the ledger names no scenario {dir}/{name}"
-            );
-        }
-    }
+    let gaps = listed_gaps(&format!("api-contract-conformance/{}/", c.scenarios));
+    list.retain(|(name, _)| !gaps.contains(name));
     assert!(!list.is_empty(), "{} has no scenarios", c.scenarios);
     let mut requests = 0;
     for (name, doc) in &list {
@@ -1645,7 +1583,7 @@ fn the_generated_transport_answers_the_m2m_limit_and_traversal_scenarios() {
     let dir = root.join("m2m");
     let mut meta: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join("meta.json")).unwrap()).unwrap();
-    // Keep the non-TPH entities of the shared m2m corpus (TPH routes remain on LEDGER).
+    // Keep the non-TPH entities of the shared m2m corpus (the TPH cases are a listed gap).
     const TPH_ONLY: &[&str] = &[
         "Account",
         "ScopedAccount",
@@ -1995,27 +1933,6 @@ pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
         "rust-list-14-edge:\n{}",
         faults.join("\n")
     );
-}
-
-#[test]
-fn every_sub_corpus_is_run_or_ledgered() {
-    // By scenario directory: `declared-sort` runs its own scenarios over the root model.
-    let mut run: Vec<String> = corpora()
-        .iter()
-        .filter_map(|c| c.scenarios.split('/').next().map(str::to_string))
-        .collect();
-    run.extend(LEDGER.iter().map(|(d, _)| d.to_string()));
-    for e in std::fs::read_dir(corpus_dir()).unwrap() {
-        let e = e.unwrap();
-        let name = e.file_name().to_string_lossy().into_owned();
-        if !e.path().is_dir() || name == "scenarios" || name.starts_with('.') {
-            continue;
-        }
-        assert!(
-            run.contains(&name),
-            "the sub-corpus {name} is neither run nor on the ledger"
-        );
-    }
 }
 
 #[test]
