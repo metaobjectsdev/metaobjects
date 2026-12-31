@@ -1,8 +1,9 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync, readdirSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { loadMetaobjectsConfig } from "../../src/lib/load-metaobjects-config.js";
+import { configTempName } from "../../src/lib/config-temp-file.js";
 
 // GeneratorSpec is `Generator | string` (a stable-name ref). These fixtures all
 // wire object generators (entityFile()/barrel()), so narrow to the object form
@@ -78,13 +79,32 @@ describe("loadMetaobjectsConfig", () => {
     }
   });
 
-  test("sweeps a stranded .metaobjects-config-proc-*.ts temp file left by an abnormal exit", async () => {
+  test("sweeps a temp config a killed command left, and keeps one that may be in use", async () => {
     // A SIGKILL during a prior load can strand the pre-processed temp config
     // (whose deletion normally happens in a finally block). The next load must
     // self-heal by removing any such stale files before proceeding, so a
     // consumer's `git status` never shows the artifact.
-    const stale = join(tmp, ".metaobjects-config-proc-deadbeef.ts");
-    writeFileSync(stale, `export default { generators: [] };`);
+    const killed = Bun.spawnSync([process.execPath, "-e", "0"]).pid;
+    const running = process.ppid;
+    const [, prefix, space] = /^(.*-proc-)([0-9a-f]+)-/.exec(configTempName())!;
+    const file = (name: string, ageHours = 0): string => {
+      const path = join(tmp, `${prefix}${name}.ts`);
+      writeFileSync(path, "export default { generators: [] };");
+      const at = new Date(Date.now() - ageHours * 60 * 60 * 1000);
+      utimesSync(path, at, at);
+      return path;
+    };
+    const swept = {
+      "left by a killed command": file(`${space}-${killed}-deadbeef`),
+      "of another container, a day old": file(`0badcafe-${killed}-deadbeef`, 25),
+      "of an older version, a day old": file("deadbeef", 25),
+    };
+    const kept = {
+      "of a running command": file(`${space}-${running}-deadbeef`, 25),
+      // The number means nothing here: the command may be running in the other container.
+      "of another container": file(`0badcafe-${killed}-deadbee2`),
+      "of an older version": file("deadbee2"),
+    };
     writeFileSync(join(tmp, "metaobjects.config.ts"), `
       import { defineConfig } from "@metaobjectsdev/codegen-ts";
       import { routesFileHono, namesFile } from "@metaobjectsdev/codegen-ts/generators";
@@ -93,10 +113,12 @@ describe("loadMetaobjectsConfig", () => {
         generators: [routesFileHono(), namesFile()],
       });
     `);
-    expect(existsSync(stale)).toBe(true);
     const cfg = await loadMetaobjectsConfig(tmp);
     expect(cfg.generators.length).toBe(2);      // normal load still works
-    expect(existsSync(stale)).toBe(false);      // stale temp file swept
+    for (const [which, path] of Object.entries(swept)) expect(existsSync(path), which).toBe(false);
+    for (const [which, path] of Object.entries(kept)) expect(existsSync(path), which).toBe(true);
+    // Its own copy is gone too: only the kept ones are left.
+    expect(readdirSync(tmp).filter((f) => f.startsWith(prefix!)).length).toBe(Object.keys(kept).length);
   });
 
   test("loads a config that imports from @metaobjectsdev/codegen-ts-tanstack", async () => {

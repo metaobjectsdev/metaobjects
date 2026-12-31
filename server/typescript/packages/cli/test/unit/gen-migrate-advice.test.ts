@@ -80,7 +80,8 @@ describe("genMigrateAdvice", () => {
   test("no snapshot yet: an entity file changed → greenfield advice in the CONFIGURED dialect", async () => {
     const metadata = await load([PET]);
     const advice = await genMigrateAdvice(input({ metadata, projectRoot: project(), dialect: "postgres" }));
-    expect(advice).toContain("--dialect postgres");
+    expect(advice).toContain("new database: create your tables with `meta migrate --from-db --db <url> --dialect postgres --slug init --apply`");
+    expect(advice).toContain("already has tables: run `meta migrate --from-db --db <url> --dialect postgres --dry-run` first");
     expect(advice).not.toContain("<sqlite|postgres>");
   });
 

@@ -107,7 +107,7 @@ Try these in order:
    specifiers), `clientDirective` (React Server Components), `outDir`, per-target output.
 2. **Hono reaches most hosts.** `routes-hono` emits Hono handlers that take the database as an
    injected dependency, and Hono runs on Node, Bun, Deno, Cloudflare Workers and inside a
-   Next.js route handler (`hono/vercel`). Mount the generated Hono app inside your framework
+   Next.js route handler (`@hono/vercel`). Mount the generated Hono app inside your framework
    rather than rewriting routes.
 3. **Eject the nearest reference and retarget it.** `meta eject routes` (or `routes-hono`)
    copies the generator and its HTTP adapter into your repo; change the emit to your

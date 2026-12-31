@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.typecheck.json",
+  "compilerOptions": {
+    "paths": {
+      "hono": ["./node_modules/hono5"],
+      "hono/*": ["./node_modules/hono5/dist/*"]
+    }
+  }
+}
