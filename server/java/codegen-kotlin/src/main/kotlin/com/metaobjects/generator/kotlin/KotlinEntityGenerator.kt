@@ -451,8 +451,8 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
                     annotations += AnnotationUse(KotlinClassName("", annName), SITE_FIELD)
                 }
             }
-            if (KotlinNaming.isRenamedProperty(field.name)) {
-                val wireName = KotlinWriter.str(field.name)
+            if (KotlinNaming.needsJsonProperty(field)) {
+                val wireName = KotlinWriter.str(KotlinNaming.jsonName(field))
                 annotations += AnnotationUse(JSON_PROPERTY, SITE_PARAM, listOf(wireName))
                 annotations += AnnotationUse(JSON_PROPERTY, SITE_GET, listOf(wireName))
             }
@@ -467,8 +467,8 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
         for (field in KotlinTphPlan.collectSubtypeFields(obj, loader)) {
             val propType = resolvePropertyType(field, obj, loader).copy(nullable = true)
             val annotations = mutableListOf<AnnotationUse>()
-            if (KotlinNaming.isRenamedProperty(field.name)) {
-                val wireName = KotlinWriter.str(field.name)
+            if (KotlinNaming.needsJsonProperty(field)) {
+                val wireName = KotlinWriter.str(KotlinNaming.jsonName(field))
                 annotations += AnnotationUse(JSON_PROPERTY, SITE_PARAM, listOf(wireName))
                 annotations += AnnotationUse(JSON_PROPERTY, SITE_GET, listOf(wireName))
             }

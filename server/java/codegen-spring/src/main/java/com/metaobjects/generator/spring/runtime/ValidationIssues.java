@@ -75,7 +75,7 @@ public final class ValidationIssues {
         for (ConstraintViolation<?> v : violations) {
             if (ignored.contains(v.getPropertyPath().toString())) continue;
             List<Object> path = new ArrayList<>(Arrays.asList(prefix));
-            path.addAll(pathOf(v.getPropertyPath()));
+            path.addAll(pathOf(v));
             add(codeOf(v), path, v.getMessage());
         }
         return this;
@@ -90,7 +90,7 @@ public final class ValidationIssues {
      */
     public ValidationIssues addAt(Collection<? extends ConstraintViolation<?>> violations, Object... path) {
         for (ConstraintViolation<?> v : violations) {
-            List<Object> full = pathOf(v.getPropertyPath());
+            List<Object> full = pathOf(v);
             List<Object> out = new ArrayList<>(Arrays.asList(path));
             if (full.size() > 1) out.addAll(full.subList(1, full.size()));
             add(codeOf(v), out, v.getMessage());
@@ -121,18 +121,69 @@ public final class ValidationIssues {
         return out;
     }
 
+    /** A path as wire elements: {@code @JsonProperty} wire name when declared, else property name (record-component escape undone), plus indexes/keys. */
+    static List<Object> pathOf(ConstraintViolation<?> violation) {
+        return pathOf(violation.getPropertyPath(), violation.getRootBeanClass());
+    }
+
     /** A path as wire elements: property names (record-component escape undone) and indexes/keys. */
     static List<Object> pathOf(Path path) {
+        return pathOf(path, null);
+    }
+
+    private static List<Object> pathOf(Path path, Class<?> rootClass) {
         List<Object> out = new ArrayList<>();
+        Class<?> current = rootClass;
         for (Path.Node node : path) {
             if (node.isInIterable()) {
                 if (node.getIndex() != null) out.add(node.getIndex());
                 else if (node.getKey() != null) out.add(String.valueOf(node.getKey()));
             }
             String name = node.getName();
-            if (name != null) out.add(RecordComponentNames.unescape(name));
+            if (name != null) {
+                String wire = resolveJsonPropertyName(current, name);
+                out.add(wire != null ? wire : RecordComponentNames.unescape(name));
+                current = nextPropertyType(current, name);
+            }
         }
         return out;
+    }
+
+    private static String resolveJsonPropertyName(Class<?> owner, String memberName) {
+        if (owner == null) return null;
+        try {
+            if (owner.isRecord()) {
+                for (java.lang.reflect.RecordComponent rc : owner.getRecordComponents()) {
+                    if (rc.getName().equals(memberName)) {
+                        com.fasterxml.jackson.annotation.JsonProperty jp =
+                            rc.getAnnotation(com.fasterxml.jackson.annotation.JsonProperty.class);
+                        if (jp != null && !jp.value().isEmpty()) return jp.value();
+                        break;
+                    }
+                }
+            }
+            java.lang.reflect.Field f = owner.getDeclaredField(memberName);
+            com.fasterxml.jackson.annotation.JsonProperty jp =
+                f.getAnnotation(com.fasterxml.jackson.annotation.JsonProperty.class);
+            if (jp != null && !jp.value().isEmpty()) return jp.value();
+        } catch (NoSuchFieldException | SecurityException ignored) {
+            // Fall through to RecordComponentNames.unescape.
+        }
+        return null;
+    }
+
+    private static Class<?> nextPropertyType(Class<?> owner, String memberName) {
+        if (owner == null) return null;
+        try {
+            if (owner.isRecord()) {
+                for (java.lang.reflect.RecordComponent rc : owner.getRecordComponents()) {
+                    if (rc.getName().equals(memberName)) return rc.getType();
+                }
+            }
+            return owner.getDeclaredField(memberName).getType();
+        } catch (NoSuchFieldException | SecurityException ignored) {
+            return null;
+        }
     }
 
     /** The Zod-style code for a Bean Validation violation, from the constraint's annotation. */

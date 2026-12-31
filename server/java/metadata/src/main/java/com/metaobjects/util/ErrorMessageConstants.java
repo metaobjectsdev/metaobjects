@@ -338,6 +338,9 @@ public final class ErrorMessageConstants {
     /** Cross-language contract: {@code ERR_COLUMN_NAME_COLLISION}. */
     public static final String ERR_COLUMN_NAME_COLLISION = "ERR_COLUMN_NAME_COLLISION";
 
+    /** Cross-language contract: {@code ERR_JSON_NAME_COLLISION} (ADR-0077). */
+    public static final String ERR_JSON_NAME_COLLISION = "ERR_JSON_NAME_COLLISION";
+
     /** FR-039 — a retired requirement may not declare @implementedBy. */
     public static final String ERR_REQUIREMENT_RETIRED_HAS_IMPLEMENTORS =
             "ERR_REQUIREMENT_RETIRED_HAS_IMPLEMENTORS";

@@ -126,7 +126,7 @@ describe("api-field-names conformance (TypeScript)", () => {
     expect(errMsg).toContain('"defaultValue"');
     expect(errMsg).toContain('parameter "defaultValue"');
     expect(errMsg).toContain(
-      "Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out.",
+      "Rename one if the names are yours. If they come from an outside API, rename one field in the model and set @jsonName on it to keep its JSON name.",
     );
   });
 });

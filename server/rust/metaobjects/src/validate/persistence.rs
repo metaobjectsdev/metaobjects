@@ -33,6 +33,7 @@ pub const ERR_PARAMETER_REF_UNRESOLVED: &str = "ERR_PARAMETER_REF_UNRESOLVED";
 pub const ERR_PARAMETER_REF_NOT_VALUE_OBJECT: &str = "ERR_PARAMETER_REF_NOT_VALUE_OBJECT";
 pub const ERR_PARAMETER_REF_ON_NON_CALLABLE_KIND: &str = "ERR_PARAMETER_REF_ON_NON_CALLABLE_KIND";
 pub const ERR_COLUMN_NAME_COLLISION: &str = "ERR_COLUMN_NAME_COLLISION";
+pub const ERR_JSON_NAME_COLLISION: &str = "ERR_JSON_NAME_COLLISION";
 pub const ERR_INVALID_INDEX: &str = "ERR_INVALID_INDEX";
 pub const ERR_BAD_DEFAULT_SORT_FIELD: &str = "ERR_BAD_DEFAULT_SORT_FIELD";
 pub const ERR_BAD_ATTR_FILTER: &str = "ERR_BAD_ATTR_FILTER";
@@ -489,6 +490,74 @@ pub fn validate_column_name_collisions(ctx: &Ctx<'_>, out: &mut Findings) {
                 } else {
                     seen.insert(col.column.clone(), col);
                 }
+            }
+        }
+    }
+}
+
+// ---- validateJsonNameCollisions -----------------------------------------------------------------
+
+pub const ATTR_JSON_NAME: &str = "jsonName";
+
+fn check_blank_json_names(tree: &Tree, node_id: NodeId, out: &mut Findings) {
+    let n = tree.node(node_id);
+    if n.type_name == TYPE_FIELD {
+        // ADR-0039 sanctioned own: report blank @jsonName at the field that declared it.
+        if let Some(a) = tree.own_attr(node_id, ATTR_JSON_NAME)
+            && let Some(s) = a.value.as_str()
+            && s.trim().is_empty()
+        {
+            out.errors.push(error_at(
+                tree,
+                node_id,
+                crate::errors::ERR_BAD_ATTR_VALUE,
+                format!("field \"{}\": @jsonName must be a non-empty string.", n.name),
+            ));
+        }
+    }
+    // ADR-0039 sanctioned own: walk declared tree once so inherited nodes are not checked twice.
+    for &c in tree.own_children(node_id) {
+        check_blank_json_names(tree, c, out);
+    }
+}
+
+pub fn validate_json_name_collisions(ctx: &Ctx<'_>, out: &mut Findings) {
+    let tree = ctx.tree;
+    check_blank_json_names(tree, ctx.root, out);
+
+    for obj in objects(tree, ctx.root) {
+        let mut seen: HashMap<String, NodeId> = HashMap::new();
+        for &f in tree.children(obj).iter() {
+            if tree.node(f).type_name != TYPE_FIELD {
+                continue;
+            }
+            let json_name = match tree.attr(f, ATTR_JSON_NAME).and_then(|v| v.as_str()) {
+                Some(s) if !s.trim().is_empty() => s.to_string(),
+                _ => tree.node(f).name.clone(),
+            };
+            if let Some(&first) = seen.get(&json_name) {
+                let first_own = tree.node(first).parent == Some(obj);
+                let field_own = tree.node(f).parent == Some(obj);
+                if !first_own && !field_own {
+                    continue;
+                }
+                let blame = if field_own { f } else { first };
+                let (first_name, second_name) = if field_own {
+                    (&tree.node(first).name, &tree.node(f).name)
+                } else {
+                    (&tree.node(f).name, &tree.node(first).name)
+                };
+                out.errors.push(error_at(
+                    tree,
+                    blame,
+                    ERR_JSON_NAME_COLLISION,
+                    format!(
+                        "fields \"{first_name}\" and \"{second_name}\" on \"{}\" both map to JSON name \"{json_name}\". Give one field a different @jsonName or rename it.",
+                        tree.node(obj).name
+                    ),
+                ));
+            } else {
+                seen.insert(json_name, f);
             }
         }
     }

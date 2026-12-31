@@ -1361,7 +1361,7 @@ public class RoutesGenerator : PerEntityGenerator
     // deny and value-object arms match on both, so a renamed property cannot escape them. Without
     // a rename the two differ at most by case and the list is the field name alone.
     protected static List<string> WireKeys(MetaField f, GenConfig config) =>
-        new[] { f.Name, CSharpNaming.PropertyName(f, config) }
+        new[] { CSharpNaming.JsonName(f), CSharpNaming.PropertyName(f, config) }
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     // The CLR property names of an entity's credentials. The JSON key each is written under is not
@@ -1369,26 +1369,26 @@ public class RoutesGenerator : PerEntityGenerator
     protected static List<string> CredentialNames(MetaObject entity, GenConfig config) =>
         entity.Fields().Where(IsCredentialField).SelectMany(f => CredentialSpellings(f, config)).ToList();
 
-    // The CLR property first (what the serializer's contract is matched on), then the field name: the
+    // The CLR property first (what the serializer's contract is matched on), then the wire JSON name: the
     // normalized-spelling backstop in SerializerKeys.Strip also removes a key that spells it. Equal
     // ignoring case when no resolver renames, so the list is then the one CLR name.
     protected static IEnumerable<string> CredentialSpellings(MetaField f, GenConfig config) =>
-        new[] { CSharpNaming.PropertyName(f, config), f.Name }.Distinct(StringComparer.OrdinalIgnoreCase);
+        new[] { CSharpNaming.PropertyName(f, config), CSharpNaming.JsonName(f) }.Distinct(StringComparer.OrdinalIgnoreCase);
 
     // `string.Equals(prop.Name, "a", ...) || string.Equals(prop.Name, "b", ...)` over the keys.
     // `fx` is the run's framework prefix (CSharpNaming.FrameworkPrefix).
     protected static string KeyMatch(IEnumerable<string> keys, string fx = "") =>
-        string.Join(" || ", keys.Select(k => $"string.Equals(prop.Name, \"{k}\", {fx}System.StringComparison.OrdinalIgnoreCase)"));
+        string.Join(" || ", keys.Select(k => $"string.Equals(prop.Name, \"{CSharpNaming.CSharpStringLiteral(k)}\", {fx}System.StringComparison.OrdinalIgnoreCase)"));
 
     // The sort rules (case-insensitive) a list route hands ListQueryParser: each key gives the CLR property to
     // sort on and the field's DECLARED @sortableDefaultOrder. The keys are the property names (the field name
-    // matches one ignoring case); when a resolver renamed a property beyond case the field name is a key too,
-    // so `?sort=` takes the same key as `?filter[...]` (which keys on the field name) and the property name a
-    // client may have read from a response.
+    // matches one ignoring case); when a resolver renamed a property beyond case or @jsonName overrides the
+    // wire name, the wire name is a key too, so `?sort=` takes the same key as `?filter[...]` and the property
+    // name a client may have read from a response.
     protected virtual void WriteSortRules(CsWriter w, string name, IReadOnlyList<MetaField> fields, GenConfig config, IReadOnlyList<string>? entityTextCases = null)
     {
         var pairs = fields.Select(f => (
-            Field: f.Name,
+            Field: CSharpNaming.JsonName(f),
             Prop: CSharpNaming.PropertyName(f, config),
             Order: f.Attr(FIELD_ATTR_SORTABLE_DEFAULT_ORDER) as string,
             Cases: entityTextCases is { Count: > 0 } && InstanceArtifacts.IsTextSortField(f) ? entityTextCases : null
@@ -1403,8 +1403,8 @@ public class RoutesGenerator : PerEntityGenerator
             if (p.Cases is null || p.Cases.Count == 0) return ctor;
             return $"{ctor} {{ TextSortCases = new[] {{ {string.Join(", ", p.Cases.Select(m => $"\"{m}\""))} }} }}";
         }
-        foreach (var p in pairs) if (keys.Add(p.Prop)) w.Line($"[\"{p.Prop}\"] = {Rule(p)},");
-        foreach (var p in pairs) if (keys.Add(p.Field)) w.Line($"[\"{p.Field}\"] = {Rule(p)},");
+        foreach (var p in pairs) if (keys.Add(p.Prop)) w.Line($"[\"{CSharpNaming.CSharpStringLiteral(p.Prop)}\"] = {Rule(p)},");
+        foreach (var p in pairs) if (keys.Add(p.Field)) w.Line($"[\"{CSharpNaming.CSharpStringLiteral(p.Field)}\"] = {Rule(p)},");
         w.Close("};");
         w.Blank();
     }
@@ -1547,7 +1547,7 @@ public class RoutesGenerator : PerEntityGenerator
             var target = ValueObjectNames.ResolveFieldRef(f, root);
             if (target is null || !target.IsValue()) continue;   // scalar-valued maps have no bean
             list.Add(new MapVoField(
-                WireKeys: WireKeys(f, config), WireName: f.Name,
+                WireKeys: WireKeys(f, config), WireName: CSharpNaming.JsonName(f),
                 Nav: CSharpNaming.PropertyName(f, config),
                 DeserType: $"{Fx}System.Collections.Generic.Dictionary<string, {VoTypeRef(target, root, config)}>")
             {
@@ -1571,7 +1571,7 @@ public class RoutesGenerator : PerEntityGenerator
             var voType = VoTypeRef(target, root, config);
             var isArray = f.ResolvedIsArray();                    // ADR-0039: resolving array-ness
             list.Add(new VoField(
-                WireKeys: WireKeys(f, config), WireName: f.Name,
+                WireKeys: WireKeys(f, config), WireName: CSharpNaming.JsonName(f),
                 Nav: CSharpNaming.PropertyName(f, config),
                 DeserType: isArray ? $"{Fx}System.Collections.Generic.List<{voType}>" : voType,
                 JsonColumnRef: CSharpNaming.ColumnRef(entity, f, strategy, includeNames, config),
@@ -1600,12 +1600,12 @@ public class RoutesGenerator : PerEntityGenerator
     protected virtual void WriteKnownFields(CsWriter w, IEnumerable<MetaObject> objects, MetaRoot root)
     {
         if (root.Api.UnknownFields != UnknownFieldsMode.Reject) return;
-        var names = objects.SelectMany(o => o.Fields()).Select(f => f.Name)
+        var names = objects.SelectMany(o => o.Fields()).Select(CSharpNaming.JsonName)
             .Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal).ToList();
         w.Line("// api.unknownFields: reject — the declared field names (wire spelling); any other body key is a 400.");
         w.Line($"private static readonly {Fx}System.Collections.Generic.HashSet<string> " + KnownFieldsConst + $" = new({Fx}System.StringComparer.Ordinal)");
         w.Open("{");
-        foreach (var n in names) w.Line($"\"{n}\",");
+        foreach (var n in names) w.Line($"\"{CSharpNaming.CSharpStringLiteral(n)}\",");
         w.Close("};");
         w.Blank();
     }

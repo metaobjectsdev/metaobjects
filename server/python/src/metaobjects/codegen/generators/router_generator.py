@@ -51,7 +51,7 @@ from metaobjects.apidocs.naming import crud_permission, reverse_finder_fn, rever
 from metaobjects.apidocs.naming import service_module_name, service_stem
 from metaobjects.apidocs.naming import snake_case as _snake_case
 from metaobjects.codegen.constants import GENERATED_EDIT_NOTE, GENERATED_MARKER, generated_header_lines
-from metaobjects.codegen.field_names import is_aliased_field
+from metaobjects.codegen.field_names import json_name_of, needs_alias
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
 from metaobjects.codegen.generators.tph_plan import (
     TphPlan,
@@ -301,7 +301,7 @@ def _write_prelude(w: PyWriter, reject: bool) -> None:
 def _write_known_fields(w: PyWriter, entities: list[MetaObject]) -> None:
     """``_KNOWN_FIELDS``: every field the body may name, on the wire (RESOLVING ``fields()``,
     ADR-0039; for a single-table hierarchy the base's and every subtype's)."""
-    names = list(dict.fromkeys(f.name for e in entities for f in e.fields()))
+    names = list(dict.fromkeys(json_name_of(f) for e in entities for f in e.fields()))
     w.gap()
     w.line("_KNOWN_FIELDS: frozenset[str] = ", _py_set_literal(names, frozen=True))
 
@@ -358,7 +358,7 @@ def _decimal_field_names(entities: list[MetaObject]) -> list[str]:
     for entity in entities:
         for f in entity.fields():
             if f.sub_type == fc.FIELD_SUBTYPE_DECIMAL:
-                seen.setdefault(f.name, None)
+                seen.setdefault(json_name_of(f), None)
     return list(seen)
 
 
@@ -369,7 +369,7 @@ def _duration_field_names(entities: list[MetaObject]) -> list[str]:
     for entity in entities:
         for f in entity.fields():
             if f.sub_type == fc.FIELD_SUBTYPE_DURATION:
-                seen.setdefault(f.name, None)
+                seen.setdefault(json_name_of(f), None)
     return list(seen)
 
 
@@ -397,11 +397,12 @@ def _decimal_limits(entities: list[MetaObject]) -> dict[str, tuple[int, int]]:
     out: dict[str, tuple[int, int]] = {}
     for entity in entities:
         for f in entity.fields():
-            if f.sub_type != fc.FIELD_SUBTYPE_DECIMAL or f.name in out:
+            wire_name = json_name_of(f)
+            if f.sub_type != fc.FIELD_SUBTYPE_DECIMAL or wire_name in out:
                 continue
             limit = _decimal_limit(f)
             if limit is not None:
-                out[f.name] = limit
+                out[wire_name] = limit
     return out
 
 
@@ -422,12 +423,13 @@ def _nested_decimal_spec(vo: MetaObject, seen: frozenset[str]) -> dict[str, Any]
     seen = seen | {vo.name}
     spec: dict[str, Any] = {"d": {}, "o": {}}
     for f in vo.fields():
+        wire_name = json_name_of(f)
         if f.sub_type == fc.FIELD_SUBTYPE_DECIMAL:
-            spec["d"][f.name] = _decimal_limit(f)
+            spec["d"][wire_name] = _decimal_limit(f)
         elif f.sub_type in (fc.FIELD_SUBTYPE_OBJECT, fc.FIELD_SUBTYPE_MAP):
             inner = _field_decimal_spec(f, seen)
             if inner is not None:
-                spec["o"][f.name] = inner
+                spec["o"][wire_name] = inner
     return spec if spec["d"] or spec["o"] else None
 
 
@@ -448,11 +450,12 @@ def _nested_decimals(entities: list[MetaObject]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for entity in entities:
         for f in entity.fields():
-            if f.name in out or f.sub_type not in (fc.FIELD_SUBTYPE_OBJECT, fc.FIELD_SUBTYPE_MAP):
+            wire_name = json_name_of(f)
+            if wire_name in out or f.sub_type not in (fc.FIELD_SUBTYPE_OBJECT, fc.FIELD_SUBTYPE_MAP):
                 continue
             spec = _field_decimal_spec(f, frozenset())
             if spec is not None:
-                out[f.name] = spec
+                out[wire_name] = spec
     return out
 
 
@@ -461,11 +464,11 @@ def _vo_shape(vo: MetaObject, seen: frozenset[str]) -> dict[str, Any]:
     shape}}`` (``o`` for the members that are themselves value objects or maps of them). What
     ``nullMembers: emit`` fills in; ``omit`` walks it to reach nested value objects."""
     seen = seen | {vo.name}
-    shape: dict[str, Any] = {"f": [f.name for f in vo.fields()], "o": {}}
+    shape: dict[str, Any] = {"f": [json_name_of(f) for f in vo.fields()], "o": {}}
     for f in vo.fields():
         inner = _field_shape(f, seen)
         if inner is not None:
-            shape["o"][f.name] = inner
+            shape["o"][json_name_of(f)] = inner
     return shape
 
 
@@ -511,8 +514,9 @@ def _write_wire(
     if wire.null_members != WIRE_NATIVE:
         for entity in entities:
             for f in entity.fields():
-                if f.name not in shapes and (shape := _field_shape(f, frozenset())) is not None:
-                    shapes[f.name] = shape
+                wire_name = json_name_of(f)
+                if wire_name not in shapes and (shape := _field_shape(f, frozenset())) is not None:
+                    shapes[wire_name] = shape
     args: list[Piece] = [f'decimals="{wire.decimals}"', f'null_members="{wire.null_members}"']
     if shapes:
         args.append(("shapes=", _lit(shapes)))
@@ -599,7 +603,7 @@ def _required_field_names(entity: MetaObject) -> list[str]:
             for v in view_vals
         )
         if is_required(f) or required_by_view:
-            out.append(f.name)
+            out.append(json_name_of(f))
     return out
 
 
@@ -626,7 +630,7 @@ def _denied_names(entity: MetaObject) -> list[str]:
     was given. Only the HTTP boundary strips them; the entity model and the application's own
     repository still carry the members."""
     return [
-        f.name
+        json_name_of(f)
         for f in entity.fields()
         if f.get_meta_attr(fc.FIELD_ATTR_FORM_EXCLUDE) is True or is_credential_field(f)
     ]
@@ -671,7 +675,7 @@ def _frozen_names(entity: MetaObject) -> list[str]:
     patch model validated (:func:`_write_validated_check`), which already drops these;
     the explicit pop stays as the FR-037 seam an owned router edits."""
     return [
-        f.name
+        json_name_of(f)
         for f in entity.fields()
         if is_read_only_mutability(f) or is_write_once_mutability(f)
     ]
@@ -698,7 +702,7 @@ def _reaches_aliased_field(obj: MetaObject, seen: frozenset[str] = frozenset()) 
     """True iff *obj*, or a value object it embeds at any depth, has an aliased field."""
     seen = seen | {_effective_fqn(obj)}
     for f in obj.fields():
-        if is_aliased_field(f.name):
+        if needs_alias(f):
             return True
         if f.sub_type in (fc.FIELD_SUBTYPE_OBJECT, fc.FIELD_SUBTYPE_MAP):
             target = object_ref_target(f)
@@ -1423,7 +1427,7 @@ def _write_list_support(
     specs: dict[str, Piece | None] = {}
     for f in fields:
         if f.name not in credentials:
-            specs.setdefault(f.name, _filter_rule_piece(f))
+            specs.setdefault(json_name_of(f), _filter_rule_piece(f))
     spec_map = mapping([(str_lit(n), piece) for n, piece in specs.items() if piece is not None])
     text_cases = _declared_text_sort_cases(entities)
     sorts: list[tuple[object, object]] = []
@@ -1433,7 +1437,7 @@ def _write_list_support(
         if text_cases and _is_text_sort_field(f):
             cases_lit = "(" + ", ".join(str_lit(c) for c in text_cases) + ("," if len(text_cases) == 1 else "") + ")"
             rule.append(["text_sort_cases=", cases_lit])
-        sorts.append((str_lit(f.name), call("SortRule", rule)))
+        sorts.append((str_lit(json_name_of(f)), call("SortRule", rule)))
     w.gap()
     id_lit = (
         "(" + ", ".join(str_lit(n) for n in identity) + ("," if len(identity) == 1 else "") + ")"

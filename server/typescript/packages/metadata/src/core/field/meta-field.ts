@@ -38,6 +38,7 @@ import {
   FIELD_ATTR_REQUIRED,
   FIELD_ATTR_UNIQUE,
   FIELD_ATTR_SECRET,
+  FIELD_ATTR_JSON_NAME,
   FIELD_ATTR_DEFAULT,
   FIELD_ATTR_MAX_LENGTH,
   FIELD_ATTR_PRECISION,
@@ -171,6 +172,19 @@ export class MetaField extends MetaData implements DataTypeAware {
    *  ADR-0039: resolving — inheritable via extends. */
   get secret(): boolean {
     return this.attr(FIELD_ATTR_SECRET) === true;
+  }
+
+  /** Explicit JSON property name override (`@jsonName` attr, ADR-0077), or undefined when absent.
+   *  ADR-0039: resolving — inheritable via extends. */
+  get jsonName(): string | undefined {
+    const v = this.attr(FIELD_ATTR_JSON_NAME);
+    return typeof v === "string" && v.length > 0 ? v : undefined;
+  }
+
+  /** Effective JSON property name (`@jsonName` if declared or inherited, else `this.name`, ADR-0077).
+   *  ADR-0039: resolving — inheritable via extends. */
+  get effectiveJsonName(): string {
+    return this.jsonName ?? this.name;
   }
 
   /**

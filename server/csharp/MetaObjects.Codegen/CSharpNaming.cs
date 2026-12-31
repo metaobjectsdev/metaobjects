@@ -400,6 +400,12 @@ public static class CSharpNaming
     }
 
     /// <summary>
+    /// Effective JSON property name of <paramref name="field"/>: declared <c>@jsonName</c>
+    /// (resolving through <c>extends</c>), else <c>field.Name</c> (ADR-0077).
+    /// </summary>
+    public static string JsonName(MetaField field) => field.EffectiveJsonName;
+
+    /// <summary>
     /// Refuse an object whose fields map to the same generated C# property name (for example,
     /// <c>Item.item</c> and <c>Item.item_</c> both mapping to <c>Item_</c>, or <c>foo</c> and
     /// <c>Foo</c> both mapping to <c>Foo</c>). Names the object, both declared fields, and the
@@ -415,17 +421,17 @@ public static class CSharpNaming
             {
                 throw new ModelRefusedException(
                     $"{owner.Name}: fields \"{prior}\" and \"{f.Name}\" both map to generated C# property \"{prop}\". " +
-                    "Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out.");
+                    "Rename one if the names are yours. If they come from an outside API, rename one field in the model and set @jsonName on it to keep its JSON name.");
             }
             seen[prop] = f.Name;
         }
     }
 
     /// <summary>
-    /// The fields whose C# property (the run's <see cref="GenConfig.PropertyNaming"/> resolver)
-    /// is not the field name in another case: the only ones the runtime's case-insensitive
-    /// property lookup cannot find on its own. Shared with the routes generator, which
-    /// passes the emitted map to the filter dispatch exactly when this is non-empty.
+    /// The fields whose C# property (the run's <see cref="GenConfig.PropertyNaming"/> resolver,
+    /// auto-escaping, or <c>@jsonName</c>) is not the wire JSON name in another case: the only ones
+    /// the runtime's case-insensitive property lookup cannot find on its own. Shared with the routes
+    /// generator, which passes the emitted map to the filter dispatch exactly when this is non-empty.
     /// </summary>
     public static IReadOnlyDictionary<string, string> RenamedProperties(MetaObject entity, GenConfig config)
     {
@@ -433,7 +439,8 @@ public static class CSharpNaming
         foreach (var f in entity.Fields())
         {
             var prop = CSharpNaming.PropertyName(f, config);
-            if (!string.Equals(prop, f.Name, StringComparison.OrdinalIgnoreCase)) map[f.Name] = prop;
+            var wire = JsonName(f);
+            if (!string.Equals(prop, wire, StringComparison.OrdinalIgnoreCase)) map[wire] = prop;
         }
         return map;
     }

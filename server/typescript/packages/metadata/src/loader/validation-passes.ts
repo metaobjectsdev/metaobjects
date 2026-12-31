@@ -29,7 +29,9 @@ import {
   VALIDATOR_SUBTYPE_REGEX,
 } from "../core/validator/validator-constants.js";
 import { parseDurationLiteral } from "../core/field/duration-wire.js";
+import { FIELD_ATTR_JSON_NAME } from "../core/field/field-constants.js";
 import type { MetaData } from "../shared/meta-data.js";
+import type { MetaField } from "../core/field/meta-field.js";
 import type { MetaObject } from "../core/object/meta-object.js";
 import { findReverseReferenceHops, reverseHopHint } from "../core/relationship/find-reference.js";
 import { storedEnumValues, stringValueMapOf } from "../core/field/enum-storage.js";
@@ -4121,6 +4123,60 @@ export function validateColumnNameCollisions(root: MetaData): ParseError[] {
           ),
         );
       }
+    }
+  }
+  return errors;
+}
+
+/**
+ * ADR-0077: validate `@jsonName` values (non-empty string) and detect per-object JSON name
+ * collisions (`ERR_JSON_NAME_COLLISION`). Two effective fields of one object resolving to the
+ * same JSON name (declared via `@jsonName`, or one declared and one defaulted from `field.name`)
+ * stop at load with an error naming both fields and the colliding JSON name.
+ */
+export function validateJsonNameCollisions(root: MetaData): ParseError[] {
+  const errors: ParseError[] = [];
+  const checkBlank = (node: MetaData): void => {
+    if (isMetaField(node)) {
+      // ADR-0039 sanctioned own: report blank @jsonName at the field that declared it.
+      const own = node.ownAttrs().get(FIELD_ATTR_JSON_NAME);
+      if (typeof own === "string" && own.trim().length === 0) {
+        errors.push(
+          new ParseError(
+            `field "${node.name}": @jsonName must be a non-empty string.`,
+            { code: "ERR_BAD_ATTR_VALUE", source: node.source },
+          ),
+        );
+      }
+    }
+    // ADR-0039 sanctioned own: walk declared tree once so inherited nodes are not checked twice.
+    for (const child of node.ownChildren()) checkBlank(child);
+  };
+  checkBlank(root);
+
+  for (const obj of root.children().filter((c) => c.type === TYPE_OBJECT)) {
+    const seen = new Map<string, MetaField>();
+    for (const child of obj.children()) {
+      if (!isMetaField(child)) continue;
+      const raw = child.attr(FIELD_ATTR_JSON_NAME);
+      const jsonName = typeof raw === "string" && raw.trim().length > 0 ? raw : child.name;
+      const first = seen.get(jsonName);
+      if (first === undefined) {
+        seen.set(jsonName, child);
+        continue;
+      }
+      const firstOwn = first.parent === obj;
+      const childOwn = child.parent === obj;
+      if (!firstOwn && !childOwn) continue;
+      const blame = childOwn ? child : first;
+      const [firstName, secondName] = childOwn ? [first.name, child.name] : [child.name, first.name];
+      errors.push(
+        new ParseError(
+          `fields "${firstName}" and "${secondName}" on "${obj.name}" both map to JSON name "${jsonName}". ` +
+            `Give one field a different @jsonName or rename it.`,
+          { code: "ERR_JSON_NAME_COLLISION", source: blame.source },
+        ),
+      );
     }
   }
   return errors;

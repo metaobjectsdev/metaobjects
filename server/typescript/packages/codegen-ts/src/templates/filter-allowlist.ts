@@ -1,6 +1,6 @@
 import { flatSurfaceFields } from "../flattened.js";
 import type { Frag } from "../writer/ts-fragment.js";
-import { TsWriter } from "../writer/ts-writer.js";
+import { key as tsKey, TsWriter } from "../writer/ts-writer.js";
 import { MetaField, MetaObject, refTarget, type MetaRoot, type TextSortCaseValue } from "@metaobjectsdev/metadata";
 import {
   FIELD_SUBTYPE_BOOLEAN,
@@ -232,7 +232,7 @@ export function filterAllowlistRules(
       ...(ctx?.timestampMode === "date" && f.subType === FIELD_SUBTYPE_TIMESTAMP ? { dateValues: true as const } : {}),
       ...valueShape(f),
     };
-    return [f.name, rule] as const;
+    return [f.effectiveJsonName, rule] as const;
   });
 }
 
@@ -258,7 +258,7 @@ export function renderFilterAllowlist(entity: MetaObject, exclude?: string, ctx?
 export function writeFilterAllowlist(w: TsWriter, entity: MetaObject, exclude?: string, ctx?: RenderContext): void {
   const rules = filterAllowlistRules(entity, exclude, ctx);
   const type = w.useType("FilterAllowlist", allowlistTypesFrom(entity, ctx));
-  writeAllowlist(w, `${entity.name}FilterAllowlist`, type, rules.map(([name, rule]) => `${name}: ${filterRuleLiteral(rule)}`));
+  writeAllowlist(w, `${entity.name}FilterAllowlist`, type, rules.map(([name, rule]) => `${tsKey(name)}: ${filterRuleLiteral(rule)}`));
 }
 
 /** `export const <name> = { <rows> } as const satisfies <type>;`, on one line when it has no rows. */
@@ -296,7 +296,7 @@ export function sortAllowlistRules(
         ...(defaultOrder !== undefined ? { defaultOrder } : {}),
         ...(textSortCases !== undefined ? { textSortCases } : {}),
       };
-      return [f.name, rule] as const;
+      return [f.effectiveJsonName, rule] as const;
     });
 }
 
@@ -319,5 +319,5 @@ export function renderSortAllowlist(entity: MetaObject, exclude?: string, ctx?: 
 export function writeSortAllowlist(w: TsWriter, entity: MetaObject, exclude?: string, ctx?: RenderContext): void {
   const rules = sortAllowlistRules(entity, exclude, ctx);
   const type = w.useType("SortAllowlist", allowlistTypesFrom(entity, ctx));
-  writeAllowlist(w, `${entity.name}SortAllowlist`, type, rules.map(([name, rule]) => `${name}: ${sortRuleLiteral(rule)}`));
+  writeAllowlist(w, `${entity.name}SortAllowlist`, type, rules.map(([name, rule]) => `${tsKey(name)}: ${sortRuleLiteral(rule)}`));
 }

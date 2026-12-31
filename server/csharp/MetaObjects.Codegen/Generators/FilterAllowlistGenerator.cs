@@ -93,8 +93,12 @@ public class FilterAllowlistGenerator : PerEntityGenerator
         var cls = CSharpNaming.Pascal(entity.Name);
         var filterClass = CSharpNaming.FilterAllowlistName(entity);
         var hierarchyCredentials = TphPlanBuilder.HierarchyCredentialNames(entity, ctx.Root);
+        var credJsonNames = entity.Fields()
+            .Where(f => hierarchyCredentials.Contains(f.Name))
+            .Select(CSharpNaming.JsonName)
+            .ToHashSet(System.StringComparer.Ordinal);
         var opsByField = ComputeFilterableOps(entity)
-            .Where(kv => !hierarchyCredentials.Contains(kv.Key))
+            .Where(kv => !credJsonNames.Contains(kv.Key))
             .ToDictionary(kv => kv.Key, kv => kv.Value, System.StringComparer.Ordinal);
         // In its entity's namespace when package namespaces are on (as <Entity>Names is), so mapping
         // the packages apart separates the allowlists too; claimed where it is emitted.
@@ -160,7 +164,7 @@ public class FilterAllowlistGenerator : PerEntityGenerator
     {
         using (w.Braced($"public static readonly HashSet<string> Fields = new({Fx}System.StringComparer.Ordinal)", "};"))
         {
-            foreach (var f in opsByField.Keys) w.Line($"\"{f}\",");
+            foreach (var f in opsByField.Keys) w.Line($"\"{CSharpNaming.CSharpStringLiteral(f)}\",");
         }
     }
 
@@ -170,7 +174,7 @@ public class FilterAllowlistGenerator : PerEntityGenerator
         using (w.Braced($"public static readonly Dictionary<string, HashSet<string>> OpsByField = new({Fx}System.StringComparer.Ordinal)", "};"))
         {
             foreach (var (field, ops) in opsByField)
-                w.Line($"[\"{field}\"] = new({Fx}System.StringComparer.Ordinal) {{ {string.Join(", ", ops.Select(op => $"\"{op}\""))} }},");
+                w.Line($"[\"{CSharpNaming.CSharpStringLiteral(field)}\"] = new({Fx}System.StringComparer.Ordinal) {{ {string.Join(", ", ops.Select(op => $"\"{op}\""))} }},");
         }
     }
 
@@ -192,7 +196,7 @@ public class FilterAllowlistGenerator : PerEntityGenerator
                 if (rule.EnumValues is not null) init.Add($"EnumValues = new[] {{ {string.Join(", ", rule.EnumValues.Select(m => $"\"{m}\""))} }}");
                 var ops = string.Join(", ", rule.Ops.Select(op => $"\"{op}\""));
                 var tail = init.Count == 0 ? "" : $" {{ {string.Join(", ", init)} }}";
-                w.Line($"[\"{field}\"] = new(FilterValueKind.{rule.Kind}, {ops}){tail},");
+                w.Line($"[\"{CSharpNaming.CSharpStringLiteral(field)}\"] = new(FilterValueKind.{rule.Kind}, {ops}){tail},");
             }
         }
     }
@@ -210,7 +214,8 @@ public class FilterAllowlistGenerator : PerEntityGenerator
             {
                 var cases = casesByField is not null && casesByField.TryGetValue(field, out var c) && c.Count > 0 ? c : null;
                 var tail = cases is null ? "" : $" {{ TextSortCases = new[] {{ {string.Join(", ", cases.Select(m => $"\"{m}\""))} }} }}";
-                w.Line(order is null ? $"[\"{field}\"] = new(){tail}," : $"[\"{field}\"] = new(\"{order}\"){tail},");
+                var key = CSharpNaming.CSharpStringLiteral(field);
+                w.Line(order is null ? $"[\"{key}\"] = new(){tail}," : $"[\"{key}\"] = new(\"{order}\"){tail},");
             }
         }
     }
@@ -229,7 +234,7 @@ public class FilterAllowlistGenerator : PerEntityGenerator
         var map = new Dictionary<string, IReadOnlyList<string>>(System.StringComparer.Ordinal);
         if (modes.Count == 0) return map;
         foreach (var f in entity.Fields())
-            if (IsTextSortField(f)) map[f.Name] = modes;
+            if (IsTextSortField(f)) map[CSharpNaming.JsonName(f)] = modes;
         return map;
     }
 
@@ -242,7 +247,7 @@ public class FilterAllowlistGenerator : PerEntityGenerator
         w.Line("/// <summary>Every field of the entity, filterable or not, except a credential.</summary>");
         using (w.Braced($"public static readonly IReadOnlySet<string> FieldNames = new HashSet<string>({Fx}System.StringComparer.Ordinal)", "};"))
         {
-            foreach (var name in names) w.Line($"\"{name}\",");
+            foreach (var name in names) w.Line($"\"{CSharpNaming.CSharpStringLiteral(name)}\",");
         }
     }
 
@@ -256,7 +261,7 @@ public class FilterAllowlistGenerator : PerEntityGenerator
         var hierarchyCredentials = TphPlanBuilder.HierarchyCredentialNames(entity, root);
         return entity.Fields()
             .Where(f => !InstanceArtifacts.IsCredentialField(f) && !hierarchyCredentials.Contains(f.Name))
-            .Select(f => f.Name).ToList();
+            .Select(CSharpNaming.JsonName).ToList();
     }
 
     /// <summary>The <c>PropertyByField</c> map, for a field whose CLR property is named beyond case.</summary>
@@ -265,7 +270,7 @@ public class FilterAllowlistGenerator : PerEntityGenerator
         w.Line("/// <summary>The CLR property of each field whose property name is not the field name in another case.</summary>");
         using (w.Braced($"public static readonly IReadOnlyDictionary<string, string> PropertyByField = new Dictionary<string, string>({Fx}System.StringComparer.Ordinal)", "};"))
         {
-            foreach (var (field, property) in renamed) w.Line($"[\"{field}\"] = \"{property}\",");
+            foreach (var (field, property) in renamed) w.Line($"[\"{CSharpNaming.CSharpStringLiteral(field)}\"] = \"{property}\",");
         }
     }
 
@@ -294,7 +299,7 @@ public class FilterAllowlistGenerator : PerEntityGenerator
             var ops = OpsForField(field);
             if (requestKey) ops = ops.Where(op => op is "eq" or "in").ToList();
             if (ops.Count == 0) continue;
-            out_[field.Name] = ops;
+            out_[CSharpNaming.JsonName(field)] = ops;
         }
         return out_;
     }
@@ -308,7 +313,11 @@ public class FilterAllowlistGenerator : PerEntityGenerator
     public static IReadOnlyList<(string Field, FilterRuleSpec Rule)> FilterRules(MetaObject entity, MetaRoot root)
     {
         var hierarchyCredentials = TphPlanBuilder.HierarchyCredentialNames(entity, root);
-        return RulesFrom(entity, ComputeOps(entity, root).Where(kv => !hierarchyCredentials.Contains(kv.Key))
+        var credJsonNames = entity.Fields()
+            .Where(f => hierarchyCredentials.Contains(f.Name))
+            .Select(CSharpNaming.JsonName)
+            .ToHashSet(System.StringComparer.Ordinal);
+        return RulesFrom(entity, ComputeOps(entity, root).Where(kv => !credJsonNames.Contains(kv.Key))
             .ToDictionary(kv => kv.Key, kv => kv.Value, System.StringComparer.Ordinal));
     }
 
@@ -317,7 +326,7 @@ public class FilterAllowlistGenerator : PerEntityGenerator
         MetaObject entity, IReadOnlyDictionary<string, IReadOnlyList<string>> opsByField)
     {
         var fields = new Dictionary<string, MetaField>(System.StringComparer.Ordinal);
-        foreach (var f in entity.Fields()) fields.TryAdd(f.Name, f);
+        foreach (var f in entity.Fields()) fields.TryAdd(CSharpNaming.JsonName(f), f);
         return opsByField
             .Select(kv => (kv.Key, fields.TryGetValue(kv.Key, out var f) ? RuleFor(f, kv.Value) : new FilterRuleSpec(kv.Value, "String")))
             .ToList();
@@ -330,7 +339,7 @@ public class FilterAllowlistGenerator : PerEntityGenerator
     /// </summary>
     public static IReadOnlyList<(string Field, string? DefaultOrder)> SortRules(MetaObject entity, MetaRoot root) =>
         InstanceArtifacts.DeclaredSortableFields(entity, root)
-            .Select(f => (f.Name, f.Attr(FIELD_ATTR_SORTABLE_DEFAULT_ORDER) is "asc" or "desc"
+            .Select(f => (CSharpNaming.JsonName(f), f.Attr(FIELD_ATTR_SORTABLE_DEFAULT_ORDER) is "asc" or "desc"
                 ? (string?)f.Attr(FIELD_ATTR_SORTABLE_DEFAULT_ORDER) : null))
             .ToList();
 

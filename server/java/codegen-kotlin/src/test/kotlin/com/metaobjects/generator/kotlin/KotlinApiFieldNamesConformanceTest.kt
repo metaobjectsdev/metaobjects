@@ -115,7 +115,7 @@ class KotlinApiFieldNamesConformanceTest {
             assertTrue(ex.message!!.contains("member \"class_\""), "message must name colliding member: ${ex.message}")
             assertTrue(
                 ex.message!!.contains(
-                    "Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out."
+                    "Rename one if the names are yours. If they come from an outside API, rename one field in the model and set @jsonName on it to keep its JSON name."
                 ),
                 "message must include outside-API guidance: ${ex.message}",
             )

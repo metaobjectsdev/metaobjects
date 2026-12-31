@@ -350,6 +350,8 @@ def run_validations(
     _validate_index_lookup_fields(root, errors)
     # Two fields of one stored object resolving to the same physical column.
     _validate_column_name_collisions(root, errors)
+    # ADR-0077: non-empty @jsonName and per-object JSON name uniqueness.
+    _validate_json_name_collisions(root, errors)
     # FR-039 -- a retired requirement carries no @implementedBy (refused, not exempted,
     # so the dangling-ref class is unreachable) and @supersededBy is legal only there.
     _validate_retired_requirement_links(root, errors)
@@ -6052,6 +6054,57 @@ def _validate_column_name_collisions(root: MetaData, errors: list[MetaError]) ->
                     ),
                     envelope=field.source,
                 ))
+
+
+def _validate_json_name_collisions(root: MetaData, errors: list[MetaError]) -> None:
+    """ADR-0077: validate ``@jsonName`` is non-empty and detect per-object JSON name collisions
+    (``ERR_JSON_NAME_COLLISION``)."""
+    from ..meta.core.field.field_constants import FIELD_ATTR_JSON_NAME
+    from ..meta.core.field.meta_field import MetaField
+
+    def _check_blank(node: MetaData) -> None:
+        if isinstance(node, MetaField):
+            # ADR-0039 sanctioned own: report blank @jsonName at the field that declared it.
+            own = node.attr(FIELD_ATTR_JSON_NAME)
+            if isinstance(own, str) and not own.strip():
+                errors.append(MetaError(
+                    code=ErrorCode.ERR_BAD_ATTR_VALUE,
+                    message=f'field "{node.name}": @jsonName must be a non-empty string.',
+                    envelope=node.source,
+                ))
+        # ADR-0039 sanctioned own: walk declared tree once so inherited nodes are not checked twice.
+        for child in node.own_children():
+            _check_blank(child)
+
+    _check_blank(root)
+
+    for obj in root.own_children():
+        if obj.type != TYPE_OBJECT:
+            continue
+        seen: dict[str, MetaField] = {}
+        for field in obj.children():
+            if not isinstance(field, MetaField):
+                continue
+            raw = field.get_meta_attr(FIELD_ATTR_JSON_NAME)
+            json_name = raw if isinstance(raw, str) and raw.strip() else field.name
+            first = seen.get(json_name)
+            if first is None:
+                seen[json_name] = field
+                continue
+            first_own = first.parent is obj
+            field_own = field.parent is obj
+            if not first_own and not field_own:
+                continue
+            blame = field if field_own else first
+            first_name, second_name = (first.name, field.name) if field_own else (field.name, first.name)
+            errors.append(MetaError(
+                code=ErrorCode.ERR_JSON_NAME_COLLISION,
+                message=(
+                    f'fields "{first_name}" and "{second_name}" on "{obj.name}" both map to '
+                    f'JSON name "{json_name}". Give one field a different @jsonName or rename it.'
+                ),
+                envelope=blame.source,
+            ))
 
 
 def _validate_retired_requirement_links(root: MetaData, errors: list[MetaError]) -> None:

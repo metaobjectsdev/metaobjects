@@ -439,7 +439,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     private fun appendKnownFields(w: KotlinWriter, shortName: String, names: Collection<String>) {
         if (!rejectUnknown) return
         w.line("/** GENERATED — every field ${shortName} declares, as named on the wire: a body key outside it is refused. */")
-        w.line("private val ${shortName}KnownFields: Set<String> = setOf(${names.distinct().joinToString(", ") { "\"$it\"" }})").blank()
+        w.line("private val ${shortName}KnownFields: Set<String> = setOf(${names.distinct().joinToString(", ") { KotlinWriter.str(it) }})").blank()
     }
 
     /** The unknown-key check of a write handler (after the non-object-body answer), only under `reject`. */
@@ -773,7 +773,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // reference an un-imported type and produce a controller that does not compile.
         val scalarFields: List<ScalarFieldSpec> = KotlinGenUtil.columnFields(entity)
             .filterNot { isNonScalarSurface(it) }
-            .map { ScalarFieldSpec(it.name, it.subType, columnElementType(it), intBackedEnumType(it, entity)) }
+            .map { ScalarFieldSpec(it.name, it.subType, columnElementType(it), intBackedEnumType(it, entity), KotlinNaming.jsonName(it)) }
 
         val allowlistName = "${shortName}FilterAllowlist"
         val identityFields = identityFieldsOf(entity)
@@ -887,7 +887,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.use("$line")
         }
         w.blank()
-        appendKnownFields(w, shortName, entity.metaFields.map { it.name })
+        appendKnownFields(w, shortName, entity.metaFields.map { KotlinNaming.jsonName(it) })
         appendSortRules(w, shortName, sortRuleFields, RestSurfaceGate.declaredEntityTextSortCases(entity))
 
         // FR-009: ListQueryParser does the parse; this emits the typed column comparisons.
@@ -1316,7 +1316,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // coercion + WHERE arm like any filterable enum column.
         val filterSpecs = scalarFields
             .filter { !KotlinTypeMapper.isJsonbOpenBag(it) }
-            .map { ScalarFieldSpec(it.name, it.subType, columnElementType(it), intBackedEnumType(it, base)) }
+            .map { ScalarFieldSpec(it.name, it.subType, columnElementType(it), intBackedEnumType(it, base), KotlinNaming.jsonName(it)) }
         // #203/ADR-0045: @autoSet columns on the union table are stamped by the controller, never bound
         // from the per-subtype create body. Same computation as the vanilla emit() (lines ~195-207); the
         // columns live on the BASE (shared by every subtype row in the single table) — a TPH subtype
@@ -1507,7 +1507,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
 
         // A key declared by the base or by ANY subtype is known on every route: a sibling subtype's column is
         // dropped on another subtype's route, never refused.
-        appendKnownFields(w, shortName, base.metaFields.map { it.name } + plan.subtypes.flatMap { st -> st.entity.metaFields.map { it.name } })
+        appendKnownFields(w, shortName, base.metaFields.map { KotlinNaming.jsonName(it) } + plan.subtypes.flatMap { st -> st.entity.metaFields.map { KotlinNaming.jsonName(it) } })
         // FR-009 filter pipeline over the UNION columns (parse + per-field Exposed Op dispatch),
         // shared by the polymorphic + per-subtype list handlers — matches the Python/TS TPH lanes.
         appendSortRules(w, shortName, sortRuleFields, RestSurfaceGate.declaredEntityTextSortCases(base))
@@ -2269,12 +2269,12 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         )
         w.line("@Suppress(\"UNCHECKED_CAST\")")
         w.open("private fun ${shortName}LeafOp(leaf: FilterLeaf): Op<Boolean> {")
-        val converted = scalarFields.distinctBy { it.name }.mapNotNull { spec -> operandConversion(spec)?.let { spec.name to it } }
+        val converted = scalarFields.distinctBy { it.name }.mapNotNull { spec -> operandConversion(spec)?.let { spec.wireName to it } }
         if (converted.isEmpty()) {
             w.line("val p = ${shortName}FilterPredicate(leaf.field, leaf.op, leaf.value)")
         } else {
             w.open("val value: Any = if (leaf.op == \"isNull\") leaf.value else when (leaf.field) {")
-            for ((name, conversion) in converted) w.line("\"$name\" -> leaf.operand { $conversion }")
+            for ((wire, conversion) in converted) w.line("${KotlinWriter.str(wire)} -> leaf.operand { $conversion }")
             w.line("else -> leaf.value")
             w.close("}")
             w.line("val p = ${shortName}FilterPredicate(leaf.field, leaf.op, value)")
@@ -2283,7 +2283,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // needs no SqlExpressionBuilder receiver.
         if (api != ExposedApi.V1) w.open("return with(SqlExpressionBuilder) {")
         w.open(if (api == ExposedApi.V1) "return when (p.field) {" else "when (p.field) {")
-        for ((fname, subType, elementType, intBackedEnumType) in scalarFields) {
+        for ((fname, subType, elementType, intBackedEnumType, wireName) in scalarFields) {
             emitPerFieldDispatchArm(
                 w,
                 tableObjectName = tableObjectName,
@@ -2292,6 +2292,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 subType = subType,
                 isEnum = (subType == EnumField.SUBTYPE_ENUM),
                 intBackedEnumType = intBackedEnumType,
+                wireName = wireName,
             )
         }
         w.line("else -> throw IllegalStateException(\"$shortName: filter field has no column (generator drift): \" + p.field)")
@@ -2310,7 +2311,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             else KotlinWriter.call(
                 "mapOf",
                 *searchable.map {
-                    "\"${it.name}\" to $tableObjectName.${KotlinNaming.safeColumnProperty(it.name, api)}"
+                    "${KotlinWriter.str(it.wireName)} to $tableObjectName.${KotlinNaming.safeColumnProperty(it.name, api)}"
                 }.toTypedArray(),
             ),
         )
@@ -2323,7 +2324,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             else KotlinWriter.call(
                 "mapOf",
                 *distinctKeyset.map {
-                    "\"${it.name}\" to $tableObjectName.${KotlinNaming.safeColumnProperty(it.name, api)}"
+                    "${KotlinWriter.str(it.wireName)} to $tableObjectName.${KotlinNaming.safeColumnProperty(it.name, api)}"
                 }.toTypedArray(),
             ),
         )
@@ -2354,7 +2355,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.open("private fun ${shortName}KeyValue(row: $shortName, field: String): Any? {")
             w.open("val raw: Any? = when (field) {")
             for (spec in distinctKeyset) {
-                w.line("\"${spec.name}\" -> row.${KotlinNaming.propertyIdent(spec.name)}")
+                w.line("${KotlinWriter.str(spec.wireName)} -> row.${KotlinNaming.propertyIdent(spec.name)}")
             }
             w.line("else -> error(\"$shortName: key field not mapped: \" + field)")
             w.close("}")
@@ -2380,8 +2381,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
 
     private fun emitKeysetDispatchArm(w: KotlinWriter, tableObjectName: String, spec: ScalarFieldSpec) {
         val column = "$tableObjectName.${KotlinNaming.safeColumnProperty(spec.name, exposedApi())}"
+        val wireKey = KotlinWriter.str(spec.wireName)
         if (spec.intBackedEnumType != null) {
-            w.open("\"${spec.name}\" -> {")
+            w.open("$wireKey -> {")
             w.line("val v = ${spec.intBackedEnumType}.entries.firstOrNull { it.name == (value as String) } ?: throw IllegalArgumentException(\"unknown enum\")")
             w.line("when (op) { \"eq\" -> $column eq v; \"gt\" -> $column greater v; \"gte\" -> $column greaterEq v; \"lt\" -> $column less v; \"lte\" -> $column lessEq v; else -> error(op) }")
             w.close("}")
@@ -2390,7 +2392,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         if (spec.elementType == "InetAddress") {
             // InetAddress is not Comparable, so the ordering operators are built directly on the
             // native column: the marker must walk the same order ORDER BY does.
-            w.open("\"${spec.name}\" -> {")
+            w.open("$wireKey -> {")
             w.line("val text = value as String")
             w.line("require(':' in text || text.matches(Regex(\"(\\\\d{1,3}\\\\.){3}\\\\d{1,3}\"))) { \"not an IP literal\" }")
             w.line("val v = try { InetAddress.getByName(text) } catch (e: java.net.UnknownHostException) { throw IllegalArgumentException(e) }")
@@ -2419,7 +2421,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             spec.elementType == "URI" -> "URI.create(value as String)"
             else -> "value as ${spec.elementType}"
         }
-        w.open("\"${spec.name}\" -> {")
+        w.open("$wireKey -> {")
         w.line("val v = $conv")
         w.line("when (op) { \"eq\" -> $col eq v; \"gt\" -> $col greater v; \"gte\" -> $col greaterEq v; \"lt\" -> $col less v; \"lte\" -> $col lessEq v; else -> error(op) }")
         w.close("}")
@@ -2458,12 +2460,14 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         subType: String?,
         isEnum: Boolean,
         intBackedEnumType: String? = null,
+        wireName: String = fieldName,
     ) {
         // The column PROPERTY, not the field name: the table generator declares a field named
         // after a member of Exposed's Table under a `Column` suffix (`source` is
         // `sourceColumn`), and `Table.source` is that member, not the column. Identity for
         // every other name, so existing output is unchanged.
         val column = "${tableObjectName}.${KotlinNaming.safeColumnProperty(fieldName, exposedApi())}"
+        val wireKey = KotlinWriter.str(wireName)
         // An INT-BACKED enum (@intValueMap) stores the member's declared INTEGER, so the CAST(col AS
         // text) comparison below — right for a string-backed enum — compared '30' to 'DELIVERED':
         // eq/in matched nothing and ne matched everything, all with a 200. Compare through the
@@ -2473,12 +2477,12 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         if (intBackedEnumType != null) {
             val member = "$intBackedEnumType.entries.firstOrNull { it.name == (p.value as String) }"
             val col = column
-            w.open("\"$fieldName\" -> when (p.op) {")
+            w.open("$wireKey -> when (p.op) {")
             w.line("\"eq\" -> $member?.let { $col eq it } ?: Op.FALSE")
             w.line("\"ne\" -> $member?.let { $col neq it } ?: $col.isNotNull()")
             w.line("\"in\" -> $col inList (p.value as List<String>).mapNotNull { s -> $intBackedEnumType.entries.firstOrNull { it.name == s } }")
             w.line("\"isNull\" -> if (p.value as Boolean) $col.isNull() else $col.isNotNull()")
-            w.line("else -> throw IllegalStateException(\"unsupported op for $fieldName: \" + p.op)")
+            w.line("else -> throw IllegalStateException(\"unsupported op for $wireName: \" + p.op)")
             w.close("}")
             return
         }
@@ -2496,7 +2500,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         val band = fieldFilterBand(subType, null)
         val col = if (isEnum) "$column.castTo<String>(TextColumnType())"
                   else column
-        w.open("\"$fieldName\" -> when (p.op) {")
+        w.open("$wireKey -> when (p.op) {")
         w.line("\"eq\" -> $col eq (p.value as $elementType)")
         if (FilterOps.FILTER_OP_NE in band) {
             w.line("\"ne\" -> $col neq (p.value as $elementType)")
@@ -2524,7 +2528,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("\"like\" -> listLike($likeCol, p.value as String)")
         }
         w.line("\"isNull\" -> if (p.value as Boolean) $column.isNull() else $column.isNotNull()")
-        w.line("else -> throw IllegalStateException(\"unsupported op for $fieldName: \" + p.op)")
+        w.line("else -> throw IllegalStateException(\"unsupported op for $wireName: \" + p.op)")
         w.close("}")
     }
 
@@ -2678,6 +2682,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         val subType: String?,
         val elementType: String,
         val intBackedEnumType: String? = null,
+        val wireName: String = name,
     )
 
     /** The enum class an int-backed [field] maps to, or null — see [ScalarFieldSpec]. */
@@ -2818,6 +2823,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 ScalarFieldSpec(
                     it.name, it.subType, columnElementType(it),
                     if (KotlinGenUtil.isIntBackedEnum(it)) reportEnums[it.name]?.canonicalName else null,
+                    KotlinNaming.jsonName(it),
                 )
             }
         val allowlistName = "${shortName}FilterAllowlist"

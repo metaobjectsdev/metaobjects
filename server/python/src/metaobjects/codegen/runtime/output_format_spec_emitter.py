@@ -10,7 +10,8 @@ Bounded scope: scalar / enum. Nested object → ``FieldKind.OBJECT`` placeholder
 from __future__ import annotations
 
 from . import fr010_field_mapping as fm
-from metaobjects.codegen.writer import Piece, call, flat, kwarg, seq
+from metaobjects.codegen.field_names import json_name_of
+from metaobjects.codegen.writer import Piece, call, flat, kwarg, seq, str_lit
 from metaobjects.codegen.generators.find_inbound import is_xml, response_format_of
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.meta.meta_data import MetaData
@@ -39,8 +40,9 @@ def _opt_string_attr(field: MetaData, attr_name: str) -> str:
     return fm.py_string_literal(v) if isinstance(v, str) else "None"
 
 
-def _prompt_field_piece(field: MetaData) -> Piece:
-    name = field.name
+def _prompt_field_piece(field: MetaData, *, is_json: bool = True) -> Piece:
+    name = json_name_of(field) if is_json else field.name
+    name_lit = str_lit(name)
     req = "True" if fm.is_required(field) else "False"
     array = "True" if fm.is_array(field) else "False"
 
@@ -51,7 +53,7 @@ def _prompt_field_piece(field: MetaData) -> Piece:
         # including a closing bracket, so the literal must carry no comment. The other
         # ports use `/* */` block comments, which are inline-safe; Python has none.
         return call(
-            "PromptField", [f'"{name}"', "FieldKind.OBJECT", req, kwarg("array", array)]
+            "PromptField", [name_lit, "FieldKind.OBJECT", req, kwarg("array", array)]
         )
 
     example = _opt_string_attr(field, fc.FIELD_ATTR_EXAMPLE)
@@ -63,7 +65,7 @@ def _prompt_field_piece(field: MetaData) -> Piece:
         return call(
             "PromptField",
             [
-                f'"{name}"', "FieldKind.ENUM", req, kwarg("array", array),
+                name_lit, "FieldKind.ENUM", req, kwarg("array", array),
                 kwarg("enum_values", values_lit), kwarg("enum_doc", enum_doc_lit),
                 kwarg("example", example), kwarg("instruction", instruction),
             ],
@@ -73,7 +75,7 @@ def _prompt_field_piece(field: MetaData) -> Piece:
     return call(
         "PromptField",
         [
-            f'"{name}"', f"FieldKind.{kind}", req, kwarg("array", array),
+            name_lit, f"FieldKind.{kind}", req, kwarg("array", array),
             kwarg("example", example), kwarg("instruction", instruction),
         ],
     )
@@ -83,13 +85,14 @@ def spec_piece(vo: MetaData, template: MetaData, root_name: str) -> Piece:
     """The ``OutputFormatSpec(...)`` literal as a writer piece: a generator on
     :class:`~metaobjects.codegen.writer.PyWriter` writes it, and it breaks one field per
     line when it does not fit."""
+    is_json = not is_xml(response_format_of(template))
     return call(
         "OutputFormatSpec",
         [
             _format_enum(template),
             f'"{root_name}"',
             _prompt_style_enum(template),
-            seq([_prompt_field_piece(f) for f in fm.fields(vo)]),
+            seq([_prompt_field_piece(f, is_json=is_json) for f in fm.fields(vo)]),
         ],
     )
 

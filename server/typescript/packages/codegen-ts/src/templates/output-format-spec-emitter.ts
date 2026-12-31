@@ -64,7 +64,9 @@ function resolvePromptStyle(template: MetaData): string {
 
 /** A PromptField object literal. Field order matches the PromptField interface. */
 function promptFieldLiteral(field: MetaData): string {
-  const name = jsonStringLiteral(field.name);
+  const jsonAttr = field.attr("jsonName");
+  const wireName = typeof jsonAttr === "string" && jsonAttr.length > 0 ? jsonAttr : field.name;
+  const name = jsonStringLiteral(wireName);
   const required = isRequired(field);
   const array = isArray(field);
 

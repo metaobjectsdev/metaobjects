@@ -592,6 +592,9 @@ public enum ErrorCode {
     /** Two fields of one stored object resolve to the same PHYSICAL column (snake_case folds
      *  {@code userId} and {@code userID} together, or two fields share an @column). */
     ERR_COLUMN_NAME_COLLISION,
+    /** ADR-0077: two fields of one object resolve to the same effective JSON name
+     *  (declared {@code @jsonName} or defaulted from {@code field.name}). */
+    ERR_JSON_NAME_COLLISION,
     /** FR-039 — @status: retired declares @implementedBy. Refused rather than exempted:
      *  a retired capability has no implementation BY DEFINITION, so forbidding the
      *  attribute makes the dangling-reference class unreachable instead of tolerated. */

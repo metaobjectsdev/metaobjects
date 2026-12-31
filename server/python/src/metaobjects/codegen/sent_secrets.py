@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from metaobjects.codegen.field_names import json_name_of
 from metaobjects.codegen.generators.tph_plan import tph_credential_names, tph_plan_for
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.meta.core.field.credential import is_credential_field
@@ -33,9 +34,9 @@ def sent_objects(obj: MetaObject, object_index: dict[str, MetaObject]) -> list[M
 
 
 def hidden_names(objects: Iterable[MetaObject]) -> list[str]:
-    """The credential fields of *objects*, which no generated response carries. ``@formExclude``
-    alone does not hide a field."""
-    return list(dict.fromkeys(f.name for o in objects for f in o.fields() if is_credential_field(f)))
+    """The credential fields of *objects*, which no generated response carries (wire JSON names).
+    ``@formExclude`` alone does not hide a field."""
+    return list(dict.fromkeys(json_name_of(f) for o in objects for f in o.fields() if is_credential_field(f)))
 
 
 def output_hidden_names(output: MetaObject, object_index: dict[str, MetaObject]) -> list[str]:
@@ -44,14 +45,15 @@ def output_hidden_names(output: MetaObject, object_index: dict[str, MetaObject])
     if output.sub_type == OBJECT_SUBTYPE_VALUE:
         return []
     names = hidden_names(sent_objects(output, object_index))
-    own = {f.name for f in output.fields()}
-    return names + sorted((tph_credential_names(output, object_index) & own) - set(names))
+    cred_logical = tph_credential_names(output, object_index)
+    extra = sorted({json_name_of(f) for f in output.fields() if f.name in cred_logical} - set(names))
+    return names + extra
 
 
 def refuse_sent_secrets(subject: str, objects: Iterable[MetaObject]) -> None:
     """Refuse an answer of *objects* that would carry a ``@secret`` member the route sends."""
     objects = list(objects)
-    stripped = set(hidden_names(objects))
+    stripped = {f.name for o in objects for f in o.fields() if is_credential_field(f)}
     for obj in objects:
         whole = obj.sub_type == OBJECT_SUBTYPE_VALUE
         fields = [f for f in obj.fields() if whole or f.name not in stripped]

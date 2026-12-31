@@ -26,7 +26,7 @@ target's provider ([ADR-0007](../../spec/decisions/ADR-0007-source-v2-paradigm-s
 | Relational database (`source.rdb`) | `@column` | `naming.columns` in `.metaobjects/config.json` (default `snake_case`) | `metaobjects-db` (core) |
 | Local / record files (`json`, `jsonLines`, `keyValue`) | `@fileKey` | Per-file/generator `keys` rule (default `literal`) | `metaobjects-files` ([`packs/files`](../../packs/files/README.md)) |
 | Environment variables (`object.settings`) | `@envName` | `<GROUP>_<FIELD>` in `UPPER_SNAKE_CASE` | `metaobjects-config` ([`packs/config`](../../packs/config/README.md)) |
-| HTTP / JSON wire | *(verbatim `field.name` today; `@jsonKey` reserved)* | `literal` (`field.name`) | core wire |
+| HTTP / JSON wire | `@jsonName` | `literal` (`field.name`) | `metaobjects-core-types` (core, [ADR-0077](../../spec/decisions/ADR-0077-json-name.md)) |
 | XML | *(verbatim `field.name` today; `@xmlName` reserved beside `@xmlText`)* | `literal` (`field.name`) | core / XML serializer |
 | Kafka / Eventing payloads | *(verbatim `field.name` today; `@messageField` reserved — never `@key`, which is the partition key)* | `literal` (`field.name`) | eventing |
 
@@ -54,13 +54,20 @@ conflict:
 - **TypeScript / Java / C# / Python code** always reads `event.occurredAt` and `event.resolved`.
 - **SQL / Drizzle / `meta migrate`** uses columns `event_key`, `occurred_at`, `is_resolved`.
 - **File codec (`events.jsonl`)** reads and writes JSON keys `key`, `ts` (Unix millis), `done` (`1`/`0`).
-- **REST API** serves `key`, `occurredAt`, `resolved` using the REST wire contract.
+- **REST API** serves `key`, `occurredAt`, `resolved` using the REST wire contract — or, if a field sets `@jsonName`, uses that JSON name for reading and writing REST JSON, OpenAPI schemas, filters, sorts, and validation paths without changing database columns (`@column`) or record files (`@fileKey`).
+
+### When both `@jsonName` and `@fileKey` are set
+
+Each target owns its own override independently:
+
+- **REST API / HTTP JSON / prompt JSON / OpenAPI** reads `@jsonName` (falling back to `field.name`) and ignores `@fileKey`.
+- **Record files (`json`, `jsonLines`, `keyValue` from `packs/files`)** read `@fileKey` first — **`@fileKey` always wins for files** — and keep their per-file `keys` rule and `field.name` default unchanged. Setting `@jsonName` on a field never changes the key written to or read from a JSON or JSONL record file.
 
 ## Precedence (always metadata-first)
 
 For every target, resolution follows the same order:
 
-1. **Per-field attribute** (`@column`, `@fileKey`, `@envName`, …) — **always wins, verbatim**, including when inherited via `extends`.
+1. **Per-field attribute** (`@column`, `@jsonName`, `@fileKey`, `@envName`, …) — **always wins, verbatim**, including when inherited via `extends`. For record files, `@fileKey` wins over `@jsonName`; for REST/HTTP JSON wire, `@jsonName` wins and `@fileKey` is not consulted.
 2. **Per-file / per-generator key rule** (for files: e.g. `keys: "snake_case"` when an entire config file uses `snake_case` and only odd fields need `@fileKey`).
 3. **Project-level `naming` block in `.metaobjects/config.json`** ([ADR-0058](../../spec/decisions/ADR-0058-one-physical-naming-setting.md)) — governs database `columns`, `tables`, and `collections` across every port.
 4. **Target default** (`snake_case` for SQL columns; `literal` for files, JSON wire, XML, and messages; `<GROUP>_<FIELD>` for env vars).
@@ -86,11 +93,11 @@ domain model:
 | Situation | Use | Example |
 |---|---|---|
 | Whole file uses one casing (`snake_case`, `UPPER_SNAKE`) | **Key rule** (`keys: "snake_case"`) — zero per-field annotations | `workerWaitSecs` ↔ `worker_wait_secs` |
-| A few fields have legacy or terse external names | **Per-field `@fileKey`** (or `@column`) | `occurredAt` ↔ `ts`, `decisionKey` ↔ `key` |
+| A few fields have legacy or terse external names | **Per-field `@jsonName`** (REST/JSON wire), **`@fileKey`** (record files), or **`@column`** (database) | `contentType` ↔ `content-type`, `occurredAt` ↔ `ts`, `decisionKey` ↔ `key` |
 | A field has a different scalar syntax in a file | **Per-field `@fileFormat`** (and `@fileListFormat` for arrays) | `workers: boolean` ↔ `on`/`off`, `occurredAt: timestamp` ↔ Unix seconds |
 | The **structure** differs (nested vs flat, split/merged fields, computed fields, or a public contract that must decouple from internal fields) | **A second `object.value` or `object.projection` with `origin.passthrough`** | Mapping a raw partner webhook or legacy multi-alias inbox payload into a clean domain record |
 
-**Rule of thumb:** Per-target name attributes (`@column`, `@fileKey`) handle **1-to-1
+**Rule of thumb:** Per-target name attributes (`@column`, `@jsonName`, `@fileKey`) handle **1-to-1
 spelling differences** on the same logical field. When the **shape** changes — or when a
 public API or event schema must evolve independently of your database table — declare a
 dedicated `object.value` or `object.projection` instead of piling overrides onto one entity.

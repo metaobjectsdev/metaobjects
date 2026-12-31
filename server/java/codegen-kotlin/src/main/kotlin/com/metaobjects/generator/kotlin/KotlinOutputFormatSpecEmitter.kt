@@ -62,10 +62,11 @@ object KotlinOutputFormatSpecEmitter {
      *         `OutputFormatSpec(Format.JSON, "Foo", PromptStyle.GUIDE, listOf(...))`
      */
     fun specLiteral(vo: MetaObject, template: MetaTemplate, rootName: String): String {
-        val formatEnum = resolveFormatEnum(template)
+        val isJson = !FindInbound.isXml(FindInbound.responseFormatOf(template))
+        val formatEnum = if (isJson) "Format.JSON" else "Format.XML"
         val promptStyleEnum = resolvePromptStyleEnum(template)
 
-        val fieldLiterals = vo.metaFields.map { promptFieldLiteral(it) }
+        val fieldLiterals = vo.metaFields.map { promptFieldLiteral(it, isJson) }
 
         return "OutputFormatSpec($formatEnum, \"${KotlinExtractSchemaEmitter.kotlinStringLiteral(rootName)}\", $promptStyleEnum, listOf(${fieldLiterals.joinToString(", ")}))"
     }
@@ -111,8 +112,8 @@ object KotlinOutputFormatSpecEmitter {
      * enumValues-or-null, enumDoc-map-or-null, example-or-null,
      * instruction-or-null, nested-or-null)`
      */
-    private fun promptFieldLiteral(field: MetaField<*>): String {
-        val name = field.name
+    private fun promptFieldLiteral(field: MetaField<*>, isJson: Boolean): String {
+        val name = if (isJson) KotlinNaming.jsonName(field) else field.name
         val required = KotlinExtractSchemaEmitter.isRequired(field)
         // ADR-0039: resolving array-ness (isArray is the own-only native flag).
         val array = field.isArrayType()

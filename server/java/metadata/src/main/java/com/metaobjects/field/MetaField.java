@@ -224,6 +224,12 @@ public abstract class MetaField<T> extends MetaData  implements DataTypeAware<T>
     /** Secret / credential marker (boolean). */
     public static final String ATTR_SECRET = "secret";
 
+    /**
+     * JSON property name for this field when reading and writing JSON (ADR-0077).
+     * Same word as {@link com.metaobjects.io.json.JsonIOConstants#ATTR_JSONNAME}.
+     */
+    public static final String ATTR_JSON_NAME = com.metaobjects.io.json.JsonIOConstants.ATTR_JSONNAME;
+
     /** Storage shape for owned-object data (string: flattened / jsonb / subdocument). */
     public static final String ATTR_STORAGE = "storage";
 
@@ -346,6 +352,8 @@ public abstract class MetaField<T> extends MetaData  implements DataTypeAware<T>
                    .ofType(BooleanAttribute.SUBTYPE_BOOLEAN).asSingle();
                 def.optionalAttributeWithConstraints(ATTR_SECRET)
                    .ofType(BooleanAttribute.SUBTYPE_BOOLEAN).asSingle();
+                def.optionalAttributeWithConstraints(ATTR_JSON_NAME)
+                   .ofType(StringAttribute.SUBTYPE_STRING).asSingle();
                 def.optionalAttributeWithConstraints(ATTR_STORAGE)
                    .ofType(StringAttribute.SUBTYPE_STRING).asSingle();
                 def.optionalAttributeWithConstraints(ATTR_OBJECT_REF)
@@ -378,6 +386,29 @@ public abstract class MetaField<T> extends MetaData  implements DataTypeAware<T>
 
 
     private T defaultValue = null;
+
+    /**
+     * Effective JSON property name for this field ({@code @jsonName} if declared or inherited via
+     * {@code extends}, else {@link #getName()}; ADR-0077).
+     */
+    public String getJsonName() {
+        if (hasMetaAttr(ATTR_JSON_NAME)) {
+            String v = getMetaAttr(ATTR_JSON_NAME).getValueAsString();
+            if (v != null && !v.isEmpty()) return v;
+        }
+        return getName();
+    }
+
+    /**
+     * Explicit {@code @jsonName} override if declared or inherited via {@code extends}, else {@code null}.
+     */
+    public String getDeclaredJsonName() {
+        if (hasMetaAttr(ATTR_JSON_NAME)) {
+            String v = getMetaAttr(ATTR_JSON_NAME).getValueAsString();
+            if (v != null && !v.isEmpty()) return v;
+        }
+        return null;
+    }
     private boolean lookedForDefault = false;
 
     private int length = -1;

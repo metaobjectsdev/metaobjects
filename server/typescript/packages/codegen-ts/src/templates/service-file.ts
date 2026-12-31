@@ -25,6 +25,7 @@ import { createBodySchema, createTakesNull, hasInsertRefinements } from "./zod-v
 import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
 import { withExtIfRelative, type RenderContext } from "../render-context.js";
 import { keyColumnsMembers, knownFieldsMembers, paginationMembers, refuseSecretOutput, refuseSentSecrets, restPath, sentRowHiddenNames, wireOptionMembers, writeDeniedColumnsMembers, listExportOption } from "../api-surface.js";
+import { jsonNameColumnMap } from "../naming.js";
 import { writeDbType } from "../dialect-module.js";
 import { contractObjectPath, contractOperationsPath, contractSpecifier } from "../contract-walk.js";
 import { toPascalCase } from "../naming.js";
@@ -305,13 +306,17 @@ function scopeExpr(w: TsWriter, e: ServiceEntity, table: string, runtime: string
   return `${w.use("scopeCondition", runtime)}(${table}, ${str(e.discriminator.field)}, ${str(e.discriminator.value)})`;
 }
 
-/** The TPH `columnMap` literal for `e`, or undefined when its table has no colliding subtype columns. */
+/** The TPH and/or `@jsonName` `columnMap` literal for `e`, or undefined when none is needed. */
 function serviceColumnMap(e: ServiceEntity, ctx: RenderContext): string | undefined {
   if (e.kind !== "entity") return undefined;
   const colPlan = tphColumnPlan(e.storage, ctx.loadedRoot, ctx.columnNamingStrategy);
-  if (!colPlan.hasCollisions) return undefined;
-  if (e.discriminator !== undefined) return formatSubtypeColumnMap(colPlan, e.obj);
-  return e.hierarchy.length > 1 ? formatPolymorphicColumnMap(colPlan) : undefined;
+  if (colPlan.hasCollisions) {
+    if (e.discriminator !== undefined) return formatSubtypeColumnMap(colPlan, e.obj);
+    return e.hierarchy.length > 1 ? formatPolymorphicColumnMap(colPlan) : undefined;
+  }
+  const jMap = Object.entries(jsonNameColumnMap(e.obj));
+  if (jMap.length === 0) return undefined;
+  return `{ fields: { ${jMap.map(([j, f]) => `${JSON.stringify(j)}: ${JSON.stringify(f)}`).join(", ")} } }`;
 }
 
 function renderOperation(

@@ -1,0 +1,25 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.value": {
+          "name": "BaseEnvelope",
+          "abstract": true,
+          "children": [
+            { "field.string": { "name": "contentType", "@jsonName": "content-type" } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ChildEnvelope",
+          "extends": "demo::BaseEnvelope",
+          "children": [
+            { "field.string": { "name": "mimeType", "@jsonName": "content-type" } }
+          ]
+        }
+      }
+    ]
+  }
+}

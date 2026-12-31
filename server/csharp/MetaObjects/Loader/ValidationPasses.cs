@@ -5850,6 +5850,58 @@ public static partial class ValidationPasses
         return errors;
     }
 
+    // ADR-0077 — non-blank @jsonName and per-object JSON name uniqueness (ERR_JSON_NAME_COLLISION).
+    public static IReadOnlyList<MetaError> ValidateJsonNameCollisions(MetaData root)
+    {
+        var errors = new List<MetaError>();
+
+        void CheckBlank(MetaData node)
+        {
+            if (node is MetaField mf)
+            {
+                // ADR-0039 sanctioned own: report blank @jsonName at the field that declared it.
+                if (mf.OwnAttrs().TryGetValue(FIELD_ATTR_JSON_NAME, out var own)
+                    && own is string s && string.IsNullOrWhiteSpace(s))
+                {
+                    errors.Add(new MetaError(
+                        $"field \"{mf.Name}\": @jsonName must be a non-empty string.",
+                        ErrorCode.ERR_BAD_ATTR_VALUE,
+                        Envelope: mf.Source));
+                }
+            }
+            // ADR-0039 sanctioned own: walk declared tree once so inherited nodes are not checked twice.
+            foreach (var child in node.OwnChildren()) CheckBlank(child);
+        }
+
+        CheckBlank(root);
+
+        foreach (var obj in root.OwnChildren().Where(c => c.Type == TYPE_OBJECT))
+        {
+            var seen = new Dictionary<string, MetaField>(StringComparer.Ordinal);
+            foreach (var field in obj.Children().OfType<MetaField>())
+            {
+                var raw = field.Attr(FIELD_ATTR_JSON_NAME) as string;
+                var jsonName = !string.IsNullOrWhiteSpace(raw) ? raw : field.Name;
+                if (!seen.TryGetValue(jsonName, out var first))
+                {
+                    seen[jsonName] = field;
+                    continue;
+                }
+                bool firstOwn = ReferenceEquals(first.Parent, obj);
+                bool fieldOwn = ReferenceEquals(field.Parent, obj);
+                if (!firstOwn && !fieldOwn) continue;
+                var blame = fieldOwn ? field : first;
+                var (firstName, secondName) = fieldOwn ? (first.Name, field.Name) : (field.Name, first.Name);
+                errors.Add(new MetaError(
+                    $"fields \"{firstName}\" and \"{secondName}\" on \"{obj.Name}\" both map to JSON name \"{jsonName}\". " +
+                    "Give one field a different @jsonName or rename it.",
+                    ErrorCode.ERR_JSON_NAME_COLLISION,
+                    Envelope: blame.Source));
+            }
+        }
+        return errors;
+    }
+
     public static IReadOnlyList<MetaError> ValidateIndexLookupFields(MetaData root)
     {
         var errors = new List<MetaError>();

@@ -31,6 +31,8 @@ import { fields, isArray, scalarKind, jsonStringLiteral } from "./fr010-field-ma
 import { emittedVoName } from "./value-object-import.js";
 import type { RenderContext } from "../render-context.js";
 import type { CodeWriter } from "../writer/code-writer.js";
+import { key as tsKey } from "../writer/ts-writer.js";
+import { jsonNameOf } from "../naming.js";
 
 /** The @objectRef target VO for a nested-object field (ADR-0059 R7: the target the
  *  loader bound, resolved where the attribute was declared), or undefined when
@@ -117,7 +119,7 @@ function emitMirror(
     : interfaceName;
   w.blank().line(`/** Best-effort extracted twin of \`${base}\` — every field nullable (null where lost/malformed). */`);
   w.block(`export interface ${interfaceName} {`, () => {
-    for (const f of fields(vo)) w.line(`${f.name}: ${nestedMirrorType(f, root, ctx)};`);
+    for (const f of fields(vo)) w.line(`${tsKey(jsonNameOf(f))}: ${nestedMirrorType(f, root, ctx)};`);
   });
 
   // Recurse into nested VOs (post-order via the shared seen set → dedupe + cycle guard).
@@ -156,7 +158,7 @@ function emitMapper(w: CodeWriter, vo: MetaData, root: MetaData, seen: Set<strin
   w.block(`function ${fn}(o: unknown): ${mir} | null {`, () => {
     w.line("if (o == null) return null;");
     w.block("return {", () => {
-      for (const f of fields(vo)) w.line(`${f.name}: ${mapperArg(f, root, ctx)},`);
+      for (const f of fields(vo)) w.line(`${tsKey(jsonNameOf(f))}: ${mapperArg(f, root, ctx)},`);
     }, "};");
   });
 

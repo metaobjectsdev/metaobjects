@@ -109,14 +109,14 @@ public class ServiceRoutesGenerator : IGenerator
     {
         var input = op.Input!;
         var fields = input.Fields();
-        var names = fields.Select(f => f.Name).Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal).ToList();
-        var required = fields.Where(f => CSharpNaming.IsRequired(input, f)).Select(f => f.Name).Distinct(StringComparer.Ordinal).ToList();
+        var names = fields.Select(CSharpNaming.JsonName).Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        var required = fields.Where(f => CSharpNaming.IsRequired(input, f)).Select(CSharpNaming.JsonName).Distinct(StringComparer.Ordinal).ToList();
         if (reject || op.InputFromQuery)
             w.Line($"private static readonly global::System.Collections.Generic.IReadOnlySet<string> {op.MemberName}Known = {Set(names)};");
         w.Line($"private static readonly global::System.Collections.Generic.IReadOnlyList<string> {op.MemberName}Required = [{string.Join(", ", required.Select(Literal))}];");
         if (op.InputFromQuery)
         {
-            var literals = fields.Where(f => LiteralSubtypes.Contains(f.SubType) && !f.ResolvedIsArray()).Select(f => f.Name).Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal);
+            var literals = fields.Where(f => LiteralSubtypes.Contains(f.SubType) && !f.ResolvedIsArray()).Select(CSharpNaming.JsonName).Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal);
             w.Line($"private static readonly global::System.Collections.Generic.IReadOnlySet<string> {op.MemberName}Literals = {Set(literals)};");
         }
         w.Blank();
@@ -196,7 +196,7 @@ public class ServiceRoutesGenerator : IGenerator
     {
         // The CLR property, then the field name: SerializerKeys also removes a key that spells it.
         var names = op.Output is null ? [] : SentSecrets.HiddenFields(op.Output, ctx.Root)
-            .SelectMany(f => new[] { CSharpNaming.PropertyName(f, ctx.Config), f.Name })
+            .SelectMany(f => new[] { CSharpNaming.PropertyName(f, ctx.Config), CSharpNaming.JsonName(f) })
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         return names.Count == 0 ? "" : $", [{string.Join(", ", names.Select(Literal))}]";
     }

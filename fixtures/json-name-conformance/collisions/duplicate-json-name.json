@@ -1,0 +1,16 @@
+{
+  "metadata.root": {
+    "package": "acme::jsonname",
+    "children": [
+      {
+        "object.value": {
+          "name": "DuplicateJsonName",
+          "children": [
+            { "field.string": { "name": "code", "@required": true } },
+            { "field.string": { "name": "statusCode", "@jsonName": "code", "@required": true } }
+          ]
+        }
+      }
+    ]
+  }
+}

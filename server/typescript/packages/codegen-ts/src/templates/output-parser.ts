@@ -43,7 +43,7 @@ import {
 import type { RenderContext } from "../render-context.js";
 import { emittedVoName, useValueObjectType, valueObjectImport } from "./value-object-import.js";
 import type { CodeWriter } from "../writer/code-writer.js";
-import { TsWriter } from "../writer/ts-writer.js";
+import { key as tsKey, TsWriter } from "../writer/ts-writer.js";
 
 /**
  * A Zod expression for the strict schema: a one-line expression, or an object schema whose
@@ -65,7 +65,7 @@ function writeZod(w: CodeWriter, lead: string, e: ZodExpr, trail: string): void 
     w.line(lead, e.open, e.close, trail);
   } else {
     w.open(lead, e.open);
-    for (const [name, fe] of e.fields) writeZod(w, `${name}: `, fe, ",");
+    for (const [name, fe] of e.fields) writeZod(w, `${tsKey(name)}: `, fe, ",");
     w.close(e.close, trail);
   }
 }
@@ -174,7 +174,7 @@ function fieldZod(field: MetaData, root: MetaData, seen: ReadonlySet<string>): Z
 /** The `z.object({ ... })` schema for an object.value node, one entry per field. */
 function objectSchema(vo: MetaData, root: MetaData, seen: ReadonlySet<string>): ZodExpr {
   const fields = vo.children().filter((c) => c.type === TYPE_FIELD);
-  return { open: "z.object({", fields: fields.map((f) => [f.name, fieldZod(f, root, seen)] as const), close: "})" };
+  return { open: "z.object({", fields: fields.map((f) => [(f as MetaField).effectiveJsonName, fieldZod(f, root, seen)] as const), close: "})" };
 }
 
 /**

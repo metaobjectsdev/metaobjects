@@ -682,6 +682,9 @@ public class MetaDataLoader
             // Two fields of one stored object resolving to the same physical column.
             errors.AddRange(ValidationPasses.ValidateColumnNameCollisions(root));
 
+            // ADR-0077: non-empty @jsonName and per-object JSON name uniqueness.
+            errors.AddRange(ValidationPasses.ValidateJsonNameCollisions(root));
+
             // FR-039 — a retired requirement carries no @implementedBy (refused, not
             // exempted, so the dangling-ref class is unreachable) and @supersededBy is
             // legal only there.

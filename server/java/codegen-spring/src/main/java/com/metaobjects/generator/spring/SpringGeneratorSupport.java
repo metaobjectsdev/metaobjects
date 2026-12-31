@@ -1287,7 +1287,7 @@ public final class SpringGeneratorSupport {
         if (!decimalJson.isEmpty()) parts.add(decimalJson);
         String durationJson = durationJsonAnnotations(type, wire);
         if (!durationJson.isEmpty()) parts.add(durationJson);
-        String jsonName = SpringNaming.jsonPropertyAnnotation(field.getName());
+        String jsonName = SpringNaming.jsonPropertyAnnotation(field);
         if (!jsonName.isEmpty()) parts.add(jsonName);
         parts.add(type + " " + component);
         return String.join(" ", parts);
@@ -1600,10 +1600,17 @@ public final class SpringGeneratorSupport {
                 || !enumValues.isEmpty() || nestedVo != null;
             if (!hasAnyRule) continue;
 
-            w.line("Object " + var + " = __readProvidedProp(__v, " + fLit + ");");
+            String wireName = field.getJsonName();
+            String wireLit = "\"" + escapeJavaString(wireName) + "\"";
+            String escapedMember = SpringNaming.recordComponentName(field.getName());
+            if (!escapedMember.equals(field.getName())) {
+                w.line("Object " + var + " = __readProvidedProp(__v, \"" + escapeJavaString(escapedMember) + "\", " + fLit + ");");
+            } else {
+                w.line("Object " + var + " = __readProvidedProp(__v, " + fLit + ");");
+            }
             if (required) {
                 try (CodeWriter.Block b = w.block("if (" + var + " == null) {")) {
-                    emitProvidedFail(w, directIssues, "ValidationIssues.INVALID_TYPE", fLit, "\"must not be null\"");
+                    emitProvidedFail(w, directIssues, "ValidationIssues.INVALID_TYPE", wireLit, "\"must not be null\"");
                 }
             }
             try (CodeWriter.Block nonNull = w.block("if (" + var + " != null) {")) {
@@ -1799,32 +1806,36 @@ public final class SpringGeneratorSupport {
     private static void writeProvidedPropReader(CodeWriter w) {
         w.blank();
         w.text("""
-            private static Object __readProvidedProp(Object target, String name) {
+            private static Object __readProvidedProp(Object target, String... names) {
                 Class<?> cls = target.getClass();
-                try {
-                    java.lang.reflect.Method m = cls.getMethod(name);
-                    if (m.getParameterCount() == 0) return m.invoke(target);
-                } catch (NoSuchMethodException ignored) {
-                } catch (ReflectiveOperationException e) {
-                    throw new IllegalStateException("failed reading property '" + name + "' on " + cls.getName(), e);
-                }
-                String cap = Character.toUpperCase(name.charAt(0)) + name.substring(1);
-                for (String pfx : new String[] { "get", "is" }) {
+                for (String name : names) {
                     try {
-                        java.lang.reflect.Method m = cls.getMethod(pfx + cap);
-                        if (m.getParameterCount() == 0) return m.invoke(target);
+                        java.lang.reflect.Method m = cls.getMethod(name);
+                        if (m.getParameterCount() == 0 && m.getDeclaringClass() != Object.class) return m.invoke(target);
                     } catch (NoSuchMethodException ignored) {
                     } catch (ReflectiveOperationException e) {
                         throw new IllegalStateException("failed reading property '" + name + "' on " + cls.getName(), e);
                     }
+                    String cap = Character.toUpperCase(name.charAt(0)) + name.substring(1);
+                    for (String pfx : new String[] { "get", "is" }) {
+                        try {
+                            java.lang.reflect.Method m = cls.getMethod(pfx + cap);
+                            if (m.getParameterCount() == 0 && m.getDeclaringClass() != Object.class) return m.invoke(target);
+                        } catch (NoSuchMethodException ignored) {
+                        } catch (ReflectiveOperationException e) {
+                            throw new IllegalStateException("failed reading property '" + name + "' on " + cls.getName(), e);
+                        }
+                    }
+                    try {
+                        return cls.getField(name).get(target);
+                    } catch (NoSuchFieldException ignored) {
+                    } catch (IllegalAccessException e) {
+                        throw new IllegalStateException("failed reading field '" + name + "' on " + cls.getName(), e);
+                    }
                 }
-                try {
-                    return cls.getField(name).get(target);
-                } catch (NoSuchFieldException ignored) {
-                } catch (IllegalAccessException e) {
-                    throw new IllegalStateException("failed reading field '" + name + "' on " + cls.getName(), e);
-                }
-                throw new IllegalStateException("provided value object " + cls.getName() + " has no public accessor '" + name + "()', 'get" + cap + "()', 'is" + cap + "()', or public field '" + name + "'");
+                String primary = names[0];
+                String cap = Character.toUpperCase(primary.charAt(0)) + primary.substring(1);
+                throw new IllegalStateException("provided value object " + cls.getName() + " has no public accessor '" + primary + "()', 'get" + cap + "()', 'is" + cap + "()', or public field '" + primary + "'");
             }
             """);
     }

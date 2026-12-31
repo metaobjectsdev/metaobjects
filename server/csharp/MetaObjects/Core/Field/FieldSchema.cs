@@ -54,6 +54,12 @@ public static class FieldSchema
             Required: false,
             Description: "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."),
 
+        new AttrSchema(
+            Name: FieldConstants.FIELD_ATTR_JSON_NAME,
+            ValueType: AttrConstants.ATTR_SUBTYPE_STRING,
+            Required: false,
+            Description: "JSON property name for this field when reading and writing JSON (wire payloads, validators, OpenAPI, clients, prompt replies). Defaults to the field's logical name when omitted. Does not change the database column (@column) or file key (@fileKey wins for record files). Inherited via extends."),
+
         // FR-037 R1: who may write this field, and when. One axis, three mutually
         // exclusive modes. Cross-port attr on every field subtype.
         new AttrSchema(

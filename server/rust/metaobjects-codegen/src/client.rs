@@ -347,7 +347,7 @@ fn param(f: &FieldPlan, deps: &mut BTreeSet<String>) -> Param {
 /// The method of a query for one field and one operator: its name suffix, its parameter,
 /// and the statement that records it.
 fn filter_method(w: &mut CodeWriter, f: &FieldPlan, op: &str, p: &Param) {
-    let field = literal(&f.wire);
+    let field = literal(&f.json_name);
     let bare = f.bare_ident();
     let (suffix, arg, doc, statement) = match op {
         "in" => (
@@ -426,10 +426,10 @@ pub fn query_items(
         .filterable()
         .map(|f| {
             let ops: Vec<String> = f.filter_ops.iter().map(|op| literal(op)).collect();
-            format!("({}, &[{}])", literal(&f.wire), ops.join(", "))
+            format!("({}, &[{}])", literal(&f.json_name), ops.join(", "))
         })
         .collect();
-    let sorts: Vec<String> = s.sortable().map(|f| literal(&f.wire)).collect();
+    let sorts: Vec<String> = s.sortable().map(|f| literal(&f.json_name)).collect();
     let params: Vec<(&FieldPlan, Param)> = s.filterable().map(|f| (f, param(f, deps))).collect();
     items.push(item(|w| {
         w.block(format!("impl {query} {{"), |w| {
@@ -503,7 +503,7 @@ pub fn query_items(
                 return Err(GenError::new(
                     ERR_NAME_COLLISION,
                     format!(
-                        "{}: sortable fields '{prev}' and '{}' both become the sort variant {sort}::{variant}. Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out.",
+                        "{}: sortable fields '{prev}' and '{}' both become the sort variant {sort}::{variant}. Rename one if the names are yours. If they come from an outside API, rename one field in the model and set @jsonName on it to keep its JSON name.",
                         s.name, f.wire
                     ),
                 ));
@@ -527,7 +527,7 @@ pub fn query_items(
                 w.block("pub const fn as_str(self) -> &'static str {", |w| {
                     w.block("match self {", |w| {
                         for (variant, f) in &variants {
-                            w.line(format!("{sort}::{variant} => {},", literal(&f.wire)));
+                            w.line(format!("{sort}::{variant} => {},", literal(&f.json_name)));
                         }
                     });
                 });

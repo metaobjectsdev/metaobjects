@@ -346,6 +346,12 @@ public final class ValidationPhase {
             keyedByMessage.addAll(collisions);
             collected.addAll(collisions);
         });
+        // ADR-0077 — non-empty @jsonName and per-object JSON name uniqueness.
+        pass(collected, () -> {
+            List<MetaDataException> jsonCollisions = validateJsonNameCollisions(root);
+            keyedByMessage.addAll(jsonCollisions);
+            collected.addAll(jsonCollisions);
+        });
         // FR-039 — a retired requirement carries no @implementedBy (refused, not exempted,
         // so the dangling-ref class is unreachable) and @supersededBy is legal only there.
         pass(collected, () -> validateRetiredRequirementLinks(root));
@@ -6763,6 +6769,61 @@ public final class ValidationPhase {
             }
         }
         return errors;
+    }
+
+    /**
+     * ADR-0077: validate {@code @jsonName} is a non-empty string and detect per-object JSON name
+     * collisions ({@code ERR_JSON_NAME_COLLISION}).
+     */
+    private static List<MetaDataException> validateJsonNameCollisions(MetaData root) {
+        List<MetaDataException> errors = new ArrayList<>();
+        checkBlankJsonNames(root, errors);
+
+        for (MetaData child : root.getChildren(MetaData.class, false)) {
+            if (!(child instanceof MetaObject obj)) continue;
+            Map<String, MetaField<?>> seen = new java.util.LinkedHashMap<>();
+            for (MetaData member : obj.getChildren(MetaData.class, true)) {
+                if (!(member instanceof MetaField<?> field)) continue;
+                String raw = field.hasMetaAttr(MetaField.ATTR_JSON_NAME)
+                    ? field.getMetaAttr(MetaField.ATTR_JSON_NAME).getValueAsString()
+                    : null;
+                String jsonName = (raw != null && !raw.trim().isEmpty()) ? raw : field.getName();
+                MetaField<?> first = seen.putIfAbsent(jsonName, field);
+                if (first == null) continue;
+                boolean firstOwn = first.getParent() == obj;
+                boolean fieldOwn = field.getParent() == obj;
+                if (!firstOwn && !fieldOwn) continue;
+                MetaField<?> blame = fieldOwn ? field : first;
+                String firstName = fieldOwn ? first.getName() : field.getName();
+                String secondName = fieldOwn ? field.getName() : first.getName();
+                errors.add(new MetaDataException(
+                    ErrorMessageConstants.ERR_JSON_NAME_COLLISION
+                        + ": fields \"" + firstName + "\" and \"" + secondName
+                        + "\" on \"" + obj.getName() + "\" both map to JSON name \""
+                        + jsonName + "\". Give one field a different @jsonName or rename it.",
+                    ErrorCode.ERR_JSON_NAME_COLLISION, blame.getSource()));
+            }
+        }
+        return errors;
+    }
+
+    private static void checkBlankJsonNames(MetaData node, List<MetaDataException> errors) {
+        if (node instanceof MetaField<?> mf) {
+            // ADR-0039 sanctioned own: report blank @jsonName at the field that declared it.
+            if (mf.hasMetaAttr(MetaField.ATTR_JSON_NAME, false)) {
+                Object raw = mf.getMetaAttr(MetaField.ATTR_JSON_NAME, false).getValue();
+                if (raw instanceof String s && s.trim().isEmpty()) {
+                    errors.add(new MetaDataException(
+                        ErrorMessageConstants.ERR_BAD_ATTR_VALUE
+                            + ": field \"" + mf.getName() + "\": @jsonName must be a non-empty string.",
+                        ErrorCode.ERR_BAD_ATTR_VALUE, mf.getSource()));
+                }
+            }
+        }
+        // ADR-0039 sanctioned own: walk declared tree once so inherited nodes are not checked twice.
+        for (MetaData child : node.getChildren(MetaData.class, false)) {
+            checkBlankJsonNames(child, errors);
+        }
     }
 
     static void validateIndexLookupFields(MetaRoot root) {

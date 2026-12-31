@@ -1,0 +1,154 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.value": {
+          "name": "NestedItem",
+          "children": [
+            {
+              "field.string": {
+                "name": "contentType",
+                "@jsonName": "content-type"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "JsonNameHolder",
+          "children": [
+            {
+              "field.long": {
+                "name": "id"
+              }
+            },
+            {
+              "field.boolean": {
+                "name": "fBool",
+                "@jsonName": "f_bool"
+              }
+            },
+            {
+              "field.currency": {
+                "name": "fCurrency",
+                "@jsonName": "f_currency"
+              }
+            },
+            {
+              "field.date": {
+                "name": "fDate",
+                "@jsonName": "f_date"
+              }
+            },
+            {
+              "field.decimal": {
+                "name": "fDecimal",
+                "@jsonName": "f_decimal"
+              }
+            },
+            {
+              "field.double": {
+                "name": "fDouble",
+                "@jsonName": "f_double"
+              }
+            },
+            {
+              "field.duration": {
+                "name": "fDuration",
+                "@jsonName": "f_duration"
+              }
+            },
+            {
+              "field.enum": {
+                "name": "fEnum",
+                "@values": [
+                  "A",
+                  "B"
+                ],
+                "@jsonName": "f_enum"
+              }
+            },
+            {
+              "field.float": {
+                "name": "fFloat",
+                "@jsonName": "f_float"
+              }
+            },
+            {
+              "field.inet": {
+                "name": "fInet",
+                "@jsonName": "f_inet"
+              }
+            },
+            {
+              "field.int": {
+                "name": "fInt",
+                "@jsonName": "f_int"
+              }
+            },
+            {
+              "field.long": {
+                "name": "fLong",
+                "@jsonName": "f_long"
+              }
+            },
+            {
+              "field.map": {
+                "name": "fMap",
+                "@valueType": "string",
+                "@jsonName": "f_map"
+              }
+            },
+            {
+              "field.object": {
+                "name": "fObject",
+                "@objectRef": "demo::NestedItem",
+                "@jsonName": "f_object"
+              }
+            },
+            {
+              "field.string": {
+                "name": "fString",
+                "@jsonName": "content-type"
+              }
+            },
+            {
+              "field.time": {
+                "name": "fTime",
+                "@jsonName": "f_time"
+              }
+            },
+            {
+              "field.timestamp": {
+                "name": "fTimestamp",
+                "@jsonName": "created_at"
+              }
+            },
+            {
+              "field.uri": {
+                "name": "fUri",
+                "@jsonName": "@id"
+              }
+            },
+            {
+              "field.uuid": {
+                "name": "fUuid",
+                "@jsonName": "f_uuid"
+              }
+            },
+            {
+              "identity.primary": {
+                "name": "id",
+                "@fields": [
+                  "id"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

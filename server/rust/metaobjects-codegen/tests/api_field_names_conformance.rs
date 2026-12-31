@@ -136,7 +136,7 @@ fn refuses_post_escape_member_collision_naming_both_fields() {
     );
     assert!(
         err.contains(
-            "Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out."
+            "Rename one if the names are yours. If they come from an outside API, rename one field in the model and set @jsonName on it to keep its JSON name."
         ),
         "collision message must include outside-API guidance: {err}"
     );

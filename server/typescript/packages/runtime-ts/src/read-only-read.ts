@@ -15,6 +15,7 @@ import type { ReportExportSpec } from "./drizzle-fastify/report-export.js";
 import type { FilterAllowlist, SortAllowlist } from "./drizzle-fastify/filter-allowlist.js";
 import { isPagingFlag, isTruthyFlag, coerceIdForColumn, rawIdLiteral, viewBaseConfig } from "./drizzle-fastify/util.js";
 import { identityOf, noIdentityError, readListPage, type ListReadPage } from "./list-read.js";
+import type { ColumnMap } from "./column-map.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: dynamic dispatch over user-supplied views and driver handles
 type Any = any;
@@ -53,6 +54,8 @@ export interface ReadOnlySpec {
    * view declared with no columns cannot carry one, and reading it with one is an error.
    */
   readonly scope?: SQL | undefined;
+  /** Wire-key -> Drizzle-view-property mapping (`@jsonName` overrides, ADR-0077). */
+  readonly columnMap?: ColumnMap | undefined;
 }
 
 /** A page of a read-only object, and what the query opted into, as any list answers it. */
@@ -160,6 +163,7 @@ export async function readOnlyList(db: Any, view: Any, query: Record<string, unk
     scope: spec.scope,
     reportMaxRows: isReport ? reportMaxRows : undefined,
     export: spec.export,
+    ...(spec.columnMap === undefined ? {} : { columnMap: spec.columnMap }),
   });
 }
 

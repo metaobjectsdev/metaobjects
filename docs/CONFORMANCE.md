@@ -1,6 +1,6 @@
 # Conformance coverage
 
-The MetaObjects standard ships **63 shared conformance corpora** under
+The MetaObjects standard ships **64 shared conformance corpora** under
 [`fixtures/`](../fixtures/). Every port runs every corpus that is *applicable to
 it* and asserts the same expected behaviour against the same fixtures. **This page
 is the inverse index**: fixture → feature doc + per-port pass status, and it is the
@@ -26,7 +26,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 
 | Corpus | Fixtures | TS | Java | Kotlin | C# | Python | Rust |
 |---|---|---|---|---|---|---|---|
-| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 719 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (719 / 719, empty ledger) |
+| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 724 | ✓ | ✓ | inherits via `metadata-ktx` | ✓ | ✓ | ✓ (724 / 724, empty ledger) |
 | [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 26 | 26 / 26 | 26 / 26 | inherits via Java | 25 / 26 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 26 / 26 | 26 / 26 |
 | [`fixtures/verify-conformance/`](../fixtures/verify-conformance/) | 45 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 | ✓ | — | — | — | ✓ | — |
@@ -49,6 +49,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/full-name-conformance/`](../fixtures/full-name-conformance/) (the names each port's `names` generator writes for every object: short name, full name, fields, and a table or view only where one exists; and a renamed object breaks code that used the old name) | 1 model, 9 objects + 1 with no file | ✓ (`full-name-conformance.test.ts`) | ✓ (`SpringFullNameConformanceTest`) | ✓ (`KotlinFullNameConformanceTest`) | ✓ (`FullNameConformanceTests`) | ✓ (`test_full_name_conformance.py`) | ✓ (`full_name_conformance.rs`) |
 | [`fixtures/rules-names-conformance/`](../fixtures/rules-names-conformance/) (the names each port generates for declared operations, permissions, errors, lifecycles, scheduled jobs and system resources; and a renamed operation breaks code that used the old name) | 1 model, 2 packages | ✓ (`rules-names-conformance.test.ts`) | ✓ (`SpringRulesNamesConformanceTest`) | ✓ (`KotlinRulesNamesConformanceTest`) | ✓ (`RulesNamesConformanceTests`) | ✓ (`test_rules_names_conformance.py`) | ✓ (`rules_names_conformance.rs`) |
 | [`fixtures/api-field-names-conformance/`](../fixtures/api-field-names-conformance/) (outside API field names — leading underscore `_links`, field named like its class, reserved words across all six languages, and post-escape collision refusal: load, generate, compile, DB columns, and JSON round-trip keeping original wire names) | 1 model + 6 collision cases | ✓ (`api-field-names-conformance.test.ts`) | ✓ (`SpringApiFieldNamesConformanceTest`) | ✓ (`KotlinApiFieldNamesConformanceTest`) | ✓ (`ApiFieldNamesConformanceTests`) | ✓ (`test_api_field_names_conformance.py`) | ✓ (`api_field_names_conformance.rs`) |
+| [`fixtures/json-name-conformance/`](../fixtures/json-name-conformance/) (`@jsonName` on `field.*`, ADR-0077 — foreign JSON keys `content-type` and `@type`, inherited `created_at`, resolved post-escape clashes held together, DB column independence, filter/sort allowlists, and `ERR_JSON_NAME_COLLISION` at load) | 1 model + 1 collision case | ✓ (`json-name-conformance.test.ts`) | ✓ (`SpringJsonNameConformanceTest`) | ✓ (`KotlinJsonNameConformanceTest`) | ✓ (`JsonNameConformanceTests`) | ✓ (`test_json_name_conformance.py`) | ✓ (`json_name_conformance.rs`) |
 | [`fixtures/provider-composition-conformance/`](../fixtures/provider-composition-conformance/) | 18 (11 error-shape + 4 compose-load + 3 attr-ownership) | ✓ | ✓ | — (JVM registry via Java) | ✓ | ✓ | ✓ |
 | [`fixtures/source-resolution-conformance/`](../fixtures/source-resolution-conformance/) | 30 cases | ✓ (reference implementation) | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/reference-source-conformance/`](../fixtures/reference-source-conformance/) | 6 cases | ✓ (reference implementation) | ✓ | inherits via Java (plus its own codegen exclusion test) | ✓ | ✓ | ✓ |
@@ -474,7 +475,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 
 ## Fixture-to-doc mapping
 
-### `fixtures/conformance/` — metamodel loader + canonical serializer (719)
+### `fixtures/conformance/` — metamodel loader + canonical serializer (724)
 
 | Fixture prefix | Feature doc |
 |---|---|
@@ -1124,9 +1125,9 @@ shared input.
 
 ## Orphaned fixtures (tested but not yet documented)
 
-The fixtures in the nine corpora mapped above (metamodel 719 + yaml 26 + verify 45
+The fixtures in the nine corpora mapped above (metamodel 724 + yaml 26 + verify 45
 + render 26 + persistence 76 + api-contract 307 + source-resolution 30 + scope 10 +
-dependency 55) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `api-field-names-conformance`, `shared-table-conformance`, `rules-check-conformance`, `renamed-from-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, `screen-map-conformance`, the
+dependency 55) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `api-field-names-conformance`, `json-name-conformance`, `shared-table-conformance`, `rules-check-conformance`, `renamed-from-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, `screen-map-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining
 corpora in the totals table gate tooling contracts (registry manifests, provider
 composition, agent context, docs emit) rather than user-facing metamodel behaviour,

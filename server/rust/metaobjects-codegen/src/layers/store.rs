@@ -305,7 +305,7 @@ fn stored_entity(
             if view.is_some() {
                 let (kind, array, map) = column_kind(tree, f, &what)?;
                 read_columns.push(ColumnPlan {
-                    field: f.wire.clone(),
+                    field: f.json_name.clone(),
                     column: resolve_column_name(tree, f.node, naming).map_err(fail)?,
                     kind,
                     array,
@@ -329,7 +329,7 @@ fn stored_entity(
             .and_then(|a| a.value.as_str())
             .map(str::to_string);
         columns.push(ColumnPlan {
-            field: f.wire.clone(),
+            field: f.json_name.clone(),
             // A report's column is its derived field's name, cased by the column strategy.
             column: if s.is_report {
                 naming
@@ -361,7 +361,12 @@ fn stored_entity(
         .iter()
         .filter(|&&c| is_a(tree, c, TYPE_IDENTITY, IDENTITY_PRIMARY))
         .flat_map(|&c| names_attr(tree, c, ATTR_FIELDS))
-        .filter(|name| s.fields.iter().any(|f| f.primary && &f.wire == name))
+        .filter_map(|name| {
+            s.fields
+                .iter()
+                .find(|f| f.primary && f.wire == name)
+                .map(|f| f.json_name.clone())
+        })
         .collect();
     let key_field = match identity.as_slice() {
         [only] => Some(only.clone()),
@@ -373,7 +378,7 @@ fn stored_entity(
             Ty::Str => "&str".to_string(),
             other => ty_path(other),
         };
-        (f.wire.clone(), ty)
+        (f.json_name.clone(), ty)
     });
     let mut cycles = Vec::new();
     for field in lifecycles.get(&s.node).into_iter().flatten() {
@@ -384,7 +389,7 @@ fn stored_entity(
             continue;
         }
         cycles.push(LifecyclePlan {
-            field: field.clone(),
+            field: f.json_name.clone(),
             ident: f.ident.clone(),
             optional: f.optional,
             function: format!("transition_{}", snake_ident(field)),
@@ -410,7 +415,15 @@ fn stored_entity(
         identity,
         read_only: route.read_only,
         append_only: route.append_only,
-        discriminator: discriminator(tree, s.node),
+        discriminator: discriminator(tree, s.node).map(|(df, dv)| {
+            let wire = s
+                .fields
+                .iter()
+                .find(|f| f.wire == df)
+                .map(|f| f.json_name.clone())
+                .unwrap_or(df);
+            (wire, dv)
+        }),
         lifecycles: cycles,
         traversals: Vec::new(),
         shared_table: None,
@@ -493,7 +506,7 @@ fn traversals(
                 )));
             }
             Ok(ColumnPlan {
-                field: f.wire.clone(),
+                field: f.json_name.clone(),
                 column: resolve_column_name(tree, f.node, naming).map_err(fail)?,
                 kind,
                 array,

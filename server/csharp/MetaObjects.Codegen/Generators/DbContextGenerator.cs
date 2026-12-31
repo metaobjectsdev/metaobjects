@@ -3215,7 +3215,7 @@ public class DbContextGenerator : IGenerator
                 if (path.Contains(target)) continue;
                 var nested = $"b{depth + 1}";
                 var inner = OwnedJsonMembers(target, ctx, nested, depth + 1, path);
-                if (provided) inner.Insert(0, $"{nested}.HasJsonPropertyName(\"{nf.Name}\");");
+                if (provided) inner.Insert(0, $"{nested}.HasJsonPropertyName(\"{CSharpNaming.CSharpStringLiteral(CSharpNaming.JsonName(nf))}\");");
                 var owns = nf.ResolvedIsArray() ? "OwnsMany" : "OwnsOne";
                 lines.Add(inner.Count == 0
                     ? $"{builder}.{owns}(p => p.{prop});"
@@ -3224,7 +3224,7 @@ public class DbContextGenerator : IGenerator
             }
             if (!provided) continue;
             var member = nf.ResolvedIsArray() ? "PrimitiveCollection" : "Property";
-            lines.Add($"{builder}.{member}(p => p.{prop}).HasJsonPropertyName(\"{nf.Name}\");");
+            lines.Add($"{builder}.{member}(p => p.{prop}).HasJsonPropertyName(\"{CSharpNaming.CSharpStringLiteral(CSharpNaming.JsonName(nf))}\");");
         }
         path.Remove(vo);
         return lines;

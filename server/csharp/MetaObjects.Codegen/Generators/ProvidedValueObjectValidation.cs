@@ -185,7 +185,7 @@ public static class ProvidedValueObjectValidation
         if (!NeedsProvidedValidation(target, root)) return;
 
         var prop = CSharpNaming.PropertyName(field, config);
-        var wire = CSharpNaming.CSharpStringLiteral(field.Name);
+        var wire = CSharpNaming.CSharpStringLiteral(CSharpNaming.JsonName(field));
         var method = MethodName(target, root);
 
         if (field.SubType == FIELD_SUBTYPE_MAP)
@@ -215,7 +215,7 @@ public static class ProvidedValueObjectValidation
         CsWriter w, MetaObject vo, MetaField field, MetaRoot root, GenConfig config, string fx)
     {
         var prop = CSharpNaming.PropertyName(field, config);
-        var wire = CSharpNaming.CSharpStringLiteral(field.Name);
+        var wire = CSharpNaming.CSharpStringLiteral(CSharpNaming.JsonName(field));
         var required = CSharpNaming.IsRequired(vo, field);
 
         if (field.SubType == FIELD_SUBTYPE_OBJECT)

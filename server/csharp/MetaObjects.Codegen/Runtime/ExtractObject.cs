@@ -112,7 +112,7 @@ public static class ExtractObject
     private static FieldSpec FieldShapeFor(MetaField field, MetaObject owner, Format format,
         HashSet<MetaObject> visited, int depth)
     {
-        string name = field.Name;
+        string name = format == Format.Json ? field.EffectiveJsonName : field.Name;
         bool required = field.IsRequired;
 
         // --- Enum (scalar or array) -----------------------------------------
@@ -195,8 +195,9 @@ public static class ExtractObject
         visited.Add(mo);
         foreach (MetaField field in mo.Fields())
         {
-            string name = field.Name;
-            data.TryGetValue(name, out object? value);
+            string jName = field.EffectiveJsonName;
+            if (!data.TryGetValue(jName, out object? value))
+                data.TryGetValue(field.Name, out value);
 
             bool isObjectField = field.SubType == FIELD_SUBTYPE_OBJECT || field.ObjectRef is not null;
             // Enum fields are string-backed scalars/arrays — treat them as scalar assignment.

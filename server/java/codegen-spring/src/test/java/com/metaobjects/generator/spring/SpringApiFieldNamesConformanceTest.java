@@ -95,6 +95,6 @@ public class SpringApiFieldNamesConformanceTest extends SharedRegistryTestBase {
         assertTrue("message must name 'class_': " + ex.getMessage(), ex.getMessage().contains("\"class_\""));
         assertTrue("message must name colliding member: " + ex.getMessage(), ex.getMessage().contains("member \"class_\""));
         assertTrue("message must include outside-API guidance: " + ex.getMessage(),
-            ex.getMessage().contains("Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out."));
+            ex.getMessage().contains("Rename one if the names are yours. If they come from an outside API, rename one field in the model and set @jsonName on it to keep its JSON name."));
     }
 }

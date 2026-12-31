@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import com.metaobjects.generator.util.GeneratedFileWriter;
+import com.metaobjects.generator.util.JavaIdentifiers;
 
 /**
  * Generator: one {@code <Entity>FilterAllowlist.java} per writable
@@ -176,7 +177,7 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
             Set<String> ops = opsForField(field);
             if (requestKey) ops = RestSurfaceGate.requestKeyOps(ops);
             if (ops.isEmpty()) continue;
-            out.putIfAbsent(field.getName(), ops); // dedup base/subtype column names
+            out.putIfAbsent(field.getJsonName(), ops); // dedup base/subtype column names
         }
         return out;
     }
@@ -258,12 +259,14 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
         // The decimal-typed fields among the filterable ones, by the type the DTO declares.
         java.util.List<String> decimalFields = new java.util.ArrayList<>();
         for (MetaField f : entity.getMetaFields()) {
-            if (opsByField.containsKey(f.getName()) && isDecimalTyped(f)) decimalFields.add(f.getName());
+            String jName = f.getJsonName();
+            if (opsByField.containsKey(jName) && isDecimalTyped(f)) decimalFields.add(jName);
         }
         if (TphPlan.isTphBase(entity, loader)) {
             for (MetaField f : TphPlan.collectSubtypeFields(entity, loader)) {
-                if (opsByField.containsKey(f.getName()) && isDecimalTyped(f)
-                        && !decimalFields.contains(f.getName())) decimalFields.add(f.getName());
+                String jName = f.getJsonName();
+                if (opsByField.containsKey(jName) && isDecimalTyped(f)
+                        && !decimalFields.contains(jName)) decimalFields.add(jName);
             }
         }
 
@@ -275,8 +278,9 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
             entity.getMetaFields().forEach(durationCandidates::add);
             if (TphPlan.isTphBase(entity, loader)) durationCandidates.addAll(TphPlan.collectSubtypeFields(entity, loader));
             for (MetaField f : durationCandidates) {
-                if (opsByField.containsKey(f.getName()) && isDurationTyped(f)
-                        && !durationFields.contains(f.getName())) durationFields.add(f.getName());
+                String jName = f.getJsonName();
+                if (opsByField.containsKey(jName) && isDurationTyped(f)
+                        && !durationFields.contains(jName)) durationFields.add(jName);
             }
         }
 
@@ -356,14 +360,15 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
         w.line("public static final ListQueryRules " + constant + " = ListQueryRules.builder()");
         w.deeper(1, () -> {
             opsByField.forEach((name, ops) ->
-                w.line(".filter(\"" + name + "\", " + fieldRule(named(allFields, name), ops, durationsIso) + ")"));
+                w.line(".filter(\"" + JavaIdentifiers.escapeStringLiteral(name) + "\", " + fieldRule(named(allFields, name), ops, durationsIso) + ")"));
             for (MetaField f : entity.getMetaFields()) {
                 if (!isDeclaredSortable(f) || credentials.contains(f.getName())) continue;
                 String order = f.hasMetaAttr(MetaField.ATTR_SORTABLE_DEFAULT_ORDER)
                     ? f.getMetaAttr(MetaField.ATTR_SORTABLE_DEFAULT_ORDER).getValueAsString() : null;
+                String jName = JavaIdentifiers.escapeStringLiteral(f.getJsonName());
                 w.line("desc".equals(order)
-                    ? ".sort(\"" + f.getName() + "\", \"desc\")"
-                    : ".sort(\"" + f.getName() + "\")");
+                    ? ".sort(\"" + jName + "\", \"desc\")"
+                    : ".sort(\"" + jName + "\")");
             }
             java.util.List<String> entityTextCases = RestSurfaceGate.declaredEntityTextSortCases(entity);
             if (!entityTextCases.isEmpty()) {
@@ -371,12 +376,12 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
                 for (MetaField f : allFields) {
                     if (credentials.contains(f.getName()) || !seenText.add(f.getName())) continue;
                     if (!RestSurfaceGate.isTextSortField(f)) continue;
-                    w.line(".textSortCases(\"" + f.getName() + "\", " + quotedList(entityTextCases) + ")");
+                    w.line(".textSortCases(\"" + JavaIdentifiers.escapeStringLiteral(f.getJsonName()) + "\", " + quotedList(entityTextCases) + ")");
                 }
             }
             java.util.Set<String> names = new java.util.LinkedHashSet<>();
             for (MetaField f : allFields) {
-                if (!credentials.contains(f.getName())) names.add(f.getName());
+                if (!credentials.contains(f.getName())) names.add(f.getJsonName());
             }
             for (String name : names) {
                 MetaField f = named(allFields, name);
@@ -387,7 +392,8 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
                 // A marker value of a field with no type here is read as text.
                 boolean typed = type != null
                     && (formatOf(f) != null || !type.startsWith("FieldRule.of(FieldRule.Kind.STRING)"));
-                w.line(typed ? ".field(\"" + name + "\", " + type + ")" : ".field(\"" + name + "\")");
+                String esc = JavaIdentifiers.escapeStringLiteral(name);
+                w.line(typed ? ".field(\"" + esc + "\", " + type + ")" : ".field(\"" + esc + "\")");
             }
             w.line(".build();");
         });
@@ -405,7 +411,7 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
 
     private static MetaField named(java.util.List<MetaField> fields, String name) {
         for (MetaField f : fields) {
-            if (f.getName().equals(name)) return f;
+            if (f.getJsonName().equals(name) || f.getName().equals(name)) return f;
         }
         throw new IllegalStateException("no field " + name);
     }
@@ -469,7 +475,7 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
         w.deeper(1, () -> {
             int i = 0;
             for (Map.Entry<String, Set<String>> e : opsByField.entrySet()) {
-                String pair = "\"" + e.getKey() + "\", Set.of(" + quotedList(e.getValue()) + ")";
+                String pair = "\"" + JavaIdentifiers.escapeStringLiteral(e.getKey()) + "\", Set.of(" + quotedList(e.getValue()) + ")";
                 w.line((entries ? "Map.entry(" + pair + ")" : pair) + (i++ < opsByField.size() - 1 ? "," : ""));
             }
         });
@@ -479,7 +485,7 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
     /** {@code "a", "b", "c"}: each name as a Java string literal, comma separated. */
     protected static String quotedList(java.util.Collection<String> names) {
         List<String> out = new java.util.ArrayList<>();
-        for (String n : names) out.add("\"" + n + "\"");
+        for (String n : names) out.add("\"" + JavaIdentifiers.escapeStringLiteral(n) + "\"");
         return String.join(", ", out);
     }
 

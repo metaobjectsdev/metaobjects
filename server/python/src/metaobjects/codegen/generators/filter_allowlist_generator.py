@@ -36,6 +36,7 @@ from __future__ import annotations
 
 from metaobjects.apidocs.naming import snake_case as _snake_case
 from metaobjects.codegen.constants import generated_header_lines
+from metaobjects.codegen.field_names import json_name_of
 from metaobjects.codegen.writer import PyWriter, call, group, str_lit
 from metaobjects.codegen.name_claims import claimed_module_path
 from metaobjects.codegen.value_objects import pkg_of
@@ -234,7 +235,8 @@ class FilterAllowlistGenerator:
         plan = tph_plan_for(entity, object_index) if object_index is not None else None
 
         def add(f: MetaField) -> None:
-            if f.sub_type in (fc.FIELD_SUBTYPE_OBJECT, fc.FIELD_SUBTYPE_MAP) or f.name in out:
+            wire_name = json_name_of(f)
+            if f.sub_type in (fc.FIELD_SUBTYPE_OBJECT, fc.FIELD_SUBTYPE_MAP) or wire_name in out:
                 return
             # #484: a credential is never a filter key (eq/like probing is an oracle); not on
             # the allowlist, so the existing invalid_filter_field refusal answers it. A column
@@ -254,7 +256,7 @@ class FilterAllowlistGenerator:
             if request_key:
                 ops = tuple(op for op in ops if op in ("eq", "in"))
             if ops:
-                out[f.name] = ops
+                out[wire_name] = ops
 
         for f in entity.fields():
             add(f)

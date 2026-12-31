@@ -1,5 +1,5 @@
 {
-  "metamodelVersion": "1.4",
+  "metamodelVersion": "1.5",
   "types": [
     {
       "type": "api",
@@ -748,6 +748,13 @@
           "description": "FR-010: a short instruction for this field, shown in the generated output-format prompt fragment."
         },
         {
+          "name": "jsonName",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "JSON property name for this field when reading and writing JSON (wire payloads, validators, OpenAPI, clients, prompt replies). Defaults to the field's logical name when omitted. Does not change the database column (@column) or file key (@fileKey wins for record files). Inherited via extends."
+        },
+        {
           "name": "mutability",
           "valueType": "string",
           "isArray": false,
@@ -901,6 +908,13 @@
           "isArray": false,
           "required": false,
           "description": "FR-010: a short instruction for this field, shown in the generated output-format prompt fragment."
+        },
+        {
+          "name": "jsonName",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "JSON property name for this field when reading and writing JSON (wire payloads, validators, OpenAPI, clients, prompt replies). Defaults to the field's logical name when omitted. Does not change the database column (@column) or file key (@fileKey wins for record files). Inherited via extends."
         },
         {
           "name": "mutability",
@@ -1064,6 +1078,13 @@
           "isArray": false,
           "required": false,
           "description": "FR-010: a short instruction for this field, shown in the generated output-format prompt fragment."
+        },
+        {
+          "name": "jsonName",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "JSON property name for this field when reading and writing JSON (wire payloads, validators, OpenAPI, clients, prompt replies). Defaults to the field's logical name when omitted. Does not change the database column (@column) or file key (@fileKey wins for record files). Inherited via extends."
         },
         {
           "name": "mutability",
@@ -1232,6 +1253,13 @@
           "description": "FR-010: a short instruction for this field, shown in the generated output-format prompt fragment."
         },
         {
+          "name": "jsonName",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "JSON property name for this field when reading and writing JSON (wire payloads, validators, OpenAPI, clients, prompt replies). Defaults to the field's logical name when omitted. Does not change the database column (@column) or file key (@fileKey wins for record files). Inherited via extends."
+        },
+        {
           "name": "mutability",
           "valueType": "string",
           "isArray": false,
@@ -1386,6 +1414,13 @@
           "isArray": false,
           "required": false,
           "description": "FR-010: a short instruction for this field, shown in the generated output-format prompt fragment."
+        },
+        {
+          "name": "jsonName",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "JSON property name for this field when reading and writing JSON (wire payloads, validators, OpenAPI, clients, prompt replies). Defaults to the field's logical name when omitted. Does not change the database column (@column) or file key (@fileKey wins for record files). Inherited via extends."
         },
         {
           "name": "mutability",
@@ -1557,6 +1592,13 @@
           "description": "FR-010: a short instruction for this field, shown in the generated output-format prompt fragment."
         },
         {
+          "name": "jsonName",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "JSON property name for this field when reading and writing JSON (wire payloads, validators, OpenAPI, clients, prompt replies). Defaults to the field's logical name when omitted. Does not change the database column (@column) or file key (@fileKey wins for record files). Inherited via extends."
+        },
+        {
           "name": "mutability",
           "valueType": "string",
           "isArray": false,
@@ -1710,6 +1752,13 @@
           "isArray": false,
           "required": false,
           "description": "FR-010: a short instruction for this field, shown in the generated output-format prompt fragment."
+        },
+        {
+          "name": "jsonName",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "JSON property name for this field when reading and writing JSON (wire payloads, validators, OpenAPI, clients, prompt replies). Defaults to the field's logical name when omitted. Does not change the database column (@column) or file key (@fileKey wins for record files). Inherited via extends."
         },
         {
           "name": "mutability",
@@ -1908,6 +1957,13 @@
           "isArray": false,
           "required": false,
           "description": "Optional per-member int values ({member: int}) switching this enum field's DB persistence from string+CHECK to integer+CHECK. Keys must exactly match @values; values must be unique integers. The generated native type and wire format are unchanged in every language."
+        },
+        {
+          "name": "jsonName",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "JSON property name for this field when reading and writing JSON (wire payloads, validators, OpenAPI, clients, prompt replies). Defaults to the field's logical name when omitted. Does not change the database column (@column) or file key (@fileKey wins for record files). Inherited via extends."
         },
         {
           "name": "maxLength",
@@ -2111,6 +2167,13 @@
           "description": "FR-010: a short instruction for this field, shown in the generated output-format prompt fragment."
         },
         {
+          "name": "jsonName",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "JSON property name for this field when reading and writing JSON (wire payloads, validators, OpenAPI, clients, prompt replies). Defaults to the field's logical name when omitted. Does not change the database column (@column) or file key (@fileKey wins for record files). Inherited via extends."
+        },
+        {
           "name": "mutability",
           "valueType": "string",
           "isArray": false,
@@ -2264,6 +2327,13 @@
           "isArray": false,
           "required": false,
           "description": "FR-010: a short instruction for this field, shown in the generated output-format prompt fragment."
+        },
+        {
+          "name": "jsonName",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "JSON property name for this field when reading and writing JSON (wire payloads, validators, OpenAPI, clients, prompt replies). Defaults to the field's logical name when omitted. Does not change the database column (@column) or file key (@fileKey wins for record files). Inherited via extends."
         },
         {
           "name": "lenient",
@@ -2428,6 +2498,13 @@
           "description": "FR-010: a short instruction for this field, shown in the generated output-format prompt fragment."
         },
         {
+          "name": "jsonName",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "JSON property name for this field when reading and writing JSON (wire payloads, validators, OpenAPI, clients, prompt replies). Defaults to the field's logical name when omitted. Does not change the database column (@column) or file key (@fileKey wins for record files). Inherited via extends."
+        },
+        {
           "name": "mutability",
           "valueType": "string",
           "isArray": false,
@@ -2581,6 +2658,13 @@
           "isArray": false,
           "required": false,
           "description": "FR-010: a short instruction for this field, shown in the generated output-format prompt fragment."
+        },
+        {
+          "name": "jsonName",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "JSON property name for this field when reading and writing JSON (wire payloads, validators, OpenAPI, clients, prompt replies). Defaults to the field's logical name when omitted. Does not change the database column (@column) or file key (@fileKey wins for record files). Inherited via extends."
         },
         {
           "name": "mutability",
@@ -2737,6 +2821,13 @@
           "isArray": false,
           "required": false,
           "description": "FR-010: a short instruction for this field, shown in the generated output-format prompt fragment."
+        },
+        {
+          "name": "jsonName",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "JSON property name for this field when reading and writing JSON (wire payloads, validators, OpenAPI, clients, prompt replies). Defaults to the field's logical name when omitted. Does not change the database column (@column) or file key (@fileKey wins for record files). Inherited via extends."
         },
         {
           "name": "mutability",
@@ -2920,6 +3011,13 @@
           "description": "FR-010: a short instruction for this field, shown in the generated output-format prompt fragment."
         },
         {
+          "name": "jsonName",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "JSON property name for this field when reading and writing JSON (wire payloads, validators, OpenAPI, clients, prompt replies). Defaults to the field's logical name when omitted. Does not change the database column (@column) or file key (@fileKey wins for record files). Inherited via extends."
+        },
+        {
           "name": "mutability",
           "valueType": "string",
           "isArray": false,
@@ -3096,6 +3194,13 @@
           "isArray": false,
           "required": false,
           "description": "FR-010: a short instruction for this field, shown in the generated output-format prompt fragment."
+        },
+        {
+          "name": "jsonName",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "JSON property name for this field when reading and writing JSON (wire payloads, validators, OpenAPI, clients, prompt replies). Defaults to the field's logical name when omitted. Does not change the database column (@column) or file key (@fileKey wins for record files). Inherited via extends."
         },
         {
           "name": "maxLength",
@@ -3281,6 +3386,13 @@
           "description": "FR-010: a short instruction for this field, shown in the generated output-format prompt fragment."
         },
         {
+          "name": "jsonName",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "JSON property name for this field when reading and writing JSON (wire payloads, validators, OpenAPI, clients, prompt replies). Defaults to the field's logical name when omitted. Does not change the database column (@column) or file key (@fileKey wins for record files). Inherited via extends."
+        },
+        {
           "name": "mutability",
           "valueType": "string",
           "isArray": false,
@@ -3447,6 +3559,13 @@
           "description": "FR-010: a short instruction for this field, shown in the generated output-format prompt fragment."
         },
         {
+          "name": "jsonName",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "JSON property name for this field when reading and writing JSON (wire payloads, validators, OpenAPI, clients, prompt replies). Defaults to the field's logical name when omitted. Does not change the database column (@column) or file key (@fileKey wins for record files). Inherited via extends."
+        },
+        {
           "name": "localTime",
           "valueType": "boolean",
           "isArray": false,
@@ -3609,6 +3728,13 @@
           "description": "FR-010: a short instruction for this field, shown in the generated output-format prompt fragment."
         },
         {
+          "name": "jsonName",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "JSON property name for this field when reading and writing JSON (wire payloads, validators, OpenAPI, clients, prompt replies). Defaults to the field's logical name when omitted. Does not change the database column (@column) or file key (@fileKey wins for record files). Inherited via extends."
+        },
+        {
           "name": "lenient",
           "valueType": "boolean",
           "isArray": false,
@@ -3769,6 +3895,13 @@
           "isArray": false,
           "required": false,
           "description": "FR-010: a short instruction for this field, shown in the generated output-format prompt fragment."
+        },
+        {
+          "name": "jsonName",
+          "valueType": "string",
+          "isArray": false,
+          "required": false,
+          "description": "JSON property name for this field when reading and writing JSON (wire payloads, validators, OpenAPI, clients, prompt replies). Defaults to the field's logical name when omitted. Does not change the database column (@column) or file key (@fileKey wins for record files). Inherited via extends."
         },
         {
           "name": "mutability",

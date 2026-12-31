@@ -48,6 +48,7 @@
     "field.base": {
       "attrs": [
         "default",
+        "jsonName",
         "mutability",
         "required",
         "secret",

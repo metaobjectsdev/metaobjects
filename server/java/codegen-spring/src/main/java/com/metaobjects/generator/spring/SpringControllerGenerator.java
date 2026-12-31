@@ -2759,7 +2759,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
     protected void writeKnownFields(SpringJavaWriter w, ApiSettings api, List<MetaField> declared) {
         if (!api.rejectsUnknownFields()) return;
         Set<String> names = new java.util.LinkedHashSet<>();
-        for (MetaField f : declared) names.add(f.getName());
+        for (MetaField f : declared) names.add(f.getJsonName());
         w.doc("Every field the entity declares, as named on the wire: a body key outside it is refused.");
         w.line("private static final Set<String> KNOWN_FIELDS = Set.of(" + quotedList(names) + ");");
         w.blank();

@@ -18,6 +18,7 @@ import { withWire, type WireOptions } from "../wire-format.js";
 import { guardRoute } from "./route-guard.js";
 import { evaluateRouteGuard, requireVerbPermission, type RoutePolicy } from "../route-guard-policy.js";
 import { timed } from "../timers.js";
+import { fromTableRow, type ColumnMap } from "../column-map.js";
 
 /** Per-verb permission guard for Hono read-only mounts (ADR-0066 Amendment 1). */
 export interface HonoReadOnlyGuard<P extends string = string, A = unknown> {
@@ -89,6 +90,8 @@ export interface MountReadOnlyOptions extends WireOptions {
   readonly guard?: HonoReadOnlyGuard<any, any>;
   /** Full model name (`pkg::Entity`) when `timers.generate` is true; absent disables timing. */
   readonly timerName?: string;
+  /** Wire-key -> Drizzle-view-property mapping (`@jsonName` overrides, ADR-0077). */
+  readonly columnMap?: ColumnMap;
 }
 
 export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
@@ -98,7 +101,9 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
   if (itemRoutes) assertSingleKeyItemRoute(path, opts.keyColumns);
 
   // The raw-SQL branch (a view with no declared columns) has nothing that names a timestamp.
-  const toWire = rawViewName(view) !== undefined ? (row: unknown) => row : withWire(timestampWire(view), opts);
+  const ts = timestampWire(view);
+  const baseWire = opts.columnMap === undefined ? ts : (row: unknown) => fromTableRow(ts(row), opts.columnMap);
+  const toWire = rawViewName(view) !== undefined ? (row: unknown) => row : withWire(baseWire, opts);
   const spec: ReadOnlySpec = {
     filterAllowlist,
     sortAllowlist,
@@ -110,6 +115,7 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
     reportMaxRows: opts.reportMaxRows ?? REPORT_MAX_ROWS,
     ...(opts.pagination === undefined ? {} : { pagination: opts.pagination }),
     ...(opts.export === undefined ? {} : { export: opts.export }),
+    ...(opts.columnMap === undefined ? {} : { columnMap: opts.columnMap }),
   };
 
   // ── List ──────────────────────────────────────────────────────────────────

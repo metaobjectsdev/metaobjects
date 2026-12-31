@@ -4,7 +4,7 @@
 
 import { flatSurfaceFields } from "@metaobjectsdev/codegen-ts/engine";
 import type { Frag } from "@metaobjectsdev/codegen-ts/engine";
-import { TsWriter } from "@metaobjectsdev/codegen-ts/engine";
+import { key as tsKey, TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 import { MetaField, MetaObject, type MetaRoot } from "@metaobjectsdev/metadata";
 import {
   FIELD_SUBTYPE_BOOLEAN,
@@ -109,7 +109,7 @@ function filterSurfaceFields(entity: MetaObject, exclude?: string, root?: MetaRo
 type FilterTypeEntry = readonly [field: MetaField, ops: readonly string[]];
 
 function declaredFilterEntries(entity: MetaObject, exclude?: string, root?: MetaRoot): FilterTypeEntry[] {
-  const byName = new Map(filterSurfaceFields(entity, exclude, root).map((f) => [f.name, f]));
+  const byName = new Map(filterSurfaceFields(entity, exclude, root).map((f) => [f.effectiveJsonName, f]));
   const out: FilterTypeEntry[] = [];
   for (const [name, rule] of filterAllowlistRules(entity, exclude, { loadedRoot: root })) {
     if (BRANCH_KEYS.has(name) || rule.ops.length === 0) continue;
@@ -121,7 +121,7 @@ function declaredFilterEntries(entity: MetaObject, exclude?: string, root?: Meta
 
 /** The names of the filter fields `<Entity>Filter` declares; a generated client passes them to `buildFilterQs`. */
 export function declaredFilterFieldNames(entity: MetaObject, exclude?: string, root?: MetaRoot): string[] {
-  return declaredFilterEntries(entity, exclude, root).map(([f]) => f.name);
+  return declaredFilterEntries(entity, exclude, root).map(([f]) => f.effectiveJsonName);
 }
 
 /**
@@ -134,13 +134,13 @@ export function writeFilterType(w: TsWriter, entity: MetaObject, exclude?: strin
   const filterName = entityTypeNames(entity).filter;
   const allFields = filterSurfaceFields(entity, exclude, root);
   const filterEntries = declaredFilterEntries(entity, exclude, root);
-  const branchOnly = filterEntries.filter(([f]) => PAGE_KEYS.has(f.name));
+  const branchOnly = filterEntries.filter(([f]) => PAGE_KEYS.has(f.effectiveJsonName));
   // Sort union uses isSortableField — same predicate as renderSortAllowlist to prevent
   // client/server mismatches (@filterable: true + @sortable: false must be excluded from both).
   const sortable = allFields.filter(isSortableField);
-  const sortFieldNames = sortable.map((f) => `"${f.name}"`);
+  const sortFieldNames = sortable.map((f) => JSON.stringify(f.effectiveJsonName));
   const entityTextCases = declaredEntityTextSortCases(entity);
-  const textSortFieldNames = entityTextCases.length > 0 ? sortable.filter(isTextSortField).map((f) => `"${f.name}"`) : [];
+  const textSortFieldNames = entityTextCases.length > 0 ? sortable.filter(isTextSortField).map((f) => JSON.stringify(f.effectiveJsonName)) : [];
 
   const sortUnion = sortFieldNames.join(" | ");
   const textSortCaseSuffix = textSortFieldNames.length > 0
@@ -153,10 +153,10 @@ export function writeFilterType(w: TsWriter, entity: MetaObject, exclude?: strin
     ? "string | readonly string[]"
     : `(${sortKeyType}) | readonly (${sortKeyType})[]`;
 
-  const member = ([f, ops]: FilterTypeEntry): string => `${f.name}?: ${renderFieldUnion(f, ops)};`;
+  const member = ([f, ops]: FilterTypeEntry): string => `${tsKey(f.effectiveJsonName)}?: ${renderFieldUnion(f, ops)};`;
   const branch = branchOnly.length === 0
     ? filterName
-    : `(Omit<${filterName}, ${branchOnly.map(([f]) => `"${f.name}"`).join(" | ")}> & { ${branchOnly.map(member).join(" ")} })`;
+    : `(Omit<${filterName}, ${branchOnly.map(([f]) => JSON.stringify(f.effectiveJsonName)).join(" | ")}> & { ${branchOnly.map(member).join(" ")} })`;
 
   w.blank();
   w.block(`export type ${filterName} = {`, () => {

@@ -168,6 +168,10 @@ pub const PASSES: &[(&str, PassFn)] = &[
         persistence::validate_column_name_collisions,
     ),
     (
+        "json name collisions",
+        persistence::validate_json_name_collisions,
+    ),
+    (
         "retired requirement links",
         prompt::validate_retired_requirement_links,
     ),

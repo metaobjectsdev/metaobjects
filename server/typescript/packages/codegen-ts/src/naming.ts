@@ -7,6 +7,7 @@
 import {
   applyColumnNamingStrategy,
   DEFAULT_COLUMN_NAMING_STRATEGY,
+  FIELD_ATTR_JSON_NAME,
   collectionNameOf,
   pluralize,
   pluralizeTableNameLegacy,
@@ -14,6 +15,8 @@ import {
   toSnakeCase,
   type ColumnNamingStrategy,
   type MetaData,
+  type MetaField,
+  type MetaObject,
 } from "@metaobjectsdev/metadata";
 
 export { pluralize, toSnakeCase } from "@metaobjectsdev/metadata";
@@ -302,7 +305,7 @@ export function checkParamCollisions(
     if (prior !== undefined && prior !== field) {
       throw new Error(
         `${ownerName}: fields "${prior}" and "${field}" both map to generated TypeScript parameter "${param}". ` +
-        "Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out.",
+        "Rename one if the names are yours. If they come from an outside API, rename one field in the model and set @jsonName on it to keep its JSON name.",
       );
     }
     seen.set(param, field);
@@ -348,3 +351,29 @@ export function templateSymbolBase(templateName: string): string {
 
 // Re-exported here for callers that import from codegen-ts's naming module.
 export { toKebabCase };
+
+// ---------------------------------------------------------------------------
+// ADR-0077 — per-field JSON property name (@jsonName).
+// ---------------------------------------------------------------------------
+
+/** Effective JSON property name of a field (`@jsonName` when set/inherited, else `field.name`). */
+export function jsonNameOf(field: MetaData): string {
+  const raw = field.attr(FIELD_ATTR_JSON_NAME);
+  if (typeof raw === "string" && raw.trim().length > 0) return raw;
+  return field.name;
+}
+
+/** True when any field in `fields` carries an effective `@jsonName` different from `field.name`. */
+export function hasJsonNameRemap(fields: readonly MetaField[]): boolean {
+  return fields.some((f) => f.effectiveJsonName !== f.name);
+}
+
+/** Map of `jsonName -> field.name` for fields on `obj` whose `@jsonName` differs from `field.name`. */
+export function jsonNameColumnMap(obj: MetaObject): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const f of obj.fields()) {
+    const j = f.effectiveJsonName;
+    if (j !== f.name) out[j] = f.name;
+  }
+  return out;
+}

@@ -23,6 +23,7 @@ from pathlib import Path
 
 from metaobjects.apidocs.naming import snake_case
 from metaobjects.codegen.constants import GENERATED_EDIT_NOTE, GENERATED_MARKER
+from metaobjects.codegen.field_names import json_name_of
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator
 from metaobjects.codegen.import_path import ModuleScope, import_line, use_import
 from metaobjects.codegen.name_claims import claimed_module_path
@@ -221,7 +222,7 @@ class ServiceRoutesGenerator:
             if op.input is None:
                 continue
             # ADR-0039: fields() resolves, so an inherited member is a known one.
-            names = ", ".join(f'"{f.name}"' for f in op.input.fields())
+            names = ", ".join(f'"{json_name_of(f)}"' for f in op.input.fields())
             w.gap()
             w.line(f"{known_constant(op)}: frozenset[str] = frozenset({{{names}}})")
         w.gap()

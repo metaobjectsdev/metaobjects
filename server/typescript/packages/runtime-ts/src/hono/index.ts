@@ -51,6 +51,8 @@ import { guardRoute, readJsonBody } from "./route-guard.js";
 import { timed } from "../timers.js";
 import { evaluateRouteGuard, requireVerbPermission, type RoutePolicy } from "../route-guard-policy.js";
 export type { RoutePolicy } from "../route-guard-policy.js";
+import { fromTableRow, toTableRow, type ColumnMap } from "../column-map.js";
+export type { ColumnMap, SubtypeColumnMap, PolymorphicColumnMap } from "../column-map.js";
 // Back-compat re-export — the unsafe local copy was consolidated onto the one
 // shared (deprecated) helper so the three adapters can't silently diverge.
 export { parseId } from "../drizzle-fastify/util.js";
@@ -149,6 +151,10 @@ export interface CrudRoutesOptions extends WireOptions {
   /** Dialect — required if filterAllowlist or sortAllowlist is set (for dialect-specific `like` lowering: SQLite lowers to GLOB to stay case-sensitive; ADR-0049). */
   dialect?: SqlDialect;
   /**
+   * Wire-key -> Drizzle-table-property mapping (TPH colliding columns or `@jsonName` overrides, ADR-0077).
+   */
+  columnMap?: ColumnMap;
+  /**
    * The list page size (`api.pagination` in `.metaobjects/config.json`): a list with no `limit`
    * returns `defaultLimit` rows, and a `limit` above `maxLimit` answers
    * `400 { "error": "limit_too_large", "maxLimit": N }`. Absent, a list with no `limit` returns 50 rows (`DEFAULT_PAGE_LIMIT`) and a `limit` above 1000 (`DEFAULT_MAX_PAGE_LIMIT`) is refused with `400 limit_too_large`.
@@ -213,7 +219,9 @@ function readSource(opts: VerbOptions): AnyTable {
  * non-timestamp of the same name.
  */
 function readWire(opts: VerbOptions): (row: unknown) => unknown {
-  return withWire(timestampWire(readSource(opts)), opts);
+  const ts = timestampWire(readSource(opts));
+  const base = opts.columnMap === undefined ? ts : (row: unknown) => fromTableRow(ts(row), opts.columnMap);
+  return withWire(base, opts);
 }
 
 /**
@@ -222,7 +230,9 @@ function readWire(opts: VerbOptions): (row: unknown) => unknown {
  * against the union of both sources.
  */
 function echoWire(opts: VerbOptions): (row: unknown) => unknown {
-  return withWire(timestampWire(opts.table, opts.readView), opts);
+  const ts = timestampWire(opts.table, opts.readView);
+  const base = opts.columnMap === undefined ? ts : (row: unknown) => fromTableRow(ts(row), opts.columnMap);
+  return withWire(base, opts);
 }
 
 /** All key columns for row-level lookups (`keyColumns`, else `[pkOf(opts)]`). */
@@ -290,6 +300,7 @@ export function mountListRoute(opts: VerbOptions): void {
         identity: identityOf(src, opts.keyColumns ?? [pkOf(opts)]),
         pagination: opts.pagination,
         export: opts.export,
+        ...(opts.columnMap === undefined ? {} : { columnMap: opts.columnMap }),
       });
       const rows = page.rows.map(toWire);
       if (opts.export !== undefined && page.format !== undefined) return exportResponse(c, opts.export, page.format, rows, page.total, opts.path, page.more);
@@ -345,16 +356,16 @@ export function mountCreateRoute(opts: VerbOptions): void {
     if (!parsed.success) {
       return c.json(validationErrorBody(parsed.error.issues), 400);
     }
+    const values = toTableRow(parsed.data as Record<string, unknown>, opts.columnMap);
     // Same redaction contract as the Fastify mount: a constraint the DB enforces must not
     // come back as a 500 carrying the SQL and its bound parameters. Both mounts are
     // required to emit byte-identical responses (docs/features/api-contract.md).
     let row: unknown;
     try {
       if (supportsReturning(opts.dialect)) {
-        row = ((await opts.db.insert(opts.table).values(parsed.data).returning()) as unknown[])[0];
+        row = ((await opts.db.insert(opts.table).values(values).returning()) as unknown[])[0];
       } else {
         // MySQL has no RETURNING — the Fastify mount's rule; see drizzle-fastify/index.ts.
-        const values = parsed.data as Record<string, unknown>;
         const [inserted] = (await opts.db.insert(opts.table).values(values).$returningId()) as
           Array<Record<string, unknown> | undefined>;
         const cond = rowKeyCond(opts.table, keyColsOf(opts), values, inserted);
@@ -401,12 +412,13 @@ export function mountUpdateRoute(opts: VerbOptions): void {
     // LOOKING id on a TEXT pk would otherwise UPDATE the wrong row.
     const idValue = coerceIdForColumn(opts.table[pkOf(opts)], id);
     if (idValue === undefined) return c.json({ error: "invalid_id" }, 400);
+    const tableData = toTableRow(parsed.data as Record<string, unknown>, opts.columnMap);
     let row: unknown;
     try {
       if (supportsReturning(opts.dialect)) {
-        row = ((await opts.db.update(opts.table).set(parsed.data).where(eq(opts.table[pkOf(opts)], idValue)).returning()) as unknown[])[0];
+        row = ((await opts.db.update(opts.table).set(tableData).where(eq(opts.table[pkOf(opts)], idValue)).returning()) as unknown[])[0];
       } else {
-        await opts.db.update(opts.table).set(parsed.data).where(eq(opts.table[pkOf(opts)], idValue));
+        await opts.db.update(opts.table).set(tableData).where(eq(opts.table[pkOf(opts)], idValue));
         row = await firstRow(opts.db, opts.table, eq(opts.table[pkOf(opts)], idValue));
       }
     } catch (err) {

@@ -1076,7 +1076,7 @@ public class EntityGenerator : IGenerator
     /// policy (or a document already keyed by the CLR name) decide instead.
     /// </summary>
     protected virtual IEnumerable<string> ValueObjectMemberAttributes(MetaObject vo, MetaField f, GenContext ctx) =>
-        [$"[JsonPropertyName(\"{CSharpNaming.CSharpStringLiteral(f.Name)}\")]"];
+        [$"[JsonPropertyName(\"{CSharpNaming.CSharpStringLiteral(CSharpNaming.JsonName(f))}\")]"];
 
     // Collects nested C# enum declarations for all enum-subtype fields on an object,
     // deduplicating by type name so two fields that extend the same abstract enum emit
@@ -1771,8 +1771,8 @@ public class EntityGenerator : IGenerator
         XmlDocBuilder.WriteTo(w, field);
         if (_voLead is not { } lead)
         {
-            if (CSharpNaming.IsAutoEscapedProperty(field, _config))
-                w.Line($"[{Fx}System.Text.Json.Serialization.JsonPropertyName(\"{CSharpNaming.CSharpStringLiteral(field.Name)}\")]");
+            if (field.JsonName is not null || CSharpNaming.IsAutoEscapedProperty(field, _config))
+                w.Line($"[{Fx}System.Text.Json.Serialization.JsonPropertyName(\"{CSharpNaming.CSharpStringLiteral(CSharpNaming.JsonName(field))}\")]");
             return;
         }
         _voLead = null;

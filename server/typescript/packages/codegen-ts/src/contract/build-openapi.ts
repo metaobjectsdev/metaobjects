@@ -190,7 +190,7 @@ type FilterableEntry = readonly [field: MetaField, rule: FilterAllowlistRule];
 
 /** The fields and operators on the server's filter allowlist, in declaration order. */
 function filterableFields(obj: MetaObject, excludeField: string | undefined, root: MetaRoot): FilterableEntry[] {
-  const byName = new Map(flatSurfaceFields(obj).map((f) => [f.name, f]));
+  const byName = new Map(flatSurfaceFields(obj).map((f) => [f.effectiveJsonName, f]));
   const out: FilterableEntry[] = [];
   for (const [name, rule] of filterAllowlistRules(obj, excludeField, { loadedRoot: root })) {
     const field = byName.get(name);
@@ -215,7 +215,7 @@ function listQueryParameters(filterable: readonly FilterableEntry[]): JsonSchema
   if (!filterable.some(([, rule]) => rule.ops.length > 0)) return [];
   const searched = filterable
     .filter(([field]) => isFilterableField(field) && isSearchField(field))
-    .map(([field]) => field.name);
+    .map(([field]) => field.effectiveJsonName);
   const search: JsonSchema[] = searched.length === 0 ? [] : [{
     name: "search",
     in: "query",
@@ -242,9 +242,9 @@ function filterParameters(filterable: readonly FilterableEntry[]): JsonSchema[] 
   for (const [field, rule] of filterable) {
     const ops = rule.ops;
     if (ops.length === 0) continue;
-    params.push({ name: `filter[${field.name}]`, in: "query", description: "Sugar for the eq operator.", schema: filterValueSchema(field, ops[0] ?? "") });
+    params.push({ name: `filter[${field.effectiveJsonName}]`, in: "query", description: "Sugar for the eq operator.", schema: filterValueSchema(field, ops[0] ?? "") });
     for (const op of ops) {
-      params.push({ name: `filter[${field.name}][${op}]`, in: "query", schema: filterValueSchema(field, op) });
+      params.push({ name: `filter[${field.effectiveJsonName}][${op}]`, in: "query", schema: filterValueSchema(field, op) });
     }
   }
   return params;
@@ -253,7 +253,7 @@ function filterParameters(filterable: readonly FilterableEntry[]): JsonSchema[] 
 function sortParameter(obj: MetaObject, excludeField: string | undefined, root: MetaRoot): JsonSchema[] {
   const fields = sortableFields(obj, root).filter((f) => f.name !== excludeField);
   if (fields.length === 0) return [];
-  const allowed = fields.map((f) => f.name).join(", ");
+  const allowed = fields.map((f) => f.effectiveJsonName).join(", ");
   return [{
     name: "sort",
     in: "query",

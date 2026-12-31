@@ -192,7 +192,7 @@ public final class MetaObjectExtractor {
 
     private static FieldSpec fieldShapeFor(MetaField<?> field, MetaObject owner, Format format,
                                            Set<MetaObject> visited, int depth) {
-        String name = field.getName();
+        String name = (format == Format.JSON) ? field.getJsonName() : field.getName();
         boolean required = isRequired(field);
 
         // --- Enum (scalar or array) -----------------------------------------
@@ -302,8 +302,8 @@ public final class MetaObjectExtractor {
         }
         visited.add(mo);
         for (MetaField<?> field : mo.getMetaFields()) {
-            String name = field.getName();
-            Object value = data.get(name);
+            String jName = field.getJsonName();
+            Object value = data.containsKey(jName) ? data.get(jName) : data.get(field.getName());
 
             boolean isObjectField = field instanceof ObjectField || MetaDataUtil.hasObjectRef(field);
             // Enum fields are string-backed scalars/arrays — treat them as scalar assignment.

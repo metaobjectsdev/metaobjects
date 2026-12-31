@@ -39,6 +39,7 @@ const ATTR_ENUM_DOC: &str = "enumDoc";
 const ATTR_COERCE_DEFAULT: &str = "coerceDefault";
 const ATTR_NORMALIZE: &str = "normalize";
 const ATTR_XML_TEXT: &str = "xmlText";
+const ATTR_JSON_NAME: &str = "jsonName";
 const ATTR_EXAMPLE: &str = "example";
 const ATTR_INSTRUCTION: &str = "instruction";
 const ATTR_MIN: &str = "min";
@@ -153,6 +154,16 @@ fn field_spec(
     }
 }
 
+fn field_wire_name<'a>(tree: &'a Tree, field: NodeId, format: Format) -> &'a str {
+    if format == Format::Json
+        && let Some(jn) = str_attr(tree, field, ATTR_JSON_NAME)
+        && !jn.trim().is_empty()
+    {
+        return jn;
+    }
+    tree.node(field).name.as_str()
+}
+
 fn field_shape(
     tree: &Tree,
     index: &ObjectIndex,
@@ -163,7 +174,7 @@ fn field_shape(
     depth: usize,
 ) -> FieldSpec {
     let n = tree.node(field);
-    let name = n.name.as_str();
+    let name = field_wire_name(tree, field, format);
     let required = is_true(tree, field, ATTR_REQUIRED);
     let array = tree.resolved_is_array(field);
     let listed = |spec: FieldSpec| FieldSpec { array, ..spec };
@@ -231,7 +242,7 @@ pub fn output_format_spec(
 ) -> OutputFormatSpec {
     let fields = fields_of(tree, object)
         .into_iter()
-        .map(|f| prompt_field(tree, f))
+        .map(|f| prompt_field(tree, f, format))
         .collect();
     OutputFormatSpec {
         format,
@@ -241,14 +252,15 @@ pub fn output_format_spec(
     }
 }
 
-fn prompt_field(tree: &Tree, field: NodeId) -> PromptField {
+fn prompt_field(tree: &Tree, field: NodeId, format: Format) -> PromptField {
     let n = tree.node(field);
+    let name = field_wire_name(tree, field, format);
     let required = is_true(tree, field, ATTR_REQUIRED);
     let array = tree.resolved_is_array(field);
     if n.sub_type == "object" {
         return PromptField {
             array,
-            ..PromptField::new(&n.name, FieldKind::Object, required)
+            ..PromptField::new(name, FieldKind::Object, required)
         };
     }
     let example = str_attr(tree, field, ATTR_EXAMPLE).map(str::to_string);
@@ -261,14 +273,14 @@ fn prompt_field(tree: &Tree, field: NodeId) -> PromptField {
             enum_doc: (!doc.is_empty()).then(|| doc.into_iter().collect::<HashMap<_, _>>()),
             example,
             instruction,
-            ..PromptField::new(&n.name, FieldKind::Enum, required)
+            ..PromptField::new(name, FieldKind::Enum, required)
         };
     }
     PromptField {
         array,
         example,
         instruction,
-        ..PromptField::new(&n.name, scalar_kind(&n.sub_type), required)
+        ..PromptField::new(name, scalar_kind(&n.sub_type), required)
     }
 }
 

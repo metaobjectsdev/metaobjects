@@ -163,7 +163,7 @@ function fieldShapeFor(
   visited: Set<MetaObject>,
   depth: number,
 ): FieldSpec {
-  const name = field.name;
+  const name = format === Format.JSON ? field.effectiveJsonName : field.name;
   const required = isRequired(field);
 
   // --- Enum (scalar or array) ----------------------------------------------
@@ -246,8 +246,8 @@ function assembleInner(
   }
   visited.add(mo);
   for (const field of mo.fields()) {
-    const name = field.name;
-    const value = data[name];
+    const jName = field.effectiveJsonName;
+    const value = jName in data ? data[jName] : data[field.name];
 
     const isObjectField = field.subType === FIELD_SUBTYPE_OBJECT || field.objectRef !== undefined;
     // Enum fields are string-backed scalars/arrays — treat them as scalar assignment.

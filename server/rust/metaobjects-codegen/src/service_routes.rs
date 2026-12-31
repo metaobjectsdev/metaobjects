@@ -270,7 +270,7 @@ pub fn list_spec_for_entity(
         .iter()
         .map(|f| {
             let order = tree.attr(f.node, ATTR_SORT_ORDER).and_then(|v| v.as_str());
-            (f.wire.clone(), order == Some(ORDER_DESC))
+            (f.json_name.clone(), order == Some(ORDER_DESC))
         })
         .collect();
     let sort_text_cases = sortable
@@ -289,7 +289,7 @@ pub fn list_spec_for_entity(
             .filter(plain)
             .filter(|f| !f.filter_ops.is_empty())
             .map(|f| FilterRulePlan {
-                field: f.wire.clone(),
+                field: f.json_name.clone(),
                 ops: f.filter_ops.clone(),
                 kind: kind_of(f),
                 values: (f.kind == Kind::Enum)
@@ -302,7 +302,7 @@ pub fn list_spec_for_entity(
         fields: fields
             .iter()
             .filter(|f| !f.credential)
-            .map(|f| f.wire.clone())
+            .map(|f| f.json_name.clone())
             .collect(),
     }
 }
@@ -316,7 +316,7 @@ pub fn body_spec(tree: &Tree, fields: &[FieldPlan], reject_unknown: bool) -> Bod
         fields
             .iter()
             .filter(|f| keep(f))
-            .map(|f| f.wire.clone())
+            .map(|f| f.json_name.clone())
             .collect()
     };
     let create = |f: &FieldPlan| settable(f) && f.create != Presence::Absent;
@@ -336,7 +336,7 @@ pub fn secret(fields: &[FieldPlan]) -> Vec<String> {
     fields
         .iter()
         .filter(|f| f.credential)
-        .map(|f| f.wire.clone())
+        .map(|f| f.json_name.clone())
         .collect()
 }
 
@@ -361,7 +361,7 @@ pub fn list_export_columns(tree: &Tree, obj: NodeId, fields: &[FieldPlan]) -> Ve
             }
             if let Some(f) = visible.iter().find(|f| f.wire == col) {
                 picked.push(CsvColumnPlan {
-                    name: f.wire.clone(),
+                    name: f.json_name.clone(),
                     guard: guard_of(f),
                 });
             }
@@ -373,7 +373,7 @@ pub fn list_export_columns(tree: &Tree, obj: NodeId, fields: &[FieldPlan]) -> Ve
     visible
         .into_iter()
         .map(|f| CsvColumnPlan {
-            name: f.wire.clone(),
+            name: f.json_name.clone(),
             guard: guard_of(f),
         })
         .collect()

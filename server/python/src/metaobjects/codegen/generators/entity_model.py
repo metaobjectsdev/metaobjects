@@ -66,7 +66,8 @@ from metaobjects.codegen.writer import (
 )
 from metaobjects.codegen.field_names import (
     check_field_collisions,
-    is_aliased_field,
+    json_name_of,
+    needs_alias,
     python_field_name,
 )
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
@@ -574,8 +575,9 @@ def _field_line(
 
     parts, _extra_patterns = _field_parts(field, wire=False)
     py_name = python_field_name(field.name)
-    if py_name != field.name:
-        parts = [f"alias={str_lit(field.name)}", *parts]
+    wire_name = json_name_of(field)
+    if py_name != wire_name:
+        parts = [f"alias={str_lit(wire_name)}", *parts]
     uses_field = bool(parts)
 
     default_expr = _literal_default_expr(field, enum_type_name) if has_default else None
@@ -1088,8 +1090,9 @@ def _create_field_line(
     if extra_patterns and extra_steps is not None:
         extra_steps.append(_extra_pattern_validator_step(field.name, extra_patterns, imports))
     py_name = python_field_name(field.name)
-    if py_name != field.name:
-        parts = [f"alias={str_lit(field.name)}", *parts]
+    wire_name = json_name_of(field)
+    if py_name != wire_name:
+        parts = [f"alias={str_lit(wire_name)}", *parts]
     uses_field = bool(parts)
 
     if literal_default:
@@ -1126,18 +1129,20 @@ def _patch_field_line(
     if extra_patterns and extra_steps is not None:
         extra_steps.append(_extra_pattern_validator_step(field.name, extra_patterns, imports))
     py_name = python_field_name(field.name)
-    if py_name != field.name:
-        parts = [f"alias={str_lit(field.name)}", *parts]
+    wire_name = json_name_of(field)
+    if py_name != wire_name:
+        parts = [f"alias={str_lit(wire_name)}", *parts]
     if parts:
         return _member(py_name, _optional(type_expr), _field_call(parts, "None")), True
     return _member(py_name, _optional(type_expr), "None"), False
 
 
-def _discriminator_member(name: str, value: str) -> tuple[str, bool]:
+def _discriminator_member(name: str, value: str, wire_name: str | None = None) -> tuple[str, bool]:
     """FR-017 TPH: a subtype's discriminator pinned to its own value. Returns (line, uses_field)."""
     py_name = python_field_name(name)
-    if py_name != name:
-        return f'{py_name}: Literal["{value}"] = Field(default="{value}", alias={str_lit(name)})', True
+    alias = wire_name if wire_name is not None else name
+    if py_name != alias:
+        return f'{py_name}: Literal["{value}"] = Field(default="{value}", alias={str_lit(alias)})', True
     return f'{name}: Literal["{value}"] = "{value}"', False
 
 
@@ -1372,7 +1377,10 @@ class EntityModelGenerator:
         # default so the URL-injected create body may omit it) — mirrors the read model.
         if binding is not None:
             disc_name, disc_value = binding
-            disc_line, disc_uses_field = _discriminator_member(disc_name, disc_value)
+            disc_f = next((f for f in entity.fields() if f.name == disc_name), None)
+            disc_line, disc_uses_field = _discriminator_member(
+                disc_name, disc_value, json_name_of(disc_f) if disc_f is not None else None
+            )
             lines = [disc_line, *lines]
             uses_field = uses_field or disc_uses_field
             imports.add("from typing import Literal")
@@ -1476,11 +1484,14 @@ class EntityModelGenerator:
         binding = tph_subtype_binding(entity)
         if binding is not None:
             disc_field, disc_value = binding
-            disc_line, disc_uses_field = _discriminator_member(disc_field, disc_value)
+            disc_f = next((f for f in entity.fields() if f.name == disc_field), None)
+            disc_line, disc_uses_field = _discriminator_member(
+                disc_field, disc_value, json_name_of(disc_f) if disc_f is not None else None
+            )
             lines = [disc_line, *lines]
             uses_field = uses_field or disc_uses_field
             imports.add("from typing import Literal")
-        has_aliased = any(is_aliased_field(f.name) for f in entity.fields())
+        has_aliased = any(needs_alias(f) for f in entity.fields())
         body: list[Piece] = lines if lines else ["pass"]
 
         # FR-036 — an object.entity emits two flat WIRE-validation models the generated

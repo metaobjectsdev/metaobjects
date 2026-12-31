@@ -275,6 +275,9 @@ public enum ErrorCode
     // Two fields of one stored object resolve to the same PHYSICAL column (snake_case folds
     // `userId` and `userID` together, or two fields share an @column).
     ERR_COLUMN_NAME_COLLISION,
+    // ADR-0077: two fields of one object resolve to the same effective JSON name
+    // (declared @jsonName or defaulted from field.Name).
+    ERR_JSON_NAME_COLLISION,
     // FR-044 — reporting vocabulary (ValidationPasses.ValidateReporting). Rule ids
     // D1-D4 / M1-M6 / R1-R7 are the cross-port rule table; S1/F1/F2 reuse
     // ERR_BAD_ATTR_FILTER.

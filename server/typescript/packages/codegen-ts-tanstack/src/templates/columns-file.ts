@@ -189,7 +189,7 @@ function columnsFromGroup(
       : labelForEntry(field, entry.view);
     const spec: ColumnSpec = {
       id:          entry.text,
-      accessorKey: field.name,
+      accessorKey: field.effectiveJsonName,
       header,
       viewKind,
       sortable:    isSortableField(field),
@@ -207,7 +207,7 @@ function columnsFromGroup(
       if (viewKind === VIEW_SUBTYPE_HIDDEN) continue;
       const spec: ColumnSpec = {
         id:          f.name,
-        accessorKey: f.name,
+        accessorKey: f.effectiveJsonName,
         header:      fieldLabel(f, entity),
         viewKind,
         sortable:    isSortableField(f),
@@ -292,7 +292,7 @@ function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo, ctx
         if (viewKind === VIEW_SUBTYPE_HIDDEN) return [];
         const spec: ColumnSpec = {
           id:          name,
-          accessorKey: name,
+          accessorKey: field.effectiveJsonName,
           header:      fieldLabel(field, entity),
           viewKind,
           // #352 — ALWAYS emitted, never left absent. EntityGrid gates on
@@ -543,7 +543,7 @@ function listIsFilterable(entity: MetaObject): boolean {
 /** `columns`, each with the filter the server answers for its field; a field drawn twice filters once. */
 function withFilters(entity: MetaObject, columns: ColumnSpec[], ctx: RenderContext): ColumnSpec[] {
   const rules = new Map(filterAllowlistRules(entity, undefined, ctx));
-  const fields = new Map(entity.fields().map((f) => [f.name, f] as const));
+  const fields = new Map(entity.fields().map((f) => [f.effectiveJsonName, f] as const));
   const seen = new Set<string>();
   return columns.map((col) => {
     const field = fields.get(col.accessorKey);

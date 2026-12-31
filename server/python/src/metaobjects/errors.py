@@ -239,6 +239,9 @@ class ErrorCode(str, Enum):
     # Two fields of one stored object resolve to the same PHYSICAL column (snake_case
     # folds `userId` and `userID` together, or two fields share an @column).
     ERR_COLUMN_NAME_COLLISION = "ERR_COLUMN_NAME_COLLISION"
+    # ADR-0077: two fields of one object resolve to the same effective JSON name
+    # (declared @jsonName or defaulted from field.name).
+    ERR_JSON_NAME_COLLISION = "ERR_JSON_NAME_COLLISION"
     ERR_STORAGE_FLATTENED_ARRAY = "ERR_STORAGE_FLATTENED_ARRAY"
     ERR_ENUM_VALUE_EXCEEDS_MAX_LENGTH = "ERR_ENUM_VALUE_EXCEEDS_MAX_LENGTH"
     ERR_ENUM_MAX_LENGTH_WITH_INT_VALUE_MAP = "ERR_ENUM_MAX_LENGTH_WITH_INT_VALUE_MAP"

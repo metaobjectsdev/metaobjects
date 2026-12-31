@@ -100,6 +100,7 @@ const ATTR_MUTABILITY: &str = "mutability";
 const ATTR_AUTO_SET: &str = "autoSet";
 const ATTR_LENIENT: &str = "lenient";
 const ATTR_LOCAL_TIME: &str = "localTime";
+const ATTR_JSON_NAME: &str = "jsonName";
 const ATTR_MAX_LENGTH: &str = "maxLength";
 const ATTR_STRING_FORMAT: &str = "stringFormat";
 const ATTR_FILTERABLE: &str = "filterable";
@@ -339,8 +340,10 @@ pub struct EnumPlan {
 #[derive(Debug, Clone)]
 pub struct FieldPlan {
     pub node: NodeId,
-    /// The member's name on the wire, which is its name in the model.
+    /// The member's logical name in the model.
     pub wire: String,
+    /// The member's name in JSON (its `@jsonName` when set, else `wire`).
+    pub json_name: String,
     pub ident: String,
     pub ty: Ty,
     pub kind: Kind,
@@ -865,7 +868,7 @@ fn check_fields(owner: &str, fields: &[FieldPlan]) -> Result<(), GenError> {
             return Err(GenError::new(
                 ERR_NAME_COLLISION,
                 format!(
-                    "{owner}: the fields '{prev}' and '{}' both become the Rust field {bare}. Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out.",
+                    "{owner}: the fields '{prev}' and '{}' both become the Rust field {bare}. Rename one if the names are yours. If they come from an outside API, rename one field in the model and set @jsonName on it to keep its JSON name.",
                     f.wire
                 ),
             ));
@@ -1757,9 +1760,14 @@ impl Plan {
                 } else {
                     field_rules(tree, f, kind, array, required, lenient, update_view_vals)
                 };
+                let json_name = str_attr(tree, f, ATTR_JSON_NAME)
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or(&fnode.name)
+                    .to_string();
                 fields.push(FieldPlan {
                     node: f,
                     wire: fnode.name.clone(),
+                    json_name,
                     ident: field_ident(&fnode.name),
                     ty,
                     kind,
@@ -2474,6 +2482,7 @@ fn report_fields(
                 FieldPlan {
                     node: f.type_source.unwrap_or(report.node),
                     wire: String::new(),
+                    json_name: String::new(),
                     ident: String::new(),
                     ty,
                     kind,
@@ -2497,6 +2506,7 @@ fn report_fields(
             }
         };
         plan.wire = f.name.clone();
+        plan.json_name = f.name.clone();
         plan.ident = field_ident(&f.name);
         plan.optional = !f.required;
         plan.required = f.required;
@@ -3110,9 +3120,14 @@ fn plan_provided_vo(
         if kind == Kind::Enum && ty == Ty::Str {
             rules.one_of = enum_members(tree, f, &what)?;
         }
+        let json_name = str_attr(tree, f, ATTR_JSON_NAME)
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(&fnode.name)
+            .to_string();
         fields.push(FieldPlan {
             node: f,
             wire: fnode.name.clone(),
+            json_name,
             ident: field_ident(&fnode.name),
             ty,
             kind,

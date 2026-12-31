@@ -154,5 +154,90 @@ def test_refuses_post_escape_member_collision_naming_both_fields(
     assert f'attribute "{target}"' in msg, msg
     assert (
         "Rename one if the names are yours. "
-        "If they come from an outside API, this version cannot hold both; leave one out."
+        "If they come from an outside API, rename one field in the model and set @jsonName on it to keep its JSON name."
     ) in msg, msg
+
+
+def test_provided_vo_validator_reads_escaped_attributes_and_falls_back_to_raw(tmp_path: Path) -> None:
+    """Hand-written @provided value object using escaped Python attributes (``from_``, ``links_``)
+    passes validation, rejects invalid values, and still accepts a legacy class with the raw name
+    set via ``setattr``."""
+    from pydantic import ValidationError
+
+    model = {"metadata.root": {"package": "acme::prov", "children": [
+        {"object.value": {"name": "Envelope", "@provided": True, "children": [
+            {"field.string": {"name": "from", "@required": True, "@maxLength": 20}},
+            {"field.string": {"name": "_links", "@required": True}},
+        ]}},
+        {"object.entity": {"name": "Dispatch", "children": [
+            {"source.rdb": {"@table": "dispatches"}},
+            {"field.long": {"name": "id"}},
+            {"field.object": {"name": "envelope", "@objectRef": "Envelope", "@required": True, "@storage": "jsonb"}},
+            {"identity.primary": {"name": "id", "@fields": ["id"], "@generation": "increment"}},
+        ]}},
+    ]}}
+    model_path = tmp_path / "meta.prov.json"
+    model_path.write_text(json.dumps(model), encoding="utf-8")
+    loaded = load_uris([model_path.as_uri()])
+    assert not loaded.errors, [e.message for e in loaded.errors]
+
+    out = tmp_path / "gen"
+    # Hand-written @provided class with escaped attributes from_ and links_.
+    hand_dir = out / "hand_vo"
+    hand_dir.mkdir(parents=True)
+    (hand_dir / "__init__.py").write_text("", encoding="utf-8")
+    (hand_dir / "envelope.py").write_text(
+        "from dataclasses import dataclass\n\n"
+        "@dataclass\n"
+        "class Envelope:\n"
+        "    from_: str | None = None\n"
+        "    links_: str | None = None\n",
+        encoding="utf-8",
+    )
+
+    run_gen(
+        GenConfig(
+            out_dir=str(out),
+            output_layout="package",
+            provided_enum_packages={"acme::prov": "hand_vo.envelope"},
+        ),
+        loaded.root,
+        generators=[entity_model()],
+    )
+
+    sys.path.insert(0, str(out))
+    try:
+        hand_mod = importlib.import_module("hand_vo.envelope")
+        dispatch_mod = importlib.import_module("acme.prov.Dispatch")
+        Envelope = hand_mod.Envelope
+        DispatchCreate = dispatch_mod.DispatchCreate
+
+        # Valid hand-written instance with escaped attributes passes.
+        ok = DispatchCreate(envelope=Envelope(from_="alice@example.com", links_="/self"))
+        assert ok.envelope.from_ == "alice@example.com"
+
+        # Missing required escaped attribute fails.
+        with pytest.raises(ValidationError):
+            DispatchCreate(envelope=Envelope(from_=None, links_="/self"))
+
+        # Empty string on required string (wire Pin 1) fails.
+        with pytest.raises(ValidationError):
+            DispatchCreate(envelope=Envelope(from_="", links_="/self"))
+
+        # Exceeding @maxLength fails.
+        with pytest.raises(ValidationError):
+            DispatchCreate(envelope=Envelope(from_="x" * 25, links_="/self"))
+
+        # Existing class with raw name set by hand (no from_ attribute) still works.
+        class LegacyRaw:
+            pass
+
+        legacy = LegacyRaw()
+        setattr(legacy, "from", "bob@example.com")
+        setattr(legacy, "_links", "/legacy")
+        assert dispatch_mod._validate_envelope(legacy) is legacy
+    finally:
+        sys.path.remove(str(out))
+        for mod_name in list(sys.modules):
+            if mod_name in ("acme", "hand_vo") or mod_name.startswith(("acme.", "hand_vo.")):
+                del sys.modules[mod_name]

@@ -26,7 +26,7 @@ import type { LoaderWarning } from "../source.js";
 import { codeSource, resolvedSource } from "../source.js";
 import { parseJson } from "../parser-json.js";
 import { validateDataGridSortFields, validateFilterableHasIndex, validateFilterableHasSupportedOps, validateSortableHasSupportedSubtype, validateOriginPaths, validateDerivedFieldProvidability, validateDataGridFilterValues, validateFieldObjectStorage, validateFieldMap,
-  validateEnumMaxLength, validateIdentitySequence, validateCrossFieldValidators, validateDbCheck, validateDbDefault, validateTemplatePayloadRefs, validateFieldDefaults, validateRelationships, validateOneSideReferenceResolution, validateM2MJunctionPairing, validateIndexLookupFields, validateProjectionFilter, validateOriginSegmentsAndCorrelation, validateProjectionUnionAndGrain, validateDerivedCycles, validateExtenderSubtypeScope, validateRetiredRequirementLinks, validateColumnNameCollisions } from "./validation-passes.js";
+  validateEnumMaxLength, validateIdentitySequence, validateCrossFieldValidators, validateDbCheck, validateDbDefault, validateTemplatePayloadRefs, validateFieldDefaults, validateRelationships, validateOneSideReferenceResolution, validateM2MJunctionPairing, validateIndexLookupFields, validateProjectionFilter, validateOriginSegmentsAndCorrelation, validateProjectionUnionAndGrain, validateDerivedCycles, validateExtenderSubtypeScope, validateRetiredRequirementLinks, validateColumnNameCollisions, validateJsonNameCollisions } from "./validation-passes.js";
 import { validateReporting } from "./reporting-validation.js";
 import { validateCredentials, validateTokenHolds } from "./credential-validation.js";
 import { validateRules } from "./rules-validation.js";
@@ -716,6 +716,9 @@ export class MetaDataLoader {
 
       // Two fields of one stored object resolving to the same physical column.
       errors.push(...validateColumnNameCollisions(root));
+
+      // ADR-0077: non-empty @jsonName and per-object JSON name uniqueness.
+      errors.push(...validateJsonNameCollisions(root));
 
       // FR-039 — a retired requirement carries no @implementedBy (refused, not
       // exempted, so the dangling-ref class is unreachable) and @supersededBy is

@@ -379,7 +379,11 @@ fn collect_schemas<'s>(
     out.push((name.to_string(), schema));
     for f in &schema.fields {
         if let Some(nested) = &f.nested {
-            collect_schemas(&format!("{name}_{}", snake(&f.name)), nested, out);
+            let seg: String = snake(&f.name)
+                .chars()
+                .map(|c| if c == '_' || c.is_alphanumeric() { c } else { '_' })
+                .collect();
+            collect_schemas(&format!("{name}_{seg}"), nested, out);
         }
     }
 }

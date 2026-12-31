@@ -567,7 +567,7 @@ pub fn entity_file(
 
     let members = item(|w| {
         w.prose("Every member the model declares on this entity, by its name on the wire.");
-        let names = s.fields.iter().map(|f| literal(&f.wire));
+        let names = s.fields.iter().map(|f| literal(&f.json_name));
         w.assign("const MEMBERS: &[&str] =", list("&[", names, "];"));
     })?;
 

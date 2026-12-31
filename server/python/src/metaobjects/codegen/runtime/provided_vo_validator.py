@@ -23,7 +23,7 @@ from metaobjects.codegen.value_objects import (
     local_name,
     object_ref_target,
 )
-from metaobjects.codegen.field_names import python_field_name
+from metaobjects.codegen.field_names import json_name_of, python_field_name
 from metaobjects.codegen.writer import PyWriter, str_lit
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.meta.core.field.meta_field import MetaField
@@ -238,10 +238,18 @@ def _write_one_validator(
         non_nested_keys = [k for k in spec if k != "nested_target"]
         if not non_nested_keys and nested_vo is None:
             continue
-        w.line(f"_val = getattr(v, {str_lit(f.name)}, None)")
+        py_name = python_field_name(f.name)
+        wire_name = json_name_of(f)
+        if py_name != f.name:
+            w.line(
+                f"_val = getattr(v, {str_lit(py_name)}) if hasattr(v, {str_lit(py_name)}) "
+                f"else getattr(v, {str_lit(f.name)}, None)"
+            )
+        else:
+            w.line(f"_val = getattr(v, {str_lit(f.name)}, None)")
         if spec.get("required"):
             w.open("if _val is None:")
-            w.line(f"raise ValueError({str_lit(f'{f.name}: required field must not be None')})")
+            w.line(f"raise ValueError({str_lit(f'{wire_name}: required field must not be None')})")
             w.dedent()
         has_value_checks = any(k != "required" for k in non_nested_keys) or nested_vo is not None
         if not has_value_checks:
@@ -251,38 +259,38 @@ def _write_one_validator(
         if "arr_min" in spec:
             m = spec["arr_min"]
             w.open(f"if len(_val) < {m}:")
-            w.line(f"raise ValueError({str_lit(f'{f.name}: must have at least {m} item(s)')})")
+            w.line(f"raise ValueError({str_lit(f'{wire_name}: must have at least {m} item(s)')})")
             w.dedent()
         if "arr_max" in spec:
             m = spec["arr_max"]
             w.open(f"if len(_val) > {m}:")
-            w.line(f"raise ValueError({str_lit(f'{f.name}: must have at most {m} item(s)')})")
+            w.line(f"raise ValueError({str_lit(f'{wire_name}: must have at most {m} item(s)')})")
             w.dedent()
         if "min_length" in spec:
             m = spec["min_length"]
             w.open(f"if len(_val) < {m}:")
-            w.line(f"raise ValueError({str_lit(f'{f.name}: length must be >= {m}')})")
+            w.line(f"raise ValueError({str_lit(f'{wire_name}: length must be >= {m}')})")
             w.dedent()
         if "max_length" in spec:
             m = spec["max_length"]
             w.open(f"if len(_val) > {m}:")
-            w.line(f"raise ValueError({str_lit(f'{f.name}: length must be <= {m}')})")
+            w.line(f"raise ValueError({str_lit(f'{wire_name}: length must be <= {m}')})")
             w.dedent()
         if "ge" in spec:
             m = spec["ge"]
             w.open(f"if _val < {m}:")
-            w.line(f"raise ValueError({str_lit(f'{f.name}: must be >= {m}')})")
+            w.line(f"raise ValueError({str_lit(f'{wire_name}: must be >= {m}')})")
             w.dedent()
         if "le" in spec:
             m = spec["le"]
             w.open(f"if _val > {m}:")
-            w.line(f"raise ValueError({str_lit(f'{f.name}: must be <= {m}')})")
+            w.line(f"raise ValueError({str_lit(f'{wire_name}: must be <= {m}')})")
             w.dedent()
         if "pattern" in spec:
             w.use_module("re")
             pat = str(spec["pattern"])
             w.open(f"if re.compile({str_lit(pat)}, re.ASCII).search(_val) is None:")
-            w.line(f"raise ValueError({str_lit(f'{f.name}: value does not match pattern')})")
+            w.line(f"raise ValueError({str_lit(f'{wire_name}: value does not match pattern')})")
             w.dedent()
         if spec.get("email"):
             w.use("EmailStr", "pydantic")
@@ -300,12 +308,12 @@ def _write_one_validator(
             if is_arr:
                 w.open("for _elem in _val:")
                 w.open(f"if getattr(_elem, 'value', _elem) not in {allowed_lit}:")
-                w.line(f"raise ValueError({str_lit(f'{f.name}: invalid enum value')})")
+                w.line(f"raise ValueError({str_lit(f'{wire_name}: invalid enum value')})")
                 w.dedent()
                 w.dedent()
             else:
                 w.open(f"if getattr(_val, 'value', _val) not in {allowed_lit}:")
-                w.line(f"raise ValueError({str_lit(f'{f.name}: invalid enum value')})")
+                w.line(f"raise ValueError({str_lit(f'{wire_name}: invalid enum value')})")
                 w.dedent()
         if nested_vo is not None:
             nested_fn = validator_fn_name(nested_vo, suffix)

@@ -390,8 +390,21 @@ public final class SpringNaming {
      */
     public static String jsonPropertyAnnotation(String fieldName) {
         return isIllegalRecordComponent(fieldName)
-            ? "@com.fasterxml.jackson.annotation.JsonProperty(\"" + fieldName + "\")"
+            ? "@com.fasterxml.jackson.annotation.JsonProperty(\"" + JavaIdentifiers.escapeStringLiteral(fieldName) + "\")"
             : "";
+    }
+
+    /**
+     * {@code @JsonProperty("<jsonName>")} when {@code field} declares {@code @jsonName} (ADR-0077)
+     * or its record component name had to be escaped; else empty (byte-identical when absent).
+     */
+    public static String jsonPropertyAnnotation(MetaField<?> field) {
+        String declared = field.getDeclaredJsonName();
+        if (declared != null || isIllegalRecordComponent(field.getName())) {
+            return "@com.fasterxml.jackson.annotation.JsonProperty(\""
+                + JavaIdentifiers.escapeStringLiteral(field.getJsonName()) + "\")";
+        }
+        return "";
     }
 
     /**

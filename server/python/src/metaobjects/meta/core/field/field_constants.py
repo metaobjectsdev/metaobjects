@@ -90,6 +90,8 @@ MUTABILITY_MODES = (MUTABILITY_READ_WRITE, MUTABILITY_WRITE_ONCE, MUTABILITY_REA
 FIELD_ATTR_UNIQUE = "unique"
 # @secret — boolean credential / secret marker on every field subtype. Mirrors TS FIELD_ATTR_SECRET.
 FIELD_ATTR_SECRET = "secret"
+# @jsonName — JSON property name override on every field subtype (ADR-0077). Mirrors TS FIELD_ATTR_JSON_NAME.
+FIELD_ATTR_JSON_NAME = "jsonName"
 # @currency — ISO 4217 code on a field.currency. Storage is integer minor units;
 # defaults to "USD" when omitted. Only on field.currency. Mirrors TS FIELD_ATTR_CURRENCY.
 FIELD_ATTR_CURRENCY = "currency"

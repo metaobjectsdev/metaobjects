@@ -81,7 +81,7 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
     /** The input members an operation's input may name. */
     protected static List<String> inputMembers(Operation op) {
         List<String> out = new ArrayList<>();
-        for (MetaField<?> f : op.input().getMetaFields()) out.add(f.getShortName());
+        for (MetaField<?> f : op.input().getMetaFields()) out.add(f.getJsonName());
         return out;
     }
 

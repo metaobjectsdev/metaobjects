@@ -491,7 +491,7 @@ class PlainContractModule {
           });
       w.blank();
       w.block(`const ${name}Members: Record<string, ${c}.Read<unknown>> = {`, () => {
-        for (const m of members) w.line(`${key(m.field.name)}: ${m.read},`);
+        for (const m of members) w.line(`${key(m.field.effectiveJsonName)}: ${m.read},`);
       }, "};");
       const refinement = crossFieldRefinement(target);
       w.blank();
@@ -550,12 +550,12 @@ class PlainContractModule {
     w.block(`export interface ${name} {`, () => {
       for (const m of members) {
         writeDocsFor(w, m.field);
-        w.line(`${key(m.field.name)}${m.optional ? "?" : ""}: ${m.type};`);
+        w.line(`${key(m.field.effectiveJsonName)}${m.optional ? "?" : ""}: ${m.type};`);
       }
     });
     w.blank();
     w.block(`const ${name}Members: ${c}.Members<${name}> = {`, () => {
-      for (const m of members) w.line(`${key(m.field.name)}: ${m.read},`);
+      for (const m of members) w.line(`${key(m.field.effectiveJsonName)}: ${m.read},`);
     }, "};");
     const refinement = crossField ? crossFieldRefinement(obj) : undefined;
     this.reader(name, () => {

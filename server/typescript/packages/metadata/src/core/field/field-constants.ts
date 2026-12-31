@@ -73,6 +73,9 @@ export const FIELD_ATTR_UNIQUE = "unique";
 /** When true, the field holds a secret or credential — omitted from generated routes,
  *  filters, sorts, grids and exports, and ignored by generated write routes. */
 export const FIELD_ATTR_SECRET = "secret";
+/** JSON property name for this field when reading and writing JSON (ADR-0077).
+ *  Defaults to the field's logical name when omitted; does not change @column or @fileKey. */
+export const FIELD_ATTR_JSON_NAME = "jsonName";
 
 /** FR-037 R1: who may write this field, and when. One axis, three mutually
  *  exclusive modes, so the illegal pair (`readOnly` + `writeOnce`) is

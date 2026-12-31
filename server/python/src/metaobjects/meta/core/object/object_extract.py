@@ -186,7 +186,7 @@ def _field_shape_for(
     visited: set[int],
     depth: int,
 ) -> FieldSpec:
-    name = field.name
+    name = field.effective_json_name if format == Format.JSON else field.name
     required = _is_required(field)
     array = _is_array(field)
 
@@ -280,8 +280,8 @@ def _assemble(
         return o
     visited.add(id(mo))
     for field in mo.fields():
-        name = field.name
-        value = data.get(name)
+        j_name = field.effective_json_name
+        value = data[j_name] if j_name in data else data.get(field.name)
 
         is_object_field = (
             field.sub_type == fc.FIELD_SUBTYPE_OBJECT or field.object_ref is not None

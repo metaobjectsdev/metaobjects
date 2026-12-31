@@ -541,8 +541,8 @@ pub fn struct_item(
             }
             let mut attrs: Vec<String> = Vec::new();
             let bare = f.ident.strip_prefix("r#").unwrap_or(&f.ident);
-            if bare != f.wire {
-                attrs.push(format!("rename = {}", literal(&f.wire)));
+            if bare != f.json_name {
+                attrs.push(format!("rename = {}", literal(&f.json_name)));
             }
             match access(f, shape) {
                 Access::Plain => {}
@@ -740,7 +740,7 @@ fn member_checks(
     a: Access,
     out: &mut Vec<Stmt>,
 ) {
-    let name = literal(&f.wire);
+    let name = literal(&f.json_name);
     let m = member(recv, f);
     let rules = match shape {
         Shape::Read => &f.rules,
@@ -773,7 +773,7 @@ fn member_checks(
     let item_prefix = || {
         Stmt::Line(text(format!(
             "let prefix = format!(\"{}[{{at}}]\");",
-            f.wire
+            f.json_name
         )))
     };
     let one_of = |field: &str, value: String| {
@@ -951,7 +951,7 @@ fn member_checks(
                 vec![
                     Stmt::Line(text(format!(
                         "let prefix = format!(\"{}.{{key}}\");",
-                        f.wire
+                        f.json_name
                     ))),
                     call(
                         "nested",
@@ -1282,7 +1282,7 @@ fn cross_check(
         "rule",
         vec![
             "&mut out".into(),
-            literal(&fields[subject].wire),
+            literal(&fields[subject].json_name),
             format!("{CHECK}::{constant}"),
             literal(&rule.name),
             applies,

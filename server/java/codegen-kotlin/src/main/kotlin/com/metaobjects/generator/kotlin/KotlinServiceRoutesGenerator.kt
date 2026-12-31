@@ -198,9 +198,9 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
                         first = false
                         w.doc("The members `${op.name()}`'s input declares, and those a body must carry.")
                         w.line("val ${knownConstant(op)}: Set<String> = setOf(" +
-                            inputMembers(op).joinToString(", ") { KotlinWriter.str(it.shortName) } + ")")
+                            inputMembers(op).joinToString(", ") { KotlinWriter.str(KotlinNaming.jsonName(it)) } + ")")
                         w.line("val ${requiredConstant(op)}: Set<String> = setOf(" +
-                            inputMembers(op).filter { mustBeSent(it) }.joinToString(", ") { KotlinWriter.str(it.shortName) } + ")")
+                            inputMembers(op).filter { mustBeSent(it) }.joinToString(", ") { KotlinWriter.str(KotlinNaming.jsonName(it)) } + ")")
                     }
                 }
             }
