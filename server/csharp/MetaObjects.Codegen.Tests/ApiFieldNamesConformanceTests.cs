@@ -1,5 +1,5 @@
 // ApiFieldNamesConformanceTests — C# lane of fixtures/api-field-names-conformance:
-// loads, generates (Entity, DbContext, ContractTypes, Names), compiles with Roslyn,
+// loads, generates (Names, Entity, DbContext, FilterAllowlist), compiles with Roslyn,
 // checks database column names, round-trips JSON preserving original wire names,
 // and refuses post-escape property collisions naming both fields.
 
