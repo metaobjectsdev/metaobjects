@@ -34,7 +34,7 @@ metadata.root:
         status: live
         statement: >-
           One typed declaration of a domain model drives code, runtime behaviour and
-          drift checks across five languages, and what it generates keeps working with
+          drift checks across six languages, and what it generates keeps working with
           MetaObjects uninstalled.
         counterexample: >-
           A model that has to be restated by hand in each language, or generated code
@@ -2454,7 +2454,7 @@ metadata.root:
                       Partial, and the gap is one thing: a declared prompt cannot be
                       discovered and registered by a host over an open protocol, so an
                       LLM host still has to be told by hand what exists. Everything a
-                      prompt is declared FROM ships in all five ports. Deferred rather
+                      prompt is declared FROM ships in all six ports. Deferred rather
                       than accepted — it is wanted, it is not scheduled.
                     children:
                       - requirement.functional:

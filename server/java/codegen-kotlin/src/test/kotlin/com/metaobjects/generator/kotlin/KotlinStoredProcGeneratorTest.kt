@@ -6,6 +6,7 @@ import com.metaobjects.loader.LoaderOptions
 import com.metaobjects.loader.MetaDataLoader
 import com.metaobjects.loader.MetaDataSource.MetaDataFormat
 import com.metaobjects.metadata.ktx.loadString
+import com.metaobjects.testsupport.Proof
 import com.tschuchort.compiletesting.KotlinCompilation
 import com.tschuchort.compiletesting.SourceFile
 import java.nio.file.Files
@@ -57,6 +58,7 @@ class KotlinStoredProcGeneratorTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        Proof.proveCase("own/callable-procedure")
     }
 
     @Test fun procNameDefaultsToTableAttr() {

@@ -11,6 +11,8 @@
 //! the corpus and the SQL semantics say comes back, not the generator's text.
 
 mod common;
+#[path = "../../test-support/proof.rs"]
+mod proof;
 
 use common::{
     Scratch, assert_builds, assert_formatted, assert_pinned, generate_all, generated_workspace,
@@ -330,4 +332,60 @@ fn the_guarded_update_moves_a_row_only_from_the_states_its_transition_leaves() {
         out,
         "created Some(Draft)\nsubmit true\nsubmit-again false\napprove true\nmissing false\nnow Some(Approved)\n"
     );
+}
+
+const TICKETS: &str = r#"{ "metadata.root": { "package": "desk", "children": [
+  { "object.entity": { "name": "Ticket", "@discriminator": "kind", "children": [
+    { "source.rdb": { "@table": "tickets" } },
+    { "field.long": { "name": "id" } },
+    { "field.string": { "name": "kind", "@required": true } },
+    { "field.string": { "name": "title" } },
+    { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+  ] } },
+  { "object.entity": { "name": "BugTicket", "extends": "Ticket", "@discriminatorValue": "bug" } },
+  { "object.entity": { "name": "TaskTicket", "extends": "Ticket", "@discriminatorValue": "task" } }
+] } }"#;
+
+const TICKETS_DEPENDENCIES: &str = "desk = { path = \"../out/desk\" }\n\
+    desk_store = { path = \"../out/desk_store\" }\n\
+    serde_json = \"1\"\n\
+    sqlx = { version = \"0.8\", default-features = false, features = [\"sqlite\", \"runtime-tokio\"] }\n\
+    tokio = { version = \"1\", features = [\"rt\", \"macros\"] }\n";
+
+const TICKETS_MAIN: &str = r##"
+use desk_store::{bug_ticket, task_ticket};
+use sqlx::Connection;
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
+    let mut c = sqlx::SqliteConnection::connect("sqlite::memory:").await.unwrap();
+    sqlx::raw_sql(r#"CREATE TABLE "tickets" ("id" INTEGER PRIMARY KEY NOT NULL, "kind" TEXT NOT NULL, "title" TEXT);"#)
+        .execute(&mut c)
+        .await
+        .unwrap();
+    let body = serde_json::json!({ "title": "Broken" });
+    bug_ticket::create(&mut c, &serde_json::from_value(body).unwrap()).await.unwrap();
+    let kind: String = sqlx::query_scalar(r#"SELECT "kind" FROM "tickets""#).fetch_one(&mut c).await.unwrap();
+    println!("kind {kind}");
+    println!("bugs {}", bug_ticket::count(&mut c, None).await.unwrap());
+    println!("tasks {}", task_ticket::count(&mut c, None).await.unwrap());
+}
+"##;
+
+#[test]
+fn a_text_field_tells_the_kinds_in_one_table_apart() {
+    let p = Scratch::project(
+        "repository-text-kind",
+        &[("metaobjects/meta.desk.json", TICKETS)],
+    );
+    generate_all(&p, &[]);
+    let ws = generated_workspace(
+        "repository-text-kind-ws",
+        &p,
+        Some((TICKETS_DEPENDENCIES, TICKETS_MAIN)),
+    );
+    assert_builds(&ws, "a hierarchy told apart by a text field");
+    // A create through the subtype stores its kind, and each subtype sees only its own rows.
+    assert_eq!(run_probe(&ws), "kind bug\nbugs 1\ntasks 0\n");
+    proof::prove("own/string-discriminator");
 }

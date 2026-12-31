@@ -800,6 +800,7 @@ fn read_sources_puts_libraries_first_then_own_files_and_reports_unreadable_ones(
     assert!(ids[2].ends_with("metaobjects/meta.a.json") && Path::new(ids[2]).is_absolute());
     assert_eq!(errors.len(), 1);
     assert!(errors[0].message.contains("bad.json"));
+    proof::prove("own/libraries-from-config");
 }
 
 #[test]

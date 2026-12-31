@@ -22,7 +22,7 @@ metaobjects = { path = "../metaobjects", version = "=1.4.0" }
 metaobjects-render = { path = "../metaobjects-render", version = "=1.4.0" }
 serde_json.workspace = true
 indexmap.workspace = true
-serde.workspace = true
+serde = { workspace = true, features = ["derive"] }
 
 [dev-dependencies]
 # The layout ratchet (tests/layout_ratchet.rs) parses generator source to find hand-typed layout.

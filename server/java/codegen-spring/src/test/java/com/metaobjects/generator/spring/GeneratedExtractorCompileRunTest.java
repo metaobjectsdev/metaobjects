@@ -9,6 +9,7 @@ import com.metaobjects.object.MetaObject;
 import com.metaobjects.object.MetaObjectAware;
 import com.metaobjects.registry.ObjectClassBindingProvider;
 import com.metaobjects.registry.ObjectClassRegistry;
+import com.metaobjects.testsupport.Proof;
 import org.junit.After;
 import org.junit.Rule;
 import org.junit.Test;
@@ -121,6 +122,7 @@ public class GeneratedExtractorCompileRunTest {
     @Test
     public void valueObjectExtractorPopulatesNestedAndArray() throws Exception {
         runFlavor(JavaObjectCodeGenerator.FLAVOR_VALUE_OBJECT, "valueObject-ex");
+        Proof.proveCase("own/extractor");
     }
 
     // -----------------------------------------------------------------------------------------

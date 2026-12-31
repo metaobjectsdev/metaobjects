@@ -19,6 +19,7 @@ import { queriesFile } from "../src/reference/queries.js";
 import { routesFileHono } from "../src/reference/routes-hono.js";
 import { runGen } from "../src/runner.js";
 import { removeTree } from "../src/scratch-dir.js";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 const key = { "identity.primary": { name: "pk", "@fields": "id", "@generation": "increment" } };
 const id = { "field.long": { name: "id" } };
@@ -456,6 +457,7 @@ describe("node:sqlite queries match the generated Drizzle queries and routes", (
     expect(report.calls.length).toBeGreaterThan(50);
     const seen = (o: Outcome): unknown => (o.threw === true ? "refused" : comparable(o.value ?? null));
     expect(report.calls.map((c) => [c.name, seen(c.mine)])).toEqual(report.calls.map((c) => [c.name, seen(c.theirs)]));
+    proveCase("own/node-sqlite");
   });
 
   test("a list filters, sorts and pages as the generated route does", () => {

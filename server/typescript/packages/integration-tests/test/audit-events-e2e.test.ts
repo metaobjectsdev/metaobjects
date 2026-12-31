@@ -4,6 +4,7 @@
 // layout and compiler profile.
 
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -319,6 +320,7 @@ export const close = async () => sqlite.close();
 `,
       rows: async (db, q) => db.$client.query(q).all(),
     });
+    proveCase("own/audit-events");
   });
 });
 

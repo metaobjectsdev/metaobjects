@@ -6,18 +6,11 @@
 # once, and `bun server/typescript/packages/sdk/scripts/build-agent-context-shared.ts` writes them
 # into the generated blocks of the skill pages. Edit this file, never a generated block.
 #
-# Which ports a row reaches is NOT typed here when it can be derived:
-#   - a row with `generators` reaches the ports that ship at least one of them, read from
-#     fixtures/generator-registry-conformance/registry.json (every port's conformance test holds
-#     that manifest to its real generator list, so the column moves in the commit that changes a
-#     port);
-#   - a row with only `types` reaches the ports the registry says consume those types
-#     (fixtures/registry-conformance/expected-registry.json `ports` / `implementedIn`; absent
-#     means every port);
-#   - a behaviour row (a capability inside a shared generator, a runtime or a command) types
-#     `ports` once and must name the `evidence` that proves it: a conformance sub-corpus, an inert
-#     test, the code. `ports: []` means no port generates anything from it.
-# A typed `ports` on a row that also has `generators` may not name a port none of them ship in.
+# Which ports a row reaches is never typed. It is every port without a `missing` or `refused` gap in
+# the row, so the ports and the gaps cannot disagree. Two kinds of row differ:
+#   - `loadsOnly: true`: every port loads and checks the words, and no tool writes code from them yet;
+#   - `pack: <folder under packs/>`: the feature lives in a pack, which the Node `meta` runs for an
+#     app in any language. Its row has no proof and no gaps, and names its test as `evidence`.
 #
 # A section's `layers` (the generator registry's `layer` values) say which code a hand-written copy
 # of its rows lives in; a row's layers are those plus its own generators' layers. The per-PR
@@ -25,7 +18,8 @@
 # (requirements, systems, cross-cutting) applies to every change.
 #
 # Keys: id (stable anchor), capability (plain name), section (checklist section id, when the
-# audit checklist lists it), types, generators, ports, evidence, aliases (plain words the claim
+# audit checklist lists it), types, generators, evidence (the code or test of a capability that has no
+# generator of its own), aliases (plain words the claim
 # lint watches for), hunt (the checklist bullet: the hand-written shape the metadata describes),
 # whenMissing (what a reader does in a port that lacks it), notAGap (true when a port without it
 # is not missing anything: the row names one port's way of doing what the others do elsewhere),
@@ -36,15 +30,29 @@
 # test run. Four more keys carry that:
 #   - proof: the shared test cases that prove the row, as patterns under fixtures/. `folder/*` is the
 #     cases in a folder, `file.json#*` the entries of a case file, and `!name` leaves out a case that
-#     belongs to another row;
+#     belongs to another row. `own/<name>` is a line a language's own test writes, under the same name
+#     in every language that has such a test, for a feature that has no shared case. Every row that is
+#     not a pack's has a proof;
 #   - gaps: per language, why it does not pass them all. `state` is partly, refused, missing or
 #     untested; `why` is one sentence; `instead` says what to do; `partly` lists the cases it does
 #     not pass under `without`, where `*` stands for any text in the row's own case names. One gap
 #     may answer for several languages (`java, kotlin:`). For what Kotlin takes from Java (the loader,
 #     the Maven plugin, the render library) it says `{ through: java }` and has Java's answer.
 #     With `cases` it takes only those from Java's run, and needs its own run for the rest. A
-#     language that ships none of a row's generators always needs a gap;
+#     language that ships none of a row's generators, or that one of its types is not for (`ports` in
+#     the type registry), always needs a gap;
 #   - settings and commands: the .metaobjects/config.json settings and tool commands it answers to.
+#
+# A user who asks a tool for a feature their language lacks is told so, in words built from the gap.
+# A generator or a command the tool does not have is recognised by its name. Any other partly, refused
+# or missing gap says one of two things:
+#   - `tells`, in the gap: what in the project asks for the feature. It is a setting
+#     (`timers.generate`), or a word of the model: `source.rdb[@kind=tableFunction]`,
+#     `relationship.*[!@through]`. A `refused` gap stops the tool there; any other prints a warning;
+#   - `quiet`, in the gap or for the whole row: the reason why the tool says nothing.
+# The public tables of features by language are written from this list too, by the same script: the page
+# docs/features/language-differences.md, the README's short table and the table of docs/CONFORMANCE.md.
+#
 # A new shared test folder, setting or command stops the build until a row, or `noFeature` at the end
 # of this file, names it. The checks: scripts/build-port-answers.ts and scripts/port-answers.mjs.
 #
@@ -64,6 +72,9 @@ sections:
   - id: field
     title: "Field — `field.*`"
     layers: [model, persistence, api, service, client]
+    outro: |-
+      - **CALIBRATION — cut subtypes:** `field.byte`, `field.short`, `field.class` are
+        non-functional removed stubs. **Do NOT audit for them and never recommend them.**
   - id: source
     title: "Source — `source.*`"
     layers: [persistence]
@@ -149,6 +160,7 @@ rows:
       - persistence-conformance/queries/update-many.yaml
       - object-model-conformance/meta.json
       - api-field-names-conformance/payload.json
+    quiet: 'The store has no such method, so code that calls one does not compile.'
     gaps:
       rust:
         state: partly
@@ -172,6 +184,7 @@ rows:
       - codegen-conformance/provided-value-object
       - codegen-conformance/provided-value-object-rules
       - codegen-conformance/xpkg-value-object-refs
+    quiet: 'The code is written. Only a shared test case is not run.'
     gaps:
       rust:
         state: partly
@@ -188,6 +201,7 @@ rows:
     capability: Read-only projections
     requirements: [objectProjection, objectProjection.filter]
     proof: [persistence-conformance/queries/projection-*.yaml, api-contract-conformance/projection/scenarios/*]
+    quiet: 'The code is written. Only a shared test case is not run.'
     gaps:
       rust:
         state: partly
@@ -240,6 +254,7 @@ rows:
       - "decimal-wire/vectors.json#*"
       - persistence-conformance/queries/decimal-exact*.yaml
       - api-contract-conformance/decimal/scenarios/*
+    quiet: 'The code is written. Only a shared test case is not run.'
     gaps:
       rust:
         state: partly
@@ -254,6 +269,10 @@ rows:
   - id: field-boolean
     capability: Boolean fields
     requirements: [fieldBoolean]
+    proof:
+      - 'validation-conformance/cross-field-cases.json#required-when-boolean-*'
+      - persistence-conformance/queries/report-boolean-*.yaml
+      - 'list-query-conformance/cases.json#boolean-*'
     section: field
     types: [field.boolean]
     hunt: |-
@@ -261,6 +280,12 @@ rows:
   - id: field-currency
     capability: Currency amounts
     requirements: [fieldCurrency, fieldCurrency.currency]
+    proof:
+      - conformance/currency-default-usd
+      - conformance/currency-explicit-jpy
+      - 'list-query-conformance/cases.json#currency-*'
+    gaps:
+      kotlin: { through: java, cases: ['conformance/*'] }
     section: field
     types: [field.currency, view.currency]
     hunt: |-
@@ -280,6 +305,7 @@ rows:
     capability: Durations
     requirements: [fieldDuration]
     proof: ["duration-wire/vectors.json#*", "!duration-wire/vectors.json#codecs", api-contract-conformance/duration/scenarios/*]
+    quiet: 'The code is written. Only a shared test case is not run.'
     gaps:
       rust:
         state: partly
@@ -307,12 +333,14 @@ rows:
         instead: 'Leave the field out, or make the column nullable without a default.'
         without:
           - 'api-contract-conformance/enum-default/scenarios/create-null-stores-null'
+        quiet: 'The generated route answers the request with an error that names the field.'
       rust:
         state: partly
         why: 'The generated code exists. The shared cases for generated enums and for a default on create are not run in Rust yet.'
         without:
           - 'api-contract-conformance/*'
           - 'codegen-conformance/*'
+        quiet: 'The code is written. Only a shared test case is not run.'
     section: field
     types: [field.enum]
     hunt: |-
@@ -333,6 +361,12 @@ rows:
   - id: field-uri-inet
     capability: URIs and IP addresses
     requirements: [fieldUri, fieldInet, fieldUri.lenient, fieldInet.lenient]
+    proof:
+      - conformance/field-uri-inet-stringformat
+      - 'validation-conformance/cases.json#uri-*'
+      - 'validation-conformance/cases.json#inet-*'
+    gaps:
+      kotlin: { through: java, cases: ['conformance/*'] }
     section: field
     types: [field.uri, field.inet]
     hunt: |-
@@ -341,6 +375,30 @@ rows:
   - id: field-object
     capability: Owned value-object fields
     requirements: [fieldObject, storage, fieldObject.objectRef]
+    proof:
+      - conformance/field-object-storage-*
+      - conformance/error-field-object-*
+      - conformance/error-field-objectref-unresolved
+      - api-contract-conformance/jsonb/scenarios/*
+      - own/flattened-columns
+    quiet: 'Java and Python leave the repository to you, and Rust stops with an error that names the field.'
+    gaps:
+      kotlin: { through: java, cases: ['conformance/*'] }
+      java:
+        state: partly
+        why: 'The generated Spring code leaves the table to you, so it writes no column per nested field.'
+        instead: 'Map the columns in your own repository.'
+        without: [own/flattened-columns]
+      python:
+        state: partly
+        why: 'The generated code holds no table definition, so it writes no column per nested field.'
+        instead: 'Map the columns in your own repository.'
+        without: [own/flattened-columns]
+      rust:
+        state: partly
+        why: 'Generation stops when the value is stored as one column per nested field. A value stored as JSON is generated, but its shared API cases are not run in Rust yet.'
+        instead: 'Store the value as JSON.'
+        without: [own/flattened-columns, 'api-contract-conformance/*']
     section: field
     types: [field.object]
     hunt: |-
@@ -350,6 +408,17 @@ rows:
   - id: field-map
     capability: Typed maps
     requirements: [fieldMap]
+    proof:
+      - conformance/error-field-map-objectref-unresolved
+      - conformance/error-map-attr-*
+      - api-contract-conformance/jsonb/scenarios/jsonb-value-object-map-decimals.yaml
+    quiet: 'The code is written. Only a shared test case is not run.'
+    gaps:
+      kotlin: { through: java, cases: ['conformance/*'] }
+      rust:
+        state: partly
+        why: 'The field is generated. The shared API case is not run in Rust yet.'
+        without: ['api-contract-conformance/*']
     section: field
     types: [field.map]
     hunt: |-
@@ -365,6 +434,7 @@ rows:
       - json-name-conformance/full-surface/cases.json
       - persistence-conformance/queries/auto-set-stamps.yaml
       - persistence-conformance/queries/roundtrip-db-default.yaml
+    quiet: 'It matters only to code that writes rows without the generated routes or service, and the tool cannot see that code.'
     gaps:
       csharp:
         state: partly
@@ -401,23 +471,19 @@ rows:
       means; it creates no index, which `index.lookup` does); it is a dotted
       attr name but canonical JSON still authors it WITH the sigil:
       `"@db.indexed": true`.
-  - id: field-cut-stubs
-    capability: The cut field stubs
-    requirements: [typedFieldVocabulary]
-    section: field
-    ports: []
-    evidence: [fixtures/registry-conformance/README.md]
-    hunt: |-
-      **CALIBRATION — cut subtypes:** `field.byte`, `field.short`, `field.class` are
-      non-functional removed stubs. **Do NOT audit for them and never recommend them.**
-    whenMissing: Removed stubs; never recommend them.
-    notAGap: true
-
   # ── Source ────────────────────────────────────────────────────────────────
   - id: source-rdb
     capability: Relational sources and physical names
     requirements: [sourceRdb, unmanaged]
-    proof: [persistence-conformance/queries/schema-qualified-same-name.yaml, "shared-table-conformance/cases.json#*"]
+    proof:
+      - persistence-conformance/queries/schema-qualified-same-name.yaml
+      - persistence-conformance/queries/list-programs-sorted.yaml
+      - persistence-conformance/queries/sort-desc-non-id.yaml
+      - persistence-conformance/queries/pagination-limit-offset.yaml
+      - persistence-conformance/queries/filter-in-with-second-predicate.yaml
+      - persistence-conformance/queries/filter-is-null.yaml
+      - persistence-conformance/queries/filter-range-and.yaml
+      - shared-table-conformance/cases.json#*
     gaps:
       kotlin:
         through: java
@@ -462,6 +528,26 @@ rows:
   - id: callable-sources
     capability: Stored procedures and table functions
     requirements: [sourceRdb.kind]
+    proof:
+      - conformance/parameter-ref-*
+      - conformance/source-rdb-kind-proc-with-proc-attr
+      - conformance/source-rdb-kind-function-with-function-attr
+      - own/callable-procedure
+      - own/callable-table-function
+    gaps:
+      java, python, rust:
+        state: missing
+        why: 'No code is written that calls a stored procedure or a table function.'
+        instead: 'Call it with your own database code.'
+        tells: ["source.rdb[@kind=storedProc]", "source.rdb[@kind=tableFunction]"]
+      kotlin:
+        through: java
+        cases: ['conformance/*']
+        state: partly
+        why: 'Only a stored procedure gets a wrapper. A table function gets none.'
+        instead: 'Call the table function with your own database code.'
+        without: [own/callable-table-function]
+        tells: ["source.rdb[@kind=tableFunction]"]
     section: source
     types: [source.rdb]
     generators: [callable, stored-proc]
@@ -474,6 +560,14 @@ rows:
   - id: source-sql-escape
     capability: Registered SQL bodies and unmanaged objects
     requirements: [sourceRdb.sql]
+    proof:
+      - conformance/source-sql-escape
+      - conformance/error-sql-body-*
+      - conformance/error-filter-with-sql-body
+      - conformance/error-origin-under-sql-body
+      - conformance/error-projection-extends-filter-sql-body
+    gaps:
+      kotlin: { through: java }
     section: source
     types: [source.rdb]
     hunt: |-
@@ -504,9 +598,17 @@ rows:
   - id: source-document-search
     capability: Document-store and search-index sources
     requirements: [sourceDocument, sourceSearch]
+    proof:
+      - conformance/systems-rdb-with-search-copy
+      - conformance/systems-payload-ref-search-only-projection
+      - conformance/systems-document-only-lifecycle-inert
+      - conformance/systems-sql-view-with-search-copy
+      - conformance/error-ref-wrong-kind-source-rdb-on-document
+    gaps:
+      kotlin: { through: java }
     section: source
     types: [source.document, source.search]
-    ports: []
+    loadsOnly: true
     evidence: [spec/metamodel/systems.json]
     hunt: |-
       **`source.document` / `source.search`** — the object's records live in a document store or
@@ -520,17 +622,32 @@ rows:
   - id: relationship-fk
     capability: One-to-many and many-to-one relationships
     requirements: [relationshipAssociation, cardinality]
-    proof: [codegen-conformance/cross-package-binding]
+    proof: [codegen-conformance/cross-package-binding, own/composite-relationships]
+    quiet: 'The repository is yours to write in Java and Python, and the Kotlin generator names each relationship it skips.'
     gaps:
+      java, python:
+        state: partly
+        why: 'The generated code leaves joins to your own repository. A relationship over several columns is yours to write.'
+        instead: 'Join on every column of the key in your repository.'
+        without: [own/composite-relationships]
+      kotlin:
+        state: partly
+        why: 'The table generator skips a relationship over several columns, with a warning.'
+        instead: 'Write the join on those columns yourself.'
+        without: [own/composite-relationships]
       rust:
         state: missing
         why: 'Rust generates no way to move from one record to its related records.'
         instead: 'Read the related records through their own store.'
+        tells: ["relationship.*[!@through]"]
     section: relationship
     types: [relationship.association, relationship.base]
     hunt: |-
       **1:N / N:1** (`@cardinality`, `@objectRef`) — hunt hand-written FK joins and type-unsafe
       finders the cardinality + target reference already model.
+    whenMissing: >-
+      Declare the relationship all the same: projections and the generated foreign keys read it. The
+      hand-written read of the related records is expected.
   - id: relationship-m2m
     capability: Many-to-many relationships
     requirements: [relationshipAssociation, through]
@@ -538,6 +655,7 @@ rows:
       - persistence-conformance/queries/m2n-hetero.yaml
       - persistence-conformance/composite-m2m
       - api-contract-conformance/m2m/scenarios/*
+    quiet: 'The code is written. Only a shared test case is not run.'
     gaps:
       rust:
         state: partly
@@ -568,6 +686,9 @@ rows:
   - id: relationship-actions
     capability: Referential actions
     requirements: [onDelete]
+    proof: [conformance/identity-reference-referential-actions, conformance/source-rdb-referential-actions]
+    gaps:
+      kotlin: { through: java }
     section: relationship
     types: [relationship.association]
     hunt: |-
@@ -576,6 +697,9 @@ rows:
   - id: relationship-kinds
     capability: Association, aggregation and composition
     requirements: [relationshipAggregation, relationshipComposition]
+    proof: [conformance/relationship-*]
+    gaps:
+      kotlin: { through: java }
     section: relationship
     types: [relationship.association, relationship.aggregation, relationship.composition]
     hunt: |-
@@ -596,6 +720,13 @@ rows:
   - id: identity-secondary
     capability: Unique alternate keys
     requirements: [identitySecondary]
+    proof:
+      - conformance/identity-primary-and-secondary
+      - conformance/projection-identity-borrows-secondary
+      - conformance/error-identity-secondary-fields-and-expr
+      - conformance/error-value-with-identity-secondary
+    gaps:
+      kotlin: { through: java }
     section: identity
     types: [identity.secondary]
     hunt: |-
@@ -607,16 +738,22 @@ rows:
   - id: identity-reference
     capability: Foreign-key references
     requirements: [identityReference, references, enforce]
+    proof: [conformance/identity-reference-*, conformance/error-identity-reference-unresolved]
+    gaps:
+      kotlin: { through: java }
     section: identity
     types: [identity.reference]
     hunt: |-
       **`identity.reference`** (`@references`, `@enforce`) — hunt hand-written FK constraints /
       reference enforcement the reference identity already declares.
   - id: index-lookup
+    # `meta migrate` creates the index for an app in any language; the gaps are about generated code.
+    notAGap: true
     capability: Lookup indexes
     requirements: [indexLookup]
     settings: [migrate.foreignKeyIndexes, migrate.foreignKeyTargets]
     proof: [foreign-key-index-conformance/*.json]
+    quiet: '`meta migrate` creates the index in the database of every language.'
     gaps:
       python, java:
         state: missing
@@ -636,6 +773,12 @@ rows:
     notAGap: true
     capability: Expression indexes beside the ORM model
     requirements: [indexLookup.expr]
+    proof: [conformance/index-expr-keys-without-fields, conformance/error-index-fields-and-expr, own/expression-indexes]
+    gaps:
+      typescript, java, kotlin, python, rust:
+        state: missing
+        why: 'The generated code does not declare an index on an expression.'
+        instead: 'Run `npx meta migrate`, which creates the index.'
     types: [index.lookup, identity.secondary]
     generators: [expression-indexes]
     whenMissing: >-
@@ -669,6 +812,13 @@ rows:
   - id: origin-computed
     capability: Computed derived fields
     requirements: [originComputed, attrExpression]
+    proof:
+      - conformance/origin-computed-*
+      - conformance/error-origin-computed-*
+      - conformance/error-computed-*
+      - conformance/error-value-origin-computed
+    gaps:
+      kotlin: { through: java }
     section: origin
     types: [origin.computed, attr.expression]
     hunt: |-
@@ -677,6 +827,12 @@ rows:
   - id: origin-first
     capability: First-row derived fields
     requirements: [originFirst]
+    proof:
+      - conformance/origin-first-latest
+      - conformance/origin-correlated-filter-and-segment
+      - conformance/error-value-origin-first
+    gaps:
+      kotlin: { through: java }
     section: origin
     types: [origin.first]
     hunt: |-
@@ -686,20 +842,24 @@ rows:
   - id: origin-function
     capability: Function-call derived fields
     requirements: [originFunction]
+    proof: [conformance/projection-view-vocabulary-rc21, conformance/error-origin-function-free-sql]
+    gaps:
+      kotlin: { through: java }
     section: origin
     types: [origin.function]
     hunt: |-
       **`origin.function`** — hunt a derived column computed by a hand-called SQL function that a
       function origin declares.
     whenMissing: >-
-      The subtype is registered only in the ports that implement it; a model using it does not
-      load elsewhere, so a hand-written column there is expected.
+      Every port loads and checks it. The view that calls the function comes from `meta migrate`,
+      and only on Postgres; a hand-written column is expected on another database.
 
   # ── Validator ─────────────────────────────────────────────────────────────
   - id: validator-field
     capability: Field validators
     requirements: [validatorRequired, validatorLength, validatorLength.min, validatorRegex, validatorNumeric, validatorArray]
     proof: ["validation-conformance/cases.json#*", validation-conformance/runtime-errors.json]
+    quiet: 'The code is written. Only a shared test case is not run.'
     gaps:
       csharp, java, kotlin, rust:
         state: partly
@@ -730,12 +890,21 @@ rows:
     notAGap: true
     capability: A startup check of the generated ORM tables against the model (not field validation)
     requirements: [liveDatabaseVerification]
+    proof: [own/startup-table-check]
+    gaps:
+      typescript, csharp, java, python, rust:
+        state: missing
+        why: 'No check of the tables is generated for when the app starts.'
+        instead: 'Run `npx meta verify --db`, which compares a live database with the model.'
     generators: [validator]
 
   # ── View / Layout ─────────────────────────────────────────────────────────
   - id: view-currency
     capability: Currency display
     requirements: [viewCurrency, viewCurrency.locale]
+    proof: [conformance/currency-*, 'list-query-conformance/cases.json#currency-*']
+    gaps:
+      kotlin: { through: java, cases: ['conformance/*'] }
     section: view
     types: [view.currency, view.base]
     hunt: |-
@@ -744,6 +913,13 @@ rows:
   - id: view-widgets
     capability: Web form widgets
     requirements: [viewText, viewTextarea, viewDate, viewMonth, viewHotlink, viewDropdown, viewRadio, viewCheckbox, viewNumber, viewPassword, viewHidden, viewWeb, viewImage]
+    proof: [conformance/view-kind1-controls, conformance/view-text-basic, own/web-form-widgets]
+    quiet: 'The TypeScript tool reads the same model and writes the forms.'
+    gaps:
+      csharp, java, kotlin, python, rust:
+        state: missing
+        why: 'Forms for the web are written by the TypeScript tool only.'
+        instead: 'Run `npx meta gen` for the web client. It works beside any backend.'
     section: view
     types: [view.text, view.textarea, view.date, view.month, view.hotlink, view.image, view.dropdown, view.radio, view.checkbox, view.number, view.password, view.hidden, view.web]
     aliases: [view widgets]
@@ -815,6 +991,14 @@ rows:
     notAGap: true
     capability: The typed extract helper for a raw model reply
     requirements: [parserOnReceipt]
+    proof: [own/extractor, extract-conformance/*]
+    gaps:
+      kotlin: { through: java, cases: ['extract-conformance/*'] }
+      rust:
+        state: partly
+        why: 'No extract function is written per prompt.'
+        instead: 'Use the generated reply parser, which reads the same replies.'
+        without: [own/extractor]
     types: [template.prompt]
     generators: [extractor]
   - id: template-output
@@ -839,6 +1023,9 @@ rows:
   - id: template-toolcall
     capability: Tool-call schemas
     requirements: [templateToolcall]
+    proof: [conformance/template-toolcall-maxtokens]
+    gaps:
+      kotlin: { through: java }
     section: template
     types: [template.toolcall, template.base]
     hunt: |-
@@ -863,6 +1050,12 @@ rows:
     notAGap: true
     capability: One aggregated prompt render module
     requirements: [deterministicRender, promptCachePrefixStability]
+    proof: [own/prompt-render-module]
+    gaps:
+      csharp, java, kotlin, python, rust:
+        state: missing
+        why: 'No single module with every prompt is written.'
+        instead: 'Use the render helper that `render-helper` writes for each prompt.'
     types: [template.prompt]
     generators: [prompt-render]
     whenMissing: >-
@@ -871,13 +1064,13 @@ rows:
     capability: Jinja template bodies
     requirements: [deterministicRender]
     proof: [jinja-render-conformance/*, jinja-verify-conformance/*]
+    quiet: 'The tool stops with an error that names the template.'
     gaps:
       csharp, java, kotlin, rust:
         state: refused
         why: 'A Jinja template stops with `ERR_TEMPLATE_ENGINE_UNSUPPORTED`.'
         instead: 'Write the template in Mustache.'
     types: [template.prompt, template.output]
-    ports: [typescript, python]
     evidence: [fixtures/jinja-render-conformance]
     aliases: [Jinja]
     whenMissing: >-
@@ -886,6 +1079,12 @@ rows:
   - id: trace-helper
     capability: Typed LLM call trace helpers
     requirements: [promptConstruction]
+    proof: [own/trace-helper]
+    gaps:
+      csharp, kotlin, rust:
+        state: missing
+        why: 'No function that records a model call is written.'
+        instead: 'Write one small function that saves each call to your trace entity.'
     generators: [trace-helper]
     whenMissing: >-
       A hand-written function that records each LLM call to the project's trace entity is expected
@@ -895,6 +1094,9 @@ rows:
   - id: attr-properties
     capability: The properties bag
     requirements: [attrProperties]
+    proof: [conformance/attr-properties-*]
+    gaps:
+      kotlin: { through: java }
     section: attr
     types: [attr.properties]
     hunt: |-
@@ -903,6 +1105,9 @@ rows:
   - id: attr-filter
     capability: Preset filters
     requirements: [attrFilter]
+    proof: [conformance/attr-filter-*, conformance/error-attr-filter-*]
+    gaps:
+      kotlin: { through: java }
     section: attr
     types: [attr.filter]
     hunt: |-
@@ -911,6 +1116,13 @@ rows:
   - id: attr-class
     capability: Type-binding facets and value-type primitives
     requirements: [attributeValueTypes, attrClass, attrString, attrInt, attrLong, attrDouble, attrBoolean, attrIntMap]
+    proof:
+      - conformance/attr-default-polymorphic
+      - conformance/attr-int-integral-float
+      - conformance/error-port-scoped-attr-wrong-type
+      - conformance/object-port-scoped-attr-object-adapter
+    gaps:
+      kotlin: { through: java }
     section: attr
     types: [attr.class, attr.base, attr.string, attr.int, attr.long, attr.double, attr.boolean, attr.intMap]
     hunt: |-
@@ -928,6 +1140,7 @@ rows:
       - registry-conformance/expected-registry.json
       - verify-strict-conformance/unregistered-attr
       - model-rules-conformance/*
+    quiet: 'The code is written. Only a shared test case is not run.'
     gaps:
       csharp, java:
         state: partly
@@ -956,6 +1169,7 @@ rows:
       - api-contract-conformance/rules/settings/commands-none/scenarios/*
       - api-contract-conformance/rules/settings/create-any/scenarios/*
       - persistence-conformance/queries/guarded-update.yaml
+    quiet: 'The service generator stops, and names the operation and the language.'
     gaps:
       csharp, java, kotlin, python:
         state: refused
@@ -966,7 +1180,6 @@ rows:
     generators: [service, service-routes, service-routes-hono]
     # Java, Kotlin, Python and C# ship `service` for declared operations alone and refuse
     # `@transitions` (the next row), so the enforced rules reach the two ports with a service layer.
-    ports: [typescript, rust]
     evidence: [fixtures/api-contract-conformance/rules]
     aliases: [business rules, service layer, declared command, lifecycle]
     hunt: |-
@@ -987,6 +1200,7 @@ rows:
     capability: Declared commands and queries served by generated routes over a hand-written body
     requirements: [operationCommand, operationQuery, apiOperational, bindingRest]
     proof: [api-contract-conformance/operations/scenarios/*]
+    quiet: 'The first request shows it, and the generated files cannot.'
     gaps:
       rust:
         state: partly
@@ -1013,6 +1227,12 @@ rows:
   - id: api-client
     capability: A typed client of an API's declared operations
     requirements: [apiOperational, bindingRest]
+    proof: [own/api-client]
+    gaps:
+      csharp, java, kotlin, python, rust:
+        state: missing
+        why: 'No client is written for the declared operations of an API.'
+        instead: 'Write the client by hand, or use the TypeScript one.'
     section: rules
     types: [api.operational, operation.command, operation.query, binding.rest]
     generators: [api-client]
@@ -1025,7 +1245,7 @@ rows:
       hand-named variables. The generated client takes them from the operation model the routes are
       mounted from, and its variables from the names contract (`<API>_ADDRESS`, `<API>_CREDENTIAL`).
     whenMissing: >-
-      Only TypeScript generates it today; the other ports' clients are planned. A hand-written
+      Only TypeScript generates it today. A hand-written
       client in another port is expected, and is not an adopter defect.
   - id: rules-names
     capability: Business-rule name constants
@@ -1043,6 +1263,18 @@ rows:
   - id: contract-types
     capability: Persistence-free contract types
     requirements: [operationCommand, operationQuery]
+    proof: [own/contract-types, own/contract-types-operations]
+    gaps:
+      java, kotlin, python:
+        state: missing
+        why: 'No types without a database mapping are written.'
+        instead: 'Write the input and output types of each operation by hand.'
+      csharp:
+        state: partly
+        why: 'Only the create and update types of each entity are written, not those of the declared operations.'
+        instead: 'Write the input and output types of each operation by hand.'
+        without: [own/contract-types-operations]
+        quiet: 'Code that names a type that was not written does not compile.'
     section: rules
     types: [operation.command, operation.query]
     generators: [contract-types]
@@ -1054,9 +1286,12 @@ rows:
   - id: eventing-batch
     capability: Eventing and batch APIs
     requirements: [apiEventing, apiBatch, operationEvent, operationExport, operationImport, bindingMessaging, bindingFile]
+    proof: [conformance/systems-api-eventing-batch, codegen-noop/rules]
+    gaps:
+      kotlin: { through: java, cases: ['conformance/*'] }
     section: rules
     types: [api.eventing, api.batch, operation.event, operation.export, operation.import, binding.messaging, binding.file]
-    ports: []
+    loadsOnly: true
     evidence: [fixtures/codegen-noop/rules/with-delivery]
     hunt: |-
       **`api.eventing` / `api.batch`** (`operation.event`, `operation.export`, `operation.import`,
@@ -1069,7 +1304,7 @@ rows:
   - id: deploy-settings-rules
     capability: Deploy settings checked against the model (`meta verify` settings rules)
     requirements: [settingNamesNothing, locationUnplaced, placementAmbiguous, regionsShareTarget, targetOutsideJurisdiction, productUnset, productCannot, productProtocolMismatch, productLimitation, targetNoZones, secretStoreUnset]
-    ports: [typescript]
+    pack: delivery
     evidence: [packs/delivery/fixtures/quillhaven/setups]
     aliases: [settings rules]
     whenMissing: >-
@@ -1079,7 +1314,7 @@ rows:
   - id: deploy-names
     capability: The names an app reads, derived from the model (`names.json`, `addresses.md`)
     requirements: [namesContract, addressVariables]
-    ports: [typescript]
+    pack: delivery
     evidence: [packs/delivery/fixtures/quillhaven/expected/names.json]
     aliases: [names contract]
     whenMissing: >-
@@ -1089,7 +1324,7 @@ rows:
   - id: deploy-provisioning
     capability: Each relational database's roles and grants as a PostgreSQL script that can run again
     requirements: [rdbProvisioning, maintainNeedsPostgres17]
-    ports: [typescript]
+    pack: delivery
     evidence: [packs/delivery/fixtures/quillhaven/expected/provisioning/ledger_db.sql]
     aliases: [provisioning SQL]
     whenMissing: >-
@@ -1099,7 +1334,7 @@ rows:
   - id: deploy-compose
     capability: A Docker Compose project per site, with provisioning from the grants (compose pack)
     requirements: [composeOneSite, composeServiceClash]
-    ports: [typescript]
+    pack: compose
     evidence: [packs/compose/typescript/test/golden/harbour/deploy/docker/production/tides/harbour-01/compose.yaml]
     aliases: [docker compose, compose.yaml]
     whenMissing: >-
@@ -1110,7 +1345,7 @@ rows:
   - id: deploy-compose-test
     capability: A throwaway Docker Compose test stack per ephemeral test environment (compose pack `compose.test.yaml`)
     requirements: [composeTestStack]
-    ports: [typescript]
+    pack: compose
     evidence: [packs/compose/typescript/test/golden/harbour-trial/deploy/docker/trial/tides/harbour-01/compose.test.yaml]
     aliases: [compose.test.yaml]
     whenMissing: >-
@@ -1120,7 +1355,7 @@ rows:
   - id: deploy-systemd
     capability: A systemd service or timer per app on a Linux host, with a deploy script that checks health and rolls back (systemd pack)
     requirements: [systemdHostDeploy, systemdNothingGuessed]
-    ports: [typescript]
+    pack: systemd
     evidence: [packs/systemd/typescript/test/golden/lighthouse/deploy/host/production/beacon/beacon-01/api/deploy.sh]
     aliases: [systemd, deploy.sh]
     whenMissing: >-
@@ -1131,7 +1366,7 @@ rows:
   - id: deploy-railway
     capability: A Railway project as Infrastructure as Code, with its databases, variables, deploy and check scripts, from the same model as Compose and systemd (railway pack)
     requirements: [railwayFromModel, railwaySources, railwayNothingGuessed]
-    ports: [typescript]
+    pack: railway
     evidence: [packs/railway/typescript/test/golden/switchyard/deploy/railway/signals/.railway/railway.ts, packs/railway/typescript/test/golden/tollbridge/deploy/railway/tolls/.railway/railway.ts]
     aliases: [railway, railway.ts]
     whenMissing: >-
@@ -1141,7 +1376,7 @@ rows:
   - id: deploy-cloudflare
     capability: Cloudflare Workers and Pages projects, with a Worker's D1, KV, R2 and queue bindings from the grants, and its deploy, secret sync and check scripts, from the same model as Railway, Compose and systemd (cloudflare pack)
     requirements: [cloudflareFromModel, cloudflareNothingGuessed]
-    ports: [typescript]
+    pack: cloudflare
     evidence: [packs/cloudflare/typescript/test/golden/quizbowl/deploy/cloudflare/quiz-site/wrangler.jsonc, packs/cloudflare/typescript/test/golden/waypost/deploy/cloudflare/trips-api/wrangler.jsonc]
     aliases: [cloudflare, wrangler, wrangler.jsonc]
     whenMissing: >-
@@ -1151,13 +1386,34 @@ rows:
   - id: secret-store-files
     capability: Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`)
     requirements: [secretStoreFiles, secretsDefaultUnknownStore]
-    ports: [typescript]
+    pack: config
     evidence: [packs/config/typescript/test/generators.test.ts]
     aliases: [keys-axi toml, key manifest]
     whenMissing: >-
       Only TypeScript reads `.metaobjects/settings.json` (ADR-0070), and the config pack is a
       TypeScript pack (ADR-0069): the files are written by the Node `meta gen` for a project in
       any language.
+
+  - id: deploy-terraform-aws
+    capability: Terraform for AWS (one stack per environment, target and system - Aurora, S3 and SQS), from the same model as Railway, Compose and systemd (terraform-aws pack, preview)
+    requirements: [namesContract, rdbProvisioning]
+    pack: terraform-aws
+    evidence: [packs/terraform-aws/typescript/test/emit.test.ts]
+    aliases: [terraform]
+    whenMissing: >-
+      The terraform-aws pack is a TypeScript pack (ADR-0069) that the Node `meta gen` runs for an app
+      in any language. It writes no compute for the apps themselves, and is a preview: no test
+      applies its files to a real AWS account.
+
+  - id: record-codecs
+    capability: Readers and writers for record files - JSON, JSONL, key=value and Markdown lists (files pack `recordCodecFile()`, preview)
+    requirements: [entityAndSchema]
+    pack: files
+    evidence: [packs/files/typescript/test/record-codec.test.ts]
+    aliases: [record codec]
+    whenMissing: >-
+      The files pack is a TypeScript pack (ADR-0069) and writes TypeScript: in another language,
+      read and write these files by hand.
 
   # ── Reporting ─────────────────────────────────────────────────────────────
   - id: reports
@@ -1167,6 +1423,7 @@ rows:
       - persistence-conformance/queries/report-*.yaml
       - persistence-conformance/report-shapes.json
       - api-contract-conformance/report/scenarios/*
+    quiet: 'The code is written. Only a shared test case is not run.'
     gaps:
       rust:
         state: partly
@@ -1191,6 +1448,12 @@ rows:
   - id: report-export
     capability: CSV, JSON and XML report export
     requirements: [objectReport]
+    proof: [api-contract-conformance/report/scenarios/export-*.yaml]
+    gaps:
+      rust:
+        state: missing
+        why: 'No export module is written. The list route of a report answers CSV with `?format=csv`.'
+        instead: 'Ask the list route for CSV, and write a JSON or XML export by hand.'
     section: reporting
     types: [object.report]
     generators: [report-export]
@@ -1222,6 +1485,15 @@ rows:
   - id: requirement-functional
     capability: Functional requirements
     requirements: [requirementFunctional]
+    proof:
+      - conformance/requirement-*
+      - conformance/error-requirement-*
+      - requirement-check-conformance/l4-*
+      - requirement-check-conformance/l5-*
+      - requirement-check-conformance/level-*
+      - requirement-check-conformance/nothing-implements-*
+    gaps:
+      kotlin: { through: java }
     section: requirement
     types: [requirement.functional]
     hunt: |-
@@ -1232,6 +1504,9 @@ rows:
   - id: requirement-architectural
     capability: Architectural requirements
     requirements: [requirementArchitectural]
+    proof: [requirement-check-conformance/arch-*]
+    gaps:
+      kotlin: { through: java }
     section: requirement
     types: [requirement.architectural]
     hunt: |-
@@ -1242,6 +1517,12 @@ rows:
   - id: requirement-links
     capability: Implementation links and dispositions
     requirements: [implementedBy]
+    proof:
+      - requirement-check-conformance/dangling-*
+      - requirement-check-conformance/claim-*
+      - requirement-check-conformance/disposition-*
+    gaps:
+      kotlin: { through: java }
     section: requirement
     types: [requirement.functional, requirement.architectural]
     hunt: |-
@@ -1257,6 +1538,9 @@ rows:
   - id: requirement-doc-slots
     capability: Requirement titles and summaries
     requirements: [governanceVocabulary]
+    proof: [docs-page-conformance/cases/ledger-*]
+    gaps:
+      kotlin: { through: java }
     section: requirement
     types: [requirement.functional]
     generators: [requirements]
@@ -1275,7 +1559,6 @@ rows:
     gaps:
       kotlin: { through: java }
     types: [requirement.functional, requirement.architectural]
-    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/requirement-check-conformance]
     aliases: [requirement gate]
   - id: requirement-tests
@@ -1289,8 +1572,14 @@ rows:
   - id: requirement-authoring-lint
     capability: The requirement authoring lint
     requirements: [governanceVocabulary]
+    proof: [own/requirement-authoring-lint]
+    quiet: 'Only advice is missing. What the tool writes is the same.'
+    gaps:
+      csharp, java, kotlin, python, rust:
+        state: missing
+        why: '`verify` gives no advice on how a requirement is written.'
+        instead: 'Run `npx meta verify`, which reads the same model.'
     types: [requirement.functional, requirement.architectural]
-    ports: [typescript]
     evidence: [server/typescript/packages/cli/src/lib/requirement-ledger.ts]
     aliases: [authoring lint]
     whenMissing: >-
@@ -1300,9 +1589,12 @@ rows:
   - id: systems-estate
     capability: Systems, apps, resources, roles and grants
     requirements: [systemsAndRoles, organizationCompany, organizationUnit, systemSoftware, appService, appClient, appJob, buildImage, resourceRdb, resourceKeyValue, resourceObjectStore, resourceDocument, resourceSearch, resourceQueue, resourceStream, resourceVolume, roleService, roleUser, roleGroup, roleToken, grantRdb, grantKeyValue, grantObjectStore, grantVolume, grantDocument, grantSearch, grantQueue, grantStream, grantApi, credentialSecret]
+    proof: [conformance/systems-*, conformance/error-ref-wrong-kind-*, systems-conformance/quillhaven/repos/*]
+    gaps:
+      kotlin: { through: java }
     section: systems
     types: [system.software, system.base, app.service, app.job, app.client, app.base, build.image, build.base, resource.rdb, resource.document, resource.keyValue, resource.objectStore, resource.queue, resource.search, resource.stream, resource.volume, resource.base, role.user, role.service, role.token, role.group, role.base, grant.api, grant.rdb, grant.document, grant.keyValue, grant.objectStore, grant.queue, grant.search, grant.stream, grant.volume, grant.base, credential.secret, credential.base, organization.company, organization.unit, organization.base]
-    ports: []
+    loadsOnly: true
     evidence: [fixtures/systems-conformance]
     hunt: |-
       **The estate** (`system.software` with its `app.*`, `resource.*` and `role.*` children,
@@ -1317,6 +1609,7 @@ rows:
     capability: API providers, carriers, extracts and schedules checked
     requirements: [apiOneProvider, apiCarried, extractChain, schedulePromise]
     proof: ["systems-conformance/quillhaven/cases.json#*", systems-conformance/quillhaven/repos/*]
+    quiet: 'The code is written. Only a shared test case is not run.'
     gaps:
       csharp, java, python, rust:
         state: partly
@@ -1349,7 +1642,6 @@ rows:
           - 'systems-conformance/quillhaven/cases#the-stub-refuses-a-publisher-beside-it'
       kotlin: { through: java }
     section: systems
-    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/systems-conformance]
     hunt: |-
       **Which app serves each API, what carries it, and when its files arrive** (the systems
@@ -1362,8 +1654,8 @@ rows:
   - id: estate-residency
     capability: Data residency rules and the address list
     requirements: [residencySplit, residencyReachedFromOutside, jurisdictionsShareNoCountry, activeActiveSingleWriterAdvice, unusedProvisionAdvice, singleRegionModeAdvice, adoptedKeyAdvice, addressList, nearestCopy]
+    pack: delivery
     section: systems
-    ports: [typescript]
     evidence: [packs/delivery/fixtures/quillhaven]
     hunt: |-
       **Residency and the calls an estate leaves** (the delivery pack's `residency` rule:
@@ -1381,6 +1673,9 @@ rows:
   - id: doc-attrs
     capability: Documentation attributes
     requirements: [documentationAndAgentContext, metadataRoot]
+    proof: [conformance/doc-common-attrs-*]
+    gaps:
+      kotlin: { through: java }
     section: docs
     types: [metadata.root]
     generators: [api-docs, agent-docs, docs-site]
@@ -1419,6 +1714,16 @@ rows:
     notAGap: true
     capability: PlantUML, HTML, AI and JSON Schema references of the metamodel
     requirements: [documentationAndAgentContext]
+    proof: [own/java-metamodel-docs]
+    gaps:
+      kotlin:
+        state: missing
+        why: 'Kotlin has no generator of its own for these pages.'
+        instead: 'Name the Java generator class in the Maven plugin.'
+      typescript, csharp, python, rust:
+        state: missing
+        why: 'These four Java page formats are not written.'
+        instead: 'Use `metamodel-docs`, which writes the reference of the metamodel in every language.'
     generators: [plantuml, html-docs, ai-docs, json-schema]
     whenMissing: >-
       The neutral `metamodel-docs` generator writes the metamodel reference in every port.
@@ -1427,6 +1732,12 @@ rows:
   - id: web-forms-grids-hooks
     capability: Web forms, grids and data hooks
     requirements: [webClient]
+    proof: [own/web-forms]
+    gaps:
+      csharp, java, kotlin, python, rust:
+        state: missing
+        why: 'Forms, grids and hooks for the web are written by the TypeScript tool only.'
+        instead: 'Run `npx meta gen` for the web client. It works beside any backend.'
     section: client
     types: [view.base]
     generators: [form, hooks, grid, grid-hook, record, screens-model]
@@ -1461,6 +1772,12 @@ rows:
   - id: screens-pages
     capability: Whole list and record pages with a drawer, tabs and addresses
     requirements: [webClient]
+    proof: [own/screens-pages]
+    gaps:
+      csharp, java, kotlin, python, rust:
+        state: missing
+        why: 'Pages for the web are written by the TypeScript tool only.'
+        instead: 'Run `npx meta gen` for the web client. It works beside any backend.'
     section: client
     types: [group.views]
     generators: [screens-pages]
@@ -1478,12 +1795,25 @@ rows:
     notAGap: true
     capability: A typed Rust HTTP client and command-line tool
     requirements: [apiSurface]
+    proof: [own/rust-http-client]
+    gaps:
+      typescript:
+        state: missing
+        why: 'The client is a Rust library.'
+        instead: 'Use the generated hooks, or `api-client` for declared operations.'
+      csharp, java, kotlin, python:
+        state: missing
+        why: 'The client is a Rust library.'
+        instead: 'Write the client by hand.'
     generators: [client, commands]
 
   # ── Security ──────────────────────────────────────────────────────────────
   - id: operation-permissions
     capability: Declared permission points on operations instead of typed handler checks
     requirements: [operationCommand, operationQuery]
+    proof:
+      - api-contract-conformance/operations/scenarios/command-permission-refused.yaml
+      - api-contract-conformance/guarded/scenarios/*
     section: security
     types: [operation.command, operation.query]
     generators: [service, service-routes, service-routes-hono]
@@ -1503,7 +1833,6 @@ rows:
     settings: [api.guard]
     proof: [api-contract-conformance/guarded/scenarios/*]
     section: security
-    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [docs/recipes/guarding-generated-routes.md]
     hunt: |-
       **Unguarded stock CRUD mounts** — hunt generated stock CRUD routes mounted without a
@@ -1518,6 +1847,7 @@ rows:
     proof:
       - api-contract-conformance/secret-fields/scenarios/*
       - api-contract-conformance/secret-fields/tph/scenarios/*
+    quiet: 'The code is written. Only a shared test case is not run.'
     gaps:
       rust:
         state: partly
@@ -1525,7 +1855,6 @@ rows:
         without:
           - 'api-contract-conformance/secret-fields/tph/scenarios/tph-sibling-credential'
     section: security
-    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/api-contract-conformance]
     hunt: |-
       **Credentials on the wire and secrets in code** — hunt password or credential fields
@@ -1546,6 +1875,7 @@ rows:
           - 'security-tests-conformance/guarded-full'
           - 'security-tests-conformance/open-with-operations'
           - 'security-tests-conformance/operations-and-rules'
+        quiet: 'The generated test file says it in its first lines.'
       kotlin: { through: java }
     section: security
     generators: [security-tests]
@@ -1571,6 +1901,12 @@ rows:
   - id: audit-history
     capability: Audit history of the generated services' writes
     requirements: [apiSurface]
+    proof: [own/audit-events]
+    gaps:
+      csharp, java, kotlin, python, rust:
+        state: missing
+        why: 'The audit table can be used, but no code is written that fills it.'
+        instead: 'Write the audit row yourself, in the same transaction as the change.'
     section: security
     generators: [audit-events]
     evidence:
@@ -1587,6 +1923,12 @@ rows:
   - id: iam-policy
     capability: Generated authorization policy over the iam library's roles
     requirements: [apiSurface]
+    proof: [own/iam-policy]
+    gaps:
+      csharp, java, kotlin, python, rust:
+        state: missing
+        why: 'The tables for users and roles can be used, but no policy is written that reads them.'
+        instead: 'Write the policy behind the generated guard yourself.'
     section: security
     generators: [iam-policy]
     evidence:
@@ -1606,6 +1948,12 @@ rows:
     notAGap: true
     capability: One module re-exporting every generated entity
     requirements: [entityAndSchema]
+    proof: [own/entity-barrel]
+    gaps:
+      csharp, java, kotlin, python, rust:
+        state: missing
+        why: 'No one file that gives every entity again is written.'
+        instead: 'Import each entity from its own file.'
     generators: [barrel]
   - id: physical-names
     capability: Physical-name constants
@@ -1647,6 +1995,7 @@ rows:
   - id: second-spelling
     capability: Generated constants for every metadata-derived value
     requirements: [entityAndSchema]
+    proof: [full-name-conformance/expected.json, rules-names-conformance/expected.json]
     section: crosscutting
     generators: [names]
     hunt: |-
@@ -1706,6 +2055,7 @@ rows:
     proof:
       - api-contract-conformance/scenarios/*
       - api-contract-conformance/declared-sort/scenarios/*
+      - api-contract-conformance/text-sort-case/scenarios/*
       - api-contract-conformance/request-key-filters/scenarios/*
       - api-contract-conformance/groups/scenarios/*
     section: crosscutting
@@ -1725,9 +2075,20 @@ rows:
   - id: list-surface
     capability: The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating)
     requirements: [typedQueryAndFilter, failClosedFilters]
-    proof: ["list-query-conformance/cases.json#*", api-contract-conformance/list-query/scenarios/*]
+    proof: ["list-query-conformance/cases.json#*", api-contract-conformance/list-query/scenarios/*, own/list-query-generated]
+    quiet: 'The default repository stops with an error that names what it cannot do.'
+    gaps:
+      java:
+        state: partly
+        why: 'The generated route reads the parameters. You write the repository that runs them.'
+        instead: 'Use `ListQuerySql` in your repository.'
+        without: [own/list-query-generated]
+      python:
+        state: partly
+        why: 'The generated route reads the parameters. The default repository stops on search, `or` and `and` filters, and several sorts.'
+        instead: 'Write `list_query` and `count_query` in your repository.'
+        without: [own/list-query-generated]
     section: crosscutting
-    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/api-contract-conformance/list-query]
     aliases: ["?search=", "filter[or]"]
     hunt: |-
@@ -1760,10 +2121,22 @@ rows:
     notAGap: true
     capability: A Prisma schema from the model
     requirements: [entityAndSchema]
+    proof: [own/prisma-schema]
+    gaps:
+      csharp, java, kotlin, python, rust:
+        state: missing
+        why: 'Prisma is a TypeScript library.'
+        instead: 'Use the generated data access of this language.'
     generators: [prisma-schema]
   - id: plain-contracts
     capability: Contracts and parsers with no run-time dependency
     requirements: [entityAndSchema]
+    proof: [own/plain-contracts]
+    gaps:
+      csharp, java, kotlin, python, rust:
+        state: missing
+        why: 'No types and parsers that import nothing are written.'
+        instead: 'Use the generated types and validators of this language.'
     generators: [plain-contracts]
     whenMissing: >-
       Not generated in that port yet; its generated types and validators are the contract, and some
@@ -1773,11 +2146,27 @@ rows:
     notAGap: true
     capability: SQLite queries and DDL with no added package (`node:sqlite`)
     requirements: [entityAndSchema]
+    proof: [own/node-sqlite]
+    gaps:
+      csharp, java, kotlin, python, rust:
+        state: missing
+        why: '`node:sqlite` is part of Node.js.'
+        instead: 'Use the generated data access of this language.'
     generators: [node-sqlite-queries, schema-module]
   - id: kotlin-spring-startup
     notAGap: true
     capability: Spring wiring for the generated surface
     requirements: [apiSurface]
+    proof: [own/kotlin-spring-startup]
+    gaps:
+      java:
+        state: missing
+        why: 'No Spring configuration is written.'
+        instead: 'Register the generated classes in your own Spring configuration.'
+      typescript, csharp, python, rust:
+        state: missing
+        why: 'Spring is a library for Java and Kotlin.'
+        instead: 'Mount the generated routes where your app starts.'
     generators: [spring-config]
   - id: shared-model
     capability: Publishing a model for other repositories
@@ -1803,7 +2192,17 @@ rows:
   - id: object-manager
     capability: A metadata-driven runtime data-access tier (ObjectManager)
     requirements: [metadataDrivenCrud, relationshipNavigation, typedQueryAndFilter, validationEnforcement]
-    ports: [typescript, java, kotlin, python]
+    proof: [own/object-manager]
+    quiet: 'It is a library, so code that calls it does not compile.'
+    gaps:
+      csharp:
+        state: missing
+        why: 'C# reads and writes through EF Core.'
+        instead: 'Use the generated `AppDbContext`.'
+      rust:
+        state: missing
+        why: 'Rust reads and writes through its generated store.'
+        instead: 'Use the generated store.'
     evidence: [server/typescript/packages/runtime-ts, server/java/omdb, server/python/src/metaobjects/runtime]
     aliases: [ObjectManager]
     whenMissing: >-
@@ -1812,8 +2211,14 @@ rows:
   - id: three-way-merge
     capability: Hand-edit-preserving regeneration by three-way merge
     requirements: [ownershipAndRegeneration]
+    proof: [own/three-way-merge]
+    quiet: '`gen` stops and names the file you edited.'
+    gaps:
+      csharp, java, kotlin, python, rust:
+        state: missing
+        why: '`gen` does not merge your edit into the new file. It stops and names the file.'
+        instead: 'Copy the generator into your project with `eject`, and change it there.'
     settings: [verify.handEdits]
-    ports: [typescript]
     evidence: [server/typescript/packages/codegen-ts/src/overwrite-policy.ts]
     aliases: [three-way merge]
     whenMissing: >-
@@ -1841,7 +2246,6 @@ rows:
         state: missing
         why: 'Only the Node tool compares the model with a database.'
         instead: 'Run `npx meta migrate`, or give the output of `npx meta schema` to your own migration tool.'
-    ports: [typescript]
     evidence: [server/typescript/packages/cli/src/commands/migrate.ts]
     aliases: [meta migrate]
     whenMissing: >-
@@ -1852,14 +2256,33 @@ rows:
     notAGap: true
     capability: Checking a JSON document against an object from the command line (`meta validate`)
     requirements: [entityAndSchema]
+    proof: [own/validate-document]
+    gaps:
+      csharp, java, kotlin, python, rust:
+        state: missing
+        why: 'The tool has no command that checks a JSON document.'
+        instead: 'Run `npx meta validate`, which reads the same model.'
     commands: [validate]
-    ports: [typescript]
     evidence: [server/typescript/packages/cli/src/commands/validate.ts]
     aliases: [meta validate]
   - id: mysql-codegen
     capability: MySQL as a codegen dialect
     requirements: [entityAndSchema]
-    ports: [typescript]
+    proof: [own/mysql-codegen]
+    quiet: 'No setting of the tool chooses MySQL, so nobody can ask for it.'
+    gaps:
+      java:
+        state: missing
+        why: 'Java generates no data access that runs SQL.'
+        instead: 'Use the run-time library (`ObjectManagerDB`), which runs on MySQL.'
+      python:
+        state: missing
+        why: 'Python generates no data access.'
+        instead: 'Use the run-time library (`ObjectManagerDb`), which runs on MySQL.'
+      rust:
+        state: missing
+        why: 'The generated store runs on PostgreSQL and SQLite only.'
+        instead: 'Use PostgreSQL or SQLite.'
     evidence: [server/typescript/packages/codegen-ts/src/dialect-module.ts]
     aliases: [MySQL]
     whenMissing: >-
@@ -1867,7 +2290,17 @@ rows:
   - id: mysql-runtime
     capability: MySQL in the runtime data-access tier
     requirements: [metadataDrivenCrud]
-    ports: [typescript, java, kotlin, python]
+    proof: [own/mysql-runtime]
+    quiet: 'The library has no MySQL driver to choose, so code that asks for one does not compile.'
+    gaps:
+      csharp:
+        state: missing
+        why: 'C# has no run-time data access (`ObjectManager`).'
+        instead: 'Use the generated `AppDbContext` with an EF Core provider for MySQL.'
+      rust:
+        state: missing
+        why: 'The store runs on PostgreSQL and SQLite only.'
+        instead: 'Use PostgreSQL or SQLite.'
     evidence: [server/java/omdb/src/main/java/com/metaobjects/manager/db/driver/MySQLDriver.java, server/java/omdb-ktx/pom.xml, server/java/codegen-kotlin/src/main/kotlin/com/metaobjects/generator/kotlin/KotlinExposedTableGenerator.kt, server/python/src/metaobjects/runtime/drivers.py]
     whenMissing: >-
       C# has no ObjectManager: its generated EF Core code reaches MySQL through the project's EF
@@ -1876,8 +2309,14 @@ rows:
   - id: d1
     capability: Cloudflare D1 as a migration target
     requirements: [schemaMigration]
+    proof: [own/d1]
+    quiet: 'Only the Node tool reads these settings, and it is the tool that acts on them.'
+    gaps:
+      csharp, java, kotlin, python, rust:
+        state: missing
+        why: 'The tool has no `migrate` command.'
+        instead: 'Run `npx meta migrate`, which reads the same model.'
     settings: [migrate.d1.binding, migrate.d1.remote, migrate.d1.autoApply, migrate.d1.wranglerConfigPath]
-    ports: [typescript]
     evidence: [server/typescript/packages/cli/src/commands/migrate.ts]
     aliases: [D1]
     whenMissing: >-
@@ -1886,14 +2325,20 @@ rows:
   - id: table-per-hierarchy
     capability: Several kinds of one entity in one table (`@discriminator`)
     requirements: [objectEntity, inheritanceAndReferences]
-    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/api-contract-conformance/tph]
     aliases: [table-per-hierarchy, "@discriminator"]
     proof:
       - persistence-conformance/queries/tph-*.yaml
       - api-contract-conformance/tph/scenarios/*
       - api-contract-conformance/tph/list-query/*
+      - own/string-discriminator
+    quiet: 'Kotlin stops with an error that names the field. The others lack a method, so code that calls it fails.'
     gaps:
+      kotlin:
+        state: partly
+        why: 'Generation stops when the field that names the kind is text.'
+        instead: 'Use `field.enum` for that field.'
+        without: [own/string-discriminator]
       python:
         state: partly
         why: 'The run-time library has no delete with a filter.'
@@ -1911,25 +2356,23 @@ rows:
   - id: append-only
     capability: Append-only entities (`@appendOnly`)
     requirements: [objectEntity, apiSurface]
-    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/api-contract-conformance/append-only]
     aliases: ["@appendOnly"]
     proof: [api-contract-conformance/append-only/scenarios/*]
   - id: view-groups
     capability: Which fields a create or update route accepts, from `group.views`
     requirements: [apiSurface]
-    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/api-contract-conformance/groups]
     aliases: ["group.views"]
     proof: [api-contract-conformance/groups/scenarios/*]
   - id: api-settings
     capability: List page sizes and the answer to an unknown field (`api.pagination`, `api.unknownFields`)
     requirements: [apiSurface]
-    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/api-contract-conformance/api-settings]
     aliases: ["api.pagination", "api.unknownFields"]
     settings: [api.pagination.defaultLimit, api.pagination.maxLimit, api.unknownFields]
     proof: [api-contract-conformance/api-settings/scenarios/*, "api-contract-conformance/api-settings/config-blocks.json#*"]
+    quiet: 'The code is written. Only a shared test case is not run.'
     gaps:
       rust:
         state: partly
@@ -1942,7 +2385,6 @@ rows:
   - id: row-check
     capability: A second check of the stored row before a guarded write (`rowCheck`)
     requirements: [apiSurface]
-    ports: [typescript]
     evidence: [fixtures/api-contract-conformance/guarded/row-check]
     aliases: ["api.rowCheck"]
     settings: [api.rowCheck]
@@ -1952,13 +2394,13 @@ rows:
         state: refused
         why: 'The generators stop while `api.rowCheck` is set, because no code would check the loaded row.'
         instead: 'Write the check in your own service, or generate the service with the TypeScript tool.'
+        tells: [api.rowCheck]
     whenMissing: >-
       Only TypeScript generates it. Every other port refuses the setting, so the check belongs in the
       application's own policy there.
   - id: tenancy
     capability: Tenant scoping of generated reads and writes (the `tenancy` block)
     requirements: [apiSurface]
-    ports: [typescript]
     evidence: [fixtures/api-contract-conformance/tenant]
     aliases: [tenant scoping]
     settings: [tenancy.tenant, tenancy.shared, tenancy.ownedBy, tenancy.sharedDefaults, verify.tenancy.globalKeys]
@@ -1968,21 +2410,33 @@ rows:
         state: refused
         why: 'The generators stop while `tenancy` is set, because the generated queries would not be limited to one tenant.'
         instead: 'Limit the queries in your own data access, or generate it with the TypeScript tool.'
+        tells: [tenancy]
     whenMissing: >-
       Only TypeScript generates it. Every other port refuses a model with a `tenancy` block, so
       hand-written tenant filters are expected there.
   - id: call-timers
     capability: Timings of every generated call (`timers.generate`)
     requirements: [apiSurface, dataAccess]
-    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/timers-endpoint-conformance]
     aliases: [call timers]
     settings: [timers.generate]
-    proof: ["timers-endpoint-conformance/cases.json#*"]
+    proof: ["timers-endpoint-conformance/cases.json#*", own/timers-data-access]
+    gaps:
+      csharp:
+        state: partly
+        why: 'The routes and services are timed. Database calls are not.'
+        instead: 'Read the database times from the logging of EF Core.'
+        without: [own/timers-data-access]
+        tells: [timers.generate]
+      python:
+        state: partly
+        why: 'The routes, the services and the run-time library are timed. Python generates no data access, so your own repository is not.'
+        instead: 'Use the run-time library in your repository, or time its calls yourself.'
+        without: [own/timers-data-access]
+        tells: [timers.generate]
   - id: wire-format
     capability: How decimals, nulls and durations are written to JSON (the `wire` block)
     requirements: [apiSurface]
-    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/wire-conformance]
     aliases: [wire format]
     settings: [wire.decimals, wire.nullMembers, wire.durations]
@@ -1992,7 +2446,6 @@ rows:
   - id: naming-rules
     capability: Table, column and collection naming rules (the `naming` block)
     requirements: [metadataRoot, entityAndSchema]
-    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/naming-conformance]
     settings: [naming.columns, naming.tables, naming.collections]
     proof:
@@ -2004,10 +2457,10 @@ rows:
   - id: database-checks
     capability: Database CHECK constraints from the model's validators
     requirements: [constraints, schemaMigration]
-    ports: [typescript, csharp]
     evidence: [fixtures/check-constraint-conformance]
     aliases: [CHECK constraint]
     proof: [check-constraint-conformance/*.json]
+    quiet: '`meta migrate` writes the constraints into the database of every language.'
     gaps:
       java, kotlin, python, rust:
         state: missing
@@ -2019,10 +2472,10 @@ rows:
   - id: enum-length
     capability: The column length of an enum stored as text (`enums.maxLength`)
     requirements: [fieldEnum, schemaMigration]
-    ports: [typescript, csharp, java, kotlin]
     evidence: [fixtures/enum-length-conformance]
     settings: [enums.maxLength]
     proof: ["enum-length-conformance/cases.json#*"]
+    quiet: '`meta migrate` reads the setting and writes the length into the database of every language.'
     gaps:
       python:
         state: missing
@@ -2038,9 +2491,9 @@ rows:
   - id: template-docs-view
     capability: A project template that reads the documentation view, with pages and assets
     requirements: [documentationAndAgentContext]
-    ports: [typescript]
     evidence: [fixtures/template-codegen-conformance/docs-view]
     proof: [template-codegen-conformance/docs-view]
+    quiet: 'A project template cannot ask for the view by name, so the tool cannot see that it was wanted.'
     gaps:
       csharp, java, kotlin, python, rust:
         state: missing
@@ -2051,7 +2504,6 @@ rows:
   - id: load-model
     capability: Reading and checking a model
     requirements: [metadataRoot]
-    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/conformance]
     proof:
       - conformance/*
@@ -2060,6 +2512,8 @@ rows:
       - "!conformance/template-doc-document"
       - "!conformance/template-doc-email"
       - yaml-conformance/*
+      - screen-map-conformance/expected.json
+    quiet: 'The tool cannot see it: the reader has already turned the text into a number.'
     gaps:
       csharp:
         state: partly
@@ -2071,7 +2525,6 @@ rows:
   - id: model-scope
     capability: Which objects a run generates (`scope`), and models that only answer references
     requirements: [metadataRoot]
-    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/scope-conformance, fixtures/reference-source-conformance]
     settings: [scope.include, scope.exclude]
     proof: ["scope-conformance/cases.json#*", "reference-source-conformance/cases.json#*"]
@@ -2080,7 +2533,6 @@ rows:
   - id: model-dependencies
     capability: Using a model another repository published (`dependencies`)
     requirements: [metadataRoot]
-    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/dependency-conformance]
     settings: [dependencies]
     proof: ["dependency-conformance/cases.json#*"]
@@ -2089,7 +2541,6 @@ rows:
   - id: dependency-packages
     capability: Reading a published model from a package manager (`verify --deps`)
     requirements: [metadataRoot]
-    ports: [typescript]
     evidence: [fixtures/dependency-conformance/transport-cases.json]
     commands: [deps]
     proof: ["dependency-conformance/transport-cases.json#*"]
@@ -2098,19 +2549,30 @@ rows:
         state: missing
         why: 'Only the Node tool finds a dependency in a package manager. This tool compares one it can reach by `path`, and reports any other as `unresolved`.'
         instead: 'Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it.'
+        quiet: 'The tool reports each dependency it cannot reach as `unresolved`.'
     whenMissing: >-
       Run `npx meta deps sync` and `npx meta deps check`. The port's own check compares a dependency
       it can reach by `path`, and reads the committed snapshot of any other.
   - id: libraries
     capability: Ready-made models switched on by name (`libraries`)
     requirements: [metadataRoot]
-    ports: [typescript, csharp, java, kotlin, python, rust]
+    proof:
+      - requirement-check-conformance/coverage-library-*
+      - requirement-check-conformance/ledger-empty-library-only
+      - own/libraries-from-config
+    gaps:
+      java:
+        state: partly
+        why: 'The Maven plugin does not read `libraries` in `.metaobjects/config.json`.'
+        instead: 'List the library under `<loader><libraries>` in `pom.xml`.'
+        without: [own/libraries-from-config]
+        tells: [libraries]
+      kotlin: { through: java }
     evidence: [docs/features/libraries.md]
     settings: [libraries]
   - id: format-metadata
     capability: One layout for every model file (`fmt`)
     requirements: [metadataRoot]
-    ports: [typescript, csharp, java, kotlin, python]
     evidence: [fixtures/fmt-conformance]
     aliases: [meta fmt]
     commands: [fmt]
@@ -2126,7 +2588,12 @@ rows:
   - id: upgrade-metadata
     capability: Rewriting a model that an older release accepted (`meta upgrade`)
     requirements: [metadataRoot]
-    ports: [typescript]
+    proof: [own/upgrade-metadata]
+    gaps:
+      csharp, java, kotlin, python, rust:
+        state: missing
+        why: 'The tool has no `upgrade` command.'
+        instead: 'Run `npx meta upgrade`, which rewrites the same model files.'
     evidence: [server/typescript/packages/cli/src/commands/upgrade.ts]
     commands: [upgrade]
     whenMissing: >-
@@ -2134,10 +2601,10 @@ rows:
   - id: skip-unchanged
     capability: Generating nothing when nothing changed, and saying what differs (`gen`, `verify --codegen`)
     requirements: [ownershipAndRegeneration]
-    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/codegen-skip-conformance]
     commands: [gen, verify]
     proof: ["codegen-skip-conformance/cases.json#*"]
+    quiet: 'The run stops and names the file you edited.'
     gaps:
       rust:
         state: partly
@@ -2154,9 +2621,9 @@ rows:
   - id: unused-features-inert
     capability: A feature a model or a setting turns on changes only the code that uses it
     requirements: [ownershipAndRegeneration]
-    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/codegen-noop]
     proof: [codegen-noop/*]
+    quiet: 'The code is written. Only a shared test case is not run.'
     gaps:
       csharp, java, kotlin, python:
         state: partly
@@ -2174,13 +2641,18 @@ rows:
   - id: own-a-generator
     capability: Copying a shipped generator into the project, or starting a new one (`eject`, `generator`)
     requirements: [ownershipAndRegeneration]
-    ports: [typescript, csharp, java, kotlin, python, rust]
+    proof: [own/eject, own/generator-new]
+    gaps:
+      csharp, java, kotlin, rust:
+        state: partly
+        why: 'No command starts a new, empty generator.'
+        instead: 'Copy a shipped generator with `eject`, and change it.'
+        without: [own/generator-new]
     evidence: [docs/features/cli.md]
     commands: [eject, generator]
   - id: rules-gate
     capability: The business-rules check in `verify`
     requirements: [businessRules]
-    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/rules-check-conformance]
     settings: [verify.lifecycle.unreachable]
     proof: [rules-check-conformance/*]
@@ -2189,9 +2661,9 @@ rows:
   - id: authoring-checks
     capability: Advice in `verify` about fields and old names that load with no error
     requirements: [inheritanceAndReferences]
-    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/field-lint-conformance, fixtures/renamed-from-check-conformance]
     proof: [field-lint-conformance/*, renamed-from-check-conformance/*]
+    quiet: 'Only advice is missing. What the tool writes is the same.'
     gaps:
       rust:
         state: partly
@@ -2203,9 +2675,9 @@ rows:
   - id: model-advice
     capability: Advice in `verify` about names and deprecations in the model
     requirements: [inheritanceAndReferences]
-    ports: [typescript, csharp]
     evidence: [fixtures/model-lint-conformance]
     proof: [model-lint-conformance/*]
+    quiet: 'Only advice is missing. What the tool writes is the same.'
     gaps:
       java, kotlin, python, rust:
         state: missing
@@ -2216,9 +2688,9 @@ rows:
   - id: hidden-field-advice
     capability: Advice in `verify` about a hidden field the API still accepts
     requirements: [apiSurface]
-    ports: [typescript]
     evidence: [fixtures/hidden-field-writable-conformance]
     proof: [hidden-field-writable-conformance/*]
+    quiet: 'Only advice is missing. What the tool writes is the same.'
     gaps:
       csharp, java, kotlin, python, rust:
         state: missing
@@ -2229,7 +2701,6 @@ rows:
   - id: agent-pages
     capability: The pages a coding agent reads in a project (`agent-docs`, `agent-check`, `init`)
     requirements: [documentationAndAgentContext]
-    ports: [typescript, csharp, java, kotlin, python, rust]
     evidence: [fixtures/agent-context-conformance, fixtures/agent-check-conformance]
     commands: [agent-docs, agent-check, init]
     proof:
@@ -2276,7 +2747,6 @@ noFeature:
   corpora:
     generator-registry-conformance: "The list of generators each language ships, held to its real ones; every row that names a generator reads it."
     writer-conformance: "How a generator lays out text inside one language; an adopter sees it only as generated code."
-    requirement-harness: "One skipped slot per promise, written before a language could answer from its own tests."
     template-codegen-conformance/expected: "What the case in `spec.json` must write."
     template-codegen-conformance/metadata: "The model of the case in `spec.json`."
     template-codegen-conformance/templates: "The templates of the case in `spec.json`."

@@ -3,7 +3,6 @@
  "noFeature": [
   "generator-registry-conformance",
   "writer-conformance",
-  "requirement-harness",
   "template-codegen-conformance/expected",
   "template-codegen-conformance/metadata",
   "template-codegen-conformance/templates",
@@ -40,7 +39,14 @@
       "persistence-conformance/queries/update-many"
      ]
     }
-   }
+   },
+   "asks": [
+    "typescript",
+    "csharp",
+    "kotlin",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "object-value",
@@ -58,7 +64,14 @@
       "codegen-conformance/xpkg-value-object-refs"
      ]
     }
-   }
+   },
+   "asks": [
+    "typescript",
+    "csharp",
+    "kotlin",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "object-projection",
@@ -179,14 +192,36 @@
   {
    "id": "field-boolean",
    "capability": "Boolean fields",
-   "cases": [],
+   "cases": [
+    "list-query-conformance/cases#boolean-not-boolean",
+    "list-query-conformance/cases#boolean-true",
+    "list-query-conformance/cases#boolean-zero",
+    "persistence-conformance/queries/report-boolean-measures",
+    "persistence-conformance/queries/report-boolean-spine",
+    "validation-conformance/cross-field-cases#required-when-boolean-false-unconstrained",
+    "validation-conformance/cross-field-cases#required-when-boolean-satisfied",
+    "validation-conformance/cross-field-cases#required-when-boolean-violated"
+   ],
    "gaps": {}
   },
   {
    "id": "field-currency",
    "capability": "Currency amounts",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "conformance/currency-default-usd",
+    "conformance/currency-explicit-jpy",
+    "list-query-conformance/cases#currency-fractional",
+    "list-query-conformance/cases#currency-integer"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java",
+     "cases": [
+      "conformance/currency-default-usd",
+      "conformance/currency-explicit-jpy"
+     ]
+    }
+   }
   },
   {
    "id": "field-temporal",
@@ -234,7 +269,8 @@
      "instead": "Leave the field out, or make the column nullable without a default.",
      "without": [
       "api-contract-conformance/enum-default/scenarios/create-null-stores-null"
-     ]
+     ],
+     "quiet": "The generated route answers the request with an error that names the field."
     },
     "rust": {
      "state": "partly",
@@ -245,7 +281,8 @@
       "api-contract-conformance/enum-default/scenarios/create-supplied-kept",
       "codegen-conformance/enum",
       "codegen-conformance/shared-provided-enum"
-     ]
+     ],
+     "quiet": "The code is written. Only a shared test case is not run."
     }
    }
   },
@@ -260,20 +297,136 @@
   {
    "id": "field-uri-inet",
    "capability": "URIs and IP addresses",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "conformance/field-uri-inet-stringformat",
+    "validation-conformance/cases#inet-accept-ipv4",
+    "validation-conformance/cases#inet-accept-ipv4-mapped-ipv6",
+    "validation-conformance/cases#inet-accept-ipv6",
+    "validation-conformance/cases#inet-accept-ipv6-full",
+    "validation-conformance/cases#inet-reject-cidr",
+    "validation-conformance/cases#inet-reject-hostname",
+    "validation-conformance/cases#inet-reject-leading-zero",
+    "validation-conformance/cases#inet-reject-octet-range",
+    "validation-conformance/cases#inet-reject-padded",
+    "validation-conformance/cases#uri-accept-ftp",
+    "validation-conformance/cases#uri-accept-https",
+    "validation-conformance/cases#uri-accept-mailto",
+    "validation-conformance/cases#uri-accept-padded",
+    "validation-conformance/cases#uri-accept-urn",
+    "validation-conformance/cases#uri-reject-empty-authority",
+    "validation-conformance/cases#uri-reject-garbage",
+    "validation-conformance/cases#uri-reject-relative",
+    "validation-conformance/cases#uri-reject-schemeless"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java",
+     "cases": [
+      "conformance/field-uri-inet-stringformat"
+     ]
+    }
+   }
   },
   {
    "id": "field-object",
    "capability": "Owned value-object fields",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "api-contract-conformance/jsonb/scenarios/jsonb-nested-undeclared-key-dropped",
+    "api-contract-conformance/jsonb/scenarios/jsonb-open-bag-roundtrip",
+    "api-contract-conformance/jsonb/scenarios/jsonb-value-object-map-decimals",
+    "api-contract-conformance/jsonb/scenarios/jsonb-value-object-numbers",
+    "api-contract-conformance/jsonb/scenarios/jsonb-value-object-patch",
+    "api-contract-conformance/jsonb/scenarios/jsonb-value-object-required-value-types",
+    "conformance/error-field-object-flattened-column-prefix-default-storage",
+    "conformance/error-field-object-flattened-column-prefix-without-flattened-storage",
+    "conformance/error-field-object-no-object-ref",
+    "conformance/error-field-object-storage-flattened-array",
+    "conformance/error-field-object-storage-no-object-ref",
+    "conformance/error-field-objectref-unresolved",
+    "conformance/field-object-storage-flattened",
+    "conformance/field-object-storage-flattened-nullable",
+    "conformance/field-object-storage-jsonb-array",
+    "conformance/field-object-storage-jsonb-single",
+    "own/flattened-columns"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java",
+     "cases": [
+      "conformance/error-field-object-flattened-column-prefix-default-storage",
+      "conformance/error-field-object-flattened-column-prefix-without-flattened-storage",
+      "conformance/error-field-object-no-object-ref",
+      "conformance/error-field-object-storage-flattened-array",
+      "conformance/error-field-object-storage-no-object-ref",
+      "conformance/error-field-objectref-unresolved",
+      "conformance/field-object-storage-flattened",
+      "conformance/field-object-storage-flattened-nullable",
+      "conformance/field-object-storage-jsonb-array",
+      "conformance/field-object-storage-jsonb-single"
+     ]
+    },
+    "java": {
+     "state": "partly",
+     "why": "The generated Spring code leaves the table to you, so it writes no column per nested field.",
+     "instead": "Map the columns in your own repository.",
+     "without": [
+      "own/flattened-columns"
+     ]
+    },
+    "python": {
+     "state": "partly",
+     "why": "The generated code holds no table definition, so it writes no column per nested field.",
+     "instead": "Map the columns in your own repository.",
+     "without": [
+      "own/flattened-columns"
+     ]
+    },
+    "rust": {
+     "state": "partly",
+     "why": "Generation stops when the value is stored as one column per nested field. A value stored as JSON is generated, but its shared API cases are not run in Rust yet.",
+     "instead": "Store the value as JSON.",
+     "without": [
+      "api-contract-conformance/jsonb/scenarios/jsonb-nested-undeclared-key-dropped",
+      "api-contract-conformance/jsonb/scenarios/jsonb-open-bag-roundtrip",
+      "api-contract-conformance/jsonb/scenarios/jsonb-value-object-map-decimals",
+      "api-contract-conformance/jsonb/scenarios/jsonb-value-object-numbers",
+      "api-contract-conformance/jsonb/scenarios/jsonb-value-object-patch",
+      "api-contract-conformance/jsonb/scenarios/jsonb-value-object-required-value-types",
+      "own/flattened-columns"
+     ]
+    }
+   }
   },
   {
    "id": "field-map",
    "capability": "Typed maps",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "api-contract-conformance/jsonb/scenarios/jsonb-value-object-map-decimals",
+    "conformance/error-field-map-objectref-unresolved",
+    "conformance/error-map-attr-list-value",
+    "conformance/error-map-attr-null-value",
+    "conformance/error-map-attr-object-value",
+    "conformance/error-map-attr-provider-object-value"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java",
+     "cases": [
+      "conformance/error-field-map-objectref-unresolved",
+      "conformance/error-map-attr-list-value",
+      "conformance/error-map-attr-null-value",
+      "conformance/error-map-attr-object-value",
+      "conformance/error-map-attr-provider-object-value"
+     ]
+    },
+    "rust": {
+     "state": "partly",
+     "why": "The field is generated. The shared API case is not run in Rust yet.",
+     "without": [
+      "api-contract-conformance/jsonb/scenarios/jsonb-value-object-map-decimals"
+     ]
+    }
+   }
   },
   {
    "id": "field-common-attrs",
@@ -318,16 +471,16 @@
    }
   },
   {
-   "id": "field-cut-stubs",
-   "capability": "The cut field stubs",
-   "cases": [],
-   "gaps": {}
-  },
-  {
    "id": "source-rdb",
    "capability": "Relational sources and physical names",
    "cases": [
+    "persistence-conformance/queries/filter-in-with-second-predicate",
+    "persistence-conformance/queries/filter-is-null",
+    "persistence-conformance/queries/filter-range-and",
+    "persistence-conformance/queries/list-programs-sorted",
+    "persistence-conformance/queries/pagination-limit-offset",
     "persistence-conformance/queries/schema-qualified-same-name",
+    "persistence-conformance/queries/sort-desc-non-id",
     "shared-table-conformance/cases#added-check",
     "shared-table-conformance/cases#added-field",
     "shared-table-conformance/cases#added-index",
@@ -389,10 +542,79 @@
   {
    "id": "callable-sources",
    "capability": "Stored procedures and table functions",
-   "cases": [],
-   "gaps": {},
+   "cases": [
+    "conformance/parameter-ref-no-args",
+    "conformance/parameter-ref-on-stored-proc",
+    "conformance/parameter-ref-on-table-function",
+    "conformance/parameter-ref-optional-parameter",
+    "conformance/parameter-ref-shared-across-procs",
+    "conformance/parameter-ref-with-origin-passthrough",
+    "conformance/source-rdb-kind-function-with-function-attr",
+    "conformance/source-rdb-kind-proc-with-proc-attr",
+    "own/callable-procedure",
+    "own/callable-table-function"
+   ],
+   "gaps": {
+    "java": {
+     "state": "missing",
+     "why": "No code is written that calls a stored procedure or a table function.",
+     "instead": "Call it with your own database code.",
+     "tells": [
+      "source.rdb[@kind=storedProc]",
+      "source.rdb[@kind=tableFunction]"
+     ]
+    },
+    "python": {
+     "state": "missing",
+     "why": "No code is written that calls a stored procedure or a table function.",
+     "instead": "Call it with your own database code.",
+     "tells": [
+      "source.rdb[@kind=storedProc]",
+      "source.rdb[@kind=tableFunction]"
+     ]
+    },
+    "rust": {
+     "state": "missing",
+     "why": "No code is written that calls a stored procedure or a table function.",
+     "instead": "Call it with your own database code.",
+     "tells": [
+      "source.rdb[@kind=storedProc]",
+      "source.rdb[@kind=tableFunction]"
+     ]
+    },
+    "kotlin": {
+     "through": "java",
+     "cases": [
+      "conformance/parameter-ref-no-args",
+      "conformance/parameter-ref-on-stored-proc",
+      "conformance/parameter-ref-on-table-function",
+      "conformance/parameter-ref-optional-parameter",
+      "conformance/parameter-ref-shared-across-procs",
+      "conformance/parameter-ref-with-origin-passthrough",
+      "conformance/source-rdb-kind-function-with-function-attr",
+      "conformance/source-rdb-kind-proc-with-proc-attr"
+     ],
+     "state": "partly",
+     "why": "Only a stored procedure gets a wrapper. A table function gets none.",
+     "instead": "Call the table function with your own database code.",
+     "without": [
+      "own/callable-table-function"
+     ],
+     "tells": [
+      "source.rdb[@kind=tableFunction]"
+     ]
+    }
+   },
    "ungenerated": [
     "java",
+    "python",
+    "rust"
+   ],
+   "asks": [
+    "typescript",
+    "csharp",
+    "java",
+    "kotlin",
     "python",
     "rust"
    ]
@@ -400,8 +622,20 @@
   {
    "id": "source-sql-escape",
    "capability": "Registered SQL bodies and unmanaged objects",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "conformance/error-filter-with-sql-body",
+    "conformance/error-origin-under-sql-body",
+    "conformance/error-projection-extends-filter-sql-body",
+    "conformance/error-sql-body-empty",
+    "conformance/error-sql-body-on-writable-kind",
+    "conformance/error-sql-body-with-unmanaged",
+    "conformance/source-sql-escape"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java"
+    }
+   }
   },
   {
    "id": "source-write-through",
@@ -424,22 +658,63 @@
   {
    "id": "source-document-search",
    "capability": "Document-store and search-index sources",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "conformance/error-ref-wrong-kind-source-rdb-on-document",
+    "conformance/systems-document-only-lifecycle-inert",
+    "conformance/systems-payload-ref-search-only-projection",
+    "conformance/systems-rdb-with-search-copy",
+    "conformance/systems-sql-view-with-search-copy"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java"
+    }
+   }
   },
   {
    "id": "relationship-fk",
    "capability": "One-to-many and many-to-one relationships",
    "cases": [
-    "codegen-conformance/cross-package-binding"
+    "codegen-conformance/cross-package-binding",
+    "own/composite-relationships"
    ],
    "gaps": {
+    "java": {
+     "state": "partly",
+     "why": "The generated code leaves joins to your own repository. A relationship over several columns is yours to write.",
+     "instead": "Join on every column of the key in your repository.",
+     "without": [
+      "own/composite-relationships"
+     ]
+    },
+    "python": {
+     "state": "partly",
+     "why": "The generated code leaves joins to your own repository. A relationship over several columns is yours to write.",
+     "instead": "Join on every column of the key in your repository.",
+     "without": [
+      "own/composite-relationships"
+     ]
+    },
+    "kotlin": {
+     "state": "partly",
+     "why": "The table generator skips a relationship over several columns, with a warning.",
+     "instead": "Write the join on those columns yourself.",
+     "without": [
+      "own/composite-relationships"
+     ]
+    },
     "rust": {
      "state": "missing",
      "why": "Rust generates no way to move from one record to its related records.",
-     "instead": "Read the related records through their own store."
+     "instead": "Read the related records through their own store.",
+     "tells": [
+      "relationship.*[!@through]"
+     ]
     }
-   }
+   },
+   "asks": [
+    "rust"
+   ]
   },
   {
    "id": "relationship-m2m",
@@ -488,14 +763,36 @@
   {
    "id": "relationship-actions",
    "capability": "Referential actions",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "conformance/identity-reference-referential-actions",
+    "conformance/source-rdb-referential-actions"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java"
+    }
+   }
   },
   {
    "id": "relationship-kinds",
    "capability": "Association, aggregation and composition",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "conformance/relationship-m2m-composite-directed-later-column",
+    "conformance/relationship-m2m-hetero",
+    "conformance/relationship-m2m-self-join-directed",
+    "conformance/relationship-m2m-self-join-symmetric",
+    "conformance/relationship-one-composite-later-column",
+    "conformance/relationship-one-composite-three-part-key",
+    "conformance/relationship-one-to-many",
+    "conformance/relationship-one-two-refs-dotted-references",
+    "conformance/relationship-one-two-refs-name-pairing",
+    "conformance/relationship-one-two-refs-sourcerefield"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java"
+    }
+   }
   },
   {
    "id": "identity-primary",
@@ -519,14 +816,31 @@
   {
    "id": "identity-secondary",
    "capability": "Unique alternate keys",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "conformance/error-identity-secondary-fields-and-expr",
+    "conformance/error-value-with-identity-secondary",
+    "conformance/identity-primary-and-secondary",
+    "conformance/projection-identity-borrows-secondary"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java"
+    }
+   }
   },
   {
    "id": "identity-reference",
    "capability": "Foreign-key references",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "conformance/error-identity-reference-unresolved",
+    "conformance/identity-reference-referential-actions",
+    "conformance/identity-reference-simple"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java"
+    }
+   }
   },
   {
    "id": "index-lookup",
@@ -558,9 +872,46 @@
   {
    "id": "expression-indexes",
    "capability": "Expression indexes beside the ORM model",
-   "cases": [],
-   "gaps": {},
+   "cases": [
+    "conformance/error-index-fields-and-expr",
+    "conformance/index-expr-keys-without-fields",
+    "own/expression-indexes"
+   ],
+   "gaps": {
+    "typescript": {
+     "state": "missing",
+     "why": "The generated code does not declare an index on an expression.",
+     "instead": "Run `npx meta migrate`, which creates the index."
+    },
+    "java": {
+     "state": "missing",
+     "why": "The generated code does not declare an index on an expression.",
+     "instead": "Run `npx meta migrate`, which creates the index."
+    },
+    "kotlin": {
+     "state": "missing",
+     "why": "The generated code does not declare an index on an expression.",
+     "instead": "Run `npx meta migrate`, which creates the index."
+    },
+    "python": {
+     "state": "missing",
+     "why": "The generated code does not declare an index on an expression.",
+     "instead": "Run `npx meta migrate`, which creates the index."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "The generated code does not declare an index on an expression.",
+     "instead": "Run `npx meta migrate`, which creates the index."
+    }
+   },
    "ungenerated": [
+    "typescript",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "typescript",
     "java",
     "kotlin",
@@ -588,20 +939,59 @@
   {
    "id": "origin-computed",
    "capability": "Computed derived fields",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "conformance/error-computed-cast-enum-not-int-stored",
+    "conformance/error-computed-expr-not-object",
+    "conformance/error-computed-op-illegal-operand",
+    "conformance/error-computed-type-mismatch",
+    "conformance/error-computed-unknown-expr-node",
+    "conformance/error-computed-unresolved-field",
+    "conformance/error-origin-computed-case-mixed-types",
+    "conformance/error-origin-computed-case-non-boolean-when",
+    "conformance/error-origin-computed-case-unknown-key",
+    "conformance/error-origin-computed-cycle",
+    "conformance/error-origin-computed-literal-fractional",
+    "conformance/error-origin-computed-literal-not-enum-member",
+    "conformance/error-origin-computed-literal-wrong-kind",
+    "conformance/error-origin-computed-node-mixed-keys",
+    "conformance/error-origin-computed-now-bad-duration",
+    "conformance/error-value-origin-computed",
+    "conformance/origin-computed-case-over-joined",
+    "conformance/origin-computed-isnotnull",
+    "conformance/origin-computed-literal-unifies"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java"
+    }
+   }
   },
   {
    "id": "origin-first",
    "capability": "First-row derived fields",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "conformance/error-value-origin-first",
+    "conformance/origin-correlated-filter-and-segment",
+    "conformance/origin-first-latest"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java"
+    }
+   }
   },
   {
    "id": "origin-function",
    "capability": "Function-call derived fields",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "conformance/error-origin-function-free-sql",
+    "conformance/projection-view-vocabulary-rc21"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java"
+    }
+   }
   },
   {
    "id": "validator-field",
@@ -747,9 +1137,44 @@
   {
    "id": "orm-startup-validator",
    "capability": "A startup check of the generated ORM tables against the model (not field validation)",
-   "cases": [],
-   "gaps": {},
+   "cases": [
+    "own/startup-table-check"
+   ],
+   "gaps": {
+    "typescript": {
+     "state": "missing",
+     "why": "No check of the tables is generated for when the app starts.",
+     "instead": "Run `npx meta verify --db`, which compares a live database with the model."
+    },
+    "csharp": {
+     "state": "missing",
+     "why": "No check of the tables is generated for when the app starts.",
+     "instead": "Run `npx meta verify --db`, which compares a live database with the model."
+    },
+    "java": {
+     "state": "missing",
+     "why": "No check of the tables is generated for when the app starts.",
+     "instead": "Run `npx meta verify --db`, which compares a live database with the model."
+    },
+    "python": {
+     "state": "missing",
+     "why": "No check of the tables is generated for when the app starts.",
+     "instead": "Run `npx meta verify --db`, which compares a live database with the model."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "No check of the tables is generated for when the app starts.",
+     "instead": "Run `npx meta verify --db`, which compares a live database with the model."
+    }
+   },
    "ungenerated": [
+    "typescript",
+    "csharp",
+    "java",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "typescript",
     "csharp",
     "java",
@@ -760,14 +1185,66 @@
   {
    "id": "view-currency",
    "capability": "Currency display",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "conformance/currency-default-usd",
+    "conformance/currency-explicit-jpy",
+    "conformance/currency-precedence-field-vs-view",
+    "list-query-conformance/cases#currency-fractional",
+    "list-query-conformance/cases#currency-integer"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java",
+     "cases": [
+      "conformance/currency-default-usd",
+      "conformance/currency-explicit-jpy",
+      "conformance/currency-precedence-field-vs-view"
+     ]
+    }
+   }
   },
   {
    "id": "view-widgets",
    "capability": "Web form widgets",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "conformance/view-kind1-controls",
+    "conformance/view-text-basic",
+    "own/web-form-widgets"
+   ],
+   "gaps": {
+    "csharp": {
+     "state": "missing",
+     "why": "Forms for the web are written by the TypeScript tool only.",
+     "instead": "Run `npx meta gen` for the web client. It works beside any backend."
+    },
+    "java": {
+     "state": "missing",
+     "why": "Forms for the web are written by the TypeScript tool only.",
+     "instead": "Run `npx meta gen` for the web client. It works beside any backend."
+    },
+    "kotlin": {
+     "state": "missing",
+     "why": "Forms for the web are written by the TypeScript tool only.",
+     "instead": "Run `npx meta gen` for the web client. It works beside any backend."
+    },
+    "python": {
+     "state": "missing",
+     "why": "Forms for the web are written by the TypeScript tool only.",
+     "instead": "Run `npx meta gen` for the web client. It works beside any backend."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "Forms for the web are written by the TypeScript tool only.",
+     "instead": "Run `npx meta gen` for the web client. It works beside any backend."
+    }
+   },
+   "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "layout-data-grid",
@@ -809,6 +1286,13 @@
     }
    },
    "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "java",
     "kotlin",
@@ -1116,14 +1600,155 @@
       "verify-conformance/verify-var-unknown"
      ]
     }
-   }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "template-extract",
    "capability": "The typed extract helper for a raw model reply",
-   "cases": [],
-   "gaps": {},
+   "cases": [
+    "extract-conformance/array-of-enum",
+    "extract-conformance/array-of-objects",
+    "extract-conformance/boolean-scalar-coerce",
+    "extract-conformance/default-scalar-int",
+    "extract-conformance/empty-response",
+    "extract-conformance/enum-alias-synonym",
+    "extract-conformance/enum-coerce-default",
+    "extract-conformance/enum-default-absent",
+    "extract-conformance/enum-normalize-collapse",
+    "extract-conformance/enum-normalize-strip",
+    "extract-conformance/int-truncate-nonfinite",
+    "extract-conformance/json-array-max-items-strict",
+    "extract-conformance/json-array-max-items-truncate",
+    "extract-conformance/json-array-min-items-malformed",
+    "extract-conformance/json-clean",
+    "extract-conformance/json-comment-block",
+    "extract-conformance/json-comment-line",
+    "extract-conformance/json-comment-markers-in-string",
+    "extract-conformance/json-fence-after-draft-object",
+    "extract-conformance/json-fence-after-format-echo",
+    "extract-conformance/json-fence-after-prose-brace",
+    "extract-conformance/json-fence-inner-backticks",
+    "extract-conformance/json-fence-inner-block",
+    "extract-conformance/json-fenced",
+    "extract-conformance/json-fenced-example-then-answer",
+    "extract-conformance/json-null",
+    "extract-conformance/json-off-vocab-alias",
+    "extract-conformance/json-out-of-range",
+    "extract-conformance/json-preamble",
+    "extract-conformance/json-prose-wrapped",
+    "extract-conformance/json-required-malformed",
+    "extract-conformance/json-shapeless-object-then-answer",
+    "extract-conformance/json-string-escapes",
+    "extract-conformance/json-trailing-comma",
+    "extract-conformance/json-truncated",
+    "extract-conformance/multi-malformation",
+    "extract-conformance/nested-object-clean",
+    "extract-conformance/nested-object-partial",
+    "extract-conformance/xml-attr-array-of-objects",
+    "extract-conformance/xml-attr-plus-children",
+    "extract-conformance/xml-attr-plus-text-scalar",
+    "extract-conformance/xml-attr-self-closing-object",
+    "extract-conformance/xml-attr-text-content-object",
+    "extract-conformance/xml-cdata-with-tags",
+    "extract-conformance/xml-comment-ignored",
+    "extract-conformance/xml-element-into-scalar-malformed",
+    "extract-conformance/xml-entities-decoded",
+    "extract-conformance/xml-literal-angle-in-text",
+    "extract-conformance/xml-mixed-content-text-kept",
+    "extract-conformance/xml-nested",
+    "extract-conformance/xml-root-in-comment",
+    "extract-conformance/xml-root-mentioned-in-prose",
+    "extract-conformance/xml-rootless-flat-sequence",
+    "extract-conformance/xml-unclosed-leaf-in-closed-parent",
+    "extract-conformance/xml-unclosed-nested-element",
+    "extract-conformance/xml-unclosed-stray-close-tag",
+    "extract-conformance/xml-unclosed-tag",
+    "extract-conformance/xml-unknown-tags-ignored",
+    "own/extractor"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java",
+     "cases": [
+      "extract-conformance/array-of-enum",
+      "extract-conformance/array-of-objects",
+      "extract-conformance/boolean-scalar-coerce",
+      "extract-conformance/default-scalar-int",
+      "extract-conformance/empty-response",
+      "extract-conformance/enum-alias-synonym",
+      "extract-conformance/enum-coerce-default",
+      "extract-conformance/enum-default-absent",
+      "extract-conformance/enum-normalize-collapse",
+      "extract-conformance/enum-normalize-strip",
+      "extract-conformance/int-truncate-nonfinite",
+      "extract-conformance/json-array-max-items-strict",
+      "extract-conformance/json-array-max-items-truncate",
+      "extract-conformance/json-array-min-items-malformed",
+      "extract-conformance/json-clean",
+      "extract-conformance/json-comment-block",
+      "extract-conformance/json-comment-line",
+      "extract-conformance/json-comment-markers-in-string",
+      "extract-conformance/json-fence-after-draft-object",
+      "extract-conformance/json-fence-after-format-echo",
+      "extract-conformance/json-fence-after-prose-brace",
+      "extract-conformance/json-fence-inner-backticks",
+      "extract-conformance/json-fence-inner-block",
+      "extract-conformance/json-fenced",
+      "extract-conformance/json-fenced-example-then-answer",
+      "extract-conformance/json-null",
+      "extract-conformance/json-off-vocab-alias",
+      "extract-conformance/json-out-of-range",
+      "extract-conformance/json-preamble",
+      "extract-conformance/json-prose-wrapped",
+      "extract-conformance/json-required-malformed",
+      "extract-conformance/json-shapeless-object-then-answer",
+      "extract-conformance/json-string-escapes",
+      "extract-conformance/json-trailing-comma",
+      "extract-conformance/json-truncated",
+      "extract-conformance/multi-malformation",
+      "extract-conformance/nested-object-clean",
+      "extract-conformance/nested-object-partial",
+      "extract-conformance/xml-attr-array-of-objects",
+      "extract-conformance/xml-attr-plus-children",
+      "extract-conformance/xml-attr-plus-text-scalar",
+      "extract-conformance/xml-attr-self-closing-object",
+      "extract-conformance/xml-attr-text-content-object",
+      "extract-conformance/xml-cdata-with-tags",
+      "extract-conformance/xml-comment-ignored",
+      "extract-conformance/xml-element-into-scalar-malformed",
+      "extract-conformance/xml-entities-decoded",
+      "extract-conformance/xml-literal-angle-in-text",
+      "extract-conformance/xml-mixed-content-text-kept",
+      "extract-conformance/xml-nested",
+      "extract-conformance/xml-root-in-comment",
+      "extract-conformance/xml-root-mentioned-in-prose",
+      "extract-conformance/xml-rootless-flat-sequence",
+      "extract-conformance/xml-unclosed-leaf-in-closed-parent",
+      "extract-conformance/xml-unclosed-nested-element",
+      "extract-conformance/xml-unclosed-stray-close-tag",
+      "extract-conformance/xml-unclosed-tag",
+      "extract-conformance/xml-unknown-tags-ignored"
+     ]
+    },
+    "rust": {
+     "state": "partly",
+     "why": "No extract function is written per prompt.",
+     "instead": "Use the generated reply parser, which reads the same replies.",
+     "without": [
+      "own/extractor"
+     ]
+    }
+   },
    "ungenerated": [
+    "rust"
+   ],
+   "asks": [
     "rust"
    ]
   },
@@ -1143,8 +1768,14 @@
   {
    "id": "template-toolcall",
    "capability": "Tool-call schemas",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "conformance/template-toolcall-maxtokens"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java"
+    }
+   }
   },
   {
    "id": "template-primitive",
@@ -1170,14 +1801,53 @@
    "ungenerated": [
     "kotlin",
     "rust"
+   ],
+   "asks": [
+    "kotlin",
+    "rust"
    ]
   },
   {
    "id": "prompt-render-module",
    "capability": "One aggregated prompt render module",
-   "cases": [],
-   "gaps": {},
+   "cases": [
+    "own/prompt-render-module"
+   ],
+   "gaps": {
+    "csharp": {
+     "state": "missing",
+     "why": "No single module with every prompt is written.",
+     "instead": "Use the render helper that `render-helper` writes for each prompt."
+    },
+    "java": {
+     "state": "missing",
+     "why": "No single module with every prompt is written.",
+     "instead": "Use the render helper that `render-helper` writes for each prompt."
+    },
+    "kotlin": {
+     "state": "missing",
+     "why": "No single module with every prompt is written.",
+     "instead": "Use the render helper that `render-helper` writes for each prompt."
+    },
+    "python": {
+     "state": "missing",
+     "why": "No single module with every prompt is written.",
+     "instead": "Use the render helper that `render-helper` writes for each prompt."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "No single module with every prompt is written.",
+     "instead": "Use the render helper that `render-helper` writes for each prompt."
+    }
+   },
    "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "java",
     "kotlin",
@@ -1263,9 +1933,32 @@
   {
    "id": "trace-helper",
    "capability": "Typed LLM call trace helpers",
-   "cases": [],
-   "gaps": {},
+   "cases": [
+    "own/trace-helper"
+   ],
+   "gaps": {
+    "csharp": {
+     "state": "missing",
+     "why": "No function that records a model call is written.",
+     "instead": "Write one small function that saves each call to your trace entity."
+    },
+    "kotlin": {
+     "state": "missing",
+     "why": "No function that records a model call is written.",
+     "instead": "Write one small function that saves each call to your trace entity."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "No function that records a model call is written.",
+     "instead": "Write one small function that saves each call to your trace entity."
+    }
+   },
    "ungenerated": [
+    "csharp",
+    "kotlin",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "kotlin",
     "rust"
@@ -1274,20 +1967,48 @@
   {
    "id": "attr-properties",
    "capability": "The properties bag",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "conformance/attr-properties-basic",
+    "conformance/attr-properties-inline",
+    "conformance/attr-properties-structured"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java"
+    }
+   }
   },
   {
    "id": "attr-filter",
    "capability": "Preset filters",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "conformance/attr-filter-currency-enum-uuid",
+    "conformance/attr-filter-explicit-ops",
+    "conformance/attr-filter-shorthand",
+    "conformance/error-attr-filter-bad-field",
+    "conformance/error-attr-filter-bad-op",
+    "conformance/error-attr-filter-legacy-string"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java"
+    }
+   }
   },
   {
    "id": "attr-class",
    "capability": "Type-binding facets and value-type primitives",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "conformance/attr-default-polymorphic",
+    "conformance/attr-int-integral-float",
+    "conformance/error-port-scoped-attr-wrong-type",
+    "conformance/object-port-scoped-attr-object-adapter"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java"
+    }
+   }
   },
   {
    "id": "custom-provider",
@@ -1338,7 +2059,13 @@
     "kotlin": {
      "through": "java"
     }
-   }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "business-rules-services",
@@ -1386,7 +2113,10 @@
      "why": "The service generator stops on a lifecycle and on an operation that returns an entity. Services for other operations are generated.",
      "instead": "Write that service by hand, or generate it with the TypeScript or Rust tool."
     }
-   }
+   },
+   "asks": [
+    "rust"
+   ]
   },
   {
    "id": "declared-operation-routes",
@@ -1415,14 +2145,55 @@
       "api-contract-conformance/operations/scenarios/query-input-from-query-string"
      ]
     }
-   }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python"
+   ]
   },
   {
    "id": "api-client",
    "capability": "A typed client of an API's declared operations",
-   "cases": [],
-   "gaps": {},
+   "cases": [
+    "own/api-client"
+   ],
+   "gaps": {
+    "csharp": {
+     "state": "missing",
+     "why": "No client is written for the declared operations of an API.",
+     "instead": "Write the client by hand, or use the TypeScript one."
+    },
+    "java": {
+     "state": "missing",
+     "why": "No client is written for the declared operations of an API.",
+     "instead": "Write the client by hand, or use the TypeScript one."
+    },
+    "kotlin": {
+     "state": "missing",
+     "why": "No client is written for the declared operations of an API.",
+     "instead": "Write the client by hand, or use the TypeScript one."
+    },
+    "python": {
+     "state": "missing",
+     "why": "No client is written for the declared operations of an API.",
+     "instead": "Write the client by hand, or use the TypeScript one."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "No client is written for the declared operations of an API.",
+     "instead": "Write the client by hand, or use the TypeScript one."
+    }
+   },
    "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "java",
     "kotlin",
@@ -1441,9 +2212,42 @@
   {
    "id": "contract-types",
    "capability": "Persistence-free contract types",
-   "cases": [],
-   "gaps": {},
+   "cases": [
+    "own/contract-types",
+    "own/contract-types-operations"
+   ],
+   "gaps": {
+    "java": {
+     "state": "missing",
+     "why": "No types without a database mapping are written.",
+     "instead": "Write the input and output types of each operation by hand."
+    },
+    "kotlin": {
+     "state": "missing",
+     "why": "No types without a database mapping are written.",
+     "instead": "Write the input and output types of each operation by hand."
+    },
+    "python": {
+     "state": "missing",
+     "why": "No types without a database mapping are written.",
+     "instead": "Write the input and output types of each operation by hand."
+    },
+    "csharp": {
+     "state": "partly",
+     "why": "Only the create and update types of each entity are written, not those of the declared operations.",
+     "instead": "Write the input and output types of each operation by hand.",
+     "without": [
+      "own/contract-types-operations"
+     ],
+     "quiet": "Code that names a type that was not written does not compile."
+    }
+   },
    "ungenerated": [
+    "java",
+    "kotlin",
+    "python"
+   ],
+   "asks": [
     "java",
     "kotlin",
     "python"
@@ -1452,62 +2256,95 @@
   {
    "id": "eventing-batch",
    "capability": "Eventing and batch APIs",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "codegen-noop/rules",
+    "conformance/systems-api-eventing-batch"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java",
+     "cases": [
+      "conformance/systems-api-eventing-batch"
+     ]
+    }
+   }
   },
   {
    "id": "deploy-settings-rules",
    "capability": "Deploy settings checked against the model (`meta verify` settings rules)",
    "cases": [],
-   "gaps": {}
+   "gaps": {},
+   "pack": "delivery"
   },
   {
    "id": "deploy-names",
    "capability": "The names an app reads, derived from the model (`names.json`, `addresses.md`)",
    "cases": [],
-   "gaps": {}
+   "gaps": {},
+   "pack": "delivery"
   },
   {
    "id": "deploy-provisioning",
    "capability": "Each relational database's roles and grants as a PostgreSQL script that can run again",
    "cases": [],
-   "gaps": {}
+   "gaps": {},
+   "pack": "delivery"
   },
   {
    "id": "deploy-compose",
    "capability": "A Docker Compose project per site, with provisioning from the grants (compose pack)",
    "cases": [],
-   "gaps": {}
+   "gaps": {},
+   "pack": "compose"
   },
   {
    "id": "deploy-compose-test",
    "capability": "A throwaway Docker Compose test stack per ephemeral test environment (compose pack `compose.test.yaml`)",
    "cases": [],
-   "gaps": {}
+   "gaps": {},
+   "pack": "compose"
   },
   {
    "id": "deploy-systemd",
    "capability": "A systemd service or timer per app on a Linux host, with a deploy script that checks health and rolls back (systemd pack)",
    "cases": [],
-   "gaps": {}
+   "gaps": {},
+   "pack": "systemd"
   },
   {
    "id": "deploy-railway",
    "capability": "A Railway project as Infrastructure as Code, with its databases, variables, deploy and check scripts, from the same model as Compose and systemd (railway pack)",
    "cases": [],
-   "gaps": {}
+   "gaps": {},
+   "pack": "railway"
   },
   {
    "id": "deploy-cloudflare",
    "capability": "Cloudflare Workers and Pages projects, with a Worker's D1, KV, R2 and queue bindings from the grants, and its deploy, secret sync and check scripts, from the same model as Railway, Compose and systemd (cloudflare pack)",
    "cases": [],
-   "gaps": {}
+   "gaps": {},
+   "pack": "cloudflare"
   },
   {
    "id": "secret-store-files",
    "capability": "Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`)",
    "cases": [],
-   "gaps": {}
+   "gaps": {},
+   "pack": "config"
+  },
+  {
+   "id": "deploy-terraform-aws",
+   "capability": "Terraform for AWS (one stack per environment, target and system - Aurora, S3 and SQS), from the same model as Railway, Compose and systemd (terraform-aws pack, preview)",
+   "cases": [],
+   "gaps": {},
+   "pack": "terraform-aws"
+  },
+  {
+   "id": "record-codecs",
+   "capability": "Readers and writers for record files - JSON, JSONL, key=value and Markdown lists (files pack `recordCodecFile()`, preview)",
+   "cases": [],
+   "gaps": {},
+   "pack": "files"
   },
   {
    "id": "reports",
@@ -1631,9 +2468,25 @@
   {
    "id": "report-export",
    "capability": "CSV, JSON and XML report export",
-   "cases": [],
-   "gaps": {},
+   "cases": [
+    "api-contract-conformance/report/scenarios/export-csv",
+    "api-contract-conformance/report/scenarios/export-invalid-format",
+    "api-contract-conformance/report/scenarios/export-json",
+    "api-contract-conformance/report/scenarios/export-too-large",
+    "api-contract-conformance/report/scenarios/export-with-count",
+    "api-contract-conformance/report/scenarios/export-xml"
+   ],
+   "gaps": {
+    "rust": {
+     "state": "missing",
+     "why": "No export module is written. The list route of a report answers CSV with `?format=csv`.",
+     "instead": "Ask the list route for CSV, and write a JSON or XML export by hand."
+    }
+   },
    "ungenerated": [
+    "rust"
+   ],
+   "asks": [
     "rust"
    ]
   },
@@ -1722,31 +2575,96 @@
     "kotlin",
     "python",
     "rust"
+   ],
+   "asks": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
    ]
   },
   {
    "id": "requirement-functional",
    "capability": "Functional requirements",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "conformance/error-requirement-level-fractional",
+    "conformance/error-requirement-retired-has-implementors",
+    "conformance/error-requirement-status-abandoned",
+    "conformance/error-requirement-superseded-by-not-retired",
+    "conformance/error-requirement-verified-by-retired",
+    "conformance/requirement-disposition-and-planned",
+    "conformance/requirement-level-integral-float",
+    "conformance/requirement-levels-and-nesting",
+    "conformance/requirement-status-retired",
+    "requirement-check-conformance/l4-names-member",
+    "requirement-check-conformance/l5-member-resolves-clean",
+    "requirement-check-conformance/l5-names-object",
+    "requirement-check-conformance/level-nesting",
+    "requirement-check-conformance/nothing-implements-delegating-parent-clean",
+    "requirement-check-conformance/nothing-implements-subtree"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java"
+    }
+   }
   },
   {
    "id": "requirement-architectural",
    "capability": "Architectural requirements",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "requirement-check-conformance/arch-estate-link-is-not-an-implementer",
+    "requirement-check-conformance/arch-levelled-tree",
+    "requirement-check-conformance/arch-live-no-implementers",
+    "requirement-check-conformance/arch-mixed-grain-clean",
+    "requirement-check-conformance/arch-planned-clean",
+    "requirement-check-conformance/arch-retired-clean",
+    "requirement-check-conformance/arch-unlevelled-exempt"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java"
+    }
+   }
   },
   {
    "id": "requirement-links",
    "capability": "Implementation links and dispositions",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "requirement-check-conformance/claim-on-root-template",
+    "requirement-check-conformance/claim-operation-and-transition",
+    "requirement-check-conformance/claim-operation-api-in-two-files",
+    "requirement-check-conformance/claim-package-local",
+    "requirement-check-conformance/dangling-bare-name-in-two-packages",
+    "requirement-check-conformance/dangling-former-name",
+    "requirement-check-conformance/dangling-member-first-missing-segment",
+    "requirement-check-conformance/dangling-member-of-resolved-object",
+    "requirement-check-conformance/dangling-object-did-you-mean",
+    "requirement-check-conformance/dangling-object-live",
+    "requirement-check-conformance/dangling-object-partial",
+    "requirement-check-conformance/dangling-object-planned-clean",
+    "requirement-check-conformance/dangling-operation-and-transition",
+    "requirement-check-conformance/disposition-not-applicable"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java"
+    }
+   }
   },
   {
    "id": "requirement-doc-slots",
    "capability": "Requirement titles and summaries",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "docs-page-conformance/cases/ledger-and-claims",
+    "docs-page-conformance/cases/ledger-unclaimed"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java"
+    }
+   }
   },
   {
    "id": "requirement-gate",
@@ -1867,14 +2785,73 @@
   {
    "id": "requirement-authoring-lint",
    "capability": "The requirement authoring lint",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "own/requirement-authoring-lint"
+   ],
+   "gaps": {
+    "csharp": {
+     "state": "missing",
+     "why": "`verify` gives no advice on how a requirement is written.",
+     "instead": "Run `npx meta verify`, which reads the same model."
+    },
+    "java": {
+     "state": "missing",
+     "why": "`verify` gives no advice on how a requirement is written.",
+     "instead": "Run `npx meta verify`, which reads the same model."
+    },
+    "kotlin": {
+     "state": "missing",
+     "why": "`verify` gives no advice on how a requirement is written.",
+     "instead": "Run `npx meta verify`, which reads the same model."
+    },
+    "python": {
+     "state": "missing",
+     "why": "`verify` gives no advice on how a requirement is written.",
+     "instead": "Run `npx meta verify`, which reads the same model."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "`verify` gives no advice on how a requirement is written.",
+     "instead": "Run `npx meta verify`, which reads the same model."
+    }
+   }
   },
   {
    "id": "systems-estate",
    "capability": "Systems, apps, resources, roles and grants",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "conformance/error-ref-wrong-kind-carries-batch-on-stream",
+    "conformance/error-ref-wrong-kind-credential",
+    "conformance/error-ref-wrong-kind-grant-rdb-on-queue",
+    "conformance/error-ref-wrong-kind-grant-stream-on-other-system-queue",
+    "conformance/error-ref-wrong-kind-grant-volume-on-rdb",
+    "conformance/error-ref-wrong-kind-heldby",
+    "conformance/error-ref-wrong-kind-runsas",
+    "conformance/error-ref-wrong-kind-source-rdb-on-document",
+    "conformance/systems-api-eventing-batch",
+    "conformance/systems-credential-link",
+    "conformance/systems-document-only-lifecycle-inert",
+    "conformance/systems-duplicate-name-overlay-in-system",
+    "conformance/systems-grants-and-sources",
+    "conformance/systems-payload-ref-search-only-projection",
+    "conformance/systems-rdb-with-search-copy",
+    "conformance/systems-role-grants-across-files",
+    "conformance/systems-sql-view-with-search-copy",
+    "conformance/systems-store-grant-credential",
+    "conformance/systems-triggers-and-holds",
+    "conformance/systems-vocabulary",
+    "systems-conformance/quillhaven/repos/corvid-wayfinder",
+    "systems-conformance/quillhaven/repos/larkspur-pay",
+    "systems-conformance/quillhaven/repos/quillhaven-common",
+    "systems-conformance/quillhaven/repos/quillhaven-ledger",
+    "systems-conformance/quillhaven/repos/quillhaven-parcels",
+    "systems-conformance/quillhaven/repos/quillhaven-rates"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java"
+    }
+   }
   },
   {
    "id": "systems-rules",
@@ -2074,13 +3051,23 @@
    "id": "estate-residency",
    "capability": "Data residency rules and the address list",
    "cases": [],
-   "gaps": {}
+   "gaps": {},
+   "pack": "delivery"
   },
   {
    "id": "doc-attrs",
    "capability": "Documentation attributes",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "conformance/doc-common-attrs-basic",
+    "conformance/doc-common-attrs-multiline",
+    "conformance/doc-common-attrs-on-all-types",
+    "conformance/doc-common-attrs-stringarray-shapes"
+   ],
+   "gaps": {
+    "kotlin": {
+     "through": "java"
+    }
+   }
   },
   {
    "id": "docs-generators",
@@ -2127,14 +3114,52 @@
    },
    "ungenerated": [
     "rust"
+   ],
+   "asks": [
+    "rust"
    ]
   },
   {
    "id": "java-metamodel-docs",
    "capability": "PlantUML, HTML, AI and JSON Schema references of the metamodel",
-   "cases": [],
-   "gaps": {},
+   "cases": [
+    "own/java-metamodel-docs"
+   ],
+   "gaps": {
+    "kotlin": {
+     "state": "missing",
+     "why": "Kotlin has no generator of its own for these pages.",
+     "instead": "Name the Java generator class in the Maven plugin."
+    },
+    "typescript": {
+     "state": "missing",
+     "why": "These four Java page formats are not written.",
+     "instead": "Use `metamodel-docs`, which writes the reference of the metamodel in every language."
+    },
+    "csharp": {
+     "state": "missing",
+     "why": "These four Java page formats are not written.",
+     "instead": "Use `metamodel-docs`, which writes the reference of the metamodel in every language."
+    },
+    "python": {
+     "state": "missing",
+     "why": "These four Java page formats are not written.",
+     "instead": "Use `metamodel-docs`, which writes the reference of the metamodel in every language."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "These four Java page formats are not written.",
+     "instead": "Use `metamodel-docs`, which writes the reference of the metamodel in every language."
+    }
+   },
    "ungenerated": [
+    "typescript",
+    "csharp",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "typescript",
     "csharp",
     "kotlin",
@@ -2145,9 +3170,44 @@
   {
    "id": "web-forms-grids-hooks",
    "capability": "Web forms, grids and data hooks",
-   "cases": [],
-   "gaps": {},
+   "cases": [
+    "own/web-forms"
+   ],
+   "gaps": {
+    "csharp": {
+     "state": "missing",
+     "why": "Forms, grids and hooks for the web are written by the TypeScript tool only.",
+     "instead": "Run `npx meta gen` for the web client. It works beside any backend."
+    },
+    "java": {
+     "state": "missing",
+     "why": "Forms, grids and hooks for the web are written by the TypeScript tool only.",
+     "instead": "Run `npx meta gen` for the web client. It works beside any backend."
+    },
+    "kotlin": {
+     "state": "missing",
+     "why": "Forms, grids and hooks for the web are written by the TypeScript tool only.",
+     "instead": "Run `npx meta gen` for the web client. It works beside any backend."
+    },
+    "python": {
+     "state": "missing",
+     "why": "Forms, grids and hooks for the web are written by the TypeScript tool only.",
+     "instead": "Run `npx meta gen` for the web client. It works beside any backend."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "Forms, grids and hooks for the web are written by the TypeScript tool only.",
+     "instead": "Run `npx meta gen` for the web client. It works beside any backend."
+    }
+   },
    "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "java",
     "kotlin",
@@ -2194,14 +3254,56 @@
     "kotlin",
     "python",
     "rust"
+   ],
+   "asks": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
    ]
   },
   {
    "id": "screens-pages",
    "capability": "Whole list and record pages with a drawer, tabs and addresses",
-   "cases": [],
-   "gaps": {},
+   "cases": [
+    "own/screens-pages"
+   ],
+   "gaps": {
+    "csharp": {
+     "state": "missing",
+     "why": "Pages for the web are written by the TypeScript tool only.",
+     "instead": "Run `npx meta gen` for the web client. It works beside any backend."
+    },
+    "java": {
+     "state": "missing",
+     "why": "Pages for the web are written by the TypeScript tool only.",
+     "instead": "Run `npx meta gen` for the web client. It works beside any backend."
+    },
+    "kotlin": {
+     "state": "missing",
+     "why": "Pages for the web are written by the TypeScript tool only.",
+     "instead": "Run `npx meta gen` for the web client. It works beside any backend."
+    },
+    "python": {
+     "state": "missing",
+     "why": "Pages for the web are written by the TypeScript tool only.",
+     "instead": "Run `npx meta gen` for the web client. It works beside any backend."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "Pages for the web are written by the TypeScript tool only.",
+     "instead": "Run `npx meta gen` for the web client. It works beside any backend."
+    }
+   },
    "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "java",
     "kotlin",
@@ -2212,9 +3314,44 @@
   {
    "id": "rust-http-client",
    "capability": "A typed Rust HTTP client and command-line tool",
-   "cases": [],
-   "gaps": {},
+   "cases": [
+    "own/rust-http-client"
+   ],
+   "gaps": {
+    "typescript": {
+     "state": "missing",
+     "why": "The client is a Rust library.",
+     "instead": "Use the generated hooks, or `api-client` for declared operations."
+    },
+    "csharp": {
+     "state": "missing",
+     "why": "The client is a Rust library.",
+     "instead": "Write the client by hand."
+    },
+    "java": {
+     "state": "missing",
+     "why": "The client is a Rust library.",
+     "instead": "Write the client by hand."
+    },
+    "kotlin": {
+     "state": "missing",
+     "why": "The client is a Rust library.",
+     "instead": "Write the client by hand."
+    },
+    "python": {
+     "state": "missing",
+     "why": "The client is a Rust library.",
+     "instead": "Write the client by hand."
+    }
+   },
    "ungenerated": [
+    "typescript",
+    "csharp",
+    "java",
+    "kotlin",
+    "python"
+   ],
+   "asks": [
     "typescript",
     "csharp",
     "java",
@@ -2225,7 +3362,21 @@
   {
    "id": "operation-permissions",
    "capability": "Declared permission points on operations instead of typed handler checks",
-   "cases": [],
+   "cases": [
+    "api-contract-conformance/guarded/scenarios/entity-create",
+    "api-contract-conformance/guarded/scenarios/entity-delete",
+    "api-contract-conformance/guarded/scenarios/entity-get",
+    "api-contract-conformance/guarded/scenarios/entity-list",
+    "api-contract-conformance/guarded/scenarios/entity-patch",
+    "api-contract-conformance/guarded/scenarios/entity-put",
+    "api-contract-conformance/guarded/scenarios/m2m-traversal",
+    "api-contract-conformance/guarded/scenarios/projection-reads",
+    "api-contract-conformance/guarded/scenarios/projection-write-405-before-permission",
+    "api-contract-conformance/guarded/scenarios/report-list-and-write-405",
+    "api-contract-conformance/guarded/scenarios/tph-base-reads",
+    "api-contract-conformance/guarded/scenarios/tph-subtype-verbs",
+    "api-contract-conformance/operations/scenarios/command-permission-refused"
+   ],
    "gaps": {}
   },
   {
@@ -2286,7 +3437,8 @@
       "security-tests-conformance/guarded-full",
       "security-tests-conformance/open-with-operations",
       "security-tests-conformance/operations-and-rules"
-     ]
+     ],
+     "quiet": "The generated test file says it in its first lines."
     },
     "kotlin": {
      "through": "java"
@@ -2296,9 +3448,44 @@
   {
    "id": "audit-history",
    "capability": "Audit history of the generated services' writes",
-   "cases": [],
-   "gaps": {},
+   "cases": [
+    "own/audit-events"
+   ],
+   "gaps": {
+    "csharp": {
+     "state": "missing",
+     "why": "The audit table can be used, but no code is written that fills it.",
+     "instead": "Write the audit row yourself, in the same transaction as the change."
+    },
+    "java": {
+     "state": "missing",
+     "why": "The audit table can be used, but no code is written that fills it.",
+     "instead": "Write the audit row yourself, in the same transaction as the change."
+    },
+    "kotlin": {
+     "state": "missing",
+     "why": "The audit table can be used, but no code is written that fills it.",
+     "instead": "Write the audit row yourself, in the same transaction as the change."
+    },
+    "python": {
+     "state": "missing",
+     "why": "The audit table can be used, but no code is written that fills it.",
+     "instead": "Write the audit row yourself, in the same transaction as the change."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "The audit table can be used, but no code is written that fills it.",
+     "instead": "Write the audit row yourself, in the same transaction as the change."
+    }
+   },
    "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "java",
     "kotlin",
@@ -2309,9 +3496,44 @@
   {
    "id": "iam-policy",
    "capability": "Generated authorization policy over the iam library's roles",
-   "cases": [],
-   "gaps": {},
+   "cases": [
+    "own/iam-policy"
+   ],
+   "gaps": {
+    "csharp": {
+     "state": "missing",
+     "why": "The tables for users and roles can be used, but no policy is written that reads them.",
+     "instead": "Write the policy behind the generated guard yourself."
+    },
+    "java": {
+     "state": "missing",
+     "why": "The tables for users and roles can be used, but no policy is written that reads them.",
+     "instead": "Write the policy behind the generated guard yourself."
+    },
+    "kotlin": {
+     "state": "missing",
+     "why": "The tables for users and roles can be used, but no policy is written that reads them.",
+     "instead": "Write the policy behind the generated guard yourself."
+    },
+    "python": {
+     "state": "missing",
+     "why": "The tables for users and roles can be used, but no policy is written that reads them.",
+     "instead": "Write the policy behind the generated guard yourself."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "The tables for users and roles can be used, but no policy is written that reads them.",
+     "instead": "Write the policy behind the generated guard yourself."
+    }
+   },
    "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "java",
     "kotlin",
@@ -2322,9 +3544,44 @@
   {
    "id": "entity-barrel",
    "capability": "One module re-exporting every generated entity",
-   "cases": [],
-   "gaps": {},
+   "cases": [
+    "own/entity-barrel"
+   ],
+   "gaps": {
+    "csharp": {
+     "state": "missing",
+     "why": "No one file that gives every entity again is written.",
+     "instead": "Import each entity from its own file."
+    },
+    "java": {
+     "state": "missing",
+     "why": "No one file that gives every entity again is written.",
+     "instead": "Import each entity from its own file."
+    },
+    "kotlin": {
+     "state": "missing",
+     "why": "No one file that gives every entity again is written.",
+     "instead": "Import each entity from its own file."
+    },
+    "python": {
+     "state": "missing",
+     "why": "No one file that gives every entity again is written.",
+     "instead": "Import each entity from its own file."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "No one file that gives every entity again is written.",
+     "instead": "Import each entity from its own file."
+    }
+   },
    "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "java",
     "kotlin",
@@ -2361,7 +3618,10 @@
   {
    "id": "second-spelling",
    "capability": "Generated constants for every metadata-derived value",
-   "cases": [],
+   "cases": [
+    "full-name-conformance/expected",
+    "rules-names-conformance/expected"
+   ],
    "gaps": {}
   },
   {
@@ -2469,9 +3729,24 @@
     "api-contract-conformance/scenarios/update-partial-omitted-field-survives",
     "api-contract-conformance/scenarios/update-patch-and-put",
     "api-contract-conformance/scenarios/validation-lists-issues",
-    "api-contract-conformance/scenarios/writeonce-patch-stripped"
+    "api-contract-conformance/scenarios/writeonce-patch-stripped",
+    "api-contract-conformance/text-sort-case/scenarios/sort-text-case-cursor",
+    "api-contract-conformance/text-sort-case/scenarios/sort-text-case-cursor-nulls",
+    "api-contract-conformance/text-sort-case/scenarios/sort-text-case-insensitive",
+    "api-contract-conformance/text-sort-case/scenarios/sort-text-case-multi-key",
+    "api-contract-conformance/text-sort-case/scenarios/sort-text-case-refusals",
+    "api-contract-conformance/text-sort-case/scenarios/sort-text-case-sensitive",
+    "api-contract-conformance/text-sort-case/scenarios/sort-text-case-unmarked-refused"
    ],
-   "gaps": {}
+   "gaps": {},
+   "asks": [
+    "typescript",
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "list-surface",
@@ -2633,9 +3908,27 @@
     "list-query-conformance/cases#with-more-and-next",
     "list-query-conformance/cases#with-more-true",
     "list-query-conformance/cases#with-next",
-    "list-query-conformance/cases#with-next-true"
+    "list-query-conformance/cases#with-next-true",
+    "own/list-query-generated"
    ],
-   "gaps": {}
+   "gaps": {
+    "java": {
+     "state": "partly",
+     "why": "The generated route reads the parameters. You write the repository that runs them.",
+     "instead": "Use `ListQuerySql` in your repository.",
+     "without": [
+      "own/list-query-generated"
+     ]
+    },
+    "python": {
+     "state": "partly",
+     "why": "The generated route reads the parameters. The default repository stops on search, `or` and `and` filters, and several sorts.",
+     "instead": "Write `list_query` and `count_query` in your repository.",
+     "without": [
+      "own/list-query-generated"
+     ]
+    }
+   }
   },
   {
    "id": "orm-wiring",
@@ -2657,14 +3950,57 @@
    },
    "ungenerated": [
     "python"
+   ],
+   "asks": [
+    "typescript",
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
    ]
   },
   {
    "id": "prisma-schema",
    "capability": "A Prisma schema from the model",
-   "cases": [],
-   "gaps": {},
+   "cases": [
+    "own/prisma-schema"
+   ],
+   "gaps": {
+    "csharp": {
+     "state": "missing",
+     "why": "Prisma is a TypeScript library.",
+     "instead": "Use the generated data access of this language."
+    },
+    "java": {
+     "state": "missing",
+     "why": "Prisma is a TypeScript library.",
+     "instead": "Use the generated data access of this language."
+    },
+    "kotlin": {
+     "state": "missing",
+     "why": "Prisma is a TypeScript library.",
+     "instead": "Use the generated data access of this language."
+    },
+    "python": {
+     "state": "missing",
+     "why": "Prisma is a TypeScript library.",
+     "instead": "Use the generated data access of this language."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "Prisma is a TypeScript library.",
+     "instead": "Use the generated data access of this language."
+    }
+   },
    "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "java",
     "kotlin",
@@ -2675,9 +4011,44 @@
   {
    "id": "plain-contracts",
    "capability": "Contracts and parsers with no run-time dependency",
-   "cases": [],
-   "gaps": {},
+   "cases": [
+    "own/plain-contracts"
+   ],
+   "gaps": {
+    "csharp": {
+     "state": "missing",
+     "why": "No types and parsers that import nothing are written.",
+     "instead": "Use the generated types and validators of this language."
+    },
+    "java": {
+     "state": "missing",
+     "why": "No types and parsers that import nothing are written.",
+     "instead": "Use the generated types and validators of this language."
+    },
+    "kotlin": {
+     "state": "missing",
+     "why": "No types and parsers that import nothing are written.",
+     "instead": "Use the generated types and validators of this language."
+    },
+    "python": {
+     "state": "missing",
+     "why": "No types and parsers that import nothing are written.",
+     "instead": "Use the generated types and validators of this language."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "No types and parsers that import nothing are written.",
+     "instead": "Use the generated types and validators of this language."
+    }
+   },
    "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "java",
     "kotlin",
@@ -2688,9 +4059,44 @@
   {
    "id": "node-sqlite",
    "capability": "SQLite queries and DDL with no added package (`node:sqlite`)",
-   "cases": [],
-   "gaps": {},
+   "cases": [
+    "own/node-sqlite"
+   ],
+   "gaps": {
+    "csharp": {
+     "state": "missing",
+     "why": "`node:sqlite` is part of Node.js.",
+     "instead": "Use the generated data access of this language."
+    },
+    "java": {
+     "state": "missing",
+     "why": "`node:sqlite` is part of Node.js.",
+     "instead": "Use the generated data access of this language."
+    },
+    "kotlin": {
+     "state": "missing",
+     "why": "`node:sqlite` is part of Node.js.",
+     "instead": "Use the generated data access of this language."
+    },
+    "python": {
+     "state": "missing",
+     "why": "`node:sqlite` is part of Node.js.",
+     "instead": "Use the generated data access of this language."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "`node:sqlite` is part of Node.js.",
+     "instead": "Use the generated data access of this language."
+    }
+   },
    "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "java",
     "kotlin",
@@ -2701,9 +4107,44 @@
   {
    "id": "kotlin-spring-startup",
    "capability": "Spring wiring for the generated surface",
-   "cases": [],
-   "gaps": {},
+   "cases": [
+    "own/kotlin-spring-startup"
+   ],
+   "gaps": {
+    "java": {
+     "state": "missing",
+     "why": "No Spring configuration is written.",
+     "instead": "Register the generated classes in your own Spring configuration."
+    },
+    "typescript": {
+     "state": "missing",
+     "why": "Spring is a library for Java and Kotlin.",
+     "instead": "Mount the generated routes where your app starts."
+    },
+    "csharp": {
+     "state": "missing",
+     "why": "Spring is a library for Java and Kotlin.",
+     "instead": "Mount the generated routes where your app starts."
+    },
+    "python": {
+     "state": "missing",
+     "why": "Spring is a library for Java and Kotlin.",
+     "instead": "Mount the generated routes where your app starts."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "Spring is a library for Java and Kotlin.",
+     "instead": "Mount the generated routes where your app starts."
+    }
+   },
    "ungenerated": [
+    "typescript",
+    "csharp",
+    "java",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "typescript",
     "csharp",
     "java",
@@ -2735,7 +4176,13 @@
     "kotlin": {
      "through": "java"
     }
-   }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "contract-emitters",
@@ -2802,19 +4249,67 @@
     "kotlin",
     "python",
     "rust"
+   ],
+   "asks": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
    ]
   },
   {
    "id": "object-manager",
    "capability": "A metadata-driven runtime data-access tier (ObjectManager)",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "own/object-manager"
+   ],
+   "gaps": {
+    "csharp": {
+     "state": "missing",
+     "why": "C# reads and writes through EF Core.",
+     "instead": "Use the generated `AppDbContext`."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "Rust reads and writes through its generated store.",
+     "instead": "Use the generated store."
+    }
+   }
   },
   {
    "id": "three-way-merge",
    "capability": "Hand-edit-preserving regeneration by three-way merge",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "own/three-way-merge"
+   ],
+   "gaps": {
+    "csharp": {
+     "state": "missing",
+     "why": "`gen` does not merge your edit into the new file. It stops and names the file.",
+     "instead": "Copy the generator into your project with `eject`, and change it there."
+    },
+    "java": {
+     "state": "missing",
+     "why": "`gen` does not merge your edit into the new file. It stops and names the file.",
+     "instead": "Copy the generator into your project with `eject`, and change it there."
+    },
+    "kotlin": {
+     "state": "missing",
+     "why": "`gen` does not merge your edit into the new file. It stops and names the file.",
+     "instead": "Copy the generator into your project with `eject`, and change it there."
+    },
+    "python": {
+     "state": "missing",
+     "why": "`gen` does not merge your edit into the new file. It stops and names the file.",
+     "instead": "Copy the generator into your project with `eject`, and change it there."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "`gen` does not merge your edit into the new file. It stops and names the file.",
+     "instead": "Copy the generator into your project with `eject`, and change it there."
+    }
+   }
   },
   {
    "id": "schema-migrate",
@@ -2861,31 +4356,130 @@
      "why": "Only the Node tool compares the model with a database.",
      "instead": "Run `npx meta migrate`, or give the output of `npx meta schema` to your own migration tool."
     }
-   }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "validate-document",
    "capability": "Checking a JSON document against an object from the command line (`meta validate`)",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "own/validate-document"
+   ],
+   "gaps": {
+    "csharp": {
+     "state": "missing",
+     "why": "The tool has no command that checks a JSON document.",
+     "instead": "Run `npx meta validate`, which reads the same model."
+    },
+    "java": {
+     "state": "missing",
+     "why": "The tool has no command that checks a JSON document.",
+     "instead": "Run `npx meta validate`, which reads the same model."
+    },
+    "kotlin": {
+     "state": "missing",
+     "why": "The tool has no command that checks a JSON document.",
+     "instead": "Run `npx meta validate`, which reads the same model."
+    },
+    "python": {
+     "state": "missing",
+     "why": "The tool has no command that checks a JSON document.",
+     "instead": "Run `npx meta validate`, which reads the same model."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "The tool has no command that checks a JSON document.",
+     "instead": "Run `npx meta validate`, which reads the same model."
+    }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "mysql-codegen",
    "capability": "MySQL as a codegen dialect",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "own/mysql-codegen"
+   ],
+   "gaps": {
+    "java": {
+     "state": "missing",
+     "why": "Java generates no data access that runs SQL.",
+     "instead": "Use the run-time library (`ObjectManagerDB`), which runs on MySQL."
+    },
+    "python": {
+     "state": "missing",
+     "why": "Python generates no data access.",
+     "instead": "Use the run-time library (`ObjectManagerDb`), which runs on MySQL."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "The generated store runs on PostgreSQL and SQLite only.",
+     "instead": "Use PostgreSQL or SQLite."
+    }
+   }
   },
   {
    "id": "mysql-runtime",
    "capability": "MySQL in the runtime data-access tier",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "own/mysql-runtime"
+   ],
+   "gaps": {
+    "csharp": {
+     "state": "missing",
+     "why": "C# has no run-time data access (`ObjectManager`).",
+     "instead": "Use the generated `AppDbContext` with an EF Core provider for MySQL."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "The store runs on PostgreSQL and SQLite only.",
+     "instead": "Use PostgreSQL or SQLite."
+    }
+   }
   },
   {
    "id": "d1",
    "capability": "Cloudflare D1 as a migration target",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "own/d1"
+   ],
+   "gaps": {
+    "csharp": {
+     "state": "missing",
+     "why": "The tool has no `migrate` command.",
+     "instead": "Run `npx meta migrate`, which reads the same model."
+    },
+    "java": {
+     "state": "missing",
+     "why": "The tool has no `migrate` command.",
+     "instead": "Run `npx meta migrate`, which reads the same model."
+    },
+    "kotlin": {
+     "state": "missing",
+     "why": "The tool has no `migrate` command.",
+     "instead": "Run `npx meta migrate`, which reads the same model."
+    },
+    "python": {
+     "state": "missing",
+     "why": "The tool has no `migrate` command.",
+     "instead": "Run `npx meta migrate`, which reads the same model."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "The tool has no `migrate` command.",
+     "instead": "Run `npx meta migrate`, which reads the same model."
+    }
+   }
   },
   {
    "id": "table-per-hierarchy",
@@ -2906,6 +4500,7 @@
     "api-contract-conformance/tph/scenarios/tph-update-explicit-null-clears",
     "api-contract-conformance/tph/scenarios/tph-validation-lists-issues",
     "api-contract-conformance/tph/scenarios/tph-writeonce-patch-stripped",
+    "own/string-discriminator",
     "persistence-conformance/queries/tph-delete-many-one-subtype",
     "persistence-conformance/queries/tph-insert-then-find-by-id",
     "persistence-conformance/queries/tph-insert-three-subtypes-list",
@@ -2914,6 +4509,14 @@
     "persistence-conformance/queries/tph-update-subtype-only-column"
    ],
    "gaps": {
+    "kotlin": {
+     "state": "partly",
+     "why": "Generation stops when the field that names the kind is text.",
+     "instead": "Use `field.enum` for that field.",
+     "without": [
+      "own/string-discriminator"
+     ]
+    },
     "python": {
      "state": "partly",
      "why": "The run-time library has no delete with a filter.",
@@ -3041,29 +4644,51 @@
     "csharp": {
      "state": "refused",
      "why": "The generators stop while `api.rowCheck` is set, because no code would check the loaded row.",
-     "instead": "Write the check in your own service, or generate the service with the TypeScript tool."
+     "instead": "Write the check in your own service, or generate the service with the TypeScript tool.",
+     "tells": [
+      "api.rowCheck"
+     ]
     },
     "java": {
      "state": "refused",
      "why": "The generators stop while `api.rowCheck` is set, because no code would check the loaded row.",
-     "instead": "Write the check in your own service, or generate the service with the TypeScript tool."
+     "instead": "Write the check in your own service, or generate the service with the TypeScript tool.",
+     "tells": [
+      "api.rowCheck"
+     ]
     },
     "kotlin": {
      "state": "refused",
      "why": "The generators stop while `api.rowCheck` is set, because no code would check the loaded row.",
-     "instead": "Write the check in your own service, or generate the service with the TypeScript tool."
+     "instead": "Write the check in your own service, or generate the service with the TypeScript tool.",
+     "tells": [
+      "api.rowCheck"
+     ]
     },
     "python": {
      "state": "refused",
      "why": "The generators stop while `api.rowCheck` is set, because no code would check the loaded row.",
-     "instead": "Write the check in your own service, or generate the service with the TypeScript tool."
+     "instead": "Write the check in your own service, or generate the service with the TypeScript tool.",
+     "tells": [
+      "api.rowCheck"
+     ]
     },
     "rust": {
      "state": "refused",
      "why": "The generators stop while `api.rowCheck` is set, because no code would check the loaded row.",
-     "instead": "Write the check in your own service, or generate the service with the TypeScript tool."
+     "instead": "Write the check in your own service, or generate the service with the TypeScript tool.",
+     "tells": [
+      "api.rowCheck"
+     ]
     }
-   }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "tenancy",
@@ -3104,34 +4729,57 @@
     "csharp": {
      "state": "refused",
      "why": "The generators stop while `tenancy` is set, because the generated queries would not be limited to one tenant.",
-     "instead": "Limit the queries in your own data access, or generate it with the TypeScript tool."
+     "instead": "Limit the queries in your own data access, or generate it with the TypeScript tool.",
+     "tells": [
+      "tenancy"
+     ]
     },
     "java": {
      "state": "refused",
      "why": "The generators stop while `tenancy` is set, because the generated queries would not be limited to one tenant.",
-     "instead": "Limit the queries in your own data access, or generate it with the TypeScript tool."
+     "instead": "Limit the queries in your own data access, or generate it with the TypeScript tool.",
+     "tells": [
+      "tenancy"
+     ]
     },
     "kotlin": {
      "state": "refused",
      "why": "The generators stop while `tenancy` is set, because the generated queries would not be limited to one tenant.",
-     "instead": "Limit the queries in your own data access, or generate it with the TypeScript tool."
+     "instead": "Limit the queries in your own data access, or generate it with the TypeScript tool.",
+     "tells": [
+      "tenancy"
+     ]
     },
     "python": {
      "state": "refused",
      "why": "The generators stop while `tenancy` is set, because the generated queries would not be limited to one tenant.",
-     "instead": "Limit the queries in your own data access, or generate it with the TypeScript tool."
+     "instead": "Limit the queries in your own data access, or generate it with the TypeScript tool.",
+     "tells": [
+      "tenancy"
+     ]
     },
     "rust": {
      "state": "refused",
      "why": "The generators stop while `tenancy` is set, because the generated queries would not be limited to one tenant.",
-     "instead": "Limit the queries in your own data access, or generate it with the TypeScript tool."
+     "instead": "Limit the queries in your own data access, or generate it with the TypeScript tool.",
+     "tells": [
+      "tenancy"
+     ]
     }
-   }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "call-timers",
    "capability": "Timings of every generated call (`timers.generate`)",
    "cases": [
+    "own/timers-data-access",
     "timers-endpoint-conformance/cases#accept-envelope-q-zero-returns-text",
     "timers-endpoint-conformance/cases#accept-json-q-zero-returns-text",
     "timers-endpoint-conformance/cases#accept-q-prefers-envelope-over-json",
@@ -3168,7 +4816,34 @@
     "timers-endpoint-conformance/cases#refuse-unknown-field",
     "timers-endpoint-conformance/cases#refuse-zero-top"
    ],
-   "gaps": {}
+   "gaps": {
+    "csharp": {
+     "state": "partly",
+     "why": "The routes and services are timed. Database calls are not.",
+     "instead": "Read the database times from the logging of EF Core.",
+     "without": [
+      "own/timers-data-access"
+     ],
+     "tells": [
+      "timers.generate"
+     ]
+    },
+    "python": {
+     "state": "partly",
+     "why": "The routes, the services and the run-time library are timed. Python generates no data access, so your own repository is not.",
+     "instead": "Use the run-time library in your repository, or time its calls yourself.",
+     "without": [
+      "own/timers-data-access"
+     ],
+     "tells": [
+      "timers.generate"
+     ]
+    }
+   },
+   "asks": [
+    "csharp",
+    "python"
+   ]
   },
   {
    "id": "wire-format",
@@ -4025,6 +5700,7 @@
     "conformance/xpkg-node-level-package-no-root-package",
     "conformance/xpkg-origin-passthrough",
     "conformance/xpkg-relationship-objectref",
+    "screen-map-conformance/expected",
     "yaml-conformance/error-yaml-coerced-bool-in-int",
     "yaml-conformance/error-yaml-coerced-bool-in-string",
     "yaml-conformance/error-yaml-coerced-bool-in-stringarray",
@@ -4200,35 +5876,70 @@
     "csharp": {
      "state": "missing",
      "why": "Only the Node tool finds a dependency in a package manager. This tool compares one it can reach by `path`, and reports any other as `unresolved`.",
-     "instead": "Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it."
+     "instead": "Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it.",
+     "quiet": "The tool reports each dependency it cannot reach as `unresolved`."
     },
     "java": {
      "state": "missing",
      "why": "Only the Node tool finds a dependency in a package manager. This tool compares one it can reach by `path`, and reports any other as `unresolved`.",
-     "instead": "Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it."
+     "instead": "Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it.",
+     "quiet": "The tool reports each dependency it cannot reach as `unresolved`."
     },
     "kotlin": {
      "state": "missing",
      "why": "Only the Node tool finds a dependency in a package manager. This tool compares one it can reach by `path`, and reports any other as `unresolved`.",
-     "instead": "Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it."
+     "instead": "Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it.",
+     "quiet": "The tool reports each dependency it cannot reach as `unresolved`."
     },
     "python": {
      "state": "missing",
      "why": "Only the Node tool finds a dependency in a package manager. This tool compares one it can reach by `path`, and reports any other as `unresolved`.",
-     "instead": "Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it."
+     "instead": "Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it.",
+     "quiet": "The tool reports each dependency it cannot reach as `unresolved`."
     },
     "rust": {
      "state": "missing",
      "why": "Only the Node tool finds a dependency in a package manager. This tool compares one it can reach by `path`, and reports any other as `unresolved`.",
-     "instead": "Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it."
+     "instead": "Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it.",
+     "quiet": "The tool reports each dependency it cannot reach as `unresolved`."
     }
-   }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "rust"
+   ]
   },
   {
    "id": "libraries",
    "capability": "Ready-made models switched on by name (`libraries`)",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "own/libraries-from-config",
+    "requirement-check-conformance/coverage-library-only-not-measured",
+    "requirement-check-conformance/coverage-library-overlay-does-not-activate",
+    "requirement-check-conformance/coverage-library-plus-project",
+    "requirement-check-conformance/ledger-empty-library-only"
+   ],
+   "gaps": {
+    "java": {
+     "state": "partly",
+     "why": "The Maven plugin does not read `libraries` in `.metaobjects/config.json`.",
+     "instead": "List the library under `<loader><libraries>` in `pom.xml`.",
+     "without": [
+      "own/libraries-from-config"
+     ],
+     "tells": [
+      "libraries"
+     ]
+    },
+    "kotlin": {
+     "through": "java"
+    }
+   },
+   "asks": [
+    "java",
+    "kotlin"
+   ]
   },
   {
    "id": "format-metadata",
@@ -4257,13 +5968,50 @@
     "kotlin": {
      "through": "java"
     }
-   }
+   },
+   "asks": [
+    "rust"
+   ]
   },
   {
    "id": "upgrade-metadata",
    "capability": "Rewriting a model that an older release accepted (`meta upgrade`)",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "own/upgrade-metadata"
+   ],
+   "gaps": {
+    "csharp": {
+     "state": "missing",
+     "why": "The tool has no `upgrade` command.",
+     "instead": "Run `npx meta upgrade`, which rewrites the same model files."
+    },
+    "java": {
+     "state": "missing",
+     "why": "The tool has no `upgrade` command.",
+     "instead": "Run `npx meta upgrade`, which rewrites the same model files."
+    },
+    "kotlin": {
+     "state": "missing",
+     "why": "The tool has no `upgrade` command.",
+     "instead": "Run `npx meta upgrade`, which rewrites the same model files."
+    },
+    "python": {
+     "state": "missing",
+     "why": "The tool has no `upgrade` command.",
+     "instead": "Run `npx meta upgrade`, which rewrites the same model files."
+    },
+    "rust": {
+     "state": "missing",
+     "why": "The tool has no `upgrade` command.",
+     "instead": "Run `npx meta upgrade`, which rewrites the same model files."
+    }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "skip-unchanged",
@@ -4375,8 +6123,49 @@
   {
    "id": "own-a-generator",
    "capability": "Copying a shipped generator into the project, or starting a new one (`eject`, `generator`)",
-   "cases": [],
-   "gaps": {}
+   "cases": [
+    "own/eject",
+    "own/generator-new"
+   ],
+   "gaps": {
+    "csharp": {
+     "state": "partly",
+     "why": "No command starts a new, empty generator.",
+     "instead": "Copy a shipped generator with `eject`, and change it.",
+     "without": [
+      "own/generator-new"
+     ]
+    },
+    "java": {
+     "state": "partly",
+     "why": "No command starts a new, empty generator.",
+     "instead": "Copy a shipped generator with `eject`, and change it.",
+     "without": [
+      "own/generator-new"
+     ]
+    },
+    "kotlin": {
+     "state": "partly",
+     "why": "No command starts a new, empty generator.",
+     "instead": "Copy a shipped generator with `eject`, and change it.",
+     "without": [
+      "own/generator-new"
+     ]
+    },
+    "rust": {
+     "state": "partly",
+     "why": "No command starts a new, empty generator.",
+     "instead": "Copy a shipped generator with `eject`, and change it.",
+     "without": [
+      "own/generator-new"
+     ]
+    }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "rust"
+   ]
   },
   {
    "id": "rules-gate",

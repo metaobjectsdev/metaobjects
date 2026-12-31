@@ -213,37 +213,47 @@ the recommended tier, and `meta init` picks up from there.
 
 ## Capability matrix
 
-| Feature | TS | Java | Kotlin | C# | Python | Rust |
-|---|---|---|---|---|---|---|
-| Entities + fields | Yes | Yes | Yes | Yes | Yes | Yes |
-| Relationships + FK | Yes | Yes | Yes (composite-FK relationships omitted) | Yes | Loader yes; codegen partial | Yes (TPH-scoped M:N routes generated, not yet run against the shared API tests) |
-| Source kinds (`table` / `view`) | Yes | Yes | Yes | Yes | Loader yes; codegen partial | Yes (projection/report routes generated, not yet run against the shared API tests) |
-| Source kinds (`storedProc` / `tableFunction` / `materializedView`) | Yes | `materializedView` yes; `storedProc` / `tableFunction` loader only | `materializedView` and `storedProc` yes; `tableFunction` loader only | Yes | `materializedView` yes; `storedProc` / `tableFunction` loader only | Loader yes; no codegen |
-| `field.currency` / `field.enum` | Yes | Yes | Yes | Yes | Yes | Yes |
-| `field.object` + `@storage=flattened` | Yes | Yes | Yes (per-sub-field columns) | Yes (EF Core `OwnsOne`) | Loader yes; codegen partial | Loader + model yes; flattened refused in store |
-| Templates + render (FR-004) | Yes | Yes | Yes (wraps Java) | Yes | Yes | Yes |
-| Payload-VO codegen (the value object's own type, ADR-0056) | Yes (`entityFile()`) | Yes (`SpringValueObjectGenerator`) | Yes (`KotlinEntityGenerator`) | Yes (`EntityGenerator`) | Yes (`entity`) | Yes (`entity`) |
-| Migration emission | `meta migrate` (Postgres / SQLite / D1) | Via TS toolchain (`@metaobjectsdev/cli migrate`) | Via TS toolchain (`@metaobjectsdev/cli migrate`) | Via TS toolchain (ADR-0015) | Via TS toolchain (ADR-0015) | Via TS toolchain (ADR-0015) |
-| DB-drift verify | `meta verify --db <url>` | Through the TypeScript CLI (ADR-0015) | Through the TypeScript CLI (ADR-0015) | Through the TypeScript CLI (ADR-0015) | Through the TypeScript CLI (ADR-0015) | Through the TypeScript CLI (ADR-0015) |
-| Codegen-drift verify | `meta verify` | `mvn metaobjects:verify` | `mvn metaobjects:verify` (via Java) | `dotnet meta verify` | `metaobjects verify` | `cargo meta verify` |
-| Prisma schema (`orm: "prisma"`, #479) | `prismaSchemaFile()` writes `schema.prisma` (Postgres / MySQL / SQLite); `verify --codegen` and `verify --db` gate it | No | No | No | No | No |
-| Template-drift verify | Yes | Yes (`Verify.check`) | Yes (via Java) | Yes (`dotnet meta verify`) | Yes (`metaobjects verify`) | Yes (`cargo meta verify --templates`) |
-| YAML authoring (sigil-free → JSON) | Yes | Yes | Yes (via Java) | Yes | Yes | Yes |
-| Capability requirements (`requirement.*`) | `meta verify` gate + authoring lint; `requirementTests()` stubs | `mvn metaobjects:verify` gate; JUnit Jupiter `requirement-tests` | Gate via the Java Maven goal; JUnit Jupiter `requirement-tests` | `dotnet meta verify` gate; xUnit `requirement-tests` | `metaobjects verify` gate; pytest `requirement-tests` | `cargo meta verify` gate (incl. JUnit XML); `requirement-tests` |
-| Reporting vocabulary (`dimension` / `measure` / `segment` / `object.report`, FR-044) | Registered; a view-backed report becomes a SQL view in `meta migrate`, is read by `ObjectManager`, and gets generated read-only list routes and a TanStack list hook (no grid or form); the `cube-model` generator writes the vocabulary as Cube data-model files | Registered; OMDB reads a view-backed report; generates a read-only Spring controller, DTO, repository and filter allowlist | Registered (via Java); generates an Exposed table object, a row data class, a filter allowlist and a read-only Spring controller per view-backed report | Registered; generates a keyless EF Core row type, read-only routes and a filter allowlist per view-backed report | Registered; `ObjectManager` reads a view-backed report; generates a Pydantic row model, a read-only FastAPI router and a filter allowlist | Registered; generates a read-only struct and sqlx repository read per view-backed report, and a read-only list route (`service-routes`, with `?format=csv`; pages like an entity list; not yet run against the shared API tests); client pending |
-| Libraries (`libraries: [...]`) | Yes | Yes (via `pom.xml` `<loader><libraries>`, not `config.json`) | Yes (via `pom.xml` `<loader><libraries>`, not `config.json`) | Yes (explicit namespace required) | Yes (`iam/db` needs `pydantic[email]`) | Yes |
-| Metadata dependencies (`dependencies`) | Yes (`meta deps sync` & `verify --deps`: `path`, `npm`, `python`, `maven`, `nuget`) | Loads synced snapshot; `verify` deps checks `path` only (package transports & `deps sync` via Node) | Yes (via Java) | Loads synced snapshot; `verify --deps` checks `path` only (package transports & `deps sync` via Node) | Loads synced snapshot; `verify --deps` checks `path` only (package transports & `deps sync` via Node) | Loads synced snapshot; `verify --deps` checks `path` only (package transports & `deps sync` via Node; no Cargo transport) |
-| Runtime metadata (ObjectManager-style) | Yes (`runtime-ts`) | Yes (OMDB) | Yes (via Java OMDB + Exposed) | Roadmap | Yes (ObjectManager) | No (generated sqlx store crates; no ObjectManager) |
-| React / Angular UI client (browser) | React: **published** (`@metaobjectsdev/react` + `@metaobjectsdev/tanstack`), codegen + runtime. Angular 18: **source-only by decision** ([ADR-0048](spec/decisions/ADR-0048-angular-tier-source-only.md)) — `@metaobjectsdev/angular` + `@metaobjectsdev/codegen-ts-angular` build in-repo on their own `0.6.x` line but are deliberately not on npm (`npm i @metaobjectsdev/angular` will 404) until they meet the ADR's promotion bar. Consume them from source. | Consumes TS client via REST | Consumes TS client via REST | Consumes TS client via REST | Consumes TS client via REST | Consumes TS client via REST |
-| Own a generator (`eject`) | Yes (`meta eject`) | Yes (`mvn metaobjects:eject`) | Yes (`mvn metaobjects:eject`) | Yes (`dotnet meta eject`) | Yes (`metaobjects eject`) | Yes (`cargo meta eject`) |
-| Cross-port REST routes for the client (reference generators) | Generated (`routesFile()` → Fastify) | Generated (`SpringControllerGenerator` → Spring `@RestController`, incl. filter/sort; consumer implements repository) | Generated (`KotlinSpringControllerGenerator` → Spring `@RestController`, incl. filter/sort) | Generated (`RoutesGenerator` → ASP.NET Minimal API; sorts unmarked fields unless `RoutesSort.Declared`) | Generated (`router_generator` → FastAPI `APIRouter`, parses list query; default repo raises `UnsupportedListQuery` until implemented) | Generated (`service-routes` → axum; core, write-through, secret-fields, list-query, rules, key-types, M:N; TPH, projection and report routes are generated; their shared API tests, TPH-scoped M:N, jsonb, decimal and duration are not yet run) |
+<!-- shared:start capability-matrix — generated from agent-context/shared/capabilities.yaml; edit that, not this block -->
+| Feature | TypeScript | C# | Java | Kotlin | Python | Rust |
+| --- | --- | --- | --- | --- | --- | --- |
+| [Entity classes and their data-transfer shapes](docs/features/language-differences.md#object-entity) | Works | Works | Works | Works | Works | Partly |
+| [One-to-many and many-to-one relationships](docs/features/language-differences.md#relationship-fk) | Works | Works | Partly | Partly | Partly | Missing |
+| [Many-to-many relationships](docs/features/language-differences.md#relationship-m2m) | Works | Works | Works | Works | Works | Partly |
+| [Several kinds of one entity in one table (`@discriminator`)](docs/features/language-differences.md#table-per-hierarchy) | Works | Works | Works | Partly | Partly | Partly |
+| [Declared views and read-views](docs/features/language-differences.md#source-views) | Works | Works | Works | Works | Works | Works |
+| [Stored procedures and table functions](docs/features/language-differences.md#callable-sources) | Works | Works | Missing | Partly | Missing | Missing |
+| [Owned value-object fields](docs/features/language-differences.md#field-object) | Works | Works | Partly | Partly | Partly | Partly |
+| [Generated REST routes with the filter, sort and paging grammar](docs/features/language-differences.md#rest-routes) | Works | Works | Works | Works | Works | Works |
+| [The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating)](docs/features/language-differences.md#list-surface) | Works | Works | Partly | Works | Partly | Works |
+| [Prompt render, payload and the reply parser](docs/features/language-differences.md#template-prompt) | Works | Works | Works | Works | Works | Works |
+| [Jinja template bodies](docs/features/language-differences.md#jinja-bodies) | Works | Refused | Refused | Refused | Works | Refused |
+| [Business rules enforced in a generated service layer](docs/features/language-differences.md#business-rules-services) | Works | Refused | Refused | Refused | Refused | Works |
+| [Declared reports served as read-only list routes](docs/features/language-differences.md#reports) | Works | Works | Works | Works | Works | Partly |
+| [Tenant scoping of generated reads and writes (the `tenancy` block)](docs/features/language-differences.md#tenancy) | Works | Refused | Refused | Refused | Refused | Refused |
+| [A metadata-driven runtime data-access tier (ObjectManager)](docs/features/language-differences.md#object-manager) | Works | Missing | Works | Works | Works | Missing |
+| [Reading and checking a model](docs/features/language-differences.md#load-model) | Works | Partly | Works | Works | Works | Works |
+| [The requirement gate in `verify`](docs/features/language-differences.md#requirement-gate) | Works | Works | Works | Works | Works | Works |
+| [Generating nothing when nothing changed, and saying what differs (`gen`, `verify --codegen`)](docs/features/language-differences.md#skip-unchanged) | Works | Works | Works | Works | Partly | Partly |
+| [Schema migrations and live-database drift (`meta migrate`, `verify --db`)](docs/features/language-differences.md#schema-migrate) | Works | Missing | Missing | Missing | Missing | Missing |
+| [Ready-made models switched on by name (`libraries`)](docs/features/language-differences.md#libraries) | Works | Works | Partly | Partly | Works | Works |
+| [Using a model another repository published (`dependencies`)](docs/features/language-differences.md#model-dependencies) | Works | Works | Works | Works | Works | Works |
+| [Copying a shipped generator into the project, or starting a new one (`eject`, `generator`)](docs/features/language-differences.md#own-a-generator) | Works | Partly | Partly | Partly | Works | Partly |
+| [Web forms, grids and data hooks](docs/features/language-differences.md#web-forms-grids-hooks) | Works | Missing | Missing | Missing | Missing | Missing |
+<!-- shared:end capability-matrix -->
 
-A "Yes" means the feature is covered by the shared conformance corpora at
-[`fixtures/`](fixtures/) for that port, or by a port-local test of equivalent
-scope. For rows that describe generated code, the coverage is of the reference
-generators on their fixtures — a quality check on the generators, not a promise
-about the code in your repo. A "partial" means the loader recognizes the metamodel feature but the
-codegen / runtime tier doesn't fully exercise it yet.
+This is a short selection. [What differs by language](docs/features/language-differences.md) has every
+feature, with the reason for each gap and what to use instead. Both tables are written from one list.
+"Works" means a test passed in that language's own test run: a shared case in [`fixtures/`](fixtures/),
+or a test of its own. A check on every pull request compares the list with the tests that ran. For
+generated code this says that the reference generators are tested; it is no promise about the code in
+your repo. "Partly" means that a part is missing, and "Refused" that the tool stops with a message.
+"Not tested" means that the code is there and no test proves it.
+
+Schema migrations and the check of a live database run in the Node `meta` for every language
+([ADR-0015](spec/decisions/ADR-0015-single-shared-migrate-engine.md)). The React packages are on npm.
+The Angular 18 packages are source-only by decision
+([ADR-0048](spec/decisions/ADR-0048-angular-tier-source-only.md)): they build in this repository on their
+own `0.6.x` line, and `npm i @metaobjectsdev/angular` answers 404.
 
 The React and Angular UI clients are TypeScript-only by construction (the
 browser is TS-native) but are **universal** — see

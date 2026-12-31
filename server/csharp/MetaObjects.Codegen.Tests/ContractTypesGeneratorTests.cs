@@ -142,6 +142,7 @@ public class ContractTypesGeneratorTests
         Assert.Contains("Title", Errors(Create("""{"title": "this title is far too long", "quantity": 2}""")));
         Assert.Contains("Quantity", Errors(Create("""{"title": "a", "quantity": 100}""")));
         Assert.Contains("Title", Errors(Create("""{"title": "", "quantity": 2}""")));
+        Proof.Case("own/contract-types");
     }
 
     [Fact]

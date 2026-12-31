@@ -1,6 +1,7 @@
 package com.metaobjects.generator.kotlin
 
 import com.metaobjects.metadata.ktx.loadString
+import com.metaobjects.testsupport.Proof
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertFalse
@@ -44,6 +45,7 @@ class KotlinSpringConfigGeneratorTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        Proof.proveCase("own/kotlin-spring-startup")
     }
 
     @Test fun `emitsValidatorEventListenerByDefault`() {

@@ -14,6 +14,7 @@ import com.metaobjects.generator.ProjectClassLoaderAware;
 import com.metaobjects.generator.util.GeneratedFileWriter;
 import com.metaobjects.generator.util.HashManifest;
 import com.metaobjects.generator.util.OrphanSweep;
+import com.metaobjects.generator.util.PortGaps;
 import com.metaobjects.loader.LoaderOptions;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.loader.LoaderConfigurationBuilder;
@@ -87,8 +88,21 @@ public final class JavaGen {
 
     /** A usage error: exit 2 with the message and the usage text. */
     static final class UsageException extends RuntimeException {
+        /** False when the message already says what to do instead. */
+        final boolean showUsage;
+
         UsageException(String message) {
+            this(message, true);
+        }
+
+        private UsageException(String message, boolean showUsage) {
             super(message);
+            this.showUsage = showUsage;
+        }
+
+        /** What only another language has is told by its own text, else {@code otherwise}. */
+        static UsageException missing(String elsewhere, String otherwise) {
+            return elsewhere == null ? new UsageException(otherwise) : new UsageException(elsewhere, false);
         }
     }
 
@@ -108,12 +122,14 @@ public final class JavaGen {
                 case "gen":
                     return gen(Options.parse(args));
                 default:
-                    throw new UsageException("unknown command '" + args[0] + "'");
+                    throw UsageException.missing(PortGaps.JAVA.command(args[0]), "unknown command '" + args[0] + "'");
             }
         } catch (UsageException e) {
             err.println("error: " + e.getMessage());
-            err.println();
-            err.println(USAGE_TEXT);
+            if (e.showUsage) {
+                err.println();
+                err.println(USAGE_TEXT);
+            }
             return USAGE;
         } catch (MetaDataException | IllegalArgumentException | IllegalStateException e) {
             err.println("error: " + e.getMessage());
@@ -220,6 +236,7 @@ public final class JavaGen {
 
         RegistryBootstrap.warmUpDefaults();
         MetaDataLoader loader = load(o);
+        for (String line : PortGaps.JAVA.wordWarnings(loader)) err.println("warning: " + line);
 
         // The generators, built and argued as the plugin builds a <generators> list.
         ClassLoader classLoader = JavaGen.class.getClassLoader();
@@ -350,7 +367,7 @@ public final class JavaGen {
         GeneratorRegistry.GeneratorInfo info = GeneratorRegistry.get(name);
         if (info != null) return info.classname();
         if (name.contains(".")) return name;
-        throw new UsageException("unknown generator '" + name + "' (see --list)");
+        throw UsageException.missing(PortGaps.JAVA.generator(name), "unknown generator '" + name + "' (see --list)");
     }
 
     private static Generator instantiate(String classname, ClassLoader classLoader) {

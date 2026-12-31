@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
+from metaobjects import port_gaps
 from metaobjects.api_settings import ROW_CHECK_ON
 
 if TYPE_CHECKING:
@@ -32,15 +33,5 @@ def refuse_data_access(root: MetaRoot, generators: Sequence[Generator]) -> None:
     if not root.tenancy_set and not row_check:
         return
     named = [g.name for g in generators if g.name in _DATA_ACCESS_GENERATORS]
-    if named and not root.tenancy_set:
-        raise ValueError(
-            f"`api.rowCheck` is on in .metaobjects/config.json, and the Python port does not ask the policy "
-            f"about the loaded row yet, so it refuses to run: {', '.join(named)}. "
-            "Generate data access with the TypeScript port, or take these generators out of the run."
-        )
     if named:
-        raise ValueError(
-            f"`tenancy` is set in .metaobjects/config.json, and the Python port does not scope generated "
-            f"data access to a tenant yet, so it refuses to run: {', '.join(named)}. "
-            "Generate data access with the TypeScript port, or take these generators out of the run."
-        )
+        raise ValueError(port_gaps.stop("tenancy" if root.tenancy_set else "api.rowCheck", named))

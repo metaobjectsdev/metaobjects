@@ -61,7 +61,7 @@ public class TenancyRefusalTest extends SharedRegistryTestBase {
 
     @Test
     public void refusesEveryDataAccessGeneratorAndWritesNothing() throws Exception {
-        assertRefused(load(), "`tenancy` is set in .metaobjects/config.json");
+        assertRefused(load(), "the setting \"tenancy\" in .metaobjects/config.json is not available in Java.");
     }
 
     private static String fullMessage(Throwable t) {
@@ -89,7 +89,7 @@ public class TenancyRefusalTest extends SharedRegistryTestBase {
     @Test
     public void refusesEveryDataAccessGeneratorWhenTheRowCheckIsOn() throws Exception {
         assertRefused(load("\"api\": { \"guard\": \"required\", \"rowCheck\": \"on\" }"),
-            "`api.rowCheck` is on in .metaobjects/config.json");
+            "the setting \"api.rowCheck\" in .metaobjects/config.json is not available in Java.");
     }
 
     @Test

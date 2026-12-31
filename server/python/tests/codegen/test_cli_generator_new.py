@@ -15,6 +15,7 @@ from pathlib import Path
 
 import metaobjects.core_types  # noqa: F401  — side-effect: registers attr classes
 from metaobjects.cli import main
+from tests.proof import prove_case
 
 #: A known-loadable model (the persistence-conformance kitchen sink), reused the way
 #: ``test_cli_config_gen`` reuses it, for the end-to-end test only.
@@ -43,6 +44,7 @@ def test_creates_skeleton_and_prints_the_wiring_entry(tmp_path: Path, capsys) ->
     out = capsys.readouterr().out
     assert "Created codegen/generators/json_schema.py" in out
     assert "codegen.generators.json_schema:json_schema_generator" in out
+    prove_case("own/generator-new")
 
 
 def test_creates_the_package_init_files(tmp_path: Path) -> None:
