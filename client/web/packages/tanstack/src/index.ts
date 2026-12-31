@@ -40,7 +40,7 @@ export type {
 } from "@metaobjectsdev/runtime-web";
 export { EntityListView } from "./list-view.js";
 export type {
-  EntityListHooks,
+  EntityListHooks, ListLinkFilter,
   EntityListViewProps,
   ListActionFormProps,
   ListActionSpec,

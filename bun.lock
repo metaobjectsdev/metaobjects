@@ -152,6 +152,31 @@
         "typescript": "^5.6.0",
       },
     },
+    "examples/lists-and-pages": {
+      "name": "@metaobjectsdev/example-lists-and-pages",
+      "version": "0.0.0",
+      "dependencies": {
+        "@metaobjectsdev/react": "workspace:*",
+        "@metaobjectsdev/runtime-ts": "workspace:*",
+        "@metaobjectsdev/runtime-web": "workspace:*",
+        "@metaobjectsdev/tanstack": "workspace:*",
+        "@tanstack/react-query": "^5.90.0",
+        "@tanstack/react-table": "^8.20.0",
+        "drizzle-orm": "^0.45.1",
+        "react": "^19.0.0",
+        "react-dom": "^19.0.0",
+        "zod": "^4.4.3",
+      },
+      "devDependencies": {
+        "@metaobjectsdev/cli": "workspace:*",
+        "@metaobjectsdev/codegen-ts": "workspace:*",
+        "@metaobjectsdev/codegen-ts-tanstack": "workspace:*",
+        "@types/node": "^22.0.0",
+        "@types/react": "^19.0.0",
+        "@types/react-dom": "^19.0.0",
+        "typescript": "^5.6.0",
+      },
+    },
     "packs/cloudflare/typescript": {
       "name": "@metaobjectsdev/pack-cloudflare",
       "version": "0.1.0",
@@ -864,6 +889,8 @@
     "@metaobjectsdev/docs-site": ["@metaobjectsdev/docs-site@workspace:server/typescript/packages/docs-site"],
 
     "@metaobjectsdev/example-dynamic-grid": ["@metaobjectsdev/example-dynamic-grid@workspace:examples/dynamic-grid"],
+
+    "@metaobjectsdev/example-lists-and-pages": ["@metaobjectsdev/example-lists-and-pages@workspace:examples/lists-and-pages"],
 
     "@metaobjectsdev/integration-tests": ["@metaobjectsdev/integration-tests@workspace:server/typescript/packages/integration-tests"],
 

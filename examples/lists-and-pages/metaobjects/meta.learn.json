@@ -1,0 +1,61 @@
+{
+  "metadata.root": {
+    "package": "acme::learn",
+    "children": [
+      { "object.entity": { "name": "Course", "children": [
+        { "source.rdb": { "@table": "courses" } },
+        { "field.long": { "name": "id" } },
+        { "field.string": { "name": "title", "@required": true, "@sortable": true } },
+        { "field.enum": { "name": "status", "@values": ["draft", "published", "retired"], "@default": "draft", "@filterable": true, "children": [
+          { "transition.action": { "name": "publish", "@from": ["draft"], "@to": "published" } },
+          { "transition.action": { "name": "retire", "@from": ["published"], "@to": "retired" } }
+        ] } },
+        { "field.currency": { "name": "price", "@currency": "USD" } },
+        { "field.long": { "name": "teacherId", "@required": true } },
+        { "field.string": { "name": "summary", "children": [{ "view.textarea": { "name": "text" } }] } },
+        { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+        { "identity.reference": { "name": "refTeacher", "@fields": ["teacherId"], "@references": "Teacher" } },
+        { "relationship.composition": { "name": "lessons", "@objectRef": "Lesson", "@cardinality": "many" } },
+        { "relationship.association": { "name": "tags", "@objectRef": "Tag", "@cardinality": "many", "@through": "CourseTag" } },
+        { "layout.dataGrid": { "name": "list", "@pageSize": 50, "@defaultSortField": "title", "@defaultSortOrder": "asc", "@filterable": true } },
+        { "group.views": { "name": "choice", "@views": ["title"] } },
+        { "group.views": { "name": "list", "@views": ["title", "status", "price", "teacherId"] } },
+        { "group.views": { "name": "view", "@views": ["title", "status", "price", "teacherId", "summary", "lessons", "tags", "publish", "retire", "delete"] } }
+      ] } },
+      { "object.entity": { "name": "Lesson", "children": [
+        { "source.rdb": { "@table": "lessons" } },
+        { "field.long": { "name": "id" } },
+        { "field.long": { "name": "courseId", "@required": true, "@filterable": true } },
+        { "field.string": { "name": "name", "@required": true } },
+        { "field.int": { "name": "minutes" } },
+        { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+        { "identity.reference": { "name": "refCourse", "@fields": ["courseId"], "@references": "Course" } },
+        { "group.views": { "name": "list", "@views": ["courseId", "name", "minutes"] } }
+      ] } },
+      { "object.entity": { "name": "Teacher", "children": [
+        { "source.rdb": { "@table": "teachers" } },
+        { "field.long": { "name": "id" } },
+        { "field.string": { "name": "name", "@required": true } },
+        { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+        { "group.views": { "name": "choice", "@views": ["name"] } },
+        { "group.views": { "name": "list", "@views": ["name"] } },
+        { "group.views": { "name": "view", "@views": ["name"] } }
+      ] } },
+      { "object.entity": { "name": "Tag", "children": [
+        { "source.rdb": { "@table": "tags" } },
+        { "field.long": { "name": "id" } },
+        { "field.string": { "name": "label", "@required": true } },
+        { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+        { "group.views": { "name": "list", "@views": ["label"] } }
+      ] } },
+      { "object.entity": { "name": "CourseTag", "children": [
+        { "source.rdb": { "@table": "course_tags" } },
+        { "field.long": { "name": "courseId", "@required": true } },
+        { "field.long": { "name": "tagId", "@required": true } },
+        { "identity.primary": { "name": "pk", "@fields": ["courseId", "tagId"] } },
+        { "identity.reference": { "name": "refCourse", "@fields": ["courseId"], "@references": "Course" } },
+        { "identity.reference": { "name": "refTag", "@fields": ["tagId"], "@references": "Tag" } }
+      ] } }
+    ]
+  }
+}

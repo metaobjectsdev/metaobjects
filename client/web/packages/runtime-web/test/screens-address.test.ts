@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addressState, createGridState, hashAddress, memoryAddress, webOpen } from "../src/index.js";
+import { addressState, createGridState, hashAddress, memoryAddress, webOpen, withoutAddressFilter } from "../src/index.js";
 
 describe("the whole page address after the #", () => {
   test("a place reads and writes only what follows the #", () => {
@@ -109,4 +109,11 @@ describe("short names in the address", () => {
     expect(heard).toBe(2);
     stop();
   });
+});
+
+test("the conditions of a list leave the address one field at a time, or together", () => {
+  const at = "/books?filter[status]=open&filter%5Bstate%5D%5Beq%5D=x&sort=title&open=2#top";
+  expect(withoutAddressFilter(at, "status")).toBe("/books?filter%5Bstate%5D%5Beq%5D=x&sort=title&open=2#top");
+  expect(withoutAddressFilter(at)).toBe("/books?sort=title&open=2#top");
+  expect(withoutAddressFilter("/books?filter[status][in]=a", "status")).toBe("/books");
 });

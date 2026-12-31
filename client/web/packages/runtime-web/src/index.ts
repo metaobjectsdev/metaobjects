@@ -50,6 +50,7 @@ export {
   memoryAddress,
   browserAddress,
   webOpen,
+  opensPlace,
 } from "./screens/place.js";
 export type {
   KeyPrimitive, RecordKey, PlaceKind, DerivedPlaceAction, Place, DerivedPlace,
@@ -249,7 +250,7 @@ export type {
 export { filterWords } from "./screens/filter-words.js";
 export { narrowerThan } from "./screens/media.js";
 export type { MediaWatch } from "./screens/media.js";
-export { addressParameter, setAddressParameter, withAddressParameter } from "./screens/address-parameter.js";
+export { addressParameter, setAddressParameter, withAddressParameter, withoutAddressFilter } from "./screens/address-parameter.js";
 export { DEFAULT_PAGE_LABELS, mergePagePresentation } from "./screens/page-presentation.js";
 export type {
   PageLabels,

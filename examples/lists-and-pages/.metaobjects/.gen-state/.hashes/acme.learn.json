@@ -1,0 +1,131 @@
+{
+  "src/generated/Course.columns.tsx": {
+    "hash": "2f8cc121f4ffd0f3101b1fbe67fe0fc2bc0e93dca63e17061eb563162d6e03bd",
+    "generatedBy": "tanstack-grid",
+    "sourceNode": "acme::learn::Course"
+  },
+  "src/generated/Course.grid.ts": {
+    "hash": "ccbccdcf38ce7357fb9f2d0b92eb730c5ca54912cf00684d5dd34238ea76864a",
+    "generatedBy": "tanstack-grid-hook",
+    "sourceNode": "acme::learn::Course"
+  },
+  "src/generated/Course.hooks.ts": {
+    "hash": "31d9b47ded8b7628f1ef2b6b4b31faa0af06070a22c34eb31305e554078019eb",
+    "generatedBy": "tanstack-query",
+    "sourceNode": "acme::learn::Course"
+  },
+  "src/generated/Course.meta.ts": {
+    "hash": "46348aa6518bcbebaeac7ef6b0bc487393e25dbe79417813691a570851ca1b47",
+    "generatedBy": "tanstack-grid-hook",
+    "sourceNode": "acme::learn::Course"
+  },
+  "src/generated/Course.pages.tsx": "000ec3795805f312d1643f8d4526f883d7cfe1909d76d2c162a5150d517f0e62",
+  "src/generated/Course.record.tsx": {
+    "hash": "42b69330b72c20b334b6c323db5e8df96ff6a22d5414a954aebd8580f9111c5c",
+    "generatedBy": "record-file",
+    "sourceNode": "acme::learn::Course"
+  },
+  "src/generated/Course.ts": {
+    "hash": "015847f23f3680a2ad187ea3ab069452775a3508b2468a3c207a3e3750549051",
+    "generatedBy": "entity-file",
+    "sourceNode": "acme::learn::Course"
+  },
+  "src/generated/CourseTag.ts": {
+    "hash": "b4c185b73dd144406c6c5cd6740fc5a357f21a830f1486536c2a8c6783ec93f6",
+    "generatedBy": "entity-file",
+    "sourceNode": "acme::learn::CourseTag"
+  },
+  "src/generated/Lesson.columns.tsx": {
+    "hash": "0639ebc9a3af479331fd0f6ccd4cd6dfdc358c914f7ea0137e8fabfb8e04849d",
+    "generatedBy": "tanstack-grid",
+    "sourceNode": "acme::learn::Lesson"
+  },
+  "src/generated/Lesson.grid.ts": {
+    "hash": "083bbf339f79d568ee622da23c16f8f3da71897fc3f05119c84b195d396ab6f8",
+    "generatedBy": "tanstack-grid-hook",
+    "sourceNode": "acme::learn::Lesson"
+  },
+  "src/generated/Lesson.hooks.ts": {
+    "hash": "057b70b7c09d997fde7eeb109d206a41d7ac350ac0e6a5f65766cde65285045b",
+    "generatedBy": "tanstack-query",
+    "sourceNode": "acme::learn::Lesson"
+  },
+  "src/generated/Lesson.meta.ts": {
+    "hash": "4acd246e5296b3475cdb887461557ab0d51e881cd707a1ae991b1abb5fc281cd",
+    "generatedBy": "tanstack-grid-hook",
+    "sourceNode": "acme::learn::Lesson"
+  },
+  "src/generated/Lesson.pages.tsx": "bc71b3f77812684a08325d3ba674a38ddc49db200451c1e5660c2c6ae1f99aaa",
+  "src/generated/Lesson.record.tsx": {
+    "hash": "e8123c9c20dd5feefe7d44b0b5af17d37511a1189a4ba77f9a383d8f0b8cf2ee",
+    "generatedBy": "record-file",
+    "sourceNode": "acme::learn::Lesson"
+  },
+  "src/generated/Lesson.ts": {
+    "hash": "bd23ac93e11c40088f18afdf2310e2a4f12c267dc3edc46170f2894c4597fdaa",
+    "generatedBy": "entity-file",
+    "sourceNode": "acme::learn::Lesson"
+  },
+  "src/generated/Tag.columns.tsx": {
+    "hash": "1fe65d7c89c3c9cd116de7eee51bf33ec59cd5c976291ea3511530761a83c799",
+    "generatedBy": "tanstack-grid",
+    "sourceNode": "acme::learn::Tag"
+  },
+  "src/generated/Tag.grid.ts": {
+    "hash": "05e62f5fbcf7b552d14576d6992c2ad556c5a35b4fdbce7c914b4354932988a7",
+    "generatedBy": "tanstack-grid-hook",
+    "sourceNode": "acme::learn::Tag"
+  },
+  "src/generated/Tag.hooks.ts": {
+    "hash": "c5f2c7fac48808dcd315f916c09e17d67f50641e64f4f814d08f9f90e0134108",
+    "generatedBy": "tanstack-query",
+    "sourceNode": "acme::learn::Tag"
+  },
+  "src/generated/Tag.meta.ts": {
+    "hash": "e0cb05151fc6915d528e0aee39ab9451fc98eee7330d43fade2e8eeef8db31f1",
+    "generatedBy": "tanstack-grid-hook",
+    "sourceNode": "acme::learn::Tag"
+  },
+  "src/generated/Tag.pages.tsx": "c799f129e35c73f6240c1b983ae59f329d1416346603483a26690320e69a282c",
+  "src/generated/Tag.record.tsx": {
+    "hash": "c5ef20e2b679f3505baff0e66989cd26537ce55e96c0c136cc9420fd18ce436c",
+    "generatedBy": "record-file",
+    "sourceNode": "acme::learn::Tag"
+  },
+  "src/generated/Tag.ts": {
+    "hash": "1f00d2c22a818af87024abc5f7db73b16de398949158b35000fbdb9ee0e6d4c9",
+    "generatedBy": "entity-file",
+    "sourceNode": "acme::learn::Tag"
+  },
+  "src/generated/Teacher.columns.tsx": {
+    "hash": "e397f823de1abb0efa114db04fe06a8ba6ca52e3a6ad1df9ee89d13ed5e50e72",
+    "generatedBy": "tanstack-grid",
+    "sourceNode": "acme::learn::Teacher"
+  },
+  "src/generated/Teacher.grid.ts": {
+    "hash": "1e76dad2f250edd240677310b856cd6efdc8bdb6e49d72eefb31b3ea49e44412",
+    "generatedBy": "tanstack-grid-hook",
+    "sourceNode": "acme::learn::Teacher"
+  },
+  "src/generated/Teacher.hooks.ts": {
+    "hash": "339dc09eac20b95309eeafce01765f6c6ac31b1e6b5edd4cd801915860bcd824",
+    "generatedBy": "tanstack-query",
+    "sourceNode": "acme::learn::Teacher"
+  },
+  "src/generated/Teacher.meta.ts": {
+    "hash": "cdbc8f7fa684129abd051bbd7cb8212f3c889dff08586204e713e4d7409f6f48",
+    "generatedBy": "tanstack-grid-hook",
+    "sourceNode": "acme::learn::Teacher"
+  },
+  "src/generated/Teacher.pages.tsx": "21a76986c4076fcd15a41411d02039f59ceb38b7cf1ce6ab0152e186e2d44557",
+  "src/generated/Teacher.record.tsx": {
+    "hash": "b5c5a06c6e667f9b42514a97abeeefea0663b4ad95d176c0bb3ea6e479324f5b",
+    "generatedBy": "record-file",
+    "sourceNode": "acme::learn::Teacher"
+  },
+  "src/generated/Teacher.ts": {
+    "hash": "eec6f91fccbb4bf6b1f41af3e6dc019547ea8fa5dcd749322c5c3840e13dd79c",
+    "generatedBy": "entity-file",
+    "sourceNode": "acme::learn::Teacher"
+  }
+}

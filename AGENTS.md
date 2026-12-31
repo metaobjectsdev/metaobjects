@@ -271,7 +271,7 @@ tool. `fmt` runs locally in TypeScript, C# (`dotnet meta fmt`), Java/Kotlin (`mv
 
 ## Running tests
 
-The Bun workspace root is the **repository root** (`/package.json`), which globs `server/typescript/packages/*`, `client/web/packages/*`, `examples/dynamic-grid`, and `packs/*/typescript` (the independent packs, ADR-0069). Java/Python/C#/Rust live outside the JS workspace (not globbed). Run `bun install` **once at the repo root**. Run `bun test` **scoped** — `cd server/typescript && bun test` for the server suite (this also picks up `server/typescript/bunfig.toml`'s test preload), and per-package for `client/web`. **Never run a bare `bun test` at the repo root**: it walks `java/`, `python/`, `csharp/`, `rust/`, `packs/`, and `fixtures/` looking for test files, turning a fast per-package run into many minutes.
+The Bun workspace root is the **repository root** (`/package.json`), which globs `server/typescript/packages/*`, `client/web/packages/*`, `examples/dynamic-grid`, `examples/lists-and-pages`, and `packs/*/typescript` (the independent packs, ADR-0069). Java/Python/C#/Rust live outside the JS workspace (not globbed). Run `bun install` **once at the repo root**. Run `bun test` **scoped** — `cd server/typescript && bun test` for the server suite (this also picks up `server/typescript/bunfig.toml`'s test preload), and per-package for `client/web`. **Never run a bare `bun test` at the repo root**: it walks `java/`, `python/`, `csharp/`, `rust/`, `packs/`, and `fixtures/` looking for test files, turning a fast per-package run into many minutes.
 
 ```
 bun install                                        # once, at the repo root

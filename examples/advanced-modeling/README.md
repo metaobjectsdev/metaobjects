@@ -69,7 +69,7 @@ resolves at generation time — not `verify`'s own `prompts/` default. See
 
 `examples/advanced-modeling/` is **not** part of the Bun workspace (the repo-root
 `package.json` globs `server/typescript/packages/*`, `client/web/packages/*`,
-`examples/dynamic-grid` and `packs/*/typescript`, not this example), so there is no local install step — the CLI's
+`examples/dynamic-grid`, `examples/lists-and-pages` and `packs/*/typescript`, not this example), so there is no local install step — the CLI's
 config loader resolves the `@metaobjectsdev/*` imports in
 `metaobjects.config.ts` from the CLI's own install regardless of the
 example's `node_modules` (which doesn't exist).

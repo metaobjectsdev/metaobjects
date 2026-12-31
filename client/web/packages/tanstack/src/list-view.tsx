@@ -41,6 +41,8 @@ import {
   type UiDataGridProps,
   type UiNoticeProps,
   type UiPanelProps,
+  opensPlace,
+  filterWords,
 } from "@metaobjectsdev/runtime-web";
 import { useResolvedGridFetcher } from "./reference-batch.js";
 import { useOptionalScreens } from "./screens-context.js";
@@ -110,9 +112,17 @@ export interface ListRowSlotContext {
   readonly defaults: ReactNode;
 }
 
+export interface ListLinkFilter {
+  readonly values: Readonly<Record<string, unknown>>;
+  readonly onRemove?: ((field?: string) => void) | undefined;
+}
+
 /** The hooks of one use of a list. */
 export interface EntityListHooks<Row extends object, Filter = Record<string, unknown>> {
   filter?: Filter | undefined;
+  /** Conditions the person came with, such as those of the address. They are added to `filter` and
+   *  drawn as chips, which `onRemove` takes off: the one on a field, or all of them. */
+  linkFilter?: ListLinkFilter | undefined;
   columns?: ((columns: readonly ColumnDef<Row>[]) => ColumnDef<Row>[]) | undefined;
   pageSize?: number | undefined;
   /** This list's way of paging, over the screens file's `grid.paging`. */
@@ -158,6 +168,38 @@ export interface EntityListViewProps<Row extends object, Filter = Record<string,
   screens?: ScreensConfig<any> | undefined;
   /** The application's component map; the screens file's `parts` win over it. */
   components?: object | undefined;
+}
+
+/** `table` with a chip for each condition the person came with. */
+function withLinkChips<Row extends object>(
+  table: GridPresentation<Row, ReactNode> | undefined,
+  link: ListLinkFilter | undefined,
+  own: unknown,
+  columns: readonly ColumnDef<Row>[],
+  nameOf: (field: string) => string,
+): GridPresentation<Row, ReactNode> | undefined {
+  // A condition of the list's own on the same field has taken the place of the link's.
+  const values = Object.entries(link?.values ?? {}).filter(([field]) => (own as Record<string, unknown> | undefined)?.[field] === undefined);
+  if (table === undefined || link === undefined || values.length === 0) return table;
+  const chips = values.map(([field, value]) => {
+    const column = columns.find((c) => (c.meta as { filter?: UiColumnFilterSpec } | undefined)?.filter?.field === field);
+    const name = typeof column?.header === "string" ? column.header : nameOf(field);
+    const filter = (column?.meta as { filter?: UiColumnFilterSpec } | undefined)?.filter;
+    return {
+      id: `link:${field}`,
+      label: filter !== undefined ? `${name}: ${filterWords(filter, value)}` : typeof value === "object" ? name : `${name}: ${String(value)}`,
+      ...(link.onRemove !== undefined ? { onRemove: () => link.onRemove!(field) } : {}),
+    };
+  });
+  return {
+    ...table,
+    extraChips: [...(table.extraChips ?? []), ...chips],
+    onClearFilters: () => {
+      if (table.onClearFilters !== undefined) table.onClearFilters();
+      else for (const chip of table.extraChips ?? []) chip.onRemove?.();
+      link.onRemove?.();
+    },
+  };
 }
 
 interface ListParts {
@@ -302,7 +344,7 @@ function ListAction({ runner, ...target }: ActionTarget & { readonly runner: Act
   const [pending, setPending] = useState(false);
   const [refusal, setRefusal] = useState<string>();
   const label = actionLabel(spec, words, t, row);
-  if (spec.place !== undefined && open === undefined) return null;
+  if (spec.place !== undefined && !opensPlace(open, spec.place)) return null;
 
   const run = async (): Promise<void> => {
     setRefusal(undefined);
@@ -483,7 +525,7 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
 
   const list: UseEntityListDataResult<Row> = useEntityListData<Row, Filter>({
     path: spec.path,
-    filter: props.filter,
+    filter: props.linkFilter === undefined ? props.filter : { ...props.linkFilter.values, ...props.filter } as Filter,
     presetFilter: spec.presetFilter,
     defaultSort: spec.defaultSort,
     textSort: spec.textSort,
@@ -560,7 +602,7 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
   const runner: ActionRunner = { parts, screens, words, t, selection: list.selection, send, ask: setAsked, refused: setRowRefusal };
   const named = spec.groupActions?.[group];
   const create = spec.create;
-  const offersNew = create !== undefined && open !== undefined && allowed(create.permission)
+  const offersNew = create !== undefined && open !== undefined && opensPlace(open, create.place) && allowed(create.permission)
     && (named === undefined || named.includes("create"));
   const exportsCsv = props.exports?.includes("csv") === true;
   const toolbarDefaults: ReactNode = offersNew || listActions.length > 0 || exportsCsv
@@ -613,14 +655,20 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
   };
 
   const view = spec.view;
-  const openRow = view !== undefined && open !== undefined && allowed(view.permission)
+  const openRow = view !== undefined && open !== undefined && opensPlace(open, view.place) && allowed(view.permission)
     ? (row: Row) => {
         const key = recordKeyOf(row, spec.keyFields);
         if (key !== undefined) open(view.place, key);
       }
     : undefined;
   const onRowClick = props.onRowClick ?? openRow;
-  const presented = mergeGridPresentation(screens?.grid?.table as GridPresentation<Row, ReactNode> | undefined, props.table);
+  const presented = withLinkChips(
+    mergeGridPresentation(screens?.grid?.table as GridPresentation<Row, ReactNode> | undefined, props.table),
+    props.linkFilter,
+    props.filter,
+    titledColumns,
+    (field) => t(`${spec.object}.${field}.label`),
+  );
   const table = presented === undefined || presented.rowHref !== undefined || openRow === undefined
     ? presented
     : {

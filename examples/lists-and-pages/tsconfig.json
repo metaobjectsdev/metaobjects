@@ -1,0 +1,14 @@
+{
+  "extends": "../../server/typescript/tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "allowImportingTsExtensions": true,
+    "jsx": "react-jsx",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["bun-types", "node"]
+  },
+  "include": ["src/**/*", "backend/**/*", "test/**/*", "metaobjects.config.ts"]
+}

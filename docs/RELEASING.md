@@ -525,7 +525,7 @@ files before it promotes that section. To write a release section by hand ahead 
 ## Prerequisites
 
 - The JS/TS **workspace root is the repo root** (`/package.json`), globbing
-  `server/typescript/packages/*` + `client/web/packages/*` (and the private `examples/dynamic-grid`,
+  `server/typescript/packages/*` + `client/web/packages/*` (and the private `examples/dynamic-grid` and `examples/lists-and-pages`,
   plus the pack workspaces under `packs/*/typescript` (ADR-0069), which
   [release on their own](#releasing-a-pack) — no core release publishes anything from either). This is what makes `workspace:*`
   resolve uniformly at publish time — don't move it.

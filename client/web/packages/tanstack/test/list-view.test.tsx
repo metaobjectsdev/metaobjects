@@ -783,3 +783,33 @@ describe("a whole list: the five states", () => {
     expect(screen.getByRole("dialog").textContent).toContain("Rembourser Order 2 (PAID) ?");
   });
 });
+
+test("a list offers no way to a place the application does not have", async () => {
+  const open = Object.assign(() => {}, { href: () => "#", has: () => false });
+  setup({ screens: { open } });
+  await ready();
+  expect(screen.queryByRole("button", { name: "New" })).toBeNull();
+  expect(screen.queryAllByRole("link").map((l) => l.getAttribute("href")).filter((href) => href === "#")).toEqual([]);
+});
+
+test("a list offers New and its links when it is not told which places there are", async () => {
+  setup();
+  await ready();
+  expect(screen.queryAllByRole("button", { name: "New" })).toHaveLength(1);
+  expect(screen.queryAllByRole("link").length).toBeGreaterThan(0);
+});
+
+test("the conditions of a link are sent, and a chip takes each off", async () => {
+  const removed: (string | undefined)[] = [];
+  const { last } = setup({
+    props: { filter: { region: "EU" }, table: {}, linkFilter: { values: { status: "PAID", region: "US", shopId: 4 }, onRemove: (field) => { removed.push(field); } } },
+  });
+  await ready();
+  expect(last()).toContain("PAID");
+  expect(last()).toContain("EU");
+  expect(last()).not.toContain("US");
+  const chips = within(screen.getByRole("list", { name: "Filters" })).getAllByRole("listitem").map((c) => c.firstElementChild!.textContent);
+  expect(chips).toEqual(["Status: Paid", "Shop Id: 4", "Clear the filters"]);
+  fireEvent.click(screen.getByRole("button", { name: "Remove Status: Paid" }));
+  expect(removed).toEqual(["status"]);
+});

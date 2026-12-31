@@ -1111,6 +1111,9 @@ gate_ts_unit() {
   # typecheck covers it, but nothing else runs its suite. Each test opens its own SQLite
   # file in the scratch directory and removes it.
   ( cd examples/dynamic-grid && bun test --timeout 30000 ) || return 1
+  # The generated pages in a real browser (Bun.WebView drives the runner's Chrome): the address,
+  # back and forward, the drawer, tabs, phone width, the keyboard, and one read a page.
+  ( cd examples/lists-and-pages && bun test --timeout 60000 ) || return 1
 }
 gate_conf_csharp() {
   # The minimal console logger prints a failing test's message; plain `--verbosity quiet` names the test and nothing else.

@@ -186,7 +186,9 @@ export function renderPagesFile(
       w.line("/** Anything the generated list takes: its columns, row actions, table, page size. */");
       w.line(`readonly list?: ${listProps} | undefined;`);
       w.line("/** Conditions of the address, such as those of a link into this list. */");
-      w.line(`readonly filter?: ${listProps}["filter"];`);
+      w.line("readonly filter?: Readonly<Record<string, unknown>> | undefined;");
+      w.line("/** Takes the condition on one field, or all of them, out of the address. */");
+      w.line("readonly onRemoveFilter?: ((field?: string) => void) | undefined;");
       if (pages.record) {
         w.line("/** The slots of the record beside the list. `false` opens a row on its own page. */");
         w.line(`readonly record?: Omit<${name}RecordPageProps, "recordKey" | "record"> | false | undefined;`);
@@ -194,7 +196,7 @@ export function renderPagesFile(
     });
     w.blank();
     w.doc(`The page that lists ${name}${pages.record ? ", with the record of a row in a drawer beside it" : ""}.`);
-    w.block(`export function ${name}ListPage({ list, filter, ${pages.record ? "record, " : ""}...page }: ${name}ListPageProps): ${element} {`, () => {
+    w.block(`export function ${name}ListPage({ list, filter, onRemoveFilter, ${pages.record ? "record, " : ""}...page }: ${name}ListPageProps): ${element} {`, () => {
       w.block("return (", () => {
         w.open(`<${listPage}<${row}>`);
         w.line(`spec={${lowerFirst(name)}ListPage}`);
@@ -205,7 +207,7 @@ export function renderPagesFile(
         }
         w.close(">");
         w.indented(() => {
-          w.line(`{(hooks) => <${list} {...${joined}<${row}, ${listProps}>({ ...list, filter: { ...filter, ...list?.filter } }, hooks)} />}`);
+          w.line(`{(hooks) => <${list} {...${joined}<${row}, ${listProps}>({ linkFilter: filter && { values: filter, onRemove: onRemoveFilter }, ...list }, hooks)} />}`);
         });
         w.line(`</${listPage}>`);
       }, ");");
@@ -306,11 +308,12 @@ export function renderScreensTableFile(model: ScreensPlacesModel, pagesOf: Pages
     for (const { place, path } of places) if (place.needsExplicitWebOpenPath) w.line(`${key(place.name)}: ${str(path)},`);
   }, "};");
   w.blank();
-  w.doc("`open` for the screens file: it knows every generated page. `Extra` names the application's own, with their `paths`.");
+  w.doc("`open` for the screens file: it knows every generated page, and nothing links to another. `Extra` names the application's own, with their `paths`.");
   w.block(
     `export function openScreens<Extra extends string = never>(options: ${openOptions}<ScreenPlace | Extra> = {}): ${webOpenType}<ScreenPlace | Extra> {`,
     () => {
       w.block(`return ${webOpen}<ScreenPlace | Extra>({`, () => {
+        w.line("onlyPlaces: true,");
         w.line("...options,");
         w.line("places: [...(Object.keys(SCREEN_ROUTES) as ScreenPlace[]), ...(options.places ?? [])],");
         w.line("collections: { ...COLLECTIONS, ...options.collections },");

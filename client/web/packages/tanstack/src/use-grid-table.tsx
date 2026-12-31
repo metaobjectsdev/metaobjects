@@ -46,6 +46,7 @@ import {
   type UiColumnFilterSpec,
   type UiGridControls,
   type UiGridPaging,
+  opensPlace,
 } from "@metaobjectsdev/runtime-web";
 import { useCellRenderers } from "./cell-renderer-provider.js";
 import { defaultCellRenderers } from "./cell-renderers.js";
@@ -392,7 +393,7 @@ export function useGridTable<T extends object>(props: EntityGridProps<T>): GridT
               : content !== undefined
                 ? content(ctx)
                 : formatFieldValue("text", raw).text;
-          if (link === undefined || open === undefined || empty) return drawn;
+          if (link === undefined || open === undefined || empty || !opensPlace(open, link.place)) return drawn;
           const target = linkKey(ctx.row.original, link.key);
           return link.key !== undefined && target === undefined ? drawn : placeAnchor(open, link.place, target, drawn);
         }),

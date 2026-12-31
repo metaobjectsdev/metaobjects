@@ -24,6 +24,8 @@ import {
   type RecordKey,
   type ScreensConfig,
   type WebOpen,
+  opensPlace,
+  withoutAddressFilter,
 } from "@metaobjectsdev/runtime-web";
 import { PlaceLink, screensAddress, useAddressParameter, useNarrowWindow, usePageKit, type PageKit } from "./page-kit.js";
 import { DrawerTitleContext } from "./record-page.js";
@@ -291,7 +293,7 @@ export function ListPage<Row extends object>(props: ListPageProps<Row>): ReactEl
           onNext={opened.next}
           look={props.look}
           screens={props.screens}
-          {...(open !== undefined && viewPlace !== undefined
+          {...(open !== undefined && viewPlace !== undefined && opensPlace(open, viewPlace)
             ? { pageHref: open.href(viewPlace, openKey), onOpenPage: () => { void open(viewPlace, openKey); } }
             : {})}
         >
@@ -343,7 +345,7 @@ export function FormPage(props: FormPageProps): ReactElement {
   };
   return (
     <div data-entity={spec.entity} {...kit.attrs("page", about)}>
-      {props.back !== undefined ? props.back : open !== undefined && from !== undefined && (
+      {props.back !== undefined ? props.back : open !== undefined && from !== undefined && opensPlace(open, from) && (
         <PlaceLink href={open.href(from, props.recordKey)} onOpen={() => go(from)} {...kit.attrs("back", about)}>{kit.labels.back}</PlaceLink>
       )}
       <header {...kit.attrs("header", about)}>
@@ -361,6 +363,8 @@ export interface ScreenRoutePageProps {
   readonly recordKey?: RecordKey | undefined;
   /** Conditions of a link into a list, such as "See all" of a record's related list. */
   readonly filter?: Readonly<Record<string, unknown>> | undefined;
+  /** Takes the condition on one field, or every condition, out of the address. */
+  readonly onRemoveFilter?: ((field?: string) => void) | undefined;
   readonly values?: Readonly<Record<string, unknown>> | undefined;
 }
 
@@ -386,6 +390,11 @@ export function ScreenRoutes(props: ScreenRoutesProps): ReactElement {
     setNow(address.current());
     return address.subscribe?.(() => setNow(address.current()));
   }, [address]);
+  const removeFilter = useCallback((field?: string): void => {
+    if (address === undefined) return;
+    address.replace(withoutAddressFilter(address.current(), field));
+    setNow(address.current());
+  }, [address]);
   // `now` only asks for a new drawing; the open function itself knows where it is.
   const at = useMemo(() => open?.current?.() ?? null, [open, now]);
   const Page = at === null ? undefined : props.pages[at.place];
@@ -397,6 +406,7 @@ export function ScreenRoutes(props: ScreenRoutesProps): ReactElement {
       place={at.place}
       recordKey={at.key}
       filter={conditions.length > 0 ? Object.fromEntries(conditions) : undefined}
+      onRemoveFilter={removeFilter}
       values={at.values}
     />
   );

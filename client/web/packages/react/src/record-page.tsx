@@ -28,6 +28,7 @@ import {
   type UiRecordField,
   type UiRecordProps,
   type UiRecordSection,
+  opensPlace,
 } from "@metaobjectsdev/runtime-web";
 import { PlaceLink, screensAddress, useAddressParameter, usePageKit, type PageKit } from "./page-kit.js";
 import {
@@ -438,7 +439,7 @@ function Related({ kit, tabs, lists, record, layout, stacked, parameter }: {
 
 function BackLink({ kit, spec }: { kit: PageKit; spec: RecordPageSpec }): ReactElement | null {
   const open = kit.screens?.open;
-  if (open === undefined || spec.listPlace === undefined) return null;
+  if (open === undefined || spec.listPlace === undefined || !opensPlace(open, spec.listPlace)) return null;
   const place = spec.listPlace;
   return (
     <PlaceLink href={open.href(place)} onOpen={() => { void open(place); }} {...kit.attrs("back", { entity: spec.entity })}>

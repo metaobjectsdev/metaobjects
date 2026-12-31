@@ -40,9 +40,9 @@ const SPEC: RecordActionsSpec = {
   ],
 };
 
-interface Options { can?: (permission: string) => boolean; refuse?: string; guarded?: boolean; movedTo?: string }
+interface Options { can?: (permission: string) => boolean; refuse?: string; guarded?: boolean; movedTo?: string; has?: (place: string) => boolean }
 
-function mount({ can, refuse, guarded, movedTo }: Options = {}) {
+function mount({ can, refuse, guarded, movedTo, has }: Options = {}) {
   const sent: string[] = [];
   const opened: unknown[] = [];
   const done: string[] = [];
@@ -55,7 +55,7 @@ function mount({ can, refuse, guarded, movedTo }: Options = {}) {
     if (path.endsWith("/ship")) status = "shipped";
     return (path.endsWith("/cancel") ? { refundCode: "R-1" } : undefined) as T;
   };
-  const open = Object.assign((...args: unknown[]) => { opened.push(args); }, { href: () => "#" });
+  const open = Object.assign((...args: unknown[]) => { opened.push(args); }, { href: () => "#", ...(has !== undefined ? { has } : {}) });
   const screens = defineScreens({
     fetcher, open: open as never, ...(can !== undefined ? { can } : {}),
     words: { "Order.cancel.too_late": "It has already left." },
@@ -153,4 +153,11 @@ describe("useRecordActions", () => {
     const guarded = mount({ guarded: true });
     await waitFor(() => expect(guarded.names()).toEqual(["Ship", "Delete"]));
   });
+});
+
+test("a record offers no way to a place the application does not have", async () => {
+  const { names, view } = mount({ has: () => false });
+  await waitFor(() => expect(view.container.querySelector("[data-status]")?.textContent).toBe("open"));
+  expect(names()).not.toContain("Edit");
+  expect(names()).toContain("Cancel it");
 });

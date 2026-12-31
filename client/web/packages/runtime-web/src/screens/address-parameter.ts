@@ -14,13 +14,17 @@ function split(address: string): { path: string; segments: string[]; hash: strin
   };
 }
 
-function isNamed(segment: string, name: string): boolean {
+function nameOf(segment: string): string {
   const own = segment.split("=")[0]!.replace(/\+/g, " ");
   try {
-    return decodeURIComponent(own) === name;
+    return decodeURIComponent(own);
   } catch {
-    return own === name;
+    return own;
   }
+}
+
+function isNamed(segment: string, name: string): boolean {
+  return nameOf(segment) === name;
 }
 
 /** The value of `name` in `address`, or `undefined` when it is not there. */
@@ -53,4 +57,12 @@ export function setAddressParameter(
 ): void {
   if (addressParameter(address.current(), name) === value) return;
   address[mode](withAddressParameter(address.current(), name, value));
+}
+
+/** `address` without the list conditions on `field` (`filter[field]...`), or without any of them. */
+export function withoutAddressFilter(address: string, field?: string): string {
+  const { path, segments, hash } = split(address);
+  const start = field === undefined ? "filter[" : `filter[${field}]`;
+  const others = segments.filter((s) => !nameOf(s).startsWith(start));
+  return `${path}${others.length > 0 ? `?${others.join("&")}` : ""}${hash}`;
 }

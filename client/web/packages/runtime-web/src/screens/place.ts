@@ -68,6 +68,13 @@ export interface OpenFn<
   <T extends P>(place: T, key?: RecordKey | undefined, values?: ValuesForPlace<T, ValuesMap> | undefined, options?: OpenOptions | undefined): void;
   /** Returns the web/deep-link address for a place so links stay real links (`<a href>`). */
   href<T extends P>(place: T, key?: RecordKey | undefined, values?: ValuesForPlace<T, ValuesMap> | undefined): string;
+  /** Whether the application has this place. Left out, every place is taken to exist. */
+  has?(place: string): boolean;
+}
+
+/** Whether a button or link to `place` leads somewhere: there is an `open`, and it knows the place. */
+export function opensPlace(open: OpenFn<any, any> | undefined, place: string): boolean {
+  return open !== undefined && open.has?.(place) !== false;
 }
 
 /** Map from a place name to the union of places it is declared to open (`@opens`). */
@@ -231,6 +238,11 @@ export interface WebOpenOptions<P extends string = string> {
   readonly paths?: Readonly<Partial<Record<P, string>>> | undefined;
   /** Known place names, used for exact reverse-resolution of irregular object/page names. */
   readonly places?: readonly P[] | undefined;
+  /**
+   * `true` when `places` and `paths` name every place the application has: the generated lists and
+   * records then offer no button or link to another, such as New where there is no form.
+   */
+  readonly onlyPlaces?: boolean | undefined;
   /** Explicit object-name to collection-segment overrides (for `@collectionName`). */
   readonly collections?: Readonly<Record<string, string>> | undefined;
   /** Declared filter field names per place or object, so fields sharing a list-option name stay filters. */
@@ -694,6 +706,10 @@ export function webOpen<
   openFn.parse = parse;
   openFn.current = () => parse(address.current());
   openFn.presentation = presentation;
+  if (options.onlyPlaces === true) {
+    const known = new Set<string>([...(options.places ?? []), ...Object.keys(paths)]);
+    openFn.has = (place) => known.has(place);
+  }
   Object.defineProperty(openFn, "address", { value: address, enumerable: true });
 
   return openFn;
