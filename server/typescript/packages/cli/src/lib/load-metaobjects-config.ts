@@ -1,10 +1,9 @@
-import { existsSync, readFileSync, readdirSync, unlinkSync } from "node:fs";
+import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { physicalNamingGuideUrl } from "@metaobjectsdev/metadata/release-docs";
 import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomBytes } from "node:crypto";
 import { createJiti } from "jiti";
 import type { MetaDataTypeProvider, MetaobjectsGenConfig } from "@metaobjectsdev/codegen-ts";
 import { resolveCollection, type Collection } from "@metaobjectsdev/sdk";
@@ -13,15 +12,10 @@ import {
   registerColumnNamingStrategy,
   registerTableNamingRule, registerPluralizer,
 } from "@metaobjectsdev/metadata";
+import { configTempName, sweepConfigTemps } from "./config-temp-file.js";
 import { packageNameOf } from "./package-name.js";
 
 const CONFIG_FILE = "metaobjects.config.ts";
-
-// Prefix for the transient, pre-processed config the loader writes next to the
-// user's config (see the rewrite step below). Normally deleted in a finally
-// block; the prefix is also used to sweep any copies stranded by an abnormal
-// exit so a consumer's `git status` never surfaces one.
-const PROC_TEMP_PREFIX = ".metaobjects-config-proc-";
 
 // Resolve @metaobjectsdev/codegen-ts from the CLI's own node_modules so that
 // metaobjects.config.ts (which lives in the user's project) can import it even
@@ -316,16 +310,11 @@ export async function loadMetaobjectsConfig(projectRoot: string): Promise<Metaob
     );
   }
 
-  // Self-heal: a SIGKILL mid-load can strand a pre-processed temp config
-  // (PROC_TEMP_PREFIX*.ts) next to the user's config, since deletion normally
-  // happens in the finally block below. Sweep any stale ones before loading so
-  // an abnormal exit never pollutes the consumer's working tree.
-  const configDir = dirname(fullPath);
-  for (const entry of readdirSync(configDir)) {
-    if (entry.startsWith(PROC_TEMP_PREFIX) && entry.endsWith(".ts")) {
-      try { unlinkSync(resolve(configDir, entry)); } catch { /* best-effort */ }
-    }
-  }
+  // Self-heal: a SIGKILL mid-load can strand a pre-processed temp config next to
+  // the user's config, since deletion normally happens in the finally block below.
+  // Sweep any stale ones before loading so an abnormal exit never pollutes the
+  // consumer's working tree. A copy another command is loading right now stays.
+  sweepConfigTemps(dirname(fullPath));
 
   // Build the canonical alias map: specifier → resolved absolute path.
   const aliasMap: Record<string, string> = {};
@@ -405,8 +394,7 @@ export async function loadMetaobjectsConfig(projectRoot: string): Promise<Metaob
   let loadPath = fullPath;
   let tempCreated = false;
   if (processed !== original) {
-    const tempName = `${PROC_TEMP_PREFIX}${randomBytes(4).toString("hex")}.ts`;
-    const tempPath = resolve(dirname(fullPath), tempName);
+    const tempPath = resolve(dirname(fullPath), configTempName());
     try {
       await writeFile(tempPath, processed, "utf8");
       loadPath = tempPath;
