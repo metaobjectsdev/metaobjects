@@ -696,6 +696,7 @@
           "metaobjects.codegen.collision_names",
           "metaobjects.codegen.config",
           "metaobjects.codegen.constants",
+          "metaobjects.codegen.field_names",
           "metaobjects.codegen.format",
           "metaobjects.codegen.generator",
           "metaobjects.codegen.generator_registry",

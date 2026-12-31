@@ -1,5 +1,10 @@
 package com.metaobjects.generator.kotlin
 
+// Eject note (ADR-0034, JVM eject design): KotlinNaming stays in
+// com.metaobjects.generator.kotlin when this helper is copied out via
+// `mvn metaobjects:eject` and its own package is renamed — an explicit import
+// keeps the ejected copy compiling.
+import com.metaobjects.generator.kotlin.KotlinNaming
 import com.metaobjects.generator.kotlin.writer.KotlinWriter
 
 /**
