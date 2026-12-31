@@ -44,9 +44,12 @@ object KotlinValidationIssuesEmitter {
      * projects not using `@provided` value objects.
      */
     fun writeBody(w: KotlinWriter, withProvidedVos: Boolean = false) {
+        w.use("com.fasterxml.jackson.annotation.JsonProperty")
         w.use("com.fasterxml.jackson.databind.JsonMappingException")
         w.use("jakarta.validation.ConstraintViolation")
         w.use("jakarta.validation.Path")
+        w.use("java.lang.reflect.ParameterizedType")
+        w.use("java.lang.reflect.Type")
         w.text(
             """
             /**
@@ -71,7 +74,7 @@ object KotlinValidationIssuesEmitter {
 
             /** Every violation of a whole-bean validate, its path read from the violation after [prefix]. */
             fun addViolations(violations: Collection<ConstraintViolation<*>>, vararg prefix: Any): Collector {
-                for (v in violations) add(codeOf(v), prefix.toList() + pathOf(v.propertyPath), v.message)
+                for (v in violations) add(codeOf(v), prefix.toList() + pathOf(v.propertyPath, v.rootBeanClass), v.message)
                 return this
             }
             """
@@ -83,7 +86,7 @@ object KotlinValidationIssuesEmitter {
                 /** Every violation of a single-property validateValue, preserving nested sub-paths (e.g. @provided VOs). */
                 fun addAt(violations: Collection<ConstraintViolation<*>>, vararg path: Any): Collector {
                     for (v in violations) {
-                        val full = pathOf(v.propertyPath)
+                        val full = pathOf(v.propertyPath, v.rootBeanClass)
                         val out = ArrayList<Any>(path.toList())
                         if (full.size > 1) out.addAll(full.subList(1, full.size))
                         add(codeOf(v), out, v.message)
@@ -140,17 +143,27 @@ object KotlinValidationIssuesEmitter {
         w.blank()
         w.text(
             """
-            /** A path as wire elements: property names, with array indexes and map keys. */
-            fun pathOf(path: Path): List<Any> {
+            /**
+             * A path as wire elements, with array indexes and map keys. A member is named by its `@JsonProperty`
+             * where it has one, found by following the path from [root]; otherwise by its property name.
+             */
+            fun pathOf(path: Path, root: Class<*>? = null): List<Any> {
                 val out = ArrayList<Any>()
+                var type: Type? = root
                 for (node in path) {
                     if (node.isInIterable) {
                         val index = node.index
                         val key = node.key
                         if (index != null) out.add(index) else if (key != null) out.add(key.toString())
+                        type = (type as? ParameterizedType)?.actualTypeArguments?.lastOrNull()
                     }
-                    val name = node.name
-                    if (name != null) out.add(if (name == "class_") "class" else if (name == "field_") "_" else name)
+                    val name = node.name ?: continue
+                    val owner = ((type as? ParameterizedType)?.rawType ?: type) as? Class<*>
+                    val getter = "get" + name.replaceFirstChar { it.uppercaseChar() }
+                    val methods = owner?.methods?.filter { it.parameterCount == 0 }.orEmpty()
+                    val member = methods.firstOrNull { it.name == getter } ?: methods.firstOrNull { it.name == name }
+                    out.add(member?.getAnnotation(JsonProperty::class.java)?.value?.takeIf { it.isNotEmpty() } ?: name)
+                    type = member?.genericReturnType
                 }
                 return out
             }

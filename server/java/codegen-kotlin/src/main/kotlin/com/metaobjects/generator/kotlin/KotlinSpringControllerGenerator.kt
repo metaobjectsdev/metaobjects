@@ -995,7 +995,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.close("}")
             if (createGroup.explicit) {
                 val allowedSet = createGroup.allowedFields!!.joinToString(", ") { "\"${KotlinGenUtil.kotlinStringLiteral(it)}\"" }
-                w.line("issues.addViolations(validator.validate(dto).filter { MetaValidationIssues.pathOf(it.propertyPath).firstOrNull()?.toString() in setOf($allowedSet) })")
+                w.line("issues.addViolations(validator.validate(dto).filter { MetaValidationIssues.pathOf(it.propertyPath, it.rootBeanClass).firstOrNull()?.toString() in setOf($allowedSet) })")
             } else {
                 w.line("issues.addViolations(validator.validate(dto))")
             }

@@ -324,7 +324,7 @@ open class KotlinStoredProcGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                 val exec: Any = if (params.isEmpty()) "exec($sql)"
                 else CodeWriter.list(
                     "exec($sql, listOf(",
-                    params.map { p -> "${exposedColumnTypeCtor(p, exposedApi)} to ${p.name}" },
+                    params.map { p -> "${exposedColumnTypeCtor(p, exposedApi)} to ${KotlinNaming.propertyIdent(p.name)}" },
                     "))",
                 )
                 w.block(listOf(exec, " { rs ->")) {

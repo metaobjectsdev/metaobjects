@@ -6,6 +6,8 @@ import com.metaobjects.loader.LoaderOptions
 import com.metaobjects.loader.MetaDataLoader
 import com.metaobjects.loader.MetaDataSource.MetaDataFormat
 import com.metaobjects.metadata.ktx.loadString
+import com.tschuchort.compiletesting.KotlinCompilation
+import com.tschuchort.compiletesting.SourceFile
 import java.nio.file.Files
 import kotlin.io.path.readText
 import kotlin.test.Test
@@ -364,6 +366,44 @@ class KotlinStoredProcGeneratorTest {
             // the result-row mapping — the exclusion is now structural rather than a filter.
             assertFalse("rs.getLong(\"orderId\")" in src,
                 "orderId is a call argument, must not appear in result-row mapping; src=$src")
+        } finally {
+            outDir.toFile().deleteRecursively()
+        }
+    }
+
+    @OptIn(org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class)
+    @Test fun `parameters named like renamed or keyword members compile`() {
+        val fixture = """{
+          "metadata.root": { "package": "acme::demo", "children": [
+            { "object.value": { "name": "ReportArgs", "children": [
+                { "field.string": { "name": "class" } },
+                { "field.string": { "name": "_" } },
+                { "field.string": { "name": "in" } },
+                { "field.string": { "name": "object" } }
+            ] } },
+            { "object.projection": { "name": "Report", "children": [
+                { "field.string": { "name": "status" } },
+                { "source.rdb":   { "@kind": "storedProc", "@proc": "get_report",
+                                    "@parameterRef": "ReportArgs" } }
+            ] } }
+          ] }
+        }""".trimIndent()
+
+        val outDir = Files.createTempDirectory("kproc-renamed-param-")
+        try {
+            val loader = loadString("proc-renamed-param", fixture)
+            val args = mapOf("outputDir" to outDir.toString())
+            KotlinEntityGenerator().apply { setArgs(args); execute(loader) }
+            KotlinStoredProcGenerator().apply { setArgs(args); execute(loader) }
+
+            val generated = Files.walk(outDir).filter { Files.isRegularFile(it) }.toList()
+                .map { SourceFile.kotlin(it.fileName.toString(), it.readText()) }
+            val result = KotlinCompilation().apply {
+                sources = generated
+                inheritClassPath = true
+                messageOutputStream = System.out
+            }.compile()
+            assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode, result.messages)
         } finally {
             outDir.toFile().deleteRecursively()
         }

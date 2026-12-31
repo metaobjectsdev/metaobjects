@@ -1,7 +1,11 @@
 package com.metaobjects.generator.kotlin
 
+import com.metaobjects.metadata.ktx.loadString
 import com.tschuchort.compiletesting.KotlinCompilation
 import com.tschuchort.compiletesting.SourceFile
+import java.nio.file.Files
+import kotlin.io.path.isRegularFile
+import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -91,5 +95,68 @@ class KotlinValidationIssuesTest {
         val issue = (body["issues"] as List<*>).single() as Map<*, *>
         assertEquals(listOf("n"), issue["path"])
         assertEquals("invalid_type", issue["code"])
+    }
+
+    @Test
+    fun `a renamed member is reported by its wire name and a literal underscore name is kept`() {
+        val members = """
+            { "field.string": { "name": "class", "@maxLength": 2 } },
+            { "field.string": { "name": "field_", "@maxLength": 2 } }
+        """
+        val fixture = """{
+          "metadata.root": { "package": "acme::probe", "children": [
+            { "object.value": { "name": "Part", "children": [ $members ] } },
+            { "object.value": { "name": "Order", "children": [
+                $members,
+                { "field.object": { "name": "part", "@objectRef": "Part" } },
+                { "field.object": { "name": "parts", "@objectRef": "Part", "isArray": true } }
+            ] } }
+          ] }
+        }"""
+        val probeSource = """
+            package acme.probe
+
+            import jakarta.validation.Validation
+
+            object Probe {
+                @JvmStatic fun paths(): List<String> {
+                    val v = Validation.buildDefaultValidatorFactory().validator
+                    val part = Part(class_ = "long", field_ = "long")
+                    val order = Order(class_ = "long", field_ = "long", part = part, parts = listOf(part))
+                    val body = MetaValidationIssues.Collector().addViolations(v.validate(order)).body()
+                    return (body["issues"] as List<*>).map { (it as Map<*, *>)["path"].toString() }.sorted()
+                }
+            }
+        """.trimIndent()
+
+        val outDir = Files.createTempDirectory("kt-issue-paths-")
+        try {
+            KotlinEntityGenerator().apply {
+                setArgs(mapOf("outputDir" to outDir.toString()))
+                execute(loadString("issue-paths", fixture))
+            }
+            val generated = Files.walk(outDir).filter { it.isRegularFile() }.toList()
+                .map { SourceFile.kotlin(it.fileName.toString(), it.readText()) }
+            val result = KotlinCompilation().apply {
+                this.sources = generated + listOf(
+                    SourceFile.kotlin("MetaDecimalWire.kt", "package acme.probe\n\n" + KotlinDecimalWireEmitter.BODY),
+                    SourceFile.kotlin("MetaValidationIssues.kt", "package acme.probe\n\n" + KotlinValidationIssuesEmitter.BODY),
+                    SourceFile.kotlin("Probe.kt", probeSource),
+                )
+                inheritClassPath = true
+                messageOutputStream = System.out
+            }.compile()
+            assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode, result.messages)
+            assertEquals(
+                listOf(
+                    "[class]", "[field_]",
+                    "[part, class]", "[part, field_]",
+                    "[parts, 0, class]", "[parts, 0, field_]",
+                ).sorted(),
+                result.classLoader.loadClass("acme.probe.Probe").getMethod("paths").invoke(null),
+            )
+        } finally {
+            outDir.toFile().deleteRecursively()
+        }
     }
 }
