@@ -64,15 +64,9 @@ data "aws_iam_roles" "deploy" {
   }
 }
 
-data "aws_s3_bucket" "state" { # targets.ferry-preview.stateBucket
+data "aws_s3_bucket" "terraformState" { # targets.ferry-preview.stateBucket
   bucket = "ferrypoint-lower-terraform-state"
-
-  lifecycle {
-    postcondition {
-      condition     = self.bucket_region == "eu-west-1"
-      error_message = "targets.ferry-preview.stateBucket is \"ferrypoint-lower-terraform-state\": this bucket is not in eu-west-1. Set targets.ferry-preview.stateRegion to its region."
-    }
-  }
+  region = "eu-west-1"
 }
 
 locals {

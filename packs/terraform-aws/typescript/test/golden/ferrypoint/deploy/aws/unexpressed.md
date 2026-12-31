@@ -11,6 +11,7 @@ What the model or the settings say that these Terraform files leave out.
 - Logins, schemas and privileges in `bookings_db`: the cluster is made with its administrator only. Nothing may reach it yet: its security group lets nobody in.
 - `Bookings.confirmations`: its alarms are made and tell nobody. Set `targets.ferry-preview.alarmTopic` to the name of an SNS topic.
 - `Bookings.sailingChanges`: its alarms are made and tell nobody. Set `targets.ferry-preview.alarmTopic` to the name of an SNS topic.
+- `Bookings.sailingChanges`: its reader `Bookings.desk` has no `timeoutSeconds`, so the queue may hand a message out again while that app still works on it. Set `environments.Preview.apps.ferrypoint::Bookings.desk.timeoutSeconds`.
 - resource.objectStore `Bookings.site`: no app here has a grant on it and no provision places it here, so it is not made.
 
 ## production/ferry-production/bookings/shared

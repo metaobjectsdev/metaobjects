@@ -7,7 +7,7 @@
  * then the message is AWS's; the setting stands in a comment on the block's first line, which
  * Terraform prints with the error.
  */
-import { TARGET_ACCOUNT_ID, TARGET_ALARM_TOPIC, TARGET_DEPLOY_ROLE, TARGET_LOAD_BALANCER, TARGET_STATE_BUCKET, TARGET_STATE_REGION, TARGET_SUBNETS, TARGET_VPC } from "./constants.js";
+import { TARGET_ACCOUNT_ID, TARGET_ALARM_TOPIC, TARGET_DEPLOY_ROLE, TARGET_LOAD_BALANCER, TARGET_STATE_BUCKET, TARGET_SUBNETS, TARGET_VPC } from "./constants.js";
 import { attr, block, expr, quoted, type Block, type Expr, type Item, type Value } from "./hcl.js";
 import type { Place, Stack } from "./plan.js";
 
@@ -99,13 +99,10 @@ export function placeLookups(stack: Stack): Lookup[] {
     ),
     lookup(
       "aws_s3_bucket",
-      "state",
-      [
-        attr("bucket", place.stateBucket),
-        postcondition([`self.bucket_region == ${literal(place.stateRegion)}`, `${setting(place, TARGET_STATE_BUCKET)} is ${JSON.stringify(place.stateBucket)}: this bucket is not in ${place.stateRegion}. Set ${setting(place, TARGET_STATE_REGION)} to its region.`]),
-      ],
-      { bucket_region: place.stateRegion, arn: `arn:aws:s3:::${place.stateBucket}` },
-      [{ run: "state_bucket_in_another_region", values: { bucket_region: "elsewhere" } }],
+      "terraformState",
+      [attr("bucket", place.stateBucket), attr("region", place.stateRegion)],
+      { arn: `arn:aws:s3:::${place.stateBucket}` },
+      [],
       setting(place, TARGET_STATE_BUCKET),
     ),
   );
@@ -122,7 +119,7 @@ export function lookupOutputs(place: Place): Readonly<Record<string, Expr>> {
     subnet_ids: SUBNET_IDS,
     load_balancer_arn: expr("data.aws_lb.main.arn"),
     deploy_role_arn: expr("one(data.aws_iam_roles.deploy.arns)"),
-    state_bucket_arn: expr("data.aws_s3_bucket.state.arn"),
+    state_bucket_arn: expr("data.aws_s3_bucket.terraformState.arn"),
     ...(place.alarmTopic !== undefined ? { alarm_topic_arn: TOPIC_ARN } : {}),
   };
 }

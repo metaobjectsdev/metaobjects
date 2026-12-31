@@ -64,15 +64,9 @@ data "aws_iam_roles" "deploy" {
   }
 }
 
-data "aws_s3_bucket" "state" { # targets.ferry-production.stateBucket
+data "aws_s3_bucket" "terraformState" { # targets.ferry-production.stateBucket
   bucket = "ferrypoint-terraform-state"
-
-  lifecycle {
-    postcondition {
-      condition     = self.bucket_region == "eu-central-1"
-      error_message = "targets.ferry-production.stateBucket is \"ferrypoint-terraform-state\": this bucket is not in eu-central-1. Set targets.ferry-production.stateRegion to its region."
-    }
-  }
+  region = "eu-central-1"
 }
 
 data "aws_sns_topic" "alarms" { # targets.ferry-production.alarmTopic

@@ -142,7 +142,7 @@ reader gets the same message, so the two are held together:
 
 | Setting | Meaning |
 |---|---|
-| `timeoutSeconds`, on the **app** that reads | the longest one message may take. A job's default is 30; a service has none |
+| `timeoutSeconds`, on the **app** that reads | the longest one message may take. A job's default is 30; a service has none, and `unexpressed.md` names one that has none set |
 | `visibilityTimeoutSeconds` | default six times the slowest reader's timeout, which is AWS's advice, up to its limit of 43200. **One no longer than that timeout is refused** |
 | `maxReceiveCount` | tries before a message goes to the dead-letter queue. Default 5 |
 | `alarmAgeSeconds` | default 300, or the visibility timeout when that is longer |
@@ -154,8 +154,9 @@ without a dead-letter queue has the first only.
 
 - **Renaming a resource in the model** changes its name in Terraform's state too. Without a
   [`moved` block](https://developer.hashicorp.com/terraform/language/moved) Terraform deletes the old one and makes a new one.
-- **A standby copy** (`@replication: standby`) is not made: only the first location's is. With `multiWriter` each location's
-  is made, and nothing copies between them. Both are in `unexpressed.md`.
+- **A standby copy** (`@replication: standby`) is not made: only the first location's is. Otherwise there is one for each
+  target, also where several of a provision's locations (zones) share it, and nothing copies between targets.
+  `unexpressed.md` says each of these.
 - **An ephemeral environment** gets one stack, not one per branch.
 - **Two names that would be the same** in AWS or in Terraform stop `meta gen` with `ERR_TERRAFORM_NAME_CLASH`.
 

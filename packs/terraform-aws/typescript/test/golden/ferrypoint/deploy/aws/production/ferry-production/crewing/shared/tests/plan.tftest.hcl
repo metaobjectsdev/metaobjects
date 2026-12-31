@@ -38,10 +38,9 @@ override_data {
 }
 
 override_data {
-  target = data.aws_s3_bucket.state
+  target = data.aws_s3_bucket.terraformState
   values = {
-    bucket_region = "eu-central-1"
-    arn           = "arn:aws:s3:::ferrypoint-terraform-state"
+    arn = "arn:aws:s3:::ferrypoint-terraform-state"
   }
 }
 
@@ -135,19 +134,7 @@ run "deploy_role_not_found" {
   }
 }
 
-run "state_bucket_in_another_region" {
-  command         = plan
-  expect_failures = [data.aws_s3_bucket.state]
-
-  override_data {
-    target = data.aws_s3_bucket.state
-    values = {
-      bucket_region = "elsewhere"
-    }
-  }
-}
-
-run "roster_not_found" {
+run "database_roster_not_found" {
   command         = plan
   expect_failures = [data.aws_rds_clusters.roster]
 
@@ -159,7 +146,7 @@ run "roster_not_found" {
   }
 }
 
-run "payroll_not_found" {
+run "queue_payroll_not_found" {
   command         = plan
   expect_failures = [data.aws_sqs_queues.payroll]
 

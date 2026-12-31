@@ -64,15 +64,9 @@ data "aws_iam_roles" "deploy" {
   }
 }
 
-data "aws_s3_bucket" "state" { # targets.aws-us-east.stateBucket
+data "aws_s3_bucket" "terraformState" { # targets.aws-us-east.stateBucket
   bucket = "quillhaven-terraform-state"
-
-  lifecycle {
-    postcondition {
-      condition     = self.bucket_region == "eu-west-1"
-      error_message = "targets.aws-us-east.stateBucket is \"quillhaven-terraform-state\": this bucket is not in eu-west-1. Set targets.aws-us-east.stateRegion to its region."
-    }
-  }
+  region = "eu-west-1"
 }
 
 data "aws_sns_topic" "alarms" { # targets.aws-us-east.alarmTopic

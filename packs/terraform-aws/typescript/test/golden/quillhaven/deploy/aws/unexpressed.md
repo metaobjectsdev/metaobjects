@@ -10,6 +10,7 @@ What the model or the settings say that these Terraform files leave out.
 - Logins, schemas and privileges in `parcels_db`: the cluster is made with its administrator only. Nothing may reach it yet: its security group lets nobody in.
 - `Parcels.db`: `backupDays` is 0, and Aurora cannot turn its backups off. It keeps them for 1 day.
 - `Parcels.labelJobs`: its alarms are made and tell nobody. Set `targets.aws-lower-eu.alarmTopic` to the name of an SNS topic.
+- `Parcels.labelJobs`: its reader `Parcels.labelWorker` has no `timeoutSeconds`, so the queue may hand a message out again while that app still works on it. Set `environments.Development.apps.quillhaven::parcels::Parcels.labelWorker.timeoutSeconds`.
 - resource.document `Parcels.tracking` (documentdb): this version writes no Terraform for it. Make it outside these files.
 - resource.keyValue `Parcels.cache` (elasticache-valkey): this version writes no Terraform for it. Make it outside these files.
 - resource.objectStore `Parcels.site`: no app here has a grant on it and no provision places it here, so it is not made.
@@ -30,6 +31,7 @@ What the model or the settings say that these Terraform files leave out.
 - Logins, schemas and privileges in `parcels_db`: the cluster is made with its administrator only. Nothing may reach it yet: its security group lets nobody in.
 - `Parcels.db`: `backupDays` is 0, and Aurora cannot turn its backups off. It keeps them for 1 day.
 - `Parcels.labelJobs`: its alarms are made and tell nobody. Set `targets.aws-lower-eu.alarmTopic` to the name of an SNS topic.
+- `Parcels.labelJobs`: its reader `Parcels.labelWorker` has no `timeoutSeconds`, so the queue may hand a message out again while that app still works on it. Set `environments.Preview.apps.quillhaven::parcels::Parcels.labelWorker.timeoutSeconds`.
 - resource.document `Parcels.tracking` (documentdb): this version writes no Terraform for it. Make it outside these files.
 - resource.keyValue `Parcels.cache` (elasticache-valkey): this version writes no Terraform for it. Make it outside these files.
 - resource.objectStore `Parcels.site`: no app here has a grant on it and no provision places it here, so it is not made.
@@ -41,6 +43,7 @@ What the model or the settings say that these Terraform files leave out.
 - Apps `api`, `deliveryBilling`, `paymentsSync`, `settlementExport`: this version writes no services, jobs or IAM roles.
 - `Ledger.archive`: provision `ledger-archive` keeps a standby copy here. Only the first location's copy is made, on target `aws-eu-west`; the standby is not made and nothing is copied.
 - `Ledger.db`: provision `ledger-db` keeps a standby copy here. Only the first location's copy is made, on target `aws-eu-west`; the standby is not made and nothing is copied.
+- `Ledger.outbox`: its reader `Ledger.paymentsSync` has no `timeoutSeconds`, so the queue may hand a message out again while that app still works on it. Set `environments.Production.apps.quillhaven::ledger::Ledger.paymentsSync.timeoutSeconds`.
 
 ## production/aws-eu-central/parcels/shared
 
@@ -59,13 +62,15 @@ What the model or the settings say that these Terraform files leave out.
 - Apps `api`, `deliveryBilling`, `paymentsSync`, `settlementExport`: this version writes no services, jobs or IAM roles.
 - Logins, schemas and privileges in `ledger_db`: the cluster is made with its administrator only. Nothing may reach it yet: its security group lets nobody in.
 - `Ledger.archive`: this is the only copy. The standby that provision `ledger-archive` asks for is not made.
-- `Ledger.db`: this is the only copy. The standby that provision `ledger-db` asks for is not made.
+- `Ledger.db`: this is the only copy. The standby that provision `ledger-db` asks for is not made. For an instance that takes over, set `instances` to 2 or more.
+- `Ledger.outbox`: its reader `Ledger.paymentsSync` has no `timeoutSeconds`, so the queue may hand a message out again while that app still works on it. Set `environments.Production.apps.quillhaven::ledger::Ledger.paymentsSync.timeoutSeconds`.
 
 ## production/aws-eu-west/parcels/shared
 
 - Apps `api`, `indexer`, `labelBatch`, `labelWorker`, `manifestExport`, `orderImport`, `scanImport`, `tracker`: this version writes no services, jobs or IAM roles.
 - Logins, schemas and privileges in `parcels_db`: the cluster is made with its administrator only. Nothing may reach it yet: its security group lets nobody in.
-- `Parcels.db`: this is the only copy. The standby that provision `parcels-db-eu` asks for is not made.
+- `Parcels.db`: this is the only copy. The standby that provision `parcels-db-eu` asks for is not made. For an instance that takes over, set `instances` to 2 or more.
+- `Parcels.labelJobs`: its reader `Parcels.labelWorker` has no `timeoutSeconds`, so the queue may hand a message out again while that app still works on it. Set `environments.Production.apps.quillhaven::parcels::Parcels.labelWorker.timeoutSeconds`.
 - resource.document `Parcels.tracking` (documentdb): this version writes no Terraform for it. Make it outside these files.
 - resource.keyValue `Parcels.cache` (elasticache-valkey): this version writes no Terraform for it. Make it outside these files.
 - resource.objectStore `Parcels.site`: no app here has a grant on it and no provision places it here, so it is not made.
@@ -89,8 +94,9 @@ What the model or the settings say that these Terraform files leave out.
 
 - Apps `api`, `indexer`, `labelBatch`, `labelWorker`, `manifestExport`, `orderImport`, `scanImport`, `tracker`: this version writes no services, jobs or IAM roles.
 - Logins, schemas and privileges in `parcels_db`: the cluster is made with its administrator only. Nothing may reach it yet: its security group lets nobody in.
-- `Parcels.db`: this is the only copy. The standby that provision `parcels-db-us` asks for is not made.
-- `Parcels.documents`: provision `parcels-documents-us` asks for a copy in each location that takes writes and is kept in step. Each is made, and nothing copies between them.
+- `Parcels.db`: this is the only copy. The standby that provision `parcels-db-us` asks for is not made. For an instance that takes over, set `instances` to 2 or more.
+- `Parcels.documents`: provision `parcels-documents-us` asks for a copy in each location that takes writes and is kept in step. Each target has its own, and nothing copies between them.
+- `Parcels.labelJobs`: its reader `Parcels.labelWorker` has no `timeoutSeconds`, so the queue may hand a message out again while that app still works on it. Set `environments.Production.apps.quillhaven::parcels::Parcels.labelWorker.timeoutSeconds`.
 - resource.document `Parcels.tracking` (documentdb): this version writes no Terraform for it. Make it outside these files.
 - resource.keyValue `Parcels.cache` (elasticache-valkey): this version writes no Terraform for it. Make it outside these files.
 - resource.objectStore `Parcels.site`: no app here has a grant on it and no provision places it here, so it is not made.
@@ -101,7 +107,7 @@ What the model or the settings say that these Terraform files leave out.
 
 - Apps `api`: this version writes no services, jobs or IAM roles.
 - Logins, schemas and privileges in `rates_db`: the cluster is made with its administrator only. Nothing may reach it yet: its security group lets nobody in.
-- `Rates.db`: this is the only copy. The standby that provision `rates-db` asks for is not made.
+- `Rates.db`: this is the only copy. The standby that provision `rates-db` asks for is not made. For an instance that takes over, set `instances` to 2 or more.
 - resource.keyValue `Rates.cache` (elasticache-valkey): this version writes no Terraform for it. Make it outside these files.
 
 ## production/aws-us-east/wayfinder/shared
@@ -115,7 +121,8 @@ What the model or the settings say that these Terraform files leave out.
 
 - Apps `api`, `indexer`, `labelWorker`, `tracker`: this version writes no services, jobs or IAM roles.
 - `Parcels.db`: provision `parcels-db-us` keeps a standby copy here. Only the first location's copy is made, on target `aws-us-east`; the standby is not made and nothing is copied.
-- `Parcels.documents`: provision `parcels-documents-us` asks for a copy in each location that takes writes and is kept in step. Each is made, and nothing copies between them.
+- `Parcels.documents`: provision `parcels-documents-us` asks for a copy in each location that takes writes and is kept in step. Each target has its own, and nothing copies between them.
+- `Parcels.labelJobs`: its reader `Parcels.labelWorker` has no `timeoutSeconds`, so the queue may hand a message out again while that app still works on it. Set `environments.Production.apps.quillhaven::parcels::Parcels.labelWorker.timeoutSeconds`.
 - resource.document `Parcels.tracking` (documentdb): this version writes no Terraform for it. Make it outside these files.
 - resource.keyValue `Parcels.cache` (elasticache-valkey): this version writes no Terraform for it. Make it outside these files.
 - resource.objectStore `Parcels.drops`: no app here has a grant on it and no provision places it here, so it is not made.
@@ -128,12 +135,14 @@ What the model or the settings say that these Terraform files leave out.
 - Apps `api`, `deliveryBilling`, `paymentsSync`, `settlementExport`: this version writes no services, jobs or IAM roles.
 - Logins, schemas and privileges in `ledger_db`: the cluster is made with its administrator only. Nothing may reach it yet: its security group lets nobody in.
 - `Ledger.outbox`: its alarms are made and tell nobody. Set `targets.aws-lower-eu.alarmTopic` to the name of an SNS topic.
+- `Ledger.outbox`: its reader `Ledger.paymentsSync` has no `timeoutSeconds`, so the queue may hand a message out again while that app still works on it. Set `environments.Staging.apps.quillhaven::ledger::Ledger.paymentsSync.timeoutSeconds`.
 
 ## staging/aws-lower-eu/parcels/shared
 
 - Apps `api`, `indexer`, `labelBatch`, `labelWorker`, `manifestExport`, `orderImport`, `scanImport`, `tracker`: this version writes no services, jobs or IAM roles.
 - Logins, schemas and privileges in `parcels_db`: the cluster is made with its administrator only. Nothing may reach it yet: its security group lets nobody in.
 - `Parcels.labelJobs`: its alarms are made and tell nobody. Set `targets.aws-lower-eu.alarmTopic` to the name of an SNS topic.
+- `Parcels.labelJobs`: its reader `Parcels.labelWorker` has no `timeoutSeconds`, so the queue may hand a message out again while that app still works on it. Set `environments.Staging.apps.quillhaven::parcels::Parcels.labelWorker.timeoutSeconds`.
 - resource.document `Parcels.tracking` (documentdb): this version writes no Terraform for it. Make it outside these files.
 - resource.keyValue `Parcels.cache` (elasticache-valkey): this version writes no Terraform for it. Make it outside these files.
 - resource.objectStore `Parcels.site`: no app here has a grant on it and no provision places it here, so it is not made.
@@ -158,6 +167,7 @@ What the model or the settings say that these Terraform files leave out.
 - Apps `api`, `indexer`, `labelBatch`, `labelWorker`, `manifestExport`, `orderImport`, `scanImport`, `tracker`: this version writes no services, jobs or IAM roles.
 - Logins, schemas and privileges in `parcels_db`: the cluster is made with its administrator only. Nothing may reach it yet: its security group lets nobody in.
 - `Parcels.labelJobs`: its alarms are made and tell nobody. Set `targets.aws-lower-us.alarmTopic` to the name of an SNS topic.
+- `Parcels.labelJobs`: its reader `Parcels.labelWorker` has no `timeoutSeconds`, so the queue may hand a message out again while that app still works on it. Set `environments.Staging.apps.quillhaven::parcels::Parcels.labelWorker.timeoutSeconds`.
 - resource.document `Parcels.tracking` (documentdb): this version writes no Terraform for it. Make it outside these files.
 - resource.keyValue `Parcels.cache` (elasticache-valkey): this version writes no Terraform for it. Make it outside these files.
 - resource.objectStore `Parcels.site`: no app here has a grant on it and no provision places it here, so it is not made.

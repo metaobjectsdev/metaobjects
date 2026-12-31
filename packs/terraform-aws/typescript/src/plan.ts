@@ -6,15 +6,19 @@
  * every name is the names contract's (`namesContract`).
  */
 import {
+  APP_ATTR_ON_EVENTS,
   APP_ATTR_ON_MESSAGES,
   APP_SUBTYPE_JOB,
   GRANT_ATTR_ACCESS,
+  RESOURCE_ATTR_CARRIES,
   RESOURCE_ATTR_DEAD_LETTER,
   RESOURCE_ATTR_ORDERED,
   RESOURCE_ATTR_PUBLIC_READ,
   RESOURCE_SUBTYPE_OBJECT_STORE,
   RESOURCE_SUBTYPE_QUEUE,
   RESOURCE_SUBTYPE_RDB,
+  TYPE_API,
+  TYPE_OPERATION,
   TYPE_RESOURCE,
   toKebabCase,
   toSnakeCase,
@@ -344,15 +348,20 @@ class Planner {
     }
     const replication = provision === undefined ? undefined : stringAttr(provision.node, PROVISION_ATTR_REPLICATION);
     const primary = this.estate.resources.find((r) => r.provision !== undefined && r.provision === provision)?.target;
-    if (replication === REPLICATION_STANDBY && primary !== undefined && primary !== kept.target) {
-      stack.facts.push(`\`${local(node)}\`: provision \`${provision!.node.name}\` keeps a standby copy here. Only the first location's copy is made, on target \`${primary}\`; the standby is not made and nothing is copied.`);
-      return;
-    }
-    if (replication === REPLICATION_STANDBY && primary === kept.target && this.estate.resources.some((r) => r.provision === provision && r.target !== primary)) {
-      stack.facts.push(`\`${local(node)}\`: this is the only copy. The standby that provision \`${provision!.node.name}\` asks for is not made.`);
-    }
-    if (replication === REPLICATION_MULTI_WRITER) {
-      stack.facts.push(`\`${local(node)}\`: provision \`${provision!.node.name}\` asks for a copy in each location that takes writes and is kept in step. Each is made, and nothing copies between them.`);
+    const targets = new Set(this.estate.resources.filter((r) => provision !== undefined && r.provision === provision).map((r) => r.target));
+    const shared = provision !== undefined && targets.size < provision.locations.length;
+    const takeover = node.subType === RESOURCE_SUBTYPE_RDB && !existing ? ` For an instance that takes over, set \`${SETTING_INSTANCES}\` to 2 or more.` : "";
+    if (replication === REPLICATION_STANDBY) {
+      if (primary !== undefined && primary !== kept.target) {
+        stack.facts.push(`\`${local(node)}\`: provision \`${provision!.node.name}\` keeps a standby copy here. Only the first location's copy is made, on target \`${primary}\`; the standby is not made and nothing is copied.`);
+        return;
+      }
+      if (shared || targets.size > 1) stack.facts.push(`\`${local(node)}\`: this is the only copy. The standby that provision \`${provision!.node.name}\` asks for is not made.${takeover}`);
+    } else {
+      if (shared) stack.facts.push(`\`${local(node)}\`: provision \`${provision!.node.name}\` names ${provision!.locations.length} locations, and these files have one for each target it is on (${targets.size}), not one for each location.${takeover}`);
+      if (replication === REPLICATION_MULTI_WRITER && targets.size > 1) {
+        stack.facts.push(`\`${local(node)}\`: provision \`${provision!.node.name}\` asks for a copy in each location that takes writes and is kept in step. Each target has its own, and nothing copies between them.`);
+      }
     }
     const at: At = { stack, node, id: toSnakeCase(node.name), values, existing, settingPath: `environments.${kept.environment.name}.${provision === undefined ? `resources.${address}` : `provisions.${provision.node.name}`}`, name: resourcePhysicalName(this.settings, kept.environment, address, undefined, provision?.node.name) };
     this.claim(`${stack.platform}/${stack.path} ${at.id}`, `the Terraform name "${at.id}"`, `${node.type}.${node.subType} ${address}`, "rename one of them");
@@ -473,9 +482,12 @@ class Planner {
     if (set !== undefined && given === undefined) return undefined;
     let slowest: { app: MetaData; seconds: number } | undefined;
     for (const { app, environment, target } of this.estate.apps) {
-      if (environment !== stack.environment || target !== stack.place.target || !readsQueue(app, node)) continue;
+      if (environment !== stack.environment || !readsQueue(app, node)) continue;
+      if (target !== stack.place.target && this.estate.resources.some((r) => r.resource === node && r.environment === environment && r.target === target)) continue;
       const seconds = this.timeout(app, environment);
-      if (seconds !== undefined && (slowest === undefined || seconds > slowest.seconds)) slowest = { app, seconds };
+      if (seconds === undefined) {
+        stack.facts.push(`\`${local(node)}\`: its reader \`${local(app)}\` has no \`${SETTING_TIMEOUT}\`, so the queue may hand a message out again while that app still works on it. Set \`environments.${stack.environment.name}.apps.${nodeAddress(app)}.${SETTING_TIMEOUT}\`.`);
+      } else if (slowest === undefined || seconds > slowest.seconds) slowest = { app, seconds };
     }
     if (slowest === undefined) return given ?? DEFAULT_VISIBILITY_SECONDS;
     const { app, seconds } = slowest;
@@ -576,10 +588,12 @@ interface At {
   readonly name: string | undefined;
 }
 
-/** Whether `app` takes messages from `queue`: started by them, or through a grant to consume. */
+/** Whether `app` takes messages from `queue`: started by them or by an event the queue carries, or through a grant to consume. */
 function readsQueue(app: MetaData, queue: MetaData): boolean {
+  const carried = refList(queue, RESOURCE_ATTR_CARRIES).flatMap((ref) => resolveIn(queue, RESOURCE_ATTR_CARRIES, ref, [TYPE_API])?.children() ?? []);
   return (
     refList(app, APP_ATTR_ON_MESSAGES).some((ref) => resolveIn(app, APP_ATTR_ON_MESSAGES, ref, [TYPE_RESOURCE]) === queue) ||
+    refList(app, APP_ATTR_ON_EVENTS).some((ref) => carried.includes(resolveIn(app, APP_ATTR_ON_EVENTS, ref, [TYPE_OPERATION])!)) ||
     appGrants(app).some(({ grant }) => grantResource(grant) === queue && stringAttr(grant, GRANT_ATTR_ACCESS) === GRANT_ACCESS_CONSUME)
   );
 }

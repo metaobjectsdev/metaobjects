@@ -7,7 +7,7 @@ output "lookups" {
     subnet_ids        = data.aws_subnets.network.ids
     load_balancer_arn = data.aws_lb.main.arn
     deploy_role_arn   = one(data.aws_iam_roles.deploy.arns)
-    state_bucket_arn  = data.aws_s3_bucket.state.arn
+    state_bucket_arn  = data.aws_s3_bucket.terraformState.arn
   }
 }
 

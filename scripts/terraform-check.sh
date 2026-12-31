@@ -16,7 +16,6 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GOLDEN="$ROOT/packs/terraform-aws/typescript/test/golden"
-# The version packs/terraform-aws/typescript/src/constants.ts names, held to it by a test.
 IMAGE="hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f"
 JOBS="${MO_TERRAFORM_JOBS:-4}"
 

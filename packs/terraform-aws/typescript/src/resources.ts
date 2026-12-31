@@ -50,7 +50,7 @@ export const databases = ({ databases: list, place }: Stack): Written =>
           postcondition([`contains(self.cluster_identifiers, ${literal(d.cluster)})`, `${d.setting} is ${JSON.stringify(d.cluster)}: there is no Aurora cluster with this identifier in account ${place.accountId}, region ${place.region}.`]),
         ],
         { cluster_identifiers: [d.cluster] },
-        [{ run: `${d.id}_not_found`, values: { cluster_identifiers: [] } }],
+        [{ run: `database_${d.id}_not_found`, values: { cluster_identifiers: [] } }],
       );
       const cluster = lookup("aws_rds_cluster", d.id, [attr("cluster_identifier", d.cluster), attr("depends_on", [expr(`data.aws_rds_clusters.${d.id}`)])], {});
       return { lookups: [found, cluster], output: clusterOutput(address, expr(`${address}.vpc_security_group_ids`)) };
@@ -155,7 +155,7 @@ export const queues = ({ queues: list, place }: Stack): Written =>
           postcondition([`contains([for url in self.queue_urls : basename(url)], ${literal(q.queue)})`, `${q.setting} is ${JSON.stringify(q.queue)}: there is no queue with this name in account ${place.accountId}, region ${place.region}.`]),
         ],
         { queue_urls: [`https://sqs.${place.region}.amazonaws.com/${place.accountId}/${q.queue}`] },
-        [{ run: `${q.id}_not_found`, values: { queue_urls: [] } }],
+        [{ run: `queue_${q.id}_not_found`, values: { queue_urls: [] } }],
       );
       return { lookups: [found, lookup("aws_sqs_queue", q.id, [attr("name", q.queue), attr("depends_on", [expr(`data.aws_sqs_queues.${q.id}`)])], {})], output: queueOutput(`data.aws_sqs_queue.${q.id}`) };
     }

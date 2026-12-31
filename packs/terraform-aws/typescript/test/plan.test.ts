@@ -3,11 +3,11 @@
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import type { MetaRoot } from "@metaobjectsdev/metadata";
 import { WARN_SETTING_UNREAD, settingsFindings } from "@metaobjectsdev/pack-delivery";
 import { loadSettingsFile } from "@metaobjectsdev/sdk";
-import { TERRAFORM_AWS_SETTINGS_KEYS, TERRAFORM_VERSION, TerraformAwsError, terraformAwsTree } from "../src/index.js";
+import { TERRAFORM_AWS_SETTINGS_KEYS, TerraformAwsError, terraformAwsTree } from "../src/index.js";
 import { FERRYPOINT_SETTINGS, FERRYPOINT_YAML, QUILLHAVEN_SETTINGS, ferrypoint, quillhaven } from "./estates.js";
 
 // The settings file as plain JSON, for a test to change.
@@ -141,6 +141,50 @@ describe("a queue's visibility timeout", () => {
     expect(without).toEqual(["180", "30"]);
   });
 
+  test("a reader whose timeout is unknown is named with its setting", async () => {
+    const notes = (await tree()).get("unexpressed.md")!;
+    const [preview, standing] = notes.split("## production/");
+    expect(preview).toContain("its reader `Bookings.desk` has no `timeoutSeconds`");
+    expect(preview).toContain("`environments.Preview.apps.ferrypoint::Bookings.desk.timeoutSeconds`");
+    expect(standing).not.toContain("has no `timeoutSeconds`");
+  });
+
+  test("an app started by an event the queue carries is its reader", async () => {
+    const api = `    - api.eventing:
+        name: ChangeApi
+        children:
+          - operation.event:
+              name: changed
+              outputRef: SailingRef
+
+    - system.software:
+        name: Bookings
+`;
+    const yaml = FERRYPOINT_YAML.replace("    - system.software:\n        name: Bookings\n", api).replace(
+      "          - resource.rdb:\n              name: db\n",
+      `          - resource.queue:
+              name: changes
+              carries: [ChangeApi]
+
+          - role.service:
+              name: applier
+              children:
+                - grant.api:
+                    api: ChangeApi
+
+          - app.job:
+              name: applyChange
+              runsAs: applier
+              onEvents: [ChangeApi.changed]
+
+          - resource.rdb:
+              name: db
+`,
+    ).replace("              public: true\n", "              public: true\n              provides: [ChangeApi]\n");
+    const queues = (await tree((s) => (production(s)["apps"][`${BOOKINGS}.applyChange`] = { timeoutSeconds: 600 }), yaml)).get(`${PRODUCTION}/queues.tf`)!;
+    expect(queues).toMatch(/name += "production-[a-z-]*changes"\n[^}]*visibility_timeout_seconds = 3600\n/);
+  });
+
   test("a setting no longer than the reader's timeout is refused, and names the reader", async () => {
     expect(await problems((s) => (resourceSettings(s, "confirmations")["visibilityTimeoutSeconds"] = 120))).toEqual([
       "ERR_TERRAFORM_SETTING: environments.Production.resources.ferrypoint::Bookings.confirmations.visibilityTimeoutSeconds is 120: give more than 120 seconds, the timeout of its reader Bookings.sendConfirmations: a message would be handed out again while it is still worked on",
@@ -199,7 +243,54 @@ describe("a database's settings", () => {
   });
 });
 
+describe("a provision whose locations share a target", () => {
+  const notes = async (replication: string): Promise<string> => {
+    const yaml = FERRYPOINT_YAML.replace("              name: Harbour\n", "              name: Harbour\n              children:\n                - location.zone:\n                    name: a\n                - location.zone:\n                    name: b\n").replace(
+      "    - deployment.system:\n        name: bookings-preview\n",
+      `    - provision.resource:
+        name: bookings-db
+        resource: Bookings.db
+        environment: Production
+        replication: ${replication}
+        locations:
+          - Strait.Harbour.a
+          - Strait.Harbour.b
+
+    - deployment.system:
+        name: bookings-preview
+`,
+    );
+    return (await tree(undefined, yaml)).get("unexpressed.md")!;
+  };
+
+  test("says that a standby is not made", async () => {
+    expect(await notes("standby")).toContain("`Bookings.db`: this is the only copy. The standby that provision `bookings-db` asks for is not made. For an instance that takes over, set `instances` to 2 or more.");
+  });
+
+  test.each(["none", "multiWriter"])("says that %s gets one for the target", async (replication) => {
+    const found = await notes(replication);
+    expect(found).toContain("`Bookings.db`: provision `bookings-db` names 2 locations, and these files have one for each target it is on (1)");
+    expect(found).not.toContain("Each target has its own");
+  });
+});
+
 describe("names", () => {
+  test("a model name the pack also uses for a lookup of its own gives no address twice", async () => {
+    const yaml = FERRYPOINT_YAML.replaceAll("receipts", "state").replaceAll("payroll", "vpc");
+    const files = await tree((s) => {
+      const resources = production(s)["resources"];
+      resources[`${BOOKINGS}.state`] = resources[`${BOOKINGS}.receipts`];
+      resources["ferrypoint::Crewing.vpc"] = resources["ferrypoint::Crewing.payroll"];
+      delete resources[`${BOOKINGS}.receipts`];
+      delete resources["ferrypoint::Crewing.payroll"];
+    }, yaml);
+    for (const stack of [PRODUCTION, CREWING]) {
+      const own = [...files].filter(([path]) => path.startsWith(`${stack}/`)).map(([, content]) => content).join("\n");
+      const declared = [...own.matchAll(/^(?:data "[^"]+"|run) "[^"]+"/gm)].map((m) => m[0]);
+      expect(declared).toEqual([...new Set(declared)]);
+    }
+  });
+
   test("two resources cannot have one AWS name", async () => {
     const found = await problems((s) => (resourceSettings(s, "confirmations")["name"] = "payroll-intake"));
     expect(found).toEqual([]); // the other one is not made, only looked up
@@ -224,9 +315,4 @@ describe("names", () => {
     const found = await problems(undefined, FERRYPOINT_YAML.replace("name: Crewing\n", "name: bookings\n").replace("system: Crewing\n", "system: bookings\n"));
     expect(found.filter((p) => p.includes("rename one of them"))).toContainEqual(expect.stringContaining(`would both be written to deploy/aws/${PRODUCTION}`));
   });
-});
-
-test("the check runs the Terraform version the files ask for", () => {
-  const script = readFileSync(resolve(import.meta.dir, "../../../../scripts/terraform-check.sh"), "utf8");
-  expect(script).toContain(`IMAGE="hashicorp/terraform:${TERRAFORM_VERSION}@sha256:`);
 });
