@@ -32,21 +32,36 @@ at something real, not that the something is correct.
 
 ## Quick start
 
+Install the CLI and scaffold `metaobjects/`, `metaobjects.config.ts`, and the agent skills:
+
 ```bash
-npm i @metaobjectsdev/cli && npx meta init           # scaffold metaobjects/, the config and agent skills
-# declare an entity in metaobjects/ (a 10-line model: metaobjects.dev/getting-started)
-npx meta gen --list --probe --format text            # what your model can generate
-npx meta eject entity queries names barrel           # copy them in; add the lines it prints to metaobjects.config.ts
-npx meta gen && npx meta verify --codegen            # generate, then fail if generated code has drifted
+npm i @metaobjectsdev/cli && npx meta init
 ```
 
-The generated TypeScript imports `drizzle-orm`, `zod`, `fastify` and a database driver, which
-`npm` does not add for you. This pair installs everything the stock `entity`, `queries` and `routes`
-output needs to compile (SQLite shown; swap in `pg` and `@types/pg` for Postgres):
+Declare an entity in `metaobjects/` (see the 10-line model on
+[metaobjects.dev/getting-started](https://metaobjects.dev/getting-started)), then see what your
+model can generate and copy the generators you want into your repo:
 
 ```bash
-npm i -D @metaobjectsdev/cli @metaobjectsdev/codegen-ts @metaobjectsdev/metadata typescript @types/better-sqlite3
-npm i @metaobjectsdev/runtime-ts drizzle-orm zod fastify better-sqlite3
+npx meta gen --list --probe --format text
+npx meta eject entity queries names barrel
+```
+
+Add the imports `meta eject` printed to `metaobjects.config.ts`, then generate and fail if
+generated code has drifted:
+
+```bash
+npx meta gen && npx meta verify --codegen
+```
+
+The generated TypeScript imports `@metaobjectsdev/metadata`, `drizzle-orm`, `zod`, `fastify` and a
+database driver, which `npm` does not add for you. This pair installs everything the stock `entity`,
+`queries` and `routes` output needs to compile (SQLite shown; swap in `pg` and `@types/pg` for
+Postgres):
+
+```bash
+npm i -D @metaobjectsdev/cli @metaobjectsdev/codegen-ts typescript @types/better-sqlite3
+npm i @metaobjectsdev/metadata @metaobjectsdev/runtime-ts drizzle-orm zod fastify better-sqlite3
 ```
 
 Expect to write generators of your own. The reference ones cover the common cases, and a
@@ -399,15 +414,16 @@ Cloudflare files and the scripts that deploy them, for an app in any language:
 Every port runs against the same fixture corpora at [`fixtures/`](fixtures/).
 Per-port unit tests stay container-free; the on-demand integration suite spins up
 ephemeral Postgres containers and exercises every shipped port's persistence
-layer against the shared scenario corpus:
+layer against the shared scenario corpus. Run all runners (`ts`, `csharp`, `java`, `python`, `kotlin`):
 
 ```bash
-scripts/integration-test.sh            # all runners (ts + csharp + java + python + kotlin)
-scripts/integration-test.sh ts         # just TypeScript
-scripts/integration-test.sh csharp     # just C#
-scripts/integration-test.sh java       # just Java
-scripts/integration-test.sh python     # just Python
-scripts/integration-test.sh kotlin     # just Kotlin
+scripts/integration-test.sh
+```
+
+Or pass one port name (`ts`, `csharp`, `java`, `python`, or `kotlin`):
+
+```bash
+scripts/integration-test.sh ts
 ```
 
 The core corpora (metamodel, registry, YAML, render, extract, verify, persistence)

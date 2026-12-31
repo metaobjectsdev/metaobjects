@@ -151,24 +151,32 @@ Start the server:
 uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-In another terminal, save a record and read it back:
+In another terminal, call the API without a sign-in header (expect `401`):
 
 ```bash
-# No sign-in header -> 401
 curl -i -X POST -H 'content-type: application/json' \
   -d '{"name":"Ada Lovelace","bio":"First programmer"}' \
   http://127.0.0.1:8000/api/authors
+```
 
-# Save as admin -> 201
+Save as `admin` (expect `201`):
+
+```bash
 curl -i -X POST -H 'x-user: admin' -H 'content-type: application/json' \
   -d '{"name":"Ada Lovelace","bio":"First programmer"}' \
   http://127.0.0.1:8000/api/authors
+```
 
-# Read list as reader with a filter -> 200
+Read the list as `reader` with a filter (expect `200`):
+
+```bash
 curl -g -H 'x-user: reader' \
   'http://127.0.0.1:8000/api/authors?filter[name][eq]=Ada%20Lovelace'
+```
 
-# Read one record as reader -> 403, then as admin -> 200
+Read one record as `reader` (expect `403`), then as `admin` (expect `200`):
+
+```bash
 curl -i -H 'x-user: reader' http://127.0.0.1:8000/api/authors/1
 curl -H 'x-user: admin' http://127.0.0.1:8000/api/authors/1
 ```
@@ -205,12 +213,17 @@ metadata:
               generation: increment
 ```
 
-Stop the server (Ctrl+C) and, in the same terminal, run `metaobjects verify` to see the drift check fail on the stale generated files, regenerate, and verify again:
+Stop the server (Ctrl+C) and, in the same terminal, run `metaobjects verify` to see the drift check fail on the stale generated files (exits `1`, listing `Author.py`, `author_names.py`, and `author_router.py` as drifted):
 
 ```bash
-metaobjects verify    # exits 1: lists Author.py, author_names.py, author_router.py as drifted
-metaobjects gen       # updates the three stale files
-metaobjects verify    # exits 0: back in sync
+metaobjects verify
+```
+
+Regenerate the three stale files and verify again (exits `0`, back in sync):
+
+```bash
+metaobjects gen
+metaobjects verify
 ```
 
 The database does not change by itself: `CREATE TABLE IF NOT EXISTS` adds no column to an existing table. Add `website TEXT` to the `CREATE TABLE` statement in `app.py`, delete the sample `blog.db`, and start the server again.
@@ -232,7 +245,13 @@ Commit the manifest.
 Requires **Python 3.11+**. Published to PyPI as **`metaobjects`**. For generated Pydantic models and FastAPI routes, install the runtime dependencies alongside it, in a virtual environment:
 
 ```bash
-pip install "metaobjects[pydantic]" fastapi uvicorn   # or: uv add "metaobjects[pydantic]" fastapi uvicorn
+pip install "metaobjects[pydantic]" fastapi uvicorn
+```
+
+Or with `uv`:
+
+```bash
+uv add "metaobjects[pydantic]" fastapi uvicorn
 ```
 
 Generated models import Pydantic 2.8 or newer (`metaobjects[pydantic]` installs that minimum). If you only run the metadata loader or CLI without generated models or FastAPI routes, `pip install metaobjects` is enough.
@@ -268,8 +287,11 @@ changing its own:
 ```bash
 uv tool run --python 3.12 metaobjects gen
 uv tool run --python 3.12 metaobjects verify
+```
 
-# or, with pipx (the interpreter is named by its executable)
+Or, with `pipx` (the interpreter is named by its executable):
+
+```bash
 pipx run --python python3.12 metaobjects gen
 pipx run --python python3.12 metaobjects verify
 ```
@@ -358,9 +380,11 @@ targets:
     generators: [entity, names, filter-allowlist, service, routes]
 ```
 
+Run `metaobjects gen` (runs every target's generators into its `outDir`), then `metaobjects verify` (the drift gate; bare `verify` runs `--codegen`, which regenerates the same list, and `--templates`):
+
 ```bash
-metaobjects gen       # runs every target's generators into its outDir
-metaobjects verify    # drift gate; bare verify runs --codegen, which regenerates the same list, and --templates
+metaobjects gen
+metaobjects verify
 ```
 
 A model shared from another repository (`dependencies` in `.metaobjects/config.json`, synced by
@@ -1194,10 +1218,11 @@ targets:
 ]}
 ```
 
+Both commands read the target's `templateSpec` so the gate regenerates what `gen` wrote:
+
 ```bash
 metaobjects gen --templates ./templates
 metaobjects verify --codegen --prompts ./templates
-#   ^ both read the target's templateSpec — the gate regenerates what gen wrote
 ```
 
 (`gen` spells the templates dir `--templates`; on `verify` that name is the *subverb*, so

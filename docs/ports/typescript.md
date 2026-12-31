@@ -129,24 +129,32 @@ npx tsx src/server.ts
 
 ### 5. Save a record and read it back over HTTP
 
-In another terminal:
+In another terminal, call the API without a sign-in header (expect `401`):
 
 ```bash
-# No sign-in header -> 401
 curl -i -X POST -H 'content-type: application/json' \
   -d '{"name":"Ada Lovelace","bio":"First programmer"}' \
   http://127.0.0.1:3000/api/authors
+```
 
-# Save as admin -> 201
+Save as `admin` (expect `201`):
+
+```bash
 curl -i -X POST -H 'x-user: admin' -H 'content-type: application/json' \
   -d '{"name":"Ada Lovelace","bio":"First programmer"}' \
   http://127.0.0.1:3000/api/authors
+```
 
-# Read list as reader with a filter -> 200
+Read the list as `reader` with a filter (expect `200`):
+
+```bash
 curl -g -H 'x-user: reader' \
   'http://127.0.0.1:3000/api/authors?filter[name][eq]=Ada%20Lovelace'
+```
 
-# Read one record as reader -> 403, then as admin -> 200
+Read one record as `reader` (expect `403`), then as `admin` (expect `200`):
+
+```bash
 curl -i -H 'x-user: reader' http://127.0.0.1:3000/api/authors/1
 curl -H 'x-user: admin' http://127.0.0.1:3000/api/authors/1
 ```
@@ -183,13 +191,18 @@ metadata:
               generation: increment
 ```
 
-Run `npx meta verify --codegen` to see the drift check fail on the stale generated files, regenerate, apply the migration, and verify both code and database:
+Run `npx meta verify --codegen` to see the drift check fail on the stale generated files (exits `1`):
 
 ```bash
-npx meta verify --codegen                                                             # exits 1: lists stale generated files
-npx meta gen                                                                          # updates the stale files
+npx meta verify --codegen
+```
+
+Regenerate the stale files, apply the migration, and verify both code and database (exits `0`, back in sync):
+
+```bash
+npx meta gen
 npx meta migrate --from-db --db file:dev.sqlite --dialect sqlite --slug add-website --apply
-npx meta verify --codegen && npx meta verify --db file:dev.sqlite                     # exits 0: back in sync
+npx meta verify --codegen && npx meta verify --db file:dev.sqlite
 ```
 
 ## Regeneration and hand edits
@@ -617,15 +630,25 @@ Drop your metadata under `metaobjects/`:
 
 ## Generate
 
+Run codegen (generate, lay out, three-way merge, and write):
+
 ```bash
-meta gen                  # codegen → format → 3-way merge → write
-meta gen --dry-run        # preview without writing
-meta gen Author Post      # scope to named entities
-meta gen --generators docs,api-docs   # only these declared entries (here: the docs)
+meta gen
+```
 
-meta verify --codegen     # committed output, docs included, vs a fresh regen
+Preview without writing, scope to named entities, or run only selected declared generators (such as docs):
 
-meta verify --db <url>    # live DB schema vs metadata
+```bash
+meta gen --dry-run
+meta gen Author Post
+meta gen --generators docs,api-docs
+```
+
+Verify committed output (docs included) against a fresh regen, or verify a live database schema against metadata:
+
+```bash
+meta verify --codegen
+meta verify --db <url>
 ```
 
 `meta gen Author Post` names objects by their short name (without the package). Each
@@ -643,10 +666,13 @@ brand-new project there's no snapshot yet:
 
 ```bash
 meta migrate --dialect sqlite --slug init
-# meta: migrate: no schema snapshot at .../.schema.sqlite.json. For a new project
-#   run `meta migrate --from-db --db <url> --dialect sqlite --slug init --apply`
-#   to create your tables, or `meta migrate baseline --from-db --db <url>` to
-#   adopt an existing database.
+```
+
+```text
+meta: migrate: no schema snapshot at .../.schema.sqlite.json. For a new project
+  run `meta migrate --from-db --db <url> --dialect sqlite --slug init --apply`
+  to create your tables, or `meta migrate baseline --from-db --db <url>` to
+  adopt an existing database.
 ```
 
 The CLI points you at the right command (above). Avoid the `meta migrate
@@ -668,24 +694,21 @@ This diffs metadata against what's *actually* in `dev.sqlite` (nothing), emits
 that **already** has the schema (e.g. a pre-existing non-MetaObjects setup) —
 where you want to record current state without emitting any DDL.
 
-Once a real schema exists, everyday changes go through the incremental flow:
+Once a real schema exists, everyday changes go through the incremental flow — diff against the committed snapshot to write `up.sql`/`down.sql`, add `--apply` to run it immediately, or pass `--dialect d1` for Cloudflare D1:
 
 ```bash
-meta migrate --dialect sqlite --slug add-user-shipping           # diff vs committed snapshot; writes up/down.sql
-meta migrate --dialect sqlite --slug add-user-shipping --apply   # ...and apply it
-meta migrate --dialect d1                                        # Cloudflare D1 dialect
+meta migrate --dialect sqlite --slug add-user-shipping
+meta migrate --dialect sqlite --slug add-user-shipping --apply
+meta migrate --dialect d1
 ```
 
 ### Typecheck the generated code
 
 One prerequisite first, because the printed hint doesn't name it and a cold run
-hits it:
+hits it (`npx tsc` without `typescript` installed hits npm's guard package `"This is not the tsc command you are looking for"` — nothing MetaObjects installs brings a compiler):
 
 ```bash
-npm install --save-dev typescript      # `npx tsc` without it hits npm's guard
-                                       # package ("This is not the tsc command
-                                       # you are looking for") — nothing MetaObjects
-                                       # installs brings a compiler.
+npm install --save-dev typescript
 ```
 
 The `routesFile()` generator emits `import { db } from "../db.js"` — the module
@@ -1297,11 +1320,16 @@ See [Business rules](../features/business-rules.md#the-service-layer-typescript)
 
 ### Prove it works
 
-Boot the server:
+Boot the server with Bun:
 
 ```bash
-bun src/server.ts          # Bun
-npx tsx src/server.ts      # stock Node
+bun src/server.ts
+```
+
+Or with stock Node:
+
+```bash
+npx tsx src/server.ts
 ```
 
 Node's built-in TypeScript support is **not** enough here — `node src/server.ts`
@@ -1311,32 +1339,39 @@ the generated `import … from "./generated/acme/blog/Author.routes.js"` fails w
 `ERR_MODULE_NOT_FOUND`. Run it through `tsx` as above, or compile with `npx tsc`
 first and run the emitted JavaScript.
 
-Now exercise the generated routes. Three calls are enough to show codegen,
-persistence and validation are all live:
+Now exercise the generated routes. Four calls are enough to show guards, codegen,
+persistence and validation are all live.
+
+0. Unauthenticated (`api.guard: "required"`) — expect `HTTP/1.1 401 Unauthorized`:
 
 ```bash
-# 0. unauthenticated -> 401 (api.guard: "required")
 curl -isS -X POST http://127.0.0.1:3000/api/authors \
   -H 'content-type: application/json' \
   -d '{"name":"Ada Lovelace"}' | head -1
-# HTTP/1.1 401 Unauthorized
+```
 
-# 1. create as admin -> 201 with the persisted row (id assigned by the DB)
+1. Create as `admin` — expect `HTTP/1.1 201 Created` with the persisted row (`id` assigned by the DB):
+
+```bash
 curl -isS -X POST http://127.0.0.1:3000/api/authors \
   -H 'x-user: admin' \
   -H 'content-type: application/json' \
   -d '{"name":"Ada Lovelace"}' | head -1
-# HTTP/1.1 201 Created
+```
 
-# 2. read it back -> 200 and a JSON array containing the row
+2. Read it back — expect `200` and a JSON array containing the row:
+
+```bash
 curl -sS -H 'x-user: reader' http://127.0.0.1:3000/api/authors
+```
 
-# 3. violate a declared constraint -> 400, NOT a 500
+3. Violate a declared constraint — expect `HTTP/1.1 400 Bad Request`, not a `500`:
+
+```bash
 curl -isS -X POST http://127.0.0.1:3000/api/authors \
   -H 'x-user: admin' \
   -H 'content-type: application/json' \
   -d '{"name":""}' | head -1
-# HTTP/1.1 400 Bad Request
 ```
 
 A 400 on step 3 is the point: `@required` in the metadata became a real wire-tier
@@ -1365,6 +1400,13 @@ For Cloudflare Workers, Bun servers, and any other Hono-flavored runtime, swap
 wire contract (envelopes, status codes, filter / sort / `withCount` semantics
 — see [`features/api-contract.md`](../features/api-contract.md)); the only
 difference is the framework adapter the emitted code talks to.
+
+Pin Hono 4 when installing (without the number, `npm` can pick Hono 5 against
+`@metaobjectsdev/runtime-ts@1.4.0` and hang during resolution):
+
+```bash
+npm i hono@4 @hono/node-server
+```
 
 ```ts
 // metaobjects.config.ts
