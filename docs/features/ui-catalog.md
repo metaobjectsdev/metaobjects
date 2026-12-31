@@ -172,8 +172,8 @@ A page that only shows a record or a list need not load the form library (`react
 - **Vite and Rollup** leave it out on their own once the forms are loaded on demand (`lazy(() => import("./Order.form"))`).
 - **Bun** keeps it when it splits bundles. Set `splitFormLibrary: true` in `metaobjects.config.ts`
   and run `meta gen`: generated files that need no form then import `@metaobjectsdev/react/record`. In your own files,
-  import from `@metaobjectsdev/react/record` (records, sections, parts, screens) and
-  `@metaobjectsdev/react/form` (forms). `@metaobjectsdev/react` still exports everything.
+  import from `@metaobjectsdev/react/record` (records, sections, parts, screens), and import forms from
+  `@metaobjectsdev/react`, which still exports everything.
 
 ## Composing screens: the frame and places
 

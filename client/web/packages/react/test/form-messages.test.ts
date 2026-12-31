@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { z as z4 } from "zod";
-import { formIssueMessage, formSentence, formTestId, formWord, type FormIssueLike, type FormProblemContext } from "@metaobjectsdev/runtime-web";
+import { formIssueMessage, formSentence, formTestId, type FormIssueLike, type FormProblemContext, type FormWords } from "@metaobjectsdev/runtime-web";
 import { defineScreens } from "@metaobjectsdev/runtime-web";
 
 const base = (value: unknown, extra: Partial<FormProblemContext> = {}): FormProblemContext =>
@@ -59,9 +59,9 @@ describe("plain form messages", () => {
 
   test("words replace a message for one field, one form or every form", () => {
     const issue: FormIssueLike = { code: "too_big", origin: "string", maximum: 80 };
-    const say = (words: Record<string, string | ((f: unknown) => string)>): string =>
+    const say = (words: FormWords): string =>
       formIssueMessage(issue, base("x".repeat(95), { words, name: "lines.0.title" }));
-    const every = { "form.problem.tooLong": formWord((f) => `${f.label}: ${f.length}/${f.limit}`) };
+    const every: FormWords = { "form.problem.tooLong": (f) => `${f.label}: ${f.length}/${f.limit}` };
     expect(say(every)).toBe("Title: 95/80");
     expect(say({ ...every, "Parcel.create.problem.tooLong": "Shorter, please." })).toBe("Shorter, please.");
     expect(say({ ...every, "Parcel.lines.title.problem.tooLong": "A short line." })).toBe("A short line.");

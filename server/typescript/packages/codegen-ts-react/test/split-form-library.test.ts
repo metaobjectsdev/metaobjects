@@ -63,10 +63,9 @@ describe("splitFormLibrary", () => {
       .toBe('import type { UiComponentMap as Map } from "@metaobjectsdev/react/record";\n');
   });
 
-  test("the entries and the list of names agree: a new export goes in record.ts, or in form.ts and the list", () => {
-    const [main, light, form] = entryExports("index.ts", "record.ts", "form.ts") as [string[], string[], string[]];
+  test("the entries and the list of names agree: a new export goes in record.ts, or in the list", () => {
+    const [main, light] = entryExports("index.ts", "record.ts") as [string[], string[]];
     expect(light.filter((n) => !main.includes(n))).toEqual([]);
     expect(main.filter((n) => !light.includes(n))).toEqual([...REACT_FORM_ENTRY_NAMES].sort());
-    expect(form).toEqual([...REACT_FORM_ENTRY_NAMES].filter((n) => !n.startsWith("MetaRecord")).sort());
   }, 60_000);
 });

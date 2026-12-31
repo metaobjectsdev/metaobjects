@@ -11,9 +11,9 @@
   - `formFile({ inputs })` makes a form for a value object that is the input of an operation the app declares
     with a word of its own.
   - A page that only shows a record no longer loads `react-hook-form` when its form is loaded on demand: first load
-    122 to 101 KB with Vite (gzipped), 132 to 111 KB with Bun. New entries `@metaobjectsdev/react/record` and
-    `@metaobjectsdev/react/form`; `splitFormLibrary: true` in `metaobjects.config.ts` makes generated files use the
-    first, which Bun needs. `@metaobjectsdev/react` still exports everything.
+    122 to 101 KB with Vite (gzipped), 132 to 111 KB with Bun. New entry `@metaobjectsdev/react/record`;
+    `splitFormLibrary: true` in `metaobjects.config.ts` makes generated files use it, which Bun needs.
+    `@metaobjectsdev/react` still exports everything.
   - Angular (source only): `angularFormFile({ guided, inputs })` and `barrel({ inputs })`.
 
   Upgrading: nothing to do. A form that parsed before keeps its exact text until you set an option. A form

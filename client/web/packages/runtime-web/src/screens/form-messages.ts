@@ -54,11 +54,6 @@ export type FormWords = {
     string | ((facts: FormMessageFacts) => string) | undefined;
 };
 
-/** Type a `words` function that reads a form's facts, in a table whose records are not typed. */
-export function formWord(write: (facts: FormMessageFacts) => string): (facts: unknown) => string {
-  return write as (facts: unknown) => string;
-}
-
 /** One problem a schema reported: zod 3, zod 4, or a check with `params: { rule, limit, options }`. */
 export interface FormIssueLike {
   readonly code?: unknown;

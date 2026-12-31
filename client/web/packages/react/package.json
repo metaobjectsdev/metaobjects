@@ -19,11 +19,6 @@
       "types": "./dist/record.d.ts",
       "default": "./dist/record.js"
     },
-    "./form": {
-      "bun": "./src/form.ts",
-      "types": "./dist/form.d.ts",
-      "default": "./dist/form.js"
-    },
     "./image-upload": {
       "bun": "./src/image-upload.tsx",
       "types": "./dist/image-upload.d.ts",

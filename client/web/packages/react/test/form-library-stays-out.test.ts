@@ -48,7 +48,7 @@ async function formCodeInFirstLoad(page: string, splitting: boolean): Promise<st
 
 const show = (entry: string) =>
   `import { defaultComponents, useRecordData } from "${join(DIST, entry)}";\nconsole.log(defaultComponents, useRecordData);\n`;
-const formOnDemand = `document.onclick = () => import("${join(DIST, "form.js")}").then((m) => console.log(m.MetaForm));\n`;
+const formOnDemand = `document.onclick = () => import("${join(DIST, "index.js")}").then((m) => console.log(m.MetaForm));\n`;
 
 test("the light entry keeps the form library out, with the form loaded on demand", async () => {
   expect(await formCodeInFirstLoad(show("record.js") + formOnDemand, true)).toEqual([]);
@@ -59,6 +59,6 @@ test("the main entry keeps it out of a page with no form, because the package de
 });
 
 test("the check sees the form library when it is there", async () => {
-  expect((await formCodeInFirstLoad(show("record.js") + `import { MetaForm } from "${join(DIST, "form.js")}"; console.log(MetaForm);`, true)).length)
+  expect((await formCodeInFirstLoad(show("record.js") + `import { MetaForm } from "${join(DIST, "index.js")}"; console.log(MetaForm);`, true)).length)
     .toBeGreaterThan(0);
 });

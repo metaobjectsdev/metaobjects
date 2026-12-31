@@ -225,7 +225,7 @@ export {
 export type { ChoiceEntrySpec, ReferenceTargetSpec } from "./screens/references.js";
 export {
   FORM_PROBLEM_SLOTS, FORM_SENTENCE_SLOTS,
-  formFieldLabel, formFieldPath, formIssueMessage, formProblemMessage, formSentence, formTestId, formWord,
+  formFieldLabel, formFieldPath, formIssueMessage, formProblemMessage, formSentence, formTestId,
 } from "./screens/form-messages.js";
 export type {
   FormIssueLike, FormMessageFacts, FormMoneyFormat, FormProblemContext, FormProblemSlot,
