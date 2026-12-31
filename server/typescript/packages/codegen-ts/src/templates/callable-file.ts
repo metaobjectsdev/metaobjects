@@ -37,7 +37,8 @@ import {
 import { GENERATED_HEADER } from "../constants.js";
 import { crossEntitySpecifier, entityOutputPath } from "../import-path.js";
 import { valueObjectImport } from "./value-object-import.js";
-import { TsWriter } from "../writer/ts-writer.js";
+import { memberAccess } from "../naming.js";
+import { TsWriter, str as tsStr } from "../writer/ts-writer.js";
 import { resolveObjectNames } from "../names.js";
 import type { RenderContext } from "../render-context.js";
 import { effectivePackage } from "../docs-paths.js";
@@ -118,10 +119,8 @@ export function writeCallableFile(w: TsWriter, entity: MetaObject, ctx?: RenderC
   // Build the parameter list for the SQL call site. Declaration order = arg
   // order. Empty when argsObject is undefined (zero-arg proc).
   // ADR-0039: resolving — a value object may inherit fields via extends (shape reuse).
-  const paramFieldNames: string[] = argsObject
-    ? argsObject.children()
-        .filter((c) => c.type === TYPE_FIELD)
-        .map((f) => f.name)
+  const paramFields = argsObject
+    ? argsObject.fields()
     : [];
 
   // Rows that carry a tenant (ADR-0072): the wrapper takes the tenant, keeps only its rows, and hands
@@ -129,13 +128,14 @@ export function writeCallableFile(w: TsWriter, entity: MetaObject, ctx?: RenderC
   const root = ctx?.loadedRoot ?? entity.root();
   const scope = isMetaRoot(root) ? tenantScopedClassOf(entity, root) : undefined;
   const tenantKey = scope !== undefined && isMetaRoot(root) ? tenantOfModel(root)?.keyField : undefined;
-  const ownerParam = scope !== undefined && paramFieldNames.includes(scope.ownerField) ? scope.ownerField : undefined;
+  const ownerField = scope !== undefined ? paramFields.find((f) => f.name === scope.ownerField) : undefined;
+  const ownerParam = ownerField?.name;
 
   w.header(`// ${GENERATED_HEADER}`);
   const sql = w.use("sql", "drizzle-orm");
   const pgDatabase = w.useType("PgDatabase", "drizzle-orm/pg-core");
   const pgQueryResult = w.useType("PgQueryResultHKT", "drizzle-orm/pg-core");
-  const sqlArgList = paramFieldNames.map((n) => (n === ownerParam ? "\${tenantId}" : `\${args.${n}}`)).join(", ");
+  const sqlArgList = paramFields.map((f) => (f.name === ownerParam ? "${tenantId}" : `\${${memberAccess("args", f.effectiveJsonName)}}`)).join(", ");
 
   // §A6 — reference `<Entity>Names.sources.primary.proc` rather than spelling the
   // procedure a SECOND time. `crossEntitySpecifier` is the same helper `namesRef` uses, so
@@ -181,7 +181,7 @@ export function writeCallableFile(w: TsWriter, entity: MetaObject, ctx?: RenderC
   // code, so this parameter must never be narrowed back.
   const db = `db: ${pgDatabase}<${pgQueryResult}, Record<string, unknown>>`;
   const tenantParam = tenantKey === undefined ? "" : `, tenantId: ${subTypeToTsType(tenantKey.subType)}`;
-  const argsType = ownerParam === undefined ? argsTypeName : `Omit<${argsTypeName}, "${ownerParam}">`;
+  const argsType = ownerField === undefined ? argsTypeName : `Omit<${argsTypeName}, ${tsStr(ownerField.effectiveJsonName)}>`;
   const signature = argsType === undefined ? `${db}${tenantParam}` : `${db}${tenantParam}, args: ${argsType}`;
   const tenantWhere = (): string => {
     const owner = scope === undefined ? undefined : entity.findField(scope.ownerField);

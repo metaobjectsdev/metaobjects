@@ -7,7 +7,10 @@
 import {
   applyColumnNamingStrategy,
   DEFAULT_COLUMN_NAMING_STRATEGY,
-  FIELD_ATTR_JSON_NAME,
+  effectiveJsonNameOf,
+  isMetaField,
+  physicalNamingOf,
+  resolveColumnName,
   collectionNameOf,
   pluralize,
   pluralizeTableNameLegacy,
@@ -18,6 +21,8 @@ import {
   type MetaField,
   type MetaObject,
 } from "@metaobjectsdev/metadata";
+import { key as tsKey, str as tsStr } from "./writer/ts-writer.js";
+import { flatSurfaceFields } from "./flattened.js";
 
 export { pluralize, toSnakeCase } from "@metaobjectsdev/metadata";
 
@@ -353,14 +358,49 @@ export function templateSymbolBase(templateName: string): string {
 export { toKebabCase };
 
 // ---------------------------------------------------------------------------
-// ADR-0079 — per-field JSON property name (@jsonName).
+// ADR-0079 — per-field JSON property name (@jsonName) and prepared FieldNames.
 // ---------------------------------------------------------------------------
+
+/** Prepared names for one field across every TypeScript namespace so emitters cannot mix them. */
+export interface ResolvedFieldNames {
+  /** Logical model name (`field.name`). */
+  readonly model: string;
+  /** Effective JSON wire name (`@jsonName` when set/inherited, else `field.name`). */
+  readonly json: string;
+  /** TypeScript object-literal / type property key for `json` (quoted when non-identifier). */
+  readonly jsonKey: string;
+  /** TypeScript string literal for `json` (`JSON.stringify(json)`). */
+  readonly jsonLit: string;
+  /** Physical database column name (independent of `@jsonName`). */
+  readonly column: string;
+  /** TypeScript member property access on `target` (`target.foo` or `target["content-type"]`). */
+  memberOf(target: string): string;
+}
+
+const VALID_TS_IDENT = /^[A-Za-z_$][\w$]*$/;
+
+/** Format a property read on `target` for `prop` (`target.foo` or `target["foo-bar"]`). */
+export function memberAccess(target: string, prop: string): string {
+  return VALID_TS_IDENT.test(prop) ? `${target}.${prop}` : `${target}[${tsStr(prop)}]`;
+}
+
+/** Build the prepared {@link ResolvedFieldNames} record for `field`. */
+export function fieldNamesOf(field: MetaField, columnNaming?: ColumnNamingStrategy): ResolvedFieldNames {
+  const json = field.effectiveJsonName;
+  const strategy = columnNaming ?? physicalNamingOf(field).columns;
+  return {
+    model: field.name,
+    json,
+    jsonKey: tsKey(json),
+    jsonLit: tsStr(json),
+    column: resolveColumnName(field, strategy),
+    memberOf: (target: string) => memberAccess(target, json),
+  };
+}
 
 /** Effective JSON property name of a field (`@jsonName` when set/inherited, else `field.name`). */
 export function jsonNameOf(field: MetaData): string {
-  const raw = field.attr(FIELD_ATTR_JSON_NAME);
-  if (typeof raw === "string" && raw.trim().length > 0) return raw;
-  return field.name;
+  return isMetaField(field) ? field.effectiveJsonName : effectiveJsonNameOf(field);
 }
 
 /** True when any field in `fields` carries an effective `@jsonName` different from `field.name`. */
@@ -368,10 +408,10 @@ export function hasJsonNameRemap(fields: readonly MetaField[]): boolean {
   return fields.some((f) => f.effectiveJsonName !== f.name);
 }
 
-/** Map of `jsonName -> field.name` for fields on `obj` whose `@jsonName` differs from `field.name`. */
+/** Map of `jsonName -> field.name` for flat-surface fields on `obj` whose `@jsonName` differs from `field.name`. */
 export function jsonNameColumnMap(obj: MetaObject): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const f of obj.fields()) {
+  for (const f of flatSurfaceFields(obj)) {
     const j = f.effectiveJsonName;
     if (j !== f.name) out[j] = f.name;
   }

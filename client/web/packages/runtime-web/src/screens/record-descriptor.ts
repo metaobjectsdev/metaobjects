@@ -7,12 +7,12 @@ import {
   GROUP_NAME_LIST, GROUP_NAME_VIEW, IDENTITY_ATTR_FIELDS, IDENTITY_REFERENCE_ATTR_REFERENCES,
   IDENTITY_SUBTYPE_REFERENCE, RELATIONSHIP_ATTR_CARDINALITY, RELATIONSHIP_ATTR_OBJECT_REF,
   RELATIONSHIP_ATTR_SOURCE_REF_FIELD, RELATIONSHIP_ATTR_THROUGH, VIEW_SUBTYPE_HIDDEN,
-  VIEW_SUBTYPE_HOTLINK,
+  VIEW_SUBTYPE_HOTLINK, effectiveJsonNameOf,
 } from "@metaobjectsdev/metadata/constants";
 import type { MetaFieldRead, MetaModelRead, MetaNodeRead, MetaRead, MetaViewRead } from "../meta-read.js";
 import {
   choiceEntriesFor, crudPermissionFor, entryCurrency, entryLabel, entryViewKind, findGroup, findSectionGroup, groupViews,
-  isCredentialField, pkFieldsOf, referenceTargetFor, resolveObjectRef, strList,
+  isCredentialField, pkFieldsOf, referenceTargetFor, resolveObjectRef, strList, wireFieldName,
 } from "./group-views.js";
 import { buildActionsDescriptor, type RuntimeActionDescriptor } from "./list-descriptor.js";
 import type { ReferenceTargetSpec } from "./references.js";
@@ -120,9 +120,10 @@ export function buildRecordDescriptor(
     const refTitle = ref?.target.attr(DOC_ATTR_TITLE);
     const label = entryLabel(field, view, ref !== undefined ? { entity: ref.entity, title: typeof refTitle === "string" && refTitle.length > 0 ? refTitle : undefined } : undefined);
     const currency = entryCurrency(field, view);
-    if (trackRef && refSpec !== undefined) trackReference(field.name, refSpec);
+    const wire = effectiveJsonNameOf(field);
+    if (trackRef && refSpec !== undefined) trackReference(wire, refSpec);
     return {
-      key, field: field.name, label, view: viewKind, isArray: field.isArray === true,
+      key, field: wire, label, view: viewKind, isArray: field.isArray === true,
       ...(currency !== undefined ? { currency } : {}), ...(refSpec !== undefined ? { reference: refSpec } : {}),
       ...(refSpec !== undefined && viewKind === VIEW_SUBTYPE_HOTLINK ? { link: true } : {}),
     };
@@ -133,7 +134,8 @@ export function buildRecordDescriptor(
     const target = resolveObjectRef(model, rel.attr(RELATIONSHIP_ATTR_OBJECT_REF), object.package ?? model.package);
     if (target === undefined || target.isAbstract) return undefined;
     const targetGroupName = targetGroup?.name ?? GROUP_NAME_LIST;
-    const targetPk = pkFieldsOf(target)[0] ?? "id";
+    const targetPkModel = pkFieldsOf(target)[0] ?? "id";
+    const targetPk = wireFieldName(target, targetPkModel);
     const title = titleOf(rel.attr(DOC_ATTR_TITLE) ? rel : targetGroup, rel.name);
     const through = rel.attr(RELATIONSHIP_ATTR_THROUGH);
     const buildCols = (omit?: string): RelatedListColumnDescriptor[] =>
@@ -147,14 +149,15 @@ export function buildRecordDescriptor(
         const label = entryLabel(e.field, e.view, ref !== undefined ? { entity: ref.entity, title: typeof refTitle === "string" && refTitle.length > 0 ? refTitle : undefined } : undefined);
         const currency = entryCurrency(e.field, e.view);
         const linkTarget = vk === VIEW_SUBTYPE_HOTLINK
-          ? (ref !== undefined ? derivedPlaceNameFor(model, ref.target, GROUP_NAME_VIEW) : e.field.name === targetPk ? derivedPlaceNameFor(model, target, GROUP_NAME_VIEW) : undefined)
+          ? (ref !== undefined ? derivedPlaceNameFor(model, ref.target, GROUP_NAME_VIEW) : e.field.name === targetPkModel ? derivedPlaceNameFor(model, target, GROUP_NAME_VIEW) : undefined)
           : undefined;
-        return [{ key: e.text, field: e.field.name, label, view: vk, ...(currency ? { currency } : {}), ...(refSpec ? { reference: refSpec } : {}), ...(linkTarget ? { link: true, linkTarget } : {}) }];
+        return [{ key: e.text, field: effectiveJsonNameOf(e.field), label, view: vk, ...(currency ? { currency } : {}), ...(refSpec ? { reference: refSpec } : {}), ...(linkTarget ? { link: true, linkTarget } : {}) }];
       });
 
     if (typeof through === "string" && through.length > 0) {
       const junction = resolveObjectRef(model, through, object.package ?? model.package);
-      const createParentField = junction !== undefined ? resolveFkOn(model, junction, object) : undefined;
+      const createParentModel = junction !== undefined ? resolveFkOn(model, junction, object) : undefined;
+      const createParentField = createParentModel !== undefined && junction !== undefined ? wireFieldName(junction, createParentModel) : undefined;
       const canCreate = junction !== undefined && objectVerbsOf(model, junction).has("create");
       return {
         entryKey, relationName: rel.name, kind: "manyToMany", targetEntity: target.name, targetPath: objectAddressOf(model, target),
@@ -163,14 +166,15 @@ export function buildRecordDescriptor(
         columns: buildCols(),
       };
     }
-    const backRefField = resolveFkOn(model, target, object, rel.attr(RELATIONSHIP_ATTR_SOURCE_REF_FIELD));
-    if (backRefField === undefined) return undefined;
+    const backRefModel = resolveFkOn(model, target, object, rel.attr(RELATIONSHIP_ATTR_SOURCE_REF_FIELD));
+    if (backRefModel === undefined) return undefined;
+    const backRefField = wireFieldName(target, backRefModel);
     const canCreate = objectVerbsOf(model, target).has("create");
     return {
       entryKey, relationName: rel.name, kind: "oneToMany", targetEntity: target.name, targetPath: objectAddressOf(model, target),
       targetGroup: targetGroupName, targetPkField: targetPk, title, sourcePath: objectAddressOf(model, object), backRefField,
       ...(canCreate ? { createEntity: target.name, createParentField: backRefField, createPermission: crudPermissionFor(model, target, "create") } : {}),
-      columns: buildCols(backRefField),
+      columns: buildCols(backRefModel),
     };
   };
 
@@ -218,11 +222,12 @@ export function buildRecordDescriptor(
               const fkField = fk ? fieldMap.get(fk) : undefined;
               if (target !== undefined && fkField !== undefined && !isCredentialField(fkField)) {
                 const reference: ReferenceTargetSpec = {
-                  entity: target.name, path: objectAddressOf(model, target), pkField: pkFieldsOf(target)[0] ?? "id",
+                  entity: target.name, path: objectAddressOf(model, target), pkField: wireFieldName(target, pkFieldsOf(target)[0] ?? "id"),
                   choice: choiceEntriesFor(model, target), ...(opts.maxLimit !== undefined ? { maxLimit: opts.maxLimit } : {}),
                 };
-                trackReference(fkField.name, reference);
-                pending.push({ key: text, field: fkField.name, label: titleOf(rel, rel.name), view: VIEW_SUBTYPE_HOTLINK, isArray: fkField.isArray === true, reference, link: true });
+                const fkWire = effectiveJsonNameOf(fkField);
+                trackReference(fkWire, reference);
+                pending.push({ key: text, field: fkWire, label: titleOf(rel, rel.name), view: VIEW_SUBTYPE_HOTLINK, isArray: fkField.isArray === true, reference, link: true });
               }
             }
             continue;
@@ -255,7 +260,7 @@ export function buildRecordDescriptor(
                   const built = makeField(target, e.text, e.field, e.view, false);
                   if (built !== undefined) fields.push(built);
                 }
-                ownBlocks.push({ kind: "toOneGroup", key: text, title: titleOf(tg.attr(DOC_ATTR_TITLE) ? tg : rel, rel.name), fkField, targetEntity: target.name, targetPath: objectAddressOf(model, target), targetGroup: tg.name, fields });
+                ownBlocks.push({ kind: "toOneGroup", key: text, title: titleOf(tg.attr(DOC_ATTR_TITLE) ? tg : rel, rel.name), fkField: wireFieldName(object, fkField), targetEntity: target.name, targetPath: objectAddressOf(model, target), targetGroup: tg.name, fields });
               }
             }
           }
@@ -287,7 +292,7 @@ export function buildRecordDescriptor(
     .filter((a) => a.on === "row" && (namedViewActions.length === 0 || namedViewActions.includes(a.name)))
     .map((a): RuntimeActionDescriptor => (a.name === "delete" && listPlace !== undefined ? { ...a, opens: { place: listPlace, replace: true } } : a));
   const mergedActions = [...ownActions, ...viewPages.filter((p) => !ownActions.some((a) => a.name === p.name))];
-  const keyFields = pkFieldsOf(object);
+  const keyFields = pkFieldsOf(object).map((k) => wireFieldName(object, k));
 
   return {
     object: object.name, path: objectAddressOf(model, object), pkField: keyFields[0] ?? "id", title: titleOf(object, object.name),

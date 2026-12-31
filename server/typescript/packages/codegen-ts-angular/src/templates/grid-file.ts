@@ -119,6 +119,32 @@ function tphGridInfo(entity: MetaObject, root: MetaRoot): TphGridInfo | undefine
   };
 }
 
+function wireColumnId(entryText: string, field: MetaField): string {
+  const dot = entryText.indexOf(".");
+  if (dot === -1) return field.effectiveJsonName;
+  return `${field.effectiveJsonName}${entryText.slice(dot)}`;
+}
+
+function remapPresetFilterToWire(
+  filter: Record<string, unknown>,
+  fieldsByName: ReadonlyMap<string, MetaField>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(filter)) {
+    if ((k === "or" || k === "and") && Array.isArray(v)) {
+      out[k] = v.map((branch) =>
+        typeof branch === "object" && branch !== null && !Array.isArray(branch)
+          ? remapPresetFilterToWire(branch as Record<string, unknown>, fieldsByName)
+          : branch,
+      );
+      continue;
+    }
+    const field = fieldsByName.get(k);
+    out[field !== undefined ? field.effectiveJsonName : k] = v;
+  }
+  return out;
+}
+
 function columnsFromGroup(
   entity: MetaObject,
   groupName: string,
@@ -140,8 +166,8 @@ function columnsFromGroup(
       ? referenceFieldLabel(field, entry.view, refMeta)
       : labelForEntry(field, entry.view);
     const spec: ColumnSpec = {
-      id: entry.text,
-      accessorKey: field.name,
+      id: wireColumnId(entry.text, field),
+      accessorKey: field.effectiveJsonName,
       header,
       viewKind,
       sortable: isSortableField(field),
@@ -158,8 +184,8 @@ function columnsFromGroup(
       const viewKind = fieldViewKind(f, entity);
       if (viewKind === VIEW_SUBTYPE_HIDDEN) continue;
       const spec: ColumnSpec = {
-        id: f.name,
-        accessorKey: f.name,
+        id: f.effectiveJsonName,
+        accessorKey: f.effectiveJsonName,
         header: fieldLabel(f, entity),
         viewKind,
         sortable: isSortableField(f),
@@ -203,8 +229,8 @@ function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo, ctx
         const viewKind = fieldViewKind(f, entity);
         if (viewKind === VIEW_SUBTYPE_HIDDEN) return [];
         const spec: ColumnSpec = {
-          id: name,
-          accessorKey: name,
+          id: f.effectiveJsonName,
+          accessorKey: f.effectiveJsonName,
           header: fieldLabel(f, entity),
           viewKind,
           sortable: isSortableField(f),
@@ -239,7 +265,7 @@ function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo, ctx
             "remove the clause from @filter.",
         );
       }
-      grid.filter = filter;
+      grid.filter = remapPresetFilterToWire(filter, fieldsByName);
     }
     grids.push(grid);
   }
@@ -264,7 +290,7 @@ function listIsFilterable(entity: MetaObject): boolean {
 
 function withFilters(entity: MetaObject, columns: ColumnSpec[], ctx: RenderContext): ColumnSpec[] {
   const rules = new Map(filterAllowlistRules(entity, undefined, ctx));
-  const fields = new Map(entity.fields().map((f) => [f.name, f] as const));
+  const fields = new Map(entity.fields().map((f) => [f.effectiveJsonName, f] as const));
   const seen = new Set<string>();
   return columns.map((col) => {
     const field = fields.get(col.accessorKey);
@@ -457,7 +483,7 @@ function writeGroupedListComponent(
   if (primary.textSortCase !== undefined) {
     spec.set("textSort", props()
       .set("case", str(primary.textSortCase))
-      .set("fields", arr(sortableFields(entity, ctx.loadedRoot).filter(isTextSortField).map((f) => str(f.name)))));
+      .set("fields", arr(sortableFields(entity, ctx.loadedRoot).filter(isTextSortField).map((f) => str(f.effectiveJsonName)))));
   }
   spec.set("keyFields", json(surface.keyFields));
   if (surface.guarded) spec.set("guarded", "true");
@@ -581,7 +607,7 @@ function writeLegacyGridComponent(
   const onInit = w.useType("OnInit", "@angular/core");
   const pageChangeType = w.useType("EntityGridPageChange", ANGULAR);
   const textSortFields = primary.textSortCase !== undefined
-    ? new Set(sortableFields(entity, ctx.loadedRoot).filter(isTextSortField).map((f) => f.name))
+    ? new Set(sortableFields(entity, ctx.loadedRoot).filter(isTextSortField).map((f) => f.effectiveJsonName))
     : undefined;
   const defaultSortParam = primary.defaultSort
     ? `${primary.defaultSort.field}:${primary.defaultSort.order}${textSortFields?.has(primary.defaultSort.field) ? `:${primary.textSortCase}` : ""}`

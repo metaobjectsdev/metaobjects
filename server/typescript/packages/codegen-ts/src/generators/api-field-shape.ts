@@ -26,6 +26,7 @@ import {
   isMetaObject,
   refTarget,
 } from "@metaobjectsdev/metadata";
+import { key as tsKey } from "../writer/ts-writer.js";
 import { flatSurfaceFields } from "../flattened.js";
 import { fieldTsTypeString } from "../templates/inferred-types.js";
 import {
@@ -73,7 +74,7 @@ function fieldShapesOf(obj: MetaObject, fields: readonly MetaField[]): FieldShap
     const isPk = pkNames.has(field.name);
     const required = isPk || isFieldRequired(field);
     return {
-      name: field.name,
+      name: field.effectiveJsonName,
       type: fieldTsTypeString(obj.name, field),
       optional: !required,
     };
@@ -100,7 +101,7 @@ function shapesFromSchemaFields(obj: MetaObject, walk: SchemaFieldShape[]): Fiel
     } else if (sf.autoSet === true) {
       note = "server-set";
     }
-    const shape: FieldShape = { name: sf.name, type, optional: sf.optional };
+    const shape: FieldShape = { name: field?.effectiveJsonName ?? sf.name, type, optional: sf.optional };
     if (note !== undefined) shape.note = note;
     return shape;
   });
@@ -135,6 +136,6 @@ export function payloadFieldShapes(tmpl: MetaData, attrName: string): FieldShape
  *  `{ name: string; status?: "active" | "archived" }`. Empty list → `{}`. */
 export function inlineShape(fields: FieldShape[]): string {
   if (fields.length === 0) return "{}";
-  const parts = fields.map((f) => `${f.name}${f.optional ? "?" : ""}: ${f.type}`);
+  const parts = fields.map((f) => `${tsKey(f.name)}${f.optional ? "?" : ""}: ${f.type}`);
   return `{ ${parts.join("; ")} }`;
 }

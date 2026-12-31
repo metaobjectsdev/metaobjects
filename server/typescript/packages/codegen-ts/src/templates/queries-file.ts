@@ -40,6 +40,7 @@ import { hasByIdQuery } from "../api-surface.js";
 import { createTakesNull, hasAutoSetFields, hasInsertRefinements } from "./zod-validators.js";
 import { isAppendOnlyObject } from "../append-only.js";
 import { effectivePackage } from "../docs-paths.js";
+import { flatSurfaceFields } from "../flattened.js";
 import { key, str, TsWriter } from "../writer/ts-writer.js";
 import { finderTenant, isTenantOwnerField } from "./finder-tenant.js";
 
@@ -401,10 +402,11 @@ function writeTphSubtypeFns(
   const refined = hasInsertRefinements(sub);
   const takesNull = ctx.entityCreateBody !== false && createTakesNull(sub);
   const subShape = w.use(`${sub.name}${takesNull ? "InsertWithNullsBaseSchema" : refined ? "InsertBaseSchema" : "InsertSchema"}`, subSpec);
+  const discWire = flatSurfaceFields(sub).find((f) => f.name === discField)?.effectiveJsonName ?? discField;
   const subInsert = !refined
     ? subShape
     : takesNull
-      ? `${subShape}.pick({ ${discField}: true }).and(${w.use(`${sub.name}InsertWithNullsSchema`, subSpec)})`
+      ? `${subShape}.pick({ ${key(discWire)}: true }).and(${w.use(`${sub.name}InsertWithNullsSchema`, subSpec)})`
       : w.use(`${sub.name}InsertSchema`, subSpec);
   // Typed write inputs (the subtype's insert-schema INPUT type): a misspelt field is a
   // compile error at the call site; the schema still parses at runtime. Spelled through

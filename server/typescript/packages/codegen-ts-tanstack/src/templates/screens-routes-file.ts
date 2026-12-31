@@ -11,6 +11,7 @@ import {
   TsWriter,
   barrelEntrySpecifier,
   barrelModuleSpecifier,
+  memberAccess,
   relativeModuleSpecifier,
   str,
   withExt,
@@ -585,7 +586,7 @@ function writeObjectDerivedScreens(
         w.block("return (", () => {
           w.block(`<ctx.ui.Page title={title}${canCreate ? " actions={createAction}" : ""}>`, () => {
             w.line(
-              `<ctx.ui.DataGrid {...grid} columns={${gridColumns!}} grid={${gridConfig!}} onRowClick={(row) => ctx.open(${viewPlaceStr}, (row as ${rowType}).${obj.pkField} as ${refs.recordKeyType})} />`,
+              `<ctx.ui.DataGrid {...grid} columns={${gridColumns!}} grid={${gridConfig!}} onRowClick={(row) => ctx.open(${viewPlaceStr}, ${memberAccess(`(row as ${rowType})`, obj.pkField)} as ${refs.recordKeyType})} />`,
             );
           }, "</ctx.ui.Page>");
         }, ");");
@@ -607,10 +608,10 @@ function writeObjectDerivedScreens(
                 w.block("<tbody>", () => {
                   w.block("{state.data.map((row) => (", () => {
                     w.block(
-                      `<tr key={String((row as ${rowType}).${obj.pkField})} onClick={() => ctx.open(${viewPlaceStr}, (row as ${rowType}).${obj.pkField} as ${refs.recordKeyType})} style={{ cursor: "pointer" }}>`,
+                      `<tr key={String(${memberAccess(`(row as ${rowType})`, obj.pkField)})} onClick={() => ctx.open(${viewPlaceStr}, ${memberAccess(`(row as ${rowType})`, obj.pkField)} as ${refs.recordKeyType})} style={{ cursor: "pointer" }}>`,
                       () => {
                         for (const f of obj.listFields) {
-                          w.line(`<td>{formatFieldValue((row as ${rowType}).${f.name})}</td>`);
+                          w.line(`<td>{formatFieldValue(${memberAccess(`(row as ${rowType})`, f.name)})}</td>`);
                         }
                       },
                       "</tr>",
@@ -650,7 +651,7 @@ function writeObjectDerivedScreens(
         w.block("const fields = [", () => {
           for (const f of obj.viewFields) {
             w.line(
-              `{ key: ${str(f.name)}, label: ${str(f.label)}, value: formatFieldValue(record.${f.name}) },`,
+              `{ key: ${str(f.name)}, label: ${str(f.label)}, value: formatFieldValue(${memberAccess("record", f.name)}) },`,
             );
           }
         }, "];");
@@ -705,8 +706,8 @@ function writeObjectDerivedScreens(
           w.line('submitLabel="Create"');
           w.line(initialValues);
           w.line(parts.form
-            ? `onDone={(saved) => { void queryClient.invalidateQueries(); ${openCreated(`saved.${obj.pkField} as ${refs.recordKeyType}`)} }}`
-            : `onSubmit={(values) => create.mutateAsync(values as ${insertType!}).then((created) => { const nextKey = (created as ${rowType}).${obj.pkField} as ${refs.recordKeyType}; ${openCreated("nextKey")} }, () => undefined)}`,
+            ? `onDone={(saved) => { void queryClient.invalidateQueries(); ${openCreated(`${memberAccess("saved", obj.pkField)} as ${refs.recordKeyType}`)} }}`
+            : `onSubmit={(values) => create.mutateAsync(values as ${insertType!}).then((created) => { const nextKey = ${memberAccess(`(created as ${rowType})`, obj.pkField)} as ${refs.recordKeyType}; ${openCreated("nextKey")} }, () => undefined)}`,
           );
           w.close("/>");
         }, ");");

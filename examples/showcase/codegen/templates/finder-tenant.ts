@@ -7,7 +7,7 @@ import type { RenderContext } from "@metaobjectsdev/codegen-ts/engine";
 import { entityModuleSpecifier } from "@metaobjectsdev/codegen-ts/engine";
 import { effectivePackage } from "@metaobjectsdev/codegen-ts/engine";
 import { subTypeToTsType } from "@metaobjectsdev/codegen-ts/engine";
-import { findByIdFnName } from "@metaobjectsdev/codegen-ts/engine";
+import { findByIdFnName, memberAccess } from "@metaobjectsdev/codegen-ts/engine";
 import { readsBuiltIns, stampsTenant, tenantModelOf, tenantOfModel, type TenantReferenceModel } from "@metaobjectsdev/codegen-ts/engine";
 import type { TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 import { insertSchemaFields, updateSchemaFields } from "./zod-validators.js";
@@ -88,6 +88,7 @@ export function finderTenant(w: TsWriter, entity: MetaObject, ctx: RenderContext
     if (refs.length > 0) w.line("// A reference names a row this tenant may see.");
     for (const r of refs) emit(r.ref, r.written);
   };
+  const wireOf = (field: string) => entity.findField(field)?.effectiveJsonName ?? field;
   const present = (exprs: string[]) => exprs.map((e) => `${e} !== undefined && ${e} !== null`).join(" && ");
 
   return {
@@ -104,7 +105,7 @@ export function finderTenant(w: TsWriter, entity: MetaObject, ctx: RenderContext
       checks(new Set(insertSchemaFields(entity).map((f) => f.name)), (ref, written) => {
         // A member no input carries is the database's to fill, so there is no key to look up yet.
         if (written.length !== ref.fields.length) return;
-        const values = written.map((f) => `validated.${f}`);
+        const values = written.map((f) => memberAccess("validated", wireOf(f)));
         w.block(`if (${present(values)}) {`, () => check(ref, values));
       });
     },
@@ -112,18 +113,21 @@ export function finderTenant(w: TsWriter, entity: MetaObject, ctx: RenderContext
       checks(new Set(updateSchemaFields(entity).map((f) => f.name)), (ref, written) => {
         const typeOf = (field: string) => subTypeToTsType(entity.findField(field)?.subType ?? "long");
         if (ref.fields.length === 1) {
-          const value = `validated.${written[0]!}`;
+          const value = memberAccess("validated", wireOf(written[0]!));
           w.block(`if (${present([value])}) {`, () => check(ref, [loose ? `${value} as ${typeOf(written[0]!)}` : value]));
           return;
         }
         // The members an update leaves out keep their stored values, so the whole key is read first.
-        w.block(`if (${written.map((f) => `validated.${f} !== undefined`).join(" || ")}) {`, () => {
+        w.block(`if (${written.map((f) => `${memberAccess("validated", wireOf(f))} !== undefined`).join(" || ")}) {`, () => {
           w.line(`const current = await ${findByIdFnName(entity.name)}(db, ${id}, ${key});`);
-          const unwritable = readsBuiltIns(model) ? ` || current.${model.ownerField} === null` : "";
+          const unwritable = readsBuiltIns(model) ? ` || ${memberAccess("current", wireOf(model.ownerField))} === null` : "";
           w.block(`if (current === null${unwritable}) {`, () => w.line("return null;"));
           const members = ref.fields.map(([f], i) => {
-            const patched = `validated.${f}${loose ? ` as ${typeOf(f)} | null` : ""}`;
-            w.line(`const member${i} = ${written.includes(f) ? `validated.${f} === undefined ? current.${f} : ${patched}` : `current.${f}`};`);
+            const wName = wireOf(f);
+            const vExpr = memberAccess("validated", wName);
+            const cExpr = memberAccess("current", wName);
+            const patched = `${vExpr}${loose ? ` as ${typeOf(f)} | null` : ""}`;
+            w.line(`const member${i} = ${written.includes(f) ? `${vExpr} === undefined ? ${cExpr} : ${patched}` : cExpr};`);
             return `member${i}`;
           });
           w.block(`if (${present(members)}) {`, () => check(ref, members));

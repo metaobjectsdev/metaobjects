@@ -586,7 +586,9 @@ class PlainContractModule {
     if (name === this.obj.name) writeDocsFor(w, this.obj);
     w.line(`export type ${name} = ${cases.map(([, type]) => type).join(" | ")};`);
     this.reader(name, () => {
-      w.block(`return ${c}.union<${name}>(value, path, problems, ${str(cases[0]![0].fieldName)}, {`, () => {
+      const discModelName = cases[0]![0].fieldName;
+      const discWire = flatSurfaceFields(this.obj).find((f) => f.name === discModelName)?.effectiveJsonName ?? discModelName;
+      w.block(`return ${c}.union<${name}>(value, path, problems, ${str(discWire)}, {`, () => {
         for (const [pin, , read] of cases) w.line(`${key(pin.value)}: ${read},`);
       }, "});");
     });

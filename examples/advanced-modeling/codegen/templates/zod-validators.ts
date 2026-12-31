@@ -1046,7 +1046,9 @@ export function createBodySchema(obj: MetaObject, use: (name: string) => string,
   const tphPin = tphDiscriminatorPin(obj);
   if (tphPin === undefined) return use(`${obj.name}InsertSchema`);
   if (hasInsertRefinements(obj)) return use(`${obj.name}InsertBodySchema`);
-  return `${use(`${obj.name}InsertSchema`)}.omit({ ${tphPin.fieldName}: true })`;
+  const discField = flatSurfaceFields(obj).find((f) => f.name === tphPin.fieldName);
+  const discKey = tsKey(discField?.effectiveJsonName ?? tphPin.fieldName);
+  return `${use(`${obj.name}InsertSchema`)}.omit({ ${discKey}: true })`;
 }
 
 /**

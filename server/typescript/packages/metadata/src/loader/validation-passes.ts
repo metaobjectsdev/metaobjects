@@ -4158,8 +4158,7 @@ export function validateJsonNameCollisions(root: MetaData): ParseError[] {
     const seen = new Map<string, MetaField>();
     for (const child of obj.children()) {
       if (!isMetaField(child)) continue;
-      const raw = child.attr(FIELD_ATTR_JSON_NAME);
-      const jsonName = typeof raw === "string" && raw.trim().length > 0 ? raw : child.name;
+      const jsonName = child.effectiveJsonName;
       const first = seen.get(jsonName);
       if (first === undefined) {
         seen.set(jsonName, child);

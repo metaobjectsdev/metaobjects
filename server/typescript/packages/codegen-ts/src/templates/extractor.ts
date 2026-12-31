@@ -34,7 +34,8 @@ import {
   refTarget,
 } from "@metaobjectsdev/metadata";
 import { responseShape } from "./find-inbound.js";
-import { templateSymbolBase } from "../naming.js";
+import { jsonNameOf, memberAccess, templateSymbolBase } from "../naming.js";
+import { key as tsKey } from "../writer/ts-writer.js";
 import { fields, isArray } from "./fr010-field-mapping.js";
 import { mirrorName } from "./extract-delegate-emitter.js";
 import { enumUnionAliasName, enumUnionString } from "./inferred-types.js";
@@ -102,38 +103,23 @@ function mapperName(vo: MetaData, ctx?: RenderContext): string {
  * Nested single/array objects recurse into their toStrict<Type> mapper, guarding when optional.
  */
 function strictArg(field: MetaData, root: MetaData, ownerName: string, ctx?: RenderContext, ownerProvided = false): string {
-  const name = field.name;
+  const mRef = memberAccess("m", jsonNameOf(field));
   const required = isFieldRequired(field);
 
   if (isObjectField(field)) {
     const target = refVo(field);
     if (target === undefined) {
-      // Unresolved @objectRef — the payload type would be `unknown`; pass through as-is.
-      return required ? `m.${name}!` : `m.${name} ?? undefined`;
+      return required ? `${mRef}!` : `${mRef} ?? undefined`;
     }
     const fn = mapperName(target, ctx);
     if (isArray(field)) {
-      // Required array-of-objects: each element mapped; element nulls dropped at the type level
-      // via the non-null assertion (extract never yields null elements for a present array).
-      if (required) return `m.${name}!.map((e) => ${fn}(e!))`;
-      return `m.${name} ? m.${name}!.map((e) => ${fn}(e!)) : undefined`;
+      if (required) return `${mRef}!.map((e) => ${fn}(e!))`;
+      return `${mRef} ? ${mRef}!.map((e) => ${fn}(e!)) : undefined`;
     }
-    // Single nested object.
-    if (required) return `${fn}(m.${name}!)`;
-    return `m.${name} ? ${fn}(m.${name}) : undefined`;
+    if (required) return `${fn}(${mRef}!)`;
+    return `${mRef} ? ${fn}(${mRef}) : undefined`;
   }
 
-  // Scalar ARRAY (e.g. `field.string` with isArray): the mirror types it `(T | null)[] | null`
-  // but the strict payload types it `T[]` (required) / `T[]?` (optional). A bare `m.f!`
-  // would leave the element type `T | null`, a `tsc --strict` TS2322 error. Filter out null
-  // elements so the element type narrows to non-null (consistent with the lost-element DROP policy
-  // already used for required arrays-of-objects above). An absent optional array maps to `undefined`.
-  //
-  // ENUM arrays: the mirror element is a plain `string`, but the strict payload types it as the
-  // closed `<Alias>[]` union. The null-filter alone narrows to `string[]`, not `<Alias>[]` — a
-  // `tsc --strict` TS2322 error. So the null-filtered result is CAST to `<Alias>[]`. The cast is
-  // sound: the engine validated each present element is a member of the closed set (else the field
-  // is lost/MALFORMED and extract throws), so the runtime string IS a valid union member.
   const alias = ownerProvided
     ? (field.subType === FIELD_SUBTYPE_ENUM && enumValues(field as MetaField) !== undefined
         ? `(${enumUnionString(enumValues(field as MetaField)!)})`
@@ -141,27 +127,20 @@ function strictArg(field: MetaData, root: MetaData, ownerName: string, ctx?: Ren
     : enumAlias(field, ownerName);
   if (isArray(field)) {
     if (required) {
-      const filtered = `(m.${name} ?? []).filter((x): x is NonNullable<typeof x> => x != null)`;
+      const filtered = `(${mRef} ?? []).filter((x): x is NonNullable<typeof x> => x != null)`;
       return alias !== undefined ? `(${filtered}) as ${alias}[]` : filtered;
     }
-    const filtered = `m.${name}.filter((x): x is NonNullable<typeof x> => x != null)`;
-    const guarded = `m.${name} == null ? undefined : ${filtered}`;
+    const filtered = `${mRef}.filter((x): x is NonNullable<typeof x> => x != null)`;
+    const guarded = `${mRef} == null ? undefined : ${filtered}`;
     return alias !== undefined
-      ? `m.${name} == null ? undefined : (${filtered}) as ${alias}[]`
+      ? `${mRef} == null ? undefined : (${filtered}) as ${alias}[]`
       : guarded;
   }
 
-  // Scalar / enum (single): the strict payload's optionality decides the shape.
-  // Required → non-null assertion; optional → `?? undefined` (matches the entity-module `f?: T`).
-  //
-  // ENUM scalar: the mirror member is a plain `string`, but the strict payload types it as the
-  // closed `<Alias>` union — assigning `string` into `<Alias>` is a `tsc --strict` TS2322 error.
-  // So the value is CAST to `<Alias>`. Sound for the same reason as enum arrays above: the engine
-  // already validated membership (or extract throws on a lost or malformed required field).
   if (alias !== undefined) {
-    return required ? `m.${name}! as ${alias}` : `(m.${name} ?? undefined) as ${alias} | undefined`;
+    return required ? `${mRef}! as ${alias}` : `(${mRef} ?? undefined) as ${alias} | undefined`;
   }
-  return required ? `m.${name}!` : `m.${name} ?? undefined`;
+  return required ? `${mRef}!` : `${mRef} ?? undefined`;
 }
 
 /**
@@ -186,7 +165,7 @@ function writeMapper(w: CodeWriter, vo: MetaData, root: MetaData, seen: Set<stri
   w.blank().line(`/** Map the all-nullable \`${mir}\` mirror onto the strict \`${strict}\` payload. Generated. */`);
   w.block(`function ${fn}(m: ${mir}): ${strict} {`, () => {
     w.block("return {", () => {
-      for (const f of fields(vo)) w.line(`${f.name}: ${strictArg(f, root, strict, ctx, provided)},`);
+      for (const f of fields(vo)) w.line(`${tsKey(jsonNameOf(f))}: ${strictArg(f, root, strict, ctx, provided)},`);
     }, "};");
   });
 

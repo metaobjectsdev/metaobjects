@@ -677,9 +677,10 @@ function inputSchema(d: DeclaredOperation, root: MetaRoot, refs: PathRefs): Json
   const schema = objectSchema(input, "create", { root, refFor, openApiDiscriminator: true });
   const key = d.op.inputKeyField;
   if (key === undefined) return schema;
+  const wireKey = input.findField(key)?.effectiveJsonName ?? key;
   const properties = { ...(schema["properties"] as Record<string, JsonSchema> | undefined) };
-  delete properties[key];
-  const required = ((schema["required"] as string[] | undefined) ?? []).filter((n) => n !== key);
+  delete properties[wireKey];
+  const required = ((schema["required"] as string[] | undefined) ?? []).filter((n) => n !== wireKey);
   const { required: _dropped, ...rest } = schema;
   return { ...rest, properties, ...(required.length > 0 && { required }) };
 }

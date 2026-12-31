@@ -79,6 +79,8 @@ function writeTypes(w: TsWriter): void {
       readonly filter: Readonly<Record<string, { readonly ops: readonly string[]; readonly members?: readonly string[] }>>;
       /** The sortable fields, with the order used when a sort names none. */
       readonly sort: Readonly<Record<string, "asc" | "desc">>;
+      /** Optional JSON wire name -> model column key map (ADR-0079, emitted only when jsonName differs). */
+      readonly wireToColumn?: Readonly<Record<string, string>> | undefined;
       /** The primary key's fields, which order rows whose sort values are equal. Empty for rows with no key. */
       readonly key: readonly string[];
       /** The largest limit a caller may ask for, or undefined for no upper limit. */
@@ -463,7 +465,8 @@ function writeListQuery(w: TsWriter): void {
 
     function fieldCondition(rules: SqliteListRules, field: string, test: unknown, params: SqliteValue[]): string[] {
       const rule = own(rules.filter, field);
-      const column = own(rules.columns, field);
+      const colKey = (rules.wireToColumn !== undefined ? own(rules.wireToColumn, field) : undefined) ?? field;
+      const column = own(rules.columns, colKey);
       if (rule === undefined || column === undefined) {
         throw new RangeError(field + ": not a filterable field");
       }
@@ -552,18 +555,19 @@ function writeListQuery(w: TsWriter): void {
       for (const spec of specs) {
         const [field = "", order, ...rest] = spec.split(":");
         const fallback = own(rules.sort, field);
-        const column = own(rules.columns, field);
+        const colKey = (rules.wireToColumn !== undefined ? own(rules.wireToColumn, field) : undefined) ?? field;
+        const column = own(rules.columns, colKey);
         if (fallback === undefined || column === undefined) {
           throw new RangeError("sort: " + field + " is not a sortable field");
         }
-        if (seen.has(field)) {
+        if (seen.has(colKey)) {
           throw new RangeError("sort: " + field + " is given twice");
         }
         const direction = (order ?? fallback).toLowerCase();
         if (rest.length > 0 || (direction !== "asc" && direction !== "desc")) {
           return refuse("sort", "field:asc or field:desc");
         }
-        seen.add(field);
+        seen.add(colKey);
         clauses.push(quoted(column.name) + (direction === "asc" ? " ASC NULLS LAST" : " DESC NULLS FIRST"));
       }
       // Rows with equal sort values follow the primary key, so a page boundary never repeats or skips one.

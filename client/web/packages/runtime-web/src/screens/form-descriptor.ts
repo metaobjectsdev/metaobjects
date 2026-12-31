@@ -23,7 +23,7 @@ import {
   VALIDATOR_ATTR_PATTERN, VALIDATOR_ATTR_WHEN, VALIDATOR_SUBTYPE_ARRAY, VALIDATOR_SUBTYPE_LENGTH,
   VALIDATOR_SUBTYPE_NUMERIC, VALIDATOR_SUBTYPE_PRESENT_IFF, VALIDATOR_SUBTYPE_REGEX,
   VALIDATOR_SUBTYPE_REQUIRED, VALIDATOR_SUBTYPE_REQUIRED_WHEN, VIEW_SUBTYPE_CHECKBOX,
-  VIEW_SUBTYPE_IMAGE, databaseDefaultSpelling, isCurrentTimestampExpression,
+  VIEW_SUBTYPE_IMAGE, databaseDefaultSpelling, effectiveJsonNameOf, isCurrentTimestampExpression,
 } from "@metaobjectsdev/metadata/constants";
 import type {
   MetaFieldRead, MetaModelRead, MetaNodeRead, MetaRead, MetaViewRead, RuntimeTenancySettings,
@@ -32,7 +32,7 @@ import { matchesDependentGate, type DependentFieldRule } from "./form-helpers.js
 import {
   crudPermissionFor, entryCurrency, entryLabel, entryViewKind, findGroup, findSectionGroup, groupViews,
   hasItemRouteFor, isCredentialField, lifecycleTransitionsOf, lineageOf, pkFieldsOf,
-  resolveObjectRef, strList, takesInput,
+  resolveObjectRef, strList, takesInput, wireFieldName,
 } from "./group-views.js";
 import { objectAddressOf, objectVerbsOf, tphBaseOf } from "./surface-rules.js";
 import { humanizeWord } from "./words.js";
@@ -165,13 +165,20 @@ function extractDependentRules(object: MetaRead): DependentFieldRule[] {
     const field = v.attr(VALIDATOR_ATTR_FIELD);
     const when = v.attr(VALIDATOR_ATTR_WHEN);
     if (typeof field !== "string" || typeof when !== "string") continue;
+    const targetField = byName.get(field);
     const whenField = byName.get(when);
-    if (!byName.has(field) || whenField === undefined || whenField.isArray) continue;
+    if (targetField === undefined || whenField === undefined || whenField.isArray) continue;
     const raw = v.attr(VALIDATOR_ATTR_EQUALS);
     const isBoolean = whenField.subType === FIELD_SUBTYPE_BOOLEAN;
     const numeric = NUMERIC_SUBTYPES.has(whenField.subType) && /^-?\d+(\.\d+)?$/.test(String(raw));
     const equals = isBoolean ? ["true", "1", "TRUE"].includes(String(raw)) : numeric ? Number(raw) : String(raw);
-    out.push({ kind: v.subType === VALIDATOR_SUBTYPE_PRESENT_IFF ? "presentIff" : "requiredWhen", field, when, equals, numeric });
+    out.push({
+      kind: v.subType === VALIDATOR_SUBTYPE_PRESENT_IFF ? "presentIff" : "requiredWhen",
+      field: effectiveJsonNameOf(targetField),
+      when: effectiveJsonNameOf(whenField),
+      equals,
+      numeric,
+    });
   }
   return out;
 }
@@ -228,14 +235,15 @@ function extractDefaults(object: MetaRead, discField?: string, tenantOwner?: str
     const raw = field.attr(FIELD_ATTR_DEFAULT);
     if (raw === undefined || raw === null) continue;
     if (field.subType !== FIELD_SUBTYPE_ENUM && isCurrentTimestampExpression(databaseDefaultSpelling(raw))) continue;
+    const wire = effectiveJsonNameOf(field);
     if (field.subType === FIELD_SUBTYPE_BOOLEAN) {
-      if (typeof raw === "boolean") out[field.name] = raw;
-      else if (raw === "true" || raw === "1") out[field.name] = true;
-      else if (raw === "false" || raw === "0") out[field.name] = false;
+      if (typeof raw === "boolean") out[wire] = raw;
+      else if (raw === "true" || raw === "1") out[wire] = true;
+      else if (raw === "false" || raw === "0") out[wire] = false;
     } else if (NUMERIC_SUBTYPES.has(field.subType) && field.subType !== FIELD_SUBTYPE_DECIMAL) {
       const n = typeof raw === "number" ? raw : Number(raw);
-      if (!Number.isNaN(n)) out[field.name] = n;
-    } else out[field.name] = raw;
+      if (!Number.isNaN(n)) out[wire] = n;
+    } else out[wire] = raw;
   }
   return out;
 }
@@ -249,12 +257,13 @@ function extractPickers(model: MetaModelRead, object: MetaRead, maxLimit?: numbe
     const fkField = object.fields().find((f) => f.name === fields[0]);
     const target = resolveObjectRef(model, id.attr(IDENTITY_REFERENCE_ATTR_REFERENCES), object.package ?? model.package);
     if (fkField === undefined || target === undefined || !hasItemRouteFor(target) || !objectVerbsOf(model, target).has("list")) continue;
-    const pkField = pkFieldsOf(target)[0] ?? "id";
-    const choiceFields = [...new Set(groupViews(model, target, GROUP_NAME_CHOICE).flatMap((e) => (e.field ? [e.field.name] : [])))];
+    const pkField = wireFieldName(target, pkFieldsOf(target)[0] ?? "id");
+    const choiceFields = [...new Set(groupViews(model, target, GROUP_NAME_CHOICE).flatMap((e) => (e.field ? [effectiveJsonNameOf(e.field)] : [])))];
     if (choiceFields.length === 0) choiceFields.push(pkField);
     const t = target.attr(DOC_ATTR_TITLE);
-    out[fkField.name] = {
-      fieldName: fkField.name, targetEntity: target.name, targetPath: objectAddressOf(model, target), pkField,
+    const fkWire = effectiveJsonNameOf(fkField);
+    out[fkWire] = {
+      fieldName: fkWire, targetEntity: target.name, targetPath: objectAddressOf(model, target), pkField,
       numericKey: NUMERIC_SUBTYPES.has(fkField.subType) && fkField.subType !== FIELD_SUBTYPE_DECIMAL,
       choiceFields, targetLabel: typeof t === "string" && t.length > 0 ? t : humanizeWord(target.name),
       ...(maxLimit !== undefined ? { maxLimit } : {}),
@@ -330,17 +339,18 @@ function validateScalarValue(
     seenVo.add(voKey);
     const objVal = val as Record<string, unknown>;
     for (const cf of vo.fields()) {
-      const cv = objVal[cf.name];
+      const cWire = effectiveJsonNameOf(cf);
+      const cv = objVal[cWire];
       const cValidators = cf.validators?.() ?? [];
       const allowEmpty = cValidators.some((v) => v.subType === VALIDATOR_SUBTYPE_LENGTH && v.attr(VALIDATOR_ATTR_MIN) === 0);
       const missing = cv === undefined || cv === null || (cv === "" && !allowEmpty);
       if (missing) {
         if (hasRequiredValidator(cf) && !(cv === undefined && hasStartingValue(cf))) {
-          issues.push({ path: [...path, cf.name], message: `${entryLabel(cf, cf.views()[0])} is required`, params: { rule: "required" } });
+          issues.push({ path: [...path, cWire], message: `${entryLabel(cf, cf.views()[0])} is required`, params: { rule: "required" } });
         }
         continue;
       }
-      validateFieldValue(cf, cv, [...path, cf.name], cValidators, { model: opts.model, ownerPackage: vo.package ?? opts.ownerPackage }, issues, seenVo);
+      validateFieldValue(cf, cv, [...path, cWire], cValidators, { model: opts.model, ownerPackage: vo.package ?? opts.ownerPackage }, issues, seenVo);
     }
     seenVo.delete(voKey);
     return;
@@ -410,11 +420,12 @@ export function buildFormSchema(
       const issues: RuntimeFormIssue[] = [];
       for (const entry of inputEntries) {
         const { field, view, label } = entry;
-        const val = data[field.name];
-        const own = rules.filter((r) => r.field === field.name);
+        const wire = effectiveJsonNameOf(field);
+        const val = data[wire];
+        const own = rules.filter((r) => r.field === wire);
         const closed = own.some((r) => r.kind === "presentIff" && (mode === "create" || r.when in data) && !matchesDependentGate(r, data));
         if (closed) {
-          if (val !== undefined && val !== null) issues.push({ path: [field.name], message: `${label} must be empty` });
+          if (val !== undefined && val !== null) issues.push({ path: [wire], message: `${label} must be empty` });
           continue;
         }
         const validators = [...(field.validators?.() ?? []), ...(view?.validators?.() ?? [])];
@@ -425,12 +436,12 @@ export function buildFormSchema(
         const baseReq = hasRequiredValidator(field, view) && !(mode === "create" && val === undefined && hasStartingValue(field));
         const isReq = depRequired || insertPkReq || baseReq;
         if (missing) {
-          if (isReq && (mode === "create" || field.name in data)) {
-            issues.push({ path: [field.name], message: `${label} is required`, params: { rule: "required" } });
+          if (isReq && (mode === "create" || wire in data)) {
+            issues.push({ path: [wire], message: `${label} is required`, params: { rule: "required" } });
           }
           continue;
         }
-        validateFieldValue(field, val, [field.name], validators, opts, issues, new Set());
+        validateFieldValue(field, val, [wire], validators, opts, issues, new Set());
       }
       return issues.length === 0 ? { success: true, data } : { success: false, error: { issues } };
     },
@@ -449,10 +460,11 @@ function flattenEntries(nodes: readonly RuntimeFormLayoutNode[]): RuntimeFormFie
 function blankFieldsOf(entries: readonly RuntimeFormFieldEntry[]): string[] {
   const out: string[] = [];
   for (const e of entries) {
-    if (e.mode !== "input" || out.includes(e.field.name)) continue;
+    const wire = effectiveJsonNameOf(e.field);
+    if (e.mode !== "input" || out.includes(wire)) continue;
     if (e.field.attr(FIELD_ATTR_REQUIRED) === true || e.field.subType === FIELD_SUBTYPE_OBJECT || e.field.isArray) continue;
     if (e.viewKind === VIEW_SUBTYPE_CHECKBOX || e.viewKind === VIEW_SUBTYPE_IMAGE) continue;
-    out.push(e.field.name);
+    out.push(wire);
   }
   return out;
 }
@@ -469,7 +481,7 @@ function moneyFormats(
 ): Record<string, FormMoneyFormat> {
   const out: Record<string, FormMoneyFormat> = {};
   for (const { field, view } of fields) {
-    const path = `${prefix}${field.name}`;
+    const path = `${prefix}${effectiveJsonNameOf(field)}`;
     const currency = entryCurrency(field, view);
     if (currency !== undefined) out[path] = currency;
     if (field.subType !== FIELD_SUBTYPE_OBJECT) continue;
@@ -529,7 +541,7 @@ export function buildFormDescriptor(
     const editable = canInput(field, mode);
     const duplicate = editable && seenInput.has(field.name);
     if (editable) seenInput.add(field.name);
-    const picker = pickers[field.name];
+    const picker = pickers[effectiveJsonNameOf(field)];
     const currency = entryCurrency(field, view);
     const options = field.subType === FIELD_SUBTYPE_ENUM ? strList(field.attr(FIELD_ATTR_VALUES)) : undefined;
     const req = (hasRequiredValidator(field, view) && !(mode === "create" && hasStartingValue(field)))
@@ -614,19 +626,20 @@ export function buildFormDescriptor(
                 });
               const targetRules = extractDependentRules(target);
               const tTitle = tg.attr(DOC_ATTR_TITLE);
-              const lock = target.fields().find((x) => x.attr(FIELD_ATTR_AUTO_SET) === AUTO_SET_ON_UPDATE)?.name;
-              const choiceFields = [...new Set(groupViews(model, target, GROUP_NAME_CHOICE).flatMap((e) => (e.field ? [e.field.name] : [])))];
-              const pk = pkFieldsOf(target)[0] ?? "id";
+              const lockFieldObj = target.fields().find((x) => x.attr(FIELD_ATTR_AUTO_SET) === AUTO_SET_ON_UPDATE);
+              const lock = lockFieldObj !== undefined ? effectiveJsonNameOf(lockFieldObj) : undefined;
+              const choiceFields = [...new Set(groupViews(model, target, GROUP_NAME_CHOICE).flatMap((e) => (e.field ? [effectiveJsonNameOf(e.field)] : [])))];
+              const pk = wireFieldName(target, pkFieldsOf(target)[0] ?? "id");
               const money = moneyFormats(model, targetEntries, target.package);
               const spec: RuntimeJoinedSectionDescriptor = {
-                key: text, relationship: rel.name, fkField, targetEntity: target.name, targetPath: objectAddressOf(model, target),
+                key: text, relationship: rel.name, fkField: wireFieldName(object, fkField), targetEntity: target.name, targetPath: objectAddressOf(model, target),
                 targetPkField: pk, targetChoiceFields: choiceFields.length > 0 ? choiceFields : [pk],
                 ...(lock !== undefined ? { targetLockField: lock } : {}),
                 targetUpdatePermission: crudPermissionFor(model, target, "update"),
                 title: typeof tTitle === "string" && tTitle.length > 0 ? tTitle : humanizeWord(tg.name),
                 editable: targetEditable, entries: targetEntries,
-                editableFields: [...targetSeen], blankFields: blankFieldsOf(targetEntries),
-                fieldLabels: Object.fromEntries(targetEntries.map((e) => [e.field.name, e.label])),
+                editableFields: [...targetSeen].map((name) => wireFieldName(target, name)), blankFields: blankFieldsOf(targetEntries),
+                fieldLabels: Object.fromEntries(targetEntries.map((e) => [effectiveJsonNameOf(e.field), e.label])),
                 ...(Object.keys(money).length > 0 ? { money } : {}),
                 dependentRules: targetRules,
                 updateSchema: buildFormSchema(targetEntries, "update", targetRules, { model, ownerPackage: target.package }),
@@ -648,10 +661,15 @@ export function buildFormDescriptor(
   const updateEntries = flattenEntries(updateLayout);
   const dependentRules = extractDependentRules(object);
   const modelDefaults = extractDefaults(object, discField, tenantOwner);
-  const lockField = object.fields().find((f) => f.attr(FIELD_ATTR_AUTO_SET) === AUTO_SET_ON_UPDATE)?.name;
-  const pkField = pkFieldsOf(object)[0];
+  const lockFieldObj = object.fields().find((f) => f.attr(FIELD_ATTR_AUTO_SET) === AUTO_SET_ON_UPDATE);
+  const lockField = lockFieldObj !== undefined ? effectiveJsonNameOf(lockFieldObj) : undefined;
+  const pkModel = pkFieldsOf(object)[0];
+  const pkField = pkModel !== undefined ? wireFieldName(object, pkModel) : undefined;
   const fieldLabels: Record<string, string> = {};
-  for (const e of [...createEntries, ...updateEntries]) if (!(e.field.name in fieldLabels)) fieldLabels[e.field.name] = e.label;
+  for (const e of [...createEntries, ...updateEntries]) {
+    const wire = effectiveJsonNameOf(e.field);
+    if (!(wire in fieldLabels)) fieldLabels[wire] = e.label;
+  }
 
   const money = moneyFormats(model, [...createEntries, ...updateEntries], object.package);
   const schemaOpts: RuntimeFormSchemaOptions = { model, ownerPackage: object.package, assignedPkFields };
@@ -659,10 +677,13 @@ export function buildFormDescriptor(
     object: object.name, isOperationInput: isOpInput,
     entityMeta: {
       name: object.name,
-      fields: object.fields().map((f) => ({
-        name: f.name, subType: f.subType, label: fieldLabels[f.name] ?? entryLabel(f, f.views()[0]),
-        isArray: f.isArray === true, view: entryViewKind(f, f.views()[0]),
-      })),
+      fields: object.fields().map((f) => {
+        const wire = effectiveJsonNameOf(f);
+        return {
+          name: wire, subType: f.subType, label: fieldLabels[wire] ?? entryLabel(f, f.views()[0]),
+          isArray: f.isArray === true, view: entryViewKind(f, f.views()[0]),
+        };
+      }),
     },
     config: {
       entityName: object.name,
@@ -674,8 +695,8 @@ export function buildFormDescriptor(
       ...(opUpdate ? { operationUpdate: true } : {}),
       ...(Object.keys(modelDefaults).length > 0 ? { modelDefaults } : {}),
       ...(dependentRules.length > 0 ? { dependentRules } : {}),
-      createEditableFields: [...new Set(createEntries.filter((e) => e.mode === "input").map((e) => e.field.name))],
-      updateEditableFields: [...new Set(updateEntries.filter((e) => e.mode === "input").map((e) => e.field.name))],
+      createEditableFields: [...new Set(createEntries.filter((e) => e.mode === "input").map((e) => effectiveJsonNameOf(e.field)))],
+      updateEditableFields: [...new Set(updateEntries.filter((e) => e.mode === "input").map((e) => effectiveJsonNameOf(e.field)))],
       createBlankFields: blankFieldsOf(createEntries), updateBlankFields: blankFieldsOf(updateEntries),
       ...(Object.keys(fieldLabels).length > 0 ? { fieldLabels } : {}),
       ...(Object.keys(money).length > 0 ? { money } : {}),

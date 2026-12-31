@@ -24,6 +24,15 @@ export function tableKeyFor(field: string, map: ColumnMap | undefined): string {
   return map?.fields?.[field] ?? field;
 }
 
+/** Resolve a Drizzle table property key back to its wire JSON name (inverse of {@link tableKeyFor}). */
+export function wireKeyFor(tableKey: string, map: ColumnMap | undefined): string {
+  if (map?.fields === undefined) return tableKey;
+  for (const [wire, tk] of Object.entries(map.fields)) {
+    if (tk === tableKey) return wire;
+  }
+  return tableKey;
+}
+
 /** Rewrite a write payload's logical field keys to their Drizzle table property keys. */
 export function toTableRow(
   values: Record<string, unknown>,

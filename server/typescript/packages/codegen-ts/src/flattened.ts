@@ -17,6 +17,7 @@ import {
   FIELD_ATTR_OBJECT_REF,
   FIELD_ATTR_STORAGE,
   FIELD_ATTR_FORM_EXCLUDE,
+  FIELD_ATTR_JSON_NAME,
   FIELD_ATTR_MUTABILITY,
   FIELD_ATTR_SECRET,
   MUTABILITY_READ_ONLY,
@@ -87,6 +88,7 @@ const MUTABILITY_TIGHTNESS = [MUTABILITY_READ_ONLY, MUTABILITY_WRITE_ONCE] as co
  */
 function asFlatKey(member: MetaField, key: string, parent: MetaField): MetaField {
   const attr = (name: string): unknown => {
+    if (name === FIELD_ATTR_JSON_NAME) return undefined;
     if (name === FIELD_ATTR_FORM_EXCLUDE && parent.attr(FIELD_ATTR_FORM_EXCLUDE) === true) return true;
     if (name === FIELD_ATTR_SECRET && parent.attr(FIELD_ATTR_SECRET) === true) return true;
     if (name === FIELD_ATTR_MUTABILITY) {
@@ -98,11 +100,54 @@ function asFlatKey(member: MetaField, key: string, parent: MetaField): MetaField
   return new Proxy(member, {
     get(target, prop) {
       if (prop === "name" || prop === "effectiveJsonName") return key;
+      if (prop === "jsonName") return undefined;
       if (prop === "attr") return attr;
       const value = Reflect.get(target, prop, target) as unknown;
       return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
     },
   });
+}
+
+/**
+ * Emit one clear warning for each `@jsonName` declared on a `@storage: flattened` field or on
+ * a member of its value object (ADR-0079): flat wire keys stay `<field><Member>`, with no
+ * mapping and no refusal because the same value object may also be used nested elsewhere.
+ */
+export function warnFlattenedJsonNames(objects: readonly MetaObject[], warn: (msg: string) => void): void {
+  const seen = new Set<string>();
+  for (const obj of objects) {
+    if (!hasWritableRdbSource(tphStorageObject(obj))) continue;
+    const strategy = physicalNamingOf(obj).columns;
+    const tphBase = tphDiscriminatorBase(obj);
+    const baseFieldNames = tphBase === undefined ? undefined : new Set(tphBase.fields().map((f) => f.name));
+    for (const f of obj.fields()) {
+      if (baseFieldNames !== undefined && !baseFieldNames.has(f.name)) continue;
+      const members = flattenedMembersOf(f, strategy);
+      if (members === undefined) continue;
+      if (f.jsonName !== undefined) {
+        const key = `${obj.name}.${f.name}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          warn(
+            `field "${obj.name}.${f.name}": @jsonName "${f.jsonName}" is ignored on @storage: flattened ` +
+              `— wire keys stay "${f.name}<Member>".`,
+          );
+        }
+      }
+      for (const m of members) {
+        if (m.member.jsonName !== undefined) {
+          const key = `${obj.name}.${f.name}.${m.member.name}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            warn(
+              `field "${obj.name}.${f.name}.${m.member.name}": @jsonName "${m.member.jsonName}" is ignored on @storage: flattened ` +
+                `— wire key stays "${m.key}".`,
+            );
+          }
+        }
+      }
+    }
+  }
 }
 
 /**

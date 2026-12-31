@@ -3,7 +3,7 @@
 
 import { useMemo, type ComponentType, type ReactElement, type ReactNode, type SyntheticEvent } from "react";
 import {
-  buildFormDescriptor, entryCurrency, entryViewKind, humanizeWord, resolveDraw, resolveObjectRef,
+  buildFormDescriptor, entryCurrency, entryViewKind, humanizeWord, resolveDraw, resolveObjectRef, wireNameOf,
   type MetaModelRead, type MetaRead, type RuntimeFormFieldEntry, type RuntimeFormLayoutNode,
   type RuntimeJoinedSectionDescriptor, type RuntimeReferencePickerSpec, type RuntimeTenancySettings,
   type ScreensConfig, type UiInputMode,
@@ -96,7 +96,8 @@ function renderControl(opts: {
 }): ReactNode {
   const { entry, value, disabled, required, label, picker, isEdit, fetcher, baseUrl, ui, model, ownerPkg, fieldErrors, enclosing } = opts;
   const { field, view, viewKind, currency, options } = entry;
-  const name = opts.inputName ?? field.name;
+  const wire = wireNameOf(field);
+  const name = opts.inputName ?? wire;
   const onChange = (next: unknown): void => opts.onChange(writableValue(next, isEdit));
   const attributes: FormControlAttributes | Record<string, never> = opts.control?.(opts.controlName ?? name) ?? NO_ATTRIBUTES;
 
@@ -204,12 +205,13 @@ function renderControl(opts: {
       const inside = new Set(enclosing).add(vo);
       const obj = typeof value === "object" && value !== null && !Array.isArray(value)
         ? (value as Record<string, unknown>) : {};
-      const nestedErrs = typeof fieldErrors?.[field.name] === "object" && fieldErrors[field.name] !== null
-        ? (fieldErrors[field.name] as Record<string, unknown>) : {};
+      const nestedErrs = typeof fieldErrors?.[wire] === "object" && fieldErrors[wire] !== null
+        ? (fieldErrors[wire] as Record<string, unknown>) : {};
       return (
         <ui.FormSection legend={label}>
           {vo.fields().map((cf) => {
-            const cName = `${name}.${cf.name}`;
+            const cWire = wireNameOf(cf);
+            const cName = `${name}.${cWire}`;
             const cLabel = humanizeWord(cf.name);
             const cReq = cf.attr("required") === true;
             const cView = cf.views()[0];
@@ -223,17 +225,17 @@ function renderControl(opts: {
             };
             return (
               <ui.Field
-                key={cf.name} name={cName} label={cLabel} required={cReq} error={errorMessageOf(nestedErrs, cf.name)}
+                key={cf.name} name={cName} label={cLabel} required={cReq} error={errorMessageOf(nestedErrs, cWire)}
                 {...opts.fieldParts?.(cName, cReq || cf.subType === "boolean")}
               >
                 {renderControl({
-                  entry: cEntry, inputName: cName, value: obj[cf.name], disabled, required: cReq, label: cLabel,
+                  entry: cEntry, inputName: cName, value: obj[cWire], disabled, required: cReq, label: cLabel,
                   isEdit, ui, model, ownerPkg: vo.package ?? ownerPkg, fieldErrors: nestedErrs, enclosing: inside,
                   control: opts.control, fieldParts: opts.fieldParts,
                   onChange: (next) => {
                     const updated: Record<string, unknown> = { ...obj };
-                    if (next === undefined || next === null || next === "") delete updated[cf.name];
-                    else updated[cf.name] = next;
+                    if (next === undefined || next === null || next === "") delete updated[cWire];
+                    else updated[cWire] = next;
                     onChange(Object.keys(updated).length === 0 ? undefined : updated);
                   },
                 })}
@@ -336,9 +338,10 @@ export function MetaForm<TRow extends Record<string, unknown> = Record<string, u
   }
 
   const renderField = (entry: RuntimeFormFieldEntry): ReactNode => {
-    const name = entry.field.name;
+    const modelName = entry.field.name;
+    const name = wireNameOf(entry.field);
     if (givenKeys.has(name) || !wf.isVisible(name)) return null;
-    const label = wf.word(`${descriptor.object}.${name}.label`, entry.label, values);
+    const label = wf.word(`${descriptor.object}.${modelName}.label`, entry.label, values);
     const val = values[name];
     const req = entry.required || wf.isRequired(name);
     const err = errorMessageOf(errors, name);
@@ -392,10 +395,11 @@ export function MetaForm<TRow extends Record<string, unknown> = Record<string, u
             />
           )}
           {spec.entries.map((entry) => {
-            const fname = entry.field.name;
+            const fModel = entry.field.name;
+            const fname = wireNameOf(entry.field);
             if (!js.isVisible(fname)) return null;
             const fVal = js.values[fname];
-            const fLabel = wf.word(`${spec.targetEntity}.${fname}.label`, entry.label, js.values);
+            const fLabel = wf.word(`${spec.targetEntity}.${fModel}.label`, entry.label, js.values);
             const ro = js.readOnly || entry.mode === "readOnly";
             const req = entry.required || js.isRequired(fname);
             return (

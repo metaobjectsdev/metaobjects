@@ -43,6 +43,11 @@ export * from "./core/attr/attr-constants.js";
 export * from "./core/documentation/doc-constants.js";
 export * from "./core/renames/renames-constants.js";
 export * from "./core/field/field-constants.js";
+export {
+  explicitJsonNameOf,
+  effectiveJsonNameOf,
+  type FieldJsonNameSource,
+} from "./core/field/json-name.js";
 export * from "./core/identity/identity-constants.js";
 export * from "./core/index/index-constants.js";
 export * from "./core/object/object-constants.js";

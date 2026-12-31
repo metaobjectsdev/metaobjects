@@ -5,6 +5,7 @@ import { join, relative, resolve, isAbsolute, dirname, sep } from "node:path";
 import { warnMissingPromptGenerators } from "./prompt-generator-gate.js";
 import { runEmitsEntityModule, runEmitsHonoRoutes, runEmitsQueries, runEmitsRestRoutes, runEmitsUiTier, runRoutesExpose } from "./ui-tier-gate.js";
 import { warnRetiredCodegenAttrs } from "./retired-codegen-attrs.js";
+import { warnFlattenedJsonNames } from "./flattened.js";
 import { removeTree, removeTreeAtExit, scratchRoot, sweepDeadProcessDirs } from "./scratch-dir.js";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -1005,6 +1006,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   // reports on what it just generated rather than on objects it was told to skip.
   // See retired-codegen-attrs.ts. Self-extinguishing; warning only.
   warnRetiredCodegenAttrs(selectedEntities, (m) => warnings.push(m));
+  warnFlattenedJsonNames(selectedEntities, (m) => warnings.push(m));
 
   // What the documentation generators in one target must agree on (docs-run.ts), built from
   // the generators the run declares for that target. The schema builder is shared by all

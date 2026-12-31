@@ -21,7 +21,7 @@ import { FilterParseError, type PageSize } from "../drizzle-fastify/list-params.
 import type { FilterAllowlist, SortAllowlist } from "../drizzle-fastify/filter-allowlist.js";
 import { ReportTooLargeError } from "../drizzle-fastify/list-params.js";
 import { ReportExportError, type ReportExportSpec } from "../drizzle-fastify/report-export.js";
-import { InvalidIdError, readOnlyList as readViewPage, type ReadOnlySpec } from "../read-only-read.js";
+import { InvalidIdError, readOnlyGet as readViewGet, readOnlyList as readViewPage, type ReadOnlySpec } from "../read-only-read.js";
 import { identityOf, readListPage, type ListReadPage } from "../list-read.js";
 import { fromTableRow, tableKeyFor, toTableRow, type ColumnMap } from "../column-map.js";
 import { defaultTimers, timerElapsed, timerNow, type TimerLabel } from "../timers.js";
@@ -478,6 +478,17 @@ export async function readThroughView(
   return (await readOne(db, view, cond, columnMap)) ?? written;
 }
 
+/** One row of a read-only object, under its JSON names as `readOne` answers a table's. */
+export async function readOnlyGet(
+  db: Drizzle,
+  view: Drizzle,
+  id: string | number,
+  spec: Pick<ReadOnlySpec, "dialect" | "idColumn" | "scope" | "columnMap">,
+): Promise<Record<string, unknown> | undefined> {
+  const row = await readViewGet(db, view, id, spec);
+  return row === undefined || spec.columnMap === undefined ? row : fromTableRow(row, spec.columnMap);
+}
+
 /** A page of a read-only object, its rows under their JSON names as `listRows` answers a table's. */
 export async function readOnlyList(db: Drizzle, view: Drizzle, query: ListQueryInput, spec: ReadOnlySpec): Promise<ListPage<Record<string, unknown>>> {
   const page = await readViewPage(db, view, query, spec);
@@ -486,7 +497,7 @@ export async function readOnlyList(db: Drizzle, view: Drizzle, query: ListQueryI
 
 // How a read-only object (a projection, a served report) and a many-to-many traversal are read: the
 // same functions the flat routes call, so the service answers what they answer.
-export { readOnlyGet, type ReadOnlyPage, type ReadOnlySpec } from "../read-only-read.js";
+export { type ReadOnlyPage, type ReadOnlySpec } from "../read-only-read.js";
 export { m2mRelated, type M2mScopes, type M2mSpec } from "../m2m-read.js";
 export { parseM2mPage, type M2mPage } from "../drizzle-fastify/list-params.js";
 export type { ReportExportSpec } from "../drizzle-fastify/report-export.js";

@@ -12,6 +12,7 @@ import {
   effectivePackage,
   entityModuleSpecifier,
   key,
+  memberAccess,
   props,
   relativeModuleSpecifier,
   str,
@@ -127,7 +128,7 @@ export function renderPagesFile(
         if (part !== undefined) {
           const hooks = w.use("relatedListHooks", TANSTACK);
           const group = r.targetGroup === GROUP_NAME_LIST ? "" : ` group=${str(r.targetGroup)}`;
-          tab.set("content", `(record, tab) => <${part.list}${group} {...${hooks}(${str(r.backRefField!)}, record.${object.pkField}, tab)} />`);
+          tab.set("content", `(record, tab) => <${part.list}${group} {...${hooks}(${str(r.backRefField!)}, ${memberAccess("record", object.pkField)}, tab)} />`);
         }
         return tab;
       })));
@@ -256,7 +257,7 @@ export function renderPagesFile(
             w.block("onDone={(row) => {", () => {
               w.line("void queryClient.invalidateQueries();");
               w.line("form?.onDone?.(row);");
-              w.line(keyed ? "saved(recordKey);" : `saved(row.${object.pkField} as ${recordKey});`);
+              w.line(keyed ? "saved(recordKey);" : `saved(${memberAccess("row", object.pkField)} as ${recordKey});`);
             }, "}}");
             w.close("/>");
           }, ")}");

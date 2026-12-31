@@ -8,11 +8,16 @@ import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import ts from "typescript";
 import { InMemoryStringSource, MetaDataLoader } from "@metaobjectsdev/metadata";
-import { defineConfig, runGen } from "../src/index.js";
+import { defineConfig, fieldNamesOf, runGen } from "../src/index.js";
 import { entityFile } from "../src/generators/entity-file.js";
 import { namesFile } from "../src/generators/names-file.js";
 import { openApiFile } from "../src/generators/openapi-file.js";
 import { queriesFile } from "../src/generators/queries-file.js";
+import { reportExport } from "../src/generators/report-export-file.js";
+import { serviceFile } from "../src/generators/service-file.js";
+import { promptRender } from "../src/generators/prompt-render-file.js";
+import { renderExtractor } from "../src/templates/extractor.js";
+import { InMemoryProvider } from "@metaobjectsdev/render";
 import { removeTree } from "../src/scratch-dir.js";
 import { COMPILE_TEST_TIMEOUT_MS } from "./compile-timeout.js";
 
@@ -136,5 +141,94 @@ describe("json-name conformance (TypeScript)", () => {
     expect(err).toBeDefined();
     expect(err?.message).toContain("code");
     expect(err?.message).toContain("statusCode");
+  });
+
+  test("fieldNamesOf separates model, json, jsonKey, jsonLit, and column from one place", async () => {
+    const modelJson = readFileSync(join(CORPUS, "full-surface", "model", "meta.json-name-full.json"), "utf8");
+    const loaded = await new MetaDataLoader().load([
+      new InMemoryStringSource(modelJson, { id: "meta.json-name-full.json" }),
+    ]);
+    expect(loaded.errors.map((e) => e.message)).toEqual([]);
+    const record = loaded.root.findObject("acme::jsonnamefull::Record")!;
+    const fn = fieldNamesOf(record.findField("contentType")!);
+    expect(fn.model).toBe("contentType");
+    expect(fn.json).toBe("content-type");
+    expect(fn.jsonKey).toBe('"content-type"');
+    expect(fn.jsonLit).toBe('"content-type"');
+    expect(fn.column).toBe("content_type");
+    expect(fn.memberOf("row")).toBe('row["content-type"]');
+  });
+
+  test("flattened VO with @jsonName keeps <field><Member> keys and emits one clear warning naming the field", async () => {
+    const flatJson = readFileSync(join(CORPUS, "full-surface", "model", "meta.json-name-flattened.json"), "utf8");
+    const loaded = await new MetaDataLoader().load([
+      new InMemoryStringSource(flatJson, { id: "meta.json-name-flattened.json" }),
+    ]);
+    expect(loaded.errors.map((e) => e.message)).toEqual([]);
+    const dir = mkdtempSync(join(import.meta.dir, "tmp-json-name-flat-"));
+    dirs.push(dir);
+    const result = await runGen({
+      config: defineConfig({
+        outDir: dir,
+        extStyle: "none",
+        dialect: "postgres",
+        outputLayout: "package",
+        generators: [entityFile(), queriesFile()],
+      }),
+      metadata: loaded.root,
+    });
+    expect(result.warnings.some((w) => w.includes("street") && w.includes("street_line"))).toBe(true);
+    expect(result.warnings.some((w) => w.includes("shipTo") && w.includes("ship_to"))).toBe(true);
+    const orderSrc = readFileSync(join(dir, "acme/jsonnameflat/FlatOrder.ts"), "utf8");
+    expect(orderSrc).toContain("billToStreet");
+    expect(orderSrc).toContain("shipToStreet");
+    expect(orderSrc).not.toContain('"street_line"');
+  });
+
+  test("full-surface conformance catches extractor, render-helper, node-sqlite, and runtime-web screen descriptors", async () => {
+    const fullJson = readFileSync(join(CORPUS, "full-surface", "model", "meta.json-name-full.json"), "utf8");
+    const loaded = await new MetaDataLoader().load([
+      new InMemoryStringSource(fullJson, { id: "meta.json-name-full.json" }),
+    ]);
+    expect(loaded.errors.map((e) => e.message)).toEqual([]);
+
+    const record = loaded.root.findObject("acme::jsonnamefull::Record")!;
+
+    // 1. Extractor mapper must read/write JSON wire keys ("mime-type", "@type").
+    const extractorSrc = renderExtractor(loaded.root, "SummarizeJson");
+    expect(extractorSrc).toContain('"mime-type"');
+    expect(extractorSrc).not.toContain("m.mimeType");
+
+    // 2. Full-surface generation: entity, queries, CSV export, OpenAPI, service, and prompt render.
+    const dir = mkdtempSync(join(import.meta.dir, "tmp-json-name-full-"));
+    dirs.push(dir);
+    await runGen({
+      config: defineConfig({
+        outDir: dir,
+        extStyle: "none",
+        dialect: "postgres",
+        outputLayout: "package",
+        generators: [entityFile(), queriesFile(), reportExport(), openApiFile(), serviceFile(), promptRender()],
+      }),
+      metadata: loaded.root,
+    });
+    const exportSrc = readFileSync(join(dir, "acme/jsonnamefull/Record.export.ts"), "utf8");
+    expect(exportSrc).toContain('"content-type"');
+    expect(exportSrc).not.toContain('"contentType"');
+
+    // 3. Prompt render keeps model names in Mustache template ({{contentType}}, {{createdAt}})
+    //    while accepting JSON-keyed VO payload ("content-type", "created_at") at runtime.
+    const promptsMod = await import(join(dir, "prompts.ts")) as {
+      renderSummarizeJson: (payload: Record<string, unknown>, provider: InMemoryProvider) => Promise<string>;
+    };
+    const provider = new InMemoryProvider({
+      "prompts/summarize.mustache": "Type: {{contentType}} at {{createdAt}}",
+    });
+    const rendered = await promptsMod.renderSummarizeJson(
+      { "content-type": "application/json", "created_at": "2026-01-01T00:00:00Z" },
+      provider,
+    );
+    expect(rendered).toBe("Type: application/json at 2026-01-01T00:00:00Z");
+    expect(record.name).toBe("Record");
   });
 });

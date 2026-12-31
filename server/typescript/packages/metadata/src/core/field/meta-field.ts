@@ -38,7 +38,6 @@ import {
   FIELD_ATTR_REQUIRED,
   FIELD_ATTR_UNIQUE,
   FIELD_ATTR_SECRET,
-  FIELD_ATTR_JSON_NAME,
   FIELD_ATTR_DEFAULT,
   FIELD_ATTR_MAX_LENGTH,
   FIELD_ATTR_PRECISION,
@@ -51,6 +50,7 @@ import { FIELD_ATTR_COLUMN } from "../../persistence/db/db-constants.js";
 import { VALIDATOR_SUBTYPE_REQUIRED } from "../validator/validator-constants.js";
 import type { MetaValidator } from "../validator/meta-validator.js";
 import type { MetaView } from "../../presentation/view/meta-view.js";
+import { effectiveJsonNameOf, explicitJsonNameOf } from "./json-name.js";
 import { ValueObject } from "../object/value-object.js";
 
 /** Field subtype → DataType. Co-located with the class — a provider adding a
@@ -177,14 +177,13 @@ export class MetaField extends MetaData implements DataTypeAware {
   /** Explicit JSON property name override (`@jsonName` attr, ADR-0079), or undefined when absent.
    *  ADR-0039: resolving — inheritable via extends. */
   get jsonName(): string | undefined {
-    const v = this.attr(FIELD_ATTR_JSON_NAME);
-    return typeof v === "string" && v.length > 0 ? v : undefined;
+    return explicitJsonNameOf(this);
   }
 
   /** Effective JSON property name (`@jsonName` if declared or inherited, else `this.name`, ADR-0079).
    *  ADR-0039: resolving — inheritable via extends. */
   get effectiveJsonName(): string {
-    return this.jsonName ?? this.name;
+    return effectiveJsonNameOf(this);
   }
 
   /**

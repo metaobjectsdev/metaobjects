@@ -41,7 +41,7 @@ import { isProjection, isWriteThrough } from "../projection/projection-detector.
 import type { RenderContext } from "../render-context.js";
 import { refuseTenantScoped } from "../service-tenancy.js";
 import { isReport } from "../source-detect.js";
-import { str, TsWriter } from "../writer/ts-writer.js";
+import { key as tsKey, str, TsWriter } from "../writer/ts-writer.js";
 import { filterAllowlistRules, sortAllowlistRules } from "./filter-allowlist.js";
 import { declaredSortDefaultOrder } from "./filter-shared.js";
 import { writeFilterType } from "./filter-type.js";
@@ -685,17 +685,21 @@ function writeRules(
 ): void {
   const plan = allFields ? allFieldsPlan(obj, columns, exclude, ctx) : undefined;
   const filterRows = plan !== undefined
-    ? plan.filter.map((e) => `${e.key}: { ops: ${list(e.ops)}${e.members === undefined ? "" : `, members: ${list(e.members)}`} },`)
-    : filterAllowlistRules(obj, exclude, ctx).map(([name, rule]) => `${name}: { ops: ${list(rule.ops)}${rule.enumValues === undefined ? "" : `, members: ${list(rule.enumValues)}`} },`);
+    ? plan.filter.map((e) => `${tsKey(e.key)}: { ops: ${list(e.ops)}${e.members === undefined ? "" : `, members: ${list(e.members)}`} },`)
+    : filterAllowlistRules(obj, exclude, ctx).map(([name, rule]) => `${tsKey(name)}: { ops: ${list(rule.ops)}${rule.enumValues === undefined ? "" : `, members: ${list(rule.enumValues)}`} },`);
   const sortRows = plan !== undefined
-    ? plan.sort.map((e) => `${e.key}: ${str(e.defaultOrder)},`)
-    : sortAllowlistRules(obj, exclude, ctx).map(([name, rule]) => `${name}: ${str(rule.defaultOrder ?? "asc")},`);
+    ? plan.sort.map((e) => `${tsKey(e.key)}: ${str(e.defaultOrder)},`)
+    : sortAllowlistRules(obj, exclude, ctx).map(([name, rule]) => `${tsKey(name)}: ${str(rule.defaultOrder ?? "asc")},`);
+  const wireToCol = allFields ? [] : columns
+    .filter((c) => c.field.effectiveJsonName !== c.key)
+    .map((c) => `${tsKey(c.field.effectiveJsonName)}: ${str(c.key)},`);
   const maxLimit = apiPaginationOf(ctx.loadedRoot)?.maxLimit ?? DEFAULT_MAX_LIMIT;
   w.blank();
   w.block(`const ${constName}: ${w.useType("SqliteListRules", supportSpec)} = {`, () => {
     w.line(`columns: ${columnsConst},`);
     writeEntries(w, "filter", filterRows);
     writeEntries(w, "sort", sortRows);
+    if (wireToCol.length > 0) writeEntries(w, "wireToColumn", wireToCol);
     w.line(`key: ${list(primaryIdentityFieldNames(obj))},`);
     if (!allFields) w.line(`maxLimit: ${isReport(obj) ? REPORT_MAX_LIMIT : maxLimit},`);
   }, "};");

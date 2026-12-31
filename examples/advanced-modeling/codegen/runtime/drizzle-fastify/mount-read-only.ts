@@ -130,7 +130,8 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
   const raw = rawViewName(view) !== undefined;
   const ts = timestampWire(view);
   const baseWire = opts.columnMap === undefined ? ts : (row: unknown) => fromTableRow(ts(row), opts.columnMap);
-  const toWire = raw ? (row: unknown) => row : withWire(baseWire, opts);
+  const rawWire = opts.columnMap === undefined ? (row: unknown) => row : (row: unknown) => fromTableRow(row, opts.columnMap);
+  const toWire = raw ? rawWire : withWire(baseWire, opts);
   const spec: ReadOnlySpec = {
     filterAllowlist,
     sortAllowlist,

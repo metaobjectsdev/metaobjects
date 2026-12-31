@@ -156,7 +156,7 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
     .join(", ");
   const hasAnyTextSortCase = grids.some((g) => g.textSortCase !== undefined);
   const textSortFields = hasAnyTextSortCase
-    ? sortableFields(entity, ctx.loadedRoot).filter(isTextSortField).map((f) => f.name)
+    ? sortableFields(entity, ctx.loadedRoot).filter(isTextSortField).map((f) => f.effectiveJsonName)
     : [];
   if (hasAnyTextSortCase) {
     w.blank();

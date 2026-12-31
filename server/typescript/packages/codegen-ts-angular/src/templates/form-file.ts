@@ -45,9 +45,10 @@ function fieldChecks(entries: readonly WholeFormFieldEntry[]): WholeFormViewChec
     if (e.mode !== "input" || seen.has(e.field.name)) continue;
     seen.add(e.field.name);
     const f = e.field;
-    if (f.isRequired) out.push({ kind: "required", fieldName: f.name, nonEmptyString: f.subType === "string", message: `${labelForEntry(f, e.view)} is required` });
+    const wire = f.effectiveJsonName;
+    if (f.isRequired) out.push({ kind: "required", fieldName: wire, nonEmptyString: f.subType === "string", message: `${labelForEntry(f, e.view)} is required` });
     const max = f.attr(FIELD_ATTR_MAX_LENGTH);
-    if (typeof max === "number") out.push({ kind: "maxLength", fieldName: f.name, value: max, message: `Must be ${max} characters or fewer` });
+    if (typeof max === "number") out.push({ kind: "maxLength", fieldName: wire, value: max, message: `Must be ${max} characters or fewer` });
   }
   return [...out, ...collectWholeViewValidatorChecks(entries)];
 }
@@ -62,7 +63,7 @@ function blankFieldsOf(entries: readonly WholeFormFieldEntry[]): string[] {
     if (f.attr(FIELD_ATTR_REQUIRED) === true || f.subType === FIELD_SUBTYPE_OBJECT || f.resolvedIsArray()) continue;
     const k = e.view?.subType ?? null;
     if (k === VIEW_SUBTYPE_CHECKBOX || k === VIEW_SUBTYPE_IMAGE) continue;
-    out.push(f.name);
+    out.push(f.effectiveJsonName);
   }
   return out;
 }
@@ -91,7 +92,7 @@ function serializeFieldEntry(e: WholeFormFieldEntry) {
   return {
     kind: "field" as const,
     key: e.key,
-    field: f.name,
+    field: f.effectiveJsonName,
     mode: e.mode,
     duplicateOfInput: e.duplicateOfInput,
     view: viewKindForEntry(f, e.view),
@@ -165,7 +166,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   const row = w.useType(entityName, entityFileSpec, `${entityName}Row`);
   const validators = (): string => w.use("Validators", "@angular/forms");
   const controls = props();
-  for (const f of createFields) controls.set(f.name, arr([controlDefaultFor(f), arr(controlValidatorsFor(f, validators))]));
+  for (const f of createFields) controls.set(f.effectiveJsonName, arr([controlDefaultFor(f), arr(controlValidatorsFor(f, validators))]));
 
   w.blank();
   w.block(`@${w.use("Component", "@angular/core")}({`, () => {
@@ -176,14 +177,16 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
       w.block('<form [formGroup]="form" (ngSubmit)="onSubmit()">', () => {
         for (const f of createFields) {
           const label = labelForEntry(f, viewForContext(f, VIEW_CONTEXT_FORM, entity));
-          const control = `formControlName="${f.name}"`;
+          const wire = f.effectiveJsonName;
+          const control = `formControlName="${wire}"`;
           if (f.subType === FIELD_SUBTYPE_BOOLEAN) w.line(`<label>${label}<input type="checkbox" ${control} /></label>`);
           else if (f.subType === FIELD_SUBTYPE_CURRENCY) w.line(`<label>${label}<mo-currency-input ${control}></mo-currency-input></label>`);
           else w.line(`<label>${label}<input type="text" ${control} /></label>`);
         }
         for (const f of updateReadOnly) {
           const label = labelForEntry(f, viewForContext(f, VIEW_CONTEXT_FORM, entity));
-          w.line(`<div *ngIf="mode() === 'update'" data-readonly="${f.name}"><dt>${label}</dt><dd>{{ entity()?.[${str(f.name)}] }}</dd></div>`);
+          const wire = f.effectiveJsonName;
+          w.line(`<div *ngIf="mode() === 'update'" data-readonly="${wire}"><dt>${label}</dt><dd>{{ entity()?.[${str(wire)}] }}</dd></div>`);
         }
         w.line('<button type="submit" [disabled]="form.invalid || form.pristine">Save</button>');
       }, "</form>");
@@ -226,16 +229,17 @@ function writeWholeFormFile(
   const fieldKeys = [...new Set([...createEntries, ...updateEntries].map((e) => e.key))];
   const sectionKeys = [...new Set([...collectLayoutSectionKeys(createLayout), ...collectLayoutSectionKeys(updateLayout)])];
   const camel = entityName.charAt(0).toLowerCase() + entityName.slice(1);
-  const pkField = isOpInput || compositePk ? undefined : pkFields[0];
+  const pkModel = isOpInput || compositePk ? undefined : pkFields[0];
+  const pkField = pkModel === undefined ? undefined : (entity.findField(pkModel)?.effectiveJsonName ?? pkModel);
   const lockField = isOpInput ? undefined : findLockField(entity);
 
   const fieldTypes: Record<string, "number" | "boolean"> = {};
   for (const f of entity.fields()) {
-    if (f.subType === FIELD_SUBTYPE_BOOLEAN) fieldTypes[f.name] = "boolean";
-    else if (NUMERIC_SUBTYPES.has(f.subType)) fieldTypes[f.name] = "number";
+    if (f.subType === FIELD_SUBTYPE_BOOLEAN) fieldTypes[f.effectiveJsonName] = "boolean";
+    else if (NUMERIC_SUBTYPES.has(f.subType)) fieldTypes[f.effectiveJsonName] = "number";
   }
 
-  const createOmittedFields = isOpInput ? [] : entity.fields().filter((f) => !takesInput(f, "create", entity)).map((f) => f.name);
+  const createOmittedFields = isOpInput ? [] : entity.fields().filter((f) => !takesInput(f, "create", entity)).map((f) => f.effectiveJsonName);
 
   const descriptor = {
     entityName,
@@ -246,9 +250,9 @@ function writeWholeFormFile(
     ...(Object.keys(fieldTypes).length > 0 ? { fieldTypes } : {}),
     modelDefaults: extractModelDefaults(entity),
     dependentRules: extractDependentFieldRules(entity),
-    createEditableFields: [...new Set(createEntries.filter((e) => e.mode === "input").map((e) => e.field.name))],
+    createEditableFields: [...new Set(createEntries.filter((e) => e.mode === "input").map((e) => e.field.effectiveJsonName))],
     ...(createOmittedFields.length > 0 ? { createOmittedFields } : {}),
-    updateEditableFields: [...new Set(updateEntries.filter((e) => e.mode === "input").map((e) => e.field.name))],
+    updateEditableFields: [...new Set(updateEntries.filter((e) => e.mode === "input").map((e) => e.field.effectiveJsonName))],
     createBlankFields: blankFieldsOf(createEntries),
     updateBlankFields: blankFieldsOf(updateEntries),
     createChecks: fieldChecks(createEntries),

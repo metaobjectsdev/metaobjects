@@ -163,9 +163,9 @@ export function writeFilterType(w: TsWriter, entity: MetaObject, exclude?: strin
     w.line("limit?: number;");
     w.line("offset?: number;");
     w.line(`sort?: ${sortType};`);
-    const declared = new Set(filterEntries.map(([f]) => f.name));
+    const declared = new Set(filterEntries.map(([f]) => f.effectiveJsonName));
     for (const [name, type] of OPTIONAL_PAGE_MEMBERS) if (!declared.has(name)) w.line(`${name}?: ${type};`);
-    for (const entry of filterEntries) if (!PAGE_KEYS.has(entry[0].name)) w.line(member(entry));
+    for (const entry of filterEntries) if (!PAGE_KEYS.has(entry[0].effectiveJsonName)) w.line(member(entry));
     w.line(`or?: ${branch}[];`);
     w.line(`and?: ${branch}[];`);
   }, "};");

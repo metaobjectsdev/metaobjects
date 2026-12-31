@@ -263,7 +263,7 @@ export function hiddenFieldNames(obj: MetaObject, hierarchy: readonly MetaObject
  */
 export function sentRowHiddenNames(obj: MetaObject, root: MetaRoot): string[] {
   const hierarchy = tphHierarchy(obj, root);
-  return markedFieldNames(sentObjects(obj, hierarchy), hierarchy, isCredentialField);
+  return markedJsonFieldNames(sentObjects(obj, hierarchy), hierarchy, isCredentialField);
 }
 
 /** The objects whose rows an answer of `obj` carries: a TPH base answers its subtypes' rows too. */

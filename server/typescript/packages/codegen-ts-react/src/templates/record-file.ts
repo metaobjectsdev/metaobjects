@@ -51,6 +51,7 @@ import {
   assertNoProjectionWriteGroup,
   getPkInfo,
   hasItemRoute,
+  memberAccess,
   restPath,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
@@ -259,8 +260,9 @@ function recordValueExpr(
   const renderObjectBody = (objVar: string, pathPrefixExpr: string): string => {
     const items = voFields.map((sub) => {
       const subLabel = labelFor(sub, VIEW_CONTEXT_RECORD, vo);
-      const subVal = `(${objVar} as Record<string, unknown>)[${str(sub.name)}]`;
-      const subPath = `${pathPrefixExpr} + ${str(`.${sub.name}`)}`;
+      const subWire = sub.effectiveJsonName;
+      const subVal = `(${objVar} as Record<string, unknown>)[${str(subWire)}]`;
+      const subPath = `${pathPrefixExpr} + ${str(`.${subWire}`)}`;
       const rendered = recordValueExpr(w, sub, vo, subVal, subPath, ctx, renderRecordFieldValue, nextVisited, depth + 1);
       return `<div key=${str(sub.name)} data-field=${str(sub.name)}><dt>{${str(subLabel)}}</dt><dd>{${rendered}}</dd></div>`;
     });
@@ -400,7 +402,7 @@ function writeLegacyRecordFile(
         w,
         f,
         entity,
-        `props.record.${f.name}`,
+        memberAccess("props.record", f.effectiveJsonName),
         str(f.name),
         ctx,
         renderRecordFieldValue,
@@ -497,6 +499,9 @@ function writeGroupedRecordFile(
   const layout = buildRecordLayout(entity, ctx);
   const keyed = hasItemRoute(entity);
   const pkInfo = keyed ? getPkInfo(entity, ctx) : undefined;
+  const pkWireName = pkInfo !== undefined
+    ? (flatSurfaceFields(entity).find((f) => f.name === pkInfo.fieldName)?.effectiveJsonName ?? pkInfo.fieldName)
+    : undefined;
   const entityPath = restPath(entity);
 
   const reactElement = w.useType("ReactElement", "react");
@@ -687,18 +692,19 @@ function writeGroupedRecordFile(
     typeof viewGroupTitleRaw === "string" && viewGroupTitleRaw.length > 0 ? viewGroupTitleRaw : "";
 
   const renderFieldValueCall = (e: RecordFieldEntryMeta): string => {
+    const fieldAccess = memberAccess("record", e.field.effectiveJsonName);
     const baseExpr = e.reference !== undefined
       ? (() => {
           const renderRef = w.use("renderReferenceDisplay", "@metaobjectsdev/react");
           const refConst = refConstByPath.get(e.reference.path)!;
           const linkArg = e.link ? ", link: true" : "";
-          return `${renderRef}(record.${e.field.name}, ${refConst}, refLookup, { draw, open${linkArg} })`;
+          return `${renderRef}(${fieldAccess}, ${refConst}, refLookup, { draw, open${linkArg} })`;
         })()
       : recordValueExpr(
           w,
           e.field,
           entity,
-          `record.${e.field.name}`,
+          fieldAccess,
           str(e.key),
           ctx,
           renderRecordFieldValue,
@@ -710,7 +716,7 @@ function writeGroupedRecordFile(
     if (!layout.hasViewGroup) return baseExpr;
     return (
       `props.fields?.[${str(e.key)}] !== undefined ` +
-      `? props.fields[${str(e.key)}]!(record, record.${e.field.name}) ` +
+      `? props.fields[${str(e.key)}]!(record, ${fieldAccess}) ` +
       `: ${baseExpr}`
     );
   };
@@ -726,7 +732,7 @@ function writeGroupedRecordFile(
       const RelatedListSection = w.use("RecordRelatedListSection", "@metaobjectsdev/react");
       const colsConst = relatedColsConst.get(block.key)!;
       const spec = block.spec;
-      const parentIdExpr = pkInfo !== undefined ? `record.${pkInfo.fieldName}` : "undefined";
+      const parentIdExpr = pkWireName !== undefined ? memberAccess("record", pkWireName) : "undefined";
       const fetchSpecExpr =
         spec.kind === "oneToMany"
           ? `{ kind: "oneToMany", targetPath: ${str(spec.targetPath)}, fkField: ${str(spec.backRefField!)}, parentId: ${parentIdExpr}${maxLimitProp} }`
@@ -753,7 +759,7 @@ function writeGroupedRecordFile(
       const fieldsConst = toOneFieldsConst.get(block.key)!;
       return (
         `<${ToOneSection} targetEntity=${str(block.targetEntity)} targetPath=${str(block.targetPath)} ` +
-        `targetGroup=${str(block.targetGroup)} fkValue={record.${block.fkField} ?? undefined} ` +
+        `targetGroup=${str(block.targetGroup)} fkValue={${memberAccess("record", block.fkField)} ?? undefined} ` +
         `fields={${fieldsConst}} draw={draw} parts={parts} screens={effectiveScreens} />`
       );
     }
@@ -834,7 +840,7 @@ function writeGroupedRecordFile(
       const useRefBatch = w.use("useReferenceBatchLookup", "@metaobjectsdev/react");
       const refReqType = w.useType("ReferenceBatchRequest", "@metaobjectsdev/react");
       const reqItems = layout.referenceEntries.map(
-        (item) => `{ target: ${refConstByPath.get(item.reference.path)!}, ids: [record.${item.fieldName}] }`,
+        (item) => `{ target: ${refConstByPath.get(item.reference.path)!}, ids: [${memberAccess("record", item.fieldName)}] }`,
       );
       w.line(
         `const refRequests = ${useMemo}<${refReqType}[]>(() => (record === undefined ? [] : [${reqItems.join(", ")}]), [record]);`,

@@ -298,7 +298,7 @@ function surfaceFieldsForGroup(obj: MetaObject, groupName: "list" | "view"): Scr
     const byName = new Map<string, ScreensFieldInfo>();
     for (const f of fields) {
       if (f === undefined || isCredentialField(f) || byName.has(f.name)) continue;
-      byName.set(f.name, { name: f.name, label: fieldLabel(f) });
+      byName.set(f.name, { name: f.effectiveJsonName, label: fieldLabel(f) });
     }
     return [...byName.values()];
   };
@@ -332,7 +332,8 @@ function buildObjectInfo(
   const projection = isProjection(obj);
   const appendOnly = isAppendOnlyObject(obj);
   const pk = pkInfoOf(obj);
-  const pkField = pk?.fieldName ?? DEFAULT_ID_FIELD;
+  const pkModelField = pk?.fieldName ?? DEFAULT_ID_FIELD;
+  const pkField = flatSurfaceFields(obj).find((f) => f.name === pkModelField)?.effectiveJsonName ?? pkModelField;
   const pkType = subTypeToTsType(pk?.fieldSubType ?? "long");
   const basePath = restPath(obj);
   const seg = basePath.startsWith("/") ? basePath.slice(1) : basePath;

@@ -32,8 +32,9 @@ function typeOf(w: TsWriter, obj: MetaObject, fromPkg: string | undefined, ctx: 
 function writeCommandMethod(w: TsWriter, op: ServiceOperation, entity: MetaObject, ctx: RenderContext): void {
   const fromPkg = effectivePackage(entity);
   const input = op.input ? typeOf(w, op.input, fromPkg, ctx) : undefined;
-  const keyField = op.keyed ? op.inputKeyField : undefined;
-  const asks = op.input?.fields().some((f) => f.name !== keyField) === true;
+  const keyModelField = op.keyed ? op.inputKeyField : undefined;
+  const keyField = keyModelField === undefined ? undefined : (op.input?.findField(keyModelField)?.effectiveJsonName ?? keyModelField);
+  const asks = op.input?.fields().some((f) => f.name !== keyModelField) === true;
   const keyType = op.keyed ? getPkInfo(entity, ctx).tsType : undefined;
   const inputArg = input && asks ? (keyField ? `Omit<${input}, ${str(keyField)}>` : input) : undefined;
   const outType = op.output ? `${typeOf(w, op.output, fromPkg, ctx)}${op.many ? "[]" : ""}` : "void";

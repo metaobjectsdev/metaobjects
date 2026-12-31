@@ -115,7 +115,7 @@ export { withCurrentEditNote, withRetiredEditNotes } from "./edit-note.js";
 export { GENERATED_HEADER, GENERATED_EDIT_NOTE, NAMES_FILE_SUFFIX, DEFAULT_OUT_DIR, RETIRED_CODEGEN_ATTRS, sidecarLine, type RetiredCodegenAttr } from "./constants.js";
 export { warnRetiredCodegenAttrs } from "./retired-codegen-attrs.js";
 
-export { pluralize, columnNameFromField, tableNameFromEntity, viewNameFromProjection, routesHandlerName, hookListNameSegment } from "./naming.js";
+export { pluralize, columnNameFromField, tableNameFromEntity, viewNameFromProjection, routesHandlerName, hookListNameSegment, fieldNamesOf, jsonNameOf, memberAccess, type ResolvedFieldNames } from "./naming.js";
 // ADR-0034 Amendment 4 — what a generator written FROM SCRATCH needs beyond the node
 // accessors: the engine's own case helpers, the enum members, the package-aware target of an
 // `@objectRef`, and the served REST address. Each answer here is a rule the engine already

@@ -63,7 +63,7 @@ function serializeNestedVoFields(
     const nested = subVo !== undefined ? serializeNestedVoFields(subVo, root, nextVisited, depth + 1) : undefined;
     out.push({
       key: sub.name,
-      field: sub.name,
+      field: sub.effectiveJsonName,
       label: labelFor(sub, VIEW_CONTEXT_RECORD, vo),
       view,
       ...(currency ? { currency } : {}),
@@ -78,7 +78,7 @@ const serializeField = (e: RecordFieldEntryMeta, owner: MetaObject, root: MetaRo
   const vo = valueObjectFor(e.field, root);
   const nested = vo !== undefined ? serializeNestedVoFields(vo, root, new Set<string>([owner.fqn()]), 0) : undefined;
   return {
-    key: e.key, field: e.field.name, label: e.label, view: e.viewKind,
+    key: e.key, field: e.field.effectiveJsonName, label: e.label, view: e.viewKind,
     ...(e.currency ? { currency: e.currency } : {}),
     ...(e.reference ? { reference: serializeRef(e.reference) } : {}),
     ...(e.link ? { link: true } : {}),
@@ -153,8 +153,9 @@ export function writeRecordFile(w: TsWriter, entity: MetaObject, ctx: RenderCont
   }
   w.blank();
   const layoutType = w.useType("EntityRecordLayout", ANGULAR);
+  const pkWire = pk === undefined ? undefined : (entity.findField(pk.fieldName)?.effectiveJsonName ?? pk.fieldName);
   w.line(`export const ${camel}RecordLayout: ${layoutType} = `, json({
-    entity: name, path, ...(pk ? { pkField: pk.fieldName } : {}), ...(maxLimit !== undefined ? { maxLimit } : {}),
+    entity: name, path, ...(pkWire !== undefined ? { pkField: pkWire } : {}), ...(maxLimit !== undefined ? { maxLimit } : {}),
     leadingFields: layout.leadingFields.map((e) => serializeField(e, entity, ctx.loadedRoot)),
     blocks: layout.blocks.map((b) => serializeBlock(b, entity, ctx.loadedRoot)),
   }), ";");
