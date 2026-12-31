@@ -150,7 +150,7 @@ object KotlinValidationIssuesEmitter {
                         if (index != null) out.add(index) else if (key != null) out.add(key.toString())
                     }
                     val name = node.name
-                    if (name != null) out.add(name)
+                    if (name != null) out.add(if (name == "class_") "class" else if (name == "field_") "_" else name)
                 }
                 return out
             }

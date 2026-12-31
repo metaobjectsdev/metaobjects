@@ -985,7 +985,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 val kt = patchKtType(field)
                 w.open("if ($bindNodeVar.has(\"$fn\") && !$bindNodeVar.get(\"$fn\").isNull) {")
                 w.line("val v$cap: $kt? = issues.bind<$kt>(\"$fn\") { ${patchBindExpr(field, fn, kt, bindNodeVar)} }")
-                w.line("if (v$cap != null) issues.addAt(validator.validateValue(${shortName}::class.java, \"$fn\", v$cap), \"$fn\")")
+                w.line("if (v$cap != null) issues.addAt(validator.validateValue(${shortName}::class.java, \"${KotlinNaming.propertyName(fn)}\", v$cap), \"$fn\")")
                 appendViewValidatorsForField(w, field, createGroup.viewValidatorsByField[fn], "v$cap", isUpdate = false, isNullableValue = true)
                 appendDecimalRangeCheck(w, field, "v$cap")
                 w.close("}")
@@ -1686,7 +1686,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             // evaluated here against the bound union body, the discriminator read as this route's
             // pinned value.
             val crossFieldRules = KotlinCrossFieldRules.rules(st.entity) {
-                if (it.name == plan.discriminatorField) disc else "dto.${it.name}"
+                if (it.name == plan.discriminatorField) disc else "dto.${KotlinNaming.propertyIdent(it.name)}"
             }
             if (crossFieldRules.isNotEmpty()) w.line("@Suppress(\"UNCHECKED_CAST\")")
             w.line("@PostMapping(\"/$seg\")")
@@ -1735,7 +1735,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 // `@generation: uuid` key minted app-side — see the vanilla create.
                 if (hasItemRoutes && uuidGeneratedPk(base, pkFieldName)) w.line("it[$table.$pkCol] = java.util.UUID.randomUUID()")
                 // An ASSIGNED key is the caller's: write it from the body (the union DTO field is nullable).
-                for (key in assignedKeys) w.line("it[$table.${colProp(key)}] = dto.$key!!")
+                for (key in assignedKeys) w.line("it[$table.${colProp(key)}] = dto.${KotlinNaming.propertyIdent(key)}!!")
                 // Only what THIS route's subtype may set on create: its effective (base + own)
                 // columns, never a readOnly or derived one and never a sibling subtype's column.
                 val stCreateAllowed = stCreateGroup.allowedFields
@@ -1750,12 +1750,13 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                     // that subtype always supply it); nullable columns bind the nullable value as-is.
                     val colNonNull = baseFieldNames.contains(f) && KotlinGenUtil.isRequiredField(scalarFields.first { it.name == f })
                     val col = "$table.${colProp(f)}"
+                    val prop = KotlinNaming.propertyIdent(f)
                     // The database fills an absent one: naming the column would store NULL instead.
                     // A key column with a default is left to that default when absent.
                     if (f in identityFields || st.entity.metaFields.any { it.name == f && KotlinGenUtil.isDatabaseFilled(it) }) {
-                        w.line("dto.$f?.let { value -> it[$col] = value }")
-                    } else if (colNonNull) w.line("it[$col] = dto.$f!!")
-                    else w.line("it[$col] = dto.$f")
+                        w.line("dto.$prop?.let { value -> it[$col] = value }")
+                    } else if (colNonNull) w.line("it[$col] = dto.$prop!!")
+                    else w.line("it[$col] = dto.$prop")
                 }
                 // #203/ADR-0045: insert stamps onCreate+onUpdate @autoSet columns from the captured
                 // now() (the caller's dto value is ignored — never bound).
@@ -2169,7 +2170,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("val has$cap = body.has(\"$fn\")")
         w.line("val null$cap = has$cap && body.get(\"$fn\").isNull")
         w.line("val v$cap: $ktType? = if (has$cap && !null$cap) issues.bind<$ktType>(\"$fn\") { $bindExpr } else null")
-        w.line("if (v$cap != null) issues.addAt(validator.validateValue($validationClass, \"$fn\", v$cap), \"$fn\")")
+        w.line("if (v$cap != null) issues.addAt(validator.validateValue($validationClass, \"${KotlinNaming.propertyName(fn)}\", v$cap), \"$fn\")")
         appendDecimalRangeCheck(w, field, "v$cap")
     }
 
@@ -2353,7 +2354,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.open("private fun ${shortName}KeyValue(row: $shortName, field: String): Any? {")
             w.open("val raw: Any? = when (field) {")
             for (spec in distinctKeyset) {
-                w.line("\"${spec.name}\" -> row.${spec.name}")
+                w.line("\"${spec.name}\" -> row.${KotlinNaming.propertyIdent(spec.name)}")
             }
             w.line("else -> error(\"$shortName: key field not mapped: \" + field)")
             w.close("}")

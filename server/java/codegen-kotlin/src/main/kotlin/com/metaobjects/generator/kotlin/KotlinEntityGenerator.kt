@@ -727,7 +727,7 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
     protected open fun crossFieldProperties(obj: MetaObject): List<CrossFieldProperty> {
         val out = mutableListOf<CrossFieldProperty>()
         val used = mutableSetOf<String>()
-        for ((v, expr) in KotlinCrossFieldRules.rules(obj) { KotlinWriter.escapeName(it.name) }) {
+        for ((v, expr) in KotlinCrossFieldRules.rules(obj) { KotlinNaming.propertyIdent(it.name) }) {
             val base = v.name.map { if (it.isLetterOrDigit() || it == '_') it else '_' }.joinToString("")
                 .ifEmpty { "CrossField" }.replaceFirstChar { it.uppercaseChar() }
             var name = "is${base}Valid"

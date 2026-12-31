@@ -390,11 +390,12 @@ open class KotlinRelationsGenerator : MultiFileDirectGeneratorBase<MetaObject>()
             if (!first) w.blank()
             first = false
             val col = KotlinNaming.safeColumnProperty(fk.fkField, exposedApi())
+            val param = KotlinNaming.propertyIdent(fk.fkField)
             val single = KotlinNaming.reverseFinderName(fk.fkField)
             val batched = KotlinNaming.reverseFinderInName(fk.fkField)
             w.doc("Reverse nav: the $ownerShort rows whose `${fk.fkField}` FK points at the given ${fk.targetShortName} id (single indexed query).")
-            w.line("fun $ownerTable.$single(${fk.fkField}: ${fk.valueType}): Query =")
-            w.indented { w.line("$ownerTable.selectAll().where { $ownerTable.$col eq ${fk.fkField} }") }
+            w.line("fun $ownerTable.$single($param: ${fk.valueType}): Query =")
+            w.indented { w.line("$ownerTable.selectAll().where { $ownerTable.$col eq $param }") }
             w.blank()
             w.doc("Reverse nav (batched, anti-N+1): the $ownerShort rows whose `${fk.fkField}` FK is IN the given ${fk.targetShortName} ids.")
             w.line("fun $ownerTable.$batched(${fk.fkField}s: List<${fk.valueType}>): Query =")

@@ -262,7 +262,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             val knownKey = when {
                 incrementPk -> null
                 uuidPk -> "newId"
-                else -> "dto.$pkFieldName"
+                else -> "dto.${KotlinNaming.propertyIdent(pkFieldName)}"
             }
             fun columns() {
                 if (knownKey != null) w.line("it[$writeObj.$pkCol] = $knownKey")
@@ -373,10 +373,10 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             for (finder in finders) {
                 val keys = finder.keys.joinToString(", ") { it.name }
                 w.doc(if (finder.unique) "The $shortName with this $keys, or null." else "Every $shortName with this $keys.")
-                val params = CodeWriter.list("(", finder.keys.map { "${it.name}: ${finderParamType(w, entity, it)}" }, ")")
+                val params = CodeWriter.list("(", finder.keys.map { "${KotlinNaming.propertyIdent(it.name)}: ${finderParamType(w, entity, it)}" }, ")")
                 val result = if (finder.unique) "$shortName?" else "List<$shortName>"
                 val where = finder.keys.joinToString(" and ") {
-                    val eq = "$readObj.${colProp(it.name)} eq ${it.name}"
+                    val eq = "$readObj.${colProp(it.name)} eq ${KotlinNaming.propertyIdent(it.name)}"
                     if (finder.keys.size > 1) "($eq)" else eq
                 }
                 w.block(listOf("open fun ${finder.name}", params, ": $result = ${txnCall(finder.name)} {")) {
