@@ -77,12 +77,15 @@ costs the same number of reads with 5 rows and with 500.
 
 - **Server code uses the generated list or finder over the same view**, not a query per row.
 - **A screen with separate parts makes one read per part**, never one per row.
-- **Ask for a permission once per request**, before the rows load, and use that answer for every row.
+- **Ask for a permission once per request**, before the rows load. When a person may see only some
+  rows, put that condition in the read, so the other rows never load.
 - **Store a costly result. The page only reads the stored one.** Store it with a key that holds
-  everything the answer depends on: the version of the input, the version of the calculation, and
-  who may see it when the answer differs per person. Work it out again when the key changes: when
-  the input is saved, or in a job. Until then the page shows the last result, or "not worked out
-  yet". MetaObjects does not work out, store or refresh a result for you: that part is ordinary code.
+  everything the answer depends on: the version of the input and the version of the calculation. Do
+  not join a result that differs per person into a shared list. Read it in its own part, only for the
+  signed-in person. Work it out again when the key changes: when the input is saved, and in a regular
+  job over all rows. The job also catches a changed calculation. Until then the page shows the last
+  result, or "not worked out yet". MetaObjects does not work out, store or refresh a result for you:
+  that part is ordinary code.
 
 The model and the code behind each row: `references/screen-reads.md`. How to write a read-view,
 projection or report: the `metaobjects-authoring` skill.

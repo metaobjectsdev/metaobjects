@@ -133,10 +133,10 @@ export async function refreshReadingLevel(db: Db, postId: number): Promise<void>
 ```
 
 - **The key** holds the version of the input (here a hash of the text) and the version of the
-  calculation. If the answer differs per person, add what that person may see to the key, and to
-  the identity of the stored row. Otherwise one person is shown the result of another.
-- **What makes it new again:** call `refreshReadingLevel` where the text is saved. If another
-  program writes the text, call it from a job that runs over all posts.
+  calculation. Do not join a result that differs per person into a shared list. Read it in its own
+  part, only for the signed-in person.
+- **What makes it new again:** call `refreshReadingLevel` where the text is saved, and in a regular
+  job over all posts. The job also catches a changed calculation.
 - **What the page shows until then:** the last stored result, or a plain "not worked out yet".
 
 The page reads the stored results with its rows, in one read:
