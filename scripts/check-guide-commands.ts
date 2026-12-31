@@ -9,9 +9,10 @@
  * what stops docs/ regrowing the shape — the same contract gate_doc_examples holds
  * for metadata examples, one layer over.
  *
- * What is read: `README.md` and every `.md` under `docs/` (not `docs/superpowers/`,
+ * What is read: `README.md`, every `.md` under `docs/` (not `docs/superpowers/`,
  * not a changelog, not the `docs/RELEASING*` pages — maintainer runbooks, not public
- * guides), in fences marked bash, sh, shell, zsh or console — including a blockquoted
+ * guides), the registry READMEs in PACKAGE_READMES and each example folder's README,
+ * in fences marked bash, sh, shell, zsh or console — including a blockquoted
  * fence, whose `>` is markdown and whose rendered block is what gets
  * copied. A finding is (a) a line that starts with `#`, or (b) a `#` preceded by
  * whitespace. NOT comments: a `#` inside quotes, inside `${…}` (`${x#y}`,
@@ -26,19 +27,32 @@
  * also how this file's own test points it at fixtures.
  */
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 
 const REPO_ROOT = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
 
-/** The public guides: the root README plus every docs page that is not a plan, a log,
- * or a maintainer release runbook. */
-const SCAN_ROOTS = ["README.md", "docs"];
+/** The READMEs a new user meets on a package registry. */
+const PACKAGE_READMES = [
+  "server/typescript/README.md",
+  "server/typescript/packages/cli/README.md",
+  "server/typescript/packages/runtime-ts/README.md",
+  "server/java/README.md",
+  "server/java/codegen-kotlin/README.md",
+  "server/python/README.md",
+  "server/rust/metaobjects-cli/README.md",
+];
+const EXAMPLE_READMES = readdirSync(join(REPO_ROOT, "examples"))
+  .map((name) => `examples/${name}/README.md`)
+  .filter((path) => existsSync(join(REPO_ROOT, path)));
+/** The public guides: the root README, every docs page that is not a plan, a log, or a
+ * maintainer release runbook, and the package and example READMEs. */
+const SCAN_ROOTS = ["README.md", "docs", ...PACKAGE_READMES, ...EXAMPLE_READMES];
 const SKIP_PREFIXES = ["docs/superpowers/", "docs/RELEASING"];
 const isChangelog = (p: string) => /(^|\/)changelog[^/]*$/i.test(p);
 
 /** Any fence line: blockquote markers are markdown, not shell. */
-const FENCE = /^\s*(?:>\s?)*(`{3,})(.*)$/;
+const FENCE = /^\s*(?:>\s?)*(`{3,}|~{3,})(.*)$/;
 const SHELL_LANG = /^(bash|sh|shell|zsh|console)$/;
 /** Strip blockquote markers so a `>`-quoted block is scanned as what it renders to. */
 const stripQuote = (s: string) => s.replace(/^\s*(?:>\s?)+/, "");
@@ -48,18 +62,22 @@ const HEREDOC = /^<<-?\s*(?:(['"])([A-Za-z_]\w*)\1|([A-Za-z_]\w*))/;
 interface BlockLine { readonly n: number; readonly text: string; }
 interface Finding { readonly file: string; readonly line: number; readonly text: string; }
 
+type Quote = "'" | '"' | undefined;
+
 /**
- * One shell line: does it hold a COMMENT `#`, and does it OPEN a here-document?
+ * One shell line: does it hold a COMMENT `#`, does it OPEN a here-document, and which
+ * quote does it leave open for the next line?
  *
  * The walk skips quoted spans (a `#` there is literal text), `${…}` expansions
  * (a `#` there is `${x#y}` surgery), and `$#` (the positional count). A `#` counts
  * only at the line start or after whitespace, so a URL fragment (`…/page#anchor`)
- * and any mid-token `#` pass. `<<` is only a here-document opener outside quotes,
- * so `echo "a << b"` does not swallow the rest of the block.
+ * and any mid-token `#` pass. `<<` is only a here-document opener outside quotes and
+ * `((…))` arithmetic, and `<<<` is a here-string, so none of those swallows the rest
+ * of the block. Nothing after a comment `#` is read: an apostrophe there opens nothing.
  */
-function scanLine(line: string): { comment: boolean; heredoc: string | undefined } {
-  let quote: "'" | '"' | undefined;
+function scanLine(line: string, quote: Quote): { comment: boolean; heredoc: string | undefined; quote: Quote } {
   let brace = 0;
+  let paren = 0;
   let comment = false;
   let heredoc: string | undefined;
   for (let i = 0; i < line.length; i++) {
@@ -77,13 +95,20 @@ function scanLine(line: string): { comment: boolean; heredoc: string | undefined
       continue;
     }
     if (c === "$" && line[i + 1] === "{") { brace = 1; i++; continue; }
-    if (c === "#" && !comment && line[i - 1] !== "$" && (i === 0 || /\s/.test(line[i - 1]!))) comment = true;
+    if (c === "#" && line[i - 1] !== "$" && (i === 0 || /\s/.test(line[i - 1]!))) { comment = true; break; }
+    if (paren > 0) {
+      if (c === "(") paren++;
+      else if (c === ")") paren--;
+      continue;
+    }
+    if (c === "(" && line[i + 1] === "(") { paren = 2; i++; continue; }
+    if (line.startsWith("<<<", i)) { i += 2; continue; }
     if (c === "<" && line[i + 1] === "<" && heredoc === undefined) {
       const m = HEREDOC.exec(line.slice(i));
       if (m) heredoc = m[2] ?? m[3];
     }
   }
-  return { comment, heredoc };
+  return { comment, heredoc, quote };
 }
 
 /** A block whose first non-blank line is `#!` is a script file shown whole, not paste-able commands. */
@@ -96,13 +121,15 @@ function isScriptBlock(body: readonly BlockLine[]): boolean {
 function commentLines(body: readonly BlockLine[]): readonly number[] {
   const hits: number[] = [];
   let heredoc: string | undefined;
+  let quote: Quote;
   for (const l of body) {
     const text = stripQuote(l.text);
     if (heredoc !== undefined) {
       if (text.trim() === heredoc) heredoc = undefined;
       continue;
     }
-    const scan = scanLine(text.trim());
+    const scan = scanLine(text.trim(), quote);
+    quote = scan.quote;
     if (scan.comment) hits.push(l.n);
     if (scan.heredoc !== undefined) heredoc = scan.heredoc;
   }
@@ -112,22 +139,24 @@ function commentLines(body: readonly BlockLine[]): readonly number[] {
 /** Every fence in a file, with the shell ones separated out. */
 function shellBlocks(lines: readonly string[]): { body: BlockLine[] }[] {
   const blocks: { body: BlockLine[] }[] = [];
-  let open: { shell: boolean; body: BlockLine[] } | undefined;
+  let open: { marker: string; shell: boolean; body: BlockLine[] } | undefined;
   for (let i = 0; i < lines.length; i++) {
     const fence = FENCE.exec(lines[i]!);
     if (open === undefined) {
-      if (fence) open = { shell: SHELL_LANG.test(fence[2]!.trim().split(/\s+/)[0] ?? ""), body: [] };
+      if (fence) open = { marker: fence[1]!, shell: SHELL_LANG.test(fence[2]!.trim().split(/\s+/)[0] ?? ""), body: [] };
       continue;
     }
-    // Any fence line with no info string closes the open fence; one WITH an info
-    // string is content (commonmark cannot nest a fence), so it stays inside.
-    if (fence && fence[2]!.trim() === "") {
+    // A closing fence repeats the opener's character at least as many times and has
+    // no info string; any other fence line is content.
+    if (fence && fence[1]!.startsWith(open.marker) && fence[2]!.trim() === "") {
       if (open.shell) blocks.push({ body: open.body });
       open = undefined;
       continue;
     }
     open.body.push({ n: i + 1, text: lines[i]! });
   }
+  // CommonMark runs an unclosed fence to the end of the document.
+  if (open?.shell) blocks.push({ body: open.body });
   return blocks;
 }
 

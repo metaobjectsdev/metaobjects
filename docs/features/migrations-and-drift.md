@@ -1267,10 +1267,11 @@ how migrate knows whether a view is current. (It cannot use the text: Postgres d
 store view SQL, it stores a parse tree and regenerates the SQL in its own style, so what
 you wrote never comes back.) A view with **no** fingerprint is either hand-written or was
 created before fingerprinting existed, and those are indistinguishable — so migrate fails
-closed rather than overwrite somebody's hand-written SQL:
+closed rather than overwrite somebody's hand-written SQL. Run this once per environment, after
+upgrading:
 
-```
-meta migrate --allow adopt-view      # once per environment, after upgrading
+```bash
+meta migrate --allow adopt-view
 ```
 
 That stamps the existing views. Afterwards they converge silently. An adopted view follows

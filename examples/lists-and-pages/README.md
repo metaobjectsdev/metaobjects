@@ -13,12 +13,12 @@ lines of application. The generator writes the rest.
 | `src/generated/` | written by `meta gen` |
 | `backend/` | a stand-in for an API that already exists: it pages by cursor and names its parameters its own way |
 
-Run it from the repository root:
+Run it from the repository root. The last command prints the address:
 
 ```bash
 bun install && bun run build
 cd examples/lists-and-pages
-bun run dev          # prints the address
+bun run dev
 ```
 
 Things to try: open a row (the address becomes `/courses?open=2`), press Back, step to the next

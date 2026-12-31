@@ -129,18 +129,25 @@ Java's `MetaDataTypeProvider` is the implementation of the type-provider model a
 - Java 21 LTS
 - Maven 3.9+
 
+Build all reactor modules and run the unit tests:
+
 ```bash
 cd server/java
-mvn clean install              # build all reactor modules
-mvn test                       # run unit tests
+mvn clean install
+mvn test
+```
 
-# The two integration-test modules sit OUTSIDE the reactor (they need Docker), so
-# they are built by path, against locally-installed SNAPSHOT modules:
+The two integration-test modules sit OUTSIDE the reactor (they need Docker), so they are built by
+path, against locally-installed SNAPSHOT modules. `integration-tests` covers OMDB persistence and
+api-contract; `integration-tests-kotlin` covers Exposed persistence-conformance on Testcontainers
+Postgres.
+
+```bash
 mvn -q -DskipTests install -pl metadata,om,omdb,codegen-spring -am
-mvn -f integration-tests/pom.xml test          # OMDB persistence + api-contract
+mvn -f integration-tests/pom.xml test
 
 mvn -q -DskipTests install -pl metadata,codegen-kotlin -am
-mvn -f integration-tests-kotlin/pom.xml test   # Exposed persistence-conformance, Testcontainers Postgres
+mvn -f integration-tests-kotlin/pom.xml test
 ```
 
 `scripts/integration-test.sh java` / `kotlin` runs exactly these from the repo root.
@@ -157,7 +164,11 @@ the Maven goal. It needs no Node: the files ship inside the plugin. The skills g
 
 ```bash
 mvn metaobjects:agent-docs
-# for a Kotlin project, or one with a web client:
+```
+
+For a Kotlin project, or one with a web client:
+
+```bash
 mvn metaobjects:agent-docs -Dmetaobjects.servers=kotlin -Dmetaobjects.clients=react
 ```
 

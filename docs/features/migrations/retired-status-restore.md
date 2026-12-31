@@ -26,9 +26,11 @@ and Amendment 4 of `spec/design-docs/2026-08-10-requirements-as-metadata-ruling.
 
 ## What to do — one command
 
-```
-meta upgrade            # previews every rewrite; writes nothing
-meta upgrade --apply    # makes them
+`meta upgrade` previews every rewrite and writes nothing; `--apply` makes them:
+
+```bash
+meta upgrade
+meta upgrade --apply
 ```
 
 `meta upgrade` now **repairs the case it used to refuse.** In `0.24.0` an `@status: abandoned`

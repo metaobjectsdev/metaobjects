@@ -2,7 +2,7 @@
 
 **Breaking, and fully automatic.** Run:
 
-```
+```bash
 meta upgrade --apply
 ```
 

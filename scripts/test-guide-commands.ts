@@ -159,6 +159,59 @@ const CASES: readonly Case[] = [
     ].join("\n"),
   },
   {
+    name: "a <<< here-string does not open a here-document",
+    shouldFail: true,
+    because: "example.md:3",
+    markdown: ["```bash", "grep a <<<hello", "meta gen # generate", "```"].join("\n"),
+  },
+  {
+    name: "a << shift inside (( )) does not open a here-document",
+    shouldFail: true,
+    because: "example.md:3",
+    markdown: ["```bash", "echo $(( (x + 1) << y ))", "meta gen # generate", "```"].join("\n"),
+  },
+  {
+    name: "a shorter inner fence does not close a longer one",
+    shouldFail: true,
+    because: "example.md:4",
+    markdown: ["````bash", "cat notes.md", "```", "meta gen # generate", "````"].join("\n"),
+  },
+  {
+    name: "a ``` block shown inside a 4-backtick fence does not hide the next block",
+    shouldFail: true,
+    because: "example.md:7",
+    markdown: ["````markdown", "```", "text", "````", "", "```bash", "meta gen # generate", "```"].join("\n"),
+  },
+  {
+    name: "a ~~~ fence is read too",
+    shouldFail: true,
+    because: "example.md:2",
+    markdown: ["~~~bash", "meta gen # generate", "~~~"].join("\n"),
+  },
+  {
+    name: "an unclosed fence is read to the end of the document",
+    shouldFail: true,
+    because: "example.md:2",
+    markdown: ["```bash", "meta gen # generate"].join("\n"),
+  },
+  {
+    name: "a comment after a multi-line quoted argument is rejected",
+    shouldFail: true,
+    because: "example.md:3",
+    markdown: ["```bash", "bash -c '", "  meta gen' # run it", "```"].join("\n"),
+  },
+  {
+    name: "a # on a later line of a quoted argument is literal",
+    shouldFail: false,
+    markdown: ["```bash", 'git commit -m "subject', "", '# not a comment"', "```"].join("\n"),
+  },
+  {
+    name: "an apostrophe inside a comment does not hide the next comment",
+    shouldFail: true,
+    because: "example.md:3",
+    markdown: ["```bash", "meta gen # don't", "meta verify # check", "```"].join("\n"),
+  },
+  {
     name: "a script file shown whole (#! first line) is not a command block",
     shouldFail: false,
     markdown: [

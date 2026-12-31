@@ -672,8 +672,8 @@ gate_doc_examples() { bun scripts/check-doc-examples.ts && bun scripts/test-doc-
 # A `# comment` inside a bash fence is prose to a reader and an error to the shell:
 # zsh ships interactive_comments OFF, so a pasted `# …` line is `zsh: command not
 # found: #`, and `cmd   # note` hands zsh a `#` word it cannot parse. PR #1018 cleaned
-# the README and the six port guides by hand; this gate stops docs/ regrowing the
-# shape. The maintainer release runbooks (docs/RELEASING*) are out of scope — they
+# the README and the six port guides by hand; this gate stops docs/ and the package
+# and example READMEs regrowing the shape. The maintainer release runbooks (docs/RELEASING*) are out of scope — they
 # are worked through, not pasted.
 gate_guide_commands() { bun scripts/check-guide-commands.ts && bun scripts/test-guide-commands.ts; }
 

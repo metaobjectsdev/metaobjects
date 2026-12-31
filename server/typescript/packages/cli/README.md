@@ -22,10 +22,10 @@ If a required driver is ever missing, the CLI prints an install command matching
 
 The CLI can be compiled to a **single-file native executable** with [`bun build --compile`](https://bun.sh/docs/bundler/executables). The Bun runtime is embedded in the binary, so the schema operations (`meta migrate` and `meta verify --db`) run on any machine with **no Node or Bun installed** — the same "schema is a standalone tool" packaging as Flyway or Atlas. This lets a non-TS backend (Java, C#, Python, Go, …) adopt MetaObjects' migration + drift-detection layer without bringing in a JS toolchain.
 
-Build the host-target binary:
+Build the host-target binary, `dist/meta`, compiled for the build host's OS/arch:
 
 ```bash
-bun run build:binary        # → dist/meta (compiled for the build host's OS/arch)
+bun run build:binary
 ./dist/meta --help
 ```
 
@@ -47,47 +47,62 @@ bun build ./bin/meta.ts --compile --target=bun-windows-x64 --outfile dist/meta-w
 
 The standalone binary uses Bun's built-in **`bun:sqlite`** for the `sqlite` dialect (it ships inside the embedded Bun runtime). The npm/Node distribution uses the `@libsql/kysely-libsql` driver your project declares, or Node's built-in `node:sqlite` for a local file when it declares none. This is automatic — the same `--db file:./app.db --dialect sqlite` flags work in both. (Postgres in the standalone binary still requires the `pg` peer to be resolvable, because `pg` is a native module that `--compile` cannot embed; sqlite is the fully self-contained path.)
 
-Run schema ops from the compiled binary:
+Run schema ops from the compiled binary (`verify --db` exits 0 when in sync, 1 on drift):
 
 ```bash
 ./dist/meta migrate --db file:./app.db --dialect sqlite --slug initial --apply
-./dist/meta verify  --db file:./app.db --dialect sqlite    # exit 0 when in sync, 1 on drift
+./dist/meta verify  --db file:./app.db --dialect sqlite
 ```
 
 (`dist/` is git-ignored — build the binary in CI/release, don't commit it.)
 
 ## Quick start
 
+1. Scaffold `metaobjects/`, `.metaobjects/`, `codegen/generators/` and `metaobjects.config.ts`. Codegen is **opt-in**: the scaffolded selection is empty.
+
 ```bash
-# 1. Scaffold metaobjects/ + .metaobjects/ + codegen/generators/ + metaobjects.config.ts
-#    Codegen is OPT-IN: the scaffolded selection is empty.
 meta init
+```
 
-# 2. Author entity metadata
-$EDITOR metaobjects/meta.myapp.json    # see .metaobjects/AGENTS.md for format
+2. Author entity metadata. `.metaobjects/AGENTS.md` describes the format.
 
-# 3. Choose your generators. --probe runs each one against YOUR model and reports
-#    how many files it would emit, so you can see what your metadata already asks for.
+```bash
+$EDITOR metaobjects/meta.myapp.json
+```
+
+3. Choose your generators. `--probe` runs each one against YOUR model and reports how many files it would emit, so you can see what your metadata already asks for.
+
+```bash
 meta gen --list --probe
+```
 
-# 4. Wire the ones you want. The catalog prints the import that runs each generator as
-#    shipped; add it to metaobjects.config.ts and call it in `generators: [...]`.
-#    What to install is on the structured row only (`install.dev`, `install.runtime`),
-#    beside the config keys the generator reads (`configKeys`):
+4. Wire the ones you want. The catalog prints the import that runs each generator as shipped; add it to `metaobjects.config.ts` and call it in `generators: [...]`. What to install is on the structured row only (`install.dev`, `install.runtime`), beside the config keys the generator reads (`configKeys`):
+
+```bash
 meta gen --list --format json
+```
 
-#    Need to change what one emits? Copy it into your repo and own it. Prints the import
-#    to swap in, the entry to wire, and what to install.
+Need to change what one emits? Copy it into your repo and own it. This prints the import to swap in, the entry to wire, and what to install.
+
+```bash
 meta eject entity
+```
 
-#    Need an output none of them emits (a client, a data dictionary, a search mapping)? Write
-#    your own: this scaffolds a working, commented generator and wires it into the config.
+Need an output none of them emits (a client, a data dictionary, a search mapping)? Write your own: this scaffolds a working, commented generator and wires it into the config.
+
+```bash
 meta generator new data-dictionary --scope model
+```
 
-# 5. Generate TS code (config-driven via metaobjects.config.ts)
+5. Generate TS code (config-driven via `metaobjects.config.ts`).
+
+```bash
 meta gen
+```
 
-# 4. Diff metadata against your DB and emit migration SQL
+6. Diff metadata against your DB and emit migration SQL.
+
+```bash
 meta migrate --db file:./local.db --slug initial
 ```
 
@@ -149,12 +164,34 @@ A reference generator's name is refused — eject that one instead. Every port's
 
 Searches the metadata vocabulary (types, subtypes, `@attrs`) without loading it all into context — apropos + `kubectl explain` over the live registry. Use it to find the declarative construct for a piece of data logic instead of hand-writing it.
 
+Subtypes and attrs whose name matches "relationship":
+
+```bash
+meta types relationship
 ```
-meta types relationship                 # subtypes/attrs whose name matches "relationship"
-meta types --all money                   # search names AND descriptions ("find by what it does")
-meta types --type field --kind subtype   # all field subtypes (terse)
-meta types field.enum --detail           # one construct: description + when-to-use + valid @attrs
-meta types --type origin --json          # machine-readable subtree
+
+Search names AND descriptions ("find by what it does"):
+
+```bash
+meta types --all money
+```
+
+All field subtypes (terse):
+
+```bash
+meta types --type field --kind subtype
+```
+
+One construct: description, when-to-use and valid `@attrs`:
+
+```bash
+meta types field.enum --detail
+```
+
+A machine-readable subtree:
+
+```bash
+meta types --type origin --json
 ```
 
 `QUERY` is a case-insensitive substring matched on the name (`type.subType` / `@attr`).
