@@ -13,6 +13,7 @@
 
 export * from "./api-surface.js";
 export * from "./client-directive.js";
+export * from "./light-react-imports.js";
 export * from "./column-mapper.js";
 export * from "./constants.js";
 export * from "./dialect-module.js";
