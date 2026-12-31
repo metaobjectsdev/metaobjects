@@ -27,6 +27,8 @@ export type FormFieldAttributes = Partial<Pick<UiFieldProps<ReactNode>, "htmlFor
 
 /** The parts of a form's state that {@link FormProblems} draws. */
 export interface FormGuide {
+  /** `false` draws nothing: the page or the app's settings turned the guide off. */
+  readonly guided?: boolean | undefined;
   readonly problems: readonly FormProblem[];
   readonly unchanged?: string | undefined;
   readonly problemsTitle: string;
@@ -43,6 +45,7 @@ export interface FormProblemsProps {
 export function FormProblems({ form, components }: FormProblemsProps): ReactElement | null {
   const Notice = components?.Notice ?? defaultComponents.Notice;
   const Button = components?.Button ?? defaultComponents.Button;
+  if (form.guided === false) return null;
   if (form.problems.length === 0) {
     return form.unchanged === undefined
       ? null

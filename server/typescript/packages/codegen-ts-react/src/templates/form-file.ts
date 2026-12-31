@@ -690,6 +690,8 @@ export interface FormFileRenderOpts {
   screens?: string | boolean | undefined;
   /** See `FormFileOpts.guided`. */
   guided?: boolean | undefined;
+  /** Whether the object is an operation's input. Unset: read from the model's `operation.*` nodes. */
+  operationInput?: boolean | undefined;
 }
 
 export type FormAppOwnedViewFallback = "text" | "sub-form" | "both";
@@ -1051,7 +1053,7 @@ export function renderFormFile(entity: MetaObject, ctx: RenderContext, opts: For
 /** Write the React form for `entity` (header, imports and the component) into `w`. */
 export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContext, opts: FormFileRenderOpts = {}): void {
   assertNoProjectionWriteGroup(entity);
-  if (opts.guided === true || modelUsesWholeForms(entity, ctx.loadedRoot)) {
+  if (opts.guided === true || opts.operationInput === true || modelUsesWholeForms(entity, ctx.loadedRoot)) {
     writeWholeFormFile(w, entity, ctx, opts);
     return;
   }
@@ -2181,7 +2183,7 @@ function writeWholeFormFile(
   ctx: RenderContext,
   opts: FormFileRenderOpts,
 ): void {
-  const isOpInput = isOperationInputObject(entity, ctx.loadedRoot);
+  const isOpInput = opts.operationInput ?? isOperationInputObject(entity, ctx.loadedRoot);
   const guided = opts.guided ?? opts.componentMap !== undefined;
   const entityName = isOpInput ? ctx.valueObjectEmittedName(entity) : entity.name;
   const entityFileSpec = entityModuleSpecifier(
