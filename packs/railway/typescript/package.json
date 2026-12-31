@@ -1,6 +1,6 @@
 {
   "name": "@metaobjectsdev/pack-railway",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MetaObjects railway pack: generates Railway's .railway/railway.ts and the scripts that set up, deploy and check it, per Railway project.",
   "type": "module",
   "main": "./dist/index.js",

@@ -10,7 +10,7 @@ files and shell scripts: the server and the running app need no Node and no Meta
 machine that only runs the scripts needs Node for Railway and Cloudflare alone (their tools use `npm`
 and `npx`).
 
-The packs are a **preview**: a minor version may change what you write. Which platform has been proven
+The Railway pack is a **preview**: a minor version may change what you write. Which platform has been proven
 on a live system is in the table under [What has been proven](#what-has-been-proven).
 
 ## The packs
@@ -27,6 +27,9 @@ on a live system is in the table under [What has been proven](#what-has-been-pro
 A seventh pack, `@metaobjectsdev/pack-files`, is about record files and has nothing to do with
 deployments ([its README](../../packs/files/README.md)). Each pack has its own version and works with
 `@metaobjectsdev/cli` 1.4.0 and later 1.x versions.
+
+**If your app uses MetaObjects 1.3.x, keep the deployment in its own `deployment/` folder.** The packs need 1.4.0 and
+do not install beside 1.3.x: npm stops with `ERESOLVE`.
 
 ## 1. Make a folder for the deployment
 
@@ -194,6 +197,9 @@ For another platform, change the two `compose` names in the import, the provider
 | Railway | `provider as railway, railwayFiles` from `@metaobjectsdev/pack-railway` | `railwayFiles()` |
 | Cloudflare | `provider as cloudflare, cloudflareFiles` from `@metaobjectsdev/pack-cloudflare` | `cloudflareFiles()` |
 
+If the model in this folder has entities stored in a database table, add `dialect` to the config: `"postgres"`, or
+`"sqlite"` for Cloudflare. Without it `meta gen` stops with `codegen config is missing dialect`.
+
 Leave `outDir` at `"."`. With `".."` the files are written in the right place, but `meta verify` counts
 your own files as generated ones and fails.
 
@@ -347,6 +353,7 @@ deploy/docker/production/shop/server-1/
 ├── build.sh          builds the app's image and labels it with its commit
 ├── provision.sh      starts the database and makes its roles, users and grants
 ├── deploy.sh         provisions, starts the app, waits for its health page
+├── rollback.sh       goes back to an earlier release
 └── control.sh        status, start, stop, restart, logs
 deploy/docker/unexpressed.md   what the files cannot hold, and what to do by hand
 .env.example          every variable the app reads
@@ -394,7 +401,7 @@ that name. It is for teams that have it, and nothing needs it.
 | Platform | On the machine that runs the scripts | First deployment |
 |---|---|---|
 | Docker Compose | `docker` with Compose, `git`, `curl` | below |
-| systemd | `git`, `ssh`; a server with `sudo` without a password, or root | `provision.sh`, then `deploy.sh`, in the order the generated READMEs give |
+| systemd | `git`, `ssh`; a server with `sudo` without a password, or root | [below](#systemd-step-by-step) |
 | Railway | `railway` (logged in, with an SSH key registered), `git`, `jq`, `npm`, `curl` | `bash deploy/railway/shop/deploy.sh production --first` |
 | Cloudflare | `npx`, `git`, `jq`, `curl`; an API token that may deploy | `bash deploy/cloudflare/shop-web/deploy.sh production` |
 
@@ -437,6 +444,9 @@ bash $D/deploy.sh                                             # the app
 
 Run the same three at each later deployment, all with the same variables set.
 
+**Give every version an image tag of its own.** When an update fails its health check, `deploy.sh` starts the last good
+release again, says which one runs, and exits 1. To go back by hand, see [Go back a version](#7-go-back-a-version).
+
 **To remove it**, with the same variables set, because Compose reads the whole file first:
 
 ```bash
@@ -444,17 +454,80 @@ docker compose -f $D/compose.yaml down                        # keeps the databa
 docker compose -f $D/compose.yaml down --volumes              # DELETES the database's data too
 ```
 
+### systemd, step by step
+
+For the example, from the root of the app's repository, with everything committed. `deploy@server-1.example` is the
+`host` of the settings, and `$D/main` and `$D/web` are the database and the app:
+
+```bash
+D=deployment/deploy/host/production/shop/server-1
+ssh deploy@server-1.example 'sudo install -d /opt/apps/shop-production-web'
+ssh -t deploy@server-1.example 'sudo install -m 600 /dev/null /opt/apps/shop-production-web/app.env && sudo nano /opt/apps/shop-production-web/app.env'
+bash $D/main/provision.sh                            # the database, its roles and their passwords
+bash $D/web/deploy.sh                                # builds the commit, copies it, starts it, waits for its health page
+bash $D/web/control.sh status
+```
+
+- **`app.env` holds one `NAME=value` line for each variable** that `$D/web/README.md` lists, the database's password
+  included. You choose that password; `provision.sh` gives it to the database.
+- **Later deployments** need `deploy.sh` alone. `bash $D/web/deploy.sh <commit or tag>` deploys that one.
+- **Tables**: name the command that makes them as the app's `migrate` in the settings
+  (`"apps": { "acme::shop::Shop.web": { "migrate": "sh migrate.sh" } }`). `deploy.sh` then dumps the database and runs it
+  before each new release starts.
+- **A failed health check goes back by itself** to the release that ran before, and `deploy.sh` exits 1. The database is
+  not changed back.
+
+## 7. Go back a version
+
+Every platform has the same script beside `deploy.sh`:
+
+| Platform | The last good release | One you name | The list |
+|---|---|---|---|
+| Docker Compose, systemd | `bash $D/rollback.sh` | `bash $D/rollback.sh <version or commit>` | `bash $D/rollback.sh --list` |
+| Railway | `bash …/rollback.sh production` | `bash …/rollback.sh production <version or commit>` | `bash …/rollback.sh production --list` |
+| Cloudflare | not chosen for you | `bash …/rollback.sh production <version or commit>` | `bash …/rollback.sh production --list` |
+
+With no name, the script starts the newest release that passed its health check, does not run now and was not left by an
+earlier rollback. When there is none it says so and changes nothing. Cloudflare does not say which release was healthy,
+so there `rollback.sh production` changes nothing, lists the releases to name one of and exits 2.
+
+For systemd it is `$D/web/rollback.sh`, one for each app. On Railway add `--service <service>` when there are several.
+
+It starts a release the platform still has, builds nothing, waits until it is healthy, and exits 1 when it is not. On
+Compose, systemd and Railway, run it again to go further back. For a release that is no longer kept, check out its commit and deploy it. After going back,
+fix the code before the next `deploy.sh`: that deploys what the checkout says.
+
+**When an update fails its health check**, nobody has to run it. Compose and systemd start the last good release again.
+On Railway a release that is not healthy never takes over, except for a service with a volume. On Cloudflare the new
+version stays: run `rollback.sh` and name the release to go back to.
+
+### When the update changed a table
+
+**Going back never changes the database.** The older release starts on the tables as the newer one left them. So:
+
+1. **Add first, remove later.** Add a column or a table in one release. Rename or drop the old one only in a later
+   release, once you will not go back past the one that stopped using it. The older release then still works.
+2. **Back up before a migration that renames or drops something.** On systemd, `deploy.sh` dumps the database first when
+   it runs the app's `migrate`. On Compose, the generated `README.md` has the command.
+3. **If the older release cannot use the changed table**, its health page may still answer 200 while other pages fail, so
+   look at the app itself. The safest way out is a fixed newer release. The other is to stop the app, put the backup back
+   and run `rollback.sh <version>`; the generated `README.md` has these commands too. That loses everything written since
+   the backup.
+
+A table that only the newer release created is not in that backup. Drop it before you put the backup back, or the newer
+release's migration fails on it the next time.
+
 ## What has been proven
 
 | Platform | Generated, checked and run in tests | On a live system |
 |---|---|---|
 | Cloudflare | yes, against stand-ins for Cloudflare | **yes**: apps of a downstream consumer run on it |
-| Docker Compose | yes, on a real Docker | not yet |
-| systemd | yes, on a real systemd in a container | not yet |
+| Docker Compose | yes, on a real Docker | **yes**: Miniflux (Go, PostgreSQL), updated and rolled back, on one machine |
+| systemd | yes, on a real systemd in a container | **yes**: Spring Petclinic (Java, PostgreSQL), updated and rolled back, on one Debian 13 server |
 | Railway | yes, against a stand-in for Railway | not yet |
 
-Try the last three on a test environment first, and read each plan before you confirm it. The labels are
-in [Stability labels](stability-labels.md).
+Try Railway on a test environment first, and read each plan before you confirm it. `rollback.sh` has been run
+against stand-ins only for Railway and Cloudflare. The labels are in [Stability labels](stability-labels.md).
 
 ## Read on
 

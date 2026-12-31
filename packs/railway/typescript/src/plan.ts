@@ -171,6 +171,8 @@ export interface Service {
   readonly port?: number;
   readonly cron?: string;
   readonly hosts: readonly string[];
+  /** Public, and the settings give it no host name here: deploy.sh gives it Railway's own free address. */
+  readonly freeAddress: boolean;
   readonly replicas?: number;
   /** Railway's watch patterns, from `/` of the repository: the build's own, or derived when services share a repository. */
   readonly watch: string[];
@@ -707,11 +709,13 @@ class Planner {
 
     const port = processes[0]?.port;
     const hosts = publicHosts(this.settings, env.node, node, locations);
+    const freeAddress = hosts.length === 0 && node.attr(APP_ATTR_PUBLIC) === true;
     if (hosts.length > 0) {
       fact(`answers at ${hosts.join(", ")}: the file attaches ${hosts.length === 1 ? "the domain" : "the domains"}, and the DNS record Railway shows for ${hosts.length === 1 ? "it" : "each"} is set by hand at the DNS provider.`);
       if (port === undefined) fact("has a domain and declares no port: Railway sends the domain's requests to the port it finds the process listening on. Declare runtime.process @port to fix it.");
-    } else if (node.attr(APP_ATTR_PUBLIC) === true) {
-      fact(`is public, and the settings give it no host name here. Set environments.${env.node.name}.hosts.${nodeAddress(node)}.`);
+    } else if (freeAddress) {
+      fact(`is public, and the settings give it no host name here: \`deploy.sh\` gives it Railway's own free address (\`railway domain\`, a name under \`up.railway.app\`), which the file cannot hold and the plan leaves out. For a name of your own, set environments.${env.node.name}.hosts.${nodeAddress(node)}. The address stays when the service stops being public: remove it by hand.`);
+      if (port === undefined) fact("has a free address and declares no port: Railway sends the address's requests to the port it finds the process listening on. Declare runtime.process @port to fix it.");
     }
     const routePaths = publicPaths(this.settings, env.node, node);
     if (routePaths.length > 0) {
@@ -730,6 +734,7 @@ class Planner {
       ...(port !== undefined ? { port } : {}),
       ...(cron !== undefined ? { cron } : {}),
       hosts,
+      freeAddress,
       ...(replicas !== undefined && !job ? { replicas } : {}),
       watch: declared,
       ...(mounted !== undefined ? { mount: mounted } : {}),

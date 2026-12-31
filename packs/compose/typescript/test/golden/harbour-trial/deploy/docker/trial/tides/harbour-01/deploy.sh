@@ -5,7 +5,9 @@
 # Deploys the project, with the release variables of compose.yaml set from the checkout it is run in:
 #   1. finds the exact image of each app, by its digest, and checks what its labels say it was built from,
 #   2. provision.sh: starts the databases and caches and sets them up from the model's grants,
-#   3. docker compose up: starts the apps, waits until each service runs, and stops with its exit status when one does not.
+#   3. docker compose up: starts the apps, waits until each service runs, and stops with its exit status when one does not,
+#   4. rollback.sh: keeps this release as the last good one, on the Docker host.
+# When the apps do not start or are not healthy, rollback.sh starts the last good release again and this script still fails.
 # Every variable README.md lists must be set. Each step also runs by hand.
 #
 # Needs: docker and git.
@@ -58,6 +60,15 @@ TIDES_WEB_IMAGE=$(sh ../../../../stamp.sh pin --check test "registry.harbour.exa
 export TIDES_WEB_IMAGE
 
 bash provision.sh
+# From here the apps change. When this release does not start or is not healthy, the last good one is started again.
+go_back() {
+  local code=$?
+  trap - EXIT
+  bash rollback.sh --after-failure || true
+  exit "$code"
+}
+trap go_back EXIT
+trap 'trap - EXIT; exit 130' INT
 if [ -z "$paused" ]; then
   docker compose up -d
 else
@@ -83,3 +94,6 @@ is_held db || waited+=(db)
 is_held sessions || waited+=(sessions)
 is_held web || waited+=(web)
 [ "${#waited[@]}" -eq 0 ] || docker compose up -d --no-deps --wait "${waited[@]}"
+trap - EXIT INT
+# This release is good: the next one that fails goes back to it.
+bash rollback.sh --keep

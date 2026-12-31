@@ -35,6 +35,31 @@ A hand edit to wrangler.jsonc for what the model does not say, such as a rate li
 `bash deploy/cloudflare/quiz-site/control.sh <environment> status` says whether it is deployed and its domains answer; `logs --follow` shows
 its log as it is written. Both only read. There is nothing to start or stop: Cloudflare runs it when it is called, for as long as it is deployed.
 
+## Go back a version
+
+`bash deploy/cloudflare/quiz-site/rollback.sh <environment> <version, commit or id>` deploys that release again, and asks its domains. Cloudflare does not say which release
+was healthy, so with no name it lists the releases it could be, changes nothing and exits 2. `--list` shows the releases
+Cloudflare still keeps.
+For one Cloudflare no longer keeps, check out its commit and deploy it.
+
+A version holds its secrets too: a secret changed since has its old value again. Cloudflare changes no secret while an older version runs,
+so make the next deploy with `bash deploy/cloudflare/quiz-site/deploy.sh <environment> --no-secrets`, and then run `sync-secrets.sh`.
+
+A rollback swaps code only: the database schema stays as the migration left it.
+So write each migration so that the version before it still runs: add a column or a table in one release, and rename or drop the old one
+only in a later release, once you will not go back past the one that stopped using it.
+
+If the older release cannot use the database any more, deploy the newer one again. Only if that does not help, take the database back as well,
+which loses everything written since. Cloudflare keeps the last days of a D1 database (30, or 7 on its free plan). Note where it is now, then go back:
+
+```bash
+bash deploy/cloudflare/quiz-site/wrangler.sh production d1 time-travel info quiz --config deploy/cloudflare/quiz-site/wrangler.jsonc
+bash deploy/cloudflare/quiz-site/wrangler.sh production d1 time-travel restore quiz --timestamp <time before the migration, such as 2026-01-31T12:00:00Z> --config deploy/cloudflare/quiz-site/wrangler.jsonc
+bash deploy/cloudflare/quiz-site/wrangler.sh staging d1 time-travel info quiz-staging --config deploy/cloudflare/quiz-site/wrangler.jsonc --env staging
+bash deploy/cloudflare/quiz-site/wrangler.sh staging d1 time-travel restore quiz-staging --timestamp <time before the migration, such as 2026-01-31T12:00:00Z> --config deploy/cloudflare/quiz-site/wrangler.jsonc --env staging
+```
+This has not been tried on Cloudflare itself.
+
 ## Rules
 
 - Never print a secret value, put one on a command line, or paste one into a file.

@@ -63,6 +63,20 @@ answers() {
   if curl -fsS -o /dev/null --max-time 10 "$1"; then ok "$1 answers"; else bad "$1 does not answer 2xx"; fi
 }
 
+# address <service> <environment>: the free address Railway gave the service, empty when it has none
+address() {
+  railway domain list --service "$1" --environment "$2" --json | jq -r '[.domains[] | select(.type == "service") | .domain][0] // empty'
+}
+
+# public_at <service> <environment> <health path, or nothing>
+public_at() {
+  local host
+  host="$(address "$1" "$2")" || { bad "cannot list the domains of service $1 ($2)"; return; }
+  if [ -z "$host" ]; then bad "service $1 ($2) is public and has no address: run deploy.sh $2"; return; fi
+  ok "service $1 ($2) is public at https://$host"
+  [ -z "$3" ] || answers "https://$host$3"
+}
+
 case "$ENVIRONMENT" in
   production)
     link production || { echo 'doctor: cannot link environment production of Railway project signals' >&2; exit 2; }
@@ -82,6 +96,7 @@ case "$ENVIRONMENT" in
     on_railway signals-tidy staging DB_PASSWORD MOVES_HOST MOVES_PASSWORD MOVES_PORT
     on_railway signals-yard staging DB_PASSWORD MOVES_HOST MOVES_PASSWORD MOVES_PORT
     plan_clean staging
+    public_at console staging /health
     ;;
   *) echo 'usage: bash deploy/railway/signals/doctor.sh <environment> (environments: production, staging)' >&2; exit 2 ;;
 esac

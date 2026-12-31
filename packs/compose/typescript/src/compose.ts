@@ -44,7 +44,13 @@ import {
   BUILD_SUBTYPE_DOCKERFILE,
   CONTROL_NAME,
   FILE_CONTROL,
+  FILE_ROLLBACK,
+  KEPT_RELEASES,
   NOTHING_PAUSABLE,
+  ROLLBACK_NOTE,
+  ROLLBACK_NEW_TABLES,
+  ROLLBACK_SCHEMA,
+  ROLLBACK_SECTION,
   STAYS_STOPPED,
   controlUsage,
   ENVIRONMENT_ATTR_LIFESPAN,
@@ -140,6 +146,7 @@ import {
 import { controlBody, type ControlledService } from "./control.js";
 import { DOCKER_HOST_SH, HEALTHY_SH } from "./health.js";
 import { PAUSE_SH } from "./pause.js";
+import { GO_BACK_SH, KEEP_SH, ROLLBACK_USAGE, rollbackBody } from "./rollback.js";
 import { composeLiteral, required, yamlKey, yamlString } from "./yaml.js";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
 
@@ -1078,14 +1085,59 @@ function upUnlessHeld(p: Project, running: readonly ControlledService[]): string
   ];
 }
 
+/** A health check, as the arguments of `healthy`; `path` writes the page for the reader, a shell or a kept release. */
+const checkWords = (c: HealthCheck, path: (s: string) => string): string =>
+  `${path(c.service)} ${c.copies} ${c.seconds} ${c.page !== undefined ? `${c.page.port} ${path(c.page.path)}` : c.command !== undefined ? "cmd -" : "-"}`;
+
+/** The services whose restart rule control.sh stop turns off, so that a start has to put it back. */
+const restartedOnFailure = (p: Project): string[] => servicesOf(p).flatMap((a) => (copiesOf(a) < 1 ? [] : a.units.filter(forgetsAStop).map((u) => u.service)));
+
+/** The apps a rollback starts: each process that keeps running. */
+const rolledBack = (p: Project): ControlledService[] => controlled(p).filter((s) => s.kind === "service");
+
+function rollbackSh(p: Project): string {
+  const running = rolledBack(p);
+  const names = running.map((s) => s.service);
+  return `${[
+    "#!/usr/bin/env bash",
+    ...header(p, FILE_ROLLBACK, "#"),
+    "#",
+    "# Goes back to an earlier release of the apps: its exact images, its version and its Compose file, then its",
+    "# health checks. The databases, their contents and the jobs' images stay as they are.",
+    "#",
+    `#   ${ROLLBACK_USAGE}`,
+    "#",
+    "# With no argument: the newest kept release that does not run now and that no rollback has left. deploy.sh keeps each release",
+    `# that passed its health checks (--keep), the last ${KEPT_RELEASES} of them, and goes back by itself when a new one does not (--after-failure).`,
+    "# Every variable README.md lists must be set. Exit 0: the older release runs and is healthy. 1: not. 2: wrong use.",
+    "#",
+    `# Needs: docker${running.some((s) => s.page !== undefined) ? ", and curl on the machine Docker runs on" : ""}.`,
+    ...rollbackBody(
+      {
+        name: p.name,
+        services: names,
+        checks: healthChecks(p).map((c) => checkWords(c, (x) => x)),
+        waits: waitedFor(p).filter((s) => names.includes(s)),
+        restarts: restartedOnFailure(p).filter((s) => names.includes(s)),
+        images: p.apps.filter((a) => served(a) && !isJob(a) && copiesOf(a) > 0).map((a) => {
+          const { variable, shell } = imageOf(p, a);
+          return { service: a.service, image: shell, ...(variable !== undefined ? { variable } : {}) };
+        }),
+        pausable: running.filter((s) => s.pausable).map((s) => s.service),
+      },
+      shellWord,
+    ),
+  ].join("\n")}\n`;
+}
+
 function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefined, project: string): string {
   // Compose reports a failure when it is asked to start nothing, and when a container it waits for
   // finishes, even with 0: so everything is started first, and only these are waited for.
   const services = waitedFor(p);
   const checks = healthChecks(p);
   const pages = checks.some((c) => c.page !== undefined);
-  const resumed = servicesOf(p).flatMap((a) => (copiesOf(a) < 1 ? [] : a.units.filter(forgetsAStop).map((u) => u.service)));
-  const running = controlled(p).filter((s) => s.kind === "service");
+  const resumed = restartedOnFailure(p);
+  const running = rolledBack(p);
   const starts = services.length > 0 || servicesOf(p).length > 0;
   const images = pinImages(p);
   const steps = [
@@ -1096,7 +1148,8 @@ function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefi
         ? "docker compose up: starts the apps, and stops with its exit status when Docker cannot"
         : `docker compose up: starts the apps, waits until each service${checks.length === 0 ? "" : ` that step ${hasProvision ? 4 : 3} does not check`} runs, and stops with its exit status when one does not`
       : "nothing else: no service here runs until a job is run (`docker compose run --rm <job>`)",
-    ...(checks.length === 0 ? [] : ["checks each process the model declares: its health page answers, or it stays up; one that does not in time is named and ends the script"]),
+    ...(checks.length === 0 ? [] : ["checks each process the model declares: its health page answers, or it stays up; one that does not in time is named"]),
+    ...(running.length === 0 ? [] : [`${FILE_ROLLBACK}: keeps this release as the last good one, on the Docker host`]),
     ...(send === undefined ? [] : [send.summary]),
   ];
   return `${[
@@ -1105,6 +1158,7 @@ function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefi
     "#",
     "# Deploys the project, with the release variables of compose.yaml set from the checkout it is run in:",
     ...steps.map((s, i) => `#   ${i + 1}. ${s}${i < steps.length - 1 ? "," : "."}`),
+    ...(running.length === 0 ? [] : [`# When the apps do not start or are not healthy, ${FILE_ROLLBACK} starts the last good release again and this script still fails.`]),
     "# Every variable README.md lists must be set. Each step also runs by hand.",
     "#",
     `# Needs: docker and git${pages ? ", and curl on the machine Docker runs on" : ""}${send === undefined ? "" : `; ${send.needs}`}.`,
@@ -1125,7 +1179,7 @@ function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefi
     ...(hasProvision ? ["bash provision.sh"] : []),
     ...(starts
       ? [
-          ...(running.length === 0 ? ["docker compose up -d"] : upUnlessHeld(p, running)),
+          ...(running.length === 0 ? ["docker compose up -d"] : [...GO_BACK_SH, ...upUnlessHeld(p, running)]),
           ...(services.length === 0
             ? []
             : running.some((s) => services.includes(s.service))
@@ -1142,7 +1196,8 @@ function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefi
                 "# control.sh stop turns these restart rules off, and Compose does not put one back on a container it keeps.",
                 ...resumed.map((x) => `is_held ${shellWord(x)} || docker compose ps --all --quiet ${shellWord(x)} | while read -r id; do docker update --restart on-failure "$id"; done >/dev/null`),
               ]),
-          ...checks.map((c) => `is_held ${shellWord(c.service)} || healthy ${shellWord(c.service)} ${c.copies} ${c.seconds} ${c.page !== undefined ? `${c.page.port} ${shellWord(c.page.path)}` : c.command !== undefined ? "cmd -" : "-"}`),
+          ...checks.map((c) => `is_held ${shellWord(c.service)} || healthy ${checkWords(c, shellWord)}`),
+          ...(running.length === 0 ? [] : KEEP_SH),
         ]
       : [`echo ${shellWord(`${p.name}: no service to start`)}`]),
     ...(send?.calls({
@@ -1323,7 +1378,13 @@ function volumesReadme(p: Project): string[] {
   return lines;
 }
 
-function readme(p: Project, settings: Settings, hasProvision: boolean, send: SnapshotStep | undefined): string {
+/** A database provision.sh sets up: the service it runs in, and its name there. */
+interface Database {
+  readonly service: string;
+  readonly database: string;
+}
+
+function readme(p: Project, settings: Settings, hasProvision: boolean, send: SnapshotStep | undefined, databases: readonly Database[]): string {
   const target = resolveTarget(settings, p.target);
   const host = target.target.host;
   const generated = resolveGeneratedStore(settings, p.target);
@@ -1381,9 +1442,10 @@ function readme(p: Project, settings: Settings, hasProvision: boolean, send: Sna
     lines.push(
       "",
       `\`deploy.sh\` checks each once, after the start${checks.some((c) => c.page !== undefined) ? `, with \`curl\` on the machine Docker runs on (over ssh when \`DOCKER_HOST\` or the Docker context is \`ssh://\`); the image needs no program for it` : ""}.`,
-      "When one fails, the script names the service, shows the end of its log and stops. What it started stays, and nothing is rolled back.",
+      "When one fails, the script names the service, shows the end of its log, starts the last good release again and exits with an error: see \"Go back a version\".",
     );
   }
+  lines.push(...rollbackReadme(p, databases));
   lines.push(...volumesReadme(p));
   lines.push(...recordReadme(p));
   if (controlled(p).length > 0) lines.push(...controlReadme(p));
@@ -1402,6 +1464,59 @@ function readme(p: Project, settings: Settings, hasProvision: boolean, send: Sna
     lines.push(`| \`${n.variable}\` | ${holds} | ${kept} | ${[...n.usedBy].sort().join(", ")} |`);
   }
   return `${lines.join("\n")}\n`;
+}
+
+/** Going back: by itself, by hand, and what to do about a table the newer release changed. */
+function rollbackReadme(p: Project, databases: readonly Database[]): string[] {
+  const job = p.apps.find(isJob);
+  if (rolledBack(p).length === 0) return [];
+  return [
+    "",
+    `## ${ROLLBACK_SECTION}`,
+    "",
+    "```bash",
+    "bash rollback.sh                  # the newest good release that does not run now",
+    "bash rollback.sh <version>        # or a commit, or an image as --list shows it",
+    "bash rollback.sh --list           # the releases kept",
+    "```",
+    "",
+    `\`deploy.sh\` keeps each release that passed its health checks, the last ${KEPT_RELEASES} of them. When a new one does not start or is not healthy, it starts the last good one again,`,
+    "checks its health, names both and exits with an error. With no earlier good release it says so and leaves things as they are.",
+    "",
+    "With no name, `rollback.sh` starts the newest kept release that does not run now, was not left by an earlier rollback and has not failed a later start.",
+    "When there is none it says so and changes nothing. Any kept release can be named.",
+    "",
+    "A release is the exact image of each app, its version and the Compose file it ran with. The variables below come from your environment, as for `deploy.sh`.",
+    `Each is an empty volume \`${p.name}-release-<time>\` on the Docker host, so it is the same from any checkout; no password is in it. \`docker volume prune --all\` removes them.`,
+    "The image itself has to be on the Docker host still, or in its registry. After going back, change the checkout too: the next `deploy.sh` runs what that says.",
+    ...(job === undefined ? [] : [`A job is not part of it: \`docker compose run\` uses the image its tag or variable names, so set that to the older one too.`]),
+    "",
+    "### When the newer release changed a table",
+    "",
+    `${ROLLBACK_NOTE} Nothing here runs a migration backwards.`,
+    ...ROLLBACK_SCHEMA,
+    ...(databases.length === 0
+      ? ["Back the database up before a migration that renames or drops something."]
+      : [
+          "",
+          "Back the database up before each migration:",
+          "",
+          "```bash",
+          ...databases.map((d) => `docker compose exec -T ${d.service} pg_dump -U postgres --format=custom ${d.database} > ${d.database}.dump`),
+          "```",
+          "",
+          "If the older release cannot use the changed table, either deploy a fixed newer release, or put the backup back and go back again.",
+          "Putting it back loses everything written since the backup:",
+          "",
+          "```bash",
+          "bash control.sh stop",
+          ...databases.map((d) => `docker compose exec -T ${d.service} pg_restore -U postgres --clean --if-exists --single-transaction -d ${d.database} < ${d.database}.dump`),
+          "bash rollback.sh <version>",
+          "```",
+          "",
+          ROLLBACK_NEW_TABLES,
+        ]),
+  ];
 }
 
 /** How an image gets its record, which image runs, and how to see both. */
@@ -1713,19 +1828,23 @@ export function composeTree(root: MetaRoot, settings: Settings, modelHash: strin
     files.push({ path: `${p.dir}/compose.yaml`, content: composeYaml(p, settings, "standing") });
     if (throwawayTest(p)) files.push({ path: `${p.dir}/${COMPOSE_TEST_FILE}`, content: composeYaml(p, settings, "test") });
     const sh = provisionSh(p, root, scripts);
+    const databases: Database[] = [];
     if (sh !== undefined) {
       files.push({ path: `${p.dir}/provision.sh`, content: sh });
       for (const r of p.resources.filter((x) => x.run.kind === "postgres")) {
         const s = scripts.get(nodeAddress(r.node));
-        if (s !== undefined) files.push({ path: `${p.dir}/provision/${s.database}.sql`, content: s.sql });
+        if (s === undefined) continue;
+        files.push({ path: `${p.dir}/provision/${s.database}.sql`, content: s.sql });
+        databases.push({ service: r.service, database: s.database });
       }
     }
     files.push({ path: `${p.dir}/deploy.sh`, content: deploySh(p, sh !== undefined, send, project) });
     const build = buildSh(p, settings, project);
     if (build !== undefined) files.push({ path: `${p.dir}/build.sh`, content: build });
+    if (rolledBack(p).length > 0) files.push({ path: `${p.dir}/${FILE_ROLLBACK}`, content: rollbackSh(p) });
     if (controlled(p).length > 0) files.push({ path: `${p.dir}/${FILE_CONTROL}`, content: controlSh(p) });
     collectFacts(p, settings, estate.resources);
-    files.push({ path: `${p.dir}/README.md`, content: readme(p, settings, sh !== undefined, send) });
+    files.push({ path: `${p.dir}/README.md`, content: readme(p, settings, sh !== undefined, send, databases) });
   }
   const clashes = [...new Set(ps.flatMap((p) => p.clashes))];
   if (clashes.length > 0) throw new ComposeError(clashes);

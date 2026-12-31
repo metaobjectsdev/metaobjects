@@ -3,6 +3,11 @@
 This pack's own changelog (ADR-0069). Its versions are its own; they never move core's
 `metamodelVersion` or package versions.
 
+## [0.2.0]
+
+- **The pack is `stable`** ([Stability labels](../../docs/features/stability-labels.md)). Nothing else changes: no vocabulary, no generated output.
+- The version moves with the other deployment packs, which require `>=0.2.0 <0.3.0`.
+
 ## [0.1.0] (preview)
 
 The first version on npm: `npm install --save-dev @metaobjectsdev/pack-config`. The entries below also say what changed since the

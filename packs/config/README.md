@@ -3,7 +3,7 @@
 Settings and secrets declared in the model, and the files a project needs from them. Where
 the secrets live is a setting, read from the project's settings file (`secrets.stores` in
 `.metaobjects/settings.json`, [docs/features/settings.md](../../docs/features/settings.md)). An **independent pack** ([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)):
-version `0.1.0`, `preview`, outside the default bundle and outside
+version `0.2.0`, `stable`, outside the default bundle and outside
 `metamodelVersion`. A project opts in by naming its provider.
 
 **Install.** `npm install --save-dev @metaobjectsdev/cli @metaobjectsdev/pack-config`. Generating needs

@@ -21,10 +21,31 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 5. Rolls back when a step from the swap on fails: the previous release's units and directory are current again, and deploy.sh exits with an error.
 6. After a deployment that succeeds, keeps 5 releases (the running one, the one it replaced and the newest others) and removes the rest.
 
-**A rollback swaps code only: the database schema stays as the migration left it.** Write migrations the previous release can run on.
+## Go back a version
+
+```bash
+bash rollback.sh                  # the newest good release that does not run now
+bash rollback.sh <version>        # or a commit or a tag
+bash rollback.sh --list           # the releases kept
+```
+
+It starts a release that is still on the host: nothing is built, copied or migrated.
+With no name it starts the newest release that passed its health checks, does not run now and was not left by an earlier rollback. When there is none it says so and changes nothing.
+For one that is no longer kept, `bash deploy.sh <commit or tag>` builds it again; that runs its migration command too.
+
+### When the newer release changed a table
+
+**A rollback swaps code only: the database schema stays as the migration left it.** Nothing here runs a migration backwards.
+So write each migration so that the version before it still runs: add a column or a table in one release, and rename or drop the old one
+only in a later release, once you will not go back past the one that stopped using it.
+
+Back up the database before a migration that renames or drops something: nothing here does it for this app. If the older release cannot use the changed table, either deploy a fixed newer release, or stop the app (`bash control.sh stop`), put the backup back and run `bash rollback.sh <version>`. That loses everything written since the backup.
+
+A table that only the newer release created is not in the backup. Drop it before you put the backup back: otherwise it stays, the restore fails if it refers to an older table, and the newer release's migration fails on it the next time.
 
 ## Before the first deployment
 
+- Create the directory `/opt/apps/beacon-production-reindex` on the host: `sudo install -d /opt/apps/beacon-production-reindex`.
 - Run `../media/provision.sh`, which creates the directory `/opt/apps/beacon-production-media/data`.
 - `/opt/apps/beacon-production-reindex/app.env` is optional: the model gives this app no variable that needs one.
 

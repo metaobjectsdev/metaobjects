@@ -107,6 +107,7 @@ deploy/<platform>/
     ├── provision.sh               sets up each database's roles, schemas and passwords
     ├── provision/<database>.sql   the delivery pack's script for each database
     ├── control.sh                 starts, stops, restarts and shows the services; not tried on Railway
+    ├── rollback.sh                goes back to a release Railway still keeps; not tried on Railway
     └── doctor.sh                  keys, variables, the plan and the health paths, by name only
 .claude/skills/<platform>-<project>/SKILL.md   how an agent deploys with them, and the rules it keeps
 ```
@@ -130,6 +131,7 @@ services again; an upload has just been deployed.
 | the first `runtime.process` | `startCommand`, `healthcheckPath`, `healthcheckTimeout`, `restartPolicyType`, `drainingSeconds`, and `PORT` |
 | `app.job @schedule` | `deploy.cronSchedule` |
 | `hosts` | `domains`, each with the process's port |
+| a public service with no `hosts` | nothing: `deploy.sh` gives it Railway's own free address ([below](#a-service-with-no-domain-of-its-own)) |
 | target `region`, app `replicas` | `replicas`, per region when there is one |
 | `resource.rdb` on `railway-postgres`, `resource.keyValue` on `railway-redis` | `postgres()`, `redis()` in the project |
 | `resource.volume` that a role is granted (`grant.volume`) | `volume()` in the project, and `volumeMounts` on the one service that uses it ([volumes](#volumes)) |
@@ -139,6 +141,15 @@ services again; an upload has just been deployed.
 variable an app needs that no grant or API gives it belongs under `variables` in the settings.
 
 **A kept name is a kept service.** Railway matches services and databases by name.
+
+## A service with no domain of its own
+
+A public service whose environment names no `hosts` gets Railway's own free address (`….up.railway.app`). `deploy.sh`
+asks for it with [`railway domain`](https://docs.railway.com/cli/domain) after the apply when the service has none,
+prints it, and checks the health page there; `doctor.sh` and `control.sh status` check it there too. It is not in
+`railway.ts`: Railway's documentation says that
+[generated service domains are not part of that file](https://docs.railway.com/infrastructure-as-code/reference), so the
+plan does not call it a difference. When a service stops being public the address stays, until you remove it by hand.
 
 ## Start, stop and look
 
@@ -168,6 +179,48 @@ against a stand-in.
 - **A scheduled job**: `stop` removes its deployment, and Railway does not document what that does to its
   schedule. `restart` leaves a job alone. Look at `status`.
 - **The project's databases and caches** are left alone by every word.
+
+## Go back a version
+
+```bash
+bash rollback.sh <environment>             # the release before the running one; again goes further back
+bash rollback.sh <environment> --list      # the releases Railway lists, and which one runs
+bash rollback.sh <environment> <version>   # or a commit, or the id Railway gives the deployment
+```
+
+With no name it starts the newest release that ran before the running one first did and whose latest start did not fail.
+A `deploy.sh` of an older commit looks the same to Railway as a rollback to it, so the releases deployed in between are
+not chosen: name one to go to it.
+
+With several services, name one with `--service <service>`. It uses Railway's own
+[rollback](https://docs.railway.com/deployments/deployment-actions#rollback), through `deploymentRollback` of its public
+API: Railway starts the older image with the variables it had then, and builds nothing. Then it waits for the health
+page. Exit 0 means that the older release runs and is healthy, 1 that it does not or that there is none, 2 wrong use.
+
+- **Railway keeps an old image for some time only**, by your plan
+  ([image retention](https://docs.railway.com/pricing/plans#image-retention-policy)). For an older release, check out
+  its commit and run `deploy.sh`.
+- **The next deploy brings the newer release back**, a push to a connected branch included.
+- **An update that fails its health check never takes over** on Railway, so nothing has to go back by itself. A service
+  with a volume is the exception: Railway stops the old one first.
+
+**When an update changed a table.** A rollback changes code only: the database schema stays as the migration left it. So write each migration so that the
+version before it still runs: add a column or a table in one release, and rename or drop the old one only in a later
+release, once you will not go back past the one that stopped using it. Back up the database before
+a migration that renames or drops something. If the older release cannot use the database, deploy the newer one again.
+
+**`rollback.sh` has not yet been run on Railway.**
+
+## Not yet run on Railway
+
+Nothing this pack writes has been run on a Railway account. The first trial has to show these, which no stand-in can:
+
+- `deploy.sh` on a new project, and that a second plan has no difference, also for a service with a free address.
+- That the free address is made, and that the health page answers there.
+- That a rollback makes a new deployment with the older one's commit and message, and that Railway still offers one for
+  deployments older than the last.
+- Where Railway keeps the message of an upload: `rollback.sh` looks for its commit in all of a deployment's details.
+- That `start` works after `stop`.
 
 ## Schedules
 
@@ -294,7 +347,7 @@ delivery pack's corpus) and this pack's own [`switchyard`](fixtures/switchyard/)
 services on one repository; its `names.json` is byte-identical under its Railway, Compose and systemd
 settings). It compiles
 each `railway.ts`, runs `bash -n` and ShellCheck on every script, runs the scripts with secrets from the environment and from `keys-axi`, against stand-ins
-for `railway`, `keys-axi`, `npm` and `curl` (also with a snapshot server that answers and one that is down), and checks that an app has the same variables under
+for `railway`, `keys-axi`, `npm` and `curl` (`rollback.sh` and the free address included, also with a snapshot server that answers and one that is down), and checks that an app has the same variables under
 Compose, systemd and Railway. Nothing in the tests reaches Railway: no generated file has been applied
 to a real project by them. The compile check uses a hand-written copy of the part of the `railway`
 3.17.0 types the file uses (`typescript/test/railway-iac.d.ts`).

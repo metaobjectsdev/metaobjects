@@ -25,7 +25,33 @@ Run a job with `docker compose run --rm <job>`.
 | `gauge` | it has stayed up for 5 seconds | 60 s |
 
 `deploy.sh` checks each once, after the start, with `curl` on the machine Docker runs on (over ssh when `DOCKER_HOST` or the Docker context is `ssh://`); the image needs no program for it.
-When one fails, the script names the service, shows the end of its log and stops. What it started stays, and nothing is rolled back.
+When one fails, the script names the service, shows the end of its log, starts the last good release again and exits with an error: see "Go back a version".
+
+## Go back a version
+
+```bash
+bash rollback.sh                  # the newest good release that does not run now
+bash rollback.sh <version>        # or a commit, or an image as --list shows it
+bash rollback.sh --list           # the releases kept
+```
+
+`deploy.sh` keeps each release that passed its health checks, the last 5 of them. When a new one does not start or is not healthy, it starts the last good one again,
+checks its health, names both and exits with an error. With no earlier good release it says so and leaves things as they are.
+
+With no name, `rollback.sh` starts the newest kept release that does not run now, was not left by an earlier rollback and has not failed a later start.
+When there is none it says so and changes nothing. Any kept release can be named.
+
+A release is the exact image of each app, its version and the Compose file it ran with. The variables below come from your environment, as for `deploy.sh`.
+Each is an empty volume `pilot-production-pilot-01-release-<time>` on the Docker host, so it is the same from any checkout; no password is in it. `docker volume prune --all` removes them.
+The image itself has to be on the Docker host still, or in its registry. After going back, change the checkout too: the next `deploy.sh` runs what that says.
+A job is not part of it: `docker compose run` uses the image its tag or variable names, so set that to the older one too.
+
+### When the newer release changed a table
+
+A rollback swaps code only: the database schema stays as the migration left it. Nothing here runs a migration backwards.
+So write each migration so that the version before it still runs: add a column or a table in one release, and rename or drop the old one
+only in a later release, once you will not go back past the one that stopped using it.
+Back the database up before a migration that renames or drops something.
 
 ## What runs, and from which commit
 

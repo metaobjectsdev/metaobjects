@@ -1,6 +1,6 @@
 {
   "name": "@metaobjectsdev/pack-compose",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MetaObjects compose pack: generates a Docker Compose project per environment, system and target, with provisioning scripts written from the grants.",
   "type": "module",
   "main": "./dist/index.js",

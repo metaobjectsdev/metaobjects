@@ -6,7 +6,8 @@ that is not part of core, built and versioned as if it were its own repository
 
 **To use one, install it from npm**, for example `npm install --save-dev @metaobjectsdev/pack-compose`. Generating
 needs Node.js on the machine that generates, whatever language your app is written in. For the deployment packs,
-follow [Generate a deployment](../docs/features/deployments.md). All of them are `preview`. The rest of this page is
+follow [Generate a deployment](../docs/features/deployments.md). `railway` and `files` are `preview`, the others `stable`
+([Stability labels](../docs/features/stability-labels.md)). The rest of this page is
 for people who work on a pack.
 
 | Pack | What it declares | Requires | Ports |

@@ -2,10 +2,8 @@
 // host, handed to bash over ssh by either). They are the same for every app: what differs is the
 // block of variables the tree writes above each. None copies into a directory a release runs from.
 // In these templates a shell `\${` is written with its backslash, and a bare one is this module's.
-import { CONTROL_LOG_LINES, CONTROL_PAUSE_SH, CONTROL_ROWS_SH, NOTHING_PAUSABLE, STAYS_STOPPED } from "@metaobjectsdev/pack-delivery";
-import { BACKUP_SCRIPT, BUILD_INFO_FILE, ENV_FILE, HOST_LOCAL, MIGRATE_ENV_FILE, PAUSABLE_FILE, PAUSED_FILE, PROCESSES_FILE, RELEASE_DIR, RELEASE_FILE, STEADY_SECONDS } from "./constants.js";
-
-export const ROLLBACK_NOTE = "A rollback swaps code only: the database schema stays as the migration left it.";
+import { CONTROL_LOG_LINES, CONTROL_PAUSE_SH, CONTROL_ROWS_SH, NOTHING_PAUSABLE, ROLLBACK_SECTION, STAYS_STOPPED } from "@metaobjectsdev/pack-delivery";
+import { BACKUP_SCRIPT, BUILD_INFO_FILE, ENV_FILE, HOST_LOCAL, LEFT_FILE, MIGRATE_ENV_FILE, PASSED_FILE, PAUSABLE_FILE, PAUSED_FILE, PROCESSES_FILE, RELEASE_DIR, RELEASE_FILE, STEADY_SECONDS } from "./constants.js";
 
 /** Where a last step goes in `DEPLOY_SH`: its definition before the first, its call after the second. */
 export const DEPLOY_MAIN = "main() {\n";
@@ -38,6 +36,19 @@ case "$code" in
   0 | 1 | 2) exit "$code" ;;
   *) printf '%s: the command on host %s ended with status %s\\n' "$NAME" "$HOST" "$code" >&2; exit 1 ;;
 esac
+`;
+
+/** rollback.sh, from its parsed arguments on: the host's half is `kept` and `rollback` in host.sh. */
+export const ROLLBACK_SH = `
+${ON_HOST_SH}
+
+here="$(cd "$(dirname "$0")" && pwd)"
+if [ "$SCOPE" = system ] && [ "$(on_host id -u)" != 0 ]; then as_root="sudo -n "; fi
+if [ "$mode" = list ]; then on_host bash -s -- kept < "$here/host.sh"; exit; fi
+# A tag or a branch is the commit it names in this repository; the host knows a release by its commit and its version.
+commit=""
+[ -z "$wanted" ] || commit="$(git -C "$here" rev-parse --verify --quiet "$wanted^{commit}" 2>/dev/null)" || true
+on_host bash -s -- rollback "$wanted" "$commit" < "$here/host.sh"
 `;
 
 export const DEPLOY_SH = String.raw`
@@ -201,7 +212,7 @@ check() {
   fi
   [ -z "$RUN_AS" ] || id "$RUN_AS" >/dev/null 2>&1 || stop "the host has no account $RUN_AS"
   if [ "\${#REQUIRED[@]}" -gt 0 ]; then
-    [ -f "$dir/${ENV_FILE}" ] || stop "$dir/${ENV_FILE} does not exist: write it with the variables README.md lists"
+    [ -f "$dir/${ENV_FILE}" ] || stop "$dir/${ENV_FILE} does not exist. On the host, make the directory (install -d $dir), then write that file, mode 600, with the variables README.md lists"
     for name in "\${REQUIRED[@]}"; do grep -q "^$name=" "$dir/${ENV_FILE}" || absent+=("$name"); done
     [ "\${#absent[@]}" -eq 0 ] || stop "$dir/${ENV_FILE} does not set \${absent[*]}"
   fi
@@ -209,7 +220,7 @@ check() {
     [ -f "\${dir%/*}/$name/${BACKUP_SCRIPT}" ] || stop "\${dir%/*}/$name/${BACKUP_SCRIPT} does not exist: run the provision.sh of database $name first"
   done
   [ -z "$NEEDS_MIGRATE_ENV" ] || [ -f "$dir/${MIGRATE_ENV_FILE}" ] ||
-    stop "$dir/${MIGRATE_ENV_FILE} does not exist: write it as README.md says, even empty"
+    stop "$dir/${MIGRATE_ENV_FILE} does not exist. On the host, make the directory (install -d $dir), then write that file as README.md says, even empty"
   for file in "$dir/${ENV_FILE}" "$dir/${MIGRATE_ENV_FILE}"; do
     [ -f "$file" ] || continue
     mode="$(stat -c %a "$file")"
@@ -222,6 +233,10 @@ check() {
 start_release() { # <release> <the release it replaces, or nothing>
   local from="$releases/$1/${RELEASE_DIR}/units" other="$releases/$2/${RELEASE_DIR}/units" unit name held left=()
   held="$(held_units "$1")"
+  # It is good again only when it has passed its health checks.
+  rm -f "$releases/$1/${RELEASE_DIR}/${PASSED_FILE}" || return 1
+  leave "$1" || return 1
+  started_at="$(date +%s)"
   touch "$releases/$1/${RELEASE_DIR}" || return 1
   mkdir -p "$units" || return 1
   for unit in "$from"/*; do install -m 644 "$unit" "$units/" || return 1; done
@@ -326,12 +341,117 @@ healthy() { # <release>
   done < "$releases/$1/${RELEASE_DIR}/health"
 }
 
-# The end of what each of a release's services wrote, to show why it failed.
+# The last 20 different lines each of a release's services wrote since it was started, to show why it failed. Lines
+# that differ only in their numbers and in what is in [brackets], as at each health check, are shown once and counted.
+started_at=0
 explain() { # <release>
   local unit
   for unit in "$releases/$1/${RELEASE_DIR}/units"/*.service; do
-    case "$unit" in *@.service) ;; *) journal --lines=20 --unit "\${unit##*/}" >&2 || true ;; esac
+    case "$unit" in *@.service) continue ;; esac
+    journal --quiet --lines=500 --since="@$started_at" --unit "\${unit##*/}" | awk '
+      {
+        like = $0
+        gsub(/\[[^]]*\]/, "[]", like)
+        gsub(/[0-9]+/, "0", like)
+        if (!(like in seen)) { order[++n] = like; first[like] = $0 }
+        seen[like]++
+      }
+      END {
+        for (i = (n > 20 ? n - 19 : 1); i <= n; i++) {
+          print first[order[i]]
+          if (seen[order[i]] > 1) printf "    (and %d more like it)\n", seen[order[i]] - 1
+        }
+      }' >&2 || true
   done
+}
+
+# ---- The releases rollback.sh can go back to: each that passed its health checks and is still here ----
+
+record_of() { sed -n "s/^$2=//p" "$releases/$1/${RELEASE_DIR}/${RELEASE_FILE}"; } # <release> <name>
+title() { printf '%s (commit %s)' "$(record_of "$1" RELEASE_VERSION)" "\${1:0:12}"; } # <release>
+passed() { touch "$releases/$1/${RELEASE_DIR}/${PASSED_FILE}" && rm -f "$releases/$1/${RELEASE_DIR}/${LEFT_FILE}"; } # <release>
+good() { [ -f "$releases/$1/${RELEASE_DIR}/${PASSED_FILE}" ] && [ ! -f "$releases/$1/${RELEASE_DIR}/${LEFT_FILE}" ]; } # <release>
+leave() { [ ! -d "$releases/$1/${RELEASE_DIR}" ] || touch "$releases/$1/${RELEASE_DIR}/${LEFT_FILE}"; } # <release>
+# A release deployed before there was a rollback.sh has neither file: the running one and the one it replaced passed.
+adopt() { [ -z "$1" ] || [ ! -d "$releases/$1/${RELEASE_DIR}" ] || [ -f "$releases/$1/${RELEASE_DIR}/${LEFT_FILE}" ] || passed "$1"; } # <release>
+start_healthy() { start_release "$1" "$2" && healthy "$1" && passed "$1"; } # <release> <the release it replaces, or nothing>
+
+# One a line, the last deployed first: when, and its directory's name.
+kept_releases() {
+  local file sha at current
+  current="$(release_at current)"
+  for file in "$releases"/*/${RELEASE_DIR}; do
+    [ -d "$file" ] || continue
+    sha="\${file%/${RELEASE_DIR}}"
+    sha="\${sha##*/}"
+    [ -f "$file/${PASSED_FILE}" ] || [ "$sha" = "$current" ] || continue
+    at="$(record_of "$sha" RELEASE_DEPLOYED)"
+    printf '%s %s\n' "\${at:--}" "$sha"
+  done | sort -r
+}
+
+kept() {
+  local at sha current any=""
+  current="$(release_at current)"
+  while read -r at sha; do
+    [ -n "$sha" ] || continue
+    any=1
+    printf '%s, deployed %s%s\n' "$(title "$sha")" "$at" "$([ "$sha" != "$current" ] || printf ', running')"
+  done <<<"$(kept_releases)"
+  [ -n "$any" ] || say "no release is kept yet: deploy.sh keeps each one that passes its health checks"
+}
+
+older_note() { printf 'If a migration changed a table so that %s cannot use it, README.md says what to do: ${ROLLBACK_SECTION}.' "$(title "$1")"; } # <release>
+
+# Starts a release that is still here, without building, copying or migrating anything.
+rollback() { # <commit, version or image tag, or nothing for the newest good release> <the commit a tag names, or nothing>
+  local current list at sha goal="" next="" newer=()
+  exec 9> "$dir/.lock" || stop "nothing is deployed in $dir"
+  flock -n 9 || stop "a deployment of this app, or its control.sh, is at work"
+  current="$(release_at current)"
+  [ -n "$current" ] || stop "nothing is deployed, so there is nothing to go back from"
+  adopt "$current"
+  adopt "$(release_at previous)"
+  list="$(kept_releases)"
+  while read -r at sha; do
+    [ -n "$sha" ] || continue
+    if [ -n "$goal" ]; then
+      if good "$sha"; then next="$sha"; break; fi
+      continue
+    fi
+    if [ -z "$1" ]; then
+      if [ "$sha" != "$current" ] && good "$sha"; then goal="$sha"; else newer+=("$sha"); fi
+    elif [ "$sha" = "$2" ] || [ "$1" = "$(record_of "$sha" RELEASE_VERSION)" ] || { [ "\${#1}" -ge 7 ] && [[ "$sha" == "$1"* ]]; }; then
+      goal="$sha"
+    else
+      newer+=("$sha")
+    fi
+  done <<<"$list"
+  if [ -z "$goal" ]; then
+    stop "\${1:+$1 is not kept here. }No \${1:+such }release to go back to is kept, so nothing was changed. The kept ones: bash rollback.sh --list. For an older one: bash deploy.sh <commit or tag>, which builds it again and runs its migration command."
+  fi
+  # Named by hand after a stop and a restored database, the current one is only started again.
+  if [ "$goal" = "$current" ]; then
+    say "$(title "$goal") is the current release: starting it again"
+    if start_healthy "$goal" ""; then
+      say "release $(title "$goal") is running and passed its health checks."
+      return 0
+    fi
+    explain "$goal"
+    stop "release $(title "$goal") was started again and is not healthy. $(older_note "$goal")"
+  fi
+  say "going back to $(title "$goal"). $ROLLBACK_NOTE"
+  # What this goes away from is not chosen by itself again: the running release, and the newer ones once the way back is healthy.
+  local before=""
+  [ ! -f "$releases/$current/${RELEASE_DIR}/${PASSED_FILE}" ] || before=" To start the one that ran before: bash rollback.sh \${current:0:12}"
+  leave "$current"
+  if ! start_healthy "$goal" "$current"; then
+    explain "$goal"
+    stop "THE ROLLBACK FAILED: release $(title "$goal") is installed and is not healthy. $(older_note "$goal")$before"
+  fi
+  for sha in \${newer[@]+"\${newer[@]}"}; do leave "$sha"; done
+  if [ -n "$next" ]; then ln -sfn "releases/$next" "$dir/previous"; else rm -f "$dir/previous"; fi
+  say "rolled back: release $(title "$goal") is running and passed its health checks. $(older_note "$goal")"
 }
 
 # Keeps $KEEP releases: the running one, the one it replaced, and the newest of the others.
@@ -361,6 +481,7 @@ activate() { # <release> <where its files were copied, or -, when it is the runn
   exec 9> "$dir/.lock"
   flock -n 9 || stop "another deployment of this app, or its control.sh, is at work"
   previous="$(release_at current)"
+  adopt "$previous"
   if [ "$staging" != - ]; then
     if [ "$sha" = "$previous" ]; then
       rm -rf "$staging" # another deployment got here first; never write into the running release
@@ -392,8 +513,10 @@ activate() { # <release> <where its files were copied, or -, when it is the runn
   sed -i '/^RELEASE_DEPLOYED=/d' "$releases/$sha/${RELEASE_DIR}/${RELEASE_FILE}"
   printf 'RELEASE_DEPLOYED=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$releases/$sha/${RELEASE_DIR}/${RELEASE_FILE}"
   say "starting release $sha"
-  if start_release "$sha" "$([ "$sha" = "$previous" ] || printf '%s' "$previous")" && healthy "$sha"; then
-    [ -z "$previous" ] || [ "$sha" = "$previous" ] || ln -sfn "releases/$previous" "$dir/previous"
+  local was_good=""
+  if [ -n "$previous" ] && [ -f "$releases/$previous/${RELEASE_DIR}/${PASSED_FILE}" ]; then was_good=1; fi
+  if start_healthy "$sha" "$([ "$sha" = "$previous" ] || printf '%s' "$previous")"; then
+    [ -z "$was_good" ] || [ "$sha" = "$previous" ] || ln -sfn "releases/$previous" "$dir/previous"
     prune
     say "release $sha is running"
     return 0
@@ -411,11 +534,11 @@ activate() { # <release> <where its files were copied, or -, when it is the runn
   fi
   [ "$sha" != "$previous" ] || stop "release $sha failed. It was already the running release, so there is nothing to roll back to: deploy another commit."
   say "release $sha failed: rolling back to $previous. $ROLLBACK_NOTE" >&2
-  if start_release "$previous" "$sha" && healthy "$previous"; then
-    stop "rolled back: release $previous is running again. The failed release is kept in $releases/$sha."
+  if start_healthy "$previous" "$sha"; then
+    stop "rolled back: release $previous is running again. The failed release is kept in $releases/$sha. $(older_note "$previous")"
   fi
   explain "$previous"
-  stop "THE ROLLBACK FAILED TOO: release $previous is installed and is not healthy."
+  stop "THE ROLLBACK FAILED TOO: release $previous is installed and is not healthy. $(older_note "$previous")"
 }
 
 # ---- What control.sh asks for ----
@@ -691,8 +814,10 @@ main() {
   case "$1" in
     check) check ;;
     activate) activate "$2" "$3" ;;
+    kept) kept ;;
+    rollback) rollback "$2" "$3" ;;
     start | status | stop | restart | pause | resume | logs) control "$1" "$2" "$3" ;;
-    *) stop "host.sh takes check, activate or a word of control.sh" ;;
+    *) stop "host.sh takes check, activate, kept, rollback or a word of control.sh" ;;
   esac
 }
 main "$@" < /dev/null

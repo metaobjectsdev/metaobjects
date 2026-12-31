@@ -1,6 +1,6 @@
 {
   "name": "@metaobjectsdev/pack-cloudflare",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MetaObjects cloudflare pack: generates a Worker's wrangler.jsonc or a Pages project's deploy, with the deploy, secret sync and doctor scripts and a token-scoped wrangler wrapper.",
   "type": "module",
   "main": "./dist/index.js",

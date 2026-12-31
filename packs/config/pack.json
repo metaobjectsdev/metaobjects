@@ -1,7 +1,7 @@
 {
   "id": "metaobjects-config",
-  "version": "0.1.0",
-  "stability": "preview",
+  "version": "0.2.0",
+  "stability": "stable",
   "description": "Settings and secrets: object.settings, @settings on apps, the @secret / @envName / @phase field attributes, and generators for .env.example, the key manifest and .keys-axi.toml, which read the secret stores from the settings file (secrets.stores).",
   "requires": { "metamodel": ">=1.4 <2", "packs": {} },
   "ports": {

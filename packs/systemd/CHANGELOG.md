@@ -2,6 +2,20 @@
 
 This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
+## [0.2.0]
+
+- **The pack is `stable`** ([Stability labels](../../docs/features/stability-labels.md)). Spring Petclinic was deployed with it, updated and rolled back.
+- **New: `rollback.sh`.** `bash rollback.sh [<version, commit or tag> | --list]` goes back to a release the host still keeps. With no name
+  it starts the newest release that passed its health checks, does not run now and that no rollback has left. It builds,
+  copies and migrates nothing. The app's `README.md` says how to go back when the newer release changed a table.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+- **The first deployment says to make the app's directory.** The README has the command to run before `app.env` is written, and
+  `deploy.sh` names it when the file is missing.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+- **A failed health check no longer fills the output** with the same log line many times.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+- **Requires `pack-delivery` 0.2** (`>=0.2.0 <0.3.0`). Upgrade the packs you use together.
+
 ## [0.1.0] (preview)
 
 The first version on npm: `npm install --save-dev @metaobjectsdev/pack-systemd`. The entries below also say what changed since the

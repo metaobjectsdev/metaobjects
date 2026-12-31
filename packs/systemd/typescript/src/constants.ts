@@ -76,6 +76,10 @@ export { RELEASE_VARIABLES } from "@metaobjectsdev/pack-delivery";
 export const MIGRATE_NAMES_FILE = "migrate.names";
 /** In each release: the processes control.sh acts on, with their units and stop times. */
 export const PROCESSES_FILE = "processes";
+/** In a release that was healthy when it was last deployed: rollback.sh goes back to these. */
+export const PASSED_FILE = "passed";
+/** In a release rollback.sh does not choose by itself: one a rollback left, or one started and not yet healthy. */
+export const LEFT_FILE = "left";
 /** In a release with a process marked `@pausable`: the units a pause holds, one a line. */
 export const PAUSABLE_FILE = "pausable";
 /** In an app's directory on the host while it is paused, beside its releases: since when, by whom, and the units held. */

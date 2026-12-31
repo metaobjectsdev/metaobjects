@@ -37,6 +37,21 @@ its log as it is written. Both only read. There is nothing to start or stop: Clo
 `bash deploy/cloudflare/trips-api/control.sh <environment> pause` stops the delivery of the queues that only `@pausable` parts read, until `resume`. Messages wait in the queue no longer
 than its retention time. It names what is marked and cannot be held, and then exits 1. This has not been tried on Cloudflare itself.
 
+## Go back a version
+
+`bash deploy/cloudflare/trips-api/rollback.sh <environment> <version, commit or id>` deploys that release again, and asks its domains. Cloudflare does not say which release
+was healthy, so with no name it lists the releases it could be, changes nothing and exits 2. `--list` shows the releases
+Cloudflare still keeps.
+For one Cloudflare no longer keeps, check out its commit and deploy it.
+
+A version holds its secrets too: a secret changed since has its old value again. Cloudflare changes no secret while an older version runs,
+so make the next deploy with `bash deploy/cloudflare/trips-api/deploy.sh <environment> --no-secrets`, and then run `sync-secrets.sh`.
+
+A rollback swaps code only: the database schema stays as the migration left it.
+So write each migration so that the version before it still runs: add a column or a table in one release, and rename or drop the old one
+only in a later release, once you will not go back past the one that stopped using it.
+This has not been tried on Cloudflare itself.
+
 ## Rules
 
 - Never print a secret value, put one on a command line, or paste one into a file.

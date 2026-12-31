@@ -1,9 +1,9 @@
 {
   "id": "metaobjects-cloudflare",
-  "version": "0.1.0",
-  "stability": "preview",
+  "version": "0.2.0",
+  "stability": "stable",
   "description": "Cloudflare as a deployment platform: for each app placed on a target whose platform's emitter is wrangler, a Worker's wrangler.jsonc (its D1, KV, R2 and queue bindings from the resources it is granted) or a Pages project's deploy, a token-scoped wrangler wrapper, the deploy, secret sync and doctor scripts, a deploy skill, and the facts no file holds.",
-  "requires": { "metamodel": ">=1.4 <2", "packs": { "metaobjects-delivery": ">=0.1.0 <0.2.0", "metaobjects-config": ">=0.1.0 <0.2.0" } },
+  "requires": { "metamodel": ">=1.4 <2", "packs": { "metaobjects-delivery": ">=0.2.0 <0.3.0", "metaobjects-config": ">=0.2.0 <0.3.0" } },
   "ports": {
     "typescript": { "package": "@metaobjectsdev/pack-cloudflare", "core": ">=1.4.0 <2.0.0", "publish": true }
   }

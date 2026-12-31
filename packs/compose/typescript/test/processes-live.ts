@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dockerEnv, liveProject, stageProject } from "./golden.js";
+import { dockerEnv, liveProject, removeKept, stageProject } from "./golden.js";
 
 const IMAGE = "python:3.12-slim";
 const FIXTURE_APP = join(import.meta.dir, "../../fixtures/pilot/app");
@@ -141,8 +141,12 @@ export function checkProcesses(): void {
     const unwell = run("bash", ["deploy.sh"], { COMPOSE_FILE: "compose.yaml:test-override.yaml:unwell.yaml" });
     expect(unwell.status).toBe(1);
     expect(unwell.stderr).toContain(`${liveProject("pilot")}: service board was not healthy within 10 seconds (GET /health on port 8080: 503)`);
+    // The last good release answers again: its Compose file has no unwell board.
+    expect(unwell.stderr).toMatch(/: rolled back: release .* is running again and passed its health checks\./);
+    expect(control("status").status).toBe(0);
   } finally {
     run("docker", ["compose", "down", "--volumes", "--remove-orphans", "--timeout", "1"]);
+    removeKept(liveProject("pilot"));
     rmSync(root, { recursive: true, force: true });
   }
 }
