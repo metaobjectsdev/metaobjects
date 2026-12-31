@@ -17,6 +17,7 @@ import kotlin.test.fail
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
+import com.metaobjects.testsupport.Proof
 
 /**
  * Runs `fixtures/writer-conformance/` against the Kotlin writer (spec/code-writer.md). `core`
@@ -43,9 +44,9 @@ class KotlinWriterConformanceTest {
     }
 
     @TestFactory
-    fun cases(): List<DynamicTest> = corpus().map { (name, c) -> DynamicTest.dynamicTest(name) { check(c) } }
+    fun cases(): List<DynamicTest> = corpus().map { (name, c) -> DynamicTest.dynamicTest(name) { check(name, c) } }
 
-    private fun check(c: JsonNode) {
+    private fun check(name: String, c: JsonNode) {
         val core = c.get("dialect").asText() == CORE
         if (core) assertNotNull(c.get("options"), "a core case states its options")
         if (c.has("error")) {
@@ -54,12 +55,14 @@ class KotlinWriterConformanceTest {
             } catch (e: WriterException) {
                 assertEquals(c.get("error").asText(), e.code())
                 if (c.has("errorQuotes")) assertTrue(e.message!!.contains(c.get("errorQuotes").asText()), e.message)
+                Proof.proveCase("writer-conformance/cases/$name")
                 return
             }
             fail("expected " + c.get("error").asText())
         }
         val lines = c.get("expected").map { it.asText() }
         assertEquals(if (lines.isEmpty()) "" else lines.joinToString("\n") + "\n", run(c, core))
+        Proof.proveCase("writer-conformance/cases/$name")
     }
 
     private fun run(c: JsonNode, core: Boolean): String {

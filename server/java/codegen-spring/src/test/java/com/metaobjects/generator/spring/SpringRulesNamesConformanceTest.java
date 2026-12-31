@@ -24,6 +24,7 @@ import java.util.TreeMap;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -161,6 +162,7 @@ public class SpringRulesNamesConformanceTest extends SharedRegistryTestBase {
             }
         }
         assertEquals(expectedConstants(), constants);
+        Proof.proveCase("rules-names-conformance/expected");
     }
 
     @Test

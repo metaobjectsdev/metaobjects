@@ -34,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -59,6 +60,10 @@ import static org.junit.Assert.fail;
  * byte-identical cross-language expectation.</p>
  */
 public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
+    private static final Runnable PROVIDED_VO_PROOF = Proof.proveTogether("codegen-conformance/provided-value-object", 5);
+
+    private static final Runnable SHARED_ENUM_PROOF = Proof.proveTogether("codegen-conformance/shared-provided-enum", 9);
+
 
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
@@ -104,6 +109,7 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
             assertFalse("shared enum must NOT be nested in " + name + "; saw:\n" + src,
                 src.contains("public enum Priority"));
         }
+        SHARED_ENUM_PROOF.run();
     }
 
     @Test
@@ -118,6 +124,7 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
         assertTrue("urgency must be typed as the shared enum; saw:\n" + task, task.contains("Priority urgency"));
         assertFalse("shared Priority must NOT be redeclared in TaskDto; saw:\n" + task,
             task.contains("public enum Priority"));
+        SHARED_ENUM_PROOF.run();
     }
 
     @Test
@@ -133,6 +140,7 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
             ticket.contains("com.acme.ext.Currency currency"));
         assertFalse("provided Currency must NOT be nested in the DTO; saw:\n" + ticket,
             ticket.contains("public enum Currency"));
+        SHARED_ENUM_PROOF.run();
     }
 
     @Test
@@ -145,6 +153,7 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
             assertTrue("error must name the provided enum Currency; was: " + e.getMessage(),
                 e.getMessage() != null && e.getMessage().contains("Currency"));
         }
+        SHARED_ENUM_PROOF.run();
     }
 
     // =========================================================================
@@ -190,6 +199,7 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
             actualMaterialized.add(e.name());
         }
         assertEquals("materialized shared enums must match the fixture", expectedMaterialized, actualMaterialized);
+        SHARED_ENUM_PROOF.run();
     }
 
     /** {@code <package>::<Object>.<field>} -> {@code {"shared": <declaration FQN>|null, "provided": bool}},
@@ -276,6 +286,7 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
             ticketBadge.contains("Priority badge"));
         assertFalse("shared Priority must not be redeclared in TicketBadge; saw:\n" + ticketBadge,
             ticketBadge.contains("public enum Priority"));
+        SHARED_ENUM_PROOF.run();
     }
 
     @Test
@@ -303,6 +314,7 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
         // Negative: Refund.orderStatus -> Order.status, which owns its own @values (inline).
         assertFalse("Refund.orderStatus must NOT be typed as a shared enum; saw:\n" + refundDto,
             refundDto.contains("Priority orderStatus") || refundDto.contains("Money orderStatus"));
+        SHARED_ENUM_PROOF.run();
     }
 
     @Test
@@ -343,6 +355,7 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
         String refundDto = Files.readString(out.resolve("acme/shop/RefundDto.java"));
         assertTrue("Refund.orderStatus must keep its nested Status enum; saw:\n" + refundDto,
             refundDto.contains("public enum Status { NEW, PAID }") && refundDto.contains("Status orderStatus"));
+        SHARED_ENUM_PROOF.run();
     }
 
     @Test
@@ -368,6 +381,7 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
             Files.exists(voOut.resolve("acme/shop/Priority.java")));
         assertFalse("the @provided Currency must never be generated",
             Files.exists(voOut.resolve("acme/shop/Currency.java")));
+        SHARED_ENUM_PROOF.run();
     }
 
     @Test
@@ -451,6 +465,7 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
                 entry.get("materialized").asBoolean(), materializedFqns.contains(fqn));
         }
         assertEquals("expected 4 value objects in decision table", 4, count);
+        PROVIDED_VO_PROOF.run();
     }
 
     @Test
@@ -525,6 +540,7 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
         assertTrue("SummarizeOrderParser must parse/extract into external Money; saw:\n" + parserSrc,
             parserSrc.contains("public static com.example.ext.money.Money parse(")
                 && parserSrc.contains("ExtractionResult<com.example.ext.money.Money> extractLenient("));
+        PROVIDED_VO_PROOF.run();
     }
 
     @Test
@@ -554,6 +570,7 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
             assertTrue("error must name value object Money; was: " + msg, msg != null && msg.contains("Money"));
             assertTrue("error must name declaring package acme::common; was: " + msg, msg.contains("acme::common"));
         }
+        PROVIDED_VO_PROOF.run();
     }
 
     @Test
@@ -567,6 +584,7 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
             public record Address(String street, String city) {}
             """;
         compileAndVerifyProvidedVoRuntime("record", moneyRecord, addressRecord);
+        PROVIDED_VO_PROOF.run();
     }
 
     @Test
@@ -598,6 +616,7 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
             }
             """;
         compileAndVerifyProvidedVoRuntime("pojo", moneyPojo, addressPojo);
+        PROVIDED_VO_PROOF.run();
     }
 
     private void generateAllProvidedVoArtifacts(MetaDataLoader loader, Path out, String pkgMap, String promptsDir) {
@@ -789,6 +808,7 @@ public class Fr019SharedProvidedConformanceTest extends SharedRegistryTestBase {
             assertEquals(List.of("ticket.replies[0].weight"),
                 validator.validate(nested).stream().map(v -> v.getPropertyPath().toString()).toList());
         }
+        Proof.proveCase("codegen-conformance/provided-value-object-rules");
     }
 
     @Test

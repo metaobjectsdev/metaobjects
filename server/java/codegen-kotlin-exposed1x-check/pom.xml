@@ -36,6 +36,7 @@
   </description>
 
   <properties>
+    <mo.proof.language>kotlin</mo.proof.language>
     <!-- This module's OWN build-time kotlin-maven-plugin — NOT the same thing as codegen-kotlin
          staying on 2.0.21 (that is about the GENERATOR's production code; this is about
          compiling the few small test/driver sources in THIS module). It is pinned to the SAME

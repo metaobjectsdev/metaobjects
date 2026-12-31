@@ -18,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
 
 /**
  * A project's own vocabulary, written in Kotlin and passed to the metadata-ktx loader as
@@ -117,6 +118,7 @@ class ProviderVocabularyTest {
             read(dir.resolve("expected.json")).trim(),
             CanonicalJsonSerializer.canonicalSerialize(loader.root).trim(),
         )
+        Proof.proveCase("conformance/provider-custom-vocabulary-success")
     }
 
     @Test fun `missing-provider fixture is refused with the expected codes in order`() {
@@ -134,6 +136,7 @@ class ProviderVocabularyTest {
             ),
             got,
         )
+        Proof.proveCase("conformance/provider-custom-vocabulary-missing-provider-fails")
     }
 
     @Test fun `no providers leaves the default registry in place`() {

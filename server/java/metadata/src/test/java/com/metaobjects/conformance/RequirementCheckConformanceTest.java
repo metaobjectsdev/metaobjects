@@ -42,6 +42,7 @@ import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -232,6 +233,7 @@ public class RequirementCheckConformanceTest {
         // Step 3: compare.
         assertEquals(name, multiset(expected.getAsJsonArray("diagnostics")), actualRows(RequirementCheck.check(root, scan)));
         assertEquals(name, expectedSummary(expected.get("summary")), actualSummary(RequirementCheck.summarise(root, scan)));
+        Proof.proveFile(dir);
     }
 
     private static Map<String, String> inputFiles(String caseName) throws IOException {

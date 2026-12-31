@@ -12,6 +12,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import com.metaobjects.testsupport.Proof
+
+private val metaProof = Proof.proveTogether("template-output-render-conformance/meta", 3)
 
 /**
  * Cross-port conformance for the `template.output` render-helper generator (Kotlin half),
@@ -86,6 +89,7 @@ class KotlinRenderHelperConformanceTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        metaProof.run()
     }
 
     // -------------------------------------------------------------------------
@@ -134,6 +138,7 @@ class KotlinRenderHelperConformanceTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        Proof.proveCase("template-output-render-conformance/runtime-drift")
     }
 
     // -------------------------------------------------------------------------
@@ -163,6 +168,7 @@ class KotlinRenderHelperConformanceTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        metaProof.run()
     }
 
     // -------------------------------------------------------------------------
@@ -196,6 +202,7 @@ class KotlinRenderHelperConformanceTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        metaProof.run()
     }
 
     // -------------------------------------------------------------------------
@@ -248,6 +255,7 @@ class KotlinRenderHelperConformanceTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        Proof.proveCase("template-output-render-conformance/nested")
     }
 
     // -------------------------------------------------------------------------
@@ -300,6 +308,7 @@ class KotlinRenderHelperConformanceTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        Proof.proveCase("template-output-render-conformance/xpkg-collision")
     }
 
     // -------------------------------------------------------------------------
@@ -327,5 +336,6 @@ class KotlinRenderHelperConformanceTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        Proof.proveCase("template-output-render-conformance/drift")
     }
 }

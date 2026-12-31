@@ -34,6 +34,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
@@ -57,6 +58,8 @@ import static org.junit.Assert.assertTrue;
  * {@code com::example::om} (see {@code fixtures/object-model-conformance/README.md}).</p>
  */
 public class ObjectModelConformanceTest extends SharedRegistryTestBase {
+
+    private static final Runnable PROOF = Proof.proveTogether("object-model-conformance/meta", 7);
 
     private static final String PKG = "com::example::om";
     private static final String PERSON_FQN = PKG + "::Person";
@@ -130,6 +133,7 @@ public class ObjectModelConformanceTest extends SharedRegistryTestBase {
                 + p.getClass().getName(), p instanceof ValueObject);
         assertSame("instance back-reference must be the Person MetaObject",
                 person, ((MetaObjectAware) p).getMetaData());
+        PROOF.run();
     }
 
     // -----------------------------------------------------------------------
@@ -147,6 +151,7 @@ public class ObjectModelConformanceTest extends SharedRegistryTestBase {
 
         assertEquals("Ada", person.getMetaField("name").getString(p));
         assertEquals(Integer.valueOf(36), person.getMetaField("age").getInt(p));
+        PROOF.run();
     }
 
     // -----------------------------------------------------------------------
@@ -175,6 +180,7 @@ public class ObjectModelConformanceTest extends SharedRegistryTestBase {
         assertEquals("Anytown", address.getMetaField("city").getString(got));
         assertSame("nested instance back-reference must be the Address MetaObject",
                 address, ((MetaObjectAware) got).getMetaData());
+        PROOF.run();
     }
 
     // -----------------------------------------------------------------------
@@ -207,6 +213,7 @@ public class ObjectModelConformanceTest extends SharedRegistryTestBase {
                 tag, ((MetaObjectAware) got.get(0)).getMetaData());
         assertSame("element 1 back-reference must be the Tag MetaObject",
                 tag, ((MetaObjectAware) got.get(1)).getMetaData());
+        PROOF.run();
     }
 
     // -----------------------------------------------------------------------
@@ -226,6 +233,7 @@ public class ObjectModelConformanceTest extends SharedRegistryTestBase {
         p.allowExtensions(true);
         p.put("nickname", "Ace");
         assertEquals("Ace", p.get("nickname"));
+        PROOF.run();
     }
 
     // -----------------------------------------------------------------------
@@ -288,6 +296,7 @@ public class ObjectModelConformanceTest extends SharedRegistryTestBase {
         assertEquals(2, gotTags.size());
         assertEquals("a", tag.getMetaField("label").getString(gotTags.get(0)));
         assertEquals("b", tag.getMetaField("label").getString(gotTags.get(1)));
+        PROOF.run();
     }
 
     // -----------------------------------------------------------------------
@@ -304,5 +313,6 @@ public class ObjectModelConformanceTest extends SharedRegistryTestBase {
         Object addr = address.newInstance();
         assertTrue("with no binding, Address must fall back to ValueObject, was "
                 + addr.getClass().getName(), addr instanceof ValueObject);
+        PROOF.run();
     }
 }

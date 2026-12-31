@@ -18,6 +18,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -85,6 +86,7 @@ public class FieldLintConformanceTest {
         }
 
         assertEquals(name, expected.stream().sorted().toList(), actual.stream().sorted().toList());
+        Proof.proveFile(dir);
     }
 
     private static String row(String code, String path, String message) {

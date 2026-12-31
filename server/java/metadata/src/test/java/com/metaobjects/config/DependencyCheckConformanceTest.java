@@ -19,6 +19,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.metaobjects.testsupport.Proof;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
@@ -134,6 +135,7 @@ public class DependencyCheckConformanceTest {
             Map<String, String> actual = new LinkedHashMap<>();
             for (Dependencies.CheckResult r : results) actual.put(r.name(), r.status().name().toLowerCase());
             assertEquals(testCase.expectCheck(), actual);
+            Proof.proveCase("dependency-conformance/cases#" + testCase.name());
         } finally {
             delete(root);
         }

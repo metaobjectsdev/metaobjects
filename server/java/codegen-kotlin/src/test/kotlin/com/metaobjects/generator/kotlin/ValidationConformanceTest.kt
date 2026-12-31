@@ -15,6 +15,7 @@ import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
 
 /**
  * SP-C validator-parity gate — Kotlin port (Unit 5).
@@ -138,6 +139,9 @@ class ValidationConformanceTest {
                 checked++
             }
             assertEquals(casesNode.size(), checked, "every corpus case must be checked (no silent skip)")
+            for (c in casesNode) {
+                Proof.proveCase("validation-conformance/${casesName.removeSuffix(".json")}#${c.get("name").asText()}")
+            }
         } finally {
             outDir.toFile().deleteRecursively()
         }

@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -131,6 +132,7 @@ public class RequirementTestIdentityConformanceTest {
         assertEquals(name, expectedTests(expected.getAsJsonArray("tests")), actualTests(tests));
         assertEquals(name, expectedPairs(expected.getAsJsonArray("collisions")),
             actualPairs(RequirementTestIdentities.witnessKeyCollisions(tests)));
+        Proof.proveFile(dir);
     }
 
     // ---------------------------------------------------------------- comparison

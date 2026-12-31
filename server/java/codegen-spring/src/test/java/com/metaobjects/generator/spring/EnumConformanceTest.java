@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertTrue;
 
@@ -78,5 +79,6 @@ public class EnumConformanceTest extends SharedRegistryTestBase {
         // The enum value set must NOT collapse back to a String component.
         assertTrue("status must not be a String component; saw:\n" + src,
             !src.contains("String status"));
+        Proof.proveCase("codegen-conformance/enum");
     }
 }

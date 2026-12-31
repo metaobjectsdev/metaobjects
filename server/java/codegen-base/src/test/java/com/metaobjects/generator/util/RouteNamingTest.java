@@ -20,6 +20,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
@@ -331,6 +332,7 @@ public class RouteNamingTest {
             assertEquals(name + " / " + declared + " / " + pluralizer, c.get("segment").getAsString(),
                 RouteNaming.collectionSegment(segmentObject(name, declared, pluralizer)));
         }
+        Proof.proveCase("naming-conformance/collection-segments");
     }
 
     @Test

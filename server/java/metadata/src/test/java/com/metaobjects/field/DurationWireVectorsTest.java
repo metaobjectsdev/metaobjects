@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -43,6 +44,9 @@ public class DurationWireVectorsTest {
         return file().getAsJsonObject("codecs");
     }
 
+    private static final Runnable WIRE_PROOF = Proof.proveTogether("duration-wire/vectors#wire", 3);
+    private static final Runnable CODECS_PROOF = Proof.proveTogether("duration-wire/vectors#codecs", 4);
+
     @Test
     public void parseYieldsTheCanonicalForm() throws Exception {
         for (JsonElement e : wire().getAsJsonArray("parse")) {
@@ -53,6 +57,7 @@ public class DurationWireVectorsTest {
             // The canonical form is a fixed point.
             assertEquals("re-parse " + out, out, DurationWire.canonicalize(out));
         }
+        WIRE_PROOF.run();
     }
 
     @Test
@@ -64,6 +69,7 @@ public class DurationWireVectorsTest {
             assertEquals("precision " + in, out, DurationWire.canonicalize(in));
             assertEquals("re-parse " + out, out, DurationWire.canonicalize(out));
         }
+        WIRE_PROOF.run();
     }
 
     @Test
@@ -78,6 +84,7 @@ public class DurationWireVectorsTest {
                 // refused
             }
         }
+        WIRE_PROOF.run();
     }
 
     @Test
@@ -88,6 +95,7 @@ public class DurationWireVectorsTest {
             assertEquals("postgres " + in, out, DurationWire.format(DurationWire.parsePostgres(in)));
             assertEquals("stored " + in, out, DurationWire.canonicalizeStored(in));
         }
+        CODECS_PROOF.run();
     }
 
     @Test
@@ -101,6 +109,7 @@ public class DurationWireVectorsTest {
                 // refused
             }
         }
+        CODECS_PROOF.run();
     }
 
     @Test
@@ -112,6 +121,7 @@ public class DurationWireVectorsTest {
             // An interval written that way reads back as the canonical value.
             assertEquals("read back " + out, in, DurationWire.format(DurationWire.parsePostgres(out)));
         }
+        CODECS_PROOF.run();
     }
 
     @Test
@@ -152,6 +162,7 @@ public class DurationWireVectorsTest {
         // Sub-microsecond precision truncates toward zero on both sides of zero.
         assertEquals(-1_000_000L, DurationWire.toMicros(Duration.ofSeconds(-1, -500)));
         assertEquals(1_000_000L, DurationWire.toMicros(Duration.ofSeconds(1, 500)));
+        CODECS_PROOF.run();
     }
 
     @Test

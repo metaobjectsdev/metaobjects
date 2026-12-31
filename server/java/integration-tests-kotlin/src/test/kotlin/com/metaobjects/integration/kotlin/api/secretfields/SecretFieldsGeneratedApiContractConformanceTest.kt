@@ -21,6 +21,8 @@ import java.util.stream.Stream
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
+import java.nio.file.Path
 
 /**
  * #484 secret-fields api-contract conformance, Kotlin GENERATED-controller lane: a `@formExclude` or
@@ -40,6 +42,7 @@ internal class SecretFieldsGeneratedApiContractConformanceTest {
                 ApiContractAssertions.assertResponse(scenario.name, req, res.status, parsed)
             }
             assertDeniedColumnsUntouched(scenario.name)
+            Proof.proveFile(Path.of(scenario.sourcePath))
         }
     }
 

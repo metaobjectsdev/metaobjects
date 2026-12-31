@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -39,6 +40,8 @@ import static org.junit.Assert.assertTrue;
  * the controller's type references are asserted as text instead.
  */
 public class XpkgValueObjectRefsConformanceTest extends SharedRegistryTestBase {
+    private static final Runnable PROOF = Proof.proveTogether("codegen-conformance/xpkg-value-object-refs", 4);
+
 
     @Rule
     public TemporaryFolder tempFolder = new TemporaryFolder();
@@ -123,6 +126,7 @@ public class XpkgValueObjectRefsConformanceTest extends SharedRegistryTestBase {
     public void thePackagesStayApartAndTheTwoNotesAreNotACollision() throws Exception {
         // Distinct metadata packages map to distinct Java packages: nothing to refuse.
         OutputPackageCollisions.assertDistinct(new ArrayList<>(load().getMetaObjects()));
+        PROOF.run();
     }
 
     @Test
@@ -134,6 +138,7 @@ public class XpkgValueObjectRefsConformanceTest extends SharedRegistryTestBase {
         assertTrue(Files.exists(out.resolve("acme/app/Host.java")));
         assertPairNamedUnambiguously(out);
         SpringTestFixtures.compileGenerated(out, tempFolder.newFolder().toPath());
+        PROOF.run();
     }
 
     @Test
@@ -150,6 +155,7 @@ public class XpkgValueObjectRefsConformanceTest extends SharedRegistryTestBase {
         assertTrue(dto, dto.contains("acme.beta.Note"));
         assertPairNamedUnambiguously(out);
         SpringTestFixtures.compileGenerated(out, tempFolder.newFolder().toPath());
+        PROOF.run();
     }
 
     @Test
@@ -166,5 +172,6 @@ public class XpkgValueObjectRefsConformanceTest extends SharedRegistryTestBase {
         // neither Note (no import, no bare use: assertPairNamedUnambiguously above).
         assertTrue(text, text.contains("HostDto"));
         assertFalse(text, text.contains("acme.alpha.Note") || text.contains("acme.beta.Note"));
+        PROOF.run();
     }
 }

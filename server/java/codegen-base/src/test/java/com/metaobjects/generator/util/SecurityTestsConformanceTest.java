@@ -16,6 +16,7 @@ import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -83,6 +84,7 @@ public class SecurityTestsConformanceTest {
                     Files.readString(caseDir.resolve("expected.json")), new TypeReference<>() {});
 
             assertEquals("conformance mismatch on case " + name, expected, actual);
+            Proof.proveFile(caseDir);
         }
     }
 }

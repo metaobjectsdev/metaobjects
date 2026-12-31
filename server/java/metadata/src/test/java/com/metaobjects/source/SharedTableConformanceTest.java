@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -44,6 +45,7 @@ public class SharedTableConformanceTest extends SharedRegistryTestBase {
             MetaObject base = SharedTable.baseOf(loader.getMetaObjectByName("acme::OrderListing"));
             assertEquals(name, row.get("shares").getAsBoolean() ? "acme::Order" : null,
                 base == null ? null : base.getName());
+            Proof.proveCase("shared-table-conformance/cases#" + name);
         }
     }
 }

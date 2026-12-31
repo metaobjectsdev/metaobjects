@@ -52,6 +52,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -218,6 +219,7 @@ public class DependencyConformanceTest {
                 } catch (MetaDataException e) {
                     assertEquals(testCase.expectError(), e.getCode().map(ErrorCode::name).orElse("<no code>"));
                 }
+                Proof.proveCase("dependency-conformance/cases#" + testCase.name());
                 return;
             }
 
@@ -233,7 +235,10 @@ public class DependencyConformanceTest {
             boolean needsLoad = testCase.expectImported() != null || testCase.expectSelected() != null
                     || testCase.expectMigrateGoverned() != null || testCase.expectLoadError() != null
                     || testCase.expectLedger() != null || testCase.expectRules() != null;
-            if (!needsLoad) return;
+            if (!needsLoad) {
+                Proof.proveCase("dependency-conformance/cases#" + testCase.name());
+                return;
+            }
 
             DependencySet deps = collection.dependencies();
             List<MetaDataSource> sources = new ArrayList<>(deps.sources());
@@ -261,6 +266,7 @@ public class DependencyConformanceTest {
                     assertFalse("the error names no file", files.isEmpty());
                     assertEquals(testCase.expectErrorFiles(), List.of(files.get(0)));
                 }
+                Proof.proveCase("dependency-conformance/cases#" + testCase.name());
                 return;
             }
             if (error != null) throw error;
@@ -312,6 +318,7 @@ public class DependencyConformanceTest {
                 got.sort(java.util.Comparator.comparing(Object::toString));
                 assertEquals(testCase.expectRules(), got);
             }
+            Proof.proveCase("dependency-conformance/cases#" + testCase.name());
         } finally {
             delete(root);
         }

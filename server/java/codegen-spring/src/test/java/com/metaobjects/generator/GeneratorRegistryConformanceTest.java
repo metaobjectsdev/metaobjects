@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -29,6 +30,8 @@ import static org.junit.Assert.assertTrue;
  * change — never edit the manifest just to make a port pass.</p>
  */
 public class GeneratorRegistryConformanceTest {
+    private static final Runnable REGISTRY_PROOF = Proof.proveTogether("generator-registry-conformance/registry", 4);
+
 
     private static final String PORT_ID = "java";
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -155,6 +158,7 @@ public class GeneratorRegistryConformanceTest {
 
         // Redundant but explicit set-equality assertion for a crisp message on size drift.
         assertEquals("registry name set must equal manifest java slice", expectedNames, actualNames);
+        REGISTRY_PROOF.run();
     }
 
     @Test
@@ -169,6 +173,7 @@ public class GeneratorRegistryConformanceTest {
             }
             assertEquals("tier mismatch for stable name '" + e.getKey() + "'", e.getValue(), info.tier());
         }
+        REGISTRY_PROOF.run();
     }
 
     @Test
@@ -185,6 +190,7 @@ public class GeneratorRegistryConformanceTest {
             assertEquals("layer mismatch for stable name '" + e.getKey() + "'",
                     layers.get(e.getKey()), info.layer().manifestValue());
         }
+        REGISTRY_PROOF.run();
     }
 
     @Test
@@ -197,6 +203,7 @@ public class GeneratorRegistryConformanceTest {
         }
         assertTrue("manifest entries with a missing or unknown layer (allowed: "
                 + new TreeSet<>(ALLOWED_LAYERS) + "): " + bad, bad.isEmpty());
+        REGISTRY_PROOF.run();
     }
 
     @Test

@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
@@ -116,6 +117,7 @@ public class RenderCrossPortReportTest {
                 assertTrue("error for '" + name + "' must contain '" + want + "' but was: " + e.getMessage(),
                     e.getMessage().contains(want));
             }
+            Proof.proveFile(fixtureDir);
             return;
         }
 
@@ -138,5 +140,6 @@ public class RenderCrossPortReportTest {
             + "fixtures/render-conformance baseline. Fix the Renderer/Escapers, or "
             + "(if intentional) document it in KNOWN_DRIFT.md and add to KNOWN_DRIFT.",
             expected, actual);
+        Proof.proveFile(fixtureDir);
     }
 }

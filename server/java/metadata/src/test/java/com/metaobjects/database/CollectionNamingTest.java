@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -67,6 +68,7 @@ public class CollectionNamingTest {
             String name = c.get("name").getAsString();
             assertEquals(name, c.get("apiPlural").getAsString(), NamingStrategies.standardPluralize(name));
         }
+        Proof.proveCase("naming-conformance/already-plural-pluralize");
     }
 
     @Test

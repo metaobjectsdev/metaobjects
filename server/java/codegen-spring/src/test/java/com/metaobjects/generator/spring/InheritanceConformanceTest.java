@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -66,5 +67,6 @@ public class InheritanceConformanceTest extends SharedRegistryTestBase {
         // The inherited required `createdBy` keeps its @NotNull (validation flattens too).
         assertTrue("inherited required field must keep @NotNull; saw:\n" + src,
             src.contains("@NotNull") && src.contains("createdBy"));
+        Proof.proveCase("codegen-conformance/inheritance");
     }
 }

@@ -7,6 +7,9 @@ import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
+
+private val registryProof = Proof.proveTogether("generator-registry-conformance/registry", 4)
 
 /**
  * Cross-port conformance for the Kotlin generator registry (ADR-0021 D3). Validates
@@ -99,6 +102,7 @@ class GeneratorRegistryConformanceTest {
                 "  EXTRA  (registry exposes it, but the manifest omits `$port` for it):    $extras\n" +
                 "Reconcile by editing the manifest AND the registry together — do not force one to match.",
         )
+        registryProof.run()
     }
 
     /** (3): every native manifest name is NATIVE in the Kotlin registry. */
@@ -125,6 +129,7 @@ class GeneratorRegistryConformanceTest {
             "Kotlin generator registry tier disagrees with the canonical manifest:\n  " +
                 tierMismatches.joinToString("\n  "),
         )
+        registryProof.run()
     }
 
     /** (4a): every manifest name's layer equals the Kotlin registry's. */
@@ -144,6 +149,7 @@ class GeneratorRegistryConformanceTest {
             "Kotlin generator registry layer disagrees with the canonical manifest:\n  " +
                 layerMismatches.joinToString("\n  "),
         )
+        registryProof.run()
     }
 
     /** (4b): every manifest entry — every port's — declares one of the seven. */
@@ -158,6 +164,7 @@ class GeneratorRegistryConformanceTest {
             bad.isEmpty(),
             "manifest entries with a missing or unknown layer (allowed: ${allowedLayers.sorted()}): $bad",
         )
+        registryProof.run()
     }
 
     /** Sanity: every registered factory constructs a generator without throwing (powers `--list`). */
