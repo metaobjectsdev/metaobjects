@@ -31,6 +31,10 @@ public final class PortGaps {
     public static final PortGaps JAVA = new PortGaps("java");
     public static final PortGaps KOTLIN = new PortGaps("kotlin");
 
+    /** The public page of language differences; {@code #<row id>} is one feature of it. */
+    public static final String PAGE =
+            "https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/language-differences.md";
+
     private final JsonObject texts;
 
     private PortGaps(String language) {
