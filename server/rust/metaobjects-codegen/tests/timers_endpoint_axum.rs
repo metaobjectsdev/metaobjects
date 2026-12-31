@@ -1,7 +1,7 @@
 //! End-to-end axum HTTP conformance proof for `meta_http::timers_router` / `timers_router_with`:
 //! generates a real project with `"libraries": ["timers"]` (with `timers.generate` off), verifies
 //! `rustfmt`, compiles the generated `meta_http` crate, boots an axum server on loopback TCP, and
-//! runs all 28 shared cases in `fixtures/timers-endpoint-conformance/cases.json` plus key, prefix,
+//! runs all shared cases in `fixtures/timers-endpoint-conformance/cases.json` plus key, prefix,
 //! non-GET, and non-resetting read checks over real HTTP.
 
 mod common;
@@ -44,7 +44,7 @@ tokio = { version = "1", features = ["rt", "macros", "net", "io-util"] }
 "#;
 
 #[test]
-fn generated_axum_timers_router_matches_all_28_shared_cases_and_key_rules() {
+fn generated_axum_timers_router_matches_all_shared_cases_and_key_rules() {
     let cases_path = repo_root().join("fixtures/timers-endpoint-conformance/cases.json");
     let gens = crate_generator_list();
     let project = Scratch::project(
@@ -178,7 +178,23 @@ async fn main() {{
     assert_eq!(u_status, 404);
 
     let cases = root["cases"].as_array().unwrap();
-    assert_eq!(cases.len(), 28);
+    assert_eq!(cases.len(), 35);
+    let assert_rows = |name: &str, exp_json: &[Value], actual: &[Value]| {{
+        assert_eq!(actual.len(), exp_json.len(), "{{name}}");
+        for (i, (a, e)) in actual.iter().zip(exp_json).enumerate() {{
+            assert_eq!(a["name"], e["name"], "{{name}}[{{i}}]");
+            assert_eq!(a["kind"], e["kind"], "{{name}}[{{i}}]");
+            assert_eq!(a["calls"], e["calls"], "{{name}}[{{i}}]");
+            assert_eq!(a["failed"], e["failed"], "{{name}}[{{i}}]");
+            assert_eq!(a["totalMs"], e["totalMs"], "{{name}}[{{i}}]");
+            assert_eq!(a["maxMs"], e["maxMs"], "{{name}}[{{i}}]");
+            for f in ["p50Ms", "p95Ms"] {{
+                let ev = e[f].as_f64().unwrap();
+                let av = a[f].as_f64().unwrap();
+                assert!((av - ev).abs() / ev.max(1.0) < 0.09, "{{name}}[{{i}}].{{f}}");
+            }}
+        }}
+    }};
     for c in cases {{
         let name = c["name"].as_str().unwrap();
         let query = c["query"].as_str().unwrap();
@@ -205,20 +221,15 @@ async fn main() {{
         }}
         if let Some(exp_json) = expect["json"].as_array() {{
             let actual: Vec<Value> = serde_json::from_str(&body).unwrap();
-            assert_eq!(actual.len(), exp_json.len(), "{{name}}");
-            for (i, (a, e)) in actual.iter().zip(exp_json).enumerate() {{
-                assert_eq!(a["name"], e["name"], "{{name}}[{{i}}]");
-                assert_eq!(a["kind"], e["kind"], "{{name}}[{{i}}]");
-                assert_eq!(a["calls"], e["calls"], "{{name}}[{{i}}]");
-                assert_eq!(a["failed"], e["failed"], "{{name}}[{{i}}]");
-                assert_eq!(a["totalMs"], e["totalMs"], "{{name}}[{{i}}]");
-                assert_eq!(a["maxMs"], e["maxMs"], "{{name}}[{{i}}]");
-                for f in ["p50Ms", "p95Ms"] {{
-                    let ev = e[f].as_f64().unwrap();
-                    let av = a[f].as_f64().unwrap();
-                    assert!((av - ev).abs() / ev.max(1.0) < 0.09, "{{name}}[{{i}}].{{f}}");
-                }}
-            }}
+            assert_rows(name, exp_json, &actual);
+        }}
+        if let Some(exp_env) = expect["envelope"].as_object() {{
+            let actual: Value = serde_json::from_str(&body).unwrap();
+            let obj = actual.as_object().unwrap();
+            assert_eq!(obj.len(), 3, "{{name}} envelope keys");
+            assert_eq!(obj["startedAt"], exp_env["startedAt"], "{{name}}.startedAt");
+            assert_eq!(obj["copyId"], exp_env["copyId"], "{{name}}.copyId");
+            assert_rows(name, exp_env["rows"].as_array().unwrap(), obj["rows"].as_array().unwrap());
         }}
         if let Some(exp_err) = expect.get("error") {{
             assert_eq!(hdrs.get("cache-control").map(String::as_str), Some("no-store"), "{{name}}");

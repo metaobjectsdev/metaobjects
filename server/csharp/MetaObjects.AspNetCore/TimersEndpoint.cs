@@ -25,6 +25,7 @@ public sealed record TimerQueryResult(
 public sealed record TimersQueryOptions(
     TimerRegistry? Registry = null, IReadOnlyList<KnownTimer>? Known = null, string? CopyId = null, Func<long>? Now = null);
 public sealed record TimersHttpOutcome(int Status, string? ContentType = null, string? Body = null) { public bool IsNotFound => Status == 404; }
+public enum TimersResponseFormat { Text, Json, Envelope }
 
 public sealed record TimersQueryError(string Error, string Field, string? Expected = null)
 {
@@ -96,7 +97,10 @@ public static class TimersEndpoint
     public const string ReadPermission = "timers.read";
     public const string TextContentType = "text/plain; charset=utf-8";
     public const string JsonContentType = "application/json; charset=utf-8";
+    public const string EnvelopeContentType = "application/vnd.metaobjects.timers+json; charset=utf-8";
     public const int DefaultTop = 50;
+
+    private const string EnvelopeMediaType = "application/vnd.metaobjects.timers+json";
 
     private const long MaxSafeInt = 9_007_199_254_740_991L;
     private static readonly HashSet<string> KnownFields = new(StringComparer.Ordinal) { "includeZero", "slowerThanMs", "minCalls", "changedSince", "top" };
@@ -207,6 +211,27 @@ public static class TimersEndpoint
         return new(rows, shares, totalWithCalls, filtered.Count, all.Count, reg.StartedAt, CopyIdOf(reg, opts?.CopyId), q);
     }
 
+    public static TimersResponseFormat NegotiateFormat(string? accept)
+    {
+        if (string.IsNullOrWhiteSpace(accept)) return TimersResponseFormat.Text;
+        double envelopeQ = -1.0, jsonQ = -1.0, textQ = -1.0;
+        foreach (var part in accept.Split(','))
+        {
+            var pieces = part.Trim().Split(';');
+            var media = pieces[0].Trim().ToLowerInvariant();
+            var q = 1.0;
+            for (var i = 1; i < pieces.Length; i++)
+                if (QRe.Match(pieces[i].Trim()) is { Success: true } m)
+                    q = double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+            if (media == EnvelopeMediaType && q > envelopeQ) envelopeQ = q;
+            else if (media == "application/json" && q > jsonQ) jsonQ = q;
+            else if (media == "text/plain" && q > textQ) textQ = q;
+        }
+        if (envelopeQ > 0.0 && envelopeQ >= jsonQ && envelopeQ >= textQ) return TimersResponseFormat.Envelope;
+        if (jsonQ > 0.0 && jsonQ >= textQ) return TimersResponseFormat.Json;
+        return TimersResponseFormat.Text;
+    }
+
     public static bool WantsJson(string? accept)
     {
         if (string.IsNullOrWhiteSpace(accept)) return false;
@@ -253,23 +278,45 @@ public static class TimersEndpoint
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms))
         {
-            w.WriteStartArray();
-            foreach (var r in res.Rows)
-            {
-                w.WriteStartObject();
-                w.WriteString("name", r.Name);
-                w.WriteString("kind", r.Kind);
-                w.WriteNumber("calls", r.Calls);
-                w.WriteNumber("failed", r.Failed);
-                WriteJsonNum(w, "totalMs", r.TotalMs);
-                WriteJsonNum(w, "p50Ms", r.P50Ms);
-                WriteJsonNum(w, "p95Ms", r.P95Ms);
-                WriteJsonNum(w, "maxMs", r.MaxMs);
-                w.WriteEndObject();
-            }
-            w.WriteEndArray();
+            WriteRows(w, res.Rows);
         }
         return Encoding.UTF8.GetString(ms.ToArray());
+    }
+
+    public static string FormatEnvelope(TimerQueryResult res)
+    {
+        var startedAt = DateTimeOffset.FromUnixTimeMilliseconds(res.StartedAt)
+            .ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms))
+        {
+            w.WriteStartObject();
+            w.WriteString("startedAt", startedAt);
+            w.WriteString("copyId", res.CopyId);
+            w.WritePropertyName("rows");
+            WriteRows(w, res.Rows);
+            w.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(ms.ToArray());
+    }
+
+    private static void WriteRows(Utf8JsonWriter w, IReadOnlyList<TimerRow> rows)
+    {
+        w.WriteStartArray();
+        foreach (var r in rows)
+        {
+            w.WriteStartObject();
+            w.WriteString("name", r.Name);
+            w.WriteString("kind", r.Kind);
+            w.WriteNumber("calls", r.Calls);
+            w.WriteNumber("failed", r.Failed);
+            WriteJsonNum(w, "totalMs", r.TotalMs);
+            WriteJsonNum(w, "p50Ms", r.P50Ms);
+            WriteJsonNum(w, "p95Ms", r.P95Ms);
+            WriteJsonNum(w, "maxMs", r.MaxMs);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
     }
 
     public static TimersHttpOutcome Evaluate(
@@ -280,9 +327,12 @@ public static class TimersEndpoint
         var parsed = ParseQuery(rawQuery, nowMs);
         if (!parsed.Ok) return new(400, JsonContentType, parsed.Error!.ToJson());
         var result = Query(parsed.Question!, opts);
-        return WantsJson(accept)
-            ? new(200, JsonContentType, FormatJson(result))
-            : new(200, TextContentType, FormatText(result, nowMs));
+        return NegotiateFormat(accept) switch
+        {
+            TimersResponseFormat.Envelope => new(200, EnvelopeContentType, FormatEnvelope(result)),
+            TimersResponseFormat.Json => new(200, JsonContentType, FormatJson(result)),
+            _ => new(200, TextContentType, FormatText(result, nowMs)),
+        };
     }
 
     private static TimerQuestionParseResult Bad(string field, string expected) =>

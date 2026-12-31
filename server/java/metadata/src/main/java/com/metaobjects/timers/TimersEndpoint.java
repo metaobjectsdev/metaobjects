@@ -38,7 +38,10 @@ public final class TimersEndpoint {
     public static final String READ_PERMISSION = "timers.read";
     public static final String TEXT_CONTENT_TYPE = "text/plain; charset=utf-8";
     public static final String JSON_CONTENT_TYPE = "application/json; charset=utf-8";
+    public static final String ENVELOPE_CONTENT_TYPE = "application/vnd.metaobjects.timers+json; charset=utf-8";
     public static final int DEFAULT_TOP = 50;
+
+    private static final String ENVELOPE_MEDIA_TYPE = "application/vnd.metaobjects.timers+json";
 
     private static final long MAX_SAFE_INT = 9_007_199_254_740_991L;
     private static final Set<String> KNOWN_FIELDS = Set.of("includeZero", "slowerThanMs", "minCalls", "changedSince", "top");
@@ -80,6 +83,7 @@ public final class TimersEndpoint {
     public record Outcome(int status, String contentType, String body) {
         public boolean isNotFound() { return status == 404; }
     }
+    public enum ResponseFormat { TEXT, JSON, ENVELOPE }
 
     /** Constant-time guard for {@code timers.read}; reads secret by env var name only and never logs it. */
     public static final class Guard {
@@ -230,6 +234,26 @@ public final class TimersEndpoint {
             copyIdOf(reg, opts != null ? opts.copyId() : null), q);
     }
 
+    public static ResponseFormat negotiateFormat(String accept) {
+        if (accept == null || accept.isBlank()) return ResponseFormat.TEXT;
+        double envelopeQ = -1.0, jsonQ = -1.0, textQ = -1.0;
+        for (String part : accept.split(",")) {
+            String[] pieces = part.trim().split(";");
+            String media = pieces.length > 0 ? pieces[0].trim().toLowerCase(Locale.ROOT) : "";
+            double q = 1.0;
+            for (int i = 1; i < pieces.length; i++) {
+                Matcher m = Q_RE.matcher(pieces[i].trim());
+                if (m.matches()) q = Double.parseDouble(m.group(1));
+            }
+            if (ENVELOPE_MEDIA_TYPE.equals(media) && q > envelopeQ) envelopeQ = q;
+            else if ("application/json".equals(media) && q > jsonQ) jsonQ = q;
+            else if ("text/plain".equals(media) && q > textQ) textQ = q;
+        }
+        if (envelopeQ > 0.0 && envelopeQ >= jsonQ && envelopeQ >= textQ) return ResponseFormat.ENVELOPE;
+        if (jsonQ > 0.0 && jsonQ >= textQ) return ResponseFormat.JSON;
+        return ResponseFormat.TEXT;
+    }
+
     public static boolean wantsJson(String accept) {
         if (accept == null || accept.isBlank()) return false;
         double jsonQ = -1.0, textQ = -1.0;
@@ -285,6 +309,15 @@ public final class TimersEndpoint {
         return sb.append(']').toString();
     }
 
+    public static String formatEnvelope(QueryResult res) {
+        OffsetDateTime s = Instant.ofEpochMilli(res.startedAt()).atOffset(ZoneOffset.UTC);
+        String startedAt = String.format(Locale.ROOT, "%04d-%02d-%02dT%02d:%02d:%02dZ",
+            s.getYear(), s.getMonthValue(), s.getDayOfMonth(), s.getHour(), s.getMinute(), s.getSecond());
+        return "{\"startedAt\":" + jsonStr(startedAt)
+            + ",\"copyId\":" + jsonStr(res.copyId())
+            + ",\"rows\":" + formatJson(res) + "}";
+    }
+
     /** Framework-neutral HTTP evaluator matching TypeScript's {@code evaluateTimersRequest}. */
     public static Outcome evaluate(Guard guard, List<String> authorizations, String rawQuery, String accept, Options opts) {
         if (guard == null || !guard.verifyHeaders(authorizations)) return new Outcome(404, null, null);
@@ -292,9 +325,11 @@ public final class TimersEndpoint {
         ParseResult parsed = parseQuery(rawQuery, nowMs);
         if (!parsed.ok()) return new Outcome(400, JSON_CONTENT_TYPE, parsed.error().toJson());
         QueryResult result = query(parsed.question(), opts);
-        return wantsJson(accept)
-            ? new Outcome(200, JSON_CONTENT_TYPE, formatJson(result))
-            : new Outcome(200, TEXT_CONTENT_TYPE, formatText(result, nowMs));
+        return switch (negotiateFormat(accept)) {
+            case ENVELOPE -> new Outcome(200, ENVELOPE_CONTENT_TYPE, formatEnvelope(result));
+            case JSON -> new Outcome(200, JSON_CONTENT_TYPE, formatJson(result));
+            case TEXT -> new Outcome(200, TEXT_CONTENT_TYPE, formatText(result, nowMs));
+        };
     }
 
     private static ParseResult bad(String field, String expected) {

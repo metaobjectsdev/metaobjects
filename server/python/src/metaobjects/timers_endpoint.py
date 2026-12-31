@@ -19,7 +19,7 @@ import time
 import weakref
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import parse_qsl
 
 from metaobjects.timers import TimerRegistry, TimerSnapshotRow, default_timers
@@ -28,7 +28,10 @@ TIMERS_ROUTE_PATH = "/timers"
 TIMERS_READ_PERMISSION = "timers.read"
 TIMERS_TEXT_CONTENT_TYPE = "text/plain; charset=utf-8"
 TIMERS_JSON_CONTENT_TYPE = "application/json; charset=utf-8"
+TIMERS_ENVELOPE_CONTENT_TYPE = "application/vnd.metaobjects.timers+json; charset=utf-8"
 DEFAULT_TIMERS_TOP = 50
+
+_TIMERS_ENVELOPE_MEDIA_TYPE = "application/vnd.metaobjects.timers+json"
 
 _MAX_INT32 = 2_147_483_647
 _MAX_SAFE_INT = 9_007_199_254_740_991
@@ -341,6 +344,31 @@ def query_timers(question: ParsedTimerQuestion, opts: TimersQueryOptions | None 
     )
 
 
+def negotiate_timers_format(accept: str | None) -> Literal["text", "json", "envelope"]:
+    """Pick the response format from ``Accept``: compact text (default), bare JSON array, or envelope."""
+    if not accept or not accept.strip():
+        return "text"
+    envelope_q, json_q, text_q = -1.0, -1.0, -1.0
+    for part in accept.split(","):
+        pieces = part.strip().split(";")
+        media = pieces[0].strip().lower() if pieces else ""
+        q = 1.0
+        for piece in pieces[1:]:
+            if (m := _Q_RE.fullmatch(piece.strip())) is not None:
+                q = float(m.group(1))
+        if media == _TIMERS_ENVELOPE_MEDIA_TYPE and q > envelope_q:
+            envelope_q = q
+        elif media == "application/json" and q > json_q:
+            json_q = q
+        elif media == "text/plain" and q > text_q:
+            text_q = q
+    if envelope_q > 0.0 and envelope_q >= json_q and envelope_q >= text_q:
+        return "envelope"
+    if json_q > 0.0 and json_q >= text_q:
+        return "json"
+    return "text"
+
+
 def wants_timers_json(accept: str | None) -> bool:
     """True when ``Accept`` explicitly prefers ``application/json`` over ``text/plain``."""
     if not accept or not accept.strip():
@@ -397,14 +425,25 @@ def format_timers_text(result: TimerQueryResult, now_ms: int | None = None) -> s
     return "\n".join(lines) + "\n"
 
 
-def format_timers_json(result: TimerQueryResult) -> str:
-    """Render *result* as a JSON ``TimerRow[]`` array."""
-    payload = [
+def _json_rows(result: TimerQueryResult) -> list[dict[str, Any]]:
+    return [
         {"name": r.name, "kind": r.kind, "calls": r.calls, "failed": r.failed,
          "totalMs": _json_num(r.total_ms), "p50Ms": _json_num(r.p50_ms),
          "p95Ms": _json_num(r.p95_ms), "maxMs": _json_num(r.max_ms)}
         for r in result.rows
     ]
+
+
+def format_timers_json(result: TimerQueryResult) -> str:
+    """Render *result* as a JSON ``TimerRow[]`` array."""
+    return json.dumps(_json_rows(result), separators=(",", ":"))
+
+
+def format_timers_envelope(result: TimerQueryResult) -> str:
+    """Render *result* as ``{startedAt, copyId, rows}`` (``application/vnd.metaobjects.timers+json``)."""
+    s = _dt.datetime.fromtimestamp(result.started_at // 1000, tz=_dt.timezone.utc)
+    started_at = f"{s.year:04d}-{s.month:02d}-{s.day:02d}T{s.hour:02d}:{s.minute:02d}:{s.second:02d}Z"
+    payload = {"startedAt": started_at, "copyId": result.copy_id, "rows": _json_rows(result)}
     return json.dumps(payload, separators=(",", ":"))
 
 
@@ -424,7 +463,10 @@ def evaluate_timers_request(
         assert parsed.error is not None
         return TimersHttpOutcome(400, TIMERS_JSON_CONTENT_TYPE, parsed.error.to_json())
     result = query_timers(parsed.question, opts)
-    if wants_timers_json(accept):
+    fmt = negotiate_timers_format(accept)
+    if fmt == "envelope":
+        return TimersHttpOutcome(200, TIMERS_ENVELOPE_CONTENT_TYPE, format_timers_envelope(result))
+    if fmt == "json":
         return TimersHttpOutcome(200, TIMERS_JSON_CONTENT_TYPE, format_timers_json(result))
     return TimersHttpOutcome(200, TIMERS_TEXT_CONTENT_TYPE, format_timers_text(result, now))
 

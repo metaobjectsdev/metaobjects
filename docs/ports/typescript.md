@@ -683,8 +683,8 @@ mountTimersRoute({ fastify: app, keyEnv: "TIMERS_KEY", prefix: "/api" });
 When the variable named by `keyEnv` is unset or empty, the route is not registered at all, so the
 address does not exist. When it is set, callers send `Authorization: Bearer <key>`; a missing or
 wrong key is compared in constant time and answered through the framework's own 404 handler
-(byte-for-byte identical to any unknown address), and no key is ever logged. `createTimersGuard`
-exposes the same constant-time `timers.read` check for generated services or custom transports.
+(byte-for-byte identical to any unknown address), and no key is ever logged. `createTimersGuard` and the other framework-neutral endpoint helpers are also exported from
+`@metaobjectsdev/runtime-ts/timers-endpoint` for generated services or custom transports.
 When keys are not in `process.env` (for example Cloudflare Workers), pass the bindings object as
 `env` to `mountTimersRoute` / `mountTimersRouteHono` and `mountTimersPageRoute` /
 `mountTimersPageRouteHono`; see the [call timers guide](../../agent-context/skills/metaobjects-codegen/references/call-timers.md) for what Cloudflare changes.
@@ -694,7 +694,9 @@ Five optional query filters narrow the answer — `includeZero` (default `false`
 UTC `HH:MM`), and `top` (default `50`, ordered by share of total time descending). An unknown
 filter or invalid value answers `400` (`invalid_filter_field` / `invalid_filter_value`). Reading
 never resets counters. Compact text (`text/plain; charset=utf-8`) is the default; send
-`Accept: application/json` for a `TimerRow[]` JSON array:
+`Accept: application/json` for a `TimerRow[]` JSON array, or
+`Accept: application/vnd.metaobjects.timers+json` for `{ "startedAt", "copyId", "rows": [...] }`
+(UTC process start to the second, process copy id, and the same rows):
 
 ```
 timers[20 of 1,230 with calls]{name,kind,calls,failed,p50ms,p95ms,share}:

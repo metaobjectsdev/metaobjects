@@ -109,23 +109,17 @@ public class TimersEndpointTests
                 if (expect.TryGetProperty("json", out var expectedJson))
                 {
                     using var actualDoc = JsonDocument.Parse(body);
-                    var actualArr = actualDoc.RootElement;
-                    Assert.Equal(expectedJson.GetArrayLength(), actualArr.GetArrayLength());
-                    for (var i = 0; i < expectedJson.GetArrayLength(); i++)
-                    {
-                        var a = actualArr[i];
-                        var e = expectedJson[i];
-                        Assert.Equal(e.GetProperty("name").GetString(), a.GetProperty("name").GetString());
-                        Assert.Equal(e.GetProperty("kind").GetString(), a.GetProperty("kind").GetString());
-                        Assert.Equal(e.GetProperty("calls").GetInt64(), a.GetProperty("calls").GetInt64());
-                        Assert.Equal(e.GetProperty("failed").GetInt64(), a.GetProperty("failed").GetInt64());
-                        Assert.Equal(e.GetProperty("totalMs").GetDouble(), a.GetProperty("totalMs").GetDouble());
-                        Assert.Equal(e.GetProperty("maxMs").GetDouble(), a.GetProperty("maxMs").GetDouble());
-                        var expP50 = e.GetProperty("p50Ms").GetDouble();
-                        var expP95 = e.GetProperty("p95Ms").GetDouble();
-                        Assert.True(Math.Abs(a.GetProperty("p50Ms").GetDouble() - expP50) / Math.Max(1.0, expP50) < 0.09, $"{name}[{i}].p50Ms");
-                        Assert.True(Math.Abs(a.GetProperty("p95Ms").GetDouble() - expP95) / Math.Max(1.0, expP95) < 0.09, $"{name}[{i}].p95Ms");
-                    }
+                    AssertJsonRows(name, expectedJson, actualDoc.RootElement);
+                }
+                if (expect.TryGetProperty("envelope", out var expectedEnvelope))
+                {
+                    using var actualDoc = JsonDocument.Parse(body);
+                    var actualObj = actualDoc.RootElement;
+                    Assert.Equal(JsonValueKind.Object, actualObj.ValueKind);
+                    Assert.Equal(3, actualObj.EnumerateObject().Count());
+                    Assert.Equal(expectedEnvelope.GetProperty("startedAt").GetString(), actualObj.GetProperty("startedAt").GetString());
+                    Assert.Equal(expectedEnvelope.GetProperty("copyId").GetString(), actualObj.GetProperty("copyId").GetString());
+                    AssertJsonRows(name, expectedEnvelope.GetProperty("rows"), actualObj.GetProperty("rows"));
                 }
                 if (expect.TryGetProperty("error", out var expectedError))
                 {
@@ -138,7 +132,7 @@ public class TimersEndpointTests
                         Assert.False(actualDoc.RootElement.TryGetProperty("expected", out _));
                 }
             }
-            Assert.Equal(28, count);
+            Assert.Equal(35, count);
 
             // Non-GET probes also return 404 (never 405 leaking existence).
             var postResp = await client.PostAsync("/timers", null);
@@ -220,5 +214,42 @@ public class TimersEndpointTests
         {
             await StopAppAsync(app, client);
         }
+    }
+
+    private static void AssertJsonRows(string name, JsonElement expectedArr, JsonElement actualArr)
+    {
+        Assert.Equal(expectedArr.GetArrayLength(), actualArr.GetArrayLength());
+        for (var i = 0; i < expectedArr.GetArrayLength(); i++)
+        {
+            var a = actualArr[i];
+            var e = expectedArr[i];
+            Assert.Equal(e.GetProperty("name").GetString(), a.GetProperty("name").GetString());
+            Assert.Equal(e.GetProperty("kind").GetString(), a.GetProperty("kind").GetString());
+            Assert.Equal(e.GetProperty("calls").GetInt64(), a.GetProperty("calls").GetInt64());
+            Assert.Equal(e.GetProperty("failed").GetInt64(), a.GetProperty("failed").GetInt64());
+            Assert.Equal(e.GetProperty("totalMs").GetDouble(), a.GetProperty("totalMs").GetDouble());
+            Assert.Equal(e.GetProperty("maxMs").GetDouble(), a.GetProperty("maxMs").GetDouble());
+            var expP50 = e.GetProperty("p50Ms").GetDouble();
+            var expP95 = e.GetProperty("p95Ms").GetDouble();
+            Assert.True(Math.Abs(a.GetProperty("p50Ms").GetDouble() - expP50) / Math.Max(1.0, expP50) < 0.09, $"{name}[{i}].p50Ms");
+            Assert.True(Math.Abs(a.GetProperty("p95Ms").GetDouble() - expP95) / Math.Max(1.0, expP95) < 0.09, $"{name}[{i}].p95Ms");
+        }
+    }
+
+    [Fact]
+    public void Envelope_formats_startedAt_to_the_second_and_negotiates_ties()
+    {
+        var startMs = DateTimeOffset.Parse("2026-12-27T12:04:37.987Z").ToUnixTimeMilliseconds();
+        var reg = new TimerRegistry(clock: () => startMs);
+        var q = TimersEndpoint.ParseQuery("", startMs).Question!;
+        var res = TimersEndpoint.Query(q, new TimersQueryOptions(reg, CopyId: "7c1e"));
+        using var doc = JsonDocument.Parse(TimersEndpoint.FormatEnvelope(res));
+        Assert.Equal("2026-12-27T12:04:37Z", doc.RootElement.GetProperty("startedAt").GetString());
+        Assert.Equal("7c1e", doc.RootElement.GetProperty("copyId").GetString());
+        Assert.Equal(0, doc.RootElement.GetProperty("rows").GetArrayLength());
+
+        Assert.Equal(TimersResponseFormat.Envelope, TimersEndpoint.NegotiateFormat("application/vnd.metaobjects.timers+json, application/json"));
+        Assert.Equal(TimersResponseFormat.Envelope, TimersEndpoint.NegotiateFormat("application/vnd.metaobjects.timers+json, text/plain"));
+        Assert.Equal(TimersResponseFormat.Json, TimersEndpoint.NegotiateFormat("application/vnd.metaobjects.timers+json;q=0, application/json;q=0.5"));
     }
 }
