@@ -77,23 +77,15 @@ public class TimersEndpointTest {
                 assertEquals(name + " text", expect.get("text").getAsString(), out.body());
             }
             if (expect.has("json")) {
-                JsonArray expectedRows = expect.getAsJsonArray("json");
-                JsonArray actualRows = JsonParser.parseString(out.body()).getAsJsonArray();
-                assertEquals(name + " json length", expectedRows.size(), actualRows.size());
-                for (int i = 0; i < expectedRows.size(); i++) {
-                    JsonObject e = expectedRows.get(i).getAsJsonObject();
-                    JsonObject a = actualRows.get(i).getAsJsonObject();
-                    assertEquals(name + "[" + i + "].name", e.get("name").getAsString(), a.get("name").getAsString());
-                    assertEquals(name + "[" + i + "].kind", e.get("kind").getAsString(), a.get("kind").getAsString());
-                    assertEquals(name + "[" + i + "].calls", e.get("calls").getAsLong(), a.get("calls").getAsLong());
-                    assertEquals(name + "[" + i + "].failed", e.get("failed").getAsLong(), a.get("failed").getAsLong());
-                    assertEquals(name + "[" + i + "].totalMs", e.get("totalMs").getAsDouble(), a.get("totalMs").getAsDouble(), 1e-6);
-                    assertEquals(name + "[" + i + "].maxMs", e.get("maxMs").getAsDouble(), a.get("maxMs").getAsDouble(), 1e-6);
-                    double e50 = e.get("p50Ms").getAsDouble();
-                    double e95 = e.get("p95Ms").getAsDouble();
-                    assertTrue(name + "[" + i + "].p50Ms", Math.abs(a.get("p50Ms").getAsDouble() - e50) / Math.max(1.0, e50) < 0.09);
-                    assertTrue(name + "[" + i + "].p95Ms", Math.abs(a.get("p95Ms").getAsDouble() - e95) / Math.max(1.0, e95) < 0.09);
-                }
+                assertJsonRows(name, expect.getAsJsonArray("json"), JsonParser.parseString(out.body()).getAsJsonArray());
+            }
+            if (expect.has("envelope")) {
+                JsonObject expectedEnv = expect.getAsJsonObject("envelope");
+                JsonObject actualEnv = JsonParser.parseString(out.body()).getAsJsonObject();
+                assertEquals(name + " envelope keys", java.util.Set.of("startedAt", "copyId", "rows"), actualEnv.keySet());
+                assertEquals(name + ".startedAt", expectedEnv.get("startedAt").getAsString(), actualEnv.get("startedAt").getAsString());
+                assertEquals(name + ".copyId", expectedEnv.get("copyId").getAsString(), actualEnv.get("copyId").getAsString());
+                assertJsonRows(name, expectedEnv.getAsJsonArray("rows"), actualEnv.getAsJsonArray("rows"));
             }
             if (expect.has("error")) {
                 assertEquals(name + " error", expect.getAsJsonObject("error"), JsonParser.parseString(out.body()).getAsJsonObject());
@@ -136,5 +128,40 @@ public class TimersEndpointTest {
         assertFalse(guard.verifyKey(secret + "x"));
         assertFalse(guard.verifyHeaders(List.of("Bearer " + secret, "Bearer " + secret)));
         assertFalse(guard.toString().contains(secret));
+
+        // Envelope formats startedAt to the second (floors ms) and negotiates ties
+        long startWithMs = Instant.parse("2026-12-27T12:04:37.987Z").toEpochMilli();
+        TimerRegistry msReg = new TimerRegistry(TimerRegistry.MAX_TIMER_NAMES, () -> startWithMs);
+        TimersEndpoint.QueryResult msQr = TimersEndpoint.query(def.question(),
+            new TimersEndpoint.Options(msReg, List.of(), "7c1e", () -> startWithMs));
+        JsonObject envObj = JsonParser.parseString(TimersEndpoint.formatEnvelope(msQr)).getAsJsonObject();
+        assertEquals("2026-12-27T12:04:37Z", envObj.get("startedAt").getAsString());
+        assertEquals("7c1e", envObj.get("copyId").getAsString());
+        assertEquals(0, envObj.getAsJsonArray("rows").size());
+
+        assertEquals(TimersEndpoint.ResponseFormat.ENVELOPE,
+            TimersEndpoint.negotiateFormat("application/vnd.metaobjects.timers+json, application/json"));
+        assertEquals(TimersEndpoint.ResponseFormat.ENVELOPE,
+            TimersEndpoint.negotiateFormat("application/vnd.metaobjects.timers+json, text/plain"));
+        assertEquals(TimersEndpoint.ResponseFormat.JSON,
+            TimersEndpoint.negotiateFormat("application/vnd.metaobjects.timers+json;q=0, application/json;q=0.5"));
+    }
+
+    private static void assertJsonRows(String name, JsonArray expectedRows, JsonArray actualRows) {
+        assertEquals(name + " json length", expectedRows.size(), actualRows.size());
+        for (int i = 0; i < expectedRows.size(); i++) {
+            JsonObject e = expectedRows.get(i).getAsJsonObject();
+            JsonObject a = actualRows.get(i).getAsJsonObject();
+            assertEquals(name + "[" + i + "].name", e.get("name").getAsString(), a.get("name").getAsString());
+            assertEquals(name + "[" + i + "].kind", e.get("kind").getAsString(), a.get("kind").getAsString());
+            assertEquals(name + "[" + i + "].calls", e.get("calls").getAsLong(), a.get("calls").getAsLong());
+            assertEquals(name + "[" + i + "].failed", e.get("failed").getAsLong(), a.get("failed").getAsLong());
+            assertEquals(name + "[" + i + "].totalMs", e.get("totalMs").getAsDouble(), a.get("totalMs").getAsDouble(), 1e-6);
+            assertEquals(name + "[" + i + "].maxMs", e.get("maxMs").getAsDouble(), a.get("maxMs").getAsDouble(), 1e-6);
+            double e50 = e.get("p50Ms").getAsDouble();
+            double e95 = e.get("p95Ms").getAsDouble();
+            assertTrue(name + "[" + i + "].p50Ms", Math.abs(a.get("p50Ms").getAsDouble() - e50) / Math.max(1.0, e50) < 0.09);
+            assertTrue(name + "[" + i + "].p95Ms", Math.abs(a.get("p95Ms").getAsDouble() - e95) / Math.max(1.0, e95) < 0.09);
+        }
     }
 }

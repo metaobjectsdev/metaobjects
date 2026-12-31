@@ -24,12 +24,20 @@ metadata.
   the `GET /timers` read address in your application (passing the environment variable name
   holding the secret key; when unset or empty, the address is not mounted). This is
   independent of `"timers": { "generate": true }` and works with manual timer calls alone.
+  Compact text (`text/plain; charset=utf-8`) is the default; send
+  `Accept: application/json` for a bare `TimerRow[]` JSON array, or
+  `Accept: application/vnd.metaobjects.timers+json` for one JSON object
+  `{ "startedAt", "copyId", "rows": [...] }` carrying the UTC process start time to the second
+  (`YYYY-MM-DDTHH:MM:SSZ`), the process copy id, and the same rows (send
+  `Accept: application/vnd.metaobjects.timers+json, text/plain;q=0.9` to fall back to text on
+  older servers).
 - **Timings page (TypeScript only):** optionally mount `GET <prefix>/timers/page` beside
   `GET <prefix>/timers` with `mountTimersPageRoute` (`@metaobjectsdev/runtime-ts/fastify`) or
   `mountTimersPageRouteHono` (`@metaobjectsdev/runtime-ts/hono`), using the same `keyEnv` and
-  `prefix` (unregistered when `keyEnv` is unset or empty). The page sends its own strict
-  SHA-256 `Content-Security-Policy`; if your application sets its own CSP header on every
-  page, leave `<prefix>/timers/page` out or the browser blocks the page.
+  `prefix` (unregistered when `keyEnv` is unset or empty). The page reads `GET <prefix>/timers`
+  in one `application/vnd.metaobjects.timers+json` request and sends its own strict SHA-256
+  `Content-Security-Policy`; if your application sets its own CSP header on every page, leave
+  `<prefix>/timers/page` out or the browser blocks the page.
 - **Cloudflare Workers and custom `env`:** pass `env` (for example the Worker bindings object)
   to `mountTimersRoute` / `mountTimersRouteHono` and `mountTimersPageRoute` /
   `mountTimersPageRouteHono` when keys are not in `process.env`. On Cloudflare, each running

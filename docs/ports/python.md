@@ -932,7 +932,7 @@ an empty `APIRouter` so the address does not exist. When it is set, callers send
 matching and falls through to FastAPI's own 404 handler (byte-for-byte identical to any unknown
 address), and no key is ever logged. `metaobjects.timers_endpoint` also exposes the
 framework-neutral `create_timers_guard`, `parse_timer_question_from_query`, `query_timers`,
-`format_timers_text`, `format_timers_json`, and `evaluate_timers_request` helpers for custom
+`negotiate_timers_format`, `format_timers_text`, `format_timers_json`, `format_timers_envelope`, and `evaluate_timers_request` helpers for custom
 transports.
 
 Five optional query filters narrow the answer — `includeZero` (default `false`), `slowerThanMs`
@@ -940,7 +940,9 @@ Five optional query filters narrow the answer — `includeZero` (default `false`
 UTC `HH:MM`), and `top` (default `50`, ordered by share of total time descending). An unknown
 filter or invalid value answers `400` (`invalid_filter_field` / `invalid_filter_value`). Reading
 never resets counters. Compact text (`text/plain; charset=utf-8`) is the default; send
-`Accept: application/json` for a `TimerRow[]` JSON array.
+`Accept: application/json` for a `TimerRow[]` JSON array, or
+`Accept: application/vnd.metaobjects.timers+json` for `{ "startedAt", "copyId", "rows": [...] }`
+(UTC process start to the second, process copy id, and the same rows).
 
 ### `<entity>_names.py` — the names, as constants
 

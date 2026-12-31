@@ -815,7 +815,9 @@ Five optional query filters narrow the answer — `includeZero` (default `false`
 UTC `HH:MM`), and `top` (default `50`, ordered by share of total time descending). An unknown
 filter or invalid value answers `400` (`invalid_filter_field` / `invalid_filter_value`). Reading
 never resets counters. Compact text (`text/plain; charset=utf-8`) is the default; send
-`Accept: application/json` for a `TimerRow[]` JSON array.
+`Accept: application/json` for a `TimerRow[]` JSON array, or
+`Accept: application/vnd.metaobjects.timers+json` for `{ "startedAt", "copyId", "rows": [...] }`
+(UTC process start to the second, process copy id, and the same rows).
 
 ### Reports
 

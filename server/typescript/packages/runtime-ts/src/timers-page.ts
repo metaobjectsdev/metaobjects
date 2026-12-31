@@ -357,28 +357,23 @@ table.hot tr.row-zero .nm, table.hot tr.row-zero .kd { color: var(--unknown); }
     openBtn.disabled = true; refreshBtn.disabled = true;
     try {
       const jsonRes = await fetch(endpoint + "?includeZero=true&top=2147483647", {
-        method: "GET", headers: { Authorization: "Bearer " + key, Accept: "application/json" },
+        method: "GET", headers: { Authorization: "Bearer " + key, Accept: "application/vnd.metaobjects.timers+json" },
         cache: "no-store", credentials: "same-origin", referrerPolicy: "no-referrer"
       });
       if (jsonRes.status === 401 || jsonRes.status === 404) { lockWithNotFound(); return; }
       if (!jsonRes.ok) { showReadError(unlocking); return; }
       let raw;
       try { raw = await jsonRes.json(); } catch (_) { showReadError(unlocking); return; }
-      if (!Array.isArray(raw)) { showReadError(unlocking); return; }
+      if (!raw || typeof raw !== "object" || Array.isArray(raw) || !Array.isArray(raw.rows)) { showReadError(unlocking); return; }
       let since = "";
-      try {
-        const txtRes = await fetch(endpoint + "?top=1", {
-          method: "GET", headers: { Authorization: "Bearer " + key, Accept: "text/plain" },
-          cache: "no-store", credentials: "same-origin", referrerPolicy: "no-referrer"
-        });
-        if (txtRes.ok) {
-          const m = /^since:\s+([^\r\n]+?)(?:\s{2,}copy:\s+\S+)?$/m.exec(await txtRes.text());
-          if (m) since = m[1].trim().replace(" (process start)", " UTC (process start)");
-        }
-      } catch (_) {}
+      if (typeof raw.startedAt === "string") {
+        const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(raw.startedAt);
+        if (m) since = m[1] + " " + m[2] + " UTC (process start)";
+      }
+      const rows = raw.rows;
       let grandTotalMs = 0;
-      for (const r of raw) { const t = Number(r.totalMs); if (Number.isFinite(t) && t > 0) grandTotalMs += t; }
-      allRows = raw.map((r) => {
+      for (const r of rows) { const t = Number(r.totalMs); if (Number.isFinite(t) && t > 0) grandTotalMs += t; }
+      allRows = rows.map((r) => {
         const calls = Number(r.calls) || 0, failed = Number(r.failed) || 0, totalMs = Number(r.totalMs) || 0;
         const row = {
           name: String(r.name ?? ""), kind: String(r.kind ?? ""), calls: calls, failed: failed, totalMs: totalMs,

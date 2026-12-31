@@ -12,11 +12,14 @@ import { Hono } from "hono";
 import { TimerRegistry } from "../src/timers.js";
 import {
   DEFAULT_TIMERS_TOP,
+  TIMERS_ENVELOPE_CONTENT_TYPE,
   TIMERS_JSON_CONTENT_TYPE,
   TIMERS_READ_PERMISSION,
   TIMERS_TEXT_CONTENT_TYPE,
   createTimersGuard,
+  formatTimersEnvelope,
   formatTimersText,
+  negotiateTimersFormat,
   parseTimerQuestion,
   parseTimerQuestionFromQuery,
   queryTimers,
@@ -307,6 +310,19 @@ describe("five filters, ordering, validation, and formats", () => {
     expect(wantsTimersJson("text/plain, application/json;q=0.5")).toBe(false);
     expect(wantsTimersJson("application/json;q=0")).toBe(false);
 
+    expect(negotiateTimersFormat(undefined)).toBe("text");
+    expect(negotiateTimersFormat("*/*")).toBe("text");
+    expect(negotiateTimersFormat("application/vnd.metaobjects.timers+json")).toBe("envelope");
+    expect(negotiateTimersFormat("application/vnd.metaobjects.timers+json, text/plain;q=0.9")).toBe("envelope");
+    expect(negotiateTimersFormat("application/vnd.metaobjects.timers+json, application/json;q=0.9")).toBe("envelope");
+    expect(negotiateTimersFormat("application/vnd.metaobjects.timers+json, application/json")).toBe("envelope");
+    expect(negotiateTimersFormat("application/vnd.metaobjects.timers+json, text/plain")).toBe("envelope");
+    expect(negotiateTimersFormat("application/json, application/vnd.metaobjects.timers+json;q=0.5")).toBe("json");
+    expect(negotiateTimersFormat("text/plain, application/vnd.metaobjects.timers+json;q=0.5")).toBe("text");
+    expect(negotiateTimersFormat("application/vnd.metaobjects.timers+json;q=0")).toBe("text");
+    expect(negotiateTimersFormat("application/vnd.metaobjects.timers+json;q=0, application/json;q=0.5")).toBe("json");
+    expect(negotiateTimersFormat("APPLICATION/VND.METAOBJECTS.TIMERS+JSON; charset=utf-8")).toBe("envelope");
+
     // Fastify end-to-end: text default + JSON via Accept + non-resetting reads
     const fastify = Fastify();
     mountTimersRoute({
@@ -377,26 +393,40 @@ describe("five filters, ordering, validation, and formats", () => {
     expect(honoRows).toHaveLength(1);
     expect(honoRows[0]!.calls).toBe(1);
 
-    // Text formatting check with thousands separator
+    const honoEnv = await hono.request("/timers", {
+      headers: { ...AUTH, accept: "application/vnd.metaobjects.timers+json, text/plain;q=0.9" },
+    });
+    expect(honoEnv.status).toBe(200);
+    expect(honoEnv.headers.get("content-type")).toBe(TIMERS_ENVELOPE_CONTENT_TYPE);
+    const honoEnvelope = (await honoEnv.json()) as { startedAt: string; copyId: string; rows: unknown[] };
+    expect(Object.keys(honoEnvelope).sort()).toEqual(["copyId", "rows", "startedAt"]);
+    expect(honoEnvelope.startedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    expect(honoEnvelope.copyId).toBe("a1b2");
+    expect(honoEnvelope.rows).toEqual(honoRows);
+
+    // Text formatting check with thousands separator and envelope formatting to the second (floors ms)
     const fakeParsed = parseTimerQuestion({ top: 20 });
     expect(fakeParsed.ok).toBe(true);
     if (fakeParsed.ok) {
-      const text = formatTimersText(
-        {
-          rows: [],
-          shares: [],
-          totalWithCalls: 1230,
-          totalMatching: 1230,
-          totalRows: 1230,
-          startedAt: Date.UTC(2026, 11, 27, 12, 4, 0),
-          copyId: "7c1e",
-          question: fakeParsed.question,
-        },
-        fixedNow,
-      );
+      const fakeResult = {
+        rows: [],
+        shares: [],
+        totalWithCalls: 1230,
+        totalMatching: 1230,
+        totalRows: 1230,
+        startedAt: Date.UTC(2026, 11, 27, 12, 4, 37, 987),
+        copyId: "7c1e",
+        question: fakeParsed.question,
+      };
+      const text = formatTimersText(fakeResult, fixedNow);
       expect(text).toContain("timers[0 of 1,230 with calls]{name,kind,calls,failed,p50ms,p95ms,share}:");
       expect(text).toContain("since: 2026-12-27 12:04 (process start)   copy: 7c1e");
       expect(text).toContain("more: top=50 · slowerThanMs=500 · changedSince=13:55");
+      expect(JSON.parse(formatTimersEnvelope(fakeResult))).toEqual({
+        startedAt: "2026-12-27T12:04:37Z",
+        copyId: "7c1e",
+        rows: [],
+      });
     }
 
     await fastify.close();
@@ -423,6 +453,7 @@ describe("shared timers-endpoint-conformance fixture", () => {
         contentType?: string;
         text?: string;
         json?: Array<Record<string, unknown>>;
+        envelope?: { startedAt: string; copyId: string; rows: Array<Record<string, unknown>> };
         error?: Record<string, unknown>;
       };
     }>;
@@ -466,7 +497,24 @@ describe("shared timers-endpoint-conformance fixture", () => {
       now: () => nowMs,
     });
 
+    const assertRows = (name: string, expected: Array<Record<string, unknown>>, actual: Array<Record<string, unknown>>) => {
+      expect(actual, name).toHaveLength(expected.length);
+      for (let i = 0; i < expected.length; i++) {
+        const a = actual[i]!;
+        const e = expected[i]!;
+        expect(a.name, `${name}[${i}].name`).toBe(e.name);
+        expect(a.kind, `${name}[${i}].kind`).toBe(e.kind);
+        expect(a.calls, `${name}[${i}].calls`).toBe(e.calls);
+        expect(a.failed, `${name}[${i}].failed`).toBe(e.failed);
+        expect(a.totalMs, `${name}[${i}].totalMs`).toBe(e.totalMs);
+        expect(a.maxMs, `${name}[${i}].maxMs`).toBe(e.maxMs);
+        expect(Math.abs(Number(a.p50Ms) - Number(e.p50Ms)) / Math.max(1, Number(e.p50Ms)), `${name}[${i}].p50Ms`).toBeLessThan(0.09);
+        expect(Math.abs(Number(a.p95Ms) - Number(e.p95Ms)) / Math.max(1, Number(e.p95Ms)), `${name}[${i}].p95Ms`).toBeLessThan(0.09);
+      }
+    };
+
     try {
+      expect(fixture.cases).toHaveLength(35);
       for (const c of fixture.cases) {
         const target = c.unsetKey ? unsetApp : app;
         const headers: Record<string, string> = {};
@@ -482,20 +530,14 @@ describe("shared timers-endpoint-conformance fixture", () => {
           expect(res.body, c.name).toBe(c.expect.text);
         }
         if (c.expect.json !== undefined) {
-          const actual = res.json() as Array<Record<string, unknown>>;
-          expect(actual, c.name).toHaveLength(c.expect.json.length);
-          for (let i = 0; i < c.expect.json.length; i++) {
-            const a = actual[i]!;
-            const e = c.expect.json[i]!;
-            expect(a.name, `${c.name}[${i}].name`).toBe(e.name);
-            expect(a.kind, `${c.name}[${i}].kind`).toBe(e.kind);
-            expect(a.calls, `${c.name}[${i}].calls`).toBe(e.calls);
-            expect(a.failed, `${c.name}[${i}].failed`).toBe(e.failed);
-            expect(a.totalMs, `${c.name}[${i}].totalMs`).toBe(e.totalMs);
-            expect(a.maxMs, `${c.name}[${i}].maxMs`).toBe(e.maxMs);
-            expect(Math.abs(Number(a.p50Ms) - Number(e.p50Ms)) / Math.max(1, Number(e.p50Ms)), `${c.name}[${i}].p50Ms`).toBeLessThan(0.09);
-            expect(Math.abs(Number(a.p95Ms) - Number(e.p95Ms)) / Math.max(1, Number(e.p95Ms)), `${c.name}[${i}].p95Ms`).toBeLessThan(0.09);
-          }
+          assertRows(c.name, c.expect.json, res.json() as Array<Record<string, unknown>>);
+        }
+        if (c.expect.envelope !== undefined) {
+          const actual = res.json() as Record<string, unknown>;
+          expect(Object.keys(actual).sort(), `${c.name} keys`).toEqual(["copyId", "rows", "startedAt"]);
+          expect(actual.startedAt, `${c.name}.startedAt`).toBe(c.expect.envelope.startedAt);
+          expect(actual.copyId, `${c.name}.copyId`).toBe(c.expect.envelope.copyId);
+          assertRows(c.name, c.expect.envelope.rows, actual.rows as Array<Record<string, unknown>>);
         }
         if (c.expect.error !== undefined) {
           expect(res.json(), c.name).toEqual(c.expect.error);

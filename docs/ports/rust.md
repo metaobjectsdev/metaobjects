@@ -675,8 +675,8 @@ empty `axum::Router` so the address does not exist. When it is set, callers send
 digest with `std::hint::black_box`, `#![forbid(unsafe_code)]`, zero new dependencies) and answered
 with the same empty `404` as any unknown address (non-GET requests also answer `404`), and no key
 is ever stored in plain text or logged. `metaobjects::timers_endpoint` also exposes the
-framework-free `create_timers_guard`, `parse_query`, `query_timers`, `wants_timers_json`,
-`format_timers_text`, `format_timers_json`, and `evaluate_timers_request` helpers for custom
+framework-free `create_timers_guard`, `parse_query`, `query_timers`, `negotiate_timers_format`,
+`wants_timers_json`, `format_timers_text`, `format_timers_json`, `format_timers_envelope`, and `evaluate_timers_request` helpers for custom
 transports.
 
 Five optional query filters narrow the answer — `includeZero` (default `false`), `slowerThanMs`
@@ -684,7 +684,9 @@ Five optional query filters narrow the answer — `includeZero` (default `false`
 UTC `HH:MM`), and `top` (default `50`, ordered by share of total time descending). An unknown
 filter or invalid value answers `400` (`invalid_filter_field` / `invalid_filter_value`). Reading
 never resets counters. Compact text (`text/plain; charset=utf-8`) is the default; send
-`Accept: application/json` for a `TimerRow[]` JSON array.
+`Accept: application/json` for a `TimerRow[]` JSON array, or
+`Accept: application/vnd.metaobjects.timers+json` for `{ "startedAt", "copyId", "rows": [...] }`
+(UTC process start to the second, process copy id, and the same rows).
 
 ### `requirements` and `agent-docs`: the requirement and agent pages
 

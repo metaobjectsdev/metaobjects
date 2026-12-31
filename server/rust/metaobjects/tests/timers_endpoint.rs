@@ -6,9 +6,9 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 use metaobjects::timers::TimerRegistry;
 use metaobjects::timers_endpoint::{
-    DEFAULT_TIMERS_TOP, KnownTimer, TimersHttpOutcome, TimersQueryOptions,
-    create_timers_guard_with, evaluate_timers_request, parse_query, query_timers,
-    wants_timers_json,
+    DEFAULT_TIMERS_TOP, KnownTimer, TimersHttpOutcome, TimersQueryOptions, TimersResponseFormat,
+    create_timers_guard_with, evaluate_timers_request, format_timers_envelope,
+    negotiate_timers_format, parse_query, query_timers, wants_timers_json,
 };
 use serde_json::Value;
 
@@ -73,7 +73,27 @@ fn rust_timers_endpoint_matches_every_shared_conformance_case() {
     assert!(!unset_guard.enabled());
 
     let cases = root["cases"].as_array().unwrap();
-    assert_eq!(cases.len(), 28, "expected all 28 shared conformance cases");
+    assert_eq!(cases.len(), 35, "expected all 35 shared conformance cases");
+
+    let assert_rows = |name: &str, exp_json: &[Value], actual: &[Value]| {
+        assert_eq!(actual.len(), exp_json.len(), "{name}");
+        for (i, (a, e)) in actual.iter().zip(exp_json).enumerate() {
+            assert_eq!(a["name"], e["name"], "{name}[{i}].name");
+            assert_eq!(a["kind"], e["kind"], "{name}[{i}].kind");
+            assert_eq!(a["calls"], e["calls"], "{name}[{i}].calls");
+            assert_eq!(a["failed"], e["failed"], "{name}[{i}].failed");
+            assert_eq!(a["totalMs"], e["totalMs"], "{name}[{i}].totalMs");
+            assert_eq!(a["maxMs"], e["maxMs"], "{name}[{i}].maxMs");
+            for f in ["p50Ms", "p95Ms"] {
+                let ev = e[f].as_f64().unwrap();
+                let av = a[f].as_f64().unwrap();
+                assert!(
+                    (av - ev).abs() / ev.max(1.0) < 0.09,
+                    "{name}[{i}].{f}: actual {av} vs expected {ev}"
+                );
+            }
+        }
+    };
 
     for c in cases {
         let name = c["name"].as_str().unwrap();
@@ -111,23 +131,19 @@ fn rust_timers_endpoint_matches_every_shared_conformance_case() {
                 }
                 if let Some(exp_json) = expect["json"].as_array() {
                     let actual: Vec<Value> = serde_json::from_str(&body).expect("200 json");
-                    assert_eq!(actual.len(), exp_json.len(), "{name}");
-                    for (i, (a, e)) in actual.iter().zip(exp_json).enumerate() {
-                        assert_eq!(a["name"], e["name"], "{name}[{i}].name");
-                        assert_eq!(a["kind"], e["kind"], "{name}[{i}].kind");
-                        assert_eq!(a["calls"], e["calls"], "{name}[{i}].calls");
-                        assert_eq!(a["failed"], e["failed"], "{name}[{i}].failed");
-                        assert_eq!(a["totalMs"], e["totalMs"], "{name}[{i}].totalMs");
-                        assert_eq!(a["maxMs"], e["maxMs"], "{name}[{i}].maxMs");
-                        for f in ["p50Ms", "p95Ms"] {
-                            let ev = e[f].as_f64().unwrap();
-                            let av = a[f].as_f64().unwrap();
-                            assert!(
-                                (av - ev).abs() / ev.max(1.0) < 0.09,
-                                "{name}[{i}].{f}: actual {av} vs expected {ev}"
-                            );
-                        }
-                    }
+                    assert_rows(name, exp_json, &actual);
+                }
+                if let Some(exp_env) = expect["envelope"].as_object() {
+                    let actual: Value = serde_json::from_str(&body).expect("200 envelope json");
+                    let obj = actual.as_object().expect("envelope object");
+                    assert_eq!(obj.len(), 3, "{name} envelope keys");
+                    assert_eq!(obj["startedAt"], exp_env["startedAt"], "{name}.startedAt");
+                    assert_eq!(obj["copyId"], exp_env["copyId"], "{name}.copyId");
+                    assert_rows(
+                        name,
+                        exp_env["rows"].as_array().unwrap(),
+                        obj["rows"].as_array().unwrap(),
+                    );
                 }
             }
             other => panic!("unexpected status {other}"),
@@ -219,5 +235,53 @@ fn query_grammar_strictness_default_top_and_non_resetting_reads() {
 fn accept_parameters_with_multibyte_text_are_ignored() {
     for accept in ["application/json; €=1", "application/json; aé"] {
         assert!(wants_timers_json(Some(accept)), "{accept}");
+        assert_eq!(
+            negotiate_timers_format(Some(accept)),
+            TimersResponseFormat::Json,
+            "{accept}"
+        );
     }
+    assert_eq!(
+        negotiate_timers_format(Some("application/vnd.metaobjects.timers+json; €=1")),
+        TimersResponseFormat::Envelope
+    );
+    assert_eq!(
+        negotiate_timers_format(Some(
+            "application/vnd.metaobjects.timers+json, application/json"
+        )),
+        TimersResponseFormat::Envelope
+    );
+    assert_eq!(
+        negotiate_timers_format(Some("application/vnd.metaobjects.timers+json, text/plain")),
+        TimersResponseFormat::Envelope
+    );
+    assert_eq!(
+        negotiate_timers_format(Some(
+            "application/vnd.metaobjects.timers+json;q=0, application/json;q=0.5"
+        )),
+        TimersResponseFormat::Json
+    );
+}
+
+#[test]
+fn envelope_formats_started_at_to_the_second() {
+    let start_ms = parse_iso_ms("2026-12-27T12:04:37.987Z");
+    let reg = TimerRegistry::with_options(10_000, move || start_ms);
+    let parsed = parse_query("", start_ms).unwrap();
+    let opts = TimersQueryOptions {
+        registry: Some(&reg),
+        known: &[],
+        copy_id: Some("7c1e"),
+        now_ms: Some(start_ms),
+    };
+    let qr = query_timers(&parsed, &opts);
+    let v: Value = serde_json::from_str(&format_timers_envelope(&qr)).unwrap();
+    assert_eq!(
+        v,
+        serde_json::json!({
+            "startedAt": "2026-12-27T12:04:37Z",
+            "copyId": "7c1e",
+            "rows": []
+        })
+    );
 }
