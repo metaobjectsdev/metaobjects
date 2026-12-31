@@ -324,7 +324,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             else KotlinWriter.call(
                 "mapOf",
                 *fields.map { f ->
-                    "${KotlinWriter.str(f.name)} to ${KotlinGenUtil.sortRuleExpr(f, entityTextCases)}"
+                    "${KotlinWriter.str(KotlinNaming.jsonName(f))} to ${KotlinGenUtil.sortRuleExpr(f, entityTextCases)}"
                 }.toTypedArray(),
             ),
         )
@@ -2318,6 +2318,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.blank()
 
         val distinctKeyset = keysetSpecs.distinctBy { it.name }
+        val wireNames = distinctKeyset.associate { it.name to it.wireName }
         w.line(
             "private val ${shortName}SortColumns: Map<String, Column<*>> = ",
             if (distinctKeyset.isEmpty()) "emptyMap()"
@@ -2331,12 +2332,12 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line(
             "private val ${shortName}IdentityFields: List<String> = ",
             if (identityFields.isEmpty()) "emptyList()"
-            else KotlinWriter.call("listOf", *identityFields.map { KotlinWriter.str(it) }.toTypedArray()),
+            else KotlinWriter.call("listOf", *identityFields.map { KotlinWriter.str(wireNames[it] ?: it) }.toTypedArray()),
         )
         w.line(
             "private val ${shortName}NonNullFields: Set<String> = ",
             if (nonNullFields.isEmpty()) "emptySet()"
-            else KotlinWriter.call("setOf", *nonNullFields.map { KotlinWriter.str(it) }.toTypedArray()),
+            else KotlinWriter.call("setOf", *nonNullFields.map { KotlinWriter.str(wireNames[it] ?: it) }.toTypedArray()),
         )
         w.blank()
 
@@ -2482,7 +2483,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("\"ne\" -> $member?.let { $col neq it } ?: $col.isNotNull()")
             w.line("\"in\" -> $col inList (p.value as List<String>).mapNotNull { s -> $intBackedEnumType.entries.firstOrNull { it.name == s } }")
             w.line("\"isNull\" -> if (p.value as Boolean) $col.isNull() else $col.isNotNull()")
-            w.line("else -> throw IllegalStateException(\"unsupported op for $wireName: \" + p.op)")
+            w.line("else -> throw IllegalStateException(${KotlinWriter.str("unsupported op for $wireName: ")} + p.op)")
             w.close("}")
             return
         }
@@ -2528,7 +2529,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("\"like\" -> listLike($likeCol, p.value as String)")
         }
         w.line("\"isNull\" -> if (p.value as Boolean) $column.isNull() else $column.isNotNull()")
-        w.line("else -> throw IllegalStateException(\"unsupported op for $wireName: \" + p.op)")
+        w.line("else -> throw IllegalStateException(${KotlinWriter.str("unsupported op for $wireName: ")} + p.op)")
         w.close("}")
     }
 

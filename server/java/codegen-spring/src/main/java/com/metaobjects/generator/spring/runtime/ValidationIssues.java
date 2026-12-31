@@ -4,6 +4,8 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Path;
 
 import java.lang.annotation.Annotation;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -133,57 +135,47 @@ public final class ValidationIssues {
 
     private static List<Object> pathOf(Path path, Class<?> rootClass) {
         List<Object> out = new ArrayList<>();
-        Class<?> current = rootClass;
+        Type current = rootClass;
         for (Path.Node node : path) {
             if (node.isInIterable()) {
                 if (node.getIndex() != null) out.add(node.getIndex());
                 else if (node.getKey() != null) out.add(String.valueOf(node.getKey()));
+                current = elementType(current);
             }
             String name = node.getName();
             if (name != null) {
-                String wire = resolveJsonPropertyName(current, name);
+                java.lang.reflect.Field member = fieldOf(current, name);
+                String wire = jsonPropertyName(member);
                 out.add(wire != null ? wire : RecordComponentNames.unescape(name));
-                current = nextPropertyType(current, name);
+                current = member == null ? null : member.getGenericType();
             }
         }
         return out;
     }
 
-    private static String resolveJsonPropertyName(Class<?> owner, String memberName) {
-        if (owner == null) return null;
-        try {
-            if (owner.isRecord()) {
-                for (java.lang.reflect.RecordComponent rc : owner.getRecordComponents()) {
-                    if (rc.getName().equals(memberName)) {
-                        com.fasterxml.jackson.annotation.JsonProperty jp =
-                            rc.getAnnotation(com.fasterxml.jackson.annotation.JsonProperty.class);
-                        if (jp != null && !jp.value().isEmpty()) return jp.value();
-                        break;
-                    }
-                }
+    private static Type elementType(Type container) {
+        if (!(container instanceof ParameterizedType p)) return null;
+        Type[] args = p.getActualTypeArguments();
+        return args[args.length - 1];
+    }
+
+    private static java.lang.reflect.Field fieldOf(Type owner, String memberName) {
+        Type raw = owner instanceof ParameterizedType p ? p.getRawType() : owner;
+        for (Class<?> c = raw instanceof Class<?> k ? k : null; c != null; c = c.getSuperclass()) {
+            try {
+                return c.getDeclaredField(memberName);
+            } catch (NoSuchFieldException ignored) {
+                // Declared further up, if at all.
             }
-            java.lang.reflect.Field f = owner.getDeclaredField(memberName);
-            com.fasterxml.jackson.annotation.JsonProperty jp =
-                f.getAnnotation(com.fasterxml.jackson.annotation.JsonProperty.class);
-            if (jp != null && !jp.value().isEmpty()) return jp.value();
-        } catch (NoSuchFieldException | SecurityException ignored) {
-            // Fall through to RecordComponentNames.unescape.
         }
         return null;
     }
 
-    private static Class<?> nextPropertyType(Class<?> owner, String memberName) {
-        if (owner == null) return null;
-        try {
-            if (owner.isRecord()) {
-                for (java.lang.reflect.RecordComponent rc : owner.getRecordComponents()) {
-                    if (rc.getName().equals(memberName)) return rc.getType();
-                }
-            }
-            return owner.getDeclaredField(memberName).getType();
-        } catch (NoSuchFieldException | SecurityException ignored) {
-            return null;
-        }
+    private static String jsonPropertyName(java.lang.reflect.Field member) {
+        if (member == null) return null;
+        com.fasterxml.jackson.annotation.JsonProperty jp =
+            member.getAnnotation(com.fasterxml.jackson.annotation.JsonProperty.class);
+        return jp != null && !jp.value().isEmpty() ? jp.value() : null;
     }
 
     /** The Zod-style code for a Bean Validation violation, from the constraint's annotation. */

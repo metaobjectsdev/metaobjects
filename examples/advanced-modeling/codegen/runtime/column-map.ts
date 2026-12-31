@@ -8,6 +8,7 @@ export interface SubtypeColumnMap {
 
 export interface PolymorphicColumnMap {
   readonly discriminator: string;
+  readonly fields?: Readonly<Record<string, string>>;
   readonly byValue: Readonly<Record<string, Readonly<Record<string, string>>>>;
   readonly drop?: readonly string[];
 }
@@ -20,7 +21,7 @@ export function isPolymorphicColumnMap(map: ColumnMap): map is PolymorphicColumn
 
 /** Resolve a logical field name to its Drizzle table property key. */
 export function tableKeyFor(field: string, map: ColumnMap | undefined): string {
-  return map === undefined || isPolymorphicColumnMap(map) ? field : (map.fields?.[field] ?? field);
+  return map?.fields?.[field] ?? field;
 }
 
 /** Rewrite a write payload's logical field keys to their Drizzle table property keys. */
@@ -28,7 +29,7 @@ export function toTableRow(
   values: Record<string, unknown>,
   map: ColumnMap | undefined,
 ): Record<string, unknown> {
-  if (map === undefined || isPolymorphicColumnMap(map) || map.fields === undefined) return values;
+  if (map?.fields === undefined) return values;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(values)) out[map.fields[k] ?? k] = v;
   return out;

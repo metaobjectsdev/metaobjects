@@ -770,10 +770,11 @@ fn member_checks(
             vec![each("items.iter()")],
         ),
     };
+    let format_name = f.json_name.replace('{', "{{").replace('}', "}}");
     let item_prefix = || {
         Stmt::Line(text(format!(
-            "let prefix = format!(\"{}[{{at}}]\");",
-            f.json_name
+            "let prefix = format!({});",
+            literal(&format!("{format_name}[{{at}}]"))
         )))
     };
     let one_of = |field: &str, value: String| {
@@ -950,8 +951,8 @@ fn member_checks(
                 format!("for (key, value) in {entries} {{"),
                 vec![
                     Stmt::Line(text(format!(
-                        "let prefix = format!(\"{}.{{key}}\");",
-                        f.json_name
+                        "let prefix = format!({});",
+                        literal(&format!("{format_name}.{{key}}"))
                     ))),
                     call(
                         "nested",

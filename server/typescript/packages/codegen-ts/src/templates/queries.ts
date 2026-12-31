@@ -184,11 +184,15 @@ export function useCreateSchemas(w: TsWriter, entity: MetaObject, ctx: RenderCon
   };
 }
 
-function mapJsonToTableExpr(entity: MetaObject, validatedExpr: string, typeExpr: string): string | undefined {
+/** `const validated = <parsed>;`, with its JSON names turned into the field names the table is keyed by. */
+export function writeValidated(w: TsWriter, entity: MetaObject, parsed: string, type: string): void {
   const entries = Object.entries(jsonNameColumnMap(entity));
-  if (entries.length === 0) return undefined;
+  if (entries.length === 0) {
+    w.line(`const validated = ${parsed};`);
+    return;
+  }
   const mapLit = `{ ${entries.map(([j, f]) => `${JSON.stringify(j)}: ${JSON.stringify(f)}`).join(", ")} }`;
-  return `Object.fromEntries(Object.entries(${validatedExpr}).map(([k, v]) => [(${mapLit} as Record<string, string>)[k] ?? k, v])) as ${typeExpr}`;
+  w.line(`const validated = Object.fromEntries(Object.entries(${parsed}).map(([k, v]) => [(${mapLit} as Record<string, string>)[k] ?? k, v])) as unknown as ${type};`);
 }
 
 /** A create function over `schemaName`: parse, insert, return the row (read back where there is no `RETURNING`). */
@@ -196,22 +200,19 @@ function writeInsertFn(w: TsWriter, entity: MetaObject, ctx: RenderContext, fnNa
   const varName = ctx.collectionName(entity);
   const entityName = entity.name;
   const tenant = finderTenant(w, entity, ctx, "data");
-  const mappedInsert = mapJsonToTableExpr(entity, "validated", `typeof ${varName}.$inferInsert`);
   // Typed with that schema's INPUT type (the entity module's `<Entity>Create`, and null where the
   // create takes one) so a renamed/misspelt field is a compile error at the call site, as
   // `<Entity>Patch` is for update. The schema still parses at runtime (a caller holding
   // `unknown` casts). Spelled via the schema, not the alias — see useSchemaInputType.
   writeQueryBlock(w, ctx, entity, op, `export async function ${fnName}(db: Db, ${tenant.insertParam}data: ${useSchemaInputType(w, schemaName)}): Promise<${entityName}> {`, () => {
-    w.line(`const validated = ${schemaName}.parse(data);`);
-    const valuesVar = mappedInsert === undefined ? "validated" : "rowValues";
-    if (mappedInsert !== undefined) w.line(`const ${valuesVar} = ${mappedInsert};`);
+    writeValidated(w, entity, `${schemaName}.parse(data)`, `typeof ${varName}.$inferInsert`);
     tenant.checkInsert();
     if (!supportsReturning(ctx.dialect)) {
       writeInsertThenReadBack(w, entity, ctx, varName, tenant);
       return;
     }
     const singularVar = singleRowVarName(entityName, varName);
-    w.line(`const [${singularVar}] = await db.insert(${varName}).values(${tenant.stamped(valuesVar)}).returning();`);
+    w.line(`const [${singularVar}] = await db.insert(${varName}).values(${tenant.stamped("validated")}).returning();`);
     w.line(`return ${singularVar}!;`);
   });
 }
@@ -251,10 +252,7 @@ export function writeUpdateFn(w: TsWriter, entity: MetaObject, ctx: RenderContex
   const tenant = finderTenant(w, entity, ctx, ...pkNames, "patch");
   const where = `.where(${tenant.and(pkWhereExpr(w, varName, parts), varName, "write")})`;
   writeQueryBlock(w, ctx, entity, "update", `export async function ${updateFnName(entityName)}(db: Db, ${tenant.param}${pkParams}, patch: ${entityName}Patch): Promise<${entityName} | null> {`, () => {
-    w.line(`const validated = ${entityName}UpdateSchema.parse(patch);`);
-    const mappedUpdate = mapJsonToTableExpr(entity, "validated", `Partial<typeof ${varName}.$inferInsert>`);
-    const setVar = mappedUpdate === undefined ? "validated" : "rowValues";
-    if (mappedUpdate !== undefined) w.line(`const ${setVar} = ${mappedUpdate};`);
+    writeValidated(w, entity, `${entityName}UpdateSchema.parse(patch)`, `Partial<typeof ${varName}.$inferInsert>`);
     w.line("// PATCH-5: an empty patch is a no-op — return the current row rather than let");
     w.line("// Drizzle throw on an empty SET clause.");
     // A built-in row is readable and not writable, so its read is by the write's condition.
@@ -269,7 +267,7 @@ export function writeUpdateFn(w: TsWriter, entity: MetaObject, ctx: RenderContex
     }
     tenant.checkUpdate(pkArgs);
     if (supportsReturning(ctx.dialect)) {
-      w.line(`const [${singularVar}] = await db.update(${varName}).set(${setVar})${where}.returning();`);
+      w.line(`const [${singularVar}] = await db.update(${varName}).set(validated)${where}.returning();`);
       w.line(`return ${singularVar} ?? null;`);
     } else {
       w.line("// No RETURNING on this dialect: update, then read the row back (null when absent).");

@@ -3,7 +3,7 @@
 ## Status
 
 **Accepted** (2026-12-31). Registered on `field.base` in `metaobjects-core-types`
-(`spec/metamodel/field.json`) across all six ports under metamodel `1.4` (unreleased on `main`).
+(`spec/metamodel/field.json`) across all six ports under metamodel `1.5` (unreleased on `main`).
 
 ## Context
 

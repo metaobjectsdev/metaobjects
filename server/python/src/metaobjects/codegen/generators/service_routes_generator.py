@@ -37,7 +37,7 @@ from metaobjects.codegen.operation_walk import (
 from metaobjects.codegen.sent_secrets import output_hidden_names, refuse_sent_secrets, sent_objects
 from metaobjects.codegen.type_map import py_type_for
 from metaobjects.codegen.value_objects import is_provided_value_object, local_name
-from metaobjects.codegen.writer import CodeWriter, PyWriter, group
+from metaobjects.codegen.writer import CodeWriter, PyWriter, group, str_lit
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.wire import WireFormat, wire_of
 
@@ -222,7 +222,7 @@ class ServiceRoutesGenerator:
             if op.input is None:
                 continue
             # ADR-0039: fields() resolves, so an inherited member is a known one.
-            names = ", ".join(f'"{json_name_of(f)}"' for f in op.input.fields())
+            names = ", ".join(str_lit(json_name_of(f)) for f in op.input.fields())
             w.gap()
             w.line(f"{known_constant(op)}: frozenset[str] = frozenset({{{names}}})")
         w.gap()

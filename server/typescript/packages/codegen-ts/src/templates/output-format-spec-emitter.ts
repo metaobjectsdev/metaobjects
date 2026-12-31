@@ -20,6 +20,7 @@ import {
   RESPONSE_FORMAT_XML,
 } from "@metaobjectsdev/metadata";
 import { responseFormatOf } from "./find-inbound.js";
+import { jsonNameOf } from "../naming.js";
 import {
   fields,
   isRequired,
@@ -35,7 +36,8 @@ import {
 export function specLiteral(vo: MetaData, template: MetaData, rootName: string): string {
   const formatEnum = resolveFormat(template);
   const styleEnum = resolvePromptStyle(template);
-  const fieldLits = fields(vo).map(promptFieldLiteral);
+  const isJson = responseFormatOf(template) !== RESPONSE_FORMAT_XML;
+  const fieldLits = fields(vo).map((f) => promptFieldLiteral(f, isJson));
   return (
     `{ format: ${formatEnum}, rootName: ${jsonStringLiteral(rootName)}, ` +
     `style: ${styleEnum}, fields: [${fieldLits.join(", ")}] } satisfies OutputFormatSpec`
@@ -63,10 +65,8 @@ function resolvePromptStyle(template: MetaData): string {
 }
 
 /** A PromptField object literal. Field order matches the PromptField interface. */
-function promptFieldLiteral(field: MetaData): string {
-  const jsonAttr = field.attr("jsonName");
-  const wireName = typeof jsonAttr === "string" && jsonAttr.length > 0 ? jsonAttr : field.name;
-  const name = jsonStringLiteral(wireName);
+function promptFieldLiteral(field: MetaData, isJson: boolean): string {
+  const name = jsonStringLiteral(isJson ? jsonNameOf(field) : field.name);
   const required = isRequired(field);
   const array = isArray(field);
 

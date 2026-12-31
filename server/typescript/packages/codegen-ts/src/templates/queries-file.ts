@@ -14,6 +14,7 @@ import {
   writeFindByIdFn,
   writeListFn,
   writeCreateFn,
+  writeValidated,
   writeInsertPreservingFn,
   useCreateSchemas,
   writeUpdateFn,
@@ -31,7 +32,7 @@ import {
 import { getPkInfo, getPkFields } from "../pk-resolver.js";
 import { findByIdFnName, listFnName, createFnName, insertPreservingFnName, updateFnName, singleRowVarName } from "../naming.js";
 import { GENERATED_HEADER, GENERATED_EDIT_NOTE, sidecarComment } from "../constants.js";
-import { isTphDiscriminatorBase, tphColumnPlan, tphConcreteSubtypes } from "./tph-discriminator.js";
+import { isTphDiscriminatorBase, tphColumnPlan, tphConcreteSubtypes, type TphColumnPlan } from "./tph-discriminator.js";
 import { tphStorageObject } from "../tph.js";
 import { isProjection, isWriteThrough } from "../projection/projection-detector.js";
 import { isReport } from "../source-detect.js";
@@ -39,7 +40,7 @@ import { hasByIdQuery } from "../api-surface.js";
 import { createTakesNull, hasAutoSetFields, hasInsertRefinements } from "./zod-validators.js";
 import { isAppendOnlyObject } from "../append-only.js";
 import { effectivePackage } from "../docs-paths.js";
-import { str, TsWriter } from "../writer/ts-writer.js";
+import { key, str, TsWriter } from "../writer/ts-writer.js";
 import { finderTenant, isTenantOwnerField } from "./finder-tenant.js";
 
 /**
@@ -256,7 +257,7 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
     // The tenant's own create takes no tenant, so its new row is read back by key alone.
     const readBack = (cond: string) => (tenant.insertParam === "" ? cond : tenant.and(cond, viewVar, "write"));
     writeQueryBlock(w, ctx, obj, op, `export async function ${fnName}(db: Db, ${tenant.insertParam}data: ${useSchemaInputType(w, schemaName)}): Promise<${entityName}> {`, () => {
-      w.line(`const validated = ${schemaName}.parse(data);`);
+      writeValidated(w, obj, `${schemaName}.parse(data)`, `typeof ${tableVar}.$inferInsert`);
       tenant.checkInsert();
       if (returning) {
         w.line(`const [${singularVar}] = await db.insert(${tableVar}).values(${tenant.stamped("validated")}).returning();`);
@@ -278,7 +279,7 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
     const pkArgs = pkNames.join(", ");
     const tenant = finderTenant(w, obj, ctx, ...pkNames, "patch");
     writeQueryBlock(w, ctx, obj, "update", `export async function ${updateFnName(entityName)}(db: Db, ${tenant.param}${pkParams}, patch: ${entityName}Patch): Promise<${entityName} | null> {`, () => {
-      w.line(`const validated = ${entityName}UpdateSchema.parse(patch);`);
+      writeValidated(w, obj, `${entityName}UpdateSchema.parse(patch)`, `Partial<typeof ${tableVar}.$inferInsert>`);
       w.line("// PATCH-5: an empty patch is a no-op — return the current (view) row.");
       const readWritable = () => {
         w.line(`const [row] = await db.select().from(${viewVar}).where(${tenant.and(pkWhereExpr(w, viewVar, parts), viewVar, "write")}).limit(1);`);
@@ -364,7 +365,7 @@ function writeTphQueriesFile(w: TsWriter, base: MetaObject, ctx: RenderContext):
   const colPlan = tphColumnPlan(base, ctx.loadedRoot, ctx.columnNamingStrategy);
   for (const sub of tphConcreteSubtypes(base, ctx.loadedRoot)) {
     sections.push(() =>
-      writeTphSubtypeFns(w, sub, ctx, { table, discField, parts, pkParams, pkArgs, byPk, colMap: colPlan.subtypeFieldsMap(sub) }),
+      writeTphSubtypeFns(w, sub, ctx, { table, discField, parts, pkParams, pkArgs, byPk, plan: colPlan }),
     );
   }
   writeSections(w, sections);
@@ -375,17 +376,20 @@ function writeTphSubtypeFns(
   w: TsWriter,
   sub: MetaObject,
   ctx: RenderContext,
-  t: { table: string; discField: string; parts: readonly PkPart[]; pkParams: string; pkArgs: string; byPk: string; colMap: Readonly<Record<string, string>> },
+  t: { table: string; discField: string; parts: readonly PkPart[]; pkParams: string; pkArgs: string; byPk: string; plan: TphColumnPlan },
 ): void {
-  const { table, discField, parts, pkParams, pkArgs, byPk, colMap } = t;
+  const { table, discField, parts, pkParams, pkArgs, byPk, plan } = t;
   const pkField = parts[0]!.fieldName;
   const pkType = parts[0]!.tsType;
   const pkNames = parts.map((p) => p.paramName);
-  const remapped = Object.entries(colMap);
+  const read = Object.entries(plan.subtypeFieldsMap(sub));
   const parseRow = (rowExpr: string, subSchema: string): string =>
-    remapped.length === 0
+    read.length === 0
       ? `${subSchema}.parse(${rowExpr})`
-      : `${subSchema}.parse({ ...${rowExpr}, ${remapped.map(([f, k]) => `${f}: ${rowExpr}.${k}`).join(", ")} })`;
+      : `${subSchema}.parse({ ...${rowExpr}, ${read.map(([f, k]) => `${key(f)}: ${rowExpr}.${k}`).join(", ")} })`;
+  const remapped = sub.fields()
+    .map((f) => [f.name, plan.keyFor(sub, f.name)] as const)
+    .filter(([name, column]) => name !== column);
   // ADR-0039: own — each concrete subtype declares its OWN @discriminatorValue.
   const valueLit = str(sub.ownAttr(OBJECT_ATTR_DISCRIMINATOR_VALUE) as string);
   const subSpec = entitySpecifier(sub, ctx);
@@ -431,7 +435,8 @@ function writeTphSubtypeFns(
   w.blank();
   if (!returning) w.line("// No RETURNING on this dialect: each write reads the row back by key.");
   writeQueryBlock(w, ctx, sub, "create", `export async function create${sub.name}(db: Db, ${tenant.insertParam}data: ${subCreate}): Promise<${subType}> {`, () => {
-    w.line(`const validated = ${subInsert}.parse(data);`);
+    const extra = remapped.map(([f, k]) => `${f}?: (typeof ${table}.$inferInsert)[${str(k)}]`).join("; ");
+    writeValidated(w, sub, `${subInsert}.parse(data)`, `typeof ${table}.$inferInsert${extra === "" ? "" : ` & { ${extra} }`}`);
     tenant.checkInsert();
     let valuesExpr = `{ ...validated${tenant.stamp}, ${discField}: ${valueLit} }`;
     if (remapped.length > 0) {
@@ -466,7 +471,7 @@ function writeTphSubtypeFns(
   if (!changes) return;
   w.blank();
   writeQueryBlock(w, ctx, sub, "update", `export async function update${sub.name}ById(db: Db, ${tenant.param}${pkParams}, data: Partial<${subCreate}>): Promise<${subType} | null> {`, () => {
-    w.line(`const validated = ${subShape}.partial().parse(data) as Record<string, unknown>;`);
+    writeValidated(w, sub, `${subShape}.partial().parse(data) as Record<string, unknown>`, "Record<string, unknown>");
     tenant.checkUpdate(pkArgs, true);
     w.line(`// The discriminator is immutable — a ${sub.name} can never become another subtype.`);
     if (remapped.length === 0) {

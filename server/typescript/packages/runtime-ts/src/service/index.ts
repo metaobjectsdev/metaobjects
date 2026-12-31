@@ -32,6 +32,7 @@ export type { SqlDialect } from "../sql-dialect.js";
 export type { PageSize } from "../drizzle-fastify/list-params.js";
 export type { FilterAllowlist, SortAllowlist } from "../drizzle-fastify/filter-allowlist.js";
 export type { ColumnMap, SubtypeColumnMap, PolymorphicColumnMap } from "../column-map.js";
+export { fromTableRow } from "../column-map.js";
 // The wire mappers a generated service index builds its `<entity>ToWire` from: no framework in them.
 export { timestampWire, timestampWireMapped } from "../timestamp-wire.js";
 export { withWire } from "../wire-format.js";

@@ -1324,10 +1324,11 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         List<String> nonNull = new ArrayList<>();
         for (MetaField f : owner.getMetaFields()) {
             if (SpringGeneratorSupport.isRequired(f) || idSet.contains(f.getName())) {
-                nonNull.add(f.getName());
+                nonNull.add(f.getJsonName());
             }
         }
-        w.line("private static final List<String> IDENTITY_FIELDS = List.of(" + quotedList(identity) + ");");
+        w.line("private static final List<String> IDENTITY_FIELDS = List.of("
+            + quotedList(identity.stream().map(n -> owner.getMetaField(n).getJsonName()).toList()) + ");");
         w.line("private static final Set<String> NON_NULL_FIELDS = Set.of(" + quotedList(nonNull) + ");");
         w.blank();
     }

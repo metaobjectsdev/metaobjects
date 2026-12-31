@@ -25,7 +25,7 @@ import { createBodySchema, createTakesNull, hasInsertRefinements } from "./zod-v
 import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
 import { withExtIfRelative, type RenderContext } from "../render-context.js";
 import { keyColumnsMembers, knownFieldsMembers, paginationMembers, refuseSecretOutput, refuseSentSecrets, restPath, sentRowHiddenNames, wireOptionMembers, writeDeniedColumnsMembers, listExportOption } from "../api-surface.js";
-import { jsonNameColumnMap } from "../naming.js";
+import { jsonNameOf } from "../naming.js";
 import { writeDbType } from "../dialect-module.js";
 import { contractObjectPath, contractOperationsPath, contractSpecifier } from "../contract-walk.js";
 import { toPascalCase } from "../naming.js";
@@ -50,7 +50,7 @@ import {
   type ServiceTransition,
   type ServiceTransitionCommand,
 } from "../service-walk.js";
-import { TsWriter, str } from "../writer/ts-writer.js";
+import { TsWriter, key, str } from "../writer/ts-writer.js";
 import { CodegenError } from "../errors.js";
 import { readsBuiltIns, stampsTenant, type TenantReferenceModel } from "../service-tenancy.js";
 import { formatPolymorphicColumnMap, formatSubtypeColumnMap, formatTargetColumnMap, tphColumnPlan } from "./tph-discriminator.js";
@@ -224,12 +224,12 @@ function emitRequireTenant(w: TsWriter, runtime: string): void {
 }
 
 /** The rows a write's references may name: each is read once, in the tenant's reach, before the write. */
-function emitReferenceChecks(w: TsWriter, refs: readonly TenantReferenceModel[], values: string, current: string | undefined, path: string, ctx: RenderContext, runtime: string): void {
+function emitReferenceChecks(w: TsWriter, obj: MetaObject, refs: readonly TenantReferenceModel[], values: string, current: string | undefined, path: string, ctx: RenderContext, runtime: string): void {
   if (refs.length === 0) return;
   w.line("// A reference names a row this tenant may see; another tenant's answers as one that does not exist.");
   for (const r of refs) {
     const table = w.use(ctx.collectionName(r.target), modulesOf(path, r.target, ctx).entity);
-    const fields = JSON.stringify(r.fields);
+    const fields = JSON.stringify(r.fields.map(([f, target]) => [jsonNameOf(obj.findField(f)!), target]));
     const spec = `{ table: ${table}, fields: ${fields}, scope: ${tenantTerm(w, r.scope, table, runtime, "read")} }`;
     w.line(`await ${w.use("checkReference", runtime)}(tx, ${values}, ${spec}${current === undefined ? "" : `, ${current}`});`);
   }
@@ -308,15 +308,9 @@ function scopeExpr(w: TsWriter, e: ServiceEntity, table: string, runtime: string
 
 /** The TPH and/or `@jsonName` `columnMap` literal for `e`, or undefined when none is needed. */
 function serviceColumnMap(e: ServiceEntity, ctx: RenderContext): string | undefined {
-  if (e.kind !== "entity") return undefined;
   const colPlan = tphColumnPlan(e.storage, ctx.loadedRoot, ctx.columnNamingStrategy);
-  if (colPlan.hasCollisions) {
-    if (e.discriminator !== undefined) return formatSubtypeColumnMap(colPlan, e.obj);
-    return e.hierarchy.length > 1 ? formatPolymorphicColumnMap(colPlan) : undefined;
-  }
-  const jMap = Object.entries(jsonNameColumnMap(e.obj));
-  if (jMap.length === 0) return undefined;
-  return `{ fields: { ${jMap.map(([j, f]) => `${JSON.stringify(j)}: ${JSON.stringify(f)}`).join(", ")} } }`;
+  if (e.discriminator === undefined && e.hierarchy.length > 1) return formatPolymorphicColumnMap(colPlan);
+  return formatSubtypeColumnMap(colPlan, e.obj);
 }
 
 function renderOperation(
@@ -342,7 +336,8 @@ function renderOperation(
   const opOptions = `${w.useType("OpOptions", runtime)}<A>`;
   const opResult = w.useType("OpResult", runtime);
   const dialect = str(ctx.dialect);
-  const lifecycleFields = e.lifecycles.map((l) => l.field);
+  const jsonNameIn = (field: string): string => jsonNameOf(obj.findField(field)!);
+  const lifecycleFields = e.lifecycles.map((l) => jsonNameIn(l.field));
   const keyField = str(e.keyField);
   const id = "id: number | string";
   const addressed = (on: string, reach: TenantReach) => addressedCond(w, e, on, table, runtime, reach);
@@ -410,6 +405,7 @@ function renderOperation(
               ...(exportOption === undefined ? [] : [`export: ${exportOption},`]),
               ...(report ? [] : paginationMembers(obj, ctx.loadedRoot)),
               ...(tenancy === undefined ? [] : [`scope: ${tenantTerm(w, tenancy, table, runtime, "read")},`]),
+              ...(colMap === undefined ? [] : [`columnMap: ${colMap},`]),
             ],
             ";",
           );
@@ -427,7 +423,8 @@ function renderOperation(
     w.block(`export async function ${fn}<A>(deps: ${deps}, ${id}, opts: ${opOptions} = {}): Promise<${opResult}<${row}>> {`, () => {
       w.block(`return ${inReadScope}(deps.db, opts.tx, async (db) => {`, () => {
         emitGuard("db");
-        w.line(`const row = await ${w.use("readOnlyGet", runtime)}(db, ${table}, id, { dialect: ${dialect}${e.keyField !== "id" ? `, idColumn: ${keyField}` : ""}${tenancy === undefined ? "" : `, scope: ${tenantTerm(w, tenancy, table, runtime, "read")}`} });`);
+        const found = `await ${w.use("readOnlyGet", runtime)}(db, ${table}, id, { dialect: ${dialect}${e.keyField !== "id" ? `, idColumn: ${keyField}` : ""}${tenancy === undefined ? "" : `, scope: ${tenantTerm(w, tenancy, table, runtime, "read")}`} })`;
+        w.line(`const row = ${colMap === undefined ? found : `${w.use("fromTableRow", runtime)}(${found}, ${colMap})`};`);
         w.line(`if (row === undefined) ${notFound}();`);
         emitRowCheck("row", "undefined", "db");
         w.line(`return row as ${row};`);
@@ -588,7 +585,7 @@ function renderOperation(
             if (disc !== undefined) w.line(`values[${str(disc.field)}] = ${str(disc.value)};`);
             if (e.lifecycles.length > 0) {
               if (pkg.settings.lifecycleCreate === "initial") {
-                const initials = e.lifecycles.map((l) => `${l.field}: ${str(l.initial ?? "")}`).join(", ");
+                const initials = e.lifecycles.map((l) => `${key(jsonNameIn(l.field))}: ${str(l.initial ?? "")}`).join(", ");
                 w.line(`// rules.lifecycle.create: "initial" — a create starts each lifecycle in its initial state.`);
                 w.line(`${w.use("checkCreateState", runtime)}(values, { ${initials} });`);
               } else {
@@ -596,7 +593,7 @@ function renderOperation(
               }
             }
             if (tenancy !== undefined) {
-              emitReferenceChecks(w, tenancy.references, "values", undefined, path, ctx, runtime);
+              emitReferenceChecks(w, obj, tenancy.references, "values", undefined, path, ctx, runtime);
               if (stampsTenant(tenancy)) w.line(`${w.use("stampTenant", runtime)}(values, ${table}, ${str(tenancy.ownerField)}, tenant);`);
             }
           };
@@ -660,7 +657,7 @@ function renderOperation(
             w.line(`const data: Record<string, unknown> = ${validateBody}(${schema}, given, writeRules);`);
             if (disc !== undefined) w.line(`delete data[${str(disc.field)}];`);
             if (!rowCheck) emitStateCheck();
-            if (tenancy !== undefined) emitReferenceChecks(w, tenancy.references, "data", "current", path, ctx, runtime);
+            if (tenancy !== undefined) emitReferenceChecks(w, obj, tenancy.references, "data", "current", path, ctx, runtime);
           };
           if (tx && rowCheck) emitJudgedInput("data", "patch", emitPrepare, "current", `before${toPascalCase(fn)}`, "patch, current, ctx", undefined, emitStateCheck);
           else {
@@ -1085,7 +1082,7 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
         } else {
           const load = command
             ? `await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect}${colMapArg})`
-            : `await ${w.use("readOne", runtime)}(tx, ${readView ?? table}, cond${readView === undefined ? colMapArg : ""})`;
+            : `await ${w.use("readOne", runtime)}(tx, ${readView ?? table}, cond${colMapArg})`;
           w.line(`const current = (${load}) as ${row} | undefined;`);
           w.line(`if (current === undefined) ${w.use("notFound", runtime)}();`);
           if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(keyedTenant!.ownerField)});`);
