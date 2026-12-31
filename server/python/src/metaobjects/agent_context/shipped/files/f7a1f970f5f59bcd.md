@@ -78,13 +78,14 @@ formatting is client-side in the universal (TS/Angular) web client.
 
 `RoutesGenerator` emits `<Entity>Routes.g.cs` — full CRUD per writable entity
 (`source.rdb @kind="table"`), read-only list/get for a projection/view, and a collection-GET
-for a composite-/no-PK entity — with a `Map<Entity>Routes(this IEndpointRouteBuilder,
-string prefix = "/api")` extension, on the
+for a composite-/no-PK entity — on the
 cross-port REST contract (five CRUD endpoints, `?filter[field][op]=`, `?sort=field:asc`,
-`?limit`/`?offset`, `?withCount=1` envelope, 400/404 envelopes). A TPH `@discriminator`
+`?limit`/`?offset`, `?withCount=1` envelope, 400/404 envelopes). Under `api.guard: "required"`
+(the `dotnet meta init` default), list `ServiceGenerator` beside `RoutesGenerator` so the
+generated extension is `Map<Entity>Routes<TActor>(this IEndpointRouteBuilder, Func<HttpContext, TActor?> actorOf, string prefix = "/api")`. A TPH `@discriminator`
 base emits polymorphic `GET /<base>(+/{id})` plus a per-subtype CRUD set at
 `/<base>/<discriminatorValue lowercased>` (create injects the discriminator, cross-subtype
-get/update/delete → 404). Wire it after registering the context:
+get/update/delete → 404). Wire it after registering the context and policy:
 
 The routes class lives in its entity's package namespace (`acme::blog` → `Acme.Blog`), so add a
 `using` for it:
@@ -92,8 +93,9 @@ The routes class lives in its entity's package namespace (`acme::blog` → `Acme
 ```csharp
 using Acme.Blog;   // the entity's package namespace
 
+builder.Services.AddSingleton<IBlogPolicy<string>, BlogPolicy>();
 var app = builder.Build();
-app.MapAuthorRoutes("/api");   // the generated extension; you pass the prefix at mount time (default "/api")
+app.MapAuthorRoutes<string>(http => http.Request.Headers["x-user"].FirstOrDefault(), "/api");   // prefix defaults to "/api"
 app.Run();
 ```
 
@@ -108,8 +110,11 @@ the Java, Kotlin, and Python backends byte-for-byte.
 
 ### Guarding generated routes and declaring access rules
 
-Stock CRUD endpoints are unauthenticated. Guard the mount with ASP.NET Core authorization —
-no edit to the generated file is needed:
+`dotnet meta init` writes `"api": { "guard": "required" }` in `.metaobjects/config.json`,
+so generated CRUD routes ask `I<Stem>Policy<TActor>` on every verb (`401 unauthenticated`
+with no actor, `403 forbidden` when refused) and require `actorOf` at mount time as shown
+above. In an older project without `api.guard: "required"`, guard the mount with ASP.NET
+Core authorization — no edit to the generated file is needed:
 
 ```csharp
 app.MapGroup("").RequireAuthorization().MapAuthorRoutes("/api");

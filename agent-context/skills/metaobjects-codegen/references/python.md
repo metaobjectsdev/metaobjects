@@ -22,12 +22,11 @@ through the Node `meta` tool — the Python CLI has **no `migrate` subcommand** 
 ## Install
 
 ```bash
-pip install metaobjects                 # provides the `metaobjects` console-script
-# consumer runtime deps (you provide these — codegen does not pin them):
-pip install "pydantic[email]>=2" fastapi
-# the [email] extra is required as soon as any field carries @stringFormat email
-# (including the shipped iam library's User.email): the entity generator types it as
-# EmailStr, which imports email-validator when the model class is defined
+pip install "metaobjects[pydantic]" fastapi uvicorn  # CLI + generated models/routes runtime
+# add pydantic[email] if any field carries @stringFormat email (including the shipped iam
+# library's User.email): the entity generator types it as EmailStr, which imports
+# email-validator when the model class is defined:
+pip install "pydantic[email]>=2"
 ```
 
 ## Run
@@ -39,11 +38,12 @@ generated that the config does not declare.
 ```yaml
 # metaobjects.config.yaml
 metadata: metadata
+outputLayout: package
 templates: prompts         # where template refs resolve from (default: prompts/, else templates/)
 targets:
   app:
     outDir: generated
-    generators: [entity, filter-allowlist, routes]
+    generators: [entity, filter-allowlist, service, routes]
 ```
 
 **Column names come from `naming` in `.metaobjects/config.json`, the one setting every port
@@ -237,14 +237,17 @@ Python codegen emits the **Pydantic models + the FastAPI routers**, but **no ORM
 persistence layer and no runnable server**. Two things you hand-write:
 
 1. **The repository** — each generated router depends on a repository `Protocol`;
-   implement it against your datastore (SQLAlchemy / asyncpg) and inject it.
+   implement it over `metaobjects.runtime.ObjectManagerDb` (with `SqliteDriver` /
+   `PostgresDriver` / `MySqlDriver`) or your own SQLAlchemy / asyncpg layer, and inject it.
 2. **The app entrypoint** — there is no generated `main.py`. Create one and mount the
-   routers:
+   guarded routers (with `outputLayout: package` and `api.guard: "required"`, the
+   `metaobjects init` defaults):
    ```python
    from fastapi import FastAPI
-   from generated.author_router import router as author_router
+   from generated.acme.blog import author_router
    app = FastAPI()
-   app.include_router(author_router)
+   author_router.include(app, policy=my_policy, get_actor=actor_from_request)
+   app.dependency_overrides[author_router.get_repository] = lambda: author_repo
    ```
 
 ## The JSON the routers write

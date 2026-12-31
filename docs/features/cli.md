@@ -582,7 +582,7 @@ apiDocs:                         # optional; options of the `api-docs` generator
 targets:
   api:
     outDir: src/generated/api
-    generators: [entity, filter-allowlist, routes]   # stable names from `metaobjects gen --list`,
+    generators: [entity, filter-allowlist, service, routes]   # stable names from `metaobjects gen --list`,
                                  # or an owned copy as "module:symbol". Nothing runs that is not listed.
   admin:
     outDir: src/generated/admin

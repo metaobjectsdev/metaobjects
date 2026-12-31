@@ -13,10 +13,10 @@ other language port.
 Requires **Python 3.11+**.
 
 ```bash
-pip install metaobjects
+pip install "metaobjects[pydantic]" fastapi uvicorn
 ```
 
-The only runtime dependency is PyYAML.
+The package itself depends only on PyYAML, so `pip install metaobjects` is enough if you only run the loader or CLI without generated Pydantic models or FastAPI routes. For the full end-to-end walkthrough, see [`docs/ports/python.md`](https://github.com/metaobjectsdev/metaobjects/blob/main/docs/ports/python.md).
 
 ## Quick start
 

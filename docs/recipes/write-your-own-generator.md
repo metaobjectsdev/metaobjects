@@ -187,6 +187,8 @@ public static class Generators
     [
         new Codegen.Generators.FieldListGenerator(),
     ];
+
+    public static GenConfig Configure(GenConfig config) => config;
 }
 ```
 
@@ -194,7 +196,7 @@ public static class Generators
 
 ```csharp
 using MetaObjects.Codegen;
-return CodegenCli.Run(args, Generators.All);
+return CodegenCli.Run(args, Generators.All, Generators.Configure);
 ```
 
 `codegen/generators/FieldListGenerator.cs`
