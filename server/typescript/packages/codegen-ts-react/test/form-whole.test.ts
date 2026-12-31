@@ -20,6 +20,7 @@ import { CodegenError, defineConfig, runGen } from "@metaobjectsdev/codegen-ts";
 import { entityFile } from "@metaobjectsdev/codegen-ts/generators";
 import { InMemoryStringSource, MetaDataLoader } from "@metaobjectsdev/metadata";
 import { formFile } from "../src/index.js";
+import { formCompilerOptions } from "./form-compiler-options.js";
 
 setDefaultTimeout(60_000);
 
@@ -67,36 +68,7 @@ async function loadModel(children: Json[]) {
   return root;
 }
 
-const COMPILER_OPTIONS: ts.CompilerOptions = {
-  strict: true,
-  exactOptionalPropertyTypes: true,
-  noUncheckedIndexedAccess: true,
-  verbatimModuleSyntax: true,
-  isolatedModules: true,
-  jsx: ts.JsxEmit.ReactJSX,
-  target: ts.ScriptTarget.ES2022,
-  module: ts.ModuleKind.ESNext,
-  moduleResolution: ts.ModuleResolutionKind.Bundler,
-  lib: ["lib.es2023.d.ts", "lib.dom.d.ts"],
-  types: [],
-  skipLibCheck: true,
-  noEmit: true,
-  paths: {
-    "@metaobjectsdev/runtime-web": [join(CLIENT, "runtime-web", "src", "index.ts")],
-    "@metaobjectsdev/runtime-ts": [join(PACKAGES, "runtime-ts", "src", "index.ts")],
-    "@metaobjectsdev/runtime-ts/*": [join(PACKAGES, "runtime-ts", "src", "*")],
-    "@metaobjectsdev/react": [join(CLIENT, "react", "src", "index.ts")],
-    "@metaobjectsdev/react/*": [join(CLIENT, "react", "src", "*")],
-    "react": [join(CLIENT, "react", "node_modules", "@types", "react")],
-    "react/*": [join(CLIENT, "react", "node_modules", "@types", "react", "*")],
-    "react-hook-form": [join(CLIENT, "react", "node_modules", "react-hook-form")],
-    "@hookform/resolvers/*": [join(CLIENT, "react", "node_modules", "@hookform/resolvers", "*")],
-    "zod": [join(CLIENT, "react", "node_modules", "zod")],
-    "zod/*": [join(CLIENT, "react", "node_modules", "zod", "*")],
-    "drizzle-orm": [join(PACKAGES, "codegen-ts", "node_modules", "drizzle-orm")],
-    "drizzle-orm/*": [join(PACKAGES, "codegen-ts", "node_modules", "drizzle-orm", "*")],
-  },
-};
+const COMPILER_OPTIONS = formCompilerOptions();
 
 function compile(dir: string, files: string[]): string[] {
   const program = ts.createProgram(files.map((f) => join(dir, f)), COMPILER_OPTIONS);
@@ -1101,7 +1073,7 @@ describe("a joined section on an @appendOnly record", () => {
     const section = view.container.querySelector('[data-section="customer.contact"]')!;
     expect(section.textContent).toContain("Acme Corp");
     expect(section.querySelectorAll("input, select, textarea").length).toBe(0);
-  });
+  }, 60_000);
 });
 
 const ORDER_ROW = {

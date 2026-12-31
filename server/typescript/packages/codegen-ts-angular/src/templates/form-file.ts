@@ -126,22 +126,31 @@ function controlValidatorsFor(field: MetaField, validators: () => string): strin
   return out;
 }
 
+/** What a project may ask of one form file. */
+export interface AngularFormFileOptions {
+  /** The form guides the person filling it in, and takes `guided`, `testId`, `optionalMark` and `onCancel`. */
+  readonly guided?: boolean | undefined;
+  /** `entity` is the input of an operation: the form gives its values to the page. */
+  readonly operationInput?: boolean | undefined;
+}
+
 /** The Angular form component for `entity`, as a file. */
-export function renderFormFile(entity: MetaObject, ctx: RenderContext): string {
+export function renderFormFile(entity: MetaObject, ctx: RenderContext, opts: AngularFormFileOptions = {}): string {
   const w = new TsWriter();
-  writeFormFile(w, entity, ctx);
+  writeFormFile(w, entity, ctx, opts);
   return w.toString();
 }
 
 /** Write `<Entity>FormComponent` into `w`. */
-export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContext): void {
+export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContext, opts: AngularFormFileOptions = {}): void {
   assertNoProjectionWriteGroup(entity);
-  const isOpInput = isOperationInputObject(entity, ctx.loadedRoot);
+  const isOpInput = opts.operationInput ?? isOperationInputObject(entity, ctx.loadedRoot);
+  const guided = opts.guided === true;
   const entityName = isOpInput ? ctx.valueObjectEmittedName(entity) : entity.name;
   const entityFileSpec = entityModuleSpecifier(ctx.selfTarget, ctx.entityModuleTarget, effectivePackage(entity), entityName, ctx.extStyle);
 
-  if (modelUsesWholeForms(entity, ctx.loadedRoot)) {
-    writeWholeFormFile(w, entity, entityName, entityFileSpec, isOpInput, ctx);
+  if (guided || isOpInput || modelUsesWholeForms(entity, ctx.loadedRoot)) {
+    writeWholeFormFile(w, entity, entityName, entityFileSpec, isOpInput, guided, ctx);
     return;
   }
 
@@ -201,6 +210,7 @@ function writeWholeFormFile(
   entityName: string,
   entityFileSpec: string,
   isOpInput: boolean,
+  guided: boolean,
   ctx: RenderContext,
 ): void {
   const pkFields = isOpInput ? [] : getPkFields(entity);
@@ -254,6 +264,7 @@ function writeWholeFormFile(
         checks: s.editable ? fieldChecks(s.entries) : [], dependentRules: [...s.dependentRules],
       })),
     } : {}),
+    ...(guided ? { guided: true } : {}),
   };
 
   w.header(
@@ -317,11 +328,18 @@ function writeWholeFormFile(
     w.line(`@${inputDec}() submitLabel?: string;`);
     w.line(`@${inputDec}() fields?: Partial<Record<${entityName}FormFieldKey, (ctx: unknown) => unknown>>;`);
     w.line(`@${inputDec}() sections?: Partial<Record<${entityName}FormSectionKey, (ctx: unknown) => unknown>>;`);
+    if (guided) {
+      const guideOptions = w.useType("WholeFormGuideOptions", ANGULAR);
+      w.line(`@${inputDec}() guided?: boolean;`);
+      w.line(`@${inputDec}() testId?: ${guideOptions}["testId"];`);
+      w.line(`@${inputDec}() optionalMark?: boolean;`);
+      w.line(`@${inputDec}() onCancel?: () => void;`);
+    }
     w.line(`@${outputDec}() readonly done = new ${eventEmitter}<${row}>();`);
     w.line(`controller!: ${ctrl}<${row}>;`);
     w.block("private buildOptions() {", () => {
       const editOptions = compositePk ? "" : "mode: this.mode, id: this.id, defaultValues: this.defaultValues, ";
-      w.line(`return { ${editOptions}parent: this.parent, initialValues: this.initialValues, given: this.given, onSubmit: this.onSubmit, draft: ${isOpInput ? "this.draft ?? false" : "this.draft"}, screens: this.screens, fetcher: this.fetcher, onDone: (saved: ${row}) => this.done.emit(saved) };`);
+      w.line(`return { ${editOptions}parent: this.parent, initialValues: this.initialValues, given: this.given, onSubmit: this.onSubmit, ${guided ? "guided: this.guided, testId: this.testId, optionalMark: this.optionalMark, onCancel: this.onCancel, " : ""}draft: ${isOpInput ? "this.draft ?? false" : "this.draft"}, screens: this.screens, fetcher: this.fetcher, onDone: (saved: ${row}) => this.done.emit(saved) };`);
     });
     w.block("ngOnInit(): void {", () => {
       w.line(`this.controller = new ${ctrl}<${row}>(${camel}FormDescriptor, this.buildOptions());`);
@@ -332,6 +350,7 @@ function writeWholeFormFile(
       w.block(`if (${editChecks}changes["parent"] || changes["initialValues"] || changes["given"] || changes["onSubmit"] || changes["draft"]) {`, () => {
         w.line("this.controller.open(this.buildOptions());");
       });
+      if (guided) w.line("else this.controller.setGuide(this.buildOptions());");
     });
     w.block("ngOnDestroy(): void {", () => { w.line("this.controller?.destroy();"); });
     w.block("submit(): Promise<boolean> {", () => { w.line("return this.controller.submit();"); });

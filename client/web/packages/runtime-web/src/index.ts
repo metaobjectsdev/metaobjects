@@ -164,7 +164,7 @@ export type {
 } from "./screens/places-descriptor.js";
 export type {
   ScreenComponent, PageBindingObject, PageBinding, ScreenPages,
-  DrawSurface, BuiltinDrawKey, DrawContext, DrawRenderer, DrawSurfaces, DrawBinding, ScreenDraw,
+  DrawSurface, BuiltinDrawKey, DrawContext, DrawControlAttributes, DrawRenderer, DrawSurfaces, DrawBinding, ScreenDraw,
   GridPagingMode, GridExportFormat, GridRowActionsMode, ScreenGridConfig,
   FormDraftAdapter, SessionDraftOptions, ScreenFormConfig,
   ScreenModelSpec, ScreensConfig,
@@ -260,3 +260,11 @@ export type {
   PagePresentation,
   RecordPageLayout,
 } from "./screens/page-presentation.js";
+export {
+  FORM_PROBLEM_SLOTS, FORM_SENTENCE_SLOTS,
+  formFieldLabel, formFieldPath, formIssueMessage, formProblemMessage, formSentence, formTestId,
+} from "./screens/form-messages.js";
+export type {
+  FormIssueLike, FormMessageFacts, FormMoneyFormat, FormProblemContext, FormProblemSlot,
+  FormSentenceSlot, FormTestId, FormTestIdPart, FormWords,
+} from "./screens/form-messages.js";

@@ -2,6 +2,7 @@
 // Produces the same `WholeFormConfig`, `EntityMeta`, layout sections, joined to-one sections,
 // reference pickers, and `{ safeParse }` validator shapes that `codegen-ts-react` emits.
 
+import type { FormMoneyFormat, FormProblemSlot } from "./form-messages.js";
 import {
   AUTO_SET_ON_UPDATE, CARDINALITY_ONE, DB_COLUMN_TYPE_JSONB, DOC_ATTR_TITLE,
   FIELD_ATTR_AUTO_SET, FIELD_ATTR_DB_COLUMN_TYPE, FIELD_ATTR_DB_DEFAULT, FIELD_ATTR_DEFAULT,
@@ -52,7 +53,12 @@ export interface RuntimeFormSchemaOptions {
   readonly assignedPkFields?: ReadonlySet<string> | undefined;
 }
 
-export interface RuntimeFormIssue { readonly path: readonly (string | number)[]; readonly message: string }
+export interface RuntimeFormIssue {
+  readonly path: readonly (string | number)[];
+  readonly message: string;
+  /** Which rule failed, and its limit: what a plain message is made from. */
+  readonly params?: { readonly rule: FormProblemSlot; readonly limit?: number; readonly options?: readonly string[] };
+}
 export interface RuntimeFormSchema {
   safeParse(data: unknown):
     | { readonly success: true; readonly data: unknown }
@@ -74,6 +80,7 @@ export interface RuntimeJoinedSectionDescriptor {
   readonly targetUpdatePermission: string; readonly title: string; readonly editable: boolean;
   readonly entries: readonly RuntimeFormFieldEntry[]; readonly editableFields: readonly string[];
   readonly blankFields: readonly string[]; readonly fieldLabels: Readonly<Record<string, string>>;
+  readonly money?: Readonly<Record<string, FormMoneyFormat>> | undefined;
   readonly dependentRules: readonly DependentFieldRule[]; readonly updateSchema: RuntimeFormSchema;
 }
 
@@ -102,6 +109,7 @@ export interface RuntimeWholeFormConfig {
   readonly createEditableFields: readonly string[]; readonly updateEditableFields: readonly string[];
   readonly createBlankFields: readonly string[]; readonly updateBlankFields: readonly string[];
   readonly fieldLabels?: Readonly<Record<string, string>> | undefined;
+  readonly money?: Readonly<Record<string, FormMoneyFormat>> | undefined;
   readonly joinedSections?: readonly RuntimeJoinedSectionDescriptor[] | undefined;
 }
 
@@ -267,14 +275,14 @@ function validateScalarValue(
   if (field.subType === FIELD_SUBTYPE_STRING && isJsonb) return;
 
   if (field.subType === FIELD_SUBTYPE_BOOLEAN) {
-    if (typeof val !== "boolean") issues.push({ path, message: "Must be a boolean" });
+    if (typeof val !== "boolean") issues.push({ path, message: "Must be a boolean", params: { rule: "notValid" } });
     return;
   }
   if (field.subType === FIELD_SUBTYPE_ENUM) {
-    if (typeof val !== "string") { issues.push({ path, message: "Must be text" }); return; }
+    if (typeof val !== "string") { issues.push({ path, message: "Must be text", params: { rule: "notValid" } }); return; }
     const allowed = strList(field.attr(FIELD_ATTR_VALUES));
     if (allowed.length > 0 && !allowed.includes(val)) {
-      issues.push({ path, message: `Must be one of: ${allowed.join(", ")}` });
+      issues.push({ path, message: `Must be one of: ${allowed.join(", ")}`, params: { rule: "notAChoice", options: allowed } });
     }
     return;
   }
@@ -283,16 +291,16 @@ function validateScalarValue(
     if (field.subType === FIELD_SUBTYPE_DECIMAL) {
       if (typeof val === "number" && Number.isFinite(val)) num = val;
       else if (typeof val === "string" && DECIMAL_STR_REGEX.test(val.trim())) num = Number(val);
-      else { issues.push({ path, message: "Must be a number" }); return; }
+      else { issues.push({ path, message: "Must be a number", params: { rule: "notANumber" } }); return; }
     } else if (INT_SUBTYPES.has(field.subType)) {
       if (typeof val !== "number" || !Number.isFinite(val) || !Number.isInteger(val)) {
-        issues.push({ path, message: "Must be an integer" });
+        issues.push({ path, message: "Must be an integer", params: { rule: "notAWholeNumber" } });
         return;
       }
       num = val;
     } else {
       if (typeof val !== "number" || !Number.isFinite(val)) {
-        issues.push({ path, message: "Must be a number" });
+        issues.push({ path, message: "Must be a number", params: { rule: "notANumber" } });
         return;
       }
       num = val;
@@ -300,14 +308,14 @@ function validateScalarValue(
     for (const v of validators) {
       if (v.subType !== VALIDATOR_SUBTYPE_NUMERIC) continue;
       const min = v.attr(VALIDATOR_ATTR_MIN); const max = v.attr(VALIDATOR_ATTR_MAX);
-      if (typeof min === "number" && num < min) issues.push({ path, message: `Must be at least ${min}` });
-      if (typeof max === "number" && num > max) issues.push({ path, message: `Must be at most ${max}` });
+      if (typeof min === "number" && num < min) issues.push({ path, message: `Must be at least ${min}`, params: { rule: "tooSmall", limit: min } });
+      if (typeof max === "number" && num > max) issues.push({ path, message: `Must be at most ${max}`, params: { rule: "tooBig", limit: max } });
     }
     return;
   }
   if (field.subType === FIELD_SUBTYPE_OBJECT) {
     if (typeof val !== "object" || val === null || Array.isArray(val)) {
-      issues.push({ path, message: "Must be an object" });
+      issues.push({ path, message: "Must be an object", params: { rule: "notValid" } });
       return;
     }
     const vo = opts.model !== undefined
@@ -325,7 +333,7 @@ function validateScalarValue(
       const missing = cv === undefined || cv === null || (cv === "" && !allowEmpty);
       if (missing) {
         if (hasRequiredValidator(cf) && !(cv === undefined && hasStartingValue(cf))) {
-          issues.push({ path: [...path, cf.name], message: `${entryLabel(cf, cf.views()[0])} is required` });
+          issues.push({ path: [...path, cf.name], message: `${entryLabel(cf, cf.views()[0])} is required`, params: { rule: "required" } });
         }
         continue;
       }
@@ -335,19 +343,19 @@ function validateScalarValue(
     return;
   }
   if (typeof val !== "string") {
-    issues.push({ path, message: "Must be text" });
+    issues.push({ path, message: "Must be text", params: { rule: "notValid" } });
     return;
   }
   if (field.subType === FIELD_SUBTYPE_URI && field.attr(FIELD_ATTR_LENIENT) !== true) {
-    try { new URL(val); } catch { issues.push({ path, message: "Invalid URL" }); }
+    try { new URL(val); } catch { issues.push({ path, message: "Invalid URL", params: { rule: "wrongFormat" } }); }
   } else if (field.subType === FIELD_SUBTYPE_INET && field.attr(FIELD_ATTR_LENIENT) !== true) {
-    if (!IPV4_REGEX.test(val) && !IPV6_REGEX.test(val)) issues.push({ path, message: "Invalid IP address" });
+    if (!IPV4_REGEX.test(val) && !IPV6_REGEX.test(val)) issues.push({ path, message: "Invalid IP address", params: { rule: "wrongFormat" } });
   } else if (field.subType === FIELD_SUBTYPE_UUID) {
-    if (!UUID_REGEX.test(val)) issues.push({ path, message: "Invalid UUID" });
+    if (!UUID_REGEX.test(val)) issues.push({ path, message: "Invalid UUID", params: { rule: "wrongFormat" } });
   } else if (field.subType === FIELD_SUBTYPE_STRING) {
     const fmt = field.attr(FIELD_ATTR_STRING_FORMAT);
-    if (fmt === STRING_FORMAT_EMAIL && !EMAIL_REGEX.test(val)) issues.push({ path, message: "Invalid email" });
-    else if (fmt === STRING_FORMAT_HOSTNAME && !HOSTNAME_REGEX.test(val)) issues.push({ path, message: "Invalid hostname" });
+    if (fmt === STRING_FORMAT_EMAIL && !EMAIL_REGEX.test(val)) issues.push({ path, message: "Invalid email", params: { rule: "wrongFormat" } });
+    else if (fmt === STRING_FORMAT_HOSTNAME && !HOSTNAME_REGEX.test(val)) issues.push({ path, message: "Invalid hostname", params: { rule: "wrongFormat" } });
     const rawMaxLen = field.attr(FIELD_ATTR_MAX_LENGTH);
     let maxLen = typeof rawMaxLen === "number" ? rawMaxLen : undefined;
     let minLen: number | undefined;
@@ -358,11 +366,11 @@ function validateScalarValue(
         if (typeof max === "number") maxLen = maxLen === undefined ? max : Math.min(maxLen, max);
       } else if (v.subType === VALIDATOR_SUBTYPE_REGEX) {
         const pat = v.attr(VALIDATOR_ATTR_PATTERN);
-        if (typeof pat === "string" && !new RegExp(`^(?:${pat})$`).test(val)) issues.push({ path, message: "Invalid format" });
+        if (typeof pat === "string" && !new RegExp(`^(?:${pat})$`).test(val)) issues.push({ path, message: "Invalid format", params: { rule: "wrongFormat" } });
       }
     }
-    if (minLen !== undefined && val.length < minLen) issues.push({ path, message: `Must be at least ${minLen} characters` });
-    if (maxLen !== undefined && val.length > maxLen) issues.push({ path, message: `Must be ${maxLen} characters or fewer` });
+    if (minLen !== undefined && val.length < minLen) issues.push({ path, message: `Must be at least ${minLen} characters`, params: { rule: "tooShort", limit: minLen } });
+    if (maxLen !== undefined && val.length > maxLen) issues.push({ path, message: `Must be ${maxLen} characters or fewer`, params: { rule: "tooLong", limit: maxLen } });
   }
 }
 
@@ -372,12 +380,12 @@ function validateFieldValue(
   issues: RuntimeFormIssue[], seenVo: Set<string>,
 ): void {
   if (field.isArray) {
-    if (!Array.isArray(val)) { issues.push({ path, message: "Must be an array" }); return; }
+    if (!Array.isArray(val)) { issues.push({ path, message: "Must be an array", params: { rule: "notValid" } }); return; }
     for (const v of validators) {
       if (v.subType !== VALIDATOR_SUBTYPE_ARRAY) continue;
       const min = v.attr(VALIDATOR_ATTR_MIN); const max = v.attr(VALIDATOR_ATTR_MAX);
-      if (typeof min === "number" && val.length < min) issues.push({ path, message: `Must have at least ${min} items` });
-      if (typeof max === "number" && val.length > max) issues.push({ path, message: `Must have at most ${max} items` });
+      if (typeof min === "number" && val.length < min) issues.push({ path, message: `Must have at least ${min} items`, params: { rule: "tooFew", limit: min } });
+      if (typeof max === "number" && val.length > max) issues.push({ path, message: `Must have at most ${max} items`, params: { rule: "tooMany", limit: max } });
     }
     for (let i = 0; i < val.length; i++) {
       validateScalarValue(field, val[i], [...path, i], [], opts, issues, seenVo);
@@ -415,7 +423,7 @@ export function buildFormSchema(
         const isReq = depRequired || insertPkReq || baseReq;
         if (missing) {
           if (isReq && (mode === "create" || field.name in data)) {
-            issues.push({ path: [field.name], message: `${label} is required` });
+            issues.push({ path: [field.name], message: `${label} is required`, params: { rule: "required" } });
           }
           continue;
         }
@@ -449,6 +457,25 @@ function blankFieldsOf(entries: readonly RuntimeFormFieldEntry[]): string[] {
 function lifecycleFieldSet(model: MetaModelRead, object: MetaRead): Set<string> {
   const lineage = lineageOf(model, object);
   return new Set(object.fields().filter((f) => lifecycleTransitionsOf(model, object, f, lineage).length > 0).map((f) => f.name));
+}
+
+/** How the limits of the money fields are written, by field path, into value objects. */
+function moneyFormats(
+  model: MetaModelRead, fields: readonly { readonly field: MetaFieldRead; readonly view?: MetaViewRead | undefined }[],
+  ownerPackage: string | undefined, prefix = "", enclosing: ReadonlySet<MetaRead> = new Set(),
+): Record<string, FormMoneyFormat> {
+  const out: Record<string, FormMoneyFormat> = {};
+  for (const { field, view } of fields) {
+    const path = `${prefix}${field.name}`;
+    const currency = entryCurrency(field, view);
+    if (currency !== undefined) out[path] = currency;
+    if (field.subType !== FIELD_SUBTYPE_OBJECT) continue;
+    const vo = resolveObjectRef(model, field.attr(FIELD_ATTR_OBJECT_REF), ownerPackage ?? model.package);
+    if (vo === undefined || enclosing.has(vo)) continue;
+    const inner = vo.fields().map((f) => ({ field: f, view: f.views()[0] }));
+    Object.assign(out, moneyFormats(model, inner, vo.package ?? ownerPackage, `${path}.`, new Set(enclosing).add(vo)));
+  }
+  return out;
 }
 
 /** Build the runtime form descriptor for an entity or operation `@inputRef` value object. */
@@ -568,6 +595,7 @@ export function buildFormDescriptor(
               const lock = target.fields().find((x) => x.attr(FIELD_ATTR_AUTO_SET) === AUTO_SET_ON_UPDATE)?.name;
               const choiceFields = [...new Set(groupViews(model, target, GROUP_NAME_CHOICE).flatMap((e) => (e.field ? [e.field.name] : [])))];
               const pk = pkFieldsOf(target)[0] ?? "id";
+              const money = moneyFormats(model, targetEntries, target.package);
               const spec: RuntimeJoinedSectionDescriptor = {
                 key: text, relationship: rel.name, fkField, targetEntity: target.name, targetPath: objectAddressOf(model, target),
                 targetPkField: pk, targetChoiceFields: choiceFields.length > 0 ? choiceFields : [pk],
@@ -577,6 +605,7 @@ export function buildFormDescriptor(
                 editable: targetEditable, entries: targetEntries,
                 editableFields: [...targetSeen], blankFields: blankFieldsOf(targetEntries),
                 fieldLabels: Object.fromEntries(targetEntries.map((e) => [e.field.name, e.label])),
+                ...(Object.keys(money).length > 0 ? { money } : {}),
                 dependentRules: targetRules,
                 updateSchema: buildFormSchema(targetEntries, "update", targetRules, { model, ownerPackage: target.package }),
               };
@@ -602,6 +631,7 @@ export function buildFormDescriptor(
   const fieldLabels: Record<string, string> = {};
   for (const e of [...createEntries, ...updateEntries]) if (!(e.field.name in fieldLabels)) fieldLabels[e.field.name] = e.label;
 
+  const money = moneyFormats(model, [...createEntries, ...updateEntries], object.package);
   const schemaOpts: RuntimeFormSchemaOptions = { model, ownerPackage: object.package, assignedPkFields };
   return {
     object: object.name, isOperationInput: isOpInput,
@@ -624,6 +654,7 @@ export function buildFormDescriptor(
       updateEditableFields: [...new Set(updateEntries.filter((e) => e.mode === "input").map((e) => e.field.name))],
       createBlankFields: blankFieldsOf(createEntries), updateBlankFields: blankFieldsOf(updateEntries),
       ...(Object.keys(fieldLabels).length > 0 ? { fieldLabels } : {}),
+      ...(Object.keys(money).length > 0 ? { money } : {}),
       ...(joinedSections.length > 0 ? { joinedSections } : {}),
     },
     createLayout, updateLayout, pickers,

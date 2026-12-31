@@ -3,6 +3,9 @@
   "version": "1.4.0",
   "description": "React runtime for metaobjects: useEntityForm hook and CurrencyInput component.",
   "type": "module",
+  "sideEffects": [
+    "./form.css"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -10,6 +13,11 @@
       "bun": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./record": {
+      "bun": "./src/record.ts",
+      "types": "./dist/record.d.ts",
+      "default": "./dist/record.js"
     },
     "./image-upload": {
       "bun": "./src/image-upload.tsx",

@@ -7,6 +7,7 @@
 // nothing else.
 
 import type { PagePresentation } from "./page-presentation.js";
+import type { FormTestId, FormWords } from "./form-messages.js";
 import type { EntityFetcher } from "../fetcher.js";
 import type { GridPresentation } from "./grid-presentation.js";
 import type { GridStateAdapter, StorageLike } from "./grid-state.js";
@@ -65,6 +66,14 @@ export type BuiltinDrawKey =
   | "empty"
   | "tone";
 
+/** The attributes that tie a form control to its label, its message and its test id. */
+export interface DrawControlAttributes {
+  readonly id?: string;
+  readonly "data-testid"?: string;
+  readonly "aria-invalid"?: boolean;
+  readonly "aria-describedby"?: string;
+}
+
 /** Context passed to a custom value renderer in `draw`. */
 export interface DrawContext {
   readonly surface?: DrawSurface | undefined;
@@ -76,6 +85,8 @@ export interface DrawContext {
   readonly readOnly?: boolean | undefined;
   readonly onChange?: ((value: unknown) => void) | undefined;
   readonly onBlur?: (() => void) | undefined;
+  /** On a form: spread on the control, so its label, its message and a test can find it. */
+  readonly control?: DrawControlAttributes | undefined;
 }
 
 /** A function that draws one value. */
@@ -187,6 +198,16 @@ export function sessionDraft(options: SessionDraftOptions = {}): FormDraftAdapte
 export interface ScreenFormConfig {
   readonly draft?: FormDraftAdapter | undefined;
   readonly warnUnsaved?: boolean | undefined;
+  /**
+   * Guide the person filling in the form: a summary of the problems with a link to each field,
+   * plain messages made from the model, an answer when nothing has changed, and only the changed
+   * fields sent on an edit. Generated forms carry their own setting (`formFile({ guided })`).
+   */
+  readonly guided?: boolean | undefined;
+  /** Name the parts of every form for tests: a prefix, or a function for any other scheme. */
+  readonly testId?: FormTestId | undefined;
+  /** Mark the fields that may be left empty. Off by default. */
+  readonly optionalMark?: boolean | undefined;
 }
 
 /**
@@ -227,6 +248,8 @@ type WordRecordsOf<M extends ScreenModelSpec> = "wordRecords" extends keyof M
     ? M["wordRecords"]
     : Record<string, unknown>
   : Record<string, unknown>;
+/** A typed table also takes a form's sentences; an open one already takes every key. */
+type FormWordsOf<M extends ScreenModelSpec> = string extends WordKeyOf<M> ? unknown : FormWords;
 type PlaceValuesOf<M extends ScreenModelSpec> = "placeValues" extends keyof M
   ? M["placeValues"] extends Partial<Record<string, Readonly<Record<string, unknown>>>>
     ? M["placeValues"]
@@ -271,7 +294,7 @@ export interface ScreensConfig<M extends ScreenModelSpec = ScreenModelSpec> {
   /** How the generated list pages, record pages and drawers look. */
   readonly page?: PagePresentation | undefined;
   readonly form?: ScreenFormConfig | undefined;
-  readonly words?: WordsTable<WordKeyOf<M>, WordRecordsOf<M>> | undefined;
+  readonly words?: (WordsTable<WordKeyOf<M>, WordRecordsOf<M>> & FormWordsOf<M>) | undefined;
 }
 
 /**

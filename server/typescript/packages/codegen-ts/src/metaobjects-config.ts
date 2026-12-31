@@ -286,6 +286,12 @@ export interface MetaobjectsGenConfig extends Omit<ResolvedGenConfig, "dbImport"
    */
   clientDirective?: boolean;
   /**
+   * `true` makes each generated file that needs no form import `@metaobjectsdev/react/record`, so a
+   * page that only shows records and lists does not load the form library, whichever bundler builds
+   * it. Needs `@metaobjectsdev/react` 1.4.1 or later. Default `false`: imports are unchanged.
+   */
+  splitFormLibrary?: boolean;
+  /**
    * Drizzle timestamp column mode. "string" (default) types timestamp columns as
    * ISO-8601 strings (matches the generated Zod + cross-port wire contract); "date"
    * uses drizzle's native JS-Date mode (for consumers whose hand-written code works
@@ -360,6 +366,7 @@ export interface NormalizedMetaobjectsGenConfig
   collectionNameOverrides: Record<string, string>;
   timestampMode: "date" | "string";
   clientDirective: boolean;
+  splitFormLibrary: boolean;
   apiPrefix: string;
   emitAbstractShapes: boolean;
   outputLayout: OutputLayout;
@@ -576,6 +583,7 @@ export function normalizeConfig(config: MetaobjectsGenConfig): NormalizedMetaobj
     // MySQL is the reverse: always "date" (see normalizeTimestampMode).
     timestampMode: normalizeTimestampMode(dialect, config.timestampMode),
     clientDirective: config.clientDirective ?? false,
+    splitFormLibrary: config.splitFormLibrary ?? false,
     apiPrefix: config.apiPrefix ?? "",
     emitAbstractShapes: config.emitAbstractShapes ?? true,
     outputLayout: config.outputLayout ?? DEFAULT_OUTPUT_LAYOUT,

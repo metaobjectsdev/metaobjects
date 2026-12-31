@@ -17,7 +17,7 @@
 //                prepend to it, or replace the call entirely with your own renderer.
 // composes-with: entity.ts (imports the schemas the form validates against).
 
-import type { MetaObject } from "@metaobjectsdev/metadata";
+import { OBJECT_SUBTYPE_VALUE, type MetaObject, type MetaRoot } from "@metaobjectsdev/metadata";
 import {
   perEntity,
   type Generator,
@@ -54,6 +54,20 @@ export interface FormFileOpts {
    * module. A relative specifier is relative to the output root.
    */
   screens?: string | boolean;
+  /**
+   * Whether the form guides the person filling it in: plain messages, a list of the fields that
+   * need a fix with a way to each, a cancel button when the page passes `onCancel`, test ids, an
+   * optional mark, and an edit that sends only what changed. Unset: a form that asks a component
+   * map for its parts is guided when the model has view groups; every other form stays as it was.
+   * `true`: every form is. The page (`guided`) and `screens.form.guided` can turn it off.
+   */
+  guided?: boolean;
+  /**
+   * The value objects that are the input of an operation the app declares with a word of its own.
+   * They get a form like the input of an `operation.*` does. It gives the typed values to the
+   * page's `onSubmit`. `filter` still narrows them.
+   */
+  inputs?: (object: MetaObject) => boolean;
 }
 
 /**
@@ -66,6 +80,9 @@ export interface FormFileOpts {
  */
 export const formFile = function formFile(opts?: FormFileOpts): Generator {
   const userFilter = opts?.filter ?? (() => true);
+  const isInput = (entity: MetaObject, root?: MetaRoot): boolean =>
+    isOperationInputObject(entity, root)
+    || (entity.subType === OBJECT_SUBTYPE_VALUE && !entity.isAbstract && opts?.inputs?.(entity) === true);
   const emit = perEntity((entity, ctx) => {
     if (!ctx.renderContext) {
       throw new Error("form-file: renderContext is required (provided by runGen)");
@@ -77,10 +94,12 @@ export const formFile = function formFile(opts?: FormFileOpts): Generator {
       renderFormFile(entity, ctx.renderContext, {
         componentMap: opts?.componentMap,
         screens: opts?.screens,
+        guided: opts?.guided,
+        operationInput: isInput(entity, ctx.renderContext.loadedRoot),
       }),
       ctx.renderContext.clientDirective,
     );
-    const outName = isOperationInputObject(entity, ctx.renderContext.loadedRoot)
+    const outName = isInput(entity, ctx.renderContext.loadedRoot)
       ? ctx.renderContext.valueObjectEmittedName(entity)
       : entity.name;
     return {
@@ -104,7 +123,7 @@ export const formFile = function formFile(opts?: FormFileOpts): Generator {
       // `hasGeneratedFormTarget` composes `hasGeneratedForm` (per-subtype form for a TPH
       // subtype, NO form for a discriminator base, writable non-projection entity otherwise)
       // with concrete `object.value` inputs referenced by an operation's `@inputRef`.
-      return userFilter(e) && hasGeneratedFormTarget(e);
+      return userFilter(e) && (hasGeneratedFormTarget(e) || isInput(e));
     },
     generate: async (ctx) => {
       assertNoProjectionWriteGroups(

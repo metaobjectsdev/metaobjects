@@ -223,6 +223,10 @@ plus `.input` — so `handleSubmit`, `formState`, `setValue`, etc. are all
 available. Validation runs through `zodResolver` against the generated
 `AuthorInsertSchema`. On edit the form switches to `AuthorUpdateSchema`.
 
+Messages, a problem list, Cancel, test ids and forms for an operation's input are described in
+[`docs/features/ui-catalog.md`](../features/ui-catalog.md#forms-with-every-part), and keeping the form library
+off a page that has no form [below it](../features/ui-catalog.md#pages-with-no-form).
+
 Forms with sections, joined records, pickers and drafts are described in
 [`docs/features/screens-shared-file.md`](../features/screens-shared-file.md#view-groups-groupviews-on-generated-screens).
 

@@ -1,4 +1,4 @@
-import type { MetaObject } from "@metaobjectsdev/metadata";
+import { OBJECT_SUBTYPE_VALUE, type MetaObject } from "@metaobjectsdev/metadata";
 import {
   oncePerRun,
   type Generator,
@@ -18,6 +18,8 @@ import {
 
 export interface AngularBarrelOpts {
   target?: string;
+  /** The predicate passed to `angularFormFile({ inputs })`, so the barrel exports those forms too. */
+  inputs?: (object: MetaObject) => boolean;
 }
 
 function specifierFor(layout: string, pkg: string | undefined, stem: string): string {
@@ -67,8 +69,9 @@ export const barrel = function barrel(opts?: AngularBarrelOpts): Generator {
         if (servesClientTier(e) && wants("angular-record", e, false)) {
           reExport(`${e.name}.record.component`, pkg);
         }
-        if (hasGeneratedFormTarget(e, ctx.loadedRoot) && wants("angular-form", e, true)) {
-          const outName = isOperationInputObject(e, ctx.loadedRoot)
+        const namedInput = e.subType === OBJECT_SUBTYPE_VALUE && !e.isAbstract && opts?.inputs?.(e) === true;
+        if ((namedInput || hasGeneratedFormTarget(e, ctx.loadedRoot)) && wants("angular-form", e, true)) {
+          const outName = namedInput || isOperationInputObject(e, ctx.loadedRoot)
             ? ctx.renderContext.valueObjectEmittedName(e)
             : e.name;
           reExport(`${outName}.form.component`, pkg);

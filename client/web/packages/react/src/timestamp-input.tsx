@@ -17,6 +17,9 @@ export interface TimestampInputProps {
   as?: ComponentType<ReactUiCatalogProps["TextInput"]>;
   name: string;
   id?: string;
+  "data-testid"?: string | undefined;
+  "aria-invalid"?: boolean | undefined;
+  "aria-describedby"?: string | undefined;
   "aria-label"?: string | undefined;
   "aria-required"?: boolean | undefined;
   placeholder?: string | undefined;
@@ -57,6 +60,14 @@ export function TimestampInput({
   if (Input !== undefined) {
     return (
       <Input
+        {...(attributes.id !== undefined
+          ? {
+              id: attributes.id,
+              "data-testid": attributes["data-testid"],
+              "aria-invalid": attributes["aria-invalid"],
+              "aria-describedby": attributes["aria-describedby"],
+            }
+          : {})}
         name={attributes.name}
         aria-label={attributes["aria-label"]}
         placeholder={attributes.placeholder}

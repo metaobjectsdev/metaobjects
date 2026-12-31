@@ -14,6 +14,8 @@ import {
   ReferencePickerField, useWholeEntityForm, type FormSectionRenderer, type JoinedSectionState,
   type WholeFormOptions,
 } from "./form-whole-runtime.js";
+import { controlValueRef } from "./control-value-ref.js";
+import { FormProblems, type FormControlAttributes, type FormFieldAttributes } from "./form-guide.js";
 import { useOptionalMetaModel } from "./meta-model-context.js";
 import type { RecordActionFormProps } from "./record-actions.js";
 import { useResolvedEntityFetcher } from "./record-runtime.js";
@@ -27,6 +29,7 @@ import type { EntityFieldMeta, EntityMeta } from "./use-entity-form.js";
 const INT_FIELDS = new Set<string>(["int", "long"]);
 const FLOAT_FIELDS = new Set<string>(["double", "float"]);
 const noopBlur = (): void => {};
+const NO_ATTRIBUTES = {};
 
 export interface MetaFormProps<TRow extends Record<string, unknown> = Record<string, unknown>>
   extends WholeFormOptions<TRow> {
@@ -47,23 +50,6 @@ function errorMessageOf(errors: Record<string, unknown>, name: string): string |
     return typeof msg === "string" ? msg : undefined;
   }
   return undefined;
-}
-
-function syncElementRef(value: unknown, kind: "text" | "checkbox" | "radio"): UiControlRef {
-  return (rawEl) => {
-    const el = rawEl as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null;
-    if (el === null) return;
-    if (kind === "checkbox" && "checked" in el) {
-      const next = Boolean(value);
-      if (el.checked !== next) el.checked = next;
-    } else if (kind === "radio" && "checked" in el) {
-      const next = el.value === (value == null ? "" : String(value));
-      if (el.checked !== next) el.checked = next;
-    } else {
-      const next = value == null ? "" : String(value);
-      if (el.value !== next) el.value = next;
-    }
-  };
 }
 
 function mergeUiComponents(
@@ -101,15 +87,26 @@ function renderControl(opts: {
   fieldErrors?: Record<string, unknown> | undefined;
   inputName?: string | undefined;
   enclosing?: ReadonlySet<MetaRead> | undefined;
+  /** What a guided form puts on the control of a field path. */
+  control?: ((name: string) => FormControlAttributes) | undefined;
+  /** The path `control` knows the field by, when it is not the input's name. */
+  controlName?: string | undefined;
+  /** What a guided form gives the shell of a field path. */
+  fieldParts?: ((name: string, required: boolean) => FormFieldAttributes) | undefined;
 }): ReactNode {
   const { entry, value, disabled, required, label, picker, isEdit, fetcher, baseUrl, ui, model, ownerPkg, fieldErrors, enclosing } = opts;
   const { field, view, viewKind, currency, options } = entry;
   const name = opts.inputName ?? field.name;
   const onChange = (next: unknown): void => opts.onChange(writableValue(next, isEdit));
+  const attributes: FormControlAttributes | Record<string, never> = opts.control?.(opts.controlName ?? name) ?? NO_ATTRIBUTES;
 
   if (field.isArray) {
     const items = Array.isArray(value) ? value.map((v) => String(v)).join(", ") : "";
-    return <span className="metaobjects-form-readonly" data-array={name}>{items || "—"}</span>;
+    return (
+      <span className="metaobjects-form-readonly" data-array={name} {...attributes} tabIndex={"id" in attributes ? -1 : undefined}>
+        {items || "—"}
+      </span>
+    );
   }
 
   if (picker !== undefined && fetcher !== undefined) {
@@ -120,14 +117,16 @@ function renderControl(opts: {
         numericKey={picker.numericKey} maxLimit={picker.maxLimit} isEdit={isEdit}
         required={required} disabled={disabled} fetcher={fetcher} baseUrl={baseUrl}
         ChoicePicker={ui.ChoicePicker}
+        {...attributes}
       />
     );
   }
   if (viewKind === "checkbox" || field.subType === "boolean") {
     return (
       <ui.Checkbox
+        {...attributes}
         name={name} disabled={disabled} aria-label={label}
-        ref={syncElementRef(value, "checkbox")}
+        ref={controlValueRef(value)}
         onChange={(e: SyntheticEvent) => onChange((e.target as HTMLInputElement).checked)}
         onBlur={noopBlur}
       />
@@ -136,6 +135,7 @@ function renderControl(opts: {
   if (viewKind === "currency" || currency !== undefined) {
     return (
       <CurrencyInput
+        {...attributes}
         name={name} currency={currency?.currency ?? "USD"}
         {...(currency?.locale !== undefined ? { locale: currency.locale } : {})}
         value={typeof value === "number" ? value : null}
@@ -148,6 +148,7 @@ function renderControl(opts: {
   if (field.subType === "timestamp") {
     return (
       <TimestampInput
+        {...attributes}
         name={name} localTime={field.attr("localTime") === true}
         value={typeof value === "string" ? value : undefined}
         onChange={(wire) => onChange(wire === "" ? undefined : wire)}
@@ -158,9 +159,10 @@ function renderControl(opts: {
   if (viewKind === "radio" && options !== undefined && options.length > 0) {
     return (
       <ui.RadioGroup
+        {...attributes}
         name={name} disabled={disabled} aria-label={label}
         options={options.map((v) => ({ value: v, label: humanizeWord(v) }))}
-        ref={syncElementRef(value, "radio")}
+        ref={controlValueRef(value)}
         onChange={(e: SyntheticEvent) => onChange((e.target as HTMLInputElement).value)}
         onBlur={noopBlur}
       />
@@ -169,10 +171,11 @@ function renderControl(opts: {
   if ((viewKind === "dropdown" || (options !== undefined && options.length > 0)) && options !== undefined) {
     return (
       <ui.Select
+        {...attributes}
         name={name} disabled={disabled} aria-label={label}
         options={options.map((v) => ({ value: v, label: humanizeWord(v) }))}
         placeholder="—"
-        ref={syncElementRef(value, "text")}
+        ref={controlValueRef(value)}
         onChange={(e: SyntheticEvent) => {
           const raw = (e.target as HTMLSelectElement).value;
           onChange(raw === "" ? undefined : raw);
@@ -185,9 +188,10 @@ function renderControl(opts: {
     const rawRows = view?.attr("rows");
     return (
       <ui.TextArea
+        {...attributes}
         name={name} disabled={disabled} aria-label={label}
         rows={typeof rawRows === "number" ? rawRows : 4}
-        ref={syncElementRef(value, "text")}
+        ref={controlValueRef(value)}
         onChange={(e: SyntheticEvent) => onChange((e.target as HTMLTextAreaElement).value)}
         onBlur={noopBlur}
       />
@@ -218,10 +222,14 @@ function renderControl(opts: {
               ...(Array.isArray(cValues) ? { options: cValues.map(String) } : {}),
             };
             return (
-              <ui.Field key={cf.name} name={cName} label={cLabel} required={cReq} error={errorMessageOf(nestedErrs, cf.name)}>
+              <ui.Field
+                key={cf.name} name={cName} label={cLabel} required={cReq} error={errorMessageOf(nestedErrs, cf.name)}
+                {...opts.fieldParts?.(cName, cReq || cf.subType === "boolean")}
+              >
                 {renderControl({
                   entry: cEntry, inputName: cName, value: obj[cf.name], disabled, required: cReq, label: cLabel,
                   isEdit, ui, model, ownerPkg: vo.package ?? ownerPkg, fieldErrors: nestedErrs, enclosing: inside,
+                  control: opts.control, fieldParts: opts.fieldParts,
                   onChange: (next) => {
                     const updated: Record<string, unknown> = { ...obj };
                     if (next === undefined || next === null || next === "") delete updated[cf.name];
@@ -248,8 +256,9 @@ function renderControl(opts: {
 
   return (
     <ui.TextInput
+      {...attributes}
       name={name} type={inputType} step={isFloat ? "any" : undefined} inputMode={inputMode} disabled={disabled} aria-label={label}
-      ref={syncElementRef(value, "text")}
+      ref={controlValueRef(value)}
       onChange={(e: SyntheticEvent) => {
         const raw = (e.target as HTMLInputElement).value;
         if (isInt || isFloat) {
@@ -345,7 +354,7 @@ export function MetaForm<TRow extends Record<string, unknown> = Record<string, u
       );
     } else if (customDraw !== undefined) {
       control = customDraw(val, {
-        field: entry.key, record: values, surface: "form",
+        field: entry.key, record: values, surface: "form", control: wf.control(name),
         onChange: (next) => wf.form.setValue(name as never, writableValue(next, wf.isEdit) as never, { shouldDirty: true, shouldValidate: true }),
       });
     } else {
@@ -354,11 +363,14 @@ export function MetaForm<TRow extends Record<string, unknown> = Record<string, u
         onChange: (next) => wf.form.setValue(name as never, next as never, { shouldDirty: true }),
         picker: descriptor.pickers[name], isEdit: wf.isEdit,
         fetcher: wf.fetcher, baseUrl: wf.baseUrl, ui, model, ownerPkg: objectMeta?.package,
-        fieldErrors: errors,
+        fieldErrors: errors, control: wf.control, fieldParts: wf.fieldProps,
       });
     }
     return (
-      <ui.Field key={entry.key} name={name} label={label} required={req && !isReadOnly} error={err}>
+      <ui.Field
+        key={entry.key} name={name} label={label} required={req && !isReadOnly} error={err}
+        {...(isReadOnly ? {} : wf.fieldProps(name, req || entry.field.subType === "boolean"))}
+      >
         {control}
       </ui.Field>
     );
@@ -387,7 +399,10 @@ export function MetaForm<TRow extends Record<string, unknown> = Record<string, u
             const ro = js.readOnly || entry.mode === "readOnly";
             const req = entry.required || js.isRequired(fname);
             return (
-              <ui.Field key={entry.key} name={`${spec.key}.${fname}`} label={fLabel} required={req && !ro} error={js.errors[fname]}>
+              <ui.Field
+                key={entry.key} name={`${spec.key}.${fname}`} label={fLabel} required={req && !ro} error={js.errors[fname]}
+                {...(ro ? {} : wf.fieldProps(`${spec.key}.${fname}`, req || entry.field.subType === "boolean"))}
+              >
                 {ro ? (
                   <span className="metaobjects-form-readonly">
                     {renderRecordFieldValue(wf.draw, entry.viewKind, fVal, { field: entry.key, record: js.values }, entry.currency)}
@@ -396,6 +411,7 @@ export function MetaForm<TRow extends Record<string, unknown> = Record<string, u
                   entry, value: fVal, disabled: wf.isSaving, required: req, label: fLabel,
                   onChange: (next) => js.setValue(fname, next), isEdit: true,
                   fetcher: wf.fetcher, baseUrl: wf.baseUrl, ui, model,
+                  control: wf.control, controlName: `${spec.key}.${fname}`,
                 })}
               </ui.Field>
             );
@@ -424,7 +440,8 @@ export function MetaForm<TRow extends Record<string, unknown> = Record<string, u
   const canSubmit = descriptor.isOperationInput || !wf.isEdit || descriptor.config.editable;
 
   return (
-    <ui.Form entity={descriptor.object} onSubmit={wf.handleSubmit} className={formOpts.className}>
+    <ui.Form entity={descriptor.object} onSubmit={wf.handleSubmit} className={formOpts.className} testId={wf.testId("form")} {...(wf.guided ? { noValidate: true } : {})}>
+      {wf.guided && <FormProblems form={wf} components={ui} />}
       {wf.hasDraft && (
         <ui.Notice
           tone="info"
@@ -447,9 +464,12 @@ export function MetaForm<TRow extends Record<string, unknown> = Record<string, u
       {layout.map(renderNode)}
       {canSubmit && (
         <ui.FormActions>
-          <ui.Button type="submit" variant="primary" disabled={wf.isSaving}>
+          <ui.Button type="submit" variant="primary" disabled={wf.isSaving} testId={wf.testId("save")}>
             {wf.isSaving ? "Saving…" : submitLabel}
           </ui.Button>
+          {wf.cancel !== undefined && (
+            <ui.Button type="button" onClick={wf.cancel} testId={wf.testId("cancel")}>{wf.cancelLabel}</ui.Button>
+          )}
         </ui.FormActions>
       )}
     </ui.Form>
