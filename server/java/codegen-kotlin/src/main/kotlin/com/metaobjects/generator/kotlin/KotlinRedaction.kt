@@ -35,8 +35,9 @@ object KotlinRedaction {
              */
             private fun stripCredentials(mapper: ObjectMapper, row: Any, vararg hidden: String): com.fasterxml.jackson.databind.node.ObjectNode {
                 val node = mapper.valueToTree<com.fasterxml.jackson.databind.node.ObjectNode>(row)
-                node.remove(credentialWireKeys.computeIfAbsent(Triple(mapper, row.javaClass, hidden.toList())) { credentialKeysOf(mapper, row.javaClass, hidden) })
-                val spelled = hidden.map { normalizedKey(it) }.toSet()
+                val wireKeys = credentialWireKeys.computeIfAbsent(Triple(mapper, row.javaClass, hidden.toList())) { credentialKeysOf(mapper, row.javaClass, hidden) }
+                node.remove(wireKeys)
+                val spelled = wireKeys.map { normalizedKey(it) }.toSet()
                 node.remove(node.fieldNames().asSequence().filter { normalizedKey(it) in spelled }.toList())
                 return node
             }

@@ -113,7 +113,7 @@ object KotlinOutputFormatSpecEmitter {
      * instruction-or-null, nested-or-null)`
      */
     private fun promptFieldLiteral(field: MetaField<*>, isJson: Boolean): String {
-        val name = if (isJson) KotlinNaming.jsonName(field) else field.name
+        val name = if (isJson) KotlinNaming.fieldNamesOf(field).json else field.name
         val required = KotlinExtractSchemaEmitter.isRequired(field)
         // ADR-0039: resolving array-ness (isArray is the own-only native flag).
         val array = field.isArrayType()

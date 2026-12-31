@@ -159,13 +159,15 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
                         objectMapper.treeToValue(given, type)
                     } catch (e: Exception) {
                         val issues = MetaValidationIssues.Collector()
+                        val propsByWire = objectMapper.deserializationConfig.introspect(objectMapper.constructType(type))
+                            .findProperties().associate { it.name to (it.field?.name ?: it.internalName) }
                         for (name in known) {
                             val node = given.get(name)
                             if (node == null || node.isNull) {
                                 if (name in required) issues.add("invalid_type", listOf(name), "field '" + name + "' is required")
                                 continue
                             }
-                            val property = if (name == "class") "class_" else if (name.all { it == '_' }) "field_" else name
+                            val property = propsByWire[name] ?: if (name == "class") "class_" else if (name.all { it == '_' }) "field_" else name
                             val member = objectMapper.typeFactory.constructType(type.getDeclaredField(property).genericType)
                             val value: Any? = issues.bind(name) { objectMapper.readValue<Any?>(objectMapper.treeAsTokens(node), member) }
                             if (value != null) issues.addAt(validator.validateValue(type, property, value), name)
@@ -198,9 +200,9 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
                         first = false
                         w.doc("The members `${op.name()}`'s input declares, and those a body must carry.")
                         w.line("val ${knownConstant(op)}: Set<String> = setOf(" +
-                            inputMembers(op).joinToString(", ") { KotlinWriter.str(KotlinNaming.jsonName(it)) } + ")")
+                            inputMembers(op).joinToString(", ") { KotlinNaming.fieldNamesOf(it).jsonLit } + ")")
                         w.line("val ${requiredConstant(op)}: Set<String> = setOf(" +
-                            inputMembers(op).filter { mustBeSent(it) }.joinToString(", ") { KotlinWriter.str(KotlinNaming.jsonName(it)) } + ")")
+                            inputMembers(op).filter { mustBeSent(it) }.joinToString(", ") { KotlinNaming.fieldNamesOf(it).jsonLit } + ")")
                     }
                 }
             }
@@ -261,7 +263,7 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
             } else {
                 w.line("val given = objectOf(body)")
             }
-            op.inputKeyField()?.let {
+            op.inputKeyJsonName()?.let {
                 w.line("// The key is the path's: it replaces any the input names.")
                 w.line("given.set<JsonNode>(${KotlinWriter.str(it)}, objectMapper.valueToTree(${pathParam(key!!)}))")
             }
@@ -289,7 +291,7 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
         } else {
             val hidden = hiddenOf(op)
             SentSecrets.refuse("operation \"${op.name()}\"", rowsOf(op), hidden) { true }
-            val names = hidden.joinToString(", ") { "\"$it\"" }
+            val names = hidden.joinToString(", ") { KotlinWriter.str(KotlinNaming.propertyName(it)) }
             w.line(
                 when {
                     hidden.isEmpty() -> "return ResponseEntity.ok($call)"

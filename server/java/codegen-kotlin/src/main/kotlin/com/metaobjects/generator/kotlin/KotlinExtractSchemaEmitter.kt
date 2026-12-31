@@ -131,7 +131,7 @@ object KotlinExtractSchemaEmitter {
                     w.line("val __m = linkedMapOf<String, Any?>(")
                     w.indented {
                         for (field in fields) {
-                            w.line("${KotlinWriter.str(field.name)} to ${strictArg(field, vo, provided)},")
+                            w.line("${KotlinNaming.fieldNamesOf(field).jsonLit} to ${strictArg(field, vo, provided)},")
                         }
                     }
                     w.line(")")

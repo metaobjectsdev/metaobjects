@@ -139,7 +139,7 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
             else -> fields.filter { KotlinGenUtil.isCredentialField(it) }.map { it.name }.toSet() +
                 if (com.metaobjects.generator.util.GeneratorUtil.isReport(entity)) KotlinGenUtil.reportCredentialNames(entity) else emptyList()
         }
-        val credJsonNames: Set<String> = fields.filter { it.name in credentials }.map { KotlinNaming.jsonName(it) }.toSet()
+        val credJsonNames: Set<String> = fields.filter { it.name in credentials }.map { KotlinNaming.fieldNamesOf(it).json }.toSet()
         fun routeOps(route: MetaObject): Map<String, Set<String>> {
             val requestKeys = RestSurfaceGate.requestKeyFieldNames(route, loader)
             return if (tphBase) computeFilterableOps(fields, credentials, requestKeys)
@@ -161,7 +161,7 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
             render(
                 pkg, shortName, className, opsByField, fields,
                 KotlinGenUtil.sortableFields(entity, credentials),
-                fields.map { KotlinNaming.jsonName(it) }.distinct().filterNot { it in credJsonNames },
+                fields.map { KotlinNaming.fieldNamesOf(it).json }.distinct().filterNot { it in credJsonNames },
                 entityTextCases,
                 routeOpsBySuffix,
             ),
@@ -206,7 +206,7 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
                 w.line(
                     "val RULES$suffix: Map<String, ListFilterRule> = ",
                     map(ops.map { (name, fieldOps) ->
-                        listOf(KotlinWriter.str(name), " to ", rule(fields.first { KotlinNaming.jsonName(it) == name || it.name == name }, fieldOps))
+                        listOf(KotlinWriter.str(name), " to ", rule(fields.first { KotlinNaming.fieldNamesOf(it).json == name }, fieldOps))
                     }),
                 )
                 w.blank()
@@ -214,7 +214,7 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
             w.line(
                 "val SORT: Map<String, ListSortRule> = ",
                 map(sortFields.map { f ->
-                    listOf(KotlinWriter.str(KotlinNaming.jsonName(f)), " to ", KotlinGenUtil.sortRuleExpr(f, entityTextCases))
+                    listOf(KotlinNaming.fieldNamesOf(f).jsonLit, " to ", KotlinGenUtil.sortRuleExpr(f, entityTextCases))
                 }),
             )
             w.blank()
@@ -315,7 +315,7 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
                 if (!declared && !requestKey) continue
                 val ops = if (requestKey) RestSurfaceGate.requestKeyOps(opsForField(field)) else opsForField(field)
                 if (ops.isEmpty()) continue
-                out.putIfAbsent(KotlinNaming.jsonName(field), ops) // dedup base/subtype column names
+                out.putIfAbsent(KotlinNaming.fieldNamesOf(field).json, ops) // dedup base/subtype column names
             }
             return out
         }

@@ -185,8 +185,14 @@ open class KotlinReportExportGenerator : MultiFileDirectGeneratorBase<MetaObject
             w.line("const val SEGMENT: String = ", KotlinWriter.str(segment))
             w.blank()
             w.doc("The derived fields, in order: the CSV header row and the XML element names.")
-            w.line("val FIELDS: List<String> = ", KotlinWriter.call("listOf", *fields.map { KotlinWriter.str(it.name) }.toTypedArray()))
+            w.line("val FIELDS: List<String> = ", KotlinWriter.call("listOf", *fields.map { KotlinNaming.fieldNamesOf(it).jsonLit }.toTypedArray()))
             w.blank()
+            val hasRenamed = fields.any { KotlinNaming.fieldNamesOf(it).json != it.name }
+            if (hasRenamed) {
+                w.doc("The XML element names (model names, independent of @jsonName).")
+                w.line("val XML_FIELDS: List<String> = ", KotlinWriter.call("listOf", *fields.map { KotlinWriter.str(it.name) }.toTypedArray()))
+                w.blank()
+            }
             w.doc(
                 "One row's cells in wire form: currency as integer minor units, a date as YYYY-MM-DD,",
                 "a decimal as the wire setting writes it, a boolean as true/false, null as null.",
@@ -200,7 +206,7 @@ open class KotlinReportExportGenerator : MultiFileDirectGeneratorBase<MetaObject
             w.line("fun csv(rows: List<$shortName>): ByteArray = $x.csv(FIELDS, rows.map { cells(it) })")
             w.blank()
             w.doc("The rows as XML bytes (UTF-8, no declaration).")
-            w.line("fun xml(rows: List<$shortName>): ByteArray = $x.xml(ROOT, FIELDS, rows.map { cells(it) })")
+            w.line("fun xml(rows: List<$shortName>): ByteArray = $x.xml(ROOT, ${if (hasRenamed) "XML_FIELDS" else "FIELDS"}, rows.map { cells(it) })")
             w.blank()
             w.doc("Whether [format] names a wired format. Case-sensitive; null and empty are not.")
             w.line("fun isFormat(format: String?): Boolean = $x.isFormat(format)")
@@ -255,7 +261,7 @@ open class KotlinReportExportGenerator : MultiFileDirectGeneratorBase<MetaObject
             w.line("const val SEGMENT: String = ", KotlinWriter.str(segment))
             w.blank()
             w.doc("The exported columns, in order: the CSV header row.")
-            w.line("val FIELDS: List<String> = ", KotlinWriter.call("listOf", *fields.map { KotlinWriter.str(it.name) }.toTypedArray()))
+            w.line("val FIELDS: List<String> = ", KotlinWriter.call("listOf", *fields.map { KotlinNaming.fieldNamesOf(it).jsonLit }.toTypedArray()))
             w.blank()
             w.doc("One row's cells in wire form.")
             w.line(
