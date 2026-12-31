@@ -15,6 +15,8 @@ import {
   VALIDATOR_ATTR_MIN, VALIDATOR_ATTR_MAX, VALIDATOR_ATTR_PATTERN,
   VALIDATOR_SUBTYPE_NUMERIC, VALIDATOR_SUBTYPE_ARRAY,
   FIELD_SUBTYPE_URI, FIELD_SUBTYPE_INET, FIELD_ATTR_LENIENT, FIELD_SUBTYPE_DURATION,
+  FIELD_SUBTYPE_ENUM, FIELD_SUBTYPE_TIMESTAMP, FIELD_SUBTYPE_DATE, FIELD_SUBTYPE_TIME,
+  FIELD_ATTR_VALUES,
   IDENTITY_ATTR_FIELDS, IDENTITY_ATTR_GENERATION, GENERATION_INCREMENT, GENERATION_UUID,
 } from "@metaobjectsdev/metadata";
 import type { ValidationFailure } from "./errors.js";
@@ -320,23 +322,124 @@ function comparable(value: unknown): number | bigint | undefined {
   return undefined;
 }
 
-function checkType(subType: string, value: unknown): string | null {
+function checkType(field: MetaData, value: unknown, label: string): ValidationFailure | null {
+  const subType = field.subType;
+  if (subType === FIELD_SUBTYPE_ENUM) {
+    // Membership is against the member SYMBOLS of `@values` — the same list the
+    // generated `z.enum([...])` checks — even for an int-backed enum: the write
+    // contract hands the codec the symbol (type-coercer.ts encodes it afterwards),
+    // so a stored integer is not a member here. An enum with no `@values` declares
+    // no membership — the generated check falls back to `z.string()` — so any
+    // string passes and nothing else does.
+    const members = enumMembersOf(field);
+    if (members === undefined) {
+      return typeof value === "string" ? null : typeFailure(label, value, subType, "must be a string");
+    }
+    if (typeof value !== "string" || !members.includes(value)) {
+      return {
+        field: label, rule: "type",
+        message: `'${label}' must be one of: ${members.join(", ")}`,
+        expected: members, received: value,
+      };
+    }
+    return null;
+  }
   if (subType === FIELD_SUBTYPE_STRING || subType === FIELD_SUBTYPE_UUID
       || subType === FIELD_SUBTYPE_URI || subType === FIELD_SUBTYPE_INET
       || subType === FIELD_SUBTYPE_DURATION) {
-    if (typeof value !== "string") return `expected string`;
+    if (typeof value !== "string") return typeFailure(label, value, subType, "must be a string");
   } else if (NUMERIC_FIELD_SUBTYPES.has(subType)) {
-    if (typeof value !== "number") return `expected number`;
+    if (typeof value !== "number") return typeFailure(label, value, subType, "must be a number");
+    // A JS `number` that is not whole is not an int: 1.5, NaN and Infinity are
+    // refused here as `z.number().int()` refuses them (its `.int()` fails on all three).
+    if (subType === FIELD_SUBTYPE_INT && !Number.isInteger(value)) return wholeNumberFailure(label, value);
   } else if (INT64_FIELD_SUBTYPES.has(subType)) {
     // number (in-band) | bigint | base-10 integer string (full int64 fidelity).
-    if (typeof value === "number" || typeof value === "bigint") return null;
+    if (typeof value === "number") {
+      // The same hole field.int had: an in-band number that is not whole.
+      return Number.isInteger(value) ? null : wholeNumberFailure(label, value);
+    }
+    if (typeof value === "bigint") return null;
     if (typeof value === "string" && INT64_STRING_RE.test(value)) return null;
-    return `expected a 64-bit integer (number, bigint, or numeric string)`;
+    return typeFailure(label, value, subType, "must be a 64-bit integer (number, bigint, or numeric string)");
   } else if (subType === FIELD_SUBTYPE_BOOLEAN) {
-    if (typeof value !== "boolean") return `expected boolean`;
+    if (typeof value !== "boolean") return typeFailure(label, value, subType, "must be a boolean");
   }
   return null;
 }
+
+/** A declared-type failure. Every message here names the field — `'label' …` — as every
+ *  other message in this file does (the old bare `expected string` left it out). */
+function typeFailure(label: string, value: unknown, subType: string, what: string): ValidationFailure {
+  return { field: label, rule: "type", message: `'${label}' ${what}`, expected: subType, received: typeof value };
+}
+
+function wholeNumberFailure(label: string, value: number): ValidationFailure {
+  return {
+    field: label, rule: "type",
+    message: `'${label}' must be a whole number (got ${String(value)})`,
+    expected: "integer", received: value,
+  };
+}
+
+/** The declared member symbols of a `field.enum` (`@values`, ADR-0039: resolving), or
+ *  undefined when it declares none. The same read codegen-ts's `enumValues`
+ *  (enum-meta.ts) makes and the generated `z.enum([...])` checks against; mirrored,
+ *  not imported, because runtime-ts must not depend on a codegen package — the reason
+ *  type-coercer.ts mirrors `intValueMapOf` beside it. */
+function enumMembersOf(field: MetaData): readonly string[] | undefined {
+  if (field.subType !== FIELD_SUBTYPE_ENUM) return undefined;
+  const values = field.attr(FIELD_ATTR_VALUES);
+  if (!Array.isArray(values)) return undefined;
+  return values.map((v) => String(v));
+}
+
+// The calendar/clock subtypes and the wire rule the GENERATED write check enforces for
+// each. codegen-ts/src/templates/date-time-regex.ts holds the rule and says why (Zod 3/4
+// parity, calendar-exactness, and the spellings the runtime ITSELF produces, which must
+// all pass or round-trips break); mirrored here because runtime-ts must not depend on a
+// codegen package. The portable time rule is used: the generated MySQL shape additionally
+// refuses an offset, and the row check does not know the dialect.
+const TIME_OF_DAY = "(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?";
+const UTC_OFFSET = "(?:[Zz]|[+-](?:[01]\\d|2[0-3])(?::?[0-5]\\d)?)?";
+// 31-day months, 30-day months, February 1–28 in any year, and February 29 in a leap
+// year: `YY` + a multiple of 4 other than `00`, or a multiple-of-4 century + `00`.
+const DAY_IN_MONTH =
+  "(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|02-(?:0[1-9]|1\\d|2[0-8]))";
+const LEAP_YEAR = "(?:\\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)";
+const CALENDAR_DATE = `(?:\\d{4}-${DAY_IN_MONTH}|${LEAP_YEAR}-02-29)`;
+
+interface TemporalContract {
+  /** The generated check's format rule, anchored. */
+  format: RegExp;
+  /** The generated check's message for text outside the format. */
+  message: string;
+  /** The value's kind, for the Invalid-Date message. */
+  noun: string;
+  /** What the field takes, for the neither-text-nor-Date message. */
+  want: string;
+}
+
+const TEMPORAL_CONTRACTS: Readonly<Record<string, TemporalContract>> = {
+  [FIELD_SUBTYPE_DATE]: {
+    format: new RegExp(`^${CALENDAR_DATE}$`),
+    message: "must be an ISO date (YYYY-MM-DD)",
+    noun: "date",
+    want: "a Date or an ISO date (YYYY-MM-DD) string",
+  },
+  [FIELD_SUBTYPE_TIME]: {
+    format: new RegExp(`^${TIME_OF_DAY}${UTC_OFFSET}$`),
+    message: "must be a time of day (HH:MM[:SS[.fff]], optional offset)",
+    noun: "time",
+    want: "a Date or a time-of-day (HH:MM[:SS[.fff]]) string",
+  },
+  [FIELD_SUBTYPE_TIMESTAMP]: {
+    format: new RegExp(`^${CALENDAR_DATE}(?:[Tt ]${TIME_OF_DAY}${UTC_OFFSET})?$`),
+    message: "must be an ISO 8601 timestamp (YYYY-MM-DD[THH:MM[:SS[.fff]]][Z|±HH:MM])",
+    noun: "timestamp",
+    want: "a Date or an ISO-8601 timestamp string",
+  },
+};
 
 /**
  * ADR-0019 Amendment 1 (W2, W3) on a write: a decimal is a string in the JSON-number grammar or a
@@ -373,15 +476,9 @@ function decimalErrors(field: MetaData, value: unknown, label: string): Validati
 function scalarErrors(field: MetaData, value: unknown, required: boolean, label: string): ValidationFailure[] {
   const errors: ValidationFailure[] = [];
   if (field.subType === FIELD_SUBTYPE_DECIMAL) return decimalErrors(field, value, label);
-  const typeError = checkType(field.subType, value);
+  const typeError = checkType(field, value, label);
   if (typeError !== null) {
-    errors.push({
-      field: label,
-      rule: "type",
-      message: typeError,
-      expected: field.subType,
-      received: typeof value,
-    });
+    errors.push(typeError);
     return errors;
   }
 
@@ -492,6 +589,38 @@ function scalarErrors(field: MetaData, value: unknown, required: boolean, label:
       message: `'${label}' must be an ISO-8601 duration such as PT1H30M (no years or months)`,
       expected: "duration", received: value,
     });
+  }
+
+  // field.timestamp / field.date / field.time — the calendar/clock rule the generated
+  // write check enforces (TEMPORAL_CONTRACTS). A valid `Date` passes; text must match the
+  // format; an Invalid Date and any other value are refused. coerceRowOnWrite turns
+  // timestamp TEXT into a Date on MySQL and nothing else — it never makes a time out of a
+  // number — so a finite number is refused too, as the generated check refuses it.
+  const temporal = TEMPORAL_CONTRACTS[field.subType];
+  if (temporal !== undefined) {
+    if (value instanceof Date) {
+      if (Number.isNaN(value.getTime())) {
+        errors.push({
+          field: label, rule: "type",
+          message: `'${label}' must be a valid ${temporal.noun}`,
+          expected: field.subType, received: "Invalid Date",
+        });
+      }
+    } else if (typeof value === "string") {
+      if (!temporal.format.test(value)) {
+        errors.push({
+          field: label, rule: "format",
+          message: `'${label}' ${temporal.message}`,
+          expected: field.subType, received: value,
+        });
+      }
+    } else {
+      errors.push({
+        field: label, rule: "type",
+        message: `'${label}' must be ${temporal.want}`,
+        expected: field.subType, received: typeof value,
+      });
+    }
   }
   return errors;
 }
