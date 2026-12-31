@@ -165,6 +165,23 @@ starts anything, since nothing could ask the page there. So `compose.yaml` has n
 `docker compose ps` shows no health for it, and nothing asks the page between deployments. A `HEALTHCHECK` the
 image has of its own still runs, and `deploy.sh` does not wait for it on a process the model declares.
 
+#### An app that loads its own keys
+
+With `"loadKeys": true` on an app, each of its containers starts through `load-keys.sh`, which is written into
+`compose.yaml`, and then becomes the app's own command
+([how it works](../../docs/features/deployments.md#an-app-that-gets-its-own-keys)). `deploy.sh` no longer
+needs the app's keys, only the login of the store, which Compose hands over in `/run/secrets`. What to know:
+
+- The image has to hold `sh` and `awk`, and for Infisical `curl` with the certificates it trusts. Docker Compose
+  has to be 2.23.1 or newer.
+- A store at `localhost` is refused, since that is the container itself. A relay on Docker's machine is
+  `http://host.docker.internal:<port>`.
+- A private file is mounted read-only. The user of the container has to own it.
+- `@healthCommand` runs beside the app, without its keys.
+- A process with no health check has to stay up for 15 seconds instead of 5, so a store that does not answer is not
+  mistaken for a good start.
+- After changing the login, run `docker compose up -d --force-recreate`. A changed key is read at the next start.
+
 #### Where a restart rule differs from the systemd pack's
 
 - **After `control.sh stop`**, both leave the process stopped, also after a reboot, until `start` or the next deploy.
@@ -376,6 +393,7 @@ proxy, ingress, or host in front of the published port (see
 |---|---|
 | `ERR_COMPOSE_SERVICE_CLASH` | Two services of one project would share a name (a resource and an app of one system spelled alike), two projects would share one directory, or one variable would hold two different values. Also a name that a project, service or script cannot carry, because it holds anything but letters, digits, `.`, `_` and `-`. Every case is listed |
 | `ERR_COMPOSE_VOLUME` | A volume cannot be mounted as the settings have it: they name a `product` for it (this pack makes plain Docker volumes only), or a `hostPath` that is not absolute or not marked `provision: "existing"`, or the volume is kept on another target than the app that uses it. Every case is listed |
+| `ERR_COMPOSE_KEYS` | An app with `loadKeys` cannot load its keys: a store with no `project` or no `path`, a store address that no container can reach, a process with no command to start, or no key in a store that can be asked. Every case is listed |
 
 The names contract's `ERR_NAMES_CLASH` and the provisioning script's refusals reach the generator
 unchanged. A model with no object is not generated at all by `meta gen` (plan row ES1).

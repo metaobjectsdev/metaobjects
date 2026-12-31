@@ -15,7 +15,7 @@ The generator writes files and stops: MetaObjects never talks to Railway or to a
 scripts do, with the `railway` CLI, when someone runs them. They read each secret from the environment variable
 of its name, so any key store works through its own command
 ([secrets](../../docs/features/deployments.md#secrets)). `"reader": "keys-axi"` on an Infisical store makes them
-fetch each key with that tool instead.
+fetch each key with that tool instead, and `"reader": "file"` on an `env-file` store makes them read a private file on your machine.
 
 **Coming from `deployment.railway`?** The steps are in [CHANGELOG.md](CHANGELOG.md#moving-off-deploymentrailway).
 
@@ -75,6 +75,7 @@ there. `railwayFiles({ dir })` puts the tree in a subdirectory.
 | app `tag`, `digest` | The tag of a `build.image`, or its exact digest (`sha256:…`), which wins |
 | app `requireReleaseTag`, `requireImageDigest` | Stricter rules for production: [what production refuses](../delivery/README.md#what-production-refuses) |
 | app `replicas` | How many copies run. 1 unless set |
+| app `loadKeys` | `true`: the app's start command first checks that every key it needs is set on Railway, and stops with the name of one that is not. No key store is asked: `sync-secrets.sh` puts the keys there, and says which optional ones it left out. The app needs a `runtime.process` with a `@command`, and its image a shell. [How it works](../../docs/features/deployments.md#an-app-that-gets-its-own-keys) |
 
 The rest is the shared settings format ([docs/features/settings.md](../../docs/features/settings.md)):
 `apps` gives cross-environment app settings, `environments.<Env>.resources` gives per-environment

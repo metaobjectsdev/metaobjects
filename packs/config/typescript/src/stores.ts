@@ -10,7 +10,7 @@
  */
 import { join } from "node:path";
 import { DEFAULT_METAOBJECTS_DIR, SETTINGS_FILE, loadSettings, resolveDefaultStore, type Settings } from "@metaobjectsdev/sdk";
-import { STORE_KEY_ENV, STORE_KEY_PROJECT, STORE_PRODUCT_INFISICAL } from "./constants.js";
+import { DEFAULT_INFISICAL_URL, STORE_KEY_ENV, STORE_KEY_PROJECT, STORE_KEY_URL, STORE_PRODUCT_INFISICAL } from "./constants.js";
 import { ConfigModelError } from "./settings.js";
 
 /** The settings file, relative to the project root: a generator that reads it declares it as an input. */
@@ -60,14 +60,16 @@ export function readStores(settings: Settings | undefined): Stores {
   const all: SecretStore[] = Object.entries(secrets.stores).map(([name, { product, ...values }]) => ({ name, product, values }));
   const problems: string[] = [];
   const infisical: InfisicalStore[] = [];
-  const byEnv = new Map<string, string>();
+  const byPlace = new Map<string, string>();
   for (const s of all) {
     if (s.product !== STORE_PRODUCT_INFISICAL) continue;
     const { project, env } = infisicalPlace(s);
     if (project === undefined) problems.push(`secrets.stores.${s.name}: an ${STORE_PRODUCT_INFISICAL} store needs "${STORE_KEY_PROJECT}" (the Infisical project slug or id)`);
-    const clash = byEnv.get(env);
-    if (clash !== undefined) problems.push(`secrets.stores.${s.name}: stores ${clash} and ${s.name} both use the Infisical environment "${env}"`);
-    else byEnv.set(env, s.name);
+    // Two stores may share an environment's name in two projects. In one project they are one place, and each key would be in both.
+    const place = JSON.stringify([s.values[STORE_KEY_URL] ?? DEFAULT_INFISICAL_URL, project, env]);
+    const same = project === undefined ? undefined : byPlace.get(place);
+    if (same !== undefined) problems.push(`secrets.stores.${s.name}: stores ${same} and ${s.name} are the same place, environment "${env}" of Infisical project "${project}", so every key could come from both: keep one of them`);
+    else byPlace.set(place, s.name);
     infisical.push({ name: s.name, project: project ?? "", env });
   }
   if (problems.length > 0) throw new ConfigModelError(problems);

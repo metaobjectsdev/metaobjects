@@ -11,6 +11,10 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 - The README's settings example is accepted: `compatibilityFlags` is a comma-separated string, not a list.
 - **Requires `pack-delivery` 0.2** (`>=0.2.0 <0.3.0`) and `pack-config` 0.2. Upgrade the packs you use together.
+- **New: `deploy.sh` can check the keys first.** Set `"loadKeys": true` on the app: when a key it needs is not among its secrets on
+  Cloudflare, `deploy.sh` names it and deploys nothing. See [an app that gets its own keys](../../docs/features/deployments.md#an-app-that-gets-its-own-keys).
+  A project that does not set it gets the same files as before.
+- **New: the scripts can read keys from a private file**, with `"reader": "file"` on an `env-file` store.
 
 ## [0.1.0] (preview)
 
