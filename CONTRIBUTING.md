@@ -77,7 +77,7 @@ is the one list; its header describes every key.
 3. For each other language write a gap: `state` (`missing`, `refused`, `partly` or `untested`), `why`,
    and `instead` when there is another way. You cannot write `works`; only a passing test run says that.
 4. Rebuild the generated files: `bun server/typescript/packages/sdk/scripts/build-agent-context-shared.ts`
-   and `bun scripts/build-port-answers.ts`.
+   and `bun scripts/build-port-answers.ts`. The offline gates name any other copy to refresh.
 
 To compare one language with the list on your own machine, run its unit and database tests with the
 proof folder set, then the check. The second command needs docker:
