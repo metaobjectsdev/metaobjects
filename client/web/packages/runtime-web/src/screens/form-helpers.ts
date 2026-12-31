@@ -263,6 +263,8 @@ export interface ExtractServerFormErrorOptions {
   readonly entity: string;
   readonly action: "create" | "update" | string;
   readonly words?: AnyWordsTable | undefined;
+  /** JSON name -> field name, where they differ: the server names a field by its JSON name. */
+  readonly wordNames?: Readonly<Record<string, string>> | undefined;
   readonly record?: unknown;
 }
 
@@ -321,7 +323,7 @@ export function extractServerFormError(
   const fieldIssues: ServerFieldIssue[] = rawIssues.map((issue) => {
     const wordMsg =
       (issue.code !== undefined
-        ? lookupWordOverride(opts.words, `${opts.entity}.${issue.field}.${issue.code}`, opts.record) ??
+        ? lookupWordOverride(opts.words, `${opts.entity}.${opts.wordNames?.[issue.field] ?? issue.field}.${issue.code}`, opts.record) ??
           lookupWordOverride(opts.words, `${opts.entity}.${opts.action}.${issue.code}`, opts.record)
         : undefined);
     return {
@@ -339,7 +341,7 @@ export function extractServerFormError(
     if (bodyField) {
       const msg =
         (code !== undefined
-          ? lookupWordOverride(opts.words, `${opts.entity}.${bodyField}.${code}`, opts.record) ??
+          ? lookupWordOverride(opts.words, `${opts.entity}.${opts.wordNames?.[bodyField] ?? bodyField}.${code}`, opts.record) ??
             lookupWordOverride(opts.words, `${opts.entity}.${opts.action}.${code}`, opts.record)
           : undefined) ??
         state.message ??

@@ -81,6 +81,8 @@ export interface FormProblemContext {
   readonly entity: string;
   readonly mode: "create" | "update";
   readonly name: string;
+  /** The field's name in a word key, when its JSON name in `name` differs. */
+  readonly wordName?: string | undefined;
   readonly label: string;
   readonly value: unknown;
   readonly money?: FormMoneyFormat | undefined;
@@ -199,7 +201,7 @@ export function formProblemMessage(slot: FormProblemSlot, context: FormProblemCo
       ? undefined
       : money !== undefined ? formatCurrency(limit, money.currency, money.locale) : String(limit),
   };
-  const path = formFieldPath(name);
+  const path = context.wordName ?? formFieldPath(name);
   return fromWords(words, [
     `${entity}.${path}.problem.${slot}`, `${entity}.${mode}.problem.${slot}`, `form.problem.${slot}`,
   ], facts) ?? DEFAULT_PROBLEMS[slot](facts);

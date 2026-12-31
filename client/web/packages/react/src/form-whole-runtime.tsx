@@ -337,6 +337,8 @@ export interface JoinedSectionConfig {
   readonly blankFields: readonly string[];
   readonly updateSchema?: ZodTypeAny | SafeParseableSchema | undefined;
   readonly fieldLabels?: Readonly<Record<string, string>> | undefined;
+  /** JSON name -> field name, where they differ: what a field's word keys are built from. */
+  readonly wordNames?: Readonly<Record<string, string>> | undefined;
   /** How the limits of money fields are written, by field path. */
   readonly money?: Readonly<Record<string, FormMoneyFormat>> | undefined;
   readonly dependentRules?: readonly DependentFieldRule[] | undefined;
@@ -360,6 +362,8 @@ export interface WholeFormConfig {
   readonly createBlankFields: readonly string[];
   readonly updateBlankFields: readonly string[];
   readonly fieldLabels?: Readonly<Record<string, string>> | undefined;
+  /** JSON name -> field name, where they differ: what a field's word keys are built from. */
+  readonly wordNames?: Readonly<Record<string, string>> | undefined;
   /** How the limits of money fields are written, by field path. */
   readonly money?: Readonly<Record<string, FormMoneyFormat>> | undefined;
   /** Whether this form guides the person filling it in, unless the page or `screens.form` says. */
@@ -587,7 +591,7 @@ function runSafeParse(
 }
 
 function joinedMessages(sec: JoinedSectionConfig, words: AnyWordsTable | undefined): FormMessageSource {
-  return { entity: sec.targetEntity, mode: "update", labels: sec.fieldLabels, money: sec.money, words };
+  return { entity: sec.targetEntity, mode: "update", labels: sec.fieldLabels, wordNames: sec.wordNames, money: sec.money, words };
 }
 
 function toIdString(value: unknown): string | undefined {
@@ -1236,8 +1240,8 @@ export function useWholeEntityForm<
       const { name, currency } = field as EntityFieldMeta;
       if (currency !== undefined) money[name] = { currency };
     }
-    return { entity: config.entityName, mode, labels: config.fieldLabels, money: { ...money, ...config.money }, words };
-  }, [entity, config.entityName, config.fieldLabels, config.money, mode, words]);
+    return { entity: config.entityName, mode, labels: config.fieldLabels, wordNames: config.wordNames, money: { ...money, ...config.money }, words };
+  }, [entity, config.entityName, config.fieldLabels, config.wordNames, config.money, mode, words]);
 
   // Resolver enforcing: hidden dependent fields stripped, blank tristate normalized,
   // Zod + view validators checked, and `requiredWhen`/`presentIff` required fields checked.
@@ -1492,6 +1496,7 @@ export function useWholeEntityForm<
                 entity: config.entityName,
                 action: "update",
                 words,
+                wordNames: config.wordNames,
               });
               applyAction({ type: "MAIN_LOAD_FAILED", token, refusal: parsed.message });
             }
@@ -1524,6 +1529,7 @@ export function useWholeEntityForm<
             entity: config.entityName,
             action: "update",
             words,
+            wordNames: config.wordNames,
             record: stateRef.current.main.baseline ?? undefined,
           });
           applyAction({ type: "MAIN_RELOAD_FAILED", refusal: parsed.message });
@@ -1641,6 +1647,7 @@ export function useWholeEntityForm<
           entity: sec.targetEntity,
           action: "update",
           words,
+          wordNames: sec.wordNames,
           record: curSlot.baseline ?? undefined,
         });
         applyAction({ type: "JOINED_RELOAD_FAILED", key: sec.key, refusal: parsed.message });
@@ -1725,7 +1732,7 @@ export function useWholeEntityForm<
         ? slot.baseline[sec.targetLockField]
         : undefined;
       const overwriteLabels = slot.overwrites.map((field) =>
-        word(`${sec.targetEntity}.${field}.label`, sec.fieldLabels?.[field] ?? field, slot.baseline ?? undefined),
+        word(`${sec.targetEntity}.${sec.wordNames?.[field] ?? field}.label`, sec.fieldLabels?.[field] ?? field, slot.baseline ?? undefined),
       );
       out[sec.key] = {
         key: sec.key,
@@ -1863,6 +1870,7 @@ export function useWholeEntityForm<
         entity: isMain ? config.entityName : (request.targetEntity ?? request.slot),
         action: isMain && !isEdit ? "create" : "update",
         words,
+        wordNames: isMain ? config.wordNames : config.joinedSections?.find((s) => s.key === request.slot)?.wordNames,
         record: request.record,
       });
       const fieldErrors: Record<string, string> = {};
@@ -2200,9 +2208,9 @@ export function useWholeEntityForm<
   const overwrites = useMemo(
     () =>
       activeState.main.overwrites.map((field) =>
-        word(`${config.entityName}.${field}.label`, config.fieldLabels?.[field] ?? field, activeState.main.baseline ?? undefined),
+        word(`${config.entityName}.${config.wordNames?.[field] ?? field}.label`, config.fieldLabels?.[field] ?? field, activeState.main.baseline ?? undefined),
       ),
-    [activeState.main.baseline, activeState.main.overwrites, config.entityName, config.fieldLabels, word],
+    [activeState.main.baseline, activeState.main.overwrites, config.entityName, config.fieldLabels, config.wordNames, word],
   );
 
   const error: ServerFormError | undefined = useMemo(() => {

@@ -12,7 +12,7 @@ import {
 import type { MetaFieldRead, MetaModelRead, MetaNodeRead, MetaRead, MetaViewRead } from "../meta-read.js";
 import {
   choiceEntriesFor, crudPermissionFor, entryCurrency, entryLabel, entryViewKind, findGroup, findSectionGroup, groupViews,
-  isCredentialField, pkFieldsOf, referenceTargetFor, resolveObjectRef, strList, wireFieldName,
+  isCredentialField, pkFieldsOf, referenceTargetFor, resolveObjectRef, strList, wireFieldName, wordNameOf,
 } from "./group-views.js";
 import { buildActionsDescriptor, type RuntimeActionDescriptor } from "./list-descriptor.js";
 import type { ReferenceTargetSpec } from "./references.js";
@@ -23,6 +23,7 @@ import { humanizeWord } from "./words.js";
 
 export interface RecordFieldDescriptor {
   readonly key: string; readonly field: string; readonly label: string; readonly view: string;
+  readonly wordName?: string | undefined;
   readonly isArray: boolean;
   readonly currency?: { readonly currency: string; readonly locale: string } | undefined;
   readonly reference?: ReferenceTargetSpec | undefined;
@@ -31,6 +32,7 @@ export interface RecordFieldDescriptor {
 
 export interface RelatedListColumnDescriptor {
   readonly key: string; readonly field: string; readonly label: string; readonly view: string;
+  readonly wordName?: string | undefined;
   readonly currency?: { readonly currency: string; readonly locale: string } | undefined;
   readonly reference?: ReferenceTargetSpec | undefined;
   readonly link?: boolean | undefined; readonly linkTarget?: string | undefined;
@@ -123,7 +125,7 @@ export function buildRecordDescriptor(
     const wire = effectiveJsonNameOf(field);
     if (trackRef && refSpec !== undefined) trackReference(wire, refSpec);
     return {
-      key, field: wire, label, view: viewKind, isArray: field.isArray === true,
+      key, field: wire, ...wordNameOf(field), label, view: viewKind, isArray: field.isArray === true,
       ...(currency !== undefined ? { currency } : {}), ...(refSpec !== undefined ? { reference: refSpec } : {}),
       ...(refSpec !== undefined && viewKind === VIEW_SUBTYPE_HOTLINK ? { link: true } : {}),
     };
@@ -151,7 +153,7 @@ export function buildRecordDescriptor(
         const linkTarget = vk === VIEW_SUBTYPE_HOTLINK
           ? (ref !== undefined ? derivedPlaceNameFor(model, ref.target, GROUP_NAME_VIEW) : e.field.name === targetPkModel ? derivedPlaceNameFor(model, target, GROUP_NAME_VIEW) : undefined)
           : undefined;
-        return [{ key: e.text, field: effectiveJsonNameOf(e.field), label, view: vk, ...(currency ? { currency } : {}), ...(refSpec ? { reference: refSpec } : {}), ...(linkTarget ? { link: true, linkTarget } : {}) }];
+        return [{ key: e.text, field: effectiveJsonNameOf(e.field), ...wordNameOf(e.field), label, view: vk, ...(currency ? { currency } : {}), ...(refSpec ? { reference: refSpec } : {}), ...(linkTarget ? { link: true, linkTarget } : {}) }];
       });
 
     if (typeof through === "string" && through.length > 0) {
@@ -227,7 +229,7 @@ export function buildRecordDescriptor(
                 };
                 const fkWire = effectiveJsonNameOf(fkField);
                 trackReference(fkWire, reference);
-                pending.push({ key: text, field: fkWire, label: titleOf(rel, rel.name), view: VIEW_SUBTYPE_HOTLINK, isArray: fkField.isArray === true, reference, link: true });
+                pending.push({ key: text, field: fkWire, ...wordNameOf(fkField), label: titleOf(rel, rel.name), view: VIEW_SUBTYPE_HOTLINK, isArray: fkField.isArray === true, reference, link: true });
               }
             }
             continue;

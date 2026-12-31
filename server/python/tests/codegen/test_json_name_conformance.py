@@ -297,6 +297,15 @@ def test_full_surface_crud_autoset_tph_list_cursor_and_csv(tmp_path: Path) -> No
 
         rec_case = FULL_CASES["record"]
 
+        # A swapped pair sent alone binds the one field whose JSON name it is, and leaves the field
+        # whose attribute is called `code` unset.
+        alone = rec_case["swappedAlone"]
+        for model_cls in (rec_mod.RecordCreate, rec_mod.RecordPatch):
+            bound = model_cls.model_validate(alone)
+            assert (bound.statusLabel, bound.code) == (alone["code"], None), model_cls.__name__
+            assert bound.model_fields_set == {"contentType", "atType", "statusLabel"}, model_cls.__name__
+            assert model_cls(statusLabel="by-attribute", **{"content-type": "a", "@type": "b"}).statusLabel == "by-attribute"
+
         # 1. POST with spoofed created_at (@autoSet onCreate) and omitted @default status-code.
         spoofed_body = {**rec_case["createValid"], "created_at": "1999-01-01T00:00:00Z"}
         r_create = client.post("/api/records", json=spoofed_body)

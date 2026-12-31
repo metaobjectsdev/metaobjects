@@ -33,6 +33,8 @@ import {
 export interface RecordRelatedColumnSpec {
   readonly key: string;
   readonly field: string;
+  /** The field's name in a word key, when its JSON name in `field` differs. */
+  readonly wordName?: string | undefined;
   readonly label: string;
   readonly view: string;
   readonly currency?: { readonly currency: string; readonly locale: string } | undefined;
@@ -362,7 +364,7 @@ export class EntityRecordViewComponent implements OnChanges, OnDestroy {
       }
       return {
         key: e.key,
-        label: lookupWordOverride(words, `${entity}.${e.field}.label`, rec) ?? e.label,
+        label: lookupWordOverride(words, `${entity}.${e.wordName ?? e.field}.label`, rec) ?? e.label,
         text: resolved.text,
         href,
         open: openFn,
@@ -460,7 +462,7 @@ export class EntityRecordViewComponent implements OnChanges, OnDestroy {
   }
 
   columnLabel(targetEntity: string, col: RecordRelatedColumnSpec): string {
-    return lookupWordOverride(this.screens?.words as AnyWordsTable | undefined, `${targetEntity}.${col.field}.label`) ?? col.label;
+    return lookupWordOverride(this.screens?.words as AnyWordsTable | undefined, `${targetEntity}.${col.wordName ?? col.field}.label`) ?? col.label;
   }
 
   renderRelatedCell(col: RecordRelatedColumnSpec, row: Readonly<Record<string, unknown>>): string {

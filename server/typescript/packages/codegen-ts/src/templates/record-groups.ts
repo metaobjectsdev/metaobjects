@@ -173,6 +173,7 @@ export function referenceFieldLabel(
 export interface RelatedListColumnMeta {
   readonly key: string;
   readonly field: string;
+  readonly wordName?: string | undefined;
   readonly label: string;
   readonly view: string;
   readonly currency?: { readonly currency: string; readonly locale: string } | undefined;
@@ -237,6 +238,7 @@ function buildTargetColumns(
     cols.push({
       key: entry.text,
       field: entry.field.effectiveJsonName,
+      ...(entry.field.effectiveJsonName !== entry.field.name ? { wordName: entry.field.name } : {}),
       label,
       view: viewKind,
       ...(currency !== undefined ? { currency } : {}),
@@ -356,6 +358,7 @@ export interface RecordFieldEntryMeta {
 export interface ToOneGroupFieldMeta {
   readonly key: string;
   readonly field: string;
+  readonly wordName?: string | undefined;
   readonly label: string;
   readonly view: string;
   readonly currency?: { readonly currency: string; readonly locale: string } | undefined;
@@ -647,6 +650,7 @@ export function buildRecordLayout(entity: MetaObject, ctx: RenderContext): Recor
                   targetFields.push({
                     key: te.text,
                     field: te.field.effectiveJsonName,
+                    ...(te.field.effectiveJsonName !== te.field.name ? { wordName: te.field.name } : {}),
                     label: subRef !== undefined ? referenceFieldLabel(te.field, te.view, subRef) : labelForEntry(te.field, te.view),
                     view: vk,
                     ...(subCur !== undefined ? { currency: subCur } : {}),

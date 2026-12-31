@@ -16,7 +16,7 @@ import {
   OPERATION_ATTR_PERMISSION, OPERATION_ATTR_PUBLIC, OPERATION_ATTR_TRANSITIONS, OPERATION_SUBTYPE_COMMAND,
   PLACE_ATTR_OPENS, TEXT_SORT_CASE_INSENSITIVE, TEXT_SORT_CASE_SENSITIVE, TRANSITION_ATTR_FROM,
   TRANSITION_ATTR_PERMISSION, TRANSITION_ATTR_PUBLIC, VIEW_SUBTYPE_HIDDEN, VIEW_SUBTYPE_HOTLINK,
-  effectiveJsonNameOf, opsForField,
+  effectiveJsonNameOf, opsForField, FILTER_COMPOSE_AND, FILTER_COMPOSE_OR,
 } from "@metaobjectsdev/metadata/constants";
 import { resolveRuntimeGridDefaultSort } from "../grid-from-metadata.js";
 import type { MetaFieldRead, MetaModelRead, MetaNodeRead, MetaOperationRead, MetaRead } from "../meta-read.js";
@@ -25,7 +25,7 @@ import type { ActionOpensSpec, ScreenActionSpec } from "./actions.js";
 import {
   commandTargetOf, crudPermissionFor, entryCurrency, entryLabel, entryViewKind, groupViews,
   isCredentialField, isFilterableField, isSortableField, isTextSortField, lifecycleTransitionsOf, lineageOf,
-  pkFieldsOf, projectionBaseOf, referenceTargetFor, resolveObjectRef, strList, wireFieldName,
+  pkFieldsOf, projectionBaseOf, referenceTargetFor, resolveObjectRef, strList, wireFieldName, wordNamesOf,
   type RuntimeGroupViewEntry,
 } from "./group-views.js";
 import type { ReferenceTargetSpec } from "./references.js";
@@ -58,6 +58,8 @@ export interface ListScreenDescriptor<Form = unknown> {
   readonly view?: { readonly place: string; readonly permission?: string | undefined } | undefined;
   readonly groupActions?: Readonly<Record<string, readonly string[]>> | undefined;
   readonly guarded?: boolean | undefined;
+  /** JSON name -> field name, where they differ: what a column's or a filter's word keys are built from. */
+  readonly wordNames?: Readonly<Record<string, string>> | undefined;
   readonly groups: Readonly<Record<string, readonly ListColumnDescriptor[]>>;
 }
 
@@ -290,6 +292,18 @@ export function buildActionsDescriptor(model: MetaModelRead, object: MetaRead): 
   return actions;
 }
 
+function isFilterObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** A declared `@filter` preset keyed by JSON name, at every depth of its `and` / `or` composition. */
+function wireFilter(object: MetaRead, filter: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(filter).map(([key, clause]) =>
+    (key === FILTER_COMPOSE_AND || key === FILTER_COMPOSE_OR) && Array.isArray(clause)
+      ? [key, clause.map((branch) => (isFilterObject(branch) ? wireFilter(object, branch) : branch))]
+      : [wireFieldName(object, key), clause]));
+}
+
 /** Build the runtime list descriptor for `objectOrName`, matching generated `<Entity>.columns.ts`. */
 export function buildListDescriptor(
   model: MetaModelRead, objectOrName: string | MetaRead, opts: BuildListDescriptorOptions = {},
@@ -360,9 +374,7 @@ export function buildListDescriptor(
   const textSort = rawCase === TEXT_SORT_CASE_INSENSITIVE || rawCase === TEXT_SORT_CASE_SENSITIVE
     ? { case: rawCase as "insensitive" | "sensitive", fields: object.fields().filter((f) => isSortableField(f) && isTextSortField(f)).map((f) => effectiveJsonNameOf(f)) } : undefined;
   const rawPreset = layout?.attr(LAYOUT_DATA_GRID_ATTR_FILTER);
-  const presetFilter = typeof rawPreset === "object" && rawPreset !== null && !Array.isArray(rawPreset)
-    ? Object.fromEntries(Object.entries(rawPreset as Record<string, unknown>).map(([k, v]) => [wireFieldName(object, k), v]))
-    : undefined;
+  const presetFilter = isFilterObject(rawPreset) ? wireFilter(object, rawPreset) : undefined;
   const verbs = objectVerbsOf(model, object);
   const createPlace = derivedPlaceNameFor(model, object, GROUP_NAME_CREATE);
   const viewPlace = derivedPlaceNameFor(model, object, GROUP_NAME_VIEW);
@@ -380,6 +392,7 @@ export function buildListDescriptor(
     ...(verbs.has("get") && viewPlace !== undefined ? { view: { place: viewPlace, permission: crudPermissionFor(model, object, "get") } } : {}),
     ...(Object.keys(groupActions).length > 0 ? { groupActions } : {}),
     ...(opts.guarded === true ? { guarded: true } : {}),
+    ...wordNamesOf(object),
     groups,
   };
 }

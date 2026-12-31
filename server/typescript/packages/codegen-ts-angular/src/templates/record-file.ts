@@ -79,6 +79,7 @@ const serializeField = (e: RecordFieldEntryMeta, owner: MetaObject, root: MetaRo
   const nested = vo !== undefined ? serializeNestedVoFields(vo, root, new Set<string>([owner.fqn()]), 0) : undefined;
   return {
     key: e.key, field: e.field.effectiveJsonName, label: e.label, view: e.viewKind,
+    ...(e.field.effectiveJsonName !== e.field.name ? { wordName: e.field.name } : {}),
     ...(e.currency ? { currency: e.currency } : {}),
     ...(e.reference ? { reference: serializeRef(e.reference) } : {}),
     ...(e.link ? { link: true } : {}),
@@ -96,7 +97,7 @@ const serializeRelated = (spec: RelatedListMeta) => ({
   ...(spec.createParentField ? { createParentField: spec.createParentField } : {}),
   ...(spec.createPermission ? { createPermission: spec.createPermission } : {}),
   columns: spec.columns.map((c) => ({
-    key: c.key, field: c.field, label: c.label, view: c.view,
+    key: c.key, field: c.field, ...(c.wordName !== undefined ? { wordName: c.wordName } : {}), label: c.label, view: c.view,
     ...(c.currency ? { currency: c.currency } : {}),
     ...(c.reference ? { reference: serializeRef(c.reference) } : {}),
     ...(c.link ? { link: true, ...(c.linkTarget ? { linkTarget: c.linkTarget } : {}) } : {}),
@@ -110,7 +111,7 @@ function serializeBlock(block: RecordSectionBlock, owner: MetaObject, root: Meta
   return {
     kind: "toOneGroup", key: block.key, title: block.title, fkField: block.fkField,
     targetEntity: block.targetEntity, targetPath: block.targetPath, targetGroup: block.targetGroup,
-    fields: block.fields.map((f) => ({ key: f.key, field: f.field, label: f.label, view: f.view, ...(f.currency ? { currency: f.currency } : {}), ...(f.reference ? { reference: serializeRef(f.reference) } : {}) })),
+    fields: block.fields.map((f) => ({ key: f.key, field: f.field, ...(f.wordName !== undefined ? { wordName: f.wordName } : {}), label: f.label, view: f.view, ...(f.currency ? { currency: f.currency } : {}), ...(f.reference ? { reference: serializeRef(f.reference) } : {}) })),
   };
 }
 

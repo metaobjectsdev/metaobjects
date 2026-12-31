@@ -100,7 +100,7 @@ export function writeFindByIdFn(w: TsWriter, entity: MetaObject, ctx: RenderCont
   const tenant = finderTenant(w, entity, ctx, ...parts.map((p) => p.paramName));
   writeQueryBlock(w, ctx, entity, "findById", `export async function ${findByIdFnName(entityName)}(db: Db, ${tenant.param}${pkParams}): Promise<${entityName} | null> {`, () => {
     w.line(`const [${singularVar}] = await db.select().from(${varName}).where(${tenant.and(pkWhereExpr(w, varName, parts), varName, "read")}).limit(1);`);
-    w.line(`return ${singularVar} ?? null;`);
+    writeReturnRow(w, singularVar, readVar === undefined ? undefined : entity);
   });
 }
 
@@ -111,7 +111,7 @@ export function writeListFn(w: TsWriter, entity: MetaObject, ctx: RenderContext,
   const tenant = finderTenant(w, entity, ctx);
   writeQueryBlock(w, ctx, entity, "list", `export async function ${listFnName(entity)}(db: Db, ${tenant.param}opts?: { limit?: number; offset?: number }): Promise<${entity.name}[]> {`, () => {
     writePagedSelect(w, `db.select().from(${varName})${tenant.where(varName, "read")}.$dynamic()`);
-    w.line("return q;");
+    writeReturnRows(w, "q", readVar === undefined ? undefined : entity);
   });
 }
 
@@ -184,15 +184,33 @@ export function useCreateSchemas(w: TsWriter, entity: MetaObject, ctx: RenderCon
   };
 }
 
+/** `expr` with its members renamed by `names` and typed `type`; `expr` itself when there is none to rename. */
+function rekeyed(expr: string, names: ReadonlyArray<readonly [string, string]>, type: string): string {
+  if (names.length === 0) return expr;
+  const mapLit = `{ ${names.map(([from, to]) => `${JSON.stringify(from)}: ${JSON.stringify(to)}`).join(", ")} }`;
+  return `Object.fromEntries(Object.entries(${expr}).map(([k, v]) => [(${mapLit} as { [name: string]: string })[k] ?? k, v])) as unknown as ${type}`;
+}
+
 /** `const validated = <parsed>;`, with its JSON names turned into the field names the table is keyed by. */
 export function writeValidated(w: TsWriter, entity: MetaObject, parsed: string, type: string): void {
-  const entries = Object.entries(jsonNameColumnMap(entity));
-  if (entries.length === 0) {
-    w.line(`const validated = ${parsed};`);
-    return;
-  }
-  const mapLit = `{ ${entries.map(([j, f]) => `${JSON.stringify(j)}: ${JSON.stringify(f)}`).join(", ")} }`;
-  w.line(`const validated = Object.fromEntries(Object.entries(${parsed}).map(([k, v]) => [(${mapLit} as Record<string, string>)[k] ?? k, v])) as unknown as ${type};`);
+  w.line(`const validated = ${rekeyed(parsed, Object.entries(jsonNameColumnMap(entity)), type)};`);
+}
+
+/** A row of `view`'s database view, keyed there by field name, as its read type declares it: by JSON name. */
+export function viewRow(view: MetaObject, row: string): string {
+  return rekeyed(row, Object.entries(jsonNameColumnMap(view)).map(([json, field]) => [field, json] as const), view.name);
+}
+
+/** Return the row read by key, or null. `view` is the object whose database view it was read from. */
+export function writeReturnRow(w: TsWriter, row: string, view?: MetaObject): void {
+  const read = view === undefined ? row : viewRow(view, row);
+  w.line(read === row ? `return ${row} ?? null;` : `return ${row} ? ${read} : null;`);
+}
+
+/** Return the rows `query` answers. `view` is the object whose database view they are read from. */
+export function writeReturnRows(w: TsWriter, query: string, view?: MetaObject): void {
+  const read = view === undefined ? "r" : viewRow(view, "r");
+  w.line(read === "r" ? `return ${query};` : `return (await ${query}).map((r) => ${read});`);
 }
 
 /** A create function over `schemaName`: parse, insert, return the row (read back where there is no `RETURNING`). */
@@ -369,11 +387,11 @@ export function writeReverseFinderFns(w: TsWriter, entity: MetaObject, fk: Rever
   const col = `${varName}.${fk.fkField}`;
   const finderOp = `findBy${fk.fkField.charAt(0).toUpperCase()}${fk.fkField.slice(1)}`;
   writeQueryBlock(w, ctx, entity, finderOp, `export async function ${reverseFinderFnName(entity, fk.fkField)}(db: Db, ${tenant.param}${param}: ${valueType}): Promise<${entityName}[]> {`, () => {
-    w.line(`return db.select().from(${varName}).where(${tenant.and(`${eq}(${col}, ${param})`, varName, "read")});`);
+    writeReturnRows(w, `db.select().from(${varName}).where(${tenant.and(`${eq}(${col}, ${param})`, varName, "read")})`, readVar === undefined ? undefined : entity);
   });
   w.blank();
   writeQueryBlock(w, ctx, entity, `${finderOp}In`, `export async function ${reverseFinderInFnName(entity, fk.fkField)}(db: Db, ${tenant.param}${pluralParam}: ${valueType}[]): Promise<${entityName}[]> {`, () => {
     writeIf(w, `${pluralParam}.length === 0`, "return [];");
-    w.line(`return db.select().from(${varName}).where(${tenant.and(`${inArray}(${col}, ${pluralParam})`, varName, "read")});`);
+    writeReturnRows(w, `db.select().from(${varName}).where(${tenant.and(`${inArray}(${col}, ${pluralParam})`, varName, "read")})`, readVar === undefined ? undefined : entity);
   });
 }

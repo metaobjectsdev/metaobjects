@@ -2,6 +2,7 @@ package com.metaobjects.generator.kotlin
 
 import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.node.ObjectNode
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import com.metaobjects.ErrorCode
 import com.metaobjects.generator.kotlin.apidocs.KotlinApiModelBuilder
@@ -207,12 +208,20 @@ class KotlinJsonNameConformanceTest {
         )
         assertTrue(loader.errors.isEmpty(), "expected zero load errors, got: ${loader.errors}")
 
+        // Every request body and expected name below comes from the shared cases. This lane has no database,
+        // so a case is answered by what a controller refuses, the allowlists, and the generated DTOs.
+        val cases = mapper.readTree(fullDir.resolve("cases.json").readText())
+        val record = cases.get("record")
+        val createValid = record.get("createValid") as ObjectNode
+        val errorPaths = record.get("expectedErrorPaths")
+        val templatePrompt = cases.get("templatePrompt")
+
         val outDir = Files.createTempDirectory("kt-json-name-full-")
         val tplRoot = Files.createTempDirectory("kt-json-name-tpl-")
         try {
             // FilesystemProvider appends ".mustache" to @textRef; mirror full-surface/prompts/ under both spellings.
             Files.createDirectories(tplRoot.resolve("prompts"))
-            val sumBody = fullDir.resolve("prompts/summarize.mustache").readText()
+            val sumBody = templatePrompt.get("templateBodyModelNames").asText()
             val sumXmlBody = fullDir.resolve("prompts/summarize-xml.mustache").readText()
             Files.writeString(tplRoot.resolve("prompts/summarize.mustache"), sumBody)
             Files.writeString(tplRoot.resolve("prompts/summarize.mustache.mustache"), sumBody)
@@ -256,26 +265,11 @@ class KotlinJsonNameConformanceTest {
             val exportSrc = byName["RecordExport.kt"] ?: error("missing RecordExport.kt")
             assertTrue(exportSrc.contains("\"content-type\""), "RecordExport must use @jsonName 'content-type'")
             assertFalse(exportSrc.contains("\"contentType\""), "RecordExport must not use model name 'contentType'")
-            val recordJson = mapper.readTree(
-                """
-                {
-                  "record_id": 7,
-                  "content-type": "application/json",
-                  "@type": "doc",
-                  "${'$'}tag": "v1",
-                  "status-code": 201,
-                  "unit_price": 12.50,
-                  "legacy_code": 42,
-                  "code": "ACTIVE",
-                  "secret_key": "top-secret",
-                  "class": "public-class",
-                  "api_envelope": {"mime-type": "text/plain", "@type": "env", "${'$'}tag": "t1"},
-                  "line_items": [{"mime-type": "text/html", "@type": "item"}],
-                  "meta_labels": {"k": {"mime-type": "text/csv", "@type": "lbl"}},
-                  "order_state": "draft"
-                }
-                """.trimIndent(),
-            )
+            val recordJson = createValid.deepCopy()
+                .put("record_id", 7)
+                .put("status-code", record.get("expectedDefaultStatusCode").asInt())
+                .put("created_at", "2026-12-31T00:00:00Z")
+                .put("order_state", "draft")
             val recordClass = cl.loadClass("acme.jsonnamefull.Record")
             val recordObj = mapper.treeToValue(recordJson, recordClass)
             val exportClass = cl.loadClass("acme.jsonnamefull.RecordExport")
@@ -284,8 +278,10 @@ class KotlinJsonNameConformanceTest {
             val csvLines = String(csvBytes, StandardCharsets.UTF_8).trim().split("\r\n")
             assertEquals(2, csvLines.size, "expected header + 1 data row:\n${csvLines.joinToString("\n")}")
             assertTrue(csvLines[0].startsWith("record_id,content-type,@type,\$tag,"), "CSV header must use @jsonName: ${csvLines[0]}")
-            assertFalse(csvLines[0].contains("secret_key"), "CSV header must omit secret field: ${csvLines[0]}")
-            assertTrue(csvLines[1].contains("application/json") && csvLines[1].contains("ACTIVE"), "CSV cells must be populated: ${csvLines[1]}")
+            val header = csvLines[0].split(",")
+            for (name in record.get("csv").get("expectedHeaders")) assertTrue(name.asText() in header, "missing CSV header ${name.asText()}: $header")
+            for (name in record.get("csv").get("forbiddenHeaders")) assertFalse(name.asText() in header, "forbidden CSV header ${name.asText()}: $header")
+            assertTrue(csvLines[1].contains("application/json") && csvLines[1].contains("active-label"), "CSV cells must be populated: ${csvLines[1]}")
 
             // 2. Swapped filter allowlist (#27): no plain-name fallback; 'code' -> STRING, 'legacy_code' -> NUMBER.
             val filterClass = cl.loadClass("acme.jsonnamefull.RecordFilterAllowlist")
@@ -302,8 +298,15 @@ class KotlinJsonNameConformanceTest {
             assertEquals("NUMBER", legacyCodeRule.javaClass.getMethod("getKind").invoke(legacyCodeRule).toString(), "swapped 'legacy_code' must be NUMBER")
             @Suppress("UNCHECKED_CAST")
             val sortMap = filterClass.getMethod("getSORT").invoke(filterInst) as Map<String, Any>
-            assertTrue("created_at" in sortMap && "record_id" in sortMap && "code" in sortMap)
-            assertFalse("createdAt" in sortMap || "contentType" in sortMap)
+            val list = record.get("list")
+            fun filtered(case: String) = list.get(case).asText().substringAfter("filter[").substringBefore("]")
+            fun sorted(case: String) = list.get(case).asText().substringBefore(":")
+            for (case in listOf("filterValid", "filterSwappedString", "filterSwappedInt")) assertTrue(filtered(case) in filterFields, case)
+            assertFalse(filtered("filterModelNameRejected") in filterFields)
+            for (case in listOf("sortDefaultOrder", "sortSwappedString", "sortRenamedPk")) assertTrue(sorted(case) in sortMap, case)
+            assertFalse(sorted("sortModelNameRejected") in sortMap)
+            val defaultRule = sortMap.getValue(sorted("sortDefaultOrder"))
+            assertEquals(list.get("expectedSortDefaultDir").asText(), defaultRule.javaClass.getMethod("getDefaultOrder").invoke(defaultRule))
 
             // 3. Controller PATCH, create error paths, decimal check, nested VO/array/map paths, redaction (#3-#22).
             val ctrlSrc = byName["RecordController.kt"] ?: error("missing RecordController.kt")
@@ -321,39 +324,35 @@ class KotlinJsonNameConformanceTest {
                 .getDeclaredMethod("redactRecord", ObjectMapper::class.java, recordClass)
                 .apply { isAccessible = true }
             val redacted = mapper.valueToTree<com.fasterxml.jackson.databind.JsonNode>(redactMethod.invoke(null, mapper, recordObj))
-            assertFalse(redacted.has("secret_key"), "secret_key must be redacted: $redacted")
-            assertEquals("public-class", redacted.get("class")?.asText(), "non-secret @jsonName 'class' must NOT be redacted: $redacted")
+            for (name in record.get("expectedReadKeys")) assertTrue(redacted.has(name.asText()), "missing read key ${name.asText()}: $redacted")
+            for (name in record.get("forbiddenReadKeys")) assertFalse(redacted.has(name.asText()), "forbidden read key ${name.asText()}: $redacted")
+            assertEquals(createValid.get("class"), redacted.get("class"), "non-secret @jsonName 'class' must NOT be redacted: $redacted")
 
-            // 3b. POST missing required @jsonName fields + invalid decimal range (#8, #9, #17): issues[].path uses @jsonName.
-            val createBadBody = mapper.readTree("""{"content-type": "${"x".repeat(50)}", "unit_price": 99999999.99}""")
-            val createResp = recordCtrlClass.getMethod("create", com.fasterxml.jackson.databind.JsonNode::class.java)
-                .invoke(recordCtrl, createBadBody) as ResponseEntity<*>
-            assertEquals(400, createResp.statusCode.value())
-            val createPaths = issuePaths(createResp.body)
-            assertTrue(listOf("@type") in createPaths, "missing @type must report [\"@type\"]: $createPaths")
-            assertTrue(listOf("content-type") in createPaths, "too-long content-type must report [\"content-type\"]: $createPaths")
-            assertTrue(listOf("unit_price") in createPaths, "out-of-range unit_price must report [\"unit_price\"]: $createPaths")
-            assertFalse(listOf("contentType") in createPaths || listOf("atType") in createPaths || listOf("unitPrice") in createPaths)
+            // 3b. issues[].path uses @jsonName: missing required, a scalar limit, nested VO/array/map, decimal range.
+            val create = recordCtrlClass.getMethod("create", com.fasterxml.jackson.databind.JsonNode::class.java)
+            fun createPaths(body: com.fasterxml.jackson.databind.JsonNode): Set<List<Any>> {
+                val response = create.invoke(recordCtrl, body) as ResponseEntity<*>
+                assertEquals(400, response.statusCode.value())
+                return issuePaths(response.body)
+            }
+            fun path(node: com.fasterxml.jackson.databind.JsonNode): List<Any> =
+                node.map { if (it.isInt) it.asInt() else it.asText() }
 
-            // 3c. PATCH null on required @jsonName + nested VO/array/map error paths (#11, #19, #21).
-            val patchBadBody = mapper.readTree(
-                """
-                {
-                  "content-type": null,
-                  "api_envelope": {"mime-type": "${"a".repeat(30)}", "@type": "env"},
-                  "line_items": [{"mime-type": "${"b".repeat(30)}", "@type": "item"}],
-                  "meta_labels": {"k": {"mime-type": "${"c".repeat(30)}", "@type": "lbl"}}
-                }
-                """.trimIndent(),
-            )
+            val missing = createPaths(mapper.createObjectNode())
+            for (name in errorPaths.get("missingRequired")) assertTrue(listOf(name.asText()) in missing, "missing ${name.asText()}: $missing")
+            val tooLong = createPaths(createValid.deepCopy().put("content-type", "x".repeat(41)))
+            assertTrue(path(errorPaths.get("scalarConstraint")) in tooLong, "scalar constraint: $tooLong")
+            val nested = createPaths(record.get("invalidNested"))
+            for (case in listOf("nestedSingle", "nestedArray", "nestedMap")) assertTrue(path(errorPaths.get(case)) in nested, "$case: $nested")
+            val outOfRange = createPaths(createValid.deepCopy().put("unit_price", 99999999.99))
+            assertTrue(listOf("unit_price") in outOfRange, "out-of-range unit_price must report [\"unit_price\"]: $outOfRange")
+
+            // 3c. PATCH null on a required @jsonName.
             val patchResp = recordCtrlClass.getMethod("update", Long::class.javaPrimitiveType, com.fasterxml.jackson.databind.JsonNode::class.java)
-                .invoke(recordCtrl, 1L, patchBadBody) as ResponseEntity<*>
+                .invoke(recordCtrl, 1L, record.get("patchNullRequired")) as ResponseEntity<*>
             assertEquals(400, patchResp.statusCode.value())
             val patchPaths = issuePaths(patchResp.body)
             assertTrue(listOf("content-type") in patchPaths, "PATCH null content-type must report [\"content-type\"]: $patchPaths")
-            assertTrue(listOf("api_envelope", "mime-type") in patchPaths, "PATCH nested VO must report [\"api_envelope\", \"mime-type\"]: $patchPaths")
-            assertTrue(listOf("line_items", 0, "mime-type") in patchPaths, "PATCH array VO must report [\"line_items\", 0, \"mime-type\"]: $patchPaths")
-            assertTrue(listOf("meta_labels", "k", "mime-type") in patchPaths, "PATCH map VO must report [\"meta_labels\", \"k\", \"mime-type\"]: $patchPaths")
 
             // 4. GroupedRecord create/update view groups (#7, #10, #20).
             val grpCtrlSrc = byName["GroupedRecordController.kt"] ?: error("missing GroupedRecordController.kt")
@@ -364,7 +363,7 @@ class KotlinJsonNameConformanceTest {
             val grpCreateBad = grpCtrlClass.getMethod("create", com.fasterxml.jackson.databind.JsonNode::class.java)
                 .invoke(grpCtrl, mapper.readTree("""{"display_name": "ab"}""")) as ResponseEntity<*>
             assertEquals(400, grpCreateBad.statusCode.value())
-            assertTrue(listOf("display_name") in issuePaths(grpCreateBad.body), "create view validator must report [\"display_name\"]: ${issuePaths(grpCreateBad.body)}")
+            assertTrue(path(errorPaths.get("groupedCreateView")) in issuePaths(grpCreateBad.body), "create view validator must report [\"display_name\"]: ${issuePaths(grpCreateBad.body)}")
 
             val grpPatchBad = grpCtrlClass.getMethod("update", Long::class.javaPrimitiveType, com.fasterxml.jackson.databind.JsonNode::class.java)
                 .invoke(grpCtrl, 1L, mapper.readTree("""{"display_name": "ab"}""")) as ResponseEntity<*>
@@ -384,6 +383,17 @@ class KotlinJsonNameConformanceTest {
             assertEquals(400, assetPatchNull.statusCode.value())
             assertTrue(listOf("bridge_span") in issuePaths(assetPatchNull.body), "TPH PATCH null must report [\"bridge_span\"]")
 
+            // The base's union DTO carries every subtype's keys under their JSON names.
+            val tph = cases.get("tph")
+            val assetJson = (tph.get("bridgeCreate").deepCopy<ObjectNode>())
+                .put("span", tph.get("tunnelCreate").get("span").asInt())
+                .put("asset_id", 1)
+                .put(tph.get("discriminatorJsonName").asText(), "Bridge")
+            val asset = mapper.treeToValue(assetJson, cl.loadClass("acme.jsonnamefull.Asset"))
+            val assetKeys = mapper.readTree(mapper.writeValueAsString(asset)).fieldNames().asSequence().toSet()
+            val subtypeKeys = listOf("expectedBridgeKeys", "expectedTunnelKeys").flatMap { case -> tph.get(case).map { it.asText() } }.toSet()
+            assertEquals(subtypeKeys, assetKeys, "each subtype's span answers under its own JSON name")
+
             // 6. Keyed service routes (#24, #25): injects borrowed key under "record_id" & readInput resolves @jsonName without 500.
             val svcRoutesSrc = byName["JsonnamefullServiceRoutes.kt"] ?: error("missing JsonnamefullServiceRoutes.kt")
             assertTrue(svcRoutesSrc.contains("given.set<JsonNode>(\"record_id\""), "ServiceRoutes must inject path key as \"record_id\"")
@@ -391,14 +401,23 @@ class KotlinJsonNameConformanceTest {
             val bodiesInterface = cl.loadClass("acme.jsonnamefull.JsonnamefullBodies")
             val actorsInterface = cl.loadClass("acme.jsonnamefull.Actors")
             val svcRoutesClass = cl.loadClass("acme.jsonnamefull.JsonnamefullServiceRoutes")
-            val dummyBodies = Proxy.newProxyInstance(cl, arrayOf(bodiesInterface)) { _, _, _ -> error("should fail validation before service") }
+            val keyedOp = cases.get("keyedOp")
+            val archived = mutableListOf<com.fasterxml.jackson.databind.JsonNode>()
+            val archiveResult = mapper.treeToValue(
+                mapper.createObjectNode().put("record_id", 42).put("archived_at", "2026-12-31T00:00:00Z"),
+                cl.loadClass("acme.jsonnamefull.ArchiveResult"),
+            )
+            val dummyBodies = Proxy.newProxyInstance(cl, arrayOf(bodiesInterface)) { _, _, args ->
+                archived.add(mapper.valueToTree(args.first { it.javaClass.simpleName == "ArchiveInput" }))
+                archiveResult
+            }
             val dummySvc = svcClass.getConstructor(bodiesInterface).newInstance(dummyBodies)
             val dummyActors = Proxy.newProxyInstance(cl, arrayOf(actorsInterface)) { _, _, _ -> "actor" }
             val svcRoutes = svcRoutesClass.getConstructor(
                 svcClass, actorsInterface, ObjectMapper::class.java, jakarta.validation.Validator::class.java,
             ).newInstance(dummySvc, dummyActors, mapper, validator)
             val archiveMethod = svcRoutesClass.getMethod(
-                "archiveRecord", Long::class.javaPrimitiveType, com.fasterxml.jackson.databind.JsonNode::class.java,
+                keyedOp.get("operation").asText(), Long::class.javaPrimitiveType, com.fasterxml.jackson.databind.JsonNode::class.java,
                 jakarta.servlet.http.HttpServletRequest::class.java,
             )
             // Missing required "archive_reason" while "record_id" is injected from path -> must throw ServiceRefusal(400), NOT NoSuchFieldException (500)!
@@ -410,25 +429,29 @@ class KotlinJsonNameConformanceTest {
             assertEquals(400, refusal.javaClass.getMethod("getStatus").invoke(refusal))
             val refusalPaths = issuePaths(refusal.javaClass.getMethod("getBody").invoke(refusal))
             assertTrue(listOf("archive_reason") in refusalPaths, "service route readInput must report [\"archive_reason\"]: $refusalPaths")
+            val archiveResp = archiveMethod.invoke(svcRoutes, 42L, keyedOp.get("body"), MockHttpServletRequest()) as ResponseEntity<*>
+            assertEquals(200, archiveResp.statusCode.value())
+            val expectedInput = (keyedOp.get("body").deepCopy<ObjectNode>()).put(keyedOp.get("pathKeyJsonName").asText(), 42)
+            assertEquals(mapper.readTree(mapper.writeValueAsString(expectedInput)), mapper.readTree(mapper.writeValueAsString(archived.single())))
 
             // 7. Mustache prompt render keeps MODEL names (contentType, createdAt), NOT @jsonName.
             val payloadClass = cl.loadClass("acme.jsonnamefull.PromptPayload")
             val promptPayload = payloadClass.getConstructor(String::class.java, String::class.java)
-                .newInstance("text/markdown", "2026-12-31")
+                .newInstance(templatePrompt.get("payload").get("contentType").asText(), templatePrompt.get("payload").get("createdAt").asText())
             val helperClass = cl.loadClass("acme.jsonnamefull.prompts.SummarizeJsonRenderHelper")
             val helperInst = helperClass.getField("INSTANCE").get(null)
             val rendered = helperClass.getMethod("render", payloadClass, com.metaobjects.render.Provider::class.java)
                 .invoke(helperInst, promptPayload, FilesystemProvider(tplRoot)) as String
-            assertEquals("Type: text/markdown at 2026-12-31", rendered.trim())
+            assertEquals(templatePrompt.get("expectedRendered").asText(), rendered.trim())
 
             // 8. Output parsers: JSON parses @jsonName keys; XML extracts model names.
             val jsonParserClass = cl.loadClass("acme.jsonnamefull.prompts.SummarizeJsonParser")
             val jsonParserInst = jsonParserClass.getField("INSTANCE").get(null)
             val parsedEnv = jsonParserClass.getMethod("parseSummarizeJson", String::class.java)
-                .invoke(jsonParserInst, """{"mime-type":"text/plain","@type":"summary","${'$'}tag":"t9"}""")
+                .invoke(jsonParserInst, templatePrompt.get("jsonReply").asText())
             assertEquals("text/plain", parsedEnv.javaClass.getMethod("getMimeType").invoke(parsedEnv))
-            assertEquals("summary", parsedEnv.javaClass.getMethod("getAtType").invoke(parsedEnv))
-            assertEquals("t9", parsedEnv.javaClass.getMethod("getDollarTag").invoke(parsedEnv))
+            assertEquals("Note", parsedEnv.javaClass.getMethod("getAtType").invoke(parsedEnv))
+            assertEquals("ok", parsedEnv.javaClass.getMethod("getDollarTag").invoke(parsedEnv))
 
             val xmlParserClass = cl.loadClass("acme.jsonnamefull.prompts.SummarizeXmlParser")
             val xmlParserInst = xmlParserClass.getField("INSTANCE").get(null)
@@ -436,13 +459,27 @@ class KotlinJsonNameConformanceTest {
                 "extractLenient", MetaDataLoader::class.java, String::class.java, com.metaobjects.render.extract.ExtractOptions::class.java,
             ).invoke(
                 xmlParserInst, loader,
-                "<Envelope><mimeType>text/xml</mimeType><atType>xml-summary</atType><dollarTag>x1</dollarTag></Envelope>",
+                templatePrompt.get("xmlReply").asText(),
                 com.metaobjects.render.extract.ExtractOptions.defaults(),
             ) as com.metaobjects.render.extract.ExtractionResult<*>
             val xmlMirror = xmlResult.data ?: error("expected non-null XML extracted mirror")
-            assertEquals("text/xml", xmlMirror.javaClass.getMethod("getMimeType").invoke(xmlMirror))
-            assertEquals("xml-summary", xmlMirror.javaClass.getMethod("getAtType").invoke(xmlMirror))
-            assertEquals("x1", xmlMirror.javaClass.getMethod("getDollarTag").invoke(xmlMirror))
+            assertEquals("text/plain", xmlMirror.javaClass.getMethod("getMimeType").invoke(xmlMirror))
+            assertEquals("Note", xmlMirror.javaClass.getMethod("getAtType").invoke(xmlMirror))
+            assertEquals("ok", xmlMirror.javaClass.getMethod("getDollarTag").invoke(xmlMirror))
+
+            // @storage: flattened stays nested on the JSON wire, under the JSON names.
+            val flatLoader = MetaDataLoader.fromUris(
+                "kotlin-json-name-flat",
+                listOf(fullDir.resolve("model/meta.json-name-flattened.json").toUri()),
+            )
+            val flatDir = outDir.resolve("flat")
+            KotlinEntityGenerator().apply { setArgs(mapOf("outputDir" to flatDir.toString())); execute(flatLoader) }
+            val expectedKeys = cases.get("flattened").get("nestedPortsExpectedKeys").map { it.asText() }
+            val orderJson = mapper.createObjectNode().put(expectedKeys[0], 1)
+            for (key in expectedKeys.drop(1)) orderJson.putObject(key).put("street_line", "1 Main").put("city", "Springfield")
+            val order = mapper.treeToValue(orderJson, compileDir(flatDir).classLoader.loadClass("acme.jsonnameflat.FlatOrder"))
+            assertEquals(orderJson, mapper.readTree(mapper.writeValueAsString(order)))
+            Proof.proveCase("json-name-conformance/full-surface/cases")
         } finally {
             outDir.toFile().deleteRecursively()
             tplRoot.toFile().deleteRecursively()
@@ -732,7 +769,6 @@ class KotlinJsonNameConformanceTest {
         val docFieldNames = entitySymbol.fields.map { it.name }
         assertTrue("class_" in docFieldNames, "API docs must document Kotlin property 'class_', got: $docFieldNames")
         assertFalse("class" in docFieldNames, "API docs must not document raw 'class', got: $docFieldNames")
-        Proof.proveCase("json-name-conformance/full-surface/cases")
     }
 
     @Suppress("UNCHECKED_CAST")

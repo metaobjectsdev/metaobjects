@@ -455,6 +455,7 @@ function serializeRelatedListColumns(spec: RelatedListMeta): unknown[] {
   return spec.columns.map((c) => ({
     key: c.key,
     field: c.field,
+    ...(c.wordName !== undefined ? { wordName: c.wordName } : {}),
     label: c.label,
     view: c.view,
     ...(c.currency !== undefined ? { currency: c.currency } : {}),
@@ -468,6 +469,7 @@ function serializeToOneFields(fields: readonly ToOneGroupFieldMeta[]): unknown[]
   return fields.map((f) => ({
     key: f.key,
     field: f.field,
+    ...(f.wordName !== undefined ? { wordName: f.wordName } : {}),
     label: f.label,
     view: f.view,
     ...(f.currency !== undefined ? { currency: f.currency } : {}),

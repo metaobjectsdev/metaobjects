@@ -67,6 +67,19 @@ export function wireNameOf(field: MetaFieldRead): string {
   return effectiveJsonNameOf(field);
 }
 
+/** `wordName` for a spec keyed by `field`'s JSON name, when they differ: word keys use the field name. */
+export function wordNameOf(field: MetaFieldRead): { readonly wordName?: string } {
+  return effectiveJsonNameOf(field) === field.name ? {} : { wordName: field.name };
+}
+
+/** `wordNames` (JSON name -> field name) for the fields of `object` whose JSON name differs. */
+export function wordNamesOf(object: MetaRead): { readonly wordNames?: Readonly<Record<string, string>> } {
+  const names = object.fields()
+    .filter((f) => effectiveJsonNameOf(f) !== f.name)
+    .map((f) => [effectiveJsonNameOf(f), f.name] as const);
+  return names.length === 0 ? {} : { wordNames: Object.fromEntries(names) };
+}
+
 /** Effective JSON wire name of model field `modelName` on `object` (falls back to `modelName`). */
 export function wireFieldName(object: MetaRead, modelName: string): string {
   const f = object.fields().find((x) => x.name === modelName);

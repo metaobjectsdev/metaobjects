@@ -111,6 +111,8 @@ export interface ListSpec {
   readonly groupActions?: Readonly<Record<string, readonly string[]>> | undefined;
   /** The API refuses what no permission allows: without `can`, nothing that needs one is offered. */
   readonly guarded?: boolean | undefined;
+  /** JSON name -> field name, where they differ: what a column's or a filter's word keys are built from. */
+  readonly wordNames?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface ListSlotContext {
@@ -434,12 +436,12 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
       ? base
       : base.map((col) => {
           const accessorKey = col.accessorKey ?? col.id;
-          const nextHeader = lookupWordOverride(words, `${this.spec.object}.${accessorKey}.label`) ?? col.header;
+          const nextHeader = lookupWordOverride(words, `${this.spec.object}.${this.spec.wordNames?.[accessorKey] ?? accessorKey}.label`) ?? col.header;
           const filter = col.meta?.filter;
           const nextOptions = filter?.kind === "choice" && filter.options !== undefined
             ? filter.options.map((opt) => ({
                 ...opt,
-                label: lookupWordOverride(words, `${this.spec.object}.${filter.field}.${opt.value}`) ?? opt.label,
+                label: lookupWordOverride(words, `${this.spec.object}.${this.spec.wordNames?.[filter.field] ?? filter.field}.${opt.value}`) ?? opt.label,
               }))
             : undefined;
           if (nextHeader === col.header && nextOptions === undefined) return col;

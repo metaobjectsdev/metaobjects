@@ -8,6 +8,7 @@ import {
   flatSurfaceFields, GENERATED_EDIT_NOTE, GENERATED_HEADER, restPath, siblingSpecifier,
   tphHierarchy, viewForContext, VIEW_CONTEXT_GRID,
   type HasInputForm, type Props, type RenderContext, type ScreenActionEntry,
+  jsonNameColumnMap,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
   currencyMetaForEntry, labelForEntry, viewKindForEntry,
@@ -474,6 +475,11 @@ function writeGroupedListComponent(
     .set("filterable", String(filterable && entity.fields().some((f) => isFilterableField(f) && isSearchField(f))));
   const maxLimit = apiPaginationOf(ctx.loadedRoot)?.maxLimit;
   if (maxLimit !== undefined) spec.set("maxLimit", String(maxLimit));
+  const wordNames = {
+    ...jsonNameColumnMap(entity),
+    ...Object.fromEntries((tph?.subtypeFields ?? []).filter((f) => f.effectiveJsonName !== f.name).map((f) => [f.effectiveJsonName, f.name])),
+  };
+  if (Object.keys(wordNames).length > 0) spec.set("wordNames", json(wordNames));
   if (primary.filter !== undefined) spec.set("presetFilter", `${lcEntity}PresetFilter`);
   if (primary.defaultSort !== undefined) {
     spec.set("defaultSort", props()

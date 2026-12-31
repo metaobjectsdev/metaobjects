@@ -34,6 +34,7 @@ import {
   relativeModuleSpecifier,
   assertNoProjectionWriteGroup,
   restPath,
+  jsonNameColumnMap,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
   currencyMetaForEntry,
@@ -679,6 +680,11 @@ function writeEntityListPart(
     .set("filterable", String(filterable && entity.fields().some((f) => isFilterableField(f) && isSearchField(f))));
   const maxLimit = apiPaginationOf(ctx.loadedRoot)?.maxLimit;
   if (maxLimit !== undefined) spec.set("maxLimit", String(maxLimit));
+  const wordNames = {
+    ...jsonNameColumnMap(entity),
+    ...Object.fromEntries((tph?.subtypeFields ?? []).filter((f) => f.effectiveJsonName !== f.name).map((f) => [f.effectiveJsonName, f.name])),
+  };
+  if (Object.keys(wordNames).length > 0) spec.set("wordNames", json(wordNames));
   if (primaryGrid.filter !== undefined) spec.set("presetFilter", `${lcEntity}${capitalize(primaryGrid.name)}Filter`);
   if (primaryGrid.defaultSort !== undefined) {
     spec.set("defaultSort", props()

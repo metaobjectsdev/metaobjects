@@ -8,6 +8,7 @@ import {
   assertNoProjectionWriteGroup, effectivePackage, entityModuleSpecifier, flatSurfaceFields,
   GENERATED_EDIT_NOTE, GENERATED_HEADER, getPkFields, isAppendOnlyObject, isCredentialField,
   restPath, VIEW_CONTEXT_FORM, viewForContext, type RenderContext,
+  jsonNameColumnMap,
 } from "@metaobjectsdev/codegen-ts/engine";
 import { currencyMetaForEntry, labelForEntry, viewKindForEntry } from "@metaobjectsdev/codegen-ts/templates/field-meta";
 import {
@@ -241,6 +242,8 @@ function writeWholeFormFile(
 
   const createOmittedFields = isOpInput ? [] : entity.fields().filter((f) => !takesInput(f, "create", entity)).map((f) => f.effectiveJsonName);
 
+  const wordNames = jsonNameColumnMap(entity);
+
   const descriptor = {
     entityName,
     ...(isOpInput ? {} : { entityPath: restPath(entity) }),
@@ -248,6 +251,7 @@ function writeWholeFormFile(
     ...(lockField !== undefined ? { lockField } : {}),
     editable,
     ...(Object.keys(fieldTypes).length > 0 ? { fieldTypes } : {}),
+    ...(Object.keys(wordNames).length > 0 ? { wordNames } : {}),
     modelDefaults: extractModelDefaults(entity),
     dependentRules: extractDependentFieldRules(entity),
     createEditableFields: [...new Set(createEntries.filter((e) => e.mode === "input").map((e) => e.field.effectiveJsonName))],
@@ -263,6 +267,7 @@ function writeWholeFormFile(
         targetEntity: s.target.name, targetPath: s.targetPath, targetPkField: s.targetPkField,
         targetChoiceFields: [...s.targetChoiceFields],
         ...(s.targetLockField ? { targetLockField: s.targetLockField } : {}),
+        ...(Object.keys(jsonNameColumnMap(s.target)).length > 0 ? { wordNames: jsonNameColumnMap(s.target) } : {}),
         targetUpdatePermission: s.targetUpdatePermission, title: s.title,
         editableFields: s.editable ? [...s.editableFields] : [], blankFields: s.editable ? [...s.blankFields] : [],
         checks: s.editable ? fieldChecks(s.entries) : [], dependentRules: [...s.dependentRules],

@@ -61,6 +61,10 @@ every concrete `field.*` subtype and resolved through `extends` (ADR-0039).
   `@param:JsonProperty` in Kotlin, `Field(alias=...)` + `ConfigDict(populate_by_name=True,
   serialize_by_alias=True)` in Python, `#[serde(rename = "...")]` in Rust, and wire-keyed schemas /
   `columnMap` wire mapping in TypeScript).
+- One key means one field. Where a field's Python attribute name is another field's JSON name, that
+  model does not turn `populate_by_name` on: each other aliased member lists its two accepted keys in
+  `validation_alias=AliasChoices(...)`, so keyword construction by attribute name still works for
+  them, and the shadowed member is built under its own JSON name.
 - Models without `@jsonName` produce byte-identical generated output in every port.
 - Post-escape member collision errors across all six ports direct the author to rename one field in
   the model and set `@jsonName` on it to keep its JSON wire name.

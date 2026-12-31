@@ -109,17 +109,32 @@ function strictArg(field: MetaData, root: MetaData, ownerName: string, ctx?: Ren
   if (isObjectField(field)) {
     const target = refVo(field);
     if (target === undefined) {
+      // Unresolved @objectRef — the payload type would be `unknown`; pass through as-is.
       return required ? `${mRef}!` : `${mRef} ?? undefined`;
     }
     const fn = mapperName(target, ctx);
     if (isArray(field)) {
+      // Required array-of-objects: each element mapped; element nulls dropped at the type level
+      // via the non-null assertion (extract never yields null elements for a present array).
       if (required) return `${mRef}!.map((e) => ${fn}(e!))`;
       return `${mRef} ? ${mRef}!.map((e) => ${fn}(e!)) : undefined`;
     }
+    // Single nested object.
     if (required) return `${fn}(${mRef}!)`;
     return `${mRef} ? ${fn}(${mRef}) : undefined`;
   }
 
+  // Scalar ARRAY (e.g. `field.string` with isArray): the mirror types it `(T | null)[] | null`
+  // but the strict payload types it `T[]` (required) / `T[]?` (optional). A bare `m.f!`
+  // would leave the element type `T | null`, a `tsc --strict` TS2322 error. Filter out null
+  // elements so the element type narrows to non-null (consistent with the lost-element DROP policy
+  // already used for required arrays-of-objects above). An absent optional array maps to `undefined`.
+  //
+  // ENUM arrays: the mirror element is a plain `string`, but the strict payload types it as the
+  // closed `<Alias>[]` union. The null-filter alone narrows to `string[]`, not `<Alias>[]` — a
+  // `tsc --strict` TS2322 error. So the null-filtered result is CAST to `<Alias>[]`. The cast is
+  // sound: the engine validated each present element is a member of the closed set (else the field
+  // is lost/MALFORMED and extract throws), so the runtime string IS a valid union member.
   const alias = ownerProvided
     ? (field.subType === FIELD_SUBTYPE_ENUM && enumValues(field as MetaField) !== undefined
         ? `(${enumUnionString(enumValues(field as MetaField)!)})`
@@ -137,6 +152,13 @@ function strictArg(field: MetaData, root: MetaData, ownerName: string, ctx?: Ren
       : guarded;
   }
 
+  // Scalar / enum (single): the strict payload's optionality decides the shape.
+  // Required → non-null assertion; optional → `?? undefined` (matches the entity-module `f?: T`).
+  //
+  // ENUM scalar: the mirror member is a plain `string`, but the strict payload types it as the
+  // closed `<Alias>` union — assigning `string` into `<Alias>` is a `tsc --strict` TS2322 error.
+  // So the value is CAST to `<Alias>`. Sound for the same reason as enum arrays above: the engine
+  // already validated membership (or extract throws on a lost or malformed required field).
   if (alias !== undefined) {
     return required ? `${mRef}! as ${alias}` : `(${mRef} ?? undefined) as ${alias} | undefined`;
   }

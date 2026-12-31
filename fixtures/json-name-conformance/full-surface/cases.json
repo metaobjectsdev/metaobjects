@@ -53,6 +53,11 @@
       "orderState"
     ],
     "expectedDefaultStatusCode": 200,
+    "swappedAlone": {
+      "content-type": "application/json",
+      "@type": "WebhookEvent",
+      "code": "active-label"
+    },
     "patchOnlyRenamed": {
       "content-type": "application/xml",
       "created_at": "1999-01-01T00:00:00Z"
@@ -139,6 +144,13 @@
     "expectedRendered": "Type: application/json at 2026-12-31",
     "jsonReply": "{\"mime-type\":\"text/plain\",\"@type\":\"Note\",\"$tag\":\"ok\"}",
     "xmlReply": "<Envelope><mimeType>text/plain</mimeType><atType>Note</atType><dollarTag>ok</dollarTag></Envelope>"
+  },
+  "views": {
+    "tenant": "acme::jsonnameviews::Org",
+    "ownCustomer": 1,
+    "otherTenantCustomer": 2,
+    "saleCreate": { "content-type": "application/json", "customer_id": 1 },
+    "expectedViewRow": { "sale_id": 1, "owner_org": 1, "customer_id": 1, "content-type": "application/json" }
   },
   "flattened": {
     "tsExpectedFlatKeys": ["order_id", "billToStreet", "billToCity", "shipToStreet", "shipToCity"],

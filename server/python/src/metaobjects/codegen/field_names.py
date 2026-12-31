@@ -11,6 +11,10 @@ identifier and pairs an escaped field with ``Field(alias="<declared>")`` and
 ``model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)`` so the
 metadata name, JSON wire name, and database column stay as written.
 
+Where one field's attribute name is another field's JSON name (:func:`shadowed_attribute_names`),
+the model leaves ``populate_by_name`` off and names each member's accepted keys itself, so input
+under a shared key only ever means the field it is the JSON name of.
+
 When two distinct fields on one object map to the same Python attribute name (for
 example ``from`` and ``from_``, or ``_links`` and ``links_``),
 :func:`check_field_collisions` raises :class:`ValueError` naming the object, both
@@ -125,6 +129,13 @@ def needs_alias(field: MetaData) -> bool:
     """True iff *field*'s JSON property name differs from its Python attribute identifier
     (either because ``field.name`` was escaped or because ``@jsonName`` overrides it)."""
     return json_name_of(field) != python_field_name(field.name)
+
+
+def shadowed_attribute_names(fields: Iterable[MetaData]) -> frozenset[str]:
+    """The attribute names on *fields* that are also another field's ``Field(alias=...)``."""
+    members = list(fields)
+    aliases = {json_name_of(f) for f in members if needs_alias(f)}
+    return frozenset(aliases & {python_field_name(f.name) for f in members})
 
 
 def is_aliased_field(declared: str) -> bool:

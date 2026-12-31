@@ -74,18 +74,22 @@ export interface FormMessageSource {
   readonly entity: string;
   readonly mode: "create" | "update";
   readonly labels?: Readonly<Record<string, string>> | undefined;
+  /** JSON name -> field name, where they differ: what a field's word keys are built from. */
+  readonly wordNames?: Readonly<Record<string, string>> | undefined;
   readonly money?: Readonly<Record<string, FormMoneyFormat>> | undefined;
   readonly words?: AnyWordsTable | undefined;
 }
 
 export function guidedLabel(source: FormMessageSource, name: string, record?: unknown): string {
-  return lookupWordOverride(source.words, `${source.entity}.${formFieldPath(name)}.label`, record)
+  const path = formFieldPath(name);
+  return lookupWordOverride(source.words, `${source.entity}.${source.wordNames?.[path] ?? path}.label`, record)
     ?? formFieldLabel(source.labels, name);
 }
 
 function problemContext(source: FormMessageSource, name: string, values: unknown) {
   return {
     entity: source.entity, mode: source.mode, words: source.words, name,
+    wordName: source.wordNames?.[formFieldPath(name)],
     label: guidedLabel(source, name, values),
     value: valueAt(values, name.split(".")),
     money: source.money?.[formFieldPath(name)],

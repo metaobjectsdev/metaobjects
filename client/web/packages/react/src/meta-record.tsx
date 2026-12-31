@@ -116,7 +116,7 @@ export function MetaRecord<TRow extends Record<string, unknown> = Record<string,
 
   const toUiField = (f: RecordFieldDescriptor): UiRecordField<ReactNode> => ({
     key: f.key,
-    label: resolveScreenWord(words, `${descriptor.object}.${f.field}.label`, record, f.label),
+    label: resolveScreenWord(words, `${descriptor.object}.${f.wordName ?? f.field}.label`, record, f.label),
     value: f.reference !== undefined
       ? renderReferenceDisplay(record[f.field], f.reference, refLookup, { draw, open, link: f.link })
       : renderRecordFieldValue(draw, f.view, record[f.field], { field: f.key, record }, f.currency),

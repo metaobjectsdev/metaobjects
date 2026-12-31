@@ -93,6 +93,8 @@ export interface ListSpec {
   readonly groupActions?: Readonly<Record<string, readonly string[]>> | undefined;
   /** The API refuses what no permission allows: without `can`, nothing that needs one is offered. */
   readonly guarded?: boolean | undefined;
+  /** JSON name -> field name, where they differ: what a column's or a filter's word keys are built from. */
+  readonly wordNames?: Readonly<Record<string, string>> | undefined;
 }
 
 /** What the `toolbar` and `footer` hooks get. */
@@ -497,14 +499,14 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
         ? (col as { accessorKey: string }).accessorKey
         : undefined;
       const nextHeader = typeof col.header === "string" && accessorKey !== undefined
-        ? (lookupWordOverride(words, `${spec.object}.${accessorKey}.label`) ?? col.header)
+        ? (lookupWordOverride(words, `${spec.object}.${spec.wordNames?.[accessorKey] ?? accessorKey}.label`) ?? col.header)
         : undefined;
       const meta = col.meta as { filter?: UiColumnFilterSpec | undefined } | undefined;
       const filter = meta?.filter;
       const nextOptions = filter?.kind === "choice" && filter.options !== undefined
         ? filter.options.map((opt) => ({
             ...opt,
-            label: lookupWordOverride(words, `${spec.object}.${filter.field}.${opt.value}`) ?? opt.label,
+            label: lookupWordOverride(words, `${spec.object}.${spec.wordNames?.[filter.field] ?? filter.field}.${opt.value}`) ?? opt.label,
           }))
         : undefined;
       const headerChanged = nextHeader !== undefined && nextHeader !== col.header;
@@ -515,7 +517,7 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
         ...(nextOptions !== undefined ? { meta: { ...meta, filter: { ...filter!, options: nextOptions } } } : {}),
       } as ColumnDef<Row>;
     });
-  }, [props.baseColumns, spec.object, words]);
+  }, [props.baseColumns, spec.object, spec.wordNames, words]);
   const allowed = (permission: string | undefined): boolean =>
     permission === undefined || (can !== undefined ? can(permission) : spec.guarded !== true);
 
@@ -669,7 +671,7 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
     props.linkFilter,
     props.filter,
     titledColumns,
-    (field) => t(`${spec.object}.${field}.label`),
+    (field) => t(`${spec.object}.${spec.wordNames?.[field] ?? field}.label`),
   );
   const table = presented === undefined || presented.rowHref !== undefined || openRow === undefined
     ? presented

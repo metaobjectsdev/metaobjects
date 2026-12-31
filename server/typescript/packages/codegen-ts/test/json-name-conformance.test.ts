@@ -7,9 +7,13 @@ import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import ts from "typescript";
-import { InMemoryStringSource, MetaDataLoader } from "@metaobjectsdev/metadata";
+import { Database } from "bun:sqlite";
+import { drizzle } from "drizzle-orm/bun-sqlite";
+import Fastify from "fastify";
+import { InMemoryStringSource, MetaDataLoader, type MetaRoot } from "@metaobjectsdev/metadata";
 import { proveCase } from "@metaobjectsdev/conformance/proof";
-import { defineConfig, fieldNamesOf, runGen } from "../src/index.js";
+import { defineConfig, fieldNamesOf, runGen, type Generator } from "../src/index.js";
+import { contractTypes, serviceRoutesFile } from "../src/generators/index.js";
 import { entityFile } from "../src/generators/entity-file.js";
 import { namesFile } from "../src/generators/names-file.js";
 import { openApiFile } from "../src/generators/openapi-file.js";
@@ -17,8 +21,8 @@ import { queriesFile } from "../src/generators/queries-file.js";
 import { reportExport } from "../src/generators/report-export-file.js";
 import { serviceFile } from "../src/generators/service-file.js";
 import { promptRender } from "../src/generators/prompt-render-file.js";
-import { renderExtractor } from "../src/templates/extractor.js";
-import { InMemoryProvider } from "@metaobjectsdev/render";
+import { Format, InMemoryProvider } from "@metaobjectsdev/render";
+import { extractObject } from "@metaobjectsdev/runtime-ts";
 import { removeTree } from "../src/scratch-dir.js";
 import { COMPILE_TEST_TIMEOUT_MS } from "./compile-timeout.js";
 
@@ -46,6 +50,137 @@ function collectTsFiles(dir: string): string[] {
   return out.sort();
 }
 
+type Row = Record<string, unknown>;
+
+interface FullSurfaceCases {
+  readonly record: {
+    readonly createValid: Row;
+    readonly expectedReadKeys: readonly string[];
+    readonly forbiddenReadKeys: readonly string[];
+    readonly expectedDefaultStatusCode: number;
+    readonly swappedAlone: Row;
+    readonly patchOnlyRenamed: Row;
+    readonly patchNullRequired: Row;
+    readonly invalidNested: Row;
+    readonly expectedErrorPaths: {
+      readonly missingRequired: readonly string[];
+      readonly scalarConstraint: readonly string[];
+      readonly nestedSingle: readonly unknown[];
+      readonly nestedArray: readonly unknown[];
+      readonly nestedMap: readonly unknown[];
+      readonly groupedCreateView: readonly string[];
+    };
+    readonly list: Readonly<Record<
+      "filterValid" | "filterSwappedString" | "filterSwappedInt" | "filterModelNameRejected" | "sortDefaultOrder" |
+      "expectedSortDefaultDir" | "sortSwappedString" | "sortRenamedPk" | "sortModelNameRejected", string>>;
+    readonly csv: { readonly expectedHeaders: readonly string[]; readonly forbiddenHeaders: readonly string[] };
+  };
+  readonly tph: {
+    readonly discriminatorJsonName: string;
+    readonly bridgeCreate: Row;
+    readonly bridgeCreateWithSpoofedKind: Row;
+    readonly tunnelCreate: Row;
+    readonly expectedTunnelKeys: readonly string[];
+    readonly expectedBridgeKeys: readonly string[];
+  };
+  readonly keyedOp: { readonly operation: string; readonly pathKeyJsonName: string; readonly body: Row };
+  readonly templatePrompt: {
+    readonly templateBodyModelNames: string;
+    readonly payload: { readonly contentType: string; readonly createdAt: string };
+    readonly expectedRendered: string;
+    readonly jsonReply: string;
+    readonly xmlReply: string;
+  };
+  readonly views: {
+    readonly tenant: string;
+    readonly ownCustomer: number;
+    readonly otherTenantCustomer: number;
+    readonly saleCreate: Row;
+    readonly expectedViewRow: Row;
+  };
+  readonly flattened: { readonly tsExpectedFlatKeys: readonly string[]; readonly tsExpectedWarningSubstrings: readonly string[] };
+}
+
+async function load(json: string): Promise<MetaRoot> {
+  const loaded = await new MetaDataLoader().load([new InMemoryStringSource(json, { id: "model.json" })]);
+  expect(loaded.errors.map((e) => e.message)).toEqual([]);
+  return loaded.root;
+}
+
+/** Generate `root` for SQLite into a scratch directory, and answer the directory. */
+async function generate(root: MetaRoot, generators: Generator[], warnings: string[] = []): Promise<string> {
+  const dir = mkdtempSync(join(import.meta.dir, "tmp-json-name-full-"));
+  dirs.push(dir);
+  const result = await runGen({
+    config: defineConfig({ outDir: dir, extStyle: "none", dialect: "sqlite", outputLayout: "package", generators }),
+    metadata: root,
+  });
+  warnings.push(...result.warnings);
+  return dir;
+}
+
+/** What `tsc --strict` says about every module under `dir`. */
+function diagnosticsOf(dir: string): string[] {
+  const program = ts.createProgram(collectTsFiles(dir), {
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    strict: true,
+    noEmit: true,
+    skipLibCheck: true,
+  });
+  return ts.getPreEmitDiagnostics(program).map((d) => {
+    const loc = d.file ? `${d.file.fileName}:${d.file.getLineAndCharacterOfPosition(d.start ?? 0).line + 1}` : "";
+    return `${loc} TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`;
+  });
+}
+
+type Query = (db: unknown, tenantId: number, ...args: unknown[]) => Promise<unknown>;
+
+/** The generated query functions of a tenant-scoped model whose renamed fields reach tables and views. */
+async function tenantAndViewCases(views: FullSurfaceCases["views"]): Promise<void> {
+  const root = await load(readFileSync(join(CORPUS, "full-surface", "model", "meta.json-name-views.json"), "utf8"));
+  root.tenancy = { tenant: views.tenant, shared: [], ownedBy: {}, sharedDefaults: [] };
+  const dir = await generate(root, [entityFile(), queriesFile()]);
+  expect(diagnosticsOf(dir)).toEqual([]);
+  const queries = async (name: string) =>
+    (await import(join(dir, "acme/jsonnameviews", `${name}.queries.ts`))) as Record<string, Query>;
+
+  const sqlite = new Database(":memory:");
+  sqlite.run("CREATE TABLE orgs (id INTEGER PRIMARY KEY)");
+  sqlite.run("CREATE TABLE customers (id INTEGER PRIMARY KEY, org_id INTEGER)");
+  for (const table of ["sales", "invoices"]) {
+    sqlite.run(`CREATE TABLE ${table} (id INTEGER PRIMARY KEY AUTOINCREMENT, org_id INTEGER, customer_id INTEGER, content_type TEXT NOT NULL)`);
+  }
+  sqlite.run("CREATE VIEW v_invoices AS SELECT id, org_id, customer_id, content_type FROM invoices");
+  sqlite.run("CREATE VIEW v_sale_summary AS SELECT id, org_id, customer_id, content_type FROM sales");
+  sqlite.run("INSERT INTO orgs VALUES (1), (2)");
+  sqlite.run(`INSERT INTO customers VALUES (${views.ownCustomer}, 1), (${views.otherTenantCustomer}, 2)`);
+  const db = drizzle(sqlite);
+  const foreign = { ...views.saleCreate, customer_id: views.otherTenantCustomer };
+
+  for (const name of ["Sale", "Invoice"]) {
+    const q = await queries(name);
+    await expect(q[`create${name}`]!(db, 1, foreign)).rejects.toThrow("no such Customer");
+    await q[`create${name}`]!(db, 1, views.saleCreate);
+    await expect(q[`update${name}`]!(db, 1, 1, { customer_id: views.otherTenantCustomer })).rejects.toThrow("no such Customer");
+  }
+
+  const invoices = await queries("Invoice");
+  const row = views.expectedViewRow;
+  expect(await invoices["createInvoice"]!(db, 1, views.saleCreate)).toEqual({ ...row, sale_id: 2 });
+  expect(await invoices["findInvoiceById"]!(db, 1, 1)).toEqual(row);
+  expect(await invoices["updateInvoice"]!(db, 1, 1, {})).toEqual(row);
+  expect(await invoices["updateInvoice"]!(db, 1, 1, { "content-type": "text/plain" })).toEqual({ ...row, "content-type": "text/plain" });
+  expect((await invoices["listInvoices"]!(db, 1)) as Row[]).toContainEqual({ ...row, sale_id: 2 });
+  expect((await invoices["findInvoicesByCustomer"]!(db, 1, views.ownCustomer)) as Row[]).toContainEqual({ ...row, sale_id: 2 });
+
+  const summaries = await queries("SaleSummary");
+  expect(await summaries["findSaleSummaryById"]!(db, 1, 1)).toEqual(row);
+  expect(await summaries["listSaleSummaries"]!(db, 1)).toEqual([row]);
+  sqlite.close();
+}
+
 describe("json-name conformance (TypeScript)", () => {
   test("loads, generates, compiles, round-trips JSON with @jsonName, preserves DB columns, and updates filter/sort/OpenAPI", async () => {
     const modelJson = readFileSync(join(CORPUS, "model", "meta.json-name.json"), "utf8");
@@ -67,23 +202,8 @@ describe("json-name conformance (TypeScript)", () => {
       metadata: loaded.root,
     });
 
-    const files = collectTsFiles(dir);
-    expect(files.length).toBeGreaterThan(0);
-
-    const program = ts.createProgram(files, {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      strict: true,
-      noEmit: true,
-      skipLibCheck: true,
-    });
-    const diagnostics = ts.getPreEmitDiagnostics(program);
-    const messages = diagnostics.map((d) => {
-      const loc = d.file ? `${d.file.fileName}:${d.file.getLineAndCharacterOfPosition(d.start ?? 0).line + 1}` : "";
-      return `${loc} TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`;
-    });
-    expect(messages).toEqual([]);
+    expect(collectTsFiles(dir).length).toBeGreaterThan(0);
+    expect(diagnosticsOf(dir)).toEqual([]);
 
     // Read & write JSON round-trip on ApiEnvelope (content-type, @type, resolved clashes, created_at).
     const envMod = await import(join(dir, "acme/jsonname/ApiEnvelope.ts")) as {
@@ -161,77 +281,161 @@ describe("json-name conformance (TypeScript)", () => {
     expect(fn.memberOf("row")).toBe('row["content-type"]');
   });
 
-  test("flattened VO with @jsonName keeps <field><Member> keys and emits one clear warning naming the field", async () => {
-    const flatJson = readFileSync(join(CORPUS, "full-surface", "model", "meta.json-name-flattened.json"), "utf8");
-    const loaded = await new MetaDataLoader().load([
-      new InMemoryStringSource(flatJson, { id: "meta.json-name-flattened.json" }),
-    ]);
-    expect(loaded.errors.map((e) => e.message)).toEqual([]);
-    const dir = mkdtempSync(join(import.meta.dir, "tmp-json-name-flat-"));
-    dirs.push(dir);
-    const result = await runGen({
-      config: defineConfig({
-        outDir: dir,
-        extStyle: "none",
-        dialect: "postgres",
-        outputLayout: "package",
-        generators: [entityFile(), queriesFile()],
-      }),
-      metadata: loaded.root,
-    });
-    expect(result.warnings.some((w) => w.includes("street") && w.includes("street_line"))).toBe(true);
-    expect(result.warnings.some((w) => w.includes("shipTo") && w.includes("ship_to"))).toBe(true);
-    const orderSrc = readFileSync(join(dir, "acme/jsonnameflat/FlatOrder.ts"), "utf8");
-    expect(orderSrc).toContain("billToStreet");
-    expect(orderSrc).toContain("shipToStreet");
-    expect(orderSrc).not.toContain('"street_line"');
-  });
-
-  test("full-surface conformance catches extractor, render-helper, node-sqlite, and runtime-web screen descriptors", async () => {
+  test("answers every full-surface case of cases.json: generated routes on SQLite, prompts, extraction, flattened storage", async () => {
+    const cases = JSON.parse(readFileSync(join(CORPUS, "full-surface", "cases.json"), "utf8")) as FullSurfaceCases;
+    const { record, tph, keyedOp, templatePrompt, flattened } = cases;
     const fullJson = readFileSync(join(CORPUS, "full-surface", "model", "meta.json-name-full.json"), "utf8");
-    const loaded = await new MetaDataLoader().load([
-      new InMemoryStringSource(fullJson, { id: "meta.json-name-full.json" }),
+    const root = await load(fullJson);
+
+    // Type-check the generated modules. The `labels` map is left out: an entity named `Record` with a
+    // field.map column does not compile whether or not any field has a @jsonName.
+    const typed = await generate(await load(fullJson.split("\n").filter((l) => !l.includes('"field.map"')).join("\n")), [
+      entityFile(), queriesFile(), contractTypes(), reportExport(), openApiFile(), promptRender(),
     ]);
-    expect(loaded.errors.map((e) => e.message)).toEqual([]);
+    expect(diagnosticsOf(typed)).toEqual([]);
 
-    const record = loaded.root.findObject("acme::jsonnamefull::Record")!;
-
-    // 1. Extractor mapper must read/write JSON wire keys ("mime-type", "@type").
-    const extractorSrc = renderExtractor(loaded.root, "SummarizeJson");
-    expect(extractorSrc).toContain('"mime-type"');
-    expect(extractorSrc).not.toContain("m.mimeType");
-
-    // 2. Full-surface generation: entity, queries, CSV export, OpenAPI, service, and prompt render.
-    const dir = mkdtempSync(join(import.meta.dir, "tmp-json-name-full-"));
-    dirs.push(dir);
-    await runGen({
-      config: defineConfig({
-        outDir: dir,
-        extStyle: "none",
-        dialect: "postgres",
-        outputLayout: "package",
-        generators: [entityFile(), queriesFile(), reportExport(), openApiFile(), serviceFile(), promptRender()],
-      }),
-      metadata: loaded.root,
-    });
-    const exportSrc = readFileSync(join(dir, "acme/jsonnamefull/Record.export.ts"), "utf8");
-    expect(exportSrc).toContain('"content-type"');
-    expect(exportSrc).not.toContain('"contentType"');
-
-    // 3. Prompt render keeps model names in Mustache template ({{contentType}}, {{createdAt}})
-    //    while accepting JSON-keyed VO payload ("content-type", "created_at") at runtime.
-    const promptsMod = await import(join(dir, "prompts.ts")) as {
-      renderSummarizeJson: (payload: Record<string, unknown>, provider: InMemoryProvider) => Promise<string>;
+    const dir = await generate(root, [
+      entityFile(), queriesFile(), contractTypes(), serviceFile(), serviceRoutesFile(), reportExport(), promptRender(),
+    ]);
+    const pkg = join(dir, "acme/jsonnamefull");
+    const { createJsonnamefullService } = (await import(join(pkg, "service/index.ts"))) as {
+      createJsonnamefullService: (deps: Record<string, unknown>) => unknown;
     };
-    const provider = new InMemoryProvider({
-      "prompts/summarize.mustache": "Type: {{contentType}} at {{createdAt}}",
+    const { jsonnamefullServiceRoutes } = (await import(join(pkg, "transport/fastify.ts"))) as {
+      jsonnamefullServiceRoutes: (app: unknown, opts: Record<string, unknown>) => Promise<void>;
+    };
+
+    const sqlite = new Database(":memory:");
+    sqlite.run(`CREATE TABLE full_records (id INTEGER PRIMARY KEY AUTOINCREMENT, content_type TEXT NOT NULL, at_type TEXT NOT NULL,
+      dollar_tag TEXT, created_at TEXT, updated_at TEXT, status_code INTEGER DEFAULT 200, unit_price TEXT, code INTEGER,
+      status_label TEXT, class TEXT, public_class TEXT, envelope TEXT, items TEXT, labels TEXT, order_state TEXT DEFAULT 'draft')`);
+    sqlite.run("CREATE TABLE grouped_records (id INTEGER PRIMARY KEY AUTOINCREMENT, display_name TEXT NOT NULL, envelope TEXT)");
+    sqlite.run("CREATE TABLE assets (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, created_at TEXT NOT NULL, span INTEGER)");
+
+    const archived: Row[] = [];
+    const service = createJsonnamefullService({
+      db: drizzle(sqlite),
+      policy: { allows: () => true },
+      bodies: {
+        archiveRecord: (input: Row) => (archived.push(input), { record_id: input["record_id"], archived_at: "2026-12-31T00:00:00Z" }),
+      },
     });
-    const rendered = await promptsMod.renderSummarizeJson(
-      { "content-type": "application/json", "created_at": "2026-01-01T00:00:00Z" },
-      provider,
-    );
-    expect(rendered).toBe("Type: application/json at 2026-01-01T00:00:00Z");
-    expect(record.name).toBe("Record");
+    const app = Fastify();
+    await app.register(jsonnamefullServiceRoutes as never, { service } as never);
+
+    const send = async (method: "GET" | "POST" | "PATCH", url: string, body?: unknown) => {
+      const res = await app.inject({ method, url, ...(body === undefined ? {} : { payload: body as object }) });
+      return { status: res.statusCode, text: res.body, body: () => res.json() as Row };
+    };
+    const ok = async (method: "GET" | "POST" | "PATCH", url: string, status: number, body?: unknown): Promise<Row> => {
+      const res = await send(method, url, body);
+      expect(res.status, `${method} ${url}: ${res.text}`).toBe(status);
+      return res.body();
+    };
+    const pathsOf = async (url: string, body: unknown): Promise<unknown[]> =>
+      ((await ok("POST", url, 400, body))["issues"] as { path: unknown }[]).map((issue) => issue.path);
+    const idsOf = async (query: string): Promise<unknown[]> =>
+      ((await ok("GET", `/records?${query}`, 200)) as unknown as Row[]).map((row) => row["record_id"]);
+
+    // Read and write.
+    const created = await ok("POST", "/records", 201, record.createValid);
+    for (const key of record.expectedReadKeys) expect(Object.keys(created)).toContain(key);
+    for (const key of record.forbiddenReadKeys) expect(Object.keys(created)).not.toContain(key);
+    expect(created["status-code"]).toBe(record.expectedDefaultStatusCode);
+    for (const key of ["content-type", "legacy_code", "code", "class", "api_envelope", "line_items", "meta_labels"]) {
+      expect(created[key]).toEqual(record.createValid[key]);
+    }
+    await Bun.sleep(5);
+    await ok("POST", "/records", 201, { ...record.createValid, "content-type": "text/plain", code: "zebra-label", legacy_code: 7 });
+
+    // List: filter, sort, keyset paging, CSV.
+    const { list, csv } = record;
+    expect(await idsOf(list.filterValid)).toEqual([1]);
+    expect(await idsOf(list.filterSwappedString)).toEqual([1]);
+    expect(await idsOf(list.filterSwappedInt)).toEqual([1]);
+    expect((await send("GET", `/records?${list.filterModelNameRejected}`)).status).toBe(400);
+    expect((await send("GET", `/records?sort=${list.sortModelNameRejected}`)).status).toBe(400);
+    expect(list.expectedSortDefaultDir).toBe("desc");
+    expect(await idsOf(`sort=${list.sortDefaultOrder}`)).toEqual([2, 1]);
+    expect(await idsOf(`sort=${list.sortSwappedString}`)).toEqual([1, 2]);
+    const first = await ok("GET", `/records?sort=${list.sortRenamedPk}&limit=1&withNext=1`, 200);
+    expect((first["rows"] as Row[]).map((row) => row["record_id"])).toEqual([2]);
+    const second = await ok("GET", `/records?sort=${list.sortRenamedPk}&limit=1&after=${first["next"] as string}`, 200);
+    expect((second["rows"] as Row[]).map((row) => row["record_id"])).toEqual([1]);
+    const exported = await send("GET", "/records?format=csv");
+    expect(exported.status, exported.text).toBe(200);
+    const header = exported.text.split("\r\n")[0]!.replace(/^\uFEFF/, "").split(",");
+    for (const name of csv.expectedHeaders) expect(header).toContain(name);
+    for (const name of csv.forbiddenHeaders) expect(header).not.toContain(name);
+    expect(exported.text).toContain("public-tier");
+
+    const patched = await ok("PATCH", "/records/1", 200, record.patchOnlyRenamed);
+    expect(patched["content-type"]).toBe(record.patchOnlyRenamed["content-type"]);
+    expect(patched["created_at"]).toBe(created["created_at"]);
+    expect((await send("PATCH", "/records/1", record.patchNullRequired)).status).toBe(400);
+    expect((await send("PATCH", "/records/1", { contentType: "text/plain" })).status).toBe(400);
+
+    // Error paths.
+    const missing = await pathsOf("/records", {});
+    for (const name of record.expectedErrorPaths.missingRequired) expect(missing).toContainEqual([name]);
+    expect(await pathsOf("/records", { ...record.createValid, "content-type": "x".repeat(41) }))
+      .toContainEqual(record.expectedErrorPaths.scalarConstraint);
+    const nested = await pathsOf("/records", record.invalidNested);
+    for (const path of [record.expectedErrorPaths.nestedSingle, record.expectedErrorPaths.nestedArray, record.expectedErrorPaths.nestedMap]) {
+      expect(nested).toContainEqual(path);
+    }
+    expect(await pathsOf("/grouped_records", { display_name: "ab" })).toContainEqual(record.expectedErrorPaths.groupedCreateView);
+
+    // A swapped pair sent alone binds the one field whose JSON name it is.
+    const alone = await ok("POST", "/records", 201, record.swappedAlone);
+    expect(alone["code"]).toBe(record.swappedAlone["code"]);
+    expect(alone["legacy_code"] ?? null).toBeNull();
+
+    // Lifecycle condition and keyed operation.
+    expect((await ok("POST", "/records/1/activate", 200))["order_state"]).toBe("active");
+    await ok("POST", `/records/1/${keyedOp.operation}`, 200, keyedOp.body);
+    expect(archived).toEqual([{ [keyedOp.pathKeyJsonName]: 1, ...keyedOp.body }]);
+
+    // Table per hierarchy.
+    const bridge = await ok("POST", "/assets/bridge", 201, tph.bridgeCreateWithSpoofedKind);
+    expect(Object.keys(bridge).sort()).toEqual([...tph.expectedBridgeKeys].sort());
+    expect(bridge[tph.discriminatorJsonName]).toBe("Bridge");
+    const moved = await ok("PATCH", `/assets/bridge/${bridge["asset_id"] as number}`, 200, { [tph.discriminatorJsonName]: "Tunnel", bridge_span: 150 });
+    expect(moved).toMatchObject({ [tph.discriminatorJsonName]: "Bridge", bridge_span: 150 });
+    await ok("POST", "/assets/bridge", 201, tph.bridgeCreate);
+    const tunnel = await ok("POST", "/assets/tunnel", 201, tph.tunnelCreate);
+    expect(Object.keys(tunnel).sort()).toEqual([...tph.expectedTunnelKeys].sort());
+    expect(tunnel["span"]).toBe(tph.tunnelCreate["span"]);
+    await app.close();
+    sqlite.close();
+
+    // Prompts keep model names in the template; a JSON reply uses JSON names, an XML reply model names.
+    const prompts = (await import(join(dir, "prompts.ts"))) as {
+      renderSummarizeJson: (payload: Row, provider: InMemoryProvider) => string;
+    };
+    const provider = new InMemoryProvider({ "prompts/summarize.mustache": templatePrompt.templateBodyModelNames });
+    const { contentType, createdAt } = templatePrompt.payload;
+    expect(await prompts.renderSummarizeJson({ "content-type": contentType, created_at: createdAt }, provider))
+      .toBe(templatePrompt.expectedRendered);
+    const envelope = root.findObject("acme::jsonnamefull::Envelope")!;
+    for (const [reply, format] of [[templatePrompt.jsonReply, Format.JSON], [templatePrompt.xmlReply, Format.XML]] as const) {
+      const value = extractObject(envelope, reply, format).data;
+      expect(Object.fromEntries(envelope.fields().map((f) => [f.name, f.getValue(value)])))
+        .toEqual({ mimeType: "text/plain", atType: "Note", dollarTag: "ok" });
+    }
+
+    // @storage: flattened keeps <field><Member> keys and warns, naming the field.
+    const warnings: string[] = [];
+    const flat = await generate(await load(readFileSync(join(CORPUS, "full-surface", "model", "meta.json-name-flattened.json"), "utf8")),
+      [entityFile(), queriesFile()], warnings);
+    for (const part of flattened.tsExpectedWarningSubstrings) {
+      expect(warnings.some((w) => w.includes(part)), `no warning names ${part}`).toBe(true);
+    }
+    const order = (await import(join(flat, "acme/jsonnameflat/FlatOrder.ts"))) as Record<string, unknown>;
+    const orderTable = Object.values(order).find((v) => typeof v === "object" && v !== null && "billToStreet" in v);
+    expect(orderTable).toBeDefined();
+    for (const key of flattened.tsExpectedFlatKeys.filter((k) => k !== "order_id")) expect(Object.keys(orderTable as object)).toContain(key);
+    await tenantAndViewCases(cases.views);
     proveCase("json-name-conformance/full-surface/cases");
   });
 });

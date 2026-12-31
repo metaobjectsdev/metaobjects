@@ -15,6 +15,9 @@ import {
   writeListFn,
   writeCreateFn,
   writeValidated,
+  viewRow,
+  writeReturnRow,
+  writeReturnRows,
   writeInsertPreservingFn,
   useCreateSchemas,
   writeUpdateFn,
@@ -30,7 +33,7 @@ import {
   useSchemaInputType,
 } from "./queries.js";
 import { getPkInfo, getPkFields } from "@metaobjectsdev/codegen-ts/engine";
-import { findByIdFnName, listFnName, createFnName, insertPreservingFnName, updateFnName, singleRowVarName } from "@metaobjectsdev/codegen-ts/engine";
+import { findByIdFnName, listFnName, createFnName, insertPreservingFnName, updateFnName, singleRowVarName, jsonNameColumnMap } from "@metaobjectsdev/codegen-ts/engine";
 import { GENERATED_HEADER, GENERATED_EDIT_NOTE, sidecarComment } from "@metaobjectsdev/codegen-ts/engine";
 import { isTphDiscriminatorBase, tphColumnPlan, tphConcreteSubtypes, type TphColumnPlan } from "./tph-discriminator.js";
 import { tphStorageObject } from "@metaobjectsdev/codegen-ts/engine";
@@ -192,7 +195,7 @@ function writeProjectionQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderCon
       const tenant = finderTenant(w, obj, ctx, ...parts.map((p) => p.paramName));
       writeQueryBlock(w, ctx, obj, "findById", `export async function ${findByIdFnName(entityName)}(db: Db, ${tenant.param}${pkParams}): Promise<${entityName} | null> {`, () => {
         w.line(`const [row] = await db.select().from(${viewVar}).where(${tenant.and(pkWhereExpr(w, viewVar, parts), viewVar, "read")}).limit(1);`);
-        w.line("return row ?? null;");
+        writeReturnRow(w, "row", obj);
       });
     });
   }
@@ -200,7 +203,7 @@ function writeProjectionQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderCon
     const tenant = finderTenant(w, obj, ctx);
     writeQueryBlock(w, ctx, obj, "list", `export async function ${listFnName(obj)}(db: Db, ${tenant.param}opts?: { limit?: number; offset?: number }): Promise<${entityName}[]> {`, () => {
       writePagedSelect(w, `db.select().from(${viewVar})${tenant.where(viewVar, "read")}.$dynamic()`);
-      w.line("return q;");
+      writeReturnRows(w, "q", obj);
     });
   });
   writeSections(w, sections);
@@ -266,10 +269,13 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
       } else {
         w.line(`const [inserted] = await db.insert(${tableVar}).values(${tenant.stamped("validated")}).$returningId();`);
         const pkUnion = (pkFields.length > 0 ? pkFields : [pkField]).map((f) => JSON.stringify(f)).join(" | ");
-        w.line(`const written = { ...validated${tenant.stamp}, ...inserted } as unknown as Pick<${entityName}, ${pkUnion}>;`);
+        // `written` is keyed by field name, as the read type is only where no key field has a JSON name of its own.
+        const renamed = Object.values(jsonNameColumnMap(obj)).some((f) => f === pkField || pkFields.includes(f));
+        const keyed = renamed ? `typeof ${tableVar}.$inferSelect` : entityName;
+        w.line(`const written = { ...validated${tenant.stamp}, ...inserted } as unknown as Pick<${keyed}, ${pkUnion}>;`);
         w.line(`const [row] = await db.select().from(${viewVar}).where(${readBack(viewByAllPk("written"))}).limit(1);`);
       }
-      w.line("return row!;");
+      w.line(`return ${viewRow(obj, "row!")};`);
     });
   };
 
@@ -284,7 +290,7 @@ function writeWriteThroughQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderC
       w.line("// PATCH-5: an empty patch is a no-op — return the current (view) row.");
       const readWritable = () => {
         w.line(`const [row] = await db.select().from(${viewVar}).where(${tenant.and(pkWhereExpr(w, viewVar, parts), viewVar, "write")}).limit(1);`);
-        w.line("return row ?? null;");
+        writeReturnRow(w, "row", obj);
       };
       if (tenant.builtIns) {
         w.block("if (Object.keys(validated).length === 0) {", readWritable);

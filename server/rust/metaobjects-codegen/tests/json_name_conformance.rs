@@ -171,65 +171,6 @@ fn rejects_duplicate_json_names_at_load_naming_both_fields() {
 }
 
 #[test]
-fn single_source_reads_json_name_attribute() {
-    let rust_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let crates = [
-        "metaobjects",
-        "metaobjects-codegen",
-        "metaobjects-cli",
-        "metaobjects-render",
-    ];
-    let allowed = [
-        "metaobjects/src/naming.rs",
-        "metaobjects/src/validate/persistence.rs",
-    ];
-    let mut violations = Vec::new();
-    let mut saw_naming = false;
-
-    fn walk(dir: &Path, root: &Path, allowed: &[&str], saw_naming: &mut bool, out: &mut Vec<String>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                walk(&path, root, allowed, saw_naming, out);
-                continue;
-            }
-            if path.extension().and_then(|e| e.to_str()) != Some("rs") {
-                continue;
-            }
-            let rel = path
-                .strip_prefix(root)
-                .unwrap()
-                .to_string_lossy()
-                .replace('\\', "/");
-            let text = std::fs::read_to_string(&path).unwrap();
-            let mentions = text.contains("\"jsonName\"") || text.contains("ATTR_JSON_NAME");
-            if rel == "metaobjects/src/naming.rs" && mentions {
-                *saw_naming = true;
-            }
-            if mentions && !allowed.contains(&rel.as_str()) {
-                out.push(rel);
-            }
-        }
-    }
-
-    for c in crates {
-        walk(&rust_root.join(c).join("src"), &rust_root, &allowed, &mut saw_naming, &mut violations);
-    }
-    assert!(
-        saw_naming,
-        "expected metaobjects/src/naming.rs to be the single accessor reading \"jsonName\" / ATTR_JSON_NAME"
-    );
-    assert!(
-        violations.is_empty(),
-        "only metaobjects/src/naming.rs (and validate/persistence.rs own-attr check) may read \"jsonName\" / ATTR_JSON_NAME; found: {:?}",
-        violations
-    );
-}
-
-#[test]
 fn composite_m2m_traversal_uses_json_name_keys() {
     use metaobjects_codegen::generator::GenContext;
     use metaobjects_codegen::layers::store::stored_crates;

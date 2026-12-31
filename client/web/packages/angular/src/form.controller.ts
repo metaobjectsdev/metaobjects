@@ -31,6 +31,8 @@ export interface JoinedSectionDescriptor {
   readonly targetChoiceFields: readonly string[]; readonly targetLockField?: string | undefined;
   readonly targetUpdatePermission: string; readonly title: string;
   readonly editableFields: readonly string[]; readonly blankFields: readonly string[];
+  /** JSON name -> field name, where they differ: what a field's word keys are built from. */
+  readonly wordNames?: Readonly<Record<string, string>> | undefined;
   readonly checks?: readonly WholeFormCheck[] | undefined;
   readonly dependentRules?: readonly DependentFieldRule[] | undefined;
 }
@@ -39,6 +41,8 @@ export interface WholeFormDescriptor {
   readonly entityName: string; readonly entityPath?: string | undefined; readonly pkField?: string | undefined;
   readonly lockField?: string | undefined; readonly editable: boolean;
   readonly fieldTypes?: Readonly<Record<string, "number" | "boolean">> | undefined;
+  /** JSON name -> field name, where they differ: what a field's word keys are built from. */
+  readonly wordNames?: Readonly<Record<string, string>> | undefined;
   readonly modelDefaults?: Readonly<Record<string, unknown>> | undefined;
   readonly dependentRules?: readonly DependentFieldRule[] | undefined;
   readonly createEditableFields: readonly string[]; readonly updateEditableFields: readonly string[];
@@ -190,12 +194,12 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
 
   private mainFacts(): FormFieldFacts {
     const mode = this.mode();
-    return { entity: this.desc.entityName, mode, fields: layoutFields(this.layoutSig(), mode).main, words: this.words(), labelsFromWords: true };
+    return { entity: this.desc.entityName, mode, fields: layoutFields(this.layoutSig(), mode).main, words: this.words(), wordNames: this.desc.wordNames, labelsFromWords: true };
   }
 
   private joinedFacts(sec: JoinedSectionDescriptor): FormFieldFacts {
     const fields = layoutFields(this.layoutSig(), this.mode()).joined[sec.key] ?? [];
-    return { entity: sec.targetEntity, mode: "update", fields, words: this.words(), labelsFromWords: false };
+    return { entity: sec.targetEntity, mode: "update", fields, words: this.words(), wordNames: sec.wordNames, labelsFromWords: false };
   }
 
   /** Change what guides the person filling in the form, without opening the record again. */
@@ -218,6 +222,8 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
   setWords(words: AnyWordsTable | undefined): void { this.wordsSig.set(words); }
   word(key: string, fallback: string, rec?: unknown): string { return lookupWordOverride(this.words(), key, rec ?? this.values()) ?? fallback; }
   optionalWord(key: string, rec?: unknown): string | undefined { return lookupWordOverride(this.words(), key, rec ?? this.values()); }
+  /** The name of the field with JSON name `field` in a word key. */
+  wordName(field: string): string { return this.desc.wordNames?.[field] ?? field; }
   isVisible(field: string): boolean { return !this.hiddenFields().has(field); }
   isRequired(field: string): boolean { return this.requiredFields().has(field); }
 
@@ -476,7 +482,7 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
     const requests: SaveRequest[] = [];
     if (!isEdit || Object.keys(mainPatch).length > 0) {
       const failMain = (msg: string): false => {
-        const err = extractServerFormError(new Error(msg), { entity: this.desc.entityName, action: this.mode(), words: this.words(), record: vals });
+        const err = extractServerFormError(new Error(msg), { entity: this.desc.entityName, action: this.mode(), words: this.words(), wordNames: this.desc.wordNames, record: vals });
         this.lastError.set(err); this.state.set({ ...s, main: { ...s.main, refusal: err.message } }); return false;
       };
       if (isEdit && s.main.id === undefined && !this.opts.onSubmit) return failMain("Cannot update without a record id.");
@@ -566,7 +572,7 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
         if (step.type === "failed") {
           if (!live) return;
           const isMain = step.request.slot === "main";
-          const parsed = extractServerFormError(step.error, { entity: isMain ? this.desc.entityName : (step.request.targetEntity ?? this.desc.entityName), action: isMain ? this.mode() : "update", words: this.words(), record: step.request.record });
+          const parsed = extractServerFormError(step.error, { entity: isMain ? this.desc.entityName : (step.request.targetEntity ?? this.desc.entityName), action: isMain ? this.mode() : "update", words: this.words(), wordNames: isMain ? this.desc.wordNames : this.desc.joinedSections?.find((s) => s.key === step.request.slot)?.wordNames, record: step.request.record });
           const fieldErrs = Object.fromEntries(parsed.fieldIssues.map((i) => [i.field, i.message]));
           const cur = this.state();
           if (isMain) {

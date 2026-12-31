@@ -110,7 +110,7 @@ export function extractObject(
 ): ExtractionResult<object> {
   const schema = extractSchemaFor(mo, format);
   const outcome = extract(text, schema, opts);
-  const obj = assemble(mo, outcome.data);
+  const obj = assemble(mo, outcome.data, format);
   return { data: obj, report: outcome.report };
 }
 
@@ -163,7 +163,7 @@ function fieldShapeFor(
   visited: Set<MetaObject>,
   depth: number,
 ): FieldSpec {
-  const name = format === Format.JSON ? field.effectiveJsonName : field.name;
+  const name = replyKey(field, format);
   const required = isRequired(field);
 
   // --- Enum (scalar or array) ----------------------------------------------
@@ -212,6 +212,11 @@ function fieldShapeFor(
   return scalar(name, kind, required, dv);
 }
 
+/** The one key `field` takes in a reply of `format`: its JSON name in JSON, its field name in XML. */
+function replyKey(field: MetaField, format: Format): string {
+  return format === Format.JSON ? field.effectiveJsonName : field.name;
+}
+
 // =============================================================================
 // assemble — extracted record/array tree -> object graph
 // =============================================================================
@@ -230,13 +235,18 @@ function fieldShapeFor(
  * Cycle/depth-guarded identically to extractSchemaFor. NEVER throws on lost/malformed data — those
  * were classified in the report during the engine pass.
  */
-export function assemble(mo: MetaObject, data: Record<string, unknown> | null | undefined): object {
-  return assembleInner(mo, data, new Set<MetaObject>(), 0);
+export function assemble(
+  mo: MetaObject,
+  data: Record<string, unknown> | null | undefined,
+  format: Format = Format.JSON,
+): object {
+  return assembleInner(mo, data, format, new Set<MetaObject>(), 0);
 }
 
 function assembleInner(
   mo: MetaObject,
   data: Record<string, unknown> | null | undefined,
+  format: Format,
   visited: Set<MetaObject>,
   depth: number,
 ): object {
@@ -246,8 +256,7 @@ function assembleInner(
   }
   visited.add(mo);
   for (const field of mo.fields()) {
-    const jName = field.effectiveJsonName;
-    const value = jName in data ? data[jName] : data[field.name];
+    const value = data[replyKey(field, format)];
 
     const isObjectField = field.subType === FIELD_SUBTYPE_OBJECT || field.objectRef !== undefined;
     // Enum fields are string-backed scalars/arrays — treat them as scalar assignment.
@@ -269,7 +278,7 @@ function assembleInner(
         const children: object[] = [];
         for (const elem of value) {
           if (!cyclicOrDeep && isPlainObject(elem)) {
-            children.push(assembleInner(ref!, elem as Record<string, unknown>, visited, depth + 1));
+            children.push(assembleInner(ref!, elem as Record<string, unknown>, format, visited, depth + 1));
           }
         }
         field.setValue(o, children);
@@ -278,7 +287,7 @@ function assembleInner(
     } else {
       // Single object.
       if (!cyclicOrDeep && isPlainObject(value)) {
-        const child = assembleInner(ref!, value as Record<string, unknown>, visited, depth + 1);
+        const child = assembleInner(ref!, value as Record<string, unknown>, format, visited, depth + 1);
         field.setValue(o, child);
       }
       // else leave unset.

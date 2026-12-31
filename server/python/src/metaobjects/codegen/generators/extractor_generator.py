@@ -39,7 +39,11 @@ from collections.abc import Callable
 
 from metaobjects.apidocs.naming import snake_case as _snake_case
 from metaobjects.codegen.constants import generated_header_lines
-from metaobjects.codegen.field_names import python_field_name
+from metaobjects.codegen.field_names import (
+    json_name_of,
+    python_field_name,
+    shadowed_attribute_names,
+)
 from metaobjects.codegen.import_path import ModuleScope, use_import
 from metaobjects.codegen.name_claims import claimed_module_path
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator
@@ -87,7 +91,7 @@ def _value_expr(field: MetaData, root: MetaData, source: str) -> str:
     return source
 
 
-def _strict_kwarg(field: MetaData, root: MetaData) -> str:
+def _strict_kwarg(field: MetaData, root: MetaData, shadowed: frozenset[str]) -> str:
     """The keyword argument that builds one field of the value object's model from the
     mirror ``m``, matched to the model's own optionality:
 
@@ -97,18 +101,26 @@ def _strict_kwarg(field: MetaData, root: MetaData) -> str:
                                model types the field ``T`` with that default, so a missing
                                value must be OMITTED; passing ``None`` fails validation
     * otherwise optional     → ``f=m.f``, or ``f=(<value> if m.f is not None else None)``
+
+    A field whose attribute name is *shadowed* by another's JSON name is passed under its
+    own JSON name, as ``**{"j": <value>}``.
     """
     name = python_field_name(field.name)
     mirror = f"m.{name}"
+    wire = json_name_of(field) if name in shadowed else None
+
+    def keyword(value: str) -> str:
+        return f"{name}={value}" if wire is None else f"**{{{str_lit(wire)}: {value}}}"
+
     if is_field_required(field):
         source = f"({mirror} or [])" if fm.is_array(field) else mirror
-        return f"{name}={_value_expr(field, root, source)}"
+        return keyword(_value_expr(field, root, source))
     value = _value_expr(field, root, mirror)
     if has_literal_default(field):
-        return f'**({{"{name}": {value}}} if {mirror} is not None else {{}})'
+        return f"**({{{str_lit(wire or name)}: {value}}} if {mirror} is not None else {{}})"
     if value == mirror:
-        return f"{name}={mirror}"
-    return f"{name}=({value} if {mirror} is not None else None)"
+        return keyword(mirror)
+    return keyword(f"({value} if {mirror} is not None else None)")
 
 
 def _emit_mapper(w: PyWriter, vo: MetaData, root: MetaData) -> None:
@@ -125,16 +137,17 @@ def _emit_mapper(w: PyWriter, vo: MetaData, root: MetaData) -> None:
         f"Map the all-nullable extracted mirror onto the strict ``{strict}``.",
         "One-shot constructed; generated.",
     )
+    shadowed = shadowed_attribute_names(fm.fields(vo))
     if validate:
         assert isinstance(vo, MetaObject)
         w.open(f"return {pvv.validator_fn_name(vo)}({strict}(")
         for f in fm.fields(vo):
-            w.line(_strict_kwarg(f, root), ",")
+            w.line(_strict_kwarg(f, root, shadowed), ",")
         w.close("))")
     else:
         w.open(f"return {strict}(")
         for f in fm.fields(vo):
-            w.line(_strict_kwarg(f, root), ",")
+            w.line(_strict_kwarg(f, root, shadowed), ",")
         w.close(")")
     w.dedent()
 

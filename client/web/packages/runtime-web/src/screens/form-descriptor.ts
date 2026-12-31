@@ -32,7 +32,7 @@ import { matchesDependentGate, type DependentFieldRule } from "./form-helpers.js
 import {
   crudPermissionFor, entryCurrency, entryLabel, entryViewKind, findGroup, findSectionGroup, groupViews,
   hasItemRouteFor, isCredentialField, lifecycleTransitionsOf, lineageOf, pkFieldsOf,
-  resolveObjectRef, strList, takesInput, wireFieldName,
+  resolveObjectRef, strList, takesInput, wireFieldName, wordNamesOf,
 } from "./group-views.js";
 import { objectAddressOf, objectVerbsOf, tphBaseOf } from "./surface-rules.js";
 import { humanizeWord } from "./words.js";
@@ -82,6 +82,7 @@ export interface RuntimeJoinedSectionDescriptor {
   readonly targetUpdatePermission: string; readonly title: string; readonly editable: boolean;
   readonly entries: readonly RuntimeFormFieldEntry[]; readonly editableFields: readonly string[];
   readonly blankFields: readonly string[]; readonly fieldLabels: Readonly<Record<string, string>>;
+  readonly wordNames?: Readonly<Record<string, string>> | undefined;
   readonly money?: Readonly<Record<string, FormMoneyFormat>> | undefined;
   readonly dependentRules: readonly DependentFieldRule[]; readonly updateSchema: RuntimeFormSchema;
 }
@@ -112,6 +113,7 @@ export interface RuntimeWholeFormConfig {
   readonly createEditableFields: readonly string[]; readonly updateEditableFields: readonly string[];
   readonly createBlankFields: readonly string[]; readonly updateBlankFields: readonly string[];
   readonly fieldLabels?: Readonly<Record<string, string>> | undefined;
+  readonly wordNames?: Readonly<Record<string, string>> | undefined;
   readonly money?: Readonly<Record<string, FormMoneyFormat>> | undefined;
   readonly joinedSections?: readonly RuntimeJoinedSectionDescriptor[] | undefined;
 }
@@ -640,6 +642,7 @@ export function buildFormDescriptor(
                 editable: targetEditable, entries: targetEntries,
                 editableFields: [...targetSeen].map((name) => wireFieldName(target, name)), blankFields: blankFieldsOf(targetEntries),
                 fieldLabels: Object.fromEntries(targetEntries.map((e) => [effectiveJsonNameOf(e.field), e.label])),
+                ...wordNamesOf(target),
                 ...(Object.keys(money).length > 0 ? { money } : {}),
                 dependentRules: targetRules,
                 updateSchema: buildFormSchema(targetEntries, "update", targetRules, { model, ownerPackage: target.package }),
@@ -699,6 +702,7 @@ export function buildFormDescriptor(
       updateEditableFields: [...new Set(updateEntries.filter((e) => e.mode === "input").map((e) => effectiveJsonNameOf(e.field)))],
       createBlankFields: blankFieldsOf(createEntries), updateBlankFields: blankFieldsOf(updateEntries),
       ...(Object.keys(fieldLabels).length > 0 ? { fieldLabels } : {}),
+      ...wordNamesOf(object),
       ...(Object.keys(money).length > 0 ? { money } : {}),
       ...(joinedSections.length > 0 ? { joinedSections } : {}),
     },

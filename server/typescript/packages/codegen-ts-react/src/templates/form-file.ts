@@ -106,6 +106,7 @@ import {
   key as tsKey,
   memberAccess,
   restPath,
+  jsonNameColumnMap,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
   collectJoinedSections,
@@ -2440,6 +2441,8 @@ function writeWholeFormFile(
     w.line(`createBlankFields: ${JSON.stringify(createBlankFields)},`);
     w.line(`updateBlankFields: ${JSON.stringify(updateBlankFields)},`);
     w.line(`fieldLabels: ${JSON.stringify(fieldLabelsMap)},`);
+    const wordNames = jsonNameColumnMap(entity);
+    if (Object.keys(wordNames).length > 0) w.line(`wordNames: ${JSON.stringify(wordNames)},`);
     if (guided) {
       const money = moneyFormats(nestedFields, ctx);
       if (Object.keys(money).length > 0) w.line(`money: ${JSON.stringify(money)},`);
@@ -2467,6 +2470,8 @@ function writeWholeFormFile(
             const schemaConst = joinedSchemaConstNames[i];
             if (schemaConst !== undefined) w.line(`updateSchema: ${schemaConst},`);
             w.line(`fieldLabels: ${JSON.stringify(secLabels)},`);
+            const secWordNames = jsonNameColumnMap(sec.target);
+            if (Object.keys(secWordNames).length > 0) w.line(`wordNames: ${JSON.stringify(secWordNames)},`);
             const secMoney = guided ? moneyFormats(sec.entries, ctx) : {};
             if (Object.keys(secMoney).length > 0) w.line(`money: ${JSON.stringify(secMoney)},`);
             if (sec.dependentRules.length > 0) w.line(`dependentRules: ${JSON.stringify(sec.dependentRules)},`);
