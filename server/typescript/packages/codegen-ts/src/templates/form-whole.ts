@@ -180,20 +180,6 @@ export function isOperationInputObject(entity: MetaObject, root?: MetaRoot): boo
   return false;
 }
 
-/** True when `entity` is a concrete `object.value` referenced by any `operation.command`'s `@inputRef`. */
-export function isCommandInputObject(entity: MetaObject, root?: MetaRoot): boolean {
-  if (entity.subType !== OBJECT_SUBTYPE_VALUE || entity.isAbstract) return false;
-  const resolvedRoot = root ?? (isMetaRoot(entity.root()) ? entity.root() : undefined);
-  if (resolvedRoot === undefined) return false;
-  for (const api of resolvedRoot.childrenOfType(TYPE_API)) {
-    for (const op of api.childrenOfType(TYPE_OPERATION)) {
-      if (op.subType !== OPERATION_SUBTYPE_COMMAND) continue;
-      if (refTarget(op, OPERATION_ATTR_INPUT_REF) === entity) return true;
-    }
-  }
-  return false;
-}
-
 /** True when every `operation.command` referencing `entity` via `@inputRef` uses HTTP `PATCH` or `PUT`. */
 export function isOperationUpdateInputObject(entity: MetaObject, root?: MetaRoot): boolean {
   if (entity.subType !== OBJECT_SUBTYPE_VALUE || entity.isAbstract) return false;

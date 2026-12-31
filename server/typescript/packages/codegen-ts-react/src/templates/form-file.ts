@@ -98,6 +98,7 @@ import {
   effectivePackage,
   isAppendOnlyObject,
   isCredentialField,
+  isRequired,
   flatSurfaceFields,
   relativeModuleSpecifier,
   assertNoProjectionWriteGroup,
@@ -116,7 +117,6 @@ import {
   findLockField,
   flattenLayoutFields,
   hasGeneratedFormTarget,
-  isCommandInputObject,
   isOperationInputObject,
   isOperationUpdateInputObject,
   modelUsesWholeForms,
@@ -139,7 +139,6 @@ import {
 import { tphDiscriminatorPin } from "@metaobjectsdev/codegen-ts/engine";
 import {
   NUMERIC_FIELD_SUBTYPES,
-  createTakesNull,
   crossFieldRefinement,
   hasInsertRefinements,
   insertSchemaFields,
@@ -1498,21 +1497,26 @@ function writeViewValidatedSchema(
   w.close("});");
 }
 
+/** Declares `name` as a view of a refined insert schema and returns a plain object over its shape. */
+function writeUnrefinedObject(w: TsWriter, name: string, insertSchema: string): string {
+  const z = w.use("z", "zod");
+  w.line("// Zod 3 wraps a refined object, Zod 4 does not; both hold the same shape.");
+  w.line(`const ${name} = ${insertSchema} as unknown as { innerType?: () => ${z}.ZodObject<any>; shape: ${z}.ZodRawShape };`);
+  return `${z}.object((${name}.innerType?.() ?? ${name}).shape as ${z}.ZodRawShape)`;
+}
+
 /**
  * The create schema of an entity with cross-field rules, over the shown fields only. A refined
  * schema cannot be `.omit()`ed, so this rebuilds the object from its shape and applies the
  * rules that read nothing but shown fields.
  */
 function writeCreateSchema(w: TsWriter, insertSchema: string, omitted: readonly string[], rules: RefinementBuild): void {
-  const z = w.use("z", "zod");
   w.blank();
   w.doc(
     "What a create is checked against here: the insert schema, less what this form does not",
     "show. The server checks the whole of it.",
   );
-  w.line("// Zod 3 wraps a refined object, Zod 4 does not; both hold the same shape.");
-  w.line(`const refinedInsert = ${insertSchema} as unknown as { innerType?: () => ${z}.ZodObject<any>; shape: ${z}.ZodRawShape };`);
-  const base = `${z}.object((refinedInsert.innerType?.() ?? refinedInsert).shape as ${z}.ZodRawShape)`
+  const base = writeUnrefinedObject(w, "refinedInsert", insertSchema)
     + (omitted.length > 0 ? omitCall(omitted) : "");
   if (rules.rules.length === 0) {
     w.line(`const ${CREATE_SCHEMA} = ${base};`);
@@ -2265,28 +2269,16 @@ function writeWholeFormFile(
       : `${insertSchemaName}${omitCall(omitted)}`;
   const insertSchema = createViewChecks.length > 0 ? CREATE_VIEW_SCHEMA : baseInsertSchema;
 
-  // Operation input value objects carry no `<Name>UpdateSchema` in `<Name>.ts`. For a command
-  // input object with optional fields, `<Name>.ts` exports `<Name>InsertWithNullsSchema`; for
-  // any other input object (such as `formFile({ inputs })`), optional fields are extended with
-  // `.nullable()` locally so edit mode accepts explicit `null` for cleared optional fields.
-  const opHasWithNulls = isOpInput && isCommandInputObject(entity, ctx.loadedRoot) && createTakesNull(entity);
-  const opInsertWithNullsRef = opHasWithNulls ? w.use(`${entityName}InsertWithNullsSchema`, entityFileSpec) : "";
-  const surfaceByName = isOpInput ? new Map(flatSurfaceFields(entity).map((f) => [f.name, f] as const)) : undefined;
-  const opLocalNullFields = isOpInput && !opHasWithNulls && !hasInsertRefinements(entity)
+  // Operation input value objects carry no `<Name>UpdateSchema`, so edit mode checks the insert
+  // schema with `.nullable()` on each field that is not required.
+  const requiredNames = new Set(flatSurfaceFields(entity).filter(isRequired).map((f) => f.name));
+  const opNullFields = isOpInput
     ? insertSchemaFields(entity)
-        .filter((f) => !omitted.includes(f.name) && surfaceByName?.get(f.name)?.attr(FIELD_ATTR_REQUIRED) !== true)
         .map((f) => f.name)
+        .filter((name) => !omitted.includes(name) && !requiredNames.has(name))
     : [];
   const OP_UPDATE_SCHEMA = "UPDATE_BASE_SCHEMA";
-  const opUpdateSchemaBase = opHasWithNulls
-    ? (ownCreateSchema
-        ? OP_UPDATE_SCHEMA
-        : omitted.length === 0
-          ? opInsertWithNullsRef
-          : `${opInsertWithNullsRef}${omitCall(omitted)}`)
-    : opLocalNullFields.length > 0
-      ? OP_UPDATE_SCHEMA
-      : baseInsertSchema;
+  const opUpdateSchemaBase = opNullFields.length > 0 ? OP_UPDATE_SCHEMA : baseInsertSchema;
 
   const updateSchemaRef = !isOpInput && editable ? w.use(`${entityName}UpdateSchema`, entityFileSpec) : "";
   const updateSchemaFieldSet = !isOpInput && editable
@@ -2325,18 +2317,24 @@ function writeWholeFormFile(
   );
 
   if (ownCreateSchema) writeCreateSchema(w, insertSchemaName, omitted, shownRules);
-  if (opHasWithNulls && ownCreateSchema) {
+  if (opNullFields.length > 0) {
+    const refined = hasInsertRefinements(entity);
+    const object = refined ? "insertObject" : baseInsertSchema;
     w.blank();
-    w.open(`const ${OP_UPDATE_SCHEMA} = ${opInsertWithNullsRef}${omitCall(omitted)}.superRefine((row, ctx) => {`);
-    writeRefinementBody(w, shownRules);
+    if (refined) {
+      const unrefined = writeUnrefinedObject(w, "refinedUpdate", insertSchemaName);
+      w.line(`const ${object} = ${unrefined} as ${w.use("z", "zod")}.ZodObject<any>;`);
+    }
+    const omit = refined && omitted.length > 0 ? omitCall(omitted) : "";
+    w.open(`const ${OP_UPDATE_SCHEMA} = ${object}${omit}.extend({`);
+    for (const name of opNullFields) {
+      w.line(`${name}: ${object}.shape.${name}.nullable(),`);
+    }
+    if (refined && shownRules.rules.length > 0) {
+      w.reopen("}).superRefine((row: Record<string, any>, ctx) => {");
+      writeRefinementBody(w, shownRules);
+    }
     w.close("});");
-  } else if (opLocalNullFields.length > 0) {
-    w.blank();
-    w.block(`const ${OP_UPDATE_SCHEMA} = ${baseInsertSchema}.extend({`, () => {
-      for (const name of opLocalNullFields) {
-        w.line(`${name}: ${baseInsertSchema}.shape.${name}.nullable(),`);
-      }
-    }, "});");
   }
   if (createViewChecks.length > 0) writeWholeViewValidatedSchema(w, CREATE_VIEW_SCHEMA, baseInsertSchema, createViewChecks, guided);
   if (editable && updateViewChecks.length > 0) writeWholeViewValidatedSchema(w, UPDATE_VIEW_SCHEMA, baseUpdateSchema, updateViewChecks, guided);
