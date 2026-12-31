@@ -1121,7 +1121,9 @@ for every generator in the plugin's `<globals>`:
 **What your Java value-object class must provide.** Export a `public` `record` or POJO in the
 configured Java package under the declared short name that is Jackson-serializable/deserializable
 for the declared field names and exposes each declared field via a public `name()` accessor,
-JavaBean `getName()`/`isName()` getter, or public field `name`. The stock generators name an
+JavaBean `getName()`/`isName()` getter, or public field `name`. The validator reads the safe member
+name first (`notify_` for `notify`, as generated records name it) and falls back to the declared
+name, so either works. The stock generators name an
 outside class by its configured package and declared short name, so a nested Java class
 (`Outer.Inner`) cannot be named; use a top-level class or your own generator. No Jakarta Validation annotations
 and no MetaObjects imports are required: model validation still runs through generated Jakarta

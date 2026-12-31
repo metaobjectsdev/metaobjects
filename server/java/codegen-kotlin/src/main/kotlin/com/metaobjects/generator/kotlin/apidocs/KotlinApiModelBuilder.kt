@@ -563,7 +563,7 @@ class KotlinApiModelBuilder(
                 val values = enumValues(f)
                 if (values.isNotEmpty()) note = "allowed: " + values.joinToString(" | ")
             }
-            rows.add(FieldShape(f.name, type, optional = !KotlinGenUtil.isRequiredField(f), note = note))
+            rows.add(FieldShape(KotlinNaming.propertyName(f.name), type, optional = !KotlinGenUtil.isRequiredField(f), note = note))
         }
         return rows
     }
@@ -576,7 +576,7 @@ class KotlinApiModelBuilder(
         val rows = mutableListOf<FieldShape>()
         for (f in vo.metaFields) {
             if (f is ObjectField) continue
-            rows.add(FieldShape(f.name, kotlinTypeLabel(f, vo, forPayload = true), optional = !KotlinGenUtil.isRequiredField(f)))
+            rows.add(FieldShape(KotlinNaming.propertyName(f.name), kotlinTypeLabel(f, vo, forPayload = true), optional = !KotlinGenUtil.isRequiredField(f)))
         }
         return rows
     }

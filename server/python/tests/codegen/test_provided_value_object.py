@@ -664,6 +664,122 @@ def test_provided_vo_validator_covers_regex_array_hostname_and_nested_vo() -> No
         shutil.rmtree(work_dir, ignore_errors=True)
 
 
+def test_provided_vo_validator_reads_escaped_and_declared_field_names() -> None:
+    """A ``@provided`` VO with fields Python cannot carry as declared attributes (``from``,
+    ``_links``): the generated check reads the SAFE generated name first (``from_``, ``links_``
+    — the attribute name generated models use) and still falls back to the declared raw name,
+    so a hand-written class validates under either naming."""
+    doc = {
+        "metadata.root": {
+            "package": "acme::ext",
+            "children": [
+                {
+                    "object.value": {
+                        "name": "Portal",
+                        "@provided": True,
+                        "children": [
+                            {"field.string": {"name": "from", "@required": True}},
+                            {
+                                "field.string": {
+                                    "name": "_links",
+                                    "children": [
+                                        {"validator.length": {"name": "short", "@max": 5}}
+                                    ],
+                                }
+                            },
+                        ],
+                    }
+                },
+                {
+                    "object.entity": {
+                        "name": "Site",
+                        "children": [
+                            {"field.long": {"name": "id", "@required": True}},
+                            {
+                                "field.object": {
+                                    "name": "portal",
+                                    "@objectRef": "acme::ext::Portal",
+                                    "@storage": "jsonb",
+                                    "@required": True,
+                                }
+                            },
+                            {"source.rdb": {"@table": "sites"}},
+                            {"identity.primary": {"name": "pk", "@fields": ["id"], "@generation": "increment"}},
+                        ],
+                    }
+                },
+            ],
+        }
+    }
+    root = MetaDataLoader().load(
+        [InMemoryStringSource(json.dumps(doc), id="ext.json", format=MetaDataFormat.JSON)]
+    ).root
+
+    scratch_base = Path(os.environ.get("DEV_SCRATCH", tempfile.gettempdir())) / "mo-provided-objects" / "python"
+    scratch_base.mkdir(parents=True, exist_ok=True)
+    work_dir = Path(tempfile.mkdtemp(prefix="escaped_", dir=scratch_base))
+    gen_pkg = "gen_provided_escaped"
+    ext_pkg = "ext_provided_escaped"
+    try:
+        ext_dir = work_dir / ext_pkg
+        ext_dir.mkdir()
+        (ext_dir / "__init__.py").write_text("", encoding="utf-8")
+        (ext_dir / "models.py").write_text(
+            "from dataclasses import dataclass\n\n\n"
+            "@dataclass\nclass Portal:\n"
+            "    from_: str\n"
+            "    links_: str | None = None\n\n\n"
+            "class RawPortal:\n"
+            "    \"\"\"An older hand-written class carrying the DECLARED names as attributes.\"\"\"\n"
+            "    def __init__(self, **attrs: object) -> None:\n"
+            "        for key, value in attrs.items():\n"
+            "            setattr(self, key, value)\n",
+            encoding="utf-8",
+        )
+        out_dir = work_dir / gen_pkg
+        run_gen(
+            GenConfig(out_dir=str(out_dir), provided_enum_namespace=f"{ext_pkg}.models"),
+            root,
+            generators=[entity_model()],
+        )
+
+        sys.path.insert(0, str(work_dir))
+        try:
+            models_mod = importlib.import_module(f"{ext_pkg}.models")
+            site_mod = importlib.import_module(f"{gen_pkg}.Site")
+            Portal = models_mod.Portal
+            RawPortal = models_mod.RawPortal
+            SiteCreate = site_mod.SiteCreate
+
+            # The safe generated names (from_, links_) satisfy the check.
+            ok = SiteCreate(id=1, portal=Portal(from_="acme", links_="home"))
+            assert ok.portal.from_ == "acme"
+            with pytest.raises(ValidationError):
+                SiteCreate(id=1, portal=Portal(from_="", links_="home"))
+            with pytest.raises(ValidationError):
+                SiteCreate(id=1, portal=Portal(from_="acme", links_="waytoo long"))
+
+            # A class carrying the DECLARED raw names still validates (fallback). The
+            # generated @field_validator only accepts the Portal type, so exercise the
+            # emitted check function directly — the same code path the field validator runs.
+            validate_portal = site_mod._validate_portal
+            ok_raw = validate_portal(RawPortal(**{"from": "acme", "_links": "home"}))
+            assert ok_raw is not None
+            with pytest.raises(ValueError):
+                validate_portal(RawPortal(**{"from": "", "_links": "home"}))
+            with pytest.raises(ValueError):
+                validate_portal(RawPortal(**{"from": "acme", "_links": "waytoo long"}))
+        finally:
+            if str(work_dir) in sys.path:
+                sys.path.remove(str(work_dir))
+            for mod_name in [
+                m for m in list(sys.modules) if m.split(".")[0] in (gen_pkg, ext_pkg)
+            ]:
+                del sys.modules[mod_name]
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
+
+
 @pytest.mark.parametrize("subject", ["shared_bad_values", "cross_field"])
 def test_shared_bad_values_and_cross_field_rules_are_refused(subject: str) -> None:
     """A ``@provided`` value is refused for every value in the shared

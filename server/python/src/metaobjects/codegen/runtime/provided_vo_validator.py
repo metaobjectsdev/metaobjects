@@ -238,7 +238,18 @@ def _write_one_validator(
         non_nested_keys = [k for k in spec if k != "nested_target"]
         if not non_nested_keys and nested_vo is None:
             continue
-        w.line(f"_val = getattr(v, {str_lit(f.name)}, None)")
+        # Read the SAFE generated attribute name first (python_field_name: `from` -> `from_`,
+        # `_links` -> `links_`) so a hand-written class matches generated models; fall back to
+        # the declared raw name for classes written before escaping existed. Error messages
+        # keep the declared name.
+        py_name = python_field_name(f.name)
+        if py_name != f.name:
+            w.line(
+                f"_val = getattr(v, {str_lit(py_name)}) if hasattr(v, {str_lit(py_name)}) "
+                f"else getattr(v, {str_lit(f.name)}, None)"
+            )
+        else:
+            w.line(f"_val = getattr(v, {str_lit(f.name)}, None)")
         if spec.get("required"):
             w.open("if _val is None:")
             w.line(f"raise ValueError({str_lit(f'{f.name}: required field must not be None')})")

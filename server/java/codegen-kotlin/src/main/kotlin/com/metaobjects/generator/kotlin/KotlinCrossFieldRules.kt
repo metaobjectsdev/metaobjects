@@ -504,6 +504,10 @@ object KotlinCrossFieldRules {
         for (field in vo.metaFields) {
             val fName = field.name
             val fLit = KotlinWriter.str(fName)
+            // Read the SAFE property name first (the one generated data classes use —
+            // `class` -> `class_`), then the declared raw name, so a class written under it
+            // still works. Failure messages keep the declared name.
+            val escapedProp = KotlinNaming.propertyName(fName)
             val vName = "__f${idx++}"
             val isArray = field.isArrayType
             val isString = field is StringField
@@ -554,7 +558,11 @@ object KotlinCrossFieldRules {
                 enumValues.isNotEmpty() || nestedVo != null
             if (!hasAny) continue
 
-            w.line("val $vName = __readProvidedProp(__v, $fLit)")
+            if (escapedProp != fName) {
+                w.line("val $vName = __readProvidedProp(__v, ${KotlinWriter.str(escapedProp)}, $fLit)")
+            } else {
+                w.line("val $vName = __readProvidedProp(__v, $fLit)")
+            }
             if (required) {
                 w.block("if ($vName == null) {") {
                     emitProvidedFail(w, directIssues, "\"invalid_type\"", fLit, "\"must not be null\"")
@@ -713,32 +721,38 @@ object KotlinCrossFieldRules {
     private fun writeProvidedPropReader(w: KotlinWriter) {
         w.text(
             """
-            private fun __readProvidedProp(target: Any, name: String): Any? {
+            private fun __readProvidedProp(target: Any, vararg names: String): Any? {
                 val cls = target.javaClass
-                try {
-                    val m = cls.getMethod(name)
-                    if (m.parameterCount == 0) return m.invoke(target)
-                } catch (_: NoSuchMethodException) {
-                } catch (e: ReflectiveOperationException) {
-                    throw IllegalStateException("failed reading property '" + name + "' on " + cls.name, e)
-                }
-                val cap = name.replaceFirstChar { it.uppercaseChar() }
-                for (pfx in listOf("get", "is")) {
+                for (name in names) {
                     try {
-                        val m = cls.getMethod(pfx + cap)
-                        if (m.parameterCount == 0) return m.invoke(target)
+                        if (name !in setOf("clone", "finalize", "getClass", "hashCode", "notify", "notifyAll", "toString", "wait")) {
+                            val m = cls.getMethod(name)
+                            if (m.parameterCount == 0) return m.invoke(target)
+                        }
                     } catch (_: NoSuchMethodException) {
                     } catch (e: ReflectiveOperationException) {
                         throw IllegalStateException("failed reading property '" + name + "' on " + cls.name, e)
                     }
+                    val cap = name.replaceFirstChar { it.uppercaseChar() }
+                    for (pfx in listOf("get", "is")) {
+                        try {
+                            val m = cls.getMethod(pfx + cap)
+                            if (m.parameterCount == 0 && m.declaringClass != Any::class.java) return m.invoke(target)
+                        } catch (_: NoSuchMethodException) {
+                        } catch (e: ReflectiveOperationException) {
+                            throw IllegalStateException("failed reading property '" + name + "' on " + cls.name, e)
+                        }
+                    }
+                    try {
+                        return cls.getField(name).get(target)
+                    } catch (_: NoSuchFieldException) {
+                    } catch (e: IllegalAccessException) {
+                        throw IllegalStateException("failed reading field '" + name + "' on " + cls.name, e)
+                    }
                 }
-                try {
-                    return cls.getField(name).get(target)
-                } catch (_: NoSuchFieldException) {
-                } catch (e: IllegalAccessException) {
-                    throw IllegalStateException("failed reading field '" + name + "' on " + cls.name, e)
-                }
-                throw IllegalStateException("provided value object " + cls.name + " has no public accessor '" + name + "()', 'get" + cap + "()', 'is" + cap + "()', or public field '" + name + "'")
+                val primary = names[0]
+                val cap = primary.replaceFirstChar { it.uppercaseChar() }
+                throw IllegalStateException("provided value object " + cls.name + " has no public accessor '" + primary + "()', 'get" + cap + "()', 'is" + cap + "()', or public field '" + primary + "'")
             }
             """
         )
