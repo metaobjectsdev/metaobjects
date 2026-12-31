@@ -46,6 +46,24 @@ pub mod templates;
 /// The tool's name in messages.
 const TOOL: &str = "cargo meta";
 
+/// Printed on stderr only when the tool stops on an unexpected panic — never on a mistake
+/// in the user's own model, a missing setting, or a usage error.
+pub const UNEXPECTED_FAULT_NOTICE: &str = "This looks like a fault in MetaObjects, not in your model. Your agent can prepare a report for you to read. Nothing is sent without your yes.";
+
+/// Install a panic hook that appends [`UNEXPECTED_FAULT_NOTICE`] after the default panic
+/// output. Expected errors (model mistakes, missing settings, usage errors, IO) return
+/// `Result::Err` and never invoke this hook.
+pub fn install_panic_hook() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let default = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            default(info);
+            eprintln!("{UNEXPECTED_FAULT_NOTICE}");
+        }));
+    });
+}
+
 const USAGE: &str = "\
 cargo meta: MetaObjects for Rust
 
@@ -1398,6 +1416,7 @@ pub fn owned_main_with_providers(
     generators: Vec<Box<dyn Generator>>,
     providers: Vec<Provider>,
 ) -> i32 {
+    install_panic_hook();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let cwd = match std::env::current_dir() {
         Ok(dir) => dir,
