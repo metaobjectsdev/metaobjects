@@ -205,6 +205,45 @@ describe("unexpected-fault notice", () => {
     }
   });
 
+  test("a model refusal escaping a command in run() does NOT print the unexpected-fault notice", async () => {
+    const dir = makeTempDir("mo-fault-escaped-refusal-");
+    try {
+      mkdirSync(join(dir, "metaobjects"), { recursive: true });
+      mkdirSync(join(dir, ".metaobjects"), { recursive: true });
+      writeFileSync(
+        join(dir, ".metaobjects/config.json"),
+        JSON.stringify({ schema_version: 1, enums: { maxLength: 10 }, migrate: { scope: ["acme::*"] } }),
+      );
+      writeFileSync(
+        join(dir, "metaobjects/meta.acme.json"),
+        JSON.stringify({
+          "metadata.root": {
+            package: "acme",
+            children: [
+              {
+                "object.entity": {
+                  name: "Ticket",
+                  children: [
+                    { "source.rdb": { "@table": "tickets" } },
+                    { "field.long": { name: "id" } },
+                    { "field.enum": { name: "status", "@values": ["OPEN", "IN_PROGRESS"] } },
+                    { "identity.primary": { name: "pk", "@fields": "id" } },
+                  ],
+                },
+              },
+            ],
+          },
+        }),
+      );
+      const res = await captureRun(["--cwd", dir, "schema", "--dialect", "postgres"]);
+      expect(res.code).toBe(1);
+      expect(res.stderr).toContain('has the member "IN_PROGRESS"');
+      expect(res.stderr).not.toContain(EXPECTED_NOTICE);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("an unexpected error escaping a command in run() prints the exact Section 2 notice and exits 1", async () => {
     const dir = makeTempDir("mo-fault-escape-");
     try {

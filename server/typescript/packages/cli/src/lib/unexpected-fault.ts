@@ -128,8 +128,8 @@ export function isUnexpectedRuntimeFault(err: unknown, projectRoot?: string): bo
 }
 
 /**
- * Report an uncaught unexpected error that escaped command handling, followed by the
- * agreed fault notice on stderr.
+ * Report an error that escaped command handling, followed by the agreed fault notice on
+ * stderr when it is an unexpected runtime fault.
  */
 export function reportUnexpectedFault(
   err: unknown,
@@ -137,5 +137,5 @@ export function reportUnexpectedFault(
 ): void {
   logger.error(describeError(err));
   for (const line of describeErrorCause(err, true)) logger.error(line);
-  logger.error(UNEXPECTED_FAULT_NOTICE);
+  if (isUnexpectedRuntimeFault(err)) logger.error(UNEXPECTED_FAULT_NOTICE);
 }
