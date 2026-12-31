@@ -9,7 +9,9 @@
   `operation.command` inputs so generated services accept and preserve `null`. Generated-output
   change — regenerate to pick it up; three-way merge preserves hand edits. Files that change on
   regeneration: `<Input>.form.tsx` for operation input objects, `<Input>.ts` for command input
-  objects with optional fields, and `operations.contract.ts` for commands taking them.
+  objects with optional fields, `operations.contract.ts` for commands taking them, and the
+  `openapi` document and `contract-schema` `<Input>.create.schema.json`, where optional command
+  input fields become `["<type>", "null"]`.
   - `@metaobjectsdev/tanstack`: `EntityListView`'s failed-state retry button now reads
     `table.labels.tryAgain` or `screens.page.labels.tryAgain` (default `"Try again"`), and
     `SimplePager` / `GridPager` Previous and Next buttons accept `attrs.pagerPrevious` and
