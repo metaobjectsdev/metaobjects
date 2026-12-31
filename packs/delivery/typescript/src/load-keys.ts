@@ -26,6 +26,8 @@ import { variableSetting, type NameVariable } from "./names.js";
 import { nodeAddress } from "./placement.js";
 import { isOn } from "./stamp.js";
 
+export type { LoadKey };
+
 /** On an app: it loads its own keys at the start. Absent or `false`: its host gives them, as it always did. */
 export const SETTING_LOAD_KEYS = "loadKeys";
 

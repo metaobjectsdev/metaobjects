@@ -152,3 +152,8 @@ test.skipIf(!has("shellcheck") && !LIVE)("shellcheck passes every script that di
     rmSync(dir, { recursive: true, force: true });
   }
 }, 60_000);
+
+test("a process with no check counts as up only after the store had its time to answer", async () => {
+  expect(file(infisical, "beacon-01/api/host.sh")).toContain('[ "$steady" -lt 15 ]');
+  expect(file(infisical, "unexpressed.md")).toContain("stays up for 15 seconds");
+});

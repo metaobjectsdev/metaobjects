@@ -107,6 +107,14 @@ export function readerNeeds(reader: SecretReader): string {
   return reader === READER_KEYS_AXI ? "keys-axi (an identity that may read the keys)" : "each key in the environment variable of its name";
 }
 
+/** {@link readerNeeds} for the places a set of scripts reads, which may be in private files. Not for an empty list. */
+export function placesNeed(places: readonly SecretPlace[]): string {
+  const reader = places[0]!.reader;
+  const inFile = places.filter((p) => p.reader === READER_ENVIRONMENT && p.file !== undefined).length;
+  if (inFile === 0) return readerNeeds(reader);
+  return inFile === places.length ? "the private file its keys are in" : `${readerNeeds(reader)}, or in the private file of its store`;
+}
+
 /** The private files `places` are in, each with its store and the keys read from it, sorted. */
 function filesOf(places: readonly SecretPlace[]): { readonly store: string; readonly file: string; readonly keys: readonly string[] }[] {
   const files = new Map<string, { store: string; file: string; keys: Set<string> }>();
@@ -172,4 +180,24 @@ const fileFunctions = (cannot: string, missing: string): string[] => [
 /** The sentences of a README on the private files the scripts read, by environment; none when they read none. */
 export function fileKeysReadme(places: readonly SecretPlace[]): string[] {
   return filesOf(places).map((f) => `${f.keys.map((k) => `\`${k}\``).join(", ")} from \`${f.file}\` (store ${f.store}), a private file on the machine that deploys: \`NAME=value\` lines, \`chmod 600\`, never in the repository`);
+}
+
+/** A deploy skill's lines on the keys the person or agent that runs its scripts has to have ready. `command` is one script's. */
+export function keysReadme(environments: readonly { readonly name: string; readonly places: readonly SecretPlace[] }[], command: string): string[] {
+  const named = environments.map((e) => ({
+    name: e.name,
+    variables: [...new Set(e.places.filter((p) => p.reader === READER_ENVIRONMENT && p.file === undefined).map((p) => p.key))].sort(),
+    files: fileKeysReadme(e.places),
+  }));
+  return [
+    ...(named.some((e) => e.variables.length > 0)
+      ? [
+          "- Each script reads a key from the environment variable of its name, and passes it on without printing",
+          "  it. Run a script under your store's own tool, with the keys of the environment it is for, such as",
+          `  \`infisical run --env=<slug> -- ${command}\`.`,
+          ...named.flatMap((e) => (e.variables.length === 0 ? [] : [`  \`${e.name}\` reads ${e.variables.map((k) => `\`${k}\``).join(", ")}.`])),
+        ]
+      : []),
+    ...named.flatMap((e) => e.files.map((f) => `- For \`${e.name}\`, the scripts read ${f}.`)),
+  ];
 }

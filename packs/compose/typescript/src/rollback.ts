@@ -7,7 +7,7 @@
 // holds what Docker showed it running as: each service's Compose config hash.
 import { KEPT_RELEASES, ROLLBACK_NOTE, ROLLBACK_SECTION } from "@metaobjectsdev/pack-delivery";
 import { CHECKOUT_VARIABLES } from "./constants.js";
-import { DOCKER_HOST_SH, HEALTHY_SH } from "./health.js";
+import { DOCKER_HOST_SH, healthySh } from "./health.js";
 import { PAUSE_SH } from "./pause.js";
 
 /** The labels of a kept release: whose it is, which it is (for a person), and the release itself. */
@@ -47,6 +47,8 @@ export interface RollbackFacts {
   readonly pausable: readonly string[];
   /** The services with a restart rule that control.sh stop turns off. */
   readonly restarts: readonly string[];
+  /** How long a process with no check has to stay up. */
+  readonly steady: number;
 }
 
 const ARGS = "[<version, commit or image> | --list]";
@@ -286,7 +288,7 @@ export function rollbackBody(f: RollbackFacts, shellWord: (s: string) => string)
     `marked=${shellWord(f.pausable.join(" "))}`,
     ...PAUSE_SH,
     "",
-    ...HEALTHY_SH,
+    ...healthySh(f.steady),
     ...bash(START.replace("~{DOCKER_HOST}", () => DOCKER_HOST_SH.map((l) => `  ${l}`).join("\n")).replace("~{KEPT}", String(KEPT_RELEASES))).split("\n"),
   ];
 }

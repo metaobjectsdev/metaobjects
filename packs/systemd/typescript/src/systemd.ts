@@ -110,6 +110,7 @@ import {
   RELEASE_VARIABLES,
   SCOPES,
   SETTINGS_INPUT,
+  STEADY_LOADING_SECONDS,
   STEADY_SECONDS,
   SYSTEMD_EMITTER,
   SYSTEMD_PACKAGE,
@@ -488,7 +489,7 @@ function apps(
     if (!job) {
       for (const p of runnable) {
         if ((p.healthPath === undefined || p.port === undefined) && p.healthCommand === undefined) {
-          fact(`has a process${p.name === "" ? "" : `, ${p.name},`} with no @port and @healthPath: a deployment checks only that it stays up for ${STEADY_SECONDS} seconds. Declare both, or @healthCommand, to have its answer checked.`);
+          fact(`has a process${p.name === "" ? "" : `, ${p.name},`} with no @port and @healthPath: a deployment checks only that it stays up for ${load !== undefined ? STEADY_LOADING_SECONDS : STEADY_SECONDS} seconds. Declare both, or @healthCommand, to have its answer checked.`);
         }
         if (p.drainSeconds !== undefined) {
           fact(`is given ${p.drainSeconds} seconds to finish when it is replaced. One unit runs one process, so the old one stops first, with that long to finish what it has in hand, and the port is closed until the new one listens.`);
@@ -766,6 +767,9 @@ interface HealthCheck {
   readonly command?: readonly string[];
 }
 
+/** How long a process with no check has to stay up. */
+const steadyOf = (a: { readonly load?: LoadPlan }): number => (a.load !== undefined ? STEADY_LOADING_SECONDS : STEADY_SECONDS);
+
 /** One check per service. A job has none: it is not running when it is deployed. */
 function healthChecks(a: App): HealthCheck[] {
   if (a.node.subType === APP_SUBTYPE_JOB) return [];
@@ -777,7 +781,7 @@ function healthChecks(a: App): HealthCheck[] {
     if (p.healthCommand !== undefined && p.healthCommand.length > 0) {
       return { unit: `${name}.service`, seconds, command: p.healthCommand };
     }
-    return { unit: `${name}.service`, seconds: Math.max(seconds, 2 * STEADY_SECONDS) };
+    return { unit: `${name}.service`, seconds: Math.max(seconds, 2 * steadyOf(a)) };
   });
 }
 
@@ -996,7 +1000,11 @@ function loadedOnHost(a: App, body: string): string {
       : [`    ! grep -qs "^$name=" "$dir/${MIGRATE_ENV_FILE}" || stop "$dir/${MIGRATE_ENV_FILE} sets $name, which the start script takes from the key store: give the migration's own value another name"`]),
     "  done",
   ].join("\n");
-  const checked = swap(body, '  for name in "${BACKUPS[@]}"; do\n', `${checks}\n  for name in "\${BACKUPS[@]}"; do\n`);
+  const checked = [
+    ['  for name in "${BACKUPS[@]}"; do\n', `${checks}\n  for name in "\${BACKUPS[@]}"; do\n`],
+    [`stays up ${STEADY_SECONDS} seconds.`, `stays up ${STEADY_LOADING_SECONDS} seconds.`],
+    [`[ "$steady" -lt ${STEADY_SECONDS} ]`, `[ "$steady" -lt ${STEADY_LOADING_SECONDS} ]`],
+  ].reduce((text, [from, to]) => swap(text, from!, to!), body);
   if ("image" in a.build || !healthChecks(a).some((h) => h.command !== undefined)) return checked;
   // The unit's keys are not in its file, so the health command gets them as the unit did, with time to ask.
   return [
@@ -1116,7 +1124,7 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
           ? `\`GET ${h.url}\` answers 2xx`
           : h.command !== undefined
             ? `\`${h.command.join(" ")}\` exits 0`
-            : `one process has stayed up for ${STEADY_SECONDS} seconds`;
+            : `one process has stayed up for ${steadyOf(a)} seconds`;
       lines.push(`| \`${h.unit}\` | ${how} | ${h.seconds} s |`);
     }
   } else if (a.calendar !== undefined) {
