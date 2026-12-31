@@ -1452,7 +1452,6 @@ function renderTphBaseCodec(
   layout: OutputLayout,
   extStyle: ExtStyle,
   keys: FileKeyResolver,
-  options: RenderRecordCodecOptions = {},
 ): string {
   const plan = localTphPlan(obj, root)!;
   const selfPath = recordCodecPath(layout, obj);
@@ -1534,7 +1533,6 @@ function renderTphBaseCodec(
   return w.toString();
 }
 
-/** Render `<Name>.codec.ts` for one selected object. */
 export interface RenderRecordCodecOptions {
   /** How to handle database-generated primary keys. */
   readonly databaseKeys?: "include" | "omit";
@@ -1542,6 +1540,7 @@ export interface RenderRecordCodecOptions {
   readonly optionalFields?: "null" | "omit";
 }
 
+/** Render `<Name>.codec.ts` for one selected object. */
 export function renderRecordCodec(
   obj: MetaObject,
   root: MetaRoot,
@@ -1550,7 +1549,7 @@ export function renderRecordCodec(
   keys: FileKeyResolver = "literal",
   options: RenderRecordCodecOptions = {},
 ): string {
-  if (localTphPlan(obj, root) !== null) return renderTphBaseCodec(obj, root, layout, extStyle, keys, options);
+  if (localTphPlan(obj, root) !== null) return renderTphBaseCodec(obj, root, layout, extStyle, keys);
 
   const selfPath = recordCodecPath(layout, obj);
   const runtimeSpec = contractSpecifier(selfPath, RECORD_CODEC_RUNTIME_FILE, extStyle);
