@@ -45,6 +45,8 @@ import {
   FIELD_SUBTYPE_TIMESTAMP,
   FIELD_SUBTYPE_URI,
   FIELD_SUBTYPE_UUID,
+  GENERATION_INCREMENT,
+  IDENTITY_ATTR_GENERATION,
   OBJECT_ATTR_DISCRIMINATOR,
   OBJECT_ATTR_DISCRIMINATOR_VALUE,
   OBJECT_SUBTYPE_ENTITY,
@@ -1450,6 +1452,7 @@ function renderTphBaseCodec(
   layout: OutputLayout,
   extStyle: ExtStyle,
   keys: FileKeyResolver,
+  options: RenderRecordCodecOptions = {},
 ): string {
   const plan = localTphPlan(obj, root)!;
   const selfPath = recordCodecPath(layout, obj);
@@ -1532,24 +1535,34 @@ function renderTphBaseCodec(
 }
 
 /** Render `<Name>.codec.ts` for one selected object. */
+export interface RenderRecordCodecOptions {
+  /** How to handle database-generated primary keys. */
+  readonly databaseKeys?: "include" | "omit";
+  /** How to handle optional fields without defaults. */
+  readonly optionalFields?: "null" | "omit";
+}
+
 export function renderRecordCodec(
   obj: MetaObject,
   root: MetaRoot,
   layout: OutputLayout,
   extStyle: ExtStyle,
   keys: FileKeyResolver = "literal",
+  options: RenderRecordCodecOptions = {},
 ): string {
-  if (localTphPlan(obj, root) !== null) return renderTphBaseCodec(obj, root, layout, extStyle, keys);
+  if (localTphPlan(obj, root) !== null) return renderTphBaseCodec(obj, root, layout, extStyle, keys, options);
 
   const selfPath = recordCodecPath(layout, obj);
   const runtimeSpec = contractSpecifier(selfPath, RECORD_CODEC_RUNTIME_FILE, extStyle);
-  const fields = flatSurfaceFields(obj);
+  const allFields = flatSurfaceFields(obj);
+  const fields = filterFieldsForCodec(obj, allFields, options);
   const pk = new Set<string>(obj.primaryIdentity()?.fields ?? []);
   const pin = tphDiscriminatorPin(obj);
   const wire = wireFormatOf(root);
   const enums = collectEnumDecls(obj, fields);
   const usedTargets = new Map<string, MetaObject>();
   const kvEligible = isKeyValueEligible(obj);
+  const optionalFieldsMode = options.optionalFields ?? "null";
 
   const w = new TsWriter();
   w.header(
@@ -1597,6 +1610,7 @@ export function renderRecordCodec(
     readonly required: boolean;
     readonly defaultExpr: string | undefined;
     readonly nullable: boolean;
+    readonly optionalOmit: boolean;
     readonly tsType: string;
     readonly bounds: FieldBounds;
     readonly listFormat: FileListFormat | undefined;
@@ -1620,8 +1634,9 @@ export function renderRecordCodec(
     const base = isPin ? str(pin.value) : elementTsType(field);
     const full = !isPin && field.resolvedIsArray() ? (base.includes("|") ? `(${base})[]` : `${base}[]`) : base;
     const nullable = !isPin && !required && defaultExpr === undefined && full !== "unknown";
-    const tsType = nullable ? `${full} | null` : full;
-    return { field, idx, wireKey, isPin, required, defaultExpr, nullable, tsType, bounds: boundsOf(field), listFormat };
+    const optionalOmit = optionalFieldsMode === "omit" && nullable;
+    const tsType = optionalOmit ? `${full} | undefined` : (nullable ? `${full} | null` : full);
+    return { field, idx, wireKey, isPin, required, defaultExpr, nullable, optionalOmit, tsType, bounds: boundsOf(field), listFormat };
   });
 
   // 1. Enum constants & literal union types.
@@ -1634,7 +1649,8 @@ export function renderRecordCodec(
   // 2. Interface (logical camelCase field names).
   w.block(`export interface ${obj.name} {`, () => {
     for (const p of plans) {
-      w.line(`${key(p.field.name)}: ${p.tsType};`);
+      const fieldMarker = p.optionalOmit ? "?" : "";
+      w.line(`${key(p.field.name)}${fieldMarker}: ${p.tsType};`);
     }
   });
 
@@ -1844,6 +1860,13 @@ export function renderRecordCodec(
         w.reopen("} else {");
         w.line(`${vVar} = ${decodeExpr};`);
         w.close("}");
+      } else if (p.optionalOmit) {
+        // When optionalFields: "omit", leave the value undefined instead of setting to null
+        w.open(`if (${rVar} === undefined || ${rVar} === null) {`);
+        w.line(`${vVar} = undefined;`);
+        w.reopen("} else {");
+        w.line(`${vVar} = ${decodeExpr};`);
+        w.close("}");
       } else {
         w.open(`if (${rVar} === undefined || ${rVar} === null) {`);
         w.line(`${vVar} = null;`);
@@ -1857,7 +1880,12 @@ export function renderRecordCodec(
       w.line("ok: true,");
       w.block("value: {", () => {
         for (const p of plans) {
-          w.line(`${key(p.field.name)}: v_${p.idx} as ${p.tsType},`);
+          if (p.optionalOmit) {
+            // When optionalFields: "omit", only include the field if it has a value
+            w.line(`...v_${p.idx} !== undefined ? { ${key(p.field.name)}: v_${p.idx} as ${p.tsType} } : {},`);
+          } else {
+            w.line(`${key(p.field.name)}: v_${p.idx} as ${p.tsType},`);
+          }
         }
       }, "},");
     }, "};");
@@ -1865,7 +1893,10 @@ export function renderRecordCodec(
 
   // 4. encode<Name>(value: Name): Record<string, unknown>
   w.blank();
-  w.doc(`Encode \`${obj.name}\` to a plain JSON-ready object in model order (optional fields written as null).`);
+  const encodeDoc = optionalFieldsMode === "omit"
+    ? `Encode \`${obj.name}\` to a plain JSON-ready object in model order (optional fields omitted when undefined).`
+    : `Encode \`${obj.name}\` to a plain JSON-ready object in model order (optional fields written as null).`;
+  w.doc(encodeDoc);
   w.block(`export function encode${obj.name}(value: ${obj.name}): Record<string, unknown> {`, () => {
     w.block("return {", () => {
       for (const p of plans) {
@@ -1875,8 +1906,13 @@ export function renderRecordCodec(
           continue;
         }
         const acc = propAccess("value", f.name);
-        const expr = encodeFieldExpr(w, runtimeSpec, f, acc, p.nullable, p.listFormat, targetImport);
-        w.line(`${key(p.wireKey)}: ${expr},`);
+        if (p.optionalOmit) {
+          // When optionalFields: "omit", only include the field if it's not undefined
+          w.line(`...${acc} !== undefined ? { ${key(p.wireKey)}: ${encodeFieldExpr(w, runtimeSpec, f, acc, false, p.listFormat, targetImport)} } : {},`);
+        } else {
+          const expr = encodeFieldExpr(w, runtimeSpec, f, acc, p.nullable, p.listFormat, targetImport);
+          w.line(`${key(p.wireKey)}: ${expr},`);
+        }
       }
     }, "};");
   });
@@ -1904,7 +1940,9 @@ export function renderRecordCodec(
         if (p.isPin && pin !== undefined) continue;
         const f = p.field;
         const cVar = `c_${p.idx}`;
-        const encChanged = encodeFieldExpr(w, runtimeSpec, f, cVar, p.nullable, p.listFormat, targetImport);
+        // When optionalFields: "omit", don't null-fill in rewrite either
+        const nullableForEncode = p.optionalOmit ? false : p.nullable;
+        const encChanged = encodeFieldExpr(w, runtimeSpec, f, cVar, nullableForEncode, p.listFormat, targetImport);
         w.line(`const ${cVar} = ${propAccess("changed", f.name)};`);
         w.line(`if (${cVar} !== undefined) out[${str(p.wireKey)}] = ${encChanged};`);
       }
@@ -1960,7 +1998,7 @@ export function renderRecordCodec(
             })()
           : kvScalarCheckExpr(w, f, p.bounds, wire, runtimeSpec, enums, entryValExpr, pathLit, "issues");
 
-        const fallback = p.defaultExpr !== undefined ? p.defaultExpr : p.nullable ? "null" : undefined;
+        const fallback = p.defaultExpr !== undefined ? p.defaultExpr : (p.nullable && !p.optionalOmit) ? "null" : undefined;
         if (fallback !== undefined) {
           w.line(`let ${vVar}: ${p.tsType} = ${fallback};`);
           w.block(`if (${eVar} !== undefined) {`, () => {
@@ -2219,4 +2257,34 @@ function kvScalarCheckExpr(
       return opts === undefined ? `${fn}(${rawExpr}, ${pathExpr}, ${issuesExpr})` : `${fn}(${rawExpr}, ${pathExpr}, ${issuesExpr}, ${opts})`;
     }
   }
+}
+
+/**
+ * Check if a field is a primary identity field with `generation: increment`.
+ * These are database-generated keys that should be omitted when `databaseKeys: "omit"`.
+ */
+function isIncrementGeneratedPk(obj: MetaObject, fieldName: string): boolean {
+  const primaryIdentity = obj.primaryIdentity();
+  if (primaryIdentity === undefined) return false;
+  
+  // Check if this field is part of the primary identity
+  const pkFields = primaryIdentity.fields ?? [];
+  if (!pkFields.includes(fieldName)) return false;
+  
+  // Check if the identity has generation: increment
+  const generation = primaryIdentity.attr(IDENTITY_ATTR_GENERATION);
+  return generation === GENERATION_INCREMENT;
+}
+
+/**
+ * Filter fields to exclude increment-generated primary keys when `databaseKeys: "omit"`.
+ */
+function filterFieldsForCodec(
+  obj: MetaObject,
+  fields: readonly MetaField[],
+  options: RenderRecordCodecOptions,
+): readonly MetaField[] {
+  if (options.databaseKeys !== "omit") return fields;
+  
+  return fields.filter((field) => !isIncrementGeneratedPk(obj, field.name));
 }

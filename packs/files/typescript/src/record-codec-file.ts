@@ -33,6 +33,18 @@ export interface RecordCodecFileOptions {
    * or a custom function `(field, obj) => string`. `@fileKey` always wins.
    */
   readonly keys?: FileKeyStyle | ((field: MetaField, obj: MetaObject) => string);
+  /**
+   * How to handle database-generated primary keys.
+   * `"include"` (default): include all primary identity fields in the codec.
+   * `"omit"`: exclude fields with `generation: increment` from the type, decode, and encode.
+   */
+  readonly databaseKeys?: "include" | "omit";
+  /**
+   * How to handle optional fields without defaults.
+   * `"null"` (default): type as `T | null`, decode absent values to `null`, encode as `null`.
+   * `"omit"`: type as `T?`, decode absent values to `undefined`, omit from encoded output.
+   */
+  readonly optionalFields?: "null" | "omit";
 }
 
 function generateRecordCodecs(ctx: GenContext, options: RecordCodecFileOptions): EmittedFile[] {
@@ -45,7 +57,7 @@ function generateRecordCodecs(ctx: GenContext, options: RecordCodecFileOptions):
     { path: RECORD_CODEC_RUNTIME_FILE, content: renderCodecRuntime() },
     ...objects.map((obj) => ({
       path: recordCodecPath(layout, obj),
-      content: renderRecordCodec(obj, root, layout, extStyle, options.keys),
+      content: renderRecordCodec(obj, root, layout, extStyle, options.keys, options),
     })),
   ];
 }

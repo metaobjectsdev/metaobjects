@@ -146,6 +146,24 @@ What `recordCodecFile()` writes into `outDir`:
   `parseMarkdownList`/`formatMarkdownList`, `parseKeyValueLines`, scalar/format/list checkers).
 - `<Name>.codec.ts` — TypeScript interface/union, `decode<Name>(raw: unknown)` (returns `{ ok: true, value } | { ok: false, issues }`), `encode<Name>(value)` (returns a plain JSON object with top-level optional fields written as `null`), plus `parse<Name>KeyValue` / `format<Name>KeyValue` when the object is flat.
 
+**Generator options for file formats without database keys or with omitted optional fields:**
+
+Some file formats do not include storage-generated primary keys, or represent absent optional fields
+by omission rather than `null`. Two options on `recordCodecFile()` handle these cases:
+
+- **`databaseKeys: "omit"`** — excludes fields with `identity.primary` and `generation: increment`
+  from the codec (type, decode, and encode). Useful when the file format does not carry database
+  sequence numbers. Assigned keys always stay. Example: a JSONL ledger where the database assigns
+  the `seq` column but the file format does not include it.
+
+- **`optionalFields: "omit"`** — types optional fields without defaults as `T?` instead of `T | null`,
+  leaves absent values out on decode (instead of setting to `null`), and omits them on encode (instead
+  of writing `null`). Works recursively in nested objects and lists. Example: a config file where
+  unset options are simply absent rather than written as `"key": null`.
+
+Both options default to the existing behavior (`"include"` and `"null"` respectively), so existing
+code is unaffected.
+
 **Contract rules to keep in mind:**
 
 - **Unknown fields are ignored on decode and omitted on encode.** `decode` tolerates extra keys written by newer tools without failing, and drops them from the typed value; `encode` emits only declared fields.
