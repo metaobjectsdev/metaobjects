@@ -549,7 +549,8 @@ annotations or schemas**:
   `@responseRef` parsers (`toStrict()`) can pass the member string directly to the constructor.
 - **Python:** Export a standard-library `@dataclass` or plain Pydantic `BaseModel` under the
   declared short name with typed attributes matching the model field names (keyword construction
-  and attribute access; no `Field(...)` constraints needed).
+  and attribute access; no `Field(...)` constraints needed). A field Python cannot name directly
+  (`from`, `_links`) takes the escaped attribute name described in the [Python port guide](../ports/python.md) (the `@provided` section).
 - **Rust:** Export a `pub struct` at the configured crate/module path with the declared PascalCase
   name, `pub` `snake_case` fields matching the model (an inline enum field is a `String`), and
   `#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]` (no `validate()`
