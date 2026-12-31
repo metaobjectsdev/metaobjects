@@ -517,6 +517,11 @@ With no name, the script starts the newest release that passed its health check,
 earlier rollback. When there is none it says so and changes nothing. Cloudflare does not say which release was healthy,
 so there `rollback.sh production` changes nothing, lists the releases to name one of and exits 2.
 
+On Compose and systemd, a release first deployed while `control.sh pause` holds a process with a health check was not
+checked, so the script does not start it by itself. After `control.sh resume`, run `deploy.sh` once more to have it
+checked. When a try stops before it starts anything, as with a variable that is not set, nothing has changed: put that
+right and run the same command again.
+
 For systemd it is `$D/web/rollback.sh`, one for each app. On Railway add `--service <service>` when there are several.
 
 It starts a release the platform still has, builds nothing, waits until it is healthy, and exits 1 when it is not. On
