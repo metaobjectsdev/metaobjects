@@ -50,7 +50,7 @@ runs_now() {
 }
 runs_of() { docker volume inspect --format '{{index .Labels "dev.metaobjects.runs"}}' "$1"; } # <kept release>
 # A release rollback.sh does not choose by itself: one a rollback left, or one that was started and was not healthy.
-is_left() { grep -Fxq -- "$1-left" <<<"$left"; }
+is_left() { grep -Fxq -- "$1-left" <<<"$left_before"; }
 leave() { docker volume create --label "dev.metaobjects.left-of=$name" "$1-left" >/dev/null; }
 unleave() { ! is_left "$1" || docker volume rm "$1-left" >/dev/null; }
 # Keeps "release" under this name, with what runs now.
@@ -247,7 +247,7 @@ trap '[ -z "$file" ] || rm -f "$file"' EXIT
 
 kept="$(kept_releases)"
 newest="${kept%%$'\n'*}"
-left="$(docker volume ls --quiet --filter "label=dev.metaobjects.left-of=$name")"
+left_before="$(docker volume ls --quiet --filter "label=dev.metaobjects.left-of=$name")"
 now="$(runs_now)"
 case "$mode" in
   list)
