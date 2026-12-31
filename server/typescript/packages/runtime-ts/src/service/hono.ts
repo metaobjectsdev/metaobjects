@@ -44,7 +44,10 @@ export async function readBody(c: Context): Promise<BodyRead> {
 export function sendOpResult<T>(c: Context, result: OpResult<T>, okStatus = 200, toWire?: (value: T) => unknown): Response {
   if (!result.ok) return c.json(result.error, result.status as ContentfulStatusCode);
   if (okStatus === 204) return c.body(null, 204);
-  return c.json(toWire === undefined ? result.value : toWire(result.value), okStatus as ContentfulStatusCode);
+  const body = toWire === undefined ? result.value : toWire(result.value);
+  // No value: Hono 4 answers `c.json(undefined)` with an empty JSON body and Hono 5 throws, so send it here.
+  if (body === undefined) return c.body("", okStatus as ContentfulStatusCode, { "content-type": "application/json" });
+  return c.json(body, okStatus as ContentfulStatusCode);
 }
 
 /** Answer a write to a read-only object: `405 { "error": "method_not_allowed" }`. */
