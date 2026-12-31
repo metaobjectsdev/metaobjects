@@ -95,10 +95,21 @@ Each takes `path` and `target`. No value of a secret ever reaches their output: 
 holds none. A problem the loader cannot see fails the run with every such problem listed, each
 naming its node. These include: two settings on one variable name; a malformed `@envName`; a
 derived variable name that is not valid; a setting that is not a scalar field, or is an array;
-a secret with a default; an `infisical` store with no `project`; two `infisical` stores on one
-Infisical environment. A `secrets.default` naming no declared store fails the settings load itself
+a secret with a default; an `infisical` store with no `project`; two `infisical` stores that are the
+same project and environment at one address, since every key could come from both. Stores of two projects may share an environment's name. A `secrets.default` naming no declared store fails the settings load itself
 (`ERR_SETTINGS_UNKNOWN_STORE`). An abstract group is checked for all of these except name
 collisions, which are checked under each group that extends it.
+
+### The start script
+
+`renderStartScript()` writes `load-keys.sh`, a POSIX shell script that gets an app's keys and then becomes the
+app's own command: `sh load-keys.sh <command>`. It is not a generator: the platform packs call it for an app with
+`"loadKeys": true` in the settings, with the keys that app reads
+([an app that gets its own keys](../../docs/features/deployments.md#an-app-that-gets-its-own-keys)). `checkedCommand()` writes the check of a
+platform that holds the keys itself.
+
+It opens two kinds of store: `infisical`, over HTTP with `curl`, and `env-file`, a private file. A new kind is one more
+entry in `READERS` in [`load-keys.ts`](typescript/src/load-keys.ts): what its settings must hold, how a script opens it, and how it asks for one name.
 
 ### Wiring
 

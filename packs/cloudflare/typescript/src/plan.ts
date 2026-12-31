@@ -71,6 +71,11 @@ import {
   type NameVariable,
   SETTING_REQUIRE_IMAGE_DIGEST,
   SETTING_REQUIRE_RELEASE_TAG,
+  heldKeys,
+  loadsKeys,
+  READER_KEYS_AXI,
+  SETTING_LOAD_KEYS,
+  type LoadKey,
 } from "@metaobjectsdev/pack-delivery";
 import {
   SETTING_CONSUMER_GROUP,
@@ -152,6 +157,8 @@ export interface Variable {
   readonly key?: string;
   /** Where sync-secrets.sh reads the value it copies, when it can. */
   readonly copy?: SecretPlace;
+  /** The app says it runs without it, and its settings ask for the check at deploy: nothing stops when it is not set. */
+  readonly optional?: true;
 }
 
 interface BindingBase {
@@ -213,6 +220,8 @@ export interface SiteEnvironment {
   /** Plain values: a Worker's `vars`, a Pages build's environment. */
   readonly vars: Variable[];
   readonly secrets: Variable[];
+  /** The secrets deploy.sh stops without: a Worker has no start command that could check them. Empty: the settings do not ask for it. */
+  readonly required: Pick<LoadKey, "name" | "what">[];
   /** Pages only. */
   readonly branch?: string;
   readonly pagesEnvironment?: PagesEnvironment;
@@ -592,6 +601,7 @@ class Planner {
       healthPath: readProcesses(p.app)[0]?.healthPath ?? "/",
       vars: [],
       secrets: [],
+      required: [],
       facts,
     };
   }
@@ -891,7 +901,9 @@ class Planner {
       const workerBuildVars: string[] = [];
       const pagesBuildSecrets: string[] = [];
       const ownResources = new Set(usesOf(m.app).map((u) => nodeAddress(u.resource)));
-      for (const v of appVariables(this.settings, e.node, m.app, this.contract.get(nodeAddress(m.app)) ?? [], { provisions })) {
+      const all = appVariables(this.settings, e.node, m.app, this.contract.get(nodeAddress(m.app)) ?? [], { provisions });
+      const checked = new Map(loadsKeys(m.values) ? heldKeys(all).map((k) => [k.name, k] as const) : []);
+      for (const v of all) {
         if (v.phase === "build") {
           if (!pages) {
             workerBuildVars.push(`\`${v.name}\``);
@@ -911,7 +923,11 @@ class Planner {
           throughBinding.set(binding.binding, through);
           continue;
         }
-        const read = this.variable(e, m.app, v);
+        const found = this.variable(e, m.app, v);
+        const held = found.key === undefined ? undefined : checked.get(found.name);
+        if (held?.required === true && !e.required.some((k) => k.name === held.name)) e.required.push({ name: held.name, what: held.what });
+        // keys-axi hands over a named key or fails, so with it every key has to be in the store.
+        const read: Variable = held?.required === false && found.copy?.reader !== READER_KEYS_AXI ? { ...found, optional: true } : found;
         const before = taken.get(read.name);
         if (before !== undefined) {
           if (before.read.value !== read.value || before.read.key !== read.key) {
@@ -998,7 +1014,7 @@ class Planner {
 
   /** The settings no file here carries, as facts about `subject`. */
   private unused(e: SiteEnvironment, subject: string, values: Values, used: readonly string[]): void {
-    const rest = [...values.entries()].filter(([k, v]) => !used.includes(k) && k !== SETTING_REQUIRE_RELEASE_TAG && k !== SETTING_REQUIRE_IMAGE_DIGEST && k !== SETTING_CONSUMER_GROUP && v.layer !== "generator").sort(([a], [b]) => cmp(a, b));
+    const rest = [...values.entries()].filter(([k, v]) => !used.includes(k) && k !== SETTING_REQUIRE_RELEASE_TAG && k !== SETTING_REQUIRE_IMAGE_DIGEST && k !== SETTING_CONSUMER_GROUP && k !== SETTING_LOAD_KEYS && v.layer !== "generator").sort(([a], [b]) => cmp(a, b));
     if (rest.length > 0) {
       e.facts.push(`${subject} has ${rest.map(([k, v]) => `\`${k}\` ${JSON.stringify(v.value)}`).join(", ")} in the settings, and the files have no place for ${rest.length === 1 ? "it" : "them"}. Set ${rest.length === 1 ? "it" : "them"} in Cloudflare by hand, where Cloudflare has such a setting.`);
     }

@@ -34,7 +34,9 @@ import {
   RESTART_ALWAYS,
   RESTART_NEVER,
   FILE_CONTROL,
+  FILE_LOAD_KEYS,
   FILE_ROLLBACK,
+  LoadKeysError,
   ROLLBACK_NOTE,
   ROLLBACK_NEW_TABLES,
   ROLLBACK_SCHEMA,
@@ -43,10 +45,16 @@ import {
   STAYS_STOPPED,
   appVariables,
   controlUsage,
+  credentialName,
   envRef,
   estateTargets,
   imageDigest,
   imageName,
+  isLoaded,
+  keyFiles,
+  loadPlan,
+  loadReadme,
+  loadScript,
   namesContract,
   type EstateTargets,
   type NamesContract,
@@ -66,6 +74,7 @@ import {
   mountPathSetting,
   volumeMounts,
   type Lifespan,
+  type LoadPlan,
   type NameVariable,
   type Process,
   type SnapshotStep,
@@ -101,6 +110,7 @@ import {
   RELEASE_VARIABLES,
   SCOPES,
   SETTINGS_INPUT,
+  STEADY_LOADING_SECONDS,
   STEADY_SECONDS,
   SYSTEMD_EMITTER,
   SYSTEMD_PACKAGE,
@@ -255,6 +265,8 @@ interface App {
   /** The variables these files fix, and the ones the environment file supplies. A `path` is a directory of the host, as a unit spells it. */
   readonly fixed: readonly ({ readonly name: string; readonly value: string } | { readonly name: string; readonly path: string })[];
   readonly supplied: readonly NameVariable[];
+  /** What the app loads from its key stores when it starts, where the settings ask for it. None of it is in `supplied`. */
+  readonly load?: LoadPlan;
   /** Non-secret `@phase: build` variables passed to `build.command` in `deploy.sh`. */
   readonly buildEnv: readonly { readonly name: string; readonly value: string }[];
   /** The databases in the cluster on its host that a deployment backs up before it migrates, by their directories' names. */
@@ -424,6 +436,14 @@ function apps(
       }
       mounts.push({ volume, readOnly: m.readOnly, at: image ? m.containerPath : volume.path, variable: variable?.name ?? "" });
     }
+    let load: LoadPlan | undefined;
+    try {
+      load = loadPlan({ settings, app: node, environment, target: host.target, values, variables: read });
+    } catch (e) {
+      if (!(e instanceof LoadKeysError)) throw e;
+      problems.push(...e.problems.map((message) => ({ code: ERR_SYSTEMD_SETTING, message }) as const));
+      continue;
+    }
     const fixed: ({ name: string; value: string } | { name: string; path: string })[] = [];
     const supplied: NameVariable[] = [];
     const buildEnv: { name: string; value: string }[] = [];
@@ -449,7 +469,7 @@ function apps(
       const local = cluster === undefined ? undefined : v.output === OUTPUT_HOST ? LOOPBACK : v.output === OUTPUT_PORT ? String(cluster.port) : undefined;
       const value = v.secret === true ? undefined : (v.value ?? local ?? (typeof address === "string" ? address : undefined));
       if (value !== undefined) fixed.push({ name: v.name, value });
-      else supplied.push(v);
+      else if (!isLoaded(load, v.name)) supplied.push(v);
     }
     if (buildSkipped.length > 0) {
       fact(`has build-time setting${buildSkipped.length === 1 ? "" : "s"} ${buildSkipped.join(", ")} (@phase: build): it runs a pre-built image, so systemd cannot pass build variables.`);
@@ -461,13 +481,15 @@ function apps(
     const usesDatabase = read.some((v) => v.output === OUTPUT_DATABASE);
     if (migrate === undefined && usesDatabase) fact(`has no ${APP_SETTING_MIGRATE} setting, so a deployment migrates nothing for it. Where it owns a schema, set environments.${environment.name}.apps.${nodeAddress(node)}.${APP_SETTING_MIGRATE} to the command that migrates it, or migrate by hand before deploying.`);
     if (supplied.length > 0) fact(`reads ${supplied.map((v) => v.name).join(", ")} from ${ENV_FILE} on the host, and nothing here writes that file. Write it by hand from the stores its README.md names, and again when a key changes.`);
+    if (load !== undefined && load.logins.length > 0) fact(`opens its key store when it starts with ${load.logins.map((l) => l.variable).join(", ")} from ${ENV_FILE} on the host, and nothing here writes that file. Write the login there by hand, and again when it changes.`);
+    for (const f of keyFiles(load)) fact(`reads its keys when it starts from ${f.path} on the host (store ${f.store}), and nothing here writes that file. Write it by hand.`);
     if (node.attr(APP_ATTR_PUBLIC) === true) fact("is public, and nothing here gives it a public address or a certificate. Point a reverse proxy or a tunnel at its port by hand.");
     const routePaths = publicPaths(settings, environment, node);
     if (routePaths.length > 0) fact(`has route paths (${routePaths.join(", ")}) in the settings: nothing here runs a reverse proxy, so configure path routing on the proxy by hand.`);
     if (!job) {
       for (const p of runnable) {
         if ((p.healthPath === undefined || p.port === undefined) && p.healthCommand === undefined) {
-          fact(`has a process${p.name === "" ? "" : `, ${p.name},`} with no @port and @healthPath: a deployment checks only that it stays up for ${STEADY_SECONDS} seconds. Declare both, or @healthCommand, to have its answer checked.`);
+          fact(`has a process${p.name === "" ? "" : `, ${p.name},`} with no @port and @healthPath: a deployment checks only that it stays up for ${load !== undefined ? STEADY_LOADING_SECONDS : STEADY_SECONDS} seconds. Declare both, or @healthCommand, to have its answer checked.`);
         }
         if (p.drainSeconds !== undefined) {
           fact(`is given ${p.drainSeconds} seconds to finish when it is replaced. One unit runs one process, so the old one stops first, with that long to finish what it has in hand, and the port is closed until the new one listens.`);
@@ -512,6 +534,7 @@ function apps(
       mounts,
       fixed,
       supplied,
+      ...(load !== undefined ? { load } : {}),
       buildEnv,
       backups,
     });
@@ -549,13 +572,14 @@ function setOwners(volumes: readonly HostVolume[], all: readonly App[], problems
 
 /** Each login of a database, with the first app on its host (by name) whose environment file holds its password. */
 function loginsOf(r: HostResource, all: readonly App[]): HostResource["logins"] {
+  const here = all.filter((a) => a.environment === r.environment && a.on.target === r.on.target).sort((x, y) => cmp(x.name, y.name));
   return (r.script?.logins ?? []).map((login) => {
-    for (const a of [...all].sort((x, y) => cmp(x.name, y.name))) {
-      if (a.environment !== r.environment || a.on.target !== r.on.target) continue;
+    for (const a of here) {
       const v = a.supplied.find((s) => s.key === login.key && s.output === OUTPUT_PASSWORD);
       if (v !== undefined) return { login, from: { app: a.name, variable: v.name } };
     }
-    return { login };
+    const loader = here.find((a) => a.load?.keys.some((k) => k.key === login.key));
+    return loader === undefined ? { login } : { login, loadedBy: loader.name };
   });
 }
 
@@ -603,6 +627,12 @@ function header(a: App, what: string, comment = "#"): string[] {
   ];
 }
 
+/** Whether app.env has to be there: it holds a variable the host gives, or the login of a key store. */
+const needsEnvFile = (a: App): boolean => a.supplied.length > 0 || (a.load?.logins.length ?? 0) > 0;
+
+/** The key files systemd hands to the app, so that its account need not read them. A user's service manager may be too old for it, and an image's script runs as root. */
+const handedOver = (a: App): { readonly store: string; readonly path: string }[] => (a.on.scope === "system" && !("image" in a.build) ? keyFiles(a.load) : []);
+
 /** The part of a `[Service]` block every unit of the app shares: who runs it, where, and with which variables. */
 function runIn(a: App, release: string, optionalReleaseEnv = false): string[] {
   const dir = unitAppDir(a);
@@ -611,7 +641,8 @@ function runIn(a: App, release: string, optionalReleaseEnv = false): string[] {
     ...(a.on.scope === "user" || docker ? [] : [a.user !== undefined ? `User=${a.user}` : "DynamicUser=yes"]),
     `WorkingDirectory=${dir}/${release}`,
     `# Whoever operates the host writes ${ENV_FILE}: README.md lists every variable and where its value is kept.`,
-    `EnvironmentFile=${a.supplied.length > 0 ? "" : "-"}${dir}/${ENV_FILE}`,
+    `EnvironmentFile=${needsEnvFile(a) ? "" : "-"}${dir}/${ENV_FILE}`,
+    ...handedOver(a).map((f) => `LoadCredential=${credentialName(f.store)}:${unitText(f.path)}`),
     `# What is deployed: project, version and commit. deploy.sh writes it into each release.`,
     `EnvironmentFile=${optionalReleaseEnv ? "-" : ""}${dir}/${release}/${RELEASE_DIR}/${RELEASE_FILE}`,
     ...a.fixed.map((v) => `Environment=${"path" in v ? `"${v.name}=${v.path}"` : assignment(v.name, v.value)}`),
@@ -628,15 +659,21 @@ const mountOptions = (a: App): string[] =>
   a.mounts.map((m) => `--mount "type=bind,src=${unitPath(m.volume.path)},dst=${execText(m.at)}${m.readOnly ? ",readonly" : ""}"`);
 
 /** The names of the variables a container takes from its unit's environment: no value is on a command line. */
-const passed = (a: App): string[] => [...a.fixed.map((v) => v.name), ...a.supplied.map((v) => v.name), ...RELEASE_VARIABLES].sort(cmp);
+const passed = (a: App): string[] => [...a.fixed.map((v) => v.name), ...a.supplied.map((v) => v.name), ...(a.load?.keys ?? []).map((k) => k.name), ...RELEASE_VARIABLES].sort(cmp);
+
+/**
+ * What stands before a unit's own command, for an app that loads its keys: the start script of the same release.
+ * For an image it runs on the host, around the docker client, so the image needs nothing and never sees the store's login.
+ */
+const loader = (a: App, release: string): string => (a.load === undefined ? "" : `/bin/sh ${unitAppDir(a)}/${release}/${RELEASE_DIR}/${FILE_LOAD_KEYS} `);
 
 /** The `Exec*=` lines that run `command` (the image's own when absent) in a release. */
-function exec(a: App, container: string, command: string | undefined, environment: readonly string[] = passed(a).map((n) => `--env ${n}`)): string[] {
-  if (!("image" in a.build)) return [`ExecStart=/bin/sh -c ${execWord(command!)}`];
+function exec(a: App, release: string, container: string, command: string | undefined, environment: readonly string[] = passed(a).map((n) => `--env ${n}`)): string[] {
+  if (!("image" in a.build)) return [`ExecStart=${loader(a, release)}/bin/sh -c ${execWord(command!)}`];
   // systemd fills in RELEASE_IMAGE, the image by its digest, so a tag moved later changes no release.
   const run = ["/usr/bin/env docker run --rm --network host --log-driver none", `--name ${container}`, ...mountOptions(a), ...environment];
   const start = command === undefined ? "${RELEASE_IMAGE}" : `--entrypoint /bin/sh \${RELEASE_IMAGE} -c ${execWord(command)}`;
-  return [`ExecStartPre=-/usr/bin/env docker rm --force ${container}`, `ExecStart=${run.join(" ")} ${start}`,
+  return [`ExecStartPre=-/usr/bin/env docker rm --force ${container}`, `ExecStart=${loader(a, release)}${run.join(" ")} ${start}`,
     // The unit runs the docker client: one that is cut off leaves its container running.
     `ExecStopPost=-/usr/bin/env docker rm --force ${container}`];
 }
@@ -660,9 +697,13 @@ function serviceUnit(a: App, unit: string, p: Process, optionalReleaseEnv = fals
     "[Service]",
     `Type=${job ? "oneshot" : "exec"}`,
     ...runIn(a, "current", optionalReleaseEnv),
-    ...exec(a, unit, p.command),
+    ...exec(a, "current", unit, p.command),
     // A oneshot that systemd restarted after success would never complete.
-    ...(restart === "no" || (job && restart === "always") ? [] : [`Restart=${restart}`, "RestartSec=2"]),
+    ...(restart === "no" || (job && restart === "always") ? [] : [
+          `Restart=${restart}`,
+          // systemd gives up after five starts in ten seconds, and a key store may come up later than this.
+          ...(a.load === undefined ? ["RestartSec=2"] : ["# Slow enough that systemd keeps trying while the key store is not there yet.", "RestartSec=5"]),
+        ]),
     // systemd reads 0 as no limit.
     ...(p.drainSeconds !== undefined ? [`TimeoutStopSec=${p.drainSeconds === 0 ? "1ms" : p.drainSeconds}`] : []),
     ...(job ? [] : ["", "[Install]", `WantedBy=${a.on.scope === "system" ? "multi-user.target" : "default.target"}`]),
@@ -705,7 +746,7 @@ function migrateUnit(a: App): string {
     ...("image" in a.build
       ? [`# Docker reads ${MIGRATE_ENV_FILE}, what only the migration reads (NAME=value, taken literally), after the names this release passes on, so it wins.`]
       : ["# Optional: what only the migration reads, such as the password of the login that owns the schema.", `EnvironmentFile=-${unitAppDir(a)}/${MIGRATE_ENV_FILE}`]),
-    ...exec(a, `${a.name}-migrate-%i`, a.migrate, [
+    ...exec(a, "releases/%i", `${a.name}-migrate-%i`, a.migrate, [
       `--env-file ${unitAppDir(a)}/releases/%i/${RELEASE_DIR}/${MIGRATE_NAMES_FILE}`,
       `--env-file ${unitAppDir(a)}/${MIGRATE_ENV_FILE}`,
     ]),
@@ -726,6 +767,9 @@ interface HealthCheck {
   readonly command?: readonly string[];
 }
 
+/** How long a process with no check has to stay up. */
+const steadyOf = (a: { readonly load?: LoadPlan }): number => (a.load !== undefined ? STEADY_LOADING_SECONDS : STEADY_SECONDS);
+
 /** One check per service. A job has none: it is not running when it is deployed. */
 function healthChecks(a: App): HealthCheck[] {
   if (a.node.subType === APP_SUBTYPE_JOB) return [];
@@ -737,7 +781,7 @@ function healthChecks(a: App): HealthCheck[] {
     if (p.healthCommand !== undefined && p.healthCommand.length > 0) {
       return { unit: `${name}.service`, seconds, command: p.healthCommand };
     }
-    return { unit: `${name}.service`, seconds: Math.max(seconds, 2 * STEADY_SECONDS) };
+    return { unit: `${name}.service`, seconds: Math.max(seconds, 2 * steadyOf(a)) };
   });
 }
 
@@ -893,7 +937,8 @@ function hostSh(a: App): string {
   const tools = [
     "flock",
     "tar",
-    ...(checks.some((h) => h.url !== undefined) ? ["curl"] : []),
+    ...(a.load !== undefined ? ["awk"] : []),
+    ...(checks.some((h) => h.url !== undefined) || (a.load?.logins.length ?? 0) > 0 ? ["curl"] : []),
     ...(hasCmd ? ["timeout"] : []),
     ...(isImage ? ["docker"] : []),
   ].sort(cmp);
@@ -914,7 +959,65 @@ function hostSh(a: App): string {
     "# The databases backed up before each migration, by the directories their provision.sh made beside this app's.",
     `BACKUPS=(${a.backups.map((r) => r.name).join(" ")})`,
     `ROLLBACK_NOTE=${shell(ROLLBACK_NOTE)}`,
-  ].join("\n") + `\n${healthInHome(a, HOST_SH)}`;
+  ].join("\n") + `\n${loadedOnHost(a, healthInHome(a, HOST_SH))}`;
+}
+
+/** host.sh's body for an app that loads its keys: what the start script needs is looked at before anything changes, and a health command gets the keys too. */
+function loadedOnHost(a: App, body: string): string {
+  const { load } = a;
+  if (load === undefined) return body;
+  const swap = (text: string, from: string, to: string): string => {
+    if (!text.includes(from)) throw new Error(`host.sh has no ${JSON.stringify(from)}`);
+    return text.replace(from, () => to);
+  };
+  const names = load.keys.map((k) => k.name).join(" ");
+  const env = `$dir/${ENV_FILE}`;
+  const files = keyFiles(load);
+  // With the variables, so that a rollback looks at them too before it changes anything.
+  const refused = (when: string, message: string): string => `${when} || { say "${message}" >&2; return 1; }`;
+  const opens = [
+    ...(load.logins.length === 0
+      ? []
+      : [
+          refused(`  [ -f "${env}" ]`, `${env} does not exist. On the host, make the directory (install -d $dir), then write that file, mode 600, with the key store's login README.md names`),
+          `  for name in ${load.logins.map((l) => l.variable).join(" ")}; do grep -Eq "^\${name}(_FILE)?=" "${env}" || absent+=("$name"); done`,
+          refused('  [ "${#absent[@]}" -eq 0 ]', `${env} does not set \${absent[*]}, which the app opens its key store with`),
+        ]),
+    ...(files.length === 0
+      ? []
+      : [
+          "  local file mode",
+          `  local -a files=(${files.map((f) => shell(f.path)).join(" ")})`,
+          '  for file in "${files[@]}"; do',
+          refused('    [ -f "$file" ]', "$file does not exist, or $(id -un) cannot see it, and the app reads its keys from it: README.md names them"),
+          '    mode="$(stat -L -c %a "$file")"',
+          '    case "$mode" in *00) ;; *) say "$file has mode $mode, so others than its owner can read it: chmod 600 it" >&2; return 1 ;; esac',
+          "  done",
+        ]),
+  ];
+  const checks = [
+    `  local -a loaded=(${names})`,
+    '  for name in "${loaded[@]}"; do',
+    `    ! grep -qs "^$name=" "${env}" || say "note: ${env} still sets $name, which the app now gets from its key store. Take it out when no release kept here reads it there" >&2`,
+    // The start script comes after the unit's files, so what the migration's own file says would be lost without a word.
+    ...("image" in a.build || a.migrate === undefined
+      ? []
+      : [`    ! grep -qs "^$name=" "$dir/${MIGRATE_ENV_FILE}" || stop "$dir/${MIGRATE_ENV_FILE} sets $name, which the start script takes from the key store: give the migration's own value another name"`]),
+    "  done",
+  ].join("\n");
+  const checked = [
+    ["  local name absent=()\n", ["  local name absent=()", ...opens, ""].join("\n")],
+    ['  for name in "${BACKUPS[@]}"; do\n', `${checks}\n  for name in "\${BACKUPS[@]}"; do\n`],
+    [`stays up ${STEADY_SECONDS} seconds.`, `stays up ${STEADY_LOADING_SECONDS} seconds.`],
+    [`[ "$steady" -lt ${STEADY_SECONDS} ]`, `[ "$steady" -lt ${STEADY_LOADING_SECONDS} ]`],
+  ].reduce((text, [from, to]) => swap(text, from!, to!), body);
+  if ("image" in a.build || !healthChecks(a).some((h) => h.command !== undefined)) return checked;
+  // The unit's keys are not in its file, so the health command gets them as the unit did, with time to ask.
+  return [
+    ['User=* | DynamicUser=* | WorkingDirectory=* | EnvironmentFile=*)', 'User=* | DynamicUser=* | WorkingDirectory=* | EnvironmentFile=* | LoadCredential=*)'],
+    [`set -- /bin/sh -c 'exec "$@"' sh "$@"`, `set -- /bin/sh "$dir/current/${RELEASE_DIR}/${FILE_LOAD_KEYS}" "$@"`],
+    ["--property=RuntimeMaxSec=5 ", "--property=RuntimeMaxSec=20 "],
+  ].reduce((text, [from, to]) => swap(text, from!, to!), checked);
 }
 
 /** host.sh's body: a health command gets the unit's variables, and one that is a directory under the account's home is spelled `%h` there. */
@@ -994,7 +1097,7 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
         : `- Run \`${posix.relative(a.dir, m.volume.made.dir)}/provision.sh\`, which creates the directory \`${m.volume.path}\`.`,
     ),
     ...(image !== undefined ? [`- Install Docker${user ? ", and let the account use it" : ""}; log in to the registry if it needs one.`] : []),
-    ...(a.supplied.length > 0
+    ...(needsEnvFile(a)
       ? [`- Write \`${dir}/${ENV_FILE}\`, mode 600${user ? "" : ", owned by root"}: one \`NAME=value\` a line for each variable below. Whoever operates the host writes it; nothing here does.`]
       : [`- \`${dir}/${ENV_FILE}\` is optional: the model gives this app no variable that needs one.`]),
     ...(a.migrate === undefined
@@ -1003,7 +1106,7 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
         ? [`- Where the migration needs more than the app reads, such as the password of the login that owns the schema, write it to \`${dir}/${MIGRATE_ENV_FILE}\` the same way.`]
         : [`- Write \`${dir}/${MIGRATE_ENV_FILE}\`, mode 600${user ? "" : ", owned by root"}, with what only the migration reads, such as the password of the login that owns the schema. It has to exist, even empty. Docker reads this file and systemd reads \`${ENV_FILE}\`, so here each \`NAME=value\` line is taken literally, with no quotes.`]),
   ];
-  if (a.supplied.length > 0) {
+  if (needsEnvFile(a)) {
     lines.push("", "## Variables", "", "| Variable | Holds | Kept in |", "|---|---|---|");
     for (const v of a.supplied) {
       const holds = v.key !== undefined ? `key \`${v.key}\` (${v.keySource ?? "generated"})` : `the ${v.output} of ${v.of}`;
@@ -1017,7 +1120,9 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
               : storeText(generated, `secrets.targets.${target} or secrets.generated.${platform}`);
       lines.push(`| \`${v.name}\` | ${holds} | ${kept} |`);
     }
+    for (const l of a.load?.logins ?? []) lines.push(`| \`${l.variable}\` | the login of key store ${l.store} | the key store, which makes it |`);
   }
+  if (a.load !== undefined) lines.push(...keysReadme(a, a.load));
   if (a.mounts.length > 0) lines.push(...volumesReadme(a));
   if (service) {
     lines.push("", "## Health", "", "| Unit | Healthy when | Within |", "|---|---|---|");
@@ -1027,7 +1132,7 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
           ? `\`GET ${h.url}\` answers 2xx`
           : h.command !== undefined
             ? `\`${h.command.join(" ")}\` exits 0`
-            : `one process has stayed up for ${STEADY_SECONDS} seconds`;
+            : `one process has stayed up for ${steadyOf(a)} seconds`;
       lines.push(`| \`${h.unit}\` | ${how} | ${h.seconds} s |`);
     }
   } else if (a.calendar !== undefined) {
@@ -1111,6 +1216,28 @@ function rollbackText(a: App): string[] {
           "",
           ROLLBACK_NEW_TABLES,
         ]),
+  ];
+}
+
+/** The README's section on the keys the app loads itself. */
+function keysReadme(a: App, load: LoadPlan): string[] {
+  const image = "image" in a.build;
+  const files = keyFiles(load);
+  const env = `${a.on.installRoot}/${a.name}/${ENV_FILE}`;
+  return [
+    "",
+    "## Keys",
+    "",
+    ...loadReadme(load),
+    ...(load.logins.length > 0 ? ["", `The login of a key store is all \`${env}\` has to hold for these: ${load.logins.map((l) => `\`${l.variable}\``).join(", ")}, or each with \`_FILE\` behind its name and the path of a file that holds the value. Give the login the right to read this app's keys and no more. The app itself never sees it.`] : []),
+    ...files.flatMap((f) => [
+      "",
+      `Store ${f.store} is the file \`${f.path}\` on the host: one \`KEY=value\` a line, with the keys above. Keep it out of the repository, owned by ${a.on.scope === "user" ? "the account that deploys" : "root"}, mode 600; a file others can read is refused.${handedOver(a).length > 0 ? " systemd hands the app a copy in memory (`LoadCredential=`, systemd 247 or newer), so the app's account needs no right to the file." : ""} The app could read the whole file, so give apps that must not see each other's keys a file, and a store, each.`,
+    ]),
+    "",
+    image
+      ? `The script runs on the host, around the docker client, so the image needs nothing for it. It needs \`awk\`${load.logins.length > 0 ? " and `curl`" : ""} on the host.`
+      : `It needs \`awk\`${load.logins.length > 0 ? " and `curl`" : ""} on the host.${a.migrate !== undefined ? ` The migration loads the same keys, and they come before what \`${MIGRATE_ENV_FILE}\` sets: give a value only the migration reads a name of its own.` : ""}${healthChecks(a).some((h) => h.command !== undefined) ? " A health command loads them too, each time it runs." : ""}`,
   ];
 }
 
@@ -1206,6 +1333,7 @@ export function systemdTree(
       if (a.calendar === undefined) continue;
       for (const u of a.units) put(`release/units/${u.name}.service`, serviceUnit(a, u.name, u.process, true));
       put(`release/units/${a.name}.timer`, timerUnit(a));
+      if (a.load !== undefined) put(`release/${FILE_LOAD_KEYS}`, loadScript(a.load, header(a, FILE_LOAD_KEYS)));
       continue;
     }
     put("README.md", readme(a, settings, send));
@@ -1213,6 +1341,7 @@ export function systemdTree(
     put(FILE_ROLLBACK, rollbackSh(a));
     put(FILE_CONTROL, controlSh(a));
     put("host.sh", hostSh(a));
+    if (a.load !== undefined) put(`release/${FILE_LOAD_KEYS}`, loadScript(a.load, header(a, FILE_LOAD_KEYS)));
     put("release/health", healthFile(a));
     put(`release/${PROCESSES_FILE}`, processesFile(a));
     if (pausable(a)) put(`release/${PAUSABLE_FILE}`, pausableFile(a));

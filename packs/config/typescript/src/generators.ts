@@ -204,8 +204,13 @@ export function renderKeysAxiToml(stores: readonly InfisicalStore[], defaultStor
   if (defaultStore !== undefined) {
     lines.push(`scope = ${tomlString(defaultStore.project)}`, `default_environment = ${tomlString(defaultStore.env)}`);
   }
-  for (const s of stores) {
-    lines.push("", `# ${s.name}`, `[environments.${tomlKey(s.env)}]`, `scope = ${tomlString(s.project)}`);
+  // The file has one table per environment name: of stores that share one, it gets the default store, else the first.
+  const byEnv = new Map<string, InfisicalStore[]>();
+  for (const s of stores) byEnv.set(s.env, [...(byEnv.get(s.env) ?? []), s]);
+  for (const sharing of byEnv.values()) {
+    const s = sharing.find((x) => x.name === defaultStore?.name) ?? sharing[0]!;
+    const others = sharing.filter((x) => x !== s).map((x) => `# Also ${x.name}, project ${x.project}: keys-axi reads that one with --project ${x.project}.`);
+    lines.push("", `# ${s.name}`, ...others, `[environments.${tomlKey(s.env)}]`, `scope = ${tomlString(s.project)}`);
   }
   return `${lines.join("\n")}\n`;
 }

@@ -11,7 +11,7 @@
 import { posix } from "node:path";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
 import { type MetaRoot } from "@metaobjectsdev/metadata";
-import { CONTROL_ARGS_SH, CONTROL_LOG_LINES, CONTROL_ROW_SH, FILE_CONTROL, FILE_ROLLBACK, READER_ENVIRONMENT, READER_KEYS_AXI, ROLLBACK_NOTE, ROLLBACK_SCHEMA, ROLLBACK_SECTION, envRef, nodeAddress, readerNeeds, snapshotStep, stampChecks, stampFiles, STAMP_FILE, type SecretPlace, type SecretReader, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
+import { CONTROL_ARGS_SH, CONTROL_LOG_LINES, CONTROL_ROW_SH, FILE_CONTROL, FILE_ROLLBACK, READER_ENVIRONMENT, READER_KEYS_AXI, ROLLBACK_NOTE, ROLLBACK_SCHEMA, ROLLBACK_SECTION, envRef, fileKeys, keysReadme, nodeAddress, placesNeed, snapshotStep, stampChecks, stampFiles, STAMP_FILE, type SecretPlace, type SecretReader, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
 import { resolveApp, type Settings } from "@metaobjectsdev/sdk";
 import {
   FILE_DEPLOY,
@@ -44,7 +44,12 @@ const reader = (p: Project): SecretReader | undefined => p.environments.flatMap(
 /** A key a script reads, as its arguments: with keys-axi, where to read it, then its name. */
 const placeArgs = (p: SecretPlace): string => (p.reader === READER_KEYS_AXI ? `${sh(p.project)} ${sh(p.env)} ${p.key}` : p.key);
 /** What the scripts need to read their keys, as an entry of a list of tools. */
-const readerTool = (p: Project): string => (reader(p) === undefined ? "" : reader(p) === READER_KEYS_AXI ? "keys-axi, " : "each key in the environment variable of its name, ");
+const readerTool = (p: Project): string => (reader(p) === undefined ? "" : reader(p) === READER_KEYS_AXI ? "keys-axi, " : `${placesNeed(p.environments.flatMap(placesRead))}, `);
+/** The keys provision.sh and sync-secrets.sh each read, of one environment. */
+const loginPlaces = (e: RailwayEnvironment): SecretPlace[] => e.databases.flatMap((d) => d.logins.flatMap((l) => (l.password.kind === "copy" ? [l.password.from] : [])));
+const copyPlaces = (e: RailwayEnvironment): SecretPlace[] => e.services.flatMap((s) => s.variables.flatMap((v) => (v.copy === undefined ? [] : [v.copy])));
+/** The lines that read the keys kept in private files, for one script. */
+const filled = (script: string, p: Project, places: (e: RailwayEnvironment) => SecretPlace[], when?: string): string[] => fileKeys(script, p.environments.map((e) => ({ name: e.name, places: places(e) })), when);
 const provisions = (p: Project): boolean => p.environments.some((e) => e.databases.some((d) => d.script !== undefined));
 const uploaded = (s: Service): s is Service & { readonly source: { readonly upload: string } } => s.source !== undefined && "upload" in s.source;
 /** The one script that says which release this is, from a project's directory (`deploy/<platform>/<slug>`). */
@@ -169,12 +174,13 @@ function provisionSh(project: Project, dir: string): string {
         "login, where Railway is the store, and the store's own where a script can read it. Each service",
         `keeps its old password until it is deployed again, so run \`${FILE_DEPLOY} <environment> --redeploy\` next.`,
         "",
-        `Needs: railway (logged in, with an SSH key registered: \`railway ssh keys\`)${reads ? ` and ${readerNeeds(reader(project)!)}` : ""}.`,
+        `Needs: railway (logged in, with an SSH key registered: \`railway ssh keys\`)${reads ? ` and ${placesNeed(project.environments.flatMap(loginPlaces))}` : ""}.`,
       ],
       "set -euo pipefail",
     ),
     "PASSWORDS=0",
     ...flags(s, { "--passwords": "PASSWORDS=1" }),
+    ...filled("provision", project, loginPlaces, '[ "$PASSWORDS" = 1 ]'),
     "",
     ...LINK,
     "",
@@ -261,6 +267,7 @@ function provisionSh(project: Project, dir: string): string {
 function syncSecretsSh(project: Project, dir: string): string {
   const s: Script = { project, file: FILE_SYNC_SECRETS, dir, args: "<environment> [--dry-run]" };
   const keysAxi = reader(project) === READER_KEYS_AXI;
+  const files = filled("sync-secrets", project, copyPlaces, '[ "$DRY_RUN" != 1 ]');
   return text([
     ...head(
       s,
@@ -277,12 +284,13 @@ function syncSecretsSh(project: Project, dir: string): string {
         "--stdin`: it is never printed and never on a command line. It sets with --skip-deploys, so the",
         "next deploy picks the values up.",
         "",
-        `Needs: ${readerNeeds(reader(project)!)} and railway (logged in).`,
+        `Needs: ${placesNeed(project.environments.flatMap(copyPlaces))} and railway (logged in).`,
       ],
       "set -euo pipefail",
     ),
     "DRY_RUN=0",
     ...flags(s, { "--dry-run": "DRY_RUN=1" }),
+    ...files,
     "",
     ...LINK,
     "",
@@ -307,11 +315,20 @@ function syncSecretsSh(project: Project, dir: string): string {
           `  printf %s "\${!1}" | railway variable set "$4" --stdin --service "$2" --environment "$3" --skip-deploys >/dev/null`,
           '  echo "copied $1 to $4 on service $2 ($3)"',
           "}",
+          ...(services(project).some((x) => x.variables.some((v) => v.optional === true && v.copy !== undefined))
+            ? [
+                "",
+                "# copy_if_set <KEY> <service> <railway environment> <VARIABLE>: for a key the app starts without",
+                "copy_if_set() {",
+                `  if ${files.length === 0 ? "" : '[ "$DRY_RUN" = 1 ] || '}[ -n "\${!1:-}" ]; then copy "$@"; else echo "skipped $1 for service $2 ($3): it is not set, and the app starts without it. What Railway has stays"; fi`,
+                "}",
+              ]
+            : []),
         ]),
     "",
     ...perEnvironment(s, (env) => {
       const body = env.services.flatMap((x) =>
-        x.variables.flatMap((v) => (v.copy === undefined ? [] : [`copy ${placeArgs(v.copy)} ${sh(x.name)} ${sh(env.name)} ${v.name}`])),
+        x.variables.flatMap((v) => (v.copy === undefined ? [] : [`copy${v.optional === true ? "_if_set" : ""} ${placeArgs(v.copy)} ${sh(x.name)} ${sh(env.name)} ${v.name}`])),
       );
       return body.length === 0 ? [`echo ${sh(`no key to copy in ${env.name}`)}`] : [`[ "$DRY_RUN" = 1 ] || link ${sh(env.name)}`, ...body];
     }),
@@ -323,7 +340,8 @@ function syncSecretsSh(project: Project, dir: string): string {
 function doctorSh(project: Project, dir: string): string {
   const s: Script = { project, file: FILE_DOCTOR, dir, args: "<environment>" };
   const from = reader(project);
-  const kept = (x: Service): string[] => x.variables.filter((v) => v.value === undefined && v.release !== true).map((v) => v.name);
+  const kept = (x: Service): string[] => x.variables.filter((v) => v.value === undefined && v.release !== true && v.optional !== true).map((v) => v.name);
+  const needed = (e: RailwayEnvironment): SecretPlace[] => [...e.services.flatMap((x) => x.variables.flatMap((v) => (v.copy === undefined || v.optional === true ? [] : [v.copy]))), ...loginPlaces(e)];
   const anyKept = services(project).some((x) => kept(x).length > 0);
   const fix = [...(copies(project) ? [FILE_SYNC_SECRETS] : []), ...(logins(project).length > 0 ? [`${FILE_PROVISION} --passwords`] : []), `../${FILE_UNEXPRESSED}`];
   return text([
@@ -345,6 +363,7 @@ function doctorSh(project: Project, dir: string): string {
     `for tool in railway${from === READER_KEYS_AXI ? " keys-axi" : ""} jq npm curl; do`,
     '  command -v "$tool" >/dev/null || { echo "doctor: $tool is not installed" >&2; exit 2; }',
     "done",
+    ...filled("doctor", project, needed),
     ...LINK,
     ...ENSURE_SDK,
     ...(from === READER_ENVIRONMENT
@@ -420,7 +439,7 @@ function doctorSh(project: Project, dir: string): string {
     ...perEnvironment(s, (env) => {
       const body = [`link ${sh(env.name)} || { echo ${sh(`doctor: cannot link environment ${env.name} of Railway project ${project.name}`)} >&2; exit 2; }`];
       const keys = new Map<string, Set<string>>();
-      for (const k of placesRead(env)) {
+      for (const k of needed(env)) {
         const at = k.reader === READER_KEYS_AXI ? `in_vault ${sh(k.project)} ${sh(k.env)}` : "in_environment";
         keys.set(at, (keys.get(at) ?? new Set()).add(k.key));
       }
@@ -802,15 +821,7 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
     ...(provision ? ["- An SSH key registered with Railway (`railway ssh keys`): the databases are set up through `railway ssh`."] : []),
     ...(reader(project) === READER_KEYS_AXI ? ["- A `keys-axi` identity that may read the keys (`keys-axi` with no arguments shows it)."] : []),
     ...(reader(project) === READER_ENVIRONMENT
-      ? [
-          "- Each script reads a key from the environment variable of its name, and passes it on without printing",
-          "  it. Run a script under your store's own tool, with the keys of the environment it is for, such as",
-          `  \`infisical run --env=<slug> -- ${script(FILE_DEPLOY)} <environment>\`.`,
-          ...envs.flatMap((name, i) => {
-            const read = [...new Set(placesRead(project.environments[i]!).map((k) => k.key))].sort();
-            return read.length === 0 ? [] : [`  ${md(name)} reads ${read.map(md).join(", ")}.`];
-          }),
-        ]
+      ? keysReadme(project.environments.map((e) => ({ name: e.name, places: placesRead(e) })), `${script(FILE_DEPLOY)} <environment>`)
       : []),
     "- `jq`, `npm` and `curl` on the path.",
     ...(send === undefined ? [] : [`- For its last step, ${FILE_DEPLOY} ${send.summary}: ${send.neededTools}.`]),

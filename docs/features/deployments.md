@@ -377,7 +377,8 @@ node_modules/
 
 **The scripts read each secret from the environment variable of its name.** They print no value, put
 none on a command line and write none to a file. So any secret store works, through its own command that
-runs a program with the store's keys in its environment:
+runs a program with the store's keys in its environment. (A store read from a private file, or an app that
+[gets its own keys](#an-app-that-gets-its-own-keys) when it starts, are the other two ways.)
 
 ```bash
 infisical run --env=prod -- bash deploy.sh
@@ -398,10 +399,67 @@ the skill file, for Railway and Cloudflare) names each one. Three things to know
   them. Give one another name. The names the scripts use themselves (`TOKEN`, `HOST`, `ENVIRONMENT` and a
   few more) cannot name a key either.
 - systemd is the exception: whoever runs the server writes the app's variables once, in the file the
-  generated `README.md` names, and `deploy.sh` never sees them.
+  generated `README.md` names, and `deploy.sh` never sees them. With
+  [`loadKeys`](#an-app-that-gets-its-own-keys) that file holds the login of the store instead of the keys.
 
 `"reader": "keys-axi"` on an Infisical store makes the scripts fetch each key themselves with a tool of
-that name. It is for teams that have it, and nothing needs it.
+that name. It is for teams that have it, and nothing needs it. `"reader": "file"` makes them read the keys
+from a private file ([below](#where-the-keys-are-kept)).
+
+### An app that gets its own keys
+
+Without more settings, whoever deploys has every key in the shell, or types them into a file on the server.
+With `"loadKeys": true` the app gets its own keys instead, each time it starts:
+
+```json
+"secrets": {
+  "stores": { "vault": { "product": "infisical", "project": "shop", "env": "prod" } },
+  "adopted": "vault"
+},
+"apps": { "acme::shop::Shop.web": { "loadKeys": true } }
+```
+
+`meta gen` then writes a start script for that app, `load-keys.sh`, and the app's own command runs through it. The
+app reads environment variables as before, so nothing in it changes, whatever language it is written in. The script
+
+- asks for the app's own keys, by name, and for no other;
+- stops the start when the store does not answer within 10 seconds or refuses, or when a required key is not
+  there. The app's log names the setting, never a value;
+- leaves out an optional setting the store does not have, or gives it its default;
+- writes no value to a file, a log or a command line, and then becomes the app's own command, so signals and the
+  exit code are the app's.
+
+A setting is optional when its field in the `object.settings` group is not `required`. Set `loadKeys` for one app,
+for one environment (`environments.<environment>.apps.<app>`), or for every app of a purpose. Leave it out and
+nothing changes.
+
+When you switch it on for an app that runs already, keep its old variables where they are until the new release is good:
+a release from before the switch still needs them, should you [go back](#7-go-back-a-version) to it.
+
+#### Where the keys are kept
+
+The list of keys is in the model. The store is a setting of each environment, so changing the store changes
+`settings.json` and nothing else.
+
+| Store | Setting | Compose and systemd | Railway and Cloudflare |
+|---|---|---|---|
+| Infisical, online or a relay near the app | `"product": "infisical"`, `project`, `env`, and `url` when it is not Infisical's own | the app asks when it starts | `sync-secrets.sh` copies the keys there, run through `infisical run` |
+| A private file, when you have no online store | `"product": "env-file"`, `path` | the app reads it when it starts | `sync-secrets.sh` reads it, with `"reader": "file"` |
+| The platform's own variables | none | not there | the app reads them as it always did, and they are checked first |
+
+**Infisical** needs a login: a [machine identity](https://infisical.com/docs/documentation/platform/identities/universal-auth)
+that may read these keys and no more. It is never in the model, the settings or a generated file. The app's `README.md` names
+the two variables that hold it, such as `KEYS_VAULT_CLIENT_ID` and `KEYS_VAULT_CLIENT_SECRET`, and where to put them.
+
+**A private file** has one `NAME=value` a line and stays out of the repository. Only its owner may read it (mode 600);
+a file others can read is refused. An app that reads it can read all of it, so give apps that must not
+see each other's keys a file, and a store, each.
+
+**Railway and Cloudflare** hold the keys themselves, so an app there asks no store. On Railway the start command
+checks that every required key is there, and stops with the name of one that is not. Cloudflare runs no command before a
+Worker, so `deploy.sh` checks, and deploys nothing when a key is missing.
+
+Two stores may be two parts of one environment, also of one Infisical project: each key is asked for in its own store.
 
 ### What each platform needs
 

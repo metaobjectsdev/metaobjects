@@ -215,3 +215,12 @@ newest="\${out##*/}"
 find "$here/${BACKUPS_DIR}" -maxdepth 1 -type f ! -name '*.partial' -mmin "+$((BACKUP_DAYS * 1440))" -printf '%f\n' |
   while read -r old; do [ "$old" = "$newest" ] || rm -f "$here/${BACKUPS_DIR}/$old"; done
 `.replaceAll("\\${", "${");
+
+/** RESOURCE_HOST_SH's note for a login no file here has the password of, and what stands there when an app loads one itself. */
+export const NO_LOGIN_APP = `      say "note: no app on this host runs as $login, so its password is not set here: README.md says how to set it"
+`;
+export const LOADED_LOGIN = `      if [ "$variable" = - ]; then
+  ${NO_LOGIN_APP}      else
+        say "note: $variable loads the password of $login from its key store when it starts, so it is not set here: README.md says how to set it"
+      fi
+`;

@@ -138,6 +138,7 @@ import {
 import { Estate, grantResource, heldTokens, nodeAddress, regionOf, rolesHeldBy, runsAtFirstLocationOnly, stringAttr, usesOf, where, type Deployment, type Provision } from "./placement.js";
 import { variableClashes } from "./app-settings.js";
 import { contractVariables, variableSetting } from "./names.js";
+import { SETTING_LOAD_KEYS } from "./load-keys.js";
 import { readBuild } from "./readers.js";
 import { SETTING_DIGEST, SETTING_REQUIRE_IMAGE_DIGEST, SETTING_REQUIRE_RELEASE_TAG, SETTING_TAG, isOn } from "./stamp.js";
 import { CAPABILITY_TEXT, productFacts, type ProductCapability } from "./products.js";
@@ -152,7 +153,7 @@ const ANY_COUNTRY_PURPOSES: readonly SettingsPurpose[] = ["development", "test"]
 
 /** The open settings keys the delivery pack itself reads across every platform. */
 export const DELIVERY_SETTINGS_KEYS: SettingsKeys = {
-  app: [SETTING_TAG, SETTING_DIGEST, SETTING_REQUIRE_RELEASE_TAG, SETTING_REQUIRE_IMAGE_DIGEST, SETTING_CONSUMER_GROUP],
+  app: [SETTING_TAG, SETTING_DIGEST, SETTING_REQUIRE_RELEASE_TAG, SETTING_REQUIRE_IMAGE_DIGEST, SETTING_CONSUMER_GROUP, SETTING_LOAD_KEYS],
   resource: ["product", "version", SETTING_RESOURCE_NAME, SETTING_PROVISION, SETTING_BACKUP_SCHEDULE, SETTING_BACKUP_DAYS, SETTING_MOUNT_PATH],
 };
 

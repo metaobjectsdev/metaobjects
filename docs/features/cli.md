@@ -112,6 +112,11 @@ Rules of the contract:
   including a no-op re-run; `1` a runtime failure, including metadata that does not load,
   in every command; `2` a usage error. `--version`, `-v` and `-V` print the bare version
   in each.
+- **An unexpected error prints a fault notice on stderr.** When a CLI stops on an error it did
+  not expect, it adds one line saying the fault looks like MetaObjects, not the model. It never
+  prints it for a model error, a settings error, a usage error or a user-owned generator. The
+  notice sends nothing: reporting a fault follows the agent-context rule "When MetaObjects
+  itself is at fault".
 - **The overlay authoring lint runs on every `meta verify`, not gated on any
   subverb** (FR-023) — a top-level `(type, resolutionKey)` declared in two or more
   collection files (dependency artifacts included) where more than one declaration
