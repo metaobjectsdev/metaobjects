@@ -131,3 +131,62 @@ fn a_model_without_declared_operations_gets_no_contract_crate() {
     assert!(!p.exists("generated/acme_purchasing_contract"));
     assert!(!p.exists("generated/meta_contract"));
 }
+
+#[test]
+fn a_contract_projection_with_float_fields_uses_wire_float_and_compiles() {
+    let model = r#"{ "metadata.root": { "package": "acme::scores", "children": [
+      { "object.entity": { "name": "Item", "children": [
+        { "source.rdb": { "@table": "items" } },
+        { "field.long": { "name": "id" } },
+        { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+      ] } },
+      { "object.projection": { "name": "ScoreCard", "children": [
+        { "field.float": { "name": "single", "@required": true } },
+        { "field.float": { "name": "optional" } },
+        { "field.float": { "name": "samples", "isArray": true, "@required": true } },
+        { "field.map": { "name": "weights", "@valueType": "float", "@required": true } }
+      ] } },
+      { "api.operational": { "name": "Scores", "children": [
+        { "operation.query": { "name": "getScore", "@outputRef": "ScoreCard" } }
+      ] } }
+    ] } }"#;
+    let p = Scratch::project(
+        "contract-types-float",
+        &[("metaobjects/meta.scores.json", model)],
+    );
+    generate_all(&p, &[]);
+    let card_src = p.read("generated/acme_scores_contract/src/score_card.rs");
+    assert!(
+        card_src.contains("serialize_with = \"meta_support::wire::float\""),
+        "{card_src}"
+    );
+    assert!(card_src.contains("pub single: f32,"), "{card_src}");
+    let deps = "acme_scores_contract = { path = \"../out/acme_scores_contract\" }\n\
+        serde_json = \"1\"\n";
+    let main = r#"
+use std::collections::BTreeMap;
+use acme_scores_contract::ScoreCard;
+fn main() {
+    let c = ScoreCard {
+        single: 0.7_f32,
+        optional: Some(0.3_f32),
+        samples: vec![0.7_f32, 0.1_f32],
+        weights: BTreeMap::from([("a".into(), 0.7_f32)]),
+    };
+    println!("{}", serde_json::to_value(&c).unwrap());
+}
+"#;
+    let ws = generated_workspace("contract-types-float-ws", &p, Some((deps, main)));
+    assert_formatted(&ws);
+    assert_builds(&ws, "contract projection with float");
+    let got: serde_json::Value = serde_json::from_str(run_probe(&ws).trim()).unwrap();
+    assert_eq!(
+        got,
+        serde_json::json!({
+            "single": 0.7,
+            "optional": 0.3,
+            "samples": [0.7, 0.1],
+            "weights": { "a": 0.7 }
+        })
+    );
+}

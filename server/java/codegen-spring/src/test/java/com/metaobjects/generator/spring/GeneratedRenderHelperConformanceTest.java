@@ -252,6 +252,33 @@ public class GeneratedRenderHelperConformanceTest extends SharedRegistryTestBase
         Proof.proveCase("template-output-render-conformance/nested");
     }
 
+    @Test
+    public void promptFloatRendersItsOwnDigits() throws Exception {
+        assertNotNull("corpus must be reachable", CORPUS);
+
+        Path templates = CORPUS.resolve("templates");
+        MetaDataLoader loader = loadCorpus(CORPUS.resolve("float-digits").resolve("meta.json"), "float-digits");
+
+        Path gen = tmp.newFolder("float-digits-gen").toPath();
+        generate(loader, gen, templates);
+
+        Path classes = compile(collectSources(gen));
+        try (URLClassLoader cl = new URLClassLoader(
+                new URL[]{ classes.toUri().toURL() }, getClass().getClassLoader())) {
+
+            Class<?> payloadClass = cl.loadClass("acme.ai.Score");
+            Object payload = payloadClass.getConstructor(Float.class).newInstance(Float.valueOf(0.7f));
+
+            Class<?> helperClass = cl.loadClass("acme.ai.prompts.ScorePromptRenderHelper");
+            Class<?> providerClass = Class.forName("com.metaobjects.render.Provider");
+            Object provider = newFilesystemProvider(templates);
+
+            Method render = helperClass.getMethod("render", payloadClass, providerClass);
+            assertEquals("score=0.7", render.invoke(null, payload, provider));
+        }
+        Proof.proveCase("template-output-render-conformance/float-digits");
+    }
+
     // -------------------------------------------------------------------------
     // drift → GeneratorException(ERR_VAR_NOT_ON_PAYLOAD)
     // -------------------------------------------------------------------------
