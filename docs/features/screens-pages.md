@@ -154,7 +154,7 @@ yourself does this with `linkFilter={{ values, onRemove }}`.
 
 | Setting | What it does |
 |---|---|
-| `attrs` | class names, styles and `data-*` by part (`table`, `row`, `cell`, `pager`, `card`, …), or a function of the row and column |
+| `attrs` | class names, styles and `data-*` by part (`table`, `row`, `cell`, `pager`, `pagerPrevious`, `pagerNext`, `card`, …), or a function of the row and column |
 | `cards` | cards in place of the table under `cardsBelow` pixels (600); a list names the columns on a card |
 | `chips` | the active search and filters as words, each with a way to take it off |
 | `pager: "simple"` | the range with Previous and Next |

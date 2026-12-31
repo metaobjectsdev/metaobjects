@@ -122,7 +122,7 @@ That schema is `<Entity>InsertWithNullsSchema` where the entity has a field a cr
 null, and `<Entity>InsertSchema` where it has none. The first is the insert schema plus an
 explicit `null` for those fields, and the generated routes and service use it too. So
 `create<Entity>` takes every `<Entity>Create`, and also a null for those fields.
-`<Entity>InsertSchema`, `<Entity>Create` and the generated form never hold one, so the insert
+`<Entity>InsertSchema`, `<Entity>Create` and the generated create form never hold one, so the insert
 schema is the one to build your own schema on:
 `AuthorInsertSchema.shape.bio.unwrap()` is a required `bio`, which refuses a missing value and
 a null.
