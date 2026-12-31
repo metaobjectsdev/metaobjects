@@ -46,10 +46,22 @@ Add a new `email` field tomorrow — the next `meta migrate` emits the
 
 ### TypeScript
 
+Diff metadata vs DB and emit migration SQL:
+
 ```bash
-meta migrate                  # diff metadata vs DB → emit migration SQL
-meta migrate --dry-run        # preview without writing
-meta migrate --dialect d1     # Cloudflare D1 dialect (TS-only)
+meta migrate
+```
+
+Preview without writing:
+
+```bash
+meta migrate --dry-run
+```
+
+The Cloudflare D1 dialect (TS-only):
+
+```bash
+meta migrate --dialect d1
 ```
 
 Dialects: `postgres` (default), `sqlite`, `d1`. MySQL is a code generation and runtime
@@ -169,9 +181,11 @@ which role; it never holds a password. Every subcommand that connects (`--from-d
    run checks `session_user` on the server and refuses the same way if it is not the owner.
 
 ```bash
-# the address without a login; the owner's password from the environment, filled here by a key store's own command
 infisical run --env=prod -- npx meta migrate apply-pending --db postgres://db.internal:5432/fit
 ```
+
+The address carries no login; the owner's password comes from the environment, filled here by
+a key store's own command.
 
 Nothing changes for a model whose sources name no `resource.rdb`, for a resource that grants
 `owner` to nobody, or on SQLite and D1, which have no roles: the run connects with the address
@@ -293,9 +307,12 @@ loses nothing. The warning moves the discovery from deploy time to authoring tim
 
 ### `meta verify --replay` — the chain applies from empty
 
+The committed chain applies to an empty database, and `--replay-snapshot` also reproduces
+the committed schema snapshot:
+
 ```bash
-meta verify --replay              # the committed chain applies to an empty database
-meta verify --replay-snapshot     # ...and reproduces the committed schema snapshot
+meta verify --replay
+meta verify --replay-snapshot
 ```
 
 A committed chain can be broken without anything saying so. `meta migrate` writes a
@@ -506,11 +523,17 @@ A Java project migrates with its own tool (Flyway, Liquibase), handed the expect
 goal was removed, and per ADR-0015 the OMDB runtime auto-create path was removed too —
 OMDB is pure data-access (CRUD/query/codec/transactions).
 
-The reference helper runs against the same database the Java service connects to:
+The reference helper runs against the same database the Java service connects to. Emit the
+migration SQL:
 
 ```bash
-meta migrate --db postgresql://... --slug initial   # emit migration SQL
-meta migrate --db postgresql://... --apply          # apply pending migrations
+meta migrate --db postgresql://... --slug initial
+```
+
+Apply pending migrations:
+
+```bash
+meta migrate --db postgresql://... --apply
 ```
 
 ### Kotlin
@@ -532,11 +555,16 @@ A C# project's native path is EF Core Migrations, `dotnet ef migrations add` ove
 helper, `meta migrate`, is the other option. Per ADR-0015 the C# migrate engine and the
 `--from-db` introspection surface were removed — the C# CLI (`dotnet meta`) is
 `gen` / `verify` only. The reference helper runs against the same database the C# service
-connects to:
+connects to. Emit the migration SQL:
 
 ```bash
-meta migrate --db postgresql://... --slug initial   # emit migration SQL
-meta migrate --db postgresql://... --apply          # apply pending migrations
+meta migrate --db postgresql://... --slug initial
+```
+
+Apply pending migrations:
+
+```bash
+meta migrate --db postgresql://... --apply
 ```
 
 ### Python
@@ -544,12 +572,17 @@ meta migrate --db postgresql://... --apply          # apply pending migrations
 A Python project migrates with its own tool (Alembic, say), handed the expected schema
 `meta schema` prints, or with the reference migration helper, `meta migrate`. Per ADR-0015 the
 Python `migrate` module was removed — the `metaobjects` console script is `gen` / `verify` only
-(the runtime is pure data-access via ObjectManager). The reference helper runs against the same
-database the Python service connects to:
+(the runtime is pure data-access via ObjectManager). The reference helper runs against the
+same database the Python service connects to. Emit the migration SQL:
 
 ```bash
-meta migrate --db postgresql://... --slug initial   # emit migration SQL
-meta migrate --db postgresql://... --apply          # apply pending migrations
+meta migrate --db postgresql://... --slug initial
+```
+
+Apply pending migrations:
+
+```bash
+meta migrate --db postgresql://... --apply
 ```
 
 ## SQLite version floor
@@ -1043,8 +1076,10 @@ choice. Extensions are not compared: nothing in the model or the settings declar
 
 ### `meta verify --uuid-values` — stored values the uuid write check refuses
 
+It reads a `--db` url (SQLite, libSQL or Postgres), or a D1 project:
+
 ```bash
-meta verify --uuid-values --db <url>                  # SQLite, libSQL or Postgres
+meta verify --uuid-values --db <url>
 meta verify --uuid-values --dialect d1 [--d1 DB] [--remote]
 ```
 

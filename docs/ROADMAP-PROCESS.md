@@ -29,11 +29,12 @@ with no number. Allocate the next number as the highest in `spec/roadmap.md`'s f
 ## The rules
 
 1. **New feature.** Create the issue first, labelled `FR` plus an `area:*` label, with a
-   milestone if one is known:
+   milestone if one is known. The body file holds a one-paragraph summary, then the spec link
+   and the target release:
    ```sh
    gh issue create -R metaobjectsdev/metaobjects \
      --title "FR-0NN — <title>" --label "FR,area:<x>" --milestone "<1.x>" \
-     --body-file <file>   # one-paragraph summary, then the spec link and the target release
+     --body-file <file>
    ```
    If it has a spec, add one row to the **feature index** in `spec/roadmap.md`
    (FR | title | issue | spec) in the same change that adds the spec. The index has no status

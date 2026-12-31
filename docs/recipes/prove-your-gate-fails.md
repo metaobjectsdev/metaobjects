@@ -30,6 +30,7 @@ with exit 0 having checked nothing.
 ## The same check in a shell, for your own CI
 
 ```bash
+#!/usr/bin/env bash
 set -u
 meta gen                      || exit 1
 meta verify                   || { echo "clean tree must pass"; exit 1; }

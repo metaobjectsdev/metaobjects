@@ -427,10 +427,11 @@ judges only files `meta gen` wrote.
 the installed `@metaobjectsdev/runtime-ts` (the same formatting-blind comparison used for
 owned generators) and mark it `identical`, `DIFFERS`, or `not in the package`. `meta eject
 --list` prints those rows in its text form only, so pass `--format text` when not at a
-terminal. After upgrading the package:
+terminal. After upgrading the package, see which copied files differ from the new version,
+then diff one of them:
 
 ```bash
-meta eject --list --format text         # which copied files differ from the new version
+meta eject --list --format text
 diff -u node_modules/@metaobjectsdev/runtime-ts/src/drizzle-fastify/filter-parser.ts \
         codegen/runtime/drizzle-fastify/filter-parser.ts
 ```
@@ -511,13 +512,30 @@ machine that has the snapshot bodies, or use the sequence below.
 
 Your version is intact on disk; nothing was lost. When HEAD cannot supply the merge base,
 there is exactly one sequence that keeps it, and it starts by **manufacturing the missing
-merge base** — which is why it is not obvious:
+merge base** — which is why it is not obvious.
+
+Your edit must be COMMITTED before the next command runs — it destroys the on-disk version:
 
 ```bash
-git status                       # your edit must be COMMITTED before step 1 destroys it on disk
-meta gen --baseline=fresh        # writes fresh output over the refused files AND seeds .gen-state
-git checkout -- <the paths>      # your version back, with a snapshot base now present
-meta gen                         # real three-way merge; reports `merged`, exit 0
+git status
+```
+
+This writes fresh output over the refused files AND seeds `.gen-state`:
+
+```bash
+meta gen --baseline=fresh
+```
+
+Your version comes back, with a snapshot base now present:
+
+```bash
+git checkout -- <the paths>
+```
+
+The real three-way merge — it reports `merged` and exits 0:
+
+```bash
+meta gen
 ```
 
 To **discard** your version instead, `meta gen --baseline=fresh` on its own is the whole
@@ -1004,8 +1022,10 @@ between needs no change, and can drop the ones it never modified:
 
 ## Python: `metaobjects eject`
 
+This copies into `codegen/generators/entity.py`, `routes.py`:
+
 ```bash
-metaobjects eject entity routes        # copies into codegen/generators/entity.py, routes.py
+metaobjects eject entity routes
 ```
 
 Each copy is the packaged generator module, verbatim. Wire it in a target's `generators` in
@@ -1103,7 +1123,11 @@ diff it against the installed version and apply the hunks you want:
 ```bash
 RT="$(python -c 'import metaobjects.codegen.runtime as r; print(r.__path__[0])')"
 diff -u codegen/runtime/filter_parser.py "$RT/filter_parser.py" > upstream.patch
-# Delete the hunks that would undo your own changes, then apply the rest:
+```
+
+Delete the hunks that would undo your own changes, then apply the rest:
+
+```bash
 patch codegen/runtime/filter_parser.py < upstream.patch
 metaobjects gen && metaobjects verify --codegen
 ```
@@ -1225,9 +1249,16 @@ the one set of names every generator and every page uses.
 
 ## Java and Kotlin: `mvn metaobjects:eject`
 
+Eject with `-Dport=java`, or `-Dport=kotlin`:
+
 ```bash
-mvn metaobjects:eject -Dnames=routes,names -Dport=java    # or -Dport=kotlin
-mvn metaobjects:eject -Dlist                               # the catalog, with owned copies marked
+mvn metaobjects:eject -Dnames=routes,names -Dport=java
+```
+
+The catalog, with owned copies marked:
+
+```bash
+mvn metaobjects:eject -Dlist
 ```
 
 The JVM plugin loads generator classes from your project's classpath, but only from
@@ -1395,12 +1426,15 @@ compiled; that is the 1.0.x defect, and re-ejecting it with `-Dforce=true` is th
 To own the emitters, raise your `codegen/` module's dependency on the codegen artifact to
 1.1.0 or later, eject the same names into a scratch project under a package of its own, copy
 the emitter files next to your generators and point the generators at them. Kotlin, for
-`entity` and `output-prompt`:
+`entity` and `output-prompt`, in a scratch project (any pom), with the 1.1.0 plugin:
 
 ```bash
-# in a scratch project (any pom), with the 1.1.0 plugin
 mvn metaobjects:eject -Dnames=entity,output-prompt -Dport=kotlin -Dpackage=com.acme.scratch
-# in yours
+```
+
+Then in yours:
+
+```bash
 d=codegen/src/main/kotlin/com/acme/codegen
 cp scratch/codegen/src/main/kotlin/com/acme/scratch/{KotlinEnumEmitter,KotlinOutputFormatSpecEmitter,KotlinExtractSchemaEmitter}.kt $d/
 sed -i 's/com\.acme\.scratch/com.acme.codegen/g' $d/{KotlinEnumEmitter,KotlinOutputFormatSpecEmitter,KotlinExtractSchemaEmitter}.kt
@@ -1408,10 +1442,15 @@ sed -i -E 's/^import com\.metaobjects\.generator\.kotlin\.(KotlinEnumEmitter|Kot
 ```
 
 Java, for `dto` and `value-object` (Java imports end with `;`, and the copied files need only
-their package line changed):
+their package line changed), in a scratch project:
 
 ```bash
-mvn metaobjects:eject -Dnames=dto,value-object -Dport=java -Dpackage=com.acme.scratch   # in the scratch project
+mvn metaobjects:eject -Dnames=dto,value-object -Dport=java -Dpackage=com.acme.scratch
+```
+
+Then in yours:
+
+```bash
 d=codegen/src/main/java/com/acme/codegen
 cp scratch/codegen/src/main/java/com/acme/scratch/{Fr019SharedEnum,SpringEnumWriter,SpringRecordBuilder}.java $d/
 sed -i 's/com\.acme\.scratch/com.acme.codegen/g' $d/{Fr019SharedEnum,SpringEnumWriter,SpringRecordBuilder}.java
@@ -1614,9 +1653,16 @@ port that ships it.
 
 ## C#: `dotnet meta eject`
 
+This copies into `codegen/generators/`, writing the `codegen/` files that are missing:
+
 ```bash
-dotnet meta eject entity routes     # copies into codegen/generators/; writes codegen/ files that are missing
-dotnet meta gen --list              # the catalog, with owned copies marked
+dotnet meta eject entity routes
+```
+
+The catalog, with owned copies marked:
+
+```bash
+dotnet meta gen --list
 ```
 
 The .NET tool ships compiled, so there is no generator source on disk to copy. Each
@@ -1703,13 +1749,13 @@ the packaged emitters. To own them, first raise the `MetaObjects.Codegen` versio
 `codegen/Codegen.csproj` to 1.1.0 or later: the 1.1.0 emitter files are written against the
 1.1.0 package, and some call API that 1.0.x does not have. Then eject the same name
 into a scratch directory and copy the emitter files into your project; your copy and your
-edits are untouched:
+edits are untouched, and `--list` no longer reports an emitter missing:
 
 ```bash
 scratch=$(mktemp -d)
 dotnet meta eject entity --root "$scratch"
 cp "$scratch"/codegen/generators/{ContractMembers,Fr019SharedEnum,M2MNavigation,ReverseFinders,XmlDocBuilder}.cs codegen/generators/
-dotnet meta gen --list    # no longer reports an emitter missing
+dotnet meta gen --list
 ```
 
 ### `api-docs`: the api reference as an owned generator
@@ -1813,7 +1859,12 @@ dotnet tool install MetaObjects.Cli --version <new-version> --tool-path "$tmp/ne
 "$tmp/old-tool/dotnet-meta" eject routes --root "$tmp/old"
 "$tmp/new-tool/dotnet-meta" eject routes --root "$tmp/new"
 (cd "$tmp" && for d in generators runtime; do diff -ruN old/codegen/$d new/codegen/$d; done) > upstream.patch
-patch -p1 --dry-run < upstream.patch && patch -p1 < upstream.patch   # from your project root
+```
+
+From your project root, apply it:
+
+```bash
+patch -p1 --dry-run < upstream.patch && patch -p1 < upstream.patch
 ```
 
 The patch holds only what upstream changed, so it applies around your own edits and reports

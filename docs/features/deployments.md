@@ -378,8 +378,13 @@ none on a command line and write none to a file. So any secret store works, thro
 runs a program with the store's keys in its environment:
 
 ```bash
-infisical run --env=prod -- bash deploy.sh          # Infisical
-op run --env-file=prod.env -- bash deploy.sh        # 1Password, a file of references
+infisical run --env=prod -- bash deploy.sh
+```
+
+With 1Password, a file of references:
+
+```bash
+op run --env-file=prod.env -- bash deploy.sh
 ```
 
 Without a store, `export` the variables in the shell that runs the script. The generated `README.md` (or
@@ -412,12 +417,14 @@ distributions package it apart (`docker-buildx`). `docker buildx version` says w
 
 ### Docker Compose, step by step
 
-From the root of the app's repository, with everything committed (production refuses uncommitted changes):
+From the root of the app's repository, with everything committed (production refuses uncommitted
+changes). `SHOP_WEB_IMAGE` is the image's name, also used by `deploy.sh`; `build.sh`'s last
+argument is the folder to build — the repository:
 
 ```bash
-export SHOP_WEB_IMAGE=registry.example/shop:1        # the image's name, also for deploy.sh
+export SHOP_WEB_IMAGE=registry.example/shop:1
 D=deployment/deploy/docker/production/shop/server-1
-bash $D/build.sh web .                               # the last argument is the folder to build: the repository
+bash $D/build.sh web .
 infisical run --env=prod -- bash $D/deploy.sh
 bash $D/control.sh status
 ```
@@ -434,12 +441,23 @@ bash $D/control.sh status
   `SIGNING_KEY`. You choose the two passwords; `provision.sh` gives them to the database.
 
 **With the migration job** of [Who makes the tables](#who-makes-the-tables), make the tables before the app
-starts. Also export `SHOP_MIGRATE_IMAGE`, the same image, and `SHOP_MIGRATOR_MAIN_PASSWORD`:
+starts. Also export `SHOP_MIGRATE_IMAGE`, the same image, and `SHOP_MIGRATOR_MAIN_PASSWORD`.
+The database and its roles:
 
 ```bash
-bash $D/provision.sh                                          # the database and its roles
-docker compose -f $D/compose.yaml run --rm migrate            # the tables
-bash $D/deploy.sh                                             # the app
+bash $D/provision.sh
+```
+
+The tables:
+
+```bash
+docker compose -f $D/compose.yaml run --rm migrate
+```
+
+The app:
+
+```bash
+bash $D/deploy.sh
 ```
 
 Run the same three at each later deployment, all with the same variables set.
@@ -447,24 +465,32 @@ Run the same three at each later deployment, all with the same variables set.
 **Give every version an image tag of its own.** When an update fails its health check, `deploy.sh` starts the last good
 release again, says which one runs, and exits 1. To go back by hand, see [Go back a version](#7-go-back-a-version).
 
-**To remove it**, with the same variables set, because Compose reads the whole file first:
+**To remove it**, with the same variables set, because Compose reads the whole file first.
+This keeps the database's data:
 
 ```bash
-docker compose -f $D/compose.yaml down                        # keeps the database's data
-docker compose -f $D/compose.yaml down --volumes              # DELETES the database's data too
+docker compose -f $D/compose.yaml down
+```
+
+This DELETES the database's data too:
+
+```bash
+docker compose -f $D/compose.yaml down --volumes
 ```
 
 ### systemd, step by step
 
 For the example, from the root of the app's repository, with everything committed. `deploy@server-1.example` is the
-`host` of the settings, and `$D/main` and `$D/web` are the database and the app:
+`host` of the settings, and `$D/main` and `$D/web` are the database and the app: `provision.sh`
+creates the database, its roles and their passwords; `deploy.sh` builds the commit, copies it,
+starts it, and waits for its health page:
 
 ```bash
 D=deployment/deploy/host/production/shop/server-1
 ssh deploy@server-1.example 'sudo install -d /opt/apps/shop-production-web'
 ssh -t deploy@server-1.example 'sudo install -m 600 /dev/null /opt/apps/shop-production-web/app.env && sudo nano /opt/apps/shop-production-web/app.env'
-bash $D/main/provision.sh                            # the database, its roles and their passwords
-bash $D/web/deploy.sh                                # builds the commit, copies it, starts it, waits for its health page
+bash $D/main/provision.sh
+bash $D/web/deploy.sh
 bash $D/web/control.sh status
 ```
 
