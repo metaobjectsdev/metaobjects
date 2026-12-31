@@ -13,6 +13,8 @@ Output matches the TypeScript port (nunjucks) for the shared Jinja vocabulary â€
 * a lookup on a missing key chains however deep (``v.x.y``) and stays undefined, and
   PRINTING an undefined value raises ``render verify failed: ERR_VAR_NOT_ON_PAYLOAD`` (a
   present null prints empty); every engine failure surfaces as ``JinjaRenderError``;
+* ``v.x`` and ``v["x"]`` read a field of the data (:mod:`.fields`): a name the value only gets
+  from the language is as absent as any other missing key;
 * a trailing newline is kept (jinja2 drops it by default; nunjucks and Mustache keep it);
 * the static template graph is checked first, so a cycle or a missing template fails with
   the Mustache path's messages (``partial cycle:``, ``unresolved partial:``).
@@ -26,6 +28,7 @@ from functools import lru_cache
 from typing import Any
 
 from . import escapers
+from .fields import ABSENT, read_field
 from .engine import TEMPLATE_ENGINE_JINJA, partial_engine_message, partial_engine_mismatch
 from .jinja_verify import jinja2_module, parse_jinja, ref_of_template_name
 from .renderer import TEMPLATE_CACHE_SIZE, _stringify
@@ -113,7 +116,30 @@ def _environment(format_: str) -> Any:
             raise JinjaRenderError(f"render verify failed: {ERR_VAR_NOT_ON_PAYLOAD}")
         return str(escape(value))
 
-    env = jinja2.Environment(
+    def is_engine_object(value: Any) -> bool:
+        return type(value).__module__.partition(".")[0] == "jinja2"
+
+    class FieldEnvironment(jinja2.Environment):  # type: ignore[name-defined, misc]
+        """Reads every member through :func:`read_field`. The engine's own objects (``loop``,
+        ``cycler``, ``namespace``, an imported template) keep their public names."""
+
+        def getattr(self, obj: Any, attribute: str) -> Any:
+            return self._read(obj, attribute, item_first=False)
+
+        def getitem(self, obj: Any, argument: Any) -> Any:
+            return self._read(obj, argument, item_first=True)
+
+        def _read(self, obj: Any, key: Any, *, item_first: bool) -> Any:
+            if isinstance(obj, jinja2.Undefined):
+                return obj
+            if is_engine_object(obj):
+                if isinstance(key, str) and key.startswith("_"):
+                    return self.undefined(obj=obj, name=key)
+                return super().getitem(obj, key) if item_first else super().getattr(obj, key)
+            found = read_field(obj, key, item_first=item_first)
+            return self.undefined(obj=obj, name=key) if found is ABSENT else found
+
+    env = FieldEnvironment(
         autoescape=False,
         keep_trailing_newline=True,
         finalize=finalize,

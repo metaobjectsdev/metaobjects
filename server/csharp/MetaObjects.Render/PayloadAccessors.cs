@@ -219,8 +219,7 @@ public static class PayloadAccessors
                 return true;
             case TypedView view:
                 if (ViewLookup(view, key, false) is { } found) { value = found; return true; }
-                if (view.Target.GetType().GetMember(key, PublicInstance).Length > 0) return true;
-                return false;
+                return DeclaredMembers.Find(view.Target.GetType(), key) is not null;
             case Delegate or System.Dynamic.IDynamicMetaObjectProvider:
                 return true;
             default:
@@ -231,14 +230,6 @@ public static class PayloadAccessors
     /// <summary>The overlay type <see cref="ViewLookup"/> is registered for.</summary>
     internal static Type ViewType => typeof(TypedView);
 
-    // The engine's own reflective member lookup, so a typed object resolves exactly the
-    // members it always did: properties, fields and parameterless methods.
-    private static readonly Stubble.Core.Settings.RendererSettingsDefaults.ValueGetterDelegate OwnMember =
-        Stubble.Core.Settings.RendererSettingsDefaults.DefaultValueGetters()[typeof(object)];
-
-    private const System.Reflection.BindingFlags PublicInstance =
-        System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
-
     /// <summary>
     /// The engine's value getter for an overlay: the object's own member when it has one of that
     /// name, else the derived <c>-last</c> / <c>has&lt;Field&gt;</c>.
@@ -246,23 +237,17 @@ public static class PayloadAccessors
     internal static object? ViewLookup(object value, string key, bool ignoreCase)
     {
         var view = (TypedView)value;
-        if (OwnMember(view.Target, key, ignoreCase) is { } own) return Derive(own, view.Depth + 1, null);
-        var flags = ignoreCase ? PublicInstance | System.Reflection.BindingFlags.IgnoreCase : PublicInstance;
         Type type = view.Target.GetType();
-        if (type.GetMember(key, flags).Length > 0) return null; // authored wins, even when null
+        if (DeclaredMembers.Find(type, key, ignoreCase) is { } own) // authored wins, even when null
+            return Derive(DeclaredMembers.Read(own, view.Target), view.Depth + 1, null);
         if (key == LastAccessor) return view.Last;
         if (!key.StartsWith(HasPrefix, StringComparison.Ordinal) || key.Length == HasPrefix.Length) return null;
         string rest = key.Substring(HasPrefix.Length);
         foreach (string field in new[] { char.ToLowerInvariant(rest[0]) + rest.Substring(1), rest })
         {
             if (HasAccessorName(field) != key) continue;
-            object? read;
-            if (type.GetProperty(field, PublicInstance) is { CanRead: true } prop && prop.GetIndexParameters().Length == 0)
-                read = prop.GetValue(view.Target);
-            else if (type.GetField(field, PublicInstance) is { } fld)
-                read = fld.GetValue(view.Target);
-            else continue;
-            if (AccessorValue(read) is { } derived) return derived;
+            if (DeclaredMembers.Find(type, field) is not { } member || member is System.Reflection.MethodInfo) continue;
+            if (AccessorValue(DeclaredMembers.Read(member, view.Target)) is { } derived) return derived;
         }
         return null;
     }

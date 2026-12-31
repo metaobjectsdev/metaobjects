@@ -30,8 +30,8 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 26 | 26 / 26 | 26 / 26 | inherits via Java | 25 / 26 (1 ledgered: `error-yaml-coerced-hex-in-string` — YamlDotNet doesn't coerce `0xFF`) | 26 / 26 | 26 / 26 |
 | [`fixtures/verify-conformance/`](../fixtures/verify-conformance/) | 45 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 | ✓ | — | — | — | ✓ | — |
-| [`fixtures/render-conformance/`](../fixtures/render-conformance/) | 26 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
-| [`fixtures/jinja-render-conformance/`](../fixtures/jinja-render-conformance/) (ADR-0061 — Jinja bodies render the same in jinja2 and nunjucks) | 16 | ✓ (nunjucks) | refuses Jinja (`ERR_TEMPLATE_ENGINE_UNSUPPORTED`) | refuses, via Java | refuses Jinja (`ERR_TEMPLATE_ENGINE_UNSUPPORTED`) | ✓ (jinja2) | refuses Jinja (`ERR_TEMPLATE_ENGINE_UNSUPPORTED`) |
+| [`fixtures/render-conformance/`](../fixtures/render-conformance/) | 42 | ✓ | ✓ | inherits via Java | ✓ | ✓ | ✓ |
+| [`fixtures/jinja-render-conformance/`](../fixtures/jinja-render-conformance/) (ADR-0061 — Jinja bodies render the same in jinja2 and nunjucks) | 33 | ✓ (nunjucks) | refuses Jinja (`ERR_TEMPLATE_ENGINE_UNSUPPORTED`) | refuses, via Java | refuses Jinja (`ERR_TEMPLATE_ENGINE_UNSUPPORTED`) | ✓ (jinja2) | refuses Jinja (`ERR_TEMPLATE_ENGINE_UNSUPPORTED`) |
 | [`fixtures/jinja-verify-conformance/`](../fixtures/jinja-verify-conformance/) (ADR-0061 — the payload check over a Jinja body) | 31 | ✓ | refuses Jinja | refuses, via Java | refuses Jinja | ✓ | refuses Jinja |
 | [`fixtures/extract-conformance/`](../fixtures/extract-conformance/) | 58 | ✓ | ✓ | inherits the shared JVM engine | ✓ | ✓ | ✓ |
 | [`fixtures/output-prompt-conformance/`](../fixtures/output-prompt-conformance/) | 17 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -519,16 +519,17 @@ YAML 1.1 coercion guards (bool / null / hex in string contexts; bool in int and
 string-array contexts; numeric in enum contexts), reserved-as-attr, and a nested
 object in a map attribute.
 
-### `fixtures/render-conformance/` (26)
+### `fixtures/render-conformance/` (42)
 
-All 26 fixtures → [features/templates-and-payloads.md](features/templates-and-payloads.md)
+All 42 fixtures → [features/templates-and-payloads.md](features/templates-and-payloads.md)
 (render engine output section). 5 are end-to-end shape and escape examples (prompt / email /
-spreadsheet / CSV-injection escape / CSV numeric-literal exemption); 19 pin Mustache-engine
+spreadsheet / CSV-injection escape / CSV numeric-literal exemption); 22 pin Mustache-engine
 semantics — dotted-path lookup (including a shadowed prefix and a list's `length`), parent-context fallthrough, falsy/empty-array/zero section behavior,
 inverted sections, nested partials, a comment tag beside a partial, standalone-tag whitespace
 stripping (including two standalone tags in a row, a standalone tag at the end of the file and an
 indented standalone tag, which shared docs templates rely on), raw-HTML bypass, trailing-newline preservation, unicode multibyte handling, the derived
-`has` accessor, and the `-last` list-separator accessor. 2 are error cases: a fixture
+`has` accessor, the `-last` list-separator accessor, and a template name being a field of the data
+(as a section, from a parent context, and when the data has it). 15 are error cases: a fixture
 that must refuse carries `expected-error.txt` in place of `expected.txt`, holding the error text
 the render must raise (`render verify failed: ERR_VAR_NOT_ON_PAYLOAD (<name>)`). Every port that runs
 this corpus reads that convention; every port requires it to appear in the raised message (Python's jinja runner compares it exactly).
@@ -540,14 +541,16 @@ shrinks. C# resolves a dotted name whole against each context through Stubble's 
 the Rust crate renders with its own Mustache engine, which follows the baseline's name lookup,
 truthiness and whitespace rules.
 
-### `fixtures/jinja-render-conformance/` (16) and `fixtures/jinja-verify-conformance/` (31)
+### `fixtures/jinja-render-conformance/` (33) and `fixtures/jinja-verify-conformance/` (31)
 
 Both → [features/templates-and-payloads.md](features/templates-and-payloads.md) (Jinja
 templates section, [ADR-0061](../spec/decisions/ADR-0061-per-port-template-engines.md)). Run by
 Python (jinja2) and TypeScript (nunjucks) only; Java, Kotlin and C# refuse a Jinja body with
-`ERR_TEMPLATE_ENGINE_UNSUPPORTED` instead. The render corpus holds 13 output cases and 3 error
-cases (an include cycle, an unresolved include and a missing variable), each with the same
-Mustache-path message.
+`ERR_TEMPLATE_ENGINE_UNSUPPORTED` instead. The render corpus holds 15 output cases and 18 error
+cases (an include cycle, an unresolved include, a missing variable, eleven names that are not a
+field of the data, and four filter and test names that are not registered), each with the same
+Mustache-path message, except the last four: each engine words those itself, so
+`expected-error-contains.txt` lists what the message must contain.
 The verify corpus reuses `verify-conformance/`'s `payload.json` field-tree shape; an
 `ERR_TEMPLATE_SYNTAX` finding's path is the parser's own message, so runners compare it as
 empty.
@@ -1124,7 +1127,7 @@ shared input.
 ## Orphaned fixtures (tested but not yet documented)
 
 The fixtures in the nine corpora mapped above (metamodel 718 + yaml 26 + verify 45
-+ render 26 + persistence 76 + api-contract 307 + source-resolution 30 + scope 10 +
++ render 42 + persistence 76 + api-contract 307 + source-resolution 30 + scope 10 +
 dependency 55) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `shared-table-conformance`, `rules-check-conformance`, `renamed-from-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, `screen-map-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining
 corpora in the totals table gate tooling contracts (registry manifests, provider

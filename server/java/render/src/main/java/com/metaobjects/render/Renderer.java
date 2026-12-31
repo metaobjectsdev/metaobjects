@@ -14,7 +14,6 @@ import com.github.mustachejava.codes.ValueCode;
 import com.github.mustachejava.reflect.GuardedBinding;
 import com.github.mustachejava.reflect.GuardedWrapper;
 import com.github.mustachejava.reflect.MissingWrapper;
-import com.github.mustachejava.reflect.ReflectionObjectHandler;
 import com.github.mustachejava.util.GuardException;
 import com.github.mustachejava.util.Wrapper;
 
@@ -300,7 +299,8 @@ public final class Renderer {
     }
 
     /**
-     * The engine's object handler, reading four rules the way the reference renderer does
+     * The engine's object handler over the fields of the data ({@link FieldObjectHandler}), reading
+     * four rules the way the reference renderer does
      * (TypeScript on mustache.js) wherever the engine alone reads them differently:
      *
      * <ul>
@@ -312,7 +312,7 @@ public final class Renderer {
      *   <li>a zero or NaN number is falsy for a section.</li>
      * </ul>
      */
-    private static final class MissingVariableObjectHandler extends ReflectionObjectHandler {
+    private static final class MissingVariableObjectHandler extends FieldObjectHandler {
         /** Marks a value the context does not carry, as distinct from a key present with a null value. */
         private static final Object ABSENT = new Object();
 

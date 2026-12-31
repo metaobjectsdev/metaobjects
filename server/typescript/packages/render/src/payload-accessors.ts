@@ -14,6 +14,8 @@
 // failing: `{{#hasAbilities}}` resolved to nothing on a populated payload, so the
 // section silently vanished. This module is the TS half of that shared rule.
 
+import { hasField, markFieldView } from "./fields.js";
+
 /** The `has` prefix every derived boolean accessor carries. */
 export const HAS_PREFIX = "has";
 
@@ -105,8 +107,10 @@ function derive(payload: unknown, depth: number, last: boolean | undefined): unk
   if (proto !== Object.prototype && proto !== null) return typedView(payload, depth, last);
 
   const src = payload as Record<string, unknown>;
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(src)) out[k] = derive(v, depth + 1, undefined);
+  // `fromEntries` defines each key as the copy's own, whatever the key is called.
+  const out = Object.fromEntries(
+    Object.entries(src).map(([k, v]) => [k, derive(v, depth + 1, undefined)]),
+  );
   for (const [k, v] of Object.entries(src)) {
     const name = hasAccessorName(k);
     if (Object.prototype.hasOwnProperty.call(src, name)) continue; // authored wins
@@ -151,7 +155,7 @@ function typedView(target: object, depth: number, last: boolean | undefined): ob
     if (!key.startsWith(HAS_PREFIX)) return undefined;
     const rest = key.slice(HAS_PREFIX.length);
     for (const field of [decapitalize(rest), rest]) {
-      if (!(field in target) || hasAccessorName(field) !== key) continue;
+      if (!hasField(target, field) || hasAccessorName(field) !== key) continue;
       const raw: unknown = Reflect.get(target, field, target);
       if (typeof raw === "function") continue;
       const value = accessorValue(raw);
@@ -159,8 +163,12 @@ function typedView(target: object, depth: number, last: boolean | undefined): ob
     }
     return undefined;
   };
-  return new Proxy(Object.create(null) as object, {
-    has: (_stand, key) => key in target || derived(key) !== undefined,
-    get: (_stand, key) => (key in target ? member(key) : derived(key)),
-  });
+  return markFieldView(
+    new Proxy(Object.create(null) as object, {
+      has: (_stand, key) => hasField(target, key) || derived(key) !== undefined,
+      // A member the object inherits from the language is no field (`has` says so), but the
+      // engine still reads it to print the object: its string form comes from `toString`.
+      get: (_stand, key) => (hasField(target, key) ? member(key) : (derived(key) ?? member(key))),
+    }),
+  );
 }

@@ -264,4 +264,54 @@ public class TypedPayloadRenderTest {
             render("{{#hasLines}}{{#lines}}{{name}}{{^-last}} + {{/-last}}{{/lines}}{{/hasLines}}"
                 + "{{#hasId}} has-id{{/hasId}}{{^hasMissing}} no-missing{{/hasMissing}}", new Order()));
     }
+
+    // ---- A template name must be a field of the data ------------------------------------------
+
+    private static void assertAbsent(String name, Object payload) {
+        RenderException e = org.junit.Assert.assertThrows(name, RenderException.class,
+            () -> render("{{" + name + "}}", payload));
+        org.junit.Assert.assertTrue(e.getMessage(), e.getMessage().contains("ERR_VAR_NOT_ON_PAYLOAD (" + name + ")"));
+        assertEquals("no", render("{{#" + name + "}}yes{{/" + name + "}}{{^" + name + "}}no{{/" + name + "}}", payload));
+    }
+
+    public static class Labelled extends BItem {
+        public Labelled(String name) { super(name); }
+        public String getHashCode() { return "h"; }
+    }
+
+    public interface Projection { String getName(); }
+
+    public enum Colour { RED; public String getLabel() { return "red"; } }
+
+    @Test
+    public void aNameTheObjectDoesNotDeclareIsAbsent() {
+        for (String name : List.of("class", "getClass", "hashCode", "toString", "notify")) {
+            assertAbsent(name, new BItem("a"));
+            assertAbsent(name, new RItem("a"));
+            assertAbsent(name, Map.of("name", "a"));
+        }
+        assertAbsent("ordinal", Colour.RED);
+        assertEquals("red", render("{{label}}", Colour.RED));
+    }
+
+    @Test
+    public void aPropertyNamedLikeAPlatformMethodIsAField() {
+        assertEquals("a h", render("{{name}} {{hashCode}}", new Labelled("a")));
+    }
+
+    @Test
+    public void aPlatformValueHasNoFieldsButAPairHasItsParts() {
+        Map<String, Object> payload = Map.of("s", "text", "l", List.of(1, 2),
+            "d", java.time.LocalDate.of(2026, 1, 2), "pairs", List.copyOf(Map.of("k", "v").entrySet()));
+        for (String name : List.of("s.isEmpty", "s.length", "l.size", "d.year")) assertAbsent(name, payload);
+        assertEquals("2 k=v", render("{{l.length}} {{#pairs}}{{key}}={{value}}{{/pairs}}", payload));
+    }
+
+    @Test
+    public void aProxyOffersWhatItsInterfacesDeclare() {
+        Object proxy = java.lang.reflect.Proxy.newProxyInstance(Projection.class.getClassLoader(),
+            new Class<?>[] {Projection.class}, (self, method, args) -> method.getName().equals("getName") ? "p" : null);
+        assertEquals("p", render("{{name}}", proxy));
+        assertAbsent("hashCode", proxy);
+    }
 }

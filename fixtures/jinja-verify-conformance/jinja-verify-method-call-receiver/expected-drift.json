@@ -1,3 +1,4 @@
 [
-  { "code": "ERR_VAR_NOT_ON_PAYLOAD", "path": "user.nm" }
+  { "code": "ERR_VAR_NOT_ON_PAYLOAD", "path": "displayName.upper" },
+  { "code": "ERR_VAR_NOT_ON_PAYLOAD", "path": "user.nm.upper" }
 ]

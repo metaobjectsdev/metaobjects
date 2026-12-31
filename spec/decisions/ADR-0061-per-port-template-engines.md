@@ -94,10 +94,9 @@ that must render the same in both ports should stay inside the corpus vocabulary
 - **Truthiness of an empty list.** jinja2 treats `[]` as false; nunjucks treats it as true. Use
   `{% if items | length %}`.
 - **Printing a list or a dict** gives different text in each engine. Print its members.
-- **Python-only syntax.** jinja2 accepts `{% with %}`, `namespace()` assignment, Python string
-  methods (`name.upper()`) and `True`/`False`/`None`; nunjucks accepts `true`/`false`/`none`
-  and JavaScript methods. The checker accepts a method call on a payload value and checks the
-  receiver.
+- **Python-only syntax.** jinja2 accepts `{% with %}`, `namespace()` assignment and
+  `True`/`False`/`None`; nunjucks accepts `true`/`false`/`none`. A method call on a payload value
+  is refused in both (Amendment 2).
 - **Looping over a null.** nunjucks renders nothing; jinja2 fails the render (a
   `RenderError`). Guard it with `{% if items %}`.
 - **A string filter over escaped text.** What a macro, a `call` block or a block `set`
@@ -131,3 +130,15 @@ the Jinja engines (jinja2 and nunjucks) and in every port's Mustache engine (Rus
 Jinja template). It is the message the Mustache path raises, and it applies on every render
 path. A present null still prints empty, and a section over an absent name still renders nothing. Corpus: `fixtures/jinja-render-conformance/jinja-render-error-missing-variable/` and
 `fixtures/render-conformance/render-error-missing-variable/`.
+
+### Amendment 2 (2026-12-31) — a template name must be a field of the data
+
+A name resolves only to a field of the data given to the render, in both engines and in every port.
+A map offers its keys and an object offers what its own classes declare. A value of the language
+itself (a string, a number, a date) has no fields; a list has its items and its `length`. Any other
+name is absent, with the answer Amendment 1 gives. This replaces the earlier rule that the checker
+accepts a method call on a payload value: `name.upper()` is refused by the render and reported by
+`verify`, and a filter (`name | upper`) does the same work. A filter
+or test name must be a registered one. Corpus: the `*-name-not-a-field-*`, `*-name-is-a-field` and
+`*-not-registered-*` cases of `fixtures/render-conformance/` and `fixtures/jinja-render-conformance/`,
+and `fixtures/jinja-verify-conformance/jinja-verify-method-call-receiver/`.

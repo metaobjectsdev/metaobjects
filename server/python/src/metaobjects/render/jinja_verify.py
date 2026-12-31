@@ -280,10 +280,7 @@ def verify_jinja(
 
     def eval_call(node: Any, scope: _Scope) -> Any:
         callee = node.node
-        if isinstance(callee, nodes.Getattr):
-            # A method call: the receiver is checked; the method belongs to the value.
-            eval_expr(callee.node, scope)
-        elif isinstance(callee, nodes.Name):
+        if isinstance(callee, nodes.Name):
             if lookup_name(callee.name, scope) is None:
                 report(ERR_VAR_NOT_ON_PAYLOAD, callee.name)
         else:

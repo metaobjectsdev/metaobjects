@@ -1,0 +1,4 @@
+{
+  "format": "text",
+  "note": "a template name must be a field of the data: a section over any other name is falsy"
+}

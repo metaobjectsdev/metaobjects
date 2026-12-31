@@ -268,12 +268,28 @@ Python and TypeScript render the shared Jinja vocabulary identically
 the payload lacks, while a present null prints empty. Outside it the two engines differ: an empty
 list is
 false in jinja2 and true in nunjucks (write `{% if items | length %}`), a printed list or dict
-is engine-specific text, and Python-only syntax (`{% with %}`, `name.upper()`, `True`) does
+is engine-specific text, and Python-only syntax (`{% with %}`, `True`) does
 not run in nunjucks. Looping over a null value renders nothing in nunjucks and fails the
 render in jinja2 (guard it with `{% if items %}`). A string filter such as `upper` over
 already-escaped text (a `{% filter upper %}` block in an html render) keeps it escaped once in
 jinja2 and escapes it again in nunjucks. The Mustache-only accessors (`has<Field>`, `-first`, `-last`) are not
 added for a Jinja body; use `{% if field %}` and `loop.first` / `loop.last`.
+
+### A template name must be a field of the data
+
+In both engines and in every port, a name resolves only to a field of the data given to the render:
+
+- A map or JSON object offers its keys.
+- An object of your own class offers what its classes declare: properties, getters, fields and
+  methods without arguments.
+- A string, number, date or other value of the language itself has no fields. A list has its
+  items and its `length`; a map entry, pair or tuple has its parts.
+
+Any other name is absent: printing it raises `ERR_VAR_NOT_ON_PAYLOAD`, and a section or an `{% if %}`
+over it is false. In a Jinja body this covers a method call on such a value too: `name.upper()` and
+`user.items()` are refused by the render and reported by `verify`. Use a filter
+(`{{ name | upper }}`, `{% for k, v in user | dictsort %}`), or put the finished value in the payload.
+A filter or test name must be a registered one; any other fails the render.
 
 ## The rendered output
 
@@ -856,6 +872,8 @@ for payload typing per #270)
 - [`fixtures/render-conformance/render-dotted-path-lookup/`](../../fixtures/render-conformance/render-dotted-path-lookup/) — `{{a.b.c}}` traversal across nested objects
 - [`fixtures/render-conformance/render-error-missing-variable/`](../../fixtures/render-conformance/render-error-missing-variable/) — a `{{name}}` the payload lacks raises `ERR_VAR_NOT_ON_PAYLOAD` (`expected-error.txt`, in place of `expected.txt`)
 - [`fixtures/render-conformance/render-error-missing-dotted-path/`](../../fixtures/render-conformance/render-error-missing-dotted-path/) — a dotted path whose leaf the payload lacks raises the same error
+- [`fixtures/render-conformance/render-name-not-a-field-section/`](../../fixtures/render-conformance/render-name-not-a-field-section/), [`render-name-not-a-field-parent-context/`](../../fixtures/render-conformance/render-name-not-a-field-parent-context/), [`render-name-is-a-field/`](../../fixtures/render-conformance/render-name-is-a-field/) — a template name must be a field of the data: a section over any other name is falsy, an outer context that has the name answers it, and a field renders whatever it is called
+- `fixtures/render-conformance/render-error-name-not-a-field-*/` — thirteen names that are not a field of the data (a variable, a dotted path, a list, a string, a partial) raise `ERR_VAR_NOT_ON_PAYLOAD`
 - [`fixtures/render-conformance/render-parent-context-fallthrough/`](../../fixtures/render-conformance/render-parent-context-fallthrough/) — a key missing in the current section falls through to the parent context
 - [`fixtures/render-conformance/render-empty-array-falsiness/`](../../fixtures/render-conformance/render-empty-array-falsiness/) — `{{#xs}}…{{/xs}}` over an empty array renders nothing (vs. iterates)
 - [`fixtures/render-conformance/render-falsy-values/`](../../fixtures/render-conformance/render-falsy-values/) — `false`, `null`, an empty string and an empty array are falsy for `{{#x}}` sections; a non-empty object renders its body once
@@ -883,7 +901,7 @@ the ledger.
 
 **Jinja bodies (Python and TypeScript, ADR-0061)**
 
-- [`fixtures/jinja-render-conformance/`](../../fixtures/jinja-render-conformance/) — 16 cases: variables, loops, conditionals, `set` and macros, `include` and `import`, filters, html and json escaping (with and without `| escape`), whitespace control, `raw` and comments, plus an include cycle, an unresolved include and a missing variable. Byte-identical output from jinja2 and nunjucks.
+- [`fixtures/jinja-render-conformance/`](../../fixtures/jinja-render-conformance/) — 33 cases: variables, loops, conditionals, `set` and macros, `include` and `import`, filters, html and json escaping (with and without `| escape`), whitespace control, `raw` and comments, plus an include cycle, an unresolved include, a missing variable, names that are not a field of the data, and filter and test names that are not registered. Byte-identical output from jinja2 and nunjucks.
 - [`fixtures/jinja-verify-conformance/`](../../fixtures/jinja-verify-conformance/) — 31 cases: the payload check over the parsed template (paths, loop targets, locals, filters, includes, imports, `extends` blocks, `ERR_TEMPLATE_NOT_STATIC`, `ERR_TEMPLATE_SYNTAX`, required slots and tags).
 
 ## See also

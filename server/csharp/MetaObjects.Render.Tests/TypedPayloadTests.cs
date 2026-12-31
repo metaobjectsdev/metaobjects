@@ -214,4 +214,37 @@ public class TypedPayloadTests
             + "{{#hasId}} has-id{{/hasId}}{{^hasMissing}} no-missing{{/hasMissing}}";
         Assert.Equal("label:a + label:b has-id no-missing", Render(template, SampleOrder()));
     }
+
+    // ---- A template name must be a field of the data ------------------------------------------
+
+    private class Named(string name) { public string Name { get; } = name; }
+    private sealed class Person(string name) : Named(name) { public string Label() => "label:" + Name; }
+
+    [Theory]
+    [InlineData("GetType")]
+    [InlineData("GetHashCode")]
+    [InlineData("ToString")]
+    [InlineData("MemberwiseClone")]
+    [InlineData("get_Name")]
+    public void ANameTheObjectDoesNotDeclareIsAbsent(string name)
+    {
+        foreach (object payload in new object[] { new Person("Ada"), new PlainItem("Ada"), new { Name = "Ada" } })
+        {
+            var e = Assert.Throws<RenderException>(() => Render("{{" + name + "}}", payload));
+            Assert.Contains($"ERR_VAR_NOT_ON_PAYLOAD ({name})", e.Message);
+            Assert.Equal("no", Render($"{{{{#{name}}}}}yes{{{{/{name}}}}}{{{{^{name}}}}}no{{{{/{name}}}}}", payload));
+        }
+    }
+
+    [Fact]
+    public void AnInheritedMemberOfTheObjectsOwnClassesIsAField() =>
+        Assert.Equal("Ada label:Ada", Render("{{Name}} {{Label}}", new Person("Ada")));
+
+    [Fact]
+    public void ThePartsOfAPairAreFieldsAndAnotherSystemTypeHasNone()
+    {
+        var payload = new { Pair = KeyValuePair.Create("k", 1), Tuple = (1, 2), Link = new Uri("https://example.com/") };
+        Assert.Equal("k1 2", Render("{{Pair.Key}}{{Pair.Value}} {{Tuple.Item2}}", payload));
+        Assert.Throws<RenderException>(() => Render("{{Link.Host}}", payload));
+    }
 }

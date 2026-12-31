@@ -269,11 +269,7 @@ export function verifyJinja(
 
   function evalCall(node: NjNode, scope: Scope): Value {
     const callee = node["name"] as NjNode;
-    if (callee.typename === "LookupVal") {
-      // A method call (`user.items()`, `name.upper()`): the receiver is a payload path
-      // and is checked; the method belongs to the value, not to the payload.
-      evalExpr(callee["target"] as NjNode, scope);
-    } else if (callee.typename === "Symbol") {
+    if (callee.typename === "Symbol") {
       const name = callee["value"] as string;
       if (lookupName(name, scope) === undefined) report(ERR_VAR_NOT_ON_PAYLOAD, name);
     } else {

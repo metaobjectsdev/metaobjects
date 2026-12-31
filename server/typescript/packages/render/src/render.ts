@@ -9,6 +9,7 @@ import {
   ERR_REQUIRED_SLOT_UNUSED,
   type PayloadField,
 } from "./verify.js";
+import { hasField, readField } from "./fields.js";
 import { withDerivedAccessors } from "./payload-accessors.js";
 import {
   TEMPLATE_ENGINE_JINJA,
@@ -136,12 +137,54 @@ function failOnMissingVariable(): () => void {
   };
 }
 
+interface MustacheContext {
+  readonly view: unknown;
+  readonly parent?: MustacheContext;
+}
+
+interface ContextInternals {
+  prototype: { lookup(this: MustacheContext, name: string): unknown };
+}
+
+/**
+ * mustache.js' own lookup, with each name read as a field of the data (fields.ts). The whole
+ * dotted path is tried against each context, innermost outward. A one-part name is looked up on
+ * objects only, so a section over a string does not hide an outer field called `length`.
+ */
+function lookupField(this: MustacheContext, name: string): unknown {
+  let value: unknown;
+  if (name === ".") {
+    value = this.view;
+  } else {
+    const path = name.indexOf(".") > 0 ? name.split(".") : [name];
+    const last = path.pop() as string;
+    for (let context: MustacheContext | undefined = this; context; context = context.parent) {
+      if (path.length === 0 && typeof context.view !== "object") continue;
+      const owner = path.reduce<unknown>(readField, context.view);
+      if (!hasField(owner, last)) continue;
+      value = readField(owner, last);
+      break;
+    }
+  }
+  return typeof value === "function" ? (value.call(this.view) as unknown) : value;
+}
+
+function lookUpFieldsOnly(): () => void {
+  const proto = (Mustache as unknown as { Context: ContextInternals }).Context.prototype;
+  const prev = proto.lookup;
+  proto.lookup = lookupField;
+  return () => {
+    proto.lookup = prev;
+  };
+}
+
 function renderMustache(body: string, o: RenderOptions, escaper: (s: string) => string): string {
   const expanded = expand(body, o.provider, o.ref !== undefined ? [o.ref] : []);
 
   const prev = Mustache.escape;
   Mustache.escape = (v: unknown) => escaper(typeof v === "string" ? v : String(v));
   let result: string;
+  const restoreLookup = lookUpFieldsOnly();
   const restore = failOnMissingVariable();
   try {
     // Derived `has<Field>` accessors are part of the payload contract, not of the
@@ -151,6 +194,7 @@ function renderMustache(body: string, o: RenderOptions, escaper: (s: string) => 
   } finally {
     Mustache.escape = prev;
     restore();
+    restoreLookup();
   }
   return result;
 }

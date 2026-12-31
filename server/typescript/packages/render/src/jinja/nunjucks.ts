@@ -7,6 +7,7 @@
 
 import nunjucks from "nunjucks";
 import { JINJA_EXTENSIONS } from "../engine.js";
+import { hasField, readField } from "../fields.js";
 import { ERR_VAR_NOT_ON_PAYLOAD } from "../verify-shared.js";
 import type { Provider } from "../provider.js";
 import { TemplateCache } from "../template-cache.js";
@@ -24,11 +25,29 @@ interface CaptureCompiler {
   _emit(code: string): void;
 }
 
+interface NunjucksFrame {
+  lookup(name: string): unknown;
+}
+
+interface NunjucksContext {
+  readonly ctx: object;
+  readonly env: { readonly globals: object };
+}
+
 interface NunjucksInternals {
   parser: { parse(src: string): NjNode };
-  lib: { escape(value: string): string };
+  lib: {
+    escape(value: string): string;
+    extend(target: object, source: object): object;
+  };
   compiler: { Compiler: { prototype: CaptureCompiler } };
-  runtime: { ensureDefined(value: unknown, lineno: number, colno: number): unknown };
+  runtime: {
+    SafeString: new (value: string) => object;
+    ensureDefined(value: unknown, lineno: number, colno: number): unknown;
+    memberLookup(value: unknown, key: PropertyKey): unknown;
+    contextOrFrameLookup(context: NunjucksContext, frame: NunjucksFrame, name: string): unknown;
+    inOperator(key: PropertyKey, value: unknown): boolean;
+  };
 }
 
 const internals = nunjucks as unknown as NunjucksInternals;
@@ -137,7 +156,62 @@ function environment(provider: Provider): nunjucks.Environment {
       return src === undefined ? null : { src: compiled(src, name), path: name, noCache: true };
     },
   };
-  return new nunjucks.Environment(loader as unknown as nunjucks.ILoader, ENVIRONMENT_OPTIONS);
+  const env = new nunjucks.Environment(loader as unknown as nunjucks.ILoader, ENVIRONMENT_OPTIONS);
+  registeredNamesOnly(env);
+  readAttributesAsFields(env);
+  return env;
+}
+
+/** A filter or test name counts only when it is registered: each table holds its entries and no more. */
+function registeredNamesOnly(env: nunjucks.Environment): void {
+  const { filters, tests } = env as unknown as { filters: object; tests: object };
+  Object.setPrototypeOf(filters, null);
+  Object.setPrototypeOf(tests, null);
+}
+
+/** The filters that take an attribute name, reading it as a field of each item. */
+function readAttributesAsFields(env: nunjucks.Environment): void {
+  const join = env.getFilter("join");
+  const sum = env.getFilter("sum");
+  const read = (items: ArrayLike<unknown> | null | undefined, attr: string): unknown[] =>
+    Array.from(items ?? [], (item) => readField(item, attr));
+  env.addFilter("join", (items, separator, attr) =>
+    attr ? join(read(items, attr), separator) : join(items, separator),
+  );
+  env.addFilter("sum", (items, attr, start) =>
+    attr ? sum(read(items, attr), undefined, start) : sum(items, attr, start),
+  );
+  env.addFilter("selectattr", (items: unknown[], attr: string) =>
+    items.filter((item) => readField(item, attr)),
+  );
+  env.addFilter("rejectattr", (items: unknown[], attr: string) =>
+    items.filter((item) => !readField(item, attr)),
+  );
+}
+
+/** `value.key` and `value[key]`: a field of the value, a method bound to it. */
+function lookupMember(value: unknown, key: PropertyKey): unknown {
+  // Text the template itself rendered is a string to the template.
+  const owner: unknown = value instanceof internals.runtime.SafeString ? String(value) : value;
+  const member = readField(owner, key);
+  return typeof member === "function"
+    ? (...args: unknown[]): unknown => Reflect.apply(member, owner, args)
+    : member;
+}
+
+/** A bare name: a template local, then a field of the payload, then an engine global. */
+function lookupName(context: NunjucksContext, frame: NunjucksFrame, name: string): unknown {
+  const local = frame.lookup(name);
+  if (local !== undefined) return local;
+  return readField(hasField(context.ctx, name) ? context.ctx : context.env.globals, name);
+}
+
+/** nunjucks' copy of the payload, with each key defined as the copy's own, whatever it is called. */
+function copyFields(target: object, source: object): object {
+  for (const [key, value] of Object.entries(source)) {
+    Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true });
+  }
+  return target;
 }
 
 /**
@@ -168,8 +242,18 @@ export function renderJinjaText(
   const compiler = internals.compiler.Compiler.prototype;
   const prevEscape = internals.lib.escape;
   const prevCapture = compiler.compileCapture;
-  const prevEnsure = internals.runtime.ensureDefined;
-  internals.runtime.ensureDefined = ensureDefinedOnly;
+  const prevExtend = internals.lib.extend;
+  const { ensureDefined, memberLookup, contextOrFrameLookup, inOperator } = internals.runtime;
+  Object.assign(internals.runtime, {
+    ensureDefined: ensureDefinedOnly,
+    memberLookup: lookupMember,
+    contextOrFrameLookup: lookupName,
+    inOperator: (key: PropertyKey, value: unknown): boolean =>
+      typeof value === "object" && value !== null && !Array.isArray(value)
+        ? hasField(value, key)
+        : inOperator(key, value),
+  });
+  internals.lib.extend = copyFields;
   internals.lib.escape = (v: unknown) => escaper(typeof v === "string" ? v : String(v));
   compiler.compileCapture = safeCapture(prevCapture);
   try {
@@ -177,6 +261,7 @@ export function renderJinjaText(
   } finally {
     internals.lib.escape = prevEscape;
     compiler.compileCapture = prevCapture;
-    internals.runtime.ensureDefined = prevEnsure;
+    internals.lib.extend = prevExtend;
+    Object.assign(internals.runtime, { ensureDefined, memberLookup, contextOrFrameLookup, inOperator });
   }
 }

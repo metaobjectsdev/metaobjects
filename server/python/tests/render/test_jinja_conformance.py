@@ -5,8 +5,9 @@ C# run Mustache only):
 
 - ``fixtures/jinja-render-conformance/<case>/`` — ``meta.json`` ``{ format, note }``,
   ``template.jinja``, optional ``partials/<name>.jinja`` (referenced as ``partials/<name>``),
-  ``payload.json``, and either ``expected.txt`` (byte-identical output) or
-  ``expected-error.txt`` (the exact render error message, trailing newline dropped).
+  ``payload.json``, and one of ``expected.txt`` (byte-identical output),
+  ``expected-error.txt`` (the exact render error message, trailing newline dropped) or
+  ``expected-error-contains.txt`` (the engine words the error: each line is in the message).
 - ``fixtures/jinja-verify-conformance/<case>/`` — ``payload.json`` (the payload FIELD TREE),
   ``template.jinja``, optional ``partials/`` and ``options.json``
   ``{ requiredSlots?, requiredTags?, provider?: "with" | "without" }``, and
@@ -101,6 +102,13 @@ def test_jinja_render(fixture_dir: Path) -> None:
         with pytest.raises(RenderError) as info:
             render(request)
         assert str(info.value) == error_path.read_text(encoding="utf-8").rstrip("\n")
+        return
+    contains_path = fixture_dir / "expected-error-contains.txt"
+    if contains_path.exists():
+        with pytest.raises(RenderError) as info:
+            render(request)
+        for part in contains_path.read_text(encoding="utf-8").splitlines():
+            assert part in str(info.value)
         return
     expected = (fixture_dir / "expected.txt").read_text(encoding="utf-8")
     actual = render(request)
