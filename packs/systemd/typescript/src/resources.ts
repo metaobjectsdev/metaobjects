@@ -56,7 +56,7 @@ export interface SystemdProblem {
   readonly message: string;
 }
 import { onCalendar } from "./schedule.js";
-import { BACKUP_SH, PROVISION_SH, RESOURCE_HOST_SH } from "./resource-scripts.js";
+import { BACKUP_SH, LOADED_LOGIN, NO_LOGIN_APP, PROVISION_SH, RESOURCE_HOST_SH } from "./resource-scripts.js";
 import { unitText } from "./unit.js";
 
 /** What a resource's files need of the target it is kept on. */
@@ -72,6 +72,8 @@ export interface ResourceHost {
 export interface HostLogin {
   readonly login: ProvisioningLogin;
   readonly from?: { readonly app: string; readonly variable: string };
+  /** The app that loads it from its key store when it starts, so that no file here holds it. */
+  readonly loadedBy?: string;
 }
 
 export type HostResourceKind = "postgres" | "sqlite" | "volume";
@@ -303,7 +305,7 @@ export function resourceFacts(r: HostResource, settings: Settings, used: boolean
       const store = l.login.keySource === "adopted" ? resolveAdoptedStore(settings, r.environment.name) : resolveGeneratedStore(settings, r.on.target);
       fact(
         r.group,
-        `Login ${l.login.name} of ${local(r.node)}: no app on this host runs as it, so provision.sh does not set its password (key \`${l.login.key}\`, ${storeText(store)}). Set it by hand: ${adminPsql(r)} -c '\\password ${l.login.name}'.`,
+        `Login ${l.login.name} of ${local(r.node)}: ${nobody(l)}, so provision.sh does not set its password (key \`${l.login.key}\`, ${storeText(store)}). Set it by hand: ${adminPsql(r)} -c '\\password ${l.login.name}'.`,
       );
     }
   } else if (r.kind === "sqlite") {
@@ -314,6 +316,9 @@ export function resourceFacts(r: HostResource, settings: Settings, used: boolean
     fact(r.group, `${what} is the directory ${at}/${DATA_DIR}, and its backups are off (\`backupDays\` is 0).`);
   }
 }
+
+/** Why provision.sh knows no password of a login. */
+const nobody = (l: HostLogin): string => (l.loadedBy === undefined ? "no app on this host runs as it" : `${l.loadedBy} loads its password from its key store when it starts`);
 
 /** How a person runs psql as the cluster's administrator on the host. */
 function adminPsql(r: HostResource): string {
@@ -353,7 +358,8 @@ function provisionSh(r: HostResource): string {
 }
 
 function hostSh(r: HostResource): string {
-  const logins = r.logins.map((l) => shell(`${l.login.name} ${l.from?.app ?? "-"} ${l.from?.variable ?? "-"}`));
+  const logins = r.logins.map((l) => shell(`${l.login.name} ${l.from?.app ?? "-"} ${l.from?.variable ?? l.loadedBy ?? "-"}`));
+  const loaded = r.logins.some((l) => l.loadedBy !== undefined);
   return [
     "#!/usr/bin/env bash",
     ...header(r, "host.sh"),
@@ -366,8 +372,9 @@ function hostSh(r: HostResource): string {
     "# shellcheck disable=SC2034 # a database reads these, and a file or a volume the others",
     `PORT=${r.port ?? "''"} ADMIN=${r.admin ?? "''"} DATABASE=${r.script?.database ?? "''"} OWNER=${r.owner ?? "''"}`,
     "# Each login of the database: its name, the app whose app.env holds its password (- for none) and that variable.",
+    ...(loaded ? ["# After a -, the app that loads the password from its key store when it starts."] : []),
     `LOGINS=(${logins.join(" ")})`,
-  ].join("\n") + `\n${RESOURCE_HOST_SH}`;
+  ].join("\n") + `\n${loaded ? RESOURCE_HOST_SH.replace(NO_LOGIN_APP, () => LOADED_LOGIN) : RESOURCE_HOST_SH}`;
 }
 
 function backupSh(r: HostResource): string {
@@ -448,7 +455,7 @@ function readme(r: HostResource): string {
       "",
       "| Login | Password from |",
       "|---|---|",
-      ...r.logins.map((l) => `| \`${l.login.name}\` | ${l.from === undefined ? `nowhere on this host: no app here runs as it. Set it by hand: \`${adminPsql(r)} -c '\\password ${l.login.name}'\`` : `\`${l.from.variable}\` in \`${r.on.installRoot}/${l.from.app}/${ENV_FILE}\``} |`),
+      ...r.logins.map((l) => `| \`${l.login.name}\` | ${l.from === undefined ? `nowhere on this host: ${l.loadedBy === undefined ? "no app here runs as it" : `${nobody(l)}`}. Set it by hand: \`${adminPsql(r)} -c '\\password ${l.login.name}'\`` : `\`${l.from.variable}\` in \`${r.on.installRoot}/${l.from.app}/${ENV_FILE}\``} |`),
       "",
       "Write each app's `app.env` before running provision.sh, or run it again after.",
       ...(r.backupDays > 0

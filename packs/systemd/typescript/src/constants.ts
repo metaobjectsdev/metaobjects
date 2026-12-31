@@ -1,7 +1,7 @@
 // The systemd pack's names, one constant each. The pack registers no vocabulary: it reads the
 // delivery pack's estate and core's systems vocabulary, and writes unit files and deploy scripts.
 
-import { DELIVERY_SETTINGS_KEYS, SETTING_HOST_PATH } from "@metaobjectsdev/pack-delivery";
+import { DELIVERY_SETTINGS_KEYS, LOADED_STORE_KEYS, LOAD_KEYS_SECONDS, SETTING_HOST_PATH } from "@metaobjectsdev/pack-delivery";
 import {
   DEFAULT_METAOBJECTS_DIR,
   SETTINGS_FILE,
@@ -59,6 +59,9 @@ export const DEFAULT_HEALTH_TIMEOUT_SECONDS = 60;
 
 /** How long one process has to stay up to count as healthy when it declares no health path. */
 export const STEADY_SECONDS = 5;
+
+/** The same for a process that loads its keys first: one that still waits for a silent key store does not count as up. */
+export const STEADY_LOADING_SECONDS = LOAD_KEYS_SECONDS + STEADY_SECONDS;
 
 /** The file an app's unit reads its variables from, in `<install root>/<app>/`. Whoever operates the host writes it. */
 export const ENV_FILE = "app.env";
@@ -146,4 +149,5 @@ export const SYSTEMD_SETTINGS_KEYS: SettingsKeys = {
     RESOURCE_SETTING_USER,
     SETTING_HOST_PATH,
   ],
+  stores: LOADED_STORE_KEYS,
 };

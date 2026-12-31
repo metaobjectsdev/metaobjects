@@ -224,10 +224,16 @@ whatever the store's `product` is: run it through the store's own command, or ex
 |---|---|
 | absent, or `"environment"` | from the environment variable of the key's name |
 | `"keys-axi"` | with the `keys-axi` tool, from the store's `project` and `env`; the `product` must be `infisical` |
+| `"file"` | from the private file at the store's `path` on the machine that runs the script; the `product` must be `env-file`. A file others can read is refused |
 
-Stores that one set of scripts reads must have the same `reader`. With the environment, two of them cannot hold a key
+Stores that one set of scripts reads must have the same `reader`; `"environment"` and `"file"` go together. With the environment, two of them cannot hold a key
 of the same name in one environment. Railway's sealed variables (`"product": "railway-sealed-variables"`) are not read
 by a script: Railway keeps them.
+
+**How an app reads a store.** `"loadKeys": true` on an app (under `apps`, `environments.<environment>.apps` or
+`purposes.<purpose>`) makes it get its own keys when it starts, or, on a platform that holds the keys itself, checks that they are there.
+An `infisical` store may have a `url`, for an Infisical of your own or a relay; an `env-file` store has the `path` of a private file on the
+machine the app runs on. See [an app that gets its own keys](deployments.md#an-app-that-gets-its-own-keys).
 
 ## Errors
 

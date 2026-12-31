@@ -67,12 +67,13 @@ there. `cloudflareFiles({ dir })` puts the tree in a subdirectory.
 | Setting | Means |
 |---|---|
 | target `accountId` | The Cloudflare account's id, 32 hex digits. Required |
-| target `token`, `tokenStore` | The key the narrow deploy token is kept under, and the store that keeps it (else `secrets.default`). The scripts read it from the environment variable of that name, or with `keys-axi` where the store says `"reader": "keys-axi"` |
+| target `token`, `tokenStore` | The key the narrow deploy token is kept under, and the store that keeps it (else `secrets.default`). The scripts read it from the environment variable of that name, or with `keys-axi` where the store says `"reader": "keys-axi"`, or from a private file on your machine with `"reader": "file"` on an `env-file` store |
 | app `product` | `workers` or `pages`. Absent: `pages` for an `app.client` with no `runtime.process`, else `workers` |
 | app `name` | The Worker's or Pages project's name. Absent: `<system>-<app>`, with `-<environment>` outside production |
 | app `main`, `compatibilityDate`, `compatibilityFlags`, `workersDev` | A Worker's `main`, `compatibility_date`, `compatibility_flags`, `workers_dev`. A Worker needs a compatibility date, and a `main` unless it only serves files |
 | app `assetsBinding`, `notFound`, `workerFirst` | A Worker's `assets.binding`, `.not_found_handling` (`single-page-application`, `404-page`, `none`) and `.run_worker_first` (`true`, or route patterns separated by spaces) |
 | app `branch` | A Pages project's branch for this environment. Its production branch serves the `production` environment and any other branch `preview` |
+| app `loadKeys` | `true`: `deploy.sh` checks that every key the app needs is among its secrets on Cloudflare, and deploys nothing when one is not, naming it. A Worker has no start command that could check. `sync-secrets.sh` puts the keys there, and says which optional ones it left out. [How it works](../../docs/features/deployments.md#an-app-that-gets-its-own-keys) |
 | app `requireReleaseTag` | For production, `deploy.sh` also refuses a commit no tag names: [what production refuses](../delivery/README.md#what-production-refuses) |
 | `resourceDefaults.cloudflare.<kind>.product` | `cloudflare-d1` (`rdb`), `cloudflare-kv` (`keyValue`), `cloudflare-r2` (`objectStore`), `cloudflare-queues` (`queue`). Any other product is not bound |
 | resource `name`, `provision` | The resource's physical name (`name`, taking precedence over `databaseName`/`bucket`/`queue`) and `"create"` (default) or `"existing"` (`provision`). Existing D1 and KV bindings require `databaseId` / `namespaceId` so Wrangler binds the existing resource instead of creating one; existing resources are not created, backed up or removed |

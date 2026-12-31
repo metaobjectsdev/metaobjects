@@ -170,6 +170,20 @@ to it. A failure there is a warning and never a failed deployment. It sends only
 checkout is the deployed commit and has no changes, because the model is read from the checkout; a
 rollback to an older commit therefore warns and sends nothing.
 
+## An app that loads its own keys
+
+With `"loadKeys": true` on an app, every process, job and migration of it starts through `load-keys.sh`, which each
+release carries, and then becomes the app's own command
+([how it works](../../docs/features/deployments.md#an-app-that-gets-its-own-keys)). What changes on the host:
+
+- **`app.env` holds the login of the store**, not the keys. The app's `README.md` lists what goes in it.
+- **A private file is handed over by systemd** (`LoadCredential=`), so root owns it and the app's own account need not
+  be able to read it. The app's process can read the copy systemd makes for it.
+- **An image needs nothing for it**: the script runs on the host, around the Docker client.
+- **The host needs `curl`** for Infisical.
+- **A store that is not up yet is asked again** every 5 seconds, for as long as it takes. A process with no health check
+  has to stay up for 15 seconds instead of 5 for a deployment to pass.
+
 ## Only the timer and service
 
 For a project that handles its own deployment and wants only the scheduled jobs' systemd units,
@@ -186,7 +200,8 @@ and reads its environment from `<install root>/<app>/app.env` (required when the
 job variables from `app.env`, optional otherwise); `.release/release.env` is marked optional
 (`EnvironmentFile=-…`) so the unit starts without a `deploy.sh`-written release record. A
 scheduled job with `build.image` is refused (`ERR_SYSTEMD_SETTING`) in this mode because an image
-unit reads `RELEASE_IMAGE` from that release file.
+unit reads `RELEASE_IMAGE` from that release file. A job with `"loadKeys": true` also gets its `load-keys.sh`
+under `release/`, for your own deployment to put in the release's `.release/` directory.
 
 ## Start, stop and look
 

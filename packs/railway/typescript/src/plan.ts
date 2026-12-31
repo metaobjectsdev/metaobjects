@@ -76,6 +76,11 @@ import {
   SETTING_REQUIRE_IMAGE_DIGEST,
   SETTING_REQUIRE_RELEASE_TAG,
   isOn,
+  heldKeys,
+  loadsKeys,
+  READER_KEYS_AXI,
+  SETTING_LOAD_KEYS,
+  type LoadKey,
 } from "@metaobjectsdev/pack-delivery";
 import {
   SETTING_BACKUP_DAYS,
@@ -158,6 +163,8 @@ export interface Variable {
   readonly key?: string;
   /** Where sync-secrets.sh reads the value it copies, when it can. */
   readonly copy?: SecretPlace;
+  /** The app says it starts without it, and its settings ask for the check at start: nothing stops when it is not set. */
+  readonly optional?: true;
 }
 
 export interface Service {
@@ -179,6 +186,8 @@ export interface Service {
   /** The volume the file mounts on it, by its Railway name. */
   readonly mount?: { readonly volume: string; readonly path: string };
   readonly variables: Variable[];
+  /** Its secrets, which its start command checks: Railway holds them, so no store is asked. Absent: the settings do not ask for it. */
+  readonly checked?: Omit<LoadKey, "store">[];
 }
 
 /**
@@ -721,7 +730,11 @@ class Planner {
     if (routePaths.length > 0) {
       fact(`has route paths (${routePaths.join(", ")}) in the settings: Railway custom domains route whole hosts, not paths.`);
     }
-    this.unused(env, what, values, [SETTING_TAG, ...(image !== undefined ? [SETTING_DIGEST] : []), SETTING_REQUIRE_RELEASE_TAG, SETTING_REQUIRE_IMAGE_DIGEST, SETTING_GITHUB_REPO, SETTING_BRANCH, SETTING_CHECK_SUITES, SETTING_REPLICAS, SETTING_SERVICE, SETTING_SOURCE, SETTING_CONSUMER_GROUP]);
+    this.unused(env, what, values, [SETTING_TAG, ...(image !== undefined ? [SETTING_DIGEST] : []), SETTING_REQUIRE_RELEASE_TAG, SETTING_REQUIRE_IMAGE_DIGEST, SETTING_GITHUB_REPO, SETTING_BRANCH, SETTING_CHECK_SUITES, SETTING_REPLICAS, SETTING_SERVICE, SETTING_SOURCE, SETTING_CONSUMER_GROUP, SETTING_LOAD_KEYS]);
+    const checks = loadsKeys(values);
+    if (checks && processes[0]?.command === undefined) {
+      this.problem(ERR_RAILWAY_SETTING, `${(values.get(SETTING_LOAD_KEYS)?.path ?? [SETTING_LOAD_KEYS]).join(".")} is true, and ${what} has no process with a @command: Railway would start the image's own command, which checks no key. Declare runtime.process @command`);
+    }
     const declared = build === undefined || (build.watchInclude.length === 0 && build.watchExclude.length === 0) ? [] : [...(build.watchInclude.length > 0 ? build.watchInclude : ["**"]), ...build.watchExclude.map((g) => `!${g}`)];
 
     env.services.push({
@@ -739,6 +752,7 @@ class Planner {
       watch: declared,
       ...(mounted !== undefined ? { mount: mounted } : {}),
       variables: [],
+      ...(checks ? { checked: [] } : {}),
     });
   }
 
@@ -784,12 +798,17 @@ class Planner {
     const provisions = this.provisions(env);
     const mounts = this.mounts(env, s.node);
     const buildOnlyOnImage: string[] = [];
-    for (const v of appVariables(this.settings, env.node, s.node, this.contract.get(nodeAddress(s.node)) ?? [], { provisions })) {
+    const all = appVariables(this.settings, env.node, s.node, this.contract.get(nodeAddress(s.node)) ?? [], { provisions });
+    s.checked?.push(...heldKeys(all));
+    const optional = new Set(s.checked?.filter((k) => !k.required).map((k) => k.name));
+    for (const v of all) {
       if (v.phase === "build" && s.source !== undefined && "image" in s.source) {
         buildOnlyOnImage.push(`\`${v.name}\``);
         continue;
       }
-      const read = this.variable(env, s, v, mounts);
+      const found = this.variable(env, s, v, mounts);
+      // keys-axi hands over a named key or fails, so with it every key has to be in the store.
+      const read: Variable = optional.has(v.name) && found.copy?.reader !== READER_KEYS_AXI ? { ...found, optional: true } : found;
       s.variables.push(read);
       if (read.value === undefined && read.copy === undefined && !this.generated(env, v)) {
         byHand.push(`\`${v.name}\` (${v.key !== undefined ? `key \`${v.key}\` in ${storeText(this.store(env, v.keySource, v.credential))}` : `the ${v.output} of ${v.of}`})`);
