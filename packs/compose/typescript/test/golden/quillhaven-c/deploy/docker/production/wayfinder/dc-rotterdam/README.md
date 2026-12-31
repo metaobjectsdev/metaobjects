@@ -21,10 +21,12 @@ Run a job with `docker compose run --rm <job>`.
 
 ## Go back a version
 
+With no name it starts the newest good release that does not run now; `<version>` is also a commit, or an image as `--list` shows it; `--list` shows the releases kept.
+
 ```bash
-bash rollback.sh                  # the newest good release that does not run now
-bash rollback.sh <version>        # or a commit, or an image as --list shows it
-bash rollback.sh --list           # the releases kept
+bash rollback.sh
+bash rollback.sh <version>
+bash rollback.sh --list
 ```
 
 `deploy.sh` keeps each release that passed its health checks, the last 5 of them. When a new one does not start or is not healthy, it starts the last good one again,
@@ -32,6 +34,7 @@ checks its health, names both and exits with an error. With no earlier good rele
 
 With no name, `rollback.sh` starts the newest kept release that does not run now, was not left by an earlier rollback and has not failed a later start.
 When there is none it says so and changes nothing. Any kept release can be named.
+It asks for every variable and image before it starts anything: when one is missing, no container and no kept release has changed, and the same command works once it is there.
 
 A release is the exact image of each app, its version and the Compose file it ran with. The variables below come from your environment, as for `deploy.sh`.
 Each is an empty volume `wayfinder-production-dc-rotterdam-release-<time>` on the Docker host, so it is the same from any checkout; no password is in it. `docker volume prune --all` removes them.
@@ -86,10 +89,12 @@ sh ../../../../stamp.sh show compose wayfinder-production-dc-rotterdam
 
 ## Start, stop and look
 
+`status` shows each process, its health and the release. `stop`, `start` and `restart` take a process name for one alone. `pause` holds what is marked `@pausable`, until `resume`.
+
 ```bash
-bash control.sh status             # each process, its health and the release
-bash control.sh stop               # start and restart too; add a process name for one
-bash control.sh pause              # hold what is marked @pausable, until resume
+bash control.sh status
+bash control.sh stop
+bash control.sh pause
 bash control.sh logs [--follow]
 ```
 

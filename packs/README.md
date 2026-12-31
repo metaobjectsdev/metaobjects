@@ -84,11 +84,14 @@ native manifest agrees with it.
 
 ## Checks
 
+In order, these regenerate `fixtures/expected-vocabulary.json`, check that it is current and that the pack leaves core
+alone, run `fixtures/conformance/` through the TypeScript port, and do all of that plus typecheck and the pack's tests.
+
 ```
-bun scripts/pack-vocabulary.ts <name> --write   # regenerate fixtures/expected-vocabulary.json
-bun scripts/pack-vocabulary.ts <name>           # the pin is current and the pack leaves core alone
-bun scripts/pack-conformance.ts <name>          # run fixtures/conformance/ through the TypeScript port
-scripts/ci-local.sh --only packs                # all of the above, plus typecheck and the pack's tests
+bun scripts/pack-vocabulary.ts <name> --write
+bun scripts/pack-vocabulary.ts <name>
+bun scripts/pack-conformance.ts <name>
+scripts/ci-local.sh --only packs
 ```
 
 "Leaves core alone" means that composing the pack onto the default bundle changes no row of the
