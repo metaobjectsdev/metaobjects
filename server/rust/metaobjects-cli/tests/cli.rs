@@ -832,6 +832,7 @@ fn an_ejected_generator_builds_and_writes_what_the_shipped_one_writes() {
         p.read("generated/shop/src/order.rs")
             .contains("pub const fn symbol(self)")
     );
+    proof::prove("own/eject");
 }
 
 /// Point the project's owned crate at this checkout's engine, offline.

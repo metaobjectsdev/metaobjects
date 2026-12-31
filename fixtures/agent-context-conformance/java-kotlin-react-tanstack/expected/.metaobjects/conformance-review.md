@@ -160,7 +160,7 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   hunt hand-rolled unique constraints or raw-SQL partial/functional unique indexes it models.
 - *Layers: model, persistence.* **`identity.reference`** (`@references`, `@enforce`) — hunt hand-written FK constraints /
   reference enforcement the reference identity already declares.
-- *Layers: persistence.* **`index.lookup`** (keys off `@fields` XOR `@expr` — exactly one, never both; physical escapes `@using`/`@where`/`@orders`) —
+- *Layers: persistence.* Generated in Kotlin only: a hand-written copy in the other ports' code is expected. **`index.lookup`** (keys off `@fields` XOR `@expr` — exactly one, never both; physical escapes `@using`/`@where`/`@orders`) —
   a NON-unique retrieval index (uniqueness is what distinguishes it from `identity.secondary`);
   hunt hand-created lookup / recency indexes (`CREATE INDEX …`) it models.
 - *Layers: model, persistence.* **`origin.aggregate`** (`@agg`, `@of`, `@via`, `@filter`) — `@agg`: `count`/`sum`/`avg`/`min`/`max`
@@ -175,6 +175,8 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
 - *Layers: model, persistence.* **`origin.first`** (`@of`, `@via`, `@orderBy`, `@filter`; `@orderBy` REQUIRED) — hunt a hand
   argmax-style "one related row's column" projection — a `DISTINCT ON … ORDER BY` or correlated
   `ORDER BY … LIMIT 1` — a first origin models (nullable). `origin.base` is the abstract base.
+- *Layers: model, persistence.* **`origin.function`** — hunt a derived column computed by a hand-called SQL function that a
+  function origin declares.
 - *Layers: model, api, service, client.* **`validator.required` / `validator.length` / `validator.numeric` / `validator.array` /
   `validator.regex`** — hunt hand field-level validation (presence, length, numeric range,
   array bounds, `@pattern` regex) the validator subtypes model. `validator.base` is the
@@ -378,7 +380,6 @@ No port of this project generates them (each says where it is generated). Neithe
 job is a finding.
 
 - **Document-store and search-index sources** (in no port). No generator writes from these sources yet; a hand-written adapter is expected.
-- **Function-call derived fields** (in TypeScript, C# and Python only). The subtype is registered only in the ports that implement it; a model using it does not load elsewhere, so a hand-written column there is expected.
 - **Business rules enforced in a generated service layer** (in TypeScript and Rust only). The vocabulary still loads and `verify` still checks it; a hand-written service is expected in a port with no service generator, and is not an adopter defect. Do NOT audit for the generated shape there.
 - **A typed client of an API's declared operations** (in TypeScript only). Only TypeScript generates it today; the other ports' clients are planned. A hand-written client in another port is expected, and is not an adopter defect.
 - **Persistence-free contract types** (in TypeScript, C# and Rust only). A port without this generator has no contract types to point at: hand-written operation input and output types there are expected. The declarations still drive `verify`.

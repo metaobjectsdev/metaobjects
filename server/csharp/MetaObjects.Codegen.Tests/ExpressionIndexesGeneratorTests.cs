@@ -35,6 +35,7 @@ public sealed class ExpressionIndexesGeneratorTests
         Assert.Contains("CREATE INDEX IF NOT EXISTS \"ix_tickets_email_trgm\" ON \"support\".\"tickets\" USING gin (email gin_trgm_ops);", sql);
         Assert.Contains("CREATE UNIQUE INDEX IF NOT EXISTS \"ux_tickets_lower_email\" ON \"support\".\"tickets\" (lower(email)) WHERE status = 'open';", sql);
         Assert.DoesNotContain("ix_tickets_status", sql);
+        Proof.Case("own/expression-indexes");
     }
 
     private static string Sql(string model)

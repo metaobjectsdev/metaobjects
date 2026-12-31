@@ -12,6 +12,7 @@ import com.metaobjects.object.MetaObject;
 import com.metaobjects.object.value.ValueObject;
 import com.metaobjects.registry.ObjectClassRegistry;
 import com.metaobjects.loader.uri.URIHelper;
+import com.metaobjects.testsupport.Proof;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -181,6 +182,7 @@ final class MySqlObjectManagerTest {
         } finally {
             omdb.releaseConnection(oc);
         }
+        Proof.proveCase("own/mysql-runtime");
     }
 
     private static ValueObject only(Collection<?> rows) {

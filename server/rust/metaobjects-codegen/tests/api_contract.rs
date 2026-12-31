@@ -1508,6 +1508,9 @@ fn run_corpus(c: &Corpus) {
         c.tag,
         faults.join("\n")
     );
+    if c.tag == "list-query" {
+        proof::prove("own/list-query-generated");
+    }
 }
 
 #[test]

@@ -197,6 +197,7 @@ public sealed class EjectEndToEndTests : IDisposable
             "--generators", "entity,names");
         Assert.True(verifyExit == 0, $"verify --codegen failed (exit {verifyExit}):\n{verifyOutput}");
         Assert.Contains("OK", verifyOutput);
+        Proof.Case("own/eject");
     }
 
     /// <summary>Swap the scaffold's MetaObjects.Codegen PackageReference for a

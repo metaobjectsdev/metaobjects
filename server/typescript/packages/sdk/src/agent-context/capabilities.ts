@@ -1,12 +1,9 @@
 // The capability list the MetaObjects skills share (`agent-context/shared/capabilities.yaml`):
-// loading it, checking it is whole against the two registries, joining each row's ports from
-// them, and rendering the generated blocks the skill pages carry.
+// loading it, checking it is whole against the two registries, joining each row with the
+// ports it reaches, and rendering the generated blocks the skill pages carry.
 //
-// Which ports reach a capability is derived wherever it can be: a row naming generators reaches
-// the ports that ship one of them (fixtures/generator-registry-conformance/registry.json, which
-// every port's conformance test holds to its real generator list), and a row naming only types
-// reaches the ports the type registry says consume them. Only a behaviour row (a capability inside
-// a shared generator, a runtime or a command) types its ports, once, beside the evidence for it.
+// Which ports reach a capability is never typed: it is every port without a `missing` or `refused`
+// gap in the row, and scripts/port-answers.mjs holds each gap to that port's own test run (ADR-0078).
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
@@ -65,8 +62,9 @@ export interface CapabilityRow {
   section?: string;
   types?: string[];
   generators?: string[];
-  /** Typed only on a behaviour row; `[]` means no port. */
-  ports?: string[];
+  /** Every port loads and checks the words, and no tool writes code from them. */
+  loadsOnly?: boolean;
+  /** The code or test of a behaviour row: a capability inside a shared generator, a runtime or a command. */
   evidence?: string[];
   aliases?: string[];
   hunt?: string;
@@ -75,8 +73,10 @@ export interface CapabilityRow {
   notAGap?: boolean;
   /** The requirements-ledger nodes the row covers (a node name, or a dotted suffix of its address). */
   requirements?: string[];
-  /** The shared test cases that prove it (ADR-0078), as patterns under `fixtures/`. */
+  /** The shared test cases that prove it (ADR-0078), as patterns under `fixtures/`, or `own/<name>`. */
   proof?: string[];
+  /** The folder under `packs/` it lives in, instead of `proof`: a pack is no language's own. */
+  pack?: string;
   /** Why a language does not pass them all, keyed by language or a comma-separated list. */
   gaps?: Record<string, unknown>;
   /** The `.metaobjects/config.json` settings it answers to, dotted. */
@@ -109,8 +109,8 @@ export interface TypeRegistryEntry {
 }
 
 const ROW_KEYS = new Set([
-  "id", "capability", "section", "types", "generators", "ports", "evidence", "aliases", "hunt",
-  "whenMissing", "notAGap", "requirements", "proof", "gaps", "settings", "commands",
+  "id", "capability", "section", "types", "generators", "loadsOnly", "evidence", "aliases", "hunt",
+  "whenMissing", "notAGap", "requirements", "proof", "pack", "gaps", "settings", "commands",
 ]);
 
 export function loadCapabilityList(contentRoot: string): CapabilityList {
@@ -148,7 +148,6 @@ export function checkCapabilityList(
   const problems: string[] = [];
   const subtypes = new Set(registry.map(typeKey));
   const generators = new Set(Object.keys(manifest.generators));
-  const ports = new Set(manifest.ports);
   const sections = new Set(list.sections.map((s) => s.id));
   const layers = new Set(Object.values(manifest.generators).map((g) => g.layer));
   for (const s of list.sections) {
@@ -178,18 +177,8 @@ export function checkCapabilityList(
     for (const e of row.evidence ?? []) {
       if (!existsSync(join(repoRoot, e))) problems.push(`${at}: evidence ${e} does not exist`);
     }
-    if (row.ports !== undefined) {
-      if ((row.evidence ?? []).length === 0) problems.push(`${at}: a typed ports list needs evidence`);
-      for (const p of row.ports) if (!ports.has(p)) problems.push(`${at}: unknown port ${p}`);
-      const gens = row.generators ?? [];
-      if (gens.length > 0) {
-        const reach = new Set(gens.flatMap((g) => manifest.generators[g]?.ports ?? []));
-        for (const p of row.ports) {
-          if (!reach.has(p)) problems.push(`${at}: claims ${p}, which ships none of its generators`);
-        }
-      }
-    } else if ((row.generators ?? []).length === 0 && (row.types ?? []).length === 0) {
-      problems.push(`${at}: names no generator, no type and no ports`);
+    if ([row.generators, row.types, row.evidence].every((l) => (l ?? []).length === 0)) {
+      problems.push(`${at}: names no generator, no type and no evidence`);
     }
   }
 
@@ -235,44 +224,36 @@ function rowLayers(
   return order.filter((l) => all.has(l));
 }
 
-/** Join every row's ports from the registries, and (given the ledger) each row's non-live status. */
-export function joinCapabilities(
-  list: CapabilityList,
-  manifest: GeneratorManifest,
-  registry: TypeRegistryEntry[],
-  ledger?: Ledger,
-): JoinedCapabilities {
+/** The gap states in which a port does not have the capability at all. */
+const WITHOUT_IT = new Set(["missing", "refused"]);
+/** Every pack is a TypeScript pack (ADR-0069). */
+const PACK_PORT = "typescript";
+
+/** The ports a row reaches: every one its gaps do not rule out. One gap may name several ports (`java, kotlin`). */
+function reachedPorts(row: CapabilityRow, order: string[]): string[] {
+  if (row.loadsOnly === true) return [];
+  if (row.pack !== undefined) return [PACK_PORT];
+  const without = new Set(Object.entries(row.gaps ?? {})
+    .filter(([, gap]) => WITHOUT_IT.has((gap as { state?: string } | null)?.state ?? ""))
+    .flatMap(([ports]) => ports.split(",").map((p) => p.trim())));
+  return order.filter((p) => !without.has(p));
+}
+
+/** Join every row with the ports it reaches, and (given the ledger) each row's non-live status. */
+export function joinCapabilities(list: CapabilityList, manifest: GeneratorManifest, ledger?: Ledger): JoinedCapabilities {
   const order = manifest.ports;
-  const byKey = new Map(registry.map((t) => [typeKey(t), t]));
   const layerOrder = manifestLayers(manifest);
   const sectionLayers = new Map(list.sections.map((s) => [s.id, s.layers]));
   const rows = list.rows.map((row): JoinedRow => {
     const gens = row.generators ?? [];
     const types = row.types ?? [];
-    let kind: RowKind;
-    let ports: string[];
-    if (row.ports !== undefined) {
-      kind = "behaviour";
-      ports = order.filter((p) => row.ports!.includes(p));
-    } else if (gens.length > 0) {
-      kind = "generator";
-      ports = order.filter((p) => gens.some((g) => manifest.generators[g]?.ports.includes(p)));
-    } else {
-      kind = "vocabulary";
-      ports = order.filter((p) =>
-        types.every((t) => {
-          const e = byKey.get(t);
-          const limit = e?.ports ?? e?.implementedIn;
-          return limit === undefined || limit.includes(p);
-        }),
-      );
-    }
+    const kind: RowKind = gens.length > 0 ? "generator" : (row.evidence ?? []).length > 0 ? "behaviour" : "vocabulary";
     const note = ledger === undefined ? undefined : ledgerNote(row, ledger);
     return {
       id: row.id,
       capability: row.capability,
       kind,
-      ports,
+      ports: reachedPorts(row, order),
       types,
       generators: gens,
       ...(row.whenMissing ? { whenMissing: row.whenMissing.trim() } : {}),
@@ -285,7 +266,7 @@ export function joinCapabilities(
   return {
     $comment:
       "GENERATED from agent-context/shared/capabilities.yaml joined with " +
-      `${GENERATOR_MANIFEST_PATH}, ${TYPE_REGISTRY_PATH} and the requirements ledger. Do not edit: run ` +
+      `${GENERATOR_MANIFEST_PATH} and the requirements ledger. Do not edit: run ` +
       "bun server/typescript/packages/sdk/scripts/build-agent-context-shared.ts",
     ports: order,
     rows,
@@ -517,7 +498,7 @@ export function buildAgentContextShared(repoRoot: string, ledger: Ledger): Map<s
   const list = loadCapabilityList(contentRoot);
   const manifest = loadGeneratorManifest(repoRoot);
   const registry = loadTypeRegistry(repoRoot);
-  const joined = joinCapabilities(list, manifest, registry, ledger);
+  const joined = joinCapabilities(list, manifest, ledger);
   const problems = [
     ...checkCapabilityList(list, manifest, registry, repoRoot),
     ...checkLedgerLinks(list, ledger, new Map(joined.rows.map((r) => [r.id, r.ports]))),

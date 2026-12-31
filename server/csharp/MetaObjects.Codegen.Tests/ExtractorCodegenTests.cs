@@ -227,6 +227,7 @@ public sealed class ExtractorCodegenTests
         // non-@required single nested, present -> populates.
         var shipTo = order.GetType().GetProperty("ShipTo")!.GetValue(order)!;
         Assert.Equal("Grace", shipTo.GetType().GetProperty("Name")!.GetValue(shipTo));
+        Proof.Case("own/extractor");
     }
 
     [Fact]

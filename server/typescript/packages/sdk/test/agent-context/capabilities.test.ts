@@ -39,7 +39,7 @@ describe("the shared capability list holds", () => {
 
   test("every registered subtype and generator is in a row, and every name in it is real", () => {
     expect(checkCapabilityList(list, manifest, registry, REPO_ROOT)).toEqual([]);
-    const ports = new Map(joinCapabilities(list, manifest, registry, LEDGER).rows.map((r) => [r.id, r.ports]));
+    const ports = new Map(joinCapabilities(list, manifest, LEDGER).rows.map((r) => [r.id, r.ports]));
     expect(checkLedgerLinks(list, LEDGER, ports)).toEqual([]);
   });
 
@@ -67,30 +67,31 @@ describe("the join", () => {
     sections: [], rows, unlisted: {}, noCapability: {}, uncoveredRequirements: {},
   });
 
-  test("a generator row reaches the ports that ship one of its generators", () => {
-    const j = joinCapabilities(list([{ id: "r", capability: "R", generators: ["a", "b"] }]), manifest, registry);
-    expect(j.rows[0]!.ports).toEqual(["typescript", "rust"]);
+  const ports = (row: Partial<CapabilityList["rows"][number]>): string[] =>
+    joinCapabilities(list([{ id: "r", capability: "R", ...row }]), manifest).rows[0]!.ports;
+
+  test("a row reaches every port its gaps do not rule out", () => {
+    const why = "Not built.";
+    expect(ports({ types: ["origin.function"] })).toEqual(["typescript", "csharp", "rust"]);
+    expect(ports({ generators: ["a"], gaps: { csharp: { state: "missing", why }, rust: { state: "refused", why } } })).toEqual(["typescript"]);
+    expect(ports({ generators: ["a"], gaps: { "csharp, rust": { state: "missing", why } } })).toEqual(["typescript"]);
+    expect(ports({ evidence: ["x"], gaps: { csharp: { state: "partly", why, without: ["c"] }, rust: { state: "untested", why } } }))
+      .toEqual(["typescript", "csharp", "rust"]);
   });
 
-  test("a vocabulary row reaches the ports the registry says consume it", () => {
-    const j = joinCapabilities(list([{ id: "r", capability: "R", types: ["origin.function"] }]), manifest, registry);
-    expect(j.rows[0]!.ports).toEqual(["csharp"]);
+  test("words no tool writes code from reach no port, and a pack is a TypeScript one", () => {
+    expect(ports({ types: ["field.string"], loadsOnly: true })).toEqual([]);
+    expect(ports({ evidence: ["x"], pack: "aws" })).toEqual(["typescript"]);
   });
 
-  test("a typed ports list wins and keeps manifest order", () => {
-    const j = joinCapabilities(list([{ id: "r", capability: "R", ports: ["rust", "typescript"], evidence: ["x"] }]), manifest, registry);
-    expect(j.rows[0]!.kind).toBe("behaviour");
-    expect(j.rows[0]!.ports).toEqual(["typescript", "rust"]);
-  });
-
-  test("an unlisted generator, an unknown type and a port claim past the generators are refused", () => {
+  test("an unlisted generator, an unknown type and a typed ports list are refused", () => {
     const problems = checkCapabilityList(
-      list([{ id: "r", capability: "R", generators: ["a"], types: ["field.nope"], ports: ["rust"], evidence: ["package.json"] }]),
+      list([{ id: "r", capability: "R", generators: ["a"], types: ["field.nope"], ports: ["rust"] } as CapabilityList["rows"][number]]),
       manifest, registry, REPO_ROOT,
     );
     expect(problems).toContain("generator b is in no capability row (add one, or list it under unlisted with a reason)");
     expect(problems).toContain("row r: type field.nope is not in fixtures/registry-conformance/expected-registry.json");
-    expect(problems).toContain("row r: claims rust, which ships none of its generators");
+    expect(problems).toContain("row r: unknown key ports");
     expect(problems.some((p) => p.startsWith("subtype field.string"))).toBe(true);
   });
 });
@@ -211,7 +212,7 @@ describe("the claim lint", () => {
   // the status is still flagged.
   test("a port claim about a capability whose ledger promise is not live must say its status", () => {
     const list = loadCapabilityList(CONTENT_ROOT);
-    const live = joinCapabilities(list, loadGeneratorManifest(REPO_ROOT), loadTypeRegistry(REPO_ROOT), LEDGER);
+    const live = joinCapabilities(list, loadGeneratorManifest(REPO_ROOT), LEDGER);
     const target = live.rows
       .filter((r) => r.ledger === undefined && r.types.length > 0 && r.ports.length === live.ports.length)
       .map((r) => ({ row: r, refs: list.rows.find((l) => l.id === r.id)!.requirements ?? [] }))

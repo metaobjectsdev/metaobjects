@@ -1,5 +1,5 @@
 {
-  "$comment": "GENERATED from agent-context/shared/capabilities.yaml joined with fixtures/generator-registry-conformance/registry.json, fixtures/registry-conformance/expected-registry.json and the requirements ledger. Do not edit: run bun server/typescript/packages/sdk/scripts/build-agent-context-shared.ts",
+  "$comment": "GENERATED from agent-context/shared/capabilities.yaml joined with fixtures/generator-registry-conformance/registry.json and the requirements ledger. Do not edit: run bun server/typescript/packages/sdk/scripts/build-agent-context-shared.ts",
   "ports": [
     "typescript",
     "csharp",
@@ -455,24 +455,6 @@
       ]
     },
     {
-      "id": "field-cut-stubs",
-      "capability": "The cut field stubs",
-      "kind": "behaviour",
-      "ports": [],
-      "types": [],
-      "generators": [],
-      "whenMissing": "Removed stubs; never recommend them.",
-      "notAGap": true,
-      "hunt": "**CALIBRATION — cut subtypes:** `field.byte`, `field.short`, `field.class` are\nnon-functional removed stubs. **Do NOT audit for them and never recommend them.**",
-      "layers": [
-        "model",
-        "api",
-        "persistence",
-        "service",
-        "client"
-      ]
-    },
-    {
       "id": "source-rdb",
       "capability": "Relational sources and physical names",
       "kind": "vocabulary",
@@ -611,14 +593,14 @@
         "csharp",
         "java",
         "kotlin",
-        "python",
-        "rust"
+        "python"
       ],
       "types": [
         "relationship.association",
         "relationship.base"
       ],
       "generators": [],
+      "whenMissing": "Declare the relationship all the same: projections and the generated foreign keys read it. The hand-written read of the related records is expected.",
       "notAGap": false,
       "hunt": "**1:N / N:1** (`@cardinality`, `@objectRef`) — hunt hand-written FK joins and type-unsafe\nfinders the cardinality + target reference already model.",
       "layers": [
@@ -796,16 +778,13 @@
       "ports": [
         "typescript",
         "csharp",
-        "java",
-        "kotlin",
-        "python",
-        "rust"
+        "kotlin"
       ],
       "types": [
         "index.lookup"
       ],
       "generators": [],
-      "notAGap": false,
+      "notAGap": true,
       "hunt": "**`index.lookup`** (keys off `@fields` XOR `@expr` — exactly one, never both; physical escapes `@using`/`@where`/`@orders`) —\na NON-unique retrieval index (uniqueness is what distinguishes it from `identity.secondary`);\nhunt hand-created lookup / recency indexes (`CREATE INDEX …`) it models.",
       "layers": [
         "persistence"
@@ -929,13 +908,16 @@
       "ports": [
         "typescript",
         "csharp",
-        "python"
+        "java",
+        "kotlin",
+        "python",
+        "rust"
       ],
       "types": [
         "origin.function"
       ],
       "generators": [],
-      "whenMissing": "The subtype is registered only in the ports that implement it; a model using it does not load elsewhere, so a hand-written column there is expected.",
+      "whenMissing": "Every port loads and checks it. The view that calls the function comes from `meta migrate`, and only on Postgres; a hand-written column is expected on another database.",
       "notAGap": false,
       "hunt": "**`origin.function`** — hunt a derived column computed by a hand-called SQL function that a\nfunction origin declares.",
       "layers": [
@@ -1126,7 +1108,8 @@
         "csharp",
         "java",
         "kotlin",
-        "python"
+        "python",
+        "rust"
       ],
       "types": [
         "template.prompt"
@@ -1369,7 +1352,7 @@
     {
       "id": "business-rules-services",
       "capability": "Business rules enforced in a generated service layer",
-      "kind": "behaviour",
+      "kind": "generator",
       "ports": [
         "typescript",
         "rust"
@@ -1648,6 +1631,32 @@
       "types": [],
       "generators": [],
       "whenMissing": "Only TypeScript reads `.metaobjects/settings.json` (ADR-0070), and the config pack is a TypeScript pack (ADR-0069): the files are written by the Node `meta gen` for a project in any language.",
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "deploy-terraform-aws",
+      "capability": "Terraform for AWS (one stack per environment, target and system - Aurora, S3 and SQS), from the same model as Railway, Compose and systemd (terraform-aws pack, preview)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "The terraform-aws pack is a TypeScript pack (ADR-0069) that the Node `meta gen` runs for an app in any language. It writes no compute for the apps themselves, and is a preview: no test applies its files to a real AWS account.",
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "record-codecs",
+      "capability": "Readers and writers for record files - JSON, JSONL, key=value and Markdown lists (files pack `recordCodecFile()`, preview)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "The files pack is a TypeScript pack (ADR-0069) and writes TypeScript: in another language, read and write these files by hand.",
       "notAGap": false,
       "layers": []
     },
@@ -2597,7 +2606,9 @@
       "capability": "MySQL as a codegen dialect",
       "kind": "behaviour",
       "ports": [
-        "typescript"
+        "typescript",
+        "csharp",
+        "kotlin"
       ],
       "types": [],
       "generators": [],

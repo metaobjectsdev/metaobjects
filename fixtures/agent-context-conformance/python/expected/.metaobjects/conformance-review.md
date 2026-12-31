@@ -157,9 +157,6 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   hunt hand-rolled unique constraints or raw-SQL partial/functional unique indexes it models.
 - *Layers: model, persistence.* **`identity.reference`** (`@references`, `@enforce`) — hunt hand-written FK constraints /
   reference enforcement the reference identity already declares.
-- *Layers: persistence.* **`index.lookup`** (keys off `@fields` XOR `@expr` — exactly one, never both; physical escapes `@using`/`@where`/`@orders`) —
-  a NON-unique retrieval index (uniqueness is what distinguishes it from `identity.secondary`);
-  hunt hand-created lookup / recency indexes (`CREATE INDEX …`) it models.
 - *Layers: model, persistence.* **`origin.aggregate`** (`@agg`, `@of`, `@via`, `@filter`) — `@agg`: `count`/`sum`/`avg`/`min`/`max`
   (numeric reduces over `@of`), `any`/`all` (predicate quantifiers over `@filter`; `@of` forbidden),
   `collect` (array rollup of `@of` into an `isArray` field; `@distinct`/`@orderBy` collect-only).

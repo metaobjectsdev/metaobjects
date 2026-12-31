@@ -90,6 +90,7 @@ classify it (using the classification scheme in `SKILL.md`) and route the cutove
   means; it creates no index, which `index.lookup` does); it is a dotted
   attr name but canonical JSON still authors it WITH the sigil:
   `"@db.indexed": true`.
+
 - **CALIBRATION — cut subtypes:** `field.byte`, `field.short`, `field.class` are
   non-functional removed stubs. **Do NOT audit for them and never recommend them.**
 
@@ -148,6 +149,7 @@ classify it (using the classification scheme in `SKILL.md`) and route the cutove
 
 - **1:N / N:1** (`@cardinality`, `@objectRef`) — hunt hand-written FK joins and type-unsafe
   finders the cardinality + target reference already model.
+  - **CALIBRATION — read in TypeScript, C#, Java, Kotlin and Python; not in Rust.** Declare the relationship all the same: projections and the generated foreign keys read it. The hand-written read of the related records is expected.
 - **M:N** (`@through`) — hunt hand junction-table queries where `@through` + the junction's
   two `identity.reference` children generate the traversal.
 - **Self-join** (`@symmetric`, `@sourceRefField`) — hunt hand-coded self-join / graph queries
@@ -192,7 +194,6 @@ classify it (using the classification scheme in `SKILL.md`) and route the cutove
   `ORDER BY … LIMIT 1` — a first origin models (nullable). `origin.base` is the abstract base.
 - **`origin.function`** — hunt a derived column computed by a hand-called SQL function that a
   function origin declares.
-  - **CALIBRATION — read in TypeScript, C# and Python; not in Java, Kotlin and Rust.** The subtype is registered only in the ports that implement it; a model using it does not load elsewhere, so a hand-written column there is expected.
 
 Distinct from the per-aggregate `@filter` above, an **object-level `@filter` on
 `object.projection`** row-scopes the WHOLE view (outer `WHERE`) — hunt a hand-written
@@ -287,7 +288,7 @@ below say which ports generate from it.
   state, runs the hand-written body, and makes the guarded update; a declared command or query
   is a shell whose body you write. On Cloudflare D1 (`interactiveTransactions: false`) a
   declared command is refused (`ERR_STORE_NO_INTERACTIVE_TX`) and generation fails.
-  - **CALIBRATION — available in TypeScript and Rust; not in C#, Java, Kotlin and Python.** The vocabulary still loads and `verify` still checks it; a hand-written service is expected in a port with no service generator, and is not an adopter defect. Do NOT audit for the generated shape there.
+  - **CALIBRATION — generated in TypeScript and Rust; not in C#, Java, Kotlin and Python.** The vocabulary still loads and `verify` still checks it; a hand-written service is expected in a port with no service generator, and is not an adopter defect. Do NOT audit for the generated shape there.
 - **Declared commands and queries** (`operation.command` / `operation.query` under an
   `api.operational`, `binding.rest`) — hunt a hand-written endpoint whose path, input, output,
   permission and business errors the model could declare: the routes, the input checks, the

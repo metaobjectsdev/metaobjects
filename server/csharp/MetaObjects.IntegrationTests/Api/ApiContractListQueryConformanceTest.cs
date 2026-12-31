@@ -24,6 +24,7 @@ public sealed class ApiContractListQueryConformanceTest
         await server.ApplySeedAsync();
         await RunAsync(scenario, server.BaseUrl);
         Proof.File(scenarioPath);
+        Proof.Case("own/list-query-generated");
     }
 
     private static IEnumerable<string> AllScenarioPaths() =>

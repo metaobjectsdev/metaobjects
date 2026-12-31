@@ -80,7 +80,7 @@ describe("status", () => {
     const note = ledgerNote(r, LEDGER)!;
     expect(note.status).toBe("planned");
     expect(ledgerSentence(note)).toBe("MetaObjects' requirements ledger says Beta (`beta`) is planned: do not present it as shipped.");
-    const joined = joinCapabilities(list([r]), { ports: ["typescript"], generators: {} }, [], LEDGER);
+    const joined = joinCapabilities(list([r]), { ports: ["typescript"], generators: {} }, LEDGER);
     expect(joined.rows[0]!.ledger?.status).toBe("planned");
     expect(ledgerNote(row("live", ["alpha"]), LEDGER)).toBeUndefined();
   });

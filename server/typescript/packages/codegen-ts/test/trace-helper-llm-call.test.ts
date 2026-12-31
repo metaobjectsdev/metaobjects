@@ -25,6 +25,7 @@ import { makeRenderContext } from "../src/render-context.js";
 import { buildPkMap } from "../src/pk-resolver.js";
 import { buildRelationMap } from "../src/relation-resolver.js";
 import type { EmittedFile, GenContext } from "../src/generator.js";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 setDefaultTimeout(COMPILE_TEST_TIMEOUT_MS);
 
@@ -225,5 +226,6 @@ describe("trace-helper writes its call loop into the project", () => {
       expect(row.voRequest).toEqual({ question: "why" });
       expect(row.voResponse).toEqual({ answer: "42" });
     });
+    proveCase("own/trace-helper");
   });
 });

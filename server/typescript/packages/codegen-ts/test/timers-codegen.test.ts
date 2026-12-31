@@ -32,6 +32,7 @@ import { defineConfig, runGen } from "../src/index.js";
 import { screenActionsOf } from "../src/screen-actions.js";
 import { screensPlacesModelOf, screenWordRecordRulesOf } from "../src/screens-places-walk.js";
 import { makeScratchDir, removeTree } from "../src/scratch-dir.js";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 const MODEL_JSON = JSON.stringify({
   "metadata.root": {
@@ -184,6 +185,7 @@ describe("timers.generate in codegen-ts", () => {
     const projQueries = on.get("acme/shipping/ShipmentSummary.queries.ts")!;
     expect(projQueries).toContain('return timed("acme::shipping::ShipmentSummary", "findById", async () => {');
     expect(projQueries).toContain('return timed("acme::shipping::ShipmentSummary", "list", async () => {');
+    proveCase("own/timers-data-access");
   });
 
   test("existing examples regenerate byte-identically when timers setting is absent", () => {
