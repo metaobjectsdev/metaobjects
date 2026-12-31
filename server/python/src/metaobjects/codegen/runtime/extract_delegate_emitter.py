@@ -42,6 +42,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from . import fr010_field_mapping as fm
+from metaobjects.codegen.field_names import check_field_collisions, python_field_name
 from metaobjects.codegen.value_objects import local_name
 from metaobjects.codegen.writer import PyWriter
 from metaobjects.meta.core.field import field_constants as fc
@@ -178,8 +179,9 @@ def _write_one_mirror(w: PyWriter, vo: MetaData, root: MetaData) -> None:
         "(``None`` where the value was lost or malformed).",
     )
     fields = fm.fields(vo)
+    check_field_collisions(vo.name, [f.name for f in fields])
     for f in fields:
-        w.line(f"{f.name}: {_nested_mirror_type(f, root)} = None")
+        w.line(f"{python_field_name(f.name)}: {_nested_mirror_type(f, root)} = None")
     if not fields:
         w.line("pass")
     w.dedent()
@@ -208,12 +210,13 @@ def _write_one_mapper(w: PyWriter, vo: MetaData, root: MetaData) -> None:
     w.dedent()
     w.open(f"return {mirror}(")
     for f in fm.fields(vo):
+        py_name = python_field_name(f.name)
         arg = _mapper_arg(f, root)
         if arg is None:
             # An unresolved @objectRef: the slot stays None, and says why.
-            w.line(f"{f.name}=None,  # unresolved @objectRef")
+            w.line(f"{py_name}=None,  # unresolved @objectRef")
         else:
-            w.line(f"{f.name}={arg},")
+            w.line(f"{py_name}={arg},")
     w.close(")")
     w.dedent()
 

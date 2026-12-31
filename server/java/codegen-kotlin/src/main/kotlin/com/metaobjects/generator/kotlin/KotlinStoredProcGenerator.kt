@@ -314,7 +314,7 @@ open class KotlinStoredProcGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             w.line("const val PROC_NAME = $procNameExpr")
             w.blank()
             w.doc("Call the procedure and map result rows into [$shortName].")
-            val paramSig = params.joinToString(", ") { f -> "${f.name}: ${kotlinParamTypeFqn(f)}" }
+            val paramSig = params.joinToString(", ") { f -> "${KotlinNaming.propertyIdent(f.name)}: ${kotlinParamTypeFqn(f)}" }
             w.block("fun call($paramSig): List<$shortName> = transaction {") {
                 w.line("val results = mutableListOf<$shortName>()")
                 // SQL + placeholder list — empty parens when no params.
@@ -338,7 +338,7 @@ open class KotlinStoredProcGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                             w.line(
                                 CodeWriter.list(
                                     "results.add($shortName(",
-                                    resultFields.map { rf -> "${rf.name} = ${rsGetterCall(rf, columnExpr(shortName, rf))}" },
+                                    resultFields.map { rf -> "${KotlinNaming.propertyIdent(rf.name)} = ${rsGetterCall(rf, columnExpr(shortName, rf))}" },
                                     "))",
                                 ),
                             )

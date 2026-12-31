@@ -267,14 +267,49 @@ export function singleRowVarName(entityName: string, collectionVarName: string):
   return bare === collectionVarName || TS_RESERVED_WORDS.has(bare) ? `${bare}Row` : bare;
 }
 
-/** Words a TypeScript `const` binding cannot be named (ECMAScript reserved words, strict mode included). */
+/** Words a TypeScript `const` or parameter binding cannot be named (ECMAScript reserved words, strict mode included). */
 export const TS_RESERVED_WORDS: ReadonlySet<string> = new Set([
-  "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete",
-  "do", "else", "enum", "export", "extends", "false", "finally", "for", "function", "if", "implements",
+  "arguments", "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete",
+  "do", "else", "enum", "eval", "export", "extends", "false", "finally", "for", "function", "if", "implements",
   "import", "in", "instanceof", "interface", "let", "new", "null", "package", "private", "protected",
   "public", "return", "static", "super", "switch", "this", "throw", "true", "try", "typeof", "var",
   "void", "while", "with", "yield",
 ]);
+
+/**
+ * A metadata field name as a safe TypeScript parameter identifier: unchanged for ordinary
+ * names, or suffixed with `Value` when it is a JS/TS reserved word or collides with a fixed
+ * local parameter in the generated function (`db`, `patch`, `opts`, ...).
+ */
+export function safeParamName(name: string, reservedLocals?: ReadonlySet<string>): string {
+  return TS_RESERVED_WORDS.has(name) || reservedLocals?.has(name) ? `${name}Value` : name;
+}
+
+/**
+ * Map every field in `fieldNames` to its safe TypeScript parameter identifier, throwing a clear
+ * error naming both declared fields when two distinct fields would collide on one parameter name.
+ */
+export function checkParamCollisions(
+  ownerName: string,
+  fieldNames: readonly string[],
+  reservedLocals?: ReadonlySet<string>,
+): Map<string, string> {
+  const seen = new Map<string, string>();
+  const mapping = new Map<string, string>();
+  for (const field of fieldNames) {
+    const param = safeParamName(field, reservedLocals);
+    const prior = seen.get(param);
+    if (prior !== undefined && prior !== field) {
+      throw new Error(
+        `${ownerName}: fields "${prior}" and "${field}" both map to generated TypeScript parameter "${param}"; ` +
+        "rename one of the fields so they do not collide.",
+      );
+    }
+    seen.set(param, field);
+    mapping.set(field, param);
+  }
+  return mapping;
+}
 
 /**
  * Generated Fastify route-registrar name: camelCase `<entity>Routes`. The routes

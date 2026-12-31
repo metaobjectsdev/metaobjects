@@ -22,7 +22,7 @@ Before changing pillar scope, port parity, or maturity claims, read [`docs/proje
 ## Status
 
 Released versions live in [`CHANGELOG.md`](CHANGELOG.md) and [`examples/showcase/site-payload.json`](examples/showcase/site-payload.json) (latest `1.4.0` / Maven `8.4.0`; merged tree `metamodelVersion` `1.4`).
-Conformance: `fixtures/conformance/` (718 fixtures; 62 shared corpora in total) — before changing conformance claims or checking port matrices, read [`docs/CONFORMANCE.md`](docs/CONFORMANCE.md).
+Conformance: `fixtures/conformance/` (719 fixtures; 63 shared corpora in total) — before changing conformance claims or checking port matrices, read [`docs/CONFORMANCE.md`](docs/CONFORMANCE.md).
 Before checking per-port capabilities, shipped features, or the last-refreshed date, read [`docs/project-status.md#status`](docs/project-status.md#status).
 Before cutting a release or judging a lagging registry version (information, not drift), read [`docs/RELEASING.md#versioning-policy`](docs/RELEASING.md#versioning-policy).
 Before proposing a waiting gate, read [`docs/1.0-readiness.md`](docs/1.0-readiness.md) and [`ADR-0035`](spec/decisions/ADR-0035-one-zero-stability-commitment-and-version-unification.md) Amendment 3 — never reintroduce a waiting gate in any form.

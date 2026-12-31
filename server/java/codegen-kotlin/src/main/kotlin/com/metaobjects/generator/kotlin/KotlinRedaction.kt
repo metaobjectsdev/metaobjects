@@ -81,7 +81,7 @@ object KotlinRedaction {
     fun writeToString(w: KotlinWriter, className: String, properties: List<String>, hidden: Collection<String>) {
         if (!hides(properties, hidden)) return
         w.doc("The value's text, without its credentials.")
-        val shown = properties.filter { it !in hidden }.joinToString(", ") { "$it=\${${KotlinWriter.escapeName(it)}}" }
+        val shown = properties.filter { it !in hidden }.joinToString(", ") { "$it=\${${KotlinNaming.propertyIdent(it)}}" }
         w.line("override fun toString(): String =")
         w.indented { w.line("\"$className($shown)\"") }
     }

@@ -1,5 +1,7 @@
 package com.metaobjects.generator.util;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -50,7 +52,7 @@ public final class JavaIdentifiers {
         "interface", "long", "native", "new", "package", "private", "protected", "public",
         "return", "short", "static", "strictfp", "super", "switch", "synchronized", "this",
         "throw", "throws", "transient", "try", "void", "volatile", "while",
-        "true", "false", "null");
+        "_", "true", "false", "null");
 
     /** The no-argument methods of {@code Object} (JLS 8.10.3). */
     private static final Set<String> OBJECT_NO_ARG_METHODS = Set.of(
@@ -93,6 +95,25 @@ public final class JavaIdentifiers {
      */
     public static String escapeIdentifier(String name) {
         return isKeyword(name) ? name + "_" : name;
+    }
+
+    /**
+     * Refuse an object whose fields map to the same escaped Java member name (for example,
+     * declaring both {@code class} and {@code class_}, which both escape to {@code class_}).
+     * Names the object, both declared fields, and the colliding Java member name.
+     */
+    public static void checkMemberCollisions(String ownerName, Iterable<String> fieldNames) {
+        Map<String, String> seen = new LinkedHashMap<>();
+        for (String field : fieldNames) {
+            String member = escapeMember(field);
+            String prior = seen.putIfAbsent(member, field);
+            if (prior != null && !prior.equals(field)) {
+                throw new IllegalArgumentException(
+                    ownerName + ": fields \"" + prior + "\" and \"" + field
+                        + "\" both map to generated Java member \"" + member
+                        + "\"; rename one of the fields so they do not collide.");
+            }
+        }
     }
 
     /**

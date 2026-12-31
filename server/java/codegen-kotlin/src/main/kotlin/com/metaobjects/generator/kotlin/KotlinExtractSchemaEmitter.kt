@@ -116,7 +116,8 @@ object KotlinExtractSchemaEmitter {
             "All-nullable mirror of [$strictTarget] for tolerant extraction: a partial model",
             "reply still maps. [toStrict] converts it once no `@required` field was lost or malformed.",
         )
-        val properties = fields.map { "val ${it.name}: ${mirrorPropertyType(it)} = null" }
+        KotlinNaming.checkPropertyCollisions(vo.name, fields.map { it.name })
+        val properties = fields.map { "val ${KotlinNaming.propertyIdent(it.name)}: ${mirrorPropertyType(it)} = null" }
         w.block(listOf("data class $mirror", CodeWriter.list("(", properties, ")"), " {")) {
             val names = fields.map { it.name }
             val credentials = fields.filter { KotlinGenUtil.isCredentialField(it) }.map { it.name }
@@ -139,7 +140,7 @@ object KotlinExtractSchemaEmitter {
             } else {
                 w.block("fun toStrict(): $short = $short(", ")") {
                     for (field in fields) {
-                        w.line("${field.name} = ${strictArg(field, vo, provided)},")
+                        w.line("${KotlinNaming.propertyIdent(field.name)} = ${strictArg(field, vo, provided)},")
                     }
                 }
             }
@@ -151,7 +152,7 @@ object KotlinExtractSchemaEmitter {
                     w.line("if (d == null) return null")
                     w.block("return $mirror(", ")") {
                         for (field in fields) {
-                            w.line("${field.name} = ${fromMapArg(field)},")
+                            w.line("${KotlinNaming.propertyIdent(field.name)} = ${fromMapArg(field)},")
                         }
                     }
                 }
@@ -239,7 +240,7 @@ object KotlinExtractSchemaEmitter {
      * generator uses, so the two cannot disagree).
      */
     private fun strictArg(field: MetaField<*>, owner: MetaObject, provided: Fr019SharedEnum.ProvidedEnumConfig): String {
-        val name = field.name
+        val name = KotlinNaming.propertyIdent(field.name)
         val nullable = KotlinGenUtil.isNullableShapeProperty(field)
         // `!!` where the strict property is non-null; a safe call where it may be null.
         val deref = if (nullable) "?" else "!!"

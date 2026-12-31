@@ -48,7 +48,7 @@ public final class RecordComponentNames {
         "interface", "long", "native", "new", "package", "private", "protected", "public",
         "return", "short", "static", "strictfp", "super", "switch", "synchronized", "this",
         "throw", "throws", "transient", "try", "void", "volatile", "while",
-        "true", "false", "null");
+        "_", "true", "false", "null");
 
     /** The no-argument methods of {@code Object} (JLS 8.10.3). */
     static final Set<String> OBJECT_NO_ARG_METHODS = Set.of(

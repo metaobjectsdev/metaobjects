@@ -451,6 +451,11 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
                     annotations += AnnotationUse(KotlinClassName("", annName), SITE_FIELD)
                 }
             }
+            if (KotlinNaming.isRenamedProperty(field.name)) {
+                val wireName = KotlinWriter.str(field.name)
+                annotations += AnnotationUse(JSON_PROPERTY, SITE_PARAM, listOf(wireName))
+                annotations += AnnotationUse(JSON_PROPERTY, SITE_GET, listOf(wireName))
+            }
             annotations += decimalWireAnnotations(field, pkg, declaredRange = obj.subType == MetaObject.SUBTYPE_VALUE)
             annotations += durationWireAnnotations(field, pkg)
             params += PropertyParam(field.name, propType, default, annotations)
@@ -461,8 +466,18 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
         // collectSubtypeFields is empty for a non-TPH entity (the loop is then a no-op).
         for (field in KotlinTphPlan.collectSubtypeFields(obj, loader)) {
             val propType = resolvePropertyType(field, obj, loader).copy(nullable = true)
-            params += PropertyParam(field.name, propType, "null", decimalWireAnnotations(field, pkg) + durationWireAnnotations(field, pkg))
+            val annotations = mutableListOf<AnnotationUse>()
+            if (KotlinNaming.isRenamedProperty(field.name)) {
+                val wireName = KotlinWriter.str(field.name)
+                annotations += AnnotationUse(JSON_PROPERTY, SITE_PARAM, listOf(wireName))
+                annotations += AnnotationUse(JSON_PROPERTY, SITE_GET, listOf(wireName))
+            }
+            annotations += decimalWireAnnotations(field, pkg)
+            annotations += durationWireAnnotations(field, pkg)
+            params += PropertyParam(field.name, propType, "null", annotations)
         }
+
+        KotlinNaming.checkPropertyCollisions(obj.name, params.map { it.name })
 
         // Entity-scoped cross-field validators: class-level Bean Validation on the full create body.
         // Not on the TPH union / a report row / a value object, and never on a PATCH body.
@@ -527,7 +542,7 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
         w.open(head)
         for (p in params) {
             for (annotation in p.annotations) w.line(annotation.write(w))
-            w.line("val ", KotlinWriter.escapeName(p.name), ": ", p.type.write(w), if (p.default == null) "" else " = " + p.default, ",")
+            w.line("val ", KotlinNaming.propertyIdent(p.name), ": ", p.type.write(w), if (p.default == null) "" else " = " + p.default, ",")
         }
         if (hasBody) w.reopen(") {") else w.close(")")
     }
@@ -606,6 +621,7 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
         val self = reserveOwnName(w, pkg, shortName)
         w.doc(GENERATED_DOC)
         val fields = obj.metaFields
+        KotlinNaming.checkPropertyCollisions(obj.name, fields.map { it.name })
         if (fields.isEmpty()) {
             w.line("interface ", self)
         } else {
@@ -614,7 +630,7 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
                     val baseType = resolvePropertyType(field, obj, loader)
                     val nullable = !KotlinGenUtil.isRequiredField(field) || KotlinGenUtil.declaresDbDefault(field)
                     val propType = if (nullable) baseType.copy(nullable = true) else baseType
-                    w.line("val ", KotlinWriter.escapeName(field.name), ": ", propType.write(w))
+                    w.line("val ", KotlinNaming.propertyIdent(field.name), ": ", propType.write(w))
                 }
             }
         }
@@ -984,6 +1000,7 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
         private const val JACKSON_ANNOTATION = "com.fasterxml.jackson.annotation"
         val JSON_IGNORE_PROPERTIES = KotlinClassName(JACKSON_ANNOTATION, "JsonIgnoreProperties")
         val JSON_INCLUDE = KotlinClassName(JACKSON_ANNOTATION, "JsonInclude")
+        val JSON_PROPERTY = KotlinClassName(JACKSON_ANNOTATION, "JsonProperty")
         val JSON_IGNORE = KotlinClassName(JACKSON_ANNOTATION, "JsonIgnore").canonicalName
 
         /** Program D: `@field:Valid` on a value-object member so a parent `@Valid` / whole-bean
@@ -1063,10 +1080,10 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
         w.doc("Fluent builder — lets a JAVA caller set a subset of properties.")
         w.block("class Builder {") {
             for (p in params) {
-                w.line("private var ", KotlinWriter.escapeName(p.name), ": ", p.type.copy(nullable = true).write(w), " = null")
+                w.line("private var ", KotlinNaming.propertyIdent(p.name), ": ", p.type.copy(nullable = true).write(w), " = null")
             }
             for (p in params) {
-                val name = KotlinWriter.escapeName(p.name)
+                val name = KotlinNaming.propertyIdent(p.name)
                 w.blank()
                 w.block("fun $name(v: ${p.type.copy(nullable = true).write(w)}): Builder {") {
                     w.line("this.", name, " = v")
@@ -1078,7 +1095,7 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
             // property. The writer breaks the argument list only between arguments, never inside
             // the message's string literal (#388).
             val args = params.map { p ->
-                val name = KotlinWriter.escapeName(p.name)
+                val name = KotlinNaming.propertyIdent(p.name)
                 if (p.type.isNullable) "$name = $name"
                 else "$name = requireNotNull($name) { ${KotlinWriter.str("${p.name} is required")} }"
             }

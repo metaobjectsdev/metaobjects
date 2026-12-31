@@ -1017,7 +1017,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         appendCreateViewValidation(w, entity, entity.metaFields, createGroup, isTph = false)
         for (field in entity.metaFields) {
             if (createAllowed != null && field.name !in createAllowed) continue
-            appendDecimalRangeCheck(w, field, "dto.${field.name}")
+            appendDecimalRangeCheck(w, field, "dto.${KotlinNaming.propertyIdent(field.name)}")
         }
         // Every issue is listed (never just the first): collected above, answered once.
         w.line("if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)")
@@ -1045,7 +1045,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 val isKey = field.name == pkFieldName || field.name in pkFields
                 if (isKey) {
                     if (KotlinGenUtil.isAssignedPrimaryKeyField(field)) {
-                        w.line("it[${tableObjectName}.${colProp(field.name)}] = dto.${field.name}")
+                        w.line("it[${tableObjectName}.${colProp(field.name)}] = dto.${KotlinNaming.propertyIdent(field.name)}")
                         continue
                     }
                     if (primary == null || KotlinGenUtil.isStoreGeneratedPrimaryKey(primary)) continue
@@ -1077,7 +1077,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 // A key column is never nullable, so an absent value is left to the column's default.
                 w.line(
                     if (isKey && KotlinGenUtil.isNullableShapeProperty(field))
-                        "dto.${field.name}?.let { value -> it[${tableObjectName}.${colProp(field.name)}] = value }"
+                        "dto.${KotlinNaming.propertyIdent(field.name)}?.let { value -> it[${tableObjectName}.${colProp(field.name)}] = value }"
                     else KotlinGenUtil.insertColumnLine("it", tableObjectName, field, api),
                 )
             }
@@ -1519,7 +1519,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // rowTo<Base>: union ResultRow → data class
         w.line("/** GENERATED — map an Exposed ResultRow to the union $shortName data class. */")
         w.open("private fun rowTo${shortName}(row: ResultRow): $shortName = $shortName(")
-        for (field in scalarFields) w.line("${field.name} = row[$table.${colProp(field.name)}],")
+        for (field in scalarFields) w.line("${KotlinNaming.propertyIdent(field.name)} = row[$table.${colProp(field.name)}],")
         w.close(")").blank()
         appendRedactor(w, shortName, creds, strips)
 
@@ -1712,8 +1712,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             }
             w.line("val issues = MetaValidationIssues.Collector()")
             for (field in stCreate) {
-                w.line("issues.addAt(validator.validateValue($validationRef::class.java, \"${field.name}\", dto.${field.name}), \"${field.name}\")")
-                appendDecimalRangeCheck(w, field, "dto.${field.name}")
+                val prop = KotlinNaming.propertyIdent(field.name)
+                w.line("issues.addAt(validator.validateValue($validationRef::class.java, \"${KotlinNaming.propertyName(field.name)}\", dto.$prop), \"${field.name}\")")
+                appendDecimalRangeCheck(w, field, "dto.$prop")
             }
             appendCreateViewValidation(w, st.entity, st.entity.metaFields, stCreateGroup, isTph = true)
             for ((_, rule) in crossFieldRules) {
@@ -1723,7 +1724,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             // vanilla create's is not), so a body that omits it is a 400 here, the same
             // `invalid_type` a missing @required column gets, never a 500 from the insert below.
             for (key in assignedKeys) {
-                w.line("if (dto.$key == null) issues.add(\"invalid_type\", listOf(\"$key\"), \"must not be null\")")
+                w.line("if (dto.${KotlinNaming.propertyIdent(key)} == null) issues.add(\"invalid_type\", listOf(\"$key\"), \"must not be null\")")
             }
             w.line("if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)")
             openTransactionBody(w, valueFree = creds.isNotEmpty())
@@ -2085,7 +2086,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             val vals = createGroup.viewValidatorsByField[field.name] ?: continue
             val nullable = isTph || KotlinGenUtil.isServerOwnedOnCreate(field, entity) ||
                 KotlinGenUtil.isNullableShapeProperty(field)
-            appendViewValidatorsForField(w, field, vals, "dto.${field.name}", isUpdate = false, isNullableValue = nullable)
+            appendViewValidatorsForField(w, field, vals, "dto.${KotlinNaming.propertyIdent(field.name)}", isUpdate = false, isNullableValue = nullable)
         }
     }
 
@@ -2600,7 +2601,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         if (creds.isNotEmpty()) w.open("stripCredentials(").line("objectMapper,")
         w.open("$targetType(")
         for (fname in nav.targetScalarFields) {
-            w.line("$fname = row[${nav.targetTableObj}.${colProp(fname)}],")
+            w.line("${KotlinNaming.propertyIdent(fname)} = row[${nav.targetTableObj}.${colProp(fname)}],")
         }
         w.close(")${if (creds.isNotEmpty()) "," else ""}")
         if (creds.isNotEmpty()) {
@@ -3002,7 +3003,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             if ((field is MapField && !isVoMapColumn(field)) || (field is ObjectField && !isJsonbObjectColumn(field))) continue
             // The column PROPERTY, which the table generator renames when the field name is a
             // member of Exposed's Table (`source` is declared `sourceColumn`). Identity otherwise.
-            w.line("${field.name} = row[${readObj}.${KotlinNaming.safeColumnProperty(field.name, exposedApi())}],")
+            w.line("${KotlinNaming.propertyIdent(field.name)} = row[${readObj}.${KotlinNaming.safeColumnProperty(field.name, exposedApi())}],")
         }
         w.close(")").blank()
     }

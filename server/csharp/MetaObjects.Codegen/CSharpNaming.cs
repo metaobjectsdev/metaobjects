@@ -344,18 +344,82 @@ public static class CSharpNaming
         return vt is not null ? (ScalarFor(vt) ?? "string") : "string";
     }
 
+    /// <summary>All 77 reserved C# keywords (C# language specification §6.4.4).</summary>
+    public static readonly HashSet<string> ReservedKeywords = new(StringComparer.Ordinal)
+    {
+        "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char", "checked", "class", "const",
+        "continue", "decimal", "default", "delegate", "do", "double", "else", "enum", "event", "explicit",
+        "extern", "false", "finally", "fixed", "float", "for", "foreach", "goto", "if", "implicit", "in", "int",
+        "interface", "internal", "is", "lock", "long", "namespace", "new", "null", "object", "operator", "out",
+        "override", "params", "private", "protected", "public", "readonly", "ref", "return", "sbyte", "sealed",
+        "short", "sizeof", "stackalloc", "static", "string", "struct", "switch", "this", "throw", "true", "try",
+        "typeof", "uint", "ulong", "unchecked", "unsafe", "ushort", "using", "virtual", "void", "volatile",
+        "while",
+    };
+
+    /// <summary>
+    /// Escape a lowercase C# identifier (parameter, local, raw-named mirror member) with the
+    /// verbatim <c>@</c> prefix when it is a reserved keyword, or <c>__</c> for a bare discard
+    /// <c>_</c>; returns any other identifier unchanged.
+    /// </summary>
+    public static string EscapeIdentifier(string name) =>
+        name == "_" ? "__" : ReservedKeywords.Contains(name) ? "@" + name : name;
+
     /// <summary>PascalCase the (camelCase) metadata name for a C# member/type identifier.</summary>
     public static string Pascal(string name) =>
         name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..];
 
     /// <summary>
+    /// Whether the default (non-hook) C# property name for <paramref name="field"/> had to be
+    /// escaped to avoid a compile error: CS0542 (member named identically to its enclosing type,
+    /// e.g. <c>Item.item</c> &rarr; <c>Item_</c>) or bare discard <c>_</c> (&rarr; <c>__</c>).
+    /// </summary>
+    public static bool IsAutoEscapedProperty(MetaField field, GenConfig? config = null)
+    {
+        if (config?.PropertyNaming is not null) return false;
+        var prop = Pascal(field.Name);
+        if (prop == "_") return true;
+        return field.Parent is MetaObject owner && string.Equals(prop, ModelClassName(owner), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The C# property name of <paramref name="field"/>: the run's
     /// <see cref="GenConfig.PropertyNaming"/> resolver when one is set, else
-    /// <see cref="Pascal"/> of the field name. The one answer every generator uses, so a
-    /// renamed property is renamed everywhere it is referenced.
+    /// <see cref="Pascal"/> of the field name with a trailing <c>_</c> when that would collide
+    /// with the enclosing type name (CS0542) or bare <c>_</c>. The one answer every generator
+    /// uses, so a renamed property is renamed everywhere it is referenced.
     /// </summary>
-    public static string PropertyName(MetaField field, GenConfig? config) =>
-        config?.PropertyNaming?.Invoke(field) ?? Pascal(field.Name);
+    public static string PropertyName(MetaField field, GenConfig? config)
+    {
+        if (config?.PropertyNaming is { } hook) return hook(field);
+        var prop = Pascal(field.Name);
+        if (prop == "_") return "__";
+        if (field.Parent is MetaObject owner && string.Equals(prop, ModelClassName(owner), StringComparison.Ordinal))
+            return prop + "_";
+        return prop;
+    }
+
+    /// <summary>
+    /// Refuse an object whose fields map to the same generated C# property name (for example,
+    /// <c>Item.item</c> and <c>Item.item_</c> both mapping to <c>Item_</c>, or <c>foo</c> and
+    /// <c>Foo</c> both mapping to <c>Foo</c>). Names the object, both declared fields, and the
+    /// colliding property.
+    /// </summary>
+    public static void CheckPropertyCollisions(MetaObject owner, IEnumerable<MetaField> fields, GenConfig? config)
+    {
+        var seen = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var f in fields)
+        {
+            var prop = PropertyName(f, config);
+            if (seen.TryGetValue(prop, out var prior) && !string.Equals(prior, f.Name, StringComparison.Ordinal))
+            {
+                throw new ModelRefusedException(
+                    $"{owner.Name}: fields \"{prior}\" and \"{f.Name}\" both map to generated C# property \"{prop}\"; " +
+                    "rename one of the fields so they do not collide.");
+            }
+            seen[prop] = f.Name;
+        }
+    }
 
     /// <summary>
     /// The fields whose C# property (the run's <see cref="GenConfig.PropertyNaming"/> resolver)

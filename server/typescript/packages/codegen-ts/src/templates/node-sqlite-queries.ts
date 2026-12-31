@@ -575,7 +575,9 @@ function writeReverseFinders(w: TsWriter, surface: Surface, ctx: RenderContext):
   for (const fk of reverseFksFor(obj)) {
     const db = w.useType("DatabaseSync", "node:sqlite");
     const key = fk.fkField;
-    const optsParam = key === "opts" ? "listOpts" : "opts";
+    const param = paramName(key);
+    const pluralParam = paramName(`${key}s`);
+    const optsParam = param === "opts" || pluralParam === "opts" ? "listOpts" : "opts";
     const target = fk.target === undefined ? undefined : pkInfoOf(fk.target);
     const type = subTypeToTsType(target?.fieldSubType ?? obj.findField(key)?.subType ?? FIELD_SUBTYPE_LONG);
     const body = (values: string): void => {
@@ -584,11 +586,11 @@ function writeReverseFinders(w: TsWriter, surface: Surface, ctx: RenderContext):
       w.line(`return ${w.use("decodeRows", s)}(${surface.rulesConst}, rows, (row) => ${surface.decode("row")}, ${optsParam}?.onBadRow);`);
     };
     w.blank();
-    w.block(`export function ${reverseFinderFnName(obj, key)}(db: ${db}, ${key}: ${type}, ${optsParam}?: ${listOpts}): ${obj.name}[] {`, () => body(key));
+    w.block(`export function ${reverseFinderFnName(obj, key)}(db: ${db}, ${param}: ${type}, ${optsParam}?: ${listOpts}): ${obj.name}[] {`, () => body(param));
     w.blank();
-    w.block(`export function ${reverseFinderInFnName(obj, key)}(db: ${db}, ${key}s: readonly ${type}[], ${optsParam}?: ${listOpts}): ${obj.name}[] {`, () => {
-      w.block(`if (${key}s.length === 0) {`, () => w.line("return [];"));
-      body(`...${key}s`);
+    w.block(`export function ${reverseFinderInFnName(obj, key)}(db: ${db}, ${pluralParam}: readonly ${type}[], ${optsParam}?: ${listOpts}): ${obj.name}[] {`, () => {
+      w.block(`if (${pluralParam}.length === 0) {`, () => w.line("return [];"));
+      body(`...${pluralParam}`);
     });
   }
 }

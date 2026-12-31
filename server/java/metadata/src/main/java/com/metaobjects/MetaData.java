@@ -126,7 +126,7 @@ public class MetaData implements Cloneable, Serializable {
 
     // === VALIDATION PATTERNS ===
     /** Valid name pattern for MetaData identifiers */
-    public static final String VALID_NAME_PATTERN = "^[a-zA-Z][a-zA-Z0-9_]*$";
+    public static final String VALID_NAME_PATTERN = "^[a-zA-Z_][a-zA-Z0-9_]*$";
 
     // === ROOT TYPE CONSTANTS ===
     /** Root metadata type constant - MetaData owns this concept */
@@ -415,7 +415,7 @@ public class MetaData implements Cloneable, Serializable {
     
     private static final Pattern DOTTED_NAME = Pattern.compile("^[a-zA-Z][a-zA-Z0-9_.]*$");
     private static final Pattern HYPHENATED_NAME = Pattern.compile("^[a-zA-Z][a-zA-Z0-9_-]*$");
-    private static final Pattern PLAIN_NAME = Pattern.compile("^[a-zA-Z][a-zA-Z0-9_]*$");
+    private static final Pattern PLAIN_NAME = Pattern.compile("^[a-zA-Z_][a-zA-Z0-9_]*$");
 
     /**
      * Validate MetaData name during construction
@@ -467,14 +467,14 @@ public class MetaData implements Cloneable, Serializable {
                 for (String part : parts) {
                     if (!PLAIN_NAME.matcher(part).matches()) {
                         throw new IllegalArgumentException(
-                            "Constraint violation: Invalid MetaData name part '" + part + "' in '" + name + "': must follow identifier pattern ^[a-zA-Z][a-zA-Z0-9_]*$");
+                            "Constraint violation: Invalid MetaData name part '" + part + "' in '" + name + "': must follow identifier pattern ^[a-zA-Z_][a-zA-Z0-9_]*$");
                     }
                 }
             } else {
                 // Simple name - strict identifier pattern for fields and objects
                 if (!PLAIN_NAME.matcher(name).matches()) {
                     throw new IllegalArgumentException(
-                        "Constraint violation: Invalid MetaData name '" + name + "': must follow identifier pattern ^[a-zA-Z][a-zA-Z0-9_]*$");
+                        "Constraint violation: Invalid MetaData name '" + name + "': must follow identifier pattern ^[a-zA-Z_][a-zA-Z0-9_]*$");
                 }
             }
         }

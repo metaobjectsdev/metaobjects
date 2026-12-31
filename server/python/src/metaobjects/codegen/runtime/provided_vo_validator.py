@@ -23,6 +23,7 @@ from metaobjects.codegen.value_objects import (
     local_name,
     object_ref_target,
 )
+from metaobjects.codegen.field_names import python_field_name
 from metaobjects.codegen.writer import PyWriter, str_lit
 from metaobjects.meta.core.field import field_constants as fc
 from metaobjects.meta.core.field.meta_field import MetaField
@@ -367,10 +368,11 @@ def write_field_validators(
     w.use("Any", "typing")
     for f, target in pairs:
         fn = validator_fn_name(target, suffix)
+        py_name = python_field_name(f.name)
         w.blank()
-        w.line(f'@field_validator({str_lit(f.name)}, mode="after")')
+        w.line(f'@field_validator({str_lit(py_name)}, mode="after")')
         w.line("@classmethod")
-        w.open(f"def _validate_provided_{f.name}(cls, v: Any) -> Any:")
+        w.open(f"def _validate_provided_{py_name}(cls, v: Any) -> Any:")
         w.open("if v is not None:")
         if f.sub_type == fc.FIELD_SUBTYPE_MAP:
             w.open("for _item in v.values():")

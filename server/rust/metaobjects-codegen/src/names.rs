@@ -13,8 +13,8 @@ const KEYWORDS: &[&str] = &[
     "virtual", "where", "while", "yield",
 ];
 
-/// Keywords no `r#` prefix rescues.
-const NO_RAW: &[&str] = &["self", "Self", "super", "crate"];
+/// Keywords no `r#` prefix rescues (and bare `_`, which is a wildcard pattern, not an ident).
+const NO_RAW: &[&str] = &["self", "Self", "super", "crate", "_"];
 
 /// Std types a generated file names unqualified; an object with one of these names makes the
 /// crate spell the std type by its full path instead (see `entity::Types`).

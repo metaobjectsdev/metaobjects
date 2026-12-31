@@ -166,7 +166,7 @@ public static class ExtractDelegateEmitter
         using (w.Braced($"public sealed record {name}"))
         {
             foreach (var f in Fr010FieldMapping.Fields(vo))
-                w.Line($"public {NestedMirrorType(f, root, config, ns)} {f.Name} {{ get; init; }}");
+                w.Line($"public {NestedMirrorType(f, root, config, ns)} {CSharpNaming.EscapeIdentifier(f.Name)} {{ get; init; }}");
             WriteTextForm(w, vo);
         }
         return new EmittedFile(OutputPaths.Of(vo, config, $"{name}.g.cs"), w.ToString()) { SourceNode = vo.ResolutionKey() };
@@ -184,7 +184,7 @@ public static class ExtractDelegateEmitter
         using (w.Braced("private bool PrintMembers(global::System.Text.StringBuilder builder)"))
         {
             for (var i = 0; i < shown.Count; i++)
-                w.Line($"builder.Append(\"{(i == 0 ? "" : ", ")}{shown[i]} = \").Append((object?)this.{shown[i]});");
+                w.Line($"builder.Append(\"{(i == 0 ? "" : ", ")}{shown[i]} = \").Append((object?)this.{CSharpNaming.EscapeIdentifier(shown[i])});");
             w.Line($"return {(shown.Count > 0 ? "true" : "false")};");
         }
     }

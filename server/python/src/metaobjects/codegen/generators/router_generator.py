@@ -51,6 +51,7 @@ from metaobjects.apidocs.naming import crud_permission, reverse_finder_fn, rever
 from metaobjects.apidocs.naming import service_module_name, service_stem
 from metaobjects.apidocs.naming import snake_case as _snake_case
 from metaobjects.codegen.constants import GENERATED_EDIT_NOTE, GENERATED_MARKER, generated_header_lines
+from metaobjects.codegen.field_names import is_aliased_field
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
 from metaobjects.codegen.generators.tph_plan import (
     TphPlan,
@@ -701,18 +702,32 @@ def _frozen_strip_step(entity: MetaObject) -> BodyStep:
 #: the keys the model validated (at every depth: a nested value object included) drops all of
 #: them silently, as the TypeScript routes do. The values stay the body's own (decimal-exact)
 #: values, so a repository receives the same value types as in 1.2.0.
-def _write_validated_input(w: PyWriter) -> None:
+def _write_validated_input(w: PyWriter, *, aliased: bool = False) -> None:
     w.gap()
-    w.text('''
-        def _validated_input(valid: BaseModel, raw: dict[str, Any]) -> dict[str, Any]:
-            """GENERATED — *raw* cut down to the keys *valid* validated, at every depth. A key the
-            input model does not declare (an undeclared name, a server-generated id, a readOnly field)
-            is dropped silently and never reaches the repository; values stay the body's own."""
-            return {
-                _k: _validated_value(getattr(valid, _k), raw[_k])
-                for _k in valid.model_fields_set
-            }
-    ''')
+    if aliased:
+        w.text('''
+            def _validated_input(valid: BaseModel, raw: dict[str, Any]) -> dict[str, Any]:
+                """GENERATED — *raw* cut down to the keys *valid* validated, at every depth. A key the
+                input model does not declare (an undeclared name, a server-generated id, a readOnly field)
+                is dropped silently and never reaches the repository; values stay the body's own."""
+                _fields = type(valid).model_fields
+                return {
+                    (_fields[_k].alias or _k): _validated_value(getattr(valid, _k), raw[_fields[_k].alias or _k])
+                    for _k in valid.model_fields_set
+                    if (_fields[_k].alias or _k) in raw
+                }
+        ''')
+    else:
+        w.text('''
+            def _validated_input(valid: BaseModel, raw: dict[str, Any]) -> dict[str, Any]:
+                """GENERATED — *raw* cut down to the keys *valid* validated, at every depth. A key the
+                input model does not declare (an undeclared name, a server-generated id, a readOnly field)
+                is dropped silently and never reaches the repository; values stay the body's own."""
+                return {
+                    _k: _validated_value(getattr(valid, _k), raw[_k])
+                    for _k in valid.model_fields_set
+                }
+        ''')
     w.gap()
     w.text('''
         def _validated_value(valid: Any, raw: Any) -> Any:
@@ -2513,7 +2528,7 @@ class RouterGenerator:
         _write_m2m_wire(w, short_name, all_mounts, object_index, wire, scope)
         w.gap()
         _write_json_body(w)
-        _write_validated_input(w)
+        _write_validated_input(w, aliased=any(is_aliased_field(f.name) for obj in hierarchy for f in obj.fields()))
         # FR-037 R1 — the names a PATCH must never write. Emitted even when EMPTY so
         # the generated module always carries the seam (an entity that later gains a
         # writeOnce field changes one literal, not the module's shape).
@@ -2995,7 +3010,7 @@ class RouterGenerator:
         _write_m2m_wire(w, short_name, m2m, object_index or {}, wire, scope)
         w.gap()
         _write_json_body(w)
-        _write_validated_input(w)
+        _write_validated_input(w, aliased=any(is_aliased_field(f.name) for f in entity.fields()))
         # FR-037 R1 — the names a PATCH must never write (readOnly / writeOnce). Emitted
         # even when EMPTY so the generated module always carries the seam (an entity that
         # later gains a writeOnce field changes one literal, not the module's shape).
