@@ -401,7 +401,7 @@ public static class CSharpNaming
 
     /// <summary>
     /// Effective JSON property name of <paramref name="field"/>: declared <c>@jsonName</c>
-    /// (resolving through <c>extends</c>), else <c>field.Name</c> (ADR-0077).
+    /// (resolving through <c>extends</c>), else <c>field.Name</c> (ADR-0079).
     /// </summary>
     public static string JsonName(MetaField field) => field.EffectiveJsonName;
 

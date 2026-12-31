@@ -304,12 +304,16 @@ export function tphColumnPlan(
       const own = new Set(Object.values(subFieldsBySub.get(sub.name) ?? {}));
       return disambiguatedKeys.filter((k) => !own.has(k));
     },
-    polymorphicByValue: () => Object.fromEntries(
-      bindings.flatMap(({ subtype, value }) => {
-        const m = fieldsMapOf(subtype);
-        return Object.keys(m).length === 0 ? [] : [[value, m] as const];
-      }),
-    ),
+    polymorphicByValue: () => {
+      const renamed = new Set(bindings.flatMap(({ subtype }) => Object.values(fieldsMapOf(subtype))));
+      return Object.fromEntries(
+        bindings.flatMap(({ subtype, value }) => {
+          const kept = subtype.fields().filter((f) => renamed.has(f.name) && f.effectiveJsonName === f.name);
+          const m = { ...Object.fromEntries(kept.map((f) => [f.name, f.name])), ...fieldsMapOf(subtype) };
+          return Object.keys(m).length === 0 ? [] : [[value, m] as const];
+        }),
+      );
+    },
   };
 }
 
@@ -387,11 +391,13 @@ export function writeTphDiscriminatorUnion(
   w.line(`export type ${baseName} = ${subtypes.map(subType).join(" | ")};`);
 
   // 2. Type guards.
+  const discKey = base.fields().find((f) => f.name === discFieldName)?.effectiveJsonName ?? discFieldName;
+  const discRead = JS_IDENT_RE.test(discKey) ? `value.${discKey}` : `value[${JSON.stringify(discKey)}]`;
   for (const b of subtypes) {
     w.blank();
     w.line(`/** True when value is a ${b.subtype.name} (discriminated by ${discFieldName} === "${b.value}"). */`);
     w.block(`export function is${b.subtype.name}(value: ${baseName}): value is ${subType(b)} {`, () => {
-      w.line(`return value.${discFieldName} === "${b.value}";`);
+      w.line(`return ${discRead} === "${b.value}";`);
     });
   }
 

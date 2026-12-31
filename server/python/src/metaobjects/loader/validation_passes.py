@@ -350,7 +350,7 @@ def run_validations(
     _validate_index_lookup_fields(root, errors)
     # Two fields of one stored object resolving to the same physical column.
     _validate_column_name_collisions(root, errors)
-    # ADR-0077: non-empty @jsonName and per-object JSON name uniqueness.
+    # ADR-0079: non-empty @jsonName and per-object JSON name uniqueness.
     _validate_json_name_collisions(root, errors)
     # FR-039 -- a retired requirement carries no @implementedBy (refused, not exempted,
     # so the dangling-ref class is unreachable) and @supersededBy is legal only there.
@@ -6057,7 +6057,7 @@ def _validate_column_name_collisions(root: MetaData, errors: list[MetaError]) ->
 
 
 def _validate_json_name_collisions(root: MetaData, errors: list[MetaError]) -> None:
-    """ADR-0077: validate ``@jsonName`` is non-empty and detect per-object JSON name collisions
+    """ADR-0079: validate ``@jsonName`` is non-empty and detect per-object JSON name collisions
     (``ERR_JSON_NAME_COLLISION``)."""
     from ..meta.core.field.field_constants import FIELD_ATTR_JSON_NAME
     from ..meta.core.field.meta_field import MetaField

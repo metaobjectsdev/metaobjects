@@ -59,7 +59,7 @@ class MetaField(MetaData):
 
     @property
     def json_name(self) -> str | None:
-        """Explicit ``@jsonName`` override (ADR-0077), resolving via ``extends``, else None."""
+        """Explicit ``@jsonName`` override (ADR-0079), resolving via ``extends``, else None."""
         v = self.get_meta_attr(fc.FIELD_ATTR_JSON_NAME)
         return v if isinstance(v, str) and len(v) > 0 else None
 

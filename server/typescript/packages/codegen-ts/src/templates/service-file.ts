@@ -25,7 +25,8 @@ import { createBodySchema, createTakesNull, hasInsertRefinements } from "./zod-v
 import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
 import { withExtIfRelative, type RenderContext } from "../render-context.js";
 import { keyColumnsMembers, knownFieldsMembers, paginationMembers, refuseSecretOutput, refuseSentSecrets, restPath, sentRowHiddenNames, wireOptionMembers, writeDeniedColumnsMembers, listExportOption } from "../api-surface.js";
-import { jsonNameOf } from "../naming.js";
+import { hasJsonNameRemap } from "../naming.js";
+import { flatSurfaceFields } from "../flattened.js";
 import { writeDbType } from "../dialect-module.js";
 import { contractObjectPath, contractOperationsPath, contractSpecifier } from "../contract-walk.js";
 import { toPascalCase } from "../naming.js";
@@ -66,6 +67,21 @@ export interface ServiceFile {
   readonly content: string;
 }
 
+/** The key a row, an input or an event value holds `obj`'s field `field` under: its JSON name. */
+function rowKey(obj: MetaObject, field: string): string {
+  return flatSurfaceFields(obj).find((f) => f.name === field)?.effectiveJsonName ?? field;
+}
+
+/** A read of `name` on the value `on`. */
+function member(on: string, name: string): string {
+  return /^[A-Za-z_$][\w$]*$/.test(name) ? `${on}.${name}` : `${on}[${str(name)}]`;
+}
+
+/** True when a row of `e` holds some field under a JSON name that is not the field's own. */
+function renamesFields(e: ServiceEntity): boolean {
+  return e.hierarchy.some((o) => hasJsonNameRemap(o.fields()));
+}
+
 /**
  * The input of a GET or DELETE operation, read from the query string with each member that is not a
  * lone string read as its type (`queryMemberKinds`), so the input schema checks typed values.
@@ -82,7 +98,7 @@ function listInputOf(op: ServiceOperation): string | undefined {
   const inQuery = op.method === "GET" || op.method === "DELETE";
   if (!inQuery || op.kind !== "query" || !op.many || op.input === undefined) return undefined;
   // ADR-0039: resolving, so a member the input inherits counts.
-  return `[${op.input.fields().map((f) => str(f.name)).join(", ")}]`;
+  return `[${op.input.fields().map((f) => str(f.effectiveJsonName)).join(", ")}]`;
 }
 
 /** Where a module of `obj` (its entity module or its contract module) is, from the file at `from`. */
@@ -229,7 +245,7 @@ function emitReferenceChecks(w: TsWriter, obj: MetaObject, refs: readonly Tenant
   w.line("// A reference names a row this tenant may see; another tenant's answers as one that does not exist.");
   for (const r of refs) {
     const table = w.use(ctx.collectionName(r.target), modulesOf(path, r.target, ctx).entity);
-    const fields = JSON.stringify(r.fields.map(([f, target]) => [jsonNameOf(obj.findField(f)!), target]));
+    const fields = JSON.stringify(r.fields.map(([f, target]) => [rowKey(obj, f), target]));
     const spec = `{ table: ${table}, fields: ${fields}, scope: ${tenantTerm(w, r.scope, table, runtime, "read")} }`;
     w.line(`await ${w.use("checkReference", runtime)}(tx, ${values}, ${spec}${current === undefined ? "" : `, ${current}`});`);
   }
@@ -284,7 +300,7 @@ function rowTypeOf(w: TsWriter, e: ServiceEntity, path: string, ctx: RenderConte
 /** A single-table subtype's create input: its create shape without the discriminator, which the path names. */
 function createInputType(w: TsWriter, e: ServiceEntity, path: string, ctx: RenderContext): string {
   const create = w.useType(`${e.obj.name}Create`, modulesOf(path, e.obj, ctx).contract);
-  return e.discriminator === undefined ? create : `Omit<${create}, ${str(e.discriminator.field)}>`;
+  return e.discriminator === undefined ? create : `Omit<${create}, ${str(rowKey(e.obj, e.discriminator.field))}>`;
 }
 
 /** What a create accepts: {@link createInputType}, and null where the contract's schema takes one. Hooks
@@ -304,6 +320,15 @@ function createAcceptsNull(obj: MetaObject, ctx: RenderContext): boolean {
 function scopeExpr(w: TsWriter, e: ServiceEntity, table: string, runtime: string): string | undefined {
   if (e.discriminator === undefined) return undefined;
   return `${w.use("scopeCondition", runtime)}(${table}, ${str(e.discriminator.field)}, ${str(e.discriminator.value)})`;
+}
+
+/** The call that reads the row `written` of `e` back through `view`, within the tenant of the write. */
+function readThroughViewCall(w: TsWriter, runtime: string, e: ServiceEntity, view: string, written: string, colMap: string | undefined): string {
+  const scope = e.tenant === undefined ? undefined : tenantTerm(w, e.tenant, view, runtime, "write");
+  const args = ["tx", view, str(rowKey(e.obj, e.keyField)), written];
+  if (colMap !== undefined && renamesFields(e)) args.push(scope ?? "undefined", colMap);
+  else if (scope !== undefined) args.push(scope);
+  return `(await ${w.use("readThroughView", runtime)}(${args.join(", ")}))`;
 }
 
 /** The TPH and/or `@jsonName` `columnMap` literal for `e`, or undefined when none is needed. */
@@ -336,9 +361,9 @@ function renderOperation(
   const opOptions = `${w.useType("OpOptions", runtime)}<A>`;
   const opResult = w.useType("OpResult", runtime);
   const dialect = str(ctx.dialect);
-  const jsonNameIn = (field: string): string => jsonNameOf(obj.findField(field)!);
-  const lifecycleFields = e.lifecycles.map((l) => jsonNameIn(l.field));
+  const lifecycleFields = e.lifecycles.map((l) => rowKey(obj, l.field));
   const keyField = str(e.keyField);
+  const keyProp = rowKey(obj, e.keyField);
   const id = "id: number | string";
   const addressed = (on: string, reach: TenantReach) => addressedCond(w, e, on, table, runtime, reach);
   const tenancy = e.tenant;
@@ -495,7 +520,7 @@ function renderOperation(
   // A write to a write-through entity is read back through its replica view, so the answer
   // carries the view's derived fields.
   const readBack = (expr: string) =>
-    src.view === undefined ? expr : `(await ${w.use("readThroughView", runtime)}(tx, ${src.view}, ${keyField}, ${expr}${tenancy === undefined ? "" : `, ${tenantTerm(w, tenancy, src.view, runtime, "write")}`})) as ${row}`;
+    src.view === undefined ? expr : readThroughViewCall(w, runtime, e, src.view, expr, colMap) + ` as ${row}`;
 
   // Under `interactiveTransactions: false` a write opens no transaction and has no hooks or event
   // hook to run inside one (ADR-0067 §4): it is its one statement, after the load and the checks.
@@ -535,12 +560,12 @@ function renderOperation(
     if (rowCheck && src.view !== undefined) {
       w.line(`const locked = (await ${loadForWrite}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect}${colMapArg})) as ${row} | undefined;`);
       w.line(`if (locked === undefined) ${notFound}();`);
-      if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(locked, ${str(tenancy!.ownerField)});`);
+      if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(locked, ${str(rowKey(obj, tenancy!.ownerField))});`);
       w.line(`const current = ${readBack("locked")};`);
     } else {
       w.line(`const current = (await ${loadForWrite}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect}${colMapArg})) as ${row} | undefined;`);
       w.line(`if (current === undefined) ${notFound}();`);
-      if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(tenancy!.ownerField)});`);
+      if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(rowKey(obj, tenancy!.ownerField))});`);
     }
   };
   if (op === "create" || op === "update") {
@@ -582,10 +607,10 @@ function renderOperation(
           emitGuard("tx");
           const emitPrepare = () => {
             w.line(`const values: Record<string, unknown> = ${validateBody}(${schema}, given, writeRules);`);
-            if (disc !== undefined) w.line(`values[${str(disc.field)}] = ${str(disc.value)};`);
+            if (disc !== undefined) w.line(`values[${str(rowKey(obj, disc.field))}] = ${str(disc.value)};`);
             if (e.lifecycles.length > 0) {
               if (pkg.settings.lifecycleCreate === "initial") {
-                const initials = e.lifecycles.map((l) => `${key(jsonNameIn(l.field))}: ${str(l.initial ?? "")}`).join(", ");
+                const initials = e.lifecycles.map((l) => `${key(rowKey(obj, l.field))}: ${str(l.initial ?? "")}`).join(", ");
                 w.line(`// rules.lifecycle.create: "initial" — a create starts each lifecycle in its initial state.`);
                 w.line(`${w.use("checkCreateState", runtime)}(values, { ${initials} });`);
               } else {
@@ -594,7 +619,10 @@ function renderOperation(
             }
             if (tenancy !== undefined) {
               emitReferenceChecks(w, obj, tenancy.references, "values", undefined, path, ctx, runtime);
-              if (stampsTenant(tenancy)) w.line(`${w.use("stampTenant", runtime)}(values, ${table}, ${str(tenancy.ownerField)}, tenant);`);
+              if (stampsTenant(tenancy)) {
+                const owner = rowKey(obj, tenancy.ownerField);
+                w.line(`${w.use("stampTenant", runtime)}(values, ${table}, ${str(owner)}, tenant${owner === tenancy.ownerField ? "" : colMapArg});`);
+              }
             }
           };
           const hookInput = takesNull ? `input as ${createInputType(w, e, path, ctx)}` : "input";
@@ -609,11 +637,11 @@ function renderOperation(
             emitPrepare();
             emitRowCheck("undefined", "values", "tx");
           }
-          w.line(`const row = ${readBack(`(await ${insertRow}(tx, ${table}, values, ${dialect}, ${keyField}${colMapArg}))`)} as ${row};`);
+          w.line(`const row = ${readBack(`(await ${insertRow}(tx, ${table}, values, ${dialect}, ${str(keyProp)}${colMapArg}))`)} as ${row};`);
           if (tx) {
             w.line(`await deps.hooks?.after${toPascalCase(fn)}?.(row, ctx);`);
             w.line(
-              emitWriteCall(w, runtime, `{ kind: "create", entity: ${str(name)}, key: row.${e.keyField}, row, actor: opts.actor, at: new Date() }`, tenancy !== undefined),
+              emitWriteCall(w, runtime, `{ kind: "create", entity: ${str(name)}, key: ${member("row", keyProp)}, row, actor: opts.actor, at: new Date() }`, tenancy !== undefined),
             );
           }
           w.line("return row;");
@@ -655,7 +683,7 @@ function renderOperation(
           };
           const emitPrepare = () => {
             w.line(`const data: Record<string, unknown> = ${validateBody}(${schema}, given, writeRules);`);
-            if (disc !== undefined) w.line(`delete data[${str(disc.field)}];`);
+            if (disc !== undefined) w.line(`delete data[${str(rowKey(obj, disc.field))}];`);
             if (!rowCheck) emitStateCheck();
             if (tenancy !== undefined) emitReferenceChecks(w, obj, tenancy.references, "data", "current", path, ctx, runtime);
           };
@@ -676,7 +704,7 @@ function renderOperation(
           if (tx) {
             w.line(`await deps.hooks?.after${toPascalCase(fn)}?.(row, current, ctx);`);
             w.line(
-              emitWriteCall(w, runtime, `{ kind: "update", entity: ${str(name)}, key: row.${e.keyField}, row, previous: current, actor: opts.actor, at: new Date() }`, tenancy !== undefined),
+              emitWriteCall(w, runtime, `{ kind: "update", entity: ${str(name)}, key: ${member("row", keyProp)}, row, previous: current, actor: opts.actor, at: new Date() }`, tenancy !== undefined),
             );
           }
           w.line("return row;");
@@ -714,7 +742,7 @@ function renderOperation(
       w.line(deleteLine);
       w.line(`await deps.hooks?.after${toPascalCase(fn)}?.(current, ctx);`);
       w.line(
-        emitWriteCall(w, runtime, `{ kind: "delete", entity: ${str(name)}, key: current.${e.keyField}, row: current, actor: opts.actor, at: new Date() }`, tenancy !== undefined),
+        emitWriteCall(w, runtime, `{ kind: "delete", entity: ${str(name)}, key: ${member("current", keyProp)}, row: current, actor: opts.actor, at: new Date() }`, tenancy !== undefined),
       );
     }, `}${timerArg(ctx, obj.resolutionKey(), op)});`);
   });
@@ -827,9 +855,10 @@ function operationsSpecifier(path: string, pkg: ServicePackage, ctx: RenderConte
 }
 
 /** The move as the runtime's `TransitionSpec` literal. */
-function transitionLiteral(t: ServiceTransition): string {
-  const condition = t.condition === undefined ? "" : `, condition: ${JSON.stringify(t.condition)}`;
-  return `{ name: ${str(t.name)}, field: ${str(t.field)}, from: ${JSON.stringify(t.from)}, to: ${str(t.to)}${condition} }`;
+function transitionLiteral(t: ServiceTransition, obj: MetaObject): string {
+  const rowFields = (k: string, v: unknown): unknown => (k === "field" && typeof v === "string" ? rowKey(obj, v) : v);
+  const condition = t.condition === undefined ? "" : `, condition: ${JSON.stringify(t.condition, rowFields)}`;
+  return `{ name: ${str(t.name)}, field: ${str(rowKey(obj, t.field))}, from: ${JSON.stringify(t.from)}, to: ${str(t.to)}${condition} }`;
 }
 
 /** The type of a declared operation's input after validation: the contract's input schema's output. */
@@ -842,7 +871,7 @@ function inputType(w: TsWriter, op: ServiceOperation, path: string, pkg: Service
 /** The type a caller passes as a declared operation's input: the contract's, less a key the path carries. */
 function callerInputType(w: TsWriter, op: ServiceOperation, path: string, pkg: ServicePackage, ctx: RenderContext): string {
   const t = w.useType(`${toPascalCase(op.name)}Input`, operationsSpecifier(path, pkg, ctx));
-  return op.inputKeyField === undefined ? t : `Omit<${t}, ${str(op.inputKeyField)}>`;
+  return op.inputKeyField === undefined ? t : `Omit<${t}, ${str(rowKey(op.input!, op.inputKeyField))}>`;
 }
 
 /** What a declared operation answers: the target's row, the declared output, or nothing. */
@@ -892,7 +921,7 @@ function renderTransitionCommand(c: ServiceTransitionCommand, e: ServiceEntity, 
   const dialect = str(ctx.dialect);
   const spec = w.useType("TransitionSpec", runtime);
   w.doc(`\`${t.field}\`: ${t.from.join(", ")} → ${t.to}.`);
-  w.line(`const move: ${spec} = ${transitionLiteral(t)};`);
+  w.line(`const move: ${spec} = ${transitionLiteral(t, obj)};`);
   w.blank();
   const inTx = interactive(pkg);
   const tenancy = e.tenant;
@@ -902,7 +931,7 @@ function renderTransitionCommand(c: ServiceTransitionCommand, e: ServiceEntity, 
   const rowCheck = pkg.rowCheck && c.permission !== undefined;
   const readView = rowCheck && e.readView ? w.use(`${lowerFirst(name)}View`, modulesOf(path, obj, ctx).entity) : undefined;
   const readBack = (expr: string) =>
-    readView === undefined ? expr : `(await ${w.use("readThroughView", runtime)}(tx, ${readView}, ${str(e.keyField)}, ${expr}${tenancy === undefined ? "" : `, ${tenantTerm(w, tenancy, readView, runtime, "write")}`})) as ${row}`;
+    readView === undefined ? expr : readThroughViewCall(w, runtime, e, readView, expr, colMap) + ` as ${row}`;
   const emitPermission = (rowArg: string) => {
     if (c.permission === undefined) w.line("// @public: the policy is not asked.");
     else w.line(`await ${w.use("checkPermission", runtime)}(deps.policy, ${str(c.permission)}, opts.actor, ${rowArg}, undefined, tx);`);
@@ -935,19 +964,19 @@ function renderTransitionCommand(c: ServiceTransitionCommand, e: ServiceEntity, 
       if (readView !== undefined) {
         w.line(`const locked = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect}${colMapArg})) as ${row} | undefined;`);
         w.line(`if (locked === undefined) ${w.use("notFound", runtime)}();`);
-        if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(locked, ${str(tenancy!.ownerField)});`);
+        if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(locked, ${str(rowKey(obj, tenancy!.ownerField))});`);
         w.line(`const current = ${readBack("locked")};`);
       } else {
         w.line(`const current = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect}${colMapArg})) as ${row} | undefined;`);
         w.line(`if (current === undefined) ${w.use("notFound", runtime)}();`);
-        if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(tenancy!.ownerField)});`);
+        if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(rowKey(obj, tenancy!.ownerField))});`);
       }
       if (tenancy === undefined || rowCheck) emitPermission("current");
       w.line(`${w.use("checkState", runtime)}(current, [move]);`);
       w.line(`const row = (await ${w.use("makeTransition", runtime)}(tx, ${table}, cond, move, ${dialect}${colMapArg})) as ${row};`);
       if (inTx) {
         w.line(
-          emitWriteCall(w, runtime, `{ kind: "transition", entity: ${str(name)}, key: current.${e.keyField}, lifecycle: move.field, transition: move.name, from: String(current.${t.field}), to: move.to, operation: ${str(c.fn)}, actor: opts.actor, at: new Date() }`, tenancy !== undefined),
+          emitWriteCall(w, runtime, `{ kind: "transition", entity: ${str(name)}, key: ${member("current", rowKey(obj, e.keyField))}, lifecycle: move.field, transition: move.name, from: String(${member("current", rowKey(obj, t.field))}), to: move.to, operation: ${str(c.fn)}, actor: opts.actor, at: new Date() }`, tenancy !== undefined),
         );
       }
       w.line("return row;");
@@ -1029,7 +1058,7 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
     const spec = w.useType("TransitionSpec", runtime);
     w.doc("The moves the command may make (`@transitions`).");
     w.block(`const moves: Record<string, ${spec}> = {`, () => {
-      for (const t of op.transitions) w.line(`${t.name}: ${transitionLiteral(t)},`);
+      for (const t of op.transitions) w.line(`${t.name}: ${transitionLiteral(t, target!.obj)},`);
     }, "};");
     w.blank();
   }
@@ -1076,23 +1105,22 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
         if (readView !== undefined && command) {
           w.line(`const locked = (await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect}${colMapArg})) as ${row} | undefined;`);
           w.line(`if (locked === undefined) ${w.use("notFound", runtime)}();`);
-          if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(locked, ${str(keyedTenant!.ownerField)});`);
-          const viewScope = keyedTenant === undefined ? "" : `, ${tenantTerm(w, keyedTenant, readView, runtime, "write")}`;
-          w.line(`const current = (await ${w.use("readThroughView", runtime)}(tx, ${readView}, ${str(target!.keyField)}, locked${viewScope})) as ${row};`);
+          if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(locked, ${str(rowKey(target!.obj, keyedTenant!.ownerField))});`);
+          w.line(`const current = ${readThroughViewCall(w, runtime, target!, readView, "locked", colMap)} as ${row};`);
         } else {
           const load = command
             ? `await ${w.use("loadForWrite", runtime)}(tx, ${table}, ${builtIns ? "readable" : "cond"}, ${dialect}${colMapArg})`
             : `await ${w.use("readOne", runtime)}(tx, ${readView ?? table}, cond${colMapArg})`;
           w.line(`const current = (${load}) as ${row} | undefined;`);
           w.line(`if (current === undefined) ${w.use("notFound", runtime)}();`);
-          if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(keyedTenant!.ownerField)});`);
+          if (builtIns) w.line(`${w.use("refuseBuiltIn", runtime)}(current, ${str(rowKey(target!.obj, keyedTenant!.ownerField))});`);
         }
       };
       if (op.keyed) emitLoad();
       let values = "undefined";
       if (op.input !== undefined) {
         const schema = w.use(`${toPascalCase(op.name)}InputSchema`, operationsSpecifier(path, pkg, ctx));
-        const given = op.inputKeyField === undefined ? "input" : `{ ...input, ${op.inputKeyField}: current.${target!.keyField} }`;
+        const given = op.inputKeyField === undefined ? "input" : `{ ...input, ${key(rowKey(op.input, op.inputKeyField))}: ${member("current", rowKey(target!.obj, target!.keyField))} }`;
         w.line(`const values: ${inputType(w, op, path, pkg, ctx)} = ${w.use("validateBody", runtime)}(${schema}, ${given}, inputRules);`);
         values = "values";
       }
@@ -1104,7 +1132,7 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
       if (keyList !== undefined) {
         w.line(`// All or nothing: one ${target!.obj.name} that is missing or refused refuses the whole request.`);
         w.line(`const rows: ${row}[] = [];`);
-        w.block(`for (const id of ${w.use("distinctKeys", runtime)}(values.${keyList})) {`, () => {
+        w.block(`for (const id of ${w.use("distinctKeys", runtime)}(${member("values", rowKey(op.input!, keyList))})) {`, () => {
           emitLoad();
           w.line("rows.push(current);");
         });
@@ -1130,8 +1158,9 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
       }
       w.line(`const outcome = ${call};`);
       const entity = target === undefined ? "undefined" : str(target.obj.name);
-      const key = loads ? `current.${target!.keyField}` : "undefined";
-      const commandKey = keyList === undefined ? key : `rows.map((r) => r.${target!.keyField})`;
+      const targetKey = loads ? rowKey(target!.obj, target!.keyField) : undefined;
+      const eventKey = targetKey === undefined ? "undefined" : member("current", targetKey);
+      const commandKey = keyList === undefined ? eventKey : `rows.map((r) => ${member("r", targetKey!)})`;
       const commandEvent = emitWriteCall(w, runtime, `{ kind: "command", operation: ${str(op.name)}, entity: ${entity}, key: ${commandKey}, actor: opts.actor, at: new Date() }`, hasTenant);
       if (op.transitions.length > 0) {
         const both = op.output !== undefined && !outputIsTargetRow(op);
@@ -1143,7 +1172,7 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
             emitWriteCall(
               w,
               runtime,
-              `{ kind: "transition", entity: ${entity}, key: ${key}, lifecycle: move.field, transition: move.name, from: String(current[move.field as keyof typeof current]), to: move.to, operation: ${str(op.name)}, actor: opts.actor, at: new Date() }`,
+              `{ kind: "transition", entity: ${entity}, key: ${eventKey}, lifecycle: move.field, transition: move.name, from: String(current[move.field as keyof typeof current]), to: move.to, operation: ${str(op.name)}, actor: opts.actor, at: new Date() }`,
               hasTenant,
             ),
           );
@@ -1152,7 +1181,7 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
           w.line("const move = moves[made]!;");
           if (keyList === undefined) return emitMove();
           w.block("for (const current of rows) {", () => {
-            w.line(`const id = current.${target!.keyField};`);
+            w.line(`const id = ${member("current", targetKey!)};`);
             emitCond();
             emitMove();
           });
@@ -1387,7 +1416,11 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
         `The wire form of a ${e.obj.name} row a write answers: read back through the replica view, or the`,
         "table's row when the view has none, so it is mapped against both.",
       );
-      objectLiteral(w, `export const ${writeWireMapperName(e.obj.name)} = ${withWire()}(${timestampWire()}(${src.table}, ${src.view}), `, decimals, ");");
+      const writeTs =
+        colMap !== undefined && renamesFields(e)
+          ? `${w.use("timestampWireMapped", runtime)}(${src.table}, ${colMap}, ${src.view})`
+          : `${timestampWire()}(${src.table}, ${src.view})`;
+      objectLiteral(w, `export const ${writeWireMapperName(e.obj.name)} = ${withWire()}(${writeTs}, `, decimals, ");");
     }
     for (const r of e.relations) {
       w.blank();

@@ -26,7 +26,7 @@ target's provider ([ADR-0007](../../spec/decisions/ADR-0007-source-v2-paradigm-s
 | Relational database (`source.rdb`) | `@column` | `naming.columns` in `.metaobjects/config.json` (default `snake_case`) | `metaobjects-db` (core) |
 | Local / record files (`json`, `jsonLines`, `keyValue`) | `@fileKey` | Per-file/generator `keys` rule (default `literal`) | `metaobjects-files` ([`packs/files`](../../packs/files/README.md)) |
 | Environment variables (`object.settings`) | `@envName` | `<GROUP>_<FIELD>` in `UPPER_SNAKE_CASE` | `metaobjects-config` ([`packs/config`](../../packs/config/README.md)) |
-| HTTP / JSON wire | `@jsonName` | `literal` (`field.name`) | `metaobjects-core-types` (core, [ADR-0077](../../spec/decisions/ADR-0077-json-name.md)) |
+| HTTP / JSON wire | `@jsonName` | `literal` (`field.name`) | `metaobjects-core-types` (core, [ADR-0079](../../spec/decisions/ADR-0079-json-name.md)) |
 | XML | *(verbatim `field.name` today; `@xmlName` reserved beside `@xmlText`)* | `literal` (`field.name`) | core / XML serializer |
 | Kafka / Eventing payloads | *(verbatim `field.name` today; `@messageField` reserved — never `@key`, which is the partition key)* | `literal` (`field.name`) | eventing |
 

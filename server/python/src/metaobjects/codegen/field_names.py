@@ -79,7 +79,7 @@ def python_field_name(declared: str) -> str:
 
 def json_name_of(field: MetaData) -> str:
     """Effective JSON property name for *field*: declared ``@jsonName`` (resolving through
-    ``extends``), else ``field.name`` (ADR-0077)."""
+    ``extends``), else ``field.name`` (ADR-0079)."""
     v = field.get_meta_attr(fc.FIELD_ATTR_JSON_NAME)
     if isinstance(v, str) and v.strip():
         return v

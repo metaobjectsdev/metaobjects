@@ -151,7 +151,7 @@ export interface CrudRoutesOptions extends WireOptions {
   /** Dialect — required if filterAllowlist or sortAllowlist is set (for dialect-specific `like` lowering: SQLite lowers to GLOB to stay case-sensitive; ADR-0049). */
   dialect?: SqlDialect;
   /**
-   * Wire-key -> Drizzle-table-property mapping (TPH colliding columns or `@jsonName` overrides, ADR-0077).
+   * Wire-key -> Drizzle-table-property mapping (TPH colliding columns or `@jsonName` overrides, ADR-0079).
    */
   columnMap?: ColumnMap;
   /**

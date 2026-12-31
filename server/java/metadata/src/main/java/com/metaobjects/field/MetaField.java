@@ -225,7 +225,7 @@ public abstract class MetaField<T> extends MetaData  implements DataTypeAware<T>
     public static final String ATTR_SECRET = "secret";
 
     /**
-     * JSON property name for this field when reading and writing JSON (ADR-0077).
+     * JSON property name for this field when reading and writing JSON (ADR-0079).
      * Same word as {@link com.metaobjects.io.json.JsonIOConstants#ATTR_JSONNAME}.
      */
     public static final String ATTR_JSON_NAME = com.metaobjects.io.json.JsonIOConstants.ATTR_JSONNAME;
@@ -389,7 +389,7 @@ public abstract class MetaField<T> extends MetaData  implements DataTypeAware<T>
 
     /**
      * Effective JSON property name for this field ({@code @jsonName} if declared or inherited via
-     * {@code extends}, else {@link #getName()}; ADR-0077).
+     * {@code extends}, else {@link #getName()}; ADR-0079).
      */
     public String getJsonName() {
         if (hasMetaAttr(ATTR_JSON_NAME)) {

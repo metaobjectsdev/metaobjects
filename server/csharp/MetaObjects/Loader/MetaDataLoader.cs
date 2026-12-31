@@ -682,7 +682,7 @@ public class MetaDataLoader
             // Two fields of one stored object resolving to the same physical column.
             errors.AddRange(ValidationPasses.ValidateColumnNameCollisions(root));
 
-            // ADR-0077: non-empty @jsonName and per-object JSON name uniqueness.
+            // ADR-0079: non-empty @jsonName and per-object JSON name uniqueness.
             errors.AddRange(ValidationPasses.ValidateJsonNameCollisions(root));
 
             // FR-039 — a retired requirement carries no @implementedBy (refused, not

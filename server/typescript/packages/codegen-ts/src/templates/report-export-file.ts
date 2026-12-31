@@ -148,7 +148,7 @@ export function writeXml(root: string, columns: readonly ExportColumn[], rows: r
  * credential (#484) is not a column: the list route never returns it, and an export names none.
  */
 export function exportColumns(report: MetaObject): { name: string; guard: boolean }[] {
-  return report.fields().filter((f) => !isCredentialField(f)).map((f) => ({ name: f.name, guard: GUARDED_SUBTYPES.has(f.subType) }));
+  return report.fields().filter((f) => !isCredentialField(f)).map((f) => ({ name: f.effectiveJsonName, guard: GUARDED_SUBTYPES.has(f.subType) }));
 }
 
 /**
@@ -189,11 +189,11 @@ export function listExportColumns(obj: MetaObject, root?: MetaRoot): { name: str
       const f = byName.get(name);
       if (f === undefined) continue;
       seen.add(name);
-      picked.push({ name: f.name, guard: GUARDED_SUBTYPES.has(f.subType) });
+      picked.push({ name: f.effectiveJsonName, guard: GUARDED_SUBTYPES.has(f.subType) });
     }
     if (picked.length > 0) return picked;
   }
-  return fields.map((f) => ({ name: f.name, guard: GUARDED_SUBTYPES.has(f.subType) }));
+  return fields.map((f) => ({ name: f.effectiveJsonName, guard: GUARDED_SUBTYPES.has(f.subType) }));
 }
 
 /** The per-object export module: its column list and writers, in the shape a mount takes. */

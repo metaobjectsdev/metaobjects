@@ -46,9 +46,10 @@ export function fromTableRow(row: unknown, map: ColumnMap | undefined): unknown 
   const poly = isPolymorphicColumnMap(map);
   const fields = poly ? map.byValue[String(src[map.discriminator])] : map.fields;
   const mapsToStrip = poly ? Object.values(map.byValue) : (fields === undefined ? [] : [fields]);
+  const live = new Set(Object.values(fields ?? {}));
   for (const m of mapsToStrip) {
     for (const [logical, tableKey] of Object.entries(m)) {
-      if (tableKey !== logical) delete out[tableKey];
+      if (tableKey !== logical && (m === fields || !live.has(tableKey))) delete out[tableKey];
     }
   }
   if (fields !== undefined) {

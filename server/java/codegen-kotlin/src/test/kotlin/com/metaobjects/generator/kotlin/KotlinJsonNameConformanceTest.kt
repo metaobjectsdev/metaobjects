@@ -16,7 +16,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
- * Kotlin lane of `fixtures/json-name-conformance` (ADR-0077): loads, generates (Entity,
+ * Kotlin lane of `fixtures/json-name-conformance` (ADR-0079): loads, generates (Entity,
  * ExposedTable, Names, Repository, FilterAllowlist), compiles via KotlinCompilation, reads and
  * writes JSON using `@jsonName` keys (`content-type`, `@type`, resolved clashes, inherited
  * `created_at`), checks database columns stay derived from model field names, checks filter/sort

@@ -1,4 +1,4 @@
-//! Rust lane of `fixtures/json-name-conformance` (ADR-0077):
+//! Rust lane of `fixtures/json-name-conformance` (ADR-0079):
 //! loads, generates (`entity`, `names`, `client`), runs `rustfmt --check` and `cargo check`,
 //! runs a probe binary that reads and writes `payload.json` verifying `@jsonName` wire keys
 //! (`content-type`, `@type`, resolved clashes, inherited `created_at`), database column names,

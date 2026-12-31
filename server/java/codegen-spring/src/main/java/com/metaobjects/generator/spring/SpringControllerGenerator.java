@@ -1240,7 +1240,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
     // -----------------------------------------------------------------------
 
     /**
-     * The sortable field names: those whose subtype can be ORDERED at all.
+     * The sortable fields' JSON names: those whose subtype can be ORDERED at all.
      * {@code FilterOps.supportsFiltering} is the canonical cross-port answer — the same
      * band {@code @sortable} borrows and the loader checks in
      * {@code ValidationPhase.validateSortableHasSupportedSubtype} — so the generated
@@ -1261,7 +1261,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             if (SpringGeneratorSupport.isCredentialField(field)) continue;
             // A derived report field over an array is not sortable (a map has no band above).
             if (com.metaobjects.generator.util.GeneratorUtil.isReport(entity) && (field.isArrayType() || field instanceof com.metaobjects.field.MapField)) continue;
-            sortFields.add(field.getName());
+            sortFields.add(field.getJsonName());
         }
         return sortFields;
     }
@@ -1290,8 +1290,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             w.blank();
         } else {
             List<String> quoted = new ArrayList<>(sortFields.size());
-            // The sortable names are the model's own and are written unescaped, as they always were.
-            for (String f : sortFields) quoted.add('"' + f + '"');
+            for (String f : sortFields) quoted.add(javaLiteral(f));
             w.line("private static final ListQueryRules LIST_RULES" + suffix + " = " + rules + ".withSorts(");
             w.continuation("List.of(" + String.join(", ", quoted) + "),");
             writeSortDefaultOrders(w, owner, sortFields);
@@ -1799,7 +1798,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         for (MetaField field : base.getMetaFields()) {
             if (!FilterOps.supportsFiltering(field.getSubType())) continue;
             if (hierarchyCredentials.contains(field.getName())) continue; // never sortable: the order leaks it
-            sortFields.add(field.getName());
+            sortFields.add(field.getJsonName());
         }
 
         ApiSettings api = apiSettingsOf(base);
@@ -2380,12 +2379,12 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         java.util.Set<String> sortable = new java.util.LinkedHashSet<>(sortFields);
         List<String> entries = new ArrayList<>();
         for (MetaField f : owner.getMetaFields()) {
-            String name = f.getName();
+            String name = f.getJsonName();
             if (!sortable.contains(name)) continue;
             if (!f.hasMetaAttr(MetaField.ATTR_SORTABLE_DEFAULT_ORDER)) continue;
             String v = f.getMetaAttr(MetaField.ATTR_SORTABLE_DEFAULT_ORDER).getValueAsString();
             if (!"asc".equals(v) && !"desc".equals(v)) continue;
-            entries.add("Map.entry(\"" + name + "\", \"" + v + "\")");
+            entries.add("Map.entry(" + javaLiteral(name) + ", \"" + v + "\")");
         }
         w.continuation("Map.ofEntries(" + String.join(", ", entries) + "));");
         w.blank();

@@ -174,14 +174,14 @@ export class MetaField extends MetaData implements DataTypeAware {
     return this.attr(FIELD_ATTR_SECRET) === true;
   }
 
-  /** Explicit JSON property name override (`@jsonName` attr, ADR-0077), or undefined when absent.
+  /** Explicit JSON property name override (`@jsonName` attr, ADR-0079), or undefined when absent.
    *  ADR-0039: resolving — inheritable via extends. */
   get jsonName(): string | undefined {
     const v = this.attr(FIELD_ATTR_JSON_NAME);
     return typeof v === "string" && v.length > 0 ? v : undefined;
   }
 
-  /** Effective JSON property name (`@jsonName` if declared or inherited, else `this.name`, ADR-0077).
+  /** Effective JSON property name (`@jsonName` if declared or inherited, else `this.name`, ADR-0079).
    *  ADR-0039: resolving — inheritable via extends. */
   get effectiveJsonName(): string {
     return this.jsonName ?? this.name;

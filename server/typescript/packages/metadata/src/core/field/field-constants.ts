@@ -73,7 +73,7 @@ export const FIELD_ATTR_UNIQUE = "unique";
 /** When true, the field holds a secret or credential — omitted from generated routes,
  *  filters, sorts, grids and exports, and ignored by generated write routes. */
 export const FIELD_ATTR_SECRET = "secret";
-/** JSON property name for this field when reading and writing JSON (ADR-0077).
+/** JSON property name for this field when reading and writing JSON (ADR-0079).
  *  Defaults to the field's logical name when omitted; does not change @column or @fileKey. */
 export const FIELD_ATTR_JSON_NAME = "jsonName";
 

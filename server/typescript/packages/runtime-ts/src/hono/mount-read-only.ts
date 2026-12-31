@@ -90,7 +90,7 @@ export interface MountReadOnlyOptions extends WireOptions {
   readonly guard?: HonoReadOnlyGuard<any, any>;
   /** Full model name (`pkg::Entity`) when `timers.generate` is true; absent disables timing. */
   readonly timerName?: string;
-  /** Wire-key -> Drizzle-view-property mapping (`@jsonName` overrides, ADR-0077). */
+  /** Wire-key -> Drizzle-view-property mapping (`@jsonName` overrides, ADR-0079). */
   readonly columnMap?: ColumnMap;
 }
 

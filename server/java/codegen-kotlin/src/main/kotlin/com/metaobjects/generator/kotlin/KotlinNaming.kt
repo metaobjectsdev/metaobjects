@@ -97,7 +97,7 @@ object KotlinNaming {
     /** Whether [fieldName] was renamed by [propertyName] (and therefore needs `@JsonProperty`). */
     fun isRenamedProperty(fieldName: String): Boolean = propertyName(fieldName) != fieldName
 
-    /** Effective JSON property name of [field]: declared `@jsonName` (resolving via `extends`), else `field.name` (ADR-0077). */
+    /** Effective JSON property name of [field]: declared `@jsonName` (resolving via `extends`), else `field.name` (ADR-0079). */
     fun jsonName(field: com.metaobjects.field.MetaField<*>): String = field.jsonName
 
     /** True iff [field] needs `@get:JsonProperty` / `@param:JsonProperty` (declared `@jsonName` or escaped property). */

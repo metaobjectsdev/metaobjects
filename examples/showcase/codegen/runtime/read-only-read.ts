@@ -54,7 +54,7 @@ export interface ReadOnlySpec {
    * view declared with no columns cannot carry one, and reading it with one is an error.
    */
   readonly scope?: SQL | undefined;
-  /** Wire-key -> Drizzle-view-property mapping (`@jsonName` overrides, ADR-0077). */
+  /** Wire-key -> Drizzle-view-property mapping (`@jsonName` overrides, ADR-0079). */
   readonly columnMap?: ColumnMap | undefined;
 }
 

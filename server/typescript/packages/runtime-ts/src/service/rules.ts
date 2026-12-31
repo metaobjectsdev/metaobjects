@@ -168,7 +168,7 @@ export async function checkPermission<P extends string, A, Tx>(
 /** A move a lifecycle may make: its field, the states it starts from and the state it ends in. */
 export interface TransitionSpec {
   readonly name: string;
-  /** The lifecycle's field, as the Drizzle table names its column. */
+  /** The lifecycle's field, as a row holds it: `columnMap` names its column. */
   readonly field: string;
   readonly from: readonly string[];
   readonly to: string;

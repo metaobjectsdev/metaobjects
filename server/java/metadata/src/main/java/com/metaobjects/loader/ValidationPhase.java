@@ -346,7 +346,7 @@ public final class ValidationPhase {
             keyedByMessage.addAll(collisions);
             collected.addAll(collisions);
         });
-        // ADR-0077 — non-empty @jsonName and per-object JSON name uniqueness.
+        // ADR-0079 — non-empty @jsonName and per-object JSON name uniqueness.
         pass(collected, () -> {
             List<MetaDataException> jsonCollisions = validateJsonNameCollisions(root);
             keyedByMessage.addAll(jsonCollisions);
@@ -6772,7 +6772,7 @@ public final class ValidationPhase {
     }
 
     /**
-     * ADR-0077: validate {@code @jsonName} is a non-empty string and detect per-object JSON name
+     * ADR-0079: validate {@code @jsonName} is a non-empty string and detect per-object JSON name
      * collisions ({@code ERR_JSON_NAME_COLLISION}).
      */
     private static List<MetaDataException> validateJsonNameCollisions(MetaData root) {

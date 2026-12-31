@@ -164,7 +164,7 @@ public class MetaField(TypeId typeId, string name) : MetaData(typeId, name), IDa
     /// ADR-0039: resolving — inheritable via extends.</summary>
     public bool Secret => Attr(FIELD_ATTR_SECRET) is true;
 
-    /// <summary>Explicit JSON property name override (<c>@jsonName</c>, ADR-0077), or null when absent.
+    /// <summary>Explicit JSON property name override (<c>@jsonName</c>, ADR-0079), or null when absent.
     /// ADR-0039: resolving — inheritable via extends.</summary>
     public string? JsonName => Attr(FIELD_ATTR_JSON_NAME) is string s && s.Length > 0 ? s : null;
 

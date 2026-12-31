@@ -395,7 +395,7 @@ public final class SpringNaming {
     }
 
     /**
-     * {@code @JsonProperty("<jsonName>")} when {@code field} declares {@code @jsonName} (ADR-0077)
+     * {@code @JsonProperty("<jsonName>")} when {@code field} declares {@code @jsonName} (ADR-0079)
      * or its record component name had to be escaped; else empty (byte-identical when absent).
      */
     public static String jsonPropertyAnnotation(MetaField<?> field) {

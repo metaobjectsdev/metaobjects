@@ -1,4 +1,4 @@
-# ADR-0077: Per-field JSON property name (`@jsonName`)
+# ADR-0079: Per-field JSON property name (`@jsonName`)
 
 ## Status
 

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.metaobjects.ErrorCode;
 import com.metaobjects.MetaDataException;
+import com.metaobjects.generator.Generator;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.registry.SharedRegistryTestBase;
 import org.junit.Rule;
@@ -23,7 +24,7 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Java lane of {@code fixtures/json-name-conformance} (ADR-0077): loads, generates, compiles,
+ * Java lane of {@code fixtures/json-name-conformance} (ADR-0079): loads, generates, compiles,
  * reads and writes JSON with {@code @jsonName} keys ({@code content-type}, {@code @type},
  * resolved clashes, inherited {@code created_at}), checks database columns stay derived from
  * model field names, checks filter/sort allowlists use {@code @jsonName}, and verifies
@@ -101,6 +102,41 @@ public class SpringJsonNameConformanceTest extends SharedRegistryTestBase {
             for (JsonNode s : payload.get("expectedSortFields")) {
                 assertTrue("missing sort field " + s.asText(), sortMap.containsKey(s.asText()));
             }
+        }
+    }
+
+    /** {@code ?sort=} takes the JSON name, and a declared default order follows it. */
+    @Test
+    public void controllerSortsByJsonName() throws Exception {
+        Path model = tempFolder.newFile("meta.sort.json").toPath();
+        Files.writeString(model, """
+            {"metadata.root": {"package": "acme::sortname", "children": [
+              {"object.entity": {"name": "Doc", "children": [
+                {"source.rdb": {"@table": "docs"}},
+                {"field.long": {"name": "id", "@jsonName": "@id"}},
+                {"field.string": {"name": "contentType", "@jsonName": "content-type", "@filterable": true,
+                  "@sortable": true, "@sortableDefaultOrder": "desc"}},
+                {"identity.primary": {"name": "pk", "@fields": ["id"], "@generation": "increment"}}
+              ]}}
+            ]}}
+            """);
+        MetaDataLoader loader = MetaDataLoader.fromUris("sort-name", List.of(model.toUri()));
+
+        Path srcDir = tempFolder.newFolder("sort-src").toPath();
+        Path classesDir = tempFolder.newFolder("sort-classes").toPath();
+        for (Generator g : List.of(new SpringControllerGenerator(), new SpringDtoGenerator(),
+                new SpringRepositoryGenerator(), new SpringFilterAllowlistGenerator())) {
+            g.setArgs(Map.of("outputDir", srcDir.toString()));
+            g.execute(loader);
+        }
+        SpringTestFixtures.compileGenerated(srcDir, classesDir);
+
+        try (URLClassLoader cl = new URLClassLoader(new URL[] { classesDir.toUri().toURL() }, getClass().getClassLoader())) {
+            var constant = cl.loadClass("acme.sortname.DocController").getDeclaredField("LIST_RULES");
+            constant.setAccessible(true);
+            Object rules = constant.get(null);
+            Object sorts = rules.getClass().getMethod("sorts").invoke(rules);
+            assertEquals(Map.of("@id", "asc", "content-type", "desc"), sorts);
         }
     }
 

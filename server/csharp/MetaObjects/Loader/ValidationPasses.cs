@@ -5850,7 +5850,7 @@ public static partial class ValidationPasses
         return errors;
     }
 
-    // ADR-0077 — non-blank @jsonName and per-object JSON name uniqueness (ERR_JSON_NAME_COLLISION).
+    // ADR-0079 — non-blank @jsonName and per-object JSON name uniqueness (ERR_JSON_NAME_COLLISION).
     public static IReadOnlyList<MetaError> ValidateJsonNameCollisions(MetaData root)
     {
         var errors = new List<MetaError>();

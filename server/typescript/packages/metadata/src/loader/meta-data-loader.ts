@@ -717,7 +717,7 @@ export class MetaDataLoader {
       // Two fields of one stored object resolving to the same physical column.
       errors.push(...validateColumnNameCollisions(root));
 
-      // ADR-0077: non-empty @jsonName and per-object JSON name uniqueness.
+      // ADR-0079: non-empty @jsonName and per-object JSON name uniqueness.
       errors.push(...validateJsonNameCollisions(root));
 
       // FR-039 — a retired requirement carries no @implementedBy (refused, not

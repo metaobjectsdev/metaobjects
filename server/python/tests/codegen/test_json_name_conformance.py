@@ -1,4 +1,4 @@
-"""Python lane of ``fixtures/json-name-conformance`` (ADR-0077): loads, generates (entity models,
+"""Python lane of ``fixtures/json-name-conformance`` (ADR-0079): loads, generates (entity models,
 names, filter allowlists, routers), lints with ruff, reads and writes JSON using ``@jsonName``
 keys (``content-type``, ``@type``, resolved clashes, inherited ``created_at``), verifies database
 columns stay derived from model field names, and verifies duplicate JSON names fail at load with

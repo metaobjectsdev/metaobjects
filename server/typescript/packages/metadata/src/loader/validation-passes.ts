@@ -4129,7 +4129,7 @@ export function validateColumnNameCollisions(root: MetaData): ParseError[] {
 }
 
 /**
- * ADR-0077: validate `@jsonName` values (non-empty string) and detect per-object JSON name
+ * ADR-0079: validate `@jsonName` values (non-empty string) and detect per-object JSON name
  * collisions (`ERR_JSON_NAME_COLLISION`). Two effective fields of one object resolving to the
  * same JSON name (declared via `@jsonName`, or one declared and one defaulted from `field.name`)
  * stop at load with an error naming both fields and the colliding JSON name.

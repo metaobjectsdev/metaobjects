@@ -353,7 +353,7 @@ export function templateSymbolBase(templateName: string): string {
 export { toKebabCase };
 
 // ---------------------------------------------------------------------------
-// ADR-0077 — per-field JSON property name (@jsonName).
+// ADR-0079 — per-field JSON property name (@jsonName).
 // ---------------------------------------------------------------------------
 
 /** Effective JSON property name of a field (`@jsonName` when set/inherited, else `field.name`). */

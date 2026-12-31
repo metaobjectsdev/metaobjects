@@ -97,7 +97,7 @@ function asFlatKey(member: MetaField, key: string, parent: MetaField): MetaField
   };
   return new Proxy(member, {
     get(target, prop) {
-      if (prop === "name") return key;
+      if (prop === "name" || prop === "effectiveJsonName") return key;
       if (prop === "attr") return attr;
       const value = Reflect.get(target, prop, target) as unknown;
       return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;

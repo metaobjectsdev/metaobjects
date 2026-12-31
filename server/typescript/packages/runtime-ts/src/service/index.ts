@@ -21,9 +21,9 @@ import { FilterParseError, type PageSize } from "../drizzle-fastify/list-params.
 import type { FilterAllowlist, SortAllowlist } from "../drizzle-fastify/filter-allowlist.js";
 import { ReportTooLargeError } from "../drizzle-fastify/list-params.js";
 import { ReportExportError, type ReportExportSpec } from "../drizzle-fastify/report-export.js";
-import { InvalidIdError } from "../read-only-read.js";
+import { InvalidIdError, readOnlyList as readViewPage, type ReadOnlySpec } from "../read-only-read.js";
 import { identityOf, readListPage, type ListReadPage } from "../list-read.js";
-import { fromTableRow, toTableRow, type ColumnMap } from "../column-map.js";
+import { fromTableRow, tableKeyFor, toTableRow, type ColumnMap } from "../column-map.js";
 import { defaultTimers, timerElapsed, timerNow, type TimerLabel } from "../timers.js";
 
 export type { TimerLabel } from "../timers.js";
@@ -363,8 +363,9 @@ export async function insertRow(
     return fromTableRow(row, columnMap);
   }
   const [inserted] = (await tx.insert(table).values(tableValues).$returningId()) as Array<Record<string, unknown> | undefined>;
-  const key = values[keyField] ?? inserted?.[keyField];
-  return (await readOne(tx, table, eq(table[keyField], key), columnMap)) as Record<string, unknown>;
+  const keyColumn = tableKeyFor(keyField, columnMap);
+  const key = values[keyField] ?? inserted?.[keyColumn];
+  return (await readOne(tx, table, eq(table[keyColumn], key), columnMap)) as Record<string, unknown>;
 }
 
 /** Update the row `cond` names with `data` and read it back. */
@@ -471,13 +472,21 @@ export async function readThroughView(
   keyField: string,
   written: Record<string, unknown>,
   scope?: SQL,
+  columnMap?: ColumnMap,
 ): Promise<Record<string, unknown>> {
-  return (await readOne(db, view, scoped(eq(view[keyField], written[keyField]), scope))) ?? written;
+  const cond = scoped(eq(view[tableKeyFor(keyField, columnMap)], written[keyField]), scope);
+  return (await readOne(db, view, cond, columnMap)) ?? written;
+}
+
+/** A page of a read-only object, its rows under their JSON names as `listRows` answers a table's. */
+export async function readOnlyList(db: Drizzle, view: Drizzle, query: ListQueryInput, spec: ReadOnlySpec): Promise<ListPage<Record<string, unknown>>> {
+  const page = await readViewPage(db, view, query, spec);
+  return spec.columnMap === undefined ? page : { ...page, rows: page.rows.map((r) => fromTableRow(r, spec.columnMap)) };
 }
 
 // How a read-only object (a projection, a served report) and a many-to-many traversal are read: the
 // same functions the flat routes call, so the service answers what they answer.
-export { readOnlyGet, readOnlyList, type ReadOnlyPage, type ReadOnlySpec } from "../read-only-read.js";
+export { readOnlyGet, type ReadOnlyPage, type ReadOnlySpec } from "../read-only-read.js";
 export { m2mRelated, type M2mScopes, type M2mSpec } from "../m2m-read.js";
 export { parseM2mPage, type M2mPage } from "../drizzle-fastify/list-params.js";
 export type { ReportExportSpec } from "../drizzle-fastify/report-export.js";

@@ -1,6 +1,6 @@
 # `@jsonName` Conformance Corpus
 
-Cross-language conformance corpus for the optional `@jsonName` attribute on `field.*` (ADR-0077).
+Cross-language conformance corpus for the optional `@jsonName` attribute on `field.*` (ADR-0079).
 
 ## What this corpus tests
 

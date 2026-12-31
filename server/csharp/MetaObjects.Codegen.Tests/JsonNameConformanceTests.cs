@@ -1,4 +1,4 @@
-// JsonNameConformanceTests — C# lane of fixtures/json-name-conformance (ADR-0077):
+// JsonNameConformanceTests — C# lane of fixtures/json-name-conformance (ADR-0079):
 // loads, generates (Names, Entity, DbContext, FilterAllowlist), compiles with Roslyn,
 // reads and writes JSON with @jsonName keys (content-type, @type, resolved clashes,
 // inherited created_at), checks database columns stay derived from model field names,

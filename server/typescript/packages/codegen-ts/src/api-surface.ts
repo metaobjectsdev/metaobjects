@@ -401,7 +401,7 @@ export function knownFieldNames(hierarchy: readonly MetaObject[]): string[] {
 }
 
 /**
- * ADR-0077: `columnMap` mount option for a non-TPH entity/projection whose fields declare
+ * ADR-0079: `columnMap` mount option for a non-TPH entity/projection whose fields declare
  * `@jsonName` overrides different from `field.name`. Empty when no field remaps (byte-identical).
  */
 export function jsonNameColumnMapMembers(entity: MetaObject): string[] {

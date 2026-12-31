@@ -1,4 +1,4 @@
-// TypeScript lane of fixtures/json-name-conformance (ADR-0077):
+// TypeScript lane of fixtures/json-name-conformance (ADR-0079):
 // loads, generates (entities, queries, names, filter allowlist, OpenAPI), typechecks with tsc
 // (strict), reads and writes JSON with @jsonName keys (content-type, @type, resolved clashes,
 // inherited created_at), verifies DB columns stay derived from model field names, and verifies
