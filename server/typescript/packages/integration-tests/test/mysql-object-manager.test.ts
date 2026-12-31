@@ -25,6 +25,7 @@ import {
 import { kyselyDriver, drizzleDriver } from "@metaobjectsdev/runtime-ts/drivers";
 import { loadMetadataFile } from "../src/load-metadata.ts";
 import { startMysql, type MysqlContainerHandle } from "../src/mysql-container.ts";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 const MODEL = {
   "metadata.root": {
@@ -182,6 +183,7 @@ for (const { name, build } of DRIVERS) {
       } finally {
         await close();
       }
+      proveCase("own/mysql-runtime");
     });
 
     test("like matches `_` as one whole multi-byte character", async () => {

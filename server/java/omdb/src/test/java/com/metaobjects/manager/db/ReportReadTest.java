@@ -41,6 +41,7 @@ import com.metaobjects.object.value.ValueObject;
 import com.metaobjects.registry.MetaDataLoaderRegistry;
 import com.metaobjects.registry.ServiceRegistryFactory;
 import com.metaobjects.reporting.ReportReadModel;
+import com.metaobjects.testsupport.Proof;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -259,6 +260,7 @@ public class ReportReadTest {
         assertEquals(List.of(
                 row("region", "east", "sales", 2L, "revenue", 400L, "minAmount", 100L),
                 row("region", "west", "sales", 1L, "revenue", 50L, "minAmount", 50L)), rows);
+        Proof.proveCase("own/object-manager");
     }
 
     @Test

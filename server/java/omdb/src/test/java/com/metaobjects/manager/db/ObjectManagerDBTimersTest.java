@@ -12,6 +12,7 @@ import com.metaobjects.manager.db.driver.SQLiteDriver;
 import com.metaobjects.manager.exp.Expression;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.object.value.ValueObject;
+import com.metaobjects.testsupport.Proof;
 import com.metaobjects.timers.CallTimers;
 import com.metaobjects.timers.TimerRegistry;
 import org.junit.Test;
@@ -126,5 +127,6 @@ public class ObjectManagerDBTimersTest {
             assertEquals(1L, findRow(ctrlName, "list").calls());
             assertEquals(1L, findRow(onFqn, "list").calls()); // still 1, not 2
         }
+        Proof.proveCase("own/timers-data-access");
     }
 }

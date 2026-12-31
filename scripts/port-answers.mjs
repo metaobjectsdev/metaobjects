@@ -25,16 +25,19 @@ const PORT_LANGUAGES = Object.freeze({
 export const PORT_ANSWERS_FILE = "agent-context/shared/generated/port-answers.json";
 
 /**
- * The rows that named no shared case when the check was built, relative to the repository root. No
- * other row may be without `proof`. Absent is the same as empty.
+ * Starts the proof of a feature that has no shared case: a line a language's own test writes, under
+ * the same name in every language that has such a test. `own/extractor` is one.
  */
-export const UNJOINED_FILE = "scripts/unjoined-features.txt";
-
+const OWN = "own/";
+/** Starts the line a language's test writes once its tool has named a gap to the user: `asks/template-primitive`. */
+export const ASKS = "asks/";
 /** The answer only a test run gives. */
 export const WORKS = "works";
 const PARTLY = "partly";
 /** The answers a person may write, each with a reason. */
 export const GAP_STATES = Object.freeze([PARTLY, "refused", "missing", "untested"]);
+/** The gap states that a tool has to tell a user who asks. */
+export const TOLD_STATES = Object.freeze([PARTLY, "refused", "missing"]);
 
 /** Kotlin runs on Java's loader and Maven plugin, so there, and nowhere else, one run answers for two. */
 const THROUGH = Object.freeze({ from: "kotlin", to: "java" });
@@ -50,12 +53,27 @@ const PROOF_FILE = ".tsv";
 const COMMENT = "$comment";
 
 /**
- * @typedef {{ state?: string, why?: string, instead?: string, without?: string[], through?: string, cases?: string[] }} Gap
+ * @typedef {{ state?: string, why?: string, instead?: string, without?: string[], through?: string, cases?: string[], tells?: string[], quiet?: string }} Gap
+ * `tells` is what in a project asks for the feature, and `quiet` why a tool says nothing about it.
  * `cases` is the ones a `through` gap takes from the other language's run; without it, all of them.
- * `ungenerated` is the languages that ship none of the feature's generators.
- * @typedef {{ id: string, capability: string, cases: string[], gaps: Record<string, Gap>, ungenerated?: string[] }} Row
+ * `ungenerated` is the languages that ship none of the feature's generators, or that the type
+ * registry leaves out of its words. `pack` is the folder
+ * under `packs/` of a feature that is no language's own: every language uses it through the Node
+ * tool, and its own lane tests it. `asks` is the languages whose tool has a message about the feature.
+ * @typedef {{ id: string, capability: string, cases: string[], gaps: Record<string, Gap>, ungenerated?: string[], pack?: string, asks?: string[] }} Row
  * @typedef {{ state: string, problem?: undefined } | { problem: string, state?: undefined }} Answer
  */
+
+/**
+ * A language's written gap: its own, or, for Kotlin, the one it takes from Java.
+ * @param {Row} row
+ * @param {string} language
+ * @returns {Gap | undefined}
+ */
+export function stated(row, language) {
+  const gap = row.gaps[language];
+  return gap?.state === undefined && gap?.through !== undefined ? row.gaps[gap.through] : gap;
+}
 
 /** @param {string} path */
 const withoutExtension = (path) => path.replace(/\.(json|ya?ml)$/, "");
@@ -86,12 +104,13 @@ function entryNames(file) {
  * The shared cases one `proof` pattern names, as paths under `fixtures/` without their extension.
  * `dir/*` is the case folders of `dir`, or its files when it holds no folder; `dir/*.yaml` is its
  * files of that extension; `file.json#*` is the named entries of a case file; anything else is one
- * whole folder or file.
+ * whole folder or file. A name under `own/` is itself: no shared case stands behind it.
  * @param {string} fixtures
  * @param {string} pattern
  * @returns {string[]}
  */
 export function expandProof(fixtures, pattern) {
+  if (pattern.startsWith(OWN)) return /^own\/[a-z0-9-]+$/.test(pattern) ? [pattern] : [];
   const [path = "", entry] = pattern.split(ENTRY);
   if (entry !== undefined) {
     const file = join(fixtures, path);
@@ -123,6 +142,7 @@ export function expandProof(fixtures, pattern) {
  * @param {string} pattern
  */
 function family(fixtures, pattern) {
+  if (pattern.startsWith(OWN)) return pattern;
   const [path = "", entry] = pattern.split(ENTRY);
   if (entry !== undefined) return `${path}${ENTRY}${WILDCARD}`;
   const parent = path.slice(0, Math.max(path.lastIndexOf("/"), 0));
@@ -195,13 +215,14 @@ export function gapProblems(id, language, gap) {
   if (typeof gap.why !== "string" || gap.why.trim() === "") problems.push(`${id}: ${language} has a gap with no reason`);
   const lists = Array.isArray(gap.without) && gap.without.length > 0;
   if (gap.state === PARTLY && !lists) problems.push(`${id}: ${language} is listed as ${PARTLY} and must name the unproved cases under without`);
+  if (gap.tells !== undefined && gap.quiet !== undefined) problems.push(`${id}: ${language} has a gap with both tells and quiet`);
+  if (gap.tells !== undefined && !TOLD_STATES.includes(gap.state ?? "")) problems.push(`${id}: ${language} has a gap with tells, and "${gap.state}" is not told to a user`);
   if (gap.state !== PARTLY && gap.without !== undefined) problems.push(`${id}: only a ${PARTLY} gap may list cases under without (${language})`);
   return problems;
 }
 
 /**
- * One feature's answer in one language that ran. A language that ships none of the feature's
- * generators needs a gap even when every case passed: those cases reach it some other way, such as
+ * One feature's answer in one language that ran. A language in `ungenerated` needs a gap even when every case passed: those cases reach it some other way, such as
  * the loader accepting the words.
  * @param {{ id: string, language: string, cases: string[], passed: ReadonlySet<string>, gap?: Gap | undefined, ungenerated?: boolean }} input
  * @returns {Answer}
@@ -210,7 +231,7 @@ export function answerFor({ id, language, cases, passed, gap, ungenerated = fals
   const notRun = cases.filter((c) => !passed.has(c));
   const count = `${cases.length - notRun.length} of ${cases.length} shared cases passed in ${language}`;
   if (ungenerated && gap?.state !== PARTLY) {
-    if (gap === undefined) return { problem: `${id}: no answer for ${language}. It ships none of the feature's generators. Write why not under gaps.` };
+    if (gap === undefined) return { problem: `${id}: no answer for ${language}. It has no generator for the feature, or does not know its words. Write why not under gaps.` };
     return { state: gap.state ?? "" };
   }
   if (gap === undefined) {
@@ -233,7 +254,7 @@ export function answerFor({ id, language, cases, passed, gap, ungenerated = fals
 }
 
 /**
- * Every row's answer in every language that ran. `unjoined` rows name no shared case yet.
+ * Every row's answer in every language that ran. The row of a pack has none.
  * @param {Row[]} rows
  * @param {ReadonlyMap<string, ReadonlySet<string>>} passed
  * @param {readonly string[]} ran the languages whose tests this run was meant to run
@@ -244,10 +265,10 @@ export function joinAnswers(rows, passed, ran) {
   const problems = ran.filter((l) => (passed.get(l)?.size ?? 0) === 0).map((l) => `${l}: its tests ran, but left no proof lines`);
   /** @type {Map<string, Record<string, string>>} */
   const answers = new Map();
-  /** @type {string[]} */
-  const unjoined = [];
-  for (const { id, cases, gaps, ungenerated = [] } of rows) {
-    if (cases.length === 0) { unjoined.push(id); continue; }
+  for (const { id, cases, gaps, ungenerated = [], asks = [] } of rows) {
+    problems.push(...asks.filter((l) => ran.includes(l) && !passed.get(l)?.has(`${ASKS}${id}`)).map((l) =>
+      `${id}: ${l} has a message for this feature, and no test asked its tool for it. The answer must name the feature, the language and the page.`));
+    if (cases.length === 0) continue;
     /** @type {Record<string, string>} */
     const states = {};
     /** @param {string} language @param {Gap} [gap] @param {string[]} [borrowed] */
@@ -271,35 +292,18 @@ export function joinAnswers(rows, passed, ran) {
     }
     answers.set(id, states);
   }
-  return { answers, problems, unjoined };
+  return { answers, problems };
 }
 
 /**
- * The ids in {@link UNJOINED_FILE}: one per line, `#` starts a comment line.
- * @param {string} root
- * @returns {string[]}
- */
-export function readUnjoined(root) {
-  const file = join(root, UNJOINED_FILE);
-  if (!existsSync(file)) return [];
-  return readFileSync(file, "utf8").split("\n").map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("#"));
-}
-
-/**
- * A row without a shared case that is not on the list, and a line of the list that no longer names one.
+ * A row that says neither what proves it nor which pack it is.
  * @param {Row[]} rows
- * @param {readonly string[]} listed
  * @returns {string[]}
  */
-export function unjoinedProblems(rows, listed) {
-  const proved = new Map(rows.map((r) => [r.id, r.cases.length > 0]));
-  return [
-    ...rows.filter((r) => r.cases.length === 0 && !listed.includes(r.id)).map((r) =>
-      `${r.id}: no language has an answer, because the row names no shared test case. ` +
-      `Name the cases under proof in agent-context/shared/capabilities.yaml, and write under gaps each language that does not pass them.`),
-    ...listed.filter((id) => proved.get(id) !== false).map((id) =>
-      `${id}: listed in ${UNJOINED_FILE}, but ${proved.has(id) ? "its row has a proof now" : "no row has that id"}. Delete its line.`),
-  ];
+export function unprovedRows(rows) {
+  return rows.filter((r) => r.cases.length === 0 && r.pack === undefined).map((r) =>
+    `${r.id}: no language has an answer, because the row names no test case. ` +
+    `Name the cases under proof in agent-context/shared/capabilities.yaml, and write under gaps each language that does not pass them.`);
 }
 
 /**
@@ -354,9 +358,10 @@ export function readProofLines(dir, known, exempt = []) {
 export function answersAt(root, proof, ran) {
   /** @type {{ noFeature: string[], rows: Row[] }} */
   const { noFeature, rows } = JSON.parse(readFileSync(join(root, PORT_ANSWERS_FILE), "utf8"));
-  const lines = readProofLines(proof, new Set(rows.flatMap((r) => r.cases)), noFeature);
+  const known = rows.flatMap((r) => [...r.cases, ...(r.asks === undefined ? [] : [`${ASKS}${r.id}`])]);
+  const lines = readProofLines(proof, new Set(known), noFeature);
   const joined = joinAnswers(rows, lines.passed, ran);
-  return { ...joined, problems: [...lines.problems, ...unjoinedProblems(rows, readUnjoined(root)), ...joined.problems] };
+  return { ...joined, problems: [...lines.problems, ...unprovedRows(rows), ...joined.problems] };
 }
 
 // ── CLI ───────────────────────────────────────────────────────────────────────
@@ -373,14 +378,13 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     process.exit(2);
   }
   const ran = Object.entries(PORT_LANGUAGES).flatMap(([port, languages]) => ports.includes(port) ? languages : []);
-  const { answers, problems, unjoined } = answersAt(root, proof, ran);
+  const { answers, problems } = answersAt(root, proof, ran);
   for (const p of problems) console.error(`✗ ${p}`);
   for (const language of ran) {
     const states = [...answers.values()].map((a) => a[language]);
     const counts = [WORKS, ...GAP_STATES].map((s) => [states.filter((a) => a === s).length, s]).filter(([n]) => n !== 0);
     console.log(`${language}: ${counts.map(([n, s]) => `${n} ${s}`).join(", ") || "no answer"}`);
   }
-  if (unjoined.length > 0) console.log(`${unjoined.length} features are not yet joined to a shared test`);
   if (problems.length > 0) process.exit(1);
   console.log(ran.length === 0 ? "no language ran, so there is nothing to compare" : "every language that ran has an answer for every feature");
 }

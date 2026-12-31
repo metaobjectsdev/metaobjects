@@ -8,6 +8,7 @@ import {
   InMemoryStringSource,
 } from "@metaobjectsdev/metadata";
 import { renderCallableFile } from "../../src/templates/callable-file.js";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 async function loadFirstEntity(doc: unknown) {
   const loader = new MetaDataLoader();
@@ -61,6 +62,7 @@ describe("renderCallableFile", () => {
     expect(out).toContain("args.consignmentId");
     expect(out).toContain("args.asOfDate");
     expect(out).toContain("Promise<StageSummary[]>");
+    proveCase("own/callable-procedure");
   });
 
   test("tableFunction with @parameterRef emits the same shape with the @function name", async () => {
@@ -95,6 +97,7 @@ describe("renderCallableFile", () => {
     const out = renderCallableFile(procEntity);
     expect(out).toContain("fn_phase_listing");
     expect(out).toContain("args.id");
+    proveCase("own/callable-table-function");
   });
 
   test("storedProc with NO @parameterRef emits a zero-arg wrapper", async () => {

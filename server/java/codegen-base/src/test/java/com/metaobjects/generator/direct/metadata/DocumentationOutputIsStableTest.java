@@ -3,6 +3,7 @@ package com.metaobjects.generator.direct.metadata;
 import com.metaobjects.generator.GeneratorTestBase;
 import com.metaobjects.generator.direct.metadata.ai.MetaDataAIDocumentationWriter;
 import com.metaobjects.generator.direct.metadata.html.MetaDataHtmlDocumentationWriter;
+import com.metaobjects.testsupport.Proof;
 import org.junit.Test;
 
 import java.io.ByteArrayOutputStream;
@@ -85,5 +86,6 @@ public class DocumentationOutputIsStableTest extends GeneratorTestBase {
         byte[][] runs = twiceAcrossAClockChange(DocumentationOutputIsStableTest::aiJson);
         assertFalse("the writer wrote nothing", runs[0].length == 0);
         assertEquals(text(runs[0]), text(runs[1]));
+        Proof.proveCase("own/java-metamodel-docs");
     }
 }

@@ -17,7 +17,6 @@ import {
   type JoinedRow,
   loadCapabilityList,
   loadGeneratorManifest,
-  loadTypeRegistry,
   stripBlocks,
 } from "./capabilities.js";
 import type { Ledger } from "./ledger-link.js";
@@ -160,8 +159,7 @@ export function lintClaims(
   const contentRoot = join(repoRoot, "agent-context");
   const list = loadCapabilityList(contentRoot);
   const manifest = loadGeneratorManifest(repoRoot);
-  const registry = loadTypeRegistry(repoRoot);
-  const joined = joinCapabilities(list, manifest, registry, ledger);
+  const joined = joinCapabilities(list, manifest, ledger);
   const allPorts = joined.ports;
   const five = allPorts.filter((p) => p !== "rust");
   const rowsByType = new Map<string, JoinedRow[]>();

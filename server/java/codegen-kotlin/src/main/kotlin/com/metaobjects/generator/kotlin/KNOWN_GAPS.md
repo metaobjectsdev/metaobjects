@@ -1,5 +1,9 @@
 # `metaobjects-codegen-kotlin` — known gaps
 
+Which feature works in Kotlin, with the reason for every gap, is in
+[What differs by language](https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/language-differences.md).
+This file keeps the design notes behind some of those gaps.
+
 ## FR-010 tolerant `extractLenient()` + output-format prompt fragment
 
 `KotlinOutputParserGenerator` emits, for `template.output` of `@format` json|xml, a
@@ -242,17 +246,6 @@ stores symbols in the wrong column: the mismatch fails the build. The fix is the
 int-backed one ([Int-backed enum arrays](../../../../../../../../../../docs/features/field-types.md#int-backed-enum-arrays)):
 an array column whose element codec is the enum's. The compile
 gates carry no string-backed enum array, so none of them excludes anything.
-
-## Composite-FK relationships not emitted
-
-**Status:** Day-1 limitation. [`KotlinExposedTableGenerator.kt:573`](src/main/kotlin/com/metaobjects/generator/kotlin/KotlinExposedTableGenerator.kt#L573)
-warns and skips when `relationship.reference @fields:"a,b"` declares a
-composite key. The single-field `@field:"x"` form is fully supported.
-
-**Why deferred:** Exposed's `reference()` DSL is single-column. Multi-column
-FKs need `compositeForeignKey { ... }` blocks built from the `@fields`
-list, plus the matching composite PK on the target table. Rare in the
-corpus today; opens when a real consumer needs it.
 
 ## `ObjectField` skipped in sort allowlist + `rowTo<Entity>` mapping
 

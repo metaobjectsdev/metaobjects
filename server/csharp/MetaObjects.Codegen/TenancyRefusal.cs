@@ -20,16 +20,6 @@ internal static class TenancyRefusal
         if (!root.TenancySet && !root.Api.RowCheck) return;
         var named = generators.Select(g => g.Name).Where(DataAccessGenerators.Contains).ToList();
         if (named.Count == 0) return;
-        if (!root.TenancySet)
-        {
-            throw new InvalidOperationException(
-                "`api.rowCheck` is on in .metaobjects/config.json, and the C# port does not ask the policy about the " +
-                $"loaded row yet, so it refuses to run: {string.Join(", ", named)}. Generate data access with the " +
-                "TypeScript port, or take these generators out of the run.");
-        }
-        throw new InvalidOperationException(
-            "`tenancy` is set in .metaobjects/config.json, and the C# port does not scope generated data access " +
-            $"to a tenant yet, so it refuses to run: {string.Join(", ", named)}. Generate data access with the " +
-            "TypeScript port, or take these generators out of the run.");
+        throw new InvalidOperationException(PortGaps.Stop(root.TenancySet ? "tenancy" : "api.rowCheck", named));
     }
 }

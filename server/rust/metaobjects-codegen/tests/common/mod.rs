@@ -2,11 +2,13 @@
 //! golden and compile tests both use.
 #![allow(dead_code)]
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use metaobjects_codegen::{RunOptions, run, shipped_generators};
+use serde_json::Value;
 
 /// A throwaway project directory under `$DEV_SCRATCH` (a RAM disk), removed on drop.
 pub struct Scratch(pub PathBuf);
@@ -495,4 +497,21 @@ fn merge_locks(base: &str, add: &str) -> String {
         .collect();
     out.push_str(&blocks.join("\n"));
     out
+}
+
+/// The shared cases under `prefix` that a Rust gap in the list of features names, without the prefix.
+/// The list is `agent-context/shared/capabilities.yaml`; its JSON form is what is read here.
+pub fn listed_gaps(prefix: &str) -> BTreeSet<String> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../agent-context/shared/generated/port-answers.json");
+    let list: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    list["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|row| row["gaps"]["rust"]["without"].as_array())
+        .flatten()
+        .filter_map(|case| case.as_str()?.strip_prefix(prefix))
+        .map(str::to_string)
+        .collect()
 }

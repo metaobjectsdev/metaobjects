@@ -70,7 +70,7 @@ import traceback
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from metaobjects import MetaDataLoader
+from metaobjects import MetaDataLoader, port_gaps
 from metaobjects.errors import ErrorCode, MetaError, ParseError
 from metaobjects.config.dependencies import (
     Collection,
@@ -948,7 +948,7 @@ def _resolve_generators(
             continue
         if entry is None:
             known = ", ".join(sorted(GENERATOR_REGISTRY))
-            errors.append(f"unknown generator {n!r}; known: {known}")
+            errors.append(port_gaps.generator_or([n], f"unknown generator {n!r}; known: {known}"))
             continue
         kwargs, option_errors = resolve_options(n, entry.options, raw_options)
         if option_errors:
@@ -2338,6 +2338,11 @@ def _cmd_gen_config_run(args: argparse.Namespace, state: _SkipState) -> int:
             print(_strict_load_hint(strict_flag="--strict"), file=sys.stderr)
         return 1
     _print_unknown_attr_warnings(unknown_attrs)
+    for warning in (
+        *port_gaps.setting_warnings(project_root_for(config.metadata_dir())),
+        *port_gaps.word_warnings(root, collection.in_scope),
+    ):
+        print(f"warning: {warning}", file=sys.stderr)
     _print_identical_owned_notice(config.config_dir)
 
     template_root, templates_refusal = _template_root_for_config(args, config)
@@ -4480,6 +4485,9 @@ def main(argv: list[str] | None = None) -> int:
     # the one line that names the gen command and the migration section.
     if raw and raw[0] == "docs":
         print(DOCS_COMMAND_REMOVED, file=sys.stderr)
+        return 2
+    if raw and (elsewhere := port_gaps.command(raw[0])) is not None:
+        print(elsewhere, file=sys.stderr)
         return 2
     parser = _build_parser()
     args, extras = parser.parse_known_args(raw)

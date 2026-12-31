@@ -5,6 +5,7 @@ import com.metaobjects.generator.spring.SpringNamesGenerator;
 import com.metaobjects.loader.LoaderOptions;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.loader.uri.URIHelper;
+import com.metaobjects.testsupport.Proof;
 import org.apache.maven.project.MavenProject;
 import org.junit.Before;
 import org.junit.Test;
@@ -175,6 +176,7 @@ public class EjectRoundTripTest {
         Path ownedOut = compileAndRun(ejectedSource, tempFolder.newFolder("owned-b-classes").toPath());
 
         assertTreesByteIdentical(packagedOut, ownedOut);
+        Proof.proveCase("own/eject");
     }
 
     @Test

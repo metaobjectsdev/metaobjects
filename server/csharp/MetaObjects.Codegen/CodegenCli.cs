@@ -452,10 +452,10 @@ public static class CodegenCli
         }
         if (undeclared.Count > 0)
         {
-            error =
+            error = PortGaps.GeneratorOr(undeclared,
                 $"--generators names {string.Join(", ", undeclared.Select(n => $"\"{n}\""))}, which {GeneratorListPath} " +
                 "does not declare. --generators only narrows the declared list; add the entry to " +
-                $"{GeneratorListPath} to run it.";
+                $"{GeneratorListPath} to run it.");
             return [];
         }
         return [.. declared.Where(picked.Contains)];
@@ -544,7 +544,7 @@ public static class CodegenCli
 
     private static int Unknown(string cmd)
     {
-        Console.Error.WriteLine($"codegen: unknown command \"{cmd}\" — expected \"gen\" or \"verify\".");
+        Console.Error.WriteLine($"codegen: {PortGaps.Command(cmd) ?? $"unknown command \"{cmd}\" — expected \"gen\" or \"verify\"."}");
         return 2;
     }
 
