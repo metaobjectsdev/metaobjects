@@ -189,6 +189,8 @@ dotnet meta gen ./metaobjects --out ./Generated                # updates the sta
 dotnet meta verify ./metaobjects --codegen --out ./Generated   # exits 0: back in sync
 ```
 
+The database does not change by itself: `EnsureCreated()` adds no column to an existing table. Stop the server (Ctrl+C), delete the sample `blog.db`, and start it again.
+
 ## Regeneration and hand edits
 
 Change the model and run `dotnet meta gen`; do not edit a generated file. `dotnet meta verify --codegen`

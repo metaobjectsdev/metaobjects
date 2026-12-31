@@ -20,9 +20,12 @@ Go from an empty folder to a running, guarded FastAPI app backed by SQLite, then
 
 ```bash
 mkdir my-blog && cd my-blog
+python3 -m venv .venv && . .venv/bin/activate
 pip install "metaobjects[pydantic]" fastapi uvicorn
 metaobjects init
 ```
+
+Run every command below with this virtual environment active. If your `python3` is older than 3.11, create it with `python3.11 -m venv .venv` instead. On Debian and Ubuntu, install the matching `venv` package first (`sudo apt install python3-venv`, or `python3.11-venv`).
 
 `metaobjects init` writes `metaobjects.config.yaml`, an empty `metaobjects/meta.app.yaml`, and `.metaobjects/config.json` with `api.guard: "required"` so generated routes stay protected by default.
 
@@ -202,13 +205,15 @@ metadata:
               generation: increment
 ```
 
-Run `metaobjects verify` to see the drift check fail on the stale generated files, regenerate, and verify again:
+Stop the server (Ctrl+C) and, in the same terminal, run `metaobjects verify` to see the drift check fail on the stale generated files, regenerate, and verify again:
 
 ```bash
 metaobjects verify    # exits 1: lists Author.py, author_names.py, author_router.py as drifted
 metaobjects gen       # updates the three stale files
 metaobjects verify    # exits 0: back in sync
 ```
+
+The database does not change by itself: `CREATE TABLE IF NOT EXISTS` adds no column to an existing table. Add `website TEXT` to the `CREATE TABLE` statement in `app.py`, delete the sample `blog.db`, and start the server again.
 
 ## Regeneration and hand edits
 
@@ -224,7 +229,7 @@ Commit the manifest.
 
 ## Install
 
-Requires **Python 3.11+**. Published to PyPI as **`metaobjects`**. For generated Pydantic models and FastAPI routes, install the runtime dependencies alongside it:
+Requires **Python 3.11+**. Published to PyPI as **`metaobjects`**. For generated Pydantic models and FastAPI routes, install the runtime dependencies alongside it, in a virtual environment:
 
 ```bash
 pip install "metaobjects[pydantic]" fastapi uvicorn   # or: uv add "metaobjects[pydantic]" fastapi uvicorn

@@ -13,6 +13,7 @@ other language port.
 Requires **Python 3.11+**.
 
 ```bash
+python3 -m venv .venv && . .venv/bin/activate
 pip install "metaobjects[pydantic]" fastapi uvicorn
 ```
 
