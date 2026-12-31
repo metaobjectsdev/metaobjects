@@ -6,6 +6,13 @@ REST contract, not just a TS server. It pairs with the `codegen-ts-react`
 `formFile()` generator, which emits `<Entity>.form.tsx` files that import from this
 package.
 
+## Contents
+- Install
+- Key exports
+- Generated forms (`formFile()`) — with every part, and pages with no form
+- Currency input
+- Talking to the backend
+
 ## Install
 
 ```bash
