@@ -430,6 +430,9 @@ A setting is optional when its field in the `object.settings` group is not `requ
 for one environment (`environments.<environment>.apps.<app>`), or for every app of a purpose. Leave it out and
 nothing changes.
 
+When you switch it on for an app that runs already, keep its old variables where they are until the new release is good:
+a release from before the switch still needs them, should you [go back](#7-go-back-a-version) to it.
+
 #### Where the keys are kept
 
 The list of keys is in the model. The store is a setting of each environment, so changing the store changes

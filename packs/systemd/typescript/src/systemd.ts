@@ -973,24 +973,29 @@ function loadedOnHost(a: App, body: string): string {
   const names = load.keys.map((k) => k.name).join(" ");
   const env = `$dir/${ENV_FILE}`;
   const files = keyFiles(load);
-  const checks = [
+  // With the variables, so that a rollback looks at them too before it changes anything.
+  const refused = (when: string, message: string): string => `${when} || { say "${message}" >&2; return 1; }`;
+  const opens = [
     ...(load.logins.length === 0
       ? []
       : [
-          `  [ -f "${env}" ] || stop "${env} does not exist. On the host, make the directory (install -d $dir), then write that file, mode 600, with the key store's login README.md names"`,
+          refused(`  [ -f "${env}" ]`, `${env} does not exist. On the host, make the directory (install -d $dir), then write that file, mode 600, with the key store's login README.md names`),
           `  for name in ${load.logins.map((l) => l.variable).join(" ")}; do grep -Eq "^\${name}(_FILE)?=" "${env}" || absent+=("$name"); done`,
-          `  [ "\${#absent[@]}" -eq 0 ] || stop "${env} does not set \${absent[*]}, which the app opens its key store with"`,
+          refused('  [ "${#absent[@]}" -eq 0 ]', `${env} does not set \${absent[*]}, which the app opens its key store with`),
         ]),
     ...(files.length === 0
       ? []
       : [
+          "  local file mode",
           `  local -a files=(${files.map((f) => shell(f.path)).join(" ")})`,
           '  for file in "${files[@]}"; do',
-          '    [ -f "$file" ] || stop "$file does not exist, or $(id -un) cannot see it, and the app reads its keys from it: README.md names them"',
+          refused('    [ -f "$file" ]', "$file does not exist, or $(id -un) cannot see it, and the app reads its keys from it: README.md names them"),
           '    mode="$(stat -L -c %a "$file")"',
-          '    case "$mode" in *00) ;; *) stop "$file has mode $mode, so others than its owner can read it: chmod 600 it" ;; esac',
+          '    case "$mode" in *00) ;; *) say "$file has mode $mode, so others than its owner can read it: chmod 600 it" >&2; return 1 ;; esac',
           "  done",
         ]),
+  ];
+  const checks = [
     `  local -a loaded=(${names})`,
     '  for name in "${loaded[@]}"; do',
     `    ! grep -qs "^$name=" "${env}" || say "note: ${env} still sets $name, which the app now gets from its key store. Take it out when no release kept here reads it there" >&2`,
@@ -1001,6 +1006,7 @@ function loadedOnHost(a: App, body: string): string {
     "  done",
   ].join("\n");
   const checked = [
+    ["  local name absent=()\n", ["  local name absent=()", ...opens, ""].join("\n")],
     ['  for name in "${BACKUPS[@]}"; do\n', `${checks}\n  for name in "\${BACKUPS[@]}"; do\n`],
     [`stays up ${STEADY_SECONDS} seconds.`, `stays up ${STEADY_LOADING_SECONDS} seconds.`],
     [`[ "$steady" -lt ${STEADY_SECONDS} ]`, `[ "$steady" -lt ${STEADY_LOADING_SECONDS} ]`],

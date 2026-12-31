@@ -87,6 +87,12 @@ test("a private file is handed to the app by systemd, and read as it is where th
   expect(file(local, "beacon-01/api/README.md")).toContain("owned by root, mode 600; a file others can read is refused");
 });
 
+test("the login and the private file are looked at where a rollback looks too, before anything changes", () => {
+  const looks = (host: string): string => host.slice(host.indexOf("has_variables() {"), host.indexOf("\ncheck() {"));
+  expect(looks(file(infisical, "beacon-01/api/host.sh"))).toContain("which the app opens its key store with");
+  expect(looks(file(local, "beacon-01/api/host.sh"))).toContain("local -a files=('/etc/beacon/keys.env')");
+});
+
 test("a migration's own file cannot be meant to win over a loaded key without a word", () => {
   expect(file(infisical, "beacon-01/api/host.sh")).toContain('|| stop "$dir/migrate.env sets $name');
   expect(file(infisical, "beacon-01/tiles/host.sh")).not.toContain('|| stop "$dir/migrate.env sets $name');

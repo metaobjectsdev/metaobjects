@@ -140,6 +140,20 @@ live("without a required key the app does not start", async () => {
   store("well");
 }, 60_000);
 
+live("a rollback stops before it changes anything while the store's login is not on the host", async () => {
+  await until("the start", () => control("light", "status", "web").status === 0);
+  const running = (): string => inHost(`systemctl show -p MainPID --value ${LIGHT}`);
+  const before = running();
+  const commit = inHost(`sed -n 's/^RELEASE_COMMIT=//p' /opt/apps/${LIGHT}/current/.release/release.env`).trim();
+  inHost(`sed -i 's/^KEYS_VAULT_CLIENT_ID=/#&/' ${ENV}`);
+  const none = script("light", "rollback.sh", commit);
+  inHost(`sed -i 's/^#KEYS_VAULT/KEYS_VAULT/' ${ENV}`);
+  expect(none.status).toBe(1);
+  expect(none.out).toContain("does not set KEYS_VAULT_CLIENT_ID");
+  expect(none.out).toContain("so nothing was changed");
+  expect(running()).toBe(before);
+}, 60_000);
+
 live("another store is one line in the settings: the same apps read a private file, which systemd hands them", async () => {
   for (const f of await systemdTree(await lighthouse(estate), await settingsFrom(settingsWith("broom")), "ab".repeat(32))) {
     mkdirSync(dirname(join(repo, f.path)), { recursive: true });
