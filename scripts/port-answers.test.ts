@@ -2,6 +2,7 @@
 // ADR-0077). A language's answer comes from its own test run, so what is pinned here is which
 // combinations of proof lines and gaps stop, and that nobody can type the answer "works".
 import { afterAll, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -32,6 +33,7 @@ const CORPUS = {
   "migrations/states/one.json": "{}",
   "list-query/cases.json": JSON.stringify({ cases: [{ name: "eq" }, { name: "in" }] }),
   "naming/expected.json": "{}",
+  "decimal/vectors.json": JSON.stringify({ $comment: "why", format: [1], parse: [2] }),
 };
 
 describe("which cases a proof pattern names", () => {
@@ -54,6 +56,9 @@ describe("which cases a proof pattern names", () => {
   test("the named entries of a case file", () => {
     expect(expandProof(fixtures, "list-query/cases.json#*")).toEqual(["list-query/cases#eq", "list-query/cases#in"]);
   });
+  test("a case file with no list of cases has its own keys as entries, and never its comment", () => {
+    expect(expandProof(fixtures, "decimal/vectors.json#*")).toEqual(["decimal/vectors#format", "decimal/vectors#parse"]);
+  });
   test("one whole file", () => {
     expect(expandProof(fixtures, "naming/expected.json")).toEqual(["naming/expected"]);
   });
@@ -64,6 +69,10 @@ describe("which cases a proof pattern names", () => {
   test("a new case beside a named one is reported until a row names it", () => {
     expect(unnamedCases(fixtures, ["template/root"])).toEqual(["template/docs-view"]);
     expect(unnamedCases(fixtures, ["template/root", "template/docs-*"])).toEqual([]);
+    expect(unnamedCases(fixtures, ["template/root"], ["template/docs-view"])).toEqual([]);
+  });
+  test("a folder a pattern goes into is a corpus of its own, not a case", () => {
+    expect(unnamedCases(fixtures, ["template/root", "template/docs-view/meta.json"])).toEqual([]);
   });
 });
 
@@ -130,6 +139,15 @@ describe("the proof lines a test run left", () => {
   });
 });
 
+describe("a proof line of a folder that holds no feature's cases", () => {
+  test("is ignored, and one beside it is still an error", () => {
+    const dir = tree({ "x.tsv": "rust\twriter/a\nrust\twriters/a\n" });
+    const { passed, problems } = readProofLines(dir, new Set(CASES), ["writer"]);
+    expect(problems).toHaveLength(1);
+    expect(passed.size).toBe(0);
+  });
+});
+
 describe("the whole list joined with one run", () => {
   const row = (gaps: object) => ({ id: "template", capability: "Templates", cases: CASES, gaps: gaps as never });
   const ran = (entries: Record<string, string[]>) => new Map(Object.entries(entries).map(([k, v]) => [k, new Set(v)]));
@@ -167,9 +185,47 @@ describe("answering through another language", () => {
 describe("a shared test folder no row names", () => {
   test("a corpus and a nested scenarios folder are each found", () => {
     const fixtures = tree(CORPUS);
-    expect(unnamedFolders(fixtures, ["template/*", "migrations/*.yaml", "list-query/cases.json#*"], ["naming"]))
+    expect(unnamedFolders(fixtures, ["template/*", "migrations/*.yaml", "list-query/cases.json#*"], ["naming", "decimal"]))
       .toEqual(["api/append-only/scenarios"]);
     expect(unnamedFolders(fixtures, ["template/*", "api/append-only/scenarios/*"], []))
-      .toEqual(["list-query", "migrations", "naming"]);
+      .toEqual(["decimal", "list-query", "migrations", "naming"]);
+  });
+});
+
+describe("the command the last pull-request job runs", () => {
+  const LIST = "agent-context/shared/generated/port-answers.json";
+  const row = (gaps: object) => ({ id: "template", capability: "Templates", cases: CASES, gaps });
+  const run = (rows: object[] | undefined, proof: Record<string, string>, ports: string) => {
+    const root = tree({
+      ...(rows === undefined ? {} : { [LIST]: JSON.stringify({ noFeature: ["writer"], rows }) }),
+      ...Object.fromEntries(Object.entries(proof).map(([k, v]) => [`proof/${k}`, v])),
+    });
+    const r = spawnSync("node", [join(import.meta.dirname, "port-answers.mjs"), "--root", root, "--proof", join(root, "proof"), "--ports", ports], { encoding: "utf8" });
+    return { code: r.status, out: `${r.stdout}${r.stderr}` };
+  };
+  const all = (language: string) => CASES.map((c) => `${language}\t${c}\n`).join("");
+
+  test("passes when every language that ran proved every case, and says which ran", () => {
+    const { code, out } = run([row({})], { "a/typescript.tsv": all("typescript"), "b/rust.tsv": `${all("rust")}rust\twriter/x\n` }, "ts rust");
+    expect(out).toContain("typescript: 1 works");
+    expect(out).toContain("rust: 1 works");
+    expect(code).toBe(0);
+  });
+  test("stops on a hidden gap", () => {
+    const { code, out } = run([row({})], { "rust.tsv": "rust\tt/a\n" }, "rust");
+    expect(code).toBe(1);
+    expect(out).toContain("template: no answer for rust. 1 of 2 shared cases passed in rust, first not run: t/b");
+  });
+  test("the java lane answers for Kotlin too", () => {
+    const { code, out } = run([row({})], { "java.tsv": all("java") }, "java");
+    expect(code).toBe(1);
+    expect(out).toContain("kotlin: its tests ran, but left no proof lines");
+  });
+  test("a change that ran no language has nothing to compare", () => {
+    expect(run([row({})], {}, "")).toMatchObject({ code: 0 });
+  });
+  test("an unknown lane, or a list it cannot read, stops", () => {
+    expect(run([row({})], {}, "go").code).toBe(2);
+    expect(run(undefined, { "rust.tsv": all("rust") }, "rust").code).toBe(1);
   });
 });

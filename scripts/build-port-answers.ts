@@ -8,9 +8,14 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type CapabilityList, loadCapabilityList } from "../server/typescript/packages/sdk/src/agent-context/capabilities.js";
 import { commandNames, settingNames } from "./lib/port-inventories.js";
-import { expandProof, type Gap, gapProblems, LANGUAGES, type Row, unnamedCases, unnamedFolders } from "./port-answers.mjs";
+import { expandProof, type Gap, gapProblems, LANGUAGES, PORT_ANSWERS_FILE, type Row, unnamedCases, unnamedFolders } from "./port-answers.mjs";
 
-export const PORT_ANSWERS_FILE = "agent-context/shared/generated/port-answers.json";
+/** What the pull request's last job reads. `noFeature` is the folders whose proof lines it ignores. */
+export interface PortAnswers {
+  rows: Row[];
+  noFeature: string[];
+  problems: string[];
+}
 
 /** One gap may answer for several languages at once: `[csharp, java]` or `csharp, java`. */
 function gapsByLanguage(id: string, gaps: Record<string, unknown>, problems: string[]): Record<string, Gap> {
@@ -39,7 +44,7 @@ function inventoryProblems(kind: string, known: string[], named: string[], exemp
   ];
 }
 
-export function buildPortAnswers(repoRoot: string, list: CapabilityList = loadCapabilityList(join(repoRoot, "agent-context"))): { rows: Row[]; problems: string[] } {
+export function buildPortAnswers(repoRoot: string, list: CapabilityList = loadCapabilityList(join(repoRoot, "agent-context"))): PortAnswers {
   const fixtures = join(repoRoot, "fixtures");
   const problems: string[] = [];
   const rows = list.rows.map((row): Row => {
@@ -53,19 +58,22 @@ export function buildPortAnswers(repoRoot: string, list: CapabilityList = loadCa
   });
   const patterns = list.rows.flatMap((r) => r.proof ?? []);
   const { corpora = {}, settings = {}, commands = {} } = list.noFeature ?? {};
+  const noFeature = Object.keys(corpora);
   problems.push(
-    ...unnamedFolders(fixtures, patterns, Object.keys(corpora)).map((f) => `${f}: a new shared test folder that no row of the list names`),
-    ...unnamedCases(fixtures, patterns).map((c) => `${c}: a new shared test case that no row of the list names`),
+    ...noFeature.filter((f) => !existsSync(join(fixtures, f))).map((f) => `${f}: the list names this shared test folder, which does not exist`),
+    ...noFeature.filter((f) => !corpora[f]?.trim()).map((f) => `${f}: listed as no feature with no reason`),
+    ...unnamedFolders(fixtures, patterns, noFeature).map((f) => `${f}: a new shared test folder that no row of the list names`),
+    ...unnamedCases(fixtures, patterns, noFeature).map((c) => `${c}: a new shared test case that no row of the list names`),
     ...inventoryProblems("setting", settingNames(), list.rows.flatMap((r) => r.settings ?? []), settings),
     ...inventoryProblems("command", commandNames(repoRoot), list.rows.flatMap((r) => r.commands ?? []), commands),
   );
-  return { rows, problems };
+  return { rows, noFeature, problems };
 }
 
 if (import.meta.main) {
   const root = resolve(import.meta.dirname, "..");
-  const { rows, problems } = buildPortAnswers(root);
-  const body = `${JSON.stringify({ $comment: "GENERATED from agent-context/shared/capabilities.yaml by scripts/build-port-answers.ts. Do not edit.", rows }, null, 1)}\n`;
+  const { rows, noFeature, problems } = buildPortAnswers(root);
+  const body = `${JSON.stringify({ $comment: "GENERATED from agent-context/shared/capabilities.yaml by scripts/build-port-answers.ts. Do not edit.", noFeature, rows }, null, 1)}\n`;
   const file = join(root, PORT_ANSWERS_FILE);
   const current = existsSync(file) && readFileSync(file, "utf8") === body;
   const check = process.argv.includes("--check");

@@ -214,6 +214,11 @@
 # scripts/bench-load/README.md). The CI jobs that run a conformance gate set it and upload
 # the directory as the conformance-metrics-* artifact.
 #
+# MO_CI_PROOF_DIR=<dir> makes every language's shared test runners write one line per case that
+# passed into <dir>/<language>.tsv (ADR-0077). pr-ci.yml and local-ci.yml set it, and their last job
+# joins the lines with the list of what each language can do:
+#   node scripts/port-answers.mjs --proof <dir> --ports "ts java python csharp rust"
+#
 # Set MO_CI_LIST_ONLY=1 to print the steps that would run (given the current
 # flags) and exit 0 without running anything — useful for verifying section
 # selection without waiting for tests to complete.
@@ -237,6 +242,12 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # (conf_metric). A directory that cannot be made turns recording off, never the run.
 if [ -n "${MO_CI_METRICS_DIR:-}" ]; then
   MO_CI_METRICS_DIR="$(mkdir -p "$MO_CI_METRICS_DIR" 2>/dev/null && cd "$MO_CI_METRICS_DIR" && pwd)" || MO_CI_METRICS_DIR=""
+fi
+# The same for the proof lines, except that a directory that cannot be made stops the run: lost lines
+# would read as untested features.
+if [ -n "${MO_CI_PROOF_DIR:-}" ]; then
+  MO_CI_PROOF_DIR="$(mkdir -p "$MO_CI_PROOF_DIR" && cd "$MO_CI_PROOF_DIR" && pwd)" || { echo "cannot create MO_CI_PROOF_DIR" >&2; exit 2; }
+  export MO_CI_PROOF_DIR
 fi
 cd "$ROOT"
 # shellcheck source=scripts/lib/java-shards.sh
@@ -618,6 +629,12 @@ gate_assess_prompt() { node scripts/build-assess-prompt.mjs --out /dev/null && n
 # skill text may not state a port status the shared list does not confirm.
 gate_agent_context_shared() { bun server/typescript/packages/sdk/scripts/build-agent-context-shared.ts --check; }
 
+# Every generator, model word, setting, command and shared test folder is in the one list, each gap in
+# it has a state and a reason, and nobody typed "works" (ADR-0077). Whether a language that ran has a
+# passing case is the last job's question (port-answers.mjs --proof), because only that job sees every
+# language's lines.
+gate_port_answers() { bun scripts/build-port-answers.ts --check && bun test ./scripts/port-answers.test.ts; }
+
 # ── peer ranges must have a finite upper bound ────────────────────────────────
 # An open `>=` peer silently accepts a future breaking major. `@tanstack/react-table:
 # ">=8.20.0"` accepted v9 — a rewrite that deleted useReactTable/getCoreRowModel, both
@@ -764,7 +781,7 @@ gate_site_reference() { bun_install && bun scripts/build-site-reference.ts --che
 # exercised) are the ones worth a test at all. See scripts/maven-coordinate.mjs.
 # And the publish workflows' tag check (scripts/check-release-tag.mjs), whose test also reads
 # each real manifest, so a layout change fails here rather than on a release tag.
-gate_release_tag() { bun test scripts/finish-release.test.ts scripts/eject-release-gate.test.ts scripts/npm-candidate.test.ts && node scripts/test-maven-coordinate.mjs && node scripts/test-prerelease-version.mjs && node scripts/test-check-release-tag.mjs && node scripts/test-changelog-promote.mjs && node scripts/test-release-branch.mjs && node scripts/test-release-ci.mjs && node scripts/test-lock-versions.mjs && node scripts/test-npm-tarballs.mjs && node scripts/test-npm-dist-tag.mjs && node scripts/test-npm-route.mjs && node scripts/test-check-release-ci.mjs && node scripts/test-rust-release.mjs && bash tools/prerelease/test-prerelease-link.sh && bash tools/prerelease/test-estate-run.sh; }
+gate_release_tag() { bun test scripts/finish-release.test.ts scripts/eject-release-gate.test.ts scripts/answers-release-gate.test.ts scripts/npm-candidate.test.ts && node scripts/test-maven-coordinate.mjs && node scripts/test-prerelease-version.mjs && node scripts/test-check-release-tag.mjs && node scripts/test-changelog-promote.mjs && node scripts/test-release-branch.mjs && node scripts/test-release-ci.mjs && node scripts/test-lock-versions.mjs && node scripts/test-npm-tarballs.mjs && node scripts/test-npm-dist-tag.mjs && node scripts/test-npm-route.mjs && node scripts/test-check-release-ci.mjs && node scripts/test-rust-release.mjs && bash tools/prerelease/test-prerelease-link.sh && bash tools/prerelease/test-estate-run.sh; }
 
 # ── repo-root scripts/ typechecks ─────────────────────────────────────────────
 # `bun test` transpiles per file and never typechecks, and `bun run
@@ -1887,6 +1904,7 @@ run_gates_bun() {
   if want gates; then step_if bun "peer-range bounds"            gate_peer_ranges;            fi
   if want gates; then step_if bun "owned template copies current" gate_owned_template_copies; fi
   if want gates; then step_if bun "skills share one source"      gate_agent_context_shared;   fi
+  if want gates; then step_if bun "every language has an answer" gate_port_answers;          fi
   if want gates; then step_if bun "reference templates lint"     gate_reference_templates_lint; fi
   if want gates; then step_if bun "shipped doc examples load"    gate_doc_examples;           fi
   if want gates; then step_if bun "guide commands paste clean"   gate_guide_commands;         fi

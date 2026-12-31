@@ -64,6 +64,7 @@ import { distTag, npmSupportsStage, pack, stage } from "./npm-tarballs.mjs";
 import { npmRoute, workflowNextSteps } from "./lib/npm-route.mjs";
 import { findGreen, commitNotVersionOnly } from "./check-release-ci.mjs";
 import { ejectReleaseRefusalAt } from "./eject-release-gate.mjs";
+import { answersReleaseRefusal, readJobs } from "./answers-release-gate.mjs";
 import {
   releaseBranchRefusal, newestNpmReleaseTag, latestRegressionRefusal, unmergedMaintenanceRefusal,
 } from "./lib/release-branch.mjs";
@@ -272,13 +273,18 @@ if (unmergedRefusal !== null) die(unmergedRefusal);
 // commit this script makes is exactly such a version commit, and its own run cannot exist
 // yet; refusing to re-run on that basis would strand a half-staged release.
 const headSha = out("git rev-parse HEAD");
-const ciVerdict = findGreen(headSha, branch, {
+const ciReader = {
   runs: readLocalCiRuns,
   parent: (at) => out(`git show -s --format=%P ${at}`).split(" ")[0] || null,
   versionOnly: commitNotVersionOnly,
-});
+};
+const ciVerdict = findGreen(headSha, branch, ciReader);
 if ("refusal" in ciVerdict) die(ciVerdict.refusal);
 ok(`local-ci: green on ${ciVerdict.green.slice(0, 9)}${ciVerdict.green === headSha ? "" : " (version commits follow it)"}`);
+// A green run can have left languages out. A final version needs one that ran all six and compared
+// them with the one list of what each language can do (ADR-0077).
+const answersRefusal = answersReleaseRefusal(VERSION, { sha: headSha, ref: branch, commits: ciReader, jobs: readJobs });
+if (answersRefusal !== null) die(answersRefusal);
 
 // Clean tree, except the CHANGELOG and its fragments (we assemble the fragments into it and
 // promote its [Unreleased] section, so an aborted run leaves both changed) and untracked noise.

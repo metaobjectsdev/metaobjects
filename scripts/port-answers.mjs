@@ -6,12 +6,23 @@
 // writes one line per case it passed. This module joins the two: a language's answer comes from its
 // own test run, and the word "works" can never be typed.
 //
+//   node scripts/port-answers.mjs --proof <dir> --ports "ts java"     exit 1, one line per problem
+//
 // Node builtins only: the final pull-request job runs it on a bare checkout.
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** Every language the project ships, in the order its tables use. */
 export const LANGUAGES = Object.freeze(["typescript", "csharp", "java", "kotlin", "python", "rust"]);
+
+/** The languages each port of scripts/ci-affected-ports.sh runs. Kotlin's tests are in Java's lane. */
+const PORT_LANGUAGES = Object.freeze({
+  ts: ["typescript"], csharp: ["csharp"], java: ["java", "kotlin"], python: ["python"], rust: ["rust"],
+});
+
+/** The list as scripts/build-port-answers.ts writes it, relative to the repository root. */
+export const PORT_ANSWERS_FILE = "agent-context/shared/generated/port-answers.json";
 
 /** The answer only a test run gives. */
 export const WORKS = "works";
@@ -29,6 +40,8 @@ const SCENARIOS = "scenarios";
 const ENTRY = "#";
 const WILDCARD = "*";
 const PROOF_FILE = ".tsv";
+/** The key a JSON case file explains itself under. */
+const COMMENT = "$comment";
 
 /**
  * @typedef {{ state?: string, why?: string, instead?: string, without?: string[], through?: string }} Gap
@@ -44,14 +57,16 @@ const globPattern = (glob) =>
   new RegExp(`^${glob.split(WILDCARD).map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`);
 
 /**
- * The names of a JSON case file's entries.
+ * The names of a JSON case file's entries: its list of cases, or, when it holds none, its own keys
+ * (`decimal-wire/vectors.json` keeps one list per direction).
  * @param {string} file
  * @returns {string[]}
  */
 function entryNames(file) {
   const body = JSON.parse(readFileSync(file, "utf8"));
   const cases = Array.isArray(body) ? body : body.cases;
-  if (!Array.isArray(cases)) throw new Error(`${file}: no list of cases`);
+  if (cases === undefined) return Object.keys(body).filter((key) => key !== COMMENT);
+  if (!Array.isArray(cases)) throw new Error(`${file}: "cases" is not a list`);
   return cases.map((c, i) => {
     const name = c?.name ?? c?.id;
     if (typeof name !== "string") throw new Error(`${file}: case ${i} has no name`);
@@ -111,16 +126,19 @@ function family(fixtures, pattern) {
 }
 
 /**
- * Cases that sit beside a named one and that no pattern names: a new case nobody has claimed.
+ * Cases that sit beside a named one and that no pattern names: a new case nobody has claimed. A
+ * folder a pattern goes into is a corpus of its own, not a case.
  * @param {string} fixtures
  * @param {string[]} patterns every row's `proof`, together
+ * @param {string[]} [exempt] folders that hold no feature's cases, each listed with a reason
  * @returns {string[]}
  */
-export function unnamedCases(fixtures, patterns) {
+export function unnamedCases(fixtures, patterns, exempt = []) {
   const named = new Set(patterns.flatMap((p) => expandProof(fixtures, p)));
   const families = new Set(patterns.map((p) => family(fixtures, p)));
   const all = new Set([...families].flatMap((f) => expandProof(fixtures, f)));
-  return [...all].filter((c) => !named.has(c)).sort();
+  return [...all]
+    .filter((c) => !named.has(c) && !exempt.includes(c) && !patterns.some((p) => p.startsWith(`${c}/`))).sort();
 }
 
 /**
@@ -140,7 +158,7 @@ export function unnamedFolders(fixtures, patterns, exempt) {
   return readdirSync(fixtures, { withFileTypes: true })
     .filter((c) => c.isDirectory() && !exempt.includes(c.name))
     .flatMap((c) => { const inner = nested(c.name); return inner.length > 0 ? inner : [c.name]; })
-    .filter((folder) => !named(folder)).sort();
+    .filter((folder) => !named(folder) && !exempt.includes(folder)).sort();
 }
 
 /**
@@ -242,9 +260,10 @@ function proofFiles(dir) {
  * is a problem: a misspelled case would otherwise read as one that never ran.
  * @param {string} dir
  * @param {ReadonlySet<string>} known
+ * @param {readonly string[]} [exempt] folders that hold no feature's cases; their lines are ignored
  * @returns {{ passed: Map<string, Set<string>>, problems: string[] }}
  */
-export function readProofLines(dir, known) {
+export function readProofLines(dir, known, exempt = []) {
   /** @type {Map<string, Set<string>>} */
   const passed = new Map();
   /** @type {string[]} */
@@ -255,6 +274,8 @@ export function readProofLines(dir, known) {
       const [language = "", name, ...rest] = line.split("\t");
       if (name === undefined || rest.length > 0 || !LANGUAGES.includes(language)) {
         problems.push(`${basename(file)}: not a proof line: ${JSON.stringify(line)}`);
+      } else if (exempt.some((f) => name === f || name.startsWith(`${f}/`))) {
+        continue;
       } else if (!known.has(name)) {
         problems.push(`${basename(file)}: ${language} proved "${name}", which no row of the list names`);
       } else {
@@ -265,4 +286,44 @@ export function readProofLines(dir, known) {
     }
   }
   return { passed, problems };
+}
+
+/**
+ * Join the list of the repository at `root` with the proof lines under `proof`.
+ * @param {string} root
+ * @param {string} proof
+ * @param {readonly string[]} ran
+ */
+export function answersAt(root, proof, ran) {
+  /** @type {{ noFeature: string[], rows: Row[] }} */
+  const { noFeature, rows } = JSON.parse(readFileSync(join(root, PORT_ANSWERS_FILE), "utf8"));
+  const lines = readProofLines(proof, new Set(rows.flatMap((r) => r.cases)), noFeature);
+  const joined = joinAnswers(rows, lines.passed, ran);
+  return { ...joined, problems: [...lines.problems, ...joined.problems] };
+}
+
+// ── CLI ───────────────────────────────────────────────────────────────────────
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  /** @param {string} name */
+  const option = (name) => { const at = process.argv.indexOf(name); return at < 0 ? undefined : process.argv[at + 1]; };
+  const root = resolve(option("--root") ?? join(dirname(fileURLToPath(import.meta.url)), ".."));
+  const proof = option("--proof");
+  const ports = option("--ports")?.split(" ").filter(Boolean);
+  const unknown = ports?.filter((p) => !Object.hasOwn(PORT_LANGUAGES, p)) ?? [];
+  if (proof === undefined || ports === undefined || unknown.length > 0) {
+    console.error(`usage: node scripts/port-answers.mjs --proof <dir> --ports "${Object.keys(PORT_LANGUAGES).join(" ")}"` +
+      (unknown.length > 0 ? `   (unknown: ${unknown.join(", ")})` : ""));
+    process.exit(2);
+  }
+  const ran = Object.entries(PORT_LANGUAGES).flatMap(([port, languages]) => ports.includes(port) ? languages : []);
+  const { answers, problems, unjoined } = answersAt(root, proof, ran);
+  for (const p of problems) console.error(`✗ ${p}`);
+  for (const language of ran) {
+    const states = [...answers.values()].map((a) => a[language]);
+    const counts = [WORKS, ...GAP_STATES].map((s) => [states.filter((a) => a === s).length, s]).filter(([n]) => n !== 0);
+    console.log(`${language}: ${counts.map(([n, s]) => `${n} ${s}`).join(", ") || "no answer"}`);
+  }
+  if (unjoined.length > 0) console.log(`${unjoined.length} features are not yet joined to a shared test`);
+  if (problems.length > 0) process.exit(1);
+  console.log(ran.length === 0 ? "no language ran, so there is nothing to compare" : "every language that ran has an answer for every feature");
 }

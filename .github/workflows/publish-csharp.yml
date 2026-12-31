@@ -68,6 +68,16 @@ jobs:
           COMMITTED="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' server/csharp/Directory.Build.props | head -n 1)"
           node scripts/eject-release-gate.mjs "${VERSION_INPUT:-$COMMITTED}"
 
+      # Nor while the green run above left a language out, or the comparison of the six languages
+      # with it (ADR-0077). A release candidate passes.
+      - name: Answers release gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_INPUT: ${{ github.event.inputs.version }}
+        run: |
+          COMMITTED="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' server/csharp/Directory.Build.props | head -n 1)"
+          node scripts/answers-release-gate.mjs "${VERSION_INPUT:-$COMMITTED}"
+
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
         with:
