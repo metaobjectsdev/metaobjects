@@ -111,10 +111,11 @@ you install what the copy imports instead (`qs`, the framework, `@metaobjectsdev
 Fix an adapter defect in your copy without waiting for a release.
 
 To take a later upstream fix into your copy, compare the file with the version you have
-installed and apply what you want:
+installed and apply what you want. `meta eject --list` marks each `codegen/runtime/` file identical
+to, or DIFFERING from, this package:
 
 ```bash
-meta eject --list        # marks each codegen/runtime/ file identical to / DIFFERING from this package
+meta eject --list
 diff -u node_modules/@metaobjectsdev/runtime-ts/src/route-errors.ts codegen/runtime/route-errors.ts
 ```
 

@@ -538,10 +538,22 @@ Two stock generators write the REST contract as standard documents. They are ent
 | `contract-schema` | `jsonSchemaFile()` | JSON Schema 2020-12 for each object's read, create and update shapes, under `schemas/`. `profile: "strict"` writes one structured-output `<Name>.strict.schema.json` per object instead. |
 | `openapi` | `openApiFile()` | One OpenAPI 3.1 document for the generated REST surface, `openapi.json`. |
 
+Generate only these entries:
+
 ```bash
-meta gen --generators openapi,contract-schema   # only these entries
-meta verify --codegen                           # fails when a document is stale
-meta eject contract-schema openapi              # copy them to change what they write
+meta gen --generators openapi,contract-schema
+```
+
+`verify --codegen` fails when a document is stale:
+
+```bash
+meta verify --codegen
+```
+
+And to change what they write, copy them:
+
+```bash
+meta eject contract-schema openapi
 ```
 
 There is no verify flag for them and none is needed: `verify --codegen` re-runs every declared entry.
@@ -1107,9 +1119,10 @@ and all three agree without a flag.
 ```bash
 meta migrate --db "$DB_URL" --dialect postgres \
   --migration-format flyway --slug add_program_view
-# -> src/main/resources/db/migration/V4__add_program_view.sql
-# -> src/main/resources/db/migration/U4__add_program_view.sql
 ```
+
+It writes `src/main/resources/db/migration/V4__add_program_view.sql`, and the undo at
+`src/main/resources/db/migration/U4__add_program_view.sql`.
 
 ## Agent-context scaffold
 
@@ -1120,8 +1133,10 @@ Node `meta agent-docs` command. Per [ADR-0033](../../spec/decisions/ADR-0033-sin
 the per-port assemblers do not re-derive the content: each port copies a pre-built tree (see below), so no port needs Node for `agent-docs`. Node is needed only for the schema commands (`meta schema`, the reference migration helper, `verify --db`; ADR-0015 Amendment 2) and for the [deployment packs](deployments.md).
 
 ```bash
-npx meta agent-docs --server <lang>    # csharp | java | kotlin | python | rust | node
+npx meta agent-docs --server <lang>
 ```
+
+`--server` takes one of `csharp`, `java`, `kotlin`, `python`, `rust`, `node`.
 
 **The same files, built once for every port (1.3.0, ADR-0033 Amendment 1).** The assembler is
 also run at build time, once per stack a port's own command serves: each server language alone
@@ -1129,14 +1144,31 @@ and Java with Kotlin, each with no client, React, React with TanStack or Angular
 committed at `agent-context-shipped/` (a manifest and each distinct file once), and a port's
 package embeds it so its command can copy one stack out with no Node on the path.
 `agent-context-shipped/README.md` is the contract that command follows, and the sdk's
-`shipped.test.ts` fails when the tree is stale. **Every port's command has landed**:
+`shipped.test.ts` fails when the tree is stale. **Every port's command has landed.**
+
+Python:
 
 ```bash
-metaobjects agent-docs  [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]   # Python
-dotnet meta agent-docs  [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]   # C#
-cargo meta agent-docs   [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]   # Rust
+metaobjects agent-docs  [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]
+```
+
+C#:
+
+```bash
+dotnet meta agent-docs  [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]
+```
+
+Rust:
+
+```bash
+cargo meta agent-docs   [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]
+```
+
+Java/Kotlin, through the Maven plugin:
+
+```bash
 mvn metaobjects:agent-docs [-Dmetaobjects.servers=java,kotlin] [-Dmetaobjects.clients=react] \
-    [-Dmetaobjects.outputDirectory=<dir>] [-Dmetaobjects.wireRoot=false]                      # Java/Kotlin
+    [-Dmetaobjects.outputDirectory=<dir>] [-Dmetaobjects.wireRoot=false]
 ```
 
 Each copies one stack out of the tree it carries (C# and the Maven plugin embed the repo-root

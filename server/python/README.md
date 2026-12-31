@@ -75,9 +75,16 @@ wins. See [the upgrade guide](../../docs/features/migrations/upgrading-1.0-to-1.
 To write MetaObjects context files (`.metaobjects/AGENTS.md` and the `metaobjects-*` skills)
 into your project so your AI assistant understands how to author metadata and run codegen:
 
+For the Python stack:
+
 ```bash
-metaobjects agent-docs                       # the python stack
-metaobjects agent-docs --client react        # add --server/--client for the rest of your stack
+metaobjects agent-docs
+```
+
+Add `--server` / `--client` for the rest of your stack:
+
+```bash
+metaobjects agent-docs --client react
 ```
 
 The files ship inside the wheel, so no Node is needed. The skills go to `.claude/skills/`; a

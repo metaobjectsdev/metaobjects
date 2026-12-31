@@ -668,6 +668,15 @@ gate_reference_templates_lint() {
 # partial fragment stays quiet. The self-test replays all three incidents.
 gate_doc_examples() { bun scripts/check-doc-examples.ts && bun scripts/test-doc-examples.ts; }
 
+# ── guide command blocks must paste into a shell whole ──────────────────────
+# A `# comment` inside a bash fence is prose to a reader and an error to the shell:
+# zsh ships interactive_comments OFF, so a pasted `# …` line is `zsh: command not
+# found: #`, and `cmd   # note` hands zsh a `#` word it cannot parse. PR #1018 cleaned
+# the README and the six port guides by hand; this gate stops docs/ and the package
+# and example READMEs regrowing the shape. The maintainer release runbooks (docs/RELEASING*) are out of scope — they
+# are worked through, not pasted.
+gate_guide_commands() { bun scripts/check-guide-commands.ts && bun scripts/test-guide-commands.ts; }
+
 # ── nothing shipped may still teach a retired descriptor member ───────────────
 # gate_doc_examples above proves shipped METADATA loads; it says nothing about
 # generated TypeScript or prose. That is the #337 gap — three times a doc or a
@@ -1880,6 +1889,7 @@ run_gates_bun() {
   if want gates; then step_if bun "skills share one source"      gate_agent_context_shared;   fi
   if want gates; then step_if bun "reference templates lint"     gate_reference_templates_lint; fi
   if want gates; then step_if bun "shipped doc examples load"    gate_doc_examples;           fi
+  if want gates; then step_if bun "guide commands paste clean"   gate_guide_commands;         fi
   if want gates; then step_if bun "no retired \$apiPrefix"        gate_no_api_prefix;          fi
   if want gates; then step_if bun "site payload is true"         gate_site_payload;           fi
   if want gates; then step_if bun "site reference is fresh"     gate_site_reference;         fi

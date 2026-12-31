@@ -2,13 +2,19 @@
 
 `cargo meta`: MetaObjects for Rust. Install it and run it inside a project:
 
+- `cargo meta init` scaffolds a project and its generator list.
+- `cargo meta gen` generates the crates from the model.
+- `cargo meta verify` fails when the generated crates drift from the model.
+- `cargo meta eject` copies a generator into the project to own it.
+- `cargo meta agent-docs --end-of-turn-check on` makes Claude Code check as the agent finishes.
+
 ```bash
 cargo install metaobjects-cli
-cargo meta init      # scaffold a project and its generator list
-cargo meta gen       # generate the crates from the model
-cargo meta verify    # fail when the generated crates drift from the model
-cargo meta eject     # copy a generator into the project to own it
-cargo meta agent-docs --end-of-turn-check on  # Claude Code checks as the agent finishes
+cargo meta init
+cargo meta gen
+cargo meta verify
+cargo meta eject
+cargo meta agent-docs --end-of-turn-check on
 ```
 
 The package is `metaobjects-cli` because the crates.io name `cargo-meta` belongs to another

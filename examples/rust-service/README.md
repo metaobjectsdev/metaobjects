@@ -29,10 +29,13 @@ writes it into the list, and a plain `cargo meta init` leaves it out.
 
 From a checkout, with `cargo-meta` installed from `server/rust/metaobjects-cli`:
 
+`cargo meta gen` rewrites nothing, because `generated/` is already current. `cargo test` runs the
+HTTP test on an in-memory SQLite database, and the app serves `http://127.0.0.1:3000/api/tasks`.
+
 ```bash
-cargo meta gen            # rewrites nothing: generated/ is already current
-cargo test                # the HTTP test, on an in-memory SQLite database
-cargo run -p tasks_app    # serves http://127.0.0.1:3000/api/tasks
+cargo meta gen
+cargo test
+cargo run -p tasks_app
 ```
 
 ```bash

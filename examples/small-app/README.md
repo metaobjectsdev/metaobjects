@@ -60,16 +60,22 @@ hand-written too. All of them compile against the generated types.
 The example carries no `package.json`. From a project that has `@metaobjectsdev/cli`,
 `@metaobjectsdev/codegen-ts`, `@metaobjectsdev/render`, `zod`, `typescript` and Bun or Node:
 
+- `meta gen` writes `src/generated/`, `schema/` and `docs/generated/site/`.
+- `bun src/cli.ts runs` prints the runs, as JSON.
+- `bun src/cli.ts notice r1` prints `nightly-backup passed after 0s (exit 0).`
+- `bun build` makes the page's script: about 1 KB, no runtime dependency.
+- `bun src/server.ts` serves `http://localhost:4310`.
+
 ```sh
-meta gen                               # src/generated/, schema/, docs/generated/site/
+meta gen
 bun test tests/requirements.test.ts --reporter=junit --reporter-outfile=results.xml
 meta verify --prompts templates --requirement-results results.xml --require-verified
 bin/record-event.sh data/events.jsonl r1 nightly-backup started
 bin/record-event.sh data/events.jsonl r1 nightly-backup finished 0
-bun src/cli.ts runs                    # the runs, as JSON
-bun src/cli.ts notice r1               # nightly-backup passed after 0s (exit 0).
-bun build src/page.ts --outdir public  # the page's script: about 1 KB, no runtime dependency
-bun src/server.ts                      # http://localhost:4310
+bun src/cli.ts runs
+bun src/cli.ts notice r1
+bun build src/page.ts --outdir public
+bun src/server.ts
 ```
 
 [`small-app-example.test.ts`](../../server/typescript/packages/cli/test/integration/small-app-example.test.ts)

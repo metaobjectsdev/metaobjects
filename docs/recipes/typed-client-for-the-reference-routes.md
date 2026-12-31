@@ -205,11 +205,15 @@ arrives as its JSON form, not as the Drizzle value: type those yourself if you h
 
 ## Prove it
 
+Every command below exits 0: `npx tsc -p tsconfig.json` proves the entity, queries, routes and
+client all compile; `npx tsc -p tsconfig.codegen.json` proves the generator itself; `npx meta
+verify --codegen` gates the generated code:
+
 ```bash
 npx meta gen
-npx tsc -p tsconfig.json                 # exit 0: the entity, queries, routes and client all compile
-npx tsc -p tsconfig.codegen.json         # exit 0: the generator itself
-npx meta verify --codegen                # exit 0
+npx tsc -p tsconfig.json
+npx tsc -p tsconfig.codegen.json
+npx meta verify --codegen
 ```
 
 A smoke script that starts the real routes and calls them through the client:

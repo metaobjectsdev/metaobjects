@@ -88,23 +88,43 @@ database_id = "abc-123..."
 
 ## Build chain
 
-The dev-time loop:
+The dev-time loop. Codegen runs locally; the output is committed:
 
 ```bash
-$ meta gen                    # codegen runs locally; output is committed
-$ vite dev                    # SPA dev server
-$ wrangler dev                # worker dev server (proxied for /api)
+$ meta gen
+```
+
+The SPA dev server:
+
+```bash
+$ vite dev
+```
+
+The worker dev server (proxied for /api):
+
+```bash
+$ wrangler dev
 ```
 
 To generate the Wrangler file, the deploy script and the secrets step from the model instead of writing them, see
 [Generate a deployment](../features/deployments.md).
 
-The deploy loop:
+The deploy loop. `meta gen` in case metadata changed; commit any drift:
 
 ```bash
-$ meta gen                    # in case metadata changed; commit any drift
-$ vite build                  # bundles the SPA into ./dist/
-$ wrangler deploy             # uploads worker + assets
+$ meta gen
+```
+
+`vite build` bundles the SPA into `./dist/`:
+
+```bash
+$ vite build
+```
+
+`wrangler deploy` uploads worker + assets:
+
+```bash
+$ wrangler deploy
 ```
 
 `meta gen` runs once per metadata change, not per build. The output is
@@ -115,9 +135,19 @@ the build.
 ## D1 migration loop
 
 ```bash
-$ meta migrate --dialect d1 --slug my-change       # emits migrations/<seq>_my-change.sql
-$ wrangler d1 migrations apply <BINDING>           # local
-$ wrangler d1 migrations apply <BINDING> --remote  # production
+$ meta migrate --dialect d1 --slug my-change
+```
+
+It emits `migrations/<seq>_my-change.sql`. Apply it locally:
+
+```bash
+$ wrangler d1 migrations apply <BINDING>
+```
+
+Or to production:
+
+```bash
+$ wrangler d1 migrations apply <BINDING> --remote
 ```
 
 `migrations_dir` in `wrangler.toml` and `--out-dir` in `meta migrate` should

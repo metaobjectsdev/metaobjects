@@ -1492,7 +1492,7 @@ targets:
     generators: [entity, render-helper]
 ```
 
-```
+```bash
 metaobjects gen --templates prompts
 ```
 

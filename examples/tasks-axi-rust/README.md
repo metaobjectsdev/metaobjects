@@ -146,9 +146,16 @@ same `VALIDATION_ERROR` (exit 2) that tasks-axi prints. `harness/differential.ts
 
 ## The gates
 
+All five:
+
 ```sh
-scripts/gates.sh            # all five
-scripts/gates.sh --no-node  # cargo only: compile, lint, tests (the golden outputs stand in for node)
+scripts/gates.sh
+```
+
+Cargo only (compile, lint and tests; the golden outputs stand in for node):
+
+```sh
+scripts/gates.sh --no-node
 ```
 
 | Gate | Command | Fails when |

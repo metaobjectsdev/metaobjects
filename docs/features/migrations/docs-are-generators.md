@@ -77,7 +77,7 @@ export default defineConfig({
 });
 ```
 
-```
+```bash
 meta gen
 meta docs
 meta docs --site
@@ -134,7 +134,7 @@ export default defineConfig({
 edited, and refuses each one whose content changed. Run the docs entries once with a fresh
 baseline, naming only the docs entries your config declares (this example declares all six):
 
-```
+```bash
 meta gen --generators docs,api-docs,requirements,agent-docs,docs-site,metamodel-docs --baseline=fresh
 ```
 
@@ -143,7 +143,7 @@ This writes fresh pages over the 1.0 ones and records them. 1.0 overwrote these 
 off your code: a generated code file you edited is still refused, not overwritten. Commit
 `.metaobjects/.gen-state/.hashes/` with the pages. From then on, run `meta gen`:
 
-```
+```bash
 meta gen
 ```
 
@@ -199,7 +199,7 @@ them only if you ran those flags.
 **Scripts and CI.** Replace `meta docs` with `meta gen`, and `meta verify --docs` with
 `meta verify --codegen`. To write only the documentation, name the docs entries:
 
-```
+```bash
 meta gen --generators docs,api-docs,requirements,agent-docs
 ```
 
@@ -274,7 +274,7 @@ flag it was given.
 **Before (1.0).** The code generators chosen on the command line, and the api reference
 written by a second command:
 
-```
+```bash
 dotnet meta gen ./metaobjects --out ./Generated --generators entity,db-context
 dotnet meta docs ./metaobjects --out ./docs/csharp --project shop --model-base-url https://docs.example.com/model
 ```
@@ -327,7 +327,7 @@ using MetaObjects.Codegen;
 return CodegenCli.Run(args, Generators.All);
 ```
 
-```
+```bash
 dotnet meta gen ./metaobjects --out ./Generated
 ```
 
@@ -356,11 +356,11 @@ dotnet meta gen: found 1.0 template-spec configuration (template-spec.json). Not
 (`--template-spec` in place of `template-spec.json` when the flag was given;
 `dotnet meta verify --codegen` in place of `dotnet meta gen` for the gate.)
 
-Before (1.0):
+Before (1.0), with `./template-spec.json` beside `./metaobjects`, or passed as
+`--template-spec ./template-spec.json`:
 
-```
+```bash
 dotnet meta gen ./metaobjects --out ./Generated --generators entity --template-root ./templates
-# with ./template-spec.json beside ./metaobjects, or: --template-spec ./template-spec.json
 ```
 
 After (1.1.0), the spec as one more entry; it writes the same files to the same paths:
@@ -378,7 +378,7 @@ public static IReadOnlyList<IGenerator> All { get; } =
 ];
 ```
 
-```
+```bash
 dotnet meta gen ./metaobjects --out ./Generated
 ```
 
@@ -413,7 +413,7 @@ generated pages count as foreign files, so in a shared directory each port's
 **Scripts and CI.** Replace `dotnet meta docs ...` with `dotnet meta gen`. To write only the
 documentation, name the docs entry:
 
-```
+```bash
 dotnet meta gen ./metaobjects --out ./Generated --generators api-docs
 ```
 
@@ -461,14 +461,14 @@ targets:
     generators: [entity, filter-allowlist, routes]
 ```
 
-```
+```bash
 metaobjects gen
 metaobjects docs --out docs/python --project shop --model-base-url https://docs.example.com/model
 ```
 
 or, with no config:
 
-```
+```bash
 metaobjects gen ./metaobjects --out src/generated --generators entity,filter-allowlist,routes
 ```
 
@@ -491,7 +491,7 @@ apiDocs:
   modelBaseUrl: https://docs.example.com/model
 ```
 
-```
+```bash
 metaobjects gen
 ```
 
@@ -529,7 +529,7 @@ declares the list **and every setting the old line passed**: `--templates` becom
 ([physical-naming.md](physical-naming.md)). To write only the documentation, name the docs
 entry (or its target):
 
-```
+```bash
 metaobjects gen --generators api-docs
 metaobjects gen --target docs
 ```
@@ -673,7 +673,7 @@ only the documentation, give it an execution of its own and run that one:
 </execution>
 ```
 
-```
+```bash
 mvn metaobjects:generate@docs
 ```
 

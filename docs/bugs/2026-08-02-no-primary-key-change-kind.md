@@ -121,7 +121,7 @@ CREATE TABLE child  (id UUID PRIMARY KEY, parent_ref UUID);
 Metadata declares `Parent` with identity `id` (not `legacy_id`) and a
 `identity.reference` from `Child.parentRef` → `Parent`.
 
-```
+```bash
 meta migrate baseline --from-db --db postgresql://… --dialect postgres
 meta migrate --db postgresql://… --dialect postgres --slug repro \
   --allow drop-column,drop-fk --apply

@@ -280,10 +280,12 @@ exists either.
 never the metadata directory itself; where the metadata lives is `sources`' answer, and
 pointing a command at `metaobjects/` asks it to find a `metaobjects/metaobjects/`.
 
+`meta gen` from the project root is the normal form; `--cwd ./apps/api` is also fine — a
+project root elsewhere. Do not point it at the metadata folder (`meta gen --cwd metaobjects`).
+
 ```bash
-meta gen                         # ✅ from the project root — the normal form
-meta gen --cwd ./apps/api        # ✅ a project root elsewhere
-meta gen --cwd metaobjects       # ❌ that is the metadata directory
+meta gen
+meta gen --cwd ./apps/api
 ```
 
 Pointed at a metadata directory, `ERR_COLLECTION_NOT_FOUND` now says so and names the

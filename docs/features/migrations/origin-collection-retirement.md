@@ -127,7 +127,7 @@ If you consume the constant from a port's public surface, it is now
 
 ## How to find every use
 
-```
+```bash
 grep -rn "origin\.collection" <your metadata dir>
 ```
 

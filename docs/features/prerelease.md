@@ -92,22 +92,49 @@ Two places now handle that instead of discovering it late:
 
 ## 2. Publishing
 
-One-time, on the publishing machine:
+One-time, on the publishing machine — copy the example, then fill in
+`MO_REGISTRY_OWNER` and `MO_REGISTRY_TOKEN` (the file is gitignored):
 
 ```bash
 cp tools/prerelease/registry.env.example tools/prerelease/registry.env
-# fill in MO_REGISTRY_OWNER and MO_REGISTRY_TOKEN — the file is gitignored
 ```
 
 Then:
 
+The next iteration, npm + Maven (the default scope):
+
 ```bash
-bun run prerelease:publish                      # next iteration, npm + Maven (the default scope)
-bun run prerelease:publish --only python,csharp # pick ports
-bun run prerelease:publish --only all           # all five (npm, python, csharp, java, rust)
-bun run prerelease:publish --iter 7             # pin the iteration number
-bun run prerelease:publish --base 0.25.0        # target a different in-development version
-bun run prerelease:publish --dry-run            # build + normalize + gate, publish nothing
+bun run prerelease:publish
+```
+
+To pick ports:
+
+```bash
+bun run prerelease:publish --only python,csharp
+```
+
+All five (npm, python, csharp, java, rust):
+
+```bash
+bun run prerelease:publish --only all
+```
+
+To pin the iteration number:
+
+```bash
+bun run prerelease:publish --iter 7
+```
+
+To target a different in-development version:
+
+```bash
+bun run prerelease:publish --base 0.25.0
+```
+
+To build, normalize and gate, publishing nothing:
+
+```bash
+bun run prerelease:publish --dry-run
 ```
 
 Version declarations are edited in place and **always restored on exit**; the script
@@ -144,10 +171,10 @@ the adopter estates before the next is cut, uses this tool and **not** `bun run 
 CHANGELOG; the private-registry path does none of that, and it does not run the maintenance-branch
 check that gates the final cut (`docs/RELEASING.md`, Step 0).
 
-**A full candidate, every registry:**
+**A full candidate, every registry** (the same as `bun run prerelease:publish --only all`):
 
 ```bash
-bun run prerelease:candidate          # = bun run prerelease:publish --only all
+bun run prerelease:candidate
 ```
 
 The default scope is npm and Maven only, so a Python, C# or Rust estate gets nothing from a bare
@@ -243,8 +270,9 @@ only the crate version, so read the commit back from `Cargo.lock`'s `source` lin
 
 ## 3. Consuming — one command in each direction
 
+From the consumer project root:
+
 ```bash
-# from the consumer project root
 tools/prerelease/prerelease-link.sh link --version 0.24.0-rc.3
 tools/prerelease/prerelease-link.sh check
 tools/prerelease/prerelease-link.sh unlink --to 0.23.2
@@ -325,10 +353,11 @@ MO_REGISTRY_OWNER=<owner> tools/prerelease/prerelease-link.sh link --version 0.2
 npm install
 ```
 
-and to get back off it:
+and to get back off it (`--to` defaults to the pins link found; with no record, the npm
+`latest`):
 
 ```bash
-tools/prerelease/prerelease-link.sh unlink        # --to defaults to the pins link found; with no record, the npm `latest`
+tools/prerelease/prerelease-link.sh unlink
 npm install
 ```
 
@@ -457,11 +486,12 @@ infrastructure to every reader, every fork, and — via
 adopter. Without it, that guard's registry-address check announces that it did not run
 rather than passing silently.
 
-Any Gitea instance works. To stand one up (a fork, another team, an offline machine):
+Any Gitea instance works. To stand one up (a fork, another team, an offline machine) —
+`bootstrap.sh` creates the owner + token and writes `registry.env`:
 
 ```bash
 docker compose -f tools/prerelease/docker-compose.yml up -d
-tools/prerelease/bootstrap.sh          # creates the owner + token, writes registry.env
+tools/prerelease/bootstrap.sh
 ```
 
 The publisher and the link helper are registry-agnostic; nothing else changes.
@@ -478,16 +508,19 @@ Independent packs ([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md
 their own versions and are never enumerated by core's `scripts/prerelease.mjs` or
 `scripts/release.mjs`. Their public release is
 [Releasing a pack](../RELEASING.md#releasing-a-pack). To publish a test build
-(`<pack-version>-rc.<N>`) to the same private registry first:
+(`<pack-version>-rc.<N>`) to the same private registry first. This installs the pack beside
+the lowest published core its `pack.json` allows (1.4.0 for `>=1.4.0 <2.0.0`), generates its
+worked example and verifies it:
 
 ```bash
-# Install the pack beside the lowest published core its pack.json allows (1.4.0 for
-# ">=1.4.0 <2.0.0"), generate its worked example and verify it:
 bun scripts/pack-core-floor-test.mjs files
+```
 
-# Publish @metaobjectsdev/pack-files@0.1.0-rc.<N> to the configured private npm registry
-# (checks the manifests, the pack-<name>-v* tags, the floor test and the target registry; edits no
-# file in the repository):
+To publish `@metaobjectsdev/pack-files@0.1.0-rc.<N>` to the configured private npm registry —
+checks the manifests, the `pack-<name>-v*` tags, the floor test and the target registry; edits
+no file in the repository — run the dry run first:
+
+```bash
 bun scripts/pack-prerelease.mjs files --dry-run
 bun scripts/pack-prerelease.mjs files
 ```

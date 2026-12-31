@@ -63,7 +63,7 @@ actually ships (`ERR_UNKNOWN_LIBRARY`). Skipping it silently would resurface lat
 
 There is one door, not two:
 
-```
+```bash
 meta gen --list --format json --probe
 ```
 
@@ -91,7 +91,7 @@ repo because you own your code. Metadata is no different.
 | add to a shipped node while tracking upstream (fields, indexes, views) | `overlay: true` on the same `(type, metaobjects::<lib>::Name)` |
 | change a shipped requirement's verdict while tracking upstream | `overlay: true` on the requirement node |
 
-```
+```bash
 meta eject iam
 ```
 
@@ -117,7 +117,7 @@ may ship a node of that name and merge into yours. Declare it in a package you o
 
 ### Staleness, after you own it
 
-```
+```bash
 meta eject --list
 ```
 

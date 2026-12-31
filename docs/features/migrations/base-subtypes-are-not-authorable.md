@@ -6,7 +6,7 @@ have, because naming an abstract anchor was only ever possible by accident.
 
 Check with one search across your metadata:
 
-```
+```bash
 grep -rn '"\(attr\|field\|layout\|object\|origin\|relationship\|source\|template\|validator\|view\)\.base"' metaobjects/
 ```
 

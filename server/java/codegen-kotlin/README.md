@@ -126,10 +126,11 @@ Mojo. Each Kotlin generator extends `MultiFileDirectGeneratorBase` (a `Generator
 no-arg constructor and reads its `outputDir` from `<args>`, which is exactly the SPI the
 plugin uses: it loads the `<classname>` off the project classpath, invokes the no-arg
 constructor, calls `setArgs(...)`, and runs `execute(loader)`. So wiring a
-`KotlinEntityGenerator` (etc.) as a `<generator>` above is all it takes:
+`KotlinEntityGenerator` (etc.) as a `<generator>` above is all it takes. This runs the configured
+Kotlin generators and emits `.kt` files:
 
 ```bash
-mvn metaobjects:generate     # runs the configured Kotlin generators → emits .kt files
+mvn metaobjects:generate
 ```
 
 Codegen drift is covered by the **`meta:verify` goal** (added alongside `meta:gen`). It is
@@ -137,10 +138,11 @@ generator-neutral — it regenerates whatever generators you have configured int
 temp directory and fails the build if the result differs from the committed output (a file
 whose content differs, a committed file the generator no longer produces, or a newly produced
 file that isn't committed). Because it reuses the same generator wiring, it drift-checks the
-Kotlin generators above without any Kotlin-specific knowledge:
+Kotlin generators above without any Kotlin-specific knowledge. It fails the build if the generated
+Kotlin is stale against the metadata:
 
 ```bash
-mvn metaobjects:verify       # fails the build if generated Kotlin is stale vs metadata
+mvn metaobjects:verify
 ```
 
 `meta:verify` here is **codegen drift only** — it is not the FR-004 prompt/template `verify`
