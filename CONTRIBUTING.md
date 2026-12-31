@@ -89,7 +89,7 @@ node scripts/port-answers.mjs --proof <dir> --ports "python"
 ```
 
 The offline gates stop a new generator, setting, command, model word or shared test folder that no row
-names. The `pr-ci` job stops a language with neither a passing case nor a gap
+names, and a new row with no `proof`. The `pr-ci` job stops a language with neither a passing case nor a gap
 ([ADR-0078](spec/decisions/ADR-0078-language-answers-come-from-test-runs.md)).
 
 ## Coding discipline

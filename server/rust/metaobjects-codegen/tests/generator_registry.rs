@@ -10,9 +10,6 @@
 //! `an_ejected_generator_builds_and_writes_what_the_shipped_one_writes`; the reference scan
 //! is here.
 
-#[path = "../../test-support/proof.rs"]
-mod proof;
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use metaobjects_codegen::eject::REFERENCES;
@@ -47,7 +44,6 @@ fn the_port_is_listed() {
         ports.as_array().unwrap().iter().any(|p| p == PORT),
         "{ports}"
     );
-    proof::prove_together("generator-registry-conformance/registry", 5);
 }
 
 #[test]
@@ -66,7 +62,6 @@ fn census_what_ships_is_what_the_registry_names_for_rust() {
         unique, expected,
         "the shipped generators and the registry's rust entries differ; edit both together"
     );
-    proof::prove_together("generator-registry-conformance/registry", 5);
 }
 
 #[test]
@@ -103,7 +98,6 @@ fn completeness_every_generator_ships_eject_source_in_run_order() {
         pending.iter().all(|entry| entry["port"] != PORT),
         "the Rust port has no pending eject gap"
     );
-    proof::prove_together("generator-registry-conformance/registry", 5);
 }
 
 #[test]
@@ -114,7 +108,6 @@ fn tier_and_layer_are_the_registrys() {
         assert_eq!(entry["tier"], r.tier, "{}: tier", r.name);
         assert_eq!(entry["layer"], r.layer, "{}: layer", r.name);
     }
-    proof::prove_together("generator-registry-conformance/registry", 5);
 }
 
 /// The module a `metaobjects_codegen::<module>` path names, for every such path on a line.
@@ -219,7 +212,6 @@ fn depth_an_owned_copy_names_nothing_outside_the_engine_surface() {
             );
         }
     }
-    proof::prove_together("generator-registry-conformance/registry", 5);
 }
 
 #[test]

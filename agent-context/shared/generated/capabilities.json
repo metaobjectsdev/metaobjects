@@ -2801,12 +2801,11 @@
         "typescript",
         "csharp",
         "java",
-        "kotlin",
-        "rust"
+        "kotlin"
       ],
       "types": [],
       "generators": [],
-      "whenMissing": "Python generates no table definition, so the length lives in the project's own migrations.",
+      "whenMissing": "Python and Rust put no column length in generated code, so the length lives in the project's own migrations.",
       "notAGap": false,
       "layers": []
     },

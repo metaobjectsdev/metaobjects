@@ -45,7 +45,6 @@ public class DurationWireVectorsTest {
     }
 
     private static final Runnable WIRE_PROOF = Proof.proveTogether("duration-wire/vectors#wire", 3);
-    private static final Runnable CODECS_PROOF = Proof.proveTogether("duration-wire/vectors#codecs", 4);
 
     @Test
     public void parseYieldsTheCanonicalForm() throws Exception {
@@ -95,7 +94,6 @@ public class DurationWireVectorsTest {
             assertEquals("postgres " + in, out, DurationWire.format(DurationWire.parsePostgres(in)));
             assertEquals("stored " + in, out, DurationWire.canonicalizeStored(in));
         }
-        CODECS_PROOF.run();
     }
 
     @Test
@@ -109,7 +107,6 @@ public class DurationWireVectorsTest {
                 // refused
             }
         }
-        CODECS_PROOF.run();
     }
 
     @Test
@@ -121,7 +118,6 @@ public class DurationWireVectorsTest {
             // An interval written that way reads back as the canonical value.
             assertEquals("read back " + out, in, DurationWire.format(DurationWire.parsePostgres(out)));
         }
-        CODECS_PROOF.run();
     }
 
     @Test
@@ -162,7 +158,6 @@ public class DurationWireVectorsTest {
         // Sub-microsecond precision truncates toward zero on both sides of zero.
         assertEquals(-1_000_000L, DurationWire.toMicros(Duration.ofSeconds(-1, -500)));
         assertEquals(1_000_000L, DurationWire.toMicros(Duration.ofSeconds(1, 500)));
-        CODECS_PROOF.run();
     }
 
     @Test

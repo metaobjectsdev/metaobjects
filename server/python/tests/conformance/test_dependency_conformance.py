@@ -196,7 +196,8 @@ def test_dependency_conformance_case(case: dict, tmp_path: Path) -> None:
                     (first.source,) if first.source else ()
                 )
                 assert list(files) == case["expectErrorFiles"]
-    prove_case(f"dependency-conformance/cases#{case['name']}")
+    if "expectGenerated" not in case and "expectGenerateError" not in case:
+        prove_case(f"dependency-conformance/cases#{case['name']}")
 
 
 def test_check_corpus_is_non_empty() -> None:

@@ -321,7 +321,7 @@ run it, and the project writes it):
 | How decimals, nulls and durations are written to JSON (the `wire` block) | yes | yes | yes | yes | yes | yes |
 | Table, column and collection naming rules (the `naming` block) | yes | yes | yes | yes | yes | yes |
 | Database CHECK constraints from the model's validators | yes | yes | — | — | — | — |
-| The column length of an enum stored as text (`enums.maxLength`) | yes | yes | yes | yes | — | yes |
+| The column length of an enum stored as text (`enums.maxLength`) | yes | yes | yes | yes | — | — |
 | A project template that reads the documentation view, with pages and assets | yes | — | — | — | — | — |
 | Reading and checking a model | yes | yes | yes | yes | yes | yes |
 | Which objects a run generates (`scope`), and models that only answer references | yes | yes | yes | yes | yes | yes |

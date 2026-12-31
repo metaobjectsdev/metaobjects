@@ -59,14 +59,12 @@ public class WriterConformanceTests
             var thrown = Assert.Throws<WriterException>(() => Run(c, dialect!));
             Assert.Equal(error.GetString(), thrown.Code);
             if (c.TryGetProperty("errorQuotes", out var quotes)) Assert.Contains(quotes.GetString()!, thrown.Message);
-            Proof.Case($"writer-conformance/cases/{name}");
             return;
         }
 
         var lines = c.GetProperty("expected").EnumerateArray().Select(l => l.GetString()!).ToList();
         var want = lines.Count == 0 ? "" : string.Join('\n', lines) + "\n";
         Assert.Equal(want, Run(c, dialect!));
-        Proof.Case($"writer-conformance/cases/{name}");
     }
 
     private static string Run(JsonElement c, string dialect)

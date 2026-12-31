@@ -170,7 +170,8 @@ describe("dependency conformance", () => {
           );
         }
       }
-      proveCase(`dependency-conformance/cases#${c.name}`);
+      const inCli = ["expectGenerated", "expectGenerateError", "expectLedger", "expectRules"].some((part) => part in c);
+      if (!inCli) proveCase(`dependency-conformance/cases#${c.name}`);
     });
   }
 });

@@ -12,7 +12,6 @@ from pathlib import Path
 import pytest
 
 from metaobjects.codegen.writer import CodeWriter, PyWriter, WriterError, group
-from tests.proof import prove_case
 
 CASES = Path(__file__).parents[4] / "fixtures" / "writer-conformance" / "cases"
 FILES = sorted(CASES.glob("*.json"))
@@ -85,7 +84,7 @@ def test_the_corpus_is_present() -> None:
 
 
 @pytest.mark.parametrize("case", _cases())
-def test_case(case: dict, request: pytest.FixtureRequest) -> None:
+def test_case(case: dict) -> None:
     if case["dialect"] == "core":
         assert case.get("options") is not None, "a core case states its options"
     if "error" in case:
@@ -94,8 +93,6 @@ def test_case(case: dict, request: pytest.FixtureRequest) -> None:
         assert e.value.code == case["error"]
         if "errorQuotes" in case:
             assert case["errorQuotes"] in str(e.value)
-        prove_case(f"writer-conformance/cases/{request.node.callspec.id}")
         return
     lines = case["expected"]
     assert _run(case) == ("" if not lines else "\n".join(lines) + "\n")
-    prove_case(f"writer-conformance/cases/{request.node.callspec.id}")

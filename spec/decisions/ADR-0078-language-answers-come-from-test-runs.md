@@ -5,7 +5,10 @@
 **Accepted** (2026-12-31). Built in two steps. The first is the list, the proof lines, the check on
 pull requests and the check on releases (points 1 to 5, 7 and 9 below). The second joins the rows
 that name no proof yet, tells users (point 6) and generates the public tables (point 8). Until the
-second step lands, a row with no `proof` is reported as not joined and stops nothing.
+second step lands, the rows that named no proof when the check was built are listed in
+`scripts/unjoined-features.txt`; they are reported as not joined and stop nothing. The list may only
+shrink. Any other row with no `proof` fails the merge and release checks, and so does a listed row
+that has one.
 
 ## Context
 

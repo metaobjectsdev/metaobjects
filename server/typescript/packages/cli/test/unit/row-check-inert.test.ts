@@ -94,10 +94,11 @@ describe("ADR-0073 a project that does not switch the row check on is unchanged"
   test("only the `with` project carries the setting (else every check below is vacuous)", () => {
     expect([without.apiGuard, withSetting.apiGuard]).toEqual(["required", "required"]);
     expect([without.apiRowCheck, explicitOff.apiRowCheck, withSetting.apiRowCheck]).toEqual([undefined, "off", "on"]);
+    proved();
   });
 
   const generators = Object.entries(composeCatalog());
-  const proved = proveTogether("codegen-noop/row-check", generators.length);
+  const proved = proveTogether("codegen-noop/row-check", generators.length + 1);
   for (const [name, entry] of generators) {
     test(`generator "${name}"`, async () => {
       const absent = await emit(without, entry.factory());

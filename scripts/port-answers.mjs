@@ -24,6 +24,12 @@ const PORT_LANGUAGES = Object.freeze({
 /** The list as scripts/build-port-answers.ts writes it, relative to the repository root. */
 export const PORT_ANSWERS_FILE = "agent-context/shared/generated/port-answers.json";
 
+/**
+ * The rows that named no shared case when the check was built, relative to the repository root. No
+ * other row may be without `proof`. Absent is the same as empty.
+ */
+export const UNJOINED_FILE = "scripts/unjoined-features.txt";
+
 /** The answer only a test run gives. */
 export const WORKS = "works";
 const PARTLY = "partly";
@@ -213,6 +219,9 @@ export function answerFor({ id, language, cases, passed, gap, ungenerated = fals
   }
   if (notRun.length === 0) return { problem: `${id}: ${language} is listed as ${gap.state}, but ${count}. Remove the gap.` };
   if (gap.state === PARTLY) {
+    if (notRun.length === cases.length) {
+      return { problem: `${id}: ${language} is listed as ${PARTLY}, but no shared case passed in ${language}. List it as missing, refused or untested.` };
+    }
     const listed = new Set(gap.without ?? []);
     if (listed.size === notRun.length && notRun.every((c) => listed.has(c))) return { state: PARTLY };
     return { problem: `${id}: ${language} is listed as ${PARTLY}, but the cases that did not run are not the ones listed: ${notRun.join(", ")}` };
@@ -248,7 +257,7 @@ export function joinAnswers(rows, passed, ran) {
     for (const language of ran) {
       const gap = gaps[language];
       const source = gap?.through;
-      if (source !== undefined && gap?.cases === undefined) {
+      if (source !== undefined && gap?.cases === undefined && !ungenerated.includes(language)) {
         const base = judge(source, gaps[source]);
         if (base.problem === undefined) states[language] = base.state;
         else problems.push(`${id}: ${language} answers through ${source}, which has no right answer itself.`);
@@ -263,6 +272,34 @@ export function joinAnswers(rows, passed, ran) {
     answers.set(id, states);
   }
   return { answers, problems, unjoined };
+}
+
+/**
+ * The ids in {@link UNJOINED_FILE}: one per line, `#` starts a comment line.
+ * @param {string} root
+ * @returns {string[]}
+ */
+export function readUnjoined(root) {
+  const file = join(root, UNJOINED_FILE);
+  if (!existsSync(file)) return [];
+  return readFileSync(file, "utf8").split("\n").map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("#"));
+}
+
+/**
+ * A row without a shared case that is not on the list, and a line of the list that no longer names one.
+ * @param {Row[]} rows
+ * @param {readonly string[]} listed
+ * @returns {string[]}
+ */
+export function unjoinedProblems(rows, listed) {
+  const proved = new Map(rows.map((r) => [r.id, r.cases.length > 0]));
+  return [
+    ...rows.filter((r) => r.cases.length === 0 && !listed.includes(r.id)).map((r) =>
+      `${r.id}: no language has an answer, because the row names no shared test case. ` +
+      `Name the cases under proof in agent-context/shared/capabilities.yaml, and write under gaps each language that does not pass them.`),
+    ...listed.filter((id) => proved.get(id) !== false).map((id) =>
+      `${id}: listed in ${UNJOINED_FILE}, but ${proved.has(id) ? "its row has a proof now" : "no row has that id"}. Delete its line.`),
+  ];
 }
 
 /**
@@ -319,7 +356,7 @@ export function answersAt(root, proof, ran) {
   const { noFeature, rows } = JSON.parse(readFileSync(join(root, PORT_ANSWERS_FILE), "utf8"));
   const lines = readProofLines(proof, new Set(rows.flatMap((r) => r.cases)), noFeature);
   const joined = joinAnswers(rows, lines.passed, ran);
-  return { ...joined, problems: [...lines.problems, ...joined.problems] };
+  return { ...joined, problems: [...lines.problems, ...unjoinedProblems(rows, readUnjoined(root)), ...joined.problems] };
 }
 
 // ── CLI ───────────────────────────────────────────────────────────────────────

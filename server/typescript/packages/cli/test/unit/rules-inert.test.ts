@@ -20,7 +20,7 @@
 // its own for the model with it, so it adds files and moves none.
 
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
-import { proveCase } from "@metaobjectsdev/conformance/proof";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
@@ -157,6 +157,9 @@ const COMMAND_INPUT_CHANGED: Record<string, string[]> = {
  */
 const IAM_POLICY = "iam-policy";
 
+/** One shared case that every test of this file asserts: two per catalog generator, and four more. */
+const proved = proveTogether("codegen-noop/rules", 2 * Object.keys(composeCatalog()).length + 4);
+
 let withRules: MetaRoot;
 let withoutRules: MetaRoot;
 let withDelivery: MetaRoot;
@@ -173,6 +176,7 @@ describe("ADR-0066 the business-rules vocabulary is inert in every generator and
   test("the with-model really carries the vocabulary (else every check below is vacuous)", () => {
     expect(withRules.children().some((c) => c.type === TYPE_API)).toBe(true);
     expect(withoutRules.children().some((c) => c.type === TYPE_API)).toBe(false);
+    proved();
   });
 
   const catalog = composeCatalog();
@@ -182,6 +186,7 @@ describe("ADR-0066 the business-rules vocabulary is inert in every generator and
       const expected = await emit(withoutRules, [entry.factory()]);
       const actual = await emit(withRules, [entry.factory()]);
       expect(actual).toEqual(expected);
+      proved();
     });
   }
 
@@ -193,6 +198,7 @@ describe("ADR-0066 the business-rules vocabulary is inert in every generator and
       expect(Object.keys(actual).filter((p) => !(p in expected)).sort()).toEqual(files);
       for (const p of files) delete actual[p];
       expect(actual).toEqual(expected);
+      proved();
     });
   }
 
@@ -204,6 +210,7 @@ describe("ADR-0066 the business-rules vocabulary is inert in every generator and
       expect(Object.keys(expected).filter((p) => !(p in actual))).toEqual([]);
       expect(Object.keys(actual).filter((p) => !(p in expected)).sort()).toEqual(added);
       expect(Object.keys(expected).filter((p) => actual[p] !== expected[p]).sort()).toEqual(changed);
+      proved();
     });
   }
 
@@ -215,6 +222,7 @@ describe("ADR-0066 the business-rules vocabulary is inert in every generator and
       expect(Object.keys(expected).filter((p) => !(p in actual))).toEqual([]);
       expect(Object.keys(actual).filter((p) => !(p in expected))).toEqual([]);
       expect(Object.keys(expected).filter((p) => actual[p] !== expected[p]).sort()).toEqual(changed);
+      proved();
     });
   }
 
@@ -223,6 +231,7 @@ describe("ADR-0066 the business-rules vocabulary is inert in every generator and
     const actual = await emit(withRules, [catalog[IAM_POLICY]!.factory()]);
     expect(Object.keys(actual)).toEqual(["<threw>"]);
     expect(actual["<threw>"]).toContain('Add "iam/db" to "libraries"');
+    proved();
   });
 
   test("docs-site differs by exactly the new nodes: the data payload and the API's own page", async () => {
@@ -296,6 +305,7 @@ describe("ADR-0066 the business-rules vocabulary is inert in every generator and
       // The page and the offending lines, so a failure names what moved.
       expect({ page, stray: changed.filter((l) => !l.includes("acme/purchasing/")) }).toEqual({ page, stray: [] });
     }
+    proved();
   });
 
   test("every generator in one run emits the same files, byte for byte (docs-site aside)", async () => {
@@ -321,13 +331,14 @@ describe("ADR-0066 the business-rules vocabulary is inert in every generator and
       delete expected[p];
     }
     expect(actual).toEqual(expected);
-    proveCase("codegen-noop/rules");
+    proved();
   });
 
   test("migrate's expected schema is the same", () => {
     const views = (m: MetaRoot) => buildProjectionViews(m, { dialect: "postgres" });
     expect(buildExpectedSchema(withRules, { dialect: "postgres", views: views(withRules) }))
       .toEqual(buildExpectedSchema(withoutRules, { dialect: "postgres", views: views(withoutRules) }));
+    proved();
   });
 });
 
@@ -341,6 +352,7 @@ describe("api.eventing and api.batch are inert in every generator and in migrate
   test("the with-delivery model really carries an eventing and a batch API", () => {
     const kinds = withDelivery.children().filter((c) => c.type === TYPE_API).map((c) => c.subType).sort();
     expect(kinds).toEqual(["batch", "eventing", "operational"]);
+    proved();
   });
 
   const catalog = composeCatalog();
@@ -350,6 +362,7 @@ describe("api.eventing and api.batch are inert in every generator and in migrate
       const expected = await emit(withRules, [entry.factory()]);
       const actual = await emit(withDelivery, [entry.factory()]);
       expect(actual).toEqual(expected);
+      proved();
     });
   }
 
@@ -357,5 +370,6 @@ describe("api.eventing and api.batch are inert in every generator and in migrate
     const views = (m: MetaRoot) => buildProjectionViews(m, { dialect: "postgres" });
     expect(buildExpectedSchema(withDelivery, { dialect: "postgres", views: views(withDelivery) }))
       .toEqual(buildExpectedSchema(withRules, { dialect: "postgres", views: views(withRules) }));
+    proved();
   });
 });

@@ -112,10 +112,11 @@ describe("ADR-0072 a project with no tenancy setting is unchanged", () => {
   test("only the `with` project carries the setting (else every check below is vacuous)", () => {
     expect(without.tenancy).toBeUndefined();
     expect(withSetting.tenancy?.tenant).toBe("acme::desk::Org");
+    proved();
   });
 
   const generators = Object.entries(composeCatalog());
-  const proved = proveTogether("codegen-noop/tenancy", generators.length + 1);
+  const proved = proveTogether("codegen-noop/tenancy", generators.length + 2);
   for (const [name, entry] of generators) {
     test(`generator "${name}"`, async () => {
       const plain = await emit(noProjectFile, entry.factory());

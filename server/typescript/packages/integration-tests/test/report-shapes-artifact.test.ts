@@ -8,13 +8,15 @@
 // Regenerate the artifact with: `bun run gen:report-shapes` (in this package).
 
 import { describe, expect, test } from "bun:test";
-import { proveCase } from "@metaobjectsdev/conformance/proof";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 
 import { InMemoryStringSource, MetaDataLoader } from "@metaobjectsdev/metadata";
 
 import { generateReportShapesJson, readReportShapesJson } from "../src/gen-report-shapes.ts";
 import { loadMetadataDir } from "../src/load-metadata.ts";
 import { CANONICAL_DIR, REPORT_SHAPES_PATH } from "../src/paths.ts";
+
+const proved = proveTogether("persistence-conformance/report-shapes", 2);
 
 describe("canonical report-shapes artifact (report-shapes.json)", () => {
   test("committed shapes match what TS derives from metadata (no drift)", async () => {
@@ -31,6 +33,7 @@ describe("canonical report-shapes artifact (report-shapes.json)", () => {
       );
     }
     expect(generated).toBe(committed);
+    proved();
   });
 
   test("the canonical reports appear in declaration order, with the contract's byte format", () => {
@@ -67,7 +70,7 @@ describe("canonical report-shapes artifact (report-shapes.json)", () => {
       ["fitness::TrackBookingsBySlot", null],
       ["fitness::TrackBookingsByBackupSlot", null],
     ]);
-    proveCase("persistence-conformance/report-shapes");
+    proved();
   });
 
   test("@spine and @default (Table C): a spine key and a defaulted measure are required, their undefaulted twins are not", () => {

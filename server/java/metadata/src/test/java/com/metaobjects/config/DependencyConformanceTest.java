@@ -82,7 +82,7 @@ public class DependencyConformanceTest {
                          List<String> expectSelected, List<String> expectMigrateGoverned,
                          String expectLoadError, List<String> expectErrorFiles, String expectError,
                          Map<String, String> expectLedger, Boolean expectCoverageMeasured,
-                         List<List<String>> expectRules) {}
+                         List<List<String>> expectRules, boolean generates) {}
 
     static Path corpusDir() {
         Path dir = Paths.get("").toAbsolutePath();
@@ -150,7 +150,8 @@ public class DependencyConformanceTest {
                     optString(c, "expectError"),
                     c.has("expectLedger") ? stringMap(c, "expectLedger") : null,
                     c.has("expectCoverageMeasured") ? c.get("expectCoverageMeasured").getAsBoolean() : null,
-                    c.has("expectRules") ? rulesRows(c.getAsJsonArray("expectRules")) : null)});
+                    c.has("expectRules") ? rulesRows(c.getAsJsonArray("expectRules")) : null,
+                    c.has("expectGenerated") || c.has("expectGenerateError"))});
         }
         return rows;
     }
@@ -318,7 +319,7 @@ public class DependencyConformanceTest {
                 got.sort(java.util.Comparator.comparing(Object::toString));
                 assertEquals(testCase.expectRules(), got);
             }
-            Proof.proveCase("dependency-conformance/cases#" + testCase.name());
+            if (!testCase.generates()) Proof.proveCase("dependency-conformance/cases#" + testCase.name());
         } finally {
             delete(root);
         }

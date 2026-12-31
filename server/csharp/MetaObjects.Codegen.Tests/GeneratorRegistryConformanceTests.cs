@@ -67,8 +67,6 @@ public sealed class GeneratorRegistryConformanceTests
     }
 
     /// <summary>(1)+(2): the manifest's csharp slice equals the C# registry's stable names.</summary>
-    private static readonly Action Proven = Proof.Together("generator-registry-conformance/registry", 4);
-
     [Fact]
     public void RegistryStableNames_EqualManifestCsharpSlice()
     {
@@ -96,7 +94,6 @@ public sealed class GeneratorRegistryConformanceTests
             $"  EXTRA  (registry exposes it, but the manifest omits `{Port}` for it):    " +
             $"[{string.Join(", ", extras)}]\n" +
             "Reconcile by editing the manifest AND the registry together — do not force one to match.");
-        Proven();
     }
 
     /// <summary>(3): every native manifest name is non-neutral (Native) in the C# registry.</summary>
@@ -117,7 +114,6 @@ public sealed class GeneratorRegistryConformanceTests
             tierMismatches.Count == 0,
             "C# generator registry tier disagrees with the canonical manifest:\n  " +
             string.Join("\n  ", tierMismatches));
-        Proven();
     }
 
     /// <summary>(4a): every manifest name's layer equals the C# registry's.</summary>
@@ -138,7 +134,6 @@ public sealed class GeneratorRegistryConformanceTests
             layerMismatches.Count == 0,
             "C# generator registry layer disagrees with the canonical manifest:\n  " +
             string.Join("\n  ", layerMismatches));
-        Proven();
     }
 
     /// <summary>(4b): every manifest entry — every port's — declares one of the seven.</summary>
@@ -155,7 +150,6 @@ public sealed class GeneratorRegistryConformanceTests
             bad.Count == 0,
             $"manifest entries with a missing or unknown layer (allowed: {string.Join(", ", AllowedLayers)}): " +
             string.Join(", ", bad));
-        Proven();
     }
 
     private static bool LayerMatches(string manifestLayer, GeneratorLayer registryLayer) =>

@@ -3,7 +3,6 @@
 // TsWriter with its own defaults unless the case overrides them.
 
 import { describe, expect, test } from "bun:test";
-import { proveFile } from "@metaobjectsdev/conformance/proof";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { CodeWriter, type CodeWriterOptions, Group, type Piece, WriterError } from "../src/writer/code-writer.js";
@@ -89,12 +88,10 @@ describe("writer conformance", () => {
         expect(thrown).toBeInstanceOf(WriterError);
         expect((thrown as WriterError).code).toBe(c.error as WriterError["code"]);
         if (c.errorQuotes !== undefined) expect((thrown as WriterError).message).toContain(c.errorQuotes);
-        proveFile(join(CASES, file));
         return;
       }
       const lines = c.expected!;
       expect(run(c)).toBe(lines.length === 0 ? "" : `${lines.join("\n")}\n`);
-      proveFile(join(CASES, file));
     });
   }
 });

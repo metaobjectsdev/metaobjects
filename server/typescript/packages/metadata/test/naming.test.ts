@@ -381,13 +381,11 @@ describe("fixtures/naming-conformance/already-plural-pluralize.json", () => {
     cases: { name: string; apiPlural: string; legacyPlural: string }[];
   };
 
-  const proved = proveTogether("naming-conformance/already-plural-pluralize", cases.length);
   it.each(cases.map((c) => [c.name, c.apiPlural, c.legacyPlural] as const))(
     "%s -> api %s, legacy %s",
     (name, apiPlural, legacyPlural) => {
       expect(pluralize(name)).toBe(apiPlural);
       expect(pluralizeTableNameLegacy(name)).toBe(legacyPlural);
-      proved();
     },
   );
 });

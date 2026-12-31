@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { buildPortAnswers } from "./build-port-answers.js";
-import { answerFor, expandProof, type Gap, gapProblems, joinAnswers, readProofLines, unnamedCases, unnamedFolders } from "./port-answers.mjs";
+import { answerFor, expandProof, type Gap, gapProblems, joinAnswers, readProofLines, unjoinedProblems, unnamedCases, unnamedFolders } from "./port-answers.mjs";
 
 const created: string[] = [];
 afterAll(() => { for (const d of created) rmSync(d, { recursive: true, force: true }); });
@@ -100,6 +100,10 @@ describe("the answer for one feature in one language", () => {
     expect(answer(["t/a"], { state: "partly", why: "No b.", without: ["t/b"] })).toEqual({ state: "partly" });
     expect(answer(["t/a"], { state: "partly", why: "No b.", without: ["t/a"] }).problem).toBe(
       "template: rust is listed as partly, but the cases that did not run are not the ones listed: t/b");
+  });
+  test("nobody can type partly where no case passed", () => {
+    expect(answer([], { state: "partly", why: "Some.", without: CASES }).problem).toBe(
+      "template: rust is listed as partly, but no shared case passed in rust. List it as missing, refused or untested.");
   });
   test("a missing feature with some cases passing is partly there", () => {
     expect(answer(["t/a"], { state: "missing", why: "Not built." }).problem).toContain("1 of 2 shared cases passed");
@@ -196,6 +200,14 @@ describe("the whole list joined with one run", () => {
     expect(answer({}, CASES.slice(0, 1)).problems).toContain(
       "template: kotlin answers through java, which has no right answer itself.");
   });
+  test("Java's run does not give Kotlin a generator Kotlin does not ship", () => {
+    const only = { ...row({ kotlin: { through: "java" } }), ungenerated: ["kotlin"] };
+    const { answers, problems } = joinAnswers([only], ran({ java: CASES, kotlin: ["x"] }), ["java", "kotlin"]);
+    expect(problems).toEqual([
+      "template: no answer for kotlin. It ships none of the feature's generators. Write why not under gaps.",
+    ]);
+    expect(answers.get("template")).toEqual({ java: "works" });
+  });
   test("Kotlin may take single cases from Java's run, and needs its own run for the rest", () => {
     const answer = (gap: Gap, java: string[], kotlin: string[]) =>
       joinAnswers([row({ kotlin: gap })], ran({ java: [...java, "x"], kotlin: [...kotlin, "x"] }), ["kotlin"]);
@@ -206,10 +218,32 @@ describe("the whole list joined with one run", () => {
     const partly: Gap = { ...second, state: "partly", why: "Not run.", without: ["t/a"] };
     expect(answer(partly, CASES, []).answers.get("template")).toEqual({ kotlin: "partly" });
   });
-  test("a row not yet joined to a test is reported, not stopped", () => {
+  test("a row not yet joined to a test is counted, and has no answer to judge", () => {
     const { problems, unjoined } = joinAnswers([{ id: "new", capability: "New", cases: [], gaps: {} }], ran({ rust: ["x"] }), ["rust"]);
     expect(problems).toEqual([]);
     expect(unjoined).toEqual(["new"]);
+  });
+});
+
+describe("a row that names no shared test case", () => {
+  const bare = (id: string) => ({ id, capability: "A feature", cases: [], gaps: {} });
+
+  test("stops unless it is on the committed list", () => {
+    expect(unjoinedProblems([bare("old")], ["old"])).toEqual([]);
+    expect(unjoinedProblems([bare("old"), bare("new")], ["old"])).toEqual([expect.stringMatching(/^new: .*under proof/)]);
+  });
+  test("leaves the list once it has a proof, or is gone", () => {
+    expect(unjoinedProblems([{ ...bare("old"), cases: CASES }], ["old", "gone"])).toEqual([
+      "old: listed in scripts/unjoined-features.txt, but its row has a proof now. Delete its line.",
+      "gone: listed in scripts/unjoined-features.txt, but no row has that id. Delete its line.",
+    ]);
+  });
+  test("a new TypeScript-only generator with neither proof nor gaps stops the offline gate", () => {
+    const { problems } = buildPortAnswers(join(import.meta.dirname, ".."), {
+      sections: [], unlisted: {}, noCapability: {}, uncoveredRequirements: {},
+      rows: [{ id: "new-generator", capability: "A new generator", generators: ["prisma-schema"] }],
+    });
+    expect(problems.filter((p) => p.startsWith("new-generator:"))).toEqual([expect.stringContaining("under proof")]);
   });
 });
 
@@ -282,8 +316,9 @@ describe("naming many unproved cases at once", () => {
 describe("the command the last pull-request job runs", () => {
   const LIST = "agent-context/shared/generated/port-answers.json";
   const row = (gaps: object) => ({ id: "template", capability: "Templates", cases: CASES, gaps });
-  const run = (rows: object[] | undefined, proof: Record<string, string>, ports: string) => {
+  const run = (rows: object[] | undefined, proof: Record<string, string>, ports: string, listed = "") => {
     const root = tree({
+      "scripts/unjoined-features.txt": listed,
       ...(rows === undefined ? {} : { [LIST]: JSON.stringify({ noFeature: ["writer"], rows }) }),
       ...Object.fromEntries(Object.entries(proof).map(([k, v]) => [`proof/${k}`, v])),
     });
@@ -302,6 +337,13 @@ describe("the command the last pull-request job runs", () => {
     const { code, out } = run([row({})], { "rust.tsv": "rust\tt/a\n" }, "rust");
     expect(code).toBe(1);
     expect(out).toContain("template: no answer for rust. 1 of 2 shared cases passed in rust, first not run: t/b");
+  });
+  test("stops on a new row with no proof, whatever ran, and not on a listed one", () => {
+    const bare = [{ id: "new-generator", capability: "A new generator", cases: [], gaps: {} }];
+    const { code, out } = run(bare, {}, "", "# comment\n");
+    expect(code).toBe(1);
+    expect(out).toContain("new-generator: no language has an answer");
+    expect(run(bare, {}, "", "# comment\nnew-generator\n")).toMatchObject({ code: 0 });
   });
   test("the java lane answers for Kotlin too", () => {
     const { code, out } = run([row({})], { "java.tsv": all("java") }, "java");

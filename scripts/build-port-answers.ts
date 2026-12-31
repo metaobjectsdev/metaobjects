@@ -8,7 +8,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type CapabilityList, type CapabilityRow, type GeneratorManifest, loadCapabilityList, loadGeneratorManifest } from "../server/typescript/packages/sdk/src/agent-context/capabilities.js";
 import { commandNames, settingNames } from "./lib/port-inventories.js";
-import { expandProof, type Gap, gapProblems, globPattern, LANGUAGES, PORT_ANSWERS_FILE, type Row, unnamedCases, unnamedFolders } from "./port-answers.mjs";
+import { expandProof, type Gap, gapProblems, globPattern, LANGUAGES, PORT_ANSWERS_FILE, readUnjoined, type Row, unjoinedProblems, unnamedCases, unnamedFolders } from "./port-answers.mjs";
 
 /** What the pull request's last job reads. `noFeature` is the folders whose proof lines it ignores. */
 export interface PortAnswers {
@@ -96,6 +96,7 @@ export function buildPortAnswers(repoRoot: string, list: CapabilityList = loadCa
   const named = new Set(rows.flatMap((r) => r.cases));
   const leftOver = [...leftOutCases].filter((c) => !named.has(c) && !noFeature.includes(c));
   problems.push(
+    ...unjoinedProblems(rows, readUnjoined(repoRoot)),
     ...Object.keys(corpora).filter((f) => expandProof(fixtures, f).length === 0).map((f) => `${f}: the list names this shared test folder, which does not exist`),
     ...Object.keys(corpora).filter((f) => !corpora[f]?.trim()).map((f) => `${f}: listed as no feature with no reason`),
     ...unnamedFolders(fixtures, patterns, noFeature).map((f) => `${f}: a new shared test folder that no row of the list names`),

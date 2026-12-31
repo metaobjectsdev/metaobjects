@@ -95,10 +95,11 @@ describe("ADR-0074 @appendOnly on object.entity", () => {
     expect(isAppendOnly(without.findObject("acme::ledger::Entry")!, without)).toBe(false);
     expect(isAppendOnly(withWord.findObject("acme::ledger::Entry")!, withWord)).toBe(true);
     expect(isAppendOnly(withWord.findObject("acme::ledger::Note")!, withWord)).toBe(false);
+    proved();
   });
 
   const generators = Object.entries(composeCatalog());
-  const proved = proveTogether("codegen-noop/append-only", generators.length + 1);
+  const proved = proveTogether("codegen-noop/append-only", generators.length + 2);
   for (const [name, entry] of generators) {
     test(`generator "${name}"`, async () => {
       const off = await emit(without, entry.factory());

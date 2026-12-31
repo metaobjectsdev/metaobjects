@@ -2017,7 +2017,7 @@ rows:
   - id: enum-length
     capability: The column length of an enum stored as text (`enums.maxLength`)
     requirements: [fieldEnum, schemaMigration]
-    ports: [typescript, csharp, java, kotlin, rust]
+    ports: [typescript, csharp, java, kotlin]
     evidence: [fixtures/enum-length-conformance]
     settings: [enums.maxLength]
     proof: ["enum-length-conformance/cases.json#*"]
@@ -2032,7 +2032,7 @@ rows:
         instead: 'Run `npx meta migrate`, which writes the length.'
       kotlin: { through: java }
     whenMissing: >-
-      Python generates no table definition, so the length lives in the project's own migrations.
+      Python and Rust put no column length in generated code, so the length lives in the project's own migrations.
   - id: template-docs-view
     capability: A project template that reads the documentation view, with pages and assets
     requirements: [documentationAndAgentContext]

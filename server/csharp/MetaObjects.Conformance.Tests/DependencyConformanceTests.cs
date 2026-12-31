@@ -180,7 +180,8 @@ public class DependencyConformanceTests : IDisposable
             Assert.Equal(Sorted(expectedArtifacts), Sorted(gotArtifacts));
             AssertArms(c, explicitResolved, name + " (explicit metadata dir)", resolveDir);
         }
-        Proof.Case($"dependency-conformance/cases#{name}");
+        if (!c.TryGetProperty("expectGenerated", out _) && !c.TryGetProperty("expectGenerateError", out _))
+            Proof.Case($"dependency-conformance/cases#{name}");
     }
 
     /// <summary>Dependency artifacts then the project's own files; compared as a set AND by length.</summary>

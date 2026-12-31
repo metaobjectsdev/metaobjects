@@ -14,7 +14,6 @@ import { describe, it, expect } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { GENERATOR_LAYERS, stableNameIndex } from "@metaobjectsdev/codegen-ts";
-import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { composeCatalog, composeSlices, listCatalog, packageOf, catalogPackages } from "../src/lib/catalog.js";
 
 const PORT = "typescript" as const;
@@ -59,8 +58,6 @@ const expectedNames = new Set(
 );
 
 describe("the composed TS catalog conforms to the canonical manifest", () => {
-  const prove = proveTogether("generator-registry-conformance/registry", 2);
-
   it(`composed catalog == manifest's ${PORT} slice (no rogue, no missing)`, () => {
     const actualNames = new Set(Object.keys(composeCatalog()));
     const extra = [...actualNames].filter((n) => !expectedNames.has(n)).sort();
@@ -75,7 +72,6 @@ describe("the composed TS catalog conforms to the canonical manifest", () => {
     ].join("\n");
 
     expect({ extra, missing }, message).toEqual({ extra: [], missing: [] });
-    prove();
   });
 
   it("tier and layer agree with the manifest, entry by entry", () => {
@@ -89,7 +85,6 @@ describe("the composed TS catalog conforms to the canonical manifest", () => {
       if (entry.layer !== m.layer) disagreements.push(`${name}.layer: ${entry.layer} != ${m.layer}`);
     }
     expect(disagreements).toEqual([]);
-    prove();
   });
 
   it("every catalog entry is attributable to exactly one package", () => {

@@ -62,7 +62,6 @@ public sealed class CollectionNameVocabularyTests
             string name = c.GetProperty("name").GetString()!;
             Assert.Equal((name, c.GetProperty("apiPlural").GetString()), (name, CollectionNames.StandardPluralize(name)));
         }
-        Proof.Case("naming-conformance/already-plural-pluralize");
     }
 
     [Theory]

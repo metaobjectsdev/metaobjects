@@ -18,7 +18,6 @@ import java.util.stream.Stream;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
-import com.metaobjects.testsupport.Proof;
 
 /**
  * Runs {@code fixtures/writer-conformance/} against the Java writer (spec/code-writer.md).
@@ -53,11 +52,9 @@ public class WriterConformanceTest {
     return out;
   }
 
-  private final String name;
   private final JsonObject c;
 
   public WriterConformanceTest(String name, JsonObject c) {
-    this.name = name;
     this.c = c;
   }
 
@@ -71,7 +68,6 @@ public class WriterConformanceTest {
       } catch (WriterException e) {
         assertEquals(c.get("error").getAsString(), e.code());
         if (c.has("errorQuotes")) assertTrue(e.getMessage(), e.getMessage().contains(c.get("errorQuotes").getAsString()));
-        Proof.proveCase("writer-conformance/cases/" + name);
         return;
       }
       fail("expected " + c.get("error").getAsString());
@@ -79,7 +75,6 @@ public class WriterConformanceTest {
     List<String> lines = new ArrayList<>();
     for (JsonElement l : c.getAsJsonArray("expected")) lines.add(l.getAsString());
     assertEquals(lines.isEmpty() ? "" : String.join("\n", lines) + "\n", run(core));
-      Proof.proveCase("writer-conformance/cases/" + name);
   }
 
   private String run(boolean core) {
