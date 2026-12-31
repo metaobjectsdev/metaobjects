@@ -2257,6 +2257,11 @@
               "site_id": 2,
               "site-name": "South"
             }
+          ],
+          "partial": true,
+          "absent": [
+            "id",
+            "name"
           ]
         },
         {
@@ -2266,7 +2271,12 @@
           "reply": {
             "site_id": 2,
             "site-name": "South"
-          }
+          },
+          "partial": true,
+          "absent": [
+            "id",
+            "name"
+          ]
         },
         {
           "method": "POST",
@@ -2278,7 +2288,12 @@
           "reply": {
             "site_id": 3,
             "site-name": "East"
-          }
+          },
+          "partial": true,
+          "absent": [
+            "id",
+            "name"
+          ]
         },
         {
           "method": "PATCH",
@@ -2290,7 +2305,12 @@
           "reply": {
             "site_id": 3,
             "site-name": "West"
-          }
+          },
+          "partial": true,
+          "absent": [
+            "id",
+            "name"
+          ]
         },
         {
           "method": "PUT",
@@ -2302,7 +2322,12 @@
           "reply": {
             "site_id": 3,
             "site-name": "Up"
-          }
+          },
+          "partial": true,
+          "absent": [
+            "id",
+            "name"
+          ]
         },
         {
           "method": "DELETE",
@@ -2471,8 +2496,7 @@
         "\"q\"",
         "\"p\"",
         "\"many\"",
-        "\"one\"",
-        "\"plain-x\""
+        "\"one\""
       ],
       "hasNot": [
         "\"plain\""

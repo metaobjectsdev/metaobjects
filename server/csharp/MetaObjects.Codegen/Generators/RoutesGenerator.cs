@@ -1262,8 +1262,7 @@ public class RoutesGenerator : PerEntityGenerator
             if (!createGroup.ViewValidatorsByField.TryGetValue(f.Name, out var vals) || vals.Count == 0) continue;
             if (createGroup.AllowedFields is not null && !createGroup.AllowedFields.Contains(f.Name)) continue;
             if (f.IsDerived() || f.IsReadOnlyMutability || f.AutoSet is not null) continue;
-            var fn = CSharpNaming.FieldNamesOf(f, config);
-            list.Add(new ViewCheckEntry(f, fn.Property, fn.JsonLit, vals));
+            list.Add(new ViewCheckEntry(f, CSharpNaming.PropertyName(f, config), CSharpNaming.CSharpStringLiteral(CSharpNaming.JsonName(f)), vals));
         }
         return list;
     }
@@ -1278,8 +1277,7 @@ public class RoutesGenerator : PerEntityGenerator
             if (!updateGroup.ViewValidatorsByField.TryGetValue(f.Name, out var vals) || vals.Count == 0) continue;
             if (updateGroup.AllowedFields is not null && !updateGroup.AllowedFields.Contains(f.Name)) continue;
             if (isPkOrDisc(f) || f.IsDerived() || f.IsReadOnlyMutability || f.IsWriteOnceMutability || f.AutoSet is not null) continue;
-            var fn = CSharpNaming.FieldNamesOf(f, config);
-            list.Add(new ViewCheckEntry(f, fn.Property, fn.JsonLit, vals));
+            list.Add(new ViewCheckEntry(f, CSharpNaming.PropertyName(f, config), CSharpNaming.CSharpStringLiteral(CSharpNaming.JsonName(f)), vals));
         }
         return list;
     }
@@ -1364,11 +1362,10 @@ public class RoutesGenerator : PerEntityGenerator
     // a rename the two differ at most by case and the list is the field name alone.
     protected static List<string> WireKeys(MetaField f, GenConfig config)
     {
-        var fn = CSharpNaming.FieldNamesOf(f, config);
-        // When @jsonName is declared, [JsonPropertyName] pins the wire key exclusively to fn.Json;
-        // including fn.Property would accept/deny the model name or collide with another field's @jsonName.
-        if (f.JsonName is not null) return [fn.Json];
-        return new[] { fn.Json, fn.Property }
+        // @jsonName pins the body key to that one name: the model name is not a key, and the property
+        // name may be another field's JSON name.
+        if (f.JsonName is not null) return [CSharpNaming.JsonName(f)];
+        return new[] { f.Name, CSharpNaming.PropertyName(f, config) }
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
@@ -1391,44 +1388,37 @@ public class RoutesGenerator : PerEntityGenerator
         string.Join(" || ", keys.Select(k => $"string.Equals(prop.Name, \"{CSharpNaming.CSharpStringLiteral(k)}\", {fx}System.StringComparison.OrdinalIgnoreCase)"));
 
     // The sort rules (case-insensitive) a list route hands ListQueryParser: each key gives the CLR property to
-    // sort on and the field's DECLARED @sortableDefaultOrder. When @jsonName is set, ONLY the JSON name is
-    // emitted (no CLR property fallback, preventing swapped-name collisions and model-name leaks). When
-    // @jsonName is absent, keep the pre-rc22 property-name key (+ field name if PropertyNaming renamed it).
+    // sort on and the field's DECLARED @sortableDefaultOrder. A field without @jsonName is listed under its
+    // property name and, when a resolver renamed the property, its field name. A field with @jsonName is
+    // listed under its JSON name only, and carries its model name for the parser to answer with.
     protected virtual void WriteSortRules(CsWriter w, string name, IReadOnlyList<MetaField> fields, GenConfig config, IReadOnlyList<string>? entityTextCases = null)
     {
-        var pairs = fields.Select(f =>
-        {
-            var fn = CSharpNaming.FieldNamesOf(f, config);
-            return (
-                HasJsonName: f.JsonName is not null,
-                Field: fn.Json,
-                Prop: fn.Property,
-                Order: f.Attr(FIELD_ATTR_SORTABLE_DEFAULT_ORDER) as string,
-                Cases: entityTextCases is { Count: > 0 } && InstanceArtifacts.IsTextSortField(f) ? entityTextCases : null
-            );
-        }).ToList();
+        var pairs = fields.Select(f => (
+            Renamed: f.JsonName is not null,
+            Field: f.EffectiveJsonName,
+            Model: f.EffectiveJsonName == f.Name ? null : f.Name,
+            Prop: CSharpNaming.PropertyName(f, config),
+            Order: f.Attr(FIELD_ATTR_SORTABLE_DEFAULT_ORDER) as string,
+            Cases: entityTextCases is { Count: > 0 } && InstanceArtifacts.IsTextSortField(f) ? entityTextCases : null
+        )).ToList();
         w.Line($"private static readonly {Fx}System.Collections.Generic.Dictionary<string, SortFieldRule> {name} = new({Fx}System.StringComparer.OrdinalIgnoreCase)");
         w.Open("{");
+        // JSON names first: no other name may take such a word. Then property names, so a field name
+        // that spells another field's property never shadows it.
         var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        static string Rule((bool HasJsonName, string Field, string Prop, string? Order, IReadOnlyList<string>? Cases) p)
+        static string Rule((bool Renamed, string Field, string? Model, string Prop, string? Order, IReadOnlyList<string>? Cases) p)
         {
             var ctor = p.Order is "asc" or "desc" ? $"new SortFieldRule(\"{p.Order}\", \"{p.Prop}\")" : $"new SortFieldRule(property: \"{p.Prop}\")";
-            if (p.Cases is null || p.Cases.Count == 0) return ctor;
-            return $"{ctor} {{ TextSortCases = new[] {{ {string.Join(", ", p.Cases.Select(m => $"\"{m}\""))} }} }}";
+            var init = new List<string>();
+            if (p.Model is not null) init.Add($"Name = \"{CSharpNaming.CSharpStringLiteral(p.Model)}\"");
+            if (p.Cases is { Count: > 0 }) init.Add($"TextSortCases = new[] {{ {string.Join(", ", p.Cases.Select(m => $"\"{m}\""))} }}");
+            return init.Count == 0 ? ctor : $"{ctor} {{ {string.Join(", ", init)} }}";
         }
-        foreach (var p in pairs)
-        {
-            if (p.HasJsonName)
-            {
-                if (keys.Add(p.Field)) w.Line($"[\"{CSharpNaming.CSharpStringLiteral(p.Field)}\"] = {Rule(p)},");
-            }
-            else if (keys.Add(p.Prop))
-            {
-                w.Line($"[\"{CSharpNaming.CSharpStringLiteral(p.Prop)}\"] = {Rule(p)},");
-            }
-        }
-        foreach (var p in pairs)
-            if (!p.HasJsonName && keys.Add(p.Field)) w.Line($"[\"{CSharpNaming.CSharpStringLiteral(p.Field)}\"] = {Rule(p)},");
+        var words = pairs.Where(p => p.Renamed).Select(p => (Word: p.Field, Rule: Rule(p)))
+            .Concat(pairs.Where(p => !p.Renamed).Select(p => (Word: p.Prop, Rule: Rule(p))))
+            .Concat(pairs.Where(p => !p.Renamed).Select(p => (Word: p.Field, Rule: Rule(p))));
+        foreach (var (word, rule) in words)
+            if (keys.Add(word)) w.Line($"[\"{CSharpNaming.CSharpStringLiteral(word)}\"] = {rule},");
         w.Close("};");
         w.Blank();
     }
@@ -1574,13 +1564,12 @@ public class RoutesGenerator : PerEntityGenerator
             if (f.IsDerived()) continue;   // #214 — derived columns are view-only, not writable
             var target = ValueObjectNames.ResolveFieldRef(f, root);
             if (target is null || !target.IsValue()) continue;   // scalar-valued maps have no bean
-            var fn = CSharpNaming.FieldNamesOf(f, config);
             list.Add(new MapVoField(
-                WireKeys: WireKeys(f, config), WireName: fn.Json,
-                Nav: fn.Property,
+                WireKeys: WireKeys(f, config), WireName: CSharpNaming.JsonName(f),
+                Nav: CSharpNaming.PropertyName(f, config),
                 DeserType: $"{Fx}System.Collections.Generic.Dictionary<string, {VoTypeRef(target, root, config)}>")
             {
-                ModelName = fn.Model,
+                ModelName = f.Name,
                 Target = target,
                 Root = root,
             });
@@ -1600,16 +1589,15 @@ public class RoutesGenerator : PerEntityGenerator
             if (target is null || !target.IsValue()) continue;   // value objects only (jsonb-stored)
             var voType = VoTypeRef(target, root, config);
             var isArray = f.ResolvedIsArray();                    // ADR-0039: resolving array-ness
-            var fn = CSharpNaming.FieldNamesOf(f, config, strategy);
             list.Add(new VoField(
-                WireKeys: WireKeys(f, config), WireName: fn.Json,
-                Nav: fn.Property,
+                WireKeys: WireKeys(f, config), WireName: CSharpNaming.JsonName(f),
+                Nav: CSharpNaming.PropertyName(f, config),
                 DeserType: isArray ? $"{Fx}System.Collections.Generic.List<{voType}>" : voType,
                 JsonColumnRef: CSharpNaming.ColumnRef(entity, f, strategy, includeNames, config),
                 IsArray: isArray,
                 Required: f.IsRequired)
             {
-                ModelName = fn.Model,
+                ModelName = f.Name,
                 Target = target,
                 Root = root,
             });

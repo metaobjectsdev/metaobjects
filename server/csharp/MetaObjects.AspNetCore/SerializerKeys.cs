@@ -93,18 +93,33 @@ public static class SerializerKeys
     /// Strip the credential properties named <paramref name="clrNames"/> from <paramref name="node"/>, the
     /// serialized form of <paramref name="body"/> under <paramref name="options"/>: from the row, from each row of
     /// a list, or, with <paramref name="envelope"/>, from each row under the <c>rows</c> key of a
-    /// <c>{ rows, total }</c> envelope. Every credential-omitting response goes through here. The envelope's
+    /// <c>{ rows, total }</c> envelope. Every credential-omitting response goes through here. Each row is
+    /// stripped by its OWN runtime type: only the JSON keys of the named properties that type declares are
+    /// removed, so a subtype's credential never takes away a sibling's value written under the same key. A
+    /// dictionary row has no properties to ask, so it loses every key that spells one of the names. The envelope's
     /// <c>rows</c> key is the serializer's own (a naming policy may write it <c>ROWS</c>), read from the
     /// envelope's contract, never assumed. Fails closed: a credential key that cannot be read (see
-    /// <see cref="KeysOfType"/>), an envelope whose <c>rows</c> key cannot be read from its contract, or a node
-    /// under that key that is not an array THROWS, so the response is refused rather than sent unstripped.
+    /// <see cref="KeysOfType"/>), an envelope whose <c>rows</c> key cannot be read from its contract, a node
+    /// under that key that is not an array, or a list whose rows do not line up with its array THROWS, so the
+    /// response is refused rather than sent unstripped.
     /// </summary>
     public static void StripBody(JsonNode? node, object? body, bool envelope, JsonSerializerOptions options, IReadOnlyCollection<string> clrNames)
     {
-        var keys = KeysOf(body, envelope, options, clrNames);
-        // When KeysOf resolved the exact wire keys from the serializer contract, strip ONLY those
-        // keys so a credential's CLR/model name never collides with a non-secret field's @jsonName.
-        Strip(envelope ? EnvelopeRows(node, body, options) : node, keys, keys.Count > 0 ? null : clrNames);
+        var rows = envelope ? RowsOf(body) : body;
+        var target = envelope ? EnvelopeRows(node, body, options) : node;
+        if (target is not JsonArray array) { StripRow(target, rows, options, clrNames); return; }
+        var list = (rows as IEnumerable)?.Cast<object?>().ToList();
+        if (list is null || list.Count != array.Count)
+            throw new InvalidOperationException(
+                "cannot strip credentials from a list response: its rows do not line up with the serialized array. The response is refused rather than sent unstripped.");
+        for (var i = 0; i < list.Count; i++) StripRow(array[i], list[i], options, clrNames);
+    }
+
+    private static void StripRow(JsonNode? node, object? row, JsonSerializerOptions options, IReadOnlyCollection<string> clrNames)
+    {
+        if (row is null) return;
+        if (row is IDictionary or IDictionary<string, object?>) Strip(node, [], clrNames);
+        else Strip(node, KeysOfType(row.GetType(), options, clrNames));
     }
 
     // The rows array of a serialized { rows, total } envelope, found under the key the serializer's contract
@@ -171,15 +186,14 @@ public static class SerializerKeys
         return map;
     }
 
+    // The rows of a { rows, total } envelope, as the object the serializer wrote.
+    private static object? RowsOf(object? body) =>
+        body is IDictionary<string, object?> dict && dict.TryGetValue("rows", out var rows) ? rows
+        : body?.GetType().GetProperty("rows")?.GetValue(body);
+
     private static IEnumerable<Type> RowTypes(object? body, bool envelope)
     {
-        if (body is null) yield break;
-        object? rows = body;
-        if (envelope)
-        {
-            if (body is IDictionary<string, object?> dict && dict.TryGetValue("rows", out var dictRows)) rows = dictRows;
-            else if (body.GetType().GetProperty("rows") is { } rowsProp) rows = rowsProp.GetValue(body);
-        }
+        var rows = envelope ? RowsOf(body) ?? body : body;
         if (rows is null) yield break;
         if (rows is IEnumerable list and not string)
         {

@@ -257,14 +257,10 @@ public class RenderHelperGenerator : IGenerator
             var key = node.ResolutionKey();
             if (memo.TryGetValue(key, out var cached)) return cached;
             if (!stack.Add(key)) return false;
-            // Templates always reference logical model field names (ADR-0079); a generated VO
-            // carrying @jsonName puts [JsonPropertyName("<jsonName>")] on its POCO, so without a
-            // model-keyed projection PayloadAccessors would key the Mustache context by @jsonName.
-            var needs = ValueObjectNames.IsProvided(node)
-                || node.Children().OfType<MetaField>().Any(f => f.JsonName is not null);
+            var needs = ValueObjectNames.IsProvided(node);
             foreach (var f in node.Children().Where(c => c.Type == TYPE_FIELD))
             {
-                if ((f.SubType == FIELD_SUBTYPE_OBJECT || f.SubType == FIELD_SUBTYPE_MAP) && f.Attr(FIELD_ATTR_OBJECT_REF) is string)
+                if (f.SubType == FIELD_SUBTYPE_OBJECT && f.Attr(FIELD_ATTR_OBJECT_REF) is string)
                 {
                     var target = global::MetaObjects.NamingRefs.RefTarget(f, FIELD_ATTR_OBJECT_REF);
                     if (target is not null && target.SubType == OBJECT_SUBTYPE_VALUE && NeedsMapper(target, stack))
@@ -287,7 +283,7 @@ public class RenderHelperGenerator : IGenerator
             result.Add(node);
             foreach (var f in node.Children().Where(c => c.Type == TYPE_FIELD))
             {
-                if ((f.SubType == FIELD_SUBTYPE_OBJECT || f.SubType == FIELD_SUBTYPE_MAP) && f.Attr(FIELD_ATTR_OBJECT_REF) is string)
+                if (f.SubType == FIELD_SUBTYPE_OBJECT && f.Attr(FIELD_ATTR_OBJECT_REF) is string)
                 {
                     var target = global::MetaObjects.NamingRefs.RefTarget(f, FIELD_ATTR_OBJECT_REF);
                     if (target is not null && target.SubType == OBJECT_SUBTYPE_VALUE) Collect(target);
@@ -316,17 +312,15 @@ public class RenderHelperGenerator : IGenerator
                 {
                     var prop = CSharpNaming.PropertyName(f, ctx.Config);
                     string valExpr = $"v.{prop}";
-                    if ((f.SubType == FIELD_SUBTYPE_OBJECT || f.SubType == FIELD_SUBTYPE_MAP) && f.Attr(FIELD_ATTR_OBJECT_REF) is string)
+                    if (f.SubType == FIELD_SUBTYPE_OBJECT && f.Attr(FIELD_ATTR_OBJECT_REF) is string)
                     {
                         var target = global::MetaObjects.NamingRefs.RefTarget(f, FIELD_ATTR_OBJECT_REF);
                         if (target is not null && target.SubType == OBJECT_SUBTYPE_VALUE && mappedKeys.Contains(target.ResolutionKey()))
                         {
                             var childMapper = PayloadMapperName(target, ctx.Root);
-                            valExpr = f.SubType == FIELD_SUBTYPE_MAP
-                                ? $"v.{prop} is null ? null : global::System.Linq.Enumerable.ToDictionary(v.{prop}, kv => kv.Key, kv => (object?){childMapper}(kv.Value))"
-                                : f.ResolvedIsArray()
-                                    ? $"v.{prop} is null ? null : global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(v.{prop}, {childMapper}))"
-                                    : $"{childMapper}(v.{prop})";
+                            valExpr = f.ResolvedIsArray()
+                                ? $"v.{prop} is null ? null : global::System.Linq.Enumerable.ToList(global::System.Linq.Enumerable.Select(v.{prop}, {childMapper}))"
+                                : $"{childMapper}(v.{prop})";
                         }
                     }
                     w.Line($"[{Quote(f.Name)}] = {valExpr},");

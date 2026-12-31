@@ -165,9 +165,7 @@ public static class ListQueryParser
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var s in sorts)
         {
-            var canonical = sortRules is not null && sortRules.TryGetValue(s.Field, out var rule) && rule.Property is not null
-                ? rule.Property
-                : s.Field;
+            var canonical = SortRuleOf(s.Field, sortRules)?.Property ?? s.Field;
             if (seen.Add(canonical)) result.Add(new ListSort(canonical, s.Order, s.TextCase));
         }
         foreach (var id in identity)
@@ -175,6 +173,15 @@ public static class ListQueryParser
             if (seen.Add(id)) result.Add(new ListSort(id, "asc"));
         }
         return result;
+    }
+
+    // A parsed sort carries the field's model name, which is not the word a renamed rule is listed
+    // under, and may even be the word of another field's rule.
+    private static SortFieldRule? SortRuleOf(string name, IReadOnlyDictionary<string, SortFieldRule>? sortRules)
+    {
+        if (sortRules is null) return null;
+        var renamed = sortRules.Values.FirstOrDefault(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase));
+        return renamed ?? (sortRules.TryGetValue(name, out var rule) && rule.Name is null ? rule : null);
     }
 
     private static readonly IReadOnlyDictionary<string, FilterFieldRule> EmptyFilterRules =
@@ -262,7 +269,7 @@ public static class ListQueryParser
     /// </summary>
     public static IReadOnlyList<string> SearchFields(IReadOnlyDictionary<string, FilterFieldRule> rules) =>
         rules.Where(kv => kv.Value.Kind == FilterValueKind.String && kv.Value.Format is null && kv.Value.Ops.Contains("like"))
-            .Select(kv => kv.Key).ToList();
+            .Select(kv => kv.Value.Name ?? kv.Key).ToList();
 
     private sealed class Refusal : Exception
     {
@@ -356,18 +363,18 @@ public static class ListQueryParser
                 if (list.Count > maxInList)
                     throw new Refusal("filter.in_too_large", $"In-list size {list.Count} exceeds limit {maxInList}.",
                         ("field", field), ("limit", maxInList));
-                return new FilterLeaf(field, op, list);
+                return new FilterLeaf(rule.Name ?? field, op, list);
             }
             case "like":
                 // Index 0 cannot be escaped, so StartsWith('%') refuses only an unescaped leading wildcard;
                 // an escaped leading `\%` starts with `\` and passes through.
                 if (operand.StartsWith('%') && !rule.LeadingWildcard)
                     throw new Refusal("filter.leading_wildcard_disallowed", $"Leading wildcard not allowed for field \"{field}\".", ("field", field));
-                return new FilterLeaf(field, op, operand);
+                return new FilterLeaf(rule.Name ?? field, op, operand);
             case "isNull":
-                return new FilterLeaf(field, op, AsBoolean(operand, field, op));
+                return new FilterLeaf(rule.Name ?? field, op, AsBoolean(operand, field, op));
             default:
-                return new FilterLeaf(field, op, Operand(operand, rule, field, op));
+                return new FilterLeaf(rule.Name ?? field, op, Operand(operand, rule, field, op));
         }
     }
 
@@ -486,7 +493,7 @@ public static class ListQueryParser
                 }
                 textCase = caseRaw;
             }
-            result.Add(new ListSort(field, order, textCase));
+            result.Add(new ListSort(rule.Name ?? field, order, textCase));
         }
         return result;
     }

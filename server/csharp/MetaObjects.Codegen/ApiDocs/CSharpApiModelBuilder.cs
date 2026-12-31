@@ -360,7 +360,7 @@ public sealed class CSharpApiModelBuilder
             else
                 continue; // object-typed fields are owned-type navs, not a documented scalar shape
             var required = CSharpNaming.IsRequired(entity, f);
-            rows.Add(new FieldShape(f.Name, type, !required, note));
+            rows.Add(new FieldShape(f.Name, type, !required, NoteWithJsonName(f, note)));
         }
         return rows;
     }
@@ -393,9 +393,17 @@ public sealed class CSharpApiModelBuilder
                 type = f.SubType;
             // A scalar or enum array is an IList<T> (the shape EF Core 8 on SQLite materializes); an array of value objects stays ICollection<T>.
             if (f.ResolvedIsArray()) type = nestedRef ? $"ICollection<{type}>" : $"IList<{type}>";
-            rows.Add(new FieldShape(f.Name, type, !Fr010FieldMapping.IsRequired(f), note));
+            rows.Add(new FieldShape(f.Name, type, !Fr010FieldMapping.IsRequired(f), NoteWithJsonName(f, note)));
         }
         return rows;
+    }
+
+    // A field whose JSON name is another shows both: the model name heads the row, the note says the other.
+    private static string? NoteWithJsonName(MetaField f, string? note)
+    {
+        if (f.EffectiveJsonName == f.Name) return note;
+        var json = $"JSON name: `{f.EffectiveJsonName}`";
+        return note is null ? json : $"{json}; {note}";
     }
 
     // ----- namespace / package helpers ---------------------------------------

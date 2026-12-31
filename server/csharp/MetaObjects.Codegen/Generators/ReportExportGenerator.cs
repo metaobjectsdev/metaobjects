@@ -153,7 +153,7 @@ public class ReportExportGenerator : IGenerator
             w.Line("/// <summary>The exported field names, in column order: the CSV header row.</summary>");
             w.Line("public static readonly IReadOnlyList<string> Columns =");
             w.Open("[");
-            foreach (var f in fields) w.Line($"\"{CSharpNaming.FieldNamesOf(f, ctx.Config).JsonLit}\",");
+            foreach (var f in fields) w.Line($"\"{CSharpNaming.CSharpStringLiteral(CSharpNaming.JsonName(f))}\",");
             w.Close("];");
             w.Blank();
             w.Line("/// <summary>One row's cells in wire form, in <see cref=\"Columns\"/> order.</summary>");
@@ -213,7 +213,7 @@ public class ReportExportGenerator : IGenerator
                 w.Line("/// <summary>The derived JSON wire names, in derived-field order: the CSV header row.</summary>");
                 w.Line("public static readonly IReadOnlyList<string> CsvColumns =");
                 w.Open("[");
-                foreach (var f in fields) w.Line($"\"{CSharpNaming.FieldNamesOf(f, ctx.Config).JsonLit}\",");
+                foreach (var f in fields) w.Line($"\"{CSharpNaming.CSharpStringLiteral(CSharpNaming.JsonName(f))}\",");
                 w.Close("];");
             }
             w.Blank();

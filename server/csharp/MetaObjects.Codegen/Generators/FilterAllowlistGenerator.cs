@@ -190,6 +190,7 @@ public class FilterAllowlistGenerator : PerEntityGenerator
             foreach (var (field, rule) in rules)
             {
                 var init = new List<string>();
+                if (rule.Name is not null) init.Add($"Name = \"{CSharpNaming.CSharpStringLiteral(rule.Name)}\"");
                 if (rule.Format is not null) init.Add($"Format = FilterValueFormats.{CSharpNaming.Pascal(rule.Format)}");
                 if (rule.Instant) init.Add("Instant = true");
                 if (rule.Integer) init.Add("Integer = true");
@@ -207,13 +208,19 @@ public class FilterAllowlistGenerator : PerEntityGenerator
         var casesByField = entity is null
             ? null
             : SortTextCasesByField(entity);
+        // The model name of each sort word that is not one (@jsonName), for the parser to answer with.
+        var modelNames = entity?.Fields().Where(f => f.EffectiveJsonName != f.Name)
+            .ToDictionary(f => f.EffectiveJsonName, f => f.Name, System.StringComparer.Ordinal) ?? [];
         w.Line("/// <summary>The sortable fields, each with its declared <c>@sortableDefaultOrder</c>.</summary>");
         using (w.Braced($"public static readonly IReadOnlyDictionary<string, SortFieldRule> Sort = new Dictionary<string, SortFieldRule>({Fx}System.StringComparer.Ordinal)", "};"))
         {
             foreach (var (field, order) in rules)
             {
                 var cases = casesByField is not null && casesByField.TryGetValue(field, out var c) && c.Count > 0 ? c : null;
-                var tail = cases is null ? "" : $" {{ TextSortCases = new[] {{ {string.Join(", ", cases.Select(m => $"\"{m}\""))} }} }}";
+                var init = new List<string>();
+                if (modelNames.TryGetValue(field, out var model)) init.Add($"Name = \"{CSharpNaming.CSharpStringLiteral(model)}\"");
+                if (cases is not null) init.Add($"TextSortCases = new[] {{ {string.Join(", ", cases.Select(m => $"\"{m}\""))} }}");
+                var tail = init.Count == 0 ? "" : $" {{ {string.Join(", ", init)} }}";
                 var key = CSharpNaming.CSharpStringLiteral(field);
                 w.Line(order is null ? $"[\"{key}\"] = new(){tail}," : $"[\"{key}\"] = new(\"{order}\"){tail},");
             }
@@ -328,7 +335,8 @@ public class FilterAllowlistGenerator : PerEntityGenerator
         var fields = new Dictionary<string, MetaField>(System.StringComparer.Ordinal);
         foreach (var f in entity.Fields()) fields.TryAdd(CSharpNaming.JsonName(f), f);
         return opsByField
-            .Select(kv => (kv.Key, fields.TryGetValue(kv.Key, out var f) ? RuleFor(f, kv.Value) : new FilterRuleSpec(kv.Value, "String")))
+            .Select(kv => (kv.Key, !fields.TryGetValue(kv.Key, out var f) ? new FilterRuleSpec(kv.Value, "String")
+                : RuleFor(f, kv.Value) with { Name = f.Name == kv.Key ? null : f.Name }))
             .ToList();
     }
 
@@ -418,4 +426,5 @@ public sealed record FilterRuleSpec(
     string? Format = null,
     bool Instant = false,
     bool Integer = false,
-    IReadOnlyList<string>? EnumValues = null);
+    IReadOnlyList<string>? EnumValues = null,
+    string? Name = null);

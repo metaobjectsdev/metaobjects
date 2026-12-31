@@ -397,19 +397,6 @@ public static class EfCoreFilterDispatch
     }
 
     /// <summary>
-    /// Resolve a sort/marker field name on <paramref name="entityType"/> without double-mapping an
-    /// already-canonicalized CLR property name (from <see cref="ListQueryParser.EffectiveSort"/>).
-    /// When <paramref name="fieldName"/> matches an exact-case CLR property on <paramref name="entityType"/>,
-    /// return it directly; only fall back to <paramref name="propertyByField"/> when no exact CLR property exists.
-    /// </summary>
-    private static PropertyInfo? ResolveSortProperty(Type entityType, string fieldName, IReadOnlyDictionary<string, string>? propertyByField = null)
-    {
-        if (entityType.GetProperty(fieldName, BindingFlags.Public | BindingFlags.Instance) is { } exact)
-            return exact;
-        return ResolveProperty(entityType, fieldName, propertyByField);
-    }
-
-    /// <summary>
     /// Coerce a raw URL string into <paramref name="targetType"/> (the property's
     /// CLR type), routing through the non-nullable <paramref name="underlying"/>
     /// for parsing. Temporal types parse invariant ISO-8601; everything else uses
@@ -454,7 +441,7 @@ public static class EfCoreFilterDispatch
     /// <summary>Read one CLR property value off <paramref name="row"/> by metadata or property name.</summary>
     public static object? GetPropertyValue<T>(T row, string field, IReadOnlyDictionary<string, string>? propertyByField = null)
     {
-        var prop = ResolveSortProperty(typeof(T), field, propertyByField)
+        var prop = ResolveProperty(typeof(T), field, propertyByField)
             ?? throw new InvalidOperationException($"sort field \"{field}\" has no matching property on {typeof(T).Name}");
         return prop.GetValue(row);
     }
@@ -566,7 +553,7 @@ public static class EfCoreFilterDispatch
         IOrderedQueryable<T>? ordered = null;
         foreach (var key in effectiveSort)
         {
-            var prop = ResolveSortProperty(typeof(T), key.Field, propertyByField)
+            var prop = ResolveProperty(typeof(T), key.Field, propertyByField)
                 ?? throw new InvalidOperationException($"sort field \"{key.Field}\" has no matching property on {typeof(T).Name}");
             Expression member = Expression.Property(x, prop);
             var memberType = prop.PropertyType;
@@ -673,7 +660,7 @@ public static class EfCoreFilterDispatch
         var coerced = new object?[effectiveSort.Count];
         for (int i = 0; i < effectiveSort.Count; i++)
         {
-            var prop = ResolveSortProperty(typeof(T), effectiveSort[i].Field, propertyByField)
+            var prop = ResolveProperty(typeof(T), effectiveSort[i].Field, propertyByField)
                 ?? throw new InvalidOperationException($"sort field \"{effectiveSort[i].Field}\" has no matching property on {typeof(T).Name}");
             props[i] = prop;
             if (values[i] is null)

@@ -28,20 +28,7 @@ namespace MetaObjects.Codegen;
 /// the function <c>meta migrate</c> names them with), keyed by the member's field name.
 /// <paramref name="Column"/> is null on a flattened field: it names no column of the table.</para>
 /// </summary>
-public sealed record FieldNames(string Name, string? Column, IReadOnlyDictionary<string, FieldNames>? Members = null)
-{
-    /// <summary>Logical metamodel field name (same as <see cref="Name"/>).</summary>
-    public string Model => Name;
-
-    /// <summary>Effective JSON wire name (<c>@jsonName</c> if declared/inherited, else <see cref="Model"/>).</summary>
-    public string Json { get; init; } = Name;
-
-    /// <summary>Escaped C# string literal content for <see cref="Json"/> (without surrounding quotes).</summary>
-    public string JsonLit { get; init; } = CSharpNaming.CSharpStringLiteral(Name);
-
-    /// <summary>Generated C# CLR property name.</summary>
-    public string Property { get; init; } = CSharpNaming.Pascal(Name);
-}
+public sealed record FieldNames(string Name, string? Column, IReadOnlyDictionary<string, FieldNames>? Members = null);
 
 /// <summary>
 /// One <c>source.rdb</c> child, under the ROLE it plays.
@@ -427,8 +414,16 @@ public static class CSharpNaming
     public static void CheckPropertyCollisions(MetaObject owner, IEnumerable<MetaField> fields, GenConfig? config)
     {
         var seen = new Dictionary<string, string>(StringComparer.Ordinal);
+        // ASP.NET binds a body without regard to capitals, so two JSON names that differ only there are one.
+        var wire = new Dictionary<string, MetaField>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in fields)
         {
+            var json = f.EffectiveJsonName;
+            if (wire.TryGetValue(json, out var other) && other.Name != f.Name && (f.JsonName ?? other.JsonName) is not null)
+                throw new ModelRefusedException(
+                    $"{owner.Name}: fields \"{other.Name}\" and \"{f.Name}\" have the JSON names \"{other.EffectiveJsonName}\" and \"{json}\", " +
+                    "which differ only in capitals. ASP.NET reads them as one; give one of them another @jsonName.");
+            wire[json] = f;
             var prop = PropertyName(f, config);
             if (seen.TryGetValue(prop, out var prior) && !string.Equals(prior, f.Name, StringComparison.Ordinal))
             {
@@ -441,10 +436,10 @@ public static class CSharpNaming
     }
 
     /// <summary>
-    /// The fields whose C# property (the run's <see cref="GenConfig.PropertyNaming"/> resolver,
-    /// auto-escaping, or <c>@jsonName</c>) is not the wire JSON name in another case: the only ones
-    /// the runtime's case-insensitive property lookup cannot find on its own. Shared with the routes
-    /// generator, which passes the emitted map to the filter dispatch exactly when this is non-empty.
+    /// The fields whose C# property (the run's <see cref="GenConfig.PropertyNaming"/> resolver)
+    /// is not the field name in another case: the only ones the runtime's case-insensitive
+    /// property lookup cannot find on its own. Shared with the routes generator, which
+    /// passes the emitted map to the filter dispatch exactly when this is non-empty.
     /// </summary>
     public static IReadOnlyDictionary<string, string> RenamedProperties(MetaObject entity, GenConfig config)
     {
@@ -452,8 +447,7 @@ public static class CSharpNaming
         foreach (var f in entity.Fields())
         {
             var prop = CSharpNaming.PropertyName(f, config);
-            var wire = JsonName(f);
-            if (!string.Equals(prop, wire, StringComparison.OrdinalIgnoreCase)) map[wire] = prop;
+            if (!string.Equals(prop, f.Name, StringComparison.OrdinalIgnoreCase)) map[f.Name] = prop;
         }
         return map;
     }
@@ -1106,50 +1100,17 @@ public static class CSharpNaming
     /// resolved <c>@storage</c> is <c>flattened</c>. A flattened field whose <c>@objectRef</c>
     /// does not resolve has no members; the loader refuses that model before codegen runs.
     /// </summary>
-    public static FieldNames FieldNamesOf(MetaField f, ColumnNamingStrategy strategy) =>
-        FieldNamesOf(f, config: null, strategy: strategy);
-
-    /// <summary>
-    /// One field's prepared names across all four namespaces: <see cref="FieldNames.Model"/>,
-    /// <see cref="FieldNames.Json"/> / <see cref="FieldNames.JsonLit"/> (backed by
-    /// <see cref="MetaField.EffectiveJsonName"/>), <see cref="FieldNames.Column"/>, and
-    /// <see cref="FieldNames.Property"/>.
-    /// </summary>
-    public static FieldNames FieldNamesOf(MetaField f, GenConfig? config = null, ColumnNamingStrategy? strategy = null)
+    public static FieldNames FieldNamesOf(MetaField f, ColumnNamingStrategy strategy)
     {
-        var effectiveStrategy = strategy ?? config?.ColumnNamingStrategy ?? ColumnNamingStrategy.SnakeCase;
-        var json = JsonName(f);
-        var jsonLit = CSharpStringLiteral(json);
-        var prop = PropertyName(f, config);
         if (f.SubType != FIELD_SUBTYPE_OBJECT || f.Storage != STORAGE_FLATTENED)
-        {
-            return new FieldNames(f.Name, Column(f, effectiveStrategy))
-            {
-                Json = json,
-                JsonLit = jsonLit,
-                Property = prop,
-            };
-        }
+            return new FieldNames(f.Name, Column(f, strategy));
         var members = new Dictionary<string, FieldNames>(StringComparer.Ordinal);
         if (NamingRefs.RefTarget(f, FIELD_ATTR_OBJECT_REF) is MetaObject vo)
         {
             foreach (var m in vo.Fields())
-            {
-                var mJson = JsonName(m);
-                members[m.Name] = new FieldNames(m.Name, PhysicalNaming.ResolveFlattenedColumnName(f, m, effectiveStrategy))
-                {
-                    Json = mJson,
-                    JsonLit = CSharpStringLiteral(mJson),
-                    Property = PropertyName(m, config),
-                };
-            }
+                members[m.Name] = new FieldNames(m.Name, PhysicalNaming.ResolveFlattenedColumnName(f, m, strategy));
         }
-        return new FieldNames(f.Name, null, members)
-        {
-            Json = json,
-            JsonLit = jsonLit,
-            Property = prop,
-        };
+        return new FieldNames(f.Name, null, members);
     }
 
     /// <summary>One field member: <c>EmailField</c> / <c>EmailColumn</c>. See <see cref="PascalToken"/>

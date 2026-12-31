@@ -47,6 +47,12 @@ public sealed class FilterFieldRule
         Ops = ops;
     }
 
+    /// <summary>
+    /// The field's model name, when the query word the rule is listed under is a different one
+    /// (<c>@jsonName</c>); null when the word is the name. The parsed query carries the model name.
+    /// </summary>
+    public string? Name { get; init; }
+
     /// <summary>The operators the field takes (its band, <c>QueryConstants.OpsForField</c>).</summary>
     public IReadOnlyList<string> Ops { get; }
 
@@ -80,6 +86,12 @@ public sealed class SortFieldRule
         DefaultOrder = defaultOrder;
         Property = property;
     }
+
+    /// <summary>
+    /// The field's model name, when the query word the rule is listed under is a different one
+    /// (<c>@jsonName</c>); null when the word is the name. The parsed query carries the model name.
+    /// </summary>
+    public string? Name { get; init; }
 
     /// <summary>The DECLARED <c>@sortableDefaultOrder</c> (<c>asc</c>/<c>desc</c>), or null for none.</summary>
     public string? DefaultOrder { get; }

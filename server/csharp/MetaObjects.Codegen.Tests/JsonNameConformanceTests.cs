@@ -549,26 +549,9 @@ public class JsonNameConformanceTests
     // -------------------------------------------------------------------------
 
     [Fact]
-    public void FullSurface_ServiceRoutes_injects_borrowed_key_and_strips_credentials_by_json_name()
+    public void FullSurface_ServiceRoutes_strips_the_credential_and_keeps_the_field_that_has_its_json_name()
     {
-        // #9: Full-surface model's keyed command archiveRecord borrows Record.id (@jsonName: "record_id").
-        var fullRoot = LoadFullSurfaceModel();
-        var fullPkg = Assert.Single(OperationWalk.PackagesOf(fullRoot));
-        var fullOp = Assert.Single(fullPkg.Operations);
-        Assert.Equal("record_id", fullOp.InputKeyField);
-
-        var fullCtx = new GenContext
-        {
-            Entities = fullRoot.Objects().ToList(),
-            Root = fullRoot,
-            Config = new GenConfig { OutDir = "/unused", OutputLayout = OutputLayout.Package, Namespace = "Acme.FullSvc" },
-        };
-        var fullRoutesSrc = Assert.Single(new ServiceRoutesGenerator().Generate(fullCtx)).Content;
-        Assert.Contains("ServiceInput.PutKey(given, \"record_id\", key);", fullRoutesSrc);
-        Assert.DoesNotContain("ServiceInput.PutKey(given, \"recordId\", key);", fullRoutesSrc);
-
-        // #16: Query returning an entity with @secret pin (@jsonName:"secret_pin") and non-secret publicPin (@jsonName:"pin")
-        // omits ONLY the credential's CLR property name ["Pin"] (resolved to "secret_pin" via SerializerKeys), keeping "pin"!
+        // @secret pin (@jsonName "secret_pin") beside publicPin (@jsonName "pin").
         const string model = """
         { "metadata.root": { "package": "acme::svc", "children": [
           { "object.entity": { "name": "Order", "children": [
@@ -587,20 +570,12 @@ public class JsonNameConformanceTests
         ]}}
         """;
         var root = LoadModel(model, "svc.json");
-        var pkg = Assert.Single(OperationWalk.PackagesOf(root));
-        var op = Assert.Single(pkg.Operations);
-        Assert.Equal("order_id", op.InputKeyField);
-
         var ctx = new GenContext
         {
             Entities = root.Objects().ToList(),
             Root = root,
             Config = new GenConfig { OutDir = "/unused", OutputLayout = OutputLayout.Package, Namespace = "Acme.Svc" },
         };
-        var routesSrc = Assert.Single(new ServiceRoutesGenerator().Generate(ctx)).Content;
-        Assert.Contains("ServiceInput.PutKey(given, \"order_id\", key);", routesSrc);
-        Assert.Contains(", [\"Pin\"]", routesSrc);
-        Assert.DoesNotContain("\"secret_pin\"", routesSrc);
 
         // Compile Entity + Service + ServiceRoutes and verify SerializerKeys.StripBody keeps "pin" while stripping "secret_pin".
         var files = new IGenerator[] { new EntityGenerator(), new ServiceGenerator(), new ServiceRoutesGenerator() }
@@ -830,19 +805,14 @@ public class JsonNameConformanceTests
     }
 
     [Fact]
-    public void FullSurface_EfCoreFilterDispatch_does_not_double_map_canonical_sort_properties()
+    public void A_sort_word_that_spells_another_field_sorts_and_pages_on_its_own_field()
     {
-        // Field `a` has @jsonName "B" (matching field `b`'s CLR property!) and field `b` has @jsonName "c".
-        var propertyByField = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["B"] = "A",
-            ["c"] = "B",
-        };
+        // Field `a` has the JSON name "B" (field `b`'s property) and field `b` has the JSON name "c".
         var sortRules = new Dictionary<string, SortFieldRule>(StringComparer.OrdinalIgnoreCase)
         {
             ["Id"] = new SortFieldRule(property: "Id"),
-            ["B"] = new SortFieldRule(property: "A"),
-            ["c"] = new SortFieldRule(property: "B"),
+            ["B"] = new SortFieldRule(property: "A") { Name = "a" },
+            ["c"] = new SortFieldRule(property: "B") { Name = "b" },
         };
 
         var rows = new[]
@@ -851,19 +821,18 @@ public class JsonNameConformanceTests
             new SwappedSortRow { Id = 2, A = "a", B = "beta" },
         }.AsQueryable();
 
-        var effectiveSort = ListQueryParser.EffectiveSort([new ListSort("c", "asc")], ["Id"], sortRules);
+        // "b" is the model name the parser answers the word "c" with.
+        var effectiveSort = ListQueryParser.EffectiveSort([new ListSort("b", "asc")], ["Id"], sortRules);
         Assert.Equal("B", effectiveSort[0].Field);
 
-        // ApplySort must sort by B ("alpha", "beta"), NOT double-map "B" -> "A" ("a", "z")!
-        var sorted = EfCoreFilterDispatch.ApplySort(rows, effectiveSort, propertyByField: propertyByField).ToList();
+        var sorted = EfCoreFilterDispatch.ApplySort(rows, effectiveSort).ToList();
         Assert.Equal(["alpha", "beta"], sorted.Select(r => r.B).ToArray());
 
-        // ListMarker.Encode + TryApplyKeyset must encode and filter by B, NOT A!
-        var marker = ListMarker.Encode(sorted[0], effectiveSort, propertyByField);
+        var marker = ListMarker.Encode(sorted[0], effectiveSort);
         var nonNull = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Id", "A", "B" };
         Assert.True(ListMarker.TryDecode(marker, effectiveSort, nonNull, out var values, out var decErr), decErr?.Message);
         Assert.Equal("alpha", values[0]);
-        Assert.True(EfCoreFilterDispatch.TryApplyKeyset(rows, effectiveSort, values, nonNull, marker, out var afterFirst, out var ksErr, propertyByField: propertyByField), ksErr?.Message);
+        Assert.True(EfCoreFilterDispatch.TryApplyKeyset(rows, effectiveSort, values, nonNull, marker, out var afterFirst, out var ksErr), ksErr?.Message);
         var page2 = afterFirst.ToList();
         Assert.Single(page2);
         Assert.Equal(2, page2[0].Id);
@@ -880,19 +849,5 @@ public class JsonNameConformanceTests
         var rec = root.FindObject("Record")!;
         var contentType = rec.FindField("contentType")!;
         Assert.Equal("ExtractMap.AsString(d, \"content-type\")", Fr010FieldMapping.ExtractMapCall(contentType));
-    }
-
-    [Fact]
-    public void FieldNamesOf_exposes_model_json_jsonLit_column_and_property_from_one_place()
-    {
-        var root = LoadFullSurfaceModel();
-        var rec = root.FindObject("Record")!;
-        var contentType = rec.FindField("contentType")!;
-        var fn = CSharpNaming.FieldNamesOf(contentType, new GenConfig { OutDir = "/unused" });
-        Assert.Equal("contentType", fn.Model);
-        Assert.Equal("content-type", fn.Json);
-        Assert.Equal("content-type", fn.JsonLit);
-        Assert.Equal("content_type", fn.Column);
-        Assert.Equal("ContentType", fn.Property);
     }
 }

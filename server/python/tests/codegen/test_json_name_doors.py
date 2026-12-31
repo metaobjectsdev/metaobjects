@@ -380,6 +380,13 @@ def _normal(value: Any, expected: Any) -> Any:
     return {k: _normal(v, wanted.get(k)) for k, v in value.items() if v is not None}
 
 
+def _members_of(value: Any, wanted: Any) -> Any:
+    """The members of an object, or of each row of a list, that the case names."""
+    if isinstance(value, list) and isinstance(wanted, list) and len(value) == len(wanted):
+        return [_members_of(v, w) for v, w in zip(value, wanted, strict=True)]
+    return {k: value.get(k) for k in wanted} if isinstance(value, dict) and isinstance(wanted, dict) else value
+
+
 def _check(where: str, request: dict[str, Any], status: int, text: str) -> None:
     assert status == request["status"], f"{where}: {status} {text}"
     if "text" in request:
@@ -394,7 +401,7 @@ def _check(where: str, request: dict[str, Any], status: int, text: str) -> None:
     if "reply" in request:
         got = _normal(body, request["reply"])
         if request.get("partial"):
-            got = {k: got.get(k) for k in request["reply"]}
+            got = _members_of(got, request["reply"])
         assert got == request["reply"], where
     for member, value in request.get("notReply", {}).items():
         assert body.get(member) != value, where

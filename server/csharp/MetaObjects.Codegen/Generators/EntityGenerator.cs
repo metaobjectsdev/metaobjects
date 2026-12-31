@@ -20,6 +20,8 @@ using MetaObjects.Meta;
 using MetaObjects.Persistence.Db;
 using MetaObjects.Persistence.Origin;
 using static MetaObjects.Core.Field.FieldConstants;
+using static MetaObjects.Shared.BaseTypes;
+using static MetaObjects.Template.TemplateConstants;
 using static MetaObjects.Core.Object.ObjectConstants;
 using static MetaObjects.Core.Validator.ValidatorConstants;
 using static MetaObjects.Core.Query.QueryConstants;
@@ -1778,9 +1780,32 @@ public class EntityGenerator : IGenerator
         _voLead = null;
         foreach (var line in ValueObjectMemberAttributes(lead.Vo, field, lead.Ctx))
             w.Line(line);
+        // Its JSON name is not what a template calls it, and the renderer has only the class to ask.
+        if (field.JsonName is not null && IsTemplatePayload(lead.Vo, lead.Ctx.Root))
+            w.Line($"[{Fx}MetaObjects.Render.TemplateName(\"{CSharpNaming.CSharpStringLiteral(field.Name)}\")]");
         if (_wire.NullMembers == NullMemberForm.Omit
             && PropertyClrType(owner, field, lead.Ctx).EndsWith('?'))
             w.Line("[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]");
+    }
+
+    // True when a template renders the object: it is a template's @payloadRef, or a value nested in one.
+    private static bool IsTemplatePayload(MetaObject vo, MetaData root)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var next = new Stack<MetaData>();
+        foreach (var template in root.Children().Where(c => c.Type == TYPE_TEMPLATE))
+            if (template.Attr(TEMPLATE_ATTR_PAYLOAD_REF) is string
+                && ValueObjectNames.PayloadShapeOf(template, TEMPLATE_ATTR_PAYLOAD_REF) is { } payload)
+                next.Push(payload);
+        while (next.TryPop(out var node))
+        {
+            if (!seen.Add(node.ResolutionKey())) continue;
+            if (node.ResolutionKey() == vo.ResolutionKey()) return true;
+            foreach (var f in node.Children().Where(c => c.Type == TYPE_FIELD))
+                if (f.Attr(FIELD_ATTR_OBJECT_REF) is string && NamingRefs.RefTarget(f, FIELD_ATTR_OBJECT_REF) is { } target)
+                    next.Push(target);
+        }
+        return false;
     }
 
     // The value-object emitter's request for the next member's lead (see BeginMember).

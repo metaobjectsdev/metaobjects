@@ -36,7 +36,7 @@ settings the case needs instead of the usual ones.
 |---|---|
 | `method`, `path`, `body`, `status` | What is sent, and the status that comes back |
 | `reply` | The whole reply. A member that is null may be written or left out. `"$any"` takes any value that is there |
-| `partial` | `reply` holds only some members of the reply |
+| `partial` | `reply` holds only some members of the reply, or of each of its rows |
 | `absent`, `absentPerRow` | Keys that must not be in the reply, not even as null |
 | `notReply` | Members that must not have this value |
 | `ids` | `[key, values]`: the value of `key` in each row, in order |

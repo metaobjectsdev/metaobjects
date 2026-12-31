@@ -161,7 +161,7 @@ public class ContractTypesGenerator : PerEntityGenerator
             w.Line("public static readonly IReadOnlySet<string> Fields = new HashSet<string>(StringComparer.Ordinal)");
             using (w.Braced("", "};"))
             {
-                foreach (var f in fields) w.Line($"\"{CSharpNaming.FieldNamesOf(f, ctx.Config).JsonLit}\",");
+                foreach (var f in fields) w.Line($"\"{CSharpNaming.CSharpStringLiteral(CSharpNaming.JsonName(f))}\",");
             }
             w.Blank();
             w.DocSummary("The wire names the bound body carried.");
@@ -201,8 +201,9 @@ public class ContractTypesGenerator : PerEntityGenerator
                         updateGroup.ViewValidatorsByField.TryGetValue(f.Name, out var vals) ? vals : null)).ToList();
                 foreach (var f in required)
                 {
-                    var fn = CSharpNaming.FieldNamesOf(f, ctx.Config);
-                    w.Line($"if (Has(\"{fn.JsonLit}\") && {fn.Property} is null) yield return new ValidationResult(\"{fn.JsonLit} is required and cannot be null.\", [nameof({fn.Property})]);");
+                    var prop = CSharpNaming.PropertyName(f, ctx.Config);
+                    var wireName = CSharpNaming.CSharpStringLiteral(CSharpNaming.JsonName(f));
+                    w.Line($"if (Has(\"{wireName}\") && {prop} is null) yield return new ValidationResult(\"{wireName} is required and cannot be null.\", [nameof({prop})]);");
                 }
                 if (required.Count == 0) w.Line("yield break;");
             }
@@ -239,9 +240,8 @@ public class ContractTypesGenerator : PerEntityGenerator
         var wire = ctx.Root.WireFormat;
         var type = ClrType(entity, field, optional: !mustSend, ctx);
 
-        var fn = CSharpNaming.FieldNamesOf(field, ctx.Config);
         XmlDocBuilder.WriteTo(w, field);
-        w.Line($"[JsonPropertyName(\"{fn.JsonLit}\")]");
+        w.Line($"[JsonPropertyName(\"{CSharpNaming.CSharpStringLiteral(CSharpNaming.JsonName(field))}\")]");
         if (CSharpNaming.ScalarFor(field.SubType) is not null)
         {
             if (field.ResolvedIsArray())
