@@ -151,15 +151,16 @@ What `recordCodecFile()` writes into `outDir`:
 Some file formats do not include storage-generated primary keys, or represent absent optional fields
 by omission rather than `null`. Two options on `recordCodecFile()` handle these cases:
 
-- **`databaseKeys: "omit"`** — excludes fields with `identity.primary` and `generation: increment`
-  from the codec (type, decode, and encode). Useful when the file format does not carry database
-  sequence numbers. Assigned keys always stay. Example: a JSONL ledger where the database assigns
+- **`databaseKeys: "omit"`** — excludes primary key fields with `generation: increment` or `uuid`
+  from the codec (type, decode, and encode). Useful when the file format does not carry database-made
+  keys. Assigned keys and keys without a generation always stay. Example: a JSONL ledger where the database assigns
   the `seq` column but the file format does not include it.
 
-- **`optionalFields: "omit"`** — types optional fields without defaults as `T?` instead of `T | null`,
+- **`optionalFields: "omit"`** — types optional fields without defaults as `name?: T` instead of `T | null`,
   leaves absent values out on decode (instead of setting to `null`), and omits them on encode (instead
   of writing `null`). Works recursively in nested objects and lists. Example: a config file where
-  unset options are simply absent rather than written as `"key": null`.
+  unset options are simply absent rather than written as `"key": null`. To clear one with
+  `rewrite<Name>`, pass `null` in `changes`.
 
 Both options default to the existing behavior (`"include"` and `"null"` respectively), so existing
 code is unaffected.

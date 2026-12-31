@@ -1290,18 +1290,46 @@ async function emitModules(
   children: unknown[],
   opts: RecordCodecFileOptions,
   consumer: string,
-): Promise<{ load: (name: string) => Promise<any>; cleanup: () => void }> {
+): Promise<{ dir: string; load: (name: string) => Promise<any>; cleanup: () => void }> {
   const root = await loadMetaJson(JSON.stringify({ "metadata.root": { package: "acme::opts", children } }));
   const emitted = await emitCodecs(root, opts);
   writeFileSync(join(emitted.dir, "consumer.ts"), consumer, "utf8");
   assertTypeScriptCompiles(emitted.dir, { ...emitted.files, "consumer.ts": consumer }, STRICT_TSC_INIT);
   return {
+    dir: emitted.dir,
     load: (name) => import(pathToFileURL(join(emitted.dir, `${name}.codec.ts`)).href),
     cleanup: emitted.cleanup,
   };
 }
 
 describe("databaseKeys: omit", () => {
+  test("leaves a uuid-generated key out, and keeps a key without a generation", async () => {
+    const entity = (name: string, identity: Record<string, unknown>) => ({
+      "object.entity": {
+        name,
+        children: [
+          { "field.uuid": { name: "id", "@required": true } },
+          { "field.string": { name: "title", "@required": true } },
+          { "identity.primary": { name: "pk", "@fields": ["id"], ...identity } },
+        ],
+      },
+    });
+    const emitted = await emitModules(
+      [entity("Made", { "@generation": "uuid" }), entity("Given", {})],
+      { databaseKeys: "omit" },
+      `import type { Made } from "./Made.codec.js";\nexport const m: Made = { title: "t" };\n`,
+    );
+    try {
+      const made = await emitted.load("Made");
+      expect(made.decodeMade({ title: "t" })).toStrictEqual({ ok: true, value: { title: "t" } });
+      expect(made.encodeMade({ title: "t" })).toStrictEqual({ title: "t" });
+      const given = await emitted.load("Given");
+      expect(given.decodeGiven({ title: "t" }).ok).toBe(false);
+    } finally {
+      emitted.cleanup();
+    }
+  });
+
   test("leaves an increment-generated key out of the type, decode and encode", async () => {
     const emitted = await emitModules(
       [
@@ -1478,4 +1506,157 @@ describe("optionalFields: omit", () => {
       emitted.cleanup();
     }
   });
+});
+
+describe("both options omit: a file without database keys or absent optional fields", () => {
+  const children = [
+    {
+      "object.entity": {
+        name: "Entry",
+        abstract: true,
+        "@discriminator": "kind",
+        children: [
+          { "field.uuid": { name: "id", "@required": true } },
+          { "field.string": { name: "kind", "@required": true } },
+          { "field.string": { name: "title" } },
+          { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "uuid" } },
+        ],
+      },
+    },
+    {
+      "object.entity": {
+        name: "Noted",
+        extends: "acme::opts::Entry",
+        "@discriminatorValue": "noted",
+        children: [
+          { "field.string": { name: "note" } },
+          { "field.object": { name: "inner", "@objectRef": "Detail" } },
+          { "field.object": { name: "items", "@objectRef": "Detail", isArray: true } },
+          { "field.map": { name: "labels", "@valueType": "string" } },
+          { "field.string": { name: "payload", "@dbColumnType": "jsonb" } },
+        ],
+      },
+    },
+    {
+      "object.entity": {
+        name: "Closed",
+        extends: "acme::opts::Entry",
+        "@discriminatorValue": "closed",
+        children: [{ "field.string": { name: "reason" } }],
+      },
+    },
+    {
+      "object.value": {
+        name: "Detail",
+        children: [{ "field.string": { name: "name", "@required": true } }, { "field.string": { name: "hint" } }],
+      },
+    },
+  ];
+  const opts: RecordCodecFileOptions = { databaseKeys: "omit", optionalFields: "omit" };
+
+  test("decodeLines then encode gives back the same bytes", async () => {
+    const emitted = await emitModules(
+      children,
+      opts,
+      `import type { Entry } from "./Entry.codec.js";
+import { rewriteNoted } from "./Noted.codec.js";
+export const e: Entry = { kind: "closed" };
+// @ts-expect-error an optional member is absent, never undefined
+export const u: Entry = { kind: "closed", title: undefined };
+export const r = rewriteNoted({}, { title: null, note: null, inner: null, items: null, labels: null, payload: null });
+// @ts-expect-error a required member cannot be cleared
+export const k = rewriteNoted({}, { kind: null });
+`,
+    );
+    try {
+      const entry = await emitted.load("Entry");
+      const rt = await import(pathToFileURL(join(emitted.dir, "_codec.ts")).href);
+      const text = [
+        '{"kind":"noted","inner":{"name":"a"},"items":[{"name":"b","hint":"h"},{"name":"c"}],"payload":{"z":1,"a":[null]}}',
+        '{"kind":"noted","title":"t","note":"n","labels":{"k":"v"}}',
+        '{"kind":"closed"}',
+        "",
+      ].join("\n");
+      const read = rt.decodeLines(text, entry.decodeEntry);
+      expect(read.issues).toStrictEqual([]);
+      expect(read.records.map((r: unknown) => `${JSON.stringify(entry.encodeEntry(r))}\n`).join("")).toBe(text);
+      expect(JSON.stringify(entry.encodeEntry({ kind: "noted", payload: null }))).toBe('{"kind":"noted"}');
+    } finally {
+      emitted.cleanup();
+    }
+  });
+
+  test("rewrite takes out a field changed to null and keeps everything else", async () => {
+    const emitted = await emitModules(children, opts, "export {};\n");
+    try {
+      const noted = await emitted.load("Noted");
+      const source = {
+        id: "not-read",
+        kind: "noted",
+        extra: 1,
+        title: "t",
+        note: "n",
+        inner: { name: "a", unknown: true },
+        items: [{ name: "b" }],
+        labels: { k: "v" },
+        payload: { z: 1 },
+      };
+      const cleared = noted.rewriteNoted(source, {
+        title: null,
+        note: null,
+        inner: null,
+        items: null,
+        labels: null,
+        payload: null,
+      });
+      expect(JSON.stringify(cleared.value)).toBe('{"id":"not-read","kind":"noted","extra":1}');
+      expect(JSON.stringify(noted.rewriteNoted(source, {}).value)).toBe(JSON.stringify(source));
+      expect(JSON.stringify(noted.rewriteNoted(source, { note: undefined }).value)).toBe(JSON.stringify(source));
+      expect(JSON.stringify(noted.rewriteNoted(source, { note: "m" }).value)).toBe(
+        JSON.stringify({ ...source, note: "m" }),
+      );
+    } finally {
+      emitted.cleanup();
+    }
+  });
+
+  test("key=value text with a missing optional field formats back to the same bytes", async () => {
+    const emitted = await emitModules(
+      [
+        {
+          "object.value": {
+            name: "Config",
+            children: [
+              { "field.string": { name: "name", "@required": true } },
+              { "field.string": { name: "description" } },
+              { "field.int": { name: "count" } },
+            ],
+          },
+        },
+      ],
+      opts,
+      "export {};\n",
+    );
+    try {
+      const config = await emitted.load("Config");
+      const text = "name=n\ncount=2\n";
+      const parsed = config.parseConfigKeyValue(text);
+      expect(parsed.issues).toStrictEqual([]);
+      expect(config.formatConfigKeyValue(parsed.value)).toBe(text);
+    } finally {
+      emitted.cleanup();
+    }
+  });
+});
+
+test("both options at their default give the golden files unchanged", async () => {
+  for (const [name, opts] of [["fleet-ledger", {}], ["idle-exit", { keys: "snake_case" }]] as const) {
+    const root = await loadMetaJson(readFileSync(join(FIXTURES, name, "meta.json"), "utf8"));
+    const emitted = await emitCodecs(root, { ...opts, databaseKeys: "include", optionalFields: "null" });
+    try {
+      assertMatchesGolden(name, emitted.files);
+    } finally {
+      emitted.cleanup();
+    }
+  }
 });

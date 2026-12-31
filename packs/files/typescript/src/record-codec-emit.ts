@@ -46,6 +46,7 @@ import {
   FIELD_SUBTYPE_URI,
   FIELD_SUBTYPE_UUID,
   GENERATION_INCREMENT,
+  GENERATION_UUID,
   IDENTITY_ATTR_GENERATION,
   OBJECT_ATTR_DISCRIMINATOR,
   OBJECT_ATTR_DISCRIMINATOR_VALUE,
@@ -1635,7 +1636,7 @@ export function renderRecordCodec(
     const optional = !isPin && !required && defaultExpr === undefined;
     const nullable = optional && full !== "unknown";
     const optionalOmit = optionalFieldsMode === "omit" && optional;
-    const tsType = nullable ? `${full} | ${optionalOmit ? "undefined" : "null"}` : full;
+    const tsType = nullable && !optionalOmit ? `${full} | null` : full;
     return { field, idx, wireKey, isPin, required, defaultExpr, nullable, optionalOmit, tsType, bounds: boundsOf(field), listFormat };
   });
 
@@ -1894,7 +1895,7 @@ export function renderRecordCodec(
   // 4. encode<Name>(value: Name): Record<string, unknown>
   w.blank();
   const encodeDoc = optionalFieldsMode === "omit"
-    ? `Encode \`${obj.name}\` to a plain JSON-ready object in model order (optional fields omitted when undefined).`
+    ? `Encode \`${obj.name}\` to a plain JSON-ready object in model order (absent optional fields omitted).`
     : `Encode \`${obj.name}\` to a plain JSON-ready object in model order (optional fields written as null).`;
   w.doc(encodeDoc);
   w.block(`export function encode${obj.name}(value: ${obj.name}): Record<string, unknown> {`, () => {
@@ -1907,8 +1908,8 @@ export function renderRecordCodec(
         }
         const acc = propAccess("value", f.name);
         if (p.optionalOmit) {
-          // When optionalFields: "omit", only include the field if it's not undefined
-          w.line(`...${acc} !== undefined ? { ${key(p.wireKey)}: ${encodeFieldExpr(w, runtimeSpec, f, acc, false, p.listFormat, targetImport)} } : {},`);
+          // When optionalFields: "omit", only include the field if it has a value
+          w.line(`...${acc} !== undefined && ${acc} !== null ? { ${key(p.wireKey)}: ${encodeFieldExpr(w, runtimeSpec, f, acc, false, p.listFormat, targetImport)} } : {},`);
         } else {
           const expr = encodeFieldExpr(w, runtimeSpec, f, acc, p.nullable, p.listFormat, targetImport);
           w.line(`${key(p.wireKey)}: ${expr},`);
@@ -1919,6 +1920,10 @@ export function renderRecordCodec(
 
   // 4b. rewrite<Name>(raw, changes?): a faithful rewrite — every source member survives as
   // written (nested objects included) unless `changes` replaces it, and nothing is null-filled.
+  const clearable = plans.filter((p) => p.optionalOmit);
+  const changesType = clearable.length === 0
+    ? `Partial<${obj.name}>`
+    : `Omit<Partial<${obj.name}>, ${clearable.map((p) => str(p.field.name)).join(" | ")}> & { ${clearable.map((p) => `${key(p.field.name)}?: ${p.tsType} | null`).join("; ")} }`;
   w.blank();
   w.doc(
     `Rewrite a raw \`${obj.name}\` record: validate the source, apply \`changes\`, and return the record to write back.`,
@@ -1926,15 +1931,16 @@ export function renderRecordCodec(
     "Members that `changes` leaves unset (or `undefined`) are kept exactly as the source holds them, unknown ones",
     `included, and declared members the source does not carry are not added. The source is validated; \`changes\``,
     `are applied as given, so validate untrusted changes with \`decode${obj.name}\` first.`,
+    ...(clearable.length === 0 ? [] : ["A `null` change to an optional field takes its key out of the record."]),
   );
   w.block(
-    `export function rewrite${obj.name}(raw: unknown, changes?: Partial<${obj.name}>): ${DecodeResult}<Record<string, unknown>> {`,
+    `export function rewrite${obj.name}(raw: unknown, changes?: ${changesType}): ${DecodeResult}<Record<string, unknown>> {`,
     () => {
       w.line(`const dec = decode${obj.name}(raw);`);
       // `=== false`, not `!dec.ok`: under a non-strict consumer tsconfig, negation does not
       // narrow a named-interface union member, and the emitted code must compile under both.
       w.line(`if (dec.ok === false) return dec;`);
-      w.line(`const changed = changes ?? ({} as Partial<${obj.name}>);`);
+      w.line(`const changed = changes ?? ({} as ${changesType});`);
       w.line(`const out: Record<string, unknown> = { ...(raw as Record<string, unknown>) };`);
       for (const p of plans) {
         if (p.isPin && pin !== undefined) continue;
@@ -1944,7 +1950,13 @@ export function renderRecordCodec(
         const nullableForEncode = p.optionalOmit ? false : p.nullable;
         const encChanged = encodeFieldExpr(w, runtimeSpec, f, cVar, nullableForEncode, p.listFormat, targetImport);
         w.line(`const ${cVar} = ${propAccess("changed", f.name)};`);
-        w.line(`if (${cVar} !== undefined) out[${str(p.wireKey)}] = ${encChanged};`);
+        const assign = `if (${cVar} !== undefined) out[${str(p.wireKey)}] = ${encChanged};`;
+        if (p.optionalOmit) {
+          w.line(`if (${cVar} === null) delete out[${str(p.wireKey)}];`);
+          w.line(`else ${assign}`);
+        } else {
+          w.line(assign);
+        }
       }
       w.line(`return { ok: true, value: out };`);
     },
@@ -1998,9 +2010,9 @@ export function renderRecordCodec(
             })()
           : kvScalarCheckExpr(w, f, p.bounds, wire, runtimeSpec, enums, entryValExpr, pathLit, "issues");
 
-        const fallback = p.defaultExpr ?? (p.optionalOmit ? "undefined" : p.nullable ? "null" : undefined);
-        if (fallback !== undefined) {
-          w.line(`let ${vVar}: ${p.tsType} = ${fallback};`);
+        const fallback = p.defaultExpr ?? (p.nullable && !p.optionalOmit ? "null" : undefined);
+        if (fallback !== undefined || p.optionalOmit) {
+          w.line(fallback !== undefined ? `let ${vVar}: ${p.tsType} = ${fallback};` : `let ${vVar}: ${p.tsType} | undefined;`);
           w.block(`if (${eVar} !== undefined) {`, () => {
             w.line(`const parsed = ${kvCheck};`);
             w.line(`if (parsed !== undefined) ${vVar} = parsed;`);
@@ -2263,32 +2275,16 @@ function kvScalarCheckExpr(
   }
 }
 
-/**
- * Check if a field is a primary identity field with `generation: increment`.
- * These are database-generated keys that should be omitted when `databaseKeys: "omit"`.
- */
-function isIncrementGeneratedPk(obj: MetaObject, fieldName: string): boolean {
-  const primaryIdentity = obj.primaryIdentity();
-  if (primaryIdentity === undefined) return false;
-  
-  // Check if this field is part of the primary identity
-  const pkFields = primaryIdentity.fields ?? [];
-  if (!pkFields.includes(fieldName)) return false;
-  
-  // Check if the identity has generation: increment
-  const generation = primaryIdentity.attr(IDENTITY_ATTR_GENERATION);
-  return generation === GENERATION_INCREMENT;
-}
-
-/**
- * Filter fields to exclude increment-generated primary keys when `databaseKeys: "omit"`.
- */
+/** The codec's fields; `databaseKeys: "omit"` drops a primary key the database makes (`increment` or `uuid`). */
 function filterFieldsForCodec(
   obj: MetaObject,
   fields: readonly MetaField[],
   options: RenderRecordCodecOptions,
 ): readonly MetaField[] {
   if (options.databaseKeys !== "omit") return fields;
-  
-  return fields.filter((field) => !isIncrementGeneratedPk(obj, field.name));
+  const primary = obj.primaryIdentity();
+  const generation = primary?.attr(IDENTITY_ATTR_GENERATION);
+  if (generation !== GENERATION_INCREMENT && generation !== GENERATION_UUID) return fields;
+  const made = new Set<string>(primary?.fields ?? []);
+  return fields.filter((field) => !made.has(field.name));
 }

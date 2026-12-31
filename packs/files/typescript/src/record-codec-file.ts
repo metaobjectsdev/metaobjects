@@ -36,13 +36,13 @@ export interface RecordCodecFileOptions {
   /**
    * How to handle database-generated primary keys.
    * `"include"` (default): include all primary identity fields in the codec.
-   * `"omit"`: exclude fields with `generation: increment` from the type, decode, and encode.
+   * `"omit"`: exclude a primary key the database makes (`generation: increment` or `uuid`) from the codec.
    */
   readonly databaseKeys?: "include" | "omit";
   /**
    * How to handle optional fields without defaults.
    * `"null"` (default): type as `T | null`, decode absent values to `null`, encode as `null`.
-   * `"omit"`: type as `T?`, decode absent values to `undefined`, omit from encoded output.
+   * `"omit"`: type as `name?: T`, leave absent values out on decode and encode; `rewrite<Name>` clears with `null`.
    */
   readonly optionalFields?: "null" | "omit";
 }

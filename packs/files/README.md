@@ -46,8 +46,8 @@ export default defineConfig({
     recordCodecFile({
       filter: (obj) => effectivePackage(obj) === "acme::fleet",
       keys: "literal", // "literal" (default) | "snake_case" | "kebab-case" | "upper_snake" | "pascal"
-      databaseKeys: "include", // "include" (default) | "omit" — exclude increment-generated primary keys
-      optionalFields: "null", // "null" (default) | "omit" — use ? instead of | null for optional fields
+      databaseKeys: "include", // "include" (default) | "omit" — exclude increment and uuid primary keys
+      optionalFields: "null", // "null" (default) | "omit" — leave optional fields out instead of writing null
     }),
     jsonSchemaFile({ filter: (obj) => effectivePackage(obj) === "acme::fleet" }),
   ],
@@ -82,17 +82,18 @@ export default defineConfig({
 
 - **`databaseKeys`** — controls how database-generated primary keys are handled. Default `"include"`.
   - `"include"`: all primary identity fields appear in the codec (type, decode, encode).
-  - `"omit"`: fields with `identity.primary` and `generation: increment` are excluded from the type,
+  - `"omit"`: primary key fields with `generation: increment` or `uuid` are excluded from the type,
     not read on decode, and not written on encode. Useful when the file format does not include
-    storage-generated keys. Assigned keys (identity.primary with `generation: assigned`) always stay.
+    database-made keys. Keys with `generation: assigned` or no generation always stay.
 
 - **`optionalFields`** — controls how optional fields without defaults are typed and serialized.
   Default `"null"`.
   - `"null"`: optional fields are typed `T | null`, decoded absent values become `null`, and encoded
     optional fields are written as `null`.
-  - `"omit"`: optional fields are typed `T?` (with `| undefined`), decoded absent or null values are
-    left out (undefined), and encoded fields are omitted when undefined. Works recursively in nested
-    objects and lists. Fields with `@default` are unaffected (they keep their default behavior).
+  - `"omit"`: optional fields are typed `name?: T`, decoded absent or null values are left out, and
+    encode omits them. Works recursively in nested objects and lists. Fields with `@default` are
+    unaffected (they keep their default behavior). In the `changes` argument of `rewrite<Name>`,
+    `null` takes an optional field's key out of the record and `undefined` keeps it as written.
 
 ## Recipes and naming guidance
 
