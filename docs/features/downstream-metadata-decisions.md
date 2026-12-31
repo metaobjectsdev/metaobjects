@@ -105,8 +105,9 @@ Downstream vocabulary is not a fork; it's a staging area.
    [ADR-0011](../../spec/decisions/ADR-0011-template-toolcall-as-core-subtype.md).)
 3. **Maybe promote.** One consumer isn't enough evidence to add core vocabulary. If a
    **second, independent** consumer needs the same concept, that's a
-   consumer→core promotion candidate — open an upstream issue with the convergence
-   evidence rather than lobbying to add it from one data point.
+   consumer→core promotion candidate — offer to propose it upstream with the convergence
+   evidence (an agent sends nothing without its person's clear yes; see the agent-context
+   rule "When MetaObjects itself is at fault") rather than lobbying to add it from one data point.
 
 ## Worked example (the pattern, genericized)
 

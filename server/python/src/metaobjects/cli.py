@@ -66,6 +66,7 @@ import json
 import os
 import re
 import sys
+import traceback
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -4428,6 +4429,13 @@ def _build_parser() -> argparse.ArgumentParser:
 # The three spellings that print the bare version — the same set every port's CLI answers.
 VERSION_FLAGS = ("--version", "-v", "-V")
 
+# Printed on stderr only when the CLI stops on an error it did not expect — never on a
+# mistake in the user's own model, a missing setting, or a usage error.
+UNEXPECTED_FAULT_NOTICE = (
+    "This looks like a fault in MetaObjects, not in your model. "
+    "Your agent can prepare a report for you to read. Nothing is sent without your yes."
+)
+
 
 def _refuse_extras(parser: argparse.ArgumentParser, command: str, extras: list[str]) -> int:
     """Refuse what a subcommand did not consume, naming the subcommand and its flags.
@@ -4477,7 +4485,14 @@ def main(argv: list[str] | None = None) -> int:
     args, extras = parser.parse_known_args(raw)
     if extras:
         return _refuse_extras(parser, args.command, extras)
-    return int(args.func(args))
+    try:
+        return int(args.func(args))
+    except (ParseError, ConfigError, OSError, RequirementResultsError):
+        raise
+    except Exception:
+        traceback.print_exc(file=sys.stderr)
+        print(UNEXPECTED_FAULT_NOTICE, file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":  # pragma: no cover

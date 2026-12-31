@@ -104,7 +104,7 @@ if (args.Length > 1 && CommandUsage.TryGetValue(args[0], out var usage) && args[
     return 0;
 }
 
-return args[0] switch
+return UnexpectedFault.Run(() => args[0] switch
 {
     "gen" => RunGen(args[1..]),
     "verify" => RunVerify(args[1..]),
@@ -117,7 +117,7 @@ return args[0] switch
         ? AgentCheckCommand.Execute(Console.In, Console.Out)
         : RefuseFlag("agent-check", args[1], [], []),
     _ => Unknown(args[0]),
-};
+}, Console.Error);
 
 static int RunGen(string[] rest)
 {

@@ -15,5 +15,13 @@ if (argv.length === 1 && isVersionFlag(argv[0])) {
   console.log(cliVersion());
   process.exit(0);
 }
-const { run } = await import("../src/index.js");
-process.exit(await run(argv));
+try {
+  const { run } = await import("../src/index.js");
+  process.exit(await run(argv));
+} catch (err) {
+  console.error(err instanceof Error ? (err.stack ?? err.message) : String(err));
+  console.error(
+    "This looks like a fault in MetaObjects, not in your model. Your agent can prepare a report for you to read. Nothing is sent without your yes.",
+  );
+  process.exit(1);
+}

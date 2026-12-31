@@ -40,7 +40,8 @@ report. Use these patterns instead of its hunts.
 End with: `<Project> PR check: N flags to fix or answer.`
 ```
 
-A row that would help any MetaObjects project belongs in MetaObjects: open an issue there.
+A row that would help any MetaObjects project belongs in MetaObjects: offer to report it by
+the rule 'When MetaObjects itself is at fault' (send nothing without your person's clear yes).
 
 ## What the PR step does
 

@@ -5,6 +5,7 @@ import { resolveFormat, isValidFormat, VALID_FORMATS, type OutputFormat } from "
 import { resolveCollection } from "@metaobjectsdev/sdk";
 import { GENERATOR_HELP } from "./commands/generator-help.js";
 import { describeError } from "./lib/error-text.js";
+import { reportUnexpectedFault } from "./lib/unexpected-fault.js";
 import { PACKAGED_MODEL_DIR } from "./lib/dependency-transports.js";
 import { registerProjectNamingStrategies } from "./lib/naming-preload.js";
 export { defineConfig } from "@metaobjectsdev/codegen-ts";
@@ -772,6 +773,15 @@ FLAGS:
 };
 
 export async function run(argv: string[]): Promise<number> {
+  try {
+    return await runDispatch(argv);
+  } catch (err) {
+    reportUnexpectedFault(err);
+    return 1;
+  }
+}
+
+async function runDispatch(argv: string[]): Promise<number> {
   // Extract the global --cwd / -C and --format flags (anywhere in argv).
   // A relative --cwd path resolves against the real process.cwd().
   // Absent --cwd → process.cwd(). Absent --format → TTY-aware default.
