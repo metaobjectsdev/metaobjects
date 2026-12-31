@@ -317,6 +317,8 @@ interface NestedForm {
   readonly recordExpr: string;
   /** Whether this is the screens whole form, which shows an instant timestamp in local time. */
   readonly wholeForm: boolean;
+  /** Whether each control and its shell take the parts of a guided form. */
+  readonly guided: boolean;
 }
 
 /** {@link NestedForm} of the flat form, whose record is its `defaultValues`. */
@@ -324,6 +326,7 @@ function flatForm(editable: boolean): NestedForm {
   return {
     recordExpr: editable ? "props.defaultValues as Readonly<Record<string, unknown>> | undefined" : "undefined",
     wholeForm: false,
+    guided: false,
   };
 }
 
@@ -361,6 +364,7 @@ function writeNestedDrawBranch(
   recordExpr: string,
   wrapLabeled: boolean,
   ui: string | undefined,
+  guided: boolean,
   writeFallback: (w: TsWriter) => void,
 ): void {
   const resolveDraw = w.use("resolveDraw", "@metaobjectsdev/runtime-web");
@@ -374,7 +378,7 @@ function writeNestedDrawBranch(
   const fieldExpr = entry !== undefined ? str(entry.key) : pathExpr;
   const writeController = () => {
     w.block(`<${controller} name={${pathExpr} as never} control={form.control} render={({ field: f }) => (`, () => {
-      w.line(`<>{customDraw(f.value, { surface: "form", field: ${fieldExpr}, view: ${str(drawKey)}, name: f.name, label: ${label.expr}, readOnly: false, record: ${recordExpr}, onChange: f.onChange, onBlur: f.onBlur })}</>`);
+      w.line(`<>{customDraw(f.value, { surface: "form", field: ${fieldExpr}, view: ${str(drawKey)}, name: f.name, label: ${label.expr}, readOnly: false, record: ${recordExpr}, onChange: f.onChange, onBlur: f.onBlur${drawControlArg(guided, pathExpr)} })}</>`);
     }, ")} />");
   };
   w.block("{(() => {", () => {
@@ -453,30 +457,33 @@ function renderNestedField(
       }
       return submitsNumber(field) ? `, ${numberOptions(w, "false")}` : "";
     };
+    const guide = controlSpread(form.guided, registerArg(path, dynamic));
     const writeDefaultInput = (w: TsWriter): void => {
       if (form.wholeForm && !appOwned && isDatetimeControl(field, htmlType)) {
-        writeTimestampControl(w, field, pathAttr(path, dynamic), ui !== undefined ? [`aria-label=${str(label)}`] : [], ui);
+        writeTimestampControl(w, field, pathAttr(path, dynamic), [...(ui !== undefined ? [`aria-label=${str(label)}`] : []), ...(form.guided ? [guide.trim()] : [])], ui);
         return;
       }
       if (ui !== undefined) {
         if (!appOwned && field.subType === FIELD_SUBTYPE_BOOLEAN) {
-          w.line(`<${ui}.Checkbox {...form.register(${registerArg(path, dynamic)})} aria-label=${str(label)} />`);
+          w.line(`<${ui}.Checkbox {...form.register(${registerArg(path, dynamic)})} aria-label=${str(label)}${guide} />`);
           return;
         }
-        w.line(`<${ui}.TextInput {...form.register(${registerArg(path, dynamic)}${registerOpts(w)})} aria-label=${str(label)}${typeAttr} />`);
+        w.line(`<${ui}.TextInput {...form.register(${registerArg(path, dynamic)}${registerOpts(w)})} aria-label=${str(label)}${typeAttr}${guide} />`);
         return;
       }
-      w.line(`<input className="metaobjects-field-input"${typeAttr} {...form.register(${registerArg(path, dynamic)}${registerOpts(w)})} />`);
+      w.line(`<input className="metaobjects-field-input"${typeAttr} {...form.register(${registerArg(path, dynamic)}${registerOpts(w)})}${guide} />`);
     };
+    const required = field.attr(FIELD_ATTR_REQUIRED) === true;
+    const fieldPropsExpr = `wf.fieldProps(${registerArg(path, dynamic)}, ${required || neverMarkedOptional(field)})`;
     if (ui !== undefined) {
       return {
         write: (w) =>
-          w.block(`<${ui}.Field key=${str(path)} name=${pathAttr(path, dynamic)} label=${str(label)}>`, () => {
+          w.block(`<${ui}.Field key=${str(path)} name=${pathAttr(path, dynamic)} label=${str(label)}${form.guided ? `${required ? " required" : ""} {...${fieldPropsExpr}}` : ""}>`, () => {
             if (!useDraw) {
               writeDefaultInput(w);
               return;
             }
-            writeNestedDrawBranch(w, field, owner, path, dynamic, head, form.recordExpr, false, ui, writeDefaultInput);
+            writeNestedDrawBranch(w, field, owner, path, dynamic, head, form.recordExpr, false, ui, form.guided, writeDefaultInput);
           }, `</${ui}.Field>`),
         hooks: [],
       };
@@ -484,12 +491,11 @@ function renderNestedField(
     return {
       write: (w) =>
         w.block(`<div className="metaobjects-field" key=${str(path)}>`, () => {
-          w.line(`<label className="metaobjects-field-label">${label}</label>`);
-          if (!useDraw) {
-            writeDefaultInput(w);
-            return;
-          }
-          writeNestedDrawBranch(w, field, owner, path, dynamic, head, form.recordExpr, false, ui, writeDefaultInput);
+          if (form.guided) writeGuidedLabel(w, fieldPropsExpr, label, required ? "true" : "false");
+          else w.line(`<label className="metaobjects-field-label">${label}</label>`);
+          if (useDraw) writeNestedDrawBranch(w, field, owner, path, dynamic, head, form.recordExpr, false, ui, form.guided, writeDefaultInput);
+          else writeDefaultInput(w);
+          if (form.guided) writeGuidedMessage(w, fieldPropsExpr);
         }, "</div>"),
       hooks: [],
     };
@@ -508,7 +514,7 @@ function renderNestedField(
           writeFallback(w);
           return;
         }
-        writeNestedDrawBranch(w, field, owner, path, dynamic, head, form.recordExpr, true, ui, writeFallback);
+        writeNestedDrawBranch(w, field, owner, path, dynamic, head, form.recordExpr, true, ui, form.guided, writeFallback);
       },
       hooks: [],
     };
@@ -531,7 +537,7 @@ function renderNestedField(
           writeSubForm(w);
           return;
         }
-        writeNestedDrawBranch(w, field, owner, path, dynamic, head, form.recordExpr, true, ui, writeSubForm);
+        writeNestedDrawBranch(w, field, owner, path, dynamic, head, form.recordExpr, true, ui, form.guided, writeSubForm);
       },
       hooks: inner.flatMap((r) => r.hooks),
     };
@@ -552,7 +558,7 @@ function renderNestedField(
           writeFallback(w);
           return;
         }
-        writeNestedDrawBranch(w, field, owner, path, dynamic, head, form.recordExpr, true, ui, writeFallback);
+        writeNestedDrawBranch(w, field, owner, path, dynamic, head, form.recordExpr, true, ui, form.guided, writeFallback);
       },
       hooks: [],
     };
@@ -608,7 +614,7 @@ function renderNestedField(
         writeRepeatable(w);
         return;
       }
-      writeNestedDrawBranch(w, field, owner, path, dynamic, head, form.recordExpr, true, ui, writeRepeatable);
+      writeNestedDrawBranch(w, field, owner, path, dynamic, head, form.recordExpr, true, ui, form.guided, writeRepeatable);
     },
     hooks: [{ hookVar, path }, ...inner.flatMap((r) => r.hooks)],
   };
@@ -682,6 +688,8 @@ export interface FormFileRenderOpts {
    * the form looks up value drawings by view type on the `"form"` surface.
    */
   screens?: string | boolean | undefined;
+  /** See `FormFileOpts.guided`. */
+  guided?: boolean | undefined;
 }
 
 export type FormAppOwnedViewFallback = "text" | "sub-form" | "both";
@@ -1043,7 +1051,7 @@ export function renderFormFile(entity: MetaObject, ctx: RenderContext, opts: For
 /** Write the React form for `entity` (header, imports and the component) into `w`. */
 export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContext, opts: FormFileRenderOpts = {}): void {
   assertNoProjectionWriteGroup(entity);
-  if (modelUsesWholeForms(entity, ctx.loadedRoot)) {
+  if (opts.guided === true || modelUsesWholeForms(entity, ctx.loadedRoot)) {
     writeWholeFormFile(w, entity, ctx, opts);
     return;
   }
@@ -1424,7 +1432,11 @@ function writeViewValidatedSchema(
   constName: string,
   baseSchema: string,
   checks: readonly ViewValidatorCheck[],
+  guided = false,
 ): void {
+  // The rule and its limit, so the form can say it in the app's words.
+  const params = (c: ViewValidatorCheck): string =>
+    guided ? `, params: { rule: ${str(VIEW_CHECK_SLOT[c.kind])}${"value" in c ? `, limit: ${c.value}` : ""} }` : "";
   w.blank();
   w.doc("Enforces validators declared under the views named in this form's group (§4.2).");
   w.open(`const ${constName} = ${baseSchema}.superRefine((row: Record<string, any>, ctx) => {`);
@@ -1434,35 +1446,35 @@ function writeViewValidatedSchema(
       if (c.kind === "required") {
         const cond = c.nonEmptyString ? 'v == null || v === ""' : "v == null";
         w.block(`if (${cond}) {`, () => {
-          w.line(`ctx.addIssue({ code: "custom", path: [${str(c.fieldName)}], message: ${str(c.message)} });`);
+          w.line(`ctx.addIssue({ code: "custom", path: [${str(c.fieldName)}], message: ${str(c.message)}${params(c)} });`);
         });
       } else if (c.kind === "minLength") {
         w.block(`if (typeof v === "string" && v.length < ${c.value}) {`, () => {
-          w.line(`ctx.addIssue({ code: "custom", path: [${str(c.fieldName)}], message: ${str(c.message)} });`);
+          w.line(`ctx.addIssue({ code: "custom", path: [${str(c.fieldName)}], message: ${str(c.message)}${params(c)} });`);
         });
       } else if (c.kind === "maxLength") {
         w.block(`if (typeof v === "string" && v.length > ${c.value}) {`, () => {
-          w.line(`ctx.addIssue({ code: "custom", path: [${str(c.fieldName)}], message: ${str(c.message)} });`);
+          w.line(`ctx.addIssue({ code: "custom", path: [${str(c.fieldName)}], message: ${str(c.message)}${params(c)} });`);
         });
       } else if (c.kind === "regex") {
         w.block(`if (typeof v === "string" && !new RegExp(${str(c.pattern)}).test(v)) {`, () => {
-          w.line(`ctx.addIssue({ code: "custom", path: [${str(c.fieldName)}], message: ${str(c.message)} });`);
+          w.line(`ctx.addIssue({ code: "custom", path: [${str(c.fieldName)}], message: ${str(c.message)}${params(c)} });`);
         });
       } else if (c.kind === "numMin") {
         w.block(`if (typeof v === "number" && v < ${c.value}) {`, () => {
-          w.line(`ctx.addIssue({ code: "custom", path: [${str(c.fieldName)}], message: ${str(c.message)} });`);
+          w.line(`ctx.addIssue({ code: "custom", path: [${str(c.fieldName)}], message: ${str(c.message)}${params(c)} });`);
         });
       } else if (c.kind === "numMax") {
         w.block(`if (typeof v === "number" && v > ${c.value}) {`, () => {
-          w.line(`ctx.addIssue({ code: "custom", path: [${str(c.fieldName)}], message: ${str(c.message)} });`);
+          w.line(`ctx.addIssue({ code: "custom", path: [${str(c.fieldName)}], message: ${str(c.message)}${params(c)} });`);
         });
       } else if (c.kind === "arrMin") {
         w.block(`if (Array.isArray(v) && v.length < ${c.value}) {`, () => {
-          w.line(`ctx.addIssue({ code: "custom", path: [${str(c.fieldName)}], message: ${str(c.message)} });`);
+          w.line(`ctx.addIssue({ code: "custom", path: [${str(c.fieldName)}], message: ${str(c.message)}${params(c)} });`);
         });
       } else if (c.kind === "arrMax") {
         w.block(`if (Array.isArray(v) && v.length > ${c.value}) {`, () => {
-          w.line(`ctx.addIssue({ code: "custom", path: [${str(c.fieldName)}], message: ${str(c.message)} });`);
+          w.line(`ctx.addIssue({ code: "custom", path: [${str(c.fieldName)}], message: ${str(c.message)}${params(c)} });`);
         });
       }
     });
@@ -1893,14 +1905,14 @@ function writeFieldControl(w: TsWriter, field: MetaField, owner: MetaObject, ent
  * It is a controlled input, so react-hook-form binds it through `<Controller>`, as it binds an
  * image. Catalog v0 has no currency control, so a mapped form keeps it inside the map's `Field`.
  */
-function writeCurrencyControl(w: TsWriter, field: MetaField, view: MetaView | undefined, ui: string | undefined, isEdit: string): void {
+function writeCurrencyControl(w: TsWriter, field: MetaField, view: MetaView | undefined, ui: string | undefined, isEdit: string, guided = false): void {
   const controller = w.use("Controller", "react-hook-form");
   const currencyInput = w.use("CurrencyInput", "@metaobjectsdev/react");
   // ADR-0039: resolving — @currency and the view may be inherited via extends.
   const code = field.attr(FIELD_ATTR_CURRENCY);
   const locale = view?.subType === VIEW_SUBTYPE_CURRENCY ? view.attr(VIEW_CURRENCY_ATTR_LOCALE) : undefined;
   const attrs = [
-    "id={f.name}",
+    guided ? controlSpread(true, str(field.name)).trim() : "id={f.name}",
     "name={f.name}",
     "value={f.value as number | null | undefined}",
     "onChange={f.onChange}",
@@ -2015,6 +2027,7 @@ function writeWholeViewValidatedSchema(
   constName: string,
   baseSchema: string,
   checks: readonly WholeFormViewCheck[],
+  guided: boolean,
 ): void {
   const mapped: ViewValidatorCheck[] = checks.map((c) => {
     switch (c.kind) {
@@ -2036,7 +2049,93 @@ function writeWholeViewValidatedSchema(
         return { kind: "arrMax", fieldName: c.fieldName, value: c.value ?? 0, message: c.message };
     }
   });
-  writeViewValidatedSchema(w, constName, baseSchema, mapped);
+  writeViewValidatedSchema(w, constName, baseSchema, mapped, guided);
+}
+
+/** The message slot of each check a view declares. */
+const VIEW_CHECK_SLOT: Readonly<Record<ViewValidatorCheck["kind"], string>> = {
+  required: "required",
+  minLength: "tooShort",
+  maxLength: "tooLong",
+  regex: "wrongFormat",
+  numMin: "tooSmall",
+  numMax: "tooBig",
+  arrMin: "tooFew",
+  arrMax: "tooMany",
+};
+
+/** In a guided form, what a control takes so its label, message and test id reach it. `nameExpr` is source text. */
+function controlSpread(guided: boolean, nameExpr: string): string {
+  return guided ? ` {...wf.control(${nameExpr})}` : "";
+}
+
+/** The same for a value the app draws itself: a member of the context it is given. */
+function drawControlArg(guided: boolean, nameExpr: string): string {
+  return guided ? `, control: wf.control(${nameExpr})` : "";
+}
+
+/** A tick is always answered, so it is never marked optional. */
+function neverMarkedOptional(field: MetaField): boolean {
+  return field.subType === FIELD_SUBTYPE_BOOLEAN && !field.resolvedIsArray();
+}
+
+/** A guided field's label in plain markup. */
+function writeGuidedLabel(w: TsWriter, fieldPropsExpr: string, label: string, requiredExpr: string): void {
+  w.block(`<label className="metaobjects-field-label" htmlFor={${fieldPropsExpr}.htmlFor}>`, () => {
+    w.line(label);
+    if (requiredExpr !== "false") w.line(`{${requiredExpr} && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}`);
+    w.line(`{${fieldPropsExpr}.optional !== undefined && <span className="metaobjects-field-optional"> {${fieldPropsExpr}.optional}</span>}`);
+  }, "</label>");
+}
+
+/** A guided field's message in plain markup. */
+function writeGuidedMessage(w: TsWriter, fieldPropsExpr: string): void {
+  w.block(`{${fieldPropsExpr}.error !== undefined && (`, () => {
+    w.line(`<span className="metaobjects-field-error" role="alert" id={${fieldPropsExpr}.errorId}>{${fieldPropsExpr}.error}</span>`);
+  }, ")}");
+}
+
+interface PathField {
+  readonly field: MetaField;
+  readonly view: MetaView | undefined;
+}
+
+/** Every field below the shown ones, by its path without list positions (`lines.qty`). */
+function walkNestedFields(
+  fields: readonly PathField[],
+  ctx: RenderContext,
+  visit: (path: string, nested: PathField) => void,
+  prefix = "",
+  visited: ReadonlySet<string> = new Set(),
+): void {
+  for (const nested of fields) {
+    const path = `${prefix}${nested.field.name}`;
+    visit(path, nested);
+    const vo = resolveValueObject(nested.field, ctx);
+    if (vo === undefined || visited.has(vo.fqn()) || visited.size >= MAX_VO_DEPTH) continue;
+    const children = vo.fields().map((field) => ({ field, view: viewForContext(field, VIEW_CONTEXT_FORM, vo) }));
+    walkNestedFields(children, ctx, visit, `${path}.`, new Set([...visited, vo.fqn()]));
+  }
+}
+
+function nestedFieldLabels(fields: readonly PathField[], ctx: RenderContext): Record<string, string> {
+  const out: Record<string, string> = {};
+  walkNestedFields(fields, ctx, (path, { field }) => {
+    if (path.includes(".")) out[path] = humanize(field.name);
+  });
+  return out;
+}
+
+/** How the limits of the money fields are written. */
+function moneyFormats(fields: readonly PathField[], ctx: RenderContext): Record<string, { currency: string; locale?: string }> {
+  const out: Record<string, { currency: string; locale?: string }> = {};
+  walkNestedFields(fields, ctx, (path, { field, view }) => {
+    const currency = field.subType === FIELD_SUBTYPE_CURRENCY ? field.attr(FIELD_ATTR_CURRENCY) : undefined;
+    if (typeof currency !== "string") return;
+    const locale = view?.subType === VIEW_SUBTYPE_CURRENCY ? view.attr(VIEW_CURRENCY_ATTR_LOCALE) : undefined;
+    out[path] = { currency, ...(typeof locale === "string" ? { locale } : {}) };
+  });
+  return out;
 }
 
 /** One message above a whole form's fields; `when`, `message`, `onClick` and `label` are source text. */
@@ -2083,6 +2182,7 @@ function writeWholeFormFile(
   opts: FormFileRenderOpts,
 ): void {
   const isOpInput = isOperationInputObject(entity, ctx.loadedRoot);
+  const guided = opts.guided ?? opts.componentMap !== undefined;
   const entityName = isOpInput ? ctx.valueObjectEmittedName(entity) : entity.name;
   const entityFileSpec = entityModuleSpecifier(
     ctx.selfTarget,
@@ -2185,8 +2285,8 @@ function writeWholeFormFile(
   );
 
   if (ownCreateSchema) writeCreateSchema(w, insertSchemaName, omitted, shownRules);
-  if (createViewChecks.length > 0) writeWholeViewValidatedSchema(w, CREATE_VIEW_SCHEMA, baseInsertSchema, createViewChecks);
-  if (editable && updateViewChecks.length > 0) writeWholeViewValidatedSchema(w, UPDATE_VIEW_SCHEMA, baseUpdateSchema, updateViewChecks);
+  if (createViewChecks.length > 0) writeWholeViewValidatedSchema(w, CREATE_VIEW_SCHEMA, baseInsertSchema, createViewChecks, guided);
+  if (editable && updateViewChecks.length > 0) writeWholeViewValidatedSchema(w, UPDATE_VIEW_SCHEMA, baseUpdateSchema, updateViewChecks, guided);
 
   // Per joined-section update schemas (picked to the target group's editable fields + view checks).
   // An append-only record is only shown, so its section has none.
@@ -2211,7 +2311,7 @@ function writeWholeFormFile(
     const constName = `JOINED_${i}_SCHEMA`;
     joinedSchemaConstNames.push(constName);
     if (sec.viewChecks.length > 0) {
-      writeWholeViewValidatedSchema(w, constName, baseJoined, sec.viewChecks);
+      writeWholeViewValidatedSchema(w, constName, baseJoined, sec.viewChecks, guided);
     } else {
       w.blank();
       w.line(`const ${constName} = ${baseJoined};`);
@@ -2241,6 +2341,9 @@ function writeWholeFormFile(
           : labelForEntry(e.field, e.view);
   }
 
+  const nestedFields = [...createEntries, ...updateEntries].map((e) => ({ field: e.field, view: e.view }));
+  if (guided) Object.assign(fieldLabelsMap, nestedFieldLabels(nestedFields, ctx));
+
   // Emit static whole-form config object.
   const wholeFormConfigType = w.useType("WholeFormConfig", "@metaobjectsdev/react");
   w.blank();
@@ -2261,6 +2364,11 @@ function writeWholeFormFile(
     w.line(`createBlankFields: ${JSON.stringify(createBlankFields)},`);
     w.line(`updateBlankFields: ${JSON.stringify(updateBlankFields)},`);
     w.line(`fieldLabels: ${JSON.stringify(fieldLabelsMap)},`);
+    if (guided) {
+      const money = moneyFormats(nestedFields, ctx);
+      if (Object.keys(money).length > 0) w.line(`money: ${JSON.stringify(money)},`);
+      w.line("guided: true,");
+    }
     if (joinedSections.length > 0) {
       w.block("joinedSections: [", () => {
         for (let i = 0; i < joinedSections.length; i += 1) {
@@ -2283,6 +2391,8 @@ function writeWholeFormFile(
             const schemaConst = joinedSchemaConstNames[i];
             if (schemaConst !== undefined) w.line(`updateSchema: ${schemaConst},`);
             w.line(`fieldLabels: ${JSON.stringify(secLabels)},`);
+            const secMoney = guided ? moneyFormats(sec.entries, ctx) : {};
+            if (Object.keys(secMoney).length > 0) w.line(`money: ${JSON.stringify(secMoney)},`);
             if (sec.dependentRules.length > 0) w.line(`dependentRules: ${JSON.stringify(sec.dependentRules)},`);
           }, "},");
         }
@@ -2397,18 +2507,18 @@ function writeWholeFormFile(
             fromGroup: entry.fromGroup,
             groupName: entry.groupName,
           };
-          const nested = renderNestedField(entry.field, entry.field.name, false, ctx, new Set<string>(), 0, ui, { recordExpr: "recordObj", wholeForm: true }, true, entity, { entry: groupEntry, entityRef });
+          const nested = renderNestedField(entry.field, entry.field.name, false, ctx, new Set<string>(), 0, ui, { recordExpr: "recordObj", wholeForm: true, guided }, true, entity, { entry: groupEntry, entityRef });
           registerHooks(nested.hooks);
           out.push(wrapVisible(nested.write));
           continue;
         }
         const picker = referencePickers.get(entry.field.name);
-        out.push(wrapVisible((fw) => writeWholeInputEntry(fw, entry, entity, entityName, entityRef, ui, editable, picker)));
+        out.push(wrapVisible((fw) => writeWholeInputEntry(fw, entry, entity, entityName, entityRef, ui, editable, picker, guided)));
       } else if (node.kind === "section") {
         const childWriters = buildLayoutWriters(node.items);
         out.push((fw) => writeWholeSectionNode(fw, node.key, node.title, entityName, ui, childWriters));
       } else if (node.kind === "joinedSection") {
-        out.push((fw) => writeWholeJoinedSectionNode(fw, node.spec, entityName, ui));
+        out.push((fw) => writeWholeJoinedSectionNode(fw, node.spec, entityName, ui, guided));
       }
     }
     return out;
@@ -2515,6 +2625,9 @@ function writeWholeFormFile(
 
     const writeControls = (fw: TsWriter): void => {
       fw.block(`<fieldset className="metaobjects-form-controls" disabled={wf.isSaving} style={{ display: "contents" }}>`, () => {
+        if (guided) {
+          fw.line(`<${w.use("FormProblems", "@metaobjectsdev/react")} form={wf}${ui !== undefined ? ` components={${ui}}` : ""} />`);
+        }
         writeNotices(fw);
         writeBody(fw);
       }, "</fieldset>");
@@ -2527,12 +2640,19 @@ function writeWholeFormFile(
         w.line(`entity={${entityRef}.$entity}`);
         w.line("className={props.className}");
         w.line("onSubmit={(e) => { void wf.handleSubmit(e); }}");
+        if (guided) {
+          w.line("noValidate={wf.guided}");
+          w.line('testId={wf.testId("form")}');
+        }
         w.reopen(">");
         writeControls(w);
         w.block(`<${ui}.FormActions>`, () => {
-          w.block(`<${ui}.Button type="submit" variant="primary" disabled={wf.isSubmitting || wf.status !== "ready"}>`, () => {
+          w.block(`<${ui}.Button type="submit" variant="primary" disabled={wf.isSubmitting || wf.status !== "ready"}${guided ? ' testId={wf.testId("save")}' : ""}>`, () => {
             w.line(submitText);
           }, `</${ui}.Button>`);
+          if (guided) {
+            w.line(`{wf.cancel !== undefined && <${ui}.Button type="button" onClick={wf.cancel} testId={wf.testId("cancel")}>{wf.cancelLabel}</${ui}.Button>}`);
+          }
         }, `</${ui}.FormActions>`);
         w.close(`</${ui}.Form>`);
         return;
@@ -2541,12 +2661,19 @@ function writeWholeFormFile(
       w.line(`className={props.className ?? "metaobjects-form"}`);
       w.line(`data-entity={${entityRef}.$entity}`);
       w.line("onSubmit={(e) => { void wf.handleSubmit(e); }}");
+      if (guided) {
+        w.line("noValidate={wf.guided}");
+        w.line('data-testid={wf.testId("form")}');
+      }
       w.reopen(">");
       writeControls(w);
       w.block(`<div className="metaobjects-form-actions">`, () => {
-        w.block(`<button className="metaobjects-form-submit" type="submit" disabled={wf.isSubmitting || wf.status !== "ready"}>`, () => {
+        w.block(`<button className="metaobjects-form-submit" type="submit" disabled={wf.isSubmitting || wf.status !== "ready"}${guided ? ' data-testid={wf.testId("save")}' : ""}>`, () => {
           w.line(submitText);
         }, "</button>");
+        if (guided) {
+          w.line(`{wf.cancel !== undefined && <button className="metaobjects-button metaobjects-button-secondary" type="button" onClick={wf.cancel} data-testid={wf.testId("cancel")}>{wf.cancelLabel}</button>}`);
+        }
       }, "</div>");
       w.close("</form>");
     }, ");");
@@ -2614,6 +2741,7 @@ function writeWholeInputEntry(
   ui: string | undefined,
   editable: boolean,
   picker: ReferencePickerSpec | undefined,
+  guided: boolean,
 ): void {
   const field = entry.field;
   const name = field.name;
@@ -2625,7 +2753,9 @@ function writeWholeInputEntry(
   const reqExpr = staticReq ? "true" : `wf.isRequired(${str(name)})`;
   const isEditExpr = editable ? "wf.isEdit" : "false";
   const registerCall = () => `{...form.register(${str(name)}${submitsNumber(field) ? `, ${numberOptions(w, isEditExpr)}` : ""})}`;
-  const ariaLabel = `aria-label={${labelExpr}}`;
+  const guide = controlSpread(guided, str(name));
+  const ariaLabel = `aria-label={${labelExpr}}${guide}`;
+  const fieldPropsExpr = `wf.fieldProps(${str(name)}, ${neverMarkedOptional(field) ? "true" : reqExpr})`;
   const view = entry.view;
   const kind = viewKindFor(field, view);
   const drawKey = viewKindForEntry(field, view);
@@ -2658,7 +2788,7 @@ function writeWholeInputEntry(
       return;
     }
     if (field.subType === FIELD_SUBTYPE_CURRENCY && !field.resolvedIsArray()) {
-      writeCurrencyControl(w, field, view, ui, isEditExpr);
+      writeCurrencyControl(w, field, view, ui, isEditExpr, guided);
       return;
     }
     if (ui !== undefined && kind !== VIEW_SUBTYPE_IMAGE) {
@@ -2725,7 +2855,7 @@ function writeWholeInputEntry(
       w.block("if (customRender !== undefined) {", () => {
         w.block("return (", () => {
           w.block(`<${controller} name=${str(name)} control={form.control} render={({ field: f }) => (`, () => {
-            w.line(`<>{customRender(f.value, { surface: "form", field: ${str(entry.key)}, view: ${str(drawKey)}, name: f.name, label: ${labelExpr}, readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>`);
+            w.line(`<>{customRender(f.value, { surface: "form", field: ${str(entry.key)}, view: ${str(drawKey)}, name: f.name, label: ${labelExpr}, readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur${drawControlArg(guided, str(name))} })}</>`);
           }, ")} />");
         }, ");");
       }, "}");
@@ -2738,6 +2868,7 @@ function writeWholeInputEntry(
               w.open(`<${refPicker}`);
               w.line(`name=${str(name)}`);
               w.line(`label={${labelExpr}}`);
+              if (guided) w.line(guide.trim());
               w.line("value={f.value}");
               w.line("onChange={f.onChange}");
               w.line("onBlur={f.onBlur}");
@@ -2773,16 +2904,19 @@ function writeWholeInputEntry(
     w.line(`hint={${hintExpr}}`);
     w.line(`required={${reqExpr}}`);
     w.line(`error={${errors} !== undefined ? String(${errors}?.message ?? "") : undefined}`);
+    if (guided) w.line(`{...${fieldPropsExpr}}`);
     w.reopen(">");
     writeControl();
     w.close(`</${ui}.Field>`);
     return;
   }
   w.block(`<div className="metaobjects-field" key=${str(entry.key)} data-entry=${str(entry.key)} data-required={${reqExpr} ? "true" : undefined}>`, () => {
-    w.line(`<label className="metaobjects-field-label" htmlFor={${entityRef}.${name}.name}>{${labelExpr}}{${reqExpr} && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>`);
+    if (guided) writeGuidedLabel(w, fieldPropsExpr, `{${labelExpr}}`, reqExpr);
+    else w.line(`<label className="metaobjects-field-label" htmlFor={${entityRef}.${name}.name}>{${labelExpr}}{${reqExpr} && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>`);
     writeControl();
     w.line(`{(() => { const h = ${hintExpr}; return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}`);
-    w.block(`{form.formState.errors.${name} !== undefined && (`, () => {
+    if (guided) writeGuidedMessage(w, fieldPropsExpr);
+    else w.block(`{form.formState.errors.${name} !== undefined && (`, () => {
       w.block(`<span className="metaobjects-field-error" role="alert">`, () => {
         w.line(`{String(form.formState.errors.${name}?.message ?? "")}`);
       }, "</span>");
@@ -2825,6 +2959,7 @@ function writeWholeJoinedSectionNode(
   spec: JoinedSectionSpec,
   entityName: string,
   ui: string | undefined,
+  guided: boolean,
 ): void {
   const resolveDraw = w.use("resolveDraw", "@metaobjectsdev/runtime-web");
   w.block("{(() => {", () => {
@@ -2853,7 +2988,7 @@ function writeWholeJoinedSectionNode(
             }, ")}");
             for (const je of spec.entries) {
               const name = je.field.name;
-              const writeEntry = (): void => writeJoinedFieldEntry(w, spec, je, ui, resolveDraw, ruled.has(name));
+              const writeEntry = (): void => writeJoinedFieldEntry(w, spec, je, ui, resolveDraw, ruled.has(name), guided);
               if (spec.dependentRules.some((r) => r.kind === "presentIff" && r.field === name)) {
                 w.block(`{jState.isVisible(${str(name)}) && (`, writeEntry, ")}");
               } else {
@@ -2887,6 +3022,7 @@ function writeJoinedFieldEntry(
   ui: string | undefined,
   resolveDraw: string,
   hasDependentRule: boolean,
+  guided: boolean,
 ): void {
   const field = je.field;
   const name = field.name;
@@ -2899,6 +3035,13 @@ function writeJoinedFieldEntry(
   const entryHtmlType = htmlTypeForEntryView(drawKey, field.subType) ?? "text";
   const displayOnly = isJoinedDisplayOnly(field, je.view);
   const reqExpr = `jState.isRequired(${str(name)})`;
+  const guide = controlSpread(guided, str(inputName));
+  const idAttr = guided ? guide.trim() : `id=${str(inputName)}`;
+  const required = field.attr(FIELD_ATTR_REQUIRED) === true;
+  const markReq = required ? "true" : reqExpr;
+  const fieldPropsExpr = `wf.fieldProps(${str(inputName)}, ${neverMarkedOptional(field) ? "true" : markReq})`;
+
+  const readOnlyExpr = `jState.readOnly || ${je.mode === "readOnly" ? "true" : "false"}`;
 
   const writeBody = (): void => {
     const shown = displayOnly
@@ -2906,7 +3049,7 @@ function writeJoinedFieldEntry(
       : `val == null ? "" : String(val)`;
     w.block("{(() => {", () => {
       w.line(`const val: unknown = jState.values[${str(name)}];`);
-      w.line(`const isRo = jState.readOnly || ${je.mode === "readOnly" ? "true" : "false"};`);
+      w.line(`const isRo = ${readOnlyExpr};`);
       w.line(`const customRender = props.fields?.[${str(fullKey)}] ?? ${resolveDraw}(draw, ${str(drawKey)}, "form");`);
       w.block("if (isRo) {", () => {
         w.block("if (customRender !== undefined) {", () => {
@@ -2915,14 +3058,15 @@ function writeJoinedFieldEntry(
         w.line(`return <span className="metaobjects-field-value" data-entry=${str(fullKey)} data-view=${str(drawKey)}>{${shown}}</span>;`);
       }, "}");
       w.block("if (customRender !== undefined) {", () => {
-        w.line(`return customRender(val, { surface: "form", field: ${str(fullKey)}, view: ${str(drawKey)}, name: ${str(inputName)}, label: ${labelExpr}, readOnly: false, record: jState.record ?? undefined, onChange: (next: unknown) => jState.setValue(${str(name)}, next) });`);
+        w.line(`return customRender(val, { surface: "form", field: ${str(fullKey)}, view: ${str(drawKey)}, name: ${str(inputName)}, label: ${labelExpr}, readOnly: false, record: jState.record ?? undefined, onChange: (next: unknown) => jState.setValue(${str(name)}, next)${drawControlArg(guided, str(inputName))} });`);
       }, "}");
+      if (guided && ui !== undefined && writeJoinedCatalogControl(w, spec, je, ui, kind, labelExpr, guide)) return;
       if (field.subType === FIELD_SUBTYPE_CURRENCY && !field.resolvedIsArray()) {
         const currencyInput = w.use("CurrencyInput", "@metaobjectsdev/react");
         const code = field.attr(FIELD_ATTR_CURRENCY);
         const locale = je.view?.subType === VIEW_SUBTYPE_CURRENCY ? je.view.attr(VIEW_CURRENCY_ATTR_LOCALE) : undefined;
         w.open(`return (<${currencyInput}`);
-        w.line(`id=${str(inputName)}`);
+        w.line(idAttr);
         w.line(`name=${str(inputName)}`);
         w.line("value={val as number | null | undefined}");
         w.line(`onChange={(next) => jState.setValue(${str(name)}, next)}`);
@@ -2932,7 +3076,7 @@ function writeJoinedFieldEntry(
         if (ui === undefined) w.line(`className="metaobjects-field-input"`);
         w.close("/>);");
       } else if (kind === VIEW_SUBTYPE_DROPDOWN) {
-        w.block(`return (<select id=${str(inputName)} name=${str(inputName)} aria-label={${labelExpr}} className="metaobjects-field-input" value={val == null ? "" : String(val)} onChange={(e) => jState.setValue(${str(name)}, e.target.value)}>`, () => {
+        w.block(`return (<select ${idAttr} name=${str(inputName)} aria-label={${labelExpr}} className="metaobjects-field-input" value={val == null ? "" : String(val)} onChange={(e) => jState.setValue(${str(name)}, e.target.value)}>`, () => {
           if (field.attr(FIELD_ATTR_REQUIRED) !== true) w.line(`<option value="">Select…</option>`);
           for (const v of enumValues(field)) {
             w.line(`<option value=${str(v)}>{wf.word(${str(`${spec.target.name}.${name}.${v}`)}, ${str(v)}, jState.record ?? undefined)}</option>`);
@@ -2940,11 +3084,11 @@ function writeJoinedFieldEntry(
         }, "</select>);");
       } else if (kind === VIEW_SUBTYPE_TEXTAREA) {
         const rows = (je.view?.attr(VIEW_TEXTAREA_ATTR_ROWS) as number | undefined) ?? 4;
-        w.line(`return <textarea id=${str(inputName)} name=${str(inputName)} aria-label={${labelExpr}} className="metaobjects-field-input" rows={${rows}} value={val == null ? "" : String(val)} onChange={(e) => jState.setValue(${str(name)}, e.target.value)} />;`);
+        w.line(`return <textarea ${idAttr} name=${str(inputName)} aria-label={${labelExpr}} className="metaobjects-field-input" rows={${rows}} value={val == null ? "" : String(val)} onChange={(e) => jState.setValue(${str(name)}, e.target.value)} />;`);
       } else if (kind === VIEW_SUBTYPE_CHECKBOX || (kind === null && field.subType === FIELD_SUBTYPE_BOOLEAN)) {
-        w.line(`return <input id=${str(inputName)} name=${str(inputName)} aria-label={${labelExpr}} type="checkbox" className="metaobjects-field-checkbox" checked={Boolean(val)} onChange={(e) => jState.setValue(${str(name)}, e.target.checked)} />;`);
+        w.line(`return <input ${idAttr} name=${str(inputName)} aria-label={${labelExpr}} type="checkbox" className="metaobjects-field-checkbox" checked={Boolean(val)} onChange={(e) => jState.setValue(${str(name)}, e.target.checked)} />;`);
       } else if (kind === VIEW_SUBTYPE_RADIO) {
-        w.block(`return (<fieldset aria-label={${labelExpr}} className="metaobjects-field-radios">`, () => {
+        w.block(`return (<fieldset aria-label={${labelExpr}}${guide} className="metaobjects-field-radios">`, () => {
           for (const v of enumValues(field)) {
             w.line(`<label className="metaobjects-field-radio"><input type="radio" name=${str(inputName)} value=${str(v)} checked={val === ${str(v)}} onChange={() => jState.setValue(${str(name)}, ${str(v)})} /> {wf.word(${str(`${spec.target.name}.${name}.${v}`)}, ${str(v)}, jState.record ?? undefined)}</label>`);
           }
@@ -2952,21 +3096,21 @@ function writeJoinedFieldEntry(
       } else if (isDatetimeControl(field, entryHtmlType)) {
         const timestampInput = w.use("TimestampInput", "@metaobjectsdev/react");
         w.open(`return (<${timestampInput}`);
-        w.line(`id=${str(inputName)}`);
+        w.line(idAttr);
         w.line(`name=${str(inputName)}`);
         w.line(`aria-label={${labelExpr}}`);
         w.line("value={val}");
         w.line(`onChange={(next) => jState.setValue(${str(name)}, next)}`);
         if (field.attr(FIELD_ATTR_LOCAL_TIME) === true) w.line("localTime");
-        w.line(`className="metaobjects-field-input"`);
+        w.line(guided && ui !== undefined ? `as={${ui}.TextInput}` : `className="metaobjects-field-input"`);
         w.close("/>);");
       } else if (submitsNumber(field)) {
         const numAs = w.use("numberValueAs", "@metaobjectsdev/react");
         const step = numericInputControl(field.subType)?.step;
         const stepAttr = step !== undefined ? ` step=${str(step)}` : "";
-        w.line(`return <input id=${str(inputName)} name=${str(inputName)} aria-label={${labelExpr}} type="number"${stepAttr} className="metaobjects-field-input" value={val == null ? "" : String(val)} onChange={(e) => jState.setValue(${str(name)}, ${numAs}(true)(e.target.value))} />;`);
+        w.line(`return <input ${idAttr} name=${str(inputName)} aria-label={${labelExpr}} type="number"${stepAttr} className="metaobjects-field-input" value={val == null ? "" : String(val)} onChange={(e) => jState.setValue(${str(name)}, ${numAs}(true)(e.target.value))} />;`);
       } else {
-        w.line(`return <input id=${str(inputName)} name=${str(inputName)} aria-label={${labelExpr}} type=${str(entryHtmlType)} className="metaobjects-field-input" value={val == null ? "" : String(val)} onChange={(e) => jState.setValue(${str(name)}, e.target.value)} />;`);
+        w.line(`return <input ${idAttr} name=${str(inputName)} aria-label={${labelExpr}} type=${str(entryHtmlType)} className="metaobjects-field-input" value={val == null ? "" : String(val)} onChange={(e) => jState.setValue(${str(name)}, e.target.value)} />;`);
       }
     }, "})()}");
   };
@@ -2977,8 +3121,10 @@ function writeJoinedFieldEntry(
     w.line(`name=${str(inputName)}`);
     w.line(`label={${labelExpr}}`);
     w.line(`htmlFor=${str(inputName)}`);
-    if (hasDependentRule) w.line(`required={${reqExpr}}`);
+    if (guided) w.line(`required={!(${readOnlyExpr}) && ${markReq}}`);
+    else if (hasDependentRule) w.line(`required={${reqExpr}}`);
     w.line(`error={jState.errors[${str(name)}]}`);
+    if (guided) w.line(`{...(${readOnlyExpr} ? {} : ${fieldPropsExpr})}`);
     w.reopen(">");
     writeBody();
     w.close(`</${ui}.Field>`);
@@ -2986,10 +3132,56 @@ function writeJoinedFieldEntry(
   }
   w.block(`<div className="metaobjects-field" key=${str(fullKey)} data-entry=${str(fullKey)}>`, () => {
     const marker = hasDependentRule ? `{${reqExpr} && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}` : "";
-    w.line(`<label className="metaobjects-field-label" htmlFor=${str(inputName)}>{${labelExpr}}${marker}</label>`);
+    if (guided) writeGuidedLabel(w, `(${readOnlyExpr} ? { htmlFor: undefined, optional: undefined } : ${fieldPropsExpr})`, `{${labelExpr}}`, `!(${readOnlyExpr}) && ${markReq}`);
+    else w.line(`<label className="metaobjects-field-label" htmlFor=${str(inputName)}>{${labelExpr}}${marker}</label>`);
     writeBody();
-    w.block(`{jState.errors[${str(name)}] !== undefined && (`, () => {
+    if (guided) writeGuidedMessage(w, fieldPropsExpr);
+    else w.block(`{jState.errors[${str(name)}] !== undefined && (`, () => {
       w.line(`<span className="metaobjects-field-error" role="alert">{jState.errors[${str(name)}]}</span>`);
     }, ")}");
   }, "</div>");
+}
+
+/**
+ * A joined record's control asked of the component map, whose values the form library does not
+ * hold. False for the kinds the map has no control for.
+ */
+function writeJoinedCatalogControl(
+  w: TsWriter,
+  spec: JoinedSectionSpec,
+  je: WholeFormFieldEntry,
+  ui: string,
+  kind: string | null,
+  labelExpr: string,
+  guide: string,
+): boolean {
+  const { field, view } = je;
+  const htmlType = htmlTypeForEntryView(viewKindForEntry(field, view), field.subType) ?? "text";
+  if (field.subType === FIELD_SUBTYPE_CURRENCY || isDatetimeControl(field, htmlType)) return false;
+  const nameArg = str(field.name);
+  const shared = `name=${str(`${spec.key}.${field.name}`)} aria-label={${labelExpr}}${guide} `
+    + `ref={${w.use("controlValueRef", "@metaobjectsdev/react")}(val)} onBlur={() => {}}`;
+  // The map types its events by element or not at all, so the value is read off the target.
+  const onChange = (read: string): string =>
+    `onChange={(e: unknown) => jState.setValue(${nameArg}, ${read})}`;
+  const target = "(e as { target: HTMLInputElement }).target";
+  if (kind === VIEW_SUBTYPE_DROPDOWN || kind === VIEW_SUBTYPE_RADIO) {
+    const options = enumValues(field)
+      .map((v) => `{ value: ${str(v)}, label: wf.word(${str(`${spec.target.name}.${field.name}.${v}`)}, ${str(v)}, jState.record ?? undefined) }`)
+      .join(", ");
+    const placeholder = kind === VIEW_SUBTYPE_DROPDOWN && field.attr(FIELD_ATTR_REQUIRED) !== true ? ` placeholder="Select…"` : "";
+    w.line(`return <${ui}.${kind === VIEW_SUBTYPE_DROPDOWN ? "Select" : "RadioGroup"} ${shared} ${onChange(`${target}.value`)} options={[${options}]}${placeholder} />;`);
+  } else if (kind === VIEW_SUBTYPE_TEXTAREA) {
+    const rows = (view?.attr(VIEW_TEXTAREA_ATTR_ROWS) as number | undefined) ?? 4;
+    w.line(`return <${ui}.TextArea ${shared} ${onChange(`${target}.value`)} rows={${rows}} />;`);
+  } else if (kind === VIEW_SUBTYPE_CHECKBOX || (kind === null && field.subType === FIELD_SUBTYPE_BOOLEAN)) {
+    w.line(`return <${ui}.Checkbox ${shared} ${onChange(`${target}.checked`)} />;`);
+  } else if (submitsNumber(field)) {
+    const step = numericInputControl(field.subType)?.step;
+    const numAs = w.use("numberValueAs", "@metaobjectsdev/react");
+    w.line(`return <${ui}.TextInput ${shared} ${onChange(`${numAs}(true)(${target}.value)`)} type="number"${step !== undefined ? ` step=${str(step)}` : ""} />;`);
+  } else {
+    w.line(`return <${ui}.TextInput ${shared} ${onChange(`${target}.value`)} type=${str(htmlType)} />;`);
+  }
+  return true;
 }

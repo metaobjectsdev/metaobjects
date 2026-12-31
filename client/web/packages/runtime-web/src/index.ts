@@ -161,7 +161,7 @@ export type {
 } from "./screens/places-descriptor.js";
 export type {
   ScreenComponent, PageBindingObject, PageBinding, ScreenPages,
-  DrawSurface, BuiltinDrawKey, DrawContext, DrawRenderer, DrawSurfaces, DrawBinding, ScreenDraw,
+  DrawSurface, BuiltinDrawKey, DrawContext, DrawControlAttributes, DrawRenderer, DrawSurfaces, DrawBinding, ScreenDraw,
   GridPagingMode, GridExportFormat, GridRowActionsMode, ScreenGridConfig,
   FormDraftAdapter, SessionDraftOptions, ScreenFormConfig,
   ScreenModelSpec, ScreensConfig,

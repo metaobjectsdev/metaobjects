@@ -35,6 +35,14 @@ export interface FormFileOpts {
    * module. A relative specifier is relative to the output root.
    */
   screens?: string | boolean;
+  /**
+   * Whether the form guides the person filling it in: plain messages, a list of the fields that
+   * need a fix with a way to each, a cancel button when the page passes `onCancel`, test ids, an
+   * optional mark, and an edit that sends only what changed. Unset: a form that asks a component
+   * map for its parts is guided when the model has view groups; every other form stays as it was.
+   * `true`: every form is. The page (`guided`) and `screens.form.guided` can turn it off.
+   */
+  guided?: boolean;
 }
 
 /**
@@ -60,6 +68,7 @@ export const formFile = function formFile(opts?: FormFileOpts): Generator {
         renderFormFile(entity, ctx.renderContext, {
           componentMap: opts?.componentMap,
           screens: opts?.screens,
+          guided: opts?.guided,
         }),
         ctx.renderContext.clientDirective,
       ),

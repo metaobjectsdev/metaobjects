@@ -2,10 +2,10 @@
 // attributes that tie a control to its label and message, the ids a test finds parts by, and the
 // answer when nothing has changed. Holds no form library, so a hand-written form can use it too.
 
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import {
   formFieldLabel, formFieldPath, formIssueMessage, formProblemMessage, formSentence, formTestId, lookupWordOverride,
-  type AnyWordsTable, type FormIssueLike, type FormMoneyFormat, type FormProblemSlot, type FormTestId, type FormTestIdPart,
+  type AnyWordsTable, type DrawControlAttributes, type FormIssueLike, type FormMoneyFormat, type FormProblemSlot, type FormTestId, type FormTestIdPart, type UiFieldProps,
 } from "@metaobjectsdev/runtime-web";
 import { defaultComponents, type UiComponentMap } from "./ui-components.js";
 
@@ -19,13 +19,11 @@ export interface FormProblem {
   readonly focus: () => void;
 }
 
-/** What `wf.control(name)` puts on a control. */
-export interface FormControlAttributes {
-  readonly id: string;
-  readonly "data-testid": string | undefined;
-  readonly "aria-invalid": boolean | undefined;
-  readonly "aria-describedby": string | undefined;
-}
+/** What `wf.control(name)` puts on a control. Empty when the form has no guide, test ids or marks. */
+export type FormControlAttributes = DrawControlAttributes;
+
+/** What `wf.fieldProps(name, required)` gives the `Field` around a control. */
+export type FormFieldAttributes = Partial<Pick<UiFieldProps<ReactNode>, "htmlFor" | "errorId" | "testId" | "optional" | "error">>;
 
 /** The parts of a form's state that {@link FormProblems} draws. */
 export interface FormGuide {
@@ -147,9 +145,8 @@ export function focusControl(id: string, name: string, focusByLibrary: () => voi
 export function controlAttributes(id: string, testId: string | undefined, invalid: boolean): FormControlAttributes {
   return {
     id,
-    "data-testid": testId,
-    "aria-invalid": invalid ? true : undefined,
-    "aria-describedby": invalid ? controlErrorId(id) : undefined,
+    ...(testId !== undefined ? { "data-testid": testId } : {}),
+    ...(invalid ? { "aria-invalid": true, "aria-describedby": controlErrorId(id) } : {}),
   };
 }
 

@@ -64,6 +64,14 @@ export type BuiltinDrawKey =
   | "empty"
   | "tone";
 
+/** The attributes that tie a form control to its label, its message and its test id. */
+export interface DrawControlAttributes {
+  readonly id?: string;
+  readonly "data-testid"?: string;
+  readonly "aria-invalid"?: boolean;
+  readonly "aria-describedby"?: string;
+}
+
 /** Context passed to a custom value renderer in `draw`. */
 export interface DrawContext {
   readonly surface?: DrawSurface | undefined;
@@ -75,6 +83,8 @@ export interface DrawContext {
   readonly readOnly?: boolean | undefined;
   readonly onChange?: ((value: unknown) => void) | undefined;
   readonly onBlur?: (() => void) | undefined;
+  /** On a form: spread on the control, so its label, its message and a test can find it. */
+  readonly control?: DrawControlAttributes | undefined;
 }
 
 /** A function that draws one value. */

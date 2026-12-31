@@ -107,7 +107,7 @@ import {
 } from "./use-entity-form.js";
 import {
   controlAttributes, controlErrorId, focusControl, formNaming, guidedIssueMessage, guidedLabel, guidedProblemMessage, listFormErrors,
-  type FormControlAttributes, type FormGuide, type FormMessageSource, type FormProblem,
+  type FormControlAttributes, type FormFieldAttributes, type FormGuide, type FormMessageSource, type FormProblem,
 } from "./form-guide.js";
 
 // ---------------------------------------------------------------------------
@@ -491,8 +491,8 @@ export interface WholeEntityFormResult<
   readonly unchanged?: string | undefined;
   /** The attributes that tie a field's control to its label, its message and its test id. */
   readonly control: (name: string) => FormControlAttributes;
-  /** The id a control's `aria-describedby` points at: the element holding the field's message. */
-  readonly errorId: (name: string) => string;
+  /** The same for the `Field` around it: where its label points, its message, its optional mark. */
+  readonly fieldProps: (name: string, required?: boolean) => FormFieldAttributes;
   /** The id a test finds a part by, when `testId` is set. */
   readonly testId: (part: FormTestIdPart["part"], name?: string) => string | undefined;
   /** The word beside a field that may be left empty, when the app asked for one. */
@@ -2205,10 +2205,11 @@ export function useWholeEntityForm<
 
   const formId = `f${useId().replace(/\W/g, "")}`;
   const controlId = (name: string): string => `${formId}-${name}`;
-  const naming = formNaming(messages, {
-    testId: props.testId ?? screens?.form?.testId,
-    optionalMark: props.optionalMark ?? screens?.form?.optionalMark ?? false,
-  });
+  const testIdSetting = props.testId ?? screens?.form?.testId;
+  const markOptional = props.optionalMark ?? screens?.form?.optionalMark ?? false;
+  const naming = formNaming(messages, { testId: testIdSetting, optionalMark: markOptional });
+  // A form that asks for none of it keeps the markup it always had.
+  const marksParts = guided || testIdSetting !== undefined || markOptional;
   const problem = (name: string, label: string, message: string): FormProblem => ({
     name, label, message,
     focus: () => focusControl(controlId(name), name, () => rhf.setFocus(name as Path<Partial<TRow>>)),
@@ -2234,11 +2235,25 @@ export function useWholeEntityForm<
     testId: naming.testId,
   };
 
+  const messageOf = (name: string): string | undefined => problems.find((p) => p.name === name)?.message;
+
   return {
     ...guide,
     guided,
-    control: (name) => controlAttributes(controlId(name), naming.testId("field", name), problems.some((p) => p.name === name)),
-    errorId: (name) => controlErrorId(controlId(name)),
+    control: (name) => marksParts
+      ? controlAttributes(controlId(name), naming.testId("field", name), messageOf(name) !== undefined)
+      : {},
+    fieldProps: (name, required = false) => ({
+      ...(messageOf(name) !== undefined ? { error: messageOf(name) } : {}),
+      ...(marksParts
+        ? {
+            htmlFor: controlId(name),
+            errorId: controlErrorId(controlId(name)),
+            testId: naming.testId("field", name),
+            optional: naming.optionalMark(required),
+          }
+        : {}),
+    }),
     optionalMark: naming.optionalMark,
     cancelLabel: naming.cancelLabel,
     cancel: props.onCancel,
