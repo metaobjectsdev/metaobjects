@@ -11,7 +11,13 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 - **Going back only starts a release that was checked.** A release first deployed while `control.sh pause` holds a process with a check is not
   kept as good, and `deploy.sh` says so: deploy it once more after `resume`. A release that was good before the pause stays good.
+  A release copied to the host again is not good until it has started: one whose backup or migration fails is never gone back to,
+  and one deployed again during a pause with another image was never checked.
   When the release that a failed one replaced was never checked, `deploy.sh` goes back to the newest good one.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+- **A try to go back that stops before it starts anything changes nothing.** `rollback.sh` and `deploy.sh`'s own way back first
+  look for the variables in `app.env`, the release's image (fetched only when the host does not have it), the held units and the
+  release and units folders. When one is missing, no unit, mark or link changes, and the next try picks the right release.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 - **Every command block in the READMEs pastes whole into bash and zsh**: what stood behind a command stands above the block.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**

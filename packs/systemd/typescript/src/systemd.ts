@@ -1090,7 +1090,7 @@ function rollbackText(a: App): string[] {
     `${a.node.subType === APP_SUBTYPE_JOB ? "It" : "`deploy.sh` goes back by itself when a new release is not healthy. `rollback.sh`"} starts a release that is still on the host: nothing is built, copied or migrated.`,
     "With no name it starts the newest release that passed its health checks, does not run now and was not left by an earlier rollback. When there is none it says so and changes nothing.",
     ...(pausable(a) && a.node.subType !== APP_SUBTYPE_JOB
-      ? ["A release deployed while `control.sh pause` holds a process was not checked, so it is not kept as good. `control.sh resume` does not change that: run `bash deploy.sh` once more after it. A release that was good before the pause stays good."]
+      ? [`A release deployed while \`control.sh pause\` holds a process was not checked, so it is not kept as good. \`control.sh resume\` does not change that: run \`bash deploy.sh\` once more after it. A release that was good before the pause stays good${"image" in a.build ? ", unless it is deployed again with another image" : ""}.`]
       : []),
     "For one that is no longer kept, `bash deploy.sh <commit or tag>` builds it again; that runs its migration command too.",
     "",

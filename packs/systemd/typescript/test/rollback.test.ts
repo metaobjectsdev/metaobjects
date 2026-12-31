@@ -13,10 +13,15 @@ const current = `"$(basename "$(readlink "$HOME/apps/${NAME}/current")")"`;
 const STUBS: Readonly<Record<string, string>> = {
   systemctl: `#!/usr/bin/env bash
 case "$*" in
+  *" start "*-migrate@*) [ "\${*: -1}" != "$UNMIGRATED" ] || exit 1 ;;
   *" restart "*) [ ${current} != "$CUT" ] || kill -KILL "$PPID" ;;
   *MainPID*) echo 42 ;;
   *is-active*) case " $BAD " in *" "${current}" "*) exit 3 ;; esac ;;
 esac
+`,
+  // An image is missing from the host, and cannot be fetched, when GONE names it.
+  docker: `#!/usr/bin/env bash
+case " $GONE " in *" \${*: -1} "*) exit 1 ;; esac
 `,
   journalctl: "#!/usr/bin/env bash\n",
   sleep: "#!/usr/bin/env bash\n",
@@ -34,16 +39,36 @@ function site() {
   mkdirSync(join(home, "bin"), { recursive: true });
   mkdirSync(join(app, "releases"), { recursive: true });
   for (const [tool, text] of Object.entries(STUBS)) writeFileSync(join(home, "bin", tool), text, { mode: 0o755 });
+  const backup = join(home, "apps", "beacon-development-db");
+  mkdirSync(backup);
+  writeFileSync(join(backup, "backup.sh"), "");
+  const variables = (text: string) => writeFileSync(join(app, "app.env"), text);
+  variables("DB_PASSWORD=x\n");
   const paused = join(app, "paused");
-  const host = (args: readonly string[], bad = "", cut = "") => {
+  const host = (args: readonly string[], bad = "", cut = "", gone = "", unmigrated = "") => {
     const r = spawnSync("bash", [HOST, ...args], {
       encoding: "utf8",
-      env: { PATH: `${join(home, "bin")}:${process.env.PATH ?? ""}`, HOME: home, XDG_RUNTIME_DIR: home, BAD: bad, CUT: cut },
+      env: { PATH: `${join(home, "bin")}:${process.env.PATH ?? ""}`, HOME: home, XDG_RUNTIME_DIR: home, BAD: bad, CUT: cut, GONE: gone, UNMIGRATED: unmigrated },
     });
     return { status: r.status, out: `${r.stdout}${r.stderr}` };
   };
+  /** Copies a release to the host and activates it, as deploy.sh does. */
+  const copy = (sha: string, { bad = "", cut = "", image = "", migrationFails = false } = {}) => {
+    const release = join(app, "releases", `.incoming-${sha}`, ".release");
+    mkdirSync(join(release, "units"), { recursive: true });
+    writeFileSync(join(release, "units", `${NAME}.service`), "[Service]\n[Install]\n");
+    writeFileSync(join(release, "units", `${NAME}-sweep.timer`), "[Timer]\n[Install]\n");
+    if (migrationFails) writeFileSync(join(release, "units", `${NAME}-migrate@.service`), "[Service]\n");
+    writeFileSync(join(release, "health"), `${NAME}.service 2 -\n`);
+    writeFileSync(join(release, "release.env"), `RELEASE_VERSION=${sha}\n${image && `RELEASE_IMAGE=${image}\n`}`);
+    // Each deployment is a second later than the last, as the releases are ordered by it.
+    Bun.sleepSync(1100);
+    return host(["activate", sha, join(app, "releases", `.incoming-${sha}`)], bad, cut, "", migrationFails ? `${NAME}-migrate@${sha}.service` : "");
+  };
   return {
     host,
+    copy,
+    variables,
     /** What control.sh pause leaves behind: the units it holds, or with none its end. */
     pause: (...units: string[]) => (units.length === 0 ? rmSync(paused) : writeFileSync(paused, `2026-01-01T00:00:00Z ops\n${units.join("\n")}\n`)),
     /** A file where the account's units go, so that no release can be installed. */
@@ -53,18 +78,8 @@ function site() {
     },
     unblock: () => rmSync(join(home, ".config")),
     running: () => (existsSync(join(app, "current")) ? basename(readlinkSync(join(app, "current"))) : ""),
-    rollback: (wanted = "", bad = "") => host(["rollback", wanted, ""], bad),
-    deploy: (sha: string, bad = "", cut = "") => {
-      const release = join(app, "releases", `.incoming-${sha}`, ".release");
-      mkdirSync(join(release, "units"), { recursive: true });
-      writeFileSync(join(release, "units", `${NAME}.service`), "[Service]\n[Install]\n");
-      writeFileSync(join(release, "units", `${NAME}-sweep.timer`), "[Timer]\n[Install]\n");
-      writeFileSync(join(release, "health"), `${NAME}.service 2 -\n`);
-      writeFileSync(join(release, "release.env"), `RELEASE_VERSION=${sha}\n`);
-      // Each deployment is a second later than the last, as the releases are ordered by it.
-      Bun.sleepSync(1100);
-      return host(["activate", sha, join(app, "releases", `.incoming-${sha}`)], bad, cut);
-    },
+    rollback: (wanted = "", bad = "", gone = "") => host(["rollback", wanted, ""], bad, "", gone),
+    deploy: (sha: string, bad = "", cut = "") => copy(sha, { bad, cut }),
   };
 }
 
@@ -189,3 +204,62 @@ test.if(RUNS)("a try that stops before anything changed marks nothing, and the n
   s.rollback();
   expect(s.running()).toBe("two");
 }, 40_000);
+
+for (const held of [[], [SERVICE]]) {
+  test.if(RUNS)(`a good release copied again whose migration fails is never gone back to${held.length ? ", during a pause" : ""}`, () => {
+    const s = site();
+    s.deploy("one");
+    s.deploy("two");
+    if (held.length) s.pause(...held);
+    expect(s.copy("one", { migrationFails: true }).status).toBe(1);
+    expect([s.rollback().status, s.running()]).toEqual([1, "two"]);
+    expect([s.rollback("one").status, s.running()]).toEqual([1, "two"]);
+  }, 30_000);
+}
+
+test.if(RUNS)("a release that fails does not go back to a copy whose migration failed", () => {
+  const s = site();
+  s.deploy("one");
+  s.pause(SERVICE);
+  s.deploy("two");
+  s.pause();
+  s.copy("one", { migrationFails: true });
+  const failed = s.deploy("three", "three");
+  expect([failed.status, s.running()]).toEqual([1, "three"]);
+  expect(failed.out).toContain("there is nothing to go back to");
+}, 30_000);
+
+for (const [image, back] of [["app@sha256:a", "one"], ["app@sha256:b", "two"]] as const) {
+  test.if(RUNS)(`copied again during a pause as ${image}, a good release of app@sha256:a leaves ${back} as the way back`, () => {
+    const s = site();
+    s.copy("one", { image: "app@sha256:a" });
+    s.copy("two", { image: "app@sha256:c" });
+    s.pause(SERVICE);
+    s.copy("one", { image });
+    s.pause();
+    s.deploy("three", "three");
+    expect(s.running()).toBe(back);
+  }, 30_000);
+}
+
+test.if(RUNS)("with a variable missing, going back changes nothing, and the next try starts the right release", () => {
+  const s = site();
+  for (const sha of ["one", "two", "three"]) s.deploy(sha);
+  s.variables("");
+  const stopped = s.rollback();
+  expect([stopped.status, s.running()]).toEqual([1, "three"]);
+  expect(stopped.out).toContain("does not set DB_PASSWORD");
+  expect(stopped.out).toContain("nothing was changed");
+  s.variables("DB_PASSWORD=x\n");
+  expect([s.rollback().status, s.running()]).toEqual([0, "two"]);
+}, 30_000);
+
+test.if(RUNS)("with an image that cannot be fetched, going back changes nothing, and the next try starts the right release", () => {
+  const s = site();
+  for (const sha of ["one", "two", "three"]) s.copy(sha, { image: `app:${sha}` });
+  const stopped = s.rollback("", "", "app:two");
+  expect([stopped.status, s.running()]).toEqual([1, "three"]);
+  expect(stopped.out).toContain("cannot be fetched");
+  expect(stopped.out).toContain("nothing was changed");
+  expect([s.rollback().status, s.running()]).toEqual([0, "two"]);
+}, 30_000);

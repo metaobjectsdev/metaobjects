@@ -70,20 +70,25 @@ held_units() { # <release>
 
 is_held() { grep -Fxq -e "$1" <<<"$2"; } # <unit> <the held units>
 
+# Whether app.env sets every variable the app cannot start without.
+has_variables() {
+  local name absent=()
+  [ "${#REQUIRED[@]}" -gt 0 ] || return 0
+  [ -f "$dir/app.env" ] || { say "$dir/app.env does not exist. On the host, make the directory (install -d $dir), then write that file, mode 600, with the variables README.md lists" >&2; return 1; }
+  for name in "${REQUIRED[@]}"; do grep -q "^$name=" "$dir/app.env" || absent+=("$name"); done
+  [ "${#absent[@]}" -eq 0 ] || { say "$dir/app.env does not set ${absent[*]}" >&2; return 1; }
+}
+
 # Everything that can be known to be missing before a build starts.
 check() {
-  local tool name file mode absent=()
+  local tool name file mode
   for tool in "${TOOLS[@]}"; do command -v "$tool" >/dev/null || stop "the host has no $tool"; done
   if [ "$SCOPE" = user ]; then
     systemctl show-environment >/dev/null 2>&1 || stop "the account's service manager is not running: log in, or run loginctl enable-linger $(id -un)"
     [ -e "/var/lib/systemd/linger/$(id -un)" ] || say "note: these units stop when $(id -un) logs out; loginctl enable-linger $(id -un) keeps them" >&2
   fi
   [ -z "$RUN_AS" ] || id "$RUN_AS" >/dev/null 2>&1 || stop "the host has no account $RUN_AS"
-  if [ "${#REQUIRED[@]}" -gt 0 ]; then
-    [ -f "$dir/app.env" ] || stop "$dir/app.env does not exist. On the host, make the directory (install -d $dir), then write that file, mode 600, with the variables README.md lists"
-    for name in "${REQUIRED[@]}"; do grep -q "^$name=" "$dir/app.env" || absent+=("$name"); done
-    [ "${#absent[@]}" -eq 0 ] || stop "$dir/app.env does not set ${absent[*]}"
-  fi
+  has_variables || exit 1
   for name in "${BACKUPS[@]}"; do
     [ -f "${dir%/*}/$name/backup.sh" ] || stop "${dir%/*}/$name/backup.sh does not exist: run the provision.sh of database $name first"
   done
@@ -101,11 +106,15 @@ check() {
 # What can be known to be missing is looked at first: until "touched" is set, no unit and no mark has changed.
 touched="" leaving=""
 start_release() { # <release> <the release it replaces, or nothing>
-  local from="$releases/$1/.release/units" other="$releases/$2/.release/units" unit name held left=()
+  local from="$releases/$1/.release/units" other="$releases/$2/.release/units" unit name held image left=()
   touched=""
   held="$(held_units "$1")" || return 1
   [ -d "$from" ] && [ -r "$releases/$1/.release/health" ] || { say "$releases/$1 is not a whole release" >&2; return 1; }
   mkdir -p "$units" || return 1
+  has_variables || return 1
+  image="$(record_of "$1" RELEASE_IMAGE)"
+  [ -z "$image" ] || docker image inspect "$image" >/dev/null 2>&1 || docker pull --quiet "$image" >/dev/null ||
+    { say "the image $image is not on the host and cannot be fetched" >&2; return 1; }
   remember "$1"
   touched=1
   # It is good again only when it has passed its health checks.
@@ -254,6 +263,7 @@ adopt() { [ -z "$1" ] || [ ! -d "$releases/$1/.release" ] || [ -f "$releases/$1/
 # What a release was before a start or a new copy of it took its marks: good, left (it passed, and a rollback left it), or nothing.
 declare -A marks=()
 remember() { # <release>
+  [ -z "${marks[$1]+set}" ] || return 0
   marks[$1]=""
   if good "$1"; then marks[$1]=good; elif [ -f "$releases/$1/.release/passed" ]; then marks[$1]=left; fi
 }
@@ -398,9 +408,10 @@ activate() { # <release> <where its files were copied, or -, when it is the runn
     else
       if [ "$SCOPE" = system ]; then chmod -R a+rX,go-w "$staging"; fi
       remember "$sha"
+      [ -z "${marks[$sha]}" ] || [ "$(record_of "$sha" RELEASE_IMAGE)" = "$(record_of "${staging##*/}" RELEASE_IMAGE)" ] || marks[$sha]=""
+      touch "$staging/.release/left"
       rm -rf "${releases:?}/$sha"
       mv -T "$staging" "$releases/$sha"
-      restore "$sha"
     fi
   fi
 

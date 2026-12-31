@@ -246,12 +246,16 @@ bash rollback.sh <version>
 
 With no name it starts the newest release that passed its health checks, does not run now and was not left by an earlier
 rollback. A release that a later start failed with is not chosen either. When there is none, it says so and changes
-nothing. Any release that passed can be named. A try that stops before it starts anything leaves every release as it was.
+nothing. Any release that passed can be named. A try that stops before it starts anything, as with a variable `app.env`
+does not set or an image that is neither on the host nor fetched, leaves every release as it was.
+
+A release copied to the host again is not good until it has started and passed its checks, so one whose backup or
+migration fails is never chosen.
 
 **A release deployed during a pause is not kept as good** when the pause holds a process that `deploy.sh` checks: nothing
 checked it. No rollback starts it by itself. `control.sh resume` does not change that, so run `deploy.sh` once more after
-it. A release that was good before stays good through a rollback or a deploy during the pause. A held timer
-does not matter here: nothing checks one.
+it. A release that was good before stays good through a rollback or a deploy during the pause, unless the deploy gives
+it another image. A held timer does not matter here: nothing checks one.
 
 When a new release fails and the one it replaced was never checked, `deploy.sh` goes back to the newest good one instead.
 
