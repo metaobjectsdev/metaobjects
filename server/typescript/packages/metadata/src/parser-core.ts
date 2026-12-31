@@ -46,10 +46,12 @@ import { getYamlPosition, type YamlPosition } from "./core/yaml-positions.js";
 import {
   TYPE_ATTR,
   TYPE_FIELD,
+  TYPE_METADATA,
   TYPE_OBJECT,
   TYPE_SYSTEM,
   TYPE_VALIDATOR,
   SUBTYPE_BASE,
+  SUBTYPE_ROOT,
 } from "./shared/base-types.js";
 import {
   RESERVED_KEYS,
@@ -368,6 +370,21 @@ interface SplitKey {
  * the defect class this file's own header exists to prevent, reached through the one door
  * nobody had pointed at the registry.
  */
+function rootNotMetadataMessage(file: string, rootKey: string, isYaml: boolean): string {
+  if (isYaml) {
+    return (
+      `${file}: missing top-level "metadata:" wrapper — found "${rootKey}" at the top level instead. ` +
+      `Start the file with "metadata:" and put declarations under "children:", for example:\n` +
+      `metadata:\n  children:\n    - ${rootKey}:`
+    );
+  }
+  return (
+    `${file}: missing top-level "metadata.root" wrapper — found "${rootKey}" at the top level instead. ` +
+    `Start the file with "metadata.root" (or "metadata") and put declarations under "children", for example:\n` +
+    `{ "metadata.root": { "children": [{ "${rootKey}": { ... } }] } }`
+  );
+}
+
 function defaultSubTypeFor(type: string, registry: TypeRegistry): string | undefined {
   return registry.defaultSubTypeOf(type);
 }
@@ -628,6 +645,25 @@ export function buildTree(parsed: unknown, opts: ParseOptions): ParseResult {
             ? { suggestions: retirementSuggestions(retiredRoot) }
             : {}),
         },
+      );
+    }
+
+    // --- The top-level wrapper must be metadata / metadata.root ---
+    // Checked BEFORE the body-shape check and BEFORE both merge and fresh-root
+    // paths so a file starting with e.g. `object.entity` is refused cleanly at
+    // load time instead of constructing a MetaObject and casting it `as MetaRoot`
+    // (which later crashed with `root.objects is not a function`), or merging an
+    // entity's children directly into an existing MetaRoot.
+    if (rootType !== TYPE_METADATA || rootSubType !== SUBTYPE_ROOT) {
+      _currentPath!.pushKey(rootKey);
+      if (_currentFormat === "yaml") {
+        _currentYamlPosition = getYamlPosition(topLevel, rootKey);
+      }
+      const src = errSource();
+      _currentPath!.pop();
+      throw new ParseError(
+        rootNotMetadataMessage(_currentSourceId!, rootKey, _currentFormat === "yaml"),
+        { code: "ERR_ROOT_NOT_METADATA", source: src },
       );
     }
 

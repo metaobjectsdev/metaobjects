@@ -1,0 +1,21 @@
+{
+  "errors": [
+    {
+      "code": "ERR_ROOT_NOT_METADATA",
+      "messageIncludes": [
+        "meta.customer.json",
+        "object.entity",
+        "metadata.root",
+        "children"
+      ],
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.customer.json"
+        ],
+        "jsonPath": "$['object.entity']"
+      }
+    }
+  ],
+  "warnings": []
+}

@@ -551,3 +551,36 @@ fn single_type_subtype_reference_keeps_indefinite_article() {
         missing_consonant.errors[0].message
     );
 }
+
+#[test]
+fn root_not_metadata_is_refused_in_multi_file_loads_and_valid_roots_keep_loading() {
+    for (id, text) in [
+        ("meta.bare.json", r#"{"metadata": {"package": "acme", "children": []}}"#),
+        ("meta.root.json", r#"{"metadata.root": {"package": "acme", "children": []}}"#),
+        ("meta.bare.yaml", "metadata:\n  package: acme\n  children: []\n"),
+        ("meta.root.yaml", "metadata.root:\n  package: acme\n  children: []\n"),
+    ] {
+        let r = load(&[(id, text)]);
+        assert!(r.errors.is_empty(), "{id}: {:?}", r.errors);
+    }
+
+    let bad_sub = load(&[("meta.bad.json", r#"{"metadata.bogus": {}}"#)]);
+    assert_eq!(codes(&bad_sub), ["ERR_UNKNOWN_SUBTYPE"]);
+
+    let multi = load(&[
+        (
+            "meta.order.json",
+            r#"{"metadata.root": {"package": "acme", "children": [{"object.entity": {"name": "Order", "children": [{"field.long": {"name": "id"}}, {"identity.primary": {"name": "id", "@fields": ["id"]}}]}}]}}"#,
+        ),
+        (
+            "meta.customer.yaml",
+            "object.entity:\n  name: Customer\n  children:\n    - field.long:\n        name: id\n",
+        ),
+    ]);
+    assert_eq!(codes(&multi), ["ERR_ROOT_NOT_METADATA"]);
+    assert!(multi.errors[0].message.contains("meta.customer.yaml"));
+    assert!(multi.errors[0].message.contains("object.entity"));
+    assert!(multi.errors[0].message.contains("metadata:"));
+    assert!(canonical_serialize(&multi.tree, multi.root).contains("\"Order\""));
+    assert!(!canonical_serialize(&multi.tree, multi.root).contains("\"Customer\""));
+}

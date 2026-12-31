@@ -17,6 +17,9 @@ import type { ErrorSource, LoaderError, NodeContext } from "./source.js";
 // importing this package.
 export const ERROR_CODES = [
   "ERR_TOP_LEVEL_NOT_OBJECT",
+  // The document's top-level wrapper key is a registered type other than `metadata` / `metadata.root`
+  // (for example `object.entity` at the top level without a surrounding `metadata:` wrapper).
+  "ERR_ROOT_NOT_METADATA",
   // A child wrapper's BODY is not a JSON object. Distinct from ERR_TOP_LEVEL_NOT_OBJECT,
   // which is about the document root — a code named TOP_LEVEL cannot honestly describe a
   // field three levels down, and this one was borrowed for that until 1.0.5. Raised AFTER

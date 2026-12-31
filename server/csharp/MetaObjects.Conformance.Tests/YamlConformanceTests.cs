@@ -253,7 +253,7 @@ public class YamlConformanceTests
                 if (codesSeen.Add(code))
                 {
                     orderedCodes.Add(code);
-                    orderedEnvelopes.Add(new ErrorEnvelopeRecord(code, "yaml", new[] { "input.yaml" }, "$"));
+                    orderedEnvelopes.Add(new ErrorEnvelopeRecord(code, "yaml", new[] { "input.yaml" }, "$", Message: err.Message));
                 }
             }
 
@@ -380,6 +380,16 @@ public class YamlConformanceTests
                             if (w.Source.JsonPath != null && w.Source.JsonPath != g.JsonPath)
                                 failures.Add(
                                     $"envelope[{i}].source.jsonPath: expected '{w.Source.JsonPath}', got '{g.JsonPath}'");
+                            if (w.MessageIncludes is { Count: > 0 })
+                            {
+                                foreach (var needle in w.MessageIncludes)
+                                {
+                                    if (g.Message is null)
+                                        failures.Add($"envelope[{i}].messageIncludes: the adapter exposes no message");
+                                    else if (!g.Message.Contains(needle, StringComparison.Ordinal))
+                                        failures.Add($"envelope[{i}].messageIncludes: '{needle}' is not in message '{g.Message}'");
+                                }
+                            }
                         }
                     }
                 }
@@ -440,19 +450,19 @@ public class YamlConformanceTests
     /// the consumer sees), not the per-port internal source id.
     /// </summary>
     private static ErrorEnvelopeRecord BuildYamlEnvelope(MetaError err) =>
-        BuildYamlEnvelope(err.Code.ToString(), err.Envelope);
+        BuildYamlEnvelope(err.Code.ToString(), err.Envelope, err.Message);
 
     private static ErrorEnvelopeRecord BuildYamlEnvelopeFromException(ParseException ex) =>
-        BuildYamlEnvelope(ex.Code.ToString(), ex.Envelope);
+        BuildYamlEnvelope(ex.Code.ToString(), ex.Envelope, ex.Message);
 
-    private static ErrorEnvelopeRecord BuildYamlEnvelope(string code, ErrorSource? envelope) =>
+    private static ErrorEnvelopeRecord BuildYamlEnvelope(string code, ErrorSource? envelope, string? message) =>
         envelope switch
         {
-            JsonSource js     => new ErrorEnvelopeRecord(code, "json",     new[] { "input.yaml" }, js.JsonPath),
-            YamlSource ys     => new ErrorEnvelopeRecord(code, "yaml",     new[] { "input.yaml" }, ys.JsonPath),
-            MergedSource ms   => new ErrorEnvelopeRecord(code, "merged",   ms.Files, ms.JsonPath),
-            ResolvedSource rs => new ErrorEnvelopeRecord(code, "resolved", rs.Files, rs.JsonPath),
-            CodeSource        => new ErrorEnvelopeRecord(code, "code",     Array.Empty<string>(), null),
-            _                 => new ErrorEnvelopeRecord(code, "yaml",     new[] { "input.yaml" }, "$"),
+            JsonSource js     => new ErrorEnvelopeRecord(code, "json",     new[] { "input.yaml" }, js.JsonPath, Message: message),
+            YamlSource ys     => new ErrorEnvelopeRecord(code, "yaml",     new[] { "input.yaml" }, ys.JsonPath, Message: message),
+            MergedSource ms   => new ErrorEnvelopeRecord(code, "merged",   ms.Files, ms.JsonPath, Message: message),
+            ResolvedSource rs => new ErrorEnvelopeRecord(code, "resolved", rs.Files, rs.JsonPath, Message: message),
+            CodeSource        => new ErrorEnvelopeRecord(code, "code",     Array.Empty<string>(), null, Message: message),
+            _                 => new ErrorEnvelopeRecord(code, "yaml",     new[] { "input.yaml" }, "$", Message: message),
         };
 }

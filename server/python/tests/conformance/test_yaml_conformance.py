@@ -164,7 +164,8 @@ def test_yaml_conformance(fix: YamlFixture) -> None:
         elif isinstance(raw, dict) and isinstance(raw.get("errors"), list):
             expected_errors = [
                 {"code": e["code"],
-                 "source": e["source"] if isinstance(e.get("source"), dict) else None}
+                 "source": e["source"] if isinstance(e.get("source"), dict) else None,
+                 "messageIncludes": e.get("messageIncludes")}
                 for e in raw["errors"]
             ]
             legacy = False
@@ -188,10 +189,16 @@ def test_yaml_conformance(fix: YamlFixture) -> None:
                 f"{fix.name}: envelope length mismatch: expected {len(expected_errors)}, "
                 f"got {len(envelopes)}"
             )
-            for i, (w, g) in enumerate(zip(expected_errors, envelopes)):
+            for i, (w, g, err_obj) in enumerate(zip(expected_errors, envelopes, error_objs)):
                 g_code, g_format, g_files, g_path = g
                 assert w["code"] == g_code, (
                     f"{fix.name}: envelope[{i}].code: expected '{w['code']}', got '{g_code}'")
+                includes = w.get("messageIncludes")
+                if includes:
+                    for needle in includes:
+                        assert needle in err_obj.message, (
+                            f"{fix.name}: envelope[{i}].messageIncludes: "
+                            f"expected {needle!r} in {err_obj.message!r}")
                 src = w["source"]
                 if src is None:
                     continue

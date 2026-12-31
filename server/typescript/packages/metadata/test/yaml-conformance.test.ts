@@ -26,6 +26,7 @@ const CORPUS = join(import.meta.dir, "../../../../../fixtures/yaml-conformance")
 
 interface ExpectedYamlError {
   code: string;
+  messageIncludes?: readonly string[];
   source?: { format: string; files: readonly string[]; jsonPath?: string };
 }
 
@@ -147,6 +148,11 @@ for (const fix of fixtures) {
           if (w.source.jsonPath !== undefined) {
             const gPath = "jsonPath" in pe.source ? pe.source.jsonPath : undefined;
             expect(gPath).toBe(w.source.jsonPath);
+          }
+        }
+        if (w.messageIncludes !== undefined) {
+          for (const needle of w.messageIncludes) {
+            expect(pe.message).toContain(needle);
           }
         }
       }

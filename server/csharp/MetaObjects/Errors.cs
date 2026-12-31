@@ -9,6 +9,13 @@ public enum ErrorCode
     ERR_TOP_LEVEL_NOT_OBJECT,
 
     /// <summary>
+    /// The document's top-level wrapper key is a registered type other than
+    /// <c>metadata</c> / <c>metadata.root</c> (for example <c>object.entity</c> at
+    /// the top level without a surrounding <c>metadata:</c> wrapper).
+    /// </summary>
+    ERR_ROOT_NOT_METADATA,
+
+    /// <summary>
     /// A child wrapper's BODY is not a JSON object. Distinct from
     /// <see cref="ERR_TOP_LEVEL_NOT_OBJECT"/>, which is about the document root — a code
     /// named TOP_LEVEL cannot honestly describe a field three levels down, and this one

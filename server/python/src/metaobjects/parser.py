@@ -252,6 +252,20 @@ def _abstract_subtype_message(type_: str) -> str:
     )
 
 
+def _root_not_metadata_message(file: str, root_key: str, is_yaml: bool) -> str:
+    if is_yaml:
+        return (
+            f'{file}: missing top-level "metadata:" wrapper — found "{root_key}" at the top level instead. '
+            f'Start the file with "metadata:" and put declarations under "children:", for example:\n'
+            f'metadata:\n  children:\n    - {root_key}:'
+        )
+    return (
+        f'{file}: missing top-level "metadata.root" wrapper — found "{root_key}" at the top level instead. '
+        f'Start the file with "metadata.root" (or "metadata") and put declarations under "children", for example:\n'
+        f'{{ "metadata.root": {{ "children": [{{ "{root_key}": {{ ... }} }}] }} }}'
+    )
+
+
 def expand_package_for_path(base_pkg: str, pkg_path: str) -> str:
     """Expand a ``::``-relative package against *base_pkg*; anything else is as-is.
 
@@ -331,6 +345,16 @@ def _build(
         result.errors.append(MetaError(
             f"unknown subType '{type_}.{sub_type}'",
             ErrorCode.ERR_UNKNOWN_SUBTYPE,
+            source,
+            envelope=_current_envelope(source, builder, yaml_position),
+        ))
+        return None
+
+    if is_root and (type_ != TYPE_METADATA or sub_type != SUBTYPE_ROOT):
+        file_name = source or "<unknown>"
+        result.errors.append(MetaError(
+            _root_not_metadata_message(file_name, wrapper, _current_source_format == "yaml"),
+            ErrorCode.ERR_ROOT_NOT_METADATA,
             source,
             envelope=_current_envelope(source, builder, yaml_position),
         ))

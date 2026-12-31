@@ -454,6 +454,19 @@ public static class Parser
     // content-level problems into the result.
     // -----------------------------------------------------------------------
 
+    private static string RootNotMetadataMessage(string file, string rootKey, bool isYaml)
+    {
+        if (isYaml)
+        {
+            return $"{file}: missing top-level \"metadata:\" wrapper — found \"{rootKey}\" at the top level instead. "
+                + "Start the file with \"metadata:\" and put declarations under \"children:\", for example:\n"
+                + $"metadata:\n  children:\n    - {rootKey}:";
+        }
+        return $"{file}: missing top-level \"metadata.root\" wrapper — found \"{rootKey}\" at the top level instead. "
+            + "Start the file with \"metadata.root\" (or \"metadata\") and put declarations under \"children\", for example:\n"
+            + $"{{ \"metadata.root\": {{ \"children\": [{{ \"{rootKey}\": {{ ... }} }}] }} }}";
+    }
+
     private static ParseResult BuildTree(JsonElement parsed, ParseOptions opts)
     {
         var st = new ParseState
@@ -543,6 +556,21 @@ public static class Parser
             throw new ParseException(
                 $"Unknown root type \"{TypeDisplayName(rootType, rootSubType)}\" — not registered",
                 rootTypeCode, st.Source, st.Builder.ToString(),
+                st.CurrentSource());
+        }
+
+        // --- The top-level wrapper must be metadata / metadata.root ---
+        // Checked before body shape and before both merge and fresh-root paths
+        // so a file starting with e.g. `object.entity` is refused cleanly instead
+        // of throwing InvalidCastException when casting MetaObject to MetaRoot.
+        if (rootType != TYPE_METADATA || rootSubType != SUBTYPE_ROOT)
+        {
+            throw new ParseException(
+                RootNotMetadataMessage(
+                    string.IsNullOrEmpty(st.Source) ? "<unknown>" : st.Source,
+                    rootKey,
+                    st.SourceFormat == MetaDataFormat.Yaml),
+                ErrorCode.ERR_ROOT_NOT_METADATA, st.Source, st.Builder.ToString(),
                 st.CurrentSource());
         }
 

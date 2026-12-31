@@ -12,6 +12,8 @@ use crate::source::ErrorSource;
 
 pub const ERR_MALFORMED_JSON: &str = "ERR_MALFORMED_JSON";
 pub const ERR_TOP_LEVEL_NOT_OBJECT: &str = "ERR_TOP_LEVEL_NOT_OBJECT";
+/// The document's top-level wrapper key is a registered type other than `metadata` / `metadata.root`.
+pub const ERR_ROOT_NOT_METADATA: &str = "ERR_ROOT_NOT_METADATA";
 pub const ERR_UNKNOWN_TYPE: &str = "ERR_UNKNOWN_TYPE";
 pub const ERR_UNKNOWN_SUBTYPE: &str = "ERR_UNKNOWN_SUBTYPE";
 pub const ERR_MISSING_SUBTYPE: &str = "ERR_MISSING_SUBTYPE";
@@ -108,6 +110,7 @@ pub const ERR_UNKNOWN: &str = "ERR_UNKNOWN";
 pub const ALL_CODES: &[&str] = &[
     ERR_MALFORMED_JSON,
     ERR_TOP_LEVEL_NOT_OBJECT,
+    ERR_ROOT_NOT_METADATA,
     ERR_UNKNOWN_TYPE,
     ERR_UNKNOWN_SUBTYPE,
     ERR_MISSING_SUBTYPE,

@@ -85,6 +85,16 @@ fn check(dir: &std::path::Path) -> Vec<String> {
                     ));
                 }
             }
+            if let Some(includes) = w.get("messageIncludes").and_then(Value::as_array) {
+                for needle in includes.iter().filter_map(Value::as_str) {
+                    if !g.message.contains(needle) {
+                        failures.push(format!(
+                            "errors[{i}].messageIncludes: missing {needle:?} in {:?}",
+                            g.message
+                        ));
+                    }
+                }
+            }
         }
     } else {
         if !result.errors.is_empty() {
