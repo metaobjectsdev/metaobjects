@@ -4,6 +4,7 @@ export { tanstackGrid, type TanstackGridOpts } from "./tanstack-grid.js";
 export { tanstackGridHook, type TanstackGridHookOpts } from "./tanstack-grid-hook.js";
 export { screensRoutes, type ScreensRoutesOpts } from "./screens-routes.js";
 export { screensPages, type ScreensPagesOpts } from "./screens-pages.js";
+export { webScreens, type WebScreensOpts } from "./web-screens.js";
 
 // ADR-0021 D3 — this package's slice of the stable-name generator registry. The CLI
 // unions the three slices into the catalog behind `meta gen --list`.

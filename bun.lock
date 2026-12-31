@@ -405,6 +405,7 @@
       "version": "1.4.0",
       "dependencies": {
         "@metaobjectsdev/codegen-ts": "workspace:*",
+        "@metaobjectsdev/codegen-ts-react": "workspace:*",
         "@metaobjectsdev/metadata": "workspace:*",
       },
       "devDependencies": {
