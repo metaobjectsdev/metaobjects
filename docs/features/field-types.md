@@ -124,6 +124,7 @@ Five rows need a footnote:
 | `@required` | bool | If true, generated type omits `?` / `Optional`. |
 | `@maxLength` | int | Length for string types (drives `varchar(N)`). |
 | `@column` | string | Physical column name (overrides the project's `naming.columns` rule). |
+| `@jsonName` | string | JSON property name on the wire (REST/HTTP JSON, OpenAPI, CSV, prompt replies), when it differs from the field name, e.g. `content-type` or `@type`. Does not change the column or record-file key; see [target-naming.md](target-naming.md#when-both-jsonname-and-filekey-are-set). |
 | `@default` | any | The starting value, as a plain value: `0`, `true`, `Untitled()`. It is not SQL, except the six [old spellings](#default-values--default-and-dbdefault) still read as SQL. |
 | `@dbDefault` | string | The starting value, as a SQL expression the database works out: `now()`, `CURRENT_TIMESTAMP(3)`. See [Default values](#default-values--default-and-dbdefault). |
 | `@secret` | bool | Marks the field as a credential: hidden from API responses and report exports, ignored on HTTP writes, and excluded from filter/sort allowlists. On a value object's member, a generated route that would send the object refuses to generate. A `template.prompt` whose payload reaches the field does not load; see [templates-and-payloads.md](templates-and-payloads.md#a-prompts-payload-may-not-reach-a-credential). Replaces marking credentials through `view.password`; see [api-contract.md](api-contract.md#credentials-and-excluded-fields). |
