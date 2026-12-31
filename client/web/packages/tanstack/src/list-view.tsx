@@ -582,9 +582,10 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
   }, [rowKeysText, onRowKeys]);
   const { onTotal } = props;
   const known = list.partState.status === "ready";
+  const { total } = list.controls.paging;
   useEffect(() => {
-    if (known) onTotal?.(list.rowCount);
-  }, [known, list.rowCount, onTotal]);
+    if (known) onTotal?.(total);
+  }, [known, total, onTotal]);
 
   const { Notice, DataGrid, Action } = parts;
   const { partState } = list;

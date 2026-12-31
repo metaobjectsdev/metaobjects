@@ -2,6 +2,7 @@
 // draws the page the address names.
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useId,
@@ -340,8 +341,11 @@ export function FormPage(props: FormPageProps): ReactElement {
   const saved = (key: RecordKey | undefined): void => {
     recordsChanged();
     if (open === undefined) return;
-    if (spec.viewPlace !== undefined && key !== undefined) void open(spec.viewPlace, key, undefined, { replace: true });
-    else if (spec.listPlace !== undefined) void open(spec.listPlace, undefined, undefined, { replace: true });
+    if (spec.viewPlace !== undefined && key !== undefined && opensPlace(open, spec.viewPlace)) {
+      void open(spec.viewPlace, key, undefined, { replace: true });
+    } else if (spec.listPlace !== undefined && opensPlace(open, spec.listPlace)) {
+      void open(spec.listPlace, undefined, undefined, { replace: true });
+    }
   };
   return (
     <div data-entity={spec.entity} {...kit.attrs("page", about)}>
@@ -352,7 +356,7 @@ export function FormPage(props: FormPageProps): ReactElement {
         <h1 {...kit.attrs("title", about)}>{props.title ?? pageTitle(kit, spec.entity, spec.kind)}</h1>
       </header>
       {props.description !== undefined && <div {...kit.attrs("description", about)}>{props.description}</div>}
-      {props.children(saved)}
+      <Fragment key={encodeRecordKey(props.recordKey ?? "")}>{props.children(saved)}</Fragment>
     </div>
   );
 }

@@ -12,6 +12,7 @@ import {
   type UiRecordProps,
 } from "@metaobjectsdev/runtime-web";
 import {
+  FormPage,
   ListPage,
   RecordPage,
   ScreenRoutes,
@@ -195,6 +196,18 @@ describe("a record page", () => {
     expect(view.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Kapitel 20"]);
   });
 
+  test("another record on the same page starts without the last one's counts", () => {
+    const page = (book: Book): ReactElement => (
+      <RecordPage<Book> spec={SPEC} record={book} tabParameter={false}>{(record) => <BookRecord record={record} />}</RecordPage>
+    );
+    const view = render(page(BOOKS[1]!));
+    fireEvent.click(view.getByRole("tab", { name: /Loans/ }));
+    expect(view.getByRole("tab", { selected: true }).textContent).toBe("Loans 65");
+    fireEvent.click(view.getByRole("tab", { name: /Chapters/ }));
+    view.rerender(page(BOOKS[2]!));
+    expect(view.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Chapters 30", "Loans"]);
+  });
+
   test("a record that is gone, and one that could not be read", async () => {
     const gone = setup("/books/9");
     await waitFor(() => expect(gone.view.container.querySelector('[data-state="gone"]') !== null).toBe(true));
@@ -292,6 +305,18 @@ describe("a drawer beside a list", () => {
     fireEvent.click(view.getByRole("button", { name: "row 2" }));
     expect(address.current()).toBe("/books");
   });
+});
+
+test("saving goes to the list when the record has no page", () => {
+  const address = memoryAddress("/books/new");
+  const screens = defineScreens({ open: webOpen({ address, places: ["Book.list", "Book.create"], onlyPlaces: true }) } as never);
+  const view = render(
+    <FormPage screens={screens as never} spec={{ entity: "Book", kind: "create", viewPlace: "Book.view", listPlace: "Book.list" }}>
+      {(saved) => <button type="button" onClick={() => saved(7)}>save</button>}
+    </FormPage>,
+  );
+  fireEvent.click(view.getByRole("button", { name: "save" }));
+  expect(address.current()).toBe("/books");
 });
 
 test("an address without a page", () => {

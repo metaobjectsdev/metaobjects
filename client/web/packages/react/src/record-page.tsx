@@ -28,7 +28,9 @@ import {
   type UiRecordField,
   type UiRecordProps,
   type UiRecordSection,
+  encodeRecordKey,
   opensPlace,
+  recordKeyOf,
 } from "@metaobjectsdev/runtime-web";
 import { PlaceLink, screensAddress, useAddressParameter, usePageKit, type PageKit } from "./page-kit.js";
 import {
@@ -486,7 +488,10 @@ export function RecordPage<Row extends object>(props: RecordPageProps<Row>): Rea
   return (
     <>
       {back}
-      <PlainRecordContext.Provider value={plain === PageRecord ? outerPlain : plain}>
+      <PlainRecordContext.Provider
+        key={encodeRecordKey(recordKeyOf(record, ["id"]) ?? props.recordKey ?? "")}
+        value={plain === PageRecord ? outerPlain : plain}
+      >
         <PageContext.Provider value={{ kit, props: props as RecordPageProps, record, titleId }}>
           <ScreensProvider screens={laid}>{props.children(record)}</ScreensProvider>
         </PageContext.Provider>
