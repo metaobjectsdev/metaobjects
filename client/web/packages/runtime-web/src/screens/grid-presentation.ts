@@ -25,6 +25,8 @@ export type GridPart =
   | "skeleton"
   | "error"
   | "pager"
+  | "pagerPrevious"
+  | "pagerNext"
   | "cards"
   | "card"
   | "cardTitle"
