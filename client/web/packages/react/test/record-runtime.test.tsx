@@ -150,7 +150,8 @@ describe("record-runtime hooks and parts", () => {
     expect(view.queryAllByRole("heading")).toHaveLength(0);
     expect(view.getByRole("link", { name: "See all" }).getAttribute("href")).toContain("/line_items?");
     expect(view.getByRole("button", { name: "New" })).toBeDefined();
-    expect(totals).toEqual([1]);
+    // The total is told in an effect, which can run after the row shows.
+    await waitFor(() => expect(totals).toEqual([1]));
     view.rerender(<ScreensProvider screens={screens}>{section}</ScreensProvider>);
     expect(await view.findAllByRole("heading")).toHaveLength(1);
   });

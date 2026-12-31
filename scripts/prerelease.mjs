@@ -74,8 +74,9 @@ import { TIER_ORDER } from "./publish-set.mjs";
 import { relockProblem, setLockVersions } from "./lock-versions.mjs";
 import { RUST_DIR, assertCargoPublishOutput, assertCargoPublishTarget, candidateRustManifest, rustPublishOrder } from "./lib/rust-release.mjs";
 import {
-  appendCandidateLog, candidateChangelog, candidateFragmentMessage, candidateLogRow, candidateRegistries, changelogVersions, collectPages, decideBase, installRestoreHandlers, releasedVersion, run as runStep,
+  appendCandidateLog, candidateFragmentMessage, candidateLogRow, candidateRegistries, changelogVersions, collectPages, decideBase, installRestoreHandlers, releasedVersion, run as runStep,
 } from "./prerelease-version.mjs";
+import { candidateChangelog, candidateManifest } from "./npm-candidate.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i === -1 ? d : argv[i + 1]; };
@@ -412,8 +413,7 @@ if (wants("npm")) {
   const set = [];
   // Each package has it at node_modules/@metaobjectsdev/<pkg>/CHANGELOG.md.
   for (const { dir, pkg } of LOCKSTEP) {   // same lockstep rule as scripts/release.mjs
-    const p = { ...pkg, version: V.npm };
-    if (Array.isArray(p.files) && !p.files.includes("CHANGELOG.md")) p.files = [...p.files, "CHANGELOG.md"];
+    const p = candidateManifest(pkg, V.npm);
     const f = join(dir, "package.json");
     touch(f);
     writeFileSync(join(ROOT, f), JSON.stringify(p, null, 2) + "\n");

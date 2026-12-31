@@ -610,7 +610,7 @@ bun run clean && bun run build
 packs), so the scripted route is covered; run it by hand whenever you pack outside the script.
 Spot-check `dist` reflects the change (a deleted source's `.js` is gone, new code present).
 
-### 1. Release candidate → `next`
+### 1. Release candidate → `rc`
 
 > **Most changes do not need this.** To try an unreleased change against a downstream
 > project, publish a PRE-RELEASE to the private registry instead —
@@ -642,16 +642,23 @@ Spot-check `dist` reflects the change (a deleted source's `.js` is gone, new cod
 > candidate to check one fix at a time; almost none of those checks needed a published
 > artifact.
 
+An npm candidate is made by the publish workflow, from a commit on `main` as it stands:
+
 ```bash
-bun run release <version>-rc.N
+gh workflow run publish-npm.yml --ref main -f candidate=<version>-rc.N -f dry_run=true    # read the log
+gh workflow run publish-npm.yml --ref main -f candidate=<version>-rc.N -f dry_run=false   # IRREVERSIBLE
 ```
 
-It runs the full preflight, bumps the candidate set, keeps the tested lock (rule 2), rebuilds,
-verifies the packed deps, commits, pushes, and STOPS — nothing is live. The commit it makes must
-sit on a `local-ci`-green base; the preflight enforces it. Run the printed `publish-npm.yml`
-commands (`-f dry_run=true`, then `-f dry_run=false`; `distTag()` sends a candidate to `next`,
-never `latest`), or pass `--stage` for the workstation staging fallback, and then run
-`bun run release <version>-rc.N --finalize`, which checks the set is live before the smoke test.
+The pack job writes the version into its own copy of the lockstep packages
+(`scripts/npm-candidate.mjs`), then builds, checks and packs them. Nothing is committed or pushed.
+The version must be a strict `X.Y.Z-rc.N`, above the committed version and free on npm for every
+package, and the real run needs `local-ci` green on the commit. Every package goes to the npm tag
+`rc`; this path cannot move `latest` or `next`. If publishing stops part way, use GitHub's
+**"Re-run failed jobs"**.
+
+`rc` and `next` differ because `rc` holds a candidate made from an uncommitted version, while
+`next` moves only with a version this repository commits (`bun run release <version>-rc.N`, which
+still works, with `--finalize` once it is live).
 
 Note: after approving a **first-ever** publish of a brand-new package name, check
 `npm dist-tag ls <pkg>` — historically the first publish of a new name moved `latest` even when
@@ -661,7 +668,7 @@ test (`node scripts/npm-dist-tag.mjs add <previous-version> latest`, §4).
 ### 2. Smoke-test the RC (rule 4)
 ```bash
 cd $(mktemp -d) && npm init -y >/dev/null
-npm i @metaobjectsdev/cli@next --prefer-online        # or pnpm in a pnpm project
+npm i @metaobjectsdev/cli@rc --prefer-online          # or pnpm in a pnpm project
 npx meta --version && npx meta init && npx meta gen
 ```
 Fix anything that surfaces, bump to `-rc.(N+1)`, repeat. (rc.1 missed the lockfile regen; rc.2
