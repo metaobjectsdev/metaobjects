@@ -45,6 +45,7 @@ check "ts java python csharp rust" "server/python/a.py" "spec/x.md"    # one por
 check "ts"                    "packs/demo/pack.json"
 check "ts"                    "explorer-app/app.js"
 check "ts"                    "examples/dynamic-grid/src/a.ts"
+check "ts"                    "examples/lists-and-pages/src/a.ts"
 check "rust"                  "examples/rust-service/src/main.rs"
 check ""                      "scripts/bench-load/run.sh" "changelog.d/x.md" "CONTRIBUTING.md" "AGENTS.md" "CLAUDE.md"
 

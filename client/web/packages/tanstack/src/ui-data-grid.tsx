@@ -11,11 +11,14 @@
 
 import type { ReactNode } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import type { UiDataGridProps } from "@metaobjectsdev/runtime-web";
+import type { GridPresentation, UiDataGridProps } from "@metaobjectsdev/runtime-web";
 import { EntityGrid } from "./entity-grid.js";
 
 /** The catalog `DataGrid` props as React sees them. */
-export type DataGridProps = UiDataGridProps<object, unknown, ReactNode>;
+export type DataGridProps = UiDataGridProps<object, unknown, ReactNode> & {
+  /** How the table looks, as `<EntityList table>` and `defineScreens({ grid: { table } })` give it. */
+  table?: GridPresentation<any, ReactNode> | undefined;
+};
 
 /** The default `DataGrid` for a component map: `<EntityGrid>` over the generated columns. */
 export function defaultDataGrid(props: DataGridProps): ReactNode {

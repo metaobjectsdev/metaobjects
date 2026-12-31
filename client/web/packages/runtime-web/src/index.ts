@@ -50,6 +50,7 @@ export {
   memoryAddress,
   browserAddress,
   webOpen,
+  opensPlace,
 } from "./screens/place.js";
 export type {
   KeyPrimitive, RecordKey, PlaceKind, DerivedPlaceAction, Place, DerivedPlace,
@@ -57,6 +58,8 @@ export type {
   OpensMap, AllowedOpens, ScopedOpen, UseOpenHook,
   ResolvedPlace, AddressAdapter, MemoryAddressAdapter, WebOpenOptions, WebOpen,
 } from "./screens/place.js";
+export { hashAddress, type HashAddressOptions } from "./screens/hash-address.js";
+export { rangeWords, type GridPagingRange } from "./screens/grid-range.js";
 export {
   NO_FETCHER_MESSAGE,
   PART_STATES,
@@ -92,7 +95,7 @@ export {
 export { saveExport } from "./screens/save-export.js";
 export type {
   GridSortKey, GridFilterMap, GridState, GridStateAdapter, StorageLike,
-  AddressStateOptions, LocalStorageStateOptions,
+  AddressStateOptions, AddressStateNames, AddressSortStyle, LocalStorageStateOptions,
 } from "./screens/grid-state.js";
 export {
   actionFormError,
@@ -223,6 +226,40 @@ export {
   formatChoiceValue,
 } from "./screens/references.js";
 export type { ChoiceEntrySpec, ReferenceTargetSpec } from "./screens/references.js";
+export { RouteError, flatListParams, readListRequest, routeFetcher } from "./screens/route-fetcher.js";
+export type {
+  FetchRoute,
+  FlatListParamsOptions,
+  ListRequest,
+  ListRequestFilter,
+  ListRequestSort,
+  ListRouteAnswer,
+  RouteFetcherOptions,
+  WriteRequest,
+} from "./screens/route-fetcher.js";
+export { DEFAULT_GRID_LABELS, mergeGridPresentation } from "./screens/grid-presentation.js";
+export type {
+  GridFilterChip,
+  GridLabels,
+  GridPart,
+  GridPartAttributes,
+  GridPartAttributesOf,
+  GridPartContext,
+  GridPresentation,
+} from "./screens/grid-presentation.js";
+export { filterWords } from "./screens/filter-words.js";
+export { narrowerThan } from "./screens/media.js";
+export type { MediaWatch } from "./screens/media.js";
+export { addressParameter, setAddressParameter, withAddressParameter, withoutAddressFilter } from "./screens/address-parameter.js";
+export { DEFAULT_PAGE_LABELS, mergePagePresentation } from "./screens/page-presentation.js";
+export type {
+  PageLabels,
+  PagePart,
+  PagePartAttributesOf,
+  PagePartContext,
+  PagePresentation,
+  RecordPageLayout,
+} from "./screens/page-presentation.js";
 export {
   FORM_PROBLEM_SLOTS, FORM_SENTENCE_SLOTS,
   formFieldLabel, formFieldPath, formIssueMessage, formProblemMessage, formSentence, formTestId,

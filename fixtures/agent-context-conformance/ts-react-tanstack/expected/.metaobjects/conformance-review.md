@@ -314,6 +314,11 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   hunt manually assembled client route tables, navigation menus, and raw path strings linking
   between screens when the model declares its places and frame; `screens-routes` emits typed
   places, menus, `canOpen`, model-typed `useOpen`, and routes from the screen map.
+- *Layers: client.* **List pages, record pages and their addresses** — hunt hand-written pages around a generated
+  list or record: page headers, side drawers, related-list tabs, "1–50 of 65" pagers, hash or
+  path routers, and code that turns a list's query string into an API's own parameters.
+  `screens-pages` (`webScreens()`) emits the pages and their route table; `routeFetcher()` hands
+  an API with its own routes the request in parts.
 - *Layers: api, service.* **Authorization typed into a handler (`handwritten-authorization-check`)** — hunt
   permission or role checks (`if (user.role !== …)`, `requirePermission(…)`) written inside a
   route or controller, and hand-coded API handlers added for owner-scoped or permissioned

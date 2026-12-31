@@ -7,6 +7,7 @@ import {
   isCompositeKey,
   memoryAddress,
   webOpen,
+  opensPlace,
   scopeOpen,
   type OpensMap,
   type ResolvedPlace,
@@ -343,5 +344,15 @@ describe("webOpen — places, addresses, filters, and presentation", () => {
     scoped("WorkOrder.list");
     expect(address.current()).toBe("/work_orders");
     expect(scoped.href("importOrders")).toBe("/p/importOrders");
+  });
+});
+
+describe("the places an application has", () => {
+  test("every place is taken to exist until the application says it named them all", () => {
+    const places = ["Course.list", "Course.view"];
+    expect(opensPlace(undefined, "Course.list")).toBe(false);
+    expect(opensPlace(webOpen({ address: memoryAddress(), places }), "Course.create")).toBe(true);
+    const open = webOpen<string>({ address: memoryAddress(), places, paths: { today: "/" }, onlyPlaces: true });
+    expect(["Course.list", "today", "Course.create"].map((p) => opensPlace(open, p))).toEqual([true, true, false]);
   });
 });

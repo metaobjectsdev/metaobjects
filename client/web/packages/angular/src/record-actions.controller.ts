@@ -1,7 +1,7 @@
 import { computed, signal } from "@angular/core";
 import {
   actionDone, actionFormError, actionLabel, actionRefusal, actionResultLines,
-  createWords, isActionOffered, openAfterAction, readAgainOnConflict,
+  createWords, isActionOffered, openAfterAction, opensPlace, readAgainOnConflict,
   recordKeyOf, recordsChanged, sendAction,
   type AnyWordsTable, type EntityFetcher, type OpenFn, type RecordKey,
   type ScreenActionSpec, type ScreensConfig,
@@ -47,7 +47,7 @@ export class RecordActionsController {
     const can = screens?.can as ((p: string) => boolean) | undefined;
     const open = screens?.open as OpenFn<any, any> | undefined;
     const allowed = (p: string | undefined): boolean => p === undefined || (can !== undefined ? can(p) : this.spec.guarded !== true);
-    return this.spec.actions.filter((a) => allowed(a.permission) && isActionOffered(a.when, rec) && (a.place === undefined || open !== undefined));
+    return this.spec.actions.filter((a) => allowed(a.permission) && isActionOffered(a.when, rec) && (a.place === undefined || opensPlace(open, a.place)));
   });
 
   readonly doneMessage = computed(() => { const d = this.done(); return d === undefined ? undefined : actionDone(d.action, this.words(), this.t(), d.record); });

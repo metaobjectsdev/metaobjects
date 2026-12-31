@@ -8,14 +8,15 @@
     "server/typescript/packages/*",
     "client/web/packages/*",
     "examples/dynamic-grid",
+    "examples/lists-and-pages",
     "packs/*/typescript"
   ],
   "patchedDependencies": {
     "miniflare@4.20251210.0": "patches/miniflare@4.20251210.0.patch"
   },
   "scripts": {
-    "build": "bun run --filter './server/typescript/packages/*' --filter './client/web/packages/*' --filter './examples/dynamic-grid' build",
-    "typecheck": "bun run --filter './server/typescript/packages/*' --filter './client/web/packages/*' --filter './examples/dynamic-grid' typecheck",
+    "build": "bun run --filter './server/typescript/packages/*' --filter './client/web/packages/*' --filter './examples/dynamic-grid' --filter './examples/lists-and-pages' build",
+    "typecheck": "bun run --filter './server/typescript/packages/*' --filter './client/web/packages/*' --filter './examples/dynamic-grid' --filter './examples/lists-and-pages' typecheck",
     "test": "cd server/typescript && bun test",
     "regen:showcase": "bun scripts/regen-showcase.ts",
     "site:payload": "bun scripts/build-site-payload.ts",

@@ -68,6 +68,13 @@ export interface OpenFn<
   <T extends P>(place: T, key?: RecordKey | undefined, values?: ValuesForPlace<T, ValuesMap> | undefined, options?: OpenOptions | undefined): void;
   /** Returns the web/deep-link address for a place so links stay real links (`<a href>`). */
   href<T extends P>(place: T, key?: RecordKey | undefined, values?: ValuesForPlace<T, ValuesMap> | undefined): string;
+  /** Whether the application has this place. Left out, every place is taken to exist. */
+  has?(place: string): boolean;
+}
+
+/** Whether a button or link to `place` leads somewhere: there is an `open`, and it knows the place. */
+export function opensPlace(open: OpenFn<any, any> | undefined, place: string): boolean {
+  return open !== undefined && open.has?.(place) !== false;
 }
 
 /** Map from a place name to the union of places it is declared to open (`@opens`). */
@@ -131,43 +138,49 @@ export interface AddressAdapter {
   replace(address: string): void;
   /** Subscribe to address changes (push, replace, Back/Forward). Returns an unsubscribe function. */
   subscribe?(listener: (address: string) => void): () => void;
+  /** The link a browser follows to `address`, when it is not the address itself (`"#/orders"`). */
+  href?(address: string): string;
+  /** The address a link leads to: the reverse of `href`. */
+  parse?(link: string): string;
 }
 
 /** In-memory `AddressAdapter` for tests, SSR, and non-browser targets. */
 export interface MemoryAddressAdapter extends AddressAdapter {
+  /** The entries up to the current one. */
   readonly history: readonly string[];
   back(): void;
+  forward(): void;
 }
 
 /** Create an in-memory `AddressAdapter` starting at `initial` (default `"/"`). */
 export function memoryAddress(initial = "/"): MemoryAddressAdapter {
-  const stack: string[] = [normalizeAddress(initial)];
+  let stack: string[] = [normalizeAddress(initial)];
+  let at = 0;
   const listeners = new Set<(address: string) => void>();
+  const current = (): string => stack[at] ?? "/";
   const notify = (): void => {
-    const addr = stack[stack.length - 1] ?? "/";
-    for (const fn of listeners) fn(addr);
+    for (const fn of listeners) fn(current());
+  };
+  const move = (to: number): void => {
+    if (to < 0 || to >= stack.length) return;
+    at = to;
+    notify();
   };
   return {
     get history() {
-      return stack.slice();
+      return stack.slice(0, at + 1);
     },
-    current() {
-      return stack[stack.length - 1] ?? "/";
-    },
+    current,
     push(address: string) {
-      stack.push(normalizeAddress(address));
-      notify();
+      stack = [...stack.slice(0, at + 1), normalizeAddress(address)];
+      move(at + 1);
     },
     replace(address: string) {
-      stack[Math.max(0, stack.length - 1)] = normalizeAddress(address);
+      stack[at] = normalizeAddress(address);
       notify();
     },
-    back() {
-      if (stack.length > 1) {
-        stack.pop();
-        notify();
-      }
-    },
+    back: () => move(at - 1),
+    forward: () => move(at + 1),
     subscribe(listener) {
       listeners.add(listener);
       return () => {
@@ -225,6 +238,11 @@ export interface WebOpenOptions<P extends string = string> {
   readonly paths?: Readonly<Partial<Record<P, string>>> | undefined;
   /** Known place names, used for exact reverse-resolution of irregular object/page names. */
   readonly places?: readonly P[] | undefined;
+  /**
+   * `true` when `places` and `paths` name every place the application has: the generated lists and
+   * records then offer no button or link to another, such as New where there is no form.
+   */
+  readonly onlyPlaces?: boolean | undefined;
   /** Explicit object-name to collection-segment overrides (for `@collectionName`). */
   readonly collections?: Readonly<Record<string, string>> | undefined;
   /** Declared filter field names per place or object, so fields sharing a list-option name stay filters. */
@@ -502,7 +520,7 @@ export function webOpen<
     return parts.join("&");
   };
 
-  const href = <T extends P>(
+  const addressOf = <T extends P>(
     place: T,
     key?: RecordKey | undefined,
     values?: ValuesForPlace<T, ValuesMap> | undefined,
@@ -510,6 +528,10 @@ export function webOpen<
     const pathname = buildPath(place, key);
     const query = buildQuery(place, values as PlaceValues | undefined);
     return query ? `${pathname}?${query}` : pathname;
+  };
+  const href: typeof addressOf = (place, key, values) => {
+    const to = addressOf(place, key, values);
+    return address.href?.(to) ?? to;
   };
 
   const parseQuery = (search: string): { filter?: Record<string, unknown> | undefined; values?: Record<string, unknown> | undefined } => {
@@ -537,7 +559,7 @@ export function webOpen<
   };
 
   const parse = (rawAddress: string): ResolvedPlace<P> | null => {
-    const { pathname: fullPath, search } = splitAddress(rawAddress);
+    const { pathname: fullPath, search } = splitAddress(address.parse?.(rawAddress) ?? rawAddress);
     let pathname = fullPath;
     if (basePath !== "") {
       if (pathname === basePath) pathname = "/";
@@ -656,7 +678,7 @@ export function webOpen<
   ): void => {
     const valObj = values as PlaceValues | undefined;
     const replace = moveOptions?.replace ?? (typeof valObj?.replace === "boolean" ? valObj.replace : false);
-    const targetAddr = href(place, key, values);
+    const targetAddr = addressOf(place, key, values);
     if (replace) address.replace(targetAddr);
     else address.push(targetAddr);
 
@@ -684,6 +706,10 @@ export function webOpen<
   openFn.parse = parse;
   openFn.current = () => parse(address.current());
   openFn.presentation = presentation;
+  if (options.onlyPlaces === true) {
+    const known = new Set<string>([...(options.places ?? []), ...Object.keys(paths)]);
+    openFn.has = (place) => known.has(place);
+  }
   Object.defineProperty(openFn, "address", { value: address, enumerable: true });
 
   return openFn;

@@ -63,7 +63,7 @@ a roadmap item: eject the generator and retarget its emit (FR-040).
 | Package | Generators | What it emits |
 |---|---|---|
 | `@metaobjectsdev/codegen-ts-react` | `formFile()`, `recordFile()`, `screensModelFile()` | `<Entity>.form.tsx` (React form + headless `use<Entity>Form()` hook driven by `create`/`update` view groups, sections, joined to-one sections, dependent fields, reference pickers, defaults/drafts/warnUnsaved, `If-Match`, operation `@inputRef` input forms, and view validators); `<Entity>.record.tsx` (record screen driven by the `view` group with sections, 1:N and M:N related lists, batched references by `choice`, `fields`/`sections` hooks, and pure data hooks); `screens-model.ts` (typed `draw` keys) |
-| `@metaobjectsdev/codegen-ts-tanstack` | `tanstackQuery()`, `tanstackGrid()`, `tanstackGridHook()`, `screensRoutes()` | `<Entity>.hooks.ts` (React Query CRUD + M:N hooks) for every entity; `<Entity>.columns.tsx` (TanStack Table column defs, batched reference columns, plus `<Entity>List` with typed `filter`/`group`/`cells` hooks and `use<Entity>List` on grouped models) and `<Entity>.grid.ts` (the controlled grid state hook + M:N list hook `use<Source><Relation>List`) for entities declaring a `layout.dataGrid` or a `list` view group; `screens.places.ts` and `screens.routes.tsx` (typed places, menus from `app.client @shell`, `canOpen`, model-typed `useOpen`, and `<ScreensApp>` routes) when the model declares `place.page` or a frame |
+| `@metaobjectsdev/codegen-ts-tanstack` | `tanstackQuery()`, `tanstackGrid()`, `tanstackGridHook()`, `screensRoutes()`, `screensPages()`, and `webScreens()`, which is all of these for a set of views | `<Entity>.hooks.ts` (React Query CRUD + M:N hooks) for every entity; `<Entity>.columns.tsx` (TanStack Table column defs, batched reference columns, plus `<Entity>List` with typed `filter`/`group`/`cells` hooks and `use<Entity>List` on grouped models) and `<Entity>.grid.ts` (the controlled grid state hook + M:N list hook `use<Source><Relation>List`) for entities declaring a `layout.dataGrid` or a `list` view group; `screens.places.ts` and `screens.routes.tsx` (typed places, menus from `app.client @shell`, `canOpen`, model-typed `useOpen`, and `<ScreensApp>` routes) when the model declares `place.page` or a frame |
 
 The form, the grid and the screen render through the app's **component map** when you give
 them one (`componentMap`). See [UI catalog and component maps](../features/ui-catalog.md).
@@ -154,8 +154,8 @@ The URL grammar this fetcher must speak is defined in
 `POST /api/author`, etc.
 
 > **These generators are yours.** `formFile()`, `tanstackQuery()`, `tanstackGrid()`,
-> `tanstackGridHook()` and `screensRoutes()` are ordinary generators with reference templates you can
-> take ownership of: `meta eject form` (or `hooks` / `grid` / `grid-hook` / `screens-routes`) copies
+> `tanstackGridHook()`, `screensRoutes()` and `screensPages()` are ordinary generators with reference templates you can
+> take ownership of: `meta eject form` (or `hooks` / `grid` / `grid-hook` / `screens-routes` / `screens-pages`) copies
 > one into `codegen/generators/`.
 >
 > If your framework compiles server and client from one tree and resolves each half under different
@@ -849,6 +849,9 @@ export class AppComponent implements OnInit {
 - [`docs/features/screens-shared-file.md`](../features/screens-shared-file.md) —
   shared screen file (`defineScreens`), view groups, lists, actions, and
   `screensRoutes()`
+- [`docs/features/screens-pages.md`](../features/screens-pages.md) —
+  whole pages: list page, record page, side drawer, related-list tabs, and an
+  API with its own routes
 - [`docs/features/screens-target-guide.md`](../features/screens-target-guide.md) —
   how to implement the five screen target points in another framework and run
   the target test kit

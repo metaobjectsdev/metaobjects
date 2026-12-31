@@ -54,7 +54,7 @@ describe("#287 — a run says why no grid artifacts were emitted", () => {
     expect(note).toContain("<Entity>.columns.tsx");
     expect(note).toContain("Author, Post");
     // Actionable: carries the metadata that would enable emission.
-    expect(note).toContain(`{"layout.dataGrid": {"name": "default", "@columns": ["id", "name"]}}`);
+    expect(note).toContain(`{"group.views": {"name": "list", "@views": ["id", "name"]}}`);
   });
 
   test("tanstackGridHook() carries its own note for its own artifact", async () => {

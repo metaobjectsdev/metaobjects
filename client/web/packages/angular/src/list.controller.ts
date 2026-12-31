@@ -21,6 +21,7 @@ import {
   lookupWordOverride,
   onRecordsChanged,
   openAfterAction,
+  opensPlace,
   orderGridColumns,
   partStateFromError,
   readAgainOnConflict,
@@ -36,6 +37,7 @@ import {
   type DrawRenderer,
   type EntityFetcher,
   type GridExportFormat,
+  type GridPagingRange,
   type GridPagingMode,
   type GridRowActionsMode,
   type GridSortKey,
@@ -51,7 +53,6 @@ import {
   type ScreensConfig,
   type UiColumnFilterSpec,
   type UiGridControls,
-  type UiGridPaging,
 } from "@metaobjectsdev/runtime-web";
 import {
   gridEntryField,
@@ -174,6 +175,9 @@ export interface EntityListControllerOptions<Row extends object = Record<string,
   readonly draw?: ScreenDraw<string, DrawRenderer<any, unknown>> | undefined;
   readonly pageSize?: number | undefined;
   readonly paging?: GridPagingMode | undefined;
+  /** Ask for the total too when paging by cursor, in the same request; default the screens file's
+   *  `grid.total`. A total the server sends unasked is always kept. */
+  readonly withTotal?: boolean | undefined;
   readonly onDone?: ((action: string, result: unknown) => void) | undefined;
   readonly onRowClick?: ((row: Row) => void) | undefined;
   readonly emptyState?: string | undefined;
@@ -193,10 +197,24 @@ interface ListPage<Row> {
   readonly next?: string | undefined;
 }
 
-function unpackPage<Row>(payload: unknown): ListPage<Row> {
-  if (Array.isArray(payload)) return { rows: payload as Row[], total: payload.length };
+/** A state as it is stored: the search the list was last read with, and no selection. */
+function keptOf(state: GridState, search: string | undefined): string {
+  return JSON.stringify({ ...state, search: search ?? "", selection: [] });
+}
+
+/** Where one page of a cursor list starts. The first page has no cursor. */
+interface PageStart {
+  readonly cursor?: string | undefined;
+  readonly position?: number | undefined;
+}
+
+const FIRST_PAGE: PageStart = { position: 0 };
+
+/** An array answers no total: under a cursor it is one page, not the whole list. */
+function unpackPage<Row>(payload: unknown, counted: boolean): ListPage<Row> {
+  if (Array.isArray(payload)) return { rows: payload as Row[], ...(counted ? { total: payload.length } : {}) };
   const rec = (typeof payload === "object" && payload !== null ? payload : {}) as Record<string, unknown>;
-  if (!Array.isArray(rec.rows)) return { rows: [], total: 0 };
+  if (!Array.isArray(rec.rows)) return { rows: [], ...(counted ? { total: 0 } : {}) };
   return {
     rows: rec.rows as Row[],
     ...(typeof rec.total === "number" ? { total: rec.total } : {}),
@@ -254,7 +272,9 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
   readonly settledSearch: ReturnType<typeof signal<string>>;
   readonly partState = signal<PartState<readonly Row[]>>({ status: "reading" });
   private readonly pageInfo = signal<ListPage<Row> | undefined>(undefined);
-  private readonly cursorTrail = signal<readonly (string | undefined)[]>([]);
+  /** The pages of a cursor list known so far, in order. One opened at a cursor (from its address)
+   *  knows only that page, so back from it is the first page. */
+  private readonly trail: ReturnType<typeof signal<readonly PageStart[]>>;
   private readonly doneRaw = signal<{ action: ListActionSpec; row?: unknown; result?: unknown } | undefined>(undefined);
   readonly pendingConfirm = signal<ListPendingConfirm<Row> | undefined>(undefined);
   readonly pendingForm = signal<ListPendingForm<Row> | undefined>(undefined);
@@ -269,6 +289,10 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
   private lastKept: string;
   private seq = 0;
   private unsubChanged: (() => void) | undefined;
+  private unsubStored: (() => void) | undefined;
+  /** What the store held when this list last read or wrote it. */
+  private lastStored: string | undefined;
+  private writing = false;
 
   constructor(options: EntityListControllerOptions<Row, Filter>) {
     this.options = options;
@@ -291,24 +315,60 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
     this.maxLimit = options.spec.maxLimit ?? Number.POSITIVE_INFINITY;
     this.debounceMs = options.debounceMs ?? DEFAULT_SEARCH_DEBOUNCE_MS;
 
-    const stored = this.adapter?.read(this.gridKey);
-    const sort = stored !== undefined && stored.sort.length > 0
-      ? normalizeSortKeys(stored.sort)
-      : options.spec.defaultSort
-        ? [{ field: options.spec.defaultSort.field, order: options.spec.defaultSort.order }]
-        : [];
-    const initial = createGridState({
+    const initial = this.stateFrom(this.adapter?.read(this.gridKey));
+    this.gridState = signal(initial);
+    this.trail = signal<readonly PageStart[]>([
+      initial.cursor === undefined ? FIRST_PAGE : { cursor: initial.cursor, position: initial.position },
+    ]);
+    this.settledSearch = signal(initial.search ?? "");
+    this.lastKept = keptOf(initial, initial.search);
+    this.references = new ReferenceBatchController({ screens: options.screens, fetcher: options.fetcher });
+    this.unsubChanged = onRecordsChanged(() => { void this.load(); });
+    this.lastStored = JSON.stringify(this.adapter?.read(this.gridKey));
+    this.unsubStored = this.adapter?.subscribe?.(this.gridKey, () => this.takeStored());
+  }
+
+  /** The state a list starts with when nothing is stored. */
+  private defaults(): { sort: GridSortKey[]; pageSize: number } {
+    const sort = this.spec.defaultSort;
+    return { sort: sort ? [{ field: sort.field, order: sort.order }] : [], pageSize: this.initialPageSize };
+  }
+
+  private stateFrom(stored: GridState | undefined): GridState {
+    const defaults = this.defaults();
+    return createGridState({
       ...stored,
-      sort,
-      pageSize: stored?.pageSize ?? this.initialPageSize,
+      sort: stored !== undefined && stored.sort.length > 0 ? normalizeSortKeys(stored.sort) : defaults.sort,
+      pageSize: stored?.pageSize ?? defaults.pageSize,
       ...(this.mode === "cursor" ? { page: undefined } : { cursor: undefined }),
       selection: [],
     });
-    this.gridState = signal(initial);
-    this.settledSearch = signal(initial.search ?? "");
-    this.lastKept = JSON.stringify({ ...initial, search: initial.search ?? "", selection: [] });
-    this.references = new ReferenceBatchController({ screens: options.screens, fetcher: options.fetcher });
-    this.unsubChanged = onRecordsChanged(() => { void this.load(); });
+  }
+
+  /** Something else changed the store (Back and Forward, for the address): the list follows it. */
+  private takeStored(): void {
+    if (this.writing || this.adapter === undefined) return;
+    const stored = this.adapter.read(this.gridKey);
+    const now = JSON.stringify(stored);
+    if (now === this.lastStored) return;
+    this.lastStored = now;
+    if (this.searchTimer !== undefined) {
+      clearTimeout(this.searchTimer);
+      this.searchTimer = undefined;
+    }
+    const next = this.stateFrom(stored);
+    this.gridState.set({ ...next, selection: this.gridState().selection });
+    this.settledSearch.set(next.search ?? "");
+    if (!this.trail().some((p) => p.cursor === next.cursor)) {
+      this.trail.set([next.cursor === undefined ? FIRST_PAGE : { cursor: next.cursor, position: next.position }]);
+    }
+    // It came from the store, so it is not written back.
+    this.lastKept = keptOf(next, next.search);
+    void this.load();
+  }
+
+  private openFn(): OpenFn<any, any> | undefined {
+    return this.screensSig()?.open as OpenFn<any, any> | undefined;
   }
 
   private fetcher(): EntityFetcher | undefined {
@@ -337,7 +397,9 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
 
   readonly offeredActions = computed<readonly ListActionSpec[]>(() => {
     const mode = this.screensSig()?.grid?.rowActions ?? "declared";
-    return offeredListActions(this.spec, this.groupSig(), mode, (p) => this.allowed(p));
+    const open = this.openFn();
+    return offeredListActions(this.spec, this.groupSig(), mode, (p) => this.allowed(p))
+      .filter((a) => a.place === undefined || open === undefined || opensPlace(open, a.place));
   });
   readonly rowActions = computed<readonly ListActionSpec[]>(() => this.offeredActions().filter((a) => a.on === "row"));
   readonly listActions = computed<readonly ListActionSpec[]>(() => this.offeredActions().filter((a) => a.on === "list"));
@@ -346,9 +408,8 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
 
   readonly offersNew = computed<boolean>(() => {
     const create = this.spec.create;
-    const open = this.screensSig()?.open;
     const named = this.spec.groupActions?.[this.groupSig()];
-    return create !== undefined && open !== undefined && this.allowed(create.permission)
+    return create !== undefined && opensPlace(this.openFn(), create.place) && this.allowed(create.permission)
       && (named === undefined || named.includes("create"));
   });
 
@@ -403,12 +464,15 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
     return hidden.length === 0 ? ordered : ordered.filter((c) => !hidden.includes(c.id));
   });
 
-  readonly paging = computed<UiGridPaging>(() => {
+  readonly paging = computed<GridPagingRange>(() => {
     const pageSize = this.pageSize();
     const page = this.page();
     const info = this.pageInfo();
-    const total = this.mode === "count" ? info?.total : undefined;
-    const pageCount = total === undefined ? undefined : Math.max(1, Math.ceil(total / pageSize));
+    const total = info?.total;
+    const shown = info?.rows.length ?? 0;
+    const range = (before: number | undefined): Pick<GridPagingRange, "from" | "to"> =>
+      before === undefined || shown === 0 ? {} : { from: before + 1, to: before + shown };
+    const pageCount = this.mode !== "count" || total === undefined ? undefined : Math.max(1, Math.ceil(total / pageSize));
     const configured = (this.screensSig()?.grid?.pageSizes ?? DEFAULT_PAGE_SIZES).filter((n) => n <= this.maxLimit);
     const pageSizes = configured.includes(pageSize)
       ? configured
@@ -425,33 +489,40 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
       first: () => { this.resetToFirstPage(); void this.load(); },
       setPageSize: (n: number) => {
         this.patchState({ pageSize: n, page: undefined, cursor: undefined });
-        this.cursorTrail.set([]);
+        this.trail.set([FIRST_PAGE]);
         void this.load();
       },
     };
     if (this.mode === "cursor") {
       const cursor = this.gridState().cursor;
       const next = info?.next;
+      const trail = this.trail();
+      const at = trail.findIndex((p) => p.cursor === cursor);
+      const position = cursor === undefined ? 0 : this.gridState().position;
       return {
         ...common,
+        ...range(position),
+        ...(total !== undefined ? { total } : {}),
         hasPrevious: cursor !== undefined,
         hasNext: next !== undefined,
         previous: () => {
-          const trail = this.cursorTrail();
-          this.patchState({ cursor: trail[trail.length - 1] });
-          this.cursorTrail.set(trail.slice(0, -1));
+          const back = trail[at - 1];
+          if (back === undefined) this.resetToFirstPage();
+          else this.patchState({ cursor: back.cursor, position: back.position });
           void this.load();
         },
         next: () => {
           if (next === undefined) return;
-          this.cursorTrail.set([...this.cursorTrail(), cursor]);
-          this.patchState({ cursor: next });
+          const start: PageStart = { cursor: next, position: position === undefined ? undefined : position + shown };
+          this.trail.set([...trail.slice(0, at + 1), start]);
+          this.patchState(start);
           void this.load();
         },
       };
     }
     return {
       ...common,
+      ...range((page - 1) * pageSize),
       page,
       ...(pageCount !== undefined ? { pageCount, total, last: () => goTo(pageCount), goTo } : {}),
       hasPrevious: page > 1,
@@ -464,6 +535,7 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
   readonly rowCount = computed<number>(() => {
     const info = this.pageInfo();
     if (this.mode === "count") return info?.total ?? 0;
+    if (info?.total !== undefined) return info.total;
     return (this.page() - 1) * this.pageSize() + (info?.rows.length ?? 0) + (this.paging().hasNext ? 1 : 0);
   });
 
@@ -567,7 +639,11 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
       ...matching,
       limit: pageSize,
       ...(this.mode === "cursor"
-        ? { withNext: true, ...(cursor !== undefined ? { after: cursor } : {}) }
+        ? {
+            withNext: true,
+            ...(cursor !== undefined ? { after: cursor } : {}),
+            ...(this.options.withTotal ?? this.screensSig()?.grid?.total ?? false ? { withCount: 1 } : {}),
+          }
         : { offset: (page - 1) * pageSize, ...(this.mode === "more" ? { withMore: true } : { withCount: 1 }) }),
     });
   }
@@ -581,15 +657,22 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
 
   private persistState(state: GridState): void {
     if (this.adapter === undefined) return;
-    const kept = JSON.stringify({ ...state, search: this.settledSearch(), selection: [] });
+    const kept = keptOf(state, this.settledSearch());
     if (kept === this.lastKept) return;
     this.lastKept = kept;
-    this.adapter.write(this.gridKey, createGridState(JSON.parse(kept) as GridState));
+    // The store tells of this write too, which is no news to this list.
+    this.writing = true;
+    try {
+      this.adapter.write(this.gridKey, createGridState(JSON.parse(kept) as GridState), this.defaults());
+    } finally {
+      this.writing = false;
+    }
+    if (this.adapter.subscribe !== undefined) this.lastStored = JSON.stringify(this.adapter.read(this.gridKey));
   }
 
   private resetToFirstPage(): void {
     this.patchState({ page: undefined, cursor: undefined });
-    this.cursorTrail.set([]);
+    this.trail.set([FIRST_PAGE]);
   }
 
   /** Fetch the current page and batch-resolve any reference columns. */
@@ -607,7 +690,7 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
     try {
       const payload = await fetcher<unknown>(`${this.spec.path}?${qs}`);
       if (id !== this.seq) return;
-      const got = unpackPage<Row>(payload);
+      const got = unpackPage<Row>(payload, this.mode === "count");
       this.pageInfo.set(got);
       this.partState.set({ status: "ready", data: got.rows });
       // Auto-clamp if deletions or an old URL left `page` past the last page.
@@ -650,7 +733,7 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
       if (this.settledSearch() === value) return;
       this.settledSearch.set(value);
       this.patchState({ page: undefined, cursor: undefined, selection: [] });
-      this.cursorTrail.set([]);
+      this.trail.set([FIRST_PAGE]);
       void this.load();
     };
     if (this.debounceMs <= 0) apply();
@@ -666,7 +749,7 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
       else filters[key] = value;
       return { filters, page: undefined, cursor: undefined, selection: [] };
     });
-    this.cursorTrail.set([]);
+    this.trail.set([FIRST_PAGE]);
     void this.load();
   }
 
@@ -684,14 +767,14 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
 
   clearFilters(): void {
     this.patchState({ filters: {}, page: undefined, cursor: undefined, selection: [] });
-    this.cursorTrail.set([]);
+    this.trail.set([FIRST_PAGE]);
     void this.load();
   }
 
   setFilter(filter: Filter | undefined): void {
     this.filterSig.set(filter);
     this.patchState({ page: undefined, cursor: undefined, selection: [] });
-    this.cursorTrail.set([]);
+    this.trail.set([FIRST_PAGE]);
     void this.load();
   }
 
@@ -699,7 +782,7 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
   setSort(sorting: readonly GridSortKey[]): void {
     const normalized = normalizeSortKeys(sorting);
     this.patchState({ sort: normalized, page: undefined, cursor: undefined });
-    this.cursorTrail.set([]);
+    this.trail.set([FIRST_PAGE]);
     void this.load();
   }
 
@@ -939,8 +1022,7 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
 
   openCreate(): void {
     if (!this.offersNew()) return;
-    const open = this.screensSig()?.open as OpenFn<any, any> | undefined;
-    if (this.spec.create !== undefined) open?.(this.spec.create.place);
+    if (this.spec.create !== undefined) this.openFn()?.(this.spec.create.place);
   }
 
   openRow(row: Row): void {
@@ -949,8 +1031,8 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
       return;
     }
     const view = this.spec.view;
-    const open = this.screensSig()?.open as OpenFn<any, any> | undefined;
-    if (view === undefined || open === undefined || !this.allowed(view.permission)) return;
+    const open = this.openFn();
+    if (view === undefined || open === undefined || !opensPlace(open, view.place) || !this.allowed(view.permission)) return;
     const key = recordKeyOf(row, this.spec.keyFields);
     if (key !== undefined) open(view.place, key);
   }
@@ -998,7 +1080,7 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
       if (empty) return { resolved: { kind: "text", text: "" }, text: "", badge: false };
       const displayed = this.references.display(raw, ref, { draw, open, link: false, surface: "grid" });
       const targetKey = link !== undefined ? resolveLinkKey(row, link.key) : undefined;
-      if (link !== undefined && open !== undefined && (link.key === undefined || targetKey !== undefined)) {
+      if (link !== undefined && open !== undefined && opensPlace(open, link.place) && (link.key === undefined || targetKey !== undefined)) {
         const href = open.href(link.place, targetKey);
         return {
           resolved: { kind: "link", text: displayed.text, href, internal: true },
@@ -1009,7 +1091,7 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
     }
 
     const resolved = resolveGridCellValue(draw, col.id, meta, raw, rec, link !== undefined);
-    if (link !== undefined && open !== undefined && !empty) {
+    if (link !== undefined && open !== undefined && opensPlace(open, link.place) && !empty) {
       const targetKey = resolveLinkKey(row, link.key);
       if (link.key === undefined || targetKey !== undefined) {
         const href = open.href(link.place, targetKey);
@@ -1086,5 +1168,7 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
     }
     this.unsubChanged?.();
     this.unsubChanged = undefined;
+    this.unsubStored?.();
+    this.unsubStored = undefined;
   }
 }

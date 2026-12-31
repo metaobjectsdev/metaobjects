@@ -24,6 +24,7 @@ import {
   recordKeyOf,
   type GridExportFormat,
   type GridPagingMode,
+  type GridPagingRange,
   type GridSortKey,
   type GridState,
   type GridStateAdapter,
@@ -31,7 +32,6 @@ import {
   type RecordKey,
   type ScreensConfig,
   type UiGridControls,
-  type UiGridPaging,
 } from "@metaobjectsdev/runtime-web";
 import { useResolvedGridFetcher } from "./reference-batch.js";
 import { saveExport } from "./save-export.js";
@@ -63,6 +63,9 @@ export interface UseEntityListDataOptions<Filter = Record<string, unknown>> {
   readonly enabled?: boolean | undefined;
   /** Way of paging; default the screens file's `grid.paging`, else `"count"`. */
   readonly paging?: GridPagingMode | undefined;
+  /** Ask for the total too when paging by cursor, in the same request; default the screens file's
+   *  `grid.total`. A total the server sends unasked is always kept. */
+  readonly withTotal?: boolean | undefined;
   /** The fields of the row's key. Without them there is no selection and no paging by cursor. */
   readonly keyFields?: readonly string[] | undefined;
   /** Offer row selection. */
@@ -95,7 +98,7 @@ export interface UseEntityListDataResult<Row> {
   readonly partState: PartState<readonly Row[]>;
   readonly refetch: () => void;
   /** Column filters, paging, selection and column choice, for a grid or for cards. */
-  readonly controls: UiGridControls<Row & object>;
+  readonly controls: UiGridControls<Row & object> & { readonly paging: GridPagingRange };
   /** The selected rows' keys, over all pages. */
   readonly selection: readonly RecordKey[];
   /** Save every row matching the current filters, in the current order, as a file. The
@@ -115,10 +118,10 @@ interface ListPage<Row> {
   readonly next?: string | undefined;
 }
 
-function unpackPage<Row>(payload: unknown): ListPage<Row> {
-  if (Array.isArray(payload)) return { rows: payload as Row[], total: payload.length };
+function unpackPage<Row>(payload: unknown, counted: boolean): ListPage<Row> {
+  if (Array.isArray(payload)) return { rows: payload as Row[], ...(counted ? { total: payload.length } : {}) };
   const rec = (typeof payload === "object" && payload !== null ? payload : {}) as Record<string, unknown>;
-  if (!Array.isArray(rec.rows)) return { rows: [], total: 0 };
+  if (!Array.isArray(rec.rows)) return { rows: [], ...(counted ? { total: 0 } : {}) };
   return {
     rows: rec.rows as Row[],
     ...(typeof rec.total === "number" ? { total: rec.total } : {}),
@@ -126,6 +129,14 @@ function unpackPage<Row>(payload: unknown): ListPage<Row> {
     ...(typeof rec.next === "string" && rec.next !== "" ? { next: rec.next } : {}),
   };
 }
+
+/** Where one page of a cursor list starts. The first page has no cursor. */
+interface PageStart {
+  readonly cursor?: string | undefined;
+  readonly position?: number | undefined;
+}
+
+const FIRST_PAGE: PageStart = { position: 0 };
 
 function resolveUpdate<T>(update: T | ((prev: T) => T), prev: T): T {
   return typeof update === "function" ? (update as (prev: T) => T)(prev) : update;
@@ -158,21 +169,28 @@ export function useEntityListData<Row = Record<string, unknown>, Filter = Record
   const mode: GridPagingMode = askedMode === "cursor" && !hasKey ? "more" : askedMode;
   const initialPageSize = opts.pageSize ?? gridConfig?.defaultPageSize ?? DEFAULT_PAGE_SIZE;
 
-  const [grid, setGrid] = useState<GridState>(() => {
-    const stored = adapter?.read(gridKey);
-    const sort = stored !== undefined && stored.sort.length > 0
-      ? stored.sort.slice(0, MAX_SORT_KEYS)
-      : opts.defaultSort ? [{ field: opts.defaultSort.field, order: opts.defaultSort.order }] : [];
-    return createGridState({
+  /** The state a list starts with when nothing is stored. */
+  const defaults = {
+    sort: opts.defaultSort ? [{ field: opts.defaultSort.field, order: opts.defaultSort.order }] : [],
+    pageSize: initialPageSize,
+  };
+  const stateFrom = (stored: GridState | undefined): GridState =>
+    createGridState({
       ...stored,
-      sort,
-      pageSize: stored?.pageSize ?? initialPageSize,
+      sort: stored !== undefined && stored.sort.length > 0 ? stored.sort.slice(0, MAX_SORT_KEYS) : defaults.sort,
+      pageSize: stored?.pageSize ?? defaults.pageSize,
       // A page number means nothing to a cursor list, and a cursor nothing to the others.
       ...(mode === "cursor" ? { page: undefined } : { cursor: undefined }),
       selection: [],
     });
-  });
-  const [cursorTrail, setCursorTrail] = useState<readonly (string | undefined)[]>([]);
+  const [grid, setGrid] = useState<GridState>(() => stateFrom(adapter?.read(gridKey)));
+  // The pages known so far, in order. A list opened at a cursor (from its address) knows only
+  // that one, so back from it is the first page.
+  const [trail, setTrail] = useState<readonly PageStart[]>(() => [
+    grid.cursor === undefined ? FIRST_PAGE : { cursor: grid.cursor, position: grid.position },
+  ]);
+  /** Counts the times the state was taken from its store again. */
+  const [taken, setTaken] = useState(0);
   const [reloadTick, setReloadTick] = useState(0);
   const [result, setResult] = useState<{ partState: PartState<readonly Row[]>; page: ListPage<Row> | undefined }>({
     partState: { status: "reading" },
@@ -183,23 +201,24 @@ export function useEntityListData<Row = Record<string, unknown>, Filter = Record
   const pageSize = Math.min(grid.pageSize ?? initialPageSize, maxLimit);
   const page = grid.page ?? 1;
   const search = grid.search ?? "";
-  const { search: sentSearch, filters: sentFilters } = useSettled({ search, filters: grid.filters });
+  const { search: sentSearch, filters: sentFilters } = useSettled({ search, filters: grid.filters }, undefined, taken);
 
   const patch = useCallback((change: Partial<GridState> | ((prev: GridState) => Partial<GridState>)) => {
     setGrid((prev) => createGridState({ ...prev, ...(typeof change === "function" ? change(prev) : change) }));
   }, []);
   const firstPage = useCallback(() => {
     patch({ page: undefined, cursor: undefined });
-    setCursorTrail([]);
+    setTrail([FIRST_PAGE]);
   }, [patch]);
 
   const filterKey = JSON.stringify([opts.presetFilter ?? null, opts.filter ?? null]);
   const matchKey = JSON.stringify([filterKey, sentFilters, sentSearch]);
   const orderKey = JSON.stringify([grid.sort, pageSize]);
-  const [seen, setSeen] = useState({ matchKey, orderKey });
-  if (seen.matchKey !== matchKey || seen.orderKey !== orderKey) {
-    setSeen({ matchKey, orderKey });
-    firstPage();
+  const [seen, setSeen] = useState({ matchKey, orderKey, taken });
+  if (seen.matchKey !== matchKey || seen.orderKey !== orderKey || seen.taken !== taken) {
+    setSeen({ matchKey, orderKey, taken });
+    // A state taken from its store brings its own page.
+    if (seen.taken === taken) firstPage();
     // A selected row that no longer matches must not be acted on unseen.
     if (seen.matchKey !== matchKey && grid.selection.length > 0) patch({ selection: [] });
   }
@@ -226,25 +245,65 @@ export function useEntityListData<Row = Record<string, unknown>, Filter = Record
   }, [matchKey, grid.sort, textSortKey]);
 
   const cursor = grid.cursor;
+  const withTotal = opts.withTotal ?? gridConfig?.total ?? false;
   const qs = useMemo(
     () =>
       buildFilterQs({
         ...matching,
         limit: pageSize,
         ...(mode === "cursor"
-          ? { withNext: true, ...(cursor !== undefined ? { after: cursor } : {}) }
+          ? { withNext: true, ...(cursor !== undefined ? { after: cursor } : {}), ...(withTotal ? { withCount: 1 } : {}) }
           : { offset: (page - 1) * pageSize, ...(mode === "more" ? { withMore: true } : { withCount: 1 }) }),
       }),
-    [matching, mode, pageSize, page, cursor],
+    [matching, mode, pageSize, page, cursor, withTotal],
   );
 
   // The adapter holds what a person would want back, which a selection is not.
   const kept = JSON.stringify({ ...grid, search: sentSearch, filters: sentFilters, selection: [] });
   const keptRef = useRef(kept);
+  /** What the store held when this list last read or wrote it. */
+  const storedRef = useRef<string | undefined>(undefined);
+  const writingRef = useRef(false);
+  const defaultsRef = useRef(defaults);
+  const takeRef = useRef<(stored: GridState | undefined) => void>(() => {});
+  useEffect(() => {
+    defaultsRef.current = defaults;
+    takeRef.current = (stored) => {
+      const next = stateFrom(stored);
+      setGrid({ ...next, selection: grid.selection });
+      setTrail((prev) =>
+        prev.some((p) => p.cursor === next.cursor)
+          ? prev
+          : [next.cursor === undefined ? FIRST_PAGE : { cursor: next.cursor, position: next.position }]);
+      setTaken((n) => n + 1);
+      // It came from the store, so it is not written back.
+      keptRef.current = JSON.stringify({ ...next, search: next.search ?? "", filters: next.filters, selection: [] });
+    };
+  });
+  useEffect(() => {
+    if (adapter?.subscribe === undefined) return;
+    storedRef.current = JSON.stringify(adapter.read(gridKey));
+    return adapter.subscribe(gridKey, () => {
+      if (writingRef.current) return;
+      const stored = adapter.read(gridKey);
+      const now = JSON.stringify(stored);
+      if (now === storedRef.current) return;
+      storedRef.current = now;
+      takeRef.current(stored);
+    });
+  }, [adapter, gridKey]);
   useEffect(() => {
     if (adapter === undefined || keptRef.current === kept) return;
     keptRef.current = kept;
-    adapter.write(gridKey, createGridState(JSON.parse(kept) as GridState));
+    const state = createGridState(JSON.parse(kept) as GridState);
+    // The store tells of this write too, which is no news to this list.
+    writingRef.current = true;
+    try {
+      adapter.write(gridKey, state, defaultsRef.current);
+    } finally {
+      writingRef.current = false;
+    }
+    if (adapter.subscribe !== undefined) storedRef.current = JSON.stringify(adapter.read(gridKey));
   }, [adapter, gridKey, kept]);
 
   const enabled = opts.enabled !== false && fetcher !== undefined;
@@ -259,7 +318,7 @@ export function useEntityListData<Row = Record<string, unknown>, Filter = Record
     fetcher<unknown>(`${opts.path}?${qs}`).then(
       (payload) => {
         if (cancelled) return;
-        const got = unpackPage<Row>(payload);
+        const got = unpackPage<Row>(payload, mode === "count");
         setResult({ partState: { status: "ready", data: got.rows }, page: got });
       },
       (err) => {
@@ -278,8 +337,9 @@ export function useEntityListData<Row = Record<string, unknown>, Filter = Record
   // An action on another part of the page may have changed these rows.
   useEffect(() => onRecordsChanged(refetch), [refetch]);
 
-  const total = mode === "count" ? result.page?.total : undefined;
-  const pageCount = total === undefined ? undefined : Math.max(1, Math.ceil(total / pageSize));
+  // An array answers no total: under a cursor it is one page, not the whole list.
+  const total = result.page?.total;
+  const pageCount = mode !== "count" || total === undefined ? undefined : Math.max(1, Math.ceil(total / pageSize));
 
   // The last rows of the last page were deleted, or an old address names a page that is gone.
   const beyondEnd = result.partState.status === "ready" && pageCount !== undefined && page > pageCount;
@@ -287,33 +347,42 @@ export function useEntityListData<Row = Record<string, unknown>, Filter = Record
     if (beyondEnd) patch({ page: pageCount });
   }, [beyondEnd, pageCount, patch]);
 
-  const paging = useMemo<UiGridPaging>(() => {
+  const paging = useMemo<GridPagingRange>(() => {
     const next = result.page?.next;
+    const shown = result.page?.rows.length ?? 0;
     const configured = (gridConfig?.pageSizes ?? DEFAULT_PAGE_SIZES).filter((n) => n <= maxLimit);
     const pageSizes = configured.includes(pageSize)
       ? configured
       : [...configured, pageSize].sort((a, b) => a - b);
     const goTo = (n: number): void => patch({ page: Math.min(Math.max(1, Math.trunc(n)), pageCount ?? n) });
     const common = { mode, pageSize, pageSizes, first: firstPage, setPageSize: (n: number) => patch({ pageSize: n }) };
+    const range = (before: number | undefined): Pick<GridPagingRange, "from" | "to"> =>
+      before === undefined || shown === 0 ? {} : { from: before + 1, to: before + shown };
     if (mode === "cursor") {
+      const at = trail.findIndex((p) => p.cursor === cursor);
+      const position = cursor === undefined ? 0 : grid.position;
       return {
         ...common,
+        ...range(position),
+        ...(total !== undefined ? { total } : {}),
         hasPrevious: cursor !== undefined,
         hasNext: next !== undefined,
-        // A list opened at a cursor (from its address) has no trail: back is the first page.
         previous: () => {
-          patch({ cursor: cursorTrail[cursorTrail.length - 1] });
-          setCursorTrail(cursorTrail.slice(0, -1));
+          const back = trail[at - 1];
+          if (back === undefined) firstPage();
+          else patch({ cursor: back.cursor, position: back.position });
         },
         next: () => {
           if (next === undefined) return;
-          setCursorTrail([...cursorTrail, cursor]);
-          patch({ cursor: next });
+          const start: PageStart = { cursor: next, position: position === undefined ? undefined : position + shown };
+          setTrail([...trail.slice(0, at + 1), start]);
+          patch(start);
         },
       };
     }
     return {
       ...common,
+      ...range((page - 1) * pageSize),
       page,
       ...(pageCount !== undefined
         ? { pageCount, total, last: () => goTo(pageCount), goTo }
@@ -323,7 +392,7 @@ export function useEntityListData<Row = Record<string, unknown>, Filter = Record
       previous: () => goTo(page - 1),
       next: () => goTo(page + 1),
     };
-  }, [mode, pageSize, maxLimit, page, cursor, cursorTrail, pageCount, total, result.page, gridConfig, patch, firstPage]);
+  }, [mode, pageSize, maxLimit, page, cursor, grid.position, trail, pageCount, total, result.page, gridConfig, patch, firstPage]);
 
   const selectable = opts.selectable === true && hasKey;
   const keyFieldsKey = keyFields?.join(",");
@@ -351,7 +420,7 @@ export function useEntityListData<Row = Record<string, unknown>, Filter = Record
     };
   }, [selectable, keyFieldsKey, grid.selection, patch]);
 
-  const controls = useMemo<UiGridControls<Row & object>>(
+  const controls = useMemo<UseEntityListDataResult<Row>["controls"]>(
     () => ({
       filters: grid.filters,
       setFilter: (field, value) =>
@@ -430,7 +499,7 @@ export function useEntityListData<Row = Record<string, unknown>, Filter = Record
 
   return {
     data: result.page?.rows ?? [],
-    rowCount: mode === "count"
+    rowCount: mode === "count" || total !== undefined
       ? (total ?? 0)
       : (page - 1) * pageSize + (result.page?.rows.length ?? 0) + (paging.hasNext ? 1 : 0),
     state: { sorting, pagination, columnFilters },

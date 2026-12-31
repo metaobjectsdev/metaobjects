@@ -166,6 +166,10 @@ describe("catalog declarations are resolved against what the generators emit", (
     //                   or `app.client @shell` frame; this fixture declares neither, by design, so
     //                   existing models without places generate byte-for-byte what they did before.
     //                   codegen-ts-tanstack's screens-routes test suite compiles and runs its output.
+    //   screens-pages   writes the pages around the lists, records and forms of the same run, and
+    //                   only for a model with view groups or places; run alone over this fixture it
+    //                   has nothing to page. codegen-ts-tanstack's screens-pages tests check its
+    //                   output, and examples/lists-and-pages compiles it and runs it in a browser.
     const silent = [...emissions.entries()].filter(([, e]) => e.size === 0).map(([n]) => n).sort();
     expect(silent).toEqual([
       "agent-docs",
@@ -180,6 +184,7 @@ describe("catalog declarations are resolved against what the generators emit", (
       "requirements",
       "rules-names",
       "screen-map",
+      "screens-pages",
       "screens-routes",
       "shared-model",
       "template",

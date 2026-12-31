@@ -1,7 +1,7 @@
 # UI catalog and component maps (TypeScript)
 
 The generated client tier is the React generators (`formFile()`, `recordFile()`, `screensModelFile()`), the grid and route generators
-(`tanstackGrid()`, `tanstackGridHook()`, `screensRoutes()`) and the hooks generator (`tanstackQuery()`). It writes
+(`tanstackGrid()`, `tanstackGridHook()`, `screensRoutes()`, `screensPages()`) and the hooks generator (`tanstackQuery()`). It writes
 its markup through a **component map**: one module in your app that names the component to use
 for each piece of the screen. Change the look by changing that module. You never edit a
 generator to restyle.
@@ -181,6 +181,9 @@ To generate a list, record, create, edit, and delete app shell over the same com
 (using `Frame`, `Page`, `Panel`, `Record`, `Action`, `Notice`, and `DataGrid`), declare a
 frame `place.page` and `app.client @shell` in your model and wire `screensRoutes()`. See
 [`screens-shared-file.md#generating-places-menus-canopen-and-routes-screens-routes`](screens-shared-file.md#generating-places-menus-canopen-and-routes-screens-routes).
+
+For pages around the generated list and record without a frame in the model, see
+[`screens-pages.md`](screens-pages.md).
 
 ## Scope
 

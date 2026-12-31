@@ -26,6 +26,7 @@ import {
   type UiActionProps,
   type UiNoticeProps,
   type UiPanelProps,
+  opensPlace,
 } from "@metaobjectsdev/runtime-web";
 import { useResolvedEntityFetcher } from "./record-runtime.js";
 import { useOptionalScreens } from "./screens-context.js";
@@ -189,7 +190,7 @@ export function useRecordActions(
   const allowed = (permission: string | undefined): boolean =>
     permission === undefined || (can !== undefined ? can(permission) : spec.guarded !== true);
   const offered = spec.actions.filter((a) =>
-    allowed(a.permission) && isActionOffered(a.when, record) && (a.place === undefined || open !== undefined));
+    allowed(a.permission) && isActionOffered(a.when, record) && (a.place === undefined || opensPlace(open, a.place)));
   const question = (action: RecordActionSpec): string | undefined =>
     action.confirm === true ? t(`${action.word}.confirm`, record) : undefined;
 

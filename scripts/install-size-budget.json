@@ -1,6 +1,6 @@
 {
   "platform": "linux-x64",
-  "budgetBytes": 37350000,
+  "budgetBytes": 37620000,
   "slackBytes": 2097152,
   "history": [
     {
@@ -26,6 +26,14 @@
       "measuredBytes": 37151074,
       "reason": "Feature growth of 1.4.0 since #947 (call timers in more languages, the timings endpoint, screens, two-part keys). Declaration maps stay. The margin over the measurement is 0.2 MB.",
       "ruling": "Firstmate, 2026-12-28"
+    },
+    {
+      "date": "2026-12-30",
+      "from": 37350000,
+      "to": 37620000,
+      "measuredBytes": 37421413,
+      "reason": "Feature growth of 1.4.1: list and record pages and guided forms. Declaration maps stay. The margin over the measurement is 0.2 MB.",
+      "ruling": "Firstmate, 2026-12-30"
     }
   ]
 }

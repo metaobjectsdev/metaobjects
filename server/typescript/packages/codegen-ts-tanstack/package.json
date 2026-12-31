@@ -46,7 +46,8 @@
   },
   "dependencies": {
     "@metaobjectsdev/metadata": "workspace:*",
-    "@metaobjectsdev/codegen-ts": "workspace:*"
+    "@metaobjectsdev/codegen-ts": "workspace:*",
+    "@metaobjectsdev/codegen-ts-react": "workspace:*"
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.0",

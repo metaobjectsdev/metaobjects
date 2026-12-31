@@ -70,3 +70,34 @@ export {
   useImageUploadAdapter,
   type ImageUploadAdapterProviderProps,
 } from "./image-adapter-provider.js";
+export {
+  RecordPage,
+  type RecordFact,
+  type RecordPageProps,
+  type RecordPageSlots,
+  type RecordPageSpec,
+  type RecordTab,
+  type RecordTabContext,
+  type RecordTabSpec,
+} from "./record-page.js";
+export {
+  FormPage,
+  ListPage,
+  RecordDrawer,
+  ScreenRoutes,
+  joinListHooks,
+  useOpenRecord,
+  type FormPageProps,
+  type FormPageSlots,
+  type FormPageSpec,
+  type ListPageProps,
+  type ListPageSlots,
+  type ListPageSpec,
+  type OpenRowHooks,
+  type RecordDrawerProps,
+  type ScreenRoutePageProps,
+  type ScreenRoutesProps,
+  type UseOpenRecordOptions,
+  type UseOpenRecordResult,
+} from "./list-page.js";
+export { useAddressParameter } from "./page-kit.js";

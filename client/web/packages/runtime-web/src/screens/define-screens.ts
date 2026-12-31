@@ -1,13 +1,15 @@
 // `defineScreens({...})` — the one shared file per app and target (§7.1).
 //
-// Holds the ten fields of section 7.1: `fetcher`, `baseUrl`, `can`, `open`, `pages`,
+// Holds the fields of section 7.1: `fetcher`, `baseUrl`, `can`, `open`, `pages`, `page`,
 // `parts`, `draw`, `grid`, `form`, `words`. There is no `menu` key (the menu is the
 // frame's `opens` in the model) and no `places` key (`pages` binds a place to its
 // component and optional address). `defineScreens` returns the typed value and does
 // nothing else.
 
+import type { PagePresentation } from "./page-presentation.js";
 import type { FormTestId, FormWords } from "./form-messages.js";
 import type { EntityFetcher } from "../fetcher.js";
+import type { GridPresentation } from "./grid-presentation.js";
 import type { GridStateAdapter, StorageLike } from "./grid-state.js";
 import type { OpenFn } from "./place.js";
 import type { WordsTable } from "./words.js";
@@ -118,10 +120,15 @@ export type GridRowActionsMode = "all" | "declared" | "none";
 /** App-wide grid defaults in `defineScreens({ grid })`. */
 export interface ScreenGridConfig {
   readonly paging?: GridPagingMode | undefined;
+  /** Ask the server for the total too when a list pages by cursor (`withCount=1` in the same
+   *  request). Without it a list shows a total only when the server sends one unasked. */
+  readonly total?: boolean | undefined;
   readonly pageSizes?: readonly number[] | undefined;
   readonly defaultPageSize?: number | undefined;
   readonly state?: GridStateAdapter | undefined;
   readonly rowActions?: GridRowActionsMode | undefined;
+  /** How every list draws its table: class names, test ids, phone cards. A list's own wins over it. */
+  readonly table?: GridPresentation | undefined;
 }
 
 /** Persistence adapter for unsaved form drafts (`form.draft`). */
@@ -284,6 +291,8 @@ export interface ScreensConfig<M extends ScreenModelSpec = ScreenModelSpec> {
   readonly parts?: PartsOf<M> | undefined;
   readonly draw?: ScreenDraw<DrawKeyOf<M>, RenderOf<M>> | undefined;
   readonly grid?: ScreenGridConfig | undefined;
+  /** How the generated list pages, record pages and drawers look. */
+  readonly page?: PagePresentation | undefined;
   readonly form?: ScreenFormConfig | undefined;
   readonly words?: (WordsTable<WordKeyOf<M>, WordRecordsOf<M>> & FormWordsOf<M>) | undefined;
 }

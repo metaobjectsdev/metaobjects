@@ -53,6 +53,7 @@ docs/
 │   ├── image-upload.md              # view.image form control (TS-web)
 │   ├── ui-catalog.md                # UI catalog and component maps (TS-web)
 │   ├── screens-shared-file.md       # Shared screen file (`defineScreens`, `Place`, `webOpen`, `GridState`, `PartState`, `words`; TS-web)
+│   ├── screens-pages.md             # Whole pages: list page, record page, drawer, tabs, addresses (`webScreens()`; TS-web)
 │   ├── screens-target-guide.md      # How to implement screens in another framework (five points + target test kit)
 │   ├── metadata-sources.md          # where metadata comes from: sources, scope, discovery
 │   ├── metadata-dependencies.md     # building on a metadata model published elsewhere (FR-023)
@@ -115,6 +116,7 @@ this tree is documentation, not the source of truth.
 | Generate zero-dependency TypeScript codecs for local JSON, JSON Lines, and `key=value` files and wire Node file I/O + Bash/`jq` validation | [`recipes/read-and-write-record-files.md`](recipes/read-and-write-record-files.md) |
 | Restyle the generated forms, grids, and screens with your own components (`componentMap`; TypeScript) | [`features/ui-catalog.md`](features/ui-catalog.md) |
 | Configure a web app's shared screen file (`defineScreens`, `Place`, `webOpen`, `GridState`, `PartState`, `words`, catalog v1 parts; TypeScript) | [`features/screens-shared-file.md`](features/screens-shared-file.md) |
+| Get whole pages for your entities: a list page, a record page, a side drawer, related-list tabs and their addresses (`webScreens()`, `routeFetcher`; React) | [`features/screens-pages.md`](features/screens-pages.md) |
 | Implement MetaObjects screens in another UI framework (the five target points, reference + Angular examples, and target test kit) | [`features/screens-target-guide.md`](features/screens-target-guide.md) |
 | Order events, history replacement, live updates, and browser tests for hand-written screens around generated lists and forms | [`recipes/screen-events.md`](recipes/screen-events.md) |
 | Export the reporting vocabulary to Cube (`cube-model`: cubes, joins, rollups; the `cube` lane that checks it against a real Cube) | [`features/cube-export.md`](features/cube-export.md) |

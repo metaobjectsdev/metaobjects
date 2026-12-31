@@ -6,7 +6,7 @@
 
 import type { EntityFetcher } from "../fetcher.js";
 import { formatFieldValue, type FormatFieldValueOptions } from "../format-value.js";
-import type { OpenFn, KeyPrimitive, RecordKey } from "./place.js";
+import { opensPlace, type OpenFn, type KeyPrimitive, type RecordKey } from "./place.js";
 import { lookupWordOverride, type AnyWordsTable } from "./form-helpers.js";
 import { partStateFromError } from "./part-state.js";
 import { humanizeWord } from "./words.js";
@@ -199,7 +199,7 @@ export function openAfterAction(
   result: unknown,
   record: unknown,
 ): boolean {
-  if (opens === undefined || open === undefined) return false;
+  if (opens === undefined || open === undefined || !opensPlace(open, opens.place)) return false;
   const source = opens.from === "result" ? result : record;
   open(
     opens.place,

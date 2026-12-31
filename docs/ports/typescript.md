@@ -1385,7 +1385,8 @@ adopter-owned `security.harness.ts`):
 `iamPolicyFile()` (stable name `iam-policy`, ejectable via `meta eject iam-policy`) writes the
 `policy` the generated service and guarded routes ask, answered from the
 [`iam` library](../features/libraries.md#iam-the-generated-policy)'s roles, and the list of every
-permission the model asks about. With it in the run, `securityTests()` also emits
+permission the model asks about. `policy.forRequest()` gives the form for one request, which reads a
+person's permissions once however many questions it is asked. With it in the run, `securityTests()` also emits
 `security/policy.test.ts`, which proves the policy on your test database. Its one option, `target`,
 must name the target that holds the entity modules. TypeScript only.
 

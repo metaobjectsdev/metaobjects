@@ -2,7 +2,7 @@ import { computed, signal, type WritableSignal } from "@angular/core";
 import {
   MAX_REFERENCE_BATCH_SIZE, NO_FETCHER_MESSAGE, buildFilterQs, chunkReferenceIds,
   createWords, encodeRecordKey, extractListRows, fetchReferenceRows, lookupWordOverride,
-  onRecordsChanged, partStateFromError, webOpen,
+  onRecordsChanged, opensPlace, partStateFromError, webOpen,
   type AnyWordsTable, type DrawRenderer, type EntityFetcher, type KeyPrimitive,
   type OpenFn, type PartState, type RecordKey, type ReferenceTargetSpec,
   type ScreenDraw, type ScreensConfig,
@@ -121,12 +121,14 @@ export class RelatedListController<Row = Readonly<Record<string, unknown>>> {
       ?? this.opts.title;
   });
   readonly emptyMessage = computed(() => createWords({ words: this.screensSig()?.words as never })(`${this.opts.targetEntity}.${this.opts.targetGroup ?? "list"}.empty`));
-  readonly canSeeAll = computed(() => this.opts.backRefField !== undefined && this.spec().parentId !== undefined && this.state().status !== "refused");
+  readonly canSeeAll = computed(() => this.opts.backRefField !== undefined && this.spec().parentId !== undefined && this.state().status !== "refused"
+    && opensPlace(this.openFn(), `${this.opts.targetEntity}.list`));
   readonly seeAllHref = computed(() => this.canSeeAll()
-    ? ((this.screensSig()?.open as OpenFn<string> | undefined) ?? fallbackOpen).href(`${this.opts.targetEntity}.list`, undefined, { filter: { [this.opts.backRefField!]: this.spec().parentId } })
+    ? this.openFn().href(`${this.opts.targetEntity}.list`, undefined, { filter: { [this.opts.backRefField!]: this.spec().parentId } })
     : undefined);
   readonly canCreate = computed(() => {
     if (this.state().status === "refused" || this.opts.createEntity === undefined || this.spec().parentId === undefined) return false;
+    if (!opensPlace(this.openFn(), `${this.opts.createEntity}.create`)) return false;
     const can = this.screensSig()?.can as ((p: string) => boolean) | undefined;
     return can === undefined || this.opts.createPermission === undefined || can(this.opts.createPermission);
   });
@@ -143,6 +145,8 @@ export class RelatedListController<Row = Readonly<Record<string, unknown>>> {
     this.fetcher = resolveAngularFetcher(opts.screens, opts.fetcher);
     this.unsub = onRecordsChanged(() => { void this.load(); });
   }
+
+  private openFn(): OpenFn<string> { return (this.screensSig()?.open as OpenFn<string> | undefined) ?? fallbackOpen; }
 
   async load(spec: RelatedListFetchSpec = this.spec()): Promise<void> {
     this.spec.set(spec);
@@ -176,11 +180,13 @@ export class RelatedListController<Row = Readonly<Record<string, unknown>>> {
   seeAll(): void { if (this.canSeeAll()) (this.screensSig()?.open as OpenFn<string> | undefined)?.(`${this.opts.targetEntity}.list`, undefined, { filter: { [this.opts.backRefField!]: this.spec().parentId } }); }
   create(): void {
     if (!this.canCreate() || this.opts.createEntity === undefined) return;
-    ((this.screensSig()?.open as OpenFn<string> | undefined) ?? fallbackOpen)(`${this.opts.createEntity}.create`, undefined, this.opts.createParentField !== undefined ? { [this.opts.createParentField]: this.spec().parentId } : undefined);
+    this.openFn()(`${this.opts.createEntity}.create`, undefined, this.opts.createParentField !== undefined ? { [this.opts.createParentField]: this.spec().parentId } : undefined);
   }
   openRow(row: Readonly<Record<string, unknown>>): void {
     const pk = row[this.opts.targetPkField];
-    if (typeof pk === "string" || typeof pk === "number") (this.screensSig()?.open as OpenFn<string> | undefined)?.(`${this.opts.targetEntity}.view`, pk);
+    const place = `${this.opts.targetEntity}.view`;
+    if (!opensPlace(this.openFn(), place)) return;
+    if (typeof pk === "string" || typeof pk === "number") (this.screensSig()?.open as OpenFn<string> | undefined)?.(place, pk);
   }
   destroy(): void { this.token += 1; this.unsub(); }
 }
@@ -251,9 +257,11 @@ export class ReferenceBatchController {
     const text = parts.length > 0 ? parts.join(" ") : String(value);
     if (!opts.link || (typeof value !== "string" && typeof value !== "number")) return { text };
     const place = `${target.entity}.view`;
+    const open = (opts.open as OpenFn<string> | undefined) ?? fallbackOpen;
+    if (!opensPlace(open, place)) return { text };
     return {
       text,
-      href: ((opts.open as OpenFn<string> | undefined) ?? fallbackOpen).href(place, value),
+      href: open.href(place, value),
       ...(opts.open !== undefined ? { open: () => opts.open!(place, value) } : {}),
     };
   }

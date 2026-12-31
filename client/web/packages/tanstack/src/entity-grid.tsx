@@ -1,114 +1,19 @@
+// A list's table as markup: `useGridTable` drawn with a `<table>`, or as cards on a phone.
+
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
-  Fragment,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type MouseEvent,
-  type ReactNode,
-} from "react";
-import {
-  useReactTable,
-  getCoreRowModel,
-  flexRender,
-  type CellContext,
-  type ColumnDef,
-  type SortingState,
-  type PaginationState,
-  type ColumnFiltersState,
-  type OnChangeFn,
-} from "@tanstack/react-table";
-import {
-  formatFieldValue,
-  resolveDraw,
-  type DrawRenderer,
-  type GridConfig,
-  type KeyPrimitive,
-  type OpenFn,
-  type RecordKey,
-  type ReferenceTargetSpec,
-  type ScreenDraw,
-  type ScreensConfig,
-  type UiColumnFilterSpec,
-  type UiGridControls,
+  narrowerThan,
+  type GridPart,
+  type GridPartAttributes,
+  type GridPartContext,
 } from "@metaobjectsdev/runtime-web";
-import { useCellRenderers } from "./cell-renderer-provider.js";
-import { defaultCellRenderers } from "./cell-renderers.js";
 import { ColumnFilter } from "./column-filter.js";
-import { ColumnMenu, GridPager, orderColumns } from "./grid-controls.js";
-import { useGridReferenceLookup, type GridReferenceColumn } from "./reference-batch.js";
-import { useOptionalScreens } from "./screens-context.js";
-import { MAX_SORT_KEYS, entryField } from "./use-entity-list.js";
+import { ColumnMenu, GridPager, SimplePager } from "./grid-controls.js";
+import { useGridTable, type EntityGridProps, type GridTable, type GridTableRow } from "./use-grid-table.js";
 
-export interface EntityGridState {
-  sorting: SortingState;
-  pagination: PaginationState;
-  columnFilters: ColumnFiltersState;
-}
+export { placeAnchor } from "./use-grid-table.js";
+export type { EntityGridProps, EntityGridState, GridCellLink } from "./use-grid-table.js";
 
-export interface EntityGridProps<T> {
-  columns:  ColumnDef<T>[];
-  grid:     GridConfig;
-  /** The single server page of rows. */
-  data:     T[];
-  /** Total rows matching the filter (server-supplied; drives page count). Not known yet when
-   *  `undefined`, or when 0 while `isLoading` is true; any other 0 is a real total of 0. */
-  rowCount: number | undefined;
-  /** Controlled state — owned by the parent / generated grid hook. */
-  state:    EntityGridState;
-  onSortingChange:       OnChangeFn<SortingState>;
-  onPaginationChange:    OnChangeFn<PaginationState>;
-  onColumnFiltersChange: OnChangeFn<ColumnFiltersState>;
-  /** Optional free-text search — input renders iff onSearchChange is supplied. */
-  search?:         string | undefined;
-  onSearchChange?: ((value: string) => void) | undefined;
-  isLoading?:  boolean | undefined;
-  error?:      Error | null | undefined;
-  emptyState?: ReactNode;
-  onRowClick?: ((row: T) => void) | undefined;
-  actions?:    ((row: T) => ReactNode) | undefined;
-  /** Per-column cell overrides keyed by the column's entry text (`col.id`, e.g. `"id"`, `"id.link"`). Wins over `draw` and `CellRendererProvider`. */
-  cells?:      Partial<Record<string, (row: T, value: unknown) => ReactNode>> | undefined;
-  /** App-wide value drawings (`defineScreens({ draw })`), overriding default cell renderers. */
-  draw?:       ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined;
-  /** The screens file to read `fetcher`, `baseUrl`, `open` and `draw` from; defaults to `<ScreensProvider>`. */
-  screens?:    ScreensConfig<any> | undefined;
-  /** Column filters, paging, selection and column choice of a whole list. Without it the grid
-   *  draws the search box, sorting and the plain pager. */
-  controls?: UiGridControls<T> | undefined;
-  className?:           string;
-  headerClassName?:     string;
-  rowClassName?:        string;
-  cellClassName?:       string;
-  paginationClassName?: string;
-  searchClassName?:     string;
-}
-
-/** Where a cell's link goes: a place, and the row field (or fields) that hold its key. */
-export interface GridCellLink {
-  readonly place: string;
-  readonly key?: string | readonly string[] | undefined;
-}
-
-/** What the generated columns carry in `meta`. */
-interface GridColumnMeta {
-  readonly view?: string | undefined;
-  readonly renderer?: string | undefined;
-  readonly reference?: ReferenceTargetSpec | undefined;
-  readonly link?: GridCellLink | undefined;
-  readonly filter?: UiColumnFilterSpec | undefined;
-  readonly sortable?: boolean | undefined;
-  readonly width?: number | undefined;
-  readonly currency?: string | undefined;
-  readonly locale?: string | undefined;
-}
-
-const ACTIONS_COLUMN = "__actions";
-
-type CellDraw<T extends object> = (ctx: CellContext<T, unknown>) => ReactNode;
-const INTERACTIVE = "a,button,input,select,textarea,label,dialog,[role=dialog]";
 const PLAIN_BUTTON = {
   font: "inherit",
   color: "inherit",
@@ -118,57 +23,10 @@ const PLAIN_BUTTON = {
   textAlign: "inherit",
   cursor: "pointer",
 } as const;
-
-function metaOf(col: { meta?: unknown }): GridColumnMeta {
-  return (col.meta ?? {}) as GridColumnMeta;
-}
-
-function accessorOf(col: object): string | undefined {
-  const key = (col as { accessorKey?: unknown }).accessorKey;
-  return typeof key === "string" ? key : undefined;
-}
-
-function columnKey<T>(col: ColumnDef<T>): string | undefined {
-  return col.id ?? accessorOf(col);
-}
-
-function linkKey(row: object, key: string | readonly string[] | undefined): RecordKey | undefined {
-  if (key === undefined) return undefined;
-  const rec = row as Record<string, unknown>;
-  if (typeof key === "string") {
-    const v = rec[key];
-    return typeof v === "string" || typeof v === "number" ? v : undefined;
-  }
-  const out: Record<string, KeyPrimitive> = {};
-  for (const k of key) {
-    const v = rec[k];
-    if (typeof v !== "string" && typeof v !== "number") return undefined;
-    out[k] = v;
-  }
-  return out;
-}
-
-/** A real link to a place: a plain click opens it in the app, any other click is the browser's. */
-export function placeAnchor(
-  open: OpenFn<any, any>,
-  place: string,
-  key: RecordKey | undefined,
-  content: ReactNode,
-): ReactNode {
-  return (
-    <a
-      href={open.href(place, key)}
-      onClick={(e) => {
-        e.stopPropagation();
-        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-        e.preventDefault();
-        open(place, key);
-      }}
-    >
-      {content}
-    </a>
-  );
-}
+const CARDS_BELOW = 600;
+const CARD_COLUMNS = 3;
+const SKELETON_ROWS = 5;
+const NO_LIST_STYLE = { listStyle: "none", margin: 0, padding: 0 } as const;
 
 function PageCheckbox({ all, some, onChange }: { all: boolean; some: boolean; onChange(on: boolean): void }): ReactNode {
   const ref = useRef<HTMLInputElement>(null);
@@ -186,6 +44,117 @@ function PageCheckbox({ all, some, onChange }: { all: boolean; some: boolean; on
   );
 }
 
+/** Whether the window is narrower than `below` pixels; not so on a server. */
+export function useNarrow(below: number): boolean {
+  const watch = useMemo(() => narrowerThan(below), [below]);
+  return useSyncExternalStore(watch.subscribe, watch.matches, () => false);
+}
+
+/** The active filters, each with the way to take it off. */
+function FilterChips<T>({ grid }: { grid: GridTable<T> }): ReactNode {
+  const { labels, attrs } = grid;
+  const list = useRef<HTMLUListElement>(null);
+  /** Taking a chip off takes its button away, and the focus with it. */
+  const refocus = (): void => {
+    const page = list.current?.ownerDocument;
+    setTimeout(() => {
+      if (page === undefined || (page.activeElement !== null && page.activeElement !== page.body)) return;
+      list.current?.querySelector("button")?.focus();
+    });
+  };
+  if (grid.chips.length === 0) return null;
+  return (
+    <ul ref={list} aria-label={labels.filters} style={NO_LIST_STYLE} {...attrs("chips")}>
+      {grid.chips.map((chip) => (
+        <li key={chip.id} {...attrs("chip")}>
+          <span>{chip.label}</span>
+          {chip.onRemove !== undefined && (
+            <button
+              type="button"
+              aria-label={labels.removeFilter(chip.label)}
+              onClick={() => {
+                chip.onRemove!();
+                refocus();
+              }}
+            >
+              <span aria-hidden="true">×</span>
+            </button>
+          )}
+        </li>
+      ))}
+      <li>
+        <button type="button" onClick={grid.clearFilters}>{labels.clearFilters}</button>
+      </li>
+    </ul>
+  );
+}
+
+/** The rows as cards: a title, and the next columns as name and value. */
+function GridCards<T>(props: { grid: GridTable<T>; columns: readonly string[] | undefined; select: (row: GridTableRow<T>) => ReactNode }): ReactNode {
+  const { grid, columns, select } = props;
+  const { attrs, labels } = grid;
+  const sortable = grid.headings.filter((h) => h.sortable);
+  const sorted = sortable.find((h) => h.sorted !== false);
+  return (
+    <>
+      {sortable.length > 0 && (
+        <label>
+          {labels.sort}{" "}
+          <select
+            value={sorted === undefined ? "" : `${sorted.sorted as string}:${sorted.id}`}
+            onChange={(e) => {
+              const [order, ...id] = e.target.value.split(":");
+              grid.sortBy(id.join(":"), order === "desc" ? "desc" : "asc");
+            }}
+          >
+            {sorted === undefined && <option value="">–</option>}
+            {sortable.map((h) => (
+              <Fragment key={h.id}>
+                <option value={`asc:${h.id}`}>{h.label} ↑</option>
+                <option value={`desc:${h.id}`}>{h.label} ↓</option>
+              </Fragment>
+            ))}
+          </select>
+        </label>
+      )}
+      <ul aria-busy={grid.isLoading} style={NO_LIST_STYLE} {...attrs("cards")}>
+        {grid.rows.map((row) => {
+          const context = { row: row.row, current: row.current };
+          const values = row.cells.filter((c) => !c.isActions);
+          const named = columns?.map((id) => values.find((c) => c.id === id)).filter((c) => c !== undefined);
+          const chosen = named ?? values.slice(0, CARD_COLUMNS);
+          // The row's link goes along although the card does not name its column.
+          const link = values.find((c) => c.id === grid.linkColumn);
+          const shown = link === undefined || chosen.includes(link) ? chosen : [link, ...chosen];
+          const [title, ...facts] = shown;
+          const action = row.cells.find((c) => c.isActions);
+          return (
+            <li key={row.id} {...row.props} {...withStyle(attrs("card", context), row.props.style)}>
+              {select(row)}
+              {title !== undefined && <div {...attrs("cardTitle", { ...context, column: title.id })}>{title.content}</div>}
+              {facts.length > 0 && (
+                <dl {...attrs("cardFacts", context)}>
+                  {facts.map((c) => (
+                    <Fragment key={c.id}>
+                      <dt {...attrs("cardLabel", { ...context, column: c.id })}>{c.label}</dt>
+                      <dd {...attrs("cardValue", { ...context, column: c.id })}>{c.content}</dd>
+                    </Fragment>
+                  ))}
+                </dl>
+              )}
+              {action !== undefined && <div {...attrs("cardActions", context)}>{action.content}</div>}
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+function withStyle(attributes: GridPartAttributes, style: object | undefined): GridPartAttributes {
+  return style === undefined ? attributes : { ...attributes, style: { ...style, ...attributes.style } };
+}
+
 /**
  * Controlled, server-driven data grid. All filter/sort/pagination state lives
  * outside; on-change callbacks fire so the parent re-queries. The component
@@ -199,258 +168,99 @@ function PageCheckbox({ all, some, onChange }: { all: boolean; some: boolean; on
 // id-less projection rows (view models with composite identity, e.g. a
 // my-courses view keyed by user+course), which the codegen explicitly generates
 // grids for.
-export function EntityGrid<T extends object>(
-  props: EntityGridProps<T>,
-): ReactNode {
-  const renderers = useCellRenderers();
-  const mounted = useOptionalScreens();
-  const screens = props.screens ?? mounted;
-  const draw = props.draw ?? (screens?.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined);
-  const open = screens?.open as OpenFn<any, any> | undefined;
-  const { controls, cells } = props;
-  const rowHintId = useId();
+export function EntityGrid<T extends object>(props: EntityGridProps<T>): ReactNode {
+  const { controls } = props;
+  const grid = useGridTable(props);
   const [filtersOpen, setFiltersOpen] = useState(false);
-
-  const refColumns = useMemo<GridReferenceColumn[]>(() => {
-    const out: GridReferenceColumn[] = [];
-    for (const col of props.columns) {
-      const key = columnKey(col);
-      if (col.cell || (key !== undefined && cells?.[key] !== undefined)) continue;
-      const reference = metaOf(col).reference;
-      const accessorKey = accessorOf(col) ?? key;
-      if (reference !== undefined && accessorKey !== undefined) out.push({ accessorKey, reference });
-    }
-    return out;
-  }, [props.columns, cells]);
-
-  const refLookup = useGridReferenceLookup(refColumns, props.data, screens);
-
-  const ordered = useMemo(
-    () => orderColumns(props.columns, controls?.columnOrder ?? [], columnKey),
-    [props.columns, controls?.columnOrder],
-  );
-
-  // A table draws a cell function as a component, so a new function on each draw would replace every
-  // link and button in the grid, and the focus with it. The function stays; what it calls changes.
-  const cellDraws = useRef(new Map<string, CellDraw<T>>());
-  const cellShells = useRef(new Map<string, CellDraw<T>>());
-
-  const columns = useMemo<ColumnDef<T>[]>(() => {
-    const steady = (id: string | undefined, drawCell: CellDraw<T>): CellDraw<T> => {
-      if (id === undefined) return drawCell;
-      cellDraws.current.set(id, drawCell);
-      let shell = cellShells.current.get(id);
-      if (shell === undefined) {
-        shell = (ctx) => cellDraws.current.get(id)!(ctx);
-        cellShells.current.set(id, shell);
-      }
-      return shell;
-    };
-    /** The related record's choice text, or the raw key while it is not known. */
-    const referenceContent = (ref: ReferenceTargetSpec, raw: unknown): ReactNode => {
-      const target = refLookup(ref.path, raw);
-      const parts: ReactNode[] = [];
-      for (const entry of target === undefined ? [] : ref.choice) {
-        const v = target![entry.field];
-        if (v === null || v === undefined || v === "") continue;
-        const drawFn = resolveDraw(draw, entry.view, "grid");
-        parts.push(
-          drawFn !== undefined
-            ? drawFn(v, { surface: "grid", field: entry.key, view: entry.view, record: target })
-            : formatFieldValue(entry.view, v, entry.currency).text,
-        );
-      }
-      if (parts.length === 0) return String(raw);
-      return parts.map((p, i) => (
-        <Fragment key={i}>
-          {i > 0 ? " " : null}
-          {p}
-        </Fragment>
-      ));
-    };
-
-    /** A column's own drawing, or `undefined` to let the table write the bare value. */
-    const valueContent = (
-      key: string | undefined,
-      meta: GridColumnMeta,
-      linked: boolean,
-    ): ((ctx: CellContext<any, any>) => ReactNode) | undefined => {
-      const { view, renderer } = meta;
-      const drawFn = resolveDraw(draw, renderer, "grid") ?? resolveDraw(draw, view, "grid");
-      if (drawFn !== undefined) {
-        return (ctx: CellContext<T, unknown>): ReactNode =>
-          drawFn(ctx.getValue(), {
-            surface: "grid",
-            field: key,
-            view,
-            record: ctx.row.original as Readonly<Record<string, unknown>>,
-          });
-      }
-      // The application's own renderer for the view is nearer than the packaged one for the
-      // renderer name the metadata asks for.
-      const ofView = view !== undefined ? renderers[view] : undefined;
-      const own = ofView !== undefined && ofView !== defaultCellRenderers[view!] ? ofView : undefined;
-      const chosen = own ?? (renderer !== undefined ? renderers[renderer] : undefined) ?? ofView;
-      // A linked cell writes the text only: an address renderer would put a link inside a link.
-      if (chosen !== undefined && !(linked && view === "hotlink" && own === undefined)) return chosen;
-      if (view === undefined) return undefined;
-      // App-owned view with no `draw` entry and no custom cell renderer: fall back to
-      // the value as text (JSON-serialized for value objects/arrays so React never throws).
-      return (ctx: CellContext<T, unknown>): ReactNode => formatFieldValue(view, ctx.getValue()).text;
-    };
-
-    const hidden = controls?.hiddenColumns ?? [];
-    const base: ColumnDef<T>[] = [];
-    for (const col of ordered) {
-      const key = columnKey(col);
-      if (key !== undefined && hidden.includes(key)) continue;
-      const override = key !== undefined ? cells?.[key] : undefined;
-      if (override !== undefined) {
-        base.push({ ...col, cell: steady(key && `cells:${key}`, (ctx) => override(ctx.row.original, ctx.getValue())) } as ColumnDef<T>);
-        continue;
-      }
-      if (col.cell) {
-        base.push(col);
-        continue;
-      }
-      const meta = metaOf(col);
-      const ref = meta.reference;
-      const link: GridCellLink | undefined =
-        meta.link ??
-        (ref !== undefined && meta.view === "hotlink"
-          ? { place: `${ref.entity}.view`, key: accessorOf(col) ?? key }
-          : undefined);
-      const content = ref !== undefined ? undefined : valueContent(key, meta, link !== undefined);
-      if (ref === undefined && content === undefined && link === undefined) {
-        base.push(col);
-        continue;
-      }
-      base.push({
-        ...col,
-        cell: steady(key, (ctx) => {
-          const raw = ctx.getValue();
-          const empty = raw === null || raw === undefined || raw === "";
-          if (ref !== undefined && empty) return "";
-          const drawn =
-            ref !== undefined
-              ? referenceContent(ref, raw)
-              : content !== undefined
-                ? content(ctx)
-                : formatFieldValue("text", raw).text;
-          if (link === undefined || open === undefined || empty) return drawn;
-          const target = linkKey(ctx.row.original, link.key);
-          return link.key !== undefined && target === undefined ? drawn : placeAnchor(open, link.place, target, drawn);
-        }),
-      } as ColumnDef<T>);
-    }
-    if (props.actions) {
-      base.push({
-        id: ACTIONS_COLUMN,
-        header: "",
-        cell: steady(ACTIONS_COLUMN, ({ row }) => props.actions!(row.original)),
-      });
-    }
-    return base;
-  }, [ordered, controls?.hiddenColumns, props.actions, cells, renderers, draw, refLookup, open]);
-
-  // The list's sort names fields; a table column may be an entry of one (`id.link`).
-  const toColumnIds = useMemo(() => {
-    const byField = new Map<string, string>();
-    for (const col of columns) {
-      const key = columnKey(col);
-      if (key !== undefined && !byField.has(entryField(key))) byField.set(entryField(key), key);
-    }
-    return (sorting: SortingState): SortingState =>
-      sorting.map((s) => (columns.some((c) => columnKey(c) === s.id) ? s : { ...s, id: byField.get(s.id) ?? s.id }));
-  }, [columns]);
-
-  // A generated grid hook returns 0 until the first response, so a 0 while loading is no total.
-  const total = props.isLoading && props.rowCount === 0 ? undefined : props.rowCount;
-  const table = useReactTable<T>({
-    data: props.data,
-    columns,
-    // -1 is TanStack Table's "page count unknown".
-    pageCount: total === undefined ? -1 : Math.ceil(total / props.state.pagination.pageSize),
-    state: { ...props.state, sorting: toColumnIds(props.state.sorting) },
-    onSortingChange: (update) =>
-      props.onSortingChange((prev) =>
-        typeof update === "function" ? update(toColumnIds(prev)) : update,
-      ),
-    onPaginationChange:    props.onPaginationChange,
-    onColumnFiltersChange: props.onColumnFiltersChange,
-    maxMultiSortColCount: MAX_SORT_KEYS,
-    manualSorting:    true,
-    manualPagination: true,
-    manualFiltering:  true,
-    getCoreRowModel:  getCoreRowModel(),
-  });
-
-  const isLoading = props.isLoading === true;
-  const isEmpty = !isLoading && !props.error && props.data.length === 0;
+  const { presentation, labels, isLoading, isEmpty, table } = grid;
+  const narrow = useNarrow(presentation?.cardsBelow ?? CARDS_BELOW);
   // A whole list keeps its filters on screen, or an empty answer could not be undone.
-  if (isEmpty && props.emptyState && controls === undefined) {
+  if (isEmpty && props.emptyState && controls === undefined && !(presentation !== undefined && grid.isFiltered)) {
     return <>{props.emptyState}</>;
   }
 
+  /** A part's attributes, the class name of the older prop with them. */
+  const attrs = (part: GridPart, className?: string, context?: GridPartContext<T>): GridPartAttributes => {
+    const own = grid.attrs(part, context);
+    const names = [className, own.className].filter((n) => n !== undefined && n !== "").join(" ");
+    return { ...own, className: names === "" ? className : names };
+  };
+
+  const { total } = grid;
   const totalKnown = total !== undefined;
   const page = table.getState().pagination.pageIndex + 1;
   // With the total unknown, a user who has paged forward keeps the pager instead of losing it
   // for the length of every load.
   const showPager = totalKnown ? table.getPageCount() > 1 : page > 1;
 
-  const headerText = (col: ColumnDef<T>): string => {
-    const id = columnKey(col) ?? "";
-    return typeof col.header === "string" && col.header !== "" ? col.header : id;
-  };
-  const filterable = controls !== undefined && columns.some((c) => metaOf(c).filter !== undefined);
+  const compact = presentation?.compact === true;
+  const cards = presentation !== undefined && presentation.cards !== false && narrow;
+  const cardColumns = Array.isArray(presentation?.cards) ? (presentation.cards as readonly string[]) : undefined;
+  const columnFilters = !compact && presentation?.columnFilters !== false;
+  const filterable = controls !== undefined && columnFilters && grid.headings.some((h) => h.filter !== undefined);
   const activeFilters = controls === undefined ? 0 : Object.keys(controls.filters).length;
   const showFilters = filterable && (filtersOpen || activeFilters > 0);
+  const showChips = presentation !== undefined && presentation.chips !== false && !compact;
+  const showSearch = props.onSearchChange !== undefined && !compact;
+  const showColumns = controls !== undefined && !compact && !cards && presentation?.columnMenu !== false && grid.choices.length > 1;
   const selection = controls?.selection;
-  const choices = ordered.map((c) => ({ id: columnKey(c) ?? "", label: headerText(c) })).filter((c) => c.id !== "");
-  const rows = table.getRowModel().rows;
-  const onRowClick = props.onRowClick;
-  const columnCount = table.getVisibleLeafColumns().length + (selection !== undefined ? 1 : 0);
+  const { headings, rows } = grid;
+  const columnCount = headings.length + (selection !== undefined ? 1 : 0);
+  const waiting = presentation !== undefined && isLoading && rows.length === 0;
+  const skeletonRows = waiting ? (presentation.skeletonRows ?? SKELETON_ROWS) : 0;
 
-  const clickRow = (e: MouseEvent, row: T): void => {
-    // A control inside the row answers its own click, and so does anything it opens outside the row.
-    const target = e.target as Element;
-    const control = target.closest(INTERACTIVE);
-    if (!e.currentTarget.contains(target) || (control !== null && e.currentTarget.contains(control))) return;
-    onRowClick!(row);
-  };
-  const keyRow = (e: KeyboardEvent, row: T): void => {
-    if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
-    e.preventDefault();
-    onRowClick!(row);
-  };
-  /** What a row's checkbox is called: its first drawn value. */
-  const rowName = (row: (typeof rows)[number]): string => {
-    for (const cell of row.getVisibleCells()) {
-      const v = cell.column.id === ACTIONS_COLUMN ? undefined : cell.getValue();
-      if (typeof v === "string" || typeof v === "number") return String(v);
-    }
-    return `row ${row.index + 1}`;
-  };
+  const filterOf = (h: (typeof headings)[number]): ReactNode =>
+    h.filter !== undefined && (
+      <ColumnFilter
+        label={h.label}
+        spec={h.filter}
+        value={controls!.filters[h.filter.field]}
+        onChange={(value) => {
+          setFiltersOpen(true);
+          controls!.setFilter(h.filter!.field, value);
+        }}
+      />
+    );
+  const checkboxOf = (row: GridTableRow<T>): ReactNode =>
+    selection !== undefined && (
+      <input
+        type="checkbox"
+        aria-label={`Select ${row.name}`}
+        checked={selection.isSelected(row.row)}
+        onChange={(e) => selection.setSelected([row.row], e.target.checked)}
+      />
+    );
+  const emptyState = presentation !== undefined && grid.isFiltered && props.emptyState !== null
+    ? (presentation.filteredEmpty ?? (
+      <>
+        <p>{labels.filteredEmpty}</p>
+        <button type="button" onClick={grid.clearFilters}>{labels.clearFilters}</button>
+      </>
+    ))
+    : props.emptyState;
+  const showEmpty = isEmpty && Boolean(emptyState) && (controls !== undefined || presentation !== undefined);
+  const { paging } = grid;
 
   return (
-    <div>
-      {(props.onSearchChange !== undefined || controls !== undefined) && (
-        <div className={props.searchClassName}>
-          {props.onSearchChange !== undefined && (
+    <div {...attrs("root")}>
+      {(showSearch || filterable || showColumns || (controls !== undefined && presentation === undefined)) && (
+        <div {...attrs("toolbar", props.searchClassName)}>
+          {showSearch && (
             <input
               type="search"
-              placeholder="Search"
-              aria-label="Search"
+              placeholder={labels.search}
+              aria-label={labels.search}
               value={props.search ?? ""}
               onChange={(e) => props.onSearchChange!(e.target.value)}
+              {...attrs("search")}
             />
           )}
           {filterable && (
             <button type="button" aria-expanded={showFilters} onClick={() => setFiltersOpen(!showFilters)}>
-              Filters{activeFilters > 0 ? ` (${activeFilters})` : ""}
+              {labels.filters}{activeFilters > 0 ? ` (${activeFilters})` : ""}
             </button>
           )}
-          {activeFilters > 0 && (
+          {activeFilters > 0 && !showChips && (
             <button
               type="button"
               onClick={() => {
@@ -462,9 +272,9 @@ export function EntityGrid<T extends object>(
               Clear filters
             </button>
           )}
-          {controls !== undefined && choices.length > 1 && (
+          {showColumns && (
             <ColumnMenu
-              columns={choices}
+              columns={grid.choices}
               hidden={controls.hiddenColumns}
               setHidden={controls.setHiddenColumns}
               setOrder={controls.setColumnOrder}
@@ -472,150 +282,134 @@ export function EntityGrid<T extends object>(
           )}
         </div>
       )}
+      {showChips && <FilterChips grid={grid} />}
       {props.error && (
-        <p role="alert" className="metaobjects-grid-error">
+        <p role="alert" {...attrs("error", "metaobjects-grid-error")}>
           {props.error.message || "The list could not be read."}
         </p>
       )}
-      {onRowClick !== undefined && (
-        <span id={rowHintId} hidden>
+      {grid.rowHintId !== undefined && (
+        <span id={grid.rowHintId} hidden>
           Press Enter to open
         </span>
       )}
-      {/* `relative` keeps the hidden heading of the actions column inside the scrolling box. */}
-      <div style={controls !== undefined ? { overflowX: "auto", position: "relative" } : undefined}>
-        <table className={props.className} aria-busy={isLoading}>
-          <thead className={props.headerClassName}>
-            {table.getHeaderGroups().map((hg) => (
-              <tr key={hg.id}>
+      {cards ? (
+        <>
+          {showFilters && (
+            <div role="group" aria-label={labels.filters} className="metaobjects-grid-filters">
+              {headings.map((h) => <Fragment key={h.id}>{h.filter !== undefined && <span>{h.label}</span>}{filterOf(h)}</Fragment>)}
+            </div>
+          )}
+          <GridCards grid={grid} columns={cardColumns} select={checkboxOf} />
+          {skeletonRows > 0 && <div aria-hidden="true" {...attrs("skeleton")} />}
+          {showEmpty && <div {...attrs("empty")}>{emptyState}</div>}
+        </>
+      ) : (
+        /* `relative` keeps the hidden heading of the actions column inside the scrolling box. */
+        <div
+          {...withStyle(attrs("scroller"), controls !== undefined ? { overflowX: "auto", position: "relative" } : undefined)}
+        >
+          <table aria-busy={isLoading} {...attrs("table", props.className)}>
+            <thead {...attrs("head", props.headerClassName)}>
+              <tr {...attrs("headRow")}>
                 {selection !== undefined && (
-                  <th>
+                  <th {...attrs("headCell")}>
                     <PageCheckbox
-                      all={rows.length > 0 && rows.every((r) => selection.isSelected(r.original))}
-                      some={rows.some((r) => selection.isSelected(r.original))}
-                      onChange={(on) => selection.setSelected(rows.map((r) => r.original), on)}
+                      all={rows.length > 0 && rows.every((r) => selection.isSelected(r.row))}
+                      some={rows.some((r) => selection.isSelected(r.row))}
+                      onChange={(on) => selection.setSelected(rows.map((r) => r.row), on)}
                     />
                   </th>
                 )}
-                {hg.headers.map((h) => {
-                  const meta = metaOf(h.column.columnDef);
-                  const sortable =
-                    meta.sortable !== false && h.column.id !== ACTIONS_COLUMN && h.column.getCanSort();
-                  const sortDir = h.column.getIsSorted();
-                  const place = h.column.getSortIndex() + 1;
-                  const several = table.getState().sorting.length > 1;
-                  const label = flexRender(h.column.columnDef.header, h.getContext());
-                  return (
-                    <th
-                      key={h.id}
-                      scope="col"
-                      style={meta.width ? { width: meta.width } : undefined}
-                      // On the cell, so all of it sorts; the button's own click arrives here too.
-                      onClick={sortable ? h.column.getToggleSortingHandler() : undefined}
-                      aria-sort={
-                        sortDir === "asc" ? "ascending" : sortDir === "desc" ? "descending" : sortable ? "none" : undefined
-                      }
-                    >
-                      {sortable ? (
-                        <button
-                          type="button"
-                          style={PLAIN_BUTTON}
-                          title="Sort; hold Shift to add this column to the sort"
-                        >
-                          {label}
-                          {sortDir !== false && (
-                            <span aria-hidden="true">
-                              {sortDir === "asc" ? " ↑" : " ↓"}
-                              {several ? place : ""}
-                            </span>
-                          )}
-                        </button>
-                      ) : h.column.id === ACTIONS_COLUMN ? (
-                        <span style={{ position: "absolute", clipPath: "inset(50%)" }}>Actions</span>
-                      ) : (
-                        label
-                      )}
-                    </th>
-                  );
-                })}
-              </tr>
-            ))}
-            {showFilters && (
-              <tr className="metaobjects-grid-filters">
-                {selection !== undefined && <td />}
-                {table.getVisibleLeafColumns().map((c) => {
-                  const spec = metaOf(c.columnDef).filter;
-                  return (
-                    <td key={c.id}>
-                      {spec !== undefined && (
-                        <ColumnFilter
-                          label={headerText(c.columnDef as ColumnDef<T>)}
-                          spec={spec}
-                          value={controls!.filters[spec.field]}
-                          onChange={(value) => {
-                            setFiltersOpen(true);
-                            controls!.setFilter(spec.field, value);
-                          }}
-                        />
-                      )}
-                    </td>
-                  );
-                })}
-              </tr>
-            )}
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr
-                key={row.id}
-                className={props.rowClassName}
-                {...(onRowClick !== undefined
-                  ? {
-                      tabIndex: 0,
-                      "aria-describedby": rowHintId,
-                      onClick: (e: MouseEvent) => clickRow(e, row.original),
-                      onKeyDown: (e: KeyboardEvent) => keyRow(e, row.original),
-                      style: { cursor: "pointer" },
-                    }
-                  : {})}
-              >
-                {selection !== undefined && (
-                  <td className={props.cellClassName}>
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${rowName(row)}`}
-                      checked={selection.isSelected(row.original)}
-                      onChange={(e) => selection.setSelected([row.original], e.target.checked)}
-                    />
-                  </td>
-                )}
-                {row.getVisibleCells().map((cell) => (
-                  <td key={cell.id} className={props.cellClassName}>
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </td>
+                {headings.map((h) => (
+                  <th
+                    key={h.id}
+                    scope="col"
+                    // On the cell, so all of it sorts; the button's own click arrives here too.
+                    onClick={h.onSort}
+                    aria-sort={h.ariaSort}
+                    {...withStyle(attrs("headCell", undefined, { column: h.id }), h.width === undefined ? undefined : { width: h.width })}
+                  >
+                    {h.sortable ? (
+                      <button
+                        type="button"
+                        style={PLAIN_BUTTON}
+                        title="Sort; hold Shift to add this column to the sort"
+                        {...attrs("sortButton", undefined, { column: h.id })}
+                      >
+                        {h.content}
+                        {h.sorted !== false && (
+                          <span aria-hidden="true">
+                            {h.sorted === "asc" ? " ↑" : " ↓"}
+                            {h.sortPlace ?? ""}
+                          </span>
+                        )}
+                      </button>
+                    ) : h.isActions ? (
+                      <span style={{ position: "absolute", clipPath: "inset(50%)" }}>{h.label}</span>
+                    ) : (
+                      h.content
+                    )}
+                  </th>
                 ))}
               </tr>
-            ))}
-            {controls !== undefined && isEmpty && props.emptyState && (
-              <tr>
-                <td colSpan={columnCount}>{props.emptyState}</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+              {showFilters && (
+                <tr className="metaobjects-grid-filters">
+                  {selection !== undefined && <td />}
+                  {headings.map((h) => <td key={h.id}>{filterOf(h)}</td>)}
+                </tr>
+              )}
+            </thead>
+            <tbody {...attrs("body")}>
+              {rows.map((row) => {
+                const context = { row: row.row, current: row.current };
+                return (
+                  <tr key={row.id} {...row.props} {...withStyle(attrs("row", props.rowClassName, context), row.props.style)}>
+                    {selection !== undefined && <td {...attrs("cell", props.cellClassName, context)}>{checkboxOf(row)}</td>}
+                    {row.cells.map((cell) => (
+                      <td key={cell.id} {...attrs("cell", props.cellClassName, { ...context, column: cell.id })}>
+                        {cell.content}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
+              {Array.from({ length: skeletonRows }, (_, i) => (
+                <tr key={`skeleton:${i}`} aria-hidden="true" {...attrs("skeleton")}>
+                  {Array.from({ length: columnCount }, (_cell, at) => <td key={at}>{" "}</td>)}
+                </tr>
+              ))}
+              {showEmpty && (
+                <tr>
+                  <td colSpan={columnCount} {...attrs("empty")}>{emptyState}</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
       {isLoading && (
-        <p role="status" className="metaobjects-grid-loading">
-          Loading…
+        <p role="status" {...attrs("loading", "metaobjects-grid-loading")}>
+          {labels.loading}
         </p>
       )}
-      {controls !== undefined ? (
-        <div className={props.paginationClassName}>
-          <GridPager paging={controls.paging} shown={props.data.length} isLoading={isLoading} />
+      {paging !== undefined ? (
+        <div {...attrs("pager", props.paginationClassName)}>
+          {compact || presentation?.pager === "simple" ? (
+            <SimplePager
+              paging={paging}
+              range={isEmpty || waiting ? "" : grid.range ?? ""}
+              isLoading={isLoading}
+              labels={labels}
+              alone={compact}
+            />
+          ) : (
+            <GridPager paging={paging} shown={props.data.length} isLoading={isLoading} />
+          )}
         </div>
       ) : (
         showPager && (
-          <div className={props.paginationClassName}>
+          <div {...attrs("pager", props.paginationClassName)}>
             <button type="button" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>Prev</button>
             <span role="status">
               <span>Page {page}{totalKnown && <> of {table.getPageCount()}</>}</span>{" "}

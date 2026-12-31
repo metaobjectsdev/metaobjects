@@ -344,6 +344,7 @@ metaobjects/
 │   └── RELEASING.md                # npm publish procedure
 ├── examples/
 │   ├── advanced-modeling/          # a worked, runnable non-toy model
+│   ├── lists-and-pages/            # generated list, record, drawer and tabs from under 100 lines of application (TypeScript)
 │   ├── dynamic-grid/               # runtime metadata: one grid, form and route mount for every entity (TypeScript)
 │   └── head-to-head/               # the same app set up twice (DIY stack vs MetaObjects), self-measured scorecard
 ├── library/                        # shipped libraries, opt-in per project via `libraries: [...]`

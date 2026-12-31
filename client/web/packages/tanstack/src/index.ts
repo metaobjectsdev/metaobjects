@@ -40,7 +40,7 @@ export type {
 } from "@metaobjectsdev/runtime-web";
 export { EntityListView } from "./list-view.js";
 export type {
-  EntityListHooks,
+  EntityListHooks, ListLinkFilter,
   EntityListViewProps,
   ListActionFormProps,
   ListActionSpec,
@@ -54,3 +54,15 @@ export {
   MetaModelProvider, useOptionalMetaModel, columnsFromDescriptor, MetaList,
   type MetaModelProviderProps, type MetaListProps,
 } from "./meta-list.js";
+export { useNarrow } from "./entity-grid.js";
+export {
+  useGridTable,
+  type GridHeading,
+  type GridTable,
+  type GridTableCell,
+  type GridTableRow,
+} from "./use-grid-table.js";
+export type {
+  GridFilterChip, GridLabels, GridPart, GridPartAttributes, GridPartContext, GridPresentation,
+} from "@metaobjectsdev/runtime-web";
+export { relatedListHooks, type RelatedListTab } from "./related-list.js";

@@ -30,6 +30,7 @@ import {
 import { AUDIT_ENTRY, AUDIT_EVENTS_STABLE_NAME } from "@metaobjectsdev/codegen-ts/engine";
 import { entityFile, serviceFile } from "@metaobjectsdev/codegen-ts/generators";
 import type { Generator } from "@metaobjectsdev/codegen-ts";
+import { tanstackGrid } from "@metaobjectsdev/codegen-ts-tanstack";
 import { MetaDataLoader } from "@metaobjectsdev/metadata";
 import { FileSource } from "@metaobjectsdev/metadata/core";
 import { catalogPackages, factoryModuleOf, listCatalog, packageOf } from "../src/lib/catalog.js";
@@ -394,12 +395,15 @@ const SQLITE_ONLY: ReadonlySet<string> = new Set(["node-sqlite-queries", "schema
 
 /**
  * What a generator needs beside it in the run: `audit-events` writes the hook of the services the
- * run generates, over the entity generator's table module, and refuses a run without them.
+ * run generates, over the entity generator's table module, and refuses a run without them;
+ * `screens-pages` writes the pages around the lists that the run generates.
  */
-const beside = (name: string): Generator[] =>
-  name === AUDIT_EVENTS_STABLE_NAME
-    ? [entityFile(), serviceFile({ filter: (e) => e.resolutionKey() !== AUDIT_ENTRY })]
-    : [];
+const beside = (name: string): Generator[] => {
+  if (name === AUDIT_EVENTS_STABLE_NAME) {
+    return [entityFile(), serviceFile({ filter: (e) => e.resolutionKey() !== AUDIT_ENTRY })];
+  }
+  return name === "screens-pages" ? [tanstackGrid()] : [];
+};
 
 /** The key a refusal is recorded under, in place of the files a run would have written. */
 const REFUSED = "<refused>";

@@ -5,7 +5,7 @@
 
 import { timersGenerateOf } from "@metaobjectsdev/metadata";
 import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
-import { writeDbType } from "../dialect-module.js";
+import { dialectModule, writeDbType } from "../dialect-module.js";
 import {
   IAM_PERMISSIONS_PATH,
   IAM_POLICY_PATH,
@@ -122,8 +122,22 @@ export function renderIamPolicy(model: IamPolicyModel, ctx: RenderContext): stri
   });
 
   w.blank();
+  w.doc("What `iamPolicy` makes, once for the application. Asked itself, it reads the tables on every call.");
+  w.block("export interface IamSharedPolicy<A> extends IamPolicy<A> {", () => {
+    w.doc(
+      "The same policy for one request: it reads what a person holds in an organisation once, in at most",
+      "two reads, and answers every question of the request from that, also questions asked at the same",
+      "time. Make a new one for each request and never keep one: it goes on counting a role taken away.",
+      "",
+      "A question asked with a transaction reads through that transaction and neither uses nor changes",
+      "what is kept. `deps.db` passed as `tx` is not a transaction.",
+    );
+    w.line("forRequest(): IamPolicy<A>;");
+  });
+
+  w.blank();
   w.doc(
-    "Whether the actor holds a permission, read from the iam tables on every call:",
+    "Whether the actor holds a permission, read from the iam tables:",
     "",
     "- a built-in role granted to the user in `UserRole` counts in every organisation;",
     "- a role granted in `GroupMemberRole` counts in the group's organisation, if it is built in or",
@@ -141,27 +155,48 @@ export function renderIamPolicy(model: IamPolicyModel, ctx: RenderContext): stri
           "alone; a finer limit reads them here, and no caller changes.",
         ]),
   );
-  w.block("export function iamPolicy<A>(deps: IamPolicyDeps<A>): IamPolicy<A> {", () => {
+  w.block("export function iamPolicy<A>(deps: IamPolicyDeps<A>): IamSharedPolicy<A> {", () => {
+    w.block("return {", () => {
+      w.line("...policyOver(deps, undefined),");
+      w.line("forRequest: () => policyOver(deps, { everywhere: new Map(), inOrganisation: new Map() }),");
+    }, "};");
+  });
+
+  w.blank();
+  w.line("/** The keys of the permissions a person holds. */");
+  w.line("type Held = ReadonlySet<string>;");
+  w.blank();
+  w.doc("What one request has read, or is reading: by user, and by organisation and user.");
+  w.block("interface Kept {", () => {
+    w.line("readonly everywhere: Map<UserId, Promise<Held>>;");
+    w.line("readonly inOrganisation: Map<OrganisationId, Map<UserId, Promise<Held>>>;");
+  });
+
+  w.blank();
+  w.doc("The policy over `kept`, or one that reads for every question where there is none.");
+  w.block("function policyOver<A>(deps: IamPolicyDeps<A>, kept: Kept | undefined): IamPolicy<A> {", () => {
     const sig = rowCheck ? "async allows(permission, actor, row, input, tx) {" : "async allows(permission, actor, _row, _input, tx) {";
     const emitBody = () => {
       w.line(`if (!${w.use("isPermission", own)}(permission) || actor === undefined || actor === null) return false;`);
       w.line("const userId = await deps.userOf(actor);");
       w.line('if (userId === undefined || userId === null || userId === "") return false;');
       w.line("const db = tx ?? deps.db;");
+      w.line("// A generated service passes its own connection where it holds no transaction.");
+      w.line("const from = db === deps.db ? kept : undefined;");
       if (rowCheck) {
-        w.block("if (!(await holdsEverywhere(db, userId, permission))) {", () => {
+        w.block("if (!(await holdsEverywhere(db, from, userId, permission))) {", () => {
           w.line("const organisationId = await deps.organisationOf(actor);");
           w.line('if (organisationId === undefined || organisationId === null || organisationId === "") return false;');
-          w.line("if (!(await holdsInOrganisation(db, userId, organisationId, permission))) return false;");
+          w.line("if (!(await holdsInOrganisation(db, from, userId, organisationId, permission))) return false;");
         });
         w.line("if (deps.allowsRow === undefined || (row === undefined && input === undefined)) return true;");
         w.line("return (await deps.allowsRow({ permission, actor, row, input, db })) === true;");
         return;
       }
-      w.line("if (await holdsEverywhere(db, userId, permission)) return true;");
+      w.line("if (await holdsEverywhere(db, from, userId, permission)) return true;");
       w.line("const organisationId = await deps.organisationOf(actor);");
       w.line('if (organisationId === undefined || organisationId === null || organisationId === "") return false;');
-      w.line("return holdsInOrganisation(db, userId, organisationId, permission);");
+      w.line("return holdsInOrganisation(db, from, userId, organisationId, permission);");
     };
     w.block("return {", () => {
       if (timersGenerateOf(ctx.loadedRoot)) {
@@ -176,11 +211,37 @@ export function renderIamPolicy(model: IamPolicyModel, ctx: RenderContext): stri
   });
 
   w.blank();
+  w.doc("What is kept for `key`, read when there is none. A read that fails is not kept: the next question reads.");
+  w.block("function once<K>(kept: Map<K, Promise<Held>>, key: K, read: () => Promise<Held>): Promise<Held> {", () => {
+    w.line("const known = kept.get(key);");
+    w.line("if (known !== undefined) return known;");
+    w.line("const reading = read();");
+    w.line("kept.set(key, reading);");
+    w.line("reading.catch(() => kept.delete(key));");
+    w.line("return reading;");
+  });
+
+  w.blank();
+  w.block(`async function holdsEverywhere(db: Db, kept: Kept | undefined, userId: UserId, permission: ${permission}): Promise<boolean> {`, () => {
+    w.line("if (kept === undefined) return (await heldEverywhere(db, userId, permission)).has(permission);");
+    w.line("return (await once(kept.everywhere, userId, () => heldEverywhere(db, userId))).has(permission);");
+  });
+
+  w.blank();
+  w.block(`async function holdsInOrganisation(db: Db, kept: Kept | undefined, userId: UserId, organisationId: OrganisationId, permission: ${permission}): Promise<boolean> {`, () => {
+    w.line("if (kept === undefined) return (await heldInOrganisation(db, userId, organisationId, permission)).has(permission);");
+    w.line("const people = kept.inOrganisation.get(organisationId) ?? new Map<UserId, Promise<Held>>();");
+    w.line("kept.inOrganisation.set(organisationId, people);");
+    w.line("return (await once(people, userId, () => heldInOrganisation(db, userId, organisationId))).has(permission);");
+  });
+
+  w.blank();
   w.doc(
-    "A role granted to the user outside any group. Only a built-in role that is not limited to a",
-    "group type can be held this way: an organisation's own role is granted in one of its groups.",
+    "What the user holds, of `permission` alone when it is given, by a role granted outside any group.",
+    "Only a built-in role that is not limited to a group type can be held this way: an organisation's",
+    "own role is granted in one of its groups.",
   );
-  w.block(`async function holdsEverywhere(db: Db, userId: UserId, permission: ${permission}): Promise<boolean> {`, () => {
+  w.block(`async function heldEverywhere(db: Db, userId: UserId, permission?: ${permission}): Promise<Held> {`, () => {
     w.line("const held = await db");
     w.indented(() => {
       w.line(`.select({ key: ${permissions}.key })`);
@@ -194,18 +255,20 @@ export function renderIamPolicy(model: IamPolicyModel, ctx: RenderContext): stri
         w.line(`${op("eq")}(${users}.status, "active"),`);
         w.line(`${op("isNull")}(${roles}.organisationId),`);
         w.line(`${op("isNull")}(${roles}.groupTypeId),`);
-        w.line(`${op("eq")}(${permissions}.key, permission),`);
+        w.line(`permission === undefined ? undefined : ${op("eq")}(${permissions}.key, permission),`);
       }, "));");
     });
-    w.line("return held.some((p) => p.key === permission);");
+    w.line("return new Set(held.map((p) => p.key));");
   });
 
   w.blank();
   w.doc(
-    "A role granted to the user in a group of the organisation (the organisation's own row is one).",
-    "A membership of the organisation itself that is not active ends every role held in its groups.",
+    "What the user holds, of `permission` alone when it is given, by a role granted in a group of the",
+    "organisation (the organisation's own row is one). A membership of the organisation itself that is",
+    "not active ends every role held in its groups; having none ends nothing.",
   );
-  w.block(`async function holdsInOrganisation(db: Db, userId: UserId, organisationId: OrganisationId, permission: ${permission}): Promise<boolean> {`, () => {
+  w.block(`async function heldInOrganisation(db: Db, userId: UserId, organisationId: OrganisationId, permission?: ${permission}): Promise<Held> {`, () => {
+    w.line(`const whole = ${w.use("alias", dialectModule(ctx.dialect).core)}(${members}, "organisation_member");`);
     w.line("const held = await db");
     w.indented(() => {
       w.line(`.select({ key: ${permissions}.key })`);
@@ -213,6 +276,7 @@ export function renderIamPolicy(model: IamPolicyModel, ctx: RenderContext): stri
       w.line(`.innerJoin(${users}, ${op("eq")}(${users}.id, ${memberRoles}.userId))`);
       w.line(`.innerJoin(${groups}, ${op("eq")}(${groups}.id, ${memberRoles}.groupId))`);
       w.line(`.innerJoin(${members}, ${op("and")}(${op("eq")}(${members}.userId, ${memberRoles}.userId), ${op("eq")}(${members}.groupId, ${memberRoles}.groupId)))`);
+      w.line(`.leftJoin(whole, ${op("and")}(${op("eq")}(whole.userId, ${memberRoles}.userId), ${op("eq")}(whole.groupId, organisationId)))`);
       w.line(`.innerJoin(${roles}, ${op("eq")}(${roles}.id, ${memberRoles}.roleId))`);
       w.line(`.innerJoin(${rolePermissions}, ${op("eq")}(${rolePermissions}.roleId, ${roles}.id))`);
       w.line(`.innerJoin(${permissions}, ${op("eq")}(${permissions}.id, ${rolePermissions}.permissionId))`);
@@ -220,20 +284,14 @@ export function renderIamPolicy(model: IamPolicyModel, ctx: RenderContext): stri
         w.line(`${op("eq")}(${memberRoles}.userId, userId),`);
         w.line(`${op("eq")}(${users}.status, "active"),`);
         w.line(`${op("eq")}(${members}.status, "active"),`);
+        w.line(`${op("or")}(${op("isNull")}(whole.status), ${op("eq")}(whole.status, "active")),`);
         w.line(`${op("eq")}(${groups}.organisationId, organisationId),`);
         w.line(`${op("or")}(${op("isNull")}(${roles}.organisationId), ${op("eq")}(${roles}.organisationId, organisationId)),`);
         w.line(`${op("or")}(${op("isNull")}(${roles}.groupTypeId), ${op("eq")}(${roles}.groupTypeId, ${groups}.groupTypeId)),`);
-        w.line(`${op("eq")}(${permissions}.key, permission),`);
+        w.line(`permission === undefined ? undefined : ${op("eq")}(${permissions}.key, permission),`);
       }, "));");
     });
-    w.line("if (!held.some((p) => p.key === permission)) return false;");
-    w.line("const ended = await db");
-    w.indented(() => {
-      w.line(`.select({ status: ${members}.status })`);
-      w.line(`.from(${members})`);
-      w.line(`.where(${op("and")}(${op("eq")}(${members}.userId, userId), ${op("eq")}(${members}.groupId, organisationId), ${op("ne")}(${members}.status, "active")));`);
-    });
-    w.line("return ended.length === 0;");
+    w.line("return new Set(held.map((p) => p.key));");
   });
 
   w.blank();
@@ -380,21 +438,44 @@ export function renderIamPolicyTest(model: IamPolicyModel, ctx: RenderContext, o
       w.line(`await db.insert(${t("UserRole")}).values(row("UserRole", { userId, roleId }));`);
     });
     w.blank();
-    w.block(`function allows(actor: Actor | undefined, permission: ${permission} = asked, on: Db = db): Promise<boolean> {`, () => {
-      w.line(`const policy = ${iamPolicy}<Actor>({ db: on, userOf: (a) => a.userId, organisationOf: (a) => a.organisationId });`);
-      w.line("return policy.allows(permission, actor);");
+    w.block("function policyOn(on: Db) {", () => {
+      w.line(`return ${iamPolicy}<Actor>({ db: on, userOf: (a) => a.userId, organisationOf: (a) => a.organisationId });`);
+    });
+    w.blank();
+    w.line("/** The policy's answer, which the form made for one request has to give too. */");
+    w.block(`async function allows(actor: Actor | undefined, permission: ${permission} = asked): Promise<boolean> {`, () => {
+      w.line("const policy = policyOn(db);");
+      w.line("const answer = await policy.allows(permission, actor);");
+      w.line(`${expect}(await policy.forRequest().allows(permission, actor)).toBe(answer);`);
+      w.line("return answer;");
+    });
+    w.blank();
+    w.line("/** The test database, counting the reads made through it; the first `failing` of them fail. */");
+    w.block("function counted(failing = 0): { readonly db: Db; reads(): number } {", () => {
+      w.line("let reads = 0;");
+      w.block("const on = new Proxy(db, {", () => {
+        w.block("get(target, key) {", () => {
+          w.line("const value: unknown = Reflect.get(target, key);");
+          w.line('if (typeof value !== "function") return value;');
+          w.line('if (key === "select" && ++reads <= failing) return () => { throw new Error("read failed"); };');
+          w.line("return value.bind(target);");
+        }, "},");
+      }, "});");
+      w.line("return { db: on, reads: () => reads };");
     });
     if (rowCheckOn(ctx.loadedRoot)) {
       w.blank();
       w.line("/** The answer about one record, for an application whose `allowsRow` lets an actor act on its own. */");
-      w.block("function allowsRecord(actor: Actor, row: unknown, input?: unknown): Promise<boolean> {", () => {
+      w.block("async function allowsRecord(actor: Actor, row: unknown, input?: unknown): Promise<boolean> {", () => {
         w.block(`const policy = ${iamPolicy}<Actor>({`, () => {
           w.line("db,");
           w.line("userOf: (a) => a.userId,");
           w.line("organisationOf: (a) => a.organisationId,");
           w.line("allowsRow: (q) => ((q.row ?? q.input) as { ownerId?: string }).ownerId === q.actor.userId,");
         }, "});");
-        w.line("return policy.allows(asked, actor, row, input);");
+        w.line("const answer = await policy.allows(asked, actor, row, input);");
+        w.line(`${expect}(await policy.forRequest().allows(asked, actor, row, input)).toBe(answer);`);
+        w.line("return answer;");
       });
     }
     const check = (name: string, body: readonly string[]): void => {
@@ -531,8 +612,67 @@ export function renderIamPolicyTest(model: IamPolicyModel, ctx: RenderContext, o
       "expect(await allows({ userId })).toBe(false);",
     ]);
     check("a read that fails fails the request and allows nothing", [
-      'const broken = { select: () => { throw new Error("read failed"); } } as unknown as Db;',
-      `await ${expect}(allows({ userId: ${uuid}(), organisationId: ${uuid}() }, asked, broken)).rejects.toThrow("read failed");`,
+      "const actor = { userId: await person(), organisationId: await group() };",
+      `await ${expect}(policyOn(counted(1).db).allows(asked, actor)).rejects.toThrow("read failed");`,
+    ]);
+    const clerk = [...member, "await join(userId, organisationId);", "await grant(userId, organisationId, await role(null));", "const actor = { userId, organisationId };"];
+    const revoke = `await db.delete(${t("GroupMemberRole")}).where(${eq}(${t("GroupMemberRole")}.userId, userId));`;
+    check("a request reads what a person holds once, however many questions it asks at the same time", [
+      ...clerk,
+      "const on = counted();",
+      "const request = policyOn(on.db).forRequest();",
+      `const questions = Array.from({ length: 21 }, (_, i) => ${permissions}[i % ${permissions}.length] ?? asked);`,
+      "const answers = await Promise.all(questions.map((p) => request.allows(p, actor)));",
+      "expect(answers).toEqual(questions.map((p) => p === asked));",
+      "for (const p of questions) expect(await request.allows(p, actor)).toBe(p === asked);",
+      "expect(on.reads()).toBe(2);",
+    ]);
+    check("a request reads nothing for a signed-out visitor", [
+      "const on = counted();",
+      "expect(await policyOn(on.db).forRequest().allows(asked, undefined)).toBe(false);",
+      "expect(on.reads()).toBe(0);",
+    ]);
+    check("a role taken away stops counting on the next request", [
+      ...clerk,
+      "const policy = policyOn(db);",
+      "expect(await policy.forRequest().allows(asked, actor)).toBe(true);",
+      revoke,
+      "expect(await policy.forRequest().allows(asked, actor)).toBe(false);",
+    ]);
+    check("in one request, another person and another organisation get their own answer", [
+      ...clerk,
+      "const everywhere = await person();",
+      "await grantEverywhere(everywhere, await role(null));",
+      "const other = await group();",
+      "const request = policyOn(db).forRequest();",
+      "for (let i = 0; i < 2; i++) {",
+      "expect(await request.allows(asked, actor)).toBe(true);",
+      "expect(await request.allows(asked, { userId, organisationId: other })).toBe(false);",
+      "expect(await request.allows(asked, { userId: await person(), organisationId })).toBe(false);",
+      "expect(await request.allows(asked, { userId: everywhere, organisationId })).toBe(true);",
+      "}",
+    ]);
+    check("a question asked with a transaction reads through it, and neither uses nor changes what the request keeps", [
+      ...clerk,
+      "// Another handle on the same database: not every driver can hold a transaction across a test.",
+      "const tx = counted();",
+      "const early = policyOn(db).forRequest();",
+      "const late = policyOn(db).forRequest();",
+      "expect(await early.allows(asked, actor)).toBe(true);",
+      "expect(await late.allows(asked, actor, undefined, undefined, tx.db)).toBe(true);",
+      revoke,
+      "expect(await early.allows(asked, actor, undefined, undefined, tx.db)).toBe(false);",
+      "expect(tx.reads()).toBeGreaterThan(1);",
+      "expect(await early.allows(asked, actor)).toBe(true);",
+      "expect(await late.allows(asked, actor)).toBe(false);",
+    ]);
+    check("a read that fails fails every question waiting for it, and is not kept", [
+      ...clerk,
+      "const on = counted(1);",
+      "const request = policyOn(on.db).forRequest();",
+      "const asking = await Promise.allSettled([request.allows(asked, actor), request.allows(asked, actor)]);",
+      'expect(asking.map((a) => a.status)).toEqual(["rejected", "rejected"]);',
+      "expect(await request.allows(asked, actor)).toBe(true);",
     ]);
   }, "});");
   return w.toString();

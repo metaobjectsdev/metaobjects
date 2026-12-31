@@ -36,6 +36,7 @@ import {
   DEFAULT_MAX_PAGE_LIMIT,
 } from "@metaobjectsdev/metadata/constants";
 import type { GridConfig } from "./fetcher.js";
+import { groupViews } from "./screens/group-views.js";
 
 const DEFAULT_PAGE_SIZE = 25;
 const DEFAULT_GRID_NAME = "default";
@@ -139,11 +140,20 @@ export function resolveRuntimeGridDefaultSort(
   return { field: fieldName, order: gridDefaultSortOrder(declared, field) };
 }
 
+/** The fields and views of the object's view group `name`; undefined without such a group. */
+function groupColumns(meta: MetaRead, name: string): Map<string, MetaViewRead | undefined> | undefined {
+  if (!(meta.groups?.() ?? []).some((g) => g.name === name)) return undefined;
+  const alone = { objects: () => [meta], object: (n: string) => (n === meta.name ? meta : undefined) };
+  return new Map(groupViews(alone, meta, name).flatMap((e) => (e.field !== undefined ? [[e.field.name, e.view] as const] : [])));
+}
+
 /**
  * Build a grid (config + columns) from a MetaObject at runtime.
  *
  * If the object declares a `dataGrid` layout (optionally selected by `gridName`),
  * its `@columns`, `@pageSize`, sort and `@filterable` attrs drive the result.
+ * A `gridName` that is the name of a view group (`"list"`) takes that group's fields
+ * where no layout of the name gives `@columns`, so the columns are written once.
  * Otherwise every field becomes a column with sensible defaults — so it works
  * for ANY object, with or without a declared grid.
  */
@@ -159,14 +169,15 @@ export function buildGrid(meta: MetaRead, gridName?: string, maxLimit: number = 
   // and an own-only read silently drops every one of them (no columns, default page
   // size, no initial sort) on a grid that plainly declares them.
   const columnsAttr = layout?.attr(LAYOUT_DATA_GRID_ATTR_COLUMNS);
+  const fromGroup = gridName !== undefined && !Array.isArray(columnsAttr) ? groupColumns(meta, gridName) : undefined;
   const names: string[] = Array.isArray(columnsAttr)
     ? columnsAttr.filter((x): x is string => typeof x === "string")
-    : meta.fields().map((f) => f.name);
+    : fromGroup !== undefined ? [...fromGroup.keys()] : meta.fields().map((f) => f.name);
 
   const columns: MetaColumn[] = names
     .map((n) => fieldsByName.get(n))
     .filter((f): f is MetaFieldRead => f !== undefined && !isCredential(f))
-    .map((f) => ({ field: f.name, header: header(f), viewKind: viewKind(f) }));
+    .map((f) => ({ field: f.name, header: header(f), viewKind: fromGroup?.get(f.name)?.subType ?? viewKind(f) }));
 
   const pageSizeAttr = layout?.attr(LAYOUT_DATA_GRID_ATTR_PAGE_SIZE);
   const defaultSort = resolveRuntimeGridDefaultSort(meta, layout);

@@ -1,11 +1,12 @@
 import "./setup.js";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
   addressState,
   createGridState,
   defineScreens,
+  memoryAddress,
   type EntityFetcher,
   type ScreensConfig,
 } from "@metaobjectsdev/runtime-web";
@@ -467,6 +468,25 @@ describe("a whole list: moving on", () => {
     expect(screen.getByRole("link", { name: "2" }).getAttribute("href")).toBe("#/Order.view/2");
   });
 
+  test("New starts its form with the values it is given, and the list says how many rows there are", async () => {
+    const totals: unknown[] = [];
+    const { opened } = setup({ props: { createValues: { customerId: 7 }, onTotal: (n) => { totals.push(n); } } });
+    await ready();
+    fireEvent.click(button("New"));
+    expect(opened).toEqual([["Order.create", undefined, { customerId: 7 }]]);
+    await waitFor(() => expect(totals).toEqual([ROWS.length]));
+  });
+
+  test("a parameter of the page's own in the address reads nothing again", async () => {
+    const address = memoryAddress("/orders");
+    const { calls } = setup({ screens: { grid: { state: addressState({ address }) } } });
+    await ready();
+    act(() => address.push("/orders?open=2"));
+    act(() => address.back());
+    await new Promise((done) => setTimeout(done, 30));
+    expect(calls).toHaveLength(1);
+  });
+
   test("neither New nor a row opens what the person may not", async () => {
     const { opened } = setup({ screens: { can: () => false } });
     await ready();
@@ -762,4 +782,34 @@ describe("a whole list: the five states", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Refund" })[0]!);
     expect(screen.getByRole("dialog").textContent).toContain("Rembourser Order 2 (PAID) ?");
   });
+});
+
+test("a list offers no way to a place the application does not have", async () => {
+  const open = Object.assign(() => {}, { href: () => "#", has: () => false });
+  setup({ screens: { open } });
+  await ready();
+  expect(screen.queryByRole("button", { name: "New" })).toBeNull();
+  expect(screen.queryAllByRole("link").map((l) => l.getAttribute("href")).filter((href) => href === "#")).toEqual([]);
+});
+
+test("a list offers New and its links when it is not told which places there are", async () => {
+  setup();
+  await ready();
+  expect(screen.queryAllByRole("button", { name: "New" })).toHaveLength(1);
+  expect(screen.queryAllByRole("link").length).toBeGreaterThan(0);
+});
+
+test("the conditions of a link are sent, and a chip takes each off", async () => {
+  const removed: (string | undefined)[] = [];
+  const { last } = setup({
+    props: { filter: { region: "EU" }, table: {}, linkFilter: { values: { status: "PAID", region: "US", shopId: 4 }, onRemove: (field) => { removed.push(field); } } },
+  });
+  await ready();
+  expect(last()).toContain("PAID");
+  expect(last()).toContain("EU");
+  expect(last()).not.toContain("US");
+  const chips = within(screen.getByRole("list", { name: "Filters" })).getAllByRole("listitem").map((c) => c.firstElementChild!.textContent);
+  expect(chips).toEqual(["Status: Paid", "Shop Id: 4", "Clear the filters"]);
+  fireEvent.click(screen.getByRole("button", { name: "Remove Status: Paid" }));
+  expect(removed).toEqual(["status"]);
 });

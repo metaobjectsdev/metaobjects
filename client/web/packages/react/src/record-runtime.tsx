@@ -51,6 +51,8 @@ import {
   type UiGridColumnFilter,
   type UiGridPagination,
   type UiGridSort,
+  opensPlace,
+  type UiRelatedListProps,
 } from "@metaobjectsdev/runtime-web";
 import { renderRecordFieldValue } from "./draw-value.js";
 import { useOptionalScreens } from "./screens-context.js";
@@ -62,7 +64,6 @@ const EntityFetcherContext = sharedEntityFetcherContext(() => createContext<Enti
 export const DEFAULT_RELATED_LIST_LIMIT = 20;
 
 const fallbackWebOpen: OpenFn<string> = webOpen<string>();
-
 
 /**
  * Resolve an entity-path fetcher from (in order):
@@ -506,6 +507,7 @@ export function renderReferenceDisplay(
   }
   const targetPlace = `${target.entity}.view`;
   const effectiveOpen: OpenFn<string> = (opts.open as OpenFn<string> | undefined) ?? fallbackWebOpen;
+  if (!opensPlace(effectiveOpen, targetPlace)) return content;
   const href = effectiveOpen.href(targetPlace, value);
   const onClick = opts.open
     ? (e: MouseEvent<HTMLAnchorElement>) => {
@@ -615,6 +617,39 @@ export interface RecordRelatedListSectionProps {
 
 const noopGridChange = (): void => {};
 
+/** Where a related list tells the tab it stands in how many rows there are. */
+export const RelatedListTotalContext = createContext<((total: number | undefined) => void) | undefined>(undefined);
+
+/** The plain related list without its heading. */
+function UntitledRelatedList(props: UiRelatedListProps<ReactNode>): ReactElement {
+  const { seeAllHref, onSeeAll, onCreate, countLabel } = props;
+  const follow = (e: MouseEvent): void => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    onSeeAll?.();
+  };
+  return (
+    <div className="metaobjects-related-list">
+      {(countLabel !== undefined || seeAllHref !== undefined || onCreate !== undefined) && (
+        <div className="metaobjects-related-list-actions">
+          {countLabel !== undefined && <span className="metaobjects-related-list-count">{countLabel}</span>}{" "}
+          {seeAllHref !== undefined && (
+            <a className="metaobjects-related-list-see-all" href={seeAllHref} onClick={onSeeAll !== undefined ? follow : undefined}>
+              {props.seeAllLabel ?? "See all"}
+            </a>
+          )}{" "}
+          {onCreate !== undefined && (
+            <button type="button" className="metaobjects-related-list-create" onClick={() => onCreate()}>
+              {props.createLabel ?? "New"}
+            </button>
+          )}
+        </div>
+      )}
+      {props.isEmpty === true && props.emptyState !== undefined ? props.emptyState : props.children}
+    </div>
+  );
+}
+
 /**
  * Generated related-list section (ADR-0075 §7.3 rule 4):
  * draws the target's `list` (or named) group without the back-reference field, up to 20
@@ -631,7 +666,9 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
   const can = effectiveScreens?.can as ((perm: string) => boolean) | undefined;
   const draw = props.draw ?? (effectiveScreens?.draw as ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined);
 
-  const RelatedListPart = parts?.RelatedList ?? defaultComponents.RelatedList;
+  const tellTotal = useContext(RelatedListTotalContext);
+  // On a record's page the tab or the heading over the list has said its name already.
+  const RelatedListPart = parts?.RelatedList ?? (tellTotal !== undefined ? UntitledRelatedList : defaultComponents.RelatedList);
   const DataGridPart = parts?.DataGrid as ComponentType<UiDataGridProps<any, any, ReactNode>> | undefined;
 
   const { state, rows, total, hasMore } = useRelatedListData<Readonly<Record<string, unknown>>>(props.fetchSpec, {
@@ -671,8 +708,8 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
   const effectiveOpen: OpenFn<string> = (open as OpenFn<string> | undefined) ?? fallbackWebOpen;
   // "See all" is drawn only when the target list can be filtered by this record (one-to-many).
   // Many-to-many leaves it out so the link never opens unrelated rows of the target.
-  const canSeeAll = props.backRefField !== undefined && parentId !== undefined;
   const seeAllPlace = `${props.targetEntity}.list`;
+  const canSeeAll = props.backRefField !== undefined && parentId !== undefined && opensPlace(effectiveOpen, seeAllPlace);
   const seeAllValues = canSeeAll ? { filter: { [props.backRefField!]: parentId } } : undefined;
   const seeAllHref =
     canSeeAll && state.status !== "refused"
@@ -694,7 +731,7 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
       ? { [props.createParentField]: parentId }
       : undefined;
   const onCreate =
-    canCreate && createPlace !== undefined
+    canCreate && createPlace !== undefined && opensPlace(effectiveOpen, createPlace)
       ? () => effectiveOpen(createPlace, undefined, createValues)
       : undefined;
 
@@ -707,7 +744,7 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
         link: col.link,
       });
     }
-    if (col.link && col.linkTarget !== undefined && (typeof raw === "string" || typeof raw === "number")) {
+    if (col.link && col.linkTarget !== undefined && opensPlace(effectiveOpen, col.linkTarget) && (typeof raw === "string" || typeof raw === "number")) {
       const text = renderRecordFieldValue(draw, "text", raw, { field: col.key, record: row }, col.currency);
       const href = effectiveOpen.href(col.linkTarget, raw);
       const onClick = open
@@ -729,6 +766,9 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
 
   const isEmpty = state.status === "ready" && visibleRows.length === 0;
   const totalCount = state.status === "ready" ? total : undefined;
+  useEffect(() => {
+    if (state.status === "ready") tellTotal?.(totalCount);
+  }, [state.status, totalCount]);
   let countLabel: string | undefined;
   if (!canSeeAll && totalCount !== undefined && totalCount > visibleRows.length) {
     countLabel = `${visibleRows.length} of ${totalCount}`;
@@ -736,7 +776,7 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
     countLabel = `${visibleRows.length}+`;
   }
   const onRowClick =
-    open !== undefined
+    open !== undefined && opensPlace(open, `${props.targetEntity}.view`)
       ? (row: Readonly<Record<string, unknown>>) => {
           const pk = row[props.targetPkField];
           if (typeof pk === "string" || typeof pk === "number") {

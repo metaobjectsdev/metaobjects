@@ -13,6 +13,7 @@ import {
   useReferenceBatchLookup,
   useRelatedListData,
 } from "../src/index.js";
+import { RelatedListTotalContext } from "../src/record-runtime.js";
 
 afterEach(() => {
   cleanup();
@@ -118,6 +119,40 @@ describe("record-runtime hooks and parts", () => {
     });
     // `can("LineItem.create") === false` hides the New button.
     expect(container.querySelector("button")).toBeNull();
+  });
+
+  test("a related list under its tab does not say its own name again", async () => {
+    const screens = defineScreens({
+      fetcher: (async <T,>() => ({ rows: [{ id: 1, sku: "A" }], total: 1 }) as T) as EntityFetcher,
+      open: webOpen({ address: memoryAddress("/orders/1") }),
+    });
+    const section = (
+      <RecordRelatedListSection
+        parentEntity="Order"
+        relationName="items"
+        targetEntity="LineItem"
+        targetGroup="list"
+        targetPkField="id"
+        title="Items"
+        fetchSpec={{ kind: "oneToMany", targetPath: "/line_items", fkField: "orderId", parentId: 1 }}
+        columns={[{ key: "sku", field: "sku", label: "Sku", view: "text" }]}
+        backRefField="orderId"
+        createEntity="LineItem"
+      />
+    );
+    const totals: (number | undefined)[] = [];
+    const view = render(
+      <ScreensProvider screens={screens}>
+        <RelatedListTotalContext.Provider value={(n) => totals.push(n)}>{section}</RelatedListTotalContext.Provider>
+      </ScreensProvider>,
+    );
+    await view.findByText("A");
+    expect(view.queryAllByRole("heading")).toHaveLength(0);
+    expect(view.getByRole("link", { name: "See all" }).getAttribute("href")).toContain("/line_items?");
+    expect(view.getByRole("button", { name: "New" })).toBeDefined();
+    expect(totals).toEqual([1]);
+    view.rerender(<ScreensProvider screens={screens}>{section}</ScreensProvider>);
+    expect(await view.findAllByRole("heading")).toHaveLength(1);
   });
 
   test("many-to-many RecordRelatedListSection asks for one row past its page and shows '20+'", async () => {

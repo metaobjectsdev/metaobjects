@@ -1121,6 +1121,22 @@ rows:
     whenMissing: >-
       It belongs to the web client, which the Node `meta` CLI generates for a project on any
       backend; flag hand-built menus and routes only where that client is in use.
+  - id: screens-pages
+    capability: Whole list and record pages with a drawer, tabs and addresses
+    requirements: [webClient]
+    section: client
+    types: [group.views]
+    generators: [screens-pages]
+    aliases: [web screens, list page, record page]
+    hunt: |-
+      **List pages, record pages and their addresses** — hunt hand-written pages around a generated
+      list or record: page headers, side drawers, related-list tabs, "1–50 of 65" pagers, hash or
+      path routers, and code that turns a list's query string into an API's own parameters.
+      `screens-pages` (`webScreens()`) emits the pages and their route table; `routeFetcher()` hands
+      an API with its own routes the request in parts.
+    whenMissing: >-
+      The pages are React and belong to the web client, which the Node `meta` CLI generates for a
+      project on any backend; flag hand-written pages only where that client is in use.
   - id: rust-http-client
     notAGap: true
     capability: A typed Rust HTTP client and command-line tool

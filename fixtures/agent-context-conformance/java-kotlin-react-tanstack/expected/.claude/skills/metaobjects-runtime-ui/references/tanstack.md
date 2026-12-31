@@ -187,6 +187,38 @@ actions show only when a `list` group names them, unless `grid.rowActions` is `"
 
 Wire `screensRoutes()` (from `@metaobjectsdev/codegen-ts-tanstack`) beside `entityFile()`, `formFile()`, `recordFile()`, and `tanstackGrid()` on grouped models (add `tanstackQuery()` and `tanstackGridHook()` when the model has ungrouped entities or hand pages calling generated query hooks) to emit `screens.places.ts` and `screens.routes.tsx` whenever the model declares a `place.page` or an `app.client @shell` frame. Mount `<ScreensApp screens={screens} />` inside `<QueryClientProvider>` and `<EntityFetcherProvider fetcher={screens.fetcher} baseUrl={screens.baseUrl}>`, with `screens = defineScreens<ScreensModel>({ fetcher, baseUrl: "/api", open: webOpen({ create: "panel" }), pages: { ... } })` importing `ScreensModel` from `./generated/screens.places` and `useOpen` / `ScreenRouteProps` / `ScreensApp` from `./generated/screens.routes`. Inside a bound hand page, `const open = useOpen("<place>")` accepts only places that page's `@opens` declares; pass `{ filter }` to open a filtered list or `{ field: value }` to open `<Entity>.create` with start values (which layer over `@default` without leaving create mode). See `docs/features/screens-shared-file.md` and `docs/features/screens-target-guide.md`.
 
+## Whole pages (`webScreens()`)
+
+**Use it before you write a list page, record page, side drawer, tabs or a route table by hand.** One setting turns the
+grid, hooks, record, form and page generators on for a set of views:
+
+```ts
+import { webScreens } from "@metaobjectsdev/codegen-ts-tanstack";
+generators: [entityFile(), ...webScreens({ views: ["Course", "Lesson"], screens: "../screens" })],
+```
+
+It writes `<Entity>.pages.tsx`, `screens.table.ts` (`openScreens()`, `ScreenPlace`) and `screens.pages.tsx`
+(`<AppPages>`). The application supplies its look, its route names and its fetch call:
+
+```tsx
+export const screens = defineScreens<{ places: ScreenPlace }>({
+  fetcher: routeFetcher({ routes: { "/courses": { list: (request) => search(request), record: (key) => read(key) } } }),
+  open: openScreens({ record: "panel" }),           // a row opens in a drawer, at ?open=<key>
+  grid: { paging: "cursor", total: true, table: { chips: true, cards: true } },
+  page: { attrs: { title: { className: "title" } } },
+});
+// <ScreensProvider screens={screens}><AppPages pages={{ "Course.view": MyCoursePage }} /></ScreensProvider>
+```
+
+- `routeFetcher()` is for an API that is not the generated REST routes: it gives `list` the filters, search, sort, limit
+  and cursor in parts. For the generated routes pass a plain fetcher.
+- `grid.total` asks a cursor list's total in the same request, for "1–50 of 65".
+- Change one page through its slots (`facts`, `leadActions`, `tabs`, `lists`, `extras`, `omit`, `look`), not by copying it.
+- A page part with a `className` or `style` of its own loses the built-in style of that part.
+- No page is written for a part the run does not write: `forms: false` means no New and no Edit.
+
+Guide: `docs/features/screens-pages.md`. React only.
+
 ## Cell renderer overrides
 
 `<EntityGrid>` routes rendering through `CellRendererProvider`, keyed by `meta.view` —
