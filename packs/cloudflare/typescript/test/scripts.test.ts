@@ -9,7 +9,9 @@
 //             `pages secret list` list the names as wrangler prints them; `deployments status` and
 //             `pages deployment list` say there is one (the latter prints $STUB_DEPLOYMENTS);
 //             a call whose arguments hold $STUB_NPX_FAIL fails
-//   curl      fails when $STUB_CURL_FAIL is 1
+//   curl      a call to Cloudflare's API logs its method, its path and its stdin, and answers $STUB_API/<name>.json;
+//             any other fails when $STUB_CURL_FAIL is 1
+//   sleep     does nothing
 //   npm       logs its arguments and the environment it builds in
 // jq is the real one: the doctor reads the stubs' JSON through it.
 import { afterAll, describe, expect, test } from "bun:test";
@@ -82,7 +84,22 @@ case "$*" in
     held one ;;
 esac
 `,
+  sleep: "#!/usr/bin/env bash\n",
   curl: `#!/usr/bin/env bash
+url="\${*: -1}"
+case "$url" in
+  https://api.cloudflare.com/*)
+    [ "$#" -eq 8 ] || exit 2
+    echo "$5 \${url#*/accounts/}" >> "$STUB_DIR/curl.log"
+    cat >> "$STUB_DIR/curl.stdin"
+    [ "\${STUB_API_FAIL:-}" != "$5" ] || { echo '{"success":false,"errors":[{"message":"no such thing"}]}'; exit 0; }
+    case "$url" in
+      */versions\\?* | */deployments\\?*) cat "$STUB_API/list.json" ;;
+      */rollback) echo '{"success":true,"result":{}}' ;;
+      *) cat "$STUB_API/now.json" ;;
+    esac
+    exit 0 ;;
+esac
 [ "\${STUB_CURL_FAIL:-0}" = 1 ] && exit 22
 exit 0
 `,
@@ -98,13 +115,15 @@ interface Run {
   readonly stdout: string;
   readonly stderr: string;
   /** Every call of `tool`, each as it logged itself. */
-  readonly calls: (tool: "npx" | "keys-axi" | "npm") => string[];
+  readonly calls: (tool: "npx" | "keys-axi" | "npm" | "curl") => string[];
   /** Each `keys-axi run` as the store's project, its environment and the names it was asked for. */
   readonly storeRuns: () => string[][];
   /** The environment the last call of `tool` ran in. */
   readonly envOf: (tool: "npx" | "npm") => Record<string, string>;
   /** Everything piped into every npx call, in order. */
   readonly npxStdin: () => string;
+  /** What Cloudflare's API was given on stdin. */
+  readonly apiStdin: () => string;
 }
 
 const staged: string[] = [];
@@ -176,6 +195,7 @@ function run(dir: string, script: string, args: readonly string[], env: Record<s
         .map((l) => /^run --project (\S+) --env (\S+) --only (.*)$/.exec(l)!.slice(1)),
     envOf: (tool) => Object.fromEntries(lines(`${tool}.env`).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)])),
     npxStdin: () => written("npx.stdin"),
+    apiStdin: () => written("curl.stdin"),
   };
 }
 
@@ -586,5 +606,116 @@ describe("control.sh", () => {
       expect(r.status).toBe(1);
       expect(r.stdout).toMatch(new RegExp(`trips-events +unknown +wrangler did not ${word} its delivery`));
     }
+  });
+});
+
+/** rollback.sh asks Cloudflare what it keeps, and reads the answer with jq. */
+describe.if(HAS_JQ)("rollback.sh", () => {
+  const COMMITS = ["a", "b", "c", "d"].map((c) => c.repeat(40));
+  const at = (day: number): string => `2026-01-0${day}T00:00:00.000Z`;
+  const answer = (dir: string, now: unknown, list: unknown): Record<string, string> => {
+    const api = join(dir, "tmp-api");
+    mkdirSync(api, { recursive: true });
+    writeFileSync(join(api, "now.json"), JSON.stringify({ success: true, result: now }));
+    writeFileSync(join(api, "list.json"), JSON.stringify({ success: true, result: list }));
+    return { STUB_API: api };
+  };
+
+  describe("a Worker", () => {
+    const release = (n: number): object => ({ id: `v${n}`, metadata: { created_on: at(n) }, annotations: { "workers/tag": `1.${n}.0`, "workers/message": COMMITS[n - 1], "workers/triggered_by": "upload" } });
+    const secret = { id: "s9", metadata: { created_on: at(4) }, annotations: { "workers/triggered_by": "secret" } };
+    const trips = (running: string, items: object[] = [secret, release(3), release(2), release(1)]) => {
+      const dir = stage("waypost", [TRIPS_TOKEN]);
+      const env = answer(dir, { deployments: [{ versions: [{ version_id: running, percentage: 100 }] }, { versions: [{ version_id: "v1", percentage: 100 }] }] }, { items });
+      return (args: string[], more: Record<string, string> = {}) => run(dir, `${TRIPS}/rollback.sh`, ["production", ...args], { ...env, ...more });
+    };
+    const back = (id: string, commit: string): string => `npx --yes wrangler@${W} rollback ${id} --config ${TRIPS}/wrangler.jsonc --message rollback.sh: back to ${commit} --yes`;
+
+    test("goes back to the release before the running one, also when a changed secret made the running version", () => {
+      const go = trips("s9");
+      const r = go([]);
+      expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
+      expect(r.calls("npx")).toEqual([back("v2", COMMITS[1]!)]);
+      expect(r.stdout).toContain("trips: going back to 1.2.0 (commit bbbbbbbbbbbb). A rollback swaps code only");
+      expect(r.stdout).toContain("trips: https://trips.example.com/health answers");
+      expect(r.stdout).toContain("trips: rolled back: 1.2.0 (commit bbbbbbbbbbbb) is deployed again.");
+      expect(r.stdout).toContain("deploy.sh production --no-secrets");
+      // The token reaches curl on its stdin, and nothing prints it.
+      expect(r.calls("curl")).toEqual([`GET ${"fedcba9876543210".repeat(2)}/workers/scripts/trips/deployments`, `GET ${"fedcba9876543210".repeat(2)}/workers/scripts/trips/versions?deployable=true`]);
+      expect(r.apiStdin()).toContain(`Authorization: Bearer value-of-${TRIPS_TOKEN}`);
+      expect(`${r.stdout}${r.stderr}`).not.toContain("value-of-");
+    });
+
+    test("once back, going back again goes further back, and a commit deployed twice is one release", () => {
+      expect(trips("v2")([]).calls("npx")).toEqual([back("v1", COMMITS[0]!)]);
+      const again = { ...release(4), annotations: (release(3) as { annotations: object }).annotations };
+      expect(trips("v4", [again, release(3), release(2)])([]).calls("npx")).toEqual([back("v2", COMMITS[1]!)]);
+    });
+
+    test("lists the releases, and goes to the one named by version, commit or id", () => {
+      const go = trips("v3");
+      const listed = go(["--list"]);
+      expect({ status: listed.status, stdout: listed.stdout, npx: listed.calls("npx") }).toEqual({
+        status: 0,
+        stdout: [`1.3.0 (commit cccccccccccc), deployed ${at(3)}, v3, running`, `1.2.0 (commit bbbbbbbbbbbb), deployed ${at(2)}, v2`, `1.1.0 (commit aaaaaaaaaaaa), deployed ${at(1)}, v1`, ""].join("\n"),
+        npx: [],
+      });
+      for (const name of ["1.1.0", COMMITS[0]!.slice(0, 7), "v1"]) expect(go([name]).calls("npx")).toEqual([back("v1", COMMITS[0]!)]);
+      const same = go(["1.3.0"]);
+      expect({ status: same.status, npx: same.calls("npx") }).toEqual({ status: 0, npx: [] });
+      expect(same.stdout).toContain("is what runs already");
+    });
+
+    test("changes nothing when there is none, when Cloudflare refuses, and on a wrong argument", () => {
+      const cases: [Run, number, string][] = [
+        [trips("v1")([]), 1, "No earlier release was found, so nothing was changed"],
+        [trips("v3")(["9.9.9"]), 1, "9.9.9 is not among the releases Cloudflare lists"],
+        [trips("v3")([], { STUB_API_FAIL: "GET" }), 1, "Cloudflare refused: no such thing"],
+        [trips("v3")([], { STUB_MISSING: TRIPS_TOKEN }), 1, `the deploy token ${TRIPS_TOKEN} is empty or is not in its store`],
+        [trips("v3")(["--what"]), 2, "usage: "],
+        [trips("v3")(["1.1.0", "more"]), 2, "usage: "],
+      ];
+      for (const [r, status, said] of cases) {
+        expect({ status: r.status, npx: r.calls("npx") }).toEqual({ status, npx: [] });
+        expect(r.stderr).toContain(said);
+      }
+    });
+
+    test("says so when wrangler refuses, and when the older release does not answer", () => {
+      const refused = trips("v3")([], { STUB_NPX_FAIL: "rollback" });
+      expect(refused.status).toBe(1);
+      expect(refused.stderr).toContain("wrangler did not go back. What ran before still runs.");
+      const unwell = trips("v3")([], { STUB_CURL_FAIL: "1" });
+      expect(unwell.status).toBe(1);
+      expect(unwell.stderr).toContain("THE ROLLBACK FAILED: 1.2.0 (commit bbbbbbbbbbbb) is deployed again and https://trips.example.com/health does not answer 2xx. If a migration changed a table");
+    });
+  });
+
+  describe("a Pages project", () => {
+    const deployment = (n: number, status = "success"): object => ({ id: `p${n}`, created_on: at(n), latest_stage: { name: "deploy", status }, deployment_trigger: { metadata: { commit_hash: COMMITS[n - 1], commit_message: `v1.${n}.0` } } });
+
+    test("goes back through Cloudflare's API, past a deployment that failed", () => {
+      const dir = stage("waypost", [TRIPS_TOKEN]);
+      const env = answer(dir, { canonical_deployment: deployment(4) }, [deployment(4), deployment(3, "failure"), deployment(2), deployment(1)]);
+      const r = run(dir, `${DOCS}/rollback.sh`, ["production"], env);
+      expect({ status: r.status, stderr: r.stderr, npx: r.calls("npx") }).toEqual({ status: 0, stderr: "", npx: [] });
+      expect(r.calls("curl").at(-1)).toMatch(/^POST [0-9a-f]{32}\/pages\/projects\/[a-z-]+\/deployments\/p2\/rollback$/);
+      expect(r.stdout).toContain("rolled back: v1.2.0 (commit bbbbbbbbbbbb) is deployed again.");
+      const refused = run(dir, `${DOCS}/rollback.sh`, ["production"], { ...env, STUB_API_FAIL: "POST" });
+      expect(refused.status).toBe(1);
+      expect(refused.stderr).toContain("Cloudflare did not go back. What ran before still runs.");
+    });
+  });
+
+  test("reads the token from the environment when no reader is set", async () => {
+    const settings = JSON.parse(settingsOf("waypost")) as { secrets: { stores: Record<string, { reader?: string }> } };
+    for (const store of Object.values(settings.secrets.stores)) delete store.reader;
+    const dir = stage("waypost", [], cloudflareTree(await load("waypost", yamlOf("waypost")), await settingsFrom(JSON.stringify(settings)), "ab".repeat(32)));
+    const env = answer(dir, { deployments: [] }, { items: [] });
+    const none = run(dir, `${TRIPS}/rollback.sh`, ["production", "--list"], env);
+    expect({ status: none.status, stderr: none.stderr }).toEqual({ status: 1, stderr: `rollback: the deploy token ${TRIPS_TOKEN} is not set in the environment\n` });
+    const r = run(dir, `${TRIPS}/rollback.sh`, ["production", "--list"], { ...env, [TRIPS_TOKEN]: "the-token" });
+    expect({ status: r.status, stdout: r.stdout }).toEqual({ status: 0, stdout: "trips: Cloudflare lists no release that deploy.sh made\n" });
+    expect(r.apiStdin()).toBe("Authorization: Bearer the-token".repeat(2));
   });
 });

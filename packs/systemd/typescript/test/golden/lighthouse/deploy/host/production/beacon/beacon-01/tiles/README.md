@@ -22,11 +22,31 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 6. Rolls back when a step from the swap on fails: the previous release's units and directory are current again, and deploy.sh exits with an error.
 7. After a deployment that succeeds, keeps 5 releases (the running one, the one it replaced and the newest others) and removes the rest.
 
-**A rollback swaps code only: the database schema stays as the migration left it.** Write migrations the previous release can run on.
+## Go back a version
+
+```bash
+bash rollback.sh                  # the release before the running one
+bash rollback.sh <version>        # or a commit or a tag
+bash rollback.sh --list           # the releases kept
+```
+
+`deploy.sh` goes back by itself when a new release is not healthy. `rollback.sh` starts a release that is still on the host: nothing is built, copied or migrated.
+For one that is no longer kept, `bash deploy.sh <commit or tag>` builds it again; that runs its migration command too.
+
+### When the newer release changed a table
+
+**A rollback swaps code only: the database schema stays as the migration left it.** Nothing here runs a migration backwards.
+So write each migration so that the version before it still runs: add a column or a table in one release, and rename or drop the old one
+only in a later release, once you will not go back past the one that stopped using it.
+
+Each deployment that migrates dumps the database first. If the older release cannot use the changed table, either deploy a fixed newer release, or stop the app (`bash control.sh stop`), put the dump `before-<commit>` back as "Restore" in `../db/README.md` says, and run `bash rollback.sh <version>`. That loses everything written since the dump.
+
+A table that only the newer release created is not in the backup. Drop it before you put the backup back: otherwise it stays, the restore fails if it refers to an older table, and the newer release's migration fails on it the next time.
 
 ## Before the first deployment
 
 - Run `../db/provision.sh`, which creates database `beacon_db` in the cluster on the host and installs the script that dumps it.
+- Create the directory `/opt/apps/beacon-production-tiles` on the host: `sudo install -d /opt/apps/beacon-production-tiles`.
 - Run `../media/provision.sh`, which creates the directory `/opt/apps/beacon-production-media/data`.
 - Install Docker; log in to the registry if it needs one.
 - Write `/opt/apps/beacon-production-tiles/app.env`, mode 600, owned by root: one `NAME=value` a line for each variable below. Whoever operates the host writes it; nothing here does.

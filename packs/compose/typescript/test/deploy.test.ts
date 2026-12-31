@@ -77,10 +77,12 @@ test("deploy.sh runs provision.sh, then starts every service, with the release r
   // The job's image is checked as the service's is.
   expect(r.calls.filter((c) => c.startsWith("pull ")).map((c) => c.split(" ")[2])).toEqual(["registry.harbour.example/tides/sweep:2.1.0", "registry.harbour.example/tides/web:2.1.0"]);
   expect(r.calls.find((c) => c.startsWith("compose"))).toStartWith("compose up -d --wait db sessions ");
-  expect(r.calls.at(-2)).toStartWith("compose up -d commit=");
-  expect(r.calls.at(-1)).toBe(
+  const ups = r.calls.filter((c) => c.startsWith("compose up "));
+  expect(ups.at(-2)).toStartWith("compose up -d commit=");
+  expect(ups.at(-1)).toBe(
     `compose up -d --no-deps --wait db sessions web commit=${r.commit} version=1.2.3 deploy=${r.commit} web=${WEB} repository=https://git.example.com/harbour/tides.git`,
   );
+  expect(r.calls.at(-1)).toStartWith("volume ls --quiet --filter label=dev.metaobjects.release-of=tides-production-harbour-01 ");
 });
 
 test("deploy.sh changes nothing when the checkout, or the image, has uncommitted changes and the environment is production", () => {

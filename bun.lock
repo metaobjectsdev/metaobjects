@@ -179,7 +179,7 @@
     },
     "packs/cloudflare/typescript": {
       "name": "@metaobjectsdev/pack-cloudflare",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@metaobjectsdev/pack-config": "workspace:^",
         "@metaobjectsdev/pack-delivery": "workspace:^",
@@ -198,7 +198,7 @@
     },
     "packs/compose/typescript": {
       "name": "@metaobjectsdev/pack-compose",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@metaobjectsdev/pack-delivery": "workspace:^",
       },
@@ -216,7 +216,7 @@
     },
     "packs/config/typescript": {
       "name": "@metaobjectsdev/pack-config",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "devDependencies": {
         "@metaobjectsdev/codegen-ts": "workspace:*",
         "@metaobjectsdev/metadata": "workspace:*",
@@ -232,7 +232,7 @@
     },
     "packs/delivery/typescript": {
       "name": "@metaobjectsdev/pack-delivery",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@metaobjectsdev/pack-config": "workspace:^",
       },
@@ -267,7 +267,7 @@
     },
     "packs/railway/typescript": {
       "name": "@metaobjectsdev/pack-railway",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@metaobjectsdev/pack-config": "workspace:^",
         "@metaobjectsdev/pack-delivery": "workspace:^",
@@ -285,7 +285,7 @@
     },
     "packs/systemd/typescript": {
       "name": "@metaobjectsdev/pack-systemd",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@metaobjectsdev/pack-delivery": "workspace:^",
       },

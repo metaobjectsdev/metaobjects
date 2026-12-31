@@ -4,7 +4,7 @@ Docker Compose, one site (round 2 design slice 8, part 1; plan row C1). For ever
 platform's `emitter` setting is `compose`, the pack writes a Compose project per environment and
 system that starts the system's relational databases (PostgreSQL) and key-value stores (Valkey),
 declares its volumes, runs each process of its apps, and sets up each role, user and password from the grants.
-Preview, TypeScript only (ADR-0069). It registers no vocabulary of its own.
+TypeScript only (ADR-0069). It registers no vocabulary of its own.
 
 **Install.** `npm install --save-dev @metaobjectsdev/cli @metaobjectsdev/pack-delivery @metaobjectsdev/pack-compose`. Generating needs
 Node.js, whatever language your app is written in; what it writes does not. Start with
@@ -51,6 +51,7 @@ deploy/<platform>/
     ├── compose.yaml                             project <system>-<environment>-<target>
     ├── compose.test.yaml                        for a throwaway test environment only
     ├── deploy.sh                                deploys the checkout: provision.sh, then the apps
+    ├── rollback.sh                              goes back to an earlier release that was healthy
     ├── build.sh                                 builds an app's image and labels it with its commit and version
     ├── control.sh                               starts, stops, restarts and shows the apps
     ├── provision.sh                             when the project starts a database or cache
@@ -155,7 +156,7 @@ names the service, says what the page answered, shows the end of its log and end
 beacon-production-server: service web was not healthy within 60 seconds (GET /health on port 8080: no answer)
 ```
 
-What it started stays: nothing is rolled back.
+Then it goes back by itself to the release that ran before, and still exits 1 ([Go back a version](#go-back-a-version)).
 
 The page is asked from outside the container, with `curl` on the machine Docker runs on, because an image may hold
 no `curl`, no `wget` and no shell to ask with. When Docker is reached over `ssh://` (`DOCKER_HOST` or the
@@ -279,6 +280,38 @@ has the name of its Compose service.
 - **The project's databases and caches** are left alone by every word.
 - **`status` and `logs`** only read.
 
+## Go back a version
+
+`deploy.sh` keeps each release that passed its health checks: the image of every app by its id, and the version. When
+an update fails its check, it starts the last good release again, waits until that is healthy, names both releases and
+exits 1. When there is no earlier good release it says so and leaves what it started. When the old release fails its
+check too, it says that.
+
+To go back by hand:
+
+```bash
+bash rollback.sh                      # the release before the running one; again goes further back
+bash rollback.sh --list               # the releases kept here, and which one runs
+bash rollback.sh <version>            # or a commit, or an image
+```
+
+It needs the same variables as `deploy.sh`, starts the kept image, builds and migrates nothing, and waits for the same
+health check. Exit 0 means that the older release runs and is healthy, 1 that it does not or that there is none, 2 wrong use.
+
+- **Five releases are kept.** Each record is an empty volume, `<project>-release-<time>`, whose labels say what ran:
+  `docker volume prune --all` removes them. The image itself stays only as long as nobody deletes it from the Docker
+  host. For an older release, check out its commit, build it and run `deploy.sh`.
+- **A release is the exact images, the version and the Compose file it ran with.** The variables come from your
+  environment, as for `deploy.sh`. A job is not part of it: `docker compose run` uses the image its tag or variable names.
+- **Change the checkout too** after going back: the next `deploy.sh` runs what that says.
+
+**When an update changed a table.** A rollback changes code only: the database schema stays as the migration left it. So write each migration so that the
+version before it still runs: add a column or a table in one release, and rename or drop the old one only in a later
+release, once you will not go back past the one that stopped using it. Back up the database before
+a migration that renames or drops something. If the older release cannot use the changed table, its health page may
+still answer 200 while other pages fail. Deploy a fixed newer release, or stop the app, put the backup back and go
+back: the project's generated `README.md` has the commands for its databases. That loses what was written since the backup.
+
 ## A throwaway test stack
 
 An environment declared `purpose: test` and `lifespan: ephemeral` also gets `compose.test.yaml`,
@@ -344,7 +377,8 @@ cache user with its password, a cache restart, a volume that one app writes and 
 container that finishes by itself both count as deployed, and one that fails to start fails the script.
 It runs the pilot project's `deploy.sh` too, on an image with no `curl` or `wget`: both processes start and pass
 their checks, each comes back after a crash, the worker is stopped and finishes work that takes longer than
-Docker's own 10 seconds, and a health page that answers 503 fails the script, which names the service. Then it runs
+Docker's own 10 seconds, and a health page that answers 503 fails the script, which names the service and goes back to the release before.
+`rollback.sh` runs there too, over a changed release and with none to go back to. Then it runs
 every word of `control.sh` on that project, and `pause` over a deploy and a rollback. The web part is asked
 without a break during `pause` and `resume`; a deploy replaces its container, paused or not. The reboot is not in the suite: it needs a Docker of its own to restart.
 It also starts every golden `compose.test.yaml` unedited, waits until each service is healthy, checks

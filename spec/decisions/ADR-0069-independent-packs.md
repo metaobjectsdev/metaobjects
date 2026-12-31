@@ -245,6 +245,19 @@ nobody outside it could supply the evidence section 8 waits for.
 - Nothing else in this ADR changes: a pack release moves no core package, no `metamodelVersion` and
   no root changelog entry, and core still depends on no pack.
 
+## Amendment 2 (2026-12-31): a deployment pack is promoted by one real deployment
+
+A deployment pack becomes `stable` when a real app has been deployed from its model with the published
+packages, updated once and rolled back once. The estate bar was written for vocabulary, which a project
+lives with for years; what a deployment pack promises is that a deployment works, and that is what this
+shows. A `stable` pack stays `0.x` until its maintainer calls it `1.0`, and a break in it is still a minor.
+
+- **Promoted:** `compose` (Miniflux on one machine), `systemd` (Spring Petclinic on one Debian 13 server),
+  `cloudflare` (apps of a downstream consumer run on it), and `delivery` and `config`, which they use.
+- **Still `preview`:** `railway`, not yet run on Railway, and `files`, which is no deployment pack.
+- **Every deployment pack writes a `rollback.sh`** beside `deploy.sh`, with the same arguments where the
+  platform allows it. No pack changes a database back: that loses data, so it is the operator's decision.
+
 ## Related
 
 - [ADR-0023](ADR-0023-strict-metadata-provenance.md): downstream providers are outside the

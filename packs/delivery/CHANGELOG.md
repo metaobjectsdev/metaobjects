@@ -2,6 +2,12 @@
 
 This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
+## [0.2.0]
+
+- **The pack is `stable`** ([Stability labels](../../docs/features/stability-labels.md)). The words and the generated Compose and systemd output were proven on real applications.
+- **New exports for a platform pack's `rollback.sh`**: `FILE_ROLLBACK`, `KEPT_RELEASES`, `ROLLBACK_NOTE`, `ROLLBACK_SECTION`,
+  `ROLLBACK_SCHEMA` and `ROLLBACK_NEW_TABLES`, so every pack uses one file name and the same sentences. No vocabulary changes.
+
 ## [0.1.0] (preview)
 
 The first version on npm: `npm install --save-dev @metaobjectsdev/pack-delivery`. The entries below also say what changed since the

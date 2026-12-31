@@ -1,6 +1,6 @@
 {
   "name": "@metaobjectsdev/pack-delivery",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MetaObjects delivery pack: environments, builds, runtimes, deployments and value bindings, the vocabulary every deploy pack generates from.",
   "type": "module",
   "main": "./dist/index.js",

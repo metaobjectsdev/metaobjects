@@ -1,6 +1,6 @@
 # delivery pack
 
-`metaobjects-delivery`, version 0.1.0, **preview**. An independent pack
+`metaobjects-delivery`, version 0.2.0, **stable**. An independent pack
 ([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)). Requires core only: systems,
 apps and resources are core vocabulary (ADR-0070).
 

@@ -51,6 +51,28 @@ only read. It exits 0 when the services run and are healthy or the word worked, 
 Its commands follow Railway's documentation and have not been tried on Railway: after `stop` and `start`,
 look at `status`. A push to a connected branch deploys a stopped service again.
 
+## Go back a version
+
+`bash deploy/railway/wayfinder-us/rollback.sh <environment> --service <service>` starts the release before the running one again and waits
+until it is healthy. `--list` shows the releases Railway lists; name one by its version, its commit or its id
+to go back to it. Railway keeps an old image for some hours or days, by your plan
+(https://docs.railway.com/pricing/plans#image-retention-policy). For an older release, check out its commit
+and run `deploy.sh`, or for an image set its tag and run `deploy.sh`.
+
+The older release has the variables it had then, a key that was changed since included. The next deploy, a push
+to a connected branch included, brings the newer release and the current variables back.
+
+A release that fails Railway's own health check never takes over: the one before keeps serving.
+Not so for a service with a volume, which Railway stops before it starts the new one.
+
+A rollback swaps code only: the database schema stays as the migration left it.
+So write each migration so that the version before it still runs: add a column or a table in one release, and rename or drop the old one
+only in a later release, once you will not go back past the one that stopped using it.
+Before a migration that renames or drops something, take a backup of the database: in Railway, its volume's
+Backups tab, or `pg_dump`. If the older release cannot use the database any more, deploy the newer one again.
+Only if that does not help, restore the backup as well, which loses everything written since.
+This has not been tried on Railway itself.
+
 ## Rules
 
 - Never print a secret value, put one on a command line, or paste one into a file.

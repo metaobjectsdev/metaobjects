@@ -20,6 +20,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         names = ("RELEASE_PROJECT", "RELEASE_VERSION", "RELEASE_COMMIT", "DB_NAME", "DB_PASSWORD")
         given = {n: os.environ.get(n) for n in names} | {"uid": os.getuid()}
         body = json.dumps(lamps() if self.path == "/lamps" else given).encode()
+        if status != 200:
+            print(f"request {uuid.uuid4().int % 1000} [thread-{os.getpid()}]: health is {status}", flush=True)
         self.send_response(status)
         self.end_headers()
         self.wfile.write(body)

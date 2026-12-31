@@ -4,7 +4,7 @@ Cloudflare as a deployment platform. For every app placed on a target whose plat
 setting is `wrangler`, the pack writes a Worker's `wrangler.jsonc` or a Pages project's deploy, the
 scripts that deploy it, and the list of what those files cannot hold. It reads the same model and
 settings as the [`railway`](../railway/README.md), [`compose`](../compose/README.md) and
-[`systemd`](../systemd/README.md) packs, and registers no vocabulary of its own. Preview,
+[`systemd`](../systemd/README.md) packs, and registers no vocabulary of its own.
 TypeScript only ([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)).
 
 **Install.** `npm install --save-dev @metaobjectsdev/cli @metaobjectsdev/pack-config @metaobjectsdev/pack-delivery @metaobjectsdev/pack-cloudflare`. Generating needs
@@ -45,7 +45,7 @@ export default defineConfig({
                                          "keyValue": { "product": "cloudflare-kv" } } },
   "environments": { "Production": {
     "apps": { "acme::Shop.api": { "main": "src/index.ts", "compatibilityDate": "2026-07-01",
-                                  "compatibilityFlags": ["nodejs_compat"] } },
+                                  "compatibilityFlags": "nodejs_compat" } },
     "resources": { "acme::Shop.db": { "databaseName": "shop", "databaseId": "…" },
                    "acme::Shop.cache": { "namespaceId": "…" } },
     "hosts": { "acme::Shop.api": "api.shop.example" },
@@ -111,6 +111,7 @@ deploy/<platform>/
     ├── deploy.sh                 bash deploy.sh <environment>
     ├── sync-secrets.sh           copies each secret from the environment, or its store, to Cloudflare
     ├── control.sh                status, logs, pause and resume; not tried on Cloudflare
+    ├── rollback.sh               goes back to a release Cloudflare still keeps; not tried on Cloudflare
     └── doctor.sh                 keys, secrets, the configuration and the hosts, by name only
 .claude/skills/<platform>-<system>-<app>/SKILL.md   how an agent deploys with them
 ```
@@ -162,6 +163,33 @@ delivery setting.
 Cloudflare runs the code when a request, a queue or a schedule calls it, for as long as it is deployed. A
 Worker's cron job therefore keeps its schedule. `logs` without `--follow` exits 2 too, because `wrangler` shows
 a log only while it is written.
+
+## Go back a version
+
+```bash
+bash rollback.sh <environment>             # the release before the running one; again goes further back
+bash rollback.sh <environment> --list      # the releases Cloudflare keeps, and which one runs
+bash rollback.sh <environment> <version>   # or a commit, or the id Cloudflare gives it
+```
+
+It deploys the older release again with `wrangler`
+([rollbacks](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/)) and asks its
+domains. Exit 0 means that the older release runs and its domains answer, 1 that it does not or that there is none, 2 wrong
+use. For one Cloudflare no longer keeps, check out its commit and run `deploy.sh`.
+
+- **A Pages project goes back in production only.** Cloudflare has no rollback for a preview branch: deploy the older
+  commit there.
+- **A Worker's version holds its secrets.** An older one has the values it had then, and Cloudflare changes no secret
+  while it runs. So make the next deploy with `--no-secrets`, then run `sync-secrets.sh`.
+
+**When an update changed a table.** A rollback changes code only: the database schema stays as the migration left it. So write each migration so that the
+version before it still runs: add a column or a table in one release, and rename or drop the old one only in a later
+release, once you will not go back past the one that stopped using it. If the older release
+cannot use the database, deploy the newer one again. A D1 database can also go back to an earlier minute, which loses
+what was written since; the generated skill has the commands.
+
+**`rollback.sh` has not been tried on Cloudflare.** It follows Cloudflare's documentation and wrangler's source, and the
+tests run it against a stand-in.
 
 ## Which release is running
 

@@ -194,6 +194,7 @@ export {
   stampFrom,
   type StampFile,
 } from "./stamp.js";
+export { FILE_ROLLBACK, KEPT_RELEASES, ROLLBACK_NEW_TABLES, ROLLBACK_NOTE, ROLLBACK_SCHEMA, ROLLBACK_SECTION } from "./rollback.js";
 export { CONTROL_ARGS_SH, CONTROL_LOG_LINES, CONTROL_NAME, CONTROL_PAUSE_SH, CONTROL_ROW_SH, CONTROL_ROWS_SH, FILE_CONTROL, NOTHING_PAUSABLE, STAYS_STOPPED, controlUsage } from "./control.js";
 export { PRODUCTS, productFacts, type ProductCapability, type ProductFacts } from "./products.js";
 

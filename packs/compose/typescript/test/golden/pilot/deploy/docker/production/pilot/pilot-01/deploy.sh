@@ -5,7 +5,9 @@
 # Deploys the project, with the release variables of compose.yaml set from the checkout it is run in:
 #   1. finds the exact image of each app, by its digest, and checks what its labels say it was built from,
 #   2. docker compose up: starts the apps, and stops with its exit status when Docker cannot,
-#   3. checks each process the model declares: its health page answers, or it stays up; one that does not in time is named and ends the script.
+#   3. checks each process the model declares: its health page answers, or it stays up; one that does not in time is named,
+#   4. rollback.sh: keeps this release as the last good one, on the Docker host.
+# When the apps do not start or are not healthy, rollback.sh starts the last good release again and this script still fails.
 # Every variable README.md lists must be set. Each step also runs by hand.
 #
 # Needs: docker and git, and curl on the machine Docker runs on.
@@ -142,6 +144,15 @@ export PILOT_GAUGE_IMAGE
 PILOT_LOG_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.pilotage.example/pilot/log:3.0.0")
 export PILOT_LOG_IMAGE
 
+# From here the apps change. When this release does not start or is not healthy, the last good one is started again.
+go_back() {
+  local code=$?
+  trap - EXIT
+  bash rollback.sh --after-failure || true
+  exit "$code"
+}
+trap go_back EXIT
+trap 'trap - EXIT; exit 130' INT
 if [ -z "$paused" ]; then
   docker compose up -d
 else
@@ -166,3 +177,6 @@ is_held board-worker || docker compose ps --all --quiet board-worker | while rea
 is_held board || healthy board 1 10 8080 /health
 is_held board-worker || healthy board-worker 1 60 -
 is_held gauge || healthy gauge 1 60 -
+trap - EXIT INT
+# This release is good: the next one that fails goes back to it.
+bash rollback.sh --keep

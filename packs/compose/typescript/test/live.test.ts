@@ -1,6 +1,6 @@
 // The harbour project run for real, when MO_COMPOSE_LIVE=1 (the `estate` lane): provision.sh
 // twice (the second run changes nothing), then each login and cache user is tried with its
-// password, and the cache is restarted to show its users survive, and one app writes the volume that another can only read; then deploy.sh, once good and once with an app that fails to start. PostgreSQL's data is on tmpfs
+// password, and the cache is restarted to show its users survive, and one app writes the volume that another can only read; then deploy.sh, once good, once with an app that fails to start, which brings the good release back, and rollback.sh by hand. PostgreSQL's data is on tmpfs
 // with fsync off. The cache's /data is a host directory under DEV_SCRATCH (RAM), which survives
 // the container restart the test checks; a tmpfs-backed volume would be emptied by it. The cache
 // runs as the test's user, so every file it writes there can be removed. Everything is removed
@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dockerEnv, LIVE, liveProject, stageProject } from "./golden.js";
+import { dockerEnv, LIVE, liveProject, removeKept, stageProject } from "./golden.js";
 import { checkProcesses } from "./processes-live.js";
 
 const scratch = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "pack-compose-live-"));
@@ -64,7 +64,10 @@ function run(cmd: string, args: string[], extra: Record<string, string> = {}, in
 }
 
 function cleanUp(): void {
-  if (LIVE) run("docker", ["compose", "down", "-v", "--remove-orphans"]);
+  if (LIVE) {
+    run("docker", ["compose", "down", "-v", "--remove-orphans"]);
+    removeKept(project);
+  }
   rmSync(scratch, { recursive: true, force: true });
   rmSync(cacheData, { recursive: true, force: true });
   rmSync(uploads, { recursive: true, force: true });
@@ -179,6 +182,20 @@ function deploys(compose: (...args: string[]) => string): void {
   const bad = deploy(`services:\n  web:\n    command: ["sh", "-c", "exit 3"]\n    restart: "no"\n`);
   expect(bad.status).not.toBe(0);
   expect(bad.stderr).toContain("exited (3)");
+  // The last good release runs again, with its own command, and nothing it left behind is the failed one's.
+  expect(bad.stderr).toMatch(new RegExp(`${project}: rolled back: release .* is running again and passed its health checks\\. Release .* failed\\.`));
+  expect(compose("ps", "--quiet", "--status", "running", "web")).not.toBe("");
+  expect(compose("exec", "-T", "web", "cat", "/mnt/uploads/file")).toBe("written by the app");
+  // A second good release, and back by hand.
+  const second = deploy(`services:\n  web:\n    environment: { SECOND: "yes" }\n`);
+  expect({ status: second.status, stderr: second.status === 0 ? "" : second.stderr }).toEqual({ status: 0, stderr: "" });
+  expect(compose("exec", "-T", "web", "env")).toContain("SECOND=yes");
+  expect(run("bash", ["rollback.sh", "--list"]).stdout.trim().split("\n")).toHaveLength(2);
+  const back = run("bash", ["rollback.sh"]);
+  expect({ status: back.status, stderr: back.status === 0 ? "" : back.stderr }).toEqual({ status: 0, stderr: "" });
+  expect(compose("exec", "-T", "web", "env")).not.toContain("SECOND=yes");
+  expect(run("bash", ["rollback.sh"]).status).toBe(1);
+  compose("stop", "--timeout", "1", "web");
   // A stopped container still shows its record, marked as stopped.
   const stopped = run("sh", ["../../../../stamp.sh", "show", "compose", project]);
   expect(stopped.status).toBe(0);

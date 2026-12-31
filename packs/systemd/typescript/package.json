@@ -1,6 +1,6 @@
 {
   "name": "@metaobjectsdev/pack-systemd",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MetaObjects systemd pack: generates unit files and a release-directory deploy script with health check and rollback, per app on a Linux host.",
   "type": "module",
   "main": "./dist/index.js",

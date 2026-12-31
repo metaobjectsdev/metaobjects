@@ -2,6 +2,16 @@
 
 This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
+## [0.2.0] (preview)
+
+- **New: `rollback.sh`.** `bash rollback.sh <environment> [<version, commit or id> | --list] [--service <service>]` uses Railway's own rollback,
+  which starts the older image with the variables it had. It has not yet been run on Railway.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+- **A public service with no host name in the settings gets Railway's own free address.** `deploy.sh` asks for it, prints it and
+  checks the health page there; `doctor.sh` and `control.sh status` do too. The plan does not call it a difference.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+- **Requires `pack-delivery` 0.2** (`>=0.2.0 <0.3.0`) and `pack-config` 0.2. Upgrade the packs you use together.
+
 ## [0.1.0] (preview)
 
 The first version on npm: `npm install --save-dev @metaobjectsdev/pack-railway`. The entries below also say what changed since the

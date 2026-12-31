@@ -36,6 +36,18 @@ esac
 
 # link <environment>: points this directory at the Railway project and environment
 link() { railway link --project "$PROJECT" --environment "$1" >/dev/null; }
+# address <service> <environment>: the free address Railway gave the service, empty when it has none
+address() {
+  railway domain list --service "$1" --environment "$2" --json | jq -r '[.domains[] | select(.type == "service") | .domain][0] // empty'
+}
+# page <service> <health page>: its address; one that is only a path is at Railway's free address
+page() {
+  local host
+  case "$2" in
+    /*) host="$(address "$1" "$ENVIRONMENT")" && [ -n "$host" ] && echo "https://$host$2" ;;
+    *) echo "$2" ;;
+  esac
+}
 NAMES=() KINDS=() LIMITS=() PAGES=()
 # has <service> <service or job> <seconds it may take to be healthy> <its health pages, one a line>
 has() { NAMES+=("$1") KINDS+=("$2") LIMITS+=("$3") PAGES+=("$4"); }
@@ -48,7 +60,7 @@ case "$ENVIRONMENT" in
     has signals-yard service 300 ''
     ;;
   staging)
-    has console service 120 ''
+    has console service 120 /health
     has signals-seed service 300 ''
     has signals-tidy job 300 ''
     has signals-yard service 300 ''
@@ -100,6 +112,7 @@ report() { # <its place in NAMES>
   if [ "${KINDS[$1]}" = job ]; then row "$name" waiting "${detail:-its schedule starts it}"; return 0; fi
   while IFS= read -r url; do
     [ -n "$url" ] || continue
+    url="$(page "$name" "$url")" || { detail="it has no address: run deploy.sh" code=1; continue; }
     if curl -fsS -o /dev/null --max-time 10 "$url" 2>/dev/null; then detail="${detail:-health ok}"; else detail="$url does not answer 2xx" code=1; fi
   done <<<"${PAGES[$1]}"
   row "$name" running "$detail"

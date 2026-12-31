@@ -11,7 +11,7 @@
 import { posix } from "node:path";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
 import { type MetaRoot } from "@metaobjectsdev/metadata";
-import { CONTROL_ARGS_SH, CONTROL_LOG_LINES, CONTROL_ROW_SH, FILE_CONTROL, READER_ENVIRONMENT, READER_KEYS_AXI, envRef, nodeAddress, readerNeeds, snapshotStep, stampChecks, stampFiles, STAMP_FILE, type SecretPlace, type SecretReader, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
+import { CONTROL_ARGS_SH, CONTROL_LOG_LINES, CONTROL_ROW_SH, FILE_CONTROL, FILE_ROLLBACK, READER_ENVIRONMENT, READER_KEYS_AXI, ROLLBACK_NOTE, ROLLBACK_SCHEMA, ROLLBACK_SECTION, envRef, nodeAddress, readerNeeds, snapshotStep, stampChecks, stampFiles, STAMP_FILE, type SecretPlace, type SecretReader, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
 import { resolveApp, type Settings } from "@metaobjectsdev/sdk";
 import {
   FILE_DEPLOY,
@@ -26,6 +26,7 @@ import {
 } from "./constants.js";
 import { cmp, local, placesRead, railwayProjects, RELEASE_VARIABLES, shellWord as sh, skillName, type Project, type RailwayEnvironment, type Service } from "./plan.js";
 import { renderRailwayTs } from "./railway-ts.js";
+import { ROLLBACK_ARGS, ROLLBACK_FLAGS_SH, rollbackBody, UNDER_WAY } from "./rollback.js";
 
 /** One file, its path relative to the generator's output directory. */
 export interface RailwayFile {
@@ -52,7 +53,13 @@ const uploads = (p: Project): boolean => services(p).some(uploaded);
 /** The directory deploy.sh uploads for `s`, from the script's own directory `dir` (relative to the output directory, the repository's root). */
 const uploadPath = (dir: string, s: Service & { readonly source: { readonly upload: string } }): string =>
   [...dir.split("/").filter((x) => x !== "").map(() => ".."), ...(s.source.upload === "" ? [] : [s.source.upload])].join("/");
-const healthUrls = (s: Service): string[] => (s.process?.healthPath === undefined ? [] : s.hosts.map((host) => `https://${host}${s.process!.healthPath!}`));
+/** A service's health pages: an address for each of its hosts, or the bare path when only Railway's free address has it. */
+const healthPages = (s: Service): string[] => {
+  const path = s.process?.healthPath;
+  if (path === undefined) return [];
+  return s.freeAddress ? [path] : s.hosts.map((host) => `https://${host}${path}`);
+};
+const freeAddresses = (p: Project): boolean => services(p).some((s) => s.freeAddress);
 
 function header(p: Project, what: string, comment: string): string[] {
   return [
@@ -114,6 +121,27 @@ function perEnvironment(s: Script, body: (env: RailwayEnvironment) => string[]):
 const LINK = [
   "# link <environment>: points this directory at the Railway project and environment",
   'link() { railway link --project "$PROJECT" --environment "$1" >/dev/null; }',
+];
+
+/** The free address of a service: Railway makes it up, so only Railway can say it. */
+const ADDRESS = [
+  "# address <service> <environment>: the free address Railway gave the service, empty when it has none",
+  "address() {",
+  `  railway domain list --service "$1" --environment "$2" --json | jq -r '[.domains[] | select(.type == "service") | .domain][0] // empty'`,
+  "}",
+];
+
+/** Turns a health page into its address, for a script whose services may have only a path. */
+const PAGE = [
+  ...ADDRESS,
+  "# page <service> <health page>: its address; one that is only a path is at Railway's free address",
+  "page() {",
+  "  local host",
+  '  case "$2" in',
+  '    /*) host="$(address "$1" "$ENVIRONMENT")" && [ -n "$host" ] && echo "https://$host$2" ;;',
+  '    *) echo "$2" ;;',
+  "  esac",
+  "}",
 ];
 
 const ENSURE_SDK = [
@@ -370,8 +398,23 @@ function doctorSh(project: Project, dir: string): string {
     "  esac",
     "}",
     // Only when some domain is checked: shellcheck flags a function nothing calls.
-    ...(services(project).some((x) => healthUrls(x).length > 0)
+    ...(services(project).some((x) => healthPages(x).length > 0 || x.freeAddress)
       ? ["", "# answers <url>", "answers() {", '  if curl -fsS -o /dev/null --max-time 10 "$1"; then ok "$1 answers"; else bad "$1 does not answer 2xx"; fi', "}"]
+      : []),
+    ...(freeAddresses(project)
+      ? [
+          "",
+          ...ADDRESS,
+          "",
+          "# public_at <service> <environment> <health path, or nothing>",
+          "public_at() {",
+          "  local host",
+          '  host="$(address "$1" "$2")" || { bad "cannot list the domains of service $1 ($2)"; return; }',
+          `  if [ -z "$host" ]; then bad "service $1 ($2) is public and has no address: run ${FILE_DEPLOY} $2"; return; fi`,
+          '  ok "service $1 ($2) is public at https://$host"',
+          '  [ -z "$3" ] || answers "https://$host$3"',
+          "}",
+        ]
       : []),
     "",
     ...perEnvironment(s, (env) => {
@@ -384,7 +427,10 @@ function doctorSh(project: Project, dir: string): string {
       for (const [at, names] of [...keys].sort(([a], [b]) => cmp(a, b))) body.push(`${at} ${[...names].sort().join(" ")}`);
       for (const x of env.services) if (kept(x).length > 0) body.push(`on_railway ${sh(x.name)} ${sh(env.name)} ${kept(x).join(" ")}`);
       body.push(`plan_clean ${sh(env.name)}`);
-      for (const x of env.services) for (const url of healthUrls(x)) body.push(`answers ${sh(url)}`);
+      for (const x of env.services) {
+        if (x.freeAddress) body.push(`public_at ${sh(x.name)} ${sh(env.name)} ${x.process?.healthPath === undefined ? "''" : sh(x.process.healthPath)}`);
+        else for (const url of healthPages(x)) body.push(`answers ${sh(url)}`);
+      }
       return body;
     }),
     "",
@@ -402,6 +448,7 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
   const sync = copies(project);
   const provision = provisions(project);
   const upload = uploads(project);
+  const waitFor = (x: Service, page: string): string => (x.freeAddress ? `"$(page ${sh(x.name)} ${sh(page)})"` : sh(page));
   const checks = (env: RailwayEnvironment): string => {
     const ref = envRef(env.node);
     return stampChecks(env.node, env.services.map((x) => resolveApp(settings, { app: nodeAddress(x.node), ...(ref !== undefined ? { environment: ref } : {}) })));
@@ -410,6 +457,7 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
     `reads the release from the checkout (${STAMP_FILE}), which refuses production a checkout with uncommitted changes,`,
     ...(sync ? [`copies the keys from their store (${FILE_SYNC_SECRETS}),`] : []),
     `plans and applies \`${FILE_RAILWAY_TS}\` (\`railway config plan\`, then \`apply\`),`,
+    ...(freeAddresses(project) ? ["gives each public service with no host name in the settings Railway's own free address (`railway domain`),"] : []),
     ...(upload ? ["tells each service whose source is an upload its release, uploads it (`railway up`), and waits for its health path,"] : []),
     `with --redeploy, deploys each ${upload ? "other " : ""}service again and waits for its health path,`,
     `runs ${FILE_DOCTOR}${send === undefined ? "." : ","}`,
@@ -437,7 +485,7 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
     ...flags(s, { "--first": "FIRST=1; REDEPLOY=1", "--yes": "YES=--yes", "--redeploy": "REDEPLOY=1" }),
     ...LINK,
     ...ENSURE_SDK,
-    ...(services(project).some((x) => healthUrls(x).length > 0)
+    ...(services(project).some((x) => healthPages(x).length > 0)
       ? [
           "",
           "# wait_healthy <url> <seconds>",
@@ -448,6 +496,24 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
           "    sleep 10",
           "  done",
           '  echo "healthy: $1"',
+          "}",
+        ]
+      : []),
+    ...(freeAddresses(project)
+      ? [
+          "",
+          ...(services(project).some((x) => x.freeAddress && healthPages(x).length > 0) ? PAGE : ADDRESS),
+          "",
+          "# free_address <service> <environment> <port, or nothing>: has Railway give the service its own free address, once",
+          "free_address() {",
+          "  local host",
+          '  host="$(address "$1" "$2")"',
+          '  if [ -z "$host" ]; then',
+          '    railway domain --service "$1" --environment "$2" ${3:+--port "$3"} --json >/dev/null',
+          '    host="$(address "$1" "$2")"',
+          "  fi",
+          '  [ -n "$host" ] || { echo "deploy: Railway gave service $1 ($2) no address" >&2; return 1; }',
+          '  echo "service $1 ($2) is public at https://$host"',
           "}",
         ]
       : []),
@@ -482,9 +548,10 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
       if (provision || sync) {
         body.push('if [ "$FIRST" = 1 ]; then', ...(provision ? [`  bash ${FILE_PROVISION} ${at} --passwords`] : []), ...(sync ? [`  bash ${FILE_SYNC_SECRETS} ${at}`] : []), "fi");
       }
+      for (const x of env.services) if (x.freeAddress) body.push(`free_address ${sh(x.name)} ${at} ${x.port ?? "''"}`);
       for (const x of env.services.filter(uploaded)) {
         body.push(`upload ${sh(x.name)} ${at} ${sh(uploadPath(dir, x))}`);
-        for (const url of healthUrls(x)) body.push(`wait_healthy ${sh(url)} ${x.process?.healthTimeoutSeconds ?? HEALTH_SECONDS}`);
+        for (const url of healthPages(x)) body.push(`wait_healthy ${waitFor(x, url)} ${x.process?.healthTimeoutSeconds ?? HEALTH_SECONDS}`);
       }
       const again = env.services.filter((x) => !uploaded(x));
       if (again.length > 0) {
@@ -493,7 +560,7 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
           // A service with no source has nothing to deploy again until somebody has uploaded it.
           const guard = x.source === undefined ? '[ "$FIRST" = 1 ] || ' : "";
           body.push(`  ${guard}railway redeploy --service ${sh(x.name)} --yes`);
-          for (const url of healthUrls(x)) body.push(`  ${guard}wait_healthy ${sh(url)} ${x.process?.healthTimeoutSeconds ?? HEALTH_SECONDS}`);
+          for (const url of healthPages(x)) body.push(`  ${guard}wait_healthy ${waitFor(x, url)} ${x.process?.healthTimeoutSeconds ?? HEALTH_SECONDS}`);
         }
         body.push("fi");
       }
@@ -513,9 +580,6 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
 }
 
 // ── control.sh ───────────────────────────────────────────────────────────────
-
-/** The statuses of a deployment that is still on its way (https://docs.railway.com/deployments/reference). */
-const UNDER_WAY = "INITIALIZING | WAITING | QUEUED | BUILDING | DEPLOYING";
 
 const CONTROL_SH = String.raw`
 for tool in railway jq curl; do
@@ -621,6 +685,16 @@ case "$verb" in
 esac
 exit "$code"`.replaceAll("~{", "${");
 
+/** Where `status` asks a page, and what comes before it when a page may be only a path. */
+const ASK_PAGE = '    if curl -fsS -o /dev/null --max-time 10 "$url" 2>/dev/null;';
+const FIND_PAGE = `    url="$(page "$name" "$url")" || { detail="it has no address: run ${FILE_DEPLOY}" code=1; continue; }\n`;
+
+/** An environment's services, as control.sh and rollback.sh read them. */
+const hasServices = (env: RailwayEnvironment): string[] =>
+  env.services.length === 0
+    ? [":"]
+    : env.services.map((x) => `has ${sh(x.name)} ${x.cron === undefined ? "service" : "job"} ${x.process?.healthTimeoutSeconds ?? HEALTH_SECONDS} ${healthPages(x).length === 0 ? "''" : sh(healthPages(x).join("\n"))}`);
+
 function controlSh(project: Project, dir: string): string {
   const s: Script = { project, file: FILE_CONTROL, dir, args: "<environment> start|stop|restart|pause|resume|status|logs [<service>] [--follow]" };
   return text([
@@ -645,16 +719,45 @@ function controlSh(project: Project, dir: string): string {
     "esac",
     "",
     ...LINK,
+    ...(freeAddresses(project) ? PAGE : []),
     "NAMES=() KINDS=() LIMITS=() PAGES=()",
     "# has <service> <service or job> <seconds it may take to be healthy> <its health pages, one a line>",
     'has() { NAMES+=("$1") KINDS+=("$2") LIMITS+=("$3") PAGES+=("$4"); }',
-    ...perEnvironment(s, (env) =>
-      env.services.length === 0
-        ? [":"]
-        : env.services.map((x) => `has ${sh(x.name)} ${x.cron === undefined ? "service" : "job"} ${x.process?.healthTimeoutSeconds ?? HEALTH_SECONDS} ${healthUrls(x).length === 0 ? "''" : sh(healthUrls(x).join("\n"))}`),
-    ),
+    ...perEnvironment(s, hasServices),
     ...CONTROL_ROW_SH,
-  ]) + `${CONTROL_SH}\n`;
+  ]) + `${freeAddresses(project) ? CONTROL_SH.replace(ASK_PAGE, FIND_PAGE + ASK_PAGE) : CONTROL_SH}\n`;
+}
+
+// ── rollback.sh ──────────────────────────────────────────────────────────────
+
+function rollbackSh(project: Project, dir: string): string {
+  const s: Script = { project, file: FILE_ROLLBACK, dir, args: ROLLBACK_ARGS };
+  const free = freeAddresses(project);
+  return text([
+    ...head(
+      s,
+      [
+        "Goes back to an earlier release of one service: Railway starts the image it kept of it, with the",
+        "variables it had then, and builds nothing. With no version it takes the release before the running",
+        "one; `--list` shows them. A project with several services needs --service. Exit 0: the older release",
+        "runs and is healthy. 1: it does not, or there is none. 2: wrong use.",
+        ROLLBACK_NOTE,
+        "It follows Railway's documentation and its public API, and has not been tried on Railway.",
+        "",
+        "Needs: railway (logged in), jq, curl.",
+      ],
+      "set -uo pipefail",
+    ),
+    `usage() { echo ${sh(`usage: ${usage(s)}`)} >&2; exit 2; }`,
+    ...ROLLBACK_FLAGS_SH,
+    "",
+    ...LINK,
+    ...(free ? PAGE : ["page() { echo \"$2\"; }"]),
+    "NAMES=() KINDS=() LIMITS=() PAGES=()",
+    "# has <service> <service or job> <seconds it may take to be healthy> <its health pages, one a line>",
+    'has() { NAMES+=("$1") KINDS+=("$2") LIMITS+=("$3") PAGES+=("$4"); }',
+    ...perEnvironment(s, hasServices),
+  ]) + `${rollbackBody(`.claude/skills/${skillName(project)}/SKILL.md`)}\n`;
 }
 
 // ── the deploy skill ─────────────────────────────────────────────────────────
@@ -688,7 +791,7 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
     "| Environment | Service | Runs | Domains | Variables Railway holds |",
     "|---|---|---|---|---|",
     ...project.environments.flatMap((e) =>
-      e.services.map((s) => `| ${md(e.name)} | ${md(s.name)} | ${sourceText(s)} | ${s.hosts.length === 0 ? "none" : s.hosts.map(md).join(", ")} | ${s.variables.filter((v) => v.value === undefined && v.release !== true).map((v) => md(v.name)).join(", ") || "none"} |`),
+      e.services.map((s) => `| ${md(e.name)} | ${md(s.name)} | ${sourceText(s)} | ${s.freeAddress ? "Railway's free address" : s.hosts.length === 0 ? "none" : s.hosts.map(md).join(", ")} | ${s.variables.filter((v) => v.value === undefined && v.release !== true).map((v) => md(v.name)).join(", ") || "none"} |`),
     ),
     "",
     "## Before the first deploy",
@@ -739,6 +842,35 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
           "look at `status`. A push to a connected branch deploys a stopped service again.",
           "",
         ]),
+    ...(names.length === 0
+      ? []
+      : [
+          `## ${ROLLBACK_SECTION}`,
+          "",
+          `\`${script(FILE_ROLLBACK)} <environment>${names.length === 1 ? "" : " --service <service>"}\` starts the release before the running one again and waits`,
+          "until it is healthy. `--list` shows the releases Railway lists; name one by its version, its commit or its id",
+          "to go back to it. Railway keeps an old image for some hours or days, by your plan",
+          "(https://docs.railway.com/pricing/plans#image-retention-policy). For an older release, check out its commit",
+          `and run \`${FILE_DEPLOY}\`, or for an image set its tag and run \`${FILE_DEPLOY}\`.`,
+          "",
+          "The older release has the variables it had then, a key that was changed since included. The next deploy, a push",
+          "to a connected branch included, brings the newer release and the current variables back.",
+          "",
+          "A release that fails Railway's own health check never takes over: the one before keeps serving.",
+          ...(services(project).some((x) => x.mount !== undefined) ? ["Not so for a service with a volume, which Railway stops before it starts the new one."] : []),
+          "",
+          ROLLBACK_NOTE,
+          ...ROLLBACK_SCHEMA,
+          ...(project.environments.some((e) => e.databases.some((d) => d.engine === "postgres"))
+            ? [
+                "Before a migration that renames or drops something, take a backup of the database: in Railway, its volume's",
+                "Backups tab, or `pg_dump`. If the older release cannot use the database any more, deploy the newer one again.",
+                "Only if that does not help, restore the backup as well, which loses everything written since.",
+              ]
+            : ["If the older release cannot use the database any more, deploy the newer one again."]),
+          "This has not been tried on Railway itself.",
+          "",
+        ]),
     "## Rules",
     "",
     "- Never print a secret value, put one on a command line, or paste one into a file.",
@@ -781,7 +913,10 @@ export function railwayTree(root: MetaRoot, settings: Settings, modelHash: strin
     add(FILE_RAILWAY_TS, renderRailwayTs(p, header(p, FILE_RAILWAY_TS, "//")));
     add(FILE_DEPLOY, deploySh(p, dir, send, project, settings));
     add(FILE_DOCTOR, doctorSh(p, dir));
-    if (services(p).length > 0) add(FILE_CONTROL, controlSh(p, dir));
+    if (services(p).length > 0) {
+      add(FILE_CONTROL, controlSh(p, dir));
+      add(FILE_ROLLBACK, rollbackSh(p, dir));
+    }
     if (copies(p)) add(FILE_SYNC_SECRETS, syncSecretsSh(p, dir));
     if (provisions(p)) {
       add(FILE_PROVISION, provisionSh(p, dir));

@@ -6,8 +6,9 @@
 #   1. reads the release from the checkout (deploy/stamp.sh), which refuses production a checkout with uncommitted changes,
 #   2. copies the keys from their store (sync-secrets.sh),
 #   3. plans and applies `.railway/railway.ts` (`railway config plan`, then `apply`),
-#   4. with --redeploy, deploys each service again and waits for its health path,
-#   5. runs doctor.sh.
+#   4. gives each public service with no host name in the settings Railway's own free address (`railway domain`),
+#   5. with --redeploy, deploys each service again and waits for its health path,
+#   6. runs doctor.sh.
 # --first is for an environment nothing has been deployed to yet: it applies the file, which creates
 # the services and databases, then sets up the databases (provision.sh --passwords), copies the keys and deploys each service again.
 # A push to a service's GitHub branch also deploys it on Railway; this script is for settings and
@@ -45,6 +46,31 @@ wait_healthy() {
     sleep 10
   done
   echo "healthy: $1"
+}
+
+# address <service> <environment>: the free address Railway gave the service, empty when it has none
+address() {
+  railway domain list --service "$1" --environment "$2" --json | jq -r '[.domains[] | select(.type == "service") | .domain][0] // empty'
+}
+# page <service> <health page>: its address; one that is only a path is at Railway's free address
+page() {
+  local host
+  case "$2" in
+    /*) host="$(address "$1" "$ENVIRONMENT")" && [ -n "$host" ] && echo "https://$host$2" ;;
+    *) echo "$2" ;;
+  esac
+}
+
+# free_address <service> <environment> <port, or nothing>: has Railway give the service its own free address, once
+free_address() {
+  local host
+  host="$(address "$1" "$2")"
+  if [ -z "$host" ]; then
+    railway domain --service "$1" --environment "$2" ${3:+--port "$3"} --json >/dev/null
+    host="$(address "$1" "$2")"
+  fi
+  [ -n "$host" ] || { echo "deploy: Railway gave service $1 ($2) no address" >&2; return 1; }
+  echo "service $1 ($2) is public at https://$host"
 }
 
 # settle <environment>: plans and applies the file
@@ -85,8 +111,10 @@ case "$ENVIRONMENT" in
       bash provision.sh staging --passwords
       bash sync-secrets.sh staging
     fi
+    free_address console staging 8080
     if [ "$REDEPLOY" = 1 ]; then
       railway redeploy --service console --yes
+      wait_healthy "$(page console /health)" 120
       [ "$FIRST" = 1 ] || railway redeploy --service signals-seed --yes
       [ "$FIRST" = 1 ] || railway redeploy --service signals-tidy --yes
       [ "$FIRST" = 1 ] || railway redeploy --service signals-yard --yes

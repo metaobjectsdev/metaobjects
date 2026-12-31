@@ -1,7 +1,7 @@
 {
   "id": "metaobjects-delivery",
-  "version": "0.1.0",
-  "stability": "preview",
+  "version": "0.2.0",
+  "stability": "stable",
   "description": "What runs where, and what differs per environment: environments, builds, runtime processes, deployments and value bindings.",
   "requires": { "metamodel": ">=1.4 <2", "packs": {} },
   "ports": {

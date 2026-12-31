@@ -1,5 +1,6 @@
 // The golden trees and what the tests that hand them to Docker share. It imports no package, so
 // the `estate` lane checks the files as committed and a change to core cannot turn it red.
+import { spawnSync } from "node:child_process";
 import { cpSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -30,7 +31,7 @@ export function walk(dir: string): string[] {
 export function stageProject(root: string, estate: string, project: string, images: Readonly<Record<string, string>>): void {
   cpSync(join(GOLDEN, estate, project), join(root, project), { recursive: true });
   for (const f of ["deploy/stamp.sh", "deploy/stamp.model"]) cpSync(join(GOLDEN, estate, f), join(root, f));
-  for (const f of [COMPOSE_FILE, "deploy.sh"]) {
+  for (const f of [COMPOSE_FILE, "deploy.sh", "rollback.sh"]) {
     const path = join(root, project, f);
     writeFileSync(path, Object.entries(images).reduce((text, [from, to]) => text.replaceAll(from, to), readFileSync(path, "utf8")));
   }
@@ -39,4 +40,11 @@ export function stageProject(root: string, estate: string, project: string, imag
 /** A Compose project name of this run's own. The lane gives the prefix, so it can remove what a killed run left. */
 export function liveProject(what: string): string {
   return `${process.env["MO_COMPOSE_LIVE_PROJECT"] ?? `mo-compose-live-${process.pid}`}-${what}`;
+}
+
+/** Removes the releases deploy.sh kept of a project: volumes of their own, which `compose down` does not know. */
+export function removeKept(project: string): void {
+  const docker = (...args: string[]): string => spawnSync("docker", args, { env: dockerEnv(), encoding: "utf8" }).stdout;
+  const kept = docker("volume", "ls", "--quiet", "--filter", `label=dev.metaobjects.release-of=${project}`).split("\n").filter(Boolean);
+  if (kept.length > 0) docker("volume", "rm", ...kept);
 }

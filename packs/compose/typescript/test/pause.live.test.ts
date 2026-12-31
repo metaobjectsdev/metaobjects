@@ -8,7 +8,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LIVE, dockerEnv, liveProject, stageProject } from "./golden.js";
+import { LIVE, dockerEnv, liveProject, removeKept, stageProject } from "./golden.js";
 
 const IMAGE = "python:3.12-slim";
 const FIXTURE_APP = join(import.meta.dir, "../../fixtures/pilot/app");
@@ -201,6 +201,7 @@ test.skipIf(!LIVE)("pause holds the marked services and only those, over a deplo
     expect(states()).toBe("true true true");
   } finally {
     run("docker", ["compose", "down", "--volumes", "--remove-orphans", "--timeout", "1"]);
+    removeKept(NAME);
     run("docker", ["volume", "rm", "--force", `${NAME}-paused`]);
     rmSync(root, { recursive: true, force: true });
   }

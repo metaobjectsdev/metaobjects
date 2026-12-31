@@ -17,6 +17,44 @@ Or each step by hand:
 
 By hand, each app runs the image its tag names at that moment, and `RELEASE_VERSION`, `RELEASE_COMMIT`, `RELEASE_REPOSITORY`, `RELEASE_DEPLOY_COMMIT` are empty unless you set them.
 
+## Go back a version
+
+```bash
+bash rollback.sh                  # the release before the last good one
+bash rollback.sh <version>        # or a commit, or an image as --list shows it
+bash rollback.sh --list           # the releases kept
+```
+
+`deploy.sh` keeps each release that passed its health checks, the last 5 of them. When a new one does not start or is not healthy, it starts the last good one again,
+checks its health, names both and exits with an error. With no earlier good release it says so and leaves things as they are.
+
+A release is the exact image of each app, its version and the Compose file it ran with. The variables below come from your environment, as for `deploy.sh`.
+Each is an empty volume `rates-production-dc-rotterdam-release-<time>` on the Docker host, so it is the same from any checkout; no password is in it. `docker volume prune --all` removes them.
+The image itself has to be on the Docker host still, or in its registry. After going back, change the checkout too: the next `deploy.sh` runs what that says.
+
+### When the newer release changed a table
+
+A rollback swaps code only: the database schema stays as the migration left it. Nothing here runs a migration backwards.
+So write each migration so that the version before it still runs: add a column or a table in one release, and rename or drop the old one
+only in a later release, once you will not go back past the one that stopped using it.
+
+Back the database up before each migration:
+
+```bash
+docker compose exec -T db pg_dump -U postgres --format=custom rates_db > rates_db.dump
+```
+
+If the older release cannot use the changed table, either deploy a fixed newer release, or put the backup back and go back again.
+Putting it back loses everything written since the backup:
+
+```bash
+bash control.sh stop
+docker compose exec -T db pg_restore -U postgres --clean --if-exists --single-transaction -d rates_db < rates_db.dump
+bash rollback.sh <version>
+```
+
+A table that only the newer release created is not in the backup. Drop it before you put the backup back: otherwise it stays, the restore fails if it refers to an older table, and the newer release's migration fails on it the next time.
+
 ## What runs, and from which commit
 
 - `bash build.sh [--push] <app> [the arguments of docker build]` builds an app's image and labels it with its commit, version, commit time and model.

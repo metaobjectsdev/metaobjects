@@ -301,6 +301,24 @@ live("a server: deploys, swaps, rolls back on a failing health check, and prunes
   expect(current()).toBe(`releases/${two}`);
   expect(answer()["RELEASE_COMMIT"]).toBe(two);
   expect(ok(inHost("cat /tmp/migrations-*")).split("\n")).toEqual([one, two, sick]);
+  // Its log shows each kind of line once, not the 500 of every health check.
+  expect(failed.out).toMatch(/^ {4}\(and \d+ more like it\)$/m);
+
+  // Back by hand: the release before, started as it is, with no migration; then forward to a named one with deploy.sh.
+  const rollback = (...args: string[]): Result => run("bash", [join(repo, SERVER, "api/rollback.sh"), ...args], { env: viaSsh() });
+  expect(ok(rollback("--list")).split("\n")).toEqual([expect.stringMatching(new RegExp(`\\(commit ${two.slice(0, 12)}\\), deployed .*, running$`)), expect.stringMatching(new RegExp(`\\(commit ${one.slice(0, 12)}\\), deployed .*Z$`))]);
+  const unknown = rollback("9.9.9");
+  expect([unknown.status, unknown.out.includes("9.9.9 is not kept here. No such earlier release is kept, so nothing was changed.")]).toEqual([1, true]);
+  expect(ok(rollback())).toContain(`rolled back: release 1.0.0 (commit ${one.slice(0, 12)}) is running and passed its health checks.`);
+  expect(answer()["RELEASE_COMMIT"]).toBe(one);
+  expect(rollback().status).toBe(1); // nothing before it
+  // As after a restored database: the app is stopped, and the release asked for is the current one.
+  ok(run("bash", [join(repo, SERVER, "api/control.sh"), "stop"], { env: viaSsh() }));
+  expect(ok(rollback("1.0.0"))).toContain(`release 1.0.0 (commit ${one.slice(0, 12)}) is running and passed its health checks.`);
+  expect(ok(inHost("cat /tmp/migrations-*")).split("\n")).toEqual([one, two, sick]);
+  ok(run("bash", [join(repo, SERVER, "api/deploy.sh"), two], { env: viaSsh() }));
+  expect(rollback("v1.0.0").status).toBe(0); // a tag is the commit it names here
+  ok(run("bash", [join(repo, SERVER, "api/deploy.sh"), two], { env: viaSsh() }));
 
   // A build or a migration that fails never reaches the running process.
   const pid = mainPid();

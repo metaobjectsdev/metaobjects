@@ -1,0 +1,235 @@
+// How a project goes back a version. rollback.sh holds all of it: deploy.sh calls it to keep each release
+// that passed its health checks, and to start the last of those again when a new one does not.
+//
+// A kept release is an empty volume on the Docker host, as the pause is, so it is the same from any
+// checkout. Its labels hold the release as text: the exact images, the release variables, what is checked,
+// and the Compose file as it was, with no variable filled in. A password is never in it.
+import { KEPT_RELEASES, ROLLBACK_NOTE, ROLLBACK_SECTION } from "@metaobjectsdev/pack-delivery";
+import { CHECKOUT_VARIABLES } from "./constants.js";
+import { DOCKER_HOST_SH, HEALTHY_SH } from "./health.js";
+import { PAUSE_SH } from "./pause.js";
+
+/** The labels of a kept release: whose it is, which it is (for a person), and the release itself. */
+export const RELEASE_OF_LABEL = "dev.metaobjects.release-of";
+export const RELEASE_LABEL = "dev.metaobjects.release";
+export const KEPT_LABEL = "dev.metaobjects.kept";
+
+/** deploy.sh's part: from the first change to the apps on, a failure goes back. */
+export const GO_BACK_SH: readonly string[] = `# From here the apps change. When this release does not start or is not healthy, the last good one is started again.
+go_back() {
+  local code=$?
+  trap - EXIT
+  bash rollback.sh --after-failure || true
+  exit "$code"
+}
+trap go_back EXIT
+trap 'trap - EXIT; exit 130' INT`.split("\n");
+
+export const KEEP_SH: readonly string[] = `trap - EXIT INT
+# This release is good: the next one that fails goes back to it.
+bash rollback.sh --keep`.split("\n");
+
+export interface RollbackFacts {
+  /** The project's name, when nothing else sets it. */
+  readonly name: string;
+  /** The app services that keep running. */
+  readonly services: readonly string[];
+  /** The health checks, as deploy.sh hands them to `healthy`. */
+  readonly checks: readonly string[];
+  /** The app services `docker compose up --wait` waits for, because nothing here checks them. */
+  readonly waits: readonly string[];
+  /** Each app's image: the variable that holds it, or the image the settings name. */
+  readonly images: readonly { readonly service: string; readonly variable?: string; readonly image: string }[];
+  readonly pausable: readonly string[];
+}
+
+const ARGS = "[<version, commit or image> | --list]";
+
+const BODY = String.raw`
+usage() { echo "usage: bash rollback.sh ${ARGS}" >&2; exit 2; }
+mode=hand
+case "~{1:-}" in
+  --list | --keep | --after-failure) mode="~{1#--}"; shift; [ $# -eq 0 ] || usage ;;
+  -*) usage ;;
+esac
+[ $# -le 1 ] || usage
+wanted="~{1:-}"
+file="" release="" others=""
+
+# The kept releases, the newest first. Each is an empty volume on the Docker host whose labels hold the release.
+kept_releases() { docker volume ls --quiet --filter "label=${RELEASE_OF_LABEL}=$name" | sort -r; }
+# Reads one into "release": lines of facts, then the Compose file it ran with.
+read_release() { release="$(docker volume inspect --format '{{index .Labels "${KEPT_LABEL}"}}' "$1" | base64 -d | gzip -dc)"; }
+facts() { sed -n -e '/^---$/q' -e "s/^$1 //p" <<<"$release"; } # <kind of line>
+title() {
+  local commit images
+  commit="$(facts commit)" images="$(facts image | tr '\n' ',' | sed -e 's/,$//' -e 's/,/, /g')"
+  echo "$(facts version) (commit ~{commit:0:12}~{images:+, $images})"
+}
+# The name an image goes by here: a tag it has, or its own.
+image_name() {
+  local tag
+  tag="$(docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}' "$1" 2>/dev/null | sed -n 1p)" || true
+  echo "~{tag:-$1}"
+}`;
+
+const START = String.raw`
+compose() { docker compose --project-directory . --file "$file" "$@"; }
+
+# Starts the release in "release" and waits until it is healthy. What a pause holds gets its container and stays stopped.
+start_release() {
+  local line id service services going=() left=() waited=()
+  while IFS= read -r line; do export "~{line?}"; done < <(facts set)
+  file="$(mktemp)" || return 1
+  sed '1,/^---$/d' <<<"$release" >"$file"
+  services="$(facts service)"
+  # A service only the other release has would go on running beside this one.
+  others="$(docker ps --all --filter "label=com.docker.compose.project=$name" --filter label=com.docker.compose.oneoff=False --filter label=dev.metaobjects.app \
+    --format '{{.ID}} {{.Label "com.docker.compose.service"}}')" || return 1
+  while read -r id service; do
+    [ -n "$id" ] || continue
+    ! grep -Fxq -- "$service" <<<"$services" || continue
+    { docker stop "$id" && docker rm "$id"; } >/dev/null || return 1
+    echo "$name: removed $service, which this release does not have"
+  done <<<"$others"
+  while read -r service; do
+    if is_held "$service"; then left+=("$service"); else going+=("$service"); fi
+  done <<<"$services"
+  if [ "~{#left[@]}" -gt 0 ]; then
+    compose up --no-start --no-deps "~{left[@]}" || return 1
+    # shellcheck disable=SC2046 # container ids are split into words on purpose
+    forget_restarts $(compose ps --all --quiet "~{left[@]}") || return 1
+    compose stop "~{left[@]}" || return 1
+    echo "$name: paused $(since "$paused"): ~{left[*]} left stopped. To continue: bash control.sh resume"
+  fi
+  [ "~{#going[@]}" -eq 0 ] || compose up -d --no-deps "~{going[@]}" || return 1
+  while read -r service; do
+    [ -z "$service" ] || is_held "$service" || waited+=("$service")
+  done < <(facts wait)
+  [ "~{#waited[@]}" -eq 0 ] || compose up -d --no-deps --wait "~{waited[@]}" || return 1
+  while read -r service line; do
+    [ -n "$service" ] || continue
+    ! is_held "$service" || continue
+    # shellcheck disable=SC2086 # the copies, the seconds, the port and the path are words
+    healthy "$service" $line || return 1
+  done < <(facts check)
+}
+# Asks for what a health page needs, when the release has one.
+ready_to_ask() {
+  facts check | grep -Eq '^[^ ]+ [0-9]+ [0-9]+ [0-9]' || return 0
+~{DOCKER_HOST}
+}
+trap '[ -z "$file" ] || rm -f "$file"' EXIT
+
+kept="$(kept_releases)"
+newest="~{kept%%$'\n'*}"
+case "$mode" in
+  list)
+    [ -n "$kept" ] || { echo "$name: no release is kept yet: deploy.sh keeps each one that passes its health checks"; exit 0; }
+    while read -r volume; do read_release "$volume"; echo "$(title), kept ~{volume##*-release-}"; done <<<"$kept"
+    exit 0
+    ;;
+  keep)
+    this="$(this_release)"
+    [ -z "$newest" ] || read_release "$newest"
+    [ "$this" != "$release" ] || exit 0
+    release="$this"
+    docker volume create --label "${RELEASE_OF_LABEL}=$name" --label "${RELEASE_LABEL}=$(title)" \
+      --label "${KEPT_LABEL}=$(gzip -nc <<<"$release" | base64 | tr -d '\n')" "$name-release-$(date -u +%Y-%m-%dT%H.%M.%SZ)" >/dev/null
+    kept_releases | sed '1,~{KEPT}d' | while read -r volume; do docker volume rm "$volume" >/dev/null; done
+    exit 0
+    ;;
+  after-failure)
+    release="$(this_release)"
+    this="$release" failed="$(title)"
+    if [ -z "$newest" ]; then
+      echo "$name: release $failed failed. No earlier release is kept as good, so there is nothing to go back to. What was started stays." >&2
+      exit 1
+    fi
+    read_release "$newest"
+    if [ "$this" = "$release" ]; then
+      echo "$name: release $failed failed. It was already the last good release, so there is nothing to go back to: deploy another one. What was started stays." >&2
+      exit 1
+    fi
+    echo "$name: release $failed failed: rolling back to $(title). ${ROLLBACK_NOTE}" >&2
+    ;;
+  hand)
+    newer=()
+    chosen=""
+    while read -r volume; do
+      [ -n "$volume" ] || continue
+      read_release "$volume"
+      if [ -z "$wanted" ]; then
+        [ "$volume" = "$newest" ] || chosen="$volume"
+      elif [ "$wanted" = "$(facts version)" ] || facts image | awk -v image="$wanted" '$2 == image { found = 1 } END { exit !found }'; then
+        chosen="$volume"
+      elif [ "~{#wanted}" -ge 7 ] && [[ "$(facts commit)" == "$wanted"* ]]; then
+        chosen="$volume"
+      fi
+      [ -z "$chosen" ] || break
+      newer+=("$volume")
+    done <<<"$kept"
+    if [ -z "$chosen" ]; then
+      echo "$name: ~{wanted:+$wanted is not kept here. }No ~{wanted:+such }earlier release is kept, so nothing was changed. The kept ones: bash rollback.sh --list. For an older one, deploy its image again." >&2
+      exit 1
+    fi
+    echo "$name: going back to $(title). ${ROLLBACK_NOTE}"
+    ;;
+esac
+
+goal="$(title)"
+older="If a migration changed a table so that $goal cannot use it, README.md says what to do: ${ROLLBACK_SECTION}."
+ready_to_ask
+read_pause
+if ! start_release; then
+  if [ "$mode" = after-failure ]; then
+    echo "$name: THE ROLLBACK FAILED TOO: release $goal was started again and is not healthy. $older" >&2
+  else
+    echo "$name: THE ROLLBACK FAILED: release $goal was started and is not healthy. $older The newer releases are still kept: bash rollback.sh --list" >&2
+  fi
+  exit 1
+fi
+if [ "$mode" = after-failure ]; then
+  echo "$name: rolled back: release $goal is running again and passed its health checks. Release $failed failed. $older" >&2
+else
+  # Going back once more goes further back: what was newer is no longer kept.
+  [ "~{#newer[@]}" -eq 0 ] || docker volume rm "~{newer[@]}" >/dev/null
+  echo "$name: rolled back: release $goal is running and passed its health checks. $older"
+fi`;
+
+const bash = (s: string): string => s.replaceAll("~{", "${");
+
+/** The script's text after its header, or what a project with no running app gets: no script. */
+export function rollbackBody(f: RollbackFacts, shellWord: (s: string) => string): string[] {
+  const each = (kind: string, lines: readonly string[]): string[] => lines.map((l) => `  echo ${shellWord(`${kind} ${l}`)}`);
+  return [
+    "set -euo pipefail",
+    'cd "$(dirname "$0")"',
+    "",
+    `name="\${COMPOSE_PROJECT_NAME:-${f.name}}"`,
+    ...bash(BODY).slice(1).split("\n"),
+    "",
+    "# This release, as deploy.sh has just started it: its exact images, its checks and its Compose file, with no variable filled in.",
+    "this_release() {",
+    '  echo "version $RELEASE_VERSION"',
+    '  echo "commit $RELEASE_COMMIT"',
+    ...f.images.map((i) => `  echo ${shellWord(`image ${i.service} `)}"$(image_name ${i.variable === undefined ? shellWord(i.image) : `"$${i.variable}"`})"`),
+    ...[...f.images.flatMap((i) => (i.variable === undefined ? [] : [i.variable])), ...CHECKOUT_VARIABLES].map((v) => `  echo "set ${v}=$${v}"`),
+    ...each("service", f.services),
+    ...each("wait", f.waits),
+    ...each("check", f.checks),
+    "  echo ---",
+    "  docker compose config --no-interpolate --no-path-resolution",
+    "}",
+    "",
+    "# The processes the model marks @pausable.",
+    `marked=${shellWord(f.pausable.join(" "))}`,
+    ...PAUSE_SH,
+    "",
+    ...HEALTHY_SH,
+    ...bash(START.replace("~{DOCKER_HOST}", () => DOCKER_HOST_SH.map((l) => `  ${l}`).join("\n")).replace("~{KEPT}", String(KEPT_RELEASES))).split("\n"),
+  ];
+}
+
+/** The script's words for a header or a usage line. */
+export const ROLLBACK_USAGE = `bash rollback.sh ${ARGS}`;

@@ -13,7 +13,7 @@
 import { posix } from "node:path";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
 import type { MetaRoot } from "@metaobjectsdev/metadata";
-import { CONTROL_ARGS_SH, CONTROL_ROW_SH, NOTHING_PAUSABLE, FILE_CONTROL, READER_KEYS_AXI, envRef, nodeAddress, readerNeeds, snapshotStep, stampChecks, stampFiles, STAMP_FILE, type SecretPlace, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
+import { CONTROL_ARGS_SH, CONTROL_ROW_SH, NOTHING_PAUSABLE, FILE_CONTROL, FILE_ROLLBACK, READER_KEYS_AXI, ROLLBACK_NOTE, ROLLBACK_SCHEMA, ROLLBACK_SECTION, envRef, nodeAddress, readerNeeds, snapshotStep, stampChecks, stampFiles, STAMP_FILE, type SecretPlace, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
 import { resolveApp, type Settings } from "@metaobjectsdev/sdk";
 import {
   ACCOUNT_ID_VARIABLE,
@@ -27,12 +27,14 @@ import {
   FILE_UNEXPRESSED,
   FILE_WRANGLER,
   GLOBAL_KEY_VARIABLES,
+  PAGES_ENV_PRODUCTION,
   PRODUCT_PAGES,
   SETTINGS_INPUT,
   WRANGLER_VERSION,
   VERSION_TAG_BYTES,
 } from "./constants.js";
 import { cloudflareSites, cmp, local, placesRead, shellWord as sh, skillName, type Site, type SiteEnvironment } from "./plan.js";
+import { ROLLBACK_ARGS, rollbackBody } from "./rollback.js";
 import { renderWrangler } from "./wrangler.js";
 
 /** One file, its path relative to the generator's output directory. */
@@ -63,6 +65,8 @@ interface Paths {
   readonly syncSecrets: string;
   readonly doctor: string;
   readonly control: string;
+  readonly rollback: string;
+  readonly skill: string;
 }
 
 function header(s: Site, file: string, comment: string): string[] {
@@ -558,11 +562,55 @@ function controlSh(s: Site, p: Paths): string {
   ]);
 }
 
+// ── rollback.sh ──────────────────────────────────────────────────────────────
+
+function rollbackSh(s: Site, p: Paths): string {
+  const usage = `bash ${p.rollback} ${ROLLBACK_ARGS}`;
+  const isPages = pages(s);
+  const keysAxi = usesKeysAxi(s);
+  const able = s.environments.filter((e) => !isPages || e.pagesEnvironment === PAGES_ENV_PRODUCTION);
+  const domains = able.some((e) => e.hosts.length > 0);
+  return text([
+    ...head(
+      s,
+      FILE_ROLLBACK,
+      [
+        `Goes back to an earlier release of ${kind(s)} ${names(s)} that Cloudflare still keeps: with no name, the one`,
+        "before the running one. It builds nothing and uploads nothing.",
+        ROLLBACK_NOTE,
+        ...(isPages && able.length < s.environments.length ? ["Cloudflare goes back only in a Pages project's production environment."] : []),
+        "Exit 0: the older release is deployed and its domains answer. 1: not, or there is none. 2: wrong use, or",
+        "Cloudflare cannot do it. These commands follow Cloudflare's documentation and have not been tried there.",
+        "",
+        `Needs: ${keysAxi ? "keys-axi" : readerNeeds(s.environments[0]!.token.reader)}, jq, curl${isPages ? "" : `, and what ${p.runner} needs`}.`,
+      ],
+      usage,
+      "set -euo pipefail",
+      p.rollback,
+    ),
+    'WANTED="" LIST=0',
+    `case "\${2:-}" in --list) LIST=1 ;; -*) ENVIRONMENT="" ;; *) WANTED="\${2:-}" ;; esac`,
+    '[ "$#" -le 2 ] || ENVIRONMENT=""',
+    ...perEnvironment(s, usage, (e) =>
+      able.includes(e)
+        ? [
+            `${e.token.reader === READER_KEYS_AXI ? `STORE_PROJECT=${sh(e.token.project)} STORE_ENV=${sh(e.token.env)} ` : ""}TOKEN=${e.token.key} ACCOUNT=${e.accountId}`,
+            `NAME=${sh(e.cfName)}`,
+            ...(isPages ? [] : [`ON=(${workerTarget(s, e, p)})`]),
+            ...(domains ? [`PAGES=(${e.hosts.map((host) => sh(`https://${host}${e.healthPath}`)).join(" ")})`] : []),
+          ]
+        : [`echo ${sh(`rollback: Cloudflare cannot take a preview deployment back: check out the older commit and run bash ${p.deploy} ${e.name}`)} >&2`, "exit 2"],
+    ),
+    ...(able.length === 0 ? [] : [...(keysAxi ? [KEYS_AXI] : []), "", ...rollbackBody({ pages: isPages, keysAxi, domains, secrets: copies(s), runner: sh(p.runner), deploy: p.deploy, skill: p.skill })]),
+  ]);
+}
+
 // ── the deploy skill ─────────────────────────────────────────────────────────
 
 function skillMd(s: Site, p: Paths, platformDir: string, send: SnapshotStep | undefined): string {
   const envs = s.environments.map((e) => e.name);
   const sync = copies(s);
+  const databases = s.environments.flatMap((e) => e.bindings.flatMap((b) => (b.kind === "d1" ? [{ environment: e.name, name: b.databaseName, on: workerTarget(s, e, p) }] : [])));
   return text([
     "---",
     `name: ${skillName(s)}`,
@@ -617,6 +665,38 @@ function skillMd(s: Site, p: Paths, platformDir: string, send: SnapshotStep | un
           "than its retention time. It names what is marked and cannot be held, and then exits 1. This has not been tried on Cloudflare itself.",
         ]
       : []),
+    "",
+    `## ${ROLLBACK_SECTION}`,
+    "",
+    `\`bash ${p.rollback} <environment>\` deploys the release before the running one again, and asks its domains. \`--list\` shows the releases`,
+    `Cloudflare still keeps; name one by its version, its commit or its id to go back to it.${pages(s) && s.environments.some((e) => e.pagesEnvironment !== PAGES_ENV_PRODUCTION) ? " Cloudflare does this only for a Pages project's production" : ""}`,
+    ...(pages(s) && s.environments.some((e) => e.pagesEnvironment !== PAGES_ENV_PRODUCTION) ? [`environment: elsewhere, check out the older commit and run \`${FILE_DEPLOY}\`.`] : []),
+    "For one Cloudflare no longer keeps, check out its commit and deploy it.",
+    "",
+    ...(sync && !pages(s)
+      ? [
+          "A version holds its secrets too: a secret changed since has its old value again. Cloudflare changes no secret while an older version runs,",
+          `so make the next deploy with \`bash ${p.deploy} <environment> --no-secrets\`, and then run \`${FILE_SYNC_SECRETS}\`.`,
+          "",
+        ]
+      : []),
+    ROLLBACK_NOTE,
+    ...ROLLBACK_SCHEMA,
+    ...(databases.length === 0
+      ? []
+      : [
+          "",
+          "If the older release cannot use the database any more, deploy the newer one again. Only if that does not help, take the database back as well,",
+          "which loses everything written since. Cloudflare keeps the last days of a D1 database (30, or 7 on its free plan). Note where it is now, then go back:",
+          "",
+          "```bash",
+          ...databases.flatMap((d) => [
+            `bash ${p.runner} ${sh(d.environment)} d1 time-travel info ${sh(d.name)} ${d.on}`,
+            `bash ${p.runner} ${sh(d.environment)} d1 time-travel restore ${sh(d.name)} --timestamp <time before the migration, such as 2026-01-31T12:00:00Z> ${d.on}`,
+          ]),
+          "```",
+        ]),
+    "This has not been tried on Cloudflare itself.",
     "",
     "## Rules",
     "",
@@ -673,6 +753,8 @@ export function cloudflareTree(root: MetaRoot, settings: Settings, modelHash: st
       syncSecrets: `${dir}/${FILE_SYNC_SECRETS}`,
       doctor: `${dir}/${FILE_DOCTOR}`,
       control: `${dir}/${FILE_CONTROL}`,
+      rollback: `${dir}/${FILE_ROLLBACK}`,
+      skill: `.claude/skills/${skillName(s)}/SKILL.md`,
     };
     if (!pages(s)) {
       workerFacts(s, p);
@@ -682,8 +764,9 @@ export function cloudflareTree(root: MetaRoot, settings: Settings, modelHash: st
     files.push({ path: p.deploy, content: deploySh(s, p, send, project, settings) });
     files.push({ path: p.doctor, content: doctorSh(s, p) });
     files.push({ path: p.control, content: controlSh(s, p) });
+    files.push({ path: p.rollback, content: rollbackSh(s, p) });
     if (copies(s)) files.push({ path: p.syncSecrets, content: syncSecretsSh(s, p) });
-    files.push({ path: `.claude/skills/${skillName(s)}/SKILL.md`, content: skillMd(s, p, `${prefix}deploy/${s.platform}`, send) });
+    files.push({ path: p.skill, content: skillMd(s, p, `${prefix}deploy/${s.platform}`, send) });
   }
   for (const platform of [...new Set(sites.map((s) => s.platform))]) {
     files.push({ path: `${prefix}deploy/${platform}/${FILE_UNEXPRESSED}`, content: unexpressedMd(platform, sites.filter((s) => s.platform === platform)) });

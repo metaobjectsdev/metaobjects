@@ -5,7 +5,7 @@ For every target whose platform's `emitter` setting is `systemd`, the pack write
 files and a `deploy.sh` that builds a commit, copies it to a release directory of its own, migrates,
 swaps a symlink, checks health and rolls back when the check fails. The resources kept on such a
 target get a directory of their own with a `provision.sh` (plan row HS3): a database in the PostgreSQL
-cluster already running on the host, a SQLite file, or a volume. Preview, TypeScript only
+cluster already running on the host, a SQLite file, or a volume. TypeScript only
 (ADR-0069). It registers no vocabulary of its own.
 
 **Install.** `npm install --save-dev @metaobjectsdev/cli @metaobjectsdev/pack-delivery @metaobjectsdev/pack-systemd`. Generating needs
@@ -90,6 +90,7 @@ deploy/<platform>/
 └── <environment>/<system>/<target>/<app>/
     ├── deploy.sh                                run it where the repository is: bash deploy.sh [<commit>]
     ├── control.sh                               starts, stops, restarts and shows what deploy.sh deployed
+    ├── rollback.sh                              goes back to an earlier release the host still keeps
     ├── host.sh                                  their half on the host, sent over ssh
     ├── README.md                                the steps, every variable with its store, the checks
     └── release/                                 goes into each release as .release/
@@ -134,7 +135,7 @@ systemd reads `app.env` and, for a `build.command`, `migrate.env`; for a `build.
   one starts. `@drainSeconds` becomes `TimeoutStopSec=`: how long the process has to finish its work at
   any stop, whether by hand, at a restart or at a deployment.
 - **A rollback swaps code only.** The schema stays as the migration left it; `deploy.sh` and the
-  generated README say so. Write migrations the previous release can run on.
+  generated README say so. Write migrations the previous release can run on ([Go back a version](#go-back-a-version)).
 - **Every release says what it is.** `release.env` holds the project, app, environment, version, git
   commit and repository, and each process has them in its environment. It also holds the deployment and when
   `deploy.sh` last deployed this release, which `control.sh status` prints. An image with no revision
@@ -225,6 +226,29 @@ The words, answers and exit codes are the [compose pack's](../compose/README.md#
 
 `logs --follow` ends with Ctrl-C. Over ssh the host's half ends when it next writes a line.
 
+## Go back a version
+
+When an update fails after the swap, `deploy.sh` goes back by itself (above). To go back by hand:
+
+```bash
+bash rollback.sh                      # the release before the running one; again goes further back
+bash rollback.sh --list               # the releases kept on the host, and which one runs
+bash rollback.sh <version>            # or a commit or a tag
+```
+
+It swaps to a release the host still keeps (`keepReleases`), so it builds, copies and migrates nothing, and waits for
+the health check `deploy.sh` uses. Exit 0 means that the older release runs and is healthy, 1 that it does not or that
+there is none, 2 wrong use. For a release the host no longer keeps, `bash deploy.sh <commit or tag>` builds and deploys
+it again.
+
+**When an update changed a table.** A rollback changes code only: the database schema stays as the migration left it. So write each migration so that the
+version before it still runs: add a column or a table in one release, and rename or drop the old one only in a later
+release, once you will not go back past the one that stopped using it. When the app migrates,
+`deploy.sh` dumps each PostgreSQL database the host keeps for it first, as `before-<commit>`. If the older release
+cannot use the changed table, its health page may still answer 200 while other pages fail. Deploy a fixed newer
+release, or stop the app, put that dump back and go back: the generated READMEs have the commands. That loses what was
+written since the dump.
+
 ## Resources on the host
 
 Nothing here installs a server. A `postgres` database goes into the cluster the host already runs,
@@ -287,7 +311,7 @@ It refuses names that would run a command.
 `scripts/ci-local.sh --only estate` also runs every word of `control.sh` in a container of its own, over a
 reboot with the app running, one with it stopped and one with a part paused, has one app write a volume that
 another reads and cannot write, over a restart and a reboot, and deploys the golden apps for real, to a throwaway container
-whose PID 1 is systemd: a first release, a swap, a rollback, pruning, a timer and user units. The container
+whose PID 1 is systemd: a first release, a swap, a rollback by itself and by `rollback.sh`, pruning, a timer and user units. The container
 runs a PostgreSQL 18 cluster on a tmpfs that already serves another app's database: the resources'
 `provision.sh` scripts add the estate's database to it, and a SQLite file and a volume beside the
 apps, each run twice. The second run changes nothing, and the other database is not touched. The app then

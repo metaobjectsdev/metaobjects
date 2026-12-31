@@ -34,6 +34,11 @@ import {
   RESTART_ALWAYS,
   RESTART_NEVER,
   FILE_CONTROL,
+  FILE_ROLLBACK,
+  ROLLBACK_NOTE,
+  ROLLBACK_NEW_TABLES,
+  ROLLBACK_SCHEMA,
+  ROLLBACK_SECTION,
   RESTART_ON_FAILURE,
   STAYS_STOPPED,
   appVariables,
@@ -109,7 +114,7 @@ import {
   type SystemdWriteMode,
 } from "./constants.js";
 import { onCalendar } from "./schedule.js";
-import { CONTROL_SH, DEPLOY_LAST, DEPLOY_MAIN, DEPLOY_SH, HOST_SH, ROLLBACK_NOTE } from "./scripts.js";
+import { CONTROL_SH, DEPLOY_LAST, DEPLOY_MAIN, DEPLOY_SH, HOST_SH, ROLLBACK_SH } from "./scripts.js";
 import { assignment, execText, execWord, unitText } from "./unit.js";
 import { clusterOf, hostResources, resourceFacts, resourceFiles, type HostResource, type HostVolume } from "./resources.js";
 
@@ -803,6 +808,8 @@ function sending(a: App, send: SnapshotStep, project: string): string {
   return DEPLOY_SH.replace(DEPLOY_MAIN, () => `${send.definition.join("\n")}\n\n${DEPLOY_MAIN}`).replace(DEPLOY_LAST, () => `${DEPLOY_LAST}${last.join("\n")}\n`);
 }
 
+const ROLLBACK_USAGE = "bash rollback.sh [<version, commit or tag> | --list]";
+
 /** One line per process: what control.sh on this release acts on. */
 function processesFile(a: App): string {
   const kind = a.node.subType !== APP_SUBTYPE_JOB ? "service" : a.calendar !== undefined ? "timer" : "job";
@@ -851,6 +858,33 @@ function controlSh(a: App): string {
   ].join("\n") + `\n${CONTROL_SH}`;
 }
 
+function rollbackSh(a: App): string {
+  return [
+    "#!/usr/bin/env bash",
+    ...header(a, FILE_ROLLBACK),
+    "# Goes back to an earlier release that is still on the host: its units and its directory are current again, and its",
+    "# health is checked. Nothing is built, copied or migrated, and the database stays as it is.",
+    "#",
+    `#   ${ROLLBACK_USAGE}`,
+    "#",
+    "# With no argument: the release before the running one. deploy.sh goes back by itself when a new release is not healthy.",
+    "# Exit 0: the older release runs and is healthy, or --list printed. 1: not. 2: wrong use.",
+    "set -euo pipefail",
+    `NAME=${shell(a.name)}`,
+    `HOST=${shell(a.on.host)}`,
+    `SCOPE=${a.on.scope}`,
+    "",
+    `usage() { printf '%s: %s\\n' "$NAME" ${shell(`usage: ${ROLLBACK_USAGE}`)} >&2; exit 2; }`,
+    "mode=back",
+    'case "${1:-}" in',
+    '  --list) mode="list"; shift; [ $# -eq 0 ] || usage ;;',
+    "  -*) usage ;;",
+    "esac",
+    "[ $# -le 1 ] || usage",
+    'wanted="${1:-}"',
+  ].join("\n") + `\n${ROLLBACK_SH}`;
+}
+
 function hostSh(a: App): string {
   const checks = healthChecks(a);
   const hasCmd = checks.some((h) => h.command !== undefined);
@@ -865,7 +899,7 @@ function hostSh(a: App): string {
   return [
     "#!/usr/bin/env bash",
     ...header(a, "host.sh"),
-    "# The host's half of deploy.sh and control.sh, which hand it to bash over ssh. Nothing else runs it.",
+    "# The host's half of deploy.sh, rollback.sh and control.sh, which hand it to bash over ssh. Nothing else runs it.",
     `NAME=${a.name}`,
     `SCOPE=${a.on.scope}`,
     ...(a.on.installRoot.startsWith("~") ? ["# shellcheck disable=SC2088 # the body expands it, to the home of whoever runs it there"] : []),
@@ -943,11 +977,12 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
     "",
     ...steps.map((s, i) => `${i + 1}. ${s}`),
     "",
-    `**${ROLLBACK_NOTE}** Write migrations the previous release can run on.`,
+    ...rollbackText(a),
     "",
     "## Before the first deployment",
     "",
     ...a.backups.map((r) => `- Run \`${posix.relative(a.dir, r.dir)}/provision.sh\`, which creates database \`${r.script!.database}\` in the cluster on the host and installs the script that dumps it.`),
+    `- Create the directory \`${dir}\` on the host: \`${user ? "" : "sudo "}install -d ${dir}\`.`,
     ...(user ? [`- \`loginctl enable-linger <account>\` on the host, once, so the units run while the account is not logged in.`] : []),
     ...(a.user !== undefined ? [`- Create the account \`${a.user}\`, which the unit runs as.`] : []),
     ...a.mounts.map((m) =>
@@ -1033,6 +1068,41 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
   return `${lines.join("\n")}\n`;
 }
 
+/** Going back: by itself, by hand, and what to do about a table the newer release changed. */
+function rollbackText(a: App): string[] {
+  const dumps = a.backups.map((r) => posix.relative(a.dir, r.dir));
+  return [
+    `## ${ROLLBACK_SECTION}`,
+    "",
+    "```bash",
+    "bash rollback.sh                  # the release before the running one",
+    "bash rollback.sh <version>        # or a commit or a tag",
+    "bash rollback.sh --list           # the releases kept",
+    "```",
+    "",
+    `${a.node.subType === APP_SUBTYPE_JOB ? "It" : "`deploy.sh` goes back by itself when a new release is not healthy. `rollback.sh`"} starts a release that is still on the host: nothing is built, copied or migrated.`,
+    "For one that is no longer kept, `bash deploy.sh <commit or tag>` builds it again; that runs its migration command too.",
+    "",
+    "### When the newer release changed a table",
+    "",
+    `**${ROLLBACK_NOTE}** Nothing here runs a migration backwards.`,
+    ...ROLLBACK_SCHEMA,
+    ...(dumps.length > 0
+      ? [
+          "",
+          `Each deployment that migrates dumps the database first. If the older release cannot use the changed table, either deploy a fixed newer release, or stop the app (\`bash control.sh stop\`), put the dump \`before-<commit>\` back as "Restore" in ${dumps.map((d) => `\`${d}/README.md\``).join(" and ")} says, and run \`bash rollback.sh <version>\`. That loses everything written since the dump.`,
+          "",
+          ROLLBACK_NEW_TABLES,
+        ]
+      : [
+          "",
+          "Back up the database before a migration that renames or drops something: nothing here does it for this app. If the older release cannot use the changed table, either deploy a fixed newer release, or stop the app (`bash control.sh stop`), put the backup back and run `bash rollback.sh <version>`. That loses everything written since the backup.",
+          "",
+          ROLLBACK_NEW_TABLES,
+        ]),
+  ];
+}
+
 function volumesReadme(a: App): string[] {
   const image = "image" in a.build;
   const lines = ["", "## Volumes", "", `| Variable | Directory on the host |${image ? " In the container |" : ""} Access |`, `|---|---|${image ? "---|" : ""}---|`];
@@ -1072,7 +1142,7 @@ export interface SystemdTreeOptions {
 }
 
 /**
- * Every file of the systemd tree for `root` under `settings`: per app `deploy.sh`, `control.sh`, `host.sh`,
+ * Every file of the systemd tree for `root` under `settings`: per app `deploy.sh`, `rollback.sh`, `control.sh`, `host.sh`,
  * `README.md` and `release/` (its units and health checks, which deploy.sh puts in each release);
  * per platform `unexpressed.md`; and the two stamp files. When `options.write` is `"job-units"`,
  * writes only each scheduled job's `.service` and `.timer` units (with an optional `release.env`).
@@ -1129,6 +1199,7 @@ export function systemdTree(
     }
     put("README.md", readme(a, settings, send));
     put("deploy.sh", deploySh(a, send, project));
+    put(FILE_ROLLBACK, rollbackSh(a));
     put(FILE_CONTROL, controlSh(a));
     put("host.sh", hostSh(a));
     put("release/health", healthFile(a));
