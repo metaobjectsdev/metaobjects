@@ -225,3 +225,14 @@ export {
   formatChoiceValue,
 } from "./screens/references.js";
 export type { ChoiceEntrySpec, ReferenceTargetSpec } from "./screens/references.js";
+export { RouteError, flatListParams, readListRequest, routeFetcher } from "./screens/route-fetcher.js";
+export type {
+  FetchRoute,
+  FlatListParamsOptions,
+  ListRequest,
+  ListRequestFilter,
+  ListRequestSort,
+  ListRouteAnswer,
+  RouteFetcherOptions,
+  WriteRequest,
+} from "./screens/route-fetcher.js";
