@@ -1255,7 +1255,9 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
             fw.open("{props.defaultValues !== undefined ? (");
             writeReadOnlyField(fw, f, entity, entityRef, ui, useDraw);
             fw.reopen(") : (");
-            inputRender.write(fw);
+            // A nested object's draw branch is a braced expression, which needs an element around it here.
+            if (useDraw && resolveValueObject(f, ctx) !== undefined) fw.block("<>", () => inputRender.write(fw), "</>");
+            else inputRender.write(fw);
             fw.close(")}");
           },
           hooks: inputRender.hooks,
@@ -2037,6 +2039,43 @@ function writeWholeViewValidatedSchema(
   writeViewValidatedSchema(w, constName, baseSchema, mapped);
 }
 
+/** One message above a whole form's fields; `when`, `message`, `onClick` and `label` are source text. */
+interface FormNotice {
+  readonly name: string;
+  readonly when: string;
+  readonly tone: "info" | "success" | "warning" | "error";
+  readonly message: string;
+  readonly action?: { readonly when?: string; readonly onClick: string; readonly label: string };
+}
+
+/** Write one notice: the map's `Notice` part (`NoticePart` in the generated form), or plain markup. */
+function writeFormNotice(w: TsWriter, notice: FormNotice, ui: string | undefined): void {
+  const { action, tone } = notice;
+  w.block(`{${notice.when} && (`, () => {
+    if (ui !== undefined) {
+      if (action === undefined) {
+        w.line(`<NoticePart tone="${tone}" message={${notice.message}} />`);
+        return;
+      }
+      const button = `<${ui}.Button type="button" onClick={() => ${action.onClick}}>{${action.label}}</${ui}.Button>`;
+      w.open(`<NoticePart tone="${tone}" message={${notice.message}}`);
+      w.line(`action={${action.when === undefined ? button : `(${action.when}) ? (${button}) : undefined`}}`);
+      w.close("/>");
+      return;
+    }
+    const role = tone === "info" || tone === "success" ? "status" : "alert";
+    w.block(`<div className="metaobjects-notice metaobjects-notice-${tone}" role="${role}" data-notice="${notice.name}">`, () => {
+      w.line(`<p className="metaobjects-notice-message">{${notice.message}}</p>`);
+      if (action === undefined) return;
+      const writeButton = (): void => {
+        w.line(`<button type="button" className="metaobjects-button metaobjects-button-secondary" onClick={() => ${action.onClick}}>{${action.label}}</button>`);
+      };
+      if (action.when === undefined) writeButton();
+      else w.block(`{(${action.when}) && (`, writeButton, ")}");
+    }, "</div>");
+  }, ")}");
+}
+
 function writeWholeFormFile(
   w: TsWriter,
   entity: MetaObject,
@@ -2338,7 +2377,9 @@ function writeWholeFormFile(
           if (shownWhen.length === 0) return inner;
           return (fw: TsWriter) => {
             fw.block(`{${shownWhen.join(" && ")} && (`, () => {
-              inner(fw);
+              if (resolveValueObject(entry.field, ctx) === undefined) inner(fw);
+              // A nested object writes a braced expression, which needs an element around it here.
+              else fw.block("<>", () => inner(fw), "</>");
             }, ")}");
           };
         };
@@ -2405,127 +2446,45 @@ function writeWholeFormFile(
       w.line(`const ${h.hookVar} = ${w.use("useFieldArray", "react-hook-form")}({ control: form.control, name: ${str(h.path)} as never });`);
     }
 
+    // Read once: a notice stands inside `{cond && (...)}`, where only an expression may go.
+    if (ui !== undefined) {
+      w.line(`const NoticePart = ${ui}.Notice ?? ${w.use("defaultComponents", "@metaobjectsdev/react")}.Notice;`);
+    }
+
     const writeNotices = (fw: TsWriter): void => {
-      const writeDraft = (): void => {
-        fw.block("{wf.hasDraft && (", () => {
-          if (ui !== undefined) {
-            const defaultComponentsRef = w.use("defaultComponents", "@metaobjectsdev/react");
-            fw.block("{(() => {", () => {
-              fw.line(`const NoticePart = ${ui}.Notice ?? ${defaultComponentsRef}.Notice;`);
-              fw.block("return (", () => {
-                fw.open(`<NoticePart tone="info" message={wf.word(${str(`${entityName}.update.draft`)}, "Restored unsaved draft.", recordObj)}`);
-                fw.line(`action={<${ui}.Button type="button" onClick={() => wf.discardDraft()}>{wf.word(${str(`${entityName}.update.discard`)}, "Discard", recordObj)}</${ui}.Button>}`);
-                fw.close("/>");
-              }, ");");
-            }, "})()}");
-          } else {
-            fw.block(`<div className="metaobjects-notice metaobjects-notice-info" role="status" data-notice="draft">`, () => {
-              fw.line(`<p className="metaobjects-notice-message">{wf.word(${str(`${entityName}.update.draft`)}, "Restored unsaved draft.", recordObj)}</p>`);
-              fw.line(`<button type="button" className="metaobjects-button metaobjects-button-secondary" onClick={() => wf.discardDraft()}>{wf.word(${str(`${entityName}.update.discard`)}, "Discard", recordObj)}</button>`);
-            }, "</div>");
-          }
-        }, ")}");
-      };
-
-      const writeOverwrites = (): void => {
-        fw.block("{wf.overwrites.length > 0 && (", () => {
-          const defaultOverwriteMsg = "`${wf.overwrites.join(\", \")} changed since you typed; saving will replace the newer value.`";
-          if (ui !== undefined) {
-            const defaultComponentsRef = w.use("defaultComponents", "@metaobjectsdev/react");
-            fw.block("{(() => {", () => {
-              fw.line(`const NoticePart = ${ui}.Notice ?? ${defaultComponentsRef}.Notice;`);
-              fw.block("return (", () => {
-                fw.open(`<NoticePart tone="warning" message={wf.word(${str(`${entityName}.update.overwrites`)}, ${defaultOverwriteMsg}, recordObj)}`);
-                fw.line(`action={<${ui}.Button type="button" onClick={() => wf.discardDraft()}>{wf.word(${str(`${entityName}.update.discard`)}, "Discard", recordObj)}</${ui}.Button>}`);
-                fw.close("/>");
-              }, ");");
-            }, "})()}");
-          } else {
-            fw.block(`<div className="metaobjects-notice metaobjects-notice-warning" role="alert" data-notice="overwrites">`, () => {
-              fw.line(`<p className="metaobjects-notice-message">{wf.word(${str(`${entityName}.update.overwrites`)}, ${defaultOverwriteMsg}, recordObj)}</p>`);
-              fw.line(`<button type="button" className="metaobjects-button metaobjects-button-secondary" onClick={() => wf.discardDraft()}>{wf.word(${str(`${entityName}.update.discard`)}, "Discard", recordObj)}</button>`);
-            }, "</div>");
-          }
-        }, ")}");
-      };
-
-      const writeConflict = (): void => {
-        fw.block("{wf.conflict !== undefined && (", () => {
-          if (ui !== undefined) {
-            const defaultComponentsRef = w.use("defaultComponents", "@metaobjectsdev/react");
-            fw.block("{(() => {", () => {
-              fw.line(`const NoticePart = ${ui}.Notice ?? ${defaultComponentsRef}.Notice;`);
-              fw.block("return (", () => {
-                fw.open(`<NoticePart tone="warning" message={wf.conflict.message}`);
-                fw.line(`action={(props.onReload !== undefined || wf.fetcher !== undefined) ? (<${ui}.Button type="button" onClick={() => { void wf.reload(); }}>{wf.word(${str(`${entityName}.update.reload`)}, "Reload latest", recordObj)}</${ui}.Button>) : undefined}`);
-                fw.close("/>");
-              }, ");");
-            }, "})()}");
-          } else {
-            fw.block(`<div className="metaobjects-notice metaobjects-notice-warning" role="alert" data-notice="conflict">`, () => {
-              fw.line(`<p className="metaobjects-notice-message">{wf.conflict.message}</p>`);
-              fw.block("{(props.onReload !== undefined || wf.fetcher !== undefined) && (", () => {
-                fw.line(`<button type="button" className="metaobjects-button metaobjects-button-secondary" onClick={() => { void wf.reload(); }}>{wf.word(${str(`${entityName}.update.reload`)}, "Reload latest", recordObj)}</button>`);
-              }, ")}");
-            }, "</div>");
-          }
-        }, ")}");
-      };
-
-      const writePartialSave = (): void => {
-        fw.block("{wf.partialSave !== undefined && (", () => {
-          if (ui !== undefined) {
-            const defaultComponentsRef = w.use("defaultComponents", "@metaobjectsdev/react");
-            fw.block("{(() => {", () => {
-              fw.line(`const NoticePart = ${ui}.Notice ?? ${defaultComponentsRef}.Notice;`);
-              fw.line(`return <NoticePart tone="warning" message={wf.partialSave.message} />;`);
-            }, "})()}");
-          } else {
-            fw.block(`<div className="metaobjects-notice metaobjects-notice-warning" role="alert" data-notice="partial-save">`, () => {
-              fw.line(`<p className="metaobjects-notice-message">{wf.partialSave.message}</p>`);
-            }, "</div>");
-          }
-        }, ")}");
-      };
-
-      const writeRefusal = (): void => {
-        fw.block("{wf.error !== undefined && wf.conflict === undefined && wf.status !== \"failed\" && (", () => {
-          if (ui !== undefined) {
-            const defaultComponentsRef = w.use("defaultComponents", "@metaobjectsdev/react");
-            fw.block("{(() => {", () => {
-              fw.line(`const NoticePart = ${ui}.Notice ?? ${defaultComponentsRef}.Notice;`);
-              fw.line(`return <NoticePart tone="error" message={wf.error.message} />;`);
-            }, "})()}");
-          } else {
-            fw.block(`<div className="metaobjects-notice metaobjects-notice-error" role="alert" data-notice="refusal">`, () => {
-              fw.line(`<p className="metaobjects-notice-message">{wf.error.message}</p>`);
-            }, "</div>");
-          }
-        }, ")}");
-      };
-
-      const writeSavedNotice = (): void => {
-        fw.block("{wf.savedNotice !== undefined && (", () => {
-          if (ui !== undefined) {
-            const defaultComponentsRef = w.use("defaultComponents", "@metaobjectsdev/react");
-            fw.block("{(() => {", () => {
-              fw.line(`const NoticePart = ${ui}.Notice ?? ${defaultComponentsRef}.Notice;`);
-              fw.line(`return <NoticePart tone="success" message={wf.savedNotice} />;`);
-            }, "})()}");
-          } else {
-            fw.block(`<div className="metaobjects-notice metaobjects-notice-success" role="status" data-notice="saved">`, () => {
-              fw.line(`<p className="metaobjects-notice-message">{wf.savedNotice}</p>`);
-            }, "</div>");
-          }
-        }, ")}");
-      };
-
-      writeDraft();
-      writeOverwrites();
-      writeConflict();
-      writePartialSave();
-      writeRefusal();
-      writeSavedNotice();
+      const word = (slot: string, fallback: string): string =>
+        `wf.word(${str(`${entityName}.update.${slot}`)}, ${fallback}, recordObj)`;
+      const discard = { onClick: "wf.discardDraft()", label: word("discard", '"Discard"') };
+      const notices: readonly FormNotice[] = [
+        { name: "draft", when: "wf.hasDraft", tone: "info", message: word("draft", '"Restored unsaved draft."'), action: discard },
+        {
+          name: "overwrites",
+          when: "wf.overwrites.length > 0",
+          tone: "warning",
+          message: word("overwrites", "`${wf.overwrites.join(\", \")} changed since you typed; saving will replace the newer value.`"),
+          action: discard,
+        },
+        {
+          name: "conflict",
+          when: "wf.conflict !== undefined",
+          tone: "warning",
+          message: "wf.conflict.message",
+          action: {
+            when: "props.onReload !== undefined || wf.fetcher !== undefined",
+            onClick: "{ void wf.reload(); }",
+            label: word("reload", '"Reload latest"'),
+          },
+        },
+        { name: "partial-save", when: "wf.partialSave !== undefined", tone: "warning", message: "wf.partialSave.message" },
+        {
+          name: "refusal",
+          when: 'wf.error !== undefined && wf.conflict === undefined && wf.status !== "failed"',
+          tone: "error",
+          message: "wf.error.message",
+        },
+        { name: "saved", when: "wf.savedNotice !== undefined", tone: "success", message: "wf.savedNotice" },
+      ];
+      for (const notice of notices) writeFormNotice(fw, notice, ui);
     };
 
     const writeBody = (fw: TsWriter): void => {
