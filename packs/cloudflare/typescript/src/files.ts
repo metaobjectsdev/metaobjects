@@ -13,7 +13,7 @@
 import { posix } from "node:path";
 import { GENERATED_EDIT_NOTE } from "@metaobjectsdev/codegen-ts";
 import type { MetaRoot } from "@metaobjectsdev/metadata";
-import { CONTROL_ARGS_SH, CONTROL_ROW_SH, NOTHING_PAUSABLE, FILE_CONTROL, FILE_ROLLBACK, READER_KEYS_AXI, ROLLBACK_NOTE, ROLLBACK_SCHEMA, ROLLBACK_SECTION, envRef, nodeAddress, readerNeeds, snapshotStep, stampChecks, stampFiles, STAMP_FILE, type SecretPlace, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
+import { CONTROL_ARGS_SH, CONTROL_ROW_SH, NOTHING_PAUSABLE, FILE_CONTROL, FILE_ROLLBACK, READER_KEYS_AXI, ROLLBACK_NOTE, ROLLBACK_SCHEMA, ROLLBACK_SECTION, envRef, fileKeys, keysReadme, nodeAddress, placesNeed, snapshotStep, stampChecks, stampFiles, STAMP_FILE, type SecretPlace, type SnapshotStep } from "@metaobjectsdev/pack-delivery";
 import { resolveApp, type Settings } from "@metaobjectsdev/sdk";
 import {
   ACCOUNT_ID_VARIABLE,
@@ -49,8 +49,14 @@ const pages = (s: Site): boolean => s.product === PRODUCT_PAGES;
 const copies = (s: Site): boolean => s.environments.some((e) => e.secrets.some((v) => v.copy !== undefined));
 /** True where the scripts read every key with keys-axi; else each comes from their own environment. */
 const usesKeysAxi = (s: Site): boolean => s.environments[0]!.token.reader === READER_KEYS_AXI;
+/** The keys sync-secrets.sh reads for one environment. */
+const copyPlaces = (e: SiteEnvironment): SecretPlace[] => e.secrets.flatMap((v) => (v.copy === undefined ? [] : [v.copy]));
 /** A key a script reads, as its arguments: with keys-axi, where to read it, then its name. */
 const placeArgs = (p: SecretPlace): string => (p.reader === READER_KEYS_AXI ? `${sh(p.project)} ${sh(p.env)} ${p.key}` : p.key);
+/** The lines that read the keys kept in private files, for one script. */
+const filled = (script: string, environments: readonly SiteEnvironment[], places: (e: SiteEnvironment) => SecretPlace[]): string[] =>
+  fileKeys(script, environments.map((e) => ({ name: e.name, places: places(e) })));
+const tokens = (s: Site): SecretPlace[] => s.environments.map((e) => e.token);
 const kind = (s: Site): string => (pages(s) ? "Pages project" : "Worker");
 const names = (s: Site): string => [...new Set(s.environments.map((e) => e.cfName))].join(", ");
 
@@ -139,7 +145,7 @@ function runnerSh(s: Site, p: Paths): string {
           `is the target's account. The global-key variables (${GLOBAL_KEY_VARIABLES.join(", ")}) are unset so`,
           `Wrangler cannot fall back to them, and ${API_TOKEN_VARIABLE} becomes the target's token.`,
           "",
-          "Needs: the deploy token in the environment, and npx.",
+          tokens(s).some((t) => "file" in t) ? `Needs: ${placesNeed(tokens(s))}, and npx.` : "Needs: the deploy token in the environment, and npx.",
         ],
         usage,
         "set -euo pipefail",
@@ -149,6 +155,7 @@ function runnerSh(s: Site, p: Paths): string {
       `WRANGLER_VERSION="\${WRANGLER_VERSION:-${WRANGLER_VERSION}}"`,
       "",
       ...perEnvironment(s, usage, (e) => [`TOKEN=${e.token.key} ACCOUNT=${e.accountId}`]),
+      ...filled("wrangler.sh", s.environments, (e) => [e.token]),
       "",
       '[ -n "${!TOKEN:-}" ] || { echo "wrangler.sh: the deploy token $TOKEN is not set in the environment" >&2; exit 1; }',
       'token_value="${!TOKEN}"',
@@ -201,6 +208,8 @@ function syncSecretsSh(s: Site, p: Paths): string {
   const isPages = pages(s);
   const keysAxi = usesKeysAxi(s);
   const source = keysAxi ? "its store" : "this script's environment";
+  // An empty value is copied as it is, unless the settings ask that every required key is there.
+  const set = s.environments.some((e) => e.required.length > 0) ? ":-" : "+set";
   return text([
     ...head(
       s,
@@ -213,7 +222,7 @@ function syncSecretsSh(s: Site, p: Paths): string {
         `A value goes from ${keysAxi ? "keys-axi's environment" : "its variable"} through a pipe into \`wrangler ${isPages ? "pages secret put" : "secret put"}\`:`,
         "it is never printed and never on a command line.",
         "",
-        `Needs: ${readerNeeds(s.environments[0]!.token.reader)} and what ${p.runner} needs.`,
+        `Needs: ${placesNeed(s.environments.flatMap(copyPlaces))} and what ${p.runner} needs.`,
       ],
       usage,
       "set -euo pipefail",
@@ -221,6 +230,7 @@ function syncSecretsSh(s: Site, p: Paths): string {
     ),
     "DRY_RUN=0",
     ...flags(usage, { "--dry-run": "DRY_RUN=1" }),
+    ...filled("sync-secrets", s.environments, copyPlaces),
     ...(keysAxi
       ? [
           KEYS_AXI,
@@ -232,7 +242,7 @@ function syncSecretsSh(s: Site, p: Paths): string {
             : '  if [ "$DRY_RUN" = 1 ]; then echo "would copy $3 from $1/$2 to $5 on the Worker ($ENVIRONMENT)"; return; fi',
           "  # shellcheck disable=SC2016 # the inner shell expands it: the value never enters this one",
           '  "$KEYS_AXI" run --project "$1" --env "$2" --only "$3" -- bash -c \'',
-          '    [ -n "${!1+set}" ] || { echo "sync-secrets: $1 is not in its store" >&2; exit 1; }',
+          `    [ -n "\${!1${set}}" ] || { echo "sync-secrets: $1 is not in its store" >&2; exit 1; }`,
           '    value="${!1}"',
           '    unset "$1"',
           isPages
@@ -250,7 +260,7 @@ function syncSecretsSh(s: Site, p: Paths): string {
           isPages
             ? '  if [ "$DRY_RUN" = 1 ]; then echo "would copy $1 from the environment to $4 on Pages project $2, $3 environment ($ENVIRONMENT)"; return; fi'
             : '  if [ "$DRY_RUN" = 1 ]; then echo "would copy $1 from the environment to $3 on the Worker ($ENVIRONMENT)"; return; fi',
-          '  [ -n "${!1+set}" ] || { echo "sync-secrets: $1 is not set in the environment" >&2; exit 1; }',
+          `  [ -n "\${!1${set}}" ] || { echo "sync-secrets: $1 is not set in the environment" >&2; exit 1; }`,
           ...(isPages
             ? [
                 `  printf %s "\${!1}" | bash ${sh(p.runner)} "$ENVIRONMENT" pages secret put "$4" --project-name "$2" --env "$3" >/dev/null`,
@@ -262,13 +272,22 @@ function syncSecretsSh(s: Site, p: Paths): string {
                 '  echo "copied $1 to $3 on the Worker ($ENVIRONMENT)"',
               ]),
           "}",
+          ...(s.environments.some((e) => e.secrets.some((v) => v.optional === true && v.copy !== undefined))
+            ? [
+                "",
+                "# copy_if_set <KEY> <the rest as copy takes it>: for a key the app runs without",
+                "copy_if_set() {",
+                '  if [ -n "${!1:-}" ]; then copy "$@"; else echo "skipped $1: it is not set, and the app runs without it. What Cloudflare has stays"; fi',
+                "}",
+              ]
+            : []),
         ]),
     "",
     ...perEnvironment(s, usage, (e) => {
       const copied = e.secrets.filter((v) => v.copy !== undefined);
       if (copied.length === 0) return [`echo ${sh(`no secret to copy in ${e.name}`)}`];
       const target = isPages ? `${sh(e.cfName)} ${e.pagesEnvironment!}` : sh(workerTarget(s, e, p));
-      return copied.map((v) => `copy ${placeArgs(v.copy!)} ${target} ${v.name}`);
+      return copied.map((v) => `copy${v.optional === true ? "_if_set" : ""} ${placeArgs(v.copy!)} ${target} ${v.name}`);
     }),
   ]);
 }
@@ -282,11 +301,40 @@ const RELEASE = [
 ];
 const RELEASE_VARIABLES = ["RELEASE_VERSION", "RELEASE_COMMIT", "RELEASE_CREATED", "RELEASE_REPOSITORY", "RELEASE_MODEL", "RELEASE_DEPLOY_COMMIT"];
 
+/** Stops deploy.sh when a secret the app cannot do without is not on Cloudflare: nothing runs before a Worker's code that could. */
+function requiredKeys(s: Site, p: Paths, usage: string): string[] {
+  const list = pages(s)
+    ? (e: SiteEnvironment): string => `bash ${sh(p.runner)} "$ENVIRONMENT" pages secret list --project-name ${sh(e.cfName)} --env ${e.pagesEnvironment!} | sed -n 's/^ *- \\([A-Za-z0-9_]*\\):.*/\\1/p'`
+    : (e: SiteEnvironment): string => `bash ${sh(p.runner)} "$ENVIRONMENT" secret list ${workerTarget(s, e, p)} --format json | jq -r '.[].name'`;
+  return [
+    "# there <the names on Cloudflare> [<NAME> <what it is>]...: stops unless each is among them",
+    "there() {",
+    '  local names=$1 missing=""',
+    "  shift",
+    '  while [ "$#" -gt 0 ]; do',
+    '    grep -Fxq -e "$1" <<<"$names" || missing="$missing, $2 ($1)"',
+    "    shift 2",
+    "  done",
+    `  [ -z "$missing" ] || { echo ${sh(`deploy: ${nodeAddress(s.app)} is not deployed: not set on Cloudflare: `)}"\${missing#, }" >&2; exit 1; }`,
+    "}",
+    ...perEnvironment(s, usage, (e) =>
+      e.required.length === 0
+        ? [":"]
+        : [
+            `names=$(${list(e)}) || { echo "deploy: cannot list the secrets on Cloudflare, so nothing is deployed" >&2; exit 1; }`,
+            `there "$names" ${[...e.required].sort((a, b) => cmp(a.name, b.name)).map((k) => `${k.name} ${sh(k.what)}`).join(" ")}`,
+          ],
+    ),
+    "",
+  ];
+}
+
 function deploySh(s: Site, p: Paths, send: SnapshotStep | undefined, projectDir: string, settings: Settings): string {
   const isPages = pages(s);
   const build = s.environments.find((e) => e.build?.command !== undefined)?.build;
   const usage = `bash ${p.deploy} <environment>${build !== undefined ? " [--no-build]" : ""}${copies(s) ? " [--no-secrets]" : ""}`;
   const sync = copies(s);
+  const needsKeys = s.environments.some((e) => e.required.length > 0);
   const exported = (e: SiteEnvironment): string[] => e.vars.flatMap((v) => [`# ${v.from}`, `[ -n "\${${v.name}:-}" ] || export ${v.name}=${sh(v.value ?? "")}`]);
   const checks = (e: SiteEnvironment): string => {
     const ref = envRef(e.node);
@@ -296,6 +344,7 @@ function deploySh(s: Site, p: Paths, send: SnapshotStep | undefined, projectDir:
     `reads the release from the checkout (${STAMP_FILE}), which refuses production a checkout with uncommitted changes,`,
     ...(build?.command === undefined ? [] : [`builds it (\`${build.command}\`, skipped with --no-build),`]),
     ...(sync ? [`copies its secrets from ${usesKeysAxi(s) ? "their store" : "the environment"} (${FILE_SYNC_SECRETS}, skipped with --no-secrets),`] : []),
+    ...(needsKeys ? ["stops when a key the app needs is not on Cloudflare,"] : []),
     isPages ? "uploads the build to the environment's Pages project and branch, recording the commit." : `runs \`wrangler deploy\` with the environment's block of ${FILE_WRANGLER}, telling the Worker its release.`,
     ...(send === undefined ? [] : [`${send.summary}.`]),
   ];
@@ -308,7 +357,7 @@ function deploySh(s: Site, p: Paths, send: SnapshotStep | undefined, projectDir:
         ...steps.map((x, i) => `  ${i + 1}. ${x}`),
         ...(isPages ? ["The values the app reads, and its release, are exported for the build first; a value already in the", "environment wins."] : []),
         "",
-        `Needs: git, and what ${p.runner} needs${send === undefined ? "" : `; ${send.needs}`}.`,
+        `Needs: git,${needsKeys && !isPages ? " jq," : ""} and what ${p.runner} needs${send === undefined ? "" : `; ${send.needs}`}.`,
       ],
       usage,
       "set -euo pipefail",
@@ -329,6 +378,7 @@ function deploySh(s: Site, p: Paths, send: SnapshotStep | undefined, projectDir:
     "",
     ...(build?.command === undefined ? [] : ['if [ "$BUILD" = 1 ]; then', `  # ${local(s.app)}'s build @command`, `  ${build.command}`, "fi"]),
     ...(sync ? [`if [ "$SECRETS" = 1 ]; then bash ${sh(p.syncSecrets)} "$ENVIRONMENT"; fi`, ""] : []),
+    ...(needsKeys ? requiredKeys(s, p, usage) : []),
     ...(send === undefined ? [] : [...send.definition, ""]),
     ...perEnvironment(s, usage, (e) => [
       ...(isPages
@@ -352,7 +402,7 @@ function doctorSh(s: Site, p: Paths): string {
   const keysAxi = usesKeysAxi(s);
   const source = keysAxi ? "in its store" : "in the environment";
   const anyDomain = s.environments.some((e) => e.hosts.length > 0);
-  const anySecret = s.environments.some((e) => e.secrets.length > 0);
+  const anySecret = s.environments.some((e) => e.secrets.some((v) => v.optional !== true));
   return text([
     ...head(
       s,
@@ -363,7 +413,7 @@ function doctorSh(s: Site, p: Paths): string {
         isPages ? "the Pages project's environment; each domain answers." : `the Worker; ${FILE_WRANGLER} builds (\`wrangler deploy --dry-run\`); each domain answers.`,
         "Exits 1 when a check fails. It prints names, never a value.",
         "",
-        `Needs: ${keysAxi ? "keys-axi" : readerNeeds(s.environments[0]!.token.reader)}, jq, curl, and what ${p.runner} needs.`,
+        `Needs: ${keysAxi ? "keys-axi" : placesNeed(s.environments.flatMap(placesRead))}, jq, curl, and what ${p.runner} needs.`,
       ],
       usage,
       "set -uo pipefail",
@@ -376,6 +426,7 @@ function doctorSh(s: Site, p: Paths): string {
     "for tool in jq curl npx; do",
     '  command -v "$tool" >/dev/null || { echo "doctor: $tool is not installed" >&2; exit 2; }',
     "done",
+    ...filled("doctor", s.environments, (e) => [e.token, ...e.secrets.flatMap((v) => (v.copy === undefined || v.optional === true ? [] : [v.copy]))]),
     "",
     ...(keysAxi
       ? [
@@ -444,9 +495,10 @@ function doctorSh(s: Site, p: Paths): string {
       const check = (k: SecretPlace): string => (k.reader === READER_KEYS_AXI ? `in_store ${sh(k.project)} ${sh(k.env)}` : "in_environment");
       const body = [`${check(e.token)} ${e.token.key}`];
       const stores = new Map<string, Set<string>>();
-      for (const v of e.secrets) if (v.copy !== undefined) stores.set(check(v.copy), (stores.get(check(v.copy)) ?? new Set()).add(v.copy.key));
+      for (const v of e.secrets) if (v.copy !== undefined && v.optional !== true) stores.set(check(v.copy), (stores.get(check(v.copy)) ?? new Set()).add(v.copy.key));
       for (const [at, keys] of [...stores].sort(([a], [b]) => cmp(a, b))) body.push(`${at} ${[...keys].sort().join(" ")}`);
-      if (e.secrets.length > 0) body.push(`on_cloudflare ${isPages ? `${sh(e.cfName)} ${e.pagesEnvironment!}` : sh(workerTarget(s, e, p))} ${e.secrets.map((v) => v.name).join(" ")}`);
+      const wanted = e.secrets.filter((v) => v.optional !== true);
+      if (wanted.length > 0) body.push(`on_cloudflare ${isPages ? `${sh(e.cfName)} ${e.pagesEnvironment!}` : sh(workerTarget(s, e, p))} ${wanted.map((v) => v.name).join(" ")}`);
       if (!isPages) body.push(`builds ${sh(workerTarget(s, e, p))}`);
       for (const host of e.hosts) body.push(`answers ${sh(`https://${host}${e.healthPath}`)}`);
       return body;
@@ -583,7 +635,7 @@ function rollbackSh(s: Site, p: Paths): string {
         "Exit 0: the older release is deployed and its domains answer. 1: not, or there is none. 2: wrong use, or",
         "Cloudflare cannot do it. These commands follow Cloudflare's documentation and have not been tried there.",
         "",
-        `Needs: ${keysAxi ? "keys-axi" : readerNeeds(s.environments[0]!.token.reader)}, jq, curl${isPages ? "" : `, and what ${p.runner} needs`}.`,
+        `Needs: ${keysAxi ? "keys-axi" : placesNeed(tokens(s))}, jq, curl${isPages ? "" : `, and what ${p.runner} needs`}.`,
       ],
       usage,
       "set -euo pipefail",
@@ -602,7 +654,7 @@ function rollbackSh(s: Site, p: Paths): string {
           ]
         : [`echo ${sh(`rollback: Cloudflare cannot take a preview deployment back: check out the older commit and run bash ${p.deploy} ${e.name}`)} >&2`, "exit 2"],
     ),
-    ...(able.length === 0 ? [] : [...(keysAxi ? [KEYS_AXI] : []), "", ...rollbackBody({ pages: isPages, keysAxi, domains, secrets: copies(s), runner: sh(p.runner), deploy: p.deploy, skill: p.skill })]),
+    ...(able.length === 0 ? [] : [...(keysAxi ? [KEYS_AXI] : []), ...filled("rollback", able, (e) => [e.token]), "", ...rollbackBody({ pages: isPages, keysAxi, domains, secrets: copies(s), runner: sh(p.runner), deploy: p.deploy, skill: p.skill })]),
   ]);
 }
 
@@ -637,12 +689,7 @@ function skillMd(s: Site, p: Paths, platformDir: string, send: SnapshotStep | un
     "",
     ...(usesKeysAxi(s)
       ? ["- A `keys-axi` identity that may read the deploy token and the app's keys (`keys-axi` with no arguments shows it)."]
-      : [
-          "- Each script reads a key from the environment variable of its name, and passes it on without printing",
-          "  it. Run a script under your store's own tool, with the keys of the environment it is for, such as",
-          `  \`infisical run --env=<slug> -- bash ${p.deploy} <environment>\`.`,
-          ...s.environments.map((e) => `  ${md(e.name)} reads ${[...new Set(placesRead(e).map((k) => k.key))].sort().map(md).join(", ")}.`),
-        ]),
+      : keysReadme(s.environments.map((e) => ({ name: e.name, places: placesRead(e) })), `bash ${p.deploy} <environment>`)),
     `- The deploy token is in its store (${[...new Set(s.environments.map((e) => `${md(e.token.key)} in ${md(e.token.reader === READER_KEYS_AXI ? `${e.token.project}/${e.token.env}` : e.token.store)}`))].join(", ")}): a Cloudflare API token limited to the account and what deploying needs, never the global key.`,
     ...(pages(s) ? [`- The Pages project exists: \`bash ${p.runner} <environment> pages project create <name> --production-branch <branch>\`.`] : []),
     "- `git`, `jq`, `curl` and `npx` on the path.",
