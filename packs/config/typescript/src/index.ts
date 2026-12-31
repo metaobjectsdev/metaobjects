@@ -30,6 +30,22 @@ export {
   type ConfigGeneratorOptions,
 } from "./generators.js";
 export {
+  FILE_LOAD_KEYS,
+  LOADED_PRODUCTS,
+  LOAD_KEYS_SECONDS,
+  LoadKeysError,
+  checkedCommand,
+  credentialName,
+  execCommand,
+  hostVariables,
+  infisicalAddress,
+  infisicalLogin,
+  localFileVariable,
+  renderStartScript,
+  type LoadKey,
+  type StartScript,
+} from "./load-keys.js";
+export {
   SETTINGS_INPUT,
   infisicalPlace,
   loadProjectSettings,

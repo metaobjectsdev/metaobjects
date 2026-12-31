@@ -124,6 +124,18 @@ describe("config pack generators", () => {
     expect(quoted).toContain('backend = "infisical"\n\n# qa env\n[environments."qa env"]\nscope = "p\\"q"\n');
   });
 
+  test("two stores may share an environment in two projects: .keys-axi.toml has the default one, and names the other", async () => {
+    const settings = { secrets: { stores: {
+      own: { product: "infisical", project: "shop", env: "prod" },
+      shared: { product: "infisical", project: "shared", env: "prod" },
+    }, default: "shared" } };
+    const toml = (await render([keysAxiTomlFile()], undefined, undefined, settings)).get(".keys-axi.toml")!;
+    expect(toml.match(/\[environments/g)).toHaveLength(1);
+    expect(toml).toContain("# shared\n# Also own, project shop: keys-axi reads that one with --project shop.\n[environments.prod]\nscope = \"shared\"\n");
+    const noDefault = (await render([keysAxiTomlFile()], undefined, undefined, { secrets: { stores: settings.secrets.stores } })).get(".keys-axi.toml")!;
+    expect(noDefault).toContain('[environments.prod]\nscope = "shop"\n');
+  });
+
   test(".keys-axi.toml is not written when no store is an Infisical store, or there is no settings file", async () => {
     expect((await render([keysAxiTomlFile()], undefined, undefined, { secrets: { stores: { laptop: { product: "env-file" } } } })).size).toBe(0);
     expect((await render([keysAxiTomlFile()], undefined, undefined, null)).size).toBe(0);
@@ -151,13 +163,13 @@ describe("config pack generators", () => {
     const settings = { secrets: { stores: {
       a: { product: "infisical" },
       b: { product: "infisical", project: "p", env: "dev" },
-      dev: { product: "infisical", project: "q" },
+      dev: { product: "infisical", project: "p" },
     } } };
     const error = await render([keyManifestFile(), keysAxiTomlFile()], both, undefined, settings).then(() => null, (e: unknown) => e);
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toContain("acme::app::Db.url: a @secret setting may not declare @default");
     expect((error as Error).message).toContain('secrets.stores.a: an infisical store needs "project"');
-    expect((error as Error).message).toContain('secrets.stores.dev: stores b and dev both use the Infisical environment "dev"');
+    expect((error as Error).message).toContain('secrets.stores.dev: stores b and dev are the same place, environment "dev" of Infisical project "p"');
   });
 
   test("an invalid settings file and a settings-group problem fail once, naming both", async () => {
