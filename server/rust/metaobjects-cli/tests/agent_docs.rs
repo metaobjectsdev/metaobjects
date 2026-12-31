@@ -4,6 +4,9 @@
 //! `tests/unit/test_agent_docs.py`. Every case of `fixtures/agent-context-conformance/` (any
 //! port can write any stack) and of `fixtures/agent-pages-pointer/` is reproduced byte for byte.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -132,6 +135,7 @@ fn every_corpus_case_is_reproduced_byte_for_byte() {
             without_manifest(tree(&scratch.0)),
             "{name}"
         );
+        proof::prove(&format!("agent-context-conformance/{name}"));
         cases += 1;
     }
     assert!(cases >= 6);
@@ -435,6 +439,8 @@ fn agent_pages_section_matches_the_corpus() {
             "{}",
             dir.display()
         );
+        let name = dir.file_name().unwrap().to_string_lossy();
+        proof::prove(&format!("agent-pages-pointer/cases/{name}"));
         n += 1;
     }
     assert_eq!(n, 3);

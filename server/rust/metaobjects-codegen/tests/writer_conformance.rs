@@ -5,6 +5,9 @@
 //! rustfmt rules for `use` lists, doc comments and assignments). A case of another dialect
 //! (`typescript`, `python`, ...) belongs to that port's writer and is skipped here by name.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::path::PathBuf;
 
 use metaobjects_codegen::writer::{CodeWriter, List, Piece, WriterOptions};
@@ -129,6 +132,11 @@ fn run_dialect(dialect: &str) {
         ran += 1;
         let name = path.file_name().unwrap().to_string_lossy().to_string();
         let got = run_case(&case);
+        let before = failures.len();
+        let id = format!(
+            "writer-conformance/cases/{}",
+            name.trim_end_matches(".json")
+        );
         if let Some(code) = case.get("error").and_then(Value::as_str) {
             match got {
                 Ok(text) => failures.push(format!("{name}: expected {code}, wrote {text:?}")),
@@ -142,6 +150,9 @@ fn run_dialect(dialect: &str) {
                         failures.push(format!("{name}: message {:?} lacks {q:?}", e.message));
                     }
                 }
+            }
+            if failures.len() == before {
+                proof::prove(&id);
             }
             continue;
         }
@@ -160,6 +171,9 @@ fn run_dialect(dialect: &str) {
             Ok(text) if text == want => {}
             Ok(text) => failures.push(format!("{name}:\n--- want\n{want}--- got\n{text}")),
             Err(e) => failures.push(format!("{name}: unexpected {e}")),
+        }
+        if failures.len() == before {
+            proof::prove(&id);
         }
     }
     assert!(ran > 0, "no {dialect} case found");

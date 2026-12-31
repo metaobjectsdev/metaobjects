@@ -1,6 +1,9 @@
 //! The shared corpus `fixtures/field-input-conformance/`: which fields take caller input on
 //! create and on update.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::path::PathBuf;
 
 use metaobjects::field_input::{InputMode, takes_input, takes_input_on};
@@ -70,4 +73,5 @@ fn every_field_matches_expected() {
             "{obj_name}.{field_name} update (owner)"
         );
     }
+    proof::prove("field-input-conformance/expected");
 }

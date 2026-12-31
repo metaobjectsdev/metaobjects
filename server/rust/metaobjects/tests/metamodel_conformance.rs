@@ -13,6 +13,9 @@
 //! records `minPassing`, the number of fixtures known to pass, and the run fails
 //! when fewer pass. Raise it when fixtures leave the ledger; it may only rise.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -590,7 +593,10 @@ fn metamodel_corpus() {
         let failures = check(dir);
         let listed = ledger.contains(&name);
         match (failures.is_empty(), listed) {
-            (true, false) => passed += 1,
+            (true, false) => {
+                proof::prove(&format!("conformance/{name}"));
+                passed += 1;
+            }
             (true, true) => fixed.push(name),
             (false, true) => {
                 if narrowed {

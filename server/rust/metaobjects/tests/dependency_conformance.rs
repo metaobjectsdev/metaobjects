@@ -8,6 +8,9 @@
 //! `check_dependencies`: one status per declared dependency. The ledger arm reads through
 //! `metaobjects::requirement_check::scan_requirements`, the same scan `cargo meta verify` runs.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -367,9 +370,15 @@ fn every_resolution_case_resolves_and_loads_as_in_every_port() {
     let failures: Vec<String> = cases
         .iter()
         .filter_map(|case| {
-            run_case(case)
-                .err()
-                .map(|e| format!("{}: {e}", case["name"].as_str().unwrap()))
+            let name = case["name"].as_str().unwrap();
+            let result = run_case(case);
+            // A codegen arm is not run here: such a case is only partly asserted.
+            let codegen_arm =
+                case.get("expectGenerated").is_some() || case.get("expectGenerateError").is_some();
+            if result.is_ok() && !codegen_arm {
+                proof::prove(&format!("dependency-conformance/cases#{name}"));
+            }
+            result.err().map(|e| format!("{name}: {e}"))
         })
         .collect();
     assert!(
@@ -432,9 +441,12 @@ fn every_check_case_reports_each_dependency_as_in_every_port() {
     let failures: Vec<String> = cases
         .iter()
         .filter_map(|case| {
-            run_check_case(case)
-                .err()
-                .map(|e| format!("{}: {e}", case["name"].as_str().unwrap()))
+            let name = case["name"].as_str().unwrap();
+            let result = run_check_case(case);
+            if result.is_ok() {
+                proof::prove(&format!("dependency-conformance/cases#{name}"));
+            }
+            result.err().map(|e| format!("{name}: {e}"))
         })
         .collect();
     assert!(

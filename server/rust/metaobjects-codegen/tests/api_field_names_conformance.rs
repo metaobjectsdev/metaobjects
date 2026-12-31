@@ -3,6 +3,9 @@
 //! binary that deserializes and serializes `payload.json` verifying original wire keys/values and
 //! database column names, and refuses post-escape field collisions naming both fields.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 mod common;
 
 use std::path::{Path, PathBuf};
@@ -111,6 +114,7 @@ fn main() {{
     assert_builds(&ws, "api-field-names conformance");
     let out = run_probe(&ws);
     assert_eq!(out.trim(), "OK");
+    proof::prove("api-field-names-conformance/payload");
 }
 
 #[test]

@@ -5,6 +5,9 @@
 //! `yaml-conformance-expected-failures.json`; the ledger may only shrink, and
 //! `minPassing` may only rise.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::path::PathBuf;
 
 use serde_json::Value;
@@ -150,7 +153,10 @@ fn yaml_corpus() {
         }
         let failures = check(dir);
         match (failures.is_empty(), ledger.contains(name)) {
-            (true, false) => passed += 1,
+            (true, false) => {
+                proof::prove(&format!("yaml-conformance/{name}"));
+                passed += 1;
+            }
             (true, true) => fixed.push(name.clone()),
             (false, true) => {
                 if only.is_some() {

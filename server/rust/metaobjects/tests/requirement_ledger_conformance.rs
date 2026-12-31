@@ -3,6 +3,9 @@
 //! Runs EVERY case in the shared corpus strictly, compares diagnostics as an unordered multiset
 //! and compares the summary object against `expected.json`.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -381,5 +384,6 @@ fn all_requirement_check_conformance_cases_match() {
             actual_summary, expected["summary"],
             "{name}: summary mismatch"
         );
+        proof::prove(&format!("requirement-check-conformance/{name}"));
     }
 }

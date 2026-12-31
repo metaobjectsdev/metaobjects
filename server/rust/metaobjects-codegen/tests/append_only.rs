@@ -3,6 +3,9 @@
 //! Drives `fixtures/codegen-noop/append-only/` (`without/` vs `with/`), plus TPH shared-table,
 //! inherited `@appendOnly`, and `append-only-cascade-delete`.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -170,6 +173,7 @@ fn codegen_noop_fixture_keeps_note_byte_identical_and_drops_entry_update_and_del
     // The entire generated workspace compiles cleanly with @appendOnly active.
     let ws = generated_workspace("append-only-with-ws", &p_on, None);
     assert_builds(&ws, "the append-only workspace");
+    proof::prove("codegen-noop/append-only");
 }
 
 #[test]

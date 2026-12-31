@@ -1,6 +1,9 @@
 //! The end-of-turn check: the shared cases of `fixtures/agent-check-conformance/`, the switch
 //! through `agent-docs`, and the hook command against a generated project.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -53,6 +56,7 @@ fn every_shared_settings_case() {
                 "{name}"
             ),
         }
+        proof::prove(&format!("agent-check-conformance/settings#{name}"));
     }
 }
 
@@ -82,6 +86,7 @@ fn every_shared_decision_case() {
         };
         if c["verdict"].is_null() {
             assert!(!needs_check(&c["state"], &now), "{name}");
+            proof::prove(&format!("agent-check-conformance/decisions#{name}"));
             continue;
         }
         assert!(needs_check(&c["state"], &now), "{name}");
@@ -96,6 +101,7 @@ fn every_shared_decision_case() {
         let expect = own(&c["expect"]);
         assert_eq!(state, expect["state"], "{name}");
         assert_eq!(output.unwrap_or(Value::Null), expect["output"], "{name}");
+        proof::prove(&format!("agent-check-conformance/decisions#{name}"));
     }
 }
 

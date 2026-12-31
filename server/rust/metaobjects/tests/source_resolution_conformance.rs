@@ -5,6 +5,9 @@
 //! `tests/source-resolution-expected-failures.json` is a ledger of case names
 //! known to fail. It may only shrink, and it is empty.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -151,7 +154,10 @@ fn every_case_resolves_as_pinned() {
     for case in cases["cases"].as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
         match (run_case(case), expected_failures.contains(name)) {
-            (Ok(()), false) => passing += 1,
+            (Ok(()), false) => {
+                proof::prove(&format!("source-resolution-conformance/cases#{name}"));
+                passing += 1;
+            }
             (Ok(()), true) => unexpected_pass.push(name),
             (Err(why), false) => failed.push(format!("{name}: {why}")),
             (Err(_), true) => {}
