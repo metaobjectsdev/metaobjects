@@ -57,6 +57,8 @@ export type {
   OpensMap, AllowedOpens, ScopedOpen, UseOpenHook,
   ResolvedPlace, AddressAdapter, MemoryAddressAdapter, WebOpenOptions, WebOpen,
 } from "./screens/place.js";
+export { hashAddress, type HashAddressOptions } from "./screens/hash-address.js";
+export { rangeWords, type GridPagingRange } from "./screens/grid-range.js";
 export {
   NO_FETCHER_MESSAGE,
   PART_STATES,
@@ -92,7 +94,7 @@ export {
 export { saveExport } from "./screens/save-export.js";
 export type {
   GridSortKey, GridFilterMap, GridState, GridStateAdapter, StorageLike,
-  AddressStateOptions, LocalStorageStateOptions,
+  AddressStateOptions, AddressStateNames, AddressSortStyle, LocalStorageStateOptions,
 } from "./screens/grid-state.js";
 export {
   actionFormError,

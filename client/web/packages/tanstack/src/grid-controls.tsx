@@ -1,7 +1,7 @@
 // What a whole list draws around its table: the column menu and the pager.
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { orderGridColumns, type UiGridPaging } from "@metaobjectsdev/runtime-web";
+import { orderGridColumns, rangeWords, type UiGridPaging } from "@metaobjectsdev/runtime-web";
 
 export interface ColumnChoice {
   readonly id: string;
@@ -110,7 +110,8 @@ export function ColumnMenu({ columns, hidden, setHidden, setOrder }: ColumnMenuP
 }
 
 function pageWords(paging: UiGridPaging, shown: number): string {
-  if (paging.page === undefined) return `${shown} rows on this page`;
+  // A cursor list has no page numbers; with a total it says which rows of how many it shows.
+  if (paging.page === undefined) return paging.total !== undefined ? rangeWords(paging, shown) : `${shown} rows on this page`;
   if (paging.pageCount === undefined) return `Page ${paging.page}`;
   return `Page ${paging.page} of ${paging.pageCount}, ${paging.total ?? 0} total`;
 }

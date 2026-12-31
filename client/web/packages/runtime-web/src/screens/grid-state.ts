@@ -36,6 +36,8 @@ export interface GridState {
   readonly page?: number | undefined;
   /** Opaque cursor marker (`after=<cursor>`; mutually exclusive with `page`). */
   readonly cursor?: string | undefined;
+  /** How many rows stand before the page at `cursor`, when it is known. Only ever with a cursor. */
+  readonly position?: number | undefined;
   /** Rows per page (`limit=<n>`). */
   readonly pageSize?: number | undefined;
   /** Column entry keys currently hidden. */
@@ -46,6 +48,10 @@ export interface GridState {
   readonly selection: readonly RecordKey[];
 }
 
+function isRowCount(v: unknown): v is number {
+  return typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+}
+
 /** Create a normalized {@link GridState} with defaults for omitted fields. */
 export function createGridState(partial: Partial<GridState> = {}): GridState {
   return {
@@ -54,7 +60,10 @@ export function createGridState(partial: Partial<GridState> = {}): GridState {
     filters: partial.filters ? { ...partial.filters } : {},
     ...(partial.search !== undefined && partial.search !== "" ? { search: partial.search } : {}),
     ...(partial.cursor !== undefined && partial.cursor !== ""
-      ? { cursor: partial.cursor }
+      ? {
+          cursor: partial.cursor,
+          ...(isRowCount(partial.position) ? { position: partial.position } : {}),
+        }
       : partial.page !== undefined && Number.isInteger(partial.page) && partial.page >= 1
         ? { page: partial.page }
         : {}),
@@ -159,7 +168,9 @@ export function normalizeGridState(raw: unknown): GridState | undefined {
     sort,
     filters,
     ...(search !== undefined ? { search } : {}),
-    ...(cursor !== undefined ? { cursor } : page !== undefined ? { page } : {}),
+    ...(cursor !== undefined
+      ? { cursor, ...(isRowCount(obj.position) ? { position: obj.position } : {}) }
+      : page !== undefined ? { page } : {}),
     ...(pageSize !== undefined ? { pageSize } : {}),
     hiddenColumns,
     columnOrder,
@@ -228,6 +239,7 @@ export function serializeGridStateQuery(state: GridState): string {
   const extra: Record<string, string> = {};
   if (state.cursor !== undefined && state.cursor !== "") {
     extra.after = state.cursor;
+    if (state.position !== undefined) extra.position = String(state.position);
   } else if (state.page !== undefined && state.page > 1) {
     extra.page = String(state.page);
   }
@@ -280,6 +292,7 @@ export function parseGridStateQuery(search: string): GridState | undefined {
   const term = typeof parsed.search === "string" && parsed.search !== "" ? parsed.search : undefined;
   const pageSize = parsePositiveInt(parsed.limit);
   const cursor = typeof parsed.after === "string" && parsed.after !== "" ? parsed.after : undefined;
+  const position = typeof parsed.position === "string" && /^\d+$/.test(parsed.position) ? Number(parsed.position) : undefined;
   let page = parsePositiveInt(parsed.page);
   if (page === undefined && cursor === undefined && typeof parsed.offset === "string" && /^\d+$/.test(parsed.offset) && pageSize !== undefined) {
     page = Math.floor(Number(parsed.offset) / pageSize) + 1;
@@ -293,7 +306,7 @@ export function parseGridStateQuery(search: string): GridState | undefined {
     sort,
     filters,
     ...(term !== undefined ? { search: term } : {}),
-    ...(cursor !== undefined ? { cursor } : page !== undefined ? { page } : {}),
+    ...(cursor !== undefined ? { cursor, position } : page !== undefined ? { page } : {}),
     ...(pageSize !== undefined ? { pageSize } : {}),
     hiddenColumns,
     columnOrder,
@@ -303,8 +316,12 @@ export function parseGridStateQuery(search: string): GridState | undefined {
 /** Persistence adapter for a grid's {@link GridState}. */
 export interface GridStateAdapter {
   read(gridKey: string): GridState | undefined;
-  write(gridKey: string, state: GridState): void;
+  /** `defaults` is what the list starts with, for an adapter that leaves that unwritten. */
+  write(gridKey: string, state: GridState, defaults?: Partial<GridState>): void;
   clear?(gridKey: string): void;
+  /** Hear that the stored state may have changed by another hand (Back, Forward, a link to the
+   *  same page). The list then reads it again. Returns the way to stop. */
+  subscribe?(gridKey: string, listener: () => void): () => void;
 }
 
 /** Minimal `Storage` subset accepted by {@link localStorageState} (matches `window.localStorage`). */
@@ -314,11 +331,58 @@ export interface StorageLike {
   removeItem(key: string): void;
 }
 
+/** The parts of a list's state that can stand in the address, by the names they have there. */
+type AddressPart = "search" | "sort" | "limit" | "page" | "after" | "position" | "hide" | "cols";
+
+/**
+ * Short names for one list's parameters: `{ search: "find", sort: "sort" }` writes `find=` where
+ * `Book.list.search=` stood. `false` keeps a part out of the address. A part not named here keeps
+ * the list's key before it.
+ */
+export type AddressStateNames = Readonly<Partial<Record<AddressPart, string | false>>> & {
+  /** A name per filtered field, for a filter on one value: `{ status: "status" }` writes
+   *  `status=OPEN`. Any other rule on that field keeps the long form. */
+  readonly filters?: Readonly<Record<string, string>> | undefined;
+};
+
+/** `title:asc`, as the list request writes it, or `title_asc`. */
+export type AddressSortStyle = "colon" | "underscore";
+
 export interface AddressStateOptions {
-  /** Router-free address adapter. Defaults to `browserAddress()`. */
+  /** Router-free address adapter. Defaults to `browserAddress()`. Give it `hashAddress()` when the
+   *  whole page address lives after the `#`. */
   readonly address?: AddressAdapter | undefined;
   /** Whether writing state replaces or pushes history entries. Default `"replace"`. */
   readonly mode?: "replace" | "push" | undefined;
+  /**
+   * Short names, and with them a short address: what a list starts with is then left out. The
+   * names carry no list key, so on a page of several lists give a function that names one of them.
+   */
+  readonly names?: AddressStateNames | ((gridKey: string) => AddressStateNames | undefined) | undefined;
+  /** How a sort under a short name is written. Default `"colon"`. */
+  readonly sortStyle?: AddressSortStyle | undefined;
+}
+
+/** One filter value that fits a short name: `OPEN` or `{ eq: "OPEN" }`. */
+function singleValue(filter: unknown): string | undefined {
+  const entries = typeof filter === "object" && filter !== null ? Object.entries(filter) : undefined;
+  const value = entries === undefined ? filter : entries.length === 1 && entries[0]![0] === "eq" ? entries[0]![1] : undefined;
+  return typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? String(value) : undefined;
+}
+
+/** `state` without the parts that are the same as in `defaults`. */
+function withoutDefaults(state: GridState, defaults: Partial<GridState>): GridState {
+  const same = (key: "sort" | "filters" | "search" | "pageSize" | "hiddenColumns" | "columnOrder"): boolean =>
+    JSON.stringify(state[key] ?? null) === JSON.stringify(defaults[key] ?? null);
+  return {
+    ...state,
+    ...(same("sort") ? { sort: [] } : {}),
+    ...(same("filters") ? { filters: {} } : {}),
+    ...(same("search") ? { search: undefined } : {}),
+    ...(same("pageSize") ? { pageSize: undefined } : {}),
+    ...(same("hiddenColumns") ? { hiddenColumns: [] } : {}),
+    ...(same("columnOrder") ? { columnOrder: [] } : {}),
+  };
 }
 
 /** The name of a query segment as it reads once decoded: `Order.list.filter[status]`. */
@@ -338,8 +402,9 @@ function segmentName(segment: string): string {
  * Each parameter carries the list's key before its name (`Order.list.sort=placedAt:desc`), so two
  * lists on one page keep their own filters, order and page. After the key, the parameters are the
  * list request's own. In an address whose screens live after a `#` (`/#/authors`), the parameters
- * join the query before the `#` and the hash stays at the end untouched. Everything else in the
- * address is left as it is.
+ * join the query before the `#` and the hash stays at the end untouched; give it `hashAddress()`
+ * to have them after the `#` (`#/authors?Author.list.sort=name:asc`). Everything else in the
+ * address is left as it is. `names` gives a list short parameters instead (`#/authors?sort=…`).
  */
 export function addressState(options: AddressStateOptions = {}): GridStateAdapter {
   const address = options.address ?? browserAddress();
@@ -363,13 +428,27 @@ export function addressState(options: AddressStateOptions = {}): GridStateAdapte
     const name = segmentName(segment);
     if (!name.startsWith(`${gridKey}.`)) return undefined;
     const own = name.slice(gridKey.length + 1);
-    return GRID_QUERY_KEYS.has(own.split("[")[0]!) ? own : undefined;
+    const part = own.split("[")[0]!;
+    return GRID_QUERY_KEYS.has(part) || part === "position" ? own : undefined;
   };
+  const namesOf = (gridKey: string): AddressStateNames | undefined =>
+    typeof options.names === "function" ? options.names(gridKey) : options.names;
+  /** What a short parameter stands for in the list request's own words. */
+  const fullName = (names: AddressStateNames, segment: string): string | undefined => {
+    const name = segmentName(segment);
+    const { filters = {}, ...parts } = names;
+    const part = Object.entries(parts).find(([, short]) => short === name)?.[0];
+    if (part !== undefined) return part;
+    const field = Object.entries(filters).find(([, short]) => short === name)?.[0];
+    return field === undefined ? undefined : `filter[${field}][eq]`;
+  };
+  const underscore = options.sortStyle === "underscore";
 
-  const writeQuery = (gridKey: string, gridQs: string): void => {
+  const writeQuery = (gridKey: string, own: readonly string[]): void => {
     const { pathname, segments, hash } = split(address.current());
-    const others = segments.filter((s) => ownName(gridKey, s) === undefined);
-    const own = gridQs.split("&").filter(Boolean).map((s) => `${encodeURIComponent(gridKey)}.${s}`);
+    const names = namesOf(gridKey);
+    const others = segments.filter((s) =>
+      ownName(gridKey, s) === undefined && (names === undefined || fullName(names, s) === undefined));
     const query = [...others, ...own].join("&");
     // The list's parameters travel in the query, before the #; the hash stays at the end as it is.
     const next = `${query ? `${pathname}?${query}` : pathname}${hash}`;
@@ -377,21 +456,68 @@ export function addressState(options: AddressStateOptions = {}): GridStateAdapte
     else address.replace(next);
   };
 
+  const keyed = (gridKey: string, segment: string): string => `${encodeURIComponent(gridKey)}.${segment}`;
+
+  /** The state's segments under the names the application chose. */
+  const shortSegments = (gridKey: string, names: AddressStateNames, state: GridState): string[] => {
+    const filters: Record<string, unknown> = { ...state.filters };
+    const short: string[] = [];
+    for (const [field, name] of Object.entries(names.filters ?? {})) {
+      const value = singleValue(filters[field]);
+      if (value === undefined) continue;
+      short.push(`${encodeURIComponent(name)}=${encodeURIComponent(value)}`);
+      delete filters[field];
+    }
+    const long = serializeGridStateQuery({ ...state, filters }).split("&").filter(Boolean).flatMap((segment) => {
+      const part = segmentName(segment);
+      const name = part in names ? names[part as AddressPart] : undefined;
+      if (name === false) return [];
+      if (name === undefined) return [keyed(gridKey, segment)];
+      const value = part === "sort" && underscore
+        ? encodeURIComponent(state.sort.map((s) => `${s.field}_${s.order}`).join(","))
+        : segment.slice(segment.indexOf("=") + 1);
+      return [`${encodeURIComponent(name)}=${value}`];
+    });
+    return [...long, ...short];
+  };
+
   return {
     read(gridKey: string): GridState | undefined {
+      const names = namesOf(gridKey);
       const own = split(address.current()).segments.flatMap((segment) => {
-        const name = ownName(gridKey, segment);
         const eq = segment.indexOf("=");
-        return name === undefined ? [] : [`${encodeURIComponent(name)}${eq === -1 ? "" : segment.slice(eq)}`];
+        const value = eq === -1 ? "" : segment.slice(eq);
+        const name = ownName(gridKey, segment);
+        if (name !== undefined) return [`${encodeURIComponent(name)}${value}`];
+        const full = names === undefined ? undefined : fullName(names, segment);
+        if (full === undefined) return [];
+        // `title_asc`: the field may have an underscore of its own, so only the last one counts.
+        const written = full === "sort" && underscore ? value.replace(/_(asc|desc)(?=,|%2C|$)/gi, ":$1") : value;
+        return [`${encodeURIComponent(full)}${written}`];
       });
       return parseGridStateQuery(own.join("&"));
     },
-    write(gridKey: string, state: GridState): void {
-      writeQuery(gridKey, serializeGridStateQuery(state));
+    write(gridKey: string, state: GridState, defaults: Partial<GridState> = {}): void {
+      const names = namesOf(gridKey);
+      writeQuery(gridKey, names === undefined
+        ? serializeGridStateQuery(state).split("&").filter(Boolean).map((s) => keyed(gridKey, s))
+        : shortSegments(gridKey, names, withoutDefaults(state, defaults)));
     },
     clear(gridKey: string): void {
-      writeQuery(gridKey, "");
+      writeQuery(gridKey, []);
     },
+    ...(address.subscribe !== undefined
+      ? {
+          subscribe(_gridKey: string, listener: () => void): () => void {
+            // The list belongs to the page it was drawn on. Another page's address, which a panel
+            // over the list may take, says nothing about it.
+            const page = split(address.current()).pathname;
+            return address.subscribe!((now) => {
+              if (split(now).pathname === page) listener();
+            });
+          },
+        }
+      : {}),
   };
 }
 

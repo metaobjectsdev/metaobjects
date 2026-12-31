@@ -107,6 +107,9 @@ export type GridRowActionsMode = "all" | "declared" | "none";
 /** App-wide grid defaults in `defineScreens({ grid })`. */
 export interface ScreenGridConfig {
   readonly paging?: GridPagingMode | undefined;
+  /** Ask the server for the total too when a list pages by cursor (`withCount=1` in the same
+   *  request). Without it a list shows a total only when the server sends one unasked. */
+  readonly total?: boolean | undefined;
   readonly pageSizes?: readonly number[] | undefined;
   readonly defaultPageSize?: number | undefined;
   readonly state?: GridStateAdapter | undefined;
