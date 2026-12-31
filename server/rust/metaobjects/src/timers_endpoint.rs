@@ -19,7 +19,11 @@ pub const TIMERS_ROUTE_PATH: &str = "/timers";
 pub const TIMERS_READ_PERMISSION: &str = "timers.read";
 pub const TIMERS_TEXT_CONTENT_TYPE: &str = "text/plain; charset=utf-8";
 pub const TIMERS_JSON_CONTENT_TYPE: &str = "application/json; charset=utf-8";
+pub const TIMERS_ENVELOPE_CONTENT_TYPE: &str =
+    "application/vnd.metaobjects.timers+json; charset=utf-8";
 pub const DEFAULT_TIMERS_TOP: usize = 50;
+
+const TIMERS_ENVELOPE_MEDIA_TYPE: &str = "application/vnd.metaobjects.timers+json";
 
 const MAX_SAFE_INT: u64 = 9_007_199_254_740_991;
 const MAX_INT32: u64 = 2_147_483_647;
@@ -94,6 +98,13 @@ pub struct TimersQueryOptions<'a> {
     pub known: &'a [KnownTimer],
     pub copy_id: Option<&'a str>,
     pub now_ms: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TimersResponseFormat {
+    Text,
+    Json,
+    Envelope,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -353,7 +364,7 @@ fn parse_changed_since(raw: &str, now_ms: i64) -> Option<i64> {
         if hr > 23 || mi > 59 || sc > 59 {
             return None;
         }
-        let (y, mo, d, _, _) = civil_from_epoch_ms(now_ms);
+        let (y, mo, d, _, _, _) = civil_from_epoch_ms(now_ms);
         let ms = days_from_civil(y, mo, d).checked_mul(86_400_000)?
             + i64::from(hr * 3600 + mi * 60 + sc) * 1000;
         return Some(if ms > now_ms { ms - 86_400_000 } else { ms });
@@ -436,7 +447,7 @@ fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     era * 146_097 + (yoe * 365 + yoe / 4 - yoe / 100 + doy) as i64 - 719_468
 }
 
-fn civil_from_epoch_ms(ms: i64) -> (i64, u32, u32, u32, u32) {
+fn civil_from_epoch_ms(ms: i64) -> (i64, u32, u32, u32, u32, u32) {
     let secs = ms.div_euclid(1000);
     let z = secs.div_euclid(86_400) + 719_468;
     let sod = secs.rem_euclid(86_400) as u32;
@@ -453,6 +464,7 @@ fn civil_from_epoch_ms(ms: i64) -> (i64, u32, u32, u32, u32) {
         d,
         sod / 3600,
         (sod % 3600) / 60,
+        sod % 60,
     )
 }
 
@@ -554,6 +566,47 @@ pub fn query_timers(
     }
 }
 
+/// Pick the response format from `Accept`: compact text (default), bare JSON array, or whole JSON envelope.
+pub fn negotiate_timers_format(accept: Option<&str>) -> TimersResponseFormat {
+    let Some(accept) = accept.map(str::trim).filter(|s| !s.is_empty()) else {
+        return TimersResponseFormat::Text;
+    };
+    let (mut envelope_q, mut json_q, mut text_q) = (-1.0f64, -1.0f64, -1.0f64);
+    for part in accept.split(',') {
+        let mut pieces = part.trim().split(';');
+        let media = pieces.next().unwrap_or("").trim().to_ascii_lowercase();
+        let mut q = 1.0f64;
+        for p in pieces.map(str::trim) {
+            if p.get(..2)
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case("q="))
+            {
+                let raw = &p[2..];
+                let b = raw.as_bytes();
+                let ok = matches!(b.first(), Some(b'0' | b'1'))
+                    && (b.len() == 1
+                        || (b[1] == b'.' && b.len() > 2 && b[2..].iter().all(u8::is_ascii_digit)));
+                if ok && let Ok(v) = raw.parse::<f64>() {
+                    q = v;
+                }
+            }
+        }
+        if media == TIMERS_ENVELOPE_MEDIA_TYPE && q > envelope_q {
+            envelope_q = q;
+        } else if media == "application/json" && q > json_q {
+            json_q = q;
+        } else if media == "text/plain" && q > text_q {
+            text_q = q;
+        }
+    }
+    if envelope_q > 0.0 && envelope_q >= json_q && envelope_q >= text_q {
+        TimersResponseFormat::Envelope
+    } else if json_q > 0.0 && json_q >= text_q {
+        TimersResponseFormat::Json
+    } else {
+        TimersResponseFormat::Text
+    }
+}
+
 /// True when `Accept` explicitly prefers `application/json` over `text/plain`. Compact text is default.
 pub fn wants_timers_json(accept: Option<&str>) -> bool {
     let Some(accept) = accept.map(str::trim).filter(|s| !s.is_empty()) else {
@@ -650,13 +703,13 @@ pub fn format_timers_text(res: &TimerQueryResult, now_ms: i64) -> String {
             share
         ));
     }
-    let (sy, sm, sd, sh, smi) = civil_from_epoch_ms(res.started_at);
+    let (sy, sm, sd, sh, smi, _) = civil_from_epoch_ms(res.started_at);
     let next_top = if res.question.top < DEFAULT_TIMERS_TOP {
         DEFAULT_TIMERS_TOP
     } else {
         res.question.top.saturating_mul(2)
     };
-    let (_, _, _, hh, hmi) = civil_from_epoch_ms(res.started_at.max(now_ms - 5 * 60_000));
+    let (_, _, _, hh, hmi, _) = civil_from_epoch_ms(res.started_at.max(now_ms - 5 * 60_000));
     out.push_str(&format!(
         "since: {sy:04}-{sm:02}-{sd:02} {sh:02}:{smi:02} (process start)   copy: {}\n",
         res.copy_id
@@ -693,6 +746,18 @@ pub fn format_timers_json(res: &TimerQueryResult) -> String {
     .to_string()
 }
 
+/// Render `res` as `{ "startedAt", "copyId", "rows": [...] }` (`application/vnd.metaobjects.timers+json`).
+pub fn format_timers_envelope(res: &TimerQueryResult) -> String {
+    let (sy, sm, sd, sh, smi, ss) = civil_from_epoch_ms(res.started_at);
+    let started_at = format!("{sy:04}-{sm:02}-{sd:02}T{sh:02}:{smi:02}:{ss:02}Z");
+    let rows_json = format_timers_json(res);
+    format!(
+        "{{\"startedAt\":{},\"copyId\":{},\"rows\":{rows_json}}}",
+        serde_json::to_string(&started_at).expect("string json"),
+        serde_json::to_string(&res.copy_id).expect("string json"),
+    )
+}
+
 /// Framework-neutral HTTP handler shared by axum and custom transports.
 pub fn evaluate_timers_request(
     guard: &TimersGuard,
@@ -718,15 +783,18 @@ pub fn evaluate_timers_request(
         }
     };
     let result = query_timers(&parsed, opts);
-    if wants_timers_json(accept) {
-        TimersHttpOutcome::Ok {
+    match negotiate_timers_format(accept) {
+        TimersResponseFormat::Envelope => TimersHttpOutcome::Ok {
+            content_type: TIMERS_ENVELOPE_CONTENT_TYPE,
+            body: format_timers_envelope(&result),
+        },
+        TimersResponseFormat::Json => TimersHttpOutcome::Ok {
             content_type: TIMERS_JSON_CONTENT_TYPE,
             body: format_timers_json(&result),
-        }
-    } else {
-        TimersHttpOutcome::Ok {
+        },
+        TimersResponseFormat::Text => TimersHttpOutcome::Ok {
             content_type: TIMERS_TEXT_CONTENT_TYPE,
             body: format_timers_text(&result, now_ms),
-        }
+        },
     }
 }

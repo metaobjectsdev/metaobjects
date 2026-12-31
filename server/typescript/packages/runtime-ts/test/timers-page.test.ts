@@ -254,15 +254,14 @@ describe("timers page interactive behavior on Fastify and Hono", () => {
         expect((doc.getElementById("view") as HTMLElement).hidden).toBe(true);
         expect(doc.querySelectorAll("#rows tr")).toHaveLength(0);
 
-        // Right key sends Bearer header (never in URL), unlocks view, clears input, shows start time
+        // Right key sends Bearer header (never in URL), unlocks view in one request, clears input, shows start time
         requests.length = 0;
         submitKey(dom, TEST_KEY);
         await flushUi();
-        expect(requests.length).toBeGreaterThanOrEqual(2);
-        for (const r of requests) {
-          expect(r.url).not.toContain(TEST_KEY);
-          expect(r.headers["authorization"]).toBe(`Bearer ${TEST_KEY}`);
-        }
+        expect(requests).toHaveLength(1);
+        expect(requests[0]!.url).not.toContain(TEST_KEY);
+        expect(requests[0]!.headers["authorization"]).toBe(`Bearer ${TEST_KEY}`);
+        expect(requests[0]!.headers["accept"]).toBe("application/vnd.metaobjects.timers+json");
         expect((doc.getElementById("gate") as HTMLElement).hidden).toBe(true);
         expect((doc.getElementById("view") as HTMLElement).hidden).toBe(false);
         expect((doc.getElementById("key-in") as HTMLInputElement).value).toBe("");
@@ -311,13 +310,16 @@ describe("timers page interactive behavior on Fastify and Hono", () => {
         const shareBtn = doc.querySelector('thead button[data-col="share"]') as HTMLButtonElement;
         shareBtn.click();
 
-        // Reading twice via Refresh changes no number in the DOM or registry
+        // Reading twice via Refresh sends one request and changes no number in the DOM or registry
         const beforeSnap = reg.snapshot().map(({ name, kind, calls, failed, totalMs, p50Ms, p95Ms, maxMs }) => ({
           name, kind, calls, failed, totalMs, p50Ms, p95Ms, maxMs,
         }));
         const beforeText = doc.getElementById("rows")!.textContent;
+        requests.length = 0;
         (doc.getElementById("refresh") as HTMLButtonElement).click();
         await flushUi();
+        expect(requests).toHaveLength(1);
+        expect(requests[0]!.headers["accept"]).toBe("application/vnd.metaobjects.timers+json");
         const afterSnap = reg.snapshot().map(({ name, kind, calls, failed, totalMs, p50Ms, p95Ms, maxMs }) => ({
           name, kind, calls, failed, totalMs, p50Ms, p95Ms, maxMs,
         }));

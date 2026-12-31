@@ -119,7 +119,7 @@ class KotlinTimersEndpointConformanceTest {
         .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
 
     @Test
-    fun `Kotlin Spring app mounts TimersRoute and answers all 28 shared conformance cases`() {
+    fun `Kotlin Spring app mounts TimersRoute and answers all shared conformance cases`() {
         val mapper = jacksonMapper()
         val fixturePath = findFixturesRoot().resolve("timers-endpoint-conformance/cases.json")
         val fixture = mapper.readTree(Files.readString(fixturePath, StandardCharsets.UTF_8))
@@ -199,9 +199,7 @@ class KotlinTimersEndpointConformanceTest {
             if (expect.has("text")) {
                 assertEquals(expect["text"].asText(), body, "$name text")
             }
-            if (expect.has("json")) {
-                val expectedRows = expect["json"]
-                val actualRows = mapper.readTree(body)
+            fun assertJsonRows(expectedRows: JsonNode, actualRows: JsonNode) {
                 assertEquals(expectedRows.size(), actualRows.size(), "$name json length")
                 for (i in 0 until expectedRows.size()) {
                     val e = expectedRows[i]
@@ -218,11 +216,22 @@ class KotlinTimersEndpointConformanceTest {
                     assertTrue(abs(a["p95Ms"].asDouble() - e95) / max(1.0, e95) < 0.09, "$name[$i].p95Ms")
                 }
             }
+            if (expect.has("json")) {
+                assertJsonRows(expect["json"], mapper.readTree(body))
+            }
+            if (expect.has("envelope")) {
+                val expectedEnv = expect["envelope"]
+                val actualEnv = mapper.readTree(body)
+                assertEquals(setOf("startedAt", "copyId", "rows"), actualEnv.fieldNames().asSequence().toSet(), "$name keys")
+                assertEquals(expectedEnv["startedAt"].asText(), actualEnv["startedAt"].asText(), "$name.startedAt")
+                assertEquals(expectedEnv["copyId"].asText(), actualEnv["copyId"].asText(), "$name.copyId")
+                assertJsonRows(expectedEnv["rows"], actualEnv["rows"])
+            }
             if (expect.has("error")) {
                 assertEquals(expect["error"], mapper.readTree(body), "$name error")
             }
         }
-        assertEquals(28, caseCount, "expected all 28 shared conformance cases to run")
+        assertEquals(35, caseCount, "expected all 35 shared conformance cases to run")
 
         // Non-resetting read check: a second identical request returns identical counters
         val first = mvc.perform(get("/timers").header("Authorization", "Bearer $key")).andReturn()

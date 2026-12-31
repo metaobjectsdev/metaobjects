@@ -24,7 +24,9 @@ from metaobjects.timers_endpoint import (
     TimersQueryOptions,
     create_timers_guard,
     evaluate_timers_request,
+    format_timers_envelope,
     mount_timers_route,
+    negotiate_timers_format,
     parse_timer_question_from_query,
     query_timers,
     timers_router,
@@ -94,6 +96,13 @@ def test_evaluator_matches_every_shared_conformance_case() -> None:
         if "json" in expect:
             assert out.body is not None
             _assert_json_rows(name, expect["json"], json.loads(out.body))
+        if "envelope" in expect:
+            assert out.body is not None
+            actual_env = json.loads(out.body)
+            assert set(actual_env.keys()) == {"startedAt", "copyId", "rows"}, f"{name} keys"
+            assert actual_env["startedAt"] == expect["envelope"]["startedAt"], f"{name}.startedAt"
+            assert actual_env["copyId"] == expect["envelope"]["copyId"], f"{name}.copyId"
+            _assert_json_rows(name, expect["envelope"]["rows"], actual_env["rows"])
         if "error" in expect:
             assert out.body is not None
             assert json.loads(out.body) == expect["error"], f"{name} error"
@@ -135,7 +144,8 @@ def test_fastapi_route_matches_every_shared_case_and_404_parity() -> None:
     assert post_res.status_code == 404
     assert post_res.content == unknown.content
 
-    # Run all 28 shared cases over real FastAPI HTTP
+    # Run all shared cases over real FastAPI HTTP
+    assert len(fixture["cases"]) == 35
     for case in fixture["cases"]:
         name = case["name"]
         query = case["query"]
@@ -165,6 +175,12 @@ def test_fastapi_route_matches_every_shared_case_and_404_parity() -> None:
             assert res.text == expect["text"], f"{name} text"
         if "json" in expect:
             _assert_json_rows(name, expect["json"], res.json())
+        if "envelope" in expect:
+            actual_env = res.json()
+            assert set(actual_env.keys()) == {"startedAt", "copyId", "rows"}, f"{name} keys"
+            assert actual_env["startedAt"] == expect["envelope"]["startedAt"], f"{name}.startedAt"
+            assert actual_env["copyId"] == expect["envelope"]["copyId"], f"{name}.copyId"
+            _assert_json_rows(name, expect["envelope"]["rows"], actual_env["rows"])
         if "error" in expect:
             assert res.json() == expect["error"], f"{name} error"
 
@@ -260,3 +276,16 @@ def test_default_top_50_midnight_wraparound_and_guard_safety() -> None:
     assert not guard.verify_headers([f"Bearer {secret}", f"Bearer {secret}"])
     assert secret not in repr(guard)
     assert secret not in str(guard)
+
+    # Envelope formats startedAt to the second (floors ms) and negotiates ties
+    start_with_ms = _epoch_ms("2026-12-27T12:04:37.987Z")
+    ms_reg = TimerRegistry(MAX_TIMER_NAMES, clock=lambda: start_with_ms)
+    ms_qr = query_timers(parsed.question, TimersQueryOptions(registry=ms_reg, copy_id="7c1e"))
+    assert json.loads(format_timers_envelope(ms_qr)) == {
+        "startedAt": "2026-12-27T12:04:37Z",
+        "copyId": "7c1e",
+        "rows": [],
+    }
+    assert negotiate_timers_format("application/vnd.metaobjects.timers+json, application/json") == "envelope"
+    assert negotiate_timers_format("application/vnd.metaobjects.timers+json, text/plain") == "envelope"
+    assert negotiate_timers_format("application/vnd.metaobjects.timers+json;q=0, application/json;q=0.5") == "json"

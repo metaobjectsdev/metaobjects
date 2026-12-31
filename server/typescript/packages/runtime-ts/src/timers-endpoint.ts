@@ -9,7 +9,10 @@ export const TIMERS_ROUTE_PATH = "/timers";
 export const TIMERS_READ_PERMISSION = "timers.read";
 export const TIMERS_TEXT_CONTENT_TYPE = "text/plain; charset=utf-8";
 export const TIMERS_JSON_CONTENT_TYPE = "application/json; charset=utf-8";
+export const TIMERS_ENVELOPE_CONTENT_TYPE = "application/vnd.metaobjects.timers+json; charset=utf-8";
 export const DEFAULT_TIMERS_TOP = 50;
+
+const TIMERS_ENVELOPE_MEDIA_TYPE = "application/vnd.metaobjects.timers+json";
 
 const MAX_INT32 = 2_147_483_647;
 const ENCODER = new TextEncoder();
@@ -38,6 +41,10 @@ export interface TimerRow {
   readonly name: string; readonly kind: string; readonly calls: number; readonly failed: number;
   readonly totalMs: number; readonly p50Ms: number; readonly p95Ms: number; readonly maxMs: number;
 }
+export interface TimersEnvelope {
+  readonly startedAt: string; readonly copyId: string; readonly rows: readonly TimerRow[];
+}
+export type TimersResponseFormat = "text" | "json" | "envelope";
 export interface KnownTimer { readonly name: string; readonly kind: string; }
 export interface TimersQueryError { readonly error: "invalid_filter_field" | "invalid_filter_value"; readonly field: string; readonly expected?: string; }
 export type TimerQuestionParseResult = { readonly ok: true; readonly question: ParsedTimerQuestion } | { readonly ok: false; readonly error: TimersQueryError };
@@ -246,6 +253,29 @@ export function queryTimers(question: ParsedTimerQuestion, opts: TimersQueryOpti
   };
 }
 
+/** Pick the response representation from `Accept`: compact text (default), bare JSON array, or whole JSON envelope. */
+export function negotiateTimersFormat(accept: string | undefined): TimersResponseFormat {
+  if (!accept || accept.trim() === "") return "text";
+  let envelopeQ = -1;
+  let jsonQ = -1;
+  let textQ = -1;
+  for (const part of accept.split(",")) {
+    const pieces = part.trim().split(";");
+    const media = pieces[0]?.trim().toLowerCase() ?? "";
+    let q = 1;
+    for (let i = 1; i < pieces.length; i++) {
+      const m = /^q=([01](?:\.\d+)?)$/i.exec(pieces[i]!.trim());
+      if (m !== null) q = Number(m[1]);
+    }
+    if (media === TIMERS_ENVELOPE_MEDIA_TYPE && q > envelopeQ) envelopeQ = q;
+    else if (media === "application/json" && q > jsonQ) jsonQ = q;
+    else if (media === "text/plain" && q > textQ) textQ = q;
+  }
+  if (envelopeQ > 0 && envelopeQ >= jsonQ && envelopeQ >= textQ) return "envelope";
+  if (jsonQ > 0 && jsonQ >= textQ) return "json";
+  return "text";
+}
+
 /** True when `Accept` explicitly prefers `application/json` over `text/plain`. Compact text is default. */
 export function wantsTimersJson(accept: string | undefined): boolean {
   if (!accept || accept.trim() === "") return false;
@@ -287,8 +317,23 @@ export function formatTimersText(result: TimerQueryResult, nowMs: number = Date.
   return `${lines.join("\n")}\n`;
 }
 
+const formatStartedAt = (ms: number): string => {
+  const s = new Date(ms);
+  return `${String(s.getUTCFullYear()).padStart(4, "0")}-${p2(s.getUTCMonth() + 1)}-${p2(s.getUTCDate())}T${p2(s.getUTCHours())}:${p2(s.getUTCMinutes())}:${p2(s.getUTCSeconds())}Z`;
+};
+
 /** Render a {@link TimerQueryResult} as a JSON `TimerRow[]` array. */
 export function formatTimersJson(result: TimerQueryResult): string { return JSON.stringify(result.rows); }
+
+/** Render a {@link TimerQueryResult} as `{ startedAt, copyId, rows }` (`application/vnd.metaobjects.timers+json`). */
+export function formatTimersEnvelope(result: TimerQueryResult): string {
+  const body: TimersEnvelope = {
+    startedAt: formatStartedAt(result.startedAt),
+    copyId: result.copyId,
+    rows: result.rows,
+  };
+  return JSON.stringify(body);
+}
 
 /** Framework-neutral HTTP handler shared by the Fastify and Hono mounts. */
 export async function evaluateTimersRequest(
@@ -300,7 +345,8 @@ export async function evaluateTimersRequest(
   const parsed = parseTimerQuestionFromQuery(rawQuery, nowMs);
   if (!parsed.ok) return { kind: "bad_request", body: parsed.error };
   const result = queryTimers(parsed.question, opts);
-  return wantsTimersJson(accept)
-    ? { kind: "ok", contentType: TIMERS_JSON_CONTENT_TYPE, body: formatTimersJson(result) }
-    : { kind: "ok", contentType: TIMERS_TEXT_CONTENT_TYPE, body: formatTimersText(result, nowMs) };
+  const format = negotiateTimersFormat(accept);
+  if (format === "envelope") return { kind: "ok", contentType: TIMERS_ENVELOPE_CONTENT_TYPE, body: formatTimersEnvelope(result) };
+  if (format === "json") return { kind: "ok", contentType: TIMERS_JSON_CONTENT_TYPE, body: formatTimersJson(result) };
+  return { kind: "ok", contentType: TIMERS_TEXT_CONTENT_TYPE, body: formatTimersText(result, nowMs) };
 }
