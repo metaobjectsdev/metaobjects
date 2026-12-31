@@ -370,11 +370,14 @@ passed() { [ -z "$1" ] || [ ! -d "$releases/$1/${RELEASE_DIR}" ] || touch "$rele
 
 # One a line, the last deployed first: when, and its directory's name.
 kept_releases() {
-  local file sha at
-  for file in "$releases"/*/${RELEASE_DIR}/${PASSED_FILE}; do
-    [ -f "$file" ] || continue
-    sha="\${file%/${RELEASE_DIR}/${PASSED_FILE}}"
+  local file sha at current previous
+  current="$(release_at current)"
+  previous="$(release_at previous)"
+  for file in "$releases"/*/${RELEASE_DIR}; do
+    [ -d "$file" ] || continue
+    sha="\${file%/${RELEASE_DIR}}"
     sha="\${sha##*/}"
+    [ -f "$file/${PASSED_FILE}" ] || [ "$sha" = "$current" ] || [ "$sha" = "$previous" ] || continue
     at="$(record_of "$sha" RELEASE_DEPLOYED)"
     printf '%s %s\n' "\${at:--}" "$sha"
   done | sort -r

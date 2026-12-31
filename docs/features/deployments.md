@@ -445,7 +445,7 @@ bash $D/deploy.sh                                             # the app
 Run the same three at each later deployment, all with the same variables set.
 
 **Give every version an image tag of its own.** When an update fails its health check, `deploy.sh` starts the last good
-release again, says which one runs, and exits 1. To go back by hand, see [Go back a version](#go-back-a-version).
+release again, says which one runs, and exits 1. To go back by hand, see [Go back a version](#7-go-back-a-version).
 
 **To remove it**, with the same variables set, because Compose reads the whole file first:
 

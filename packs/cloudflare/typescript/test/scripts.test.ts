@@ -705,6 +705,17 @@ describe.if(HAS_JQ)("rollback.sh", () => {
       expect(refused.status).toBe(1);
       expect(refused.stderr).toContain("Cloudflare did not go back. What ran before still runs.");
     });
+
+    test("lists and goes back to a deployment uploaded with no commit", () => {
+      const dir = stage("waypost", [TRIPS_TOKEN]);
+      const bare = (n: number): object => ({ id: `p${n}`, created_on: at(n), latest_stage: { name: "deploy", status: "success" }, deployment_trigger: { metadata: { commit_hash: "", commit_message: " \n" } } });
+      const env = answer(dir, { canonical_deployment: bare(3) }, [bare(3), bare(2), deployment(1)]);
+      const listed = run(dir, `${DOCS}/rollback.sh`, ["production", "--list"], env);
+      expect(listed.stdout).toBe([`deployment p3, deployed ${at(3)}, p3, running`, `deployment p2, deployed ${at(2)}, p2`, `v1.1.0 (commit aaaaaaaaaaaa), deployed ${at(1)}, p1`, ""].join("\n"));
+      const r = run(dir, `${DOCS}/rollback.sh`, ["production"], env);
+      expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
+      expect(r.calls("curl").at(-1)).toMatch(/\/deployments\/p2\/rollback$/);
+    });
   });
 
   test("reads the token from the environment when no reader is set", async () => {

@@ -9,7 +9,7 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   copies and migrates nothing. The app's `README.md` says how to go back when the newer release changed a table.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 - **The first deployment says to make the app's directory.** The README has the command to run before `app.env` is written, and
-  `deploy.sh` and `provision.sh` name it when the file is missing.
+  `deploy.sh` names it when the file is missing.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 - **A failed health check no longer fills the output** with the same log line many times.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**

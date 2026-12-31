@@ -58,7 +58,8 @@ function releasesSh(pages: boolean): string[] {
         "releases=\"$(jq -r --argjson project \"$project\" '",
         '  ($project.result.canonical_deployment.id // "") as $running | ($project.result.canonical_deployment.created_on // "") as $at',
         '  | [.result[] | select(.latest_stage.name == "deploy" and .latest_stage.status == "success")',
-        '      | {id, version: (.deployment_trigger.metadata.commit_message // "" | gsub("\\\\s+"; " ")), commit: (.deployment_trigger.metadata.commit_hash // ""), at: .created_on}]',
+        '      | {id, version: ([.deployment_trigger.metadata.commit_message // "" | scan("\\\\S+")] | join(" ") | if . == "" then "-" else . end),',
+        '         commit: (.deployment_trigger.metadata.commit_hash // "" | if . == "" then "-" else . end), at: .created_on}]',
         ...place,
         "' <<<\"$deployed\")\" || exit 1",
       ]
@@ -82,7 +83,9 @@ export function rollbackBody(s: RollbackShape): string[] {
   const what = s.pages ? "Pages project" : "Worker";
   return [
     ...apiSh(s.keysAxi),
-    'title() { echo "$version (commit ${commit:0:12})"; }',
+    s.pages
+      ? 'title() { if [ "$commit" != - ]; then [ "$version" = - ] && echo "commit ${commit:0:12}" || echo "$version (commit ${commit:0:12})"; else [ "$version" = - ] && echo "deployment $id" || echo "$version"; fi; }'
+      : 'title() { echo "$version (commit ${commit:0:12})"; }',
     `for tool in jq curl; do command -v "$tool" >/dev/null || { echo "rollback: $tool is not installed" >&2; exit 2; }; done`,
     "",
     ...releasesSh(s.pages),
@@ -101,7 +104,9 @@ export function rollbackBody(s: RollbackShape): string[] {
     '  [ "$place" != running ] || running="$commit"',
     '  if [ -z "$WANTED" ]; then',
     "    # The same commit deployed twice is one release.",
-    '    if [ "$place" = older ] && [ "$commit" != "$running" ]; then chosen="$id"; fi',
+    s.pages
+      ? '    if [ "$place" = older ] && { [ "$commit" = - ] || [ "$commit" != "$running" ]; }; then chosen="$id"; fi'
+      : '    if [ "$place" = older ] && [ "$commit" != "$running" ]; then chosen="$id"; fi',
     '  elif [ "$WANTED" = "$id" ] || [ "$WANTED" = "$version" ]; then',
     '    chosen="$id"',
     '  elif [ "${#WANTED}" -ge 7 ] && [[ "$commit" == "$WANTED"* ]]; then',

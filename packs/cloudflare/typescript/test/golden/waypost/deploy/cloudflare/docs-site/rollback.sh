@@ -44,7 +44,7 @@ api() {
   jq -e '.success == true' <<<"$answer" >/dev/null 2>&1 || { echo "rollback: Cloudflare refused: $(jq -r '[.errors[]?.message] | join("; ")' <<<"$answer" 2>/dev/null)" >&2; return 1; }
   printf "%s" "$answer"
 }
-title() { echo "$version (commit ${commit:0:12})"; }
+title() { if [ "$commit" != - ]; then [ "$version" = - ] && echo "commit ${commit:0:12}" || echo "$version (commit ${commit:0:12})"; else [ "$version" = - ] && echo "deployment $id" || echo "$version"; fi; }
 for tool in jq curl; do command -v "$tool" >/dev/null || { echo "rollback: $tool is not installed" >&2; exit 2; }; done
 
 project="$(api GET "pages/projects/$NAME")" || exit 1
@@ -52,7 +52,8 @@ deployed="$(api GET "pages/projects/$NAME/deployments?env=production&per_page=25
 releases="$(jq -r --argjson project "$project" '
   ($project.result.canonical_deployment.id // "") as $running | ($project.result.canonical_deployment.created_on // "") as $at
   | [.result[] | select(.latest_stage.name == "deploy" and .latest_stage.status == "success")
-      | {id, version: (.deployment_trigger.metadata.commit_message // "" | gsub("\\s+"; " ")), commit: (.deployment_trigger.metadata.commit_hash // ""), at: .created_on}]
+      | {id, version: ([.deployment_trigger.metadata.commit_message // "" | scan("\\S+")] | join(" ") | if . == "" then "-" else . end),
+         commit: (.deployment_trigger.metadata.commit_hash // "" | if . == "" then "-" else . end), at: .created_on}]
   | sort_by(.at) | reverse
   | (map(select(.id == $running))[0] // map(select(.at <= $at))[0]) as $now
   | .[] | [.id, .version, .commit, .at, (if $now == null then "unknown" elif .id == $now.id then "running" elif .at > $now.at then "newer" else "older" end)] | @tsv
@@ -72,7 +73,7 @@ while IFS=$'\t' read -r id version commit at place; do
   [ "$place" != running ] || running="$commit"
   if [ -z "$WANTED" ]; then
     # The same commit deployed twice is one release.
-    if [ "$place" = older ] && [ "$commit" != "$running" ]; then chosen="$id"; fi
+    if [ "$place" = older ] && { [ "$commit" = - ] || [ "$commit" != "$running" ]; }; then chosen="$id"; fi
   elif [ "$WANTED" = "$id" ] || [ "$WANTED" = "$version" ]; then
     chosen="$id"
   elif [ "${#WANTED}" -ge 7 ] && [[ "$commit" == "$WANTED"* ]]; then
