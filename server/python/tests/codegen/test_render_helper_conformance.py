@@ -39,6 +39,7 @@ from metaobjects.codegen.generators.render_helper_generator import RenderHelperG
 from metaobjects.render.email_document import EmailDocument
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.render.filesystem_provider import FilesystemProvider
+from tests.proof import prove_case, prove_together
 
 # tests/codegen/<file> -> parents[0]=codegen, [1]=tests, [2]=python, [3]=server, [4]=repo-root
 CORPUS = Path(__file__).resolve().parents[4] / "fixtures" / "template-output-render-conformance"
@@ -99,6 +100,10 @@ def _materialize_and_import(files, tmp_path):
 # ---------------------------------------------------------------------------
 
 
+_meta_passed = prove_together("template-output-render-conformance/meta", 3)
+_collision_passed = prove_together("template-output-render-conformance/xpkg-collision", 2)
+
+
 def test_document_welcome_page_matches_corpus_oracle(tmp_path) -> None:
     root = _load_root(CORPUS / "meta.json")
     templates = str(CORPUS / "templates")
@@ -113,6 +118,7 @@ def test_document_welcome_page_matches_corpus_oracle(tmp_path) -> None:
     # The typed payload the helper is annotated with renders identically.
     welcome = import_module("_rh_conf_pkg.Welcome").Welcome
     assert helper.render_welcome_page(welcome(name="Ada"), FilesystemProvider(templates)) == "Hello Ada"
+    _meta_passed()
 
 
 # ---------------------------------------------------------------------------
@@ -134,6 +140,7 @@ def test_email_welcome_email_matches_corpus_oracle(tmp_path) -> None:
     assert doc.subject == "Welcome Ada"
     assert doc.html_body == "<p>Hi Ada</p>"
     assert doc.text_body == "Hi Ada"
+    _meta_passed()
 
 
 # ---------------------------------------------------------------------------
@@ -156,6 +163,7 @@ def test_email_welcome_email_escapes_html_but_text_raw(tmp_path) -> None:
     # text parts (@format=text): raw, NOT escaped.
     assert doc.subject == "Welcome <b>A & Co</b>"
     assert doc.text_body == "Hi <b>A & Co</b>"
+    _meta_passed()
 
 
 # ---------------------------------------------------------------------------
@@ -182,6 +190,7 @@ def test_email_order_email_renders_nested_array_loop_and_partial(tmp_path) -> No
     assert doc.text_body == "Order for Ada: A1 x2; B2 x1;"
     # the partial resolved into the html body.
     assert "<hr/>Sent by Acme" in doc.html_body
+    prove_case("template-output-render-conformance/nested")
 
 
 # ---------------------------------------------------------------------------
@@ -211,6 +220,7 @@ def test_document_digest_doc_resolves_fqn_nested_object_ref_across_collision(tmp
     payload = {"fromAlpha": {"alphaText": "AA"}, "fromBeta": {"betaText": "BB"}}
     out = helper.render_digest_doc(payload, FilesystemProvider(templates))
     assert out == "Alpha=AA Beta=BB"
+    _collision_passed()
 
 
 def test_value_object_collision_types_the_helper_with_distinct_models(tmp_path) -> None:
@@ -249,6 +259,7 @@ def test_value_object_collision_types_the_helper_with_distinct_models(tmp_path) 
     digest = digest_cls(fromAlpha=alpha_cls(alphaText="AA"), fromBeta=beta_cls(betaText="BB"))
     helper = import_module("_rh_conf_pkg.acme.app.digest_doc_render_helper")
     assert helper.render_digest_doc(digest, FilesystemProvider(templates)) == "Alpha=AA Beta=BB"
+    _collision_passed()
 
 
 # ---------------------------------------------------------------------------
@@ -266,3 +277,4 @@ def test_drift_case_fails_codegen() -> None:
     assert "missing" in msg
     assert 'template "WelcomePage"' in msg
     assert 'ref "pages/bad"' in msg
+    prove_case("template-output-render-conformance/drift")

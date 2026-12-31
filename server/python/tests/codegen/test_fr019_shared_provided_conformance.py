@@ -33,6 +33,7 @@ from metaobjects.codegen.runtime.fr019_shared_enum import (
     resolve_shared_enum_decl,
 )
 from metaobjects.codegen.runner import run_gen
+from tests.proof import prove_case
 
 
 _FIXTURE_DIR = (
@@ -154,6 +155,7 @@ def test_decision_table_matches_fixture_exactly() -> None:
 
     materialized = sorted(e.name for e in materialized_shared_enums(objects))
     assert materialized == expected["materialized"]
+    prove_case("codegen-conformance/shared-provided-enum")
 
 
 def test_deprecated_resolver_name_still_answers_the_decision_table() -> None:

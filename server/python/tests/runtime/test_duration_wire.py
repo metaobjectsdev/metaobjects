@@ -24,6 +24,7 @@ from metaobjects.codegen.runtime.duration_wire import (
     parse_postgres_interval,
     to_stored_micros,
 )
+from tests.proof import prove_together
 
 _VECTORS = json.loads(
     (Path(__file__).resolve().parents[4] / "fixtures" / "duration-wire" / "vectors.json").read_text()
@@ -34,6 +35,9 @@ _CODECS = _VECTORS["codecs"]
 _PRECISION_KEY = "6"
 
 
+_passed = prove_together("duration-wire/vectors#wire", sum(len(v) for v in _WIRE.values()))
+
+
 @pytest.mark.parametrize("v", _WIRE["parse"], ids=lambda v: v["in"])
 def test_parse_answers_the_canonical_form(v: dict[str, str]) -> None:
     assert is_duration_literal(v["in"])
@@ -42,6 +46,7 @@ def test_parse_answers_the_canonical_form(v: dict[str, str]) -> None:
     # The canonical form is a fixed point, and what a text column holds reads back as written.
     assert canonical_duration(v["out"]) == v["out"]
     assert format_duration(duration_from_driver(v["out"])) == v["out"]
+    _passed()
 
 
 @pytest.mark.parametrize("text", _WIRE["refused"], ids=lambda t: repr(t))
@@ -52,6 +57,7 @@ def test_refused_is_not_a_duration(text: str) -> None:
         parse_duration(text)
     with pytest.raises(ValueError):
         parse_duration_input(text)
+    _passed()
 
 
 @pytest.mark.parametrize("v", _CODECS["postgres"], ids=lambda v: v["in"])
@@ -74,6 +80,7 @@ def test_a_fraction_of_any_length_is_truncated_to_microseconds(v: dict[str, obje
     assert is_duration_literal(v["in"])  # type: ignore[arg-type]
     assert canonical_duration(v["in"]) == out  # type: ignore[arg-type]
     assert format_duration(parse_duration(v["in"])) == out  # type: ignore[arg-type]
+    _passed()
 
 
 def test_a_native_timedelta_is_formatted_canonically() -> None:

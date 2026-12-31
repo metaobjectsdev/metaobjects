@@ -20,6 +20,7 @@ from metaobjects.codegen.generators.names_generator import names_generator
 from metaobjects.codegen.generators.rules_names_generator import rules_names_generator
 from metaobjects.codegen.rule_names_walk import member
 from metaobjects.codegen.runner import RunGenResult, run_gen
+from tests.proof import prove_case
 
 CORPUS = Path(__file__).parents[4] / "fixtures" / "rules-names-conformance"
 EXPECTED: dict[str, Any] = json.loads((CORPUS / "expected.json").read_text(encoding="utf-8"))
@@ -115,6 +116,7 @@ def test_every_name_in_the_model_has_its_constant_and_nothing_else_does(tmp_path
     files, result = _generate(tmp_path)
     assert result.warnings == []
     assert {path: _constants(tmp_path, source) for path, source in files.items()} == _expected()
+    prove_case("rules-names-conformance/expected")
 
 
 def test_renaming_an_operation_a_job_or_a_resource_breaks_the_import_that_used_it(tmp_path: Path) -> None:

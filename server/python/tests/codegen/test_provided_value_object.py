@@ -52,6 +52,7 @@ from metaobjects.codegen.value_objects import (
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.meta.core.object.object_constants import OBJECT_SUBTYPE_VALUE
 from metaobjects.render.filesystem_provider import FilesystemProvider
+from tests.proof import prove_case, prove_together
 
 _FIXTURE_ROOT = (
     Path(__file__).resolve().parents[4]
@@ -87,6 +88,9 @@ def _full_generators() -> list:
     ]
 
 
+_rules_passed = prove_together("codegen-conformance/provided-value-object-rules", 2)
+
+
 def test_decision_table_matches_expected_value_objects_json() -> None:
     """``is_provided_value_object`` (ADR-0039 own-only) agrees with
     ``expected-value-objects.json`` for every ``object.value`` in the shared fixture,
@@ -110,6 +114,7 @@ def test_decision_table_matches_expected_value_objects_json() -> None:
     assert actual["acme::geo::Address"]["provided"] is True
     assert actual["acme::shop::LineItem"]["provided"] is False
     assert actual["acme::shop::DiscountedMoney"]["provided"] is False
+    prove_case("codegen-conformance/provided-value-object")
 
 
 @pytest.mark.parametrize("layout", ["flat", "package"])
@@ -738,3 +743,4 @@ def test_shared_bad_values_and_cross_field_rules_are_refused(subject: str) -> No
                 del sys.modules[mod_name]
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
+    _rules_passed()

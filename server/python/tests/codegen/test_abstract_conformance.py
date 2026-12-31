@@ -16,6 +16,7 @@ from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.codegen.generators.router_generator import render_router
 from metaobjects.codegen.generators.filter_allowlist_generator import render_filter_allowlist
 from metaobjects.codegen.generators.entity_model import render_entity_model
+from tests.proof import prove_together
 
 
 _FIXTURE_DIR = Path(__file__).resolve().parents[4] / "fixtures/codegen-conformance/abstract/input"
@@ -33,16 +34,21 @@ def _by_name() -> dict[str, MetaObject]:
     }
 
 
+_passed = prove_together("codegen-conformance/abstract", 3)
+
+
 def test_router_suppressed_for_abstract_emitted_for_concrete() -> None:
     objs = _by_name()
     assert render_router(objs["AbstractRecord"]) is None
     assert render_router(objs["Widget"]) is not None
+    _passed()
 
 
 def test_filter_allowlist_suppressed_for_abstract_emitted_for_concrete() -> None:
     objs = _by_name()
     assert render_filter_allowlist(objs["AbstractRecord"]) is None
     assert render_filter_allowlist(objs["Widget"]) is not None
+    _passed()
 
 
 def test_abstract_base_model_is_still_emitted() -> None:
@@ -57,3 +63,4 @@ def test_abstract_base_model_is_still_emitted() -> None:
     assert "from .BaseShape import BaseShape" in widget_src
     assert "class Widget(BaseShape):" in widget_src
     assert "sku" in widget_src
+    _passed()

@@ -25,6 +25,7 @@ from metaobjects.codegen.runner import run_gen
 from metaobjects.codegen.runtime.m2m_codegen import build_object_index, resolve_m2m_descriptors
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.runtime import ObjectManagerDb, SqliteDriver
+from tests.proof import prove_case
 
 _FIXTURE_DIR = (
     Path(__file__).resolve().parents[4] / "fixtures" / "persistence-conformance" / "composite-m2m"
@@ -52,6 +53,7 @@ def test_composite_m2m_relate_on_sqlite() -> None:
             assert got == want, f"case {case['name']}: got {got}, want {want}"
     finally:
         conn.close()
+    prove_case("persistence-conformance/composite-m2m")
 
 
 def test_symmetric_relate_keeps_rows_when_references_order_key_columns_differently() -> None:

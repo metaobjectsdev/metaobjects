@@ -26,6 +26,7 @@ from fastapi.testclient import TestClient
 
 from . import api_contract_assertions
 from .generated_projection_app import build_generated_projection_app
+from tests.proof import prove_scenario
 
 
 def _find_corpus_root(start: Path | None = None) -> Path:
@@ -85,6 +86,7 @@ def test_projection_scenario(scenario_name: str, scenario: dict[str, Any]) -> No
             repo.seed(_SEED_ROWS)
     for req in scenario.get("requests", []):
         _run_request(scenario_name, req)
+    prove_scenario(scenario_name, _CORPUS / "scenarios")
 
 
 def _run_request(scenario_name: str, req: dict[str, Any]) -> None:

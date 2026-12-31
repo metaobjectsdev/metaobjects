@@ -34,6 +34,7 @@ from metaobjects.render.extract import (
     ExtractSchema,
     extract,
 )
+from tests.proof import prove_case
 
 
 def _find_corpus() -> Path:
@@ -201,3 +202,4 @@ def test_renders_corpus_byte_exact(case_name: str) -> None:
             assert state not in bad, (
                 f"{case_name}: field {field_path!r} round-tripped as {state}"
             )
+    prove_case(f"output-prompt-conformance/{case_name}")

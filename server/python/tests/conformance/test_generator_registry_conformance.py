@@ -17,6 +17,7 @@ from pathlib import Path
 from metaobjects.codegen.generator_registry import GENERATOR_REGISTRY, GeneratorBuildContext
 
 from . import eject_contract
+from tests.proof import prove_together
 
 PORT = "python"
 
@@ -46,6 +47,9 @@ def _manifest_python_slice() -> dict[str, dict]:
     }
 
 
+_passed = prove_together("generator-registry-conformance/registry", 3)
+
+
 def test_registry_name_set_equals_manifest_python_slice() -> None:
     # A name the shared file expects here and lists as a pending census gap is the eject
     # contract's to report (test_eject_contract.py), which fails once it is registered.
@@ -62,6 +66,8 @@ def test_registry_name_set_equals_manifest_python_slice() -> None:
         f"  missing (expected for python, NOT in registry): {missing}\n"
         "The manifest is canonical — fix the registry, do NOT edit the manifest."
     )
+    if not eject_contract.pending("census"):
+        _passed()
 
 
 def test_registry_tiers_agree_with_manifest() -> None:
@@ -77,6 +83,7 @@ def test_registry_tiers_agree_with_manifest() -> None:
                 f"{name}: registry tier={actual_tier!r} != manifest tier={expected_tier!r}"
             )
     assert not mismatches, "tier disagreement vs manifest:\n  " + "\n  ".join(mismatches)
+    _passed()
 
 
 def test_registry_layers_agree_with_manifest() -> None:
@@ -92,6 +99,7 @@ def test_registry_layers_agree_with_manifest() -> None:
                 f"{name}: registry layer={actual_layer!r} != manifest layer={expected_layer!r}"
             )
     assert not mismatches, "layer disagreement vs manifest:\n  " + "\n  ".join(mismatches)
+    _passed()
 
 
 def test_every_manifest_entry_declares_one_of_the_seven_layers() -> None:

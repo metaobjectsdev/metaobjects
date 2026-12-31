@@ -19,6 +19,7 @@ from metaobjects.meta.meta_data import MetaData
 from metaobjects.provider import Provider, compose_registry
 from metaobjects.registry import AttrSchema, ChildRule, TypeDefinition, TypeRegistry
 from metaobjects.shared.base_types import SUBTYPE_ROOT, TYPE_ATTR, TYPE_METADATA
+from tests.proof import prove_case
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 
@@ -60,6 +61,7 @@ def test_shared_screen_map_conformance_fixture_matches_expected() -> None:
     res = loader.load([InMemoryStringSource(model_json, "model.json", format="json")])
     assert res.errors == []
     assert screen_map(res.root) == expected
+    prove_case("screen-map-conformance/expected")
 
 
 def test_meta_place_exposes_opens_and_steps() -> None:

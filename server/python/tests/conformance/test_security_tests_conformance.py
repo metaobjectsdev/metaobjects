@@ -10,6 +10,7 @@ from metaobjects import MetaDataLoader
 from metaobjects.codegen.security_tests_walk import security_tests_plan
 from metaobjects.loader.sources import FileSource
 from metaobjects.wire import attach_wire
+from tests.proof import prove_case
 
 CORPUS_ROOT = Path(__file__).parents[4] / "fixtures" / "security-tests-conformance"
 CASES = sorted(p for p in CORPUS_ROOT.iterdir() if p.is_dir())
@@ -42,3 +43,4 @@ def test_security_tests_conformance(case_dir: Path) -> None:
     )
     expected = json.loads((case_dir / "expected.json").read_text(encoding="utf-8"))
     assert plan.to_conformance_dict() == expected
+    prove_case(f"security-tests-conformance/{case_dir.name}")

@@ -27,6 +27,7 @@ from metaobjects.requirement_check import effective_package, requirement_fqn, sc
 from metaobjects.rules_check import check_rules
 from metaobjects.rules_settings import rules_settings_of
 from metaobjects.shared.base_types import TYPE_OBJECT
+from tests.proof import prove_case
 
 _CORPUS_DIR = (
     Path(__file__).resolve().parents[4] / "fixtures" / "dependency-conformance"
@@ -98,6 +99,7 @@ def test_dependency_conformance_case(case: dict, tmp_path: Path) -> None:
         with pytest.raises(ParseError) as e:
             resolve_collection_full(resolve_dir)
         assert e.value.code == case["expectError"]
+        prove_case(f"dependency-conformance/cases#{case['name']}")
         return
 
     # A case with neither expectFiles nor expectError is a malformed corpus
@@ -194,6 +196,7 @@ def test_dependency_conformance_case(case: dict, tmp_path: Path) -> None:
                     (first.source,) if first.source else ()
                 )
                 assert list(files) == case["expectErrorFiles"]
+    prove_case(f"dependency-conformance/cases#{case['name']}")
 
 
 def test_check_corpus_is_non_empty() -> None:
@@ -210,3 +213,4 @@ def test_dependency_check_case(case: dict, tmp_path: Path) -> None:
     assert cfg is not None
     results = check_dependencies(resolve_dir, cfg.dependencies, read_lock(resolve_dir))
     assert {r.name: r.status for r in results} == case["expectCheck"]
+    prove_case(f"dependency-conformance/cases#{case['name']}")

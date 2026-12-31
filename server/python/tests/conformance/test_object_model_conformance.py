@@ -25,6 +25,7 @@ from metaobjects import (
 )
 from metaobjects.meta.core.field.meta_field import MetaField
 from metaobjects.meta.core.object.meta_object import MetaObject
+from tests.proof import prove_together
 
 PERSON_FQN = "com::example::om::Person"
 
@@ -75,6 +76,9 @@ def _resolve_object_ref(field: MetaField, objects: list[MetaObject]) -> MetaObje
 
 
 # 1. instantiate-value -------------------------------------------------------
+_passed = prove_together("object-model-conformance/meta", 7)
+
+
 def test_scenario_1_instantiate_value(
     model: tuple[MetaObject, MetaObject, MetaObject],
 ) -> None:
@@ -82,6 +86,7 @@ def test_scenario_1_instantiate_value(
     inst = person.new_instance()
     assert isinstance(inst, ValueObject)
     assert inst.get_meta_data() is person
+    _passed()
 
 
 # 2. scalar-round-trip -------------------------------------------------------
@@ -101,6 +106,7 @@ def test_scenario_2_scalar_round_trip(
     age = age_field.get_value(inst)
     assert age == 36
     assert isinstance(age, int)
+    _passed()
 
 
 # 3. nested-object -----------------------------------------------------------
@@ -128,6 +134,7 @@ def test_scenario_3_nested_object(
     assert address.get_meta_field("street").get_value(got_home) == "1 Main"  # type: ignore[union-attr]
     assert address.get_meta_field("city").get_value(got_home) == "Anytown"  # type: ignore[union-attr]
     assert got_home.get_meta_data() is address
+    _passed()
 
 
 # 4. array-of-objects --------------------------------------------------------
@@ -159,6 +166,7 @@ def test_scenario_4_array_of_objects(
     assert tag.get_meta_field("label").get_value(got_tags[1]) == "b"  # type: ignore[union-attr]
     assert got_tags[0].get_meta_data() is tag
     assert got_tags[1].get_meta_data() is tag
+    _passed()
 
 
 # 5. overflow ----------------------------------------------------------------
@@ -170,6 +178,7 @@ def test_scenario_5_overflow(
     assert isinstance(inst, ValueObject)
     inst.set("nickname", "Countess")
     assert inst.get("nickname") == "Countess"
+    _passed()
 
 
 # 6. bound-type --------------------------------------------------------------
@@ -235,6 +244,7 @@ def test_scenario_6_bound_type(
 
     # does not leak into the default registry
     assert isinstance(person.new_instance(), ValueObject)
+    _passed()
 
 
 # 7. no-binding-fallback -----------------------------------------------------
@@ -245,3 +255,4 @@ def test_scenario_7_no_binding_fallback(
     empty = ObjectClassRegistry()
     assert isinstance(address.new_instance(empty), ValueObject)
     assert isinstance(address.new_instance(), ValueObject)
+    _passed()

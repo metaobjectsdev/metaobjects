@@ -20,6 +20,7 @@ from metaobjects.codegen.runtime.list_query import (
 )
 
 from tests.integration.list_query_app import fixture_dir, generated_router
+from tests.proof import prove_case
 
 _CORPUS = fixture_dir("list-query-conformance")
 _CASES = json.loads((_CORPUS / "cases.json").read_text())["cases"]
@@ -71,3 +72,4 @@ def test_list_query_case(case: dict[str, Any]) -> None:
         actual = {"error": refusal.body}
     # As JSON text, so a boolean never passes for a number.
     assert json.dumps(actual, sort_keys=True) == json.dumps(case["expect"], sort_keys=True)
+    prove_case(f"list-query-conformance/cases#{case['name']}")

@@ -18,9 +18,13 @@ from metaobjects.apidocs.naming import collection_segment, collection_segment_of
 from metaobjects.codegen.generators.router_generator import render_router
 from metaobjects.codegen.runtime.m2m_codegen import build_object_index
 from metaobjects.meta.core.object.meta_object import MetaObject
+from tests.proof import prove_together
 
 FIXTURE = Path(__file__).parents[4] / "fixtures" / "naming-conformance" / "collection-segments.json"
 CASES = json.loads(FIXTURE.read_text())["cases"]
+
+
+_passed = prove_together("naming-conformance/collection-segments", len(CASES))
 
 
 @pytest.mark.parametrize(
@@ -33,6 +37,7 @@ def test_shared_collection_segment_case(case: dict) -> None:
         collection_segment_of(case["name"], case.get("collectionName"), case.get("pluralizer"))
         == case["segment"]
     )
+    _passed()
 
 
 def _entity(name: str, extra_attrs: dict | None = None, naming: dict | None = None) -> MetaObject:

@@ -9,6 +9,7 @@ import pytest
 from metaobjects.docs_view import build_docs_view, js_json, serialize_docs_view
 
 from tests.docs_view_support import corpus, fixtures, load_case, read_json
+from tests.proof import prove_case
 
 
 def view_of(name: str) -> dict:
@@ -26,6 +27,7 @@ def test_corpus_holds_the_fixtures_the_readme_describes() -> None:
 def test_fixture_reproduces_expected_json(name: str) -> None:
     expected = (corpus() / name / "expected.json").read_text(encoding="utf-8")
     assert serialize_docs_view(view_of(name)) == expected
+    prove_case(f"explorer-conformance/{name}")
 
 
 def test_json_writer_matches_javascript() -> None:

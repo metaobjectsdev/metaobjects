@@ -20,6 +20,7 @@ from metaobjects.codegen.generators.filter_allowlist_generator import filter_all
 from metaobjects.codegen.generators.names_generator import names_generator
 from metaobjects.codegen.generators.router_generator import router_generator
 from metaobjects.codegen.runner import run_gen
+from tests.proof import prove_case
 
 CORPUS = Path(__file__).parents[4] / "fixtures" / "api-field-names-conformance"
 PAYLOAD: dict[str, Any] = json.loads((CORPUS / "payload.json").read_text(encoding="utf-8"))
@@ -78,6 +79,7 @@ def test_loads_generates_compiles_and_round_trips_original_wire_names(tmp_path: 
         for mod_name in list(sys.modules):
             if mod_name == "acme" or mod_name.startswith("acme."):
                 del sys.modules[mod_name]
+    prove_case("api-field-names-conformance/payload")
 
 
 def test_router_keeps_wire_names_of_aliased_members_only_a_nested_value_object_has(tmp_path: Path) -> None:

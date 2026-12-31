@@ -15,6 +15,7 @@ from .corpus import corpus_root
 from .expected_failures import classify
 from .fixture_discovery import Fixture, discover_fixtures
 from .navigator import navigate
+from tests.proof import prove_case
 
 _FIXTURES = discover_fixtures(corpus_root())
 
@@ -263,3 +264,5 @@ def test_conformance(fix: Fixture) -> None:
     passed, detail = _run_checks(fix)
     status = classify(passed, fix.name)
     assert status in ("pass", "known-gap"), f"{fix.name} [{status}]: {detail}"
+    if status == "pass":
+        prove_case(f"conformance/{fix.name}")

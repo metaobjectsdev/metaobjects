@@ -12,6 +12,7 @@ import pytest
 
 from metaobjects import agent_check
 from metaobjects.cli import main
+from tests.proof import prove_case
 
 _FIXTURES = Path(__file__).resolve().parents[4] / "fixtures" / "agent-check-conformance"
 _SETTINGS = json.loads((_FIXTURES / "settings.json").read_text(encoding="utf-8"))
@@ -31,6 +32,7 @@ def test_settings_corpus(case: dict) -> None:
             edit()
     else:
         assert edit() == (None if expected == "unchanged" else expected["write"])
+    prove_case(f"agent-check-conformance/settings#{case['name']}")
 
 
 @pytest.mark.parametrize("case", _DECISIONS["cases"], ids=lambda c: c["name"])
@@ -41,6 +43,7 @@ def test_decisions_corpus(case: dict) -> None:
         new_state, output = agent_check.decide(state, now, verdict, _DECISIONS["commands"])
         assert new_state == case["expect"]["state"]
         assert output == case["expect"]["output"]
+    prove_case(f"agent-check-conformance/decisions#{case['name']}")
 
 
 # -- end to end ---------------------------------------------------------------

@@ -17,6 +17,7 @@ import metaobjects.core_types  # noqa: F401  — side effect: registers core typ
 from metaobjects import MetaDataLoader
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.runtime import run_validators
+from tests.proof import prove_together
 
 # tests/runtime/ -> server/python -> server -> <repo-root>
 _CORPUS = Path(__file__).resolve().parents[4] / "fixtures" / "validation-conformance"
@@ -32,14 +33,19 @@ def entities() -> dict[str, MetaObject]:
     return {c.name: c for c in result.root.children() if isinstance(c, MetaObject)}
 
 
+_passed = prove_together("validation-conformance/runtime-errors", len(_CASES) + 1)
+
+
 @pytest.mark.parametrize("case", _CASES, ids=[c["name"] for c in _CASES])
 def test_case(case: dict, entities: dict[str, MetaObject]) -> None:
     result = run_validators(entities[case.get("entity", _DEFAULT_ENTITY)], case["payload"])
     assert result.ok is case["expectValid"], result
     if not result.ok:
         assert [e.to_dict() for e in result.errors] == _EXPECTED_ERRORS.get(case["name"], [])
+    _passed()
 
 
 def test_runtime_errors_pins_exactly_the_rejected_cases() -> None:
     rejected = sorted(c["name"] for c in _CASES if not c["expectValid"])
     assert sorted(_EXPECTED_ERRORS) == rejected
+    _passed()

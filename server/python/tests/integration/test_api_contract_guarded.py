@@ -25,6 +25,7 @@ from fastapi.testclient import TestClient
 
 from . import api_contract_assertions
 from .generated_guarded_app import RecordingPolicy, build_generated_guarded_app, read_actor
+from tests.proof import prove_scenario
 
 
 def _find_corpus_root(start: Path | None = None) -> Path:
@@ -81,6 +82,7 @@ def test_guarded_scenario(layout: str, scenario_name: str, scenario: dict[str, A
     # ADR-0066 Amendment 1 §2: a derived CRUD point passes only permission and actor, never a row.
     for perm_req in lane.policy.requests:
         assert perm_req.key is None and perm_req.input is None, perm_req
+    prove_scenario(scenario_name, _CORPUS / "scenarios")
 
 
 @pytest.mark.parametrize("layout", sorted(_LANES))

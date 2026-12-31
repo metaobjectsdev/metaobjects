@@ -34,6 +34,7 @@ from metaobjects.shared.base_types import TYPE_OBJECT
 from . import api_contract_assertions
 from .corpus_config import attach_corpus_wire
 from .list_query_app import fixture_dir
+from tests.proof import prove_scenario
 
 _CORPUS = fixture_dir("api-contract-conformance", "request-key-filters")
 _SEED = json.loads((_CORPUS / "seed.json").read_text())
@@ -274,3 +275,4 @@ def test_api_contract_request_key_filters(
             status=response.status_code,
             body=parsed,
         )
+    prove_scenario(scenario_name, _CORPUS / "scenarios")
