@@ -172,6 +172,15 @@ pub fn render<P: OutputParserParts + ?Sized>(
     Ok(files)
 }
 
+/// One XML-model-to-serde-JSON key rename for an XML reply whose target struct uses `@jsonName`.
+#[derive(Debug, Clone)]
+pub struct XmlKeyMapEntry {
+    pub from: String,
+    pub to: String,
+    pub nested: Vec<XmlKeyMapEntry>,
+    pub is_map: bool,
+}
+
 /// What one prompt's parser needs.
 pub struct ParserPlan {
     pub template: String,
@@ -184,6 +193,8 @@ pub struct ParserPlan {
     pub response_type: String,
     pub strict: bool,
     pub schema: ExtractSchema,
+    /// Non-empty only for XML prompts whose response VO (or nested VO) declares `@jsonName`.
+    pub key_map: Vec<XmlKeyMapEntry>,
 }
 
 fn parser_of(
@@ -222,6 +233,11 @@ fn parser_of(
             )));
         };
     let format = reply_format(tree, t);
+    let key_map = if format == Format::Xml {
+        xml_key_map_tree(tree, index, response, &std::collections::HashSet::new())
+    } else {
+        Vec::new()
+    };
     Ok(ParserPlan {
         template: n.name.clone(),
         key: tree.resolution_key(t),
@@ -232,7 +248,45 @@ fn parser_of(
         response_type,
         strict: format == Format::Json,
         schema: extract_schema(tree, index, response, format),
+        key_map,
     })
+}
+
+fn xml_key_map_tree(
+    tree: &Tree,
+    index: &ObjectIndex,
+    object: NodeId,
+    seen: &std::collections::HashSet<NodeId>,
+) -> Vec<XmlKeyMapEntry> {
+    if seen.contains(&object) {
+        return Vec::new();
+    }
+    let mut path = seen.clone();
+    path.insert(object);
+    let mut out = Vec::new();
+    for &f in tree.children(object).iter() {
+        let node = tree.node(f);
+        if node.type_name != "field" {
+            continue;
+        }
+        let is_map = node.sub_type == "map";
+        let nested = matches!(node.sub_type.as_str(), "object" | "map")
+            .then(|| index.ref_target(tree, f, "objectRef"))
+            .flatten()
+            .filter(|&target| tree.node(target).type_name == "object")
+            .map(|target| xml_key_map_tree(tree, index, target, &path))
+            .unwrap_or_default();
+        let wire = metaobjects::field_json_name(tree, f);
+        if wire != node.name || !nested.is_empty() {
+            out.push(XmlKeyMapEntry {
+                from: node.name.clone(),
+                to: wire.to_string(),
+                nested,
+                is_map,
+            });
+        }
+    }
+    out
 }
 
 // ---- one parsers crate -----------------------------------------------------------------
@@ -343,10 +397,14 @@ pub fn parser_file<P: OutputParserParts + ?Sized>(
     p: &ParserPlan,
 ) -> Result<String, GenError> {
     // The schemas, root first, then each nested object's in the order it is reached.
-    let mut schemas = Vec::new();
-    collect_schemas(&format!("{}_schema", p.module), &p.schema, &mut schemas);
+    let (schemas, _) = collect_schema_plan(&format!("{}_schema", p.module), &p.schema);
     let mut used = BTreeSet::from(["ExtractOptions", "ExtractSchema", "Extracted", "Format"]);
-    used.insert("extract_into");
+    if p.key_map.is_empty() {
+        used.insert("extract_into");
+    } else {
+        used.insert("KeyMap");
+        used.insert("extract_into_mapped");
+    }
     for (_, s) in &schemas {
         if !s.fields.is_empty() {
             used.insert("FieldKind");
@@ -359,6 +417,20 @@ pub fn parser_file<P: OutputParserParts + ?Sized>(
     uses.use_list("metaobjects_render::extract", &imports);
     uses.use_list(&p.response_use_path, &[&p.response_type]);
     let mut items = vec![uses.finish()?];
+    if !p.key_map.is_empty() {
+        let mut km_statics = Vec::new();
+        let mut seen_km = std::collections::HashSet::new();
+        seen_km.insert("KEY_MAP".to_string());
+        xml_key_map_statics("KEY_MAP", &p.key_map, &mut seen_km, &mut km_statics);
+        for (name, entries) in &km_statics {
+            items.push(item(|w| {
+                w.assign(
+                    &format!("static {name}: &[KeyMap] ="),
+                    list("&[", entries.iter().map(String::as_str), "];"),
+                );
+            })?);
+        }
+    }
     if p.strict {
         items.push(item(|w| parts.strict_fn(w, p))?);
     }
@@ -369,23 +441,96 @@ pub fn parser_file<P: OutputParserParts + ?Sized>(
     Ok(file(BANNER, &items))
 }
 
-/// Each schema in the tree with the name of the function that builds it: `<root>` for the
-/// root, `<root>_<field>` for a nested one, and so on down.
-fn collect_schemas<'s>(
-    name: &str,
-    schema: &'s ExtractSchema,
-    out: &mut Vec<(String, &'s ExtractSchema)>,
-) {
-    out.push((name.to_string(), schema));
-    for f in &schema.fields {
-        if let Some(nested) = &f.nested {
-            let seg: String = snake(&f.name)
-                .chars()
-                .map(|c| if c == '_' || c.is_alphanumeric() { c } else { '_' })
-                .collect();
-            collect_schemas(&format!("{name}_{seg}"), nested, out);
+fn sanitized_seg(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    let mut prev_under = false;
+    for c in snake(name).chars() {
+        if c.is_alphanumeric() {
+            out.push(c);
+            prev_under = false;
+        } else if !prev_under && !out.is_empty() {
+            out.push('_');
+            prev_under = true;
         }
     }
+    while out.ends_with('_') {
+        out.pop();
+    }
+    if out.is_empty() {
+        "field".to_string()
+    } else {
+        out
+    }
+}
+
+fn unique_fn_name(base: String, seen: &mut std::collections::HashSet<String>) -> String {
+    if seen.insert(base.clone()) {
+        return base;
+    }
+    let mut n = 2usize;
+    loop {
+        let candidate = format!("{base}_{n}");
+        if seen.insert(candidate.clone()) {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
+fn unique_local(name: &str, seen: &mut std::collections::HashSet<String>) -> String {
+    let base = field_ident(name);
+    if seen.insert(base.clone()) {
+        return base;
+    }
+    let stem = base.strip_prefix("r#").unwrap_or(&base);
+    let mut n = 2usize;
+    loop {
+        let candidate = format!("{stem}_{n}");
+        if seen.insert(candidate.clone()) {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
+type NestedFnMap = std::collections::HashMap<*const ExtractSchema, Vec<Option<String>>>;
+
+/// Each schema in the tree with the name of the function that builds it, plus a per-schema
+/// lookup of each nested field's assigned function name so definitions and calls always match.
+fn collect_schema_plan<'s>(
+    root_name: &str,
+    schema: &'s ExtractSchema,
+) -> (Vec<(String, &'s ExtractSchema)>, NestedFnMap) {
+    fn walk<'s>(
+        name: String,
+        schema: &'s ExtractSchema,
+        seen: &mut std::collections::HashSet<String>,
+        out: &mut Vec<(String, &'s ExtractSchema)>,
+        nested_map: &mut NestedFnMap,
+    ) {
+        out.push((name.clone(), schema));
+        let mut child_names = Vec::with_capacity(schema.fields.len());
+        let mut children: Vec<(String, &'s ExtractSchema)> = Vec::new();
+        for f in &schema.fields {
+            if let Some(nested) = &f.nested {
+                let child = unique_fn_name(format!("{name}_{}", sanitized_seg(&f.name)), seen);
+                child_names.push(Some(child.clone()));
+                children.push((child, nested));
+            } else {
+                child_names.push(None);
+            }
+        }
+        nested_map.insert(schema as *const ExtractSchema, child_names);
+        for (child_name, nested) in children {
+            walk(child_name, nested, seen, out, nested_map);
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    seen.insert(root_name.to_string());
+    let mut out = Vec::new();
+    let mut nested_map = std::collections::HashMap::new();
+    walk(root_name.to_string(), schema, &mut seen, &mut out, &mut nested_map);
+    (out, nested_map)
 }
 
 /// The shipped [`OutputParserParts::strict_fn`].
@@ -425,19 +570,63 @@ pub fn extract_fn(w: &mut CodeWriter, p: &ParserPlan) {
         list("(", ["text: &str", "opts: &ExtractOptions"], ")"),
         format!(" -> Extracted<{}> {{", p.response_type).into(),
     ]);
-    w.line(vec![
-        "extract_into".into(),
-        list(
-            "(",
-            [
-                "Some(text)".to_string(),
-                format!("&{}_schema()", p.module),
-                "opts".to_string(),
-            ],
-            ")",
-        ),
-    ]);
+    if p.key_map.is_empty() {
+        w.line(vec![
+            "extract_into".into(),
+            list(
+                "(",
+                [
+                    "Some(text)".to_string(),
+                    format!("&{}_schema()", p.module),
+                    "opts".to_string(),
+                ],
+                ")",
+            ),
+        ]);
+    } else {
+        w.line(vec![
+            "extract_into_mapped".into(),
+            list(
+                "(",
+                [
+                    "Some(text)".to_string(),
+                    format!("&{}_schema()", p.module),
+                    "opts".to_string(),
+                    "KEY_MAP".to_string(),
+                ],
+                ")",
+            ),
+        ]);
+    }
     w.close("}");
+}
+
+fn xml_key_map_statics(
+    name: &str,
+    entries_in: &[XmlKeyMapEntry],
+    seen: &mut std::collections::HashSet<String>,
+    out: &mut Vec<(String, Vec<String>)>,
+) {
+    let mut entries = Vec::new();
+    for e in entries_in {
+        let nested_ref = if e.nested.is_empty() {
+            "&[]".to_string()
+        } else {
+            let nested = unique_fn_name(
+                format!("{name}_{}", sanitized_seg(&e.from).to_uppercase()),
+                seen,
+            );
+            xml_key_map_statics(&nested, &e.nested, seen, out);
+            nested
+        };
+        entries.push(format!(
+            "KeyMap {{ from: {}, to: {}, nested: {nested_ref}, is_map: {} }}",
+            literal(&e.from),
+            literal(&e.to),
+            e.is_map
+        ));
+    }
+    out.push((name.to_string(), entries));
 }
 
 /// The shipped [`OutputParserParts::schema_fn`].
@@ -453,10 +642,32 @@ pub fn schema_fn(w: &mut CodeWriter, p: &ParserPlan, root: bool, name: &str, s: 
     } else {
         w.open(format!("fn {name}() -> ExtractSchema {{"));
     }
+    let (_, nested_map) = collect_schema_plan(&format!("{}_schema", p.module), &p.schema);
+    let fallback_children: Vec<Option<String>> = if nested_map.contains_key(&(s as *const ExtractSchema)) {
+        Vec::new()
+    } else {
+        let mut seen = std::collections::HashSet::new();
+        seen.insert(name.to_string());
+        s.fields
+            .iter()
+            .map(|f| {
+                f.nested
+                    .as_ref()
+                    .map(|_| unique_fn_name(format!("{name}_{}", sanitized_seg(&f.name)), &mut seen))
+            })
+            .collect()
+    };
+    let child_names = nested_map
+        .get(&(s as *const ExtractSchema))
+        .map(Vec::as_slice)
+        .unwrap_or(&fallback_children);
+
     let mut locals = Vec::new();
-    for f in &s.fields {
-        let local = field_ident(&f.name);
-        let sets = field_sets(name, f);
+    let mut seen_locals = std::collections::HashSet::new();
+    for (idx, f) in s.fields.iter().enumerate() {
+        let local = unique_local(&f.name, &mut seen_locals);
+        let nested_fn = child_names.get(idx).and_then(|o| o.as_deref());
+        let sets = field_sets(nested_fn, f);
         let binding = if sets.is_empty() {
             format!("let {local} =")
         } else {
@@ -503,7 +714,7 @@ pub fn schema_fn(w: &mut CodeWriter, p: &ParserPlan, root: bool, name: &str, s: 
 
 /// The members of `f` that differ from `FieldSpec::scalar(name, kind, required)`, each with
 /// the right-hand side that sets it.
-fn field_sets(schema: &str, f: &FieldSpec) -> Vec<(&'static str, Piece)> {
+fn field_sets(nested_fn: Option<&str>, f: &FieldSpec) -> Vec<(&'static str, Piece)> {
     let text = |s: &str| format!("{}.into()", literal(s));
     let some_text = |s: &Option<String>| s.as_deref().map(|v| format!("Some({});", text(v)).into());
     let mut out = Vec::new();
@@ -534,11 +745,8 @@ fn field_sets(schema: &str, f: &FieldSpec) -> Vec<(&'static str, Piece)> {
     if let Some(max) = f.max {
         out.push(("max", format!("Some({max:?});").into()));
     }
-    if f.nested.is_some() {
-        out.push((
-            "nested",
-            format!("Some(Box::new({schema}_{}()));", snake(&f.name)).into(),
-        ));
+    if let Some(child_fn) = nested_fn {
+        out.push(("nested", format!("Some(Box::new({child_fn}()));").into()));
     }
     if let Some(v) = some_text(&f.coerce_default) {
         out.push(("coerce_default", v));

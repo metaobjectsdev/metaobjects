@@ -558,6 +558,8 @@ const TYPE_OBJECT: &str = "object";
 pub(crate) const TYPE_SOURCE: &str = "source";
 const SUBTYPE_RDB: &str = "rdb";
 const SUBTYPE_VALUE: &str = "value";
+/// The field attribute declaring an explicit JSON wire key (ADR-0079).
+pub const ATTR_JSON_NAME: &str = "jsonName";
 const ATTR_COLUMN: &str = "column";
 const ATTR_FLATTENED_PREFIX: &str = "flattenedColumnPrefix";
 const ATTR_SCHEMA: &str = "schema";
@@ -570,6 +572,17 @@ const DEFAULT_SOURCE_KIND: &str = "table";
 const DEFAULT_SOURCE_ROLE: &str = "primary";
 pub(crate) const ROLE_PRIMARY: &str = "primary";
 const READ_ONLY_KINDS: [&str; 4] = ["view", "materializedView", "storedProc", "tableFunction"];
+
+/// A field's effective JSON wire name: its resolved `@jsonName` when set and non-blank,
+/// otherwise its model name (ADR-0079). This is the single place across the Rust port that
+/// reads `@jsonName` for JSON surfaces.
+pub fn field_json_name<'a>(tree: &'a Tree, field: NodeId) -> &'a str {
+    // ADR-0039: resolving. A concrete field may inherit @jsonName via extends.
+    match tree.attr(field, ATTR_JSON_NAME).and_then(|v| v.as_str()) {
+        Some(s) if !s.trim().is_empty() => s,
+        _ => tree.node(field).name.as_str(),
+    }
+}
 
 /// The kind-matching physical-name alias of a `source.rdb` `@kind`.
 fn physical_name_attr_for_kind(kind: &str) -> Option<&'static str> {

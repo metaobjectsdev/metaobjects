@@ -376,8 +376,8 @@ fn body_variant(w: &mut CodeWriter, doc: &str, name: &str, flags: &[Flag<'_>]) {
         for flag in flags {
             let f = flag.field;
             match f.doc.as_deref().and_then(|d| d.lines().next()) {
-                Some(doc) => w.prose(&format!("Sets `{}`: {doc}", f.wire)),
-                None => w.prose(&format!("Sets `{}`.", f.wire)),
+                Some(doc) => w.prose(&format!("Sets `{}`: {doc}", f.model)),
+                None => w.prose(&format!("Sets `{}`.", f.model)),
             };
             w.line("#[arg(long)]");
             w.line(format!("{}: {},", f.ident, flag.ty));
@@ -413,7 +413,7 @@ fn body_statements(w: &mut CodeWriter, flags: &[Flag<'_>], body_type: &str) {
             &format!("{CLI_CRATE}::{function}("),
             [
                 "&mut body".to_string(),
-                literal(&flag.field.wire),
+                flag.field.json_lit(),
                 flag.binding.clone(),
             ],
             ")?;",
@@ -444,7 +444,7 @@ pub fn entity_file(
         Some(f) if f.ty == Ty::Str => "&id",
         _ => "id",
     };
-    let id_doc = key.map(|f| format!("The row's `{}`.", f.wire));
+    let id_doc = key.map(|f| format!("The row's `{}`.", f.model));
     let writes = !route.read_only;
     let mutates = writes && !route.append_only;
     let create_flags = if writes {
@@ -480,8 +480,8 @@ pub fn entity_file(
             ))
         })
         .collect();
-    let filter_names: Vec<&str> = s.filterable().map(|f| f.wire.as_str()).collect();
-    let sort_names: Vec<&str> = s.sortable().map(|f| f.wire.as_str()).collect();
+    let filter_names: Vec<&str> = s.filterable().map(|f| f.json_name.as_str()).collect();
+    let sort_names: Vec<&str> = s.sortable().map(|f| f.json_name.as_str()).collect();
     let listed = |names: &[&str]| {
         if names.is_empty() {
             "none".to_string()
@@ -541,7 +541,7 @@ pub fn entity_file(
                     w.line("#[arg(long, value_name = \"JSON\")]");
                     w.line("json: Option<String>,");
                     for flag in &update_flags {
-                        w.prose(&format!("Sets `{}`.", flag.field.wire));
+                        w.prose(&format!("Sets `{}`.", flag.field.model));
                         w.line("#[arg(long)]");
                         w.line(format!("{}: {},", flag.field.ident, flag.ty));
                     }

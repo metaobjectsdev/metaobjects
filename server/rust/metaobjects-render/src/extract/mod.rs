@@ -20,6 +20,7 @@ pub mod xml_reader;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+pub use crate::render::KeyMap;
 pub use engine::extract;
 pub use types::{
     Coercion, ExtractOptions, ExtractSchema, ExtractionOutcome, ExtractionReport, FieldExtraction,
@@ -46,6 +47,22 @@ pub fn extract_into<T: DeserializeOwned>(
 ) -> Extracted<T> {
     let outcome = extract(text, schema, opts);
     let value = serde_json::from_value(Value::Object(outcome.data.clone())).ok();
+    Extracted { value, outcome }
+}
+
+/// [`extract`], then remap extracted XML model keys onto `T`'s `@jsonName` serde keys before
+/// deserializing `T`. `outcome.data` and `outcome.report` retain the extracted XML model names.
+#[must_use]
+pub fn extract_into_mapped<T: DeserializeOwned>(
+    text: Option<&str>,
+    schema: &ExtractSchema,
+    opts: &ExtractOptions,
+    key_map: &[KeyMap],
+) -> Extracted<T> {
+    let outcome = extract(text, schema, opts);
+    let mut mapped = Value::Object(outcome.data.clone());
+    crate::render::remap_value(&mut mapped, key_map);
+    let value = serde_json::from_value(mapped).ok();
     Extracted { value, outcome }
 }
 

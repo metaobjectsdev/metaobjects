@@ -497,7 +497,7 @@ pub fn validate_column_name_collisions(ctx: &Ctx<'_>, out: &mut Findings) {
 
 // ---- validateJsonNameCollisions -----------------------------------------------------------------
 
-pub const ATTR_JSON_NAME: &str = "jsonName";
+pub use crate::naming::ATTR_JSON_NAME;
 
 fn check_blank_json_names(tree: &Tree, node_id: NodeId, out: &mut Findings) {
     let n = tree.node(node_id);
@@ -531,10 +531,7 @@ pub fn validate_json_name_collisions(ctx: &Ctx<'_>, out: &mut Findings) {
             if tree.node(f).type_name != TYPE_FIELD {
                 continue;
             }
-            let json_name = match tree.attr(f, ATTR_JSON_NAME).and_then(|v| v.as_str()) {
-                Some(s) if !s.trim().is_empty() => s.to_string(),
-                _ => tree.node(f).name.clone(),
-            };
+            let json_name = crate::naming::field_json_name(tree, f).to_string();
             if let Some(&first) = seen.get(&json_name) {
                 let first_own = tree.node(first).parent == Some(obj);
                 let field_own = tree.node(f).parent == Some(obj);

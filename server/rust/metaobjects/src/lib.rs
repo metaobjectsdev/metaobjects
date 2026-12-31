@@ -66,6 +66,7 @@ pub use groups::{
     GroupViewActionKind, GroupViewEntry, GroupViewEntryKind, group_settable_fields, group_views,
 };
 pub use loader::{LoadResult, Loader};
+pub use naming::field_json_name;
 pub use node::{Attr, Node, NodeId, Tree};
 pub use places::{ScreenArrow, ScreenMap, ScreenPlace, screen_map};
 pub use providers::{Provider, compose_registry, core_providers, default_registry};

@@ -40,7 +40,7 @@ pub mod verify;
 
 pub use filesystem::FilesystemProvider;
 pub use render::{
-    Body, EmailDocument, InMemoryProvider, MAX_DEPTH, Part, Provider, RenderError, RenderRequest,
-    render, render_part, render_serialize,
+    Body, EmailDocument, InMemoryProvider, KeyMap, MAX_DEPTH, Part, Provider, RenderError,
+    RenderRequest, render, render_part, render_part_mapped, render_serialize,
 };
 pub use verify::PayloadField;

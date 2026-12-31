@@ -91,6 +91,7 @@ const TEMPLATE_PROMPT: &str = "prompt";
 const TEMPLATE_TOOLCALL: &str = "toolcall";
 const OBJECT_VALUE: &str = "value";
 const FIELD_OBJECT: &str = "object";
+const FIELD_MAP: &str = "map";
 const ATTR_PAYLOAD_REF: &str = "payloadRef";
 const ATTR_OBJECT_REF: &str = "objectRef";
 const ATTR_KIND: &str = "kind";
@@ -364,6 +365,16 @@ pub struct PartPlan<'t> {
     pub max_chars: Option<u64>,
 }
 
+/// One JSON-wire-to-model key rename on a payload value object (or a field carrying a
+/// nested value object with renames).
+#[derive(Debug, Clone)]
+pub struct KeyMapEntry {
+    pub wire: String,
+    pub model: String,
+    pub nested: Vec<KeyMapEntry>,
+    pub is_map: bool,
+}
+
 /// What one template's helper needs.
 pub struct HelperPlan<'t> {
     pub template: String,
@@ -378,6 +389,9 @@ pub struct HelperPlan<'t> {
     pub payload_type: String,
     pub parts: Vec<PartPlan<'t>>,
     pub fields: Vec<PayloadField>,
+    /// Wire-to-model key remappings needed when the payload VO (or a nested VO) uses `@jsonName`.
+    /// Empty when no field in the payload tree renames its JSON key.
+    pub key_map: Vec<KeyMapEntry>,
 }
 
 fn helper_of<'t>(
@@ -464,7 +478,51 @@ fn helper_of<'t>(
         payload_type,
         parts,
         fields: field_tree(tree, index, payload, &HashSet::new()),
+        key_map: key_map_tree(tree, index, payload, &HashSet::new()),
     })
+}
+
+/// Build the minimal wire-to-model key remap tree for a payload value object. Only fields
+/// whose `@jsonName` differs from their model name, or that nest a value object with such
+/// fields, are included; when the payload uses no `@jsonName`, the returned vec is empty.
+fn key_map_tree(
+    tree: &Tree,
+    index: &ObjectIndex,
+    object: NodeId,
+    seen: &HashSet<NodeId>,
+) -> Vec<KeyMapEntry> {
+    if seen.contains(&object) {
+        return Vec::new();
+    }
+    let mut path = seen.clone();
+    path.insert(object);
+    let mut out = Vec::new();
+    for &f in tree.children(object).iter() {
+        let node = tree.node(f);
+        if node.type_name != TYPE_FIELD {
+            continue;
+        }
+        let is_map = node.sub_type == FIELD_MAP;
+        let nested = matches!(node.sub_type.as_str(), FIELD_OBJECT | FIELD_MAP)
+            .then(|| index.ref_target(tree, f, ATTR_OBJECT_REF))
+            .flatten()
+            .filter(|&target| {
+                let t = tree.node(target);
+                t.type_name == TYPE_OBJECT && t.sub_type == OBJECT_VALUE
+            })
+            .map(|target| key_map_tree(tree, index, target, &path))
+            .unwrap_or_default();
+        let wire = metaobjects::field_json_name(tree, f);
+        if wire != node.name || !nested.is_empty() {
+            out.push(KeyMapEntry {
+                wire: wire.to_string(),
+                model: node.name.clone(),
+                nested,
+                is_map,
+            });
+        }
+    }
+    out
 }
 
 /// The payload's field tree. A `field.object` whose `@objectRef` resolves to a value object
@@ -642,13 +700,25 @@ pub fn helper_file<P: RenderHelperParts + ?Sized>(
     parts: &P,
     h: &HelperPlan<'_>,
 ) -> Result<String, GenError> {
-    let mut imports = vec![
-        "Part",
-        "PayloadField",
-        "Provider",
-        "RenderError",
-        "render_part",
-    ];
+    let remapped = !h.key_map.is_empty();
+    let mut imports = if remapped {
+        vec![
+            "KeyMap",
+            "Part",
+            "PayloadField",
+            "Provider",
+            "RenderError",
+            "render_part_mapped",
+        ]
+    } else {
+        vec![
+            "Part",
+            "PayloadField",
+            "Provider",
+            "RenderError",
+            "render_part",
+        ]
+    };
     if h.is_email {
         imports.insert(0, "EmailDocument");
     }
@@ -657,7 +727,9 @@ pub fn helper_file<P: RenderHelperParts + ?Sized>(
     uses.use_list(&h.payload_use_path, &[&h.payload_type]);
     let mut items = vec![uses.finish()?];
     let mut statics = Vec::new();
-    field_statics("FIELDS", &h.fields, &mut statics);
+    let mut seen_statics = HashSet::new();
+    seen_statics.insert("FIELDS".to_string());
+    field_statics("FIELDS", &h.fields, &mut seen_statics, &mut statics);
     for (i, (name, fields)) in statics.iter().enumerate() {
         let is_root = i + 1 == statics.len();
         items.push(item(|w| {
@@ -673,13 +745,66 @@ pub fn helper_file<P: RenderHelperParts + ?Sized>(
             );
         })?);
     }
+    if remapped {
+        let mut km_statics = Vec::new();
+        let mut seen_km = HashSet::new();
+        seen_km.insert("KEY_MAP".to_string());
+        key_map_statics("KEY_MAP", &h.key_map, &mut seen_km, &mut km_statics);
+        for (i, (name, entries)) in km_statics.iter().enumerate() {
+            let is_root = i + 1 == km_statics.len();
+            items.push(item(|w| {
+                if is_root {
+                    w.prose(&format!(
+                        "JSON-to-model key renames on `{}`: templates address fields by model name.",
+                        h.payload_name
+                    ));
+                }
+                w.assign(
+                    &format!("static {name}: &[KeyMap] ="),
+                    list("&[", entries.iter().map(String::as_str), "];"),
+                );
+            })?);
+        }
+    }
     items.push(item(|w| parts.helper_fn(w, h))?);
     Ok(file(BANNER, &items))
 }
 
+fn static_segment(name: &str) -> String {
+    snake(name)
+        .chars()
+        .map(|c| {
+            if c == '_' || c.is_ascii_alphanumeric() {
+                c.to_ascii_uppercase()
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+fn unique_static_name(base: String, seen: &mut HashSet<String>) -> String {
+    if seen.insert(base.clone()) {
+        return base;
+    }
+    let mut n = 2usize;
+    loop {
+        let candidate = format!("{base}_{n}");
+        if seen.insert(candidate.clone()) {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
 /// One `static` per object in the tree, innermost first, so each names only statics above
 /// it: a nested `&[...]` would be a temporary a `static` cannot keep.
-fn field_statics(name: &str, fields: &[PayloadField], out: &mut Vec<(String, Vec<String>)>) {
+fn field_statics(
+    name: &str,
+    fields: &[PayloadField],
+    seen: &mut HashSet<String>,
+    out: &mut Vec<(String, Vec<String>)>,
+) {
     let mut entries = Vec::new();
     for f in fields {
         let field = literal(&f.name);
@@ -687,12 +812,38 @@ fn field_statics(name: &str, fields: &[PayloadField], out: &mut Vec<(String, Vec
             (None, false) => format!("PayloadField::scalar({field})"),
             (None, true) => format!("PayloadField::scalar_array({field})"),
             (Some(inner), array) => {
-                let nested = format!("{name}_{}", snake(&f.name).to_uppercase());
-                field_statics(&nested, inner, out);
+                let nested =
+                    unique_static_name(format!("{name}_{}", static_segment(&f.name)), seen);
+                field_statics(&nested, inner, seen, out);
                 let ctor = if array { "object_array" } else { "object" };
                 format!("PayloadField::{ctor}({field}, {nested})")
             }
         });
+    }
+    out.push((name.to_string(), entries));
+}
+
+fn key_map_statics(
+    name: &str,
+    entries_in: &[KeyMapEntry],
+    seen: &mut HashSet<String>,
+    out: &mut Vec<(String, Vec<String>)>,
+) {
+    let mut entries = Vec::new();
+    for e in entries_in {
+        let nested_ref = if e.nested.is_empty() {
+            "&[]".to_string()
+        } else {
+            let nested = unique_static_name(format!("{name}_{}", static_segment(&e.model)), seen);
+            key_map_statics(&nested, &e.nested, seen, out);
+            nested
+        };
+        entries.push(format!(
+            "KeyMap {{ from: {}, to: {}, nested: {nested_ref}, is_map: {} }}",
+            literal(&e.wire),
+            literal(&e.model),
+            e.is_map
+        ));
     }
     out.push((name.to_string(), entries));
 }
@@ -758,6 +909,13 @@ pub fn helper_fn(w: &mut CodeWriter, h: &HelperPlan<'_>) {
         format!(" -> Result<{returns}, RenderError> {{").into(),
     ];
     w.open(signature);
+    let render_call = |part_var: &str| {
+        if h.key_map.is_empty() {
+            format!("render_part(payload, provider, &{part_var})")
+        } else {
+            format!("render_part_mapped(payload, provider, &{part_var}, KEY_MAP)")
+        }
+    };
     if h.is_email {
         for p in &h.parts {
             let member = p.member.expect("an email part fills a member");
@@ -769,7 +927,7 @@ pub fn helper_fn(w: &mut CodeWriter, h: &HelperPlan<'_>) {
         let mut members = Vec::new();
         for p in &h.parts {
             let member = p.member.expect("an email part fills a member");
-            let call = format!("render_part(payload, provider, &{member})?");
+            let call = format!("{}?", render_call(member));
             members.push(if member == "text_body" {
                 format!("{member}: Some({call})")
             } else {
@@ -786,7 +944,7 @@ pub fn helper_fn(w: &mut CodeWriter, h: &HelperPlan<'_>) {
             "let part =",
             vec!["Part ".into(), padded("{", part_literal(p), "};")],
         );
-        w.line("render_part(payload, provider, &part)");
+        w.line(render_call("part"));
     }
     w.close("}");
 }

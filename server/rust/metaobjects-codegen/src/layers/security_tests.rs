@@ -482,7 +482,7 @@ fn sample_payload_for_entity(tree: &Tree, obj: NodeId, is_update: bool) -> Value
         } else {
             scalar
         };
-        map.insert(n.name.clone(), val);
+        map.insert(metaobjects::field_json_name(tree, c).to_string(), val);
     }
     Value::Object(map)
 }
@@ -506,7 +506,7 @@ fn sample_payload_for_input(tree: &Tree, input: NodeId, exclude_key_field: Optio
         } else {
             scalar
         };
-        map.insert(n.name.clone(), val);
+        map.insert(metaobjects::field_json_name(tree, c).to_string(), val);
     }
     Value::Object(map)
 }
@@ -1193,7 +1193,7 @@ pub fn security_test_plan_for_ctx(
                     guarded,
                 );
             }
-            let key_sub = field_subtype(tree, e.store.node, e.store.key_field.as_deref());
+            let key_sub = field_subtype(tree, e.store.node, None);
             let sample_id = sample_id_for_subtype(key_sub.as_deref(), false);
             for c in &e.commands {
                 let mut params = BTreeMap::new();

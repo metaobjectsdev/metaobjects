@@ -85,13 +85,7 @@ pub fn hidden(tree: &Tree, plan: &Plan, object: NodeId) -> Vec<String> {
     fields(tree, object)
         .into_iter()
         .filter(|&f| is_credential(tree, f))
-        .map(|f| {
-            tree.attr(f, "jsonName")
-                .and_then(|v| v.as_str())
-                .filter(|s| !s.trim().is_empty())
-                .map(str::to_string)
-                .unwrap_or_else(|| tree.node(f).name.clone())
-        })
+        .map(|f| metaobjects::field_json_name(tree, f).to_string())
         .collect()
 }
 
@@ -108,11 +102,7 @@ pub fn refuse(
     let sent = fields(tree, object)
         .into_iter()
         .filter(|&f| {
-            let wire = tree
-                .attr(f, "jsonName")
-                .and_then(|v| v.as_str())
-                .filter(|s| !s.trim().is_empty())
-                .unwrap_or(&tree.node(f).name);
+            let wire = metaobjects::field_json_name(tree, f);
             !hidden.iter().any(|h| h == wire)
         })
         .collect();

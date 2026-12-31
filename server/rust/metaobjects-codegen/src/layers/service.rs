@@ -272,6 +272,46 @@ fn struct_of(plan: &Plan, node: NodeId) -> Option<&StructPlan> {
     plan.structs.iter().find(|s| s.node == node)
 }
 
+fn rewrite_condition_fields(node: &serde_json::Value, s: &StructPlan) -> serde_json::Value {
+    let serde_json::Value::Object(map) = node else {
+        return node.clone();
+    };
+    if let Some(name) = map.get("field").and_then(serde_json::Value::as_str)
+        && !map.contains_key("value")
+    {
+        let mut out = map.clone();
+        let json_name = s
+            .fields
+            .iter()
+            .find(|f| f.model == name)
+            .map(|f| f.json_name.clone())
+            .unwrap_or_else(|| name.to_string());
+        out.insert("field".to_string(), serde_json::Value::String(json_name));
+        return serde_json::Value::Object(out);
+    }
+    if map.contains_key("value") && !map.contains_key("op") && !map.contains_key("fn") {
+        return node.clone();
+    }
+    let mut out = serde_json::Map::with_capacity(map.len());
+    for (k, v) in map {
+        let rewritten = match k.as_str() {
+            "arg" | "left" | "right" => rewrite_condition_fields(v, s),
+            "args" => match v {
+                serde_json::Value::Array(items) => serde_json::Value::Array(
+                    items
+                        .iter()
+                        .map(|item| rewrite_condition_fields(item, s))
+                        .collect(),
+                ),
+                other => other.clone(),
+            },
+            _ => v.clone(),
+        };
+        out.insert(k.clone(), rewritten);
+    }
+    serde_json::Value::Object(out)
+}
+
 fn moves_of(
     rules: &RulesCrate,
     rules_crate: &str,
@@ -282,24 +322,25 @@ fn moves_of(
     let mut out = Vec::new();
     let _ = rules;
     for l in &names.lifecycles {
-        let ident = s
-            .fields
-            .iter()
-            .find(|f| f.wire == l.names.field)
-            .map_or_else(|| field_ident(&l.names.field), |f| f.ident.clone());
+        let field_plan = s.fields.iter().find(|f| f.model == l.names.field);
+        let ident = field_plan.map_or_else(|| field_ident(&l.names.field), |f| f.ident.clone());
+        let field = field_plan.map_or_else(|| l.names.field.clone(), |f| f.json_name.clone());
         for (t, variant) in l.names.transitions.iter().zip(&l.transitions) {
             if !wanted(&t.name) {
                 continue;
             }
             out.push(ServiceMove {
                 name: t.name.clone(),
-                field: l.names.field.clone(),
+                field: field.clone(),
                 ident: ident.clone(),
                 path: format!(
                     "{rules_crate}::{}::{}::Transition::{variant}",
                     names.module, l.module
                 ),
-                condition: t.condition.as_ref().map(|c| c.to_string()),
+                condition: t
+                    .condition
+                    .as_ref()
+                    .map(|c| rewrite_condition_fields(c, s).to_string()),
             });
         }
     }
@@ -343,11 +384,11 @@ pub fn service_packages_in(
             let mut commands = Vec::new();
             if let (Some(r), Some(n)) = (rc, names) {
                 for l in &n.lifecycles {
-                    let Some(f) = s.fields.iter().find(|f| f.wire == l.names.field) else {
+                    let Some(f) = s.fields.iter().find(|f| f.model == l.names.field) else {
                         continue;
                     };
                     lifecycles.push(ServiceLifecycle {
-                        field: f.wire.clone(),
+                        field: f.model.clone(),
                         ident: f.ident.clone(),
                         module: format!("{rules_crate}::{}::{}", n.module, l.module),
                         create: f.create,
@@ -430,7 +471,7 @@ pub fn service_packages_in(
                 .fields
                 .iter()
                 .filter(|f| !f.optional)
-                .map(|f| f.wire.clone())
+                .map(|f| f.json_name.clone())
                 .collect();
             list.push(ServiceEntity {
                 stamps,
@@ -485,7 +526,7 @@ pub fn service_packages_in(
                     .map(|s| &s.fields)
                     .or_else(|| provided_input.map(|p| &p.fields));
                 let member = |field: &String| {
-                    let f = input_fields?.iter().find(|f| &f.wire == field)?;
+                    let f = input_fields?.iter().find(|f| &f.model == field)?;
                     Some((f.ident.clone(), f.optional))
                 };
                 let input_key = o

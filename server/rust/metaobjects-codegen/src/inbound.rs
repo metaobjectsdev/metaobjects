@@ -39,7 +39,6 @@ const ATTR_ENUM_DOC: &str = "enumDoc";
 const ATTR_COERCE_DEFAULT: &str = "coerceDefault";
 const ATTR_NORMALIZE: &str = "normalize";
 const ATTR_XML_TEXT: &str = "xmlText";
-const ATTR_JSON_NAME: &str = "jsonName";
 const ATTR_EXAMPLE: &str = "example";
 const ATTR_INSTRUCTION: &str = "instruction";
 const ATTR_MIN: &str = "min";
@@ -155,11 +154,8 @@ fn field_spec(
 }
 
 fn field_wire_name<'a>(tree: &'a Tree, field: NodeId, format: Format) -> &'a str {
-    if format == Format::Json
-        && let Some(jn) = str_attr(tree, field, ATTR_JSON_NAME)
-        && !jn.trim().is_empty()
-    {
-        return jn;
+    if format == Format::Json {
+        return metaobjects::field_json_name(tree, field);
     }
     tree.node(field).name.as_str()
 }

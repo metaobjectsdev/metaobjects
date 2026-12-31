@@ -359,7 +359,7 @@ pub fn list_export_columns(tree: &Tree, obj: NodeId, fields: &[FieldPlan]) -> Ve
             if !seen.insert(col.clone()) {
                 continue;
             }
-            if let Some(f) = visible.iter().find(|f| f.wire == col) {
+            if let Some(f) = visible.iter().find(|f| f.model == col) {
                 picked.push(CsvColumnPlan {
                     name: f.json_name.clone(),
                     guard: guard_of(f),

@@ -353,7 +353,7 @@ fn filter_method(w: &mut CodeWriter, f: &FieldPlan, op: &str, p: &Param) {
         "in" => (
             "in".to_string(),
             format!("values: &[{}]", p.element),
-            format!("Rows whose `{}` is one of `values`.", f.wire),
+            format!("Rows whose `{}` is one of `values`.", f.model),
             format!("self.query.filter_in({field}, {});", p.many),
         ),
         "like" => (
@@ -361,7 +361,7 @@ fn filter_method(w: &mut CodeWriter, f: &FieldPlan, op: &str, p: &Param) {
             "pattern: &str".to_string(),
             format!(
                 "Rows whose `{}` matches the SQL `LIKE` pattern (`%` any run, `_` any one character; case-sensitive).",
-                f.wire
+                f.model
             ),
             format!("self.query.filter({field}, \"like\", pattern);"),
         ),
@@ -370,7 +370,7 @@ fn filter_method(w: &mut CodeWriter, f: &FieldPlan, op: &str, p: &Param) {
             "is_null: bool".to_string(),
             format!(
                 "Rows whose `{}` is null (`true`) or is not (`false`).",
-                f.wire
+                f.model
             ),
             format!("self.query.filter({field}, \"isNull\", is_null);"),
         ),
@@ -386,7 +386,7 @@ fn filter_method(w: &mut CodeWriter, f: &FieldPlan, op: &str, p: &Param) {
             (
                 snake(other),
                 format!("value: {}", p.ty),
-                format!("Rows whose `{}` {test} `value`.", f.wire),
+                format!("Rows whose `{}` {test} `value`.", f.model),
                 format!("self.query.filter({field}, {}, {});", literal(other), p.one),
             )
         }
@@ -498,13 +498,13 @@ pub fn query_items(
         let mut seen: BTreeMap<String, &str> = BTreeMap::new();
         let mut variants: Vec<(String, &FieldPlan)> = Vec::new();
         for f in s.sortable() {
-            let variant = type_ident(&f.wire);
-            if let Some(prev) = seen.insert(variant.clone(), &f.wire) {
+            let variant = type_ident(&f.model);
+            if let Some(prev) = seen.insert(variant.clone(), &f.model) {
                 return Err(GenError::new(
                     ERR_NAME_COLLISION,
                     format!(
                         "{}: sortable fields '{prev}' and '{}' both become the sort variant {sort}::{variant}. Rename one if the names are yours. If they come from an outside API, rename one field in the model and set @jsonName on it to keep its JSON name.",
-                        s.name, f.wire
+                        s.name, f.model
                     ),
                 ));
             }
@@ -566,7 +566,7 @@ pub fn client_item(
     let patch = model_type(&s.crate_name, &s.patch_name(), deps);
     let key = route.key.map(|k| {
         let f = &s.fields[k];
-        (f.wire.clone(), param(f, deps).ty)
+        (f.model.clone(), param(f, deps).ty)
     });
     let traversals: Vec<(String, String, String)> = route
         .traversals

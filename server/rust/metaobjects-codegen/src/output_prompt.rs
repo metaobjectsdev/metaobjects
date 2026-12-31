@@ -345,8 +345,22 @@ pub fn spec_fn(w: &mut CodeWriter, f: &FragmentPlan) {
         f.module
     ));
     let mut locals = Vec::new();
+    let mut seen_locals = std::collections::HashSet::new();
     for p in &s.fields {
-        let local = field_ident(&p.name);
+        let base = field_ident(&p.name);
+        let local = if seen_locals.insert(base.clone()) {
+            base
+        } else {
+            let stem = base.strip_prefix("r#").unwrap_or(&base);
+            let mut n = 2usize;
+            loop {
+                let candidate = format!("{stem}_{n}");
+                if seen_locals.insert(candidate.clone()) {
+                    break candidate;
+                }
+                n += 1;
+            }
+        };
         let sets = field_sets(p);
         let binding = if sets.is_empty() {
             format!("let {local} =")
