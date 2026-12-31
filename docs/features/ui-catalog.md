@@ -1,7 +1,7 @@
 # UI catalog and component maps (TypeScript)
 
 The generated client tier is the React generators (`formFile()`, `recordFile()`, `screensModelFile()`), the grid and route generators
-(`tanstackGrid()`, `tanstackGridHook()`, `screensRoutes()`) and the hooks generator (`tanstackQuery()`). It writes
+(`tanstackGrid()`, `tanstackGridHook()`, `screensRoutes()`, `screensPages()`) and the hooks generator (`tanstackQuery()`). It writes
 its markup through a **component map**: one module in your app that names the component to use
 for each piece of the screen. Change the look by changing that module. You never edit a
 generator to restyle.
