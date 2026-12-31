@@ -1286,364 +1286,196 @@ test("the database-expression spellings are the ones every port reads", () => {
   expect([...SQL_EXPR_DEFAULTS]).toEqual(spellings);
 });
 
-describe("databaseKeys option (omit increment-generated keys)", () => {
-  test("databaseKeys: omit excludes increment-generated primary key from type, decode, and encode", async () => {
-    const root = await loadMetaJson(
-      JSON.stringify({
-        "metadata.root": {
-          package: "acme::dbkeys",
-          children: [
-            {
-              "object.entity": {
-                name: "Event",
-                children: [
-                  { "field.long": { name: "seq", "@required": true } },
-                  { "field.string": { name: "type", "@required": true } },
-                  { "field.string": { name: "data" } },
-                  { "identity.primary": { "name": "pk", "@fields": ["seq"], "@generation": "increment" } },
-                ],
-              },
-            },
-          ],
-        },
-      }),
-    );
+async function emitModules(
+  children: unknown[],
+  opts: RecordCodecFileOptions,
+  consumer: string,
+): Promise<{ load: (name: string) => Promise<any>; cleanup: () => void }> {
+  const root = await loadMetaJson(JSON.stringify({ "metadata.root": { package: "acme::opts", children } }));
+  const emitted = await emitCodecs(root, opts);
+  writeFileSync(join(emitted.dir, "consumer.ts"), consumer, "utf8");
+  assertTypeScriptCompiles(emitted.dir, { ...emitted.files, "consumer.ts": consumer }, STRICT_TSC_INIT);
+  return {
+    load: (name) => import(pathToFileURL(join(emitted.dir, `${name}.codec.ts`)).href),
+    cleanup: emitted.cleanup,
+  };
+}
 
-    const { files, cleanup } = await emitCodecs(root, { databaseKeys: "omit" });
-    try {
-      const codecFile = files["Event.codec.ts"];
-      expect(codecFile).toBeDefined();
-
-      // The interface should NOT include seq
-      expect(codecFile).toContain("export interface Event {");
-      expect(codecFile).not.toContain("seq:");
-      expect(codecFile).toContain("type:");
-      // data is optional but we're only testing databaseKeys, so it should be string | null
-      expect(codecFile).toContain("data:");
-
-      // Decode should not read seq
-      expect(codecFile).not.toContain('raw["seq"]');
-      expect(codecFile).not.toContain("raw.seq");
-
-      // Encode should not write seq
-      expect(codecFile).not.toContain('["seq"]');
-      expect(codecFile).not.toContain("seq:");
-
-      // Should compile under strict + exactOptionalPropertyTypes
-      const compileDir = mkdtempSync(join(tmpdir(), "mo-pack-files-compile-"));
-      try {
-        await runGen({
-          metadata: root,
-          config: {
-            outDir: compileDir,
-            outputLayout: "flat",
-            generators: [recordCodecFile({ databaseKeys: "omit" })],
+describe("databaseKeys: omit", () => {
+  test("leaves an increment-generated key out of the type, decode and encode", async () => {
+    const emitted = await emitModules(
+      [
+        {
+          "object.entity": {
+            name: "Event",
+            children: [
+              { "field.long": { name: "seq", "@required": true } },
+              { "field.string": { name: "type", "@required": true } },
+              { "identity.primary": { name: "pk", "@fields": ["seq"], "@generation": "increment" } },
+            ],
           },
-        });
-        const compileFiles = readTree(compileDir);
-        assertTypeScriptCompiles(compileDir, compileFiles, {
-          target: ts.ScriptTarget.ES2022,
-          module: ts.ModuleKind.NodeNext,
-          strict: true,
-          exactOptionalPropertyTypes: true,
-          noEmit: true,
-        });
-      } finally {
-        rmSync(compileDir, { recursive: true, force: true });
-      }
+        },
+      ],
+      { databaseKeys: "omit" },
+      `import type { Event } from "./Event.codec.js";\nexport const e: Event = { type: "a" };\n`,
+    );
+    try {
+      const mod = await emitted.load("Event");
+      expect(mod.decodeEvent({ type: "a" })).toStrictEqual({ ok: true, value: { type: "a" } });
+      expect(mod.decodeEvent({ seq: 7, type: "a" })).toStrictEqual({ ok: true, value: { type: "a" } });
+      expect(mod.encodeEvent({ seq: 7, type: "a" })).toStrictEqual({ type: "a" });
+      expect(mod.parseEventKeyValue("type=a").value).toStrictEqual({ type: "a" });
+      expect(mod.formatEventKeyValue({ type: "a" })).not.toContain("seq");
     } finally {
-      cleanup();
+      emitted.cleanup();
     }
   });
 
-  test("databaseKeys: omit does not affect assigned keys", async () => {
-    const root = await loadMetaJson(
-      JSON.stringify({
-        "metadata.root": {
-          package: "acme::dbkeys2",
-          children: [
-            {
-              "object.entity": {
-                name: "Item",
-                children: [
-                  { "field.string": { name: "id", "@required": true } },
-                  { "field.string": { name: "name", "@required": true } },
-                  { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "assigned" } },
-                ],
-              },
-            },
-          ],
+  test("keeps an assigned key", async () => {
+    const emitted = await emitModules(
+      [
+        {
+          "object.entity": {
+            name: "Item",
+            children: [
+              { "field.string": { name: "id", "@required": true } },
+              { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "assigned" } },
+            ],
+          },
         },
-      }),
+      ],
+      { databaseKeys: "omit" },
+      `import type { Item } from "./Item.codec.js";\nexport const i: Item = { id: "a" };\n`,
     );
-
-    const { files, cleanup } = await emitCodecs(root, { databaseKeys: "omit" });
     try {
-      const codecFile = files["Item.codec.ts"];
-      expect(codecFile).toBeDefined();
-
-      // The interface SHOULD include id (assigned, not increment)
-      expect(codecFile).toContain("id:");
-      expect(codecFile).toContain("raw.id");
-      expect(codecFile).toContain("id:");
+      const mod = await emitted.load("Item");
+      expect(mod.decodeItem({ id: "a" })).toStrictEqual({ ok: true, value: { id: "a" } });
+      expect(mod.decodeItem({}).ok).toBe(false);
+      expect(mod.encodeItem({ id: "a" })).toStrictEqual({ id: "a" });
     } finally {
-      cleanup();
+      emitted.cleanup();
     }
   });
 
-  test("databaseKeys: omit works with TPH variants", async () => {
-    const root = await loadMetaJson(
-      JSON.stringify({
-        "metadata.root": {
-          package: "acme::dbkeys3",
-          children: [
-            {
-              "object.entity": {
-                name: "BaseEvent",
-                "abstract": true,
-                "@discriminator": "type",
-                children: [
-                  { "field.string": { name: "type", "@required": true } },
-                  { "field.long": { name: "seq", "@required": true } },
-                  { "identity.primary": { "name": "pk", "@fields": ["seq"], "@generation": "increment" } },
-                ],
-              },
-            },
-            {
-              "object.entity": {
-                name: "CreatedEvent",
-                "extends": "acme::dbkeys3::BaseEvent",
-                "@discriminatorValue": "created",
-                children: [
-                  { "field.string": { name: "name", "@required": true } },
-                ],
-              },
-            },
-            {
-              "object.entity": {
-                name: "DeletedEvent",
-                "extends": "acme::dbkeys3::BaseEvent",
-                "@discriminatorValue": "deleted",
-                children: [
-                  { "field.string": { name: "reason" } },
-                ],
-              },
-            },
-          ],
+  test("applies to TPH variants", async () => {
+    const emitted = await emitModules(
+      [
+        {
+          "object.entity": {
+            name: "BaseEvent",
+            abstract: true,
+            "@discriminator": "type",
+            children: [
+              { "field.string": { name: "type", "@required": true } },
+              { "field.long": { name: "seq", "@required": true } },
+              { "identity.primary": { name: "pk", "@fields": ["seq"], "@generation": "increment" } },
+            ],
+          },
         },
-      }),
+        {
+          "object.entity": {
+            name: "CreatedEvent",
+            extends: "acme::opts::BaseEvent",
+            "@discriminatorValue": "created",
+            children: [{ "field.string": { name: "name", "@required": true } }],
+          },
+        },
+      ],
+      { databaseKeys: "omit" },
+      `import type { BaseEvent } from "./BaseEvent.codec.js";\nexport const e: BaseEvent = { type: "created", name: "n" };\n`,
     );
-
-    const { files, cleanup } = await emitCodecs(root, { databaseKeys: "omit" });
     try {
-      // Base codec should not include seq
-      const baseFile = files["BaseEvent.codec.ts"];
-      expect(baseFile).toBeDefined();
-      expect(baseFile).not.toContain("seq");
-
-      // Subtype codecs should not include seq
-      const createdFile = files["CreatedEvent.codec.ts"];
-      expect(createdFile).toBeDefined();
-      expect(createdFile).not.toContain("seq");
-
-      const deletedFile = files["DeletedEvent.codec.ts"];
-      expect(deletedFile).toBeDefined();
-      expect(deletedFile).not.toContain("seq");
+      const mod = await emitted.load("BaseEvent");
+      const decoded = mod.decodeBaseEvent({ seq: 1, type: "created", name: "n" });
+      expect(decoded).toStrictEqual({ ok: true, value: { type: "created", name: "n" } });
+      expect(mod.encodeBaseEvent(decoded.value)).toStrictEqual({ type: "created", name: "n" });
     } finally {
-      cleanup();
+      emitted.cleanup();
     }
   });
 });
 
-describe("optionalFields option (omit instead of null)", () => {
-  test("optionalFields: omit uses ? instead of | null and omits absent values", async () => {
-    const root = await loadMetaJson(
-      JSON.stringify({
-        "metadata.root": {
-          package: "acme::optional",
-          children: [
-            {
-              "object.value": {
-                name: "Config",
-                children: [
-                  { "field.string": { name: "name", "@required": true } },
-                  { "field.string": { name: "description" } },
-                  { "field.int": { name: "count" } },
-                ],
-              },
-            },
-          ],
-        },
-      }),
-    );
-
-    const { files, cleanup } = await emitCodecs(root, { optionalFields: "omit" });
-    try {
-      const codecFile = files["Config.codec.ts"];
-      expect(codecFile).toBeDefined();
-
-      // Interface should use ? instead of | null
-      expect(codecFile).toContain("name:");
-      expect(codecFile).toContain("description?:");
-      expect(codecFile).toContain("count?:");
-      expect(codecFile).not.toContain("description: string | null");
-      expect(codecFile).not.toContain("count: number | null");
-
-      // Should compile under strict + exactOptionalPropertyTypes
-      const compileDir = mkdtempSync(join(tmpdir(), "mo-pack-files-compile-"));
-      try {
-        await runGen({
-          metadata: root,
-          config: {
-            outDir: compileDir,
-            outputLayout: "flat",
-            generators: [recordCodecFile({ optionalFields: "omit" })],
+describe("optionalFields: omit", () => {
+  test("leaves absent and null values out of decode, encode, rewrite and key=value text", async () => {
+    const emitted = await emitModules(
+      [
+        {
+          "object.value": {
+            name: "Config",
+            children: [
+              { "field.string": { name: "name", "@required": true } },
+              { "field.string": { name: "description" } },
+              { "field.int": { name: "count" } },
+              { "field.string": { name: "status", "@default": "active" } },
+            ],
           },
-        });
-        const compileFiles = readTree(compileDir);
-        assertTypeScriptCompiles(compileDir, compileFiles, {
-          target: ts.ScriptTarget.ES2022,
-          module: ts.ModuleKind.NodeNext,
-          strict: true,
-          exactOptionalPropertyTypes: true,
-          noEmit: true,
-        });
-      } finally {
-        rmSync(compileDir, { recursive: true, force: true });
-      }
+        },
+        {
+          "object.value": {
+            name: "Flags",
+            children: [{ "field.string": { name: "label" } }, { "field.int": { name: "level", "@default": 0 } }],
+          },
+        },
+      ],
+      { optionalFields: "omit" },
+      `import type { Config } from "./Config.codec.js";\nexport const c: Config = { name: "n", status: "s" };\n`,
+    );
+    try {
+      const config = await emitted.load("Config");
+      const bare = { name: "n", status: "active" };
+      expect(config.decodeConfig({ name: "n", description: null })).toStrictEqual({ ok: true, value: bare });
+      expect(config.encodeConfig(bare)).toStrictEqual(bare);
+      expect(config.rewriteConfig({ name: "n" }, {})).toStrictEqual({ ok: true, value: { name: "n" } });
+      expect(config.parseConfigKeyValue("name=n")).toStrictEqual({ ok: true, value: bare, issues: [] });
+      expect(config.parseConfigKeyValue("name=n\ncount=2").value).toStrictEqual({ ...bare, count: 2 });
+      expect(config.formatConfigKeyValue(bare)).not.toMatch(/description|count/);
+
+      const flags = await emitted.load("Flags");
+      expect(flags.parseFlagsKeyValue("")).toStrictEqual({ ok: true, value: { level: 0 }, issues: [] });
+      expect(flags.parseFlagsKeyValue("label=x").value).toStrictEqual({ label: "x", level: 0 });
     } finally {
-      cleanup();
+      emitted.cleanup();
     }
   });
 
-  test("optionalFields: omit works with nested objects", async () => {
-    const root = await loadMetaJson(
-      JSON.stringify({
-        "metadata.root": {
-          package: "acme::optional2",
-          children: [
-            {
-              "object.value": {
-                name: "Nested",
-                children: [
-                  { "field.string": { name: "id", "@required": true } },
-                  { "field.object": { name: "inner", "@objectRef": "Inner" } },
-                ],
-              },
-            },
-            {
-              "object.value": {
-                name: "Inner",
-                children: [
-                  { "field.string": { name: "label", "@required": true } },
-                  { "field.string": { name: "note" } },
-                ],
-              },
-            },
-          ],
+  test("applies to nested objects, object arrays and jsonb fields", async () => {
+    const emitted = await emitModules(
+      [
+        {
+          "object.value": {
+            name: "Parent",
+            children: [
+              { "field.string": { name: "id", "@required": true } },
+              { "field.object": { name: "inner", "@objectRef": "Child" } },
+              { "field.object": { name: "children", "@objectRef": "Child", isArray: true } },
+              { "field.string": { name: "payload", "@dbColumnType": "jsonb" } },
+            ],
+          },
         },
-      }),
-    );
-
-    const { files, cleanup } = await emitCodecs(root, { optionalFields: "omit" });
-    try {
-      const nestedFile = files["Nested.codec.ts"];
-      const innerFile = files["Inner.codec.ts"];
-      expect(nestedFile).toBeDefined();
-      expect(innerFile).toBeDefined();
-
-      // Inner should use ? for optional note
-      expect(innerFile).toContain("note?:");
-      expect(innerFile).not.toContain("note: string | null");
-
-      // Nested should have inner as optional
-      expect(nestedFile).toContain("inner?:");
-    } finally {
-      cleanup();
-    }
-  });
-
-  test("optionalFields: omit works with lists of objects", async () => {
-    const root = await loadMetaJson(
-      JSON.stringify({
-        "metadata.root": {
-          package: "acme::optional3",
-          children: [
-            {
-              "object.value": {
-                name: "Parent",
-                children: [
-                  { "field.string": { name: "id", "@required": true } },
-                  { "field.object": { name: "children", "@objectRef": "Child", "isArray": true } },
-                ],
-              },
-            },
-            {
-              "object.value": {
-                name: "Child",
-                children: [
-                  { "field.string": { name: "name", "@required": true } },
-                  { "field.string": { name: "value" } },
-                ],
-              },
-            },
-          ],
+        {
+          "object.value": {
+            name: "Child",
+            children: [
+              { "field.string": { name: "name", "@required": true } },
+              { "field.string": { name: "note" } },
+            ],
+          },
         },
-      }),
+      ],
+      { optionalFields: "omit" },
+      `import type { Parent } from "./Parent.codec.js";\nexport const p: Parent = { id: "a", inner: { name: "n" } };\n`,
     );
-
-    const { files, cleanup } = await emitCodecs(root, { optionalFields: "omit" });
     try {
-      const parentFile = files["Parent.codec.ts"];
-      const childFile = files["Child.codec.ts"];
-      expect(parentFile).toBeDefined();
-      expect(childFile).toBeDefined();
+      const mod = await emitted.load("Parent");
+      expect(mod.decodeParent({ id: "a", inner: null, payload: null })).toStrictEqual({ ok: true, value: { id: "a" } });
+      expect(mod.encodeParent({ id: "a" })).toStrictEqual({ id: "a" });
 
-      // Child should use ? for optional value
-      expect(childFile).toContain("value?:");
-      expect(childFile).not.toContain("value: string | null");
-
-      // Parent should have children as optional array
-      expect(parentFile).toContain("children?:");
+      const full = { id: "a", inner: { name: "i" }, children: [{ name: "c" }], payload: { k: 1 } };
+      const sparse = { ...full, inner: { name: "i", note: null }, children: [{ name: "c", note: null }] };
+      expect(mod.decodeParent(sparse)).toStrictEqual({ ok: true, value: full });
+      expect(mod.encodeParent(full)).toStrictEqual(full);
     } finally {
-      cleanup();
-    }
-  });
-
-  test("optionalFields: omit respects @default values", async () => {
-    const root = await loadMetaJson(
-      JSON.stringify({
-        "metadata.root": {
-          package: "acme::optional4",
-          children: [
-            {
-              "object.value": {
-                name: "WithDefault",
-                children: [
-                  { "field.string": { name: "name", "@required": true } },
-                  { "field.string": { name: "status", "@default": "active" } },
-                  { "field.int": { name: "count", "@default": 0 } },
-                ],
-              },
-            },
-          ],
-        },
-      }),
-    );
-
-    const { files, cleanup } = await emitCodecs(root, { optionalFields: "omit" });
-    try {
-      const codecFile = files["WithDefault.codec.ts"];
-      expect(codecFile).toBeDefined();
-
-      // Fields with defaults should NOT use ? (they have a default value)
-      expect(codecFile).toContain("name:");
-      expect(codecFile).toContain("status:");
-      expect(codecFile).toContain("count:");
-      expect(codecFile).not.toContain("status?:");
-      expect(codecFile).not.toContain("count?:");
-    } finally {
-      cleanup();
+      emitted.cleanup();
     }
   });
 });

@@ -1633,9 +1633,10 @@ export function renderRecordCodec(
     const defaultExpr = isPin ? undefined : literalDefaultExpr(field);
     const base = isPin ? str(pin.value) : elementTsType(field);
     const full = !isPin && field.resolvedIsArray() ? (base.includes("|") ? `(${base})[]` : `${base}[]`) : base;
-    const nullable = !isPin && !required && defaultExpr === undefined && full !== "unknown";
-    const optionalOmit = optionalFieldsMode === "omit" && nullable;
-    const tsType = optionalOmit ? `${full} | undefined` : (nullable ? `${full} | null` : full);
+    const optional = !isPin && !required && defaultExpr === undefined;
+    const nullable = optional && full !== "unknown";
+    const optionalOmit = optionalFieldsMode === "omit" && optional;
+    const tsType = nullable ? `${full} | ${optionalOmit ? "undefined" : "null"}` : full;
     return { field, idx, wireKey, isPin, required, defaultExpr, nullable, optionalOmit, tsType, bounds: boundsOf(field), listFormat };
   });
 
@@ -1998,7 +1999,7 @@ export function renderRecordCodec(
             })()
           : kvScalarCheckExpr(w, f, p.bounds, wire, runtimeSpec, enums, entryValExpr, pathLit, "issues");
 
-        const fallback = p.defaultExpr !== undefined ? p.defaultExpr : (p.nullable && !p.optionalOmit) ? "null" : undefined;
+        const fallback = p.defaultExpr ?? (p.optionalOmit ? "undefined" : p.nullable ? "null" : undefined);
         if (fallback !== undefined) {
           w.line(`let ${vVar}: ${p.tsType} = ${fallback};`);
           w.block(`if (${eVar} !== undefined) {`, () => {
@@ -2020,7 +2021,11 @@ export function renderRecordCodec(
           w.line("ok: issues.length === 0,");
           w.block("value: {", () => {
             for (const p of plans) {
-              w.line(`${key(p.field.name)}: v_${p.idx},`);
+              if (p.optionalOmit) {
+                w.line(`...v_${p.idx} !== undefined ? { ${key(p.field.name)}: v_${p.idx} } : {},`);
+              } else {
+                w.line(`${key(p.field.name)}: v_${p.idx},`);
+              }
             }
           }, "},");
           w.line("issues,");
