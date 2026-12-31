@@ -361,6 +361,8 @@ rows:
     proof:
       - field-input-conformance/expected.json
       - default-expression-conformance/expected.json
+      - json-name-conformance/payload.json
+      - json-name-conformance/full-surface/cases.json
       - persistence-conformance/queries/auto-set-stamps.yaml
       - persistence-conformance/queries/roundtrip-db-default.yaml
     gaps:

@@ -6,6 +6,8 @@
 //! `ERR_JSON_NAME_COLLISION` naming both fields.
 
 mod common;
+#[path = "../../test-support/proof.rs"]
+mod proof;
 
 use std::path::{Path, PathBuf};
 
@@ -142,6 +144,7 @@ fn main() {{
     assert_builds(&ws, "json-name conformance");
     let out = run_probe(&ws);
     assert_eq!(out.trim(), "OK");
+    proof::prove("json-name-conformance/payload");
 }
 
 #[test]
@@ -900,6 +903,7 @@ async fn main() {{
     assert_builds(&ws, "full-surface jsonName conformance");
     let out = run_probe(&ws);
     assert_eq!(out.trim(), "OK");
+    proof::prove("json-name-conformance/full-surface/cases");
 }
 
 #[test]

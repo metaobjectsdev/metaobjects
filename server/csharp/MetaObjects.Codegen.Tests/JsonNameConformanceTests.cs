@@ -147,6 +147,7 @@ public class JsonNameConformanceTests
         {
             Assert.True(sortFields.Contains(s!.GetValue<string>()), $"missing sort field {s}");
         }
+        Proof.Case("json-name-conformance/payload");
     }
 
     [Fact]
@@ -540,6 +541,7 @@ public class JsonNameConformanceTests
             Assert.Equal("application/json", patched["content-type"]!.GetValue<string>());
             Assert.Equal("updated-public-tier", patched["class"]!.GetValue<string>());
         }, unknownFields: UnknownFieldsMode.Drop);
+        Proof.Case("json-name-conformance/full-surface/cases");
     }
 
     // -------------------------------------------------------------------------

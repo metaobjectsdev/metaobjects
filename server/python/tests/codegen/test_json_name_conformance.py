@@ -54,6 +54,7 @@ from metaobjects.render.prompt.output_format_renderer import (
 )
 from metaobjects.render.renderer import RenderRequest, render
 from metaobjects.shared.base_types import TYPE_OBJECT
+from tests.proof import prove_case
 
 CORPUS = Path(__file__).parents[4] / "fixtures" / "json-name-conformance"
 PAYLOAD: dict[str, Any] = json.loads((CORPUS / "payload.json").read_text(encoding="utf-8"))
@@ -127,6 +128,7 @@ def test_loads_generates_compiles_and_round_trips_json_names(tmp_path: Path) -> 
         filter_mod = importlib.import_module("acme.jsonname.api_record_filter_allowlist")
         for field_wire in PAYLOAD["expectedFilterFields"]:
             assert field_wire in filter_mod.APIRECORD_FILTER_FIELDS
+        prove_case("json-name-conformance/payload")
     finally:
         sys.path.remove(str(out))
         _clear_modules("acme")
@@ -465,6 +467,7 @@ def test_full_surface_crud_autoset_tph_list_cursor_and_csv(tmp_path: Path) -> No
         assert r_tunnel.status_code == 201, r_tunnel.text
         assert sorted(r_tunnel.json()) == sorted(tph_case["expectedTunnelKeys"])
         assert r_tunnel.json()["span"] == 85
+        prove_case("json-name-conformance/full-surface/cases")
     finally:
         sys.path.remove(str(tmp_path))
         _clear_modules("gen", "acme")

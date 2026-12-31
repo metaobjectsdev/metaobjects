@@ -8,6 +8,7 @@ import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import ts from "typescript";
 import { InMemoryStringSource, MetaDataLoader } from "@metaobjectsdev/metadata";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { defineConfig, fieldNamesOf, runGen } from "../src/index.js";
 import { entityFile } from "../src/generators/entity-file.js";
 import { namesFile } from "../src/generators/names-file.js";
@@ -130,6 +131,7 @@ describe("json-name conformance (TypeScript)", () => {
     expect(envProps).toContain("class_");
     expect(envProps).not.toContain("contentType");
     expect(envProps).not.toContain("atType");
+    proveCase("json-name-conformance/payload");
   });
 
   test("rejects duplicate JSON names at load with ERR_JSON_NAME_COLLISION naming both fields", async () => {
@@ -230,5 +232,6 @@ describe("json-name conformance (TypeScript)", () => {
     );
     expect(rendered).toBe("Type: application/json at 2026-01-01T00:00:00Z");
     expect(record.name).toBe("Record");
+    proveCase("json-name-conformance/full-surface/cases");
   });
 });

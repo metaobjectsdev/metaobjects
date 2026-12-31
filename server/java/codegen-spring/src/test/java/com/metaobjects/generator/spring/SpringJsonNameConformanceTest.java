@@ -23,6 +23,7 @@ import com.metaobjects.render.Provider;
 import com.metaobjects.render.extract.ExtractOptions;
 import com.metaobjects.render.extract.ExtractionResult;
 import com.metaobjects.render.extract.Format;
+import com.metaobjects.testsupport.Proof;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
@@ -201,6 +202,7 @@ public class SpringJsonNameConformanceTest extends SharedRegistryTestBase {
             for (JsonNode s : payload.get("expectedSortFields")) {
                 assertTrue("missing sort field " + s.asText(), sortMap.containsKey(s.asText()));
             }
+            Proof.proveCase("json-name-conformance/payload");
         }
     }
 
@@ -550,6 +552,7 @@ public class SpringJsonNameConformanceTest extends SharedRegistryTestBase {
             String rendered = (String) helperClass.getMethod("render", payloadClass, Provider.class)
                 .invoke(null, promptPayload, provider);
             assertEquals(cases.at("/templatePrompt/expectedRendered").asText(), rendered);
+            Proof.proveCase("json-name-conformance/full-surface/cases");
         }
     }
 

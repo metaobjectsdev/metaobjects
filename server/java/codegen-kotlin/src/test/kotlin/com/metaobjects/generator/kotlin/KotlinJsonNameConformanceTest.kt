@@ -8,6 +8,7 @@ import com.metaobjects.generator.kotlin.apidocs.KotlinApiModelBuilder
 import com.metaobjects.loader.MetaDataLoader
 import com.metaobjects.metadata.ktx.loadString
 import com.metaobjects.render.FilesystemProvider
+import com.metaobjects.testsupport.Proof
 import com.tschuchort.compiletesting.KotlinCompilation
 import com.tschuchort.compiletesting.SourceFile
 import jakarta.validation.Validation
@@ -149,6 +150,7 @@ class KotlinJsonNameConformanceTest {
             for (s in payload.get("expectedSortFields")) {
                 assertTrue(sortMap.containsKey(s.asText()), "missing sort field ${s.asText()}")
             }
+            Proof.proveCase("json-name-conformance/payload")
         } finally {
             outDir.toFile().deleteRecursively()
         }
@@ -730,6 +732,7 @@ class KotlinJsonNameConformanceTest {
         val docFieldNames = entitySymbol.fields.map { it.name }
         assertTrue("class_" in docFieldNames, "API docs must document Kotlin property 'class_', got: $docFieldNames")
         assertFalse("class" in docFieldNames, "API docs must not document raw 'class', got: $docFieldNames")
+        Proof.proveCase("json-name-conformance/full-surface/cases")
     }
 
     @Suppress("UNCHECKED_CAST")
