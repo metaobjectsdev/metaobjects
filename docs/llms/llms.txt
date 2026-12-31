@@ -27,7 +27,7 @@ If you are an AI assistant helping someone adopt MetaObjects in their project, d
 1. **Install the port's package** for the project's stack:
    - **TypeScript / Node**: `npm i -D @metaobjectsdev/cli @metaobjectsdev/codegen-ts @metaobjectsdev/metadata typescript @types/better-sqlite3`, then `npm i @metaobjectsdev/runtime-ts drizzle-orm zod fastify better-sqlite3` (SQLite; use `pg` and `@types/pg` for Postgres). The generated files import `drizzle-orm`, `zod`, `fastify` and a driver, and `npm` does not add them for you.
    - **Java / Kotlin**: add the Maven dependencies `com.metaobjects:metaobjects-metadata`, `com.metaobjects:metaobjects-codegen-spring` (Java) or `com.metaobjects:metaobjects-codegen-kotlin` (Kotlin), and the `com.metaobjects:metaobjects-maven-plugin`, all at `8.4.0`.
-   - **Python**: `pip install metaobjects`
+   - **Python**: `pip install "metaobjects[pydantic]" fastapi uvicorn` in a virtual environment (or `pip install metaobjects` for the loader and CLI alone)
    - **C#**: install the MetaObjects .NET tool (`dotnet tool install` the MetaObjects CLI tool; invoked as `dotnet meta`).
 
 2. **Run `meta init`** (the Node `meta` CLI). It works in any project that has Node — including a JVM or Python project that happens to have a TypeScript frontend. It scaffolds, into the project:
@@ -84,7 +84,7 @@ MetaObjects deliberately does **not** ship one universal binary. Schema operatio
 - Install (TypeScript reference): `npm install -D @metaobjectsdev/cli` (or `bun add @metaobjectsdev/cli`)
 - Install (Java): `<dependency><groupId>com.metaobjects</groupId><artifactId>metaobjects-metadata</artifactId><version>8.4.0</version></dependency>` plus per-concern artifacts (`metaobjects-codegen-spring`, `metaobjects-omdb`, `metaobjects-maven-plugin`, etc.)
 - Install (Kotlin): same Maven coordinates — add `metaobjects-metadata-ktx` and `metaobjects-codegen-kotlin` to a JVM/Kotlin project.
-- Install (Python): `pip install metaobjects`
+- Install (Python): `pip install "metaobjects[pydantic]" fastapi uvicorn` in a virtual environment (or `pip install metaobjects` for the loader and CLI alone)
 - Install (C#): the MetaObjects .NET tool, invoked as `dotnet meta`.
 
 ### Commands

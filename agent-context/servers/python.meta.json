@@ -1,6 +1,6 @@
 {
   "displayName": "Python",
-  "install": "pip install metaobjects",
+  "install": "python3 -m venv .venv && . .venv/bin/activate && pip install \"metaobjects[pydantic]\" fastapi uvicorn",
   "codegenCommand": "metaobjects gen",
   "verifyStep": "`metaobjects verify` (the generated code, the prompt templates, the requirements and the business rules; `--codegen` runs the drift gate alone)",
   "verifyCommand": "metaobjects verify",

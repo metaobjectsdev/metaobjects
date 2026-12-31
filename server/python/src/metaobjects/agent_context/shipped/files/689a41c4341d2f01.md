@@ -100,7 +100,8 @@ endpoints, `?filter[field][op]=`, `?sort=field:asc`, `?limit`/`?offset`, `?withC
 envelope, 400/404 envelopes). Each router declares a repository **`Protocol`** you
 implement and inject via FastAPI's `app.dependency_overrides` — back it with
 `ObjectManager`, or your own SQLAlchemy Core / asyncpg code. There is **no** generated
-`main.py`; create one and mount the routers (`app.include_router(...)`). The same
+`main.py`; create one and mount each guarded router (`author_router.include(app, policy=..., get_actor=...)`
+under `api.guard: "required"`, the `metaobjects init` default). The same
 universal TS/Angular web client consumes those routes unchanged.
 
 Two shape notes (do **not** hand-edit generated files around them): the generated router

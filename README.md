@@ -379,7 +379,7 @@ metaobjects/
 | Java | Add `metaobjects-maven-plugin` to your `pom.xml` → [`docs/ports/java.md`](docs/ports/java.md) |
 | Kotlin | Add `metaobjects-metadata-ktx` and the Maven plugin (it bundles the Kotlin generators) → [`docs/ports/kotlin.md`](docs/ports/kotlin.md) |
 | C# | `dotnet tool install --global MetaObjects.Cli` → [`docs/ports/csharp.md`](docs/ports/csharp.md) |
-| Python | `pip install metaobjects` → [`docs/ports/python.md`](docs/ports/python.md) |
+| Python | `python3 -m venv .venv && . .venv/bin/activate && pip install "metaobjects[pydantic]" fastapi uvicorn && metaobjects init` → [`docs/ports/python.md`](docs/ports/python.md) |
 | Rust | `cargo install metaobjects-cli && cargo meta init` → [`docs/ports/rust.md`](docs/ports/rust.md) |
 
 The database schema comes from the Node `meta` CLI in every language: `npx meta schema` prints it for

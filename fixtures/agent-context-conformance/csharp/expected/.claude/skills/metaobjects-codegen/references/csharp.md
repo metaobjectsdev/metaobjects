@@ -50,8 +50,11 @@ public static class Generators
         new MetaObjects.Codegen.Generators.EntityGenerator(),
         new MetaObjects.Codegen.Generators.DbContextGenerator(),
         new MetaObjects.Codegen.Generators.FilterAllowlistGenerator(),
+        new MetaObjects.Codegen.Generators.ServiceGenerator(),
         new MetaObjects.Codegen.Generators.RoutesGenerator(),
     ];
+
+    public static GenConfig Configure(GenConfig config) => config;
 }
 ```
 

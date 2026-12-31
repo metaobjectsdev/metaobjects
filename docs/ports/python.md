@@ -12,6 +12,209 @@ by design.
 
 > **The database schema comes from the Node `meta` tool.** `metaobjects` generates and verifies code. Printing the schema for your own migration tool (`npx meta schema`), the reference migration helper (`npx meta migrate`, `npx meta migrate apply-pending`) and checking a live database against the model (`npx meta verify --db`) need Node: `npm i -D @metaobjectsdev/cli`, then `npx meta init --config-only` to point it at your metadata. So does [generating a deployment](../features/deployments.md). Node is needed on the machine that runs those commands, not in your running service. What else behaves differently in this port is listed in [What differs by language](../features/language-differences.md).
 
+## Quick start
+
+Go from an empty folder to a running, guarded FastAPI app backed by SQLite, then watch `metaobjects verify` catch a stale generated file. Requires Python 3.11+.
+
+### 1. Create a folder, install, and initialize
+
+The commands below create a virtual environment; run every later command with it active. If your `python3` is older than 3.11, create it with `python3.11 -m venv .venv` instead. On Debian and Ubuntu, install the matching `venv` package first (`sudo apt install python3-venv`, or `python3.11-venv`).
+
+```bash
+mkdir my-blog && cd my-blog
+python3 -m venv .venv && . .venv/bin/activate
+pip install "metaobjects[pydantic]" fastapi uvicorn
+metaobjects init
+```
+
+`metaobjects init` writes `metaobjects.config.yaml`, an empty `metaobjects/meta.app.yaml`, and `.metaobjects/config.json` with `api.guard: "required"` so generated routes stay protected by default.
+
+### 2. Declare the model
+
+Create `metaobjects/meta.blog.yaml`:
+
+```yaml
+# metaobjects/meta.blog.yaml
+metadata:
+  package: acme::blog
+  children:
+    - object.entity:
+        name: Author
+        children:
+          - source.rdb:
+              table: authors
+          - field.long:
+              name: id
+          - field.string:
+              name: name
+              required: true
+              maxLength: 200
+              filterable: true
+          - field.string:
+              name: bio
+              maxLength: 2000
+          - identity.primary:
+              fields: id
+              generation: increment
+```
+
+### 3. List the generators and generate
+
+Replace `metaobjects.config.yaml` with the generator list (`service` is required alongside `routes` when `api.guard` is `"required"`):
+
+```yaml
+# metaobjects.config.yaml
+metadata: metaobjects
+outputLayout: package
+targets:
+  app:
+    outDir: generated
+    generators: [entity, names, filter-allowlist, service, routes]
+```
+
+Run codegen:
+
+```bash
+metaobjects gen
+```
+
+### 4. Wire the app, SQLite storage, and test sign-in
+
+Python has no built-in schema migration command, so `app.py` creates the `authors` table once on startup and connects the generated `AuthorRepository` protocol to MetaObjects' `ObjectManagerDb` and `SqliteDriver`. It also wires a small test policy (`BlogPolicy`) reading an `x-user` header: `admin` can read and write, `reader` can list authors only, and requests without `x-user` get `401`.
+
+Create `app.py`:
+
+```python
+# app.py
+from __future__ import annotations
+import sqlite3
+from typing import Any
+from fastapi import FastAPI, Request
+from metaobjects import load_directory
+from metaobjects.codegen.runtime.service_runtime import PermissionRequest
+from metaobjects.runtime import ObjectManagerDb, SqliteDriver
+from generated.acme.blog import author_router
+
+conn = sqlite3.connect("blog.db", check_same_thread=False)
+conn.execute(
+    "CREATE TABLE IF NOT EXISTS authors "
+    "(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, bio TEXT)"
+)
+conn.commit()
+om = ObjectManagerDb(load_directory("metaobjects").root, SqliteDriver(conn))
+
+
+class AuthorStore:
+    def list(self, limit: int, offset: int, sort: Any, filters: list[Any]) -> list[dict[str, Any]]:
+        where = {"and": [{f.field: {f.op: f.value}} for f in filters]} if filters else None
+        order = [(sort.field, sort.direction)] if sort is not None else None
+        return om.find_many("Author", where, sort=order, limit=limit, offset=offset)
+
+    def count(self, filters: list[Any]) -> int:
+        where = {"and": [{f.field: {f.op: f.value}} for f in filters]} if filters else None
+        return om.count("Author", where)
+
+    def find_by_id(self, id: int) -> dict[str, Any] | None:
+        return om.find_by_id("Author", id)
+
+    def create(self, dto: dict[str, Any]) -> dict[str, Any]:
+        return om.create("Author", dto)
+
+    def update(self, id: int, dto: dict[str, Any]) -> dict[str, Any] | None:
+        return om.update("Author", id, dto)
+
+    def delete(self, id: int) -> bool:
+        return om.delete("Author", id)
+
+
+class BlogPolicy:
+    def allows(self, request: PermissionRequest[str]) -> bool:
+        if request.actor == "admin":
+            return True
+        return request.actor == "reader" and request.permission == "acme::blog.Author.list"
+
+
+def get_actor(request: Request) -> str | None:
+    return request.headers.get("x-user") or None
+
+
+app = FastAPI()
+author_router.include(app, policy=BlogPolicy(), get_actor=get_actor)
+app.dependency_overrides[author_router.get_repository] = AuthorStore
+```
+
+### 5. Start the app and call it over HTTP
+
+Start the server:
+
+```bash
+uvicorn app:app --host 127.0.0.1 --port 8000
+```
+
+In another terminal, save a record and read it back:
+
+```bash
+# No sign-in header -> 401
+curl -i -X POST -H 'content-type: application/json' \
+  -d '{"name":"Ada Lovelace","bio":"First programmer"}' \
+  http://127.0.0.1:8000/api/authors
+
+# Save as admin -> 201
+curl -i -X POST -H 'x-user: admin' -H 'content-type: application/json' \
+  -d '{"name":"Ada Lovelace","bio":"First programmer"}' \
+  http://127.0.0.1:8000/api/authors
+
+# Read list as reader with a filter -> 200
+curl -g -H 'x-user: reader' \
+  'http://127.0.0.1:8000/api/authors?filter[name][eq]=Ada%20Lovelace'
+
+# Read one record as reader -> 403, then as admin -> 200
+curl -i -H 'x-user: reader' http://127.0.0.1:8000/api/authors/1
+curl -H 'x-user: admin' http://127.0.0.1:8000/api/authors/1
+```
+
+### 6. Change a field and catch the stale code
+
+Add a `website` field to `metaobjects/meta.blog.yaml`:
+
+```yaml
+# metaobjects/meta.blog.yaml
+metadata:
+  package: acme::blog
+  children:
+    - object.entity:
+        name: Author
+        children:
+          - source.rdb:
+              table: authors
+          - field.long:
+              name: id
+          - field.string:
+              name: name
+              required: true
+              maxLength: 200
+              filterable: true
+          - field.string:
+              name: bio
+              maxLength: 2000
+          - field.string:
+              name: website
+              maxLength: 500
+          - identity.primary:
+              fields: id
+              generation: increment
+```
+
+Stop the server (Ctrl+C) and, in the same terminal, run `metaobjects verify` to see the drift check fail on the stale generated files, regenerate, and verify again:
+
+```bash
+metaobjects verify    # exits 1: lists Author.py, author_names.py, author_router.py as drifted
+metaobjects gen       # updates the three stale files
+metaobjects verify    # exits 0: back in sync
+```
+
+The database does not change by itself: `CREATE TABLE IF NOT EXISTS` adds no column to an existing table. Add `website TEXT` to the `CREATE TABLE` statement in `app.py`, delete the sample `blog.db`, and start the server again.
+
 ## Regeneration and hand edits
 
 Change the model and run `metaobjects gen`; do not edit a generated file. `metaobjects verify --codegen`
@@ -26,14 +229,13 @@ Commit the manifest.
 
 ## Install
 
-Requires **Python 3.11+**. Published to PyPI as **`metaobjects`**:
+Requires **Python 3.11+**. Published to PyPI as **`metaobjects`**. For generated Pydantic models and FastAPI routes, install the runtime dependencies alongside it, in a virtual environment:
 
 ```bash
-pip install metaobjects        # or: uv add metaobjects
+pip install "metaobjects[pydantic]" fastapi uvicorn   # or: uv add "metaobjects[pydantic]" fastapi uvicorn
 ```
 
-Generated models import Pydantic 2.8 or newer. `pip install "metaobjects[pydantic]"` installs
-that minimum alongside the package.
+Generated models import Pydantic 2.8 or newer (`metaobjects[pydantic]` installs that minimum). If you only run the metadata loader or CLI without generated models or FastAPI routes, `pip install metaobjects` is enough.
 
 > **On an older default interpreter?** Many systems (e.g. Ubuntu 22.04) still
 > ship `python3` = 3.10, where `pip install metaobjects` fails with a confusing
@@ -149,10 +351,11 @@ into it, documentation included, and nothing else is generated.
 ```yaml
 # metaobjects.config.yaml
 metadata: metaobjects
+outputLayout: package
 targets:
   app:
     outDir: generated
-    generators: [entity, names, filter-allowlist, routes]
+    generators: [entity, names, filter-allowlist, service, routes]
 ```
 
 ```bash
@@ -429,12 +632,18 @@ The router generator emits one FastAPI `APIRouter` per writable entity
 (`source.rdb` with `@kind="table"`):
 
 ```python
-# generated/author_router.py (excerpt)
+# generated/acme/blog/author_router.py (excerpt)
 router = APIRouter(prefix="/api/authors", tags=["authors"])
 
 class AuthorRepository(Protocol):
-    def list(self, limit: int, offset: int, sort: _SortClause | None) -> list[Any]: ...
-    def count(self) -> int: ...
+    def list(
+        self,
+        limit: int,
+        offset: int,
+        sort: _SortClause | None,
+        filters: list[FilterPredicate],
+    ) -> list[Any]: ...
+    def count(self, filters: list[FilterPredicate]) -> int: ...
     def find_by_id(self, id: int) -> Any | None: ...
     def create(self, dto: Any) -> Any: ...
     def update(self, id: int, dto: Any) -> Any | None: ...
@@ -463,21 +672,23 @@ router takes its key type from a single-field `identity.primary` (`uuid.UUID`, `
 per-entity Pydantic models, and there is no stored-procedure callable generator (FR-015 ships in
 TypeScript, C# and Kotlin only).
 
-Wire the router into your consumer FastAPI app:
+Wire the guarded router into your consumer FastAPI app (with `outputLayout: package` and `api.guard: "required"`, the `metaobjects init` defaults):
 
 ```python
 from fastapi import FastAPI
-from acme.blog.author_router import router as author_router, get_repository
-from my_app.persistence import SqlAlchemyAuthorRepository
+from generated.acme.blog import author_router
 
 app = FastAPI()
-app.include_router(author_router)
-app.dependency_overrides[get_repository] = lambda: SqlAlchemyAuthorRepository(session)
+author_router.include(app, policy=my_policy, get_actor=get_actor)
+app.dependency_overrides[author_router.get_repository] = lambda: author_store
 ```
 
 The generated `get_repository` raises until you override it. Any object with the six
-`AuthorRepository` methods above works, including an in-memory dict while you try it
-out. Serve the app with `uvicorn my_app.main:app --reload` (`pip install uvicorn`).
+`AuthorRepository` methods above works — see `AuthorStore` over `ObjectManagerDb` in
+[Quick start](#quick-start) for a runnable SQLite example. Serve the app with
+`uvicorn app:app --reload`. (If you set `outputLayout: flat`, import from
+`generated.author_router` instead; only projects configured with `api.guard: "open"` mount
+directly with `app.include_router(author_router.router)`.)
 
 ### Output layout and name collisions
 
@@ -1050,6 +1261,26 @@ author.resolution_key()     # -> "myapp::library::Author"
 A `::`-relative package (`"package": "::parts"`) is expanded when the file is parsed, against
 that file's root package, so `package` on such a node is already the full
 `beta::other::parts`.
+
+### Runtime persistence (`ObjectManagerDb`)
+
+`metaobjects.runtime.ObjectManagerDb` runs metadata-driven CRUD against any DB-API 2
+connection (`SqliteDriver` over stdlib `sqlite3`, `PostgresDriver` over `pg8000` / `psycopg`,
+or `MySqlDriver` over `PyMySQL`):
+
+```python
+import sqlite3
+from metaobjects import load_directory
+from metaobjects.runtime import ObjectManagerDb, SqliteDriver
+
+conn = sqlite3.connect("blog.db", check_same_thread=False)
+om = ObjectManagerDb(load_directory("metaobjects").root, SqliteDriver(conn))
+
+saved = om.create("Author", {"name": "Ada Lovelace", "bio": "First programmer"})
+rows = om.find_many("Author", {"name": {"eq": "Ada Lovelace"}})
+```
+
+See [Quick start](#quick-start) for wrapping `ObjectManagerDb` behind a generated FastAPI router.
 
 ### Int-backed enums in the runtime
 

@@ -7,6 +7,190 @@ built for earlier runtimes.
 
 > **The reference migration helper and the database check run in the Node `meta` tool.** `dotnet meta` generates and verifies code, but printing the schema for another migration tool (`npx meta schema`), the reference migration helper (`npx meta migrate`, `npx meta migrate apply-pending`) and checking a live database against the model (`npx meta verify --db`) need Node: `npm i -D @metaobjectsdev/cli`, then `npx meta init --config-only` to point it at your metadata. So does [generating a deployment](../features/deployments.md). EF Core Migrations over the generated `AppDbContext` need none of it. Node is needed on the machine that runs those commands, not in your running service. What else behaves differently in this port is listed in [What differs by language](../features/language-differences.md).
 
+## Quick start
+
+Go from an empty folder to a running, guarded ASP.NET Core app backed by EF Core and SQLite, then watch `dotnet meta verify` catch a stale generated file. Requires .NET 8 (`net8.0`).
+
+### 1. Create a folder, install, and initialize
+
+```bash
+mkdir my-blog && cd my-blog
+dotnet tool install --global MetaObjects.Cli
+dotnet meta init
+```
+
+`dotnet meta init` writes `codegen/Generators.cs`, `codegen/Program.cs`, `codegen/Codegen.csproj`, and `.metaobjects/config.json` with `api.guard: "required"` so generated routes stay protected by default.
+
+### 2. Create the app project
+
+Create `App.csproj` (the `Compile Remove` keeps `codegen/` out of the web app build):
+
+```xml
+<!-- App.csproj -->
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MetaObjects.AspNetCore" Version="1.4.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.11" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="codegen/**" />
+  </ItemGroup>
+</Project>
+```
+
+### 3. Declare the model
+
+Create `metaobjects/meta.blog.json`:
+
+```json
+{ "metadata.root": {
+    "package": "acme::blog",
+    "children": [
+      { "object.entity": {
+        "name": "Author",
+        "children": [
+          { "source.rdb": { "@table": "authors" } },
+          { "field.long":   { "name": "id" } },
+          { "field.string": { "name": "name", "@required": true, "@maxLength": 200, "@filterable": true } },
+          { "field.string": { "name": "bio", "@maxLength": 2000 } },
+          { "field.enum":   { "name": "role", "@values": ["writer", "editor"], "@required": true, "@filterable": true } },
+          { "identity.primary": { "@fields": "id", "@generation": "increment" } }
+        ]
+      }}
+    ]
+}}
+```
+
+### 4. List the generators and generate
+
+Replace `codegen/Generators.cs` (keep `Configure` because `codegen/Program.cs` calls it, and list `ServiceGenerator` beside `RoutesGenerator` because `dotnet meta init` enables `api.guard: "required"`):
+
+```csharp
+// codegen/Generators.cs
+using MetaObjects.Codegen;
+
+public static class Generators
+{
+    public static IReadOnlyList<IGenerator> All { get; } =
+    [
+        new MetaObjects.Codegen.Generators.EntityGenerator(),
+        new MetaObjects.Codegen.Generators.DbContextGenerator(),
+        new MetaObjects.Codegen.Generators.FilterAllowlistGenerator(),
+        new MetaObjects.Codegen.Generators.ServiceGenerator(),
+        new MetaObjects.Codegen.Generators.RoutesGenerator(),
+    ];
+
+    public static GenConfig Configure(GenConfig config) => config;
+}
+```
+
+Run codegen:
+
+```bash
+dotnet meta gen ./metaobjects --out ./Generated
+```
+
+### 5. Wire the app, SQLite database, and test sign-in
+
+Create `Program.cs`. It registers the generated `AppDbContext` against SQLite and wires a small test policy (`BlogPolicy`) reading an `x-user` header: `admin` can read and write, `reader` can list authors only, and requests without `x-user` get `401`.
+
+```csharp
+// Program.cs
+using System.Text.Json.Serialization;
+using Acme.Blog;
+using MetaObjects.AspNetCore;
+using Microsoft.EntityFrameworkCore;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddDbContext<AppDbContext>(opts => opts.UseSqlite("Data Source=blog.db"));
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddSingleton<IBlogPolicy<string>, BlogPolicy>();
+
+var app = builder.Build();
+using (var scope = app.Services.CreateScope())
+    scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreated();
+
+app.MapAuthorRoutes<string>(http => http.Request.Headers["x-user"].FirstOrDefault());
+app.Run();
+
+public sealed class BlogPolicy : IBlogPolicy<string>
+{
+    public Task<bool> AllowsAsync(PermissionRequest<string> request, CancellationToken ct = default)
+        => Task.FromResult(
+            request.Actor == "admin" ||
+            (request.Actor == "reader" && request.Permission == "acme::blog.Author.list"));
+}
+```
+
+### 6. Start the app and call it over HTTP
+
+Start the server:
+
+```bash
+dotnet run --urls http://127.0.0.1:5077
+```
+
+In another terminal, save a record and read it back:
+
+```bash
+# No sign-in header -> 401
+curl -i -X POST -H 'content-type: application/json' \
+  -d '{"name":"Ada","role":"writer"}' \
+  http://127.0.0.1:5077/api/authors
+
+# Save as admin -> 201
+curl -i -X POST -H 'x-user: admin' -H 'content-type: application/json' \
+  -d '{"name":"Ada","role":"writer"}' \
+  http://127.0.0.1:5077/api/authors
+
+# Read list as reader with a filter -> 200
+curl -g -H 'x-user: reader' \
+  'http://127.0.0.1:5077/api/authors?filter[role][eq]=writer'
+
+# Read one record as reader -> 403, then as admin -> 200
+curl -i -H 'x-user: reader' http://127.0.0.1:5077/api/authors/1
+curl -H 'x-user: admin' http://127.0.0.1:5077/api/authors/1
+```
+
+### 7. Change a field and catch the stale code
+
+Add a `website` field to `metaobjects/meta.blog.json`:
+
+```json
+{ "metadata.root": {
+    "package": "acme::blog",
+    "children": [
+      { "object.entity": {
+        "name": "Author",
+        "children": [
+          { "source.rdb": { "@table": "authors" } },
+          { "field.long":   { "name": "id" } },
+          { "field.string": { "name": "name", "@required": true, "@maxLength": 200, "@filterable": true } },
+          { "field.string": { "name": "bio", "@maxLength": 2000 } },
+          { "field.string": { "name": "website", "@maxLength": 500 } },
+          { "field.enum":   { "name": "role", "@values": ["writer", "editor"], "@required": true, "@filterable": true } },
+          { "identity.primary": { "@fields": "id", "@generation": "increment" } }
+        ]
+      }}
+    ]
+}}
+```
+
+Run `dotnet meta verify` to see the drift check fail on the stale generated files, regenerate, and verify again:
+
+```bash
+dotnet meta verify ./metaobjects --codegen --out ./Generated   # exits 1: lists stale generated files
+dotnet meta gen ./metaobjects --out ./Generated                # updates the stale files
+dotnet meta verify ./metaobjects --codegen --out ./Generated   # exits 0: back in sync
+```
+
+The database does not change by itself: `EnsureCreated()` adds no column to an existing table. Stop the server (Ctrl+C), delete the sample `blog.db`, and start it again.
+
 ## Regeneration and hand edits
 
 Change the model and run `dotnet meta gen`; do not edit a generated file. `dotnet meta verify --codegen`
@@ -202,8 +386,11 @@ public static class Generators
         new MetaObjects.Codegen.Generators.EntityGenerator(),
         new MetaObjects.Codegen.Generators.DbContextGenerator(),
         new MetaObjects.Codegen.Generators.FilterAllowlistGenerator(),
+        new MetaObjects.Codegen.Generators.ServiceGenerator(),
         new MetaObjects.Codegen.Generators.RoutesGenerator(),
     ];
+
+    public static GenConfig Configure(GenConfig config) => config;
 }
 ```
 
@@ -1168,6 +1355,7 @@ never resets counters. Compact text (`text/plain; charset=utf-8`) is the default
 // Program.cs
 using System.Text.Json.Serialization;
 using Acme.Blog;
+using MetaObjects.AspNetCore;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -1175,19 +1363,29 @@ builder.Services.AddDbContext<AppDbContext>(opts => opts.UseSqlite("Data Source=
 // Enum fields (role) travel as their symbols ("writer"), not integers: the routes return the
 // entity and the host owns serialization, so without this POST {"role":"writer"} is a 400.
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddSingleton<IBlogPolicy<string>, BlogPolicy>();
 
 var app = builder.Build();
 using (var scope = app.Services.CreateScope())
     scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreated();  // the sample creates its own table
 
-app.MapAuthorRoutes();   // generated — GET/POST/PATCH/PUT/DELETE on /api/authors
+app.MapAuthorRoutes<string>(http => http.Request.Headers["x-user"].FirstOrDefault());   // generated — GET/POST/PATCH/PUT/DELETE on /api/authors
 app.Run();
+
+public sealed class BlogPolicy : IBlogPolicy<string>
+{
+    public Task<bool> AllowsAsync(PermissionRequest<string> request, CancellationToken ct = default)
+        => Task.FromResult(
+            request.Actor == "admin" ||
+            (request.Actor == "reader" && request.Permission == "acme::blog.Author.list"));
+}
 ```
 
 ```bash
 dotnet run --urls http://127.0.0.1:5077
-curl -X POST -H 'content-type: application/json' -d '{"name":"Ada","role":"writer"}' http://127.0.0.1:5077/api/authors   # 201
-curl -g 'http://127.0.0.1:5077/api/authors?filter[role][eq]=writer'                                                      # 200, the row
+curl -i -X POST -H 'content-type: application/json' -d '{"name":"Ada","role":"writer"}' http://127.0.0.1:5077/api/authors               # 401
+curl -X POST -H 'x-user: admin' -H 'content-type: application/json' -d '{"name":"Ada","role":"writer"}' http://127.0.0.1:5077/api/authors # 201
+curl -g -H 'x-user: reader' 'http://127.0.0.1:5077/api/authors?filter[role][eq]=writer'                                                   # 200, the row
 ```
 
 A filter works on a field marked `@filterable` (`name` and `role` above); any other field answers
