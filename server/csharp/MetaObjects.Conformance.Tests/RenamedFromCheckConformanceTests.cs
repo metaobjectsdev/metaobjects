@@ -89,5 +89,6 @@ public class RenamedFromCheckConformanceTests
                 d.GetProperty("message").GetString()!))
             .Order().ToList();
         Assert.Equal(wanted, actual);
+        Proof.File(caseDir);
     }
 }

@@ -15,6 +15,8 @@ import org.junit.jupiter.params.provider.MethodSource
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.util.stream.Stream
+import com.metaobjects.testsupport.Proof
+import java.nio.file.Path
 
 /**
  * #214 write-through read-your-writes api-contract conformance — Kotlin GENERATED-controller lane.
@@ -39,6 +41,7 @@ internal class WriteThroughGeneratedApiContractConformanceTest {
                 val parsed = HARNESS.parseBody(res.body)
                 ApiContractAssertions.assertResponse(scenario.name, req, res.status, parsed)
             }
+            Proof.proveFile(Path.of(scenario.sourcePath))
         }
     }
 

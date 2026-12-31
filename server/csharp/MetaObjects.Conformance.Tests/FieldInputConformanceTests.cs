@@ -48,5 +48,6 @@ public class FieldInputConformanceTests
             Assert.Equal((label, row.GetProperty("create").GetBoolean()), (label, FieldInput.TakesInput(field, InputMode.Create, obj)));
             Assert.Equal((label, row.GetProperty("update").GetBoolean()), (label, FieldInput.TakesInput(field, InputMode.Update, obj)));
         }
+        Proof.Case("field-input-conformance/expected");
     }
 }

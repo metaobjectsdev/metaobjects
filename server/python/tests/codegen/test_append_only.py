@@ -25,6 +25,7 @@ from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.model_rules import MODEL_RULE_SEVERITY_WARN, ModelRuleContext
 from metaobjects.runtime.object_manager import ObjectManager
 from metaobjects.shared.base_types import TYPE_OBJECT
+from tests.proof import prove_case
 
 _FIXTURE_DIR = Path(__file__).parents[4] / "fixtures" / "codegen-noop" / "append-only"
 
@@ -70,6 +71,7 @@ def test_codegen_noop_fixture_keeps_note_byte_identical_and_drops_entry_update_a
     assert "status_code=405" in entry_router
     assert "def update(self," not in entry_router
     assert "def delete(self," not in entry_router
+    prove_case("codegen-noop/append-only")
 
 
 def test_shared_table_tph_and_inherited_append_only_drop_updates_and_deletes(tmp_path: Path) -> None:

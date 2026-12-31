@@ -26,6 +26,7 @@ public sealed class ApiContractGuardedConformanceTest
         await using var server = await GuardedGeneratedServerFactory.StartAsync(pg);
         await server.ApplySeedAsync();
         await RunAsync(scenario, server.BaseUrl);
+        Proof.File(scenarioPath);
     }
 
     [Fact]

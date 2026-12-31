@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { InMemoryStringSource, MetaDataLoader, takesInput } from "../src/index.js";
@@ -30,5 +31,6 @@ describe("field-input-conformance (takesInput)", () => {
       expect(takesInput(field!, "create", obj!), `${c.object}.${c.field} create (with owner)`).toBe(c.create);
       expect(takesInput(field!, "update", obj!), `${c.object}.${c.field} update (with owner)`).toBe(c.update);
     }
+    proveCase("field-input-conformance/expected");
   });
 });

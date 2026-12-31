@@ -301,6 +301,23 @@
         "@metaobjectsdev/sdk": ">=1.4.0 <2.0.0",
       },
     },
+    "packs/terraform-aws/typescript": {
+      "name": "@metaobjectsdev/pack-terraform-aws",
+      "version": "0.1.0",
+      "dependencies": {
+        "@metaobjectsdev/pack-delivery": "workspace:^",
+      },
+      "devDependencies": {
+        "@metaobjectsdev/codegen-ts": "workspace:*",
+        "@metaobjectsdev/metadata": "workspace:*",
+        "@metaobjectsdev/sdk": "workspace:*",
+      },
+      "peerDependencies": {
+        "@metaobjectsdev/codegen-ts": ">=1.4.0 <2.0.0",
+        "@metaobjectsdev/metadata": ">=1.4.0 <2.0.0",
+        "@metaobjectsdev/sdk": ">=1.4.0 <2.0.0",
+      },
+    },
     "server/typescript/packages/ai-runtime": {
       "name": "@metaobjectsdev/ai-runtime",
       "version": "1.3.0",
@@ -912,6 +929,8 @@
     "@metaobjectsdev/pack-railway": ["@metaobjectsdev/pack-railway@workspace:packs/railway/typescript"],
 
     "@metaobjectsdev/pack-systemd": ["@metaobjectsdev/pack-systemd@workspace:packs/systemd/typescript"],
+
+    "@metaobjectsdev/pack-terraform-aws": ["@metaobjectsdev/pack-terraform-aws@workspace:packs/terraform-aws/typescript"],
 
     "@metaobjectsdev/react": ["@metaobjectsdev/react@workspace:client/web/packages/react"],
 

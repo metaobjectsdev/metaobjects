@@ -25,6 +25,7 @@ public sealed class ApiContractDecimalConformanceTest(MySqlServer mysqlServer)
         var scenario = ApiContractScenarioLoader.LoadScenario(scenarioPath);
         await using var pg = await PostgresContainer.StartAsync();
         await RunAsync(scenario, ScenarioEngine.Postgres, pg.ConnectionString);
+        Proof.File(scenarioPath);
     }
 
     [Theory]
@@ -34,6 +35,7 @@ public sealed class ApiContractDecimalConformanceTest(MySqlServer mysqlServer)
         var scenario = ApiContractScenarioLoader.LoadScenario(scenarioPath);
         using var db = new SqliteTempDatabase("mo-decimal-api-");
         await RunAsync(scenario, ScenarioEngine.Sqlite, $"Data Source={db.FilePath}");
+        Proof.File(scenarioPath);
     }
 
     [Theory]
@@ -43,6 +45,7 @@ public sealed class ApiContractDecimalConformanceTest(MySqlServer mysqlServer)
         var scenario = ApiContractScenarioLoader.LoadScenario(scenarioPath);
         await using var mysql = await mysqlServer.CreateDatabaseAsync();
         await RunAsync(scenario, ScenarioEngine.MySql, mysql.ConnectionString);
+        Proof.File(scenarioPath);
     }
 
     private static readonly GeneratedCorpus Corpus = new(

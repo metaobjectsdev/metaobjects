@@ -9,6 +9,7 @@ import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
 
 /**
  * The Kotlin port's `docs-site`, run through this port's registry, writes every
@@ -43,6 +44,7 @@ class KotlinDocsSiteConformanceTest {
             for (f in listOf("index.html", "assets/explorer-app.js", "explorer-model.js", "explorer-stamp.js")) {
                 assertTrue(Files.isRegularFile(work.resolve("out/site").resolve(f)), "$name: $f")
             }
+            Proof.proveCase("explorer-conformance/$name")
         }
     }
 }

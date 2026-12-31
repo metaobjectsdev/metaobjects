@@ -24,6 +24,7 @@ from . import api_contract_assertions
 from .list_query_app import fixture_dir, generated_router
 from .mysql_container import MySqlContainer, connect as connect_mysql, reset_database as reset_mysql
 from .postgres_container import PostgresContainer
+from tests.proof import prove_scenario
 
 _CORPUS = fixture_dir("api-contract-conformance", "text-sort-case")
 _SEED = json.loads((_CORPUS / "seed.json").read_text())
@@ -206,6 +207,7 @@ def test_text_sort_case_postgres(pg_served: tuple[TestClient, Any], scenario: di
     client, conn = pg_served
     _seed_conn(conn, "postgres")
     _run_scenario(client, scenario)
+    prove_scenario(scenario["name"], _CORPUS / "scenarios")
 
 
 @pytest.mark.parametrize("collation", ["BINARY", "NOCASE"])
@@ -241,6 +243,7 @@ def test_text_sort_case_sqlite(collation: str, scenario: dict[str, Any]) -> None
         _run_scenario(client, scenario)
     finally:
         conn.close()
+    prove_scenario(scenario["name"], _CORPUS / "scenarios")
 
 
 def test_text_sort_case_mysql() -> None:
@@ -287,5 +290,6 @@ def test_text_sort_case_mysql() -> None:
             for scenario in _SCENARIOS:
                 _seed_conn(conn, "mysql")
                 _run_scenario(client, scenario)
+                prove_scenario(scenario["name"], _CORPUS / "scenarios")
         finally:
             conn.close()

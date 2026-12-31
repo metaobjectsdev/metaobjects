@@ -7,11 +7,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
  * the npm package ships and an installed project never reads them:
  * - evals/ is the test harness for the skills (trigger cases, the skill A/B).
  * - shared/capabilities.yaml, shared/claim-allowlist.yaml and shared/guidance-allowlist.yaml are
- *   the inputs of scripts/build-agent-context-shared.ts, which runs in this repository only. What
+ *   the inputs of scripts/build-agent-context-shared.ts, and the answers file the pull request's
+ *   last job reads (scripts/port-answers.mjs), which run in this repository only. What
  *   an install reads is its output: shared/generated/capabilities.json and the blocks it writes into
  *   the skills.
  */
-export const BUNDLE_EXCLUDED = ["evals", "shared/capabilities.yaml", "shared/claim-allowlist.yaml", "shared/guidance-allowlist.yaml"];
+export const BUNDLE_EXCLUDED = ["evals", "shared/capabilities.yaml", "shared/claim-allowlist.yaml", "shared/guidance-allowlist.yaml", "shared/generated/port-answers.json"];
 
 function bundle() {
   // scripts/ → package root → walk up to the monorepo agent-context/

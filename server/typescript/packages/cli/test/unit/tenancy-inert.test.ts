@@ -6,6 +6,7 @@
 // fixtures/codegen-noop/tenancy/; every config is read by the real project-config reader.
 
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
@@ -111,9 +112,12 @@ describe("ADR-0072 a project with no tenancy setting is unchanged", () => {
   test("only the `with` project carries the setting (else every check below is vacuous)", () => {
     expect(without.tenancy).toBeUndefined();
     expect(withSetting.tenancy?.tenant).toBe("acme::desk::Org");
+    proved();
   });
 
-  for (const [name, entry] of Object.entries(composeCatalog())) {
+  const generators = Object.entries(composeCatalog());
+  const proved = proveTogether("codegen-noop/tenancy", generators.length + 2);
+  for (const [name, entry] of generators) {
     test(`generator "${name}"`, async () => {
       const plain = await emit(noProjectFile, entry.factory());
       const off = await emit(without, entry.factory());
@@ -127,20 +131,24 @@ describe("ADR-0072 a project with no tenancy setting is unchanged", () => {
       if (REFUSED.has(name)) {
         expect("files" in off).toBe(true);
         expect("refused" in on ? on.refused : "it wrote files").toContain("tenancy");
+        proved();
         return;
       }
       if (!("files" in off) || !("files" in on)) {
         // It refuses this model for a reason of its own, the same one either way.
         expect(on).toEqual(off);
+        proved();
         return;
       }
       const every = [...new Set([...Object.keys(off.files), ...Object.keys(on.files)])].sort();
       const moved = every.filter((p) => off.files[p] !== on.files[p]);
       expect(moved).toEqual([...(MOVED[name] ?? [])]);
+      proved();
     });
   }
 
   test("migrate's expected schema is the same with and without it", () => {
     expect(buildExpectedSchema(withSetting, { dialect: "postgres" })).toEqual(buildExpectedSchema(without, { dialect: "postgres" }));
+    proved();
   });
 });

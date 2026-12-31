@@ -27,6 +27,7 @@ from metaobjects.shared.base_types import (
     TYPE_METADATA, TYPE_OBJECT, TYPE_FIELD, SUBTYPE_ROOT,
 )
 from metaobjects.meta.core.object.object_constants import OBJECT_SUBTYPE_ENTITY
+from tests.proof import prove_case
 
 
 def _find_corpus() -> Path:
@@ -133,3 +134,4 @@ def test_template_generator_conformance(fixture_dir: Path) -> None:
             f"byte-equivalence failure in {fixture_dir.name}: {path}\n"
             f"--- expected ---\n{expected[path]!r}\n--- actual ---\n{emitted[path]!r}"
         )
+    prove_case(f"render-conformance/template-generator/{fixture_dir.name}")

@@ -13,6 +13,7 @@
 // None of the current query scenarios depend on those, so the artifact omits them.
 
 import { ObjectManager, type Filter } from "@metaobjectsdev/runtime-ts";
+import { proveFile } from "@metaobjectsdev/conformance/proof";
 import { kyselyDriver } from "@metaobjectsdev/runtime-ts/drivers";
 import {
   type ExprNode, type MetaRoot,
@@ -108,6 +109,7 @@ export async function runScenarioQueries(
     assertDecimalsTyped(scenario.sourcePath, spec, actual, root, label ?? engine);
     assertResult(scenario.sourcePath, spec, actual, label ?? engine);
   }
+  proveFile(scenario.sourcePath);
 }
 
 /** ADR-0019 Amendment 1, W1 — written out here, not imported, so the gate does not trust the code under test. */

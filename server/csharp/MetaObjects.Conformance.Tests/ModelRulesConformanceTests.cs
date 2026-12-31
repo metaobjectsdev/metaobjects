@@ -148,6 +148,7 @@ public class ModelRulesConformanceTests
                 new ModelRulesSummary(summary.GetProperty("rules").GetInt32(), summary.GetProperty("providers").GetInt32()),
                 result.Summary);
         }
+        Proof.File(caseDir);
     }
 
     [Fact]

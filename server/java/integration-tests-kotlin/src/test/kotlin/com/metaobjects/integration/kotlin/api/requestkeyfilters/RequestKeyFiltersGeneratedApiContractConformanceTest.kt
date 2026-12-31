@@ -38,6 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.stream.Stream
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
+import com.metaobjects.testsupport.Proof
 
 /**
  * Generated-controller API contract lane for `request-key-filters/`:
@@ -58,6 +59,7 @@ internal class RequestKeyFiltersGeneratedApiContractConformanceTest {
                 val parsed = TomcatHost.parseBody(MAPPER, res.body)
                 ApiContractAssertions.assertResponse(scenario.name, req, res.status, parsed)
             }
+            Proof.proveFile(Path.of(scenario.sourcePath))
         }
     }
 

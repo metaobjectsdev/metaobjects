@@ -30,6 +30,8 @@ public sealed class MetamodelDocsTests
         }).ToList();
     }
 
+    private static readonly Action Proven = Proof.Together("metamodel-docs/expected", 2);
+
     [Fact]
     public void Builder_data_equals_every_pinned_data_file()
     {
@@ -44,6 +46,7 @@ public sealed class MetamodelDocsTests
             var got = JsonSerializer.SerializeToNode(page.Data);
             Assert.True(JsonNode.DeepEquals(want, got), $"data differs for {page.Path}");
         }
+        Proven();
     }
 
     [Fact]
@@ -55,6 +58,7 @@ public sealed class MetamodelDocsTests
         Assert.Equal(expected, emitted.Keys.OrderBy(f => f, StringComparer.Ordinal).ToList());
         foreach (var path in expected)
             Assert.True(File.ReadAllText(Path.Combine(Dir("expected"), path)) == emitted[path], $"bytes differ for {path}");
+        Proven();
     }
 
     [Fact]

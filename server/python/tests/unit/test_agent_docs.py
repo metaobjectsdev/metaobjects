@@ -24,6 +24,7 @@ from metaobjects.agent_context.shipped import (
     shipped_stack_id,
 )
 from metaobjects.cli import main
+from tests.proof import prove_case
 
 REPO_ROOT = next(p for p in Path(__file__).resolve().parents if (p / "agent-context-shipped").is_dir())
 SHIPPED_ROOT = REPO_ROOT / "agent-context-shipped"
@@ -93,6 +94,7 @@ def test_every_corpus_case_is_reproduced_byte_for_byte(case: str, tmp_path: Path
     )
     got = {k: v for k, v in _without_manifest(_tree(tmp_path)).items() if k != ".metaobjects/config.json"}
     assert got == _tree(CORPUS / case / "expected")
+    prove_case(f"agent-context-conformance/{case}")
 
 
 def test_a_prerelease_or_unresolvable_version_keeps_main() -> None:
@@ -250,6 +252,7 @@ def test_agent_pages_section_matches_the_corpus(case: str) -> None:
 
     expected = (POINTER_CASES / case / "expected-section.md").read_text(encoding="utf-8")
     assert render_agent_pages_section(_pages_template(), wired_agent_pages(POINTER_CASES / case)) == expected
+    prove_case(f"agent-pages-pointer/cases/{case}")
 
 
 def test_the_pointer_lands_above_the_rules_and_an_empty_section_changes_nothing(tmp_path: Path) -> None:

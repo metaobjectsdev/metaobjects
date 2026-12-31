@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -141,6 +142,7 @@ public class DocsViewConformanceTest {
         }
         assertEquals("docs view differs from expected.json (set DOCS_VIEW_ACTUAL_DIR to write what this port builds)",
             List.of(), failures);
+        for (String name : fixtures()) Proof.proveFile(corpus().resolve(name));
     }
 
     @Test

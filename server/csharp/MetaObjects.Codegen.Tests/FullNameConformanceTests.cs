@@ -99,6 +99,7 @@ public class FullNameConformanceTests
                 Assert.Contains(o.Physical, own.Where(m => m.Key.StartsWith("SourcePrimary", StringComparison.Ordinal)).Select(m => m.Value));
             }
         }
+        Proof.Case("full-name-conformance/expected");
     }
 
     [Fact]

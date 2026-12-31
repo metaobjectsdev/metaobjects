@@ -7,6 +7,7 @@
 // not written. `canonical/` is the Table H golden, checked by cube-model-canonical.test.ts.
 
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_COLUMN_NAMING_STRATEGY, type ColumnNamingStrategy } from "@metaobjectsdev/metadata";
@@ -85,6 +86,7 @@ describe("the cube-model mapping corpus", () => {
         const err = cubeErrorOf(thrown);
         if (err === undefined) throw thrown;
         expect(err.message).toBe(want);
+        proveCase(`cube-model/${name}`);
         return;
       }
 
@@ -94,6 +96,7 @@ describe("the cube-model mapping corpus", () => {
       const missing = [...want.keys()].filter((p) => !got.has(p));
       expect({ unexpected, missing }).toEqual({ unexpected: [], missing: [] });
       for (const [path, bytes] of want) expect(`${path}\n${got.get(path)!}`).toBe(`${path}\n${bytes}`);
+      proveCase(`cube-model/${name}`);
     });
   }
 });

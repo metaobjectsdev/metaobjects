@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
@@ -80,6 +81,7 @@ public class SpringApiFieldNamesConformanceTest extends SharedRegistryTestBase {
             expectedCols.fields().forEachRemaining(e ->
                 assertEquals("column for " + e.getKey(), e.getValue().asText(), colsByField.get(e.getKey())));
         }
+        Proof.proveCase("api-field-names-conformance/payload");
     }
 
     @Test

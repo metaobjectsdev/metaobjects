@@ -136,8 +136,17 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-bun-
       - env:
+          MO_CI_PROOF_DIR: ${{ runner.temp }}/port-proof
           MO_CI_METRICS_DIR: ${{ runner.temp }}/conformance-metrics
         run: scripts/ci-local.sh --only ts-fast --strict-toolchains
+      - name: Upload the proof lines (which shared cases passed here)
+        uses: actions/upload-artifact@v4
+        with:
+          name: port-proof-ts-fast
+          path: ${{ runner.temp }}/port-proof
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
       - name: Upload conformance metrics (record only; never fails the job)
         if: always()
         continue-on-error: true
@@ -176,7 +185,17 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: |
             ${{ runner.os }}-bun-
-      - run: scripts/ci-local.sh --only ts-unit --strict-toolchains
+      - env:
+          MO_CI_PROOF_DIR: ${{ runner.temp }}/port-proof
+        run: scripts/ci-local.sh --only ts-unit --strict-toolchains
+      - name: Upload the proof lines (which shared cases passed here)
+        uses: actions/upload-artifact@v4
+        with:
+          name: port-proof-ts-unit
+          path: ${{ runner.temp }}/port-proof
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
 
   # TS SLOW lane — build + docker/sidecar integration tests. Uses the shared
   # Postgres sidecar (dynamic host port; see the note above the integration jobs).
@@ -227,6 +246,7 @@ jobs:
           -c "ALTER SYSTEM SET full_page_writes = off"
           -c "SELECT pg_reload_conf()"
       - env:
+          MO_CI_PROOF_DIR: ${{ runner.temp }}/port-proof
           METAOBJECTS_TEST_PG_URL: postgres://metaobjects:metaobjects@localhost:${{ job.services.postgres.ports['5432'] }}/metaobjects_test
           # Arms migrate-ts's real-Postgres suites (apply / lifecycle / rollback /
           # introspection) on every push to main. They previously ran ONLY on the v* tag
@@ -247,6 +267,14 @@ jobs:
           RUNTIME_TS_PG_EXPECT: '1'
           MO_RUNTIME_SCREEN_EXPECT: '1'
         run: scripts/ci-local.sh --only ts-slow --strict-toolchains
+      - name: Upload the proof lines (which shared cases passed here)
+        uses: actions/upload-artifact@v4
+        with:
+          name: port-proof-ts-slow
+          path: ${{ runner.temp }}/port-proof
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
 
   # Java lane — full reactor with tests on (every java and kotlin conformance class
   # lives in a reactor module, so it runs here) + docker integration (java + kotlin).
@@ -315,12 +343,21 @@ jobs:
           -c "ALTER SYSTEM SET full_page_writes = off"
           -c "SELECT pg_reload_conf()"
       - env:
+          MO_CI_PROOF_DIR: ${{ runner.temp }}/port-proof
           SHARD: ${{ matrix.shard }}
           METAOBJECTS_TEST_PG_URL: postgres://metaobjects:metaobjects@localhost:${{ job.services.postgres.ports['5432'] }}/metaobjects_test
           MO_RUNTIME_SCREEN_EXPECT: ${{ (matrix.shard == 'integration' || matrix.shard == 'integration-kotlin') && '1' || '0' }}
         run: |
           METAOBJECTS_CI_M2_RUN_REPO="$HOME/.m2/repository" \
             scripts/ci-local.sh --only java-slow --java-shard "$SHARD" --strict-toolchains
+      - name: Upload the proof lines (which shared cases passed here)
+        uses: actions/upload-artifact@v4
+        with:
+          name: port-proof-java-slow-${{ matrix.shard }}
+          path: ${{ runner.temp }}/port-proof
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
 
   python:
     needs: detect
@@ -376,10 +413,19 @@ jobs:
           -c "ALTER SYSTEM SET full_page_writes = off"
           -c "SELECT pg_reload_conf()"
       - env:
+          MO_CI_PROOF_DIR: ${{ runner.temp }}/port-proof
           METAOBJECTS_TEST_PG_URL: postgres://metaobjects:metaobjects@localhost:${{ job.services.postgres.ports['5432'] }}/metaobjects_test
           MO_CI_METRICS_DIR: ${{ runner.temp }}/conformance-metrics
           MO_RUNTIME_SCREEN_EXPECT: '1'
         run: scripts/ci-local.sh --only python --strict-toolchains
+      - name: Upload the proof lines (which shared cases passed here)
+        uses: actions/upload-artifact@v4
+        with:
+          name: port-proof-python
+          path: ${{ runner.temp }}/port-proof
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
       - name: Upload conformance metrics (record only; never fails the job)
         if: always()
         continue-on-error: true
@@ -451,10 +497,19 @@ jobs:
           -c "ALTER SYSTEM SET full_page_writes = off"
           -c "SELECT pg_reload_conf()"
       - env:
+          MO_CI_PROOF_DIR: ${{ runner.temp }}/port-proof
           METAOBJECTS_TEST_PG_URL: postgres://metaobjects:metaobjects@localhost:${{ job.services.postgres.ports['5432'] }}/metaobjects_test
           MO_CI_METRICS_DIR: ${{ runner.temp }}/conformance-metrics
           MO_RUNTIME_SCREEN_EXPECT: '1'
         run: scripts/ci-local.sh --only csharp --strict-toolchains
+      - name: Upload the proof lines (which shared cases passed here)
+        uses: actions/upload-artifact@v4
+        with:
+          name: port-proof-csharp
+          path: ${{ runner.temp }}/port-proof
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
       - name: Upload conformance metrics (record only; never fails the job)
         if: always()
         continue-on-error: true
@@ -505,9 +560,18 @@ jobs:
       - name: Install web dependencies for screen proof
         run: bun install --frozen-lockfile
       - env:
+          MO_CI_PROOF_DIR: ${{ runner.temp }}/port-proof
           MO_CI_METRICS_DIR: ${{ runner.temp }}/conformance-metrics
           MO_RUNTIME_SCREEN_EXPECT: '1'
         run: scripts/ci-local.sh --only rust --strict-toolchains
+      - name: Upload the proof lines (which shared cases passed here)
+        uses: actions/upload-artifact@v4
+        with:
+          name: port-proof-rust
+          path: ${{ runner.temp }}/port-proof
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
       - name: Upload conformance metrics (record only; never fails the job)
         if: always()
         continue-on-error: true
@@ -529,6 +593,8 @@ jobs:
   # scripts, run against stand-ins for its CLIs (nothing reaches Railway). It is here rather than in a
   # job of its own because it needs no install or build and takes about three minutes. It reads only
   # the packs' committed output, so it can go red for that output and never for a core change.
+  # The TERRAFORM lane is here for the same reasons: the terraform-aws pack's committed output,
+  # checked by Terraform against a mocked AWS. It has no AWS account and applies nothing.
   packs:
     needs: detect
     if: contains(needs.detect.outputs.ports, 'ts')
@@ -551,10 +617,35 @@ jobs:
             ${{ runner.os }}-bun-
       - env:
           MO_CI_AFFECTED_BASE: ${{ github.event.before }}
-        run: scripts/ci-local.sh --only packs --only estate --strict-toolchains
+        run: scripts/ci-local.sh --only packs --only estate --only terraform --strict-toolchains
+
+  # Joins the proof lines the lanes uploaded with the one list of what each language can do
+  # (ADR-0078), as pr-ci.yml's final job does. A release needs this job green in a run where
+  # every lane ran (scripts/answers-release-gate.mjs).
+  answers:
+    needs: [detect, ts-fast, ts-unit, ts-slow, java-slow, python, csharp, rust]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            agent-context/shared/generated
+      - name: Collect the proof lines
+        uses: actions/download-artifact@v4
+        with:
+          pattern: port-proof-*
+          path: ${{ runner.temp }}/port-proof
+      - name: Every language has an answer for every feature
+        env:
+          PORTS: ${{ needs.detect.outputs.ports }}
+        run: node scripts/port-answers.mjs --proof "$RUNNER_TEMP/port-proof" --ports "$PORTS"
 
   notify:
-    needs: [detect, gates, ts-fast, ts-unit, ts-slow, java-slow, python, csharp, rust, packs]
+    needs: [detect, gates, ts-fast, ts-unit, ts-slow, java-slow, python, csharp, rust, packs, answers]
     if: always() && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     steps:

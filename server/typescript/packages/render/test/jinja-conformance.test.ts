@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -75,11 +76,13 @@ describe("jinja-render-conformance corpus", () => {
         });
       if (existsSync(join(dir, "expected-error.txt"))) {
         expect(run).toThrow(read(dir, "expected-error.txt").replace(/\n$/, ""));
+        proveCase(`jinja-render-conformance/${name}`);
         return;
       }
       const actual = run();
       expect(actual).toBe(read(dir, "expected.txt"));
       expect(run()).toBe(actual); // determinism
+      proveCase(`jinja-render-conformance/${name}`);
     });
   }
 });
@@ -114,6 +117,7 @@ describe("jinja-verify-conformance corpus", () => {
       };
       const actual = verify(read(dir, "template.jinja"), fields, verifyOpts);
       expect(normalized(actual)).toEqual(normalized(expected));
+      proveCase(`jinja-verify-conformance/${name}`);
     });
   }
 });

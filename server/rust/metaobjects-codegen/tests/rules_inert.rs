@@ -18,6 +18,9 @@
 //! The model pair is `fixtures/codegen-noop/rules/{with,without}`, shared with the other
 //! ports (the table in that directory's README lists each port's test).
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 mod common;
 
 use std::collections::BTreeMap;
@@ -140,6 +143,7 @@ fn a_model_with_operations_and_transitions_generates_what_it_does_without_them()
     for (path, text) in &without {
         assert_eq!(&with[path], text, "{path}");
     }
+    proof::prove_together("codegen-noop/rules", 7);
 }
 
 #[test]
@@ -152,6 +156,7 @@ fn the_model_explorer_documents_operations_and_transitions() {
         with[view], without[view],
         "the explorer lists the rules nodes"
     );
+    proof::prove_together("codegen-noop/rules", 7);
 }
 
 #[test]
@@ -170,6 +175,7 @@ fn the_rules_layer_generators_write_nothing_without_the_vocabulary_and_only_thei
             "{path} is also a flat generator's file"
         );
     }
+    proof::prove_together("codegen-noop/rules", 7);
 }
 
 #[test]
@@ -203,6 +209,7 @@ fn the_data_access_layer_writes_the_same_files_and_adds_only_the_guarded_updates
             "{path} gains more than the guarded update:\n{added}"
         );
     }
+    proof::prove_together("codegen-noop/rules", 7);
 }
 
 #[test]
@@ -238,6 +245,7 @@ fn the_service_layer_adds_the_operations_and_changes_only_the_library_and_the_li
             assert_eq!(&header, text, "{path}");
         }
     }
+    proof::prove_together("codegen-noop/rules", 7);
 }
 
 #[test]
@@ -266,6 +274,7 @@ fn the_transport_writes_the_same_files_and_changes_only_its_manifest_and_router(
             assert_eq!(&with[path], text, "{path}");
         }
     }
+    proof::prove_together("codegen-noop/rules", 7);
 }
 
 /// 1.4.0: `api.eventing` and `api.batch` (with `operation.event`, `.export` and `.import`, and
@@ -286,4 +295,5 @@ fn eventing_and_batch_apis_generate_what_the_model_without_them_does() {
     for (path, text) in &with {
         assert_eq!(&delivery[path], text, "{path}");
     }
+    proof::prove_together("codegen-noop/rules", 7);
 }

@@ -10,6 +10,7 @@
 //
 // Regenerate after a deliberate change: `UPDATE_DOCS_VIEW=1 bun test test/docs-view-conformance.test.ts`.
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
@@ -82,6 +83,7 @@ describe("docs view corpus", () => {
       const file = join(CORPUS, name, "expected.json");
       if (UPDATE) writeFileSync(file, actual);
       expect(actual).toBe(readFileSync(file, "utf8"));
+      proveCase(`explorer-conformance/${name}`);
     });
   }
 });

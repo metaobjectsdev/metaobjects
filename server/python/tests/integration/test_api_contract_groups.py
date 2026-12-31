@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 from . import api_contract_assertions
 from .generated_report_app import LaneModel, build_generated_report_app
 from .report_lane import ReportLane, open_lane
+from tests.proof import prove_scenario
 
 _CORPUS = next(
     p / "fixtures" / "api-contract-conformance" / "groups"
@@ -67,3 +68,4 @@ def test_groups_scenario(lane: tuple[ReportLane, TestClient], scenario: dict[str
             status=response.status_code,
             body=api_contract_assertions.parse_body(response.text) if response.text else None,
         )
+    prove_scenario(scenario["name"], _CORPUS / "scenarios")

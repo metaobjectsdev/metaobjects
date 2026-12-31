@@ -10,6 +10,9 @@
 //! each needs is a capability the Rust port does not have yet, and `docs/ports/rust.md` lists the
 //! same set.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 mod common;
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -1492,7 +1495,11 @@ fn run_corpus(c: &Corpus) {
     let mut requests = 0;
     for (name, doc) in &list {
         requests += doc["requests"].as_array().map_or(0, Vec::len);
-        faults.extend(run_scenario(&binary, name, doc));
+        let failed = run_scenario(&binary, name, doc);
+        if failed.is_empty() {
+            proof::prove(&format!("api-contract-conformance/{}/{name}", c.scenarios));
+        }
+        faults.extend(failed);
     }
     eprintln!("{}: {} scenarios, {requests} requests", c.tag, list.len());
     assert!(
@@ -1743,7 +1750,11 @@ pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
     let mut requests = 0;
     for (name, doc) in &list {
         requests += doc["requests"].as_array().map_or(0, Vec::len);
-        faults.extend(run_scenario(&binary, name, doc));
+        let failed = run_scenario(&binary, name, doc);
+        if failed.is_empty() {
+            proof::prove(&format!("api-contract-conformance/m2m/scenarios/{name}"));
+        }
+        faults.extend(failed);
     }
     eprintln!("m2m-non-tph: {} scenarios, {requests} requests", list.len());
     assert!(

@@ -13,4 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="../MetaObjects.Render/MetaObjects.Render.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../TestSupport/Proof.cs" Link="TestSupport/Proof.cs" />
+  </ItemGroup>
 </Project>

@@ -17,6 +17,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
+
+private val reportingProof = Proof.proveTogether("codegen-noop/reporting", 11)
 
 /**
  * FR-044 — what the reporting vocabulary generates in Kotlin, and what stays INERT.
@@ -138,6 +141,7 @@ class ReportingInertTest {
         for (report in SOURCELESS_REPORTS) {
             assertFalse(with.any { (path, text) -> report in path || report in text }, "$report leaked into security tests")
         }
+        reportingProof.run()
     }
 
     @Test
@@ -156,6 +160,7 @@ class ReportingInertTest {
         }
         val differing = without.keys.filter { it != schema && without[it] != with[it] }
         assertTrue(differing.isEmpty(), "$differing differ once reporting nodes are declared")
+        reportingProof.run()
     }
 
     @Test
@@ -164,6 +169,7 @@ class ReportingInertTest {
         val info = GENERATOR_REGISTRY.getValue(DocsSiteInert.GENERATOR)
         val problems = DocsSiteInert.check(emit("without", listOf(info)), emit("with", listOf(info)), setOf("object", "dimension", "measure", "segment"))
         assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+        reportingProof.run()
     }
 
     /** What a generator may add for the with-model: one file of the view-backed report, from five generators, and each report's names. */
@@ -178,6 +184,7 @@ class ReportingInertTest {
             .sorted()
         assertEquals(listOf("DailyRevenue", "ProgramCatalogue", "ProgramEngagement", "StoreTotals"), reports)
         assertFalse(load("without").metaObjects.any { it.subType == MetaObject.SUBTYPE_REPORT })
+        reportingProof.run()
     }
 
     @Test
@@ -188,6 +195,7 @@ class ReportingInertTest {
             sameOrLeak(info.name, emit("without", listOf(info)), emit("with", listOf(info)), allowedFor(info))
         }
         assertTrue(leaks.isEmpty(), leaks.joinToString("\n"))
+        reportingProof.run()
     }
 
     @Test
@@ -196,6 +204,7 @@ class ReportingInertTest {
         val info = GENERATOR_REGISTRY.getValue(EXPOSED_TABLE)
         val added = emit("with", listOf(info)) - emit("without", listOf(info)).keys
         assertEquals(mapOf(STORE_TOTALS_TABLE_PATH to STORE_TOTALS_TABLE), added)
+        reportingProof.run()
     }
 
     @Test
@@ -206,6 +215,7 @@ class ReportingInertTest {
             val added = emit("with", listOf(info)).keys - emit("without", listOf(info)).keys
             assertEquals(path.split('|').toSet(), added, name)
         }
+        reportingProof.run()
     }
 
     @Test
@@ -220,6 +230,7 @@ class ReportingInertTest {
         val hits = files.filter { (path, text) -> "StoreTotals" in path || "StoreTotals" in text }.keys
         // report-export's shared writer names no report, so it is not among the hits.
         assertEquals(STORE_TOTALS_FILES.values.map { it.substringBefore('|') }.toSet(), hits)
+        reportingProof.run()
     }
 
     @Test
@@ -229,6 +240,7 @@ class ReportingInertTest {
         // silently; the list may only shrink.
         val threw = codeGenerators.filter { THREW in emit("without", listOf(it)) }.map { it.name }.sorted()
         assertEquals(emptyList(), threw)
+        reportingProof.run()
     }
 
     @Test
@@ -239,6 +251,7 @@ class ReportingInertTest {
         assertTrue(expected.size > 10, "only ${expected.size} files — the suite barely ran")
         val leak = sameOrLeak("combined", expected, emit("with", runnable), STORE_TOTALS_FILES.values.flatMap { it.split('|') }.toSet())
         assertTrue(leak == null, leak)
+        reportingProof.run()
     }
 
     /**
@@ -287,6 +300,7 @@ class ReportingInertTest {
         for (report in SOURCELESS_REPORTS) {
             assertFalse(actual.any { (path, text) -> report in path || report in text }, "$report is documented")
         }
+        reportingProof.run()
     }
 
     private companion object {

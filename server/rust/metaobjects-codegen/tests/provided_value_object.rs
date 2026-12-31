@@ -5,6 +5,9 @@
 //! checks missing/unmapped errors, verifies `@provided` enums work through the same setting, and
 //! compiles + runs the generated crates against hand-written external Rust crates.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 mod common;
 
 use std::collections::BTreeMap;
@@ -126,6 +129,7 @@ fn decision_table_matches_own_only_provided_predicate() {
     for (k, v) in expected_vos {
         assert_eq!(actual.get(k), Some(v), "mismatch for {k}");
     }
+    proof::prove_together("codegen-conformance/provided-value-object", 3);
 }
 
 #[test]
@@ -161,6 +165,7 @@ fn missing_or_unmapped_provided_packages_stops_and_names_vo_and_package() {
             && msg2.contains("providedPackages"),
         "expected error naming Money and acme::common; got: {msg2}"
     );
+    proof::prove_together("codegen-conformance/provided-value-object", 3);
 }
 
 #[test]
@@ -317,6 +322,7 @@ fn main() {
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr),
     );
+    proof::prove_together("codegen-conformance/provided-value-object", 3);
 }
 
 #[test]
@@ -692,4 +698,5 @@ fn main() {{
     common::copy_tree(&project.path().join("crates"), &ws.path().join("crates"));
     common::assert_formatted(&ws);
     assert_eq!(common::run_probe(&ws), "valid true\n");
+    proof::prove("codegen-conformance/provided-value-object-rules");
 }

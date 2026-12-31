@@ -38,6 +38,7 @@ public sealed class ApiContractM2mConformanceTest
         await using var server = await M2mGeneratedServerFactory.StartAsync(pg);
         await server.ApplySeedAsync(scenario.ExtraPostTags);
         await RunAsync(scenario, server.BaseUrl);
+        Proof.File(scenarioPath);
     }
 
     private static async Task RunAsync(ApiScenario scenario, string baseUrl)

@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readFileSync, writeFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -121,6 +122,7 @@ describe("output-prompt-conformance corpus", () => {
           expect([field, bad.includes(state as (typeof bad)[number])]).toEqual([field, false]);
         }
       }
+      proveCase(`output-prompt-conformance/${name}`);
     });
   }
 });

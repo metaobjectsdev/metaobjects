@@ -20,6 +20,9 @@ namespace MetaObjects.Codegen.Tests;
 /// </summary>
 public class CrossPackageBindingConformanceTests
 {
+    private static readonly Action Proven =
+        Proof.Together("codegen-conformance/cross-package-binding", 3);
+
     private static string FixtureDir()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -68,6 +71,7 @@ public class CrossPackageBindingConformanceTests
             Assert.True(bound is not null, $"{entry.Name} bound nothing");
             Assert.Equal(entry.Value.GetString(), bound!.ResolutionKey());
         }
+        Proven();
     }
 
     [Fact]
@@ -109,6 +113,7 @@ public class CrossPackageBindingConformanceTests
             Assert.True(reference is not null, $"{label} paired no identity.reference");
             Assert.Equal(expected.GetProperty("fkField").GetString(), reference!.Fields[0]);
         }
+        Proven();
     }
 
     private static Dictionary<string, string> Generated(MetaRoot root)
@@ -164,5 +169,6 @@ public class CrossPackageBindingConformanceTests
         Assert.Contains("l.HasOne<global::Acme.Gen.Label>().WithMany().HasForeignKey(j => j.LabelId)", dbContext);
         Assert.Contains("modelBuilder.Entity<global::Acme.Order>().HasOne<global::Acme.Gen.Customer>().WithMany().HasForeignKey(e => e.CustomerId)", dbContext);
         Assert.Contains("modelBuilder.Entity<global::A.Post>().HasOne<global::B.Tag>().WithMany().HasForeignKey(e => e.FeaturedTagId)", dbContext);
+        Proven();
     }
 }

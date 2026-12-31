@@ -5,6 +5,7 @@
 //   - Reading never resets counters; works with hand-written `timed()` calls alone.
 
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import Fastify from "fastify";
@@ -542,6 +543,7 @@ describe("shared timers-endpoint-conformance fixture", () => {
         if (c.expect.error !== undefined) {
           expect(res.json(), c.name).toEqual(c.expect.error);
         }
+        proveCase(`timers-endpoint-conformance/cases#${c.name}`);
       }
     } finally {
       await app.close();

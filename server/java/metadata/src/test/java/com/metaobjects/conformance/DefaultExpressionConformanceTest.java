@@ -20,6 +20,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
@@ -27,6 +28,8 @@ import static org.junit.Assert.assertNull;
 /** Cross-port corpus: which defaults are plain values and which the database works out
  *  ({@code fixtures/default-expression-conformance/}). */
 public class DefaultExpressionConformanceTest {
+
+    private static final Runnable PROOF = Proof.proveTogether("default-expression-conformance/expected", 4);
 
     private static final Path CORPUS =
         Path.of("..", "..", "..", "fixtures", "default-expression-conformance").toAbsolutePath().normalize();
@@ -54,6 +57,7 @@ public class DefaultExpressionConformanceTest {
         List<String> spellings = new ArrayList<>();
         for (JsonElement e : expected.getAsJsonArray("spellings")) spellings.add(e.getAsString());
         assertEquals(spellings, DatabaseDefault.SPELLINGS);
+        PROOF.run();
     }
 
     @Test
@@ -69,6 +73,7 @@ public class DefaultExpressionConformanceTest {
             assertEquals(name, plain.isJsonNull() ? null : plain.getAsString(), got == null ? null : got.toString());
             assertEquals(name, row.get("startingValue").getAsBoolean(), DatabaseDefault.hasStartingValue(field));
         }
+        PROOF.run();
     }
 
     @Test
@@ -76,6 +81,7 @@ public class DefaultExpressionConformanceTest {
         assertNull(sample().getMetaField("nowCall").getDefaultValue());
         assertNull(sample().getMetaField("randomUuid").getDefaultValue());
         assertEquals("Untitled()", sample().getMetaField("titleLooksLikeACall").getDefaultValue());
+        PROOF.run();
     }
 
     @Test
@@ -88,5 +94,6 @@ public class DefaultExpressionConformanceTest {
             got.add(f.message());
         }
         assertEquals(want, got);
+        PROOF.run();
     }
 }

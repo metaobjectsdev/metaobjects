@@ -23,6 +23,7 @@ public sealed class ApiContractApiSettingsConformanceTest
         await using var server = await ApiSettingsGeneratedServerFactory.StartAsync(pg);
         await server.ApplySeedAsync();
         await RunAsync(scenario, server.BaseUrl);
+        Proof.File(scenarioPath);
     }
 
     // The corpus cannot pin this: Java/Kotlin answer Spring's type-mismatch 400 and Python FastAPI's 422

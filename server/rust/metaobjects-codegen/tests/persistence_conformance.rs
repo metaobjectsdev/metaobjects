@@ -15,6 +15,9 @@
 //! run yet are in [`LEDGER`] with the reason; the ledger only shrinks, because a scenario on it
 //! that passes fails the test until it is taken off.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 mod common;
 
 use std::collections::BTreeMap;
@@ -693,5 +696,10 @@ fn the_persistence_corpus_reads_and_writes_through_the_generated_store_on_postgr
         ledgered.len()
     );
     assert!(report.is_empty(), "{}", report.join("\n"));
+    for name in all.keys() {
+        if !failing.contains_key(name) && !ledgered.contains_key(name.as_str()) {
+            proof::prove(&format!("persistence-conformance/queries/{name}"));
+        }
+    }
     drop(pg);
 }

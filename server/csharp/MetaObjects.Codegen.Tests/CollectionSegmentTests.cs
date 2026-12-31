@@ -50,10 +50,16 @@ public class CollectionSegmentTests
         return r.Root.FindObject(name)!;
     }
 
+    private static readonly Action Proven =
+        Proof.Together("naming-conformance/collection-segments", ((System.Collections.IEnumerable)SegmentCases()).Cast<object>().Count());
+
     [Theory]
     [MemberData(nameof(SegmentCases))]
-    public void RoutePath_matches_the_shared_corpus(SegmentCase c) =>
+    public void RoutePath_matches_the_shared_corpus(SegmentCase c)
+    {
         Assert.Equal(c.Segment, CSharpNaming.RoutePath(Entity(c.Name, c.CollectionName, c.Pluralizer)));
+        Proven();
+    }
 
     [Fact]
     public void DbSetName_takes_the_configured_pluralizer_and_a_declared_name_wins()

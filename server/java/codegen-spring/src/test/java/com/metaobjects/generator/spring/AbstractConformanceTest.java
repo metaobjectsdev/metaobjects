@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -31,6 +32,8 @@ import static org.junit.Assert.assertTrue;
  * {@code BaseShape}) and one concrete entity ({@code Widget extends BaseShape}).</p>
  */
 public class AbstractConformanceTest extends SharedRegistryTestBase {
+    private static final Runnable PROOF = Proof.proveTogether("codegen-conformance/abstract", 6);
+
 
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
@@ -83,24 +86,28 @@ public class AbstractConformanceTest extends SharedRegistryTestBase {
     public void controllerSkipsAbstractEntities() throws Exception {
         Path out = run(new SpringControllerGenerator(), loadShared());
         assertAbstractSuppressed(out, "Controller");
+        PROOF.run();
     }
 
     @Test
     public void repositorySkipsAbstractEntities() throws Exception {
         Path out = run(new SpringRepositoryGenerator(), loadShared());
         assertAbstractSuppressed(out, "Repository");
+        PROOF.run();
     }
 
     @Test
     public void filterAllowlistSkipsAbstractEntities() throws Exception {
         Path out = run(new SpringFilterAllowlistGenerator(), loadShared());
         assertAbstractSuppressed(out, "FilterAllowlist");
+        PROOF.run();
     }
 
     @Test
     public void dtoSkipsAbstractEntitiesByDefault() throws Exception {
         Path out = run(new SpringDtoGenerator(), loadShared());
         assertAbstractSuppressed(out, "Dto");
+        PROOF.run();
     }
 
     // -------------------------------------------------------------------------
@@ -113,6 +120,7 @@ public class AbstractConformanceTest extends SharedRegistryTestBase {
         args.put("emitAbstractShapes", "false");
         Path out = run(new SpringDtoGenerator(), loadShared(), args);
         assertAbstractSuppressed(out, "Dto");
+        PROOF.run();
     }
 
     @Test
@@ -135,5 +143,6 @@ public class AbstractConformanceTest extends SharedRegistryTestBase {
         // Concrete entity still emits its record.
         assertTrue("WidgetDto.java MUST be emitted (concrete entity)",
             Files.exists(pkgDir.resolve("WidgetDto.java")));
+        PROOF.run();
     }
 }

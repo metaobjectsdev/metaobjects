@@ -88,6 +88,7 @@ public sealed class ValidationConformanceTests
         Assert.True(valid == expectValid,
             $"case '{caseName}': expected valid={expectValid} but got valid={valid}; " +
             $"errors=[{string.Join("; ", results.Select(r => r.ErrorMessage))}]");
+        Proof.Case($"validation-conformance/cases#{caseName}");
     }
 
     private const string DefaultEntity = "Account";

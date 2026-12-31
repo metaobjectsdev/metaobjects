@@ -34,6 +34,7 @@ from metaobjects.codegen.generators.router_generator import SORT_DECLARED
 
 from . import api_contract_assertions
 from .generated_router_app import build_generated_app
+from tests.proof import prove_scenario
 
 
 def _find_corpus_root(start: Path | None = None) -> Path:
@@ -91,6 +92,7 @@ def test_api_contract_generated_scenario(scenario_name: str, scenario: dict[str,
         _REPO.seed(_SEED_ROWS)
     for req in scenario.get("requests", []):
         _run_request(_CLIENT, scenario_name, req)
+    prove_scenario(scenario_name, _CORPUS / "scenarios")
 
 
 @pytest.mark.parametrize(
@@ -106,6 +108,7 @@ def test_api_contract_declared_sort_scenario(scenario_name: str, scenario: dict[
         _DECLARED_REPO.seed(_SEED_ROWS)
     for req in scenario.get("requests", []):
         _run_request(_DECLARED_CLIENT, scenario_name, req)
+    prove_scenario(scenario_name, _CORPUS / "declared-sort" / "scenarios")
 
 
 def _run_request(client: TestClient, scenario_name: str, req: dict[str, Any]) -> None:

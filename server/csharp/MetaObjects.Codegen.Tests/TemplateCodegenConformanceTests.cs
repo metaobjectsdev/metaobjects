@@ -69,6 +69,7 @@ public class TemplateCodegenConformanceTests
                 Assert.True(
                     File.ReadAllText(Path.Combine(expected, rel)) == File.ReadAllText(Path.Combine(outDir, rel)),
                     $"byte mismatch in {rel}");
+            Proof.Case("template-codegen-conformance/spec");
         }
         finally
         {

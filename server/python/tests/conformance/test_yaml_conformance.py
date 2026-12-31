@@ -35,6 +35,7 @@ from metaobjects.source.error_source import (
 from metaobjects.super_resolve import resolve_supers
 from metaobjects.loader.resolve_references import resolve_references
 from metaobjects.loader.validation_passes import run_validations
+from tests.proof import prove_case
 
 # Full default provider set: core types + DB-domain (@column / @dbColumnType) +
 # documentation + template/output domain (@xmlText). The coerced-in-string fixtures
@@ -231,3 +232,5 @@ def test_yaml_conformance(fix: YamlFixture) -> None:
             f"--- want ---\n{want}\n"
             f"--- got ---\n{canonical}"
         )
+    if fix.name not in _FR5A_ENVELOPE_DRIFT_FIXTURES:
+        prove_case(f"yaml-conformance/{fix.name}")

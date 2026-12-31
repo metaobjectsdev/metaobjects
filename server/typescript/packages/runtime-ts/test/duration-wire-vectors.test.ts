@@ -4,6 +4,7 @@
 // interval text and stores microseconds on SQLite, D1 and MySQL. No database.
 
 import { describe, test, expect } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -31,6 +32,7 @@ const { wire, codecs } = JSON.parse(
 const PRECISION = "6";
 
 describe("duration wire vectors (production helpers)", () => {
+  const provedWire = proveTogether("duration-wire/vectors#wire", Object.values(wire).flat().length);
   for (const v of [...wire.parse, ...wire.precision.map((p) => ({ in: p.in, out: p.out[PRECISION]! }))]) {
     test(`parse ${v.in} -> ${v.out}`, () => {
       expect(DURATION_RE.test(v.in)).toBe(true);
@@ -39,6 +41,7 @@ describe("duration wire vectors (production helpers)", () => {
       expect(durationToWire(v.in)).toBe(v.out);
       // the canonical form is itself accepted, and is a fixed point
       expect(canonicalDuration(v.out)).toBe(v.out);
+      provedWire();
     });
   }
   for (const text of wire.refused) {
@@ -47,6 +50,7 @@ describe("duration wire vectors (production helpers)", () => {
       expect(parseDurationLiteral(text)).toBeUndefined();
       expect(canonicalDuration(text)).toBeUndefined();
       expect(parseDurationInput(text)).toBeUndefined();
+      provedWire();
     });
   }
   for (const v of codecs.postgres) {

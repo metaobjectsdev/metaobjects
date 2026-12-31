@@ -2,6 +2,7 @@
 // that shares a table migrates to one, and any other pair is refused with the difference named.
 
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { InMemoryStringSource, MetaDataLoader } from "@metaobjectsdev/metadata";
@@ -24,6 +25,7 @@ describe("buildExpectedSchema: shared-table conformance", () => {
       const build = () => buildExpectedSchema(root, { dialect: "postgres" });
       if (c.shares) {
         expect(build().tables.map((t) => t.name).sort()).toEqual(["customers", "orders"]);
+        proveCase(`shared-table-conformance/cases#${c.name}`);
         return;
       }
       let refusal: unknown;
@@ -33,6 +35,7 @@ describe("buildExpectedSchema: shared-table conformance", () => {
       expect(message).toContain("ERR_DUPLICATE_SQL_NAME");
       expect(collisions.find((x) => x.name === "orders")?.storageDifferences).toEqual(c.differences ?? []);
       for (const d of c.differences ?? []) expect(message).toContain(d);
+      proveCase(`shared-table-conformance/cases#${c.name}`);
     });
   }
 });

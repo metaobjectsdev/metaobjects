@@ -69,6 +69,7 @@ public class CheckConstraintConformanceTests
         Assert.Equal(expected.Keys.OrderBy(k => k), actual.Keys.OrderBy(k => k));
         foreach (var (table, checks) in expected)
             Assert.Equal(checks, actual[table]);
+        Proof.Case($"check-constraint-conformance/{Path.GetFileNameWithoutExtension(file)}");
     }
 
     [Fact]

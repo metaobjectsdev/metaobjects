@@ -48,4 +48,14 @@ of it is an adopter defect: do NOT flag its absence.
 - **MySQL as a codegen dialect** (available in TypeScript). `meta migrate` does not own a MySQL schema in any port; the project keeps the DDL.
 - **MySQL in the runtime data-access tier** (available in TypeScript, Java, Kotlin and Python). C# has no ObjectManager: its generated EF Core code reaches MySQL through the project's EF provider. Rust's store crates run on Postgres and SQLite only, so a hand-written MySQL data-access layer there is expected.
 - **Cloudflare D1 as a migration target** (available in TypeScript). Codegen's `dialect` is `sqlite` for D1 (`d1` is refused there); `migrate.dialect: "d1"` targets it. Do NOT recommend porting D1 support to other languages.
+- **A second check of the stored row before a guarded write (`rowCheck`)** (available in TypeScript). Only TypeScript generates it. Every other port refuses the setting, so the check belongs in the application's own policy there.
+- **Tenant scoping of generated reads and writes (the `tenancy` block)** (available in TypeScript). Only TypeScript generates it. Every other port refuses a model with a `tenancy` block, so hand-written tenant filters are expected there.
+- **Database CHECK constraints from the model's validators** (available in TypeScript and C#). `meta migrate` writes the constraints for a database any port uses; a port that declares no constraint in its own generated model is not a finding.
+- **The column length of an enum stored as text (`enums.maxLength`)** (available in TypeScript, C#, Java and Kotlin). Python and Rust put no column length in generated code, so the length lives in the project's own migrations.
+- **A project template that reads the documentation view, with pages and assets** (available in TypeScript). Run the template with the Node `meta` CLI, which reads the same model.
+- **Reading a published model from a package manager (`verify --deps`)** (available in TypeScript). Run `npx meta deps sync` and `npx meta deps check`. The port's own check compares a dependency it can reach by `path`, and reads the committed snapshot of any other.
+- **One layout for every model file (`fmt`)** (available in TypeScript, C#, Java, Kotlin and Python). Run `npx meta fmt`: a model file reads the same in every language.
+- **Rewriting a model that an older release accepted (`meta upgrade`)** (available in TypeScript). Run `npx meta upgrade`: a model file reads the same in every language.
+- **Advice in `verify` about names and deprecations in the model** (available in TypeScript and C#). Run `npx meta verify`: the advice is about the model, not about one language's code.
+- **Advice in `verify` about a hidden field the API still accepts** (available in TypeScript). Run `npx meta verify`: the advice is about the model, not about one language's code.
 <!-- shared:end port-gaps-rust -->

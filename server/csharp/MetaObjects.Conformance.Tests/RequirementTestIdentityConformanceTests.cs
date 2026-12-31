@@ -200,6 +200,7 @@ public class RequirementTestIdentityConformanceTests
             .Select(p => $"{p.First} <> {p.Second}")
             .ToList();
         Assert.Equal(wantedCollisions, actualCollisions);
+        Proof.File(caseDir);
     }
 
     // ----------------------------------------------------------------------------------------

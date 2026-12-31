@@ -75,6 +75,7 @@ public class ConformanceTests
         Assert.True(
             status is "pass" or "known-gap",
             $"{fix.Name} [{status}]: {detail}");
+        if (status == "pass") Proof.Case($"conformance/{fix.Name}");
     }
 
     // -------------------------------------------------------------------------

@@ -123,14 +123,22 @@ export function commitNotVersionOnly(sha) {
   return notVersionOnly(read, bumps);
 }
 
+/** The checked-out commit and what `findGreen` reads about it. */
+export function releaseCommitReader() {
+  return {
+    sha: git("rev-parse", "HEAD").trim(),
+    ref: process.env.GITHUB_REF_NAME ?? git("rev-parse", "--abbrev-ref", "HEAD").trim(),
+    commits: {
+      runs: readLocalCiRuns,
+      parent: (/** @type {string} */ at) => parents(at)[0] ?? null,
+      versionOnly: commitNotVersionOnly,
+    },
+  };
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
-  const sha = git("rev-parse", "HEAD").trim();
-  const ref = process.env.GITHUB_REF_NAME ?? git("rev-parse", "--abbrev-ref", "HEAD").trim();
-  const verdict = findGreen(sha, ref, {
-    runs: readLocalCiRuns,
-    parent: (at) => parents(at)[0] ?? null,
-    versionOnly: commitNotVersionOnly,
-  });
+  const { sha, ref, commits } = releaseCommitReader();
+  const verdict = findGreen(sha, ref, commits);
   if ("refusal" in verdict) {
     console.error(`✗ not publishing: ${verdict.refusal}`);
     process.exit(1);

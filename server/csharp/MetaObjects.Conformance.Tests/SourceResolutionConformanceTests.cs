@@ -150,6 +150,7 @@ public class SourceResolutionConformanceTests
                         Assert.Equal(c.ExpectError.Value.GetString(), coded.Code.ToString());
                     }
                 }
+                Proof.Case($"source-resolution-conformance/cases#{name}");
                 return;
             }
 
@@ -169,6 +170,7 @@ public class SourceResolutionConformanceTests
             // ResolveCollection's own de-duplication, so the RAW list count must be
             // asserted too, before it is thrown away by the ToHashSet conversion.
             Assert.Equal(c.ExpectFiles!.Length, raw.Count);
+            Proof.Case($"source-resolution-conformance/cases#{name}");
         }
         finally
         {

@@ -12,6 +12,7 @@
 // broken). One Postgres testcontainer per scenario (full isolation).
 
 import { describe, test } from "bun:test";
+import { proveFile } from "@metaobjectsdev/conformance/proof";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -72,4 +73,5 @@ async function runScenario(
     assertResponse(scenario.name, req, res.status, body);
     contractCheck(req, res.status, bodyText);
   }
+  proveFile(scenario.sourcePath);
 }

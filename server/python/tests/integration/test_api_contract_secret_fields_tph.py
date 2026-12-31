@@ -23,6 +23,7 @@ from fastapi.testclient import TestClient
 
 from . import api_contract_assertions
 from .generated_tph_app import build_generated_tph_app
+from tests.proof import prove_scenario
 
 
 def _find_dir(start: Path | None = None) -> Path:
@@ -69,3 +70,4 @@ def test_api_contract_secret_fields_tph_scenario(scenario_name: str, scenario: d
             status=response.status_code,
             body=parsed,
         )
+    prove_scenario(scenario_name, _DIR / "scenarios")

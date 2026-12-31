@@ -15,6 +15,7 @@ import pytest
 from metaobjects.core_types import core_providers
 from metaobjects.fmt import format_file
 from metaobjects.provider import compose_registry
+from tests.proof import prove_case
 
 
 def _corpus_root() -> Path:
@@ -52,3 +53,4 @@ def test_fixture(name: str) -> None:
         assert not result.ok, "expected a skip, but formatting succeeded"
         skip = json.loads(expected_skip_path.read_text(encoding="utf-8"))
         assert result.overlay == (skip["reason"] == "overlay")
+    prove_case(f"fmt-conformance/{name}")

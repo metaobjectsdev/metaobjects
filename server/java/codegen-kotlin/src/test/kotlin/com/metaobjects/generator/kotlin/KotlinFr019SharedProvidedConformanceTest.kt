@@ -24,6 +24,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
+
+private val sharedEnumProof = Proof.proveTogether("codegen-conformance/shared-provided-enum", 8)
+
+private val providedVoProof = Proof.proveTogether("codegen-conformance/provided-value-object", 4)
 
 /**
  * Cross-port FR-019 conformance (Kotlin). Loads the shared fixture
@@ -78,6 +83,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        sharedEnumProof.run()
     }
 
     @Test
@@ -92,6 +98,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        sharedEnumProof.run()
     }
 
     /**
@@ -126,6 +133,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        sharedEnumProof.run()
     }
 
     @Test
@@ -133,6 +141,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         val ex = assertThrows<RuntimeException> { generate(null) }
         assertTrue(ex.message?.contains("Currency") == true,
             "error must name the provided enum Currency; was: ${ex.message}")
+        sharedEnumProof.run()
     }
 
     // =========================================================================
@@ -205,6 +214,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        sharedEnumProof.run()
     }
 
     // =========================================================================
@@ -236,6 +246,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        sharedEnumProof.run()
     }
 
     @Test
@@ -256,6 +267,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        sharedEnumProof.run()
     }
 
     @Test
@@ -280,6 +292,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        sharedEnumProof.run()
     }
 
     // =========================================================================
@@ -343,6 +356,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        providedVoProof.run()
     }
 
     @Test
@@ -433,6 +447,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        providedVoProof.run()
     }
 
     @Test
@@ -458,6 +473,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        providedVoProof.run()
     }
 
     @OptIn(org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class)
@@ -603,6 +619,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        providedVoProof.run()
     }
 
     @OptIn(org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class)
@@ -649,6 +666,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        Proof.proveCase("codegen-conformance/provided-value-object-rules")
     }
 
     @OptIn(org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class)

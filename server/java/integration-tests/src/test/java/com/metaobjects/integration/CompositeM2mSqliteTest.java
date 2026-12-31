@@ -51,6 +51,7 @@ import java.util.Map;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -61,6 +62,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * driven through Java OMDB {@link M2MResolver} against a real SQLite database.
  */
 final class CompositeM2mSqliteTest {
+
+    private static final Runnable PROVEN = Proof.proveTogether("persistence-conformance/composite-m2m", 2);
 
     private static SqliteDatabase sqlite;
     private static MetaDataLoader loader;
@@ -130,6 +133,7 @@ final class CompositeM2mSqliteTest {
                 assertEquals(want, names, "case " + caseName);
             }
         }
+        PROVEN.run();
     }
 
     @Test
@@ -339,6 +343,7 @@ final class CompositeM2mSqliteTest {
         } finally {
             deleteTree(genRoot);
         }
+        PROVEN.run();
     }
 
     private static List<String> extractNames(JsonNode arr) {

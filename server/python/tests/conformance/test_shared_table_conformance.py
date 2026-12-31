@@ -11,6 +11,7 @@ import pytest
 from metaobjects import MetaDataLoader
 from metaobjects.loader.sources import InMemoryStringSource
 from metaobjects.shared_table import shared_table_base
+from tests.proof import prove_case
 
 CORPUS = next(
     p / "fixtures" / "shared-table-conformance"
@@ -35,3 +36,4 @@ def test_the_extension_shares_the_table_when_the_corpus_says_so(case: dict[str, 
     obj = next(o for o in result.root.own_children() if o.name == "OrderListing")
     owner = shared_table_base(obj)
     assert (owner.name if owner else None) == ("Order" if case["shares"] else None)
+    prove_case(f"shared-table-conformance/cases#{case['name']}")

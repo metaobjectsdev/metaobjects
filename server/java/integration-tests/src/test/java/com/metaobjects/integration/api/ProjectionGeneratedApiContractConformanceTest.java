@@ -1,5 +1,6 @@
 package com.metaobjects.integration.api;
 
+import com.metaobjects.testsupport.Proof;
 import com.metaobjects.integration.api.ApiContractScenarios.ApiRequest;
 import com.metaobjects.integration.api.ApiContractScenarios.ApiScenario;
 import com.metaobjects.integration.api.generated.GeneratedProjectionControllerHarness;
@@ -83,6 +84,7 @@ final class ProjectionGeneratedApiContractConformanceTest {
                     }
                 }
             }
+            Proof.proveFile(Path.of(scenario.sourcePath()));
         });
     }
 }

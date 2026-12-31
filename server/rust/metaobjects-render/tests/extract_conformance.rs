@@ -3,6 +3,9 @@
 //! dirty model reply) and `expected.json` (`empty`, per-path `states`, `malformedRequired`,
 //! and the data as dotted leaf paths). Numbers compare within 1e-9, as every runner does.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -238,4 +241,8 @@ fn extract_conformance_corpus() {
         failures.len(),
         failures.join("\n")
     );
+    for d in &dirs {
+        let name = d.file_name().unwrap().to_string_lossy();
+        proof::prove(&format!("extract-conformance/{name}"));
+    }
 }

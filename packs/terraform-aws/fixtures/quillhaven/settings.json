@@ -1,0 +1,61 @@
+{
+  "extends": "../../../delivery/fixtures/quillhaven/setups/a/settings.json",
+  "targets": {
+    "aws-eu-west": {
+      "accountId": "111122223333",
+      "vpc": "quillhaven-production",
+      "subnets": "Tier=private",
+      "loadBalancer": "quillhaven-apps",
+      "stateBucket": "quillhaven-terraform-state",
+      "deployRole": "quillhaven-deploy",
+      "alarmTopic": "quillhaven-on-call"
+    },
+    "aws-eu-central": {
+      "accountId": "111122223333",
+      "vpc": "quillhaven-production",
+      "subnets": "Tier=private",
+      "loadBalancer": "quillhaven-apps",
+      "stateBucket": "quillhaven-terraform-state",
+      "stateRegion": "eu-west-1",
+      "deployRole": "quillhaven-deploy",
+      "alarmTopic": "quillhaven-on-call"
+    },
+    "aws-us-east": {
+      "accountId": "111122223333",
+      "vpc": "quillhaven-production",
+      "subnets": "Tier=private",
+      "loadBalancer": "quillhaven-apps",
+      "stateBucket": "quillhaven-terraform-state",
+      "stateRegion": "eu-west-1",
+      "deployRole": "quillhaven-deploy",
+      "alarmTopic": "quillhaven-on-call"
+    },
+    "aws-us-west": {
+      "accountId": "111122223333",
+      "vpc": "quillhaven-production",
+      "subnets": "Tier=private",
+      "loadBalancer": "quillhaven-apps",
+      "stateBucket": "quillhaven-terraform-state",
+      "stateRegion": "eu-west-1",
+      "deployRole": "quillhaven-deploy",
+      "alarmTopic": "quillhaven-on-call"
+    },
+    "aws-lower-eu": {
+      "accountId": "444455556666",
+      "vpc": "quillhaven-lower",
+      "subnets": "Tier=private",
+      "loadBalancer": "quillhaven-lower-apps",
+      "stateBucket": "quillhaven-lower-terraform-state",
+      "deployRole": "quillhaven-lower-deploy"
+    },
+    "aws-lower-us": {
+      "accountId": "444455556666",
+      "vpc": "quillhaven-lower",
+      "subnets": "Tier=private",
+      "loadBalancer": "quillhaven-lower-apps",
+      "stateBucket": "quillhaven-lower-terraform-state",
+      "stateRegion": "eu-west-1",
+      "deployRole": "quillhaven-lower-deploy"
+    }
+  }
+}

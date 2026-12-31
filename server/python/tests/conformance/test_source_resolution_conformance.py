@@ -12,6 +12,7 @@ import pytest
 
 from metaobjects.config.source_resolver import resolve_collection
 from metaobjects.errors import ParseError
+from tests.proof import prove_case
 
 _CORPUS = (
     Path(__file__).resolve().parents[4]
@@ -81,6 +82,7 @@ def test_source_resolution_conformance(case: dict, tmp_path: Path) -> None:
             resolve_collection(resolve_from)
         if isinstance(expected, str):
             assert e.value.code.value == expected
+        prove_case(f"source-resolution-conformance/cases#{case['name']}")
         return
 
     # `expectFiles` is project-root-relative even when `resolveFrom` points
@@ -95,6 +97,7 @@ def test_source_resolution_conformance(case: dict, tmp_path: Path) -> None:
     # resolve_collection's own de-duplication, so the RAW list length must be
     # asserted too, before it is thrown away by the set conversion.
     assert len(raw) == len(case["expectFiles"])
+    prove_case(f"source-resolution-conformance/cases#{case['name']}")
 
 
 def test_cli_falls_back_to_neutral_config(tmp_path: Path, monkeypatch) -> None:

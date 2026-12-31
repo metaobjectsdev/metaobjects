@@ -3,6 +3,7 @@
  * (`fixtures/hidden-field-writable-conformance/`) and CLI end-to-end check.
  */
 import { afterAll, describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -47,6 +48,7 @@ describe("hidden-field-writable conformance corpus", () => {
         construct: f.construct,
       }));
       expect(got).toEqual(expected.findings);
+      proveCase(`hidden-field-writable-conformance/${name}`);
     });
   }
 });

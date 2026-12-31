@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -102,6 +103,7 @@ describe("verify-conformance corpus", () => {
       expect([...actual].sort(bySortKey)).toEqual([...expected].sort(bySortKey));
       // determinism: identical across runs.
       expect(verify(template, fields, verifyOpts)).toEqual(actual);
+      proveCase(`verify-conformance/${name}`);
     });
   }
 });

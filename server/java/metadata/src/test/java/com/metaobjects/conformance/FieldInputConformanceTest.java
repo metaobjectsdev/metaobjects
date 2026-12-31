@@ -17,6 +17,7 @@ import org.junit.Test;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 
@@ -58,5 +59,6 @@ public class FieldInputConformanceTest {
             assertEquals(label + " create (owner)", row.get("create").getAsBoolean(), FieldInput.takesInput(obj, field, InputMode.CREATE));
             assertEquals(label + " update (owner)", row.get("update").getAsBoolean(), FieldInput.takesInput(obj, field, InputMode.UPDATE));
         }
+        Proof.proveFile(CORPUS.resolve("expected.json"));
     }
 }

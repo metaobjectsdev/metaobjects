@@ -7,6 +7,7 @@
 // Generated lane only — see the corpus README. One Postgres testcontainer per scenario.
 
 import { describe, test } from "bun:test";
+import { proveFile } from "@metaobjectsdev/conformance/proof";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { API_CONTRACT_API_SETTINGS_DIR, API_CONTRACT_API_SETTINGS_SCENARIOS_DIR } from "../src/paths.ts";
@@ -55,4 +56,5 @@ async function runScenario(scenario: ApiScenario, server: GeneratedApiSettingsSe
     }
     assertResponse(scenario.name, req, res.status, body);
   }
+  proveFile(scenario.sourcePath);
 }

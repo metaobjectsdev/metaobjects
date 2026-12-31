@@ -18,15 +18,23 @@ from metaobjects.codegen.runtime.decimal_wire import (
     to_wire,
     WireOutput,
 )
+from tests.proof import prove_together
 
 _VECTORS = json.loads(
     (Path(__file__).resolve().parents[4] / "fixtures" / "decimal-wire" / "vectors.json").read_text()
 )
 
 
+_format_passed = prove_together("decimal-wire/vectors#format", len(_VECTORS["format"]))
+_parse_passed = prove_together("decimal-wire/vectors#parse", len(_VECTORS["parse"]))
+_filteroperand_passed = prove_together("decimal-wire/vectors#filterOperand", len(_VECTORS["filterOperand"]))
+_double15_passed = prove_together("decimal-wire/vectors#double15", len(_VECTORS["double15"]))
+
+
 @pytest.mark.parametrize("v", _VECTORS["format"], ids=lambda v: v["in"])
 def test_format(v: dict[str, str]) -> None:
     assert format_decimal(Decimal(v["in"])) == v["out"]
+    _format_passed()
 
 
 def _body_value(text: str) -> object:
@@ -43,6 +51,7 @@ def test_parse_body(v: dict[str, object]) -> None:
         assert raw is None
     else:
         assert parse_decimal(raw) == Decimal(str(v["value"]))
+    _parse_passed()
 
 
 @pytest.mark.parametrize("v", _VECTORS["filterOperand"], ids=lambda v: repr(v["text"]))
@@ -52,11 +61,13 @@ def test_parse_filter_operand(v: dict[str, object]) -> None:
             parse_decimal_operand(str(v["text"]))
     else:
         assert parse_decimal_operand(str(v["text"])) == Decimal(str(v["value"]))
+    _filteroperand_passed()
 
 
 @pytest.mark.parametrize("v", _VECTORS["double15"], ids=lambda v: v["double"])
 def test_double15(v: dict[str, str]) -> None:
     assert format_decimal(decimal_from_double15(float(v["double"]))) == v["out"]
+    _double15_passed()
 
 
 def test_a_body_number_is_never_a_float() -> None:

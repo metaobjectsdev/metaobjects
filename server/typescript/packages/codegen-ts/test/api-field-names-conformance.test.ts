@@ -3,6 +3,7 @@
 // checks database column names, round-trips JSON preserving original wire names,
 // and refuses post-escape parameter collisions naming both fields.
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import ts from "typescript";
@@ -37,6 +38,7 @@ function collectTsFiles(dir: string): string[] {
 }
 
 describe("api-field-names conformance (TypeScript)", () => {
+  const proved = proveTogether("api-field-names-conformance/payload", 2);
   test("loads, generates, compiles, preserves DB columns, and round-trips original wire names", async () => {
     const modelJson = readFileSync(join(CORPUS, "model", "meta.api-fields.json"), "utf8");
     const loaded = await new MetaDataLoader().load([
@@ -96,6 +98,7 @@ describe("api-field-names conformance (TypeScript)", () => {
     for (const [field, expectedCol] of Object.entries(PAYLOAD.expectedColumns)) {
       expect(recordNamesMod.RecordNames.fields[field]?.column).toBe(expectedCol);
     }
+    proved();
   });
 
   test("refuses post-escape parameter collision naming both fields", async () => {
@@ -128,5 +131,6 @@ describe("api-field-names conformance (TypeScript)", () => {
     expect(errMsg).toContain(
       "Rename one if the names are yours. If they come from an outside API, rename one field in the model and set @jsonName on it to keep its JSON name.",
     );
+    proved();
   });
 });

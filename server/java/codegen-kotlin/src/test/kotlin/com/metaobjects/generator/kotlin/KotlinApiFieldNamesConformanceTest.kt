@@ -14,6 +14,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
 
 /**
  * Kotlin lane of `fixtures/api-field-names-conformance`: loads, generates (Entity, ExposedTable,
@@ -95,6 +96,7 @@ class KotlinApiFieldNamesConformanceTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        Proof.proveCase("api-field-names-conformance/payload")
     }
 
     @Test

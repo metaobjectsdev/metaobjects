@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readdirSync, readFileSync, statSync, cpSync, rmSync } from "node:fs";
 import { join, resolve, relative } from "node:path";
 import { runGen, defineConfig, parseTemplateSpec, templateSpecToGenerators } from "../../src/index.js";
@@ -62,8 +63,10 @@ async function runCase(caseDir: string): Promise<void> {
 describe("template-codegen conformance (TS)", () => {
   test("spec.json over metadata/ matches expected/ byte-for-byte", async () => {
     await runCase(CORPUS);
+    proveCase("template-codegen-conformance/spec");
   });
   test("docs-view/: the docs view scopes, {path}, subDir, assets and the link check", async () => {
     await runCase(join(CORPUS, "docs-view"));
+    proveCase("template-codegen-conformance/docs-view");
   });
 });

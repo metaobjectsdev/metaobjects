@@ -17,7 +17,7 @@
 #   scripts/ci-local.sh              # FULL parity: all-port conformance + full Java
 #                                    #   reactor + drift/mutation gates + docker
 #                                    #   integration suite + the cube and estate live
-#                                    #   checks.
+#                                    #   checks + the Terraform check.
 #                                    #   Run before a PR or tag.
 #   scripts/ci-local.sh --quick      # FAST inner-loop tier: the cheap TS-centric
 #                                    #   gates only (leak-scan, pom parity, fixture-
@@ -100,6 +100,16 @@
 #                                    #            install or build. Its own lane, dropped by
 #                                    #            --quick and --no-integration as cube is;
 #                                    #            local-ci.yml's packs job runs it
+#                                    #   terraform → the terraform-aws pack's committed
+#                                    #            Terraform (scripts/terraform-check.sh):
+#                                    #            format, validation and plans against a
+#                                    #            mocked AWS, in a container without network,
+#                                    #            after one that downloads the provider. No
+#                                    #            AWS account. Needs docker only. BLOCKING
+#                                    #            or a CANARY as packs is. Its own lane,
+#                                    #            dropped by --quick and --no-integration as
+#                                    #            cube is; pr-ci.yml's terraform job and
+#                                    #            local-ci.yml's packs job run it
 #                                    #   packs  → the independent packs under packs/
 #                                    #            (ADR-0069): per pack with a TypeScript
 #                                    #            port, its typecheck, its pinned
@@ -157,7 +167,7 @@
 # (default 3, or fewer when MO_CI_CPUS is below 3): java (the reactor, which already holds every java/kotlin conformance
 # class), python, mutation, csharp, rust, ts, ts-integ, java-integ and kotlin-integ (both
 # after java, which installs the jars they read), showcase (after java and csharp), cube,
-# estate and gates. Each lane writes to its own log; the log prints as one block when the lane
+# estate, terraform and gates. Each lane writes to its own log; the log prints as one block when the lane
 # ends, so output never interleaves. The summary lists every step with its time, the
 # slowest steps and each lane's wall time. Every step still runs and still fails the
 # run; only the order changes. --quick and --only run serially as before.
@@ -214,6 +224,11 @@
 # scripts/bench-load/README.md). The CI jobs that run a conformance gate set it and upload
 # the directory as the conformance-metrics-* artifact.
 #
+# MO_CI_PROOF_DIR=<dir> makes every language's shared test runners write one line per case that
+# passed into <dir>/<language>.tsv (ADR-0078). pr-ci.yml and local-ci.yml set it, and their last job
+# joins the lines with the list of what each language can do:
+#   node scripts/port-answers.mjs --proof <dir> --ports "ts java python csharp rust"
+#
 # Set MO_CI_LIST_ONLY=1 to print the steps that would run (given the current
 # flags) and exit 0 without running anything — useful for verifying section
 # selection without waiting for tests to complete.
@@ -229,7 +244,8 @@
 # --no-integration only for the lanes that have no docker half) · conformance.yml (--only gates /
 # ts-fast / csharp / java-fast / python / rust, and java-slow for the reactor, all with
 # --no-integration) · integration-tests.yml (--integration-only, one job per lane) ·
-# local-ci.yml (one job per lane, or per --java-shard for java-slow; its packs job also runs estate).
+# local-ci.yml (one job per lane, or per --java-shard for java-slow; its packs job also runs estate and
+# terraform).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -237,6 +253,12 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # (conf_metric). A directory that cannot be made turns recording off, never the run.
 if [ -n "${MO_CI_METRICS_DIR:-}" ]; then
   MO_CI_METRICS_DIR="$(mkdir -p "$MO_CI_METRICS_DIR" 2>/dev/null && cd "$MO_CI_METRICS_DIR" && pwd)" || MO_CI_METRICS_DIR=""
+fi
+# The same for the proof lines, except that a directory that cannot be made stops the run: lost lines
+# would read as untested features.
+if [ -n "${MO_CI_PROOF_DIR:-}" ]; then
+  MO_CI_PROOF_DIR="$(mkdir -p "$MO_CI_PROOF_DIR" && cd "$MO_CI_PROOF_DIR" && pwd)" || { echo "cannot create MO_CI_PROOF_DIR" >&2; exit 2; }
+  export MO_CI_PROOF_DIR
 fi
 cd "$ROOT"
 # shellcheck source=scripts/lib/java-shards.sh
@@ -251,8 +273,8 @@ while [ $# -gt 0 ]; do
     --no-integration) NO_INTEG=1 ;;
     --integration-only) INTEG_ONLY=1 ;;
     --only) shift; case "${1:-}" in
-        gates|leak-scan|ts|ts-fast|ts-unit|ts-slow|mutation|java|java-fast|java-slow|python|csharp|rust|cube|estate|packs) ONLY="$ONLY ${1}" ;;
-        *) echo "--only expects gates|leak-scan|ts|ts-fast|ts-unit|ts-slow|mutation|java|java-fast|java-slow|python|csharp|rust|cube|estate|packs, got '${1:-}'" >&2; exit 2 ;;
+        gates|leak-scan|ts|ts-fast|ts-unit|ts-slow|mutation|java|java-fast|java-slow|python|csharp|rust|cube|estate|terraform|packs) ONLY="$ONLY ${1}" ;;
+        *) echo "--only expects gates|leak-scan|ts|ts-fast|ts-unit|ts-slow|mutation|java|java-fast|java-slow|python|csharp|rust|cube|estate|terraform|packs, got '${1:-}'" >&2; exit 2 ;;
       esac ;;
     --java-shard) shift; JAVA_SHARD="${1:-}"
       if [ -z "$JAVA_SHARD" ] || ! java_shard_steps "$JAVA_SHARD" >/dev/null; then
@@ -618,6 +640,12 @@ gate_assess_prompt() { node scripts/build-assess-prompt.mjs --out /dev/null && n
 # skill text may not state a port status the shared list does not confirm.
 gate_agent_context_shared() { bun server/typescript/packages/sdk/scripts/build-agent-context-shared.ts --check; }
 
+# Every generator, model word, setting, command and shared test folder is in the one list, each gap in
+# it has a state and a reason, and nobody typed "works" (ADR-0078). Whether a language that ran has a
+# passing case is the last job's question (port-answers.mjs --proof), because only that job sees every
+# language's lines.
+gate_port_answers() { bun scripts/build-port-answers.ts --check && bun test ./scripts/port-answers.test.ts; }
+
 # ── peer ranges must have a finite upper bound ────────────────────────────────
 # An open `>=` peer silently accepts a future breaking major. `@tanstack/react-table:
 # ">=8.20.0"` accepted v9 — a rewrite that deleted useReactTable/getCoreRowModel, both
@@ -764,7 +792,7 @@ gate_site_reference() { bun_install && bun scripts/build-site-reference.ts --che
 # exercised) are the ones worth a test at all. See scripts/maven-coordinate.mjs.
 # And the publish workflows' tag check (scripts/check-release-tag.mjs), whose test also reads
 # each real manifest, so a layout change fails here rather than on a release tag.
-gate_release_tag() { bun test scripts/finish-release.test.ts scripts/eject-release-gate.test.ts scripts/npm-candidate.test.ts && node scripts/test-maven-coordinate.mjs && node scripts/test-prerelease-version.mjs && node scripts/test-check-release-tag.mjs && node scripts/test-changelog-promote.mjs && node scripts/test-release-branch.mjs && node scripts/test-release-ci.mjs && node scripts/test-lock-versions.mjs && node scripts/test-npm-tarballs.mjs && node scripts/test-npm-dist-tag.mjs && node scripts/test-npm-route.mjs && node scripts/test-check-release-ci.mjs && node scripts/test-rust-release.mjs && bash tools/prerelease/test-prerelease-link.sh && bash tools/prerelease/test-estate-run.sh; }
+gate_release_tag() { bun test scripts/finish-release.test.ts scripts/eject-release-gate.test.ts scripts/answers-release-gate.test.ts scripts/npm-candidate.test.ts && node scripts/test-maven-coordinate.mjs && node scripts/test-prerelease-version.mjs && node scripts/test-check-release-tag.mjs && node scripts/test-changelog-promote.mjs && node scripts/test-release-branch.mjs && node scripts/test-release-ci.mjs && node scripts/test-lock-versions.mjs && node scripts/test-npm-tarballs.mjs && node scripts/test-npm-dist-tag.mjs && node scripts/test-npm-route.mjs && node scripts/test-check-release-ci.mjs && node scripts/test-rust-release.mjs && bash tools/prerelease/test-prerelease-link.sh && bash tools/prerelease/test-estate-run.sh; }
 
 # ── repo-root scripts/ typechecks ─────────────────────────────────────────────
 # `bun test` transpiles per file and never typechecks, and `bun run
@@ -913,6 +941,31 @@ run_packs_steps() {
       step_canary "pack $n (canary)" "pack $n canary: red against core's tree (non-blocking, ADR-0069; fix it in the pack's own PR)" gate_pack_ts "$n"
     fi
   done
+}
+
+# The Terraform check: the terraform-aws pack's committed output, given to Terraform. It blocks when
+# the packs lane would for that pack, or when the change touches the check itself.
+run_terraform_lane() {
+  if ! docker info >/dev/null 2>&1; then
+    echo "" >&2
+    echo "  ════════════════════════════════════════════════════════════════════════" >&2
+    echo "  TERRAFORM CHECK NOT RUN: docker is DOWN. No generated Terraform was checked." >&2
+    echo "  Start docker and run: scripts/ci-local.sh --only terraform" >&2
+    echo "  ════════════════════════════════════════════════════════════════════════" >&2
+    if [ "$STRICT" -eq 1 ]; then
+      record FAIL 0 "terraform check (docker down, strict)"
+    else
+      record SKIP 0 "terraform check (docker down)"
+    fi
+    return 0
+  fi
+  local paths=""
+  if [ "${MO_CI_PACKS_BLOCKING:-0}" = "1" ] || ! paths="$(packs_changed_paths)" \
+     || grep -qE '^(packs/terraform-aws/|scripts/terraform-check\.sh$)' <<<"$paths"; then
+    step "terraform check (mocked plans)" scripts/terraform-check.sh
+  else
+    step_canary "terraform check (canary)" "terraform check canary: red with no change to the pack (non-blocking, ADR-0069; fix it in the pack's own PR)" scripts/terraform-check.sh
+  fi
 }
 
 # ── forward scaffolding: a requirement may come BEFORE its vocabulary ──────────
@@ -1887,6 +1940,7 @@ run_gates_bun() {
   if want gates; then step_if bun "peer-range bounds"            gate_peer_ranges;            fi
   if want gates; then step_if bun "owned template copies current" gate_owned_template_copies; fi
   if want gates; then step_if bun "skills share one source"      gate_agent_context_shared;   fi
+  if want gates; then step_if bun "every language has an answer" gate_port_answers;          fi
   if want gates; then step_if bun "reference templates lint"     gate_reference_templates_lint; fi
   if want gates; then step_if bun "shipped doc examples load"    gate_doc_examples;           fi
   if want gates; then step_if bun "guide commands paste clean"   gate_guide_commands;         fi
@@ -1949,6 +2003,7 @@ lane_ts_integ() {
 }
 lane_cube() { [ "$NO_INTEG" -eq 0 ] && run_cube_lane; return 0; }
 lane_estate() { [ "$NO_INTEG" -eq 0 ] && run_estate_lane; return 0; }
+lane_terraform() { [ "$NO_INTEG" -eq 0 ] && run_terraform_lane; return 0; }
 lane_csharp() {
   if want csharp; then step_if dotnet "conformance: csharp" gate_conf_csharp; fi
   if want csharp; then step_if dotnet "export surface (csharp)" gate_export_surface_csharp; fi
@@ -2165,6 +2220,7 @@ if [ "${MO_CI_LIST_ONLY:-0}" = "1" ]; then
   run_integration_for() { local label="$1"; shift; local r; for r in "$@"; do echo "  + integration-tests ($r)"; done; }
   run_cube_lane() { echo "  + cube-model live check (Cube + Postgres)"; }
   run_estate_lane() { echo "  + estate check (generated test stacks)"; }
+  run_terraform_lane() { echo "  + terraform check (mocked plans)"; }
   start_pg_sidecar() { :; }
   use_pg_sidecar() { :; }
   echo "Steps that would run:"
@@ -2267,14 +2323,15 @@ elif [ "$PARALLEL" -eq 0 ]; then
   if [ "$QUICK" -eq 1 ]; then
     echo ""
     echo "── ⊘ --quick: SKIPPING the other-language ports (csharp/java/python/kotlin/rust),"
-    echo "        the full Java reactor, the docker integration suite, and the cube and"
-    echo "        estate live checks. Run the full \`scripts/ci-local.sh\` (no flag) before opening/merging"
+    echo "        the full Java reactor, the docker integration suite, the cube and"
+    echo "        estate live checks, and the Terraform check. Run the full \`scripts/ci-local.sh\` (no flag) before opening/merging"
     echo "        a PR or tagging."
     record SKIP 0 "csharp/java/python/kotlin/rust conformance (--quick)"
     record SKIP 0 "java-reactor (--quick)"
     record SKIP 0 "integration-tests (--quick)"
     record SKIP 0 "cube-model live check (--quick)"
     record SKIP 0 "estate check (--quick)"
+    record SKIP 0 "terraform check (--quick)"
   else
     # Heavy tier for --only — other-language ports + full reactor + docker integration.
     #
@@ -2333,6 +2390,7 @@ elif [ "$PARALLEL" -eq 0 ]; then
         run_cube_lane
       fi
       in_lane estate             && run_estate_lane
+      in_lane terraform          && run_terraform_lane
     fi
     if in_lane_any java java-slow && [ "${MO_CI_LIST_ONLY:-0}" != "1" ]; then run_java_test_list; fi
   fi
@@ -2391,6 +2449,7 @@ else
   lane packs        ""            run_packs_steps
   lane cube         ""            lane_cube
   lane estate       ""            lane_estate
+  lane terraform    ""            lane_terraform
   lane gates        ""            lane_gates
 
   run_or_list_lanes

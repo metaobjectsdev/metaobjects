@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -43,6 +44,8 @@ import static org.junit.Assert.assertTrue;
  * {@code expected-bindings.json}, then the generated controller and repository text.
  */
 public class CrossPackageBindingConformanceTest extends SharedRegistryTestBase {
+    private static final Runnable PROOF = Proof.proveTogether("codegen-conformance/cross-package-binding", 4);
+
 
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
@@ -109,6 +112,7 @@ public class CrossPackageBindingConformanceTest extends SharedRegistryTestBase {
             checked++;
         }
         assertEquals(6, checked);
+        PROOF.run();
     }
 
     @Test
@@ -156,6 +160,7 @@ public class CrossPackageBindingConformanceTest extends SharedRegistryTestBase {
             checked++;
         }
         assertEquals(4, checked);
+        PROOF.run();
     }
 
     @Test
@@ -174,6 +179,7 @@ public class CrossPackageBindingConformanceTest extends SharedRegistryTestBase {
         assertTrue(References.refTarget(labelsRel, MetaRelationship.ATTR_OBJECT_REF) == label);
         assertTrue(References.lookupCanonical(loader.getRoot(),
             customerRel.getMetaAttr(MetaRelationship.ATTR_OBJECT_REF).getValueAsString()) == customer);
+        PROOF.run();
     }
 
     private Map<String, String> generateAll(MetaDataLoader loader) throws IOException {
@@ -222,5 +228,6 @@ public class CrossPackageBindingConformanceTest extends SharedRegistryTestBase {
                 assertFalse(f.getKey() + " must not mention " + wrong, f.getValue().contains(wrong));
             }
         }
+        PROOF.run();
     }
 }

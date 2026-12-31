@@ -1,5 +1,8 @@
 //! Shared conformance and edge-case tests for `metaobjects::timers_endpoint` (`GET /timers`).
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -148,6 +151,7 @@ fn rust_timers_endpoint_matches_every_shared_conformance_case() {
             }
             other => panic!("unexpected status {other}"),
         }
+        proof::prove(&format!("timers-endpoint-conformance/cases#{name}"));
     }
 }
 

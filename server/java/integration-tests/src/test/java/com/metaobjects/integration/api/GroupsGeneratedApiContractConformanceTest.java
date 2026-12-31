@@ -1,5 +1,6 @@
 package com.metaobjects.integration.api;
 
+import com.metaobjects.testsupport.Proof;
 import com.metaobjects.integration.api.ApiContractScenarios.ApiRequest;
 import com.metaobjects.integration.api.ApiContractScenarios.ApiScenario;
 import com.metaobjects.integration.api.generated.GeneratedGroupsControllerHarness;
@@ -62,6 +63,7 @@ final class GroupsGeneratedApiContractConformanceTest {
                 Object parsed = HARNESS.parseBody(res.body());
                 ApiContractAssertions.assertResponse(scenario.name(), req, res.status(), parsed);
             }
+            Proof.proveFile(Path.of(scenario.sourcePath()));
         });
     }
 }

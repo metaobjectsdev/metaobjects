@@ -12,6 +12,7 @@
 // META_WRITE_FK_INDEXES=1 bun test test/foreign-key-index-conformance.test.ts
 
 import { describe, test, expect } from "bun:test";
+import { proveFile } from "@metaobjectsdev/conformance/proof";
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
@@ -51,6 +52,7 @@ describe("foreign-key-index-conformance — the indexes migrate.foreignKeyIndexe
       const path = join(CORPUS, c.file);
       if (process.env["META_WRITE_FK_INDEXES"] === "1") writeFileSync(path, JSON.stringify(actual, null, 2) + "\n");
       expect(actual).toEqual(JSON.parse(readFileSync(path, "utf8")));
+      proveFile(join(CORPUS, c.file));
     });
   }
 
@@ -77,6 +79,7 @@ describe("foreign-key-index-conformance — the indexes migrate.foreignKeyIndexe
       const path = join(CORPUS, c.declared);
       if (process.env["META_WRITE_FK_INDEXES"] === "1") writeFileSync(path, JSON.stringify(actual, null, 2) + "\n");
       expect(actual).toEqual(JSON.parse(readFileSync(path, "utf8")));
+      proveFile(join(CORPUS, c.declared));
     });
   }
 

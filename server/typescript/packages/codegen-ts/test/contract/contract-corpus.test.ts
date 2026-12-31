@@ -5,6 +5,7 @@
 // bytes hold; the validators prove stock tools take them.
 
 import { describe, expect, test } from "bun:test";
+import { proveFile, proveTogether } from "@metaobjectsdev/conformance/proof";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ContractEmitError } from "../../src/contract/contract-errors.js";
@@ -53,11 +54,13 @@ describe("the contract corpus", () => {
           thrown = e;
         }
         expect(contractErrorOf(thrown)?.message).toBe(readFileSync(errorFile, "utf8").trimEnd());
+        proveFile(c.dir);
       });
       continue;
     }
 
     describe(c.name, () => {
+      const proved = proveTogether(`contract-conformance/${c.name}`, 7);
       const written = contractTree(c);
 
       test(`writes the golden tree (regenerate with ${CONTRACT_SCRIPT})`, async () => {
@@ -65,6 +68,7 @@ describe("the contract corpus", () => {
         const tree = await written;
         expect([...tree.keys()].sort()).toEqual([...expected.keys()].sort());
         for (const [path, content] of tree) expect(content, path).toBe(expected.get(path)!);
+        proved();
       });
 
       test("every canonical schema compiles in strict Ajv, every $ref resolved", async () => {
@@ -72,6 +76,7 @@ describe("the contract corpus", () => {
         expect(canonical.size).toBeGreaterThan(0);
         const ajv = ajvOver([...canonical.values()]);
         for (const [path, schema] of canonical) expect(ajv.getSchema(schema["$id"] as string), path).toBeDefined();
+        proved();
       });
 
       test("every strict schema compiles, and holds to the subset", async () => {
@@ -81,11 +86,13 @@ describe("the contract corpus", () => {
           expect(ajv.compile(schema), path).toBeDefined();
           expect(strictViolations(schema), path).toEqual([]);
         }
+        proved();
       });
 
       test("the document is valid OpenAPI 3.1", async () => {
         const doc = documents(await written, (p) => p === OPENAPI_FILE).get(OPENAPI_FILE)!;
         expect(await openApiErrors(doc)).toEqual([]);
+        proved();
       });
 
       test("the document is a valid schema set: every component compiles in Ajv", async () => {
@@ -97,11 +104,13 @@ describe("the contract corpus", () => {
         for (const name of Object.keys(schemas)) {
           expect(ajv.compile({ $ref: `openapi#/components/schemas/${name}` }), name).toBeDefined();
         }
+        proved();
       });
 
       test("every $ref in the document has a component behind it", async () => {
         const doc = documents(await written, (p) => p === OPENAPI_FILE).get(OPENAPI_FILE)!;
         expect(danglingRefs(doc)).toEqual([]);
+        proved();
       });
 
       test("every operation has a unique operationId", async () => {
@@ -110,6 +119,7 @@ describe("the contract corpus", () => {
           .flatMap((item) => Object.values(item).map((op) => op.operationId))
           .filter((id) => id !== undefined);
         expect(new Set(ids).size).toBe(ids.length);
+        proved();
       });
     });
   }

@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { extract } from "../../src/extract/extract.js";
@@ -250,6 +251,7 @@ describe("extract-conformance corpus", () => {
 
       // data leaf-set exhaustive (no extras, none missing)
       expect(Object.keys(actualLeaves).sort()).toEqual(Object.keys(expected.data).sort());
+      proveCase(`extract-conformance/${caseName}`);
     });
   }
 });

@@ -14,6 +14,8 @@ import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
 import java.nio.file.Files
 import java.util.stream.Stream
+import com.metaobjects.testsupport.Proof
+import java.nio.file.Path
 
 /**
  * The Kotlin GENERATED lane of the declared-operations api-contract sub-corpus
@@ -37,6 +39,7 @@ internal class OperationsGeneratedApiContractConformanceTest {
                 val body = HARNESS.parseBody(res.body)
                 ApiContractAssertions.assertResponse(scenario.name, req, res.status, body)
             }
+            Proof.proveFile(Path.of(scenario.sourcePath))
         }
     }
 

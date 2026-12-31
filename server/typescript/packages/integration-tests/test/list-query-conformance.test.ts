@@ -14,6 +14,7 @@
 // cross-port contract.
 
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isMetaObject, type MetaObject } from "@metaobjectsdev/metadata";
@@ -85,6 +86,7 @@ describe("list-query-conformance", async () => {
     test(`${c.group}/${c.name}`, () => {
       expect(c.expect).toBeDefined();
       expect(answer(c.query, filter, sort, fields)).toEqual(c.expect as NonNullable<ParseCase["expect"]>);
+      proveCase(`list-query-conformance/cases#${c.name}`);
     });
   }
 });

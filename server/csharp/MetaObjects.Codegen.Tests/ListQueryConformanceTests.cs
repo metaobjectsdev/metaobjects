@@ -64,6 +64,7 @@ public class ListQueryConformanceTests
         var expected = c["expect"]!;
         Assert.True(JsonNode.DeepEquals(expected, actual),
             $"{name} ({c["query"]}):\n  expected {expected.ToJsonString()}\n  actual   {actual.ToJsonString()}");
+        Proof.Case($"list-query-conformance/cases#{name}");
     }
 
     private static JsonNode Reparse(object value) => JsonNode.Parse(JsonSerializer.Serialize(value))!;

@@ -26,6 +26,7 @@ from metaobjects.render import (
     VerifyError,
     verify,
 )
+from tests.proof import prove_case
 
 # The stable verify codes a fixture may legitimately expect
 # (documented in fixtures/conformance/ERROR-CODES.json). Anything else is a typo.
@@ -151,3 +152,4 @@ def test_verify_conformance(name: str) -> None:
         )
         == actual
     )
+    prove_case(f"verify-conformance/{name}")

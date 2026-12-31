@@ -2,6 +2,9 @@
 //! libraries: the shared config-block corpora plus the behaviour the source
 //! resolution corpus cannot express.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -116,6 +119,12 @@ fn api_block_corpus() {
         let err = parse("api", &c["api"]).expect_err(name);
         assert_eq!(err.code, ERR_BAD_ATTR_VALUE, "{name}");
     }
+    for c in doc["cases"].as_array().unwrap() {
+        let name = c["name"].as_str().unwrap();
+        proof::prove(&format!(
+            "api-contract-conformance/api-settings/config-blocks#{name}"
+        ));
+    }
 }
 
 #[test]
@@ -198,6 +207,10 @@ fn wire_block_corpus() {
     for c in doc["invalid"].as_array().unwrap() {
         let name = c["name"].as_str().unwrap();
         assert!(parse("wire", &c["wire"]).is_err(), "{name}");
+    }
+    for c in doc["cases"].as_array().unwrap() {
+        let name = c["name"].as_str().unwrap();
+        proof::prove(&format!("wire-conformance/config-blocks#{name}"));
     }
 }
 

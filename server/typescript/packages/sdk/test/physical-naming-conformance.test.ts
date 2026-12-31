@@ -4,6 +4,7 @@
 // functions codegen, `meta migrate` and the ObjectManager call.
 
 import { beforeEach, describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -101,6 +102,7 @@ describe("physical-naming conformance (ADR-0058)", () => {
       const root = await loadCorpusModel();
       root.physicalNaming = physicalNamingFromConfig(ConfigSchema.parse(configFor(c.naming)));
       assertNames(root, c);
+      proveCase(`naming-conformance/physical-names/cases#${c.name}`);
     });
   }
 

@@ -43,6 +43,10 @@ export const EJECT_MANIFEST = "fixtures/generator-registry-conformance/registry.
  */
 const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+|(?:a|b|rc)\d+)?$/;
 
+/** True for text that is a version a release script accepts. */
+/** @type {(version: string) => boolean} */
+export const isVersion = (version) => VERSION.test(version);
+
 /** True for a version with a prerelease suffix, which the gate lets through. */
 /** @type {(version: string) => boolean} */
 export const isPrerelease = (version) => VERSION.exec(version)?.[1] !== undefined;
@@ -99,7 +103,7 @@ export function ejectReleaseRefusalAt(version, root) {
 // ── CLI ───────────────────────────────────────────────────────────────────────
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const version = process.argv[2];
-  if (version === undefined || !VERSION.test(version)) {
+  if (version === undefined || !isVersion(version)) {
     console.error("usage: node scripts/eject-release-gate.mjs <version>   (e.g. 1.1.0, 1.1.0-rc.3, or PyPI's 1.1.0rc3)");
     process.exit(2);
   }

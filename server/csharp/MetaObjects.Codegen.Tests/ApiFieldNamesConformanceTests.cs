@@ -88,6 +88,7 @@ public class ApiFieldNamesConformanceTests
         {
             Assert.Equal(kv.Value!.GetValue<string>(), colsByField[kv.Key]);
         }
+        Proof.Case("api-field-names-conformance/payload");
     }
 
     [Fact]

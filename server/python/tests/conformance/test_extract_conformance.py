@@ -26,6 +26,7 @@ from metaobjects.render.extract import (
     Tolerance,
     extract,
 )
+from tests.proof import prove_case
 
 
 def _find_corpus() -> Path:
@@ -224,3 +225,4 @@ def test_classification_and_canonical_value_match(case_name: str) -> None:
             assert str(act) == str(exp), (
                 f"{case_name} data[{path}]: expected {exp!r} got {act!r}"
             )
+    prove_case(f"extract-conformance/{case_name}")

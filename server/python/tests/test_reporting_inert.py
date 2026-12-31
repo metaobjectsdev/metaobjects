@@ -41,6 +41,7 @@ from metaobjects.meta.core.object.object_constants import OBJECT_SUBTYPE_REPORT
 from metaobjects.meta.core.reporting.meta_measure import MetaMeasure
 from metaobjects.meta.core.reporting.report_accessors import report_spine
 from metaobjects.shared.base_types import TYPE_MEASURE, TYPE_OBJECT
+from tests.proof import prove_together
 
 MODELS = Path(__file__).parents[3] / "fixtures" / "codegen-noop" / "reporting"
 THREW = "<threw>"
@@ -68,6 +69,9 @@ def _code_generators() -> list[GeneratorEntry]:
     return [e for e in list_generators() if e.layer != "docs" and e.name != "security-tests"]
 
 
+_passed = prove_together("codegen-noop/reporting", 7 + len(_code_generators()))
+
+
 def test_security_tests_list_the_served_report_route_and_no_sourceless_report(tmp_path: Path) -> None:
     entry = next(e for e in list_generators() if e.name == "security-tests")
     without = _emit("without", [entry], tmp_path / "a")
@@ -77,6 +81,7 @@ def test_security_tests_list_the_served_report_route_and_no_sourceless_report(tm
     assert "/api/store_totals" not in without["test_security.py"]
     for sourceless in ("DailyRevenue", "ProgramEngagement", "ProgramCatalogue"):
         assert sourceless not in with_["test_security.py"]
+    _passed()
 
 
 def _load(variant: str):
@@ -133,6 +138,7 @@ def test_the_with_model_really_carries_the_vocabulary() -> None:
     ]
     assert [m.name for m in defaulted] == ["avgDaysPerStarter"]
     assert not any(o.sub_type == OBJECT_SUBTYPE_REPORT for o in _objects("without"))
+    _passed()
 
 
 @pytest.mark.parametrize("entry", _code_generators(), ids=lambda e: e.name)
@@ -146,6 +152,7 @@ def test_generator_emits_the_same_files_with_and_without_reporting_nodes(
     # adds exactly its own files, and only for the generators Table E names.
     assert sorted(actual) == sorted([*expected, *added])
     assert {k: v for k, v in actual.items() if k not in added} == expected
+    _passed()
 
 
 def test_every_runnable_generator_in_one_run_emits_the_same_files(tmp_path: Path) -> None:
@@ -163,6 +170,7 @@ def test_every_runnable_generator_in_one_run_emits_the_same_files(tmp_path: Path
     assert sorted(set(actual) - set(expected)) == added
     assert set(expected) <= set(actual)
     assert {k: v for k, v in actual.items() if k in expected} == expected
+    _passed()
 
 
 def _api_docs(variant: str) -> dict[str, str]:
@@ -203,6 +211,7 @@ def test_api_docs_gain_only_the_served_report() -> None:
     for name in expected:
         if name not in ("README.md", "AGENT-API.md"):
             assert actual[name] == expected[name], name
+    _passed()
 
 
 def test_exactly_these_generators_cannot_run_from_a_bare_model(tmp_path: Path) -> None:
@@ -214,6 +223,7 @@ def test_exactly_these_generators_cannot_run_from_a_bare_model(tmp_path: Path) -
         if THREW in _emit("without", [e], tmp_path / f"probe-{i}")
     )
     assert threw == []
+    _passed()
 
 
 def test_a_selection_of_only_unserved_reports_generates_their_names_and_nothing_else(
@@ -240,6 +250,7 @@ def test_a_selection_of_only_unserved_reports_generates_their_names_and_nothing_
     assert any(
         w.startswith("No entities to generate") and "object.report" in w for w in result.warnings
     ), result.warnings
+    _passed()
 
 
 def test_a_selection_of_only_reports_generates_the_served_one_and_their_names(tmp_path: Path) -> None:
@@ -253,3 +264,4 @@ def test_a_selection_of_only_reports_generates_the_served_one_and_their_names(tm
     assert names == sorted(
         {"__init__.py", "report_export_writer.py", *(f for files in REPORT_FILES.values() for f in files)}
     )
+    _passed()
