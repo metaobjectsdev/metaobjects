@@ -25,7 +25,8 @@ on a live system is in the table under [What has been proven](#what-has-been-pro
 | `@metaobjectsdev/pack-cloudflare` | [Cloudflare](https://www.cloudflare.com) Workers and Pages: JavaScript Workers and static sites, not a Python or Java service |
 
 A seventh pack, `@metaobjectsdev/pack-files`, is about record files and has nothing to do with
-deployments ([its README](../../packs/files/README.md)). Each pack has its own version and works with
+deployments ([its README](../../packs/files/README.md)). Terraform for AWS has begun as an eighth,
+[`terraform-aws`](../../packs/terraform-aws/README.md): a preview that is not on npm yet and writes no apps. Each pack has its own version and works with
 `@metaobjectsdev/cli` 1.4.0 and later 1.x versions.
 
 **If your app uses MetaObjects 1.3.x, keep the deployment in its own `deployment/` folder.** The packs need 1.4.0 and

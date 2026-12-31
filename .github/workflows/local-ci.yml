@@ -529,6 +529,8 @@ jobs:
   # scripts, run against stand-ins for its CLIs (nothing reaches Railway). It is here rather than in a
   # job of its own because it needs no install or build and takes about three minutes. It reads only
   # the packs' committed output, so it can go red for that output and never for a core change.
+  # The TERRAFORM lane is here for the same reasons: the terraform-aws pack's committed output,
+  # checked by Terraform against a mocked AWS. It has no AWS account and applies nothing.
   packs:
     needs: detect
     if: contains(needs.detect.outputs.ports, 'ts')
@@ -551,7 +553,7 @@ jobs:
             ${{ runner.os }}-bun-
       - env:
           MO_CI_AFFECTED_BASE: ${{ github.event.before }}
-        run: scripts/ci-local.sh --only packs --only estate --strict-toolchains
+        run: scripts/ci-local.sh --only packs --only estate --only terraform --strict-toolchains
 
   notify:
     needs: [detect, gates, ts-fast, ts-unit, ts-slow, java-slow, python, csharp, rust, packs]
