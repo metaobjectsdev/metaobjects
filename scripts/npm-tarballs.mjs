@@ -4,6 +4,7 @@
 //   node scripts/npm-tarballs.mjs pack <dir>                 # one checked .tgz per package
 //   node scripts/npm-tarballs.mjs stage <dir> [--dry-run]    # STAGE those files; the owner approves
 //   node scripts/npm-tarballs.mjs publish <dir> [--dry-run]  # publish those files, in tier order
+//   node scripts/npm-tarballs.mjs publish <dir> [--dry-run] --candidate <X.Y.Z-rc.N>   # the same, to `rc`
 //
 // The default route is `stage` (docs/RELEASING.md): npm ends direct publishing with tokens that
 // bypass 2FA (target January 2027), so `scripts/release.mjs` packs with bun, uploads each file
@@ -59,6 +60,25 @@ export function packedProblems(manifest, name, version) {
 
 /** A release candidate goes to `next`; `latest` moves only for a full release. @param {string} version */
 export const distTag = (version) => (version.includes("-") ? "next" : "latest");
+
+/** @param {string} version a strict X.Y.Z-rc.N, with no leading zeros */
+export const isCandidate = (version) => /^(?:(?:0|[1-9]\d*)\.){2}(?:0|[1-9]\d*)-rc\.[1-9]\d*$/.test(version);
+
+/**
+ * The tag each packed file is published under. A run for a candidate publishes to `rc` and nothing
+ * else, and only files packed at exactly that version, so it cannot move `latest` or `next`.
+ *
+ * @param {readonly Packed[]} packed
+ * @param {string} [candidate] the version of the workflow's `candidate` input
+ * @returns {(p: Packed) => string}
+ */
+export function publishTag(packed, candidate) {
+  if (candidate === undefined) return (p) => distTag(p.version);
+  if (!isCandidate(candidate)) throw new Error(`${JSON.stringify(candidate)} is not a candidate version: expected X.Y.Z-rc.N`);
+  const other = packed.filter((p) => p.version !== candidate);
+  if (other.length > 0) throw new Error(`this run is for ${candidate}, but it packed ${other.map((p) => `${p.name}@${p.version}`).join(", ")}`);
+  return () => "rc";
+}
 
 /**
  * Whether this npm has the `stage` command. A feature probe, not a version table: `npm stage`
@@ -175,7 +195,7 @@ export function pack(dir) {
 }
 
 /** @param {string} name @returns {Promise<string[] | null>} */
-async function publishedVersions(name) {
+export async function publishedVersions(name) {
   const r = await fetch(`https://registry.npmjs.org/${name.replace("/", "%2f")}`, {
     headers: { accept: "application/vnd.npm.install-v1+json" }, signal: AbortSignal.timeout(15_000),
   });
@@ -272,12 +292,13 @@ export async function stage(dir, opts = {}) {
   return plan;
 }
 
-/** @param {string} dir @param {boolean} dryRun */
-async function publish(dir, dryRun) {
+/** @param {string} dir @param {boolean} dryRun @param {string} [candidate] */
+async function publish(dir, dryRun, candidate) {
   const npm = execFileSync("npm", ["--version"], { encoding: "utf8" }).trim();
   if (!npmSupportsTrustedPublishing(npm)) throw new Error(`npm ${npm} cannot publish with a trusted publisher; ${MIN_NPM.join(".")} or later can`);
   /** @type {Packed[]} */
   const packed = JSON.parse(readFileSync(join(dir, INDEX), "utf8"));
+  const tag = publishTag(packed, candidate);
   const published = new Map(await Promise.all(packed.map(async (p) => /** @type {const} */ ([p.name, await publishedVersions(p.name)]))));
   const plan = publishPlan(packed, published);
   for (const p of plan.skip) console.log(`  · ${p.name}@${p.version} is already on npm`);
@@ -288,19 +309,24 @@ async function publish(dir, dryRun) {
   // A dry run covers every file. --force skips npm's "already published" stop, which would
   // otherwise end a rehearsal on a released commit; with --dry-run nothing is uploaded.
   for (const p of dryRun ? packed : plan.publish) {
-    const args = ["publish", join(dir, p.file), "--access", "public", "--tag", distTag(p.version)];
+    const args = ["publish", join(dir, p.file), "--access", "public", "--tag", tag(p)];
     execFileSync("npm", dryRun ? [...args, "--dry-run", "--force"] : args, { stdio: "inherit" });
     console.log(`  ✓ ${p.name}@${p.version}${dryRun ? " (dry run, not published)" : ""}`);
   }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
-  const [mode, dir, flag] = process.argv.slice(2);
+  const [mode, dir, ...flags] = process.argv.slice(2);
+  // `--candidate <version>` comes last; an empty or missing version is refused, never ignored.
+  const at = flags.indexOf("--candidate");
+  const candidate = at === -1 ? undefined : flags.splice(at).slice(1).join(" ");
+  const flag = flags.length > 1 ? flags.join(" ") : flags[0];
   try {
+    if (candidate !== undefined && mode !== "publish") throw new Error("--candidate goes with publish only");
     if (mode === "pack" && dir && flag === undefined) pack(resolve(dir));
     else if (mode === "stage" && dir && (flag === undefined || flag === "--dry-run")) await stage(resolve(dir), { dryRun: flag === "--dry-run" });
-    else if (mode === "publish" && dir && (flag === undefined || flag === "--dry-run")) await publish(resolve(dir), flag === "--dry-run");
-    else throw new Error("usage: npm-tarballs.mjs pack <dir> | stage <dir> [--dry-run] | publish <dir> [--dry-run]");
+    else if (mode === "publish" && dir && (flag === undefined || flag === "--dry-run")) await publish(resolve(dir), flag === "--dry-run", candidate);
+    else throw new Error("usage: npm-tarballs.mjs pack <dir> | stage <dir> [--dry-run] | publish <dir> [--dry-run] [--candidate <X.Y.Z-rc.N>]");
   } catch (e) {
     console.error(`✗ ${e instanceof Error ? e.message : String(e)}`);
     process.exit(1);

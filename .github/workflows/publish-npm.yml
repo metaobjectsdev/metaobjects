@@ -18,6 +18,10 @@ name: publish-npm
 # WHICH packages, and in WHAT ORDER, comes from `scripts/publish-set.mjs`, never from a list here.
 # It publishes the versions COMMITTED at the checked-out commit.
 #
+# A RELEASE CANDIDATE is the one exception. With the `candidate` input set (for example
+# 1.4.1-rc.1), the pack job writes that version into its own copy of the lockstep packages and
+# commits nothing; the npm tag is then always `rc`, and `latest` and `next` stay where they are.
+#
 # Two jobs, so the one that installs dependencies and runs the build cannot publish:
 #   pack     builds, packs every package with bun, checks the packed files, rehearses the publish.
 #   publish  the only job with `id-token: write`; uploads the files `pack` made.
@@ -37,6 +41,11 @@ on:
         description: 'Build, pack, check and rehearse only; publish nothing'
         type: boolean
         default: true
+      candidate:
+        description: 'Release candidate to make from this commit, as X.Y.Z-rc.N, for the npm tag rc (blank = publish the committed version)'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -56,7 +65,9 @@ jobs:
       # The tag must name the version the manifest commits: these workflows publish the
       # manifest's version whatever tag started them (scripts/check-release-tag.mjs).
       - name: Tag matches the manifest version
-        run: node scripts/check-release-tag.mjs npm
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+        run: node scripts/check-release-tag.mjs npm "$CANDIDATE"
 
       # The tests must be green on this commit, or on the commit its version commits follow
       # (scripts/check-release-ci.mjs, the check `bun run release` makes too).
@@ -65,6 +76,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/check-release-ci.mjs
+
+      # On this runner only. Every later step reads the version from the manifests.
+      - name: Set the candidate version
+        if: ${{ inputs.candidate != '' }}
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+        run: node scripts/npm-candidate.mjs "$CANDIDATE"
 
       # A final version is not published while the eject pending list has entries
       # (ADR-0034 Amendment 8). A release candidate passes.
@@ -95,7 +113,9 @@ jobs:
         run: node scripts/npm-tarballs.mjs pack "${RUNNER_TEMP}/npm-packages"
 
       - name: Rehearse the publish (dry run)
-        run: node scripts/npm-tarballs.mjs publish "${RUNNER_TEMP}/npm-packages" --dry-run
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+        run: node scripts/npm-tarballs.mjs publish "${RUNNER_TEMP}/npm-packages" --dry-run ${CANDIDATE:+--candidate "$CANDIDATE"}
 
       - uses: actions/upload-artifact@v4
         with:
@@ -129,4 +149,6 @@ jobs:
       # npm versions are permanent. If this stops part way, use "Re-run failed jobs": it uploads the
       # same files and skips the packages that are already on npm.
       - name: Publish in tier order
-        run: node scripts/npm-tarballs.mjs publish "${RUNNER_TEMP}/npm-packages"
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+        run: node scripts/npm-tarballs.mjs publish "${RUNNER_TEMP}/npm-packages" ${CANDIDATE:+--candidate "$CANDIDATE"}

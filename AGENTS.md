@@ -64,8 +64,8 @@ locally — only a `NUGET_USER` username. npm publishes from the workstation by 
 with 2FA), with `publish-npm.yml` (trusted publishing) as a manual fallback that no tag triggers.
 PyPI publishes from `publish-python.yml` (OIDC trusted publishing, `pypi` environment) and Maven
 Central from `publish-java.yml` or a local deploy (see `docs/RELEASING.md`). `publish-python.yml` and
-`publish-java.yml` take no version override, so they publish the committed version; only
-`publish-csharp.yml` has a `version` input.
+`publish-java.yml` take no version override, so they publish the committed version;
+`publish-csharp.yml` has a `version` input, and `publish-npm.yml` a `candidate` input that makes an `X.Y.Z-rc.N` for the npm tag `rc`.
 (To toggle it: `gh api -X PUT repos/<owner>/<repo>/actions/permissions -F enabled=true` — `-F`
 for a TYPED boolean, since `-f` sends the string `"true"` and 422s.)
 
