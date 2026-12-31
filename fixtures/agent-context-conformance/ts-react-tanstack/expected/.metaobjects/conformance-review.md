@@ -254,7 +254,7 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
 - *Layers: model, api, service.* **Rule names** — hunt state, transition, permission and error-code names typed as string
   literals beside the generated constants.
 - *Layers: model, api, service.* **Contract types** — hunt hand-written input/output types for a declared operation.
-- *Layers: api, persistence.* **`object.report`** (`dimension.attribute`, `dimension.time`, `measure.aggregate`,
+- *Layers: model, api, persistence.* **`object.report`** (`dimension.attribute`, `dimension.time`, `measure.aggregate`,
   `measure.ratio`, `measure.derived`, `segment.filter`) — hunt a hand-written `GROUP BY` query
   or view with its own endpoint, a totals table assembled in application code, and a filter
   restated in several dashboards. A report with a read-only `source.rdb @kind: view` is

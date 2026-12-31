@@ -319,7 +319,7 @@ below say which ports generate from it.
   restated in several dashboards. A report with a read-only `source.rdb @kind: view` is
   lowered to a SQL view by `meta migrate` and served as one read-only list route (rows past a
   10,000 cap answer `report_too_large`); the web client gets a list hook, never a grid or form.
-  - **CALIBRATION — generated in TypeScript, C#, Java, Kotlin and Python; not in Rust.** Rust generates the report struct and `sqlx` store read, not a report HTTP route; serving a report there stays in application code.
+  - **CALIBRATION — available in TypeScript, C#, Java, Kotlin and Python; not in Rust.** Rust generates the report struct and `sqlx` store read, not a report HTTP route; serving a report there stays in application code.
 - **Report export** — hunt a hand-written CSV or spreadsheet writer over a report's rows that
   `?format=csv|json|xml` on the generated route replaces.
   - **CALIBRATION — generated in TypeScript, C#, Java, Kotlin and Python; not in Rust.** A port without the generator serves no report route either; a hand-written export there is expected.

@@ -107,7 +107,8 @@ those calls by hand (or resync an unmodified ejected copy with `eject --force`, 
    (for example `@metaobjectsdev/runtime-ts` in `dependencies`, `MetaObjects.AspNetCore`,
    `metaobjects-metadata` / `metaobjects-core-spring`, `metaobjects`).
 2. Add `"timers": { "generate": true }` and `"libraries": ["timers"]` to
-   `.metaobjects/config.json`, then regenerate.
+   `.metaobjects/config.json` (Java and Kotlin: declare `timers` under `<loader><libraries>` in
+   `pom.xml` instead of the `"libraries"` key), then regenerate.
 3. Mount the `GET /timers` read address with the environment variable name holding the secret.
 4. Find the calls in custom code that leave the process (HTTP clients, AI providers, own SQL,
    untimed generated database callers, queues, files) and long jobs.

@@ -203,7 +203,7 @@ the recommended tier, and `meta init` picks up from there.
 | Entities + fields | Yes | Yes | Yes | Yes | Yes | Yes |
 | Relationships + FK | Yes | Yes | Yes (composite-FK relationships omitted) | Yes | Loader yes; codegen partial | Loader + store yes; HTTP M:N pending |
 | Source kinds (`table` / `view`) | Yes | Yes | Yes | Yes | Loader yes; codegen partial | Loader + store yes; projection/report HTTP routes pending |
-| Source kinds (`storedProc` / `tableFunction` / `materializedView`) | Yes | Yes | Yes (storedProc generator) | Partial | Loader yes; codegen partial | Loader yes; no codegen |
+| Source kinds (`storedProc` / `tableFunction` / `materializedView`) | Yes | `materializedView` yes; `storedProc` / `tableFunction` loader only | `materializedView` and `storedProc` yes; `tableFunction` loader only | Yes | `materializedView` yes; `storedProc` / `tableFunction` loader only | Loader yes; no codegen |
 | `field.currency` / `field.enum` | Yes | Yes | Yes | Yes | Yes | Yes |
 | `field.object` + `@storage=flattened` | Yes | Yes | Yes (per-sub-field columns) | Yes (EF Core `OwnsOne`) | Loader yes; codegen partial | Loader + model yes; flattened refused in store |
 | Templates + render (FR-004) | Yes | Yes | Yes (wraps Java) | Yes | Yes | Yes |

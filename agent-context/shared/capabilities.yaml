@@ -906,7 +906,9 @@ rows:
     requirements: [reporting, objectReport, dimensionAttribute, dimensionTime, measureAggregate, measureRatio, measureDerived, segmentFilter]
     section: reporting
     types: [object.report, dimension.attribute, dimension.time, measure.aggregate, measure.ratio, measure.derived, segment.filter]
-    generators: [routes]
+    generators: [entity, routes]
+    ports: [typescript, csharp, java, kotlin, python]
+    evidence: [fixtures/api-contract-conformance/report]
     hunt: |-
       **`object.report`** (`dimension.attribute`, `dimension.time`, `measure.aggregate`,
       `measure.ratio`, `measure.derived`, `segment.filter`) — hunt a hand-written `GROUP BY` query
@@ -1358,9 +1360,6 @@ rows:
       hand-written search and OR-filter handling beside a generated list route. Java binds
       `ListQuery` for a consumer-implemented repository; Python's router parses the parameters
       and its default repository raises `UnsupportedListQuery` until implemented.
-    whenMissing: >-
-      Not generated in that port yet; hand-written search or OR-filter handling beside its
-      generated list route is expected there. Do NOT flag its absence.
   - id: orm-wiring
     capability: ORM tables and data-access wiring
     requirements: [dataAccess]
