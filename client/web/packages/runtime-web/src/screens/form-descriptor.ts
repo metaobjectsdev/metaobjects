@@ -2,7 +2,7 @@
 // Produces the same `WholeFormConfig`, `EntityMeta`, layout sections, joined to-one sections,
 // reference pickers, and `{ safeParse }` validator shapes that `codegen-ts-react` emits.
 
-import type { FormProblemSlot } from "./form-messages.js";
+import type { FormMoneyFormat, FormProblemSlot } from "./form-messages.js";
 import {
   AUTO_SET_ON_UPDATE, CARDINALITY_ONE, DB_COLUMN_TYPE_JSONB, DOC_ATTR_TITLE,
   FIELD_ATTR_AUTO_SET, FIELD_ATTR_DB_COLUMN_TYPE, FIELD_ATTR_DB_DEFAULT, FIELD_ATTR_DEFAULT,
@@ -80,6 +80,7 @@ export interface RuntimeJoinedSectionDescriptor {
   readonly targetUpdatePermission: string; readonly title: string; readonly editable: boolean;
   readonly entries: readonly RuntimeFormFieldEntry[]; readonly editableFields: readonly string[];
   readonly blankFields: readonly string[]; readonly fieldLabels: Readonly<Record<string, string>>;
+  readonly money?: Readonly<Record<string, FormMoneyFormat>> | undefined;
   readonly dependentRules: readonly DependentFieldRule[]; readonly updateSchema: RuntimeFormSchema;
 }
 
@@ -108,6 +109,7 @@ export interface RuntimeWholeFormConfig {
   readonly createEditableFields: readonly string[]; readonly updateEditableFields: readonly string[];
   readonly createBlankFields: readonly string[]; readonly updateBlankFields: readonly string[];
   readonly fieldLabels?: Readonly<Record<string, string>> | undefined;
+  readonly money?: Readonly<Record<string, FormMoneyFormat>> | undefined;
   readonly joinedSections?: readonly RuntimeJoinedSectionDescriptor[] | undefined;
 }
 
@@ -457,6 +459,25 @@ function lifecycleFieldSet(model: MetaModelRead, object: MetaRead): Set<string> 
   return new Set(object.fields().filter((f) => lifecycleTransitionsOf(model, object, f, lineage).length > 0).map((f) => f.name));
 }
 
+/** How the limits of the money fields are written, by field path, into value objects. */
+function moneyFormats(
+  model: MetaModelRead, fields: readonly { readonly field: MetaFieldRead; readonly view?: MetaViewRead | undefined }[],
+  ownerPackage: string | undefined, prefix = "", enclosing: ReadonlySet<MetaRead> = new Set(),
+): Record<string, FormMoneyFormat> {
+  const out: Record<string, FormMoneyFormat> = {};
+  for (const { field, view } of fields) {
+    const path = `${prefix}${field.name}`;
+    const currency = entryCurrency(field, view);
+    if (currency !== undefined) out[path] = currency;
+    if (field.subType !== FIELD_SUBTYPE_OBJECT) continue;
+    const vo = resolveObjectRef(model, field.attr(FIELD_ATTR_OBJECT_REF), ownerPackage ?? model.package);
+    if (vo === undefined || enclosing.has(vo)) continue;
+    const inner = vo.fields().map((f) => ({ field: f, view: f.views()[0] }));
+    Object.assign(out, moneyFormats(model, inner, vo.package ?? ownerPackage, `${path}.`, new Set(enclosing).add(vo)));
+  }
+  return out;
+}
+
 /** Build the runtime form descriptor for an entity or operation `@inputRef` value object. */
 export function buildFormDescriptor(
   model: MetaModelRead, objectOrName: string | MetaRead, opts: BuildFormDescriptorOptions = {},
@@ -574,6 +595,7 @@ export function buildFormDescriptor(
               const lock = target.fields().find((x) => x.attr(FIELD_ATTR_AUTO_SET) === AUTO_SET_ON_UPDATE)?.name;
               const choiceFields = [...new Set(groupViews(model, target, GROUP_NAME_CHOICE).flatMap((e) => (e.field ? [e.field.name] : [])))];
               const pk = pkFieldsOf(target)[0] ?? "id";
+              const money = moneyFormats(model, targetEntries, target.package);
               const spec: RuntimeJoinedSectionDescriptor = {
                 key: text, relationship: rel.name, fkField, targetEntity: target.name, targetPath: objectAddressOf(model, target),
                 targetPkField: pk, targetChoiceFields: choiceFields.length > 0 ? choiceFields : [pk],
@@ -583,6 +605,7 @@ export function buildFormDescriptor(
                 editable: targetEditable, entries: targetEntries,
                 editableFields: [...targetSeen], blankFields: blankFieldsOf(targetEntries),
                 fieldLabels: Object.fromEntries(targetEntries.map((e) => [e.field.name, e.label])),
+                ...(Object.keys(money).length > 0 ? { money } : {}),
                 dependentRules: targetRules,
                 updateSchema: buildFormSchema(targetEntries, "update", targetRules, { model, ownerPackage: target.package }),
               };
@@ -608,6 +631,7 @@ export function buildFormDescriptor(
   const fieldLabels: Record<string, string> = {};
   for (const e of [...createEntries, ...updateEntries]) if (!(e.field.name in fieldLabels)) fieldLabels[e.field.name] = e.label;
 
+  const money = moneyFormats(model, [...createEntries, ...updateEntries], object.package);
   const schemaOpts: RuntimeFormSchemaOptions = { model, ownerPackage: object.package, assignedPkFields };
   return {
     object: object.name, isOperationInput: isOpInput,
@@ -630,6 +654,7 @@ export function buildFormDescriptor(
       updateEditableFields: [...new Set(updateEntries.filter((e) => e.mode === "input").map((e) => e.field.name))],
       createBlankFields: blankFieldsOf(createEntries), updateBlankFields: blankFieldsOf(updateEntries),
       ...(Object.keys(fieldLabels).length > 0 ? { fieldLabels } : {}),
+      ...(Object.keys(money).length > 0 ? { money } : {}),
       ...(joinedSections.length > 0 ? { joinedSections } : {}),
     },
     createLayout, updateLayout, pickers,

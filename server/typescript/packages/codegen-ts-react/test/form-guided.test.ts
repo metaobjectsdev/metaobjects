@@ -4,7 +4,7 @@
 
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { fromReact, generateForms, type Json } from "./generated-forms.js";
+import { fromReact, generateForms, react, type Json } from "./generated-forms.js";
 
 setDefaultTimeout(60_000);
 
@@ -19,6 +19,25 @@ const MODEL: Json[] = [
       children: [
         { "field.string": { name: "street", "@required": true } },
         { "field.string": { name: "city", "@maxLength": 5 } },
+      ],
+    },
+  },
+  { "object.value": { name: "Stop", children: [{ "field.string": { name: "street", "@required": true } }] } },
+  {
+    "object.entity": {
+      name: "Route",
+      children: [
+        { "source.rdb": { "@table": "routes" } },
+        { "field.long": { name: "id" } },
+        { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+        {
+          "field.object": {
+            name: "stops", "@objectRef": "Stop", "@storage": "jsonb", isArray: true,
+            children: [{ "validator.array": { name: "some", "@min": 2 } }],
+          },
+        },
+        { "field.string": { name: "photo", "@required": true, children: [{ "view.image": { name: "form" } }] } },
+        { "group.views": { name: "create", "@views": ["stops", "photo"] } },
       ],
     },
   },
@@ -176,6 +195,27 @@ for (const look of ["plain markup", "the app's own parts"]) {
       expect(code.getAttribute("aria-invalid")).toBe("true");
       expect(document.getElementById(code.getAttribute("aria-describedby")!)!.textContent).toBe("At most 8 characters (11 now).");
       expect(view.getByTestId("order").noValidate).toBe(true);
+    });
+
+    test("a list and an image that need a fix each have a way to them, rows and list alike", async () => {
+      const Form = forms[look]!("Route.form")["RouteForm"];
+      const view = render(React.createElement(react.ImageUploadAdapterProvider, { value: {} },
+        React.createElement(Form, { testId: "order", onSubmit: () => {} })));
+      const leadsTo = async (name: string) => {
+        (document.activeElement as { blur(): void } | null)?.blur();
+        fireEvent.click(await waitFor(() => view.getByTestId(`order.summary.${name}`)));
+        const control = view.getByTestId(`order.field.${name}`);
+        expect(control === document.activeElement || control.contains(document.activeElement), name).toBe(true);
+      };
+      await save(view);
+      await leadsTo("stops");
+      await leadsTo("photo");
+      await act(async () => { fireEvent.click(view.getByText("Add Stop")); });
+      await save(view);
+      await leadsTo("stops.0.street");
+      await leadsTo("stops");
+      const stops = view.getByTestId("order.field.stops");
+      expect(document.getElementById(stops.getAttribute("aria-describedby")!)!.textContent).toBe("At least 2 items (1 now).");
     });
 
     test("a view's own limits are said the same way, money as money", async () => {

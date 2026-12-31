@@ -530,8 +530,9 @@ function setNestedError(
     cursor = cursor[seg] as Record<string, unknown>;
   }
   const leaf = String(path[path.length - 1]);
-  if (cursor[leaf] === undefined) {
-    cursor[leaf] = { type, message };
+  const at = cursor[leaf] as Record<string, unknown> | undefined;
+  if (typeof at?.["message"] !== "string") {
+    cursor[leaf] = { ...at, type, message };
   }
 }
 

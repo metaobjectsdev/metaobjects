@@ -19,7 +19,8 @@ export const fromReact = createRequire(join(REACT_PKG, "package.json"));
 const fromCodegen = createRequire(join(REPO, "server", "typescript", "packages", "codegen-ts", "package.json"));
 
 await import(join(REACT_PKG, "test/setup.ts"));
-const react = await import(join(REACT_PKG, "src/index.ts"));
+export const react = await import(join(REACT_PKG, "src/index.ts"));
+const imageUpload = await import(join(REACT_PKG, "src/image-upload.tsx"));
 const runtimeWeb = await import(join(RUNTIME_WEB_PKG, "src/index.ts"));
 
 function evaluator(dir: string): (name: string) => Json {
@@ -42,6 +43,7 @@ function evaluator(dir: string): (name: string) => Json {
       if (spec.startsWith(".")) return load(basename(spec).replace(/\.[jt]sx?$/, ""));
       if (spec === "@metaobjectsdev/runtime-web") return runtimeWeb;
       if (spec === "@metaobjectsdev/react") return react;
+      if (spec === "@metaobjectsdev/react/image-upload") return imageUpload;
       if (spec === "zod" || spec.startsWith("drizzle-orm")) return fromCodegen(spec);
       return fromReact(spec);
     };

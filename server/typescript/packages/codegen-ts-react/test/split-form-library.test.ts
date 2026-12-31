@@ -4,15 +4,23 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import ts from "typescript";
 import { InMemoryStringSource, MetaDataLoader } from "@metaobjectsdev/metadata";
 import { defineConfig, runGen } from "@metaobjectsdev/codegen-ts";
 import { REACT_FORM_ENTRY_NAMES, withLightReactImports } from "@metaobjectsdev/codegen-ts/engine";
 import { formFile, recordFile, screensModelFile } from "../src/index.js";
+import { formCompilerOptions } from "./form-compiler-options.js";
 
 const REACT_SRC = join(import.meta.dir, "../../../../../client/web/packages/react/src");
-const exported = (file: string): string[] =>
-  [...readFileSync(join(REACT_SRC, file), "utf8").matchAll(/^export \{([^}]*)\}/gm)]
-    .flatMap((m) => m[1]!.split(",").map((n) => n.trim().replace(/^type /, "")).filter(Boolean)).sort();
+/** Every name, type or value, that the compiler says each entry exports. */
+function entryExports(...files: string[]): string[][] {
+  const program = ts.createProgram(files.map((file) => join(REACT_SRC, file)), formCompilerOptions());
+  const checker = program.getTypeChecker();
+  return files.map((file) => checker
+    .getExportsOfModule(checker.getSymbolAtLocation(program.getSourceFile(join(REACT_SRC, file))!)!)
+    .map((symbol) => symbol.name)
+    .sort());
+}
 
 const scratch: string[] = [];
 afterAll(() => { for (const dir of scratch) rmSync(dir, { recursive: true, force: true }); });
@@ -56,10 +64,9 @@ describe("splitFormLibrary", () => {
   });
 
   test("the entries and the list of names agree: a new export goes in record.ts, or in form.ts and the list", () => {
-    const main = exported("index.ts");
-    const light = exported("record.ts");
+    const [main, light, form] = entryExports("index.ts", "record.ts", "form.ts") as [string[], string[], string[]];
     expect(light.filter((n) => !main.includes(n))).toEqual([]);
     expect(main.filter((n) => !light.includes(n))).toEqual([...REACT_FORM_ENTRY_NAMES].sort());
-    expect(exported("form.ts")).toEqual([...REACT_FORM_ENTRY_NAMES].filter((n) => !n.startsWith("MetaRecord")).sort());
-  });
+    expect(form).toEqual([...REACT_FORM_ENTRY_NAMES].filter((n) => !n.startsWith("MetaRecord")).sort());
+  }, 60_000);
 });

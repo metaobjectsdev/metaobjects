@@ -126,6 +126,7 @@ import {
   type WholeFormViewCheck,
 } from "@metaobjectsdev/codegen-ts/templates/form-whole";
 import {
+  currencyMetaForEntry,
   humanize,
   inferViewKind,
   viewKindForEntry,
@@ -572,6 +573,16 @@ function renderNestedField(
   );
   const itemLabel = humanize(vo.name);
   const writeRepeatable = (w: TsWriter): void => {
+    if (!form.guided) {
+      writeRows(w);
+      return;
+    }
+    w.block(`<div key=${str(head.key)} {...wf.control(${str(path)})}>`, () => {
+      writeRows(w);
+      writeGuidedMessage(w, `wf.fieldProps(${str(path)})`);
+    }, "</div>");
+  };
+  const writeRows = (w: TsWriter): void => {
     if (ui !== undefined) {
       w.block(
         `<${ui}.FieldArray key=${str(head.key)} label=${head.label.attr} addLabel=${str(`Add ${itemLabel}`)} onAdd={() => ${hookVar}.append({} as never)}>`,
@@ -2129,13 +2140,11 @@ function nestedFieldLabels(fields: readonly PathField[], ctx: RenderContext): Re
 }
 
 /** How the limits of the money fields are written. */
-function moneyFormats(fields: readonly PathField[], ctx: RenderContext): Record<string, { currency: string; locale?: string }> {
-  const out: Record<string, { currency: string; locale?: string }> = {};
+function moneyFormats(fields: readonly PathField[], ctx: RenderContext): Record<string, { currency: string; locale: string }> {
+  const out: Record<string, { currency: string; locale: string }> = {};
   walkNestedFields(fields, ctx, (path, { field, view }) => {
-    const currency = field.subType === FIELD_SUBTYPE_CURRENCY ? field.attr(FIELD_ATTR_CURRENCY) : undefined;
-    if (typeof currency !== "string") return;
-    const locale = view?.subType === VIEW_SUBTYPE_CURRENCY ? view.attr(VIEW_CURRENCY_ATTR_LOCALE) : undefined;
-    out[path] = { currency, ...(typeof locale === "string" ? { locale } : {}) };
+    const money = currencyMetaForEntry(field, view);
+    if (money !== null) out[path] = money;
   });
   return out;
 }
@@ -2841,9 +2850,13 @@ function writeWholeInputEntry(
     if (kind === VIEW_SUBTYPE_IMAGE) {
       const controller = w.use("Controller", "react-hook-form");
       const imageUpload = w.use("ImageUpload", "@metaobjectsdev/react/image-upload");
-      w.block(`<${controller} name=${str(name)} control={form.control} render={({ field: f }) => (`, () => {
-        w.line(`<${imageUpload} value={f.value as string | null} onChange={f.onChange} meta={`, imageMeta(view), "} />");
-      }, ")} />");
+      const writeUpload = (): void => {
+        w.block(`<${controller} name=${str(name)} control={form.control} render={({ field: f }) => (`, () => {
+          w.line(`<${imageUpload} value={f.value as string | null} onChange={f.onChange} meta={`, imageMeta(view), "} />");
+        }, ")} />");
+      };
+      if (guided) w.block(`<div {...wf.control(${str(name)})} tabIndex={-1}>`, writeUpload, "</div>");
+      else writeUpload();
       return;
     }
     w.line(`<input className="metaobjects-field-input" {...form.input.${name}}${rebind()}${htmlTypeOverride} ${ariaLabel} aria-required={${reqExpr} || undefined} placeholder={${placeholderExpr}} />`);
@@ -3110,7 +3123,7 @@ function writeJoinedFieldEntry(
         const numAs = w.use("numberValueAs", "@metaobjectsdev/react");
         const step = numericInputControl(field.subType)?.step;
         const stepAttr = step !== undefined ? ` step=${str(step)}` : "";
-        w.line(`return <input ${idAttr} name=${str(inputName)} aria-label={${labelExpr}} type="number"${stepAttr} className="metaobjects-field-input" value={val == null ? "" : String(val)} onChange={(e) => jState.setValue(${str(name)}, ${numAs}(true)(e.target.value))} />;`);
+        w.line(`return <input ${idAttr} name=${str(inputName)} aria-label={${labelExpr}} type="number"${stepAttr} className="metaobjects-field-input" value={val == null ? "" : (val as number)} onChange={(e) => jState.setValue(${str(name)}, ${numAs}(true)(e.target.value))} />;`);
       } else {
         w.line(`return <input ${idAttr} name=${str(inputName)} aria-label={${labelExpr}} type=${str(entryHtmlType)} className="metaobjects-field-input" value={val == null ? "" : String(val)} onChange={(e) => jState.setValue(${str(name)}, e.target.value)} />;`);
       }

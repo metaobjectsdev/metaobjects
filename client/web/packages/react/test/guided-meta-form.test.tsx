@@ -8,14 +8,22 @@ import { MetaForm, ScreensProvider, createMetaActionForm, type MetaFormProps } f
 afterEach(cleanup);
 
 const model = loadMetaModel({ "metadata.root": { package: "shop", children: [
+  { "object.value": { name: "Delivery", children: [
+    { "field.currency": { name: "fee", "@currency": "USD", children: [{ "validator.numeric": { name: "least", "@min": 500 } }] } },
+  ] } },
   { "object.entity": { name: "Order", children: [
     { "source.rdb": { "@table": "orders" } },
     { "field.long": { name: "id" } },
     { "field.string": { name: "code", "@required": true, "@maxLength": 8 } },
     { "field.string": { name: "note" } },
+    { "field.currency": { name: "total", "@currency": "USD", children: [
+      { "view.currency": { name: "form", children: [{ "validator.numeric": { name: "least", "@min": 500 } }] } },
+    ] } },
+    { "field.double": { name: "weight" } },
+    { "field.object": { name: "shipTo", "@objectRef": "Delivery", "@storage": "jsonb" } },
     { "field.timestamp": { name: "updatedAt", "@autoSet": "onUpdate" } },
     { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
-    { "group.views": { name: "create", "@views": ["code", "note"] } },
+    { "group.views": { name: "create", "@views": ["code", "note", "total", "weight", "shipTo"] } },
     { "group.views": { name: "update", "@views": ["code", "note"] } },
   ] } },
   { "object.value": { name: "CancelInput", children: [{ "field.string": { name: "reason", "@required": true } }] } },
@@ -61,6 +69,31 @@ describe("a guided <MetaForm>", () => {
     fireEvent.change(ui.getByTestId("order.field.note"), { target: { value: "Knock" } });
     await press(ui.getByTestId("order.save"));
     await waitFor(() => expect(sent.map((s) => [s.method, s.body])).toEqual([["PATCH", { note: "Knock" }]]));
+  });
+
+  test("money limits are said as money, in a value object too", async () => {
+    const { ui } = show({});
+    for (const name of ["total", "shipTo.fee"]) {
+      const box = ui.getByTestId(`order.field.${name}`);
+      fireEvent.focus(box);
+      fireEvent.change(box, { target: { value: "3.00" } });
+      fireEvent.blur(box);
+    }
+    await press(ui.getByTestId("order.save"));
+    await waitFor(() => ui.getByTestId("order.summary"));
+    expect(ui.getByTestId("order.summary.total").textContent).toBe("Total: At least $5.00.");
+    expect(ui.getByTestId("order.summary.shipTo.fee").textContent).toBe("Fee: At least $5.00.");
+  });
+
+  test("a decimal stays as typed while it is being typed", async () => {
+    const { ui, sent } = show({});
+    fireEvent.change(ui.getByTestId("order.field.code"), { target: { value: "ORD-8" } });
+    const weight = ui.getByTestId("order.field.weight") as HTMLInputElement;
+    fireEvent.change(weight, { target: { value: "1.0" } });
+    expect(weight.value).toBe("1.0");
+    fireEvent.change(weight, { target: { value: "1.05" } });
+    await press(ui.getByTestId("order.save"));
+    await waitFor(() => expect(sent.map((s) => (s.body as { weight?: number }).weight)).toEqual([1.05]));
   });
 
   test("cancel calls the page; there is no button without it", async () => {

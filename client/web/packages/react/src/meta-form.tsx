@@ -102,7 +102,11 @@ function renderControl(opts: {
 
   if (field.isArray) {
     const items = Array.isArray(value) ? value.map((v) => String(v)).join(", ") : "";
-    return <span className="metaobjects-form-readonly" data-array={name}>{items || "—"}</span>;
+    return (
+      <span className="metaobjects-form-readonly" data-array={name} {...attributes} tabIndex={"id" in attributes ? -1 : undefined}>
+        {items || "—"}
+      </span>
+    );
   }
 
   if (picker !== undefined && fetcher !== undefined) {

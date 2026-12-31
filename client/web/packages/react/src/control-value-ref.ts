@@ -14,7 +14,7 @@ export function controlValueRef(value: unknown): UiControlRef {
       const input = el as HTMLInputElement;
       const checked = el.type === "checkbox" ? Boolean(value) : el.value === text;
       if (input.checked !== checked) input.checked = checked;
-    } else if (el.value !== text) {
+    } else if (el.value !== text && !(typeof value === "number" && el.value !== "" && Number(el.value) === value)) {
       el.value = text;
     }
   };

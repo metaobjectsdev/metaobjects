@@ -119,7 +119,6 @@ export function listFormErrors(errors: Readonly<Record<string, unknown>>, order:
     const { message, type } = node as { message?: unknown; type?: unknown };
     if (typeof message === "string" && (typeof type === "string" || typeof type === "number")) {
       out.push({ name, message });
-      return;
     }
     for (const [key, child] of Object.entries(node)) {
       if (key !== "ref") walk(child, name === "" ? key : `${name}.${key}`);
@@ -130,12 +129,14 @@ export function listFormErrors(errors: Readonly<Record<string, unknown>>, order:
   return out;
 }
 
-const FOCUSABLE = "input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex='-1'])";
+const FOCUSABLE = "input:not([type=hidden]):not([hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex='-1'])";
 
 /** Focus the control of a field: by its id, then the form library's own way, then by its name. */
 export function focusControl(id: string, name: string, focusByLibrary: () => void): void {
   const byId = document.getElementById(id);
-  const target = byId?.matches(FOCUSABLE) ? byId : byId?.querySelector<HTMLElement>(FOCUSABLE);
+  const target = byId?.matches(FOCUSABLE)
+    ? byId
+    : byId?.querySelector<HTMLElement>(FOCUSABLE) ?? (byId?.hasAttribute("tabindex") ? byId : null);
   if (target) {
     target.focus();
     return;
