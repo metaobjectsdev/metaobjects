@@ -99,7 +99,7 @@ pub fn field_ident(name: &str) -> String {
     s
 }
 
-/// The identifier of a generated type or enum variant: [`pascal`], with `Self` made
+/// The identifier of a generated type or enum variant: [`pascal`], with `Self` and `_` made
 /// distinct and a leading digit guarded.
 pub fn type_ident(name: &str) -> String {
     let mut s = pascal(name);
@@ -118,7 +118,7 @@ pub fn type_ident(name: &str) -> String {
     if s.chars().next().is_none_or(|c| c.is_ascii_digit()) {
         s.insert(0, '_');
     }
-    if s == "Self" {
+    if s == "Self" || s == "_" {
         s.push('_');
     }
     s

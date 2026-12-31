@@ -702,6 +702,19 @@ def _frozen_strip_step(entity: MetaObject) -> BodyStep:
 #: the keys the model validated (at every depth: a nested value object included) drops all of
 #: them silently, as the TypeScript routes do. The values stay the body's own (decimal-exact)
 #: values, so a repository receives the same value types as in 1.2.0.
+def _reaches_aliased_field(obj: MetaObject, seen: frozenset[str] = frozenset()) -> bool:
+    """True iff *obj*, or a value object it embeds at any depth, has an aliased field."""
+    seen = seen | {_effective_fqn(obj)}
+    for f in obj.fields():
+        if is_aliased_field(f.name):
+            return True
+        if f.sub_type in (fc.FIELD_SUBTYPE_OBJECT, fc.FIELD_SUBTYPE_MAP):
+            target = object_ref_target(f)
+            if target is not None and _effective_fqn(target) not in seen and _reaches_aliased_field(target, seen):
+                return True
+    return False
+
+
 def _write_validated_input(w: PyWriter, *, aliased: bool = False) -> None:
     w.gap()
     if aliased:
@@ -2528,7 +2541,7 @@ class RouterGenerator:
         _write_m2m_wire(w, short_name, all_mounts, object_index, wire, scope)
         w.gap()
         _write_json_body(w)
-        _write_validated_input(w, aliased=any(is_aliased_field(f.name) for obj in hierarchy for f in obj.fields()))
+        _write_validated_input(w, aliased=any(_reaches_aliased_field(obj) for obj in hierarchy))
         # FR-037 R1 — the names a PATCH must never write. Emitted even when EMPTY so
         # the generated module always carries the seam (an entity that later gains a
         # writeOnce field changes one literal, not the module's shape).
@@ -3010,7 +3023,7 @@ class RouterGenerator:
         _write_m2m_wire(w, short_name, m2m, object_index or {}, wire, scope)
         w.gap()
         _write_json_body(w)
-        _write_validated_input(w, aliased=any(is_aliased_field(f.name) for f in entity.fields()))
+        _write_validated_input(w, aliased=_reaches_aliased_field(entity))
         # FR-037 R1 — the names a PATCH must never write (readOnly / writeOnce). Emitted
         # even when EMPTY so the generated module always carries the seam (an entity that
         # later gains a writeOnce field changes one literal, not the module's shape).

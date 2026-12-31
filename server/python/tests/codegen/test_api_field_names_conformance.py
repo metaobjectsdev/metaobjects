@@ -80,6 +80,54 @@ def test_loads_generates_compiles_and_round_trips_original_wire_names(tmp_path: 
                 del sys.modules[mod_name]
 
 
+def test_router_keeps_wire_names_of_aliased_members_only_a_nested_value_object_has(tmp_path: Path) -> None:
+    fastapi = pytest.importorskip("fastapi")
+    testclient = pytest.importorskip("fastapi.testclient")
+    model = {"metadata.root": {"package": "acme::nested", "children": [
+        {"object.value": {"name": "Envelope", "children": [
+            {"field.string": {"name": "from", "@required": True}},
+        ]}},
+        {"object.entity": {"name": "Mail", "children": [
+            {"source.rdb": {"@table": "mails"}},
+            {"field.long": {"name": "id"}},
+            {"field.object": {"name": "envelope", "@objectRef": "Envelope", "@storage": "jsonb"}},
+            {"identity.primary": {"name": "id", "@fields": ["id"], "@generation": "increment"}},
+        ]}},
+    ]}}
+    model_path = tmp_path / "meta.nested.json"
+    model_path.write_text(json.dumps(model), encoding="utf-8")
+    loaded = load_uris([model_path.as_uri()])
+    assert not loaded.errors, [e.message for e in loaded.errors]
+    out = tmp_path / "gen"
+    run_gen(
+        GenConfig(out_dir=str(out), output_layout="package"),
+        loaded.root,
+        generators=[entity_model(), filter_allowlist_generator(), router_generator()],
+    )
+
+    received: list[dict[str, Any]] = []
+
+    class Repo:
+        def create(self, dto: dict[str, Any]) -> dict[str, Any]:
+            received.append(dto)
+            return {"id": 1, **dto}
+
+    sys.path.insert(0, str(out))
+    try:
+        router_mod = importlib.import_module("acme.nested.mail_router")
+        app = fastapi.FastAPI()
+        app.include_router(router_mod.router)
+        app.dependency_overrides[router_mod.get_repository] = Repo
+        response = testclient.TestClient(app).post(router_mod.router.prefix, json={"envelope": {"from": "a@b.c"}})
+        assert response.status_code == 201, response.text
+        assert received == [{"envelope": {"from": "a@b.c"}}]
+    finally:
+        sys.path.remove(str(out))
+        for mod_name in list(sys.modules):
+            if mod_name == "acme" or mod_name.startswith("acme."):
+                del sys.modules[mod_name]
+
+
 @pytest.mark.parametrize(
     ("fixture", "first", "second", "target"),
     [

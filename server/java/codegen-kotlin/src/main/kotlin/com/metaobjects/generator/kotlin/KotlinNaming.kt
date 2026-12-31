@@ -79,22 +79,23 @@ object KotlinNaming {
     val RESERVED_TABLE_MEMBERS_EXPOSED_1X: Set<String> = setOf("options", "storageParameters")
 
     /**
-     * Field names that cannot be a Kotlin/JVM property even in backticks:
-     * - `class`: Kotlin synthesizes `getClass()`, which clashes with `java.lang.Object.getClass()`.
-     * - `_`: single underscore is reserved in Kotlin and illegal as a property identifier.
+     * Unescaped Kotlin property name for a metadata field. Two kinds of name cannot be a
+     * Kotlin/JVM property even in backticks and are renamed:
+     * - `class` becomes `class_`: Kotlin synthesizes `getClass()`, which clashes with
+     *   `java.lang.Object.getClass()`.
+     * - `_`, `__`, ... become `field_`: every all-underscore identifier is reserved in Kotlin.
+     *
+     * Any other name is returned unchanged. A renamed property is paired with `@get:JsonProperty` /
+     * `@param:JsonProperty` on the data class so the JSON wire name stays [fieldName].
      */
-    val RENAMED_PROPERTIES: Set<String> = setOf("class", "_")
-
-    /**
-     * Unescaped Kotlin property name for a metadata field: appends `_` for [RENAMED_PROPERTIES],
-     * else returns [fieldName] unchanged. Paired with `@get:JsonProperty` / `@param:JsonProperty`
-     * on the data class when renamed so the JSON wire name stays [fieldName].
-     */
-    fun propertyName(fieldName: String): String =
-        if (fieldName in RENAMED_PROPERTIES) fieldName + "_" else fieldName
+    fun propertyName(fieldName: String): String = when {
+        fieldName == "class" -> "class_"
+        fieldName.isNotEmpty() && fieldName.all { it == '_' } -> "field_"
+        else -> fieldName
+    }
 
     /** Whether [fieldName] was renamed by [propertyName] (and therefore needs `@JsonProperty`). */
-    fun isRenamedProperty(fieldName: String): Boolean = fieldName in RENAMED_PROPERTIES
+    fun isRenamedProperty(fieldName: String): Boolean = propertyName(fieldName) != fieldName
 
     /**
      * Kotlin source identifier for a metadata field: [propertyName] with Kotlin hard keywords
@@ -125,7 +126,7 @@ object KotlinNaming {
      * normal field; a field whose camelCase name collides with an Exposed `Table`/`ColumnSet`
      * member ([RESERVED_TABLE_MEMBERS], plus [RESERVED_TABLE_MEMBERS_EXPOSED_1X] when
      * [exposedApi] is 1.x) gets a `Column` suffix (e.g. `source` → `sourceColumn`), a JVM-illegal
-     * name (`class`, `_`) gets a trailing `_`, and Kotlin hard keywords are backtick-escaped.
+     * name is renamed as by [propertyName], and Kotlin hard keywords are backtick-escaped.
      * The PHYSICAL column name is unaffected — only the Kotlin val identifier changes — so the
      * persisted schema is unchanged.
      *
