@@ -3,6 +3,7 @@ package com.metaobjects.mojo;
 import com.metaobjects.generator.GeneratorRegistry;
 import com.metaobjects.generator.kotlin.GeneratorInfo;
 import com.metaobjects.generator.kotlin.GeneratorRegistryKt;
+import com.metaobjects.generator.util.PortGaps;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -38,6 +39,11 @@ public final class EjectSupport {
         Port(String id, String extension) {
             this.id = id;
             this.extension = extension;
+        }
+
+        /** What this language does not have, and what a user is told about it. */
+        PortGaps gaps() {
+            return this == KOTLIN ? PortGaps.KOTLIN : PortGaps.JAVA;
         }
 
         public static Port parse(String s) {
@@ -210,6 +216,13 @@ public final class EjectSupport {
         return byName;
     }
 
+    /** What to say about a name neither language ejects: a generator only another language ships
+     *  has its own text (ADR-0078). */
+    static String unknown(String name, Port port) {
+        String elsewhere = (port == null ? Port.JAVA : port).gaps().generator(name);
+        return elsewhere != null ? elsewhere : "unknown generator \"" + name + "\"";
+    }
+
     /** How one requested name resolved — exactly one entry, or a reason it could not. */
     public static final class Resolution {
         public final String name;
@@ -236,7 +249,11 @@ public final class EjectSupport {
                                      Port explicitPort, Port inferredPort) {
         List<Entry> candidates = byName.get(name);
         if (candidates == null || candidates.isEmpty()) {
-            return new Resolution(name, null, "unknown generator \"" + name + "\"");
+            return new Resolution(name, null, unknown(name, explicitPort != null ? explicitPort : inferredPort));
+        }
+        if (explicitPort != null && candidates.stream().noneMatch(c -> c.port == explicitPort)) {
+            String elsewhere = explicitPort.gaps().generator(name);
+            if (elsewhere != null) return new Resolution(name, null, elsewhere);
         }
         if (candidates.size() == 1) {
             return new Resolution(name, candidates.get(0), null);

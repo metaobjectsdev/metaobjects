@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { buildPortAnswers } from "./build-port-answers.js";
+import { parseWord } from "./lib/port-messages.js";
 import { answerFor, expandProof, type Gap, gapProblems, joinAnswers, readProofLines, unnamedCases, unnamedFolders, unprovedRows } from "./port-answers.mjs";
 
 const created: string[] = [];
@@ -235,7 +236,7 @@ describe("the whole list joined with one run", () => {
     const told = { ...row(missing), asks: ["rust"] };
     expect(joinAnswers([told], ran({ rust: ["asks/template"] }), ["rust"]).problems).toEqual([]);
     expect(joinAnswers([told], ran({ rust: ["x"] }), ["rust"]).problems).toEqual([
-      expect.stringMatching(/^template: rust has a gap here, and no test asked its tool/),
+      expect.stringMatching(/^template: rust has a message for this feature, and no test asked its tool/),
     ]);
     expect(joinAnswers([told], ran({ java: CASES }), ["java"]).problems).toEqual([]);
   });
@@ -319,7 +320,7 @@ describe("naming many unproved cases at once", () => {
     sections: [], unlisted: {}, noCapability: {}, uncoveredRequirements: {},
     rows: [{
       id: "row", capability: "A feature", proof: ["wire-conformance/config-blocks.json#*", "codegen-noop/*"],
-      gaps: { rust: { state: "partly", why: "It is not run.", without } },
+      gaps: { rust: { state: "partly", why: "It is not run.", without, quiet: "It is a test." } },
     }],
   });
 
@@ -333,6 +334,67 @@ describe("naming many unproved cases at once", () => {
   test("a name that is no case of the feature is a mistake", () => {
     expect(gapOf(["codegen-noop/*", "conformance/abstract"]).problems)
       .toContain("row: rust lists a case under without that is not one of the feature's: conformance/abstract");
+  });
+});
+
+describe("what a user is told about a feature their language lacks", () => {
+  const PAGE = "https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/language-differences.md#row";
+  const build = (row: object) => buildPortAnswers(join(import.meta.dirname, ".."), {
+    sections: [], unlisted: {}, noCapability: {}, uncoveredRequirements: {},
+    rows: [{ id: "row", capability: "Stored procedures", proof: ["codegen-noop/*"], ...row }],
+  });
+  const silent = (row: object) => build(row).problems.filter((p) => p.startsWith("row:") && p.includes("says nothing to a user"));
+  const missing = { state: "missing", why: "Nobody wrote it.", instead: "Write it by hand." };
+
+  test("a gap its tool is silent about stops, until it tells or says why it is quiet", () => {
+    expect(silent({ gaps: { rust: missing } })).toHaveLength(1);
+    expect(silent({ gaps: { rust: { ...missing, quiet: "The build stops." } } })).toEqual([]);
+    expect(silent({ quiet: "The build stops.", gaps: { rust: missing } })).toEqual([]);
+    expect(silent({ quiet: " ", gaps: { rust: missing } })).toHaveLength(1);
+    expect(silent({ gaps: { rust: { ...missing, tells: ["tenancy"] } } })).toEqual([]);
+    expect(silent({ gaps: { rust: { state: "untested", why: "It is not run." } } })).toEqual([]);
+  });
+  test("a generator only another language ships is told without a word in the list", () => {
+    const { messages, rows, problems } = build({ generators: ["callable"], gaps: { rust: missing } });
+    expect(problems.filter((p) => p.startsWith("row:"))).toEqual([]);
+    expect(messages["rust"]?.generators["callable"]).toBe(
+      `the generator "callable" is not available in Rust. Nobody wrote it. It works in TypeScript and C#. Instead: write it by hand. All differences: ${PAGE}`);
+    expect(messages["typescript"]?.generators).toEqual({});
+    expect(rows[0]?.asks).toContain("rust");
+    expect(rows[0]?.asks).not.toContain("typescript");
+  });
+  test("where the language has another generator for it, that one is named", () => {
+    const { messages } = build({ generators: ["queries", "repository"] });
+    expect(messages["rust"]?.generators["queries"]).toBe(
+      `the generator "queries" is not available in Rust. It works in TypeScript. Instead: use the Rust generator \`repository\`. All differences: ${PAGE}`);
+  });
+  test("a setting warns, or stops where the language refuses the feature", () => {
+    const partly = { state: "partly", why: "Only the routes have it.", without: ["codegen-noop/rules"], tells: ["timers.generate"] };
+    const { messages } = build({ gaps: { rust: partly, python: { state: "refused", why: "It stops.", tells: ["timers.generate"] } } });
+    expect(messages["rust"]?.settings["timers.generate"]).toContain('the setting "timers.generate" in .metaobjects/config.json is only partly available in Rust. Only the routes have it. It works in');
+    expect(messages["python"]?.stops["timers.generate"]).toContain("is not available in Python. It stops. It works in TypeScript, C#, Java and Kotlin, and partly in Rust.");
+  });
+  test("Kotlin says what Java says when it answers through Java", () => {
+    const { messages } = build({ gaps: { java: { ...missing, tells: ["tenancy"] }, kotlin: { through: "java" } } });
+    expect(messages["kotlin"]?.settings["tenancy"]).toContain("is not available in Kotlin. Nobody wrote it. It works in TypeScript, C#, Python and Rust.");
+  });
+  test("a model word names the objects that use it, and a word nobody registered stops", () => {
+    const { messages } = build({ gaps: { rust: { ...missing, tells: ["source.rdb[@kind=storedProc]"] } } });
+    expect(messages["rust"]?.words).toEqual([{
+      match: [{ type: "source", subType: "rdb", attr: "kind", value: "storedProc" }],
+      message: expect.stringContaining("{object} uses a feature that is not available in Rust: stored procedures. Nobody wrote it."),
+    }]);
+    expect(build({ gaps: { rust: { ...missing, tells: ["source.nowhere", "timers.nothing"] } } }).problems.filter((p) => p.includes("no setting and no word")))
+      .toHaveLength(2);
+  });
+  test("a word may ask for an attribute, for a value, or for its absence", () => {
+    expect(parseWord("relationship.*[!@through]")).toEqual({ type: "relationship", without: "through" });
+    expect(parseWord("field.string[@storage]")).toEqual({ type: "field", subType: "string", attr: "storage" });
+    expect(parseWord("source")).toBeUndefined();
+  });
+  test("a gap cannot both tell and be quiet, and an untested one tells nothing", () => {
+    expect(gapProblems("t", "rust", { ...missing, tells: ["tenancy"], quiet: "x" })[0]).toContain("both tells and quiet");
+    expect(gapProblems("t", "rust", { state: "untested", why: "x", tells: ["tenancy"] })[0]).toContain("is not told to a user");
   });
 });
 

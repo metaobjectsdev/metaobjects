@@ -53,7 +53,7 @@ def test_refuses_a_data_access_generator_and_writes_nothing(
 ) -> None:
     assert _gen(tmp_path, f"entity,filter-allowlist,{generator}") != 0
     err = capsys.readouterr().err
-    assert "`tenancy` is set in .metaobjects/config.json" in err
+    assert 'the setting "tenancy" in .metaobjects/config.json is not available in Python' in err
     assert not list((tmp_path / "out").rglob("*.py"))
 
 
@@ -74,7 +74,7 @@ def test_refuses_a_data_access_generator_when_the_row_check_is_on(
     settings: dict[str, object] = {"api": {"guard": "required", "rowCheck": "on"}}
     assert _gen(tmp_path, f"entity,filter-allowlist,{generator}", settings) != 0
     err = capsys.readouterr().err
-    assert "`api.rowCheck` is on in .metaobjects/config.json" in err
+    assert 'the setting "api.rowCheck" in .metaobjects/config.json is not available in Python' in err
     assert not list((tmp_path / "out").rglob("*.py"))
 
 

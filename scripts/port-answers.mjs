@@ -53,12 +53,13 @@ const PROOF_FILE = ".tsv";
 const COMMENT = "$comment";
 
 /**
- * @typedef {{ state?: string, why?: string, instead?: string, without?: string[], through?: string, cases?: string[] }} Gap
+ * @typedef {{ state?: string, why?: string, instead?: string, without?: string[], through?: string, cases?: string[], tells?: string[], quiet?: string }} Gap
+ * `tells` is what in a project asks for the feature, and `quiet` why a tool says nothing about it.
  * `cases` is the ones a `through` gap takes from the other language's run; without it, all of them.
  * `ungenerated` is the languages that ship none of the feature's generators, or that the type
  * registry leaves out of its words. `pack` is the folder
  * under `packs/` of a feature that is no language's own: every language uses it through the Node
- * tool, and its own lane tests it. `asks` is the languages whose tool has to name the gap to a user.
+ * tool, and its own lane tests it. `asks` is the languages whose tool has a message about the feature.
  * @typedef {{ id: string, capability: string, cases: string[], gaps: Record<string, Gap>, ungenerated?: string[], pack?: string, asks?: string[] }} Row
  * @typedef {{ state: string, problem?: undefined } | { problem: string, state?: undefined }} Answer
  */
@@ -203,6 +204,8 @@ export function gapProblems(id, language, gap) {
   if (typeof gap.why !== "string" || gap.why.trim() === "") problems.push(`${id}: ${language} has a gap with no reason`);
   const lists = Array.isArray(gap.without) && gap.without.length > 0;
   if (gap.state === PARTLY && !lists) problems.push(`${id}: ${language} is listed as ${PARTLY} and must name the unproved cases under without`);
+  if (gap.tells !== undefined && gap.quiet !== undefined) problems.push(`${id}: ${language} has a gap with both tells and quiet`);
+  if (gap.tells !== undefined && !TOLD_STATES.includes(gap.state ?? "")) problems.push(`${id}: ${language} has a gap with tells, and "${gap.state}" is not told to a user`);
   if (gap.state !== PARTLY && gap.without !== undefined) problems.push(`${id}: only a ${PARTLY} gap may list cases under without (${language})`);
   return problems;
 }
@@ -253,7 +256,7 @@ export function joinAnswers(rows, passed, ran) {
   const answers = new Map();
   for (const { id, cases, gaps, ungenerated = [], asks = [] } of rows) {
     problems.push(...asks.filter((l) => ran.includes(l) && !passed.get(l)?.has(`${ASKS}${id}`)).map((l) =>
-      `${id}: ${l} has a gap here, and no test asked its tool for the feature. The answer must name the feature, the language and the page.`));
+      `${id}: ${l} has a message for this feature, and no test asked its tool for it. The answer must name the feature, the language and the page.`));
     if (cases.length === 0) continue;
     /** @type {Record<string, string>} */
     const states = {};

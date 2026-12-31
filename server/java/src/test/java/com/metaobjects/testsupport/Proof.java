@@ -35,6 +35,11 @@ public final class Proof {
         write(System.getenv(PROOF_DIR_VARIABLE), System.getProperty(LANGUAGE_PROPERTY), sharedCase);
     }
 
+    /** For a test of the Maven plugin, which serves Java and Kotlin: the test names the language. */
+    public static void proveCase(String language, String sharedCase) {
+        write(System.getenv(PROOF_DIR_VARIABLE), language, sharedCase);
+    }
+
     /** The same for a case known by its file or folder on disk, such as a loaded scenario. */
     public static void proveFile(Path file) {
         proveCase(caseOf(file.toAbsolutePath().normalize().toString()));

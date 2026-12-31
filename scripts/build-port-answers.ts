@@ -2,18 +2,26 @@
 // user can ask for is in the capability list, every gap is written properly, and the joined file
 // the pull request's last job reads is current.
 //
+// It also writes what each language's tool says to a user who asks for a feature the language lacks
+// (lib/port-messages.ts).
+//
 //   bun scripts/build-port-answers.ts           write agent-context/shared/generated/port-answers.json
+//                                               and one message file per language
 //   bun scripts/build-port-answers.ts --check   exit 1, one line per problem, writing nothing
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { type CapabilityList, type CapabilityRow, type GeneratorManifest, loadCapabilityList, loadGeneratorManifest, loadTypeRegistry, type TypeRegistryEntry } from "../server/typescript/packages/sdk/src/agent-context/capabilities.js";
-import { commandNames, settingNames } from "./lib/port-inventories.js";
+import { portDisplayNames } from "../server/typescript/packages/sdk/src/agent-context/joined-capabilities.js";
+import { commandNames, commandsByLanguage, settingNames } from "./lib/port-inventories.js";
+import { buildPortMessages, MESSAGE_FILES, type PortMessages, renderMessages } from "./lib/port-messages.js";
 import { expandProof, type Gap, gapProblems, globPattern, LANGUAGES, PORT_ANSWERS_FILE, type Row, unnamedCases, unnamedFolders, unprovedRows } from "./port-answers.mjs";
 
 /** What the pull request's last job reads. `noFeature` is the folders whose proof lines it ignores. */
 export interface PortAnswers {
   rows: Row[];
   noFeature: string[];
+  /** What each language's tool tells a user. */
+  messages: Record<string, PortMessages>;
   problems: string[];
 }
 
@@ -123,19 +131,31 @@ export function buildPortAnswers(repoRoot: string, list: CapabilityList = loadCa
     ...inventoryProblems("setting", settingNames(), list.rows.flatMap((r) => r.settings ?? []), settings),
     ...inventoryProblems("command", commandNames(repoRoot), list.rows.flatMap((r) => r.commands ?? []), commands),
   );
-  return { rows, noFeature, problems };
+  const told = buildPortMessages({
+    list, rows, manifest, registry, settings: settingNames(), commands: commandsByLanguage(repoRoot), names: portDisplayNames(join(repoRoot, "agent-context")),
+  });
+  problems.push(...told.problems);
+  for (const row of rows) if (told.asks[row.id] !== undefined) row.asks = told.asks[row.id]!;
+  return { rows, noFeature, messages: told.messages, problems };
 }
 
 if (import.meta.main) {
   const root = resolve(import.meta.dirname, "..");
-  const { rows, noFeature, problems } = buildPortAnswers(root);
-  const body = `${JSON.stringify({ $comment: "GENERATED from agent-context/shared/capabilities.yaml by scripts/build-port-answers.ts. Do not edit.", noFeature, rows }, null, 1)}\n`;
-  const file = join(root, PORT_ANSWERS_FILE);
-  const current = existsSync(file) && readFileSync(file, "utf8") === body;
+  const { rows, noFeature, messages, problems } = buildPortAnswers(root);
+  const files: Array<[string, string]> = [
+    [PORT_ANSWERS_FILE, `${JSON.stringify({ $comment: "GENERATED from agent-context/shared/capabilities.yaml by scripts/build-port-answers.ts. Do not edit.", noFeature, rows }, null, 1)}\n`],
+    ...Object.entries(messages).map(([language, m]): [string, string] => [MESSAGE_FILES[language]!, renderMessages(language, m)]),
+  ];
+  const stale = files.filter(([path, body]) => !existsSync(join(root, path)) || readFileSync(join(root, path), "utf8") !== body);
   const check = process.argv.includes("--check");
-  if (check && !current) problems.push(`${PORT_ANSWERS_FILE} is not current. Run: bun scripts/build-port-answers.ts`);
+  if (check) problems.push(...stale.map(([path]) => `${path} is not current. Run: bun scripts/build-port-answers.ts`));
   for (const p of problems) console.error(p);
   if (problems.length > 0) process.exit(1);
-  if (!check && !current) writeFileSync(file, body);
+  if (!check) {
+    for (const [path, body] of stale) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), body);
+    }
+  }
   console.log(`port answers: ${rows.length} features`);
 }

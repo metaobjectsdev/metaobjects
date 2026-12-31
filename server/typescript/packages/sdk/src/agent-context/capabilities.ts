@@ -79,6 +79,8 @@ export interface CapabilityRow {
   pack?: string;
   /** Why a language does not pass them all, keyed by language or a comma-separated list. */
   gaps?: Record<string, unknown>;
+  /** Why no tool tells a user about the row's gaps. A gap may say its own. */
+  quiet?: string;
   /** The `.metaobjects/config.json` settings it answers to, dotted. */
   settings?: string[];
   /** The tool commands it answers to. */
@@ -110,7 +112,7 @@ export interface TypeRegistryEntry {
 
 const ROW_KEYS = new Set([
   "id", "capability", "section", "types", "generators", "loadsOnly", "evidence", "aliases", "hunt",
-  "whenMissing", "notAGap", "requirements", "proof", "pack", "gaps", "settings", "commands",
+  "whenMissing", "notAGap", "requirements", "proof", "pack", "gaps", "quiet", "settings", "commands",
 ]);
 
 export function loadCapabilityList(contentRoot: string): CapabilityList {

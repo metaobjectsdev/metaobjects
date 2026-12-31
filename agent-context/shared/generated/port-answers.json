@@ -40,7 +40,14 @@
       "persistence-conformance/queries/update-many"
      ]
     }
-   }
+   },
+   "asks": [
+    "typescript",
+    "csharp",
+    "kotlin",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "object-value",
@@ -58,7 +65,14 @@
       "codegen-conformance/xpkg-value-object-refs"
      ]
     }
-   }
+   },
+   "asks": [
+    "typescript",
+    "csharp",
+    "kotlin",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "object-projection",
@@ -256,7 +270,8 @@
      "instead": "Leave the field out, or make the column nullable without a default.",
      "without": [
       "api-contract-conformance/enum-default/scenarios/create-null-stores-null"
-     ]
+     ],
+     "quiet": "The generated route answers the request with an error that names the field."
     },
     "rust": {
      "state": "partly",
@@ -267,7 +282,8 @@
       "api-contract-conformance/enum-default/scenarios/create-supplied-kept",
       "codegen-conformance/enum",
       "codegen-conformance/shared-provided-enum"
-     ]
+     ],
+     "quiet": "The code is written. Only a shared test case is not run."
     }
    }
   },
@@ -535,17 +551,29 @@
     "java": {
      "state": "missing",
      "why": "No code is written that calls a stored procedure or a table function.",
-     "instead": "Call it with your own database code."
+     "instead": "Call it with your own database code.",
+     "tells": [
+      "source.rdb[@kind=storedProc]",
+      "source.rdb[@kind=tableFunction]"
+     ]
     },
     "python": {
      "state": "missing",
      "why": "No code is written that calls a stored procedure or a table function.",
-     "instead": "Call it with your own database code."
+     "instead": "Call it with your own database code.",
+     "tells": [
+      "source.rdb[@kind=storedProc]",
+      "source.rdb[@kind=tableFunction]"
+     ]
     },
     "rust": {
      "state": "missing",
      "why": "No code is written that calls a stored procedure or a table function.",
-     "instead": "Call it with your own database code."
+     "instead": "Call it with your own database code.",
+     "tells": [
+      "source.rdb[@kind=storedProc]",
+      "source.rdb[@kind=tableFunction]"
+     ]
     },
     "kotlin": {
      "through": "java",
@@ -564,11 +592,22 @@
      "instead": "Call the table function with your own database code.",
      "without": [
       "own/callable-table-function"
+     ],
+     "tells": [
+      "source.rdb[@kind=tableFunction]"
      ]
     }
    },
    "ungenerated": [
     "java",
+    "python",
+    "rust"
+   ],
+   "asks": [
+    "typescript",
+    "csharp",
+    "java",
+    "kotlin",
     "python",
     "rust"
    ]
@@ -660,9 +699,15 @@
     "rust": {
      "state": "missing",
      "why": "Rust generates no way to move from one record to its related records.",
-     "instead": "Read the related records through their own store."
+     "instead": "Read the related records through their own store.",
+     "tells": [
+      "relationship.*[!@through]"
+     ]
     }
-   }
+   },
+   "asks": [
+    "rust"
+   ]
   },
   {
    "id": "relationship-m2m",
@@ -853,6 +898,13 @@
     }
    },
    "ungenerated": [
+    "typescript",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "typescript",
     "java",
     "kotlin",
@@ -1114,6 +1166,13 @@
     "java",
     "python",
     "rust"
+   ],
+   "asks": [
+    "typescript",
+    "csharp",
+    "java",
+    "python",
+    "rust"
    ]
   },
   {
@@ -1220,6 +1279,13 @@
     }
    },
    "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "java",
     "kotlin",
@@ -1527,7 +1593,13 @@
       "verify-conformance/verify-var-unknown"
      ]
     }
-   }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "template-extract",
@@ -1668,6 +1740,9 @@
    },
    "ungenerated": [
     "rust"
+   ],
+   "asks": [
+    "rust"
    ]
   },
   {
@@ -1719,6 +1794,10 @@
    "ungenerated": [
     "kotlin",
     "rust"
+   ],
+   "asks": [
+    "kotlin",
+    "rust"
    ]
   },
   {
@@ -1755,6 +1834,13 @@
     }
    },
    "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "java",
     "kotlin",
@@ -1864,6 +1950,11 @@
     "csharp",
     "kotlin",
     "rust"
+   ],
+   "asks": [
+    "csharp",
+    "kotlin",
+    "rust"
    ]
   },
   {
@@ -1961,7 +2052,13 @@
     "kotlin": {
      "through": "java"
     }
-   }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "business-rules-services",
@@ -2009,7 +2106,10 @@
      "why": "The service generator stops on a lifecycle and on an operation that returns an entity. Services for other operations are generated.",
      "instead": "Write that service by hand, or generate it with the TypeScript or Rust tool."
     }
-   }
+   },
+   "asks": [
+    "rust"
+   ]
   },
   {
    "id": "declared-operation-routes",
@@ -2038,7 +2138,13 @@
       "api-contract-conformance/operations/scenarios/query-input-from-query-string"
      ]
     }
-   }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python"
+   ]
   },
   {
    "id": "api-client",
@@ -2074,6 +2180,13 @@
     }
    },
    "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "java",
     "kotlin",
@@ -2118,10 +2231,16 @@
      "instead": "Write the input and output types of each operation by hand.",
      "without": [
       "own/contract-types-operations"
-     ]
+     ],
+     "quiet": "Code that names a type that was not written does not compile."
     }
    },
    "ungenerated": [
+    "java",
+    "kotlin",
+    "python"
+   ],
+   "asks": [
     "java",
     "kotlin",
     "python"
@@ -2359,6 +2478,9 @@
    },
    "ungenerated": [
     "rust"
+   ],
+   "asks": [
+    "rust"
    ]
   },
   {
@@ -2441,6 +2563,13 @@
     }
    },
    "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "java",
     "kotlin",
@@ -2978,6 +3107,9 @@
    },
    "ungenerated": [
     "rust"
+   ],
+   "asks": [
+    "rust"
    ]
   },
   {
@@ -3014,6 +3146,13 @@
     }
    },
    "ungenerated": [
+    "typescript",
+    "csharp",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "typescript",
     "csharp",
     "kotlin",
@@ -3060,6 +3199,13 @@
     "kotlin",
     "python",
     "rust"
+   ],
+   "asks": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
    ]
   },
   {
@@ -3096,6 +3242,13 @@
     }
    },
    "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "java",
     "kotlin",
@@ -3142,6 +3295,13 @@
     "kotlin",
     "python",
     "rust"
+   ],
+   "asks": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
    ]
   },
   {
@@ -3178,6 +3338,13 @@
     }
    },
    "ungenerated": [
+    "typescript",
+    "csharp",
+    "java",
+    "kotlin",
+    "python"
+   ],
+   "asks": [
     "typescript",
     "csharp",
     "java",
@@ -3263,7 +3430,8 @@
       "security-tests-conformance/guarded-full",
       "security-tests-conformance/open-with-operations",
       "security-tests-conformance/operations-and-rules"
-     ]
+     ],
+     "quiet": "The generated test file says it in its first lines."
     },
     "kotlin": {
      "through": "java"
@@ -3304,6 +3472,13 @@
     }
    },
    "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "java",
     "kotlin",
@@ -3350,6 +3525,13 @@
     "kotlin",
     "python",
     "rust"
+   ],
+   "asks": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
    ]
   },
   {
@@ -3386,6 +3568,13 @@
     }
    },
    "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "java",
     "kotlin",
@@ -3535,7 +3724,15 @@
     "api-contract-conformance/scenarios/validation-lists-issues",
     "api-contract-conformance/scenarios/writeonce-patch-stripped"
    ],
-   "gaps": {}
+   "gaps": {},
+   "asks": [
+    "typescript",
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "list-surface",
@@ -3739,6 +3936,14 @@
    },
    "ungenerated": [
     "python"
+   ],
+   "asks": [
+    "typescript",
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
    ]
   },
   {
@@ -3775,6 +3980,13 @@
     }
    },
    "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "java",
     "kotlin",
@@ -3821,6 +4033,13 @@
     "kotlin",
     "python",
     "rust"
+   ],
+   "asks": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
    ]
   },
   {
@@ -3857,6 +4076,13 @@
     }
    },
    "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "java",
     "kotlin",
@@ -3903,6 +4129,13 @@
     "java",
     "python",
     "rust"
+   ],
+   "asks": [
+    "typescript",
+    "csharp",
+    "java",
+    "python",
+    "rust"
    ]
   },
   {
@@ -3929,7 +4162,13 @@
     "kotlin": {
      "through": "java"
     }
-   }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "contract-emitters",
@@ -3991,6 +4230,13 @@
     }
    },
    "ungenerated": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ],
+   "asks": [
     "csharp",
     "java",
     "kotlin",
@@ -4096,7 +4342,13 @@
      "why": "Only the Node tool compares the model with a database.",
      "instead": "Run `npx meta migrate`, or give the output of `npx meta schema` to your own migration tool."
     }
-   }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "validate-document",
@@ -4130,7 +4382,13 @@
      "why": "The tool has no command that checks a JSON document.",
      "instead": "Run `npx meta validate`, which reads the same model."
     }
-   }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "mysql-codegen",
@@ -4372,29 +4630,51 @@
     "csharp": {
      "state": "refused",
      "why": "The generators stop while `api.rowCheck` is set, because no code would check the loaded row.",
-     "instead": "Write the check in your own service, or generate the service with the TypeScript tool."
+     "instead": "Write the check in your own service, or generate the service with the TypeScript tool.",
+     "tells": [
+      "api.rowCheck"
+     ]
     },
     "java": {
      "state": "refused",
      "why": "The generators stop while `api.rowCheck` is set, because no code would check the loaded row.",
-     "instead": "Write the check in your own service, or generate the service with the TypeScript tool."
+     "instead": "Write the check in your own service, or generate the service with the TypeScript tool.",
+     "tells": [
+      "api.rowCheck"
+     ]
     },
     "kotlin": {
      "state": "refused",
      "why": "The generators stop while `api.rowCheck` is set, because no code would check the loaded row.",
-     "instead": "Write the check in your own service, or generate the service with the TypeScript tool."
+     "instead": "Write the check in your own service, or generate the service with the TypeScript tool.",
+     "tells": [
+      "api.rowCheck"
+     ]
     },
     "python": {
      "state": "refused",
      "why": "The generators stop while `api.rowCheck` is set, because no code would check the loaded row.",
-     "instead": "Write the check in your own service, or generate the service with the TypeScript tool."
+     "instead": "Write the check in your own service, or generate the service with the TypeScript tool.",
+     "tells": [
+      "api.rowCheck"
+     ]
     },
     "rust": {
      "state": "refused",
      "why": "The generators stop while `api.rowCheck` is set, because no code would check the loaded row.",
-     "instead": "Write the check in your own service, or generate the service with the TypeScript tool."
+     "instead": "Write the check in your own service, or generate the service with the TypeScript tool.",
+     "tells": [
+      "api.rowCheck"
+     ]
     }
-   }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "tenancy",
@@ -4435,29 +4715,51 @@
     "csharp": {
      "state": "refused",
      "why": "The generators stop while `tenancy` is set, because the generated queries would not be limited to one tenant.",
-     "instead": "Limit the queries in your own data access, or generate it with the TypeScript tool."
+     "instead": "Limit the queries in your own data access, or generate it with the TypeScript tool.",
+     "tells": [
+      "tenancy"
+     ]
     },
     "java": {
      "state": "refused",
      "why": "The generators stop while `tenancy` is set, because the generated queries would not be limited to one tenant.",
-     "instead": "Limit the queries in your own data access, or generate it with the TypeScript tool."
+     "instead": "Limit the queries in your own data access, or generate it with the TypeScript tool.",
+     "tells": [
+      "tenancy"
+     ]
     },
     "kotlin": {
      "state": "refused",
      "why": "The generators stop while `tenancy` is set, because the generated queries would not be limited to one tenant.",
-     "instead": "Limit the queries in your own data access, or generate it with the TypeScript tool."
+     "instead": "Limit the queries in your own data access, or generate it with the TypeScript tool.",
+     "tells": [
+      "tenancy"
+     ]
     },
     "python": {
      "state": "refused",
      "why": "The generators stop while `tenancy` is set, because the generated queries would not be limited to one tenant.",
-     "instead": "Limit the queries in your own data access, or generate it with the TypeScript tool."
+     "instead": "Limit the queries in your own data access, or generate it with the TypeScript tool.",
+     "tells": [
+      "tenancy"
+     ]
     },
     "rust": {
      "state": "refused",
      "why": "The generators stop while `tenancy` is set, because the generated queries would not be limited to one tenant.",
-     "instead": "Limit the queries in your own data access, or generate it with the TypeScript tool."
+     "instead": "Limit the queries in your own data access, or generate it with the TypeScript tool.",
+     "tells": [
+      "tenancy"
+     ]
     }
-   }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "kotlin",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "call-timers",
@@ -4507,6 +4809,9 @@
      "instead": "Read the database times from the logging of EF Core.",
      "without": [
       "own/timers-data-access"
+     ],
+     "tells": [
+      "timers.generate"
      ]
     },
     "python": {
@@ -4515,9 +4820,16 @@
      "instead": "Use the run-time library in your repository, or time its calls yourself.",
      "without": [
       "own/timers-data-access"
+     ],
+     "tells": [
+      "timers.generate"
      ]
     }
-   }
+   },
+   "asks": [
+    "csharp",
+    "python"
+   ]
   },
   {
    "id": "wire-format",
@@ -5544,29 +5856,39 @@
     "csharp": {
      "state": "missing",
      "why": "Only the Node tool finds a dependency in a package manager. This tool compares one it can reach by `path`, and reports any other as `unresolved`.",
-     "instead": "Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it."
+     "instead": "Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it.",
+     "quiet": "The tool reports each dependency it cannot reach as `unresolved`."
     },
     "java": {
      "state": "missing",
      "why": "Only the Node tool finds a dependency in a package manager. This tool compares one it can reach by `path`, and reports any other as `unresolved`.",
-     "instead": "Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it."
+     "instead": "Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it.",
+     "quiet": "The tool reports each dependency it cannot reach as `unresolved`."
     },
     "kotlin": {
      "state": "missing",
      "why": "Only the Node tool finds a dependency in a package manager. This tool compares one it can reach by `path`, and reports any other as `unresolved`.",
-     "instead": "Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it."
+     "instead": "Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it.",
+     "quiet": "The tool reports each dependency it cannot reach as `unresolved`."
     },
     "python": {
      "state": "missing",
      "why": "Only the Node tool finds a dependency in a package manager. This tool compares one it can reach by `path`, and reports any other as `unresolved`.",
-     "instead": "Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it."
+     "instead": "Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it.",
+     "quiet": "The tool reports each dependency it cannot reach as `unresolved`."
     },
     "rust": {
      "state": "missing",
      "why": "Only the Node tool finds a dependency in a package manager. This tool compares one it can reach by `path`, and reports any other as `unresolved`.",
-     "instead": "Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it."
+     "instead": "Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it.",
+     "quiet": "The tool reports each dependency it cannot reach as `unresolved`."
     }
-   }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "rust"
+   ]
   },
   {
    "id": "libraries",
@@ -5585,12 +5907,19 @@
      "instead": "List the library under `<loader><libraries>` in `pom.xml`.",
      "without": [
       "own/libraries-from-config"
+     ],
+     "tells": [
+      "libraries"
      ]
     },
     "kotlin": {
      "through": "java"
     }
-   }
+   },
+   "asks": [
+    "java",
+    "kotlin"
+   ]
   },
   {
    "id": "format-metadata",
@@ -5619,7 +5948,10 @@
     "kotlin": {
      "through": "java"
     }
-   }
+   },
+   "asks": [
+    "rust"
+   ]
   },
   {
    "id": "upgrade-metadata",
@@ -5653,7 +5985,13 @@
      "why": "The tool has no `upgrade` command.",
      "instead": "Run `npx meta upgrade`, which rewrites the same model files."
     }
-   }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "python",
+    "rust"
+   ]
   },
   {
    "id": "skip-unchanged",
@@ -5802,7 +6140,12 @@
       "own/generator-new"
      ]
     }
-   }
+   },
+   "asks": [
+    "csharp",
+    "java",
+    "rust"
+   ]
   },
   {
    "id": "rules-gate",
