@@ -7,6 +7,9 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 - **The pack is `stable`** ([Stability labels](../../docs/features/stability-labels.md)). The words and the generated Compose and systemd output were proven on real applications.
 - **New exports for a platform pack's `rollback.sh`**: `FILE_ROLLBACK`, `KEPT_RELEASES`, `ROLLBACK_NOTE`, `ROLLBACK_SECTION`,
   `ROLLBACK_SCHEMA` and `ROLLBACK_NEW_TABLES`, so every pack uses one file name and the same sentences. No vocabulary changes.
+- **New setting: `"loadKeys": true` on an app.** The app gets its own keys when it starts, from Infisical or from a private file, in
+  place of whoever deploys it. See [an app that gets its own keys](../../docs/features/deployments.md#an-app-that-gets-its-own-keys). New exports for a platform pack: `loadPlan`, `heldKeys`, `loadsKeys` and `loadScript`.
+- **New: `"reader": "file"` on an `env-file` store.** The deploy scripts read their keys from that private file, and refuse it when others can read it.
 
 ## [0.1.0] (preview)
 

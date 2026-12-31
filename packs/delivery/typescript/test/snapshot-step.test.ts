@@ -284,3 +284,28 @@ test("projectDirFrom climbs from where a script is written to the project", () =
   expect(projectDirFrom({ projectRoot: "/p", config: { outDir: "." } })).toBe(".");
   expect(projectDirFrom({ projectRoot: "/repo/app", config: { outDir: ".." } })).toBe("app");
 });
+
+test("the token can be in a private file of the machine that deploys, which others may not read", async () => {
+  const keys = join(scratch, "keys.env");
+  const deploy = async (address: string, mode: number): Promise<Result> => {
+    writeFileSync(keys, `${"SNAPSHOT_TOKEN"}='${TOKEN}'\n`);
+    chmodSync(keys, mode);
+    const doc = JSON.parse(namingServer("{}", address)) as { secrets: { stores: Record<string, unknown> } };
+    doc.secrets.stores["snapshots"] = { product: "env-file", path: keys, reader: "file" };
+    const step = snapshotStep(await settings(JSON.stringify(doc)))!;
+    expect(step.needs).toContain("in the private file of store snapshots");
+    const calls = step.calls({ root: "..", deployed: [node("Ferry")], environment: node("Production"), commit: "abc123", version: "v1" });
+    const text = ["#!/usr/bin/env bash", "set -euo pipefail", 'cd "$(dirname "$0")"', ...step.definition, "echo deployed", ...calls].join("\n");
+    return checkout(new Map([["deploy.sh", `${text}\n`]])).run("deploy.sh", [], {});
+  };
+  await serving(undefined, async (server) => {
+    const ok = await deploy(server.address, 0o600);
+    expect(warnings(ok)).toEqual([]);
+    expect(server.received.map((r) => r.authorization)).toEqual([`Bearer ${TOKEN}`]);
+    const open = await deploy(server.address, 0o644);
+    expect(open.status).toBe(0);
+    expect(warnings(open)[0]).toContain("can be read or changed by others than its owner");
+    expect(server.received).toHaveLength(1);
+    for (const r of [ok, open]) keptToken(r);
+  });
+});
