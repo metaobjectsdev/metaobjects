@@ -206,24 +206,32 @@ Start the server:
 mvn spring-boot:run
 ```
 
-In another terminal, save a record and read it back:
+In another terminal, call the API without a sign-in header (expect `401`):
 
 ```bash
-# No sign-in header -> 401
 curl -i -X POST -H 'content-type: application/json' \
   -d '{"name":"Ada Lovelace","bio":"First programmer"}' \
   http://127.0.0.1:8080/api/authors
+```
 
-# Save as admin -> 201
+Save as `admin` (expect `201`):
+
+```bash
 curl -i -X POST -H 'x-user: admin' -H 'content-type: application/json' \
   -d '{"name":"Ada Lovelace","bio":"First programmer"}' \
   http://127.0.0.1:8080/api/authors
+```
 
-# Read list as reader with a filter -> 200
+Read the list as `reader` with a filter (expect `200`):
+
+```bash
 curl -g -H 'x-user: reader' \
   'http://127.0.0.1:8080/api/authors?filter[name][eq]=Ada%20Lovelace'
+```
 
-# Read one record as reader -> 403, then as admin -> 200
+Read one record as `reader` (expect `403`), then as `admin` (expect `200`):
+
+```bash
 curl -i -H 'x-user: reader' http://127.0.0.1:8080/api/authors/1
 curl -H 'x-user: admin' http://127.0.0.1:8080/api/authors/1
 ```
@@ -251,12 +259,17 @@ Add a `website` field to `metaobjects/meta.blog.json`:
 }}
 ```
 
-Run `mvn metaobjects:verify` to see the drift check fail on the stale generated files, regenerate, and verify again:
+Run `mvn metaobjects:verify` to see the drift check fail on the stale generated files (exits `1`):
 
 ```bash
-mvn metaobjects:verify     # exits 1: lists stale generated files
-mvn metaobjects:generate   # updates the stale files
-mvn metaobjects:verify     # exits 0: back in sync
+mvn metaobjects:verify
+```
+
+Regenerate the stale files and verify again (exits `0`, back in sync):
+
+```bash
+mvn metaobjects:generate
+mvn metaobjects:verify
 ```
 
 Before restarting the app after adding `website`, delete the sample `blog.db` (or run `ALTER TABLE authors ADD COLUMN website TEXT`): `SchemaUtils.create(AuthorTable)` does not add columns to an existing table.
@@ -836,10 +849,17 @@ reactor's 2.0.21; its round-trip test additionally needs docker. Run via
 
 ## Generate
 
+Run `mvn compile` (runs codegen in `generate-sources`, then compiles it):
+
 ```bash
-mvn compile                            # runs the codegen as part of generate-sources, then compiles it
-mvn metaobjects:generate               # or run the codegen alone
-mvn metaobjects:verify                 # fails, naming the files, when generated code is stale against the model
+mvn compile
+```
+
+Or run the codegen goal alone, then check for drift (exits `1`, naming the files, when generated code is stale against the model):
+
+```bash
+mvn metaobjects:generate
+mvn metaobjects:verify
 ```
 
 `-Dmeta.entities=Program,Week` regenerates only those objects' files, and each generator's

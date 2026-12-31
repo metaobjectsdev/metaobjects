@@ -165,24 +165,32 @@ Start the server:
 cargo run
 ```
 
-In another terminal, save a record and read it back:
+In another terminal, call the API without a sign-in header (expect `401`):
 
 ```bash
-# No sign-in header -> 401
 curl -i -X POST -H 'content-type: application/json' \
   -d '{"title":"Write Rust guide","status":"open"}' \
   http://127.0.0.1:3030/api/tasks
+```
 
-# Save as admin -> 201
+Save as `admin` (expect `201`):
+
+```bash
 curl -i -X POST -H 'x-user: admin' -H 'content-type: application/json' \
   -d '{"title":"Write Rust guide","status":"open"}' \
   http://127.0.0.1:3030/api/tasks
+```
 
-# Read list as reader with a filter -> 200
+Read the list as `reader` with a filter (expect `200`):
+
+```bash
 curl -g -H 'x-user: reader' \
   'http://127.0.0.1:3030/api/tasks?filter[status][eq]=open'
+```
 
-# Read one record as reader -> 403, then as admin -> 200
+Read one record as `reader` (expect `403`), then as `admin` (expect `200`):
+
+```bash
 curl -i -H 'x-user: reader' http://127.0.0.1:3030/api/tasks/1
 curl -H 'x-user: admin' http://127.0.0.1:3030/api/tasks/1
 ```
@@ -208,12 +216,17 @@ metadata:
           - identity.primary: { fields: [id], generation: increment }
 ```
 
-Run `cargo meta verify` to see the drift check fail on the stale generated files, regenerate, and verify again:
+Run `cargo meta verify` to see the drift check fail on the stale generated files (exits `1`):
 
 ```bash
-cargo meta verify   # exits 1: lists stale generated files
-cargo meta gen      # updates the stale files
-cargo meta verify   # exits 0: back in sync
+cargo meta verify
+```
+
+Regenerate the stale files and verify again (exits `0`, back in sync):
+
+```bash
+cargo meta gen
+cargo meta verify
 ```
 
 Before restarting the app after adding `priority`, delete the sample `tasks.db` (updating the `CREATE TABLE` statement in `src/main.rs`) or run `ALTER TABLE tasks ADD COLUMN priority INTEGER`.
@@ -1057,10 +1070,10 @@ pinned to the exact engine its `Cargo.toml` names.
 
 A type or attribute the core does not ship is declared by a provider
 ([Extending with providers](../features/extending-with-providers.md#rust)), and in Rust it goes
-in that same owned crate. A project that owns no generator gets the crate from:
+in that same owned crate. A project that owns no generator gets `codegen/{Cargo.toml,main.rs,providers.rs}` from:
 
 ```bash
-cargo meta eject --provider    # codegen/{Cargo.toml,main.rs,providers.rs}
+cargo meta eject --provider
 ```
 
 `providers.rs` holds `pub fn providers() -> Vec<Provider>`, empty of words until you add them,
@@ -1202,12 +1215,13 @@ The schema stays where it is for every port: migrations run in the project's own
 ## Build and test
 
 You need `rustup`. The workspace pins its toolchain in `server/rust/rust-toolchain.toml` (1.94.1, with
-`rustfmt` and `clippy`), so `cargo` picks it up on its own.
+`rustfmt` and `clippy`), so `cargo` picks it up on its own. `cargo test --locked` runs the corpora,
+the unit tests, and the codegen gates (which run `cargo check` on generated crates):
 
 ```bash
 cd server/rust
 cargo build
-cargo test --locked                        # the corpora, the unit tests and the codegen gates (these run cargo check on generated crates)
+cargo test --locked
 cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
 ```

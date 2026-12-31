@@ -45,6 +45,12 @@ Create `App.csproj` (the `Compile Remove` keeps `codegen/` out of the web app bu
 
 ### 3. Declare the model
 
+Create the `metaobjects` directory:
+
+```bash
+mkdir metaobjects
+```
+
 Create `metaobjects/meta.blog.json`:
 
 ```json
@@ -135,24 +141,32 @@ Start the server:
 dotnet run --urls http://127.0.0.1:5077
 ```
 
-In another terminal, save a record and read it back:
+In another terminal, call the API without a sign-in header (expect `401`):
 
 ```bash
-# No sign-in header -> 401
 curl -i -X POST -H 'content-type: application/json' \
   -d '{"name":"Ada","role":"writer"}' \
   http://127.0.0.1:5077/api/authors
+```
 
-# Save as admin -> 201
+Save as `admin` (expect `201`):
+
+```bash
 curl -i -X POST -H 'x-user: admin' -H 'content-type: application/json' \
   -d '{"name":"Ada","role":"writer"}' \
   http://127.0.0.1:5077/api/authors
+```
 
-# Read list as reader with a filter -> 200
+Read the list as `reader` with a filter (expect `200`):
+
+```bash
 curl -g -H 'x-user: reader' \
   'http://127.0.0.1:5077/api/authors?filter[role][eq]=writer'
+```
 
-# Read one record as reader -> 403, then as admin -> 200
+Read one record as `reader` (expect `403`), then as `admin` (expect `200`):
+
+```bash
 curl -i -H 'x-user: reader' http://127.0.0.1:5077/api/authors/1
 curl -H 'x-user: admin' http://127.0.0.1:5077/api/authors/1
 ```
@@ -181,12 +195,17 @@ Add a `website` field to `metaobjects/meta.blog.json`:
 }}
 ```
 
-Run `dotnet meta verify` to see the drift check fail on the stale generated files, regenerate, and verify again:
+Run `dotnet meta verify` to see the drift check fail on the stale generated files (exits `1`):
 
 ```bash
-dotnet meta verify ./metaobjects --codegen --out ./Generated   # exits 1: lists stale generated files
-dotnet meta gen ./metaobjects --out ./Generated                # updates the stale files
-dotnet meta verify ./metaobjects --codegen --out ./Generated   # exits 0: back in sync
+dotnet meta verify ./metaobjects --codegen --out ./Generated
+```
+
+Regenerate the stale files and verify again (exits `0`, back in sync):
+
+```bash
+dotnet meta gen ./metaobjects --out ./Generated
+dotnet meta verify ./metaobjects --codegen --out ./Generated
 ```
 
 The database does not change by itself: `EnsureCreated()` adds no column to an existing table. Stop the server (Ctrl+C), delete the sample `blog.db`, and start it again.
@@ -236,12 +255,11 @@ Published to [NuGet](https://www.nuget.org/packages/MetaObjects) at `1.4.0` — 
 packages, version-locked to the C# port version: `MetaObjects` (loader), `MetaObjects.Codegen`,
 `MetaObjects.Render`, `MetaObjects.AspNetCore` and the `MetaObjects.Cli` tool.
 
-Install the CLI as a .NET tool, then scaffold the generator list:
+Install the CLI as a .NET tool, then scaffold `codegen/Generators.cs` (the generator list), `codegen/Program.cs`, and `codegen/Codegen.csproj` (a bare `dotnet meta` prints the usage banner):
 
 ```bash
 dotnet tool install --global MetaObjects.Cli
-dotnet meta          # bare invocation prints the usage banner
-dotnet meta init     # writes codegen/Generators.cs (the generator list), codegen/Program.cs, codegen/Codegen.csproj
+dotnet meta init
 ```
 
 Your app is a separate project beside `codegen/`. `dotnet meta init` runs from the root of your
@@ -419,12 +437,15 @@ Replace the empty list `dotnet meta init` wrote with the one above before the fi
 an empty list `gen` writes nothing, and it needs an output directory (`--out`, or `csharp.outDir`
 in `.metaobjects/config.json`, below).
 
-```bash
-# Run the list: EF Core entities + AppDbContext + CRUD minimal-API routes
-dotnet meta gen ./metaobjects --out ./Generated
+Run the list (EF Core entities, `AppDbContext`, and CRUD minimal-API routes):
 
-# The drift gate: regenerate in memory and fail (exit 1, naming the files) if the
-# committed ./Generated differs. Run it in CI.
+```bash
+dotnet meta gen ./metaobjects --out ./Generated
+```
+
+Run the drift gate in CI (regenerates in memory and exits `1`, naming the files, if committed `./Generated` differs):
+
+```bash
 dotnet meta verify ./metaobjects --codegen --out ./Generated
 ```
 
@@ -1381,11 +1402,23 @@ public sealed class BlogPolicy : IBlogPolicy<string>
 }
 ```
 
+Start the server:
+
 ```bash
 dotnet run --urls http://127.0.0.1:5077
-curl -i -X POST -H 'content-type: application/json' -d '{"name":"Ada","role":"writer"}' http://127.0.0.1:5077/api/authors               # 401
-curl -X POST -H 'x-user: admin' -H 'content-type: application/json' -d '{"name":"Ada","role":"writer"}' http://127.0.0.1:5077/api/authors # 201
-curl -g -H 'x-user: reader' 'http://127.0.0.1:5077/api/authors?filter[role][eq]=writer'                                                   # 200, the row
+```
+
+In another terminal, call it without a sign-in header (expect `401`):
+
+```bash
+curl -i -X POST -H 'content-type: application/json' -d '{"name":"Ada","role":"writer"}' http://127.0.0.1:5077/api/authors
+```
+
+Create as `admin` (expect `201`), then filter as `reader` (expect `200` with the saved row):
+
+```bash
+curl -X POST -H 'x-user: admin' -H 'content-type: application/json' -d '{"name":"Ada","role":"writer"}' http://127.0.0.1:5077/api/authors
+curl -g -H 'x-user: reader' 'http://127.0.0.1:5077/api/authors?filter[role][eq]=writer'
 ```
 
 A filter works on a field marked `@filterable` (`name` and `role` above); any other field answers
@@ -1543,14 +1576,16 @@ contract: `dotnet meta eject requirement-tests` copies it to
 `codegen/generators/RequirementTestsGenerator.cs` for you to change. The checks in `verify`
 are core and are not ejectable.
 
+The gate runs on every `verify`, beside whichever drift gate it was given. Once the ledger is clean, use the `--require-implementers` form in the project's verify script or pre-push hook:
+
 ```bash
-# The gate: runs on every verify, beside whichever drift gate it was given
 dotnet meta verify ./metaobjects --codegen --out ./Generated
 dotnet meta verify ./metaobjects --codegen --out ./Generated --require-implementers
-# Recommended once the ledger is clean: use this form in the project's verify script or pre-push hook
+```
 
-# The tests: the same run as everything else codegen/Generators.cs declares. The entry's
-# OutDir puts them in the test project, which references xunit; the app's --out does not.
+The tests generate in the same run as everything else `codegen/Generators.cs` declares (their `OutDir` puts them in the test project, which references xunit; the app's `--out` does not):
+
+```bash
 dotnet meta gen ./metaobjects --out ./Generated
 dotnet meta verify ./metaobjects --codegen --out ./Generated
 ```

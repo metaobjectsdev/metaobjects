@@ -330,24 +330,32 @@ Start the server:
 mvn spring-boot:run
 ```
 
-In another terminal, save a record and read it back:
+In another terminal, call the API without a sign-in header (expect `401`):
 
 ```bash
-# No sign-in header -> 401
 curl -i -X POST -H 'content-type: application/json' \
   -d '{"name":"Ada Lovelace","bio":"First programmer"}' \
   http://127.0.0.1:8080/api/authors
+```
 
-# Save as admin -> 201
+Save as `admin` (expect `201`):
+
+```bash
 curl -i -X POST -H 'x-user: admin' -H 'content-type: application/json' \
   -d '{"name":"Ada Lovelace","bio":"First programmer"}' \
   http://127.0.0.1:8080/api/authors
+```
 
-# Read list as reader with a filter -> 200
+Read the list as `reader` with a filter (expect `200`):
+
+```bash
 curl -g -H 'x-user: reader' \
   'http://127.0.0.1:8080/api/authors?filter[name][eq]=Ada%20Lovelace'
+```
 
-# Read one record as reader -> 403, then as admin -> 200
+Read one record as `reader` (expect `403`), then as `admin` (expect `200`):
+
+```bash
 curl -i -H 'x-user: reader' http://127.0.0.1:8080/api/authors/1
 curl -H 'x-user: admin' http://127.0.0.1:8080/api/authors/1
 ```
@@ -375,12 +383,17 @@ Add a `website` field to `metaobjects/meta.blog.json`:
 }}
 ```
 
-Run `mvn metaobjects:verify` to see the drift check fail on the stale generated files, regenerate, and verify again:
+Run `mvn metaobjects:verify` to see the drift check fail on the stale generated files (exits `1`):
 
 ```bash
-mvn metaobjects:verify     # exits 1: lists stale generated files
-mvn metaobjects:generate   # updates the stale files
-mvn metaobjects:verify     # exits 0: back in sync
+mvn metaobjects:verify
+```
+
+Regenerate the stale files and verify again (exits `0`, back in sync):
+
+```bash
+mvn metaobjects:generate
+mvn metaobjects:verify
 ```
 
 Before restarting the app after adding `website`, update `OmdbAuthorRepository` for the new `AuthorDto` component and either delete `blog.db` (updating the `CREATE TABLE` statement) or run `ALTER TABLE authors ADD COLUMN website TEXT`.
@@ -666,9 +679,16 @@ the other languages' versions: [`../features/extending-with-providers.md`](../fe
 
 ## Generate
 
+Run `mvn compile` (runs the `generate` goal bound to `generate-sources`):
+
 ```bash
-mvn compile                  # runs the generate goal (bound to generate-sources)
-mvn metaobjects:generate     # or run it alone
+mvn compile
+```
+
+Or run the codegen goal alone:
+
+```bash
+mvn metaobjects:generate
 ```
 
 The generators write the DTO records, the Spring controller, the repository and the filter
@@ -703,8 +723,9 @@ jar with the classifier `cli` (from 8.3.6). It holds the generators and everythi
 so it is the only file to fetch. It needs a JDK 21 or later, because it checks the syntax of
 the Java it writes with `javac`.
 
+Hand it the model as one file (from any port's CLI, or `meta export --out build/meta.json`):
+
 ```bash
-# the model, as one file (any port's CLI, or `meta export --out build/meta.json`)
 java -jar metaobjects-codegen-spring-8.4.0-cli.jar gen \
   --model build/meta.json --generators names,value-object,dto --out src-gen
 ```
@@ -768,8 +789,10 @@ the generators it ran, never another generator's, so two Ant targets may share o
 
 ## Verify
 
+Fail with the stale files named when the model moved and nobody regenerated:
+
 ```bash
-mvn metaobjects:verify       # fails with the stale files named when the model moved and nobody regenerated
+mvn metaobjects:verify
 ```
 
 It regenerates in memory and compares: change `src/main/metaobjects/` without
