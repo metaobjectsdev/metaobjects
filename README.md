@@ -455,6 +455,8 @@ Current + planned work is tracked as [GitHub issues labelled `FR`](https://githu
 [`docs/RELEASING.md`](docs/RELEASING.md) for the npm publish procedure
 (RC → smoke-test → promote).
 
+Using MetaObjects? [Tell us what you're building](https://github.com/metaobjectsdev/metaobjects/discussions), and star the project if it helps you.
+
 ## License
 
 Apache 2.0 ([LICENSE](LICENSE)).
