@@ -6,6 +6,7 @@ import { tanstackQuery } from "./tanstack-query.js";
 import { tanstackGrid } from "./tanstack-grid.js";
 import { tanstackGridHook, gridHookRequiredForRun } from "./tanstack-grid-hook.js";
 import { screensRoutes, screensRoutesRequiredForRun } from "./screens-routes.js";
+import { screensPages } from "./screens-pages.js";
 import { REFERENCE_GENERATOR_NAMES } from "./reference-templates.js";
 
 /** True iff this package ships a copyable reference template for `name`. */
@@ -88,5 +89,22 @@ export const tanstackGeneratorRegistry: Record<string, GeneratorRegistryEntry> =
     runtimePeers: ["@tanstack/react-query", "@tanstack/react-table", "react", "react-hook-form"],
     configKeys: ["extStyle", "clientDirective", "outputLayout"],
     ejectable: ejectable("screens-routes"),
+  },
+  "screens-pages": {
+    name: "screens-pages",
+    kind: "generator",
+    layer: "client",
+    description:
+      "Whole pages from the generated list, record and form: a list page with a side drawer, a record page with related-list tabs, pages to add and edit, and a table of their routes.",
+    tier: "native",
+    factory: () => screensPages(),
+    factoryExport: "screensPages",
+    options: "filter?, target?, componentMap?, screens?",
+    framework: "tanstack",
+    requires: ["entity", "grid"],
+    runtimePackages: ["@metaobjectsdev/react", "@metaobjectsdev/runtime-web", "@metaobjectsdev/tanstack"],
+    runtimePeers: ["@tanstack/react-query", "@tanstack/react-table", "react"],
+    configKeys: ["extStyle", "clientDirective", "outputLayout"],
+    ejectable: ejectable("screens-pages"),
   },
 };

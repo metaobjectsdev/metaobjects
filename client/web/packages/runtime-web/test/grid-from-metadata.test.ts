@@ -43,6 +43,17 @@ describe("buildGrid (metadata-driven, generic)", () => {
     expect(config).toEqual({ name: "default", pageSize: 25, filterable: false });
   });
 
+  test("a grid asked for by the name of a view group takes the group's columns, with or without a layout", async () => {
+    const group = { "group.views": { name: "list", "@views": ["status", "firstName"] } };
+    const layout = { "layout.dataGrid": { name: "list", "@pageSize": 10 } };
+    const alone = buildGrid(await loadObject(SUBSCRIBER([group]), "Subscriber"), "list");
+    expect(alone.columns.map((c) => c.field)).toEqual(["status", "firstName"]);
+    expect(alone.config).toEqual({ name: "list", pageSize: 25, filterable: false });
+    const both = buildGrid(await loadObject(SUBSCRIBER([group, layout]), "Subscriber"), "list");
+    expect(both.columns.map((c) => c.field)).toEqual(["status", "firstName"]);
+    expect(both.config.pageSize).toBe(10);
+  });
+
   test("dataGrid layout drives column set, order, page size, sort, filterable", async () => {
     const grid = { "layout.dataGrid": {
       name: "default",

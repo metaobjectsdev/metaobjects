@@ -111,11 +111,15 @@ export {
   type RecordTabSpec,
 } from "./record-page.js";
 export {
+  FormPage,
   ListPage,
   RecordDrawer,
   ScreenRoutes,
   joinListHooks,
   useOpenRecord,
+  type FormPageProps,
+  type FormPageSlots,
+  type FormPageSpec,
   type ListPageProps,
   type ListPageSlots,
   type ListPageSpec,

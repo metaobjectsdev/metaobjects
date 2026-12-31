@@ -65,3 +65,4 @@ export {
 export type {
   GridFilterChip, GridLabels, GridPart, GridPartAttributes, GridPartContext, GridPresentation,
 } from "@metaobjectsdev/runtime-web";
+export { relatedListHooks, type RelatedListTab } from "./related-list.js";

@@ -16,7 +16,6 @@ import {
   useState,
   type ComponentType,
   type KeyboardEvent,
-  type MouseEvent,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -30,7 +29,7 @@ import {
   type UiRecordProps,
   type UiRecordSection,
 } from "@metaobjectsdev/runtime-web";
-import { screensAddress, useAddressParameter, usePageKit, type PageKit } from "./page-kit.js";
+import { PlaceLink, screensAddress, useAddressParameter, usePageKit, type PageKit } from "./page-kit.js";
 import {
   RecordStateNotice,
   RelatedListTotalContext,
@@ -45,6 +44,8 @@ export interface RecordTabContext {
   /** Tell the tab how many rows there are, for its count. */
   readonly onTotal: (total: number | undefined) => void;
   readonly layout: RecordPageLayout;
+  /** What the page was given for this tab's list in `lists`. */
+  readonly list?: object | undefined;
 }
 
 /** One tab under a record. */
@@ -101,6 +102,8 @@ export interface RecordPageSlots<Row = any> {
   readonly extras?: Slot<Row>;
   /** Changes a tab by its key, adds one under a new key, or takes one away with `false`. */
   readonly tabs?: Readonly<Record<string, RecordTab<Row> | false>> | undefined;
+  /** What each related list gets on top of what the model says: its page size, columns, row actions. */
+  readonly lists?: Readonly<Record<string, object | undefined>> | undefined;
   /** `"stacked"` draws the related lists under each other; that is how a drawer shows them. */
   readonly related?: "tabs" | "stacked" | "none" | undefined;
   /** The address parameter that names the open tab; `false` keeps it out of the address. */
@@ -232,7 +235,7 @@ function PageLayout({ page, drawn }: { page: PageContextValue; drawn: UiRecordPr
         {drawn.children}
         {slot(props.extras, record)}
         {tabs.length > 0 && shownAs !== "none" && (
-          <Related kit={kit} tabs={tabs} record={record} layout={layout} stacked={shownAs === "stacked"}
+          <Related kit={kit} tabs={tabs} lists={props.lists} record={record} layout={layout} stacked={shownAs === "stacked"}
             parameter={layout === "drawer" || props.tabParameter === false ? undefined : props.tabParameter ?? "tab"} />
         )}
       </PageContext.Provider>
@@ -332,9 +335,10 @@ interface ShownTab {
   readonly content: (record: any, tab: RecordTabContext) => ReactNode;
 }
 
-function Related({ kit, tabs, record, layout, stacked, parameter }: {
+function Related({ kit, tabs, lists, record, layout, stacked, parameter }: {
   kit: PageKit;
   tabs: readonly ShownTab[];
+  lists: RecordPageSlots["lists"];
   record: object;
   layout: RecordPageLayout;
   stacked: boolean;
@@ -357,7 +361,7 @@ function Related({ kit, tabs, record, layout, stacked, parameter }: {
     const onTotal = (total: number | undefined): void =>
       setTotals((before) => (before[tab.key] === total ? before : { ...before, [tab.key]: total }));
     return (
-      <RelatedListTotalContext.Provider value={onTotal}>{tab.content(record, { onTotal, layout })}</RelatedListTotalContext.Provider>
+      <RelatedListTotalContext.Provider value={onTotal}>{tab.content(record, { onTotal, layout, list: lists?.[tab.key] })}</RelatedListTotalContext.Provider>
     );
   };
   const heading = (tab: ShownTab, isCurrent?: boolean): ReactNode => {
@@ -437,17 +441,9 @@ function BackLink({ kit, spec }: { kit: PageKit; spec: RecordPageSpec }): ReactE
   if (open === undefined || spec.listPlace === undefined) return null;
   const place = spec.listPlace;
   return (
-    <a
-      href={open.href(place)}
-      onClick={(e: MouseEvent) => {
-        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-        e.preventDefault();
-        void open(place);
-      }}
-      {...kit.attrs("back", { entity: spec.entity })}
-    >
+    <PlaceLink href={open.href(place)} onOpen={() => { void open(place); }} {...kit.attrs("back", { entity: spec.entity })}>
       {kit.labels.back}
-    </a>
+    </PlaceLink>
   );
 }
 

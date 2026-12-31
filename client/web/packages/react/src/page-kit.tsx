@@ -1,6 +1,6 @@
 // What the page parts share: the application's attributes and words, and one parameter of the address.
 
-import { useCallback, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from "react";
 import {
   DEFAULT_PAGE_LABELS,
   addressParameter,
@@ -117,4 +117,19 @@ export function useAddressParameter(
     setKept(value);
   }, [address, name]);
   return [address === undefined ? kept : shown, set];
+}
+
+/** A real link to a place that opens it inside the application on a plain click. */
+export function PlaceLink({ href, onOpen, children, ...attributes }: {
+  readonly href: string;
+  readonly onOpen?: (() => void) | undefined;
+  readonly children?: ReactNode;
+  readonly [attribute: string]: unknown;
+}): ReactElement {
+  const onClick = (e: MouseEvent): void => {
+    if (onOpen === undefined || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    onOpen();
+  };
+  return <a {...attributes} href={href} onClick={onClick}>{children}</a>;
 }

@@ -9,7 +9,6 @@ import {
   useRef,
   useState,
   type ComponentType,
-  type MouseEvent,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -18,6 +17,7 @@ import {
   decodeRecordKey,
   encodeRecordKey,
   recordKeyOf,
+  recordsChanged,
   type AddressAdapter,
   type OpenFn,
   type PagePresentation,
@@ -25,7 +25,7 @@ import {
   type ScreensConfig,
   type WebOpen,
 } from "@metaobjectsdev/runtime-web";
-import { screensAddress, useAddressParameter, useNarrowWindow, usePageKit, type PageKit } from "./page-kit.js";
+import { PlaceLink, screensAddress, useAddressParameter, useNarrowWindow, usePageKit, type PageKit } from "./page-kit.js";
 import { DrawerTitleContext } from "./record-page.js";
 import { resolveScreenWord } from "./record-runtime.js";
 
@@ -113,11 +113,6 @@ export function RecordDrawer(props: RecordDrawerProps): ReactElement {
     // Not `disabled` at the end of the list: that would drop the focus of a person who steps through.
     <button type="button" aria-disabled={go === undefined} onClick={() => go?.()} {...attrs("drawerButton", { key })}>{label}</button>
   );
-  const openPage = (e: MouseEvent): void => {
-    if (props.onOpenPage === undefined || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-    e.preventDefault();
-    props.onOpenPage();
-  };
   return (
     <>
       <div aria-hidden="true" onClick={props.onClose} {...attrs("scrim")} />
@@ -134,7 +129,7 @@ export function RecordDrawer(props: RecordDrawerProps): ReactElement {
           {step("previous", labels.previous, props.onPrevious)}
           {step("next", labels.next, props.onNext)}
           {props.pageHref !== undefined && (
-            <a href={props.pageHref} onClick={openPage} {...attrs("drawerButton", { key: "page" })}>{labels.openPage}</a>
+            <PlaceLink href={props.pageHref} onOpen={props.onOpenPage} {...attrs("drawerButton", { key: "page" })}>{labels.openPage}</PlaceLink>
           )}
           <button type="button" onClick={props.onClose} {...attrs("drawerButton", { key: "close" })}>{labels.close}</button>
         </div>
@@ -257,10 +252,10 @@ export interface ListPageProps<Row> extends ListPageSlots {
   readonly children: (hooks: Partial<OpenRowHooks<Row>>) => ReactNode;
 }
 
-function listTitle(kit: PageKit, spec: ListPageSpec): string {
+function pageTitle(kit: PageKit, entity: string, group: string, title?: string): string {
   const words = kit.screens?.words;
-  const key = `${spec.entity}.${spec.group}.title`;
-  return resolveScreenWord(words as never, key, undefined, "") || spec.title
+  const key = `${entity}.${group}.title`;
+  return resolveScreenWord(words as never, key, undefined, "") || title
     || (createWords({ words: words as never }) as unknown as (key: string) => string)(key);
 }
 
@@ -276,7 +271,7 @@ export function ListPage<Row extends object>(props: ListPageProps<Row>): ReactEl
     address: screensAddress(kit.screens),
   });
   const about = { entity: spec.entity };
-  const title = props.title ?? listTitle(kit, spec);
+  const title = props.title ?? pageTitle(kit, spec.entity, spec.group, spec.title);
   const { openKey } = opened;
   const viewPlace = spec.viewPlace;
   return (
@@ -303,6 +298,59 @@ export function ListPage<Row extends object>(props: ListPageProps<Row>): ReactEl
           {props.record(openKey)}
         </RecordDrawer>
       )}
+    </div>
+  );
+}
+
+/** What the model says about an object's page to add or to edit a record; written by the generator. */
+export interface FormPageSpec {
+  readonly entity: string;
+  readonly kind: "create" | "update";
+  readonly viewPlace?: string | undefined;
+  readonly listPlace?: string | undefined;
+}
+
+/** The slots of one use of a form page. */
+export interface FormPageSlots {
+  readonly title?: ReactNode;
+  readonly description?: ReactNode;
+  /** Left out, a link to the record that is edited, or to the list. */
+  readonly back?: ReactNode;
+  readonly look?: PagePresentation | undefined;
+}
+
+export interface FormPageProps extends FormPageSlots {
+  readonly spec: FormPageSpec;
+  readonly recordKey?: RecordKey | undefined;
+  readonly screens?: ScreensConfig<any> | undefined;
+  /** Draws the generated form. Call `saved` with the record's key once it is saved. */
+  readonly children: (saved: (key: RecordKey | undefined) => void) => ReactNode;
+}
+
+/** The page of a generated form. Saving goes on to the record, in place of the form in the history. */
+export function FormPage(props: FormPageProps): ReactElement {
+  const { spec } = props;
+  const kit = usePageKit(props.look, props.screens);
+  const open = kit.screens?.open as OpenFn<string> | undefined;
+  const about = { entity: spec.entity, layout: "page" } as const;
+  const from = props.recordKey === undefined ? spec.listPlace : spec.viewPlace;
+  const go = (place: string, options?: { replace: true }): void => { void open!(place, props.recordKey, undefined, options); };
+  const saved = (key: RecordKey | undefined): void => {
+    recordsChanged();
+    if (open === undefined) return;
+    if (spec.viewPlace !== undefined && key !== undefined) void open(spec.viewPlace, key, undefined, { replace: true });
+    else if (spec.listPlace !== undefined) void open(spec.listPlace, undefined, undefined, { replace: true });
+  };
+  return (
+    <div data-entity={spec.entity} {...kit.attrs("page", about)}>
+      {props.back !== undefined ? props.back : open !== undefined && from !== undefined && (
+        <PlaceLink href={open.href(from, props.recordKey)} onOpen={() => go(from)} {...kit.attrs("back", about)}>{kit.labels.back}</PlaceLink>
+      )}
+      <header {...kit.attrs("header", about)}>
+        <h1 {...kit.attrs("title", about)}>{props.title ?? pageTitle(kit, spec.entity, spec.kind)}</h1>
+      </header>
+      {props.description !== undefined && <div {...kit.attrs("description", about)}>{props.description}</div>}
+      {props.children(saved)}
     </div>
   );
 }

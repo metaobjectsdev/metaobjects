@@ -312,6 +312,13 @@
       "eject": "full",
       "ports": ["typescript"]
     },
+    "screens-pages": {
+      "concept": "Whole pages from the generated list, record and form of an entity: a list page with a side drawer, a record page with related-list tabs, pages to add and edit, and a table of their routes.",
+      "tier": "native",
+      "layer": "client",
+      "eject": "full",
+      "ports": ["typescript"]
+    },
     "client": {
       "concept": "A typed HTTP client (reqwest) for the REST surface the other ports' `routes` generators serve.",
       "tier": "native",
