@@ -17,6 +17,7 @@ import com.metaobjects.loader.LoaderOptions;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.generator.util.HashManifest;
 import com.metaobjects.generator.util.OrphanSweep;
+import com.metaobjects.generator.util.PortGaps;
 import org.apache.maven.model.Plugin;
 import org.apache.maven.model.PluginExecution;
 import org.apache.maven.execution.MavenSession;
@@ -502,6 +503,7 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
         resolveProviders(projectClassLoader);
 
         MetaDataLoader loader = createLoader(projectClassLoader);
+        warnAboutMissingFeatures( loader, projectClassLoader );
 
         // ADR-0064: the metadata is loaded (the model key is made of it), and nothing has
         // rendered yet: decide from the model and the generator identity whether this run can
@@ -518,6 +520,33 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
         executeGenerators( loader, generatorImpls );
 
         finishWholeRun();
+    }
+
+    /**
+     * ADR-0078: warn about each setting and each word of the model that asks for something the
+     * generated language does not have. A project with a Kotlin generator generates Kotlin.
+     */
+    private void warnAboutMissingFeatures( MetaDataLoader loader, ClassLoader projectClassLoader ) {
+        if ( getGenerators() == null || getGenerators().isEmpty() ) return;
+        PortGaps gaps = PortGaps.JAVA;
+        for ( GeneratorParam g : getGenerators() ) {
+            try {
+                if ( PortGaps.of(projectClassLoader.loadClass(g.getClassname())) == PortGaps.KOTLIN ) {
+                    gaps = PortGaps.KOTLIN;
+                }
+            } catch ( ClassNotFoundException | LinkageError e ) {
+                // buildGenerators reports a generator that cannot be loaded.
+            }
+        }
+        Path project = resolveProjectConfigDir( getSourceDir() )
+                .orElse( getProjectBaseDir().toPath() );
+        Map<String, String> settings = gaps.settingWarnings( project );
+        // The pom's own list is what the message asks for.
+        if ( loaderConfig.getLibraries() != null && !loaderConfig.getLibraries().isEmpty() ) {
+            settings.remove( "libraries" );
+        }
+        settings.values().forEach( getLog()::warn );
+        gaps.wordWarnings( loader ).forEach( getLog()::warn );
     }
 
     // ---------------------------------------------------------------------------------

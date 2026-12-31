@@ -50,7 +50,7 @@ class TenancyRefusalTest {
 
     @Test
     fun `refuses every data access generator and writes nothing`() =
-        assertRefused(load(), "`tenancy` is set in .metaobjects/config.json")
+        assertRefused(load(), "the setting \"tenancy\" in .metaobjects/config.json is not available in Kotlin.")
 
     @Test
     fun `refuses removed appendOnly config key naming the word`() {
@@ -63,7 +63,7 @@ class TenancyRefusalTest {
     fun `refuses every data access generator when the row check is on`() =
         assertRefused(
             load(""""api": { "guard": "required", "rowCheck": "on" }"""),
-            "`api.rowCheck` is on in .metaobjects/config.json",
+            "the setting \"api.rowCheck\" in .metaobjects/config.json is not available in Kotlin.",
         )
 
     private fun assertRefused(loader: MetaDataLoader, reason: String) {

@@ -37,7 +37,7 @@ use metaobjects_codegen::engine::{
     verify_requirements,
 };
 use metaobjects_codegen::generator_list::{self, GENERATOR_LIST_FILE};
-use metaobjects_codegen::{Generator, run, shipped_generators, verify};
+use metaobjects_codegen::{Generator, port_gaps, run, shipped_generators, verify};
 
 pub mod agent_check;
 pub mod agent_docs;
@@ -339,10 +339,9 @@ fn run_options(s: &Split, cwd: &Path, tools: Toolset<'_>) -> Result<RunOptions, 
         let wanted = names(list);
         let known: Vec<&str> = tools.generators.iter().map(|g| g.name()).collect();
         if let Some(bad) = wanted.iter().find(|n| !known.contains(&n.as_str())) {
-            return Err(Usage(format!(
-                "unknown generator {bad}; available: {}",
-                known.join(", ")
-            )));
+            return Err(Usage(port_gaps::generator_or(&[bad], || {
+                format!("unknown generator {bad}; available: {}", known.join(", "))
+            })));
         }
         options.generators = Some(wanted);
     }
@@ -1381,7 +1380,10 @@ fn dispatch(
         (flag, _) if flag.starts_with('-') => Err(Usage(format!(
             "unknown flag {flag}. A flag follows its command: `{TOOL} gen {flag}`"
         ))),
-        (other, _) => Err(Usage(format!("unknown command {other}"))),
+        (other, _) => Err(Usage(
+            port_gaps::command(other)
+                .map_or_else(|| format!("unknown command {other}"), str::to_string),
+        )),
     };
     match result {
         Ok(code) => code,

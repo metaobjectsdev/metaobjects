@@ -29,6 +29,7 @@ from metaobjects.runtime import LlmCallInput
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.meta.core.relationship.derive_m2m_fields import derive_m2m_fields
 from metaobjects.shared.base_types import TYPE_OBJECT
+from tests.proof import prove_case
 
 ADOPTER_YAML = textwrap.dedent(
     """\
@@ -403,6 +404,7 @@ class TestTheExplicitDirectoryCliPathReadsTheNeutralConfig:
             child.type == TYPE_OBJECT and isinstance(child, MetaObject) and child.name == "AdopterCall"
             for child in root.children()
         )
+        prove_case("own/libraries-from-config")
 
     def test_explicit_directory_without_the_neutral_config_still_fails(
         self, tmp_path: Path

@@ -24,6 +24,7 @@ import { buildPkMap } from "../src/pk-resolver.js";
 import { buildRelationMap } from "../src/relation-resolver.js";
 import type { GenContext } from "../src/generator.js";
 import { removeTree } from "../src/scratch-dir.js";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 setDefaultTimeout(COMPILE_TEST_TIMEOUT_MS);
 
@@ -341,5 +342,6 @@ describe("Extractor codegen — import-and-RUN proof (bun dynamic import)", () =
     expect(lenientDirty.report.hasLostRequired()).toBe(false);
     expect(lenientDirty.data.priority).toBe("HIGH");
     expect(typeof lenientDirty.data.priority).toBe("string");
+    proveCase("own/extractor");
   });
 });

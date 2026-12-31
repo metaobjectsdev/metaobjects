@@ -4,6 +4,7 @@
 // on each dialect, layout and compiler profile.
 
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -164,6 +165,7 @@ describe("the generated policy tests on SQLite", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+    proveCase("own/iam-policy");
   });
 
   test("one request reads the iam tables twice, whether it asks 1, 5 or 21 questions, on its own or through the generated service", async () => {

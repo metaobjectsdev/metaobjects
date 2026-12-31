@@ -977,20 +977,6 @@ run_terraform_lane() {
 # asserts the stub refuses to invent the three prose fields.
 gate_scaffold_metamodel() { bun_install && bun scripts/scaffold-metamodel-entry.ts && bun scripts/test-scaffold-metamodel-entry.ts; }
 
-# ── the requirement harness tracks the ledger ─────────────────────────────────
-# Phase 5. One test slot per authored promise, in every port, so a promise nobody
-# checks is visible as a slot nobody filled. The stubs are SKIPPED deliberately —
-# 545 red tests would claim nothing is verified, which is false, and a suite red
-# for a false reason gets silenced wholesale. The DRIFT half is what has teeth: a
-# promise added to the ledger must appear as a slot in all five ports. The
-# TypeScript one is also EXECUTED here, so the shape is proven by a port that runs
-# it rather than asserted by a generator that wrote it.
-gate_requirement_harness() {
-  bun_install \
-    && bun scripts/generate-requirement-harness.ts --check \
-    && bun test fixtures/requirement-harness/typescript/requirement-harness.test.ts
-}
-
 # ── conformance.yml — fixture lint + workspace typecheck ──────────────────────
 gate_fixture_lint() {
   bun_install && ( cd server/typescript/packages/conformance && bun bin/conformance.ts lint ../../../../fixtures/conformance )
@@ -1956,7 +1942,6 @@ run_gates_bun() {
   if want gates; then step_if bun "pack boundary"                gate_pack_boundary;          fi
   if want gates; then step_if bun "pack manifests agree"         gate_pack_manifests;         fi
   if want gates; then step_if bun "metamodel scaffolder"      gate_scaffold_metamodel;     fi
-  if want gates; then step_if bun "requirement harness"       gate_requirement_harness;    fi
   if want gates; then step_if bun "fixture-lint"                 gate_fixture_lint;           fi
   if want gates; then step_if bun "explorer app copies"          gate_explorer_app_drift;     fi
 }

@@ -33,7 +33,7 @@ def _find_corpus_root() -> Path:
 
 
 _CORPUS = _find_corpus_root()
-# Scenarios this port fails today, with the reason (codegen/KNOWN_GAPS.md). Strict: one that starts
+# Scenarios this port fails today, with the reason (agent-context/shared/capabilities.yaml). Strict: one that starts
 # to pass fails the run, so its entry is removed with the gap.
 _KNOWN_GAPS = {
     "create-null-stores-null": "a create refuses an explicit null for a field with a @default",

@@ -295,7 +295,7 @@ public class MetaDataEjectMojo extends AbstractMojo {
             for (String n : List.of(names.split(",")).stream().map(String::trim)
                     .filter(s -> !s.isEmpty()).distinct().collect(Collectors.toList())) {
                 if (!catalog.containsKey(n)) {
-                    errors.add("  unknown generator \"" + n + "\"");
+                    errors.add("  " + EjectSupport.unknown(n, explicitPort));
                     continue;
                 }
                 List<OwnedStock.Copy> found = all.stream()

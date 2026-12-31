@@ -241,6 +241,49 @@ public sealed class CompositeM2mSqliteTests
         Proof.Case("persistence-conformance/composite-m2m");
     }
 
+    /// <summary>
+    /// A source the junction addresses on MORE THAN ONE column cannot be named by a single
+    /// value: the resolver used to bind that one value to the first column only and hand back
+    /// every row sharing it — other records' rows. It must refuse instead. Every seeded student
+    /// shares tenant 1, so the scalar <c>1</c> used to answer both Ada's and Ben's courses.
+    /// </summary>
+    [Fact]
+    public async Task Resolver_refuses_a_single_value_for_a_multi_column_source_key()
+    {
+        var fixtureDir = LocateFixture();
+        var loaded = new MetaDataLoader().Load([new FileSource(Path.Combine(fixtureDir, "meta.json"))]);
+        Assert.Empty(loaded.Errors);
+        var root = loaded.Root;
+
+        using var tmpDb = new SqliteTempDatabase("mo-composite-m2m-scalar-");
+        await using var conn = new SqliteConnection($"Data Source={tmpDb.FilePath}");
+        await conn.OpenAsync();
+        await SeedAsync(conn, fixtureDir);
+
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await M2MResolver.RelateAsync(conn, root, "Student", 1L, "courses"));
+        Assert.Contains("tenantId", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("dictionary", refused.Message, StringComparison.Ordinal);
+
+        // The whole key still resolves — and resolves to ONE course each, which is exactly
+        // what the single value 1 could not express.
+        var ada = await M2MResolver.RelateAsync(conn, root, "Student",
+            new Dictionary<string, object?> { ["tenantId"] = 1L, ["id"] = 10L }, "courses");
+        Assert.Equal(["Algebra"], Names(ada));
+        var ben = await M2MResolver.RelateAsync(conn, root, "Student",
+            new Dictionary<string, object?> { ["tenantId"] = 1L, ["id"] = 11L }, "courses");
+        Assert.Equal(["Biology"], Names(ben));
+
+        // A three-part source key and a symmetric self-join over a composite key refuse alike.
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await M2MResolver.RelateAsync(conn, root, "Allocation", 1L, "courses"));
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await M2MResolver.RelateAsync(conn, root, "Person", 1L, "friends"));
+
+        // A one-column key is unchanged: the scalar still traverses.
+        Assert.Equal(["Biology"], Names(await M2MResolver.RelateAsync(conn, root, "Catalog", 7L, "courses")));
+    }
+
     [Fact]
     public void Mismatched_composite_arity_warns_and_emits_no_relation()
     {
@@ -275,6 +318,10 @@ public sealed class CompositeM2mSqliteTests
         Assert.Empty(M2MNavigationBuilder.For(owner, loaded.Root, warns.Add));
         Assert.Contains(warns, w => w.Contains("do not match the key"));
     }
+
+    private static List<string> Names(IReadOnlyList<IReadOnlyDictionary<string, object?>> rows) =>
+        rows.Select(r => Convert.ToString(r["name"])!)
+            .OrderBy(s => s, StringComparer.Ordinal).ToList();
 
     private static List<MetadataReference> BuildReferenceSet()
     {

@@ -28,6 +28,7 @@ import { defineConfig, type Dialect } from "../src/metaobjects-config.js";
 import type { OutputLayout } from "../src/import-path.js";
 import { makeScratchDir, removeTree } from "../src/scratch-dir.js";
 import type { Generator } from "../src/generator.js";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 setDefaultTimeout(COMPILE_TEST_TIMEOUT_MS);
 
@@ -181,6 +182,7 @@ describe("contractTypes() over the rules model (package layout)", () => {
     const m = await import(pathToFileURL(join(gen.out, "acme/purchasing/operations.contract.ts")).href);
     expect(m.DecideInputSchema.safeParse({ requestId: 7, comment: "within budget" }).success).toBe(true);
     expect(m.DecideInputSchema.safeParse({ requestId: "seven" }).success).toBe(false);
+    proveCase("own/contract-types-operations");
   });
 
   test("the emitted types compile and say what the model declares", () => {
@@ -212,6 +214,7 @@ export const undeclared: Ops.DecideError = { error: "payment_declined" };
 export const badState: PurchaseRequestCreate = { id: 1, status: "archived" };
 `;
     expect(compile(gen.out, Object.keys(gen.files), { "check.ts": check })).toEqual([]);
+    proveCase("own/contract-types");
   });
 });
 

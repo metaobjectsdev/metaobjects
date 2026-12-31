@@ -8,6 +8,7 @@ import com.metaobjects.identity.PrimaryIdentity
 import com.metaobjects.config.MigrateSettings
 import com.metaobjects.config.WireFormat
 import com.metaobjects.generator.util.GeneratorUtil
+import com.metaobjects.generator.util.PortGaps
 import com.metaobjects.generator.kotlin.ExposedApi
 import com.metaobjects.generator.kotlin.ExposedImports
 import com.metaobjects.generator.kotlin.Fr019SharedEnum
@@ -2554,8 +2555,9 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
                 val fields = child.fields
                 if (fields.size != 1) {
                     LOG.warn(
-                        "skipping identity.reference '{}' on {} — multi-field composite FKs (@fields={}) are not yet supported by KotlinExposedTableGenerator",
-                        child.name, entity.name, fields
+                        "skipping identity.reference '{}' on {}: a relationship over several columns (@fields={}) " +
+                            "is not available in Kotlin. Write the join on those columns yourself. All differences: {}#relationship-fk",
+                        child.name, entity.name, fields, PortGaps.PAGE
                     )
                     continue
                 }

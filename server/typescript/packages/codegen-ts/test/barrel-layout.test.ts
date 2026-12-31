@@ -18,6 +18,7 @@ import { resolveTargets } from "../src/metaobjects-config.js";
 import type { EmittedFile, GenContext } from "../src/generator.js";
 import type { OutputLayout } from "../src/import-path.js";
 import { removeTree } from "../src/scratch-dir.js";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 const pk = { "identity.primary": { name: "pk", "@fields": "id", "@generation": "increment" } };
 const MODEL = { "metadata.root": { package: "acme::blog", children: [
@@ -107,5 +108,6 @@ describe("the flat layout is the default, the package layout is opt-in, and the 
   test("a consumer importing through the barrel type-checks against either layout", async () => {
     expect(compile(await generate("flat"))).toEqual([]);
     expect(compile(await generate("package"))).toEqual([]);
+    proveCase("own/entity-barrel");
   }, 60_000);
 });

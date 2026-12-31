@@ -5,6 +5,8 @@
 //! compile, and no assertion about text finds that.
 
 mod common;
+#[path = "../../test-support/proof.rs"]
+mod proof;
 
 use common::{Scratch, assert_builds, assert_formatted, generate_all, generated_workspace};
 
@@ -176,4 +178,5 @@ fn a_subtype_of_a_single_table_hierarchy_is_reached_under_its_base() {
         subtype.contains("pub const PATH: &'static str = \"auths/bridge\";"),
         "{subtype}"
     );
+    proof::prove("own/rust-http-client");
 }

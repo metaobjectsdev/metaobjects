@@ -20,6 +20,7 @@
 // package that sees all three registry slices, and the only one that owns `meta eject`.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -571,6 +572,7 @@ describe("eject contract — depth", () => {
       }
       // An empty emit on both sides compares equal and proves nothing.
       expect(emitted, `${entry.name} emitted nothing over ${CORPORA.map((c) => c.label).join(", ")}`).toBeGreaterThan(0);
+      proveCase("own/eject");
     });
   }
 });

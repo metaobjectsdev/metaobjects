@@ -579,7 +579,7 @@ public static class GeneratorRegistry
         {
             var entry = Get(name)
                 ?? throw new ArgumentException(
-                    $"unknown generator \"{name}\". Run `dotnet meta gen --list` for the available stable names.",
+                    PortGaps.Generator(name) ?? $"unknown generator \"{name}\". Run `dotnet meta gen --list` for the available stable names.",
                     nameof(names));
             result.Add(entry.Factory(build));
         }

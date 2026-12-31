@@ -1,6 +1,7 @@
 package com.metaobjects.generator.kotlin
 
 import com.metaobjects.metadata.ktx.loadString
+import com.metaobjects.testsupport.Proof
 import com.tschuchort.compiletesting.KotlinCompilation
 import com.tschuchort.compiletesting.SourceFile
 import java.lang.reflect.InvocationTargetException
@@ -252,6 +253,7 @@ class KotlinExtractorCompilesTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        Proof.proveCase("own/extractor")
     }
 
     /**

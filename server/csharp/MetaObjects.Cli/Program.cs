@@ -385,7 +385,7 @@ static int RefuseFlag(string command, string flag, string[] valueFlags, string[]
 
 static int Unknown(string cmd)
 {
-    Console.Error.WriteLine($"dotnet meta: unknown command \"{cmd}\"");
+    Console.Error.WriteLine($"dotnet meta: {PortGaps.Command(cmd) ?? $"unknown command \"{cmd}\""}");
     return 2;
 }
 

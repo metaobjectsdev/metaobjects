@@ -47,7 +47,7 @@ conformance corpora. This guide covers how to propose changes.
 
 ## The cardinal rule: the metamodel is the spine
 
-The metamodel vocabulary (types, subtypes, attributes) is identical across all five
+The metamodel vocabulary (types, subtypes, attributes) is identical across all six
 ports, enforced by the conformance corpora. **Adding or changing metamodel behavior
 means adding/updating a conformance fixture** so every port verifies it — see
 [`spec/conformance-tests.md`](spec/conformance-tests.md) and
@@ -182,7 +182,7 @@ scripts/ci-local.sh --only gates
 The optional modes, each on its own line:
 
 - `scripts/ci-local.sh` — full parity: hygiene.yml's leak-scan, all-port conformance, the java
-  reactor, the drift and mutation gates, the showcase current in all five ports, and
+  reactor, the drift and mutation gates, the showcase current in all six ports, and
   integration-tests.yml's docker suite (used before a tag).
 - `scripts/ci-local.sh --quick` — hygiene.yml in full plus the TypeScript half of
   conformance.yml; skips the C#, Java, Kotlin and Python ports, the java reactor and the docker suite.
