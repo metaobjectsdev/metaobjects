@@ -3,11 +3,11 @@
 // `filter-allowlist`, `filter-shared`, `record-groups`, and `field-meta`.
 
 import {
-  arr, json, props, str, TsWriter,
-  assertNoProjectionWriteGroup, crossEntitySpecifier, effectivePackage, entityModuleSpecifier,
+  ANGULAR_ACTION_PARTS, arr, importType, json, jsonNamesMember, props, str, TsWriter, writeScreenAction,
+  assertNoProjectionWriteGroup, effectivePackage, entityModuleSpecifier,
   flatSurfaceFields, GENERATED_EDIT_NOTE, GENERATED_HEADER, restPath, siblingSpecifier,
   tphHierarchy, viewForContext, VIEW_CONTEXT_GRID,
-  type HasInputForm, type Props, type RenderContext, type ScreenActionEntry,
+  type HasInputForm, type Props, type RenderContext,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
   currencyMetaForEntry, labelForEntry, viewKindForEntry,
@@ -42,6 +42,7 @@ import {
 } from "@metaobjectsdev/metadata";
 
 const ANGULAR = "@metaobjectsdev/angular";
+const JSON_NAMES_TYPE = importType("JsonNames", ANGULAR);
 
 export interface AngularGridRenderOpts {
   hasInputForm?: HasInputForm | undefined;
@@ -289,7 +290,7 @@ export function angularListWarnings(entity: MetaObject, root: MetaRoot, hasInput
   return listSurfaceOf(entity, root, listGroupNames(entity), hasInputForm).warnings;
 }
 
-function columnDef(col: ColumnSpec): Props {
+function columnDef(w: TsWriter, col: ColumnSpec): Props {
   const meta = props().set("view", str(col.viewKind));
   if (col.sortable !== undefined) meta.set("sortable", String(col.sortable));
   if (col.renderer !== undefined) meta.set("renderer", str(col.renderer));
@@ -311,6 +312,7 @@ function columnDef(col: ColumnSpec): Props {
           ...(c.currency !== undefined ? { currency: c.currency } : {}),
         })),
         ...(col.reference.maxLimit !== undefined ? { maxLimit: col.reference.maxLimit } : {}),
+        ...jsonNamesMember(w, col.reference.target, JSON_NAMES_TYPE),
       }),
     );
   }
@@ -321,17 +323,6 @@ function columnDef(col: ColumnSpec): Props {
     .set("accessorKey", str(col.accessorKey))
     .set("header", str(col.header))
     .set("meta", meta);
-}
-
-function writeAngularListAction(w: TsWriter, action: ScreenActionEntry, entity: MetaObject, ctx: RenderContext): Props {
-  const { form, ...rest } = action;
-  const out = props();
-  for (const [k, v] of Object.entries(rest)) out.set(k, typeof v === "string" ? str(v) : json(v));
-  if (form !== undefined) {
-    const name = ctx.valueObjectEmittedName(form);
-    out.set("form", w.use(`${name}FormComponent`, crossEntitySpecifier(ctx.outputLayout, effectivePackage(entity), effectivePackage(form), `${name}.form.component`, ctx.extStyle)));
-  }
-  return out;
 }
 
 /** The Angular grid component for `entity`, as a file. */
@@ -428,7 +419,7 @@ function writeGroupedListComponent(
 
   w.blank();
   const groupColsObj = props();
-  for (const g of groupSpecs) groupColsObj.set(g.name, arr(g.columns.map(columnDef)));
+  for (const g of groupSpecs) groupColsObj.set(g.name, arr(g.columns.map((col) => columnDef(w, col))));
   w.line(
     `export const ${lcEntity}GroupColumns: Record<${entityName}ListGroupName, ${colType}[]> = `,
     groupColsObj,
@@ -444,6 +435,7 @@ function writeGroupedListComponent(
   const spec = props()
     .set("object", str(entityName))
     .set("path", str(restPath(entity)))
+    .setAll(jsonNamesMember(w, entity, JSON_NAMES_TYPE))
     .set("pageSize", String(primary.pageSize))
     .set("filterable", String(filterable && entity.fields().some((f) => isFilterableField(f) && isSearchField(f))));
   const maxLimit = apiPaginationOf(ctx.loadedRoot)?.maxLimit;
@@ -464,7 +456,7 @@ function writeGroupedListComponent(
   if (surface.create !== undefined) spec.set("create", json(surface.create));
   if (surface.view !== undefined) spec.set("view", json(surface.view));
   if (surface.actions.length > 0) {
-    spec.set("actions", arr(surface.actions.map((a) => writeAngularListAction(w, a, entity, ctx))));
+    spec.set("actions", arr(surface.actions.map((a) => writeScreenAction(w, a, entity, ctx, ANGULAR_ACTION_PARTS))));
   }
   if (Object.keys(surface.groupActions).length > 0) spec.set("groupActions", json(surface.groupActions));
 
@@ -619,7 +611,7 @@ function writeLegacyGridComponent(
     w.line(`readonly isLoading = ${signal}<boolean>(false);`);
     w.line(`readonly error = ${signal}<unknown>(null);`);
     w.blank();
-    w.line(`readonly columns: ${w.useType("EntityGridColumn", ANGULAR)}[] = `, arr(primary.columns.map(columnDef)), ";");
+    w.line(`readonly columns: ${w.useType("EntityGridColumn", ANGULAR)}[] = `, arr(primary.columns.map((col) => columnDef(w, col))), ";");
     w.blank();
     w.line(`readonly gridConfig: ${w.useType("GridConfig", ANGULAR)} = `, gridConfig, ";");
     w.blank();

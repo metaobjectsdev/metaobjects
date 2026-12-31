@@ -29,6 +29,7 @@ import {
   resolveGridDefaultSort,
   type GridDefaultSort,
 } from "@metaobjectsdev/codegen-ts/templates/filter-shared";
+import { filterNamesArg, pathFetcher } from "./json-fetcher.js";
 import { modelHasAnyGroup } from "@metaobjectsdev/codegen-ts/templates/record-groups";
 import { declaredFilterFieldNames } from "@metaobjectsdev/codegen-ts/templates/filter-type";
 
@@ -180,7 +181,7 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
       w.line(`const [columnFilters, setColumnFilters] = ${useState}<${w.useType("ColumnFiltersState", "@tanstack/react-table")}>([]);`);
       w.line(`const [search, setSearch] = ${useState}<string>("");`);
       w.blank();
-      w.line(`const fetcher = ${w.use("useEntityPathFetcher", "@metaobjectsdev/tanstack")}();`);
+      w.line(`const fetcher = ${pathFetcher(w, entity)};`);
       w.line("// Typing asks the server once it pauses, and any other set of rows starts at its first page.");
       w.line(`const settled = ${w.use("useSettled", "@metaobjectsdev/tanstack")}({ columnFilters, search });`);
       w.line("const extraFilterKey = JSON.stringify(opts?.filter ?? null);");
@@ -219,7 +220,7 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
         w.line("offset: pagination.pageIndex * pagination.pageSize,");
         w.line('...(settled.search !== "" ? { search: settled.search } : {}),');
         w.line("withCount: 1,");
-      }, `}, [${filterFields}]);`);
+      }, `}, [${filterFields}]${filterNamesArg(w, entity)});`);
       w.close("}, [sorting, pagination, settled, extraFilterKey]);");
       w.blank();
       w.block(`const query = ${w.use("useQuery", "@tanstack/react-query")}<${rowsType}>({`, () => {
@@ -278,7 +279,7 @@ export function writeGridHookFile(w: TsWriter, entity: MetaObject, ctx: RenderCo
               w.line("setPagedSourceId(sourceId);");
               w.line("setPagination((prev) => ({ ...prev, pageIndex: 0 }));");
             });
-            w.line(`const fetcher = ${w.use("useEntityPathFetcher", "@metaobjectsdev/tanstack")}();`);
+            w.line(`const fetcher = ${pathFetcher(w, rel.target)};`);
             w.line("const offset = pagination.pageIndex * pagination.pageSize;");
             w.block(`const query = ${w.use("useQuery", "@tanstack/react-query")}<${targetRow}[]>({`, () => {
               w.line(`queryKey: [${str(lcEntity)}, "relationList", ${str(rel.name)}, sourceId ?? null, pagination.pageIndex, pagination.pageSize],`);

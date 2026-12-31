@@ -438,15 +438,37 @@
     {
       "name": "client-calls",
       "door": "body",
-      "does": "The generated API client takes and answers JSON names, as OpenAPI describes them.",
+      "does": "The generated API client takes and answers JSON names, as OpenAPI and the contract schemas describe them.",
+      "operation": "relabel",
+      "id": 1,
       "input": {
-        "b": "x",
-        "content-type": "t"
+        "q": "pp",
+        "p": "a longer q"
       },
+      "path": "/api/items/1/label",
       "sent": {
-        "b": "x",
-        "content-type": "t"
-      }
+        "q": "pp",
+        "p": "a longer q"
+      },
+      "reply": {
+        "item_id": 1,
+        "q": "pp",
+        "p": "a longer q"
+      },
+      "create": [
+        "b",
+        "a",
+        "txt",
+        "num",
+        "legacy_code",
+        "code",
+        "content-type",
+        "hidden",
+        "geo.lat",
+        "many",
+        "one",
+        "bag-x"
+      ]
     }
   ]
 }

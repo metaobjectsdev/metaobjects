@@ -50,7 +50,7 @@ export { FrameComponent, filterMenuItems, type AngularMenuItem } from "./frame.c
 
 // Re-exports from runtime-web — single import path for consumers.
 export type {
-  EntityFetcher, GridConfig, ScreensConfig, ScreenModelSpec, PartState, RecordKey,
+  EntityFetcher, GridConfig, JsonNames, ScreensConfig, ScreenModelSpec, PartState, RecordKey,
   DrawRenderer, ScreenDraw,
   ReferenceTargetSpec, ChoiceEntrySpec, ScreenActionSpec, AnyWordsTable,
   DependentFieldRule, FormDraftAdapter, UiChoiceOption,
@@ -61,5 +61,5 @@ export {
   formatCurrency, parseCurrency, minorUnitsFor, buildFilterQs, defineScreens,
   createWords, webOpen, sessionDraft, sendAction, recordsChanged, onRecordsChanged,
   createGridState, addressState, localStorageState, orderGridColumns,
-  draftToFilter, readDraft, escapeLikeLiteral, manySeparator, rulesFor, saveExport,
+  draftToFilter, readDraft, escapeLikeLiteral, manySeparator, rulesFor, saveExport, jsonFetcher,
 } from "@metaobjectsdev/runtime-web";

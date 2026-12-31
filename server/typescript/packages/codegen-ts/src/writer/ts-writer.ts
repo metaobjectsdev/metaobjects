@@ -20,9 +20,11 @@ export const call = (fn: string, args: readonly unknown[]): Group => new Group(`
 
 /**
  * A JSON value as a TypeScript literal: an array or object is a breakable list (an object padded,
- * `{ "k": v }`), and object keys stay quoted, as JSON writes them. Scalars print as JSON does.
+ * `{ "k": v }`), and object keys stay quoted, as JSON writes them. Scalars print as JSON does. A
+ * fragment inside the value is code, and prints as it is.
  */
 export function json(value: unknown): Piece {
+  if (value instanceof Frag) return value as unknown as Piece;
   if (Array.isArray(value)) return arr(value.map(json));
   if (value !== null && typeof value === "object") {
     return new Group("{", Object.entries(value).map(([k, v]): Piece => [str(k), ": ", json(v)]), "}", true);
@@ -71,6 +73,11 @@ export class Props extends Group {
     this.entries.push([name, ": ", value as Piece]);
     return this;
   }
+  /** One member per entry of `members`: its name quoted where it must be, its value as `json()` prints it. */
+  setAll(members: Readonly<Record<string, unknown>>): this {
+    for (const [name, value] of Object.entries(members)) this.set(key(name), json(value));
+    return this;
+  }
   /** A member written whole: a shorthand `name`, a spread `...rest` or a method. */
   add(member: unknown): this {
     this.entries.push(member as Piece);
@@ -107,6 +114,8 @@ export class TsWriter extends CodeWriter {
   /** Local name -> the module it was imported from, so one name cannot come from two. */
   protected readonly locals = new Map<string, string>();
   protected readonly headLines: string[] = [];
+  /** The `first(...)` sections, in the order they were finished. */
+  protected readonly firstSections: string[] = [];
 
   constructor(options: TsWriterOptions = {}) {
     super({ indent: "  ", width: 120, trailingComma: true, ...options });
@@ -171,6 +180,18 @@ export class TsWriter extends CodeWriter {
   }
 
   /**
+   * Declarations that print between the imports and the body, whenever the body finds it needs
+   * them: a constant read by an expression in the middle of a block. `write` gets a writer of its
+   * own; the imports it collects join this file's.
+   */
+  first(write: (w: TsWriter) => void): this {
+    const section = new TsWriter({ indent: this.indent, width: this.width, trailingComma: this.trailingComma });
+    write(section);
+    this.firstSections.push(`${flat(this.piece(section.toFrag()))}\n`);
+    return this;
+  }
+
+  /**
    * One line inside a block comment, such as ` * text`: it starts with whitespace by design, and
    * the writer still indents it from the open blocks. `line()` refuses such text.
    */
@@ -209,7 +230,7 @@ export class TsWriter extends CodeWriter {
       if (m.sideEffect) imports.push(new SideEffectImport(from));
     }
     // No final newline: a fragment is spliced into a larger one, often mid-line.
-    return new RenderedFrag([super.toString().trimEnd(), new Needs(imports)]);
+    return new RenderedFrag([this.bodyText().trimEnd(), new Needs(imports)]);
   }
 
   override toString(): string {
@@ -218,10 +239,15 @@ export class TsWriter extends CodeWriter {
     head.blank();
     this.writeImports(head);
     const top = head.toString();
-    const body = super.toString();
+    const body = this.bodyText();
     if (top === "") return body;
     if (body === "") return top;
     return `${top}\n${body}`;
+  }
+
+  /** The `first(...)` sections, then what was written. */
+  protected bodyText(): string {
+    return [...this.firstSections, super.toString()].filter((t) => t !== "").join("\n");
   }
 
   /** The writer the header and import sections are laid out with: same options, no dialect. */

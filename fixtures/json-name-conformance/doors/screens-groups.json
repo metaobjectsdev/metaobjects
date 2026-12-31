@@ -1,0 +1,28 @@
+{
+  "metadata.root": {
+    "package": "acme::doors",
+    "children": [
+      { "object.entity": { "name": "Item", "overlay": true, "children": [
+        { "group.views": { "name": "choice", "@views": ["a"] } },
+        { "group.views": { "name": "list", "@views": ["a", "b", "num", "txt", "contentType"] } },
+        { "group.views": { "name": "view", "@views": ["a", "b", "num", "txt", "contentType", "geoLat", "one"] } },
+        { "group.views": { "name": "create", "@views": ["a", "b", "num", "contentType", "geoLat"] } },
+        { "group.views": { "name": "update", "@views": ["a", "b", "num", "contentType", "geoLat"] } }
+      ] } },
+      { "object.entity": { "name": "Asset", "overlay": true, "children": [
+        { "group.views": { "name": "choice", "@views": ["tag"] } },
+        { "layout.dataGrid": { "name": "default", "@defaultSortField": "tag" } }
+      ] } },
+      { "object.entity": { "name": "Site", "overlay": true, "children": [
+        { "group.views": { "name": "choice", "@views": ["name"] } },
+        { "group.views": { "name": "list", "@views": ["name"] } },
+        { "group.views": { "name": "view", "@views": ["name", "assets"] } }
+      ] } },
+      { "object.entity": { "name": "SiteAsset", "overlay": true, "children": [
+        { "group.views": { "name": "list", "@views": ["siteId", "assetId"] } },
+        { "group.views": { "name": "view", "@views": ["siteId", "assetId"] } },
+        { "group.views": { "name": "create", "@views": ["siteId", "assetId"] } }
+      ] } }
+    ]
+  }
+}

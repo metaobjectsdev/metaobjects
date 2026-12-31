@@ -20,6 +20,8 @@ border. This folder sends the same swapped names through every door in every lan
   JSON names, two share the JSON name `mark` for different fields, and one of those is a secret.
 - `cases.json`: the cases every language runs. `seed` and `views` describe the database first.
 - `screens.json`: the cases of the browser packages, which only TypeScript generates.
+- `screens-groups.json`: an overlay on `meta.json` that puts fields in groups, because a grouped form, list
+  or record is drawn by other templates than a plain one. The screens cases run with it and without it.
 - `language.json`: the cases of one language, each with its `language`.
 - `templates/`: the body the template cases render.
 

@@ -6,6 +6,7 @@ import {
   crossEntitySpecifier,
   effectivePackage,
   entityModuleSpecifier,
+  actionJsonNames,
   getPkInfo,
   props,
   serviceEntityOf,
@@ -17,6 +18,7 @@ import {
 } from "@metaobjectsdev/codegen-ts/engine";
 import { modelHasAnyGroup } from "@metaobjectsdev/codegen-ts/templates/record-groups";
 import type { MetaObject } from "@metaobjectsdev/metadata";
+import { JSON_NAMES_TYPE } from "./json-fetcher.js";
 
 const TANSTACK_QUERY = "@tanstack/react-query";
 const METAOBJECTS_TANSTACK = "@metaobjectsdev/tanstack";
@@ -35,6 +37,9 @@ interface ActionCall {
   readonly keyField?: string | undefined;
   readonly input?: string | undefined;
   readonly output: string;
+  /** What the call sends and what it answers, whose JSON names it converts. */
+  readonly sends?: MetaObject | undefined;
+  readonly answers?: MetaObject | undefined;
 }
 
 function capitalize(s: string): string {
@@ -73,6 +78,8 @@ function commandCall(w: TsWriter, op: ServiceOperation, fromPkg: string | undefi
     keyField,
     input: input === undefined || !asks ? undefined : keyField === undefined ? input : `Omit<${input}, ${str(keyField)}>`,
     output: op.many ? `${output}[]` : output,
+    sends: op.input,
+    answers: op.output,
   };
 }
 
@@ -84,6 +91,8 @@ function writeActionCall(w: TsWriter, call: ActionCall): void {
   const names = params.map(([name]) => name);
   const route = props().set("method", str(call.method)).set("path", str(call.path));
   if (call.keyField !== undefined) route.set("keyField", str(call.keyField));
+  const jsonNames = actionJsonNames(w, call.sends, call.answers, JSON_NAMES_TYPE);
+  if (jsonNames !== undefined) route.set("jsonNames", jsonNames);
   const sent = [...(call.keyType !== undefined ? ["recordKey: id"] : []), ...(call.input !== undefined ? ["values: input"] : [])];
 
   w.blank();
@@ -149,6 +158,7 @@ export function writeEntityActionHooks(
         path: `${service.path}/:key/${c.transition.name}`,
         keyType,
         output: rowTypeOf(entity),
+        answers: entity,
       })),
       ...operations.filter((op) => op.kind === "command" && op.target?.obj === entity)
         .map((op) => commandCall(w, op, effectivePackage(entities[0]!), ctx)),

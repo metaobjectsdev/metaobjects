@@ -536,7 +536,7 @@
       "tier": "native",
       "layer": "capability",
       "eject": "full",
-      "jsonDoor": "client-calls",
+      "jsonDoor": { "none": "It describes metadata files and no field of a model." },
       "ports": ["java"]
     }
   },
@@ -601,6 +601,7 @@
           "codegen-ts/src/templates/entity-ui-descriptor.ts",
           "codegen-ts/src/templates/find-inbound.ts",
           "codegen-ts/src/templates/find-templates.ts",
+          "codegen-ts/src/templates/json-names.ts",
           "codegen-ts/src/tph.ts",
           "codegen-ts/src/view-context.ts",
           "codegen-ts/src/writer/code-writer.ts",

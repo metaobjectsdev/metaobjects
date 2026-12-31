@@ -20,8 +20,8 @@ import { crossEntitySpecifier, valueObjectFieldImport } from "../import-path.js"
 import { effectivePackage } from "../docs-paths.js";
 import { valueObjectImport } from "./value-object-import.js";
 import type { RenderContext } from "../render-context.js";
-import { frag, importName, type Frag, type TsImport } from "../writer/ts-fragment.js";
-import type { TsWriter } from "../writer/ts-writer.js";
+import { frag, importName, importType, type Frag, type TsImport } from "../writer/ts-fragment.js";
+import { props, type Props, type TsWriter } from "../writer/ts-writer.js";
 
 /** The browser-safe module that holds the converter. */
 export const JSON_NAMES_MODULE = "@metaobjectsdev/metadata/json-names";
@@ -56,7 +56,7 @@ export function writeJsonNames(w: TsWriter, obj: MetaObject, ctx: RenderContext 
   const plan = generatedJsonNamesPlan(obj);
   if (plan === undefined) return;
   const pkg = effectivePackage(obj);
-  const refs: TableRefs = {
+  const refs: ModuleTableRefs = {
     document: (field) => documentNamesRef(ctx, field, pkg, obj),
     subtype: (entity) => siblingJsonNames(ctx, entity, pkg),
     provided: (field) => `${ctx.resolveValueObjectName(field)}${TABLE_SUFFIX}`,
@@ -76,7 +76,7 @@ export function writeProvidedJsonNames(w: TsWriter, objs: readonly MetaObject[],
     const { target } = renamedDocumentOf(field)!;
     return isProvidedValueObject(target) ? jsonNamesConst(target) : ref(target);
   };
-  const refs: TableRefs = { document: table, subtype: ref, provided: table };
+  const refs: ModuleTableRefs = { document: table, subtype: ref, provided: table };
   const seen = new Set<MetaObject>();
   for (const obj of objs) {
     if (seen.has(obj) || !isProvidedValueObject(obj) || !hasJsonNames(obj)) continue;
@@ -102,24 +102,58 @@ export function templateJsonNames(w: TsWriter, ctx: RenderContext | undefined, v
   return jsonNamesConst(vo);
 }
 
+/** The tables each file has declared for itself, by the type they describe. */
+const localTables = new WeakMap<TsWriter, Map<MetaObject, string>>();
+
 /**
- * Declare the names table of every renamed value object of `types` (by the name the module gives
- * it), for a module that imports no other generated type. `type` is the table's type there.
+ * The name of `obj`'s table in a file that imports no generated table: declared above the body on
+ * its first use, with the tables it points to. `type` is the table's type there. Undefined, and
+ * nothing written, for an object with no renamed field.
  */
-export function writeLocalJsonNames(w: TsWriter, types: ReadonlyMap<string, MetaObject>, type: () => string): void {
-  const nameOf = new Map([...types].map(([name, obj]) => [obj, name]));
-  const table = (field: MetaField): string => localJsonNamesConst(nameOf.get(renamedDocumentOf(field)!.target)!);
-  for (const [name, obj] of types) {
-    const plan = generatedJsonNamesPlan(obj);
-    if (plan === undefined) continue;
-    w.blank();
-    writeTable(w, `const ${localJsonNamesConst(name)}`, obj, plan, { document: table, subtype: jsonNamesConst, provided: table, type });
-  }
+export function localJsonNames(w: TsWriter, obj: MetaObject | undefined, type: TsImport): string | undefined {
+  const plan = obj === undefined ? undefined : generatedJsonNamesPlan(obj);
+  if (obj === undefined || plan === undefined) return undefined;
+  const declared = localTables.get(w) ?? new Map<MetaObject, string>();
+  localTables.set(w, declared);
+  const known = declared.get(obj);
+  if (known !== undefined) return known;
+  const same = [...declared.keys()].filter((o) => o.name === obj.name).length;
+  const name = `${obj.name}${same === 0 ? "" : same + 1}${TABLE_SUFFIX}`;
+  // Before the table is written: a type may hold itself.
+  declared.set(obj, name);
+  const table = (target: MetaObject): string => localJsonNames(w, target, type)!;
+  w.first((section) => {
+    writeTable(section, `const ${name}`, obj, plan, {
+      document: (field) => table(renamedDocumentOf(field)!.target),
+      subtype: table,
+      type,
+    });
+  });
+  return name;
 }
 
-/** The table {@link writeLocalJsonNames} declares for the type the module calls `name`. */
-export function localJsonNamesConst(name: string): string {
-  return `${name}${TABLE_SUFFIX}`;
+/**
+ * `{ jsonNames: <table> }`, to spread into the data of a generated descriptor, or `{}` when `obj`
+ * has no renamed field. `json()` prints it as code. `member` names it otherwise.
+ */
+export function jsonNamesMember<K extends string = "jsonNames">(
+  w: TsWriter, obj: MetaObject | undefined, type: TsImport, member: K = "jsonNames" as K,
+): { readonly [P in K]?: Frag } {
+  const names = localJsonNames(w, obj, type);
+  return names === undefined ? {} : { [member]: frag(names) } as { readonly [P in K]?: Frag };
+}
+
+/** `{ input?, result? }`: the tables of what an action sends and answers; undefined when neither has one. */
+export function actionJsonNames(
+  w: TsWriter, input: MetaObject | undefined, result: MetaObject | undefined, type: TsImport,
+): Props | undefined {
+  const sent = localJsonNames(w, input, type);
+  const answered = localJsonNames(w, result, type);
+  if (sent === undefined && answered === undefined) return undefined;
+  const out = props();
+  if (sent !== undefined) out.set("input", sent);
+  if (answered !== undefined) out.set("result", answered);
+  return out;
 }
 
 /** How a table names the other tables it points to. */
@@ -127,10 +161,14 @@ interface TableRefs {
   /** The table of the document `field` holds. */
   readonly document: (field: MetaField) => TsImport | string;
   readonly subtype: (entity: MetaObject) => TsImport | string;
+  /** The table's type, where that is not the converter's own. */
+  readonly type?: TsImport;
+}
+
+/** The refs of a module that declares the tables of its `@provided` types. */
+interface ModuleTableRefs extends TableRefs {
   /** The local const of the `@provided` type `field` holds. */
   readonly provided: (field: MetaField) => string;
-  /** The table's type, where that is not the converter's own. */
-  readonly type?: () => string;
 }
 
 /**
@@ -159,7 +197,7 @@ export function jsonNamesMembers(obj: MetaObject, ref: (obj: MetaObject) => stri
 }
 
 /** A `@provided` value object has no generated module, so the module that holds it declares its table. */
-function writeProvidedTables(w: TsWriter, holder: MetaObject, refs: TableRefs, seen: Set<MetaObject>): void {
+function writeProvidedTables(w: TsWriter, holder: MetaObject, refs: ModuleTableRefs, seen: Set<MetaObject>): void {
   for (const field of holder.fields()) {
     const document = renamedDocumentOf(field);
     if (document === undefined || seen.has(document.target) || !isProvidedValueObject(document.target)) continue;
@@ -172,7 +210,7 @@ function writeProvidedTables(w: TsWriter, holder: MetaObject, refs: TableRefs, s
 
 function writeTable(w: TsWriter, declaration: string, obj: MetaObject, plan: JsonNamesPlan<MetaObject>, refs: TableRefs): void {
   const fieldNamed = new Map(flatSurfaceFields(obj).map((f) => [f.name, f]));
-  w.block(`${declaration}: ${refs.type?.() ?? w.useType("JsonNames", JSON_NAMES_MODULE)} = {`, () => {
+  w.block(`${declaration}: ${w.useImport(refs.type ?? importType("JsonNames", JSON_NAMES_MODULE))} = {`, () => {
     w.block("fields: {", () => {
       for (const { name, jsonName } of plan.fields) w.line(`${name}: ${JSON.stringify(jsonName)},`);
     }, "},");

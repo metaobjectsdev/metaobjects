@@ -4,7 +4,7 @@
 // reference-picker, defaults, and operation-input rules.
 
 import {
-  arr, json, props, str, TsWriter,
+  arr, importType, json, jsonNamesMember, props, str, TsWriter,
   assertNoProjectionWriteGroup, effectivePackage, entityModuleSpecifier, flatSurfaceFields,
   GENERATED_EDIT_NOTE, GENERATED_HEADER, getPkFields, isAppendOnlyObject, isCredentialField,
   restPath, VIEW_CONTEXT_FORM, viewForContext, type RenderContext,
@@ -26,6 +26,7 @@ import {
 } from "@metaobjectsdev/metadata";
 
 const ANGULAR = "@metaobjectsdev/angular";
+const JSON_NAMES_TYPE = importType("JsonNames", ANGULAR);
 
 function defaultVisibleFields(entity: MetaObject): MetaField[] {
   const tenantOwner = tenantOwnerFieldOf(entity);
@@ -239,7 +240,7 @@ function writeWholeFormFile(
 
   const descriptor = {
     entityName,
-    ...(isOpInput ? {} : { entityPath: restPath(entity) }),
+    ...(isOpInput ? {} : { entityPath: restPath(entity), ...jsonNamesMember(w, entity, JSON_NAMES_TYPE) }),
     ...(pkField !== undefined ? { pkField } : {}),
     ...(lockField !== undefined ? { lockField } : {}),
     editable,
@@ -257,6 +258,7 @@ function writeWholeFormFile(
       joinedSections: joinedSpecs.map((s) => ({
         key: s.key, relationship: s.relationshipName, fkField: s.fkField,
         targetEntity: s.target.name, targetPath: s.targetPath, targetPkField: s.targetPkField,
+        ...jsonNamesMember(w, s.target, JSON_NAMES_TYPE, "targetJsonNames"),
         targetChoiceFields: [...s.targetChoiceFields],
         ...(s.targetLockField ? { targetLockField: s.targetLockField } : {}),
         targetUpdatePermission: s.targetUpdatePermission, title: s.title,
@@ -285,7 +287,7 @@ function writeWholeFormFile(
   w.line(`export const ${camel}FormLayout: ${layoutType} = `, json({ create: createLayout.map(serializeLayoutNode), update: updateLayout.map(serializeLayoutNode) }), ";");
   if (pickers.size > 0) {
     const pickerType = w.useType("WholeFormPickerMeta", ANGULAR);
-    w.line(`export const ${camel}FormPickers: Readonly<Record<string, ${pickerType}>> = `, json(Object.fromEntries([...pickers.entries()].map(([k, p]) => [k, { targetPath: p.targetPath, pkField: p.pkField, choiceFields: [...p.choiceFields], numericKey: p.numericKey, ...(p.maxLimit !== undefined ? { maxLimit: p.maxLimit } : {}) }]))), ";");
+    w.line(`export const ${camel}FormPickers: Readonly<Record<string, ${pickerType}>> = `, json(Object.fromEntries([...pickers.entries()].map(([k, p]) => [k, { targetPath: p.targetPath, pkField: p.pkField, choiceFields: [...p.choiceFields], numericKey: p.numericKey, ...(p.maxLimit !== undefined ? { maxLimit: p.maxLimit } : {}), ...jsonNamesMember(w, p.target, JSON_NAMES_TYPE) }]))), ";");
   }
 
   const injectFn = w.use("inject", "@angular/core");

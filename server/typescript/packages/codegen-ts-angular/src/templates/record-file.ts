@@ -3,11 +3,11 @@
 // including recursive single and repeated value objects (R8, `MAX_RECORD_VO_DEPTH = 5`).
 
 import {
-  arr, json, props, str, TsWriter,
-  assertNoProjectionWriteGroup, crossEntitySpecifier, effectivePackage, entityModuleSpecifier,
+  ANGULAR_ACTION_PARTS, arr, importType, json, jsonNamesMember, localJsonNames, props, str, TsWriter, writeScreenAction,
+  assertNoProjectionWriteGroup, effectivePackage, entityModuleSpecifier,
   GENERATED_EDIT_NOTE, GENERATED_HEADER, getPkInfo, hasItemRoute, isCredentialField,
   recordActionsOf, restPath, viewForContext, VIEW_CONTEXT_RECORD,
-  type HasInputForm, type Props, type RenderContext, type ScreenActionEntry,
+  type HasInputForm, type RenderContext,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
   currencyMetaFor, inferViewKind, labelFor, valueObjectFor,
@@ -23,6 +23,7 @@ import {
 } from "@metaobjectsdev/metadata";
 
 const ANGULAR = "@metaobjectsdev/angular";
+const JSON_NAMES_TYPE = importType("JsonNames", ANGULAR);
 /** Max recursion depth when expanding nested value objects on a record view (matches React). */
 const MAX_RECORD_VO_DEPTH = 5;
 
@@ -30,10 +31,11 @@ export interface AngularRecordRenderOpts {
   hasInputForm?: HasInputForm | undefined;
 }
 
-const serializeRef = (ref: ReferenceTargetMeta) => ({
+const serializeRef = (w: TsWriter, ref: ReferenceTargetMeta) => ({
   entity: ref.entity, path: ref.path, pkField: ref.pkField,
   choice: ref.choice.map((c) => ({ key: c.key, field: c.field, view: c.view, ...(c.currency ? { currency: c.currency } : {}) })),
   ...(ref.maxLimit !== undefined ? { maxLimit: ref.maxLimit } : {}),
+  ...jsonNamesMember(w, ref.target, JSON_NAMES_TYPE),
 });
 
 function defaultRecordViewKind(field: MetaField, owner: MetaObject): string {
@@ -74,20 +76,20 @@ function serializeNestedVoFields(
   return out.length > 0 ? out : undefined;
 }
 
-const serializeField = (e: RecordFieldEntryMeta, owner: MetaObject, root: MetaRoot) => {
+const serializeField = (w: TsWriter, e: RecordFieldEntryMeta, owner: MetaObject, root: MetaRoot) => {
   const vo = valueObjectFor(e.field, root);
   const nested = vo !== undefined ? serializeNestedVoFields(vo, root, new Set<string>([owner.fqn()]), 0) : undefined;
   return {
     key: e.key, field: e.field.name, label: e.label, view: e.viewKind,
     ...(e.currency ? { currency: e.currency } : {}),
-    ...(e.reference ? { reference: serializeRef(e.reference) } : {}),
+    ...(e.reference ? { reference: serializeRef(w, e.reference) } : {}),
     ...(e.link ? { link: true } : {}),
     ...(e.field.resolvedIsArray() ? { isArray: true } : {}),
     ...(nested !== undefined ? { nested } : {}),
   };
 };
 
-const serializeRelated = (spec: RelatedListMeta) => ({
+const serializeRelated = (w: TsWriter, spec: RelatedListMeta) => ({
   key: spec.entryKey, relationName: spec.relationName, kind: spec.kind,
   targetEntity: spec.targetEntity, targetPath: spec.targetPath, targetGroup: spec.targetGroup,
   targetPkField: spec.targetPkField, title: spec.title, sourcePath: spec.sourcePath,
@@ -95,34 +97,25 @@ const serializeRelated = (spec: RelatedListMeta) => ({
   ...(spec.createEntity ? { createEntity: spec.createEntity } : {}),
   ...(spec.createParentField ? { createParentField: spec.createParentField } : {}),
   ...(spec.createPermission ? { createPermission: spec.createPermission } : {}),
+  ...jsonNamesMember(w, spec.target, JSON_NAMES_TYPE),
   columns: spec.columns.map((c) => ({
     key: c.key, field: c.field, label: c.label, view: c.view,
     ...(c.currency ? { currency: c.currency } : {}),
-    ...(c.reference ? { reference: serializeRef(c.reference) } : {}),
+    ...(c.reference ? { reference: serializeRef(w, c.reference) } : {}),
     ...(c.link ? { link: true, ...(c.linkTarget ? { linkTarget: c.linkTarget } : {}) } : {}),
   })),
 });
 
-function serializeBlock(block: RecordSectionBlock, owner: MetaObject, root: MetaRoot): unknown {
-  if (block.kind === "fields") return { kind: "fields", key: block.key, entries: block.entries.map((e) => serializeField(e, owner, root)) };
-  if (block.kind === "section") return { kind: "section", key: block.key, groupName: block.groupName, title: block.title, entries: block.entries.map((e) => serializeField(e, owner, root)), nestedBlocks: block.nestedBlocks.map((b) => serializeBlock(b, owner, root)) };
-  if (block.kind === "relatedList") return { kind: "relatedList", key: block.key, spec: serializeRelated(block.spec) };
+function serializeBlock(w: TsWriter, block: RecordSectionBlock, owner: MetaObject, root: MetaRoot): unknown {
+  if (block.kind === "fields") return { kind: "fields", key: block.key, entries: block.entries.map((e) => serializeField(w, e, owner, root)) };
+  if (block.kind === "section") return { kind: "section", key: block.key, groupName: block.groupName, title: block.title, entries: block.entries.map((e) => serializeField(w, e, owner, root)), nestedBlocks: block.nestedBlocks.map((b) => serializeBlock(w, b, owner, root)) };
+  if (block.kind === "relatedList") return { kind: "relatedList", key: block.key, spec: serializeRelated(w, block.spec) };
   return {
     kind: "toOneGroup", key: block.key, title: block.title, fkField: block.fkField,
     targetEntity: block.targetEntity, targetPath: block.targetPath, targetGroup: block.targetGroup,
-    fields: block.fields.map((f) => ({ key: f.key, field: f.field, label: f.label, view: f.view, ...(f.currency ? { currency: f.currency } : {}), ...(f.reference ? { reference: serializeRef(f.reference) } : {}) })),
+    ...jsonNamesMember(w, block.target, JSON_NAMES_TYPE),
+    fields: block.fields.map((f) => ({ key: f.key, field: f.field, label: f.label, view: f.view, ...(f.currency ? { currency: f.currency } : {}), ...(f.reference ? { reference: serializeRef(w, f.reference) } : {}) })),
   };
-}
-
-function writeAngularAction(w: TsWriter, action: ScreenActionEntry, entity: MetaObject, ctx: RenderContext): Props {
-  const { form, ...rest } = action;
-  const out = props();
-  for (const [k, v] of Object.entries(rest)) out.set(k, typeof v === "string" ? str(v) : json(v));
-  if (form !== undefined) {
-    const name = ctx.valueObjectEmittedName(form);
-    out.set("form", w.use(`${name}FormComponent`, crossEntitySpecifier(ctx.outputLayout, effectivePackage(entity), effectivePackage(form), `${name}.form.component`, ctx.extStyle)));
-  }
-  return out;
 }
 
 export function renderRecordFile(entity: MetaObject, ctx: RenderContext, opts: AngularRecordRenderOpts = {}): string {
@@ -155,20 +148,22 @@ export function writeRecordFile(w: TsWriter, entity: MetaObject, ctx: RenderCont
   const layoutType = w.useType("EntityRecordLayout", ANGULAR);
   w.line(`export const ${camel}RecordLayout: ${layoutType} = `, json({
     entity: name, path, ...(pk ? { pkField: pk.fieldName } : {}), ...(maxLimit !== undefined ? { maxLimit } : {}),
-    leadingFields: layout.leadingFields.map((e) => serializeField(e, entity, ctx.loadedRoot)),
-    blocks: layout.blocks.map((b) => serializeBlock(b, entity, ctx.loadedRoot)),
+    ...jsonNamesMember(w, entity, JSON_NAMES_TYPE),
+    leadingFields: layout.leadingFields.map((e) => serializeField(w, e, entity, ctx.loadedRoot)),
+    blocks: layout.blocks.map((b) => serializeBlock(w, b, entity, ctx.loadedRoot)),
   }), ";");
 
   if (offered !== undefined) {
     const spec = props()
       .set("object", str(name))
       .set("keyFields", json(offered.keyFields))
-      .set("actions", arr(offered.actions.map((a) => writeAngularAction(w, a, entity, ctx))));
+      .set("actions", arr(offered.actions.map((a) => writeScreenAction(w, a, entity, ctx, ANGULAR_ACTION_PARTS))));
     if (offered.guarded) spec.set("guarded", "true");
     w.blank();
     w.line(`export const ${camel}Actions: ${w.useType("RecordActionsSpec", ANGULAR)} = `, spec, ";");
   }
 
+  const names = localJsonNames(w, entity, JSON_NAMES_TYPE);
   const injectFn = w.use("inject", "@angular/core");
   const inputDec = w.use("Input", "@angular/core");
   const onInit = w.useType("OnInit", "@angular/core");
@@ -202,7 +197,7 @@ export function writeRecordFile(w: TsWriter, entity: MetaObject, ctx: RenderCont
       w.line(`@${inputDec}() fields?: Partial<Record<${name}RecordEntryKey, (record: ${row}, value: unknown) => unknown>>;`);
       w.line(`@${inputDec}() sections?: Partial<Record<${name}RecordSectionKey, (record: ${row}) => unknown>>;`);
     }
-    w.line(`readonly controller = new ${recCtrl}<${row}>(${str(path)}, { screens: this.screens, fetcher: this.fetcher });`);
+    w.line(`readonly controller = new ${recCtrl}<${row}>(${str(path)}, { screens: this.screens, fetcher: this.fetcher${names === undefined ? "" : `, jsonNames: ${names}`} });`);
     w.line(`readonly references = new ${refCtrl}({ screens: this.screens, fetcher: this.fetcher });`);
     if (offered !== undefined) {
       w.line(`readonly actions = new ${w.use("RecordActionsController", ANGULAR)}(${camel}Actions, { screens: this.screens, fetcher: this.fetcher });`);

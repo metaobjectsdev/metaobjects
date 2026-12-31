@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { samplePayloadForInput, securityTestPlan } from "@metaobjectsdev/codegen-ts";
-import { apiDocsFile, auditEvents, contractTypes, entityFile, extractor, nodeSqliteQueriesFile, outputPrompt, outputParser, plainContracts, promptRender, queriesFile, renderHelper, reportExport, serviceFile } from "@metaobjectsdev/codegen-ts/generators";
+import { apiClientFile, apiDocsFile, auditEvents, contractTypes, entityFile, extractor, jsonSchemaFile, nodeSqliteQueriesFile, openApiFile, outputPrompt, outputParser, plainContracts, promptRender, queriesFile, renderHelper, reportExport, serviceFile } from "@metaobjectsdev/codegen-ts/generators";
 import { InMemoryStringSource, MetaDataLoader, type MetaRoot } from "@metaobjectsdev/metadata";
 import { fromJson, toJson, type JsonNames } from "@metaobjectsdev/metadata/json-names";
 import { librarySources } from "@metaobjectsdev/metadata/library";
@@ -50,10 +50,10 @@ const root = await loadDoorsModel();
 const audited = await loadAudited();
 const generated: GeneratedDoors = await generateDoors(root, [
   entityFile(), queriesFile(), reportExport(), promptRender(), outputParser(), outputPrompt(), extractor(), renderHelper(),
-  plainContracts(), nodeSqliteQueriesFile(), apiDocsFile(),
+  plainContracts(), nodeSqliteQueriesFile(), apiDocsFile(), jsonSchemaFile(), openApiFile(),
 ]);
 const auditedDoors: GeneratedDoors = await generateDoors(audited, [
-  entityFile(), contractTypes(), promptRender(), outputParser(), serviceFile({ filter: (o) => o.resolutionKey() !== AUDIT_ENTRY }), auditEvents(),
+  entityFile(), contractTypes(), apiClientFile(), promptRender(), outputParser(), serviceFile({ filter: (o) => o.resolutionKey() !== AUDIT_ENTRY }), auditEvents(),
 ]);
 afterAll(() => { generated.close(); auditedDoors.close(); });
 
@@ -159,6 +159,28 @@ describe("a file or a text", () => {
     expect(JSON.stringify(subtype)).not.toContain("9876");
     proveCase(`json-name-conformance/doors/language#${c.name}`);
   });
+});
+
+test("client-calls: the API client takes and answers JSON names, as the published schemas describe them", async () => {
+  const { cases } = JSON.parse(readFileSync(join(DOORS_DIR, "screens.json"), "utf8")) as { cases: Row[] };
+  const c = cases.find((entry) => entry["name"] === "client-calls")!;
+  const { createLabelsClient } = await load(auditedDoors, "acme/doors/client/LabelsClient.ts");
+  const asked: Row[] = [];
+  const client = createLabelsClient({
+    baseUrl: "http://service",
+    fetch: async (url: string, init: RequestInit) => {
+      asked.push({ url, method: init.method, body: JSON.parse(String(init.body)) });
+      return new Response(JSON.stringify(c["reply"]), { status: 200 });
+    },
+  });
+  expect(await client[c["operation"] as string](c["id"], c["input"])).toEqual({ ok: true, status: 200, value: c["reply"] });
+  expect(asked).toEqual([{ url: `http://service${c["path"]}`, method: "PUT", body: c["sent"] }]);
+
+  const keys = (schema: { properties: Row }): string[] => Object.keys(schema.properties).sort();
+  const wanted = [...(c["create"] as string[])].sort();
+  expect(keys(JSON.parse(read("schemas/acme/doors/Item.create.schema.json")))).toEqual(wanted);
+  expect(keys(JSON.parse(read("openapi.json")).components.schemas["ItemCreate"])).toEqual(wanted);
+  proveCase("json-name-conformance/doors/screens#client-calls");
 });
 
 describe("rows, without a route", () => {

@@ -11,6 +11,7 @@ import {
   crossEntitySpecifier,
   effectivePackage,
   entityModuleSpecifier,
+  jsonNamesMember,
   key,
   props,
   relativeModuleSpecifier,
@@ -25,6 +26,7 @@ import {
   type RelatedListMeta,
 } from "@metaobjectsdev/codegen-ts/templates/record-groups";
 import { GROUP_NAME_CHOICE, GROUP_NAME_LIST, type MetaObject } from "@metaobjectsdev/metadata";
+import { JSON_NAMES_TYPE } from "./json-fetcher.js";
 
 const REACT = "@metaobjectsdev/react";
 const RUNTIME_WEB = "@metaobjectsdev/runtime-web";
@@ -114,7 +116,8 @@ export function renderPagesFile(
     const lists = related.map((spec) => ({ spec, part: partOf(spec) }));
     const ownLists = lists.flatMap(({ spec, part }) => (part === undefined ? [] : [{ spec, part }]));
 
-    const spec = props().set("entity", str(name)).set("path", str(object.restPath));
+    const spec = props().set("entity", str(name)).set("path", str(object.restPath))
+      .setAll(jsonNamesMember(w, entity, JSON_NAMES_TYPE));
     const title = entity.group(GROUP_NAME_CHOICE) !== undefined ? choiceEntriesFor(entity, ctx)[0]?.field : undefined;
     if (title !== undefined) spec.set("titleField", str(title));
     if (pages.list) spec.set("listPlace", place("list"));

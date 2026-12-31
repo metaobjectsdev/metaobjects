@@ -30,7 +30,7 @@
 // props are `@metaobjectsdev/runtime-web`'s `UiCatalogProps`. Without a map the output is
 // the plain markup.
 
-import { arr, call, props, str, TsWriter, type Props } from "@metaobjectsdev/codegen-ts/engine";
+import { arr, call, importType, localJsonNames, props, str, TsWriter, type Props } from "@metaobjectsdev/codegen-ts/engine";
 import { MetaField, MetaObject, MetaRoot, MetaView } from "@metaobjectsdev/metadata";
 import {
   IDENTITY_SUBTYPE_PRIMARY,
@@ -197,6 +197,9 @@ function visibleFields(entity: MetaObject, discField?: string): MetaField[] {
 // ---------------------------------------------------------------------------
 // Nested value-object sub-forms (issue #95)
 // ---------------------------------------------------------------------------
+
+/** The type of a names table in a file that runs in the browser. */
+const JSON_NAMES_TYPE = importType("JsonNames", "@metaobjectsdev/runtime-web");
 
 /** Max recursion depth for nested value objects — a backstop alongside the
  *  per-branch visited-set cycle guard. */
@@ -2401,6 +2404,8 @@ function writeWholeFormFile(
   w.block(`const WHOLE_FORM_CONFIG: ${wholeFormConfigType} = {`, () => {
     w.line(`entityName: ${str(entityName)},`);
     if (entityPath !== undefined) w.line(`entityPath: ${str(entityPath)},`);
+    const names = isOpInput ? undefined : localJsonNames(w, entity, JSON_NAMES_TYPE);
+    if (names !== undefined) w.line(`jsonNames: ${names},`);
     if (pkField !== undefined) w.line(`pkField: ${str(pkField)},`);
     if (lockField !== undefined) w.line(`lockField: ${str(lockField)},`);
     w.line(`editable: ${editable ? "true" : "false"},`);
@@ -2434,6 +2439,8 @@ function writeWholeFormFile(
             w.line(`fkField: ${str(sec.fkField)},`);
             w.line(`targetEntity: ${str(sec.target.name)},`);
             w.line(`targetPath: ${str(sec.targetPath)},`);
+            const targetNames = localJsonNames(w, sec.target, JSON_NAMES_TYPE);
+            if (targetNames !== undefined) w.line(`targetJsonNames: ${targetNames},`);
             w.line(`targetPkField: ${str(sec.targetPkField)},`);
             w.line(`targetChoiceFields: ${JSON.stringify(sec.targetChoiceFields)},`);
             if (sec.targetLockField !== undefined) w.line(`targetLockField: ${str(sec.targetLockField)},`);
@@ -2935,6 +2942,8 @@ function writeWholeInputEntry(
               w.line("onChange={f.onChange}");
               w.line("onBlur={f.onBlur}");
               w.line(`targetPath=${str(picker.targetPath)}`);
+              const targetNames = localJsonNames(w, picker.target, JSON_NAMES_TYPE);
+              if (targetNames !== undefined) w.line(`jsonNames={${targetNames}}`);
               w.line(`pkField=${str(picker.pkField)}`);
               w.line(`choiceFields={${JSON.stringify(picker.choiceFields)}}`);
               w.line(`numericKey={${picker.numericKey ? "true" : "false"}}`);

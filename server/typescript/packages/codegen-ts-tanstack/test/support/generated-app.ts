@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import ts from "typescript";
 import type { Generator } from "@metaobjectsdev/codegen-ts";
+import * as jsonNames from "@metaobjectsdev/metadata/json-names";
 
 const REPO = resolve(import.meta.dir, "../../../../../..");
 const PACKAGES = resolve(import.meta.dir, "../../..");
@@ -45,9 +46,14 @@ afterEach(() => {
   }
 });
 
-export function scratchDir(prefix: string): string {
+/** A scratch directory the caller removes: one that several tests read. */
+export function keptDir(prefix: string): string {
   const base = process.env.DEV_SCRATCH && process.env.DEV_SCRATCH !== "" ? process.env.DEV_SCRATCH : tmpdir();
-  const dir = mkdtempSync(join(base, prefix));
+  return mkdtempSync(join(base, prefix));
+}
+
+export function scratchDir(prefix: string): string {
+  const dir = keptDir(prefix);
   dirs.push(dir);
   return dir;
 }
@@ -68,6 +74,9 @@ const COMPILER_OPTIONS: ts.CompilerOptions = {
   noEmit: true,
   paths: {
     "@metaobjectsdev/runtime-web": [join(CLIENT, "runtime-web", "src", "index.ts")],
+    "@metaobjectsdev/metadata": [join(PACKAGES, "metadata", "dist", "index.d.ts")],
+    "@metaobjectsdev/metadata/json-names": [join(PACKAGES, "metadata", "dist", "json-names.d.ts")],
+    "@metaobjectsdev/render": [join(PACKAGES, "render", "dist", "index.d.ts")],
     "@metaobjectsdev/runtime-ts": [join(PACKAGES, "runtime-ts", "src", "index.ts")],
     "@metaobjectsdev/runtime-ts/*": [join(PACKAGES, "runtime-ts", "src", "*")],
     "@metaobjectsdev/react": [join(CLIENT, "react", "src", "index.ts")],
@@ -124,6 +133,7 @@ export function makeModuleEvaluator(outDir: string) {
       if (spec === "../db") return { db: undefined };
       if (spec.startsWith(".")) return load(basename(spec).replace(/\.[jt]sx?$/, ""));
       if (spec === "@metaobjectsdev/runtime-web") return runtimeWeb;
+      if (spec === "@metaobjectsdev/metadata/json-names") return jsonNames;
       if (spec === "@metaobjectsdev/react") return reactRuntime;
       if (spec === "@metaobjectsdev/tanstack") return tanstackRuntime;
       if (spec === "zod") return fromCodegen("zod");

@@ -42,12 +42,13 @@ import { isProjection, isWriteThrough } from "../projection/projection-detector.
 import type { RenderContext } from "../render-context.js";
 import { refuseTenantScoped } from "../service-tenancy.js";
 import { isReport } from "../source-detect.js";
+import { importType } from "../writer/ts-fragment.js";
 import { str, TsWriter } from "../writer/ts-writer.js";
 import { filterAllowlistRules, sortAllowlistRules } from "./filter-allowlist.js";
 import { declaredSortDefaultOrder } from "./filter-shared.js";
 import { writeFilterType } from "./filter-type.js";
 import { fieldTsTypeString, mapValueTsType } from "./inferred-types.js";
-import { localJsonNamesConst, renamedDocumentOf, writeLocalJsonNames } from "./json-names.js";
+import { localJsonNames, renamedDocumentOf } from "./json-names.js";
 import { NODE_SQLITE_SUPPORT_MODULE } from "./node-sqlite-support.js";
 import { pkPartsOf, reverseFksFor } from "./queries.js";
 import { isTphDiscriminatorBase, tphColumnPlan, tphConcreteSubtypes } from "./tph-discriminator.js";
@@ -129,10 +130,10 @@ function writeEntityFile(w: TsWriter, obj: MetaObject, ctx: RenderContext, allFi
     writeReadType(w, obj.name, read, ctx);
     writeInputTypes(w, obj, written, ctx, vos);
     writeFilter(w, obj, read, undefined, ctx, allFields);
-  }, vos, s);
+  }, vos);
 
-  writeColumns(w, "COLUMNS", read, obj, s, ctx);
-  if (throughView) writeColumns(w, "TABLE_COLUMNS", written, obj, s, ctx);
+  writeColumns(w, "COLUMNS", read, obj, s);
+  if (throughView) writeColumns(w, "TABLE_COLUMNS", written, obj, s);
   writeTable(w, "TABLE", tableName(obj, ctx), throughView ? "TABLE_COLUMNS" : "COLUMNS", obj, s);
   writeRules(w, "LIST", "COLUMNS", read, obj, ctx, s, allFields);
   writeSelect(w, "SELECT", read, from);
@@ -206,8 +207,8 @@ function writeReadOnlyFile(w: TsWriter, obj: MetaObject, ctx: RenderContext, all
   writeTypes(w, ctx, () => {
     writeReadType(w, obj.name, read, ctx);
     writeFilter(w, obj, read, undefined, ctx, allFields);
-  }, vos, s);
-  writeColumns(w, "COLUMNS", read, obj, s, ctx);
+  }, vos);
+  writeColumns(w, "COLUMNS", read, obj, s);
   writeRules(w, "LIST", "COLUMNS", read, obj, ctx, s, allFields);
   writeSelect(w, "SELECT", read, from);
   const surface: Surface = {
@@ -253,13 +254,13 @@ function writeTphFile(w: TsWriter, base: MetaObject, ctx: RenderContext, allFiel
     w.blank();
     w.line(`export type ${base.name} = ${subs.map((x) => x.sub.name).join(" | ") || "never"};`);
     writeFilter(w, base, shared, undefined, ctx, allFields);
-  }, vos, s);
+  }, vos);
 
-  writeColumns(w, "COLUMNS", shared, base, s, ctx);
+  writeColumns(w, "COLUMNS", shared, base, s);
   writeRules(w, "LIST", "COLUMNS", shared, base, ctx, s, allFields);
   writeSelect(w, "SELECT", shared, from);
   for (const { sub, prefix, columns, value } of subs) {
-    writeColumns(w, `${prefix}_COLUMNS`, columns, sub, s, ctx);
+    writeColumns(w, `${prefix}_COLUMNS`, columns, sub, s);
     writeTable(w, `${prefix}_TABLE`, from, `${prefix}_COLUMNS`, sub, s);
     writeRules(w, `${prefix}_LIST`, `${prefix}_COLUMNS`, columns, sub, ctx, s, allFields, disc);
     writeSelect(w, `${prefix}_SELECT`, columns, from);
@@ -597,7 +598,7 @@ function writeReverseFinders(w: TsWriter, surface: Surface, ctx: RenderContext):
 // Constants: columns, tables, list rules, SELECT
 // ---------------------------------------------------------------------------
 
-function writeColumns(w: TsWriter, constName: string, columns: readonly Column[], obj: MetaObject, supportSpec: string, ctx: RenderContext): void {
+function writeColumns(w: TsWriter, constName: string, columns: readonly Column[], obj: MetaObject, supportSpec: string): void {
   const s = w.useType("SqliteColumns", supportSpec);
   const keys = new Set(primaryIdentityFieldNames(obj));
   const generation = obj.primaryIdentity()?.attr(IDENTITY_ATTR_GENERATION);
@@ -605,12 +606,14 @@ function writeColumns(w: TsWriter, constName: string, columns: readonly Column[]
   w.blank();
   w.block(`const ${constName} = {`, () => {
     for (const c of columns) {
-      w.line(`${c.key}: ${columnLiteral(c, keys.has(c.key), keyAuto, ctx)},`);
+      w.line(`${c.key}: ${columnLiteral(w, c, keys.has(c.key), keyAuto, supportSpec)},`);
     }
   }, `} as const satisfies ${s};`);
 }
 
-function columnLiteral(c: Column, isKey: boolean, keyAuto: "uuid" | "increment" | undefined, ctx: RenderContext): string {
+function columnLiteral(
+  w: TsWriter, c: Column, isKey: boolean, keyAuto: "uuid" | "increment" | undefined, supportSpec: string,
+): string {
   const spec = mapColumnType(c.field, "sqlite");
   const codec = spec.enumIntCustomType;
   const parts = [`name: ${str(c.dbName)}`, `kind: ${str(kindOf(c.field))}`];
@@ -624,7 +627,7 @@ function columnLiteral(c: Column, isKey: boolean, keyAuto: "uuid" | "increment" 
   else if (autoSet === AUTO_SET_ON_CREATE || autoSet === AUTO_SET_ON_UPDATE) parts.push(`auto: ${str(autoSet)}`);
   const document = renamedDocumentOf(c.field);
   if (document !== undefined) {
-    const names = localJsonNamesConst(ctx.resolveValueObjectName(c.field));
+    const names = localJsonNames(w, document.target, importType("SqliteJsonNames", supportSpec));
     parts.push(`document: { names: () => ${names}${document.map ? ", map: true" : ""} }`);
   }
   return `{ ${parts.join(", ")} }`;
@@ -780,7 +783,7 @@ function collectValueObjects(columns: readonly Column[], ctx: RenderContext): Ma
 }
 
 /** The module's types, then the value objects their JSON columns hold. */
-function writeTypes(w: TsWriter, ctx: RenderContext, body: () => void, vos: ReadonlyMap<string, MetaObject>, supportSpec: string): void {
+function writeTypes(w: TsWriter, ctx: RenderContext, body: () => void, vos: ReadonlyMap<string, MetaObject>): void {
   body();
   for (const [name, vo] of vos) {
     w.blank();
@@ -790,7 +793,6 @@ function writeTypes(w: TsWriter, ctx: RenderContext, body: () => void, vos: Read
       }
     });
   }
-  writeLocalJsonNames(w, vos, () => w.useType("SqliteJsonNames", supportSpec));
 }
 
 /** True when a JSON column of `obj`'s rows holds documents whose stored members are renamed. */
