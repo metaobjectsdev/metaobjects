@@ -137,22 +137,30 @@ node scripts/lock-versions.mjs && bun install --frozen-lockfile   # CRITICAL: re
 tar -xzOf /tmp/p/*.tgz package/package.json | grep '@metaobjectsdev'   # must show <version>-rc.1, no workspace:*
 ```
 
-## Phase 4 — Publish RC to `next`
+## Phase 4 — Publish RC
 
-`bun run release <version>-rc.N`: it runs the preflight, bumps, builds, commits, pushes, and
-**stages** the set to `next` (a candidate never moves `latest`), then STOPS. The owner approves
-the staged packages (`npm stage approve <stage-id>` — the script prints the ids in dependency
-order), then `bun run release <version>-rc.N --finalize` checks the set is live before the smoke
-test. RC does not move `latest`.
+Two routes; `docs/RELEASING.md` §1 has the details.
+
+- **Workflow candidate (`rc` tag, no commit):** `gh workflow run publish-npm.yml --ref main -f
+  candidate=<version>-rc.N -f dry_run=true`, read the log, then `-f dry_run=false` (IRREVERSIBLE).
+  The pack job writes the version into its own copy only; every package goes to `rc`.
+- **Committed candidate (`next` tag):** `bun run release <version>-rc.N`: it runs the preflight,
+  bumps, builds, commits, pushes, and **stages** the set to `next` (a candidate never moves
+  `latest`), then STOPS. The owner approves the staged packages (`npm stage approve <stage-id>` —
+  the script prints the ids in dependency order), then `bun run release <version>-rc.N --finalize`
+  checks the set is live before the smoke test.
+
+Neither route moves `latest`.
 
 ## Phase 5 — External smoke test (npm AND pnpm)
 
 In throwaway dirs, install the published RC and exercise it — pnpm's strict
-`node_modules` catches resolution bugs npm hides:
+`node_modules` catches resolution bugs npm hides. Use the tag the route published to (`rc` or
+`next`):
 
 ```bash
-npm i @metaobjectsdev/cli@next && npx meta --version && npx meta init && npx meta gen
-pnpm add @metaobjectsdev/cli@next && pnpm exec meta --version
+npm i @metaobjectsdev/cli@rc && npx meta --version && npx meta init && npx meta gen
+pnpm add @metaobjectsdev/cli@rc && pnpm exec meta --version
 ```
 
 `meta --version` must report the RC. Any module-resolution error = a misclassified
