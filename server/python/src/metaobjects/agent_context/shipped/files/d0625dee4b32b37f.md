@@ -30,8 +30,7 @@ metadata.
   `{ "startedAt", "copyId", "rows": [...] }` carrying the UTC process start time to the second
   (`YYYY-MM-DDTHH:MM:SSZ`), the process copy id, and the same rows (send
   `Accept: application/vnd.metaobjects.timers+json, text/plain;q=0.9` to fall back to text on
-  older servers). Custom TypeScript transports can import the framework-neutral helpers directly
-  from `@metaobjectsdev/runtime-ts/timers-endpoint`.
+  older servers).
 - **Timings page (TypeScript only):** optionally mount `GET <prefix>/timers/page` beside
   `GET <prefix>/timers` with `mountTimersPageRoute` (`@metaobjectsdev/runtime-ts/fastify`) or
   `mountTimersPageRouteHono` (`@metaobjectsdev/runtime-ts/hono`), using the same `keyEnv` and

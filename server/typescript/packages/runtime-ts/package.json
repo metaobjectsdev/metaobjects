@@ -50,11 +50,6 @@
       "bun": "./src/timers.ts",
       "types": "./dist/timers.d.ts",
       "default": "./dist/timers.js"
-    },
-    "./timers-endpoint": {
-      "bun": "./src/timers-endpoint.ts",
-      "types": "./dist/timers-endpoint.d.ts",
-      "default": "./dist/timers-endpoint.js"
     }
   },
   "files": [

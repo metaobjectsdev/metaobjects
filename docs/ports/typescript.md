@@ -683,8 +683,8 @@ mountTimersRoute({ fastify: app, keyEnv: "TIMERS_KEY", prefix: "/api" });
 When the variable named by `keyEnv` is unset or empty, the route is not registered at all, so the
 address does not exist. When it is set, callers send `Authorization: Bearer <key>`; a missing or
 wrong key is compared in constant time and answered through the framework's own 404 handler
-(byte-for-byte identical to any unknown address), and no key is ever logged. `createTimersGuard` and the other framework-neutral endpoint helpers are also exported from
-`@metaobjectsdev/runtime-ts/timers-endpoint` for generated services or custom transports.
+(byte-for-byte identical to any unknown address), and no key is ever logged. `createTimersGuard`
+exposes the same constant-time `timers.read` check for generated services or custom transports.
 When keys are not in `process.env` (for example Cloudflare Workers), pass the bindings object as
 `env` to `mountTimersRoute` / `mountTimersRouteHono` and `mountTimersPageRoute` /
 `mountTimersPageRouteHono`; see the [call timers guide](../../agent-context/skills/metaobjects-codegen/references/call-timers.md) for what Cloudflare changes.

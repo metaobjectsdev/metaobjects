@@ -429,12 +429,6 @@ describe("five filters, ordering, validation, and formats", () => {
       });
     }
 
-    // Subpath export `@metaobjectsdev/runtime-ts/timers-endpoint` resolves cleanly
-    const subpath = await import("@metaobjectsdev/runtime-ts/timers-endpoint");
-    expect(subpath.TIMERS_ENVELOPE_CONTENT_TYPE).toBe(TIMERS_ENVELOPE_CONTENT_TYPE);
-    expect(typeof subpath.evaluateTimersRequest).toBe("function");
-    expect(typeof subpath.formatTimersEnvelope).toBe("function");
-
     await fastify.close();
   });
 });
