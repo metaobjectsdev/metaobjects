@@ -555,10 +555,22 @@ fn single_type_subtype_reference_keeps_indefinite_article() {
 #[test]
 fn root_not_metadata_is_refused_in_multi_file_loads_and_valid_roots_keep_loading() {
     for (id, text) in [
-        ("meta.bare.json", r#"{"metadata": {"package": "acme", "children": []}}"#),
-        ("meta.root.json", r#"{"metadata.root": {"package": "acme", "children": []}}"#),
-        ("meta.bare.yaml", "metadata:\n  package: acme\n  children: []\n"),
-        ("meta.root.yaml", "metadata.root:\n  package: acme\n  children: []\n"),
+        (
+            "meta.bare.json",
+            r#"{"metadata": {"package": "acme", "children": []}}"#,
+        ),
+        (
+            "meta.root.json",
+            r#"{"metadata.root": {"package": "acme", "children": []}}"#,
+        ),
+        (
+            "meta.bare.yaml",
+            "metadata:\n  package: acme\n  children: []\n",
+        ),
+        (
+            "meta.root.yaml",
+            "metadata.root:\n  package: acme\n  children: []\n",
+        ),
     ] {
         let r = load(&[(id, text)]);
         assert!(r.errors.is_empty(), "{id}: {:?}", r.errors);
