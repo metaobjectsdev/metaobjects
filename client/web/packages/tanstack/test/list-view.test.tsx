@@ -738,6 +738,19 @@ describe("a whole list: the five states", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  test("failed uses the page's own tryAgain label when configured", async () => {
+    let fail = true;
+    setup({
+      screens: { page: { labels: { tryAgain: "Reload orders" } } },
+      answer: () => { if (fail) throw Object.assign(new Error("Server is down"), { status: 500 }); return undefined; },
+    });
+    expect((await screen.findByRole("alert")).textContent).toContain("Server is down");
+    fail = false;
+    fireEvent.click(button("Reload orders"));
+    await ready();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   test("refused draws the notice alone", async () => {
     setup({ answer: () => { throw Object.assign(new Error("HTTP 403"), { status: 403 }); } });
     expect(await screen.findByText("You do not have permission to see this list.")).toBeDefined();

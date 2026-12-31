@@ -1,7 +1,7 @@
 // What a whole list draws around its table: the column menu and the pager.
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { orderGridColumns, rangeWords, type GridLabels, type UiGridPaging } from "@metaobjectsdev/runtime-web";
+import { orderGridColumns, rangeWords, type GridLabels, type GridPartAttributes, type UiGridPaging } from "@metaobjectsdev/runtime-web";
 
 export interface ColumnChoice {
   readonly id: string;
@@ -117,7 +117,13 @@ function pageWords(paging: UiGridPaging, shown: number): string {
 }
 
 /** The pager of a whole list, for all three ways of paging. */
-export function GridPager({ paging, shown, isLoading }: { paging: UiGridPaging; shown: number; isLoading: boolean }): ReactNode {
+export function GridPager({ paging, shown, isLoading, previousAttrs, nextAttrs }: {
+  paging: UiGridPaging;
+  shown: number;
+  isLoading: boolean;
+  previousAttrs?: GridPartAttributes | undefined;
+  nextAttrs?: GridPartAttributes | undefined;
+}): ReactNode {
   const [jump, setJump] = useState<string | undefined>(undefined);
   const goTo = paging.goTo;
   const commit = (): void => {
@@ -126,17 +132,17 @@ export function GridPager({ paging, shown, isLoading }: { paging: UiGridPaging; 
     if (jump !== undefined && jump.trim() !== "" && Number.isFinite(n) && Math.trunc(n) !== paging.page) goTo?.(n);
   };
   // `aria-disabled`, not `disabled`: pressing Next onto the last page must not drop the focus.
-  const step = (label: string, on: boolean, run: () => void): ReactNode => (
-    <button type="button" aria-disabled={!on} onClick={() => (on && !isLoading ? run() : undefined)}>
+  const step = (label: string, on: boolean, run: () => void, partAttrs?: GridPartAttributes): ReactNode => (
+    <button type="button" aria-disabled={!on} onClick={() => (on && !isLoading ? run() : undefined)} {...partAttrs}>
       {label}
     </button>
   );
   return (
     <nav aria-label="Pages" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
       {step("First", paging.hasPrevious, paging.first)}
-      {step("Prev", paging.hasPrevious, paging.previous)}
+      {step("Prev", paging.hasPrevious, paging.previous, previousAttrs)}
       <span role="status">{pageWords(paging, shown)}</span>
-      {step("Next", paging.hasNext, paging.next)}
+      {step("Next", paging.hasNext, paging.next, nextAttrs)}
       {paging.last !== undefined && step("Last", paging.hasNext, paging.last)}
       {goTo !== undefined && (paging.pageCount ?? 1) > 1 && (
         <label>
@@ -180,10 +186,12 @@ export function SimplePager(props: {
   labels: GridLabels;
   /** Leave the buttons out while there is one page only. */
   alone: boolean;
+  previousAttrs?: GridPartAttributes | undefined;
+  nextAttrs?: GridPartAttributes | undefined;
 }): ReactNode {
-  const { paging, range, isLoading, labels, alone } = props;
-  const step = (label: string, on: boolean, run: () => void): ReactNode => (
-    <button type="button" aria-disabled={!on} onClick={() => (on && !isLoading ? run() : undefined)}>
+  const { paging, range, isLoading, labels, alone, previousAttrs, nextAttrs } = props;
+  const step = (label: string, on: boolean, run: () => void, partAttrs?: GridPartAttributes): ReactNode => (
+    <button type="button" aria-disabled={!on} onClick={() => (on && !isLoading ? run() : undefined)} {...partAttrs}>
       {label}
     </button>
   );
@@ -192,8 +200,8 @@ export function SimplePager(props: {
   return (
     <nav aria-label="Pages" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
       <span role="status">{range}</span>
-      {buttons && step(labels.previous, paging.hasPrevious, paging.previous)}
-      {buttons && step(labels.next, paging.hasNext, paging.next)}
+      {buttons && step(labels.previous, paging.hasPrevious, paging.previous, previousAttrs)}
+      {buttons && step(labels.next, paging.hasNext, paging.next, nextAttrs)}
     </nav>
   );
 }

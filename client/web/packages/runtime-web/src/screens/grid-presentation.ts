@@ -25,6 +25,8 @@ export type GridPart =
   | "skeleton"
   | "error"
   | "pager"
+  | "pagerPrevious"
+  | "pagerNext"
   | "cards"
   | "card"
   | "cardTitle"
@@ -77,6 +79,7 @@ export interface GridLabels {
   /** What the link of a row without a title says. */
   readonly open: string;
   readonly actions: string;
+  readonly tryAgain: string;
   readonly removeFilter: (label: string) => string;
 }
 
@@ -91,6 +94,7 @@ export const DEFAULT_GRID_LABELS: GridLabels = {
   sort: "Sort by",
   open: "Open",
   actions: "Actions",
+  tryAgain: "Try again",
   removeFilter: (label) => `Remove ${label}`,
 };
 

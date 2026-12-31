@@ -138,6 +138,23 @@ describe("a list's table with a presentation", () => {
     expect(calls).toHaveLength(3);
   });
 
+  test("the pager Next and Previous buttons accept class names and test ids from attrs", async () => {
+    mount({
+      pager: "simple",
+      attrs: {
+        pagerPrevious: { className: "pager-btn prev", "data-testid": "books-prev" },
+        pagerNext: { className: "pager-btn next", "data-testid": "books-next" },
+      },
+    });
+    await screen.findByText("1–50 of 65");
+    const prev = screen.getByTestId("books-prev");
+    const next = screen.getByTestId("books-next");
+    expect(prev.className).toBe("pager-btn prev");
+    expect(next.className).toBe("pager-btn next");
+    fireEvent.click(next);
+    await screen.findByText("51–65 of 65");
+  });
+
   test("the compact table has no search and no filters, and says how many rows it has", async () => {
     mount({ compact: true }, { filter: { genre: { eq: "crime" } } });
     await screen.findByText("33 rows");

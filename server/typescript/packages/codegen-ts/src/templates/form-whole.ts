@@ -17,6 +17,8 @@ import { CodegenError } from "../errors.js";
 import {
   apiPaginationOf,
   AUTO_SET_ON_UPDATE,
+  BINDING_ATTR_METHOD,
+  BINDING_SUBTYPE_REST,
   CARDINALITY_MANY,
   CARDINALITY_ONE,
   DB_COLUMN_TYPE_JSONB,
@@ -36,10 +38,12 @@ import {
   IDENTITY_REFERENCE_ATTR_REFERENCES,
   OBJECT_SUBTYPE_VALUE,
   OPERATION_ATTR_INPUT_REF,
+  OPERATION_SUBTYPE_COMMAND,
   RELATIONSHIP_ATTR_CARDINALITY,
   RELATIONSHIP_ATTR_OBJECT_REF,
   RELATIONSHIP_ATTR_SOURCE_REF_FIELD,
   TYPE_API,
+  TYPE_BINDING,
   TYPE_GROUP,
   TYPE_OPERATION,
   TYPE_RELATIONSHIP,
@@ -174,6 +178,26 @@ export function isOperationInputObject(entity: MetaObject, root?: MetaRoot): boo
     }
   }
   return false;
+}
+
+/** True when every `operation.command` referencing `entity` via `@inputRef` uses HTTP `PATCH` or `PUT`. */
+export function isOperationUpdateInputObject(entity: MetaObject, root?: MetaRoot): boolean {
+  if (entity.subType !== OBJECT_SUBTYPE_VALUE || entity.isAbstract) return false;
+  const resolvedRoot = root ?? (isMetaRoot(entity.root()) ? entity.root() : undefined);
+  if (resolvedRoot === undefined) return false;
+  let found = false;
+  for (const api of resolvedRoot.childrenOfType(TYPE_API)) {
+    for (const op of api.childrenOfType(TYPE_OPERATION)) {
+      if (op.subType !== OPERATION_SUBTYPE_COMMAND) continue;
+      if (refTarget(op, OPERATION_ATTR_INPUT_REF) !== entity) continue;
+      found = true;
+      const binding = op.children().find((c) => c.type === TYPE_BINDING && c.subType === BINDING_SUBTYPE_REST);
+      const rawMethod = binding?.attr(BINDING_ATTR_METHOD);
+      const method = typeof rawMethod === "string" ? rawMethod.toUpperCase() : "POST";
+      if (method !== "PATCH" && method !== "PUT") return false;
+    }
+  }
+  return found;
 }
 
 /** True when `formFile()` emits a form for `entity` (writable entity, TPH subtype, or operation `@inputRef`). */

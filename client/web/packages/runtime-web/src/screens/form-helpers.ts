@@ -348,12 +348,17 @@ export function extractServerFormError(
     }
   }
 
+  const isValidationRefusal = state.status === "refused" && state.reason === "validation" && fieldIssues.length > 0;
   const wordSentence =
     (code !== undefined
       ? lookupWordOverride(opts.words, `${opts.entity}.${opts.action}.${code}`, opts.record)
       : undefined) ??
     (isConflict
       ? lookupWordOverride(opts.words, `${opts.entity}.${opts.action}.stale_write`, opts.record)
+      : undefined) ??
+    (isValidationRefusal
+      ? lookupWordOverride(opts.words, `${opts.entity}.${opts.action}.validation`, opts.record) ??
+        lookupWordOverride(opts.words, "form.validation", opts.record)
       : undefined);
 
   let message: string;
@@ -363,7 +368,7 @@ export function extractServerFormError(
     message = DEFAULT_CONFLICT_MESSAGE;
   } else if (state.status === "refused" && state.reason === "forbidden") {
     message = state.message && state.message !== "Forbidden" ? state.message : "You are not allowed to save this record.";
-  } else if (state.status === "refused" && state.reason === "validation" && fieldIssues.length > 0) {
+  } else if (isValidationRefusal) {
     message = "Please fix the highlighted fields.";
   } else {
     message = state.message ?? "Could not save changes.";

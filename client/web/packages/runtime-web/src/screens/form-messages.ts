@@ -21,7 +21,7 @@ export const FORM_PROBLEM_SLOTS = [
 export type FormProblemSlot = (typeof FORM_PROBLEM_SLOTS)[number];
 
 /** The other sentences of a form. Each is `form.<slot>`, or `<Object>.<mode>.<slot>` for one form. */
-export const FORM_SENTENCE_SLOTS = ["problems", "unchanged", "cancel", "optional"] as const;
+export const FORM_SENTENCE_SLOTS = ["problems", "unchanged", "cancel", "optional", "validation"] as const;
 export type FormSentenceSlot = (typeof FORM_SENTENCE_SLOTS)[number];
 
 /** What a `words` function for a form problem or sentence is given. */
@@ -175,6 +175,7 @@ const DEFAULT_SENTENCES: Readonly<Record<FormSentenceSlot, (facts: FormMessageFa
   unchanged: () => "Not saved: nothing has changed yet.",
   cancel: () => "Cancel",
   optional: () => "optional",
+  validation: () => "Please fix the highlighted fields.",
 };
 
 function fromWords(words: AnyWordsTable | undefined, keys: readonly string[], facts: FormMessageFacts): string | undefined {

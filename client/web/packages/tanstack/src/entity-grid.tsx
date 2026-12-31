@@ -402,20 +402,28 @@ export function EntityGrid<T extends object>(props: EntityGridProps<T>): ReactNo
               isLoading={isLoading}
               labels={labels}
               alone={compact}
+              previousAttrs={attrs("pagerPrevious")}
+              nextAttrs={attrs("pagerNext")}
             />
           ) : (
-            <GridPager paging={paging} shown={props.data.length} isLoading={isLoading} />
+            <GridPager
+              paging={paging}
+              shown={props.data.length}
+              isLoading={isLoading}
+              previousAttrs={attrs("pagerPrevious")}
+              nextAttrs={attrs("pagerNext")}
+            />
           )}
         </div>
       ) : (
         showPager && (
           <div {...attrs("pager", props.paginationClassName)}>
-            <button type="button" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>Prev</button>
+            <button type="button" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()} {...attrs("pagerPrevious")}>Prev</button>
             <span role="status">
               <span>Page {page}{totalKnown && <> of {table.getPageCount()}</>}</span>{" "}
               <span>{totalKnown ? <>{total} total</> : "Total unknown"}</span>
             </span>
-            <button type="button" onClick={() => table.nextPage()} disabled={!totalKnown || !table.getCanNextPage()}>Next</button>
+            <button type="button" onClick={() => table.nextPage()} disabled={!totalKnown || !table.getCanNextPage()} {...attrs("pagerNext")}>Next</button>
           </div>
         )
       )}
