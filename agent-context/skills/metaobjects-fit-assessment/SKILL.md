@@ -13,10 +13,11 @@ the published sources named in M3._
 
 ## Essentials
 
-- **The question is how far this project should take MetaObjects and what to do first. It is
-  never whether.** Every project lands on a tier: METADATA ONLY, CONTRACT SPINE, GENERATORS or
-  FULL. There is no decline verdict. The lowest tier changes no application code and still
-  gives generated documentation and a view of the system.
+- **The question is how far this project should take MetaObjects and what to do first.** Every
+  project lands on a tier: METADATA ONLY, CONTRACT SPINE, GENERATORS or FULL. The lowest tier
+  changes no application code and gives generated documentation and a view of the system, so
+  for a small existing app it is often the right place to start. Say plainly what each higher
+  tier would cost and what would make it worth it.
 - **A new app starts with MetaObjects for its object model.** Declare the objects first and
   generate from them from the first commit.
 - **Count seams, not incidents.** A shape that leaves one program and enters another is fit
@@ -158,6 +159,8 @@ Next step: <"run the full assessment on <tier>" | the first-week wedge>
 Every fact is cited or it is cut. The answer never says "not worth it", "not a fit", "too
 small" or "no database, so no". Each of those is either the METADATA ONLY tier or a work item:
 write that instead.
+
+If the project has no Node, do not make `meta verify --db` the first step; start with the project's own `gen` and `verify` commands.
 
 ---
 

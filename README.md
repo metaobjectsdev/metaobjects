@@ -116,7 +116,7 @@ recommended adoption tier; the optional **full assessment** writes a decision-gr
 report (`fit-assessment.md` plus a machine-readable JSON twin) to a directory
 outside your repository.
 
-The answer is how far to take it, never whether. There are four tiers, and each
+The answer is how far to take it. There are four tiers, and each
 includes the one before:
 
 - **Metadata only.** Declare the model beside the code and change nothing in the

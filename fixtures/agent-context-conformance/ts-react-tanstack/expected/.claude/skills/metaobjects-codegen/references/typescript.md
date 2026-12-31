@@ -117,6 +117,8 @@ conformance cost. `collectionNameOverrides` wins over `pluralizeCollections` and
 applied consistently to the table declaration, every FK reference, the `relations()`
 block, and the inferred types.
 
+`dbImport` is relative to `outDir`, not to each generated file: with `outDir: "src/generated"` and `src/db.ts`, write `"../db"`.
+
 A second file, `.metaobjects/config.json`, holds static project state parseable by
 non-TS tooling; `meta init` scaffolds both plus the `metaobjects/` source dir.
 
@@ -193,6 +195,8 @@ checks in `meta verify` are core and are not ejectable.
 The table below is a per-emission reference, NOT the selection surface. Select with
 `meta gen --list --format json --probe`, which is generated from the live registry and
 reports a file count for your own model; a table in a document cannot do either.
+
+If create, read, update and delete with the model's own checks are enough, use `routes` or `routes-hono`. Declare an operation when an action has its own permission or rule.
 
 | Generator | Emits per entity |
 |---|---|
