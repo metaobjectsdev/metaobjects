@@ -12,7 +12,9 @@ import {
 } from "@angular/core";
 import { CommonModule } from "@angular/common";
 import {
+  opensPlace,
   orderGridColumns,
+  rangeWords,
   type DrawRenderer,
   type GridConfig,
   type GridSortKey,
@@ -206,6 +208,7 @@ const MAX_GRID_SORT_KEYS = 3;
                  [value]="pageIndex + 1"
                  (change)="onJumpPage($event)" />
         </ng-container>
+        <span *ngIf="cursorRange() as words">{{ words }}</span>
         <button type="button" (click)="nextPage()" [disabled]="!canNextPage()">Next</button>
         <button *ngIf="controls?.paging?.last" type="button" (click)="lastPage()" [disabled]="!canNextPage()">Last</button>
         <select *ngIf="controls?.paging && controls.paging.pageSizes.length > 0"
@@ -350,6 +353,12 @@ export class EntityGridComponent implements OnChanges {
     return Math.max(1, Math.ceil(this.rowCount / this.effectivePageSize()));
   }
 
+  /** A cursor list has no page numbers; with a total it says which rows of how many it shows. */
+  cursorRange(): string | undefined {
+    const paging = this.controls?.paging;
+    return paging?.mode === "cursor" && paging.total !== undefined ? rangeWords(paging, this.data.length) : undefined;
+  }
+
   canPreviousPage(): boolean {
     return this.controls?.paging.hasPrevious ?? this.pageIndex > 0;
   }
@@ -460,7 +469,7 @@ export class EntityGridComponent implements OnChanges {
         ? batch.display(raw, ref, { draw, open, link: false, surface: "grid" })
         : { text: String(raw) };
       const targetKey = link !== undefined ? resolveLinkKey(row, link.key) : undefined;
-      if (link !== undefined && open !== undefined && (link.key === undefined || targetKey !== undefined)) {
+      if (link !== undefined && open !== undefined && opensPlace(open, link.place) && (link.key === undefined || targetKey !== undefined)) {
         const href = open.href(link.place, targetKey);
         return {
           resolved: { kind: "link", text: displayed.text, href, internal: true },
@@ -471,7 +480,7 @@ export class EntityGridComponent implements OnChanges {
     }
 
     const resolved = resolveGridCellValue(draw, col.id, meta, raw, row, link !== undefined);
-    if (link !== undefined && open !== undefined && !empty) {
+    if (link !== undefined && open !== undefined && opensPlace(open, link.place) && !empty) {
       const targetKey = resolveLinkKey(row, link.key);
       if (link.key === undefined || targetKey !== undefined) {
         const href = open.href(link.place, targetKey);
