@@ -1,0 +1,452 @@
+{
+  "seed": "cases.json",
+  "cases": [
+    {
+      "name": "screen-form-submits",
+      "door": "body",
+      "faults": [
+        "F12",
+        "F17",
+        "F20"
+      ],
+      "does": "Fill the generated create form of Item through its inputs and submit it. The form knows model names; the request carries `sent`.",
+      "fill": {
+        "a": "four",
+        "b": "fourth label",
+        "num": 4,
+        "contentType": "text/csv",
+        "geoLat": "1.25"
+      },
+      "sent": {
+        "b": "four",
+        "a": "fourth label",
+        "txt": 4,
+        "content-type": "text/csv",
+        "geo.lat": "1.25"
+      }
+    },
+    {
+      "name": "screen-form-dotted-json-name",
+      "door": "body",
+      "faults": [
+        "F20"
+      ],
+      "does": "`geoLat` travels as `geo.lat`. The form library sees the model name and never a path with a dot.",
+      "field": "geoLat",
+      "sentKey": "geo.lat"
+    },
+    {
+      "name": "screen-form-starting-values",
+      "door": "reply",
+      "faults": [
+        "F12"
+      ],
+      "does": "Open the generated edit form of Item 1 with the reply of the detail request.",
+      "reply": {
+        "item_id": 1,
+        "b": "one",
+        "a": "first label",
+        "txt": 10,
+        "num": "ten",
+        "legacy_code": "c1",
+        "code": "L-one",
+        "content-type": "text/plain",
+        "hidden": "seen",
+        "geo.lat": "51.5",
+        "many": {
+          "q": "in",
+          "p": "an inner text",
+          "plain-x": "pl"
+        },
+        "one": [
+          {
+            "q": "m1",
+            "p": "many text",
+            "plain-x": "pm"
+          }
+        ],
+        "bag-x": {
+          "p": {
+            "q": "bp",
+            "p": "bag text",
+            "plain-x": "pb"
+          }
+        }
+      },
+      "shows": {
+        "a": "one",
+        "b": "first label",
+        "num": "10",
+        "contentType": "text/plain",
+        "geoLat": "51.5"
+      }
+    },
+    {
+      "name": "screen-form-server-error",
+      "door": "error-path",
+      "faults": [
+        "F12"
+      ],
+      "does": "A 400 of the server lands on the input of the field it names.",
+      "issues": [
+        {
+          "path": [
+            "b"
+          ],
+          "code": "too_big",
+          "message": "too long"
+        },
+        {
+          "path": [
+            "geo.lat"
+          ],
+          "code": "custom",
+          "message": "no such place"
+        }
+      ],
+      "fields": {
+        "a": "too long",
+        "geoLat": "no such place"
+      }
+    },
+    {
+      "name": "screen-form-conflict-reload",
+      "door": "reply",
+      "does": "After a 409 the form reads the row again and shows its values under the right inputs.",
+      "reply": {
+        "item_id": 1,
+        "b": "one",
+        "a": "changed elsewhere",
+        "txt": 10,
+        "num": "ten",
+        "legacy_code": "c1",
+        "code": "L-one",
+        "content-type": "text/plain",
+        "hidden": "seen",
+        "geo.lat": "51.5",
+        "many": {
+          "q": "in",
+          "p": "an inner text",
+          "plain-x": "pl"
+        },
+        "one": [
+          {
+            "q": "m1",
+            "p": "many text",
+            "plain-x": "pm"
+          }
+        ],
+        "bag-x": {
+          "p": {
+            "q": "bp",
+            "p": "bag text",
+            "plain-x": "pb"
+          }
+        }
+      },
+      "shows": {
+        "a": "one",
+        "b": "changed elsewhere"
+      }
+    },
+    {
+      "name": "screen-list-columns",
+      "door": "reply",
+      "faults": [
+        "F11"
+      ],
+      "does": "The generated list of Item shows each value under the heading of its own field.",
+      "reply": [
+        {
+          "item_id": 1,
+          "b": "one",
+          "a": "first label",
+          "txt": 10,
+          "num": "ten",
+          "legacy_code": "c1",
+          "code": "L-one",
+          "content-type": "text/plain",
+          "hidden": "seen",
+          "geo.lat": "51.5",
+          "many": {
+            "q": "in",
+            "p": "an inner text",
+            "plain-x": "pl"
+          },
+          "one": [
+            {
+              "q": "m1",
+              "p": "many text",
+              "plain-x": "pm"
+            }
+          ],
+          "bag-x": {
+            "p": {
+              "q": "bp",
+              "p": "bag text",
+              "plain-x": "pb"
+            }
+          }
+        },
+        {
+          "item_id": 2,
+          "b": "two",
+          "a": "a label",
+          "txt": 5,
+          "num": "five",
+          "legacy_code": "c2",
+          "code": "L-two",
+          "content-type": "text/html",
+          "hidden": "seen2"
+        }
+      ],
+      "columns": {
+        "a": [
+          "one",
+          "two"
+        ],
+        "b": [
+          "first label",
+          "a label"
+        ],
+        "num": [
+          "10",
+          "5"
+        ],
+        "txt": [
+          "ten",
+          "five"
+        ],
+        "contentType": [
+          "text/plain",
+          "text/html"
+        ]
+      }
+    },
+    {
+      "name": "screen-list-subtype-columns",
+      "door": "reply",
+      "faults": [
+        "F11"
+      ],
+      "does": "The list of the whole table shows a Tunnel's `span` under Span and a Road's `lane` under Lane.",
+      "reply": [
+        {
+          "asset_id": 1,
+          "@kind": "Bridge",
+          "tag-x": "t1",
+          "bridge_span": 100,
+          "y": "bx"
+        },
+        {
+          "asset_id": 2,
+          "@kind": "Tunnel",
+          "tag-x": "t2",
+          "span": 20,
+          "mark": "Long tunnel",
+          "x": "ty"
+        },
+        {
+          "asset_id": 3,
+          "@kind": "Road",
+          "tag-x": "t3",
+          "span": "left"
+        }
+      ],
+      "rows": [
+        {
+          "span": "100"
+        },
+        {
+          "span": "20"
+        },
+        {
+          "lane": "left"
+        }
+      ]
+    },
+    {
+      "name": "screen-list-words",
+      "door": "query-word",
+      "faults": [
+        "F11"
+      ],
+      "does": "Sorting and filtering the list by the field `a` asks the server for `b`.",
+      "sort": {
+        "field": "a",
+        "order": "desc"
+      },
+      "filter": {
+        "num": {
+          "eq": 5
+        }
+      },
+      "query": "filter[txt][eq]=5&sort=b:desc"
+    },
+    {
+      "name": "screen-list-csv",
+      "door": "file-or-text",
+      "does": "The CSV button writes the JSON names as its header.",
+      "header": [
+        "b",
+        "a",
+        "txt",
+        "num",
+        "content-type"
+      ]
+    },
+    {
+      "name": "screen-record",
+      "door": "reply",
+      "faults": [
+        "F12",
+        "F17"
+      ],
+      "does": "The generated record page of Item 1 shows each value beside the label of its own field.",
+      "reply": {
+        "item_id": 1,
+        "b": "one",
+        "a": "first label",
+        "txt": 10,
+        "num": "ten",
+        "legacy_code": "c1",
+        "code": "L-one",
+        "content-type": "text/plain",
+        "hidden": "seen",
+        "geo.lat": "51.5",
+        "many": {
+          "q": "in",
+          "p": "an inner text",
+          "plain-x": "pl"
+        },
+        "one": [
+          {
+            "q": "m1",
+            "p": "many text",
+            "plain-x": "pm"
+          }
+        ],
+        "bag-x": {
+          "p": {
+            "q": "bp",
+            "p": "bag text",
+            "plain-x": "pb"
+          }
+        }
+      },
+      "shows": {
+        "a": "one",
+        "b": "first label",
+        "num": "10",
+        "txt": "ten",
+        "contentType": "text/plain"
+      }
+    },
+    {
+      "name": "screen-hooks-row-type",
+      "door": "reply",
+      "faults": [
+        "F12"
+      ],
+      "does": "The rows the generated hooks answer have the model names their type declares.",
+      "reply": {
+        "item_id": 1,
+        "b": "one",
+        "a": "first label",
+        "txt": 10,
+        "num": "ten",
+        "legacy_code": "c1",
+        "code": "L-one",
+        "content-type": "text/plain",
+        "hidden": "seen",
+        "geo.lat": "51.5",
+        "many": {
+          "q": "in",
+          "p": "an inner text",
+          "plain-x": "pl"
+        },
+        "one": [
+          {
+            "q": "m1",
+            "p": "many text",
+            "plain-x": "pm"
+          }
+        ],
+        "bag-x": {
+          "p": {
+            "q": "bp",
+            "p": "bag text",
+            "plain-x": "pb"
+          }
+        }
+      },
+      "row": {
+        "id": 1,
+        "a": "one",
+        "b": "first label",
+        "num": 10,
+        "txt": "ten",
+        "code": "c1",
+        "label": "L-one",
+        "contentType": "text/plain",
+        "shown": "seen",
+        "geoLat": "51.5",
+        "one": {
+          "p": "in",
+          "q": "an inner text",
+          "plain": "pl"
+        },
+        "many": [
+          {
+            "p": "m1",
+            "q": "many text",
+            "plain": "pm"
+          }
+        ],
+        "bag": {
+          "p": {
+            "p": "bp",
+            "q": "bag text",
+            "plain": "pb"
+          }
+        }
+      }
+    },
+    {
+      "name": "screen-form-from-metadata",
+      "door": "body",
+      "does": "The form, list and record drawn from metadata at run time send and show the same as the generated ones.",
+      "sameAs": [
+        "screen-form-submits",
+        "screen-list-columns",
+        "screen-record"
+      ]
+    },
+    {
+      "name": "screen-angular",
+      "door": "body",
+      "faults": [
+        "F20"
+      ],
+      "does": "The Angular form, list and record compile and send and show the same as the React ones.",
+      "sameAs": [
+        "screen-form-submits",
+        "screen-list-columns",
+        "screen-record"
+      ]
+    },
+    {
+      "name": "client-calls",
+      "door": "body",
+      "does": "The generated API client takes and answers JSON names, as OpenAPI describes them.",
+      "input": {
+        "b": "x",
+        "content-type": "t"
+      },
+      "sent": {
+        "b": "x",
+        "content-type": "t"
+      }
+    }
+  ]
+}

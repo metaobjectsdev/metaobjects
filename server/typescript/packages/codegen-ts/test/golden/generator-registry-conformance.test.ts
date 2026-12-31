@@ -9,6 +9,7 @@
 //      neutral in the TS registry; native manifest names are NOT neutral.
 //   3. Layer agreement — a manifest name's `layer` equals the TS registry's.
 //   4. Every manifest entry declares one of the seven layers.
+//   5. Every manifest entry names its JSON-name case (`jsonDoor`), or says why it has none.
 //
 // PRESENCE BOTH WAYS IS ASSERTED ELSEWHERE. `codegen-ts` is one SLICE of the
 // TypeScript catalog: `form` lives in `codegen-ts-react` and `hooks`/`grid`/
@@ -55,6 +56,7 @@ interface ManifestEntry {
   tier: "native" | "neutral";
   layer: string;
   note?: string;
+  jsonDoor?: string | { none?: string };
   ports: string[];
 }
 
@@ -77,6 +79,20 @@ const manifestPath = join(
   "registry.json",
 );
 const manifest = JSON.parse(readFileSync(manifestPath, "utf-8")) as Manifest;
+
+const DOORS = join(repoRoot, "fixtures", "json-name-conformance", "doors");
+const doorCases = new Set(["cases.json", "screens.json", "language.json"].flatMap((file) =>
+  (JSON.parse(readFileSync(join(DOORS, file), "utf-8")) as { cases: { name: string }[] }).cases.map((c) => c.name)));
+
+/** What is wrong with the `jsonDoor` of each entry: a door without a case is a door nobody tested. */
+function jsonDoorProblems(generators: Record<string, ManifestEntry>): string[] {
+  return Object.entries(generators).flatMap(([name, { jsonDoor }]) => {
+    if (typeof jsonDoor === "string") {
+      return doorCases.has(jsonDoor) ? [] : [`${name}: no case is named "${jsonDoor}"`];
+    }
+    return jsonDoor?.none?.trim() ? [] : [`${name}: no jsonDoor`];
+  });
+}
 
 // Names the manifest says `typescript` is expected to expose.
 const expectedNames = new Set(
@@ -119,6 +135,20 @@ describe("generator registry — conforms to canonical stable-name manifest (ADR
       bad,
       `entries with a missing or unknown layer (allowed: ${LAYERS.join(", ")}): ${bad.join(", ")}`,
     ).toEqual([]);
+  });
+
+  it("every manifest entry names a case that sends JSON names through it, or says why it has none", () => {
+    expect(jsonDoorProblems(manifest.generators)).toEqual([]);
+  });
+
+  it("an entry without a case, with an unknown case or with an empty reason is reported", () => {
+    const entry = { concept: "x", tier: "native", layer: "api", ports: ["typescript"] } as const;
+    const added = (jsonDoor?: ManifestEntry["jsonDoor"]): string[] =>
+      jsonDoorProblems({ fresh: { ...entry, ports: [...entry.ports], ...(jsonDoor === undefined ? {} : { jsonDoor }) } });
+    expect(added()).toEqual(["fresh: no jsonDoor"]);
+    expect(added("no-such-case")).toEqual(['fresh: no case is named "no-such-case"']);
+    expect(added({ none: " " })).toEqual(["fresh: no jsonDoor"]);
+    expect(added({ none: "It writes no field." })).toEqual([]);
   });
 
   // Tier + layer agreement — only over names present in BOTH sets.

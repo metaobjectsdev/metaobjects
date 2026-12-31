@@ -7,6 +7,7 @@
       "tier": "native",
       "layer": "model",
       "eject": "full",
+      "jsonDoor": "body-create",
       "ports": ["typescript", "csharp", "java", "kotlin", "python", "rust"]
     },
     "routes": {
@@ -14,6 +15,7 @@
       "tier": "native",
       "layer": "api",
       "eject": "full",
+      "jsonDoor": "body-create",
       "ports": ["typescript", "csharp", "java", "kotlin", "python"]
     },
     "output-parser": {
@@ -21,6 +23,7 @@
       "tier": "native",
       "layer": "capability",
       "eject": "full",
+      "jsonDoor": "text-json-reply",
       "ports": ["typescript", "csharp", "java", "kotlin", "python", "rust"]
     },
     "output-prompt": {
@@ -28,6 +31,7 @@
       "tier": "native",
       "layer": "capability",
       "eject": "full",
+      "jsonDoor": "text-prompt-format",
       "ports": ["typescript", "csharp", "java", "kotlin", "python", "rust"]
     },
     "render-helper": {
@@ -35,6 +39,7 @@
       "tier": "native",
       "layer": "capability",
       "eject": "full",
+      "jsonDoor": "text-template-words",
       "ports": ["typescript", "csharp", "java", "kotlin", "python", "rust"]
     },
     "extractor": {
@@ -42,6 +47,7 @@
       "tier": "native",
       "layer": "capability",
       "eject": "full",
+      "jsonDoor": "text-json-reply",
       "ports": ["typescript", "csharp", "java", "kotlin", "python"]
     },
     "template": {
@@ -52,6 +58,7 @@
         "exempt": "The Mustache primitive. The template and the walk the adopter supplies are its emit logic, so the package holds none to hand over.",
         "ruling": "ADR-0034 Amendment 8, ruling 5"
       },
+      "jsonDoor": "text-template-words",
       "ports": ["typescript", "csharp", "java", "python"]
     },
     "filter-allowlist": {
@@ -59,6 +66,7 @@
       "tier": "native",
       "layer": "api",
       "eject": "full",
+      "jsonDoor": "word-filter",
       "ports": ["csharp", "java", "kotlin", "python"]
     },
     "queries": {
@@ -66,6 +74,7 @@
       "tier": "native",
       "layer": "persistence",
       "eject": "full",
+      "jsonDoor": "typescript-query-rows",
       "ports": ["typescript"]
     },
     "prisma-schema": {
@@ -74,6 +83,7 @@
       "layer": "persistence",
       "note": "TYPESCRIPT ONLY by design (#479): Prisma is a TypeScript ORM, and the generator is a reference helper (ADR-0034 Amendment 3) writing a schema that imports nothing.",
       "eject": "full",
+      "jsonDoor": { "none": "It writes column names, which never come from a JSON name." },
       "ports": ["typescript"]
     },
     "node-sqlite-queries": {
@@ -82,6 +92,7 @@
       "layer": "persistence",
       "note": "TYPESCRIPT ONLY by design: node:sqlite is a Node.js built-in module, and the generator is a reference helper (ADR-0034 Amendment 3).",
       "eject": "full",
+      "jsonDoor": "typescript-reads-without-a-library",
       "ports": ["typescript"]
     },
     "schema-module": {
@@ -90,6 +101,7 @@
       "layer": "persistence",
       "note": "TYPESCRIPT ONLY by design: the DDL is the Node schema helper's (ADR-0015), written for a TypeScript package that ships it, and the generator is a reference helper (ADR-0034 Amendment 3).",
       "eject": "full",
+      "jsonDoor": { "none": "It only exports the entity modules again." },
       "ports": ["typescript"]
     },
     "callable": {
@@ -97,6 +109,7 @@
       "tier": "native",
       "layer": "capability",
       "eject": "full",
+      "jsonDoor": "csharp-callable",
       "ports": ["typescript", "csharp"]
     },
     "routes-hono": {
@@ -104,6 +117,7 @@
       "tier": "native",
       "layer": "api",
       "eject": "full",
+      "jsonDoor": "typescript-hono-routes",
       "ports": ["typescript"]
     },
     "barrel": {
@@ -111,6 +125,7 @@
       "tier": "native",
       "layer": "model",
       "eject": "full",
+      "jsonDoor": { "none": "It only exports other modules again." },
       "ports": ["typescript"]
     },
     "names": {
@@ -118,6 +133,7 @@
       "tier": "native",
       "layer": "model",
       "eject": "full",
+      "jsonDoor": { "none": "It writes model names and column names as constants." },
       "ports": ["typescript", "csharp", "kotlin", "python", "java", "rust"]
     },
     "rules-names": {
@@ -125,6 +141,7 @@
       "tier": "native",
       "layer": "model",
       "eject": "full",
+      "jsonDoor": { "none": "It writes the names of permissions and operations, not of fields." },
       "ports": ["typescript", "csharp", "java", "kotlin", "python", "rust"]
     },
     "contract-types": {
@@ -132,6 +149,7 @@
       "tier": "native",
       "layer": "model",
       "eject": "full",
+      "jsonDoor": "operation-command",
       "ports": ["typescript", "csharp", "rust"]
     },
     "plain-contracts": {
@@ -140,6 +158,7 @@
       "layer": "model",
       "note": "TYPESCRIPT ONLY so far, an open gap rather than a design limit: the generated validators of Python (Pydantic), Java and Kotlin (Jakarta Validation) also need a third-party library, so a package in those languages that may not ship one has no counterpart yet. C# validates with DataAnnotations, which is part of .NET.",
       "eject": "full",
+      "jsonDoor": "typescript-reads-without-a-library",
       "ports": ["typescript"]
     },
     "service": {
@@ -147,6 +166,7 @@
       "tier": "native",
       "layer": "service",
       "eject": "full",
+      "jsonDoor": "operation-command",
       "ports": ["typescript", "csharp", "java", "kotlin", "python", "rust"]
     },
     "service-routes": {
@@ -154,6 +174,7 @@
       "tier": "native",
       "layer": "api",
       "eject": "full",
+      "jsonDoor": "operation-command",
       "ports": ["typescript", "csharp", "java", "kotlin", "python", "rust"]
     },
     "service-routes-hono": {
@@ -161,6 +182,7 @@
       "tier": "native",
       "layer": "api",
       "eject": "full",
+      "jsonDoor": "typescript-hono-routes",
       "ports": ["typescript"]
     },
     "prompt-render": {
@@ -168,6 +190,7 @@
       "tier": "native",
       "layer": "capability",
       "eject": "full",
+      "jsonDoor": "text-template-words",
       "ports": ["typescript"]
     },
     "api-docs": {
@@ -176,6 +199,7 @@
       "layer": "docs",
       "note": "An ordinary generator, listed in the project's generator list and run by the gen command (ADR-0034 Amendment 9), in every port: `apiDocsFile()` in `generators` that `meta gen` runs (TypeScript), an `ApiDocsGenerator` entry in `codegen/Generators.cs` that `dotnet meta gen` runs (C#), `api-docs` in a target's `generators` that `metaobjects gen` runs (Python), or a `<generator>` entry that `mvn metaobjects:generate` runs (Java, Kotlin).",
       "eject": "full",
+      "jsonDoor": "pages-show-both-names",
       "ports": ["typescript", "csharp", "java", "kotlin", "python"]
     },
     "trace-helper": {
@@ -184,6 +208,7 @@
       "layer": "capability",
       "note": "TS emits record<Entity> + call<Entity>; Java (codegen-spring) emits record<Entity> only — the Java LlmClient seam is BYO/vendor-neutral and not ported (ADR-0024). Python emits record_<entity> only (same BYO-caller rationale).",
       "eject": "full",
+      "jsonDoor": { "none": "It records a call's own numbers and texts, and no field of a model." },
       "ports": ["typescript", "java", "python"]
     },
     "db-context": {
@@ -191,6 +216,7 @@
       "tier": "native",
       "layer": "persistence",
       "eject": "full",
+      "jsonDoor": { "none": "It maps columns to model names." },
       "ports": ["csharp"]
     },
     "expression-indexes": {
@@ -198,6 +224,7 @@
       "tier": "native",
       "layer": "persistence",
       "eject": "full",
+      "jsonDoor": { "none": "It writes column names." },
       "ports": ["csharp"]
     },
     "repository": {
@@ -205,6 +232,7 @@
       "tier": "native",
       "layer": "persistence",
       "eject": "full",
+      "jsonDoor": "body-create",
       "ports": ["java", "kotlin", "rust"]
     },
     "dto": {
@@ -212,6 +240,7 @@
       "tier": "native",
       "layer": "model",
       "eject": "full",
+      "jsonDoor": "body-create",
       "ports": ["java"]
     },
     "value-object": {
@@ -219,6 +248,7 @@
       "tier": "native",
       "layer": "model",
       "eject": "full",
+      "jsonDoor": "body-nested-model-name-is-unknown",
       "ports": ["java"]
     },
     "exposed-table": {
@@ -226,6 +256,7 @@
       "tier": "native",
       "layer": "persistence",
       "eject": "full",
+      "jsonDoor": "body-create",
       "ports": ["kotlin"]
     },
     "relations": {
@@ -233,6 +264,7 @@
       "tier": "native",
       "layer": "persistence",
       "eject": "full",
+      "jsonDoor": { "none": "It joins tables by column." },
       "ports": ["kotlin"]
     },
     "spring-config": {
@@ -240,6 +272,7 @@
       "tier": "native",
       "layer": "api",
       "eject": "full",
+      "jsonDoor": { "none": "It wires classes and names no field." },
       "ports": ["kotlin"]
     },
     "stored-proc": {
@@ -247,6 +280,7 @@
       "tier": "native",
       "layer": "persistence",
       "eject": "full",
+      "jsonDoor": { "none": "It passes arguments by position, under column names." },
       "ports": ["kotlin"]
     },
     "validator": {
@@ -254,6 +288,7 @@
       "tier": "native",
       "layer": "api",
       "eject": "full",
+      "jsonDoor": "error-path",
       "ports": ["kotlin"]
     },
     "shared-model": {
@@ -261,6 +296,7 @@
       "tier": "native",
       "layer": "capability",
       "eject": "full",
+      "jsonDoor": { "none": "It writes the metadata itself, which holds both names." },
       "ports": ["typescript", "java", "kotlin", "csharp", "python", "rust"]
     },
     "form": {
@@ -268,6 +304,7 @@
       "tier": "native",
       "layer": "client",
       "eject": "full",
+      "jsonDoor": "screen-form-submits",
       "ports": ["typescript"]
     },
     "record": {
@@ -275,6 +312,7 @@
       "tier": "native",
       "layer": "client",
       "eject": "full",
+      "jsonDoor": "screen-record",
       "ports": ["typescript"]
     },
     "screens-model": {
@@ -282,6 +320,7 @@
       "tier": "native",
       "layer": "client",
       "eject": "full",
+      "jsonDoor": "screen-list-words",
       "ports": ["typescript"]
     },
     "hooks": {
@@ -289,6 +328,7 @@
       "tier": "native",
       "layer": "client",
       "eject": "full",
+      "jsonDoor": "screen-hooks-row-type",
       "ports": ["typescript"]
     },
     "grid": {
@@ -296,6 +336,7 @@
       "tier": "native",
       "layer": "client",
       "eject": "full",
+      "jsonDoor": "screen-list-columns",
       "ports": ["typescript"]
     },
     "grid-hook": {
@@ -303,6 +344,7 @@
       "tier": "native",
       "layer": "client",
       "eject": "full",
+      "jsonDoor": "screen-list-words",
       "ports": ["typescript"]
     },
     "screens-routes": {
@@ -310,6 +352,7 @@
       "tier": "native",
       "layer": "client",
       "eject": "full",
+      "jsonDoor": "screen-record",
       "ports": ["typescript"]
     },
     "screens-pages": {
@@ -317,6 +360,7 @@
       "tier": "native",
       "layer": "client",
       "eject": "full",
+      "jsonDoor": "screen-record",
       "ports": ["typescript"]
     },
     "client": {
@@ -325,6 +369,7 @@
       "layer": "client",
       "note": "RUST ONLY for now, by decision (ADR-0065). Another port adopting the name adds itself to `ports`.",
       "eject": "full",
+      "jsonDoor": "operation-command",
       "ports": ["rust"]
     },
     "api-client": {
@@ -333,6 +378,7 @@
       "layer": "client",
       "note": "TypeScript only for now (a `fetch` client on the contract types). No other port generates one; a port that ships it adds itself to `ports`.",
       "eject": "full",
+      "jsonDoor": "client-calls",
       "ports": ["typescript"]
     },
     "commands": {
@@ -341,6 +387,7 @@
       "layer": "client",
       "note": "RUST ONLY for now, by decision (ADR-0065), a deliberate difference from the other ports. Another port adopting the name adds itself to `ports`.",
       "eject": "full",
+      "jsonDoor": "operation-command",
       "ports": ["rust"]
     },
     "requirement-tests": {
@@ -348,6 +395,7 @@
       "tier": "native",
       "layer": "capability",
       "eject": "full",
+      "jsonDoor": { "none": "It writes the names of requirements and tests." },
       "ports": ["typescript", "java", "kotlin", "python", "csharp", "rust"]
     },
     "security-tests": {
@@ -356,6 +404,7 @@
       "layer": "capability",
       "note": "Ships in all six ports (TypeScript, C#, Java, Kotlin, Python, Rust), gated by fixtures/security-tests-conformance/. Rust/axum omits route_inventory because axum exposes no route table.",
       "eject": "full",
+      "jsonDoor": "security-tests-send-json-names",
       "ports": ["typescript", "java", "kotlin", "python", "csharp", "rust"]
     },
     "audit-events": {
@@ -364,6 +413,7 @@
       "layer": "capability",
       "note": "TypeScript only for now. Needs libraries: [\"audit/db\"] and the audit table listed under appendOnly. Implied by the audit library.",
       "eject": "full",
+      "jsonDoor": "typescript-audit-row",
       "ports": ["typescript"]
     },
     "iam-policy": {
@@ -372,6 +422,7 @@
       "layer": "capability",
       "note": "TypeScript only for now. Needs libraries: [\"iam/db\"]. With it in the run, security-tests also emits policy.test.ts, which proves the policy on a real database.",
       "eject": "full",
+      "jsonDoor": { "none": "It writes the names of permissions." },
       "ports": ["typescript"]
     },
     "report-export": {
@@ -379,6 +430,7 @@
       "tier": "native",
       "layer": "api",
       "eject": "full",
+      "jsonDoor": "file-csv",
       "ports": ["typescript", "csharp", "java", "kotlin", "python"]
     },
     "contract-schema": {
@@ -387,6 +439,7 @@
       "layer": "api",
       "note": "TYPESCRIPT ONLY by design (ADR-0034 Amendment 10): a neutral artifact with one engine, so an adopter on any port runs it through the Node `meta` CLI, and the output depends on the model and the wire setting, never on the port.",
       "eject": "full",
+      "jsonDoor": "client-calls",
       "ports": ["typescript"]
     },
     "openapi": {
@@ -395,6 +448,7 @@
       "layer": "api",
       "note": "TYPESCRIPT ONLY by design (ADR-0034 Amendment 10): every port's routes answer the same REST contract, so one engine states it for all of them.",
       "eject": "full",
+      "jsonDoor": "client-calls",
       "ports": ["typescript"]
     },
     "cube-model": {
@@ -403,6 +457,7 @@
       "layer": "capability",
       "note": "TYPESCRIPT ONLY by design (FR-044 Plan 4, reporting design R6): a reference helper (ADR-0034 Amendment 3) writing YAML that imports nothing; no other port ships an exporter.",
       "eject": "full",
+      "jsonDoor": { "none": "It writes columns, dimensions and measures, and none of them has a JSON name." },
       "ports": ["typescript"]
     },
     "requirements": {
@@ -411,6 +466,7 @@
       "layer": "docs",
       "note": "Listed like any generator; writes to the `docs` target (ADR-0034 Amendment 9). A project that declares no requirement.* node gets no file. Every port renders the shared templates/requirements/ Mustache page over its docs view, gated by fixtures/docs-page-conformance/; the human requirements.md page was retired in 1.3.0.",
       "eject": "full",
+      "jsonDoor": { "none": "It writes the text of requirements." },
       "ports": ["typescript", "csharp", "java", "kotlin", "python", "rust"]
     },
     "agent-docs": {
@@ -419,6 +475,7 @@
       "layer": "docs",
       "note": "Listed like any generator; writes to the `docs` target (ADR-0034 Amendment 9). Every port renders agent/requirements.md and the model-only agent/schema.md from the shared templates/agent/ Mustache pages over its docs view, gated by fixtures/docs-page-conformance/; agent/ui.md and the physical schema (SQL types, defaults, indexes) are TypeScript's.",
       "eject": "full",
+      "jsonDoor": "pages-show-both-names",
       "ports": ["typescript", "csharp", "java", "kotlin", "python", "rust"]
     },
     "metamodel-docs": {
@@ -427,6 +484,7 @@
       "layer": "docs",
       "note": "Every port renders the shared templates/metamodel/ Mustache set over its own registry manifest and provider definitions, gated by fixtures/metamodel-docs/. In TypeScript it was `meta docs --metamodel` until 1.1.0 (ADR-0034 Amendment 9).",
       "eject": "full",
+      "jsonDoor": { "none": "It describes the vocabulary and no field of a model." },
       "ports": ["typescript", "csharp", "java", "kotlin", "python", "rust"]
     },
     "docs-site": {
@@ -438,6 +496,7 @@
         "exempt": "The site builder is engine: it assembles the page data the site's templates read, and what an adopter changes is those templates and the assets beside them, which `meta eject docs-site` copies into codegen/docs-site/ and the generator reads from there.",
         "ruling": "ADR-0034 Amendment 9 (restating Amendment 8, ruling 3)"
       },
+      "jsonDoor": "pages-show-both-names",
       "ports": ["typescript", "csharp", "java", "kotlin", "python", "rust"]
     },
     "screen-map": {
@@ -445,6 +504,7 @@
       "tier": "neutral",
       "layer": "docs",
       "eject": "full",
+      "jsonDoor": { "none": "It writes the names of screens." },
       "ports": ["typescript"]
     },
     "plantuml": {
@@ -452,6 +512,7 @@
       "tier": "native",
       "layer": "docs",
       "eject": "full",
+      "jsonDoor": { "none": "It draws the model under its own names." },
       "ports": ["java"]
     },
     "html-docs": {
@@ -459,6 +520,7 @@
       "tier": "native",
       "layer": "docs",
       "eject": "full",
+      "jsonDoor": "pages-show-both-names",
       "ports": ["java"]
     },
     "ai-docs": {
@@ -466,6 +528,7 @@
       "tier": "native",
       "layer": "docs",
       "eject": "full",
+      "jsonDoor": "pages-show-both-names",
       "ports": ["java"]
     },
     "json-schema": {
@@ -473,6 +536,7 @@
       "tier": "native",
       "layer": "capability",
       "eject": "full",
+      "jsonDoor": "client-calls",
       "ports": ["java"]
     }
   },

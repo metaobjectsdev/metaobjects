@@ -1,0 +1,159 @@
+{
+  "cases": [
+    {
+      "name": "csharp-names-differ-in-capitals",
+      "language": "csharp",
+      "door": "body",
+      "faults": [
+        "F18"
+      ],
+      "does": "The C# generator refuses two JSON names that differ only in capitals, because ASP.NET reads them as one. The loader and the other languages take the model.",
+      "fields": [
+        {
+          "name": "code",
+          "@jsonName": "Label"
+        },
+        {
+          "name": "label"
+        }
+      ],
+      "error": [
+        "code",
+        "label",
+        "Label"
+      ]
+    },
+    {
+      "name": "typescript-query-rows",
+      "language": "typescript",
+      "door": "reply",
+      "faults": [
+        "F10"
+      ],
+      "does": "The generated query functions take and answer model names, and an export file written from their rows has each value under its own header.",
+      "row": {
+        "id": 2,
+        "a": "two",
+        "b": "a label",
+        "num": 5,
+        "txt": "five",
+        "code": "c2",
+        "label": "L-two",
+        "contentType": "text/html",
+        "hidden": "s3cret2",
+        "shown": "seen2"
+      },
+      "csvHeader": "item_id,b,a"
+    },
+    {
+      "name": "typescript-hono-routes",
+      "language": "typescript",
+      "door": "reply",
+      "faults": [
+        "F6"
+      ],
+      "does": "Every HTTP case of cases.json, sent to the Hono routes too. The whole table is the one resource they write.",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/assets",
+          "body": {
+            "@kind": "Road",
+            "tag-x": "n"
+          },
+          "status": 201,
+          "reply": {
+            "asset_id": 4,
+            "@kind": "Road",
+            "tag-x": "n"
+          }
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/assets/3",
+          "body": {
+            "tag-x": "z"
+          },
+          "status": 200,
+          "reply": {
+            "asset_id": 3,
+            "@kind": "Road",
+            "tag-x": "z",
+            "span": "left"
+          },
+          "absent": [
+            "bridge_span",
+            "mark",
+            "lane",
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "PUT",
+          "path": "/api/assets/1",
+          "body": {
+            "tag-x": "y"
+          },
+          "status": 200,
+          "reply": {
+            "asset_id": 1,
+            "@kind": "Bridge",
+            "tag-x": "y",
+            "bridge_span": 100,
+            "y": "bx"
+          },
+          "absent": [
+            "mark",
+            "span",
+            "pin",
+            "x",
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "POST",
+          "path": "/api/assets",
+          "body": {
+            "kind": "Road"
+          },
+          "status": 400,
+          "reply": {
+            "error": "unknown_fields",
+            "fields": [
+              "kind"
+            ]
+          }
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/assets/3",
+          "status": 204
+        }
+      ]
+    },
+    {
+      "name": "typescript-reads-without-a-library",
+      "language": "typescript",
+      "door": "body",
+      "does": "The plain readers and the node:sqlite query functions read and write the same rows."
+    },
+    {
+      "name": "typescript-audit-row",
+      "language": "typescript",
+      "door": "file-or-text",
+      "does": "An audit row is a stored document, so it keeps JSON names, and it leaves out the secret.",
+      "changedField": "a",
+      "recordedAs": "b"
+    },
+    {
+      "name": "csharp-callable",
+      "language": "csharp",
+      "door": "body",
+      "does": "A stored procedure call passes its arguments in the procedure's own order and never by JSON name."
+    }
+  ]
+}

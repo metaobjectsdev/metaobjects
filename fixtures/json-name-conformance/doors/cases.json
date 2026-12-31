@@ -1,0 +1,2556 @@
+{
+  "config": {
+    "wire": {
+      "decimals": "string",
+      "nullMembers": "omit"
+    }
+  },
+  "apiPrefix": "/api",
+  "seed": {
+    "Item": [
+      {
+        "id": 1,
+        "a": "one",
+        "b": "first label",
+        "num": 10,
+        "txt": "ten",
+        "code": "c1",
+        "label": "L-one",
+        "contentType": "text/plain",
+        "hidden": "s3cret",
+        "shown": "seen",
+        "geoLat": "51.5",
+        "one": {
+          "p": "in",
+          "q": "an inner text",
+          "plain": "pl"
+        },
+        "many": [
+          {
+            "p": "m1",
+            "q": "many text",
+            "plain": "pm"
+          }
+        ],
+        "bag": {
+          "p": {
+            "p": "bp",
+            "q": "bag text",
+            "plain": "pb"
+          }
+        }
+      },
+      {
+        "id": 2,
+        "a": "two",
+        "b": "a label",
+        "num": 5,
+        "txt": "five",
+        "code": "c2",
+        "label": "L-two",
+        "contentType": "text/html",
+        "hidden": "s3cret2",
+        "shown": "seen2"
+      },
+      {
+        "id": 3,
+        "a": "three",
+        "b": "b label",
+        "num": 5,
+        "txt": "cinq",
+        "code": "c3",
+        "label": "L-three",
+        "contentType": "text/css"
+      }
+    ],
+    "Stamp": [
+      {
+        "id": 1,
+        "createdAt": "2026-01-02T03:04:05Z",
+        "note": "first"
+      }
+    ],
+    "Asset": [
+      {
+        "kind": "Bridge",
+        "id": 1,
+        "tag": "t1",
+        "span": 100,
+        "pin": "9876",
+        "x": "bx"
+      },
+      {
+        "kind": "Tunnel",
+        "id": 2,
+        "tag": "t2",
+        "span": 20,
+        "title": "Long tunnel",
+        "y": "ty"
+      },
+      {
+        "kind": "Road",
+        "id": 3,
+        "tag": "t3",
+        "lane": "left"
+      }
+    ],
+    "Site": [
+      {
+        "id": 1,
+        "name": "North"
+      },
+      {
+        "id": 2,
+        "name": "South"
+      }
+    ],
+    "SiteAsset": [
+      {
+        "id": 1,
+        "siteId": 1,
+        "assetId": 1
+      },
+      {
+        "id": 2,
+        "siteId": 1,
+        "assetId": 2
+      },
+      {
+        "id": 3,
+        "siteId": 1,
+        "assetId": 3
+      },
+      {
+        "id": 4,
+        "siteId": 2,
+        "assetId": 3
+      }
+    ]
+  },
+  "views": {
+    "v_item_views": "SELECT id, a, b, content_type FROM items",
+    "v_item_totals": "SELECT a, COUNT(id) AS items FROM items GROUP BY a"
+  },
+  "cases": [
+    {
+      "name": "body-create",
+      "door": "body",
+      "kind": "http",
+      "faults": [
+        "F1",
+        "F10"
+      ],
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/items",
+          "body": {
+            "b": "four",
+            "a": "fourth label",
+            "txt": 4,
+            "num": "quatre",
+            "legacy_code": "c4",
+            "code": "L-four",
+            "content-type": "text/csv",
+            "shown": "top secret",
+            "hidden": "visible",
+            "geo.lat": "1.25",
+            "many": {
+              "q": "n1",
+              "p": "one text",
+              "plain-x": "p1"
+            },
+            "one": [
+              {
+                "q": "n2",
+                "p": "many text",
+                "plain-x": "p2"
+              },
+              {
+                "q": "n3",
+                "p": "more text",
+                "plain-x": "p3"
+              }
+            ],
+            "bag-x": {
+              "q": {
+                "q": "n4",
+                "p": "bag text",
+                "plain-x": "p4"
+              }
+            }
+          },
+          "status": 201,
+          "reply": {
+            "b": "four",
+            "a": "fourth label",
+            "txt": 4,
+            "num": "quatre",
+            "legacy_code": "c4",
+            "code": "L-four",
+            "content-type": "text/csv",
+            "hidden": "visible",
+            "geo.lat": "1.25",
+            "many": {
+              "q": "n1",
+              "p": "one text",
+              "plain-x": "p1"
+            },
+            "one": [
+              {
+                "q": "n2",
+                "p": "many text",
+                "plain-x": "p2"
+              },
+              {
+                "q": "n3",
+                "p": "more text",
+                "plain-x": "p3"
+              }
+            ],
+            "bag-x": {
+              "q": {
+                "q": "n4",
+                "p": "bag text",
+                "plain-x": "p4"
+              }
+            },
+            "item_id": 4
+          },
+          "absent": [
+            "shown",
+            "contentType",
+            "label",
+            "geoLat",
+            "bag",
+            "id"
+          ],
+          "stored": {
+            "object": "Item",
+            "row": {
+              "id": 4,
+              "a": "four",
+              "b": "fourth label",
+              "num": 4,
+              "txt": "quatre",
+              "code": "c4",
+              "label": "L-four",
+              "contentType": "text/csv",
+              "shown": "visible",
+              "geoLat": "1.25",
+              "one": {
+                "p": "n1",
+                "q": "one text",
+                "plain": "p1"
+              },
+              "many": [
+                {
+                  "p": "n2",
+                  "q": "many text",
+                  "plain": "p2"
+                },
+                {
+                  "p": "n3",
+                  "q": "more text",
+                  "plain": "p3"
+                }
+              ],
+              "bag": {
+                "q": {
+                  "p": "n4",
+                  "q": "bag text",
+                  "plain": "p4"
+                }
+              }
+            }
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/api/items/4",
+          "status": 200,
+          "reply": {
+            "b": "four",
+            "a": "fourth label",
+            "txt": 4,
+            "num": "quatre",
+            "legacy_code": "c4",
+            "code": "L-four",
+            "content-type": "text/csv",
+            "hidden": "visible",
+            "geo.lat": "1.25",
+            "many": {
+              "q": "n1",
+              "p": "one text",
+              "plain-x": "p1"
+            },
+            "one": [
+              {
+                "q": "n2",
+                "p": "many text",
+                "plain-x": "p2"
+              },
+              {
+                "q": "n3",
+                "p": "more text",
+                "plain-x": "p3"
+              }
+            ],
+            "bag-x": {
+              "q": {
+                "q": "n4",
+                "p": "bag text",
+                "plain-x": "p4"
+              }
+            },
+            "item_id": 4
+          },
+          "absent": [
+            "shown",
+            "contentType",
+            "label",
+            "geoLat",
+            "bag",
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "body-model-name-is-unknown",
+      "door": "body",
+      "kind": "http",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/items",
+          "body": {
+            "b": "x",
+            "content-type": "t",
+            "contentType": "y",
+            "label": "z"
+          },
+          "status": 400,
+          "reply": {
+            "error": "unknown_fields",
+            "fields": [
+              "contentType",
+              "label"
+            ]
+          }
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/items/1",
+          "body": {
+            "geoLat": "2"
+          },
+          "status": 400,
+          "reply": {
+            "error": "unknown_fields",
+            "fields": [
+              "geoLat"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "body-nested-model-name-is-unknown",
+      "door": "body",
+      "kind": "http",
+      "faults": [
+        "F7"
+      ],
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/items",
+          "body": {
+            "b": "x",
+            "content-type": "t",
+            "many": {
+              "q": "in",
+              "p": "text",
+              "plain": "lost"
+            }
+          },
+          "status": 400,
+          "paths": [
+            [
+              "many",
+              "plain-x"
+            ]
+          ]
+        },
+        {
+          "method": "POST",
+          "path": "/api/items",
+          "body": {
+            "b": "x",
+            "content-type": "t",
+            "one": [
+              {
+                "q": "in",
+                "p": "text",
+                "plain": "lost"
+              }
+            ]
+          },
+          "status": 400,
+          "paths": [
+            [
+              "one",
+              0,
+              "plain-x"
+            ]
+          ]
+        },
+        {
+          "method": "POST",
+          "path": "/api/items",
+          "body": {
+            "b": "x",
+            "content-type": "t",
+            "bag-x": {
+              "plain": {
+                "q": "in",
+                "p": "text",
+                "plain": "lost"
+              }
+            }
+          },
+          "status": 400,
+          "paths": [
+            [
+              "bag-x",
+              "plain",
+              "plain-x"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "body-required-with-unknown-dropped",
+      "door": "body",
+      "kind": "http",
+      "faults": [
+        "F13"
+      ],
+      "settings": {
+        "api": {
+          "unknownFields": "drop"
+        }
+      },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/items",
+          "body": {
+            "b": "x",
+            "contentType": "y"
+          },
+          "status": 400,
+          "paths": [
+            [
+              "content-type"
+            ]
+          ]
+        },
+        {
+          "method": "POST",
+          "path": "/api/items",
+          "body": {
+            "b": "x",
+            "content-type": "t",
+            "contentType": "y"
+          },
+          "status": 201,
+          "reply": {
+            "item_id": 4,
+            "b": "x",
+            "content-type": "t"
+          },
+          "absent": [
+            "shown",
+            "contentType",
+            "label",
+            "geoLat",
+            "bag",
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "body-patch",
+      "door": "body",
+      "kind": "http",
+      "requests": [
+        {
+          "method": "PATCH",
+          "path": "/api/items/2",
+          "body": {
+            "a": "new b",
+            "num": "new txt",
+            "hidden": "new shown",
+            "shown": "new secret",
+            "many": {
+              "q": "pp",
+              "p": "patched",
+              "plain-x": "pq"
+            }
+          },
+          "status": 200,
+          "reply": {
+            "item_id": 2,
+            "b": "two",
+            "a": "new b",
+            "txt": 5,
+            "num": "new txt",
+            "legacy_code": "c2",
+            "code": "L-two",
+            "content-type": "text/html",
+            "hidden": "new shown",
+            "many": {
+              "q": "pp",
+              "p": "patched",
+              "plain-x": "pq"
+            }
+          },
+          "absent": [
+            "shown",
+            "contentType",
+            "label",
+            "geoLat",
+            "bag",
+            "id"
+          ],
+          "stored": {
+            "object": "Item",
+            "row": {
+              "id": 2,
+              "a": "two",
+              "b": "new b",
+              "num": 5,
+              "txt": "new txt",
+              "code": "c2",
+              "label": "L-two",
+              "contentType": "text/html",
+              "hidden": "s3cret2",
+              "shown": "new shown",
+              "one": {
+                "p": "pp",
+                "q": "patched",
+                "plain": "pq"
+              }
+            }
+          }
+        },
+        {
+          "method": "PUT",
+          "path": "/api/items/3",
+          "body": {
+            "a": "put b",
+            "txt": 6
+          },
+          "status": 200,
+          "reply": {
+            "item_id": 3,
+            "b": "three",
+            "a": "put b",
+            "txt": 6,
+            "num": "cinq",
+            "legacy_code": "c3",
+            "code": "L-three",
+            "content-type": "text/css"
+          },
+          "absent": [
+            "shown",
+            "contentType",
+            "label",
+            "geoLat",
+            "bag",
+            "id"
+          ],
+          "stored": {
+            "object": "Item",
+            "row": {
+              "id": 3,
+              "a": "three",
+              "b": "put b",
+              "num": 6,
+              "txt": "cinq",
+              "code": "c3",
+              "label": "L-three",
+              "contentType": "text/css"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "body-server-set",
+      "door": "body",
+      "kind": "http",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/stamps",
+          "body": {
+            "createdAt": "mine",
+            "note": "2001-01-01T00:00:00Z"
+          },
+          "status": 201,
+          "reply": {
+            "stamp_id": 2,
+            "createdAt": "mine",
+            "note": "$any"
+          },
+          "notReply": {
+            "note": "2001-01-01T00:00:00Z"
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/api/stamps/1",
+          "status": 200,
+          "reply": {
+            "stamp_id": 1,
+            "createdAt": "first",
+            "note": "$any"
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/api/stamps",
+          "status": 200,
+          "reply": [
+            {
+              "stamp_id": 1,
+              "createdAt": "first",
+              "note": "$any"
+            },
+            {
+              "stamp_id": 2,
+              "createdAt": "mine",
+              "note": "$any"
+            }
+          ]
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/stamps/1",
+          "body": {
+            "createdAt": "second"
+          },
+          "status": 200,
+          "reply": {
+            "stamp_id": 1,
+            "createdAt": "second",
+            "note": "$any"
+          }
+        },
+        {
+          "method": "PUT",
+          "path": "/api/stamps/1",
+          "body": {
+            "createdAt": "third"
+          },
+          "status": 200,
+          "reply": {
+            "stamp_id": 1,
+            "createdAt": "third",
+            "note": "$any"
+          }
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/stamps/2",
+          "status": 204
+        }
+      ]
+    },
+    {
+      "name": "body-references",
+      "door": "body",
+      "kind": "http",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/site_assets",
+          "body": {
+            "assetId": 2,
+            "siteId": 1
+          },
+          "status": 201,
+          "reply": {
+            "link_id": 5,
+            "assetId": 2,
+            "siteId": 1
+          },
+          "stored": {
+            "object": "SiteAsset",
+            "row": {
+              "id": 5,
+              "siteId": 2,
+              "assetId": 1
+            }
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/api/site_assets?filter[assetId][eq]=2",
+          "status": 200,
+          "reply": [
+            {
+              "link_id": 4,
+              "assetId": 2,
+              "siteId": 3
+            },
+            {
+              "link_id": 5,
+              "assetId": 2,
+              "siteId": 1
+            }
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/site_assets/4",
+          "status": 200,
+          "reply": {
+            "link_id": 4,
+            "assetId": 2,
+            "siteId": 3
+          }
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/site_assets/4",
+          "body": {
+            "siteId": 2
+          },
+          "status": 200,
+          "reply": {
+            "link_id": 4,
+            "assetId": 2,
+            "siteId": 2
+          }
+        },
+        {
+          "method": "PUT",
+          "path": "/api/site_assets/4",
+          "body": {
+            "assetId": 3
+          },
+          "status": 200,
+          "reply": {
+            "link_id": 4,
+            "assetId": 3,
+            "siteId": 2
+          }
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/site_assets/5",
+          "status": 204
+        }
+      ]
+    },
+    {
+      "name": "reply-secret",
+      "door": "reply",
+      "kind": "http",
+      "faults": [
+        "F1"
+      ],
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/items/1",
+          "status": 200,
+          "reply": {
+            "item_id": 1,
+            "b": "one",
+            "a": "first label",
+            "txt": 10,
+            "num": "ten",
+            "legacy_code": "c1",
+            "code": "L-one",
+            "content-type": "text/plain",
+            "hidden": "seen",
+            "geo.lat": "51.5",
+            "many": {
+              "q": "in",
+              "p": "an inner text",
+              "plain-x": "pl"
+            },
+            "one": [
+              {
+                "q": "m1",
+                "p": "many text",
+                "plain-x": "pm"
+              }
+            ],
+            "bag-x": {
+              "p": {
+                "q": "bp",
+                "p": "bag text",
+                "plain-x": "pb"
+              }
+            }
+          },
+          "absent": [
+            "shown",
+            "contentType",
+            "label",
+            "geoLat",
+            "bag",
+            "id"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/items",
+          "status": 200,
+          "reply": [
+            {
+              "item_id": 1,
+              "b": "one",
+              "a": "first label",
+              "txt": 10,
+              "num": "ten",
+              "legacy_code": "c1",
+              "code": "L-one",
+              "content-type": "text/plain",
+              "hidden": "seen",
+              "geo.lat": "51.5",
+              "many": {
+                "q": "in",
+                "p": "an inner text",
+                "plain-x": "pl"
+              },
+              "one": [
+                {
+                  "q": "m1",
+                  "p": "many text",
+                  "plain-x": "pm"
+                }
+              ],
+              "bag-x": {
+                "p": {
+                  "q": "bp",
+                  "p": "bag text",
+                  "plain-x": "pb"
+                }
+              }
+            },
+            {
+              "item_id": 2,
+              "b": "two",
+              "a": "a label",
+              "txt": 5,
+              "num": "five",
+              "legacy_code": "c2",
+              "code": "L-two",
+              "content-type": "text/html",
+              "hidden": "seen2"
+            },
+            {
+              "item_id": 3,
+              "b": "three",
+              "a": "b label",
+              "txt": 5,
+              "num": "cinq",
+              "legacy_code": "c3",
+              "code": "L-three",
+              "content-type": "text/css"
+            }
+          ],
+          "absent": [
+            "shown",
+            "contentType",
+            "label",
+            "geoLat",
+            "bag",
+            "id"
+          ]
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/items/3",
+          "status": 204
+        },
+        {
+          "method": "GET",
+          "path": "/api/items/3",
+          "status": 404
+        }
+      ]
+    },
+    {
+      "name": "reply-projection",
+      "door": "reply",
+      "kind": "http",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/item_views",
+          "status": 200,
+          "reply": [
+            {
+              "item_id": 1,
+              "b": "one",
+              "a": "first label",
+              "content-type": "text/plain"
+            },
+            {
+              "item_id": 2,
+              "b": "two",
+              "a": "a label",
+              "content-type": "text/html"
+            },
+            {
+              "item_id": 3,
+              "b": "three",
+              "a": "b label",
+              "content-type": "text/css"
+            }
+          ],
+          "absent": [
+            "id",
+            "contentType"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/item_views/1",
+          "status": 200,
+          "reply": {
+            "item_id": 1,
+            "b": "one",
+            "a": "first label",
+            "content-type": "text/plain"
+          },
+          "absent": [
+            "id",
+            "contentType"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/item_views?filter[b][eq]=two",
+          "status": 200,
+          "reply": [
+            {
+              "item_id": 2,
+              "b": "two",
+              "a": "a label",
+              "content-type": "text/html"
+            }
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/item_views?sort=a:asc",
+          "status": 200,
+          "ids": [
+            "item_id",
+            [
+              2,
+              3,
+              1
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "reply-report",
+      "door": "reply",
+      "kind": "http",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/item_totals?sort=a:asc",
+          "status": 200,
+          "reply": [
+            {
+              "a": "one",
+              "items": 1
+            },
+            {
+              "a": "three",
+              "items": 1
+            },
+            {
+              "a": "two",
+              "items": 1
+            }
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/item_totals?filter[a][eq]=two",
+          "status": 200,
+          "reply": [
+            {
+              "a": "two",
+              "items": 1
+            }
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/item_totals?format=csv&sort=a:asc",
+          "status": 200,
+          "text": "a,items\r\none,1\r\nthree,1\r\ntwo,1\r\n"
+        }
+      ]
+    },
+    {
+      "name": "word-filter",
+      "door": "query-word",
+      "kind": "http",
+      "faults": [
+        "F8",
+        "F9"
+      ],
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/items?filter[b][eq]=two",
+          "status": 200,
+          "ids": [
+            "item_id",
+            [
+              2
+            ]
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/items?filter[a][eq]=two",
+          "status": 200,
+          "ids": [
+            "item_id",
+            []
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/items?filter[txt][eq]=5",
+          "status": 200,
+          "ids": [
+            "item_id",
+            [
+              2,
+              3
+            ]
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/items?filter[num][like]=ci%25",
+          "status": 200,
+          "ids": [
+            "item_id",
+            [
+              3
+            ]
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/items?filter[code][eq]=L-two",
+          "status": 200,
+          "ids": [
+            "item_id",
+            [
+              2
+            ]
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/items?filter[item_id][in]=1,3",
+          "status": 200,
+          "ids": [
+            "item_id",
+            [
+              1,
+              3
+            ]
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/items?filter[or][0][b][eq]=one&filter[or][1][and][0][txt][eq]=5&filter[or][1][and][1][num][eq]=cinq",
+          "status": 200,
+          "ids": [
+            "item_id",
+            [
+              1,
+              3
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "word-sort",
+      "door": "query-word",
+      "kind": "http",
+      "faults": [
+        "F8",
+        "F9"
+      ],
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/items?sort=a:asc",
+          "status": 200,
+          "ids": [
+            "item_id",
+            [
+              2,
+              3,
+              1
+            ]
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/items?sort=b:asc",
+          "status": 200,
+          "ids": [
+            "item_id",
+            [
+              1,
+              3,
+              2
+            ]
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/items?sort=txt:asc,num:asc",
+          "status": 200,
+          "ids": [
+            "item_id",
+            [
+              3,
+              2,
+              1
+            ]
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/items?sort=item_id:desc",
+          "status": 200,
+          "ids": [
+            "item_id",
+            [
+              3,
+              2,
+              1
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "word-paging",
+      "door": "query-word",
+      "kind": "http",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/items?sort=a:asc&limit=2&withNext=1",
+          "status": 200,
+          "envelope": {
+            "ids": [
+              "item_id",
+              [
+                2,
+                3
+              ]
+            ]
+          },
+          "keepNext": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/items?sort=a:asc&limit=2&withNext=1&after=$next",
+          "status": 200,
+          "envelope": {
+            "ids": [
+              "item_id",
+              [
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "method": "GET",
+          "path": "/api/items?limit=2&withCount=1",
+          "status": 200,
+          "envelope": {
+            "ids": [
+              "item_id",
+              [
+                1,
+                2
+              ]
+            ],
+            "total": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "word-model-name-is-unknown",
+      "door": "query-word",
+      "kind": "http",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/items?filter[contentType][eq]=x",
+          "status": 400,
+          "reply": {
+            "error": "invalid_filter_field",
+            "field": "contentType"
+          },
+          "partial": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/items?sort=label:asc",
+          "status": 400,
+          "reply": {
+            "error": "invalid_sort",
+            "field": "label"
+          },
+          "partial": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/items?content-type=x",
+          "status": 400,
+          "reply": {
+            "error": "filter.bare_field",
+            "field": "content-type"
+          },
+          "partial": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/items?filter[or][0][geoLat][eq]=x",
+          "status": 400,
+          "reply": {
+            "error": "invalid_filter_field",
+            "field": "geoLat"
+          },
+          "partial": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/items?filter[txt][eq]=abc",
+          "status": 400,
+          "reply": {
+            "error": "invalid_filter_value",
+            "field": "txt"
+          },
+          "partial": true
+        }
+      ]
+    },
+    {
+      "name": "error-path",
+      "door": "error-path",
+      "kind": "http",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/items",
+          "body": {
+            "b": "much too long",
+            "a": "fine"
+          },
+          "status": 400,
+          "paths": [
+            [
+              "b"
+            ],
+            [
+              "content-type"
+            ]
+          ]
+        },
+        {
+          "method": "POST",
+          "path": "/api/items",
+          "body": {
+            "b": "x",
+            "content-type": "t",
+            "many": {
+              "q": "too long",
+              "p": "t",
+              "plain-x": "x"
+            }
+          },
+          "status": 400,
+          "paths": [
+            [
+              "many",
+              "q"
+            ]
+          ]
+        },
+        {
+          "method": "POST",
+          "path": "/api/items",
+          "body": {
+            "b": "x",
+            "content-type": "t",
+            "one": [
+              {
+                "q": "ok",
+                "p": "t",
+                "plain-x": "x"
+              },
+              {
+                "q": "too long",
+                "p": "t",
+                "plain-x": "x"
+              }
+            ]
+          },
+          "status": 400,
+          "paths": [
+            [
+              "one",
+              1,
+              "q"
+            ]
+          ]
+        },
+        {
+          "method": "POST",
+          "path": "/api/items",
+          "body": {
+            "b": "x",
+            "content-type": "t",
+            "bag-x": {
+              "p": {
+                "q": "too long",
+                "p": "t",
+                "plain-x": "x"
+              }
+            }
+          },
+          "status": 400,
+          "paths": [
+            [
+              "bag-x",
+              "p",
+              "q"
+            ]
+          ]
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/items/1",
+          "body": {
+            "legacy_code": "much too long"
+          },
+          "status": 400,
+          "paths": [
+            [
+              "legacy_code"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "subtype-create",
+      "door": "body",
+      "kind": "http",
+      "faults": [
+        "F2",
+        "F3",
+        "F4",
+        "F5",
+        "F15",
+        "F16"
+      ],
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/assets/bridge",
+          "body": {
+            "tag-x": "n1",
+            "bridge_span": 7,
+            "mark": "1234",
+            "y": "why"
+          },
+          "status": 201,
+          "reply": {
+            "asset_id": 4,
+            "@kind": "Bridge",
+            "tag-x": "n1",
+            "bridge_span": 7,
+            "y": "why"
+          },
+          "absent": [
+            "mark",
+            "span",
+            "pin",
+            "x",
+            "id",
+            "kind",
+            "tag"
+          ],
+          "stored": {
+            "object": "Bridge",
+            "row": {
+              "id": 4,
+              "kind": "Bridge",
+              "tag": "n1",
+              "span": 7,
+              "x": "why"
+            }
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/assets/tunnel",
+          "body": {
+            "tag-x": "n2",
+            "span": 8,
+            "mark": "Named",
+            "x": "ex"
+          },
+          "status": 201,
+          "reply": {
+            "asset_id": 5,
+            "@kind": "Tunnel",
+            "tag-x": "n2",
+            "span": 8,
+            "mark": "Named",
+            "x": "ex"
+          },
+          "absent": [
+            "bridge_span",
+            "title",
+            "y",
+            "id",
+            "kind",
+            "tag"
+          ],
+          "stored": {
+            "object": "Tunnel",
+            "row": {
+              "id": 5,
+              "kind": "Tunnel",
+              "tag": "n2",
+              "span": 8,
+              "title": "Named",
+              "y": "ex"
+            }
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/assets/road",
+          "body": {
+            "tag-x": "n3",
+            "span": "right"
+          },
+          "status": 201,
+          "reply": {
+            "asset_id": 6,
+            "@kind": "Road",
+            "tag-x": "n3",
+            "span": "right"
+          },
+          "absent": [
+            "bridge_span",
+            "mark",
+            "lane",
+            "id",
+            "kind",
+            "tag"
+          ],
+          "stored": {
+            "object": "Road",
+            "row": {
+              "id": 6,
+              "kind": "Road",
+              "tag": "n3",
+              "lane": "right"
+            }
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/assets/tunnel",
+          "body": {
+            "title": "x"
+          },
+          "status": 400,
+          "reply": {
+            "error": "unknown_fields",
+            "fields": [
+              "title"
+            ]
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/assets/bridge",
+          "body": {
+            "pin": "1",
+            "lane": "x"
+          },
+          "status": 400,
+          "reply": {
+            "error": "unknown_fields",
+            "fields": [
+              "lane",
+              "pin"
+            ]
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/assets/bridge",
+          "body": {
+            "tag-x": "n4",
+            "span": 8
+          },
+          "status": 201,
+          "reply": {
+            "asset_id": 7,
+            "@kind": "Bridge",
+            "tag-x": "n4"
+          },
+          "absent": [
+            "mark",
+            "span",
+            "pin",
+            "x",
+            "id",
+            "kind",
+            "tag",
+            "bridge_span"
+          ],
+          "stored": {
+            "object": "Bridge",
+            "row": {
+              "id": 7,
+              "kind": "Bridge",
+              "tag": "n4"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "subtype-patch",
+      "door": "body",
+      "kind": "http",
+      "faults": [
+        "F2",
+        "F3",
+        "F5"
+      ],
+      "requests": [
+        {
+          "method": "PATCH",
+          "path": "/api/assets/bridge/1",
+          "body": {
+            "bridge_span": 101,
+            "mark": "0000"
+          },
+          "status": 200,
+          "reply": {
+            "asset_id": 1,
+            "@kind": "Bridge",
+            "tag-x": "t1",
+            "bridge_span": 101,
+            "y": "bx"
+          },
+          "absent": [
+            "mark",
+            "span",
+            "pin",
+            "x",
+            "id",
+            "kind",
+            "tag"
+          ],
+          "stored": {
+            "object": "Bridge",
+            "row": {
+              "kind": "Bridge",
+              "id": 1,
+              "tag": "t1",
+              "span": 101,
+              "pin": "9876",
+              "x": "bx"
+            }
+          }
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/assets/tunnel/2",
+          "body": {
+            "span": 21,
+            "mark": "Renamed"
+          },
+          "status": 200,
+          "reply": {
+            "asset_id": 2,
+            "@kind": "Tunnel",
+            "tag-x": "t2",
+            "span": 21,
+            "mark": "Renamed",
+            "x": "ty"
+          },
+          "absent": [
+            "bridge_span",
+            "title",
+            "y",
+            "id",
+            "kind",
+            "tag"
+          ],
+          "stored": {
+            "object": "Tunnel",
+            "row": {
+              "kind": "Tunnel",
+              "id": 2,
+              "tag": "t2",
+              "span": 21,
+              "title": "Renamed",
+              "y": "ty"
+            }
+          }
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/assets/road/3",
+          "body": {
+            "span": "middle"
+          },
+          "status": 200,
+          "reply": {
+            "asset_id": 3,
+            "@kind": "Road",
+            "tag-x": "t3",
+            "span": "middle"
+          },
+          "absent": [
+            "bridge_span",
+            "mark",
+            "lane",
+            "id",
+            "kind",
+            "tag"
+          ],
+          "stored": {
+            "object": "Road",
+            "row": {
+              "kind": "Road",
+              "id": 3,
+              "tag": "t3",
+              "lane": "middle"
+            }
+          }
+        },
+        {
+          "method": "PUT",
+          "path": "/api/assets/bridge/1",
+          "body": {
+            "bridge_span": 102
+          },
+          "status": 200,
+          "reply": {
+            "asset_id": 1,
+            "@kind": "Bridge",
+            "tag-x": "t1",
+            "bridge_span": 102,
+            "y": "bx"
+          },
+          "absent": [
+            "mark",
+            "span",
+            "pin",
+            "x",
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "PUT",
+          "path": "/api/assets/tunnel/2",
+          "body": {
+            "span": 22
+          },
+          "status": 200,
+          "reply": {
+            "asset_id": 2,
+            "@kind": "Tunnel",
+            "tag-x": "t2",
+            "span": 22,
+            "mark": "Long tunnel",
+            "x": "ty"
+          },
+          "absent": [
+            "bridge_span",
+            "title",
+            "y",
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "PUT",
+          "path": "/api/assets/road/3",
+          "body": {
+            "span": "right"
+          },
+          "status": 200,
+          "reply": {
+            "asset_id": 3,
+            "@kind": "Road",
+            "tag-x": "t3",
+            "span": "right"
+          },
+          "absent": [
+            "bridge_span",
+            "mark",
+            "lane",
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/assets/bridge/1",
+          "status": 204
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/assets/tunnel/2",
+          "status": 204
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/assets/road/3",
+          "status": 204
+        }
+      ]
+    },
+    {
+      "name": "subtype-reply",
+      "door": "reply",
+      "kind": "http",
+      "faults": [
+        "F2",
+        "F3",
+        "F4",
+        "F5",
+        "F6"
+      ],
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/assets",
+          "status": 200,
+          "reply": [
+            {
+              "asset_id": 1,
+              "@kind": "Bridge",
+              "tag-x": "t1",
+              "bridge_span": 100,
+              "y": "bx"
+            },
+            {
+              "asset_id": 2,
+              "@kind": "Tunnel",
+              "tag-x": "t2",
+              "span": 20,
+              "mark": "Long tunnel",
+              "x": "ty"
+            },
+            {
+              "asset_id": 3,
+              "@kind": "Road",
+              "tag-x": "t3",
+              "span": "left"
+            }
+          ],
+          "absentPerRow": [
+            [
+              "mark",
+              "span",
+              "pin",
+              "x",
+              "id",
+              "kind",
+              "tag"
+            ],
+            [
+              "bridge_span",
+              "title",
+              "y",
+              "id",
+              "kind",
+              "tag"
+            ],
+            [
+              "bridge_span",
+              "mark",
+              "lane",
+              "id",
+              "kind",
+              "tag"
+            ]
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/1",
+          "status": 200,
+          "reply": {
+            "asset_id": 1,
+            "@kind": "Bridge",
+            "tag-x": "t1",
+            "bridge_span": 100,
+            "y": "bx"
+          },
+          "absent": [
+            "mark",
+            "span",
+            "pin",
+            "x",
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/2",
+          "status": 200,
+          "reply": {
+            "asset_id": 2,
+            "@kind": "Tunnel",
+            "tag-x": "t2",
+            "span": 20,
+            "mark": "Long tunnel",
+            "x": "ty"
+          },
+          "absent": [
+            "bridge_span",
+            "title",
+            "y",
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/3",
+          "status": 200,
+          "reply": {
+            "asset_id": 3,
+            "@kind": "Road",
+            "tag-x": "t3",
+            "span": "left"
+          },
+          "absent": [
+            "bridge_span",
+            "mark",
+            "lane",
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/bridge",
+          "status": 200,
+          "reply": [
+            {
+              "asset_id": 1,
+              "@kind": "Bridge",
+              "tag-x": "t1",
+              "bridge_span": 100,
+              "y": "bx"
+            }
+          ],
+          "absent": [
+            "mark",
+            "span",
+            "pin",
+            "x",
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/tunnel",
+          "status": 200,
+          "reply": [
+            {
+              "asset_id": 2,
+              "@kind": "Tunnel",
+              "tag-x": "t2",
+              "span": 20,
+              "mark": "Long tunnel",
+              "x": "ty"
+            }
+          ],
+          "absent": [
+            "bridge_span",
+            "title",
+            "y",
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/road",
+          "status": 200,
+          "reply": [
+            {
+              "asset_id": 3,
+              "@kind": "Road",
+              "tag-x": "t3",
+              "span": "left"
+            }
+          ],
+          "absent": [
+            "bridge_span",
+            "mark",
+            "lane",
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/bridge/1",
+          "status": 200,
+          "reply": {
+            "asset_id": 1,
+            "@kind": "Bridge",
+            "tag-x": "t1",
+            "bridge_span": 100,
+            "y": "bx"
+          },
+          "absent": [
+            "mark",
+            "span",
+            "pin",
+            "x",
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/tunnel/2",
+          "status": 200,
+          "reply": {
+            "asset_id": 2,
+            "@kind": "Tunnel",
+            "tag-x": "t2",
+            "span": 20,
+            "mark": "Long tunnel",
+            "x": "ty"
+          },
+          "absent": [
+            "bridge_span",
+            "title",
+            "y",
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/road/3",
+          "status": 200,
+          "reply": {
+            "asset_id": 3,
+            "@kind": "Road",
+            "tag-x": "t3",
+            "span": "left"
+          },
+          "absent": [
+            "bridge_span",
+            "mark",
+            "lane",
+            "id",
+            "kind",
+            "tag"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "subtype-word",
+      "door": "query-word",
+      "kind": "http",
+      "faults": [
+        "F2",
+        "F16",
+        "F21"
+      ],
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/assets/bridge?filter[bridge_span][eq]=100",
+          "status": 200,
+          "ids": [
+            "asset_id",
+            [
+              1
+            ]
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/tunnel?filter[span][eq]=20",
+          "status": 200,
+          "ids": [
+            "asset_id",
+            [
+              2
+            ]
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/tunnel?filter[mark][like]=Long%25",
+          "status": 200,
+          "ids": [
+            "asset_id",
+            [
+              2
+            ]
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/road?filter[span][eq]=left",
+          "status": 200,
+          "ids": [
+            "asset_id",
+            [
+              3
+            ]
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/tunnel?sort=span:asc",
+          "status": 200,
+          "ids": [
+            "asset_id",
+            [
+              2
+            ]
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/bridge?sort=bridge_span:desc",
+          "status": 200,
+          "ids": [
+            "asset_id",
+            [
+              1
+            ]
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/tunnel?filter[bridge_span][eq]=20",
+          "status": 400,
+          "reply": {
+            "error": "invalid_filter_field",
+            "field": "bridge_span"
+          },
+          "partial": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/bridge?filter[mark][eq]=9876",
+          "status": 400,
+          "reply": {
+            "error": "invalid_filter_field",
+            "field": "mark"
+          },
+          "partial": true
+        }
+      ]
+    },
+    {
+      "name": "whole-table-word",
+      "door": "query-word",
+      "kind": "http",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/assets?filter[tag-x][eq]=t2",
+          "status": 200,
+          "ids": [
+            "asset_id",
+            [
+              2
+            ]
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets?filter[@kind][eq]=Road",
+          "status": 200,
+          "ids": [
+            "asset_id",
+            [
+              3
+            ]
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets?sort=asset_id:desc",
+          "status": 200,
+          "ids": [
+            "asset_id",
+            [
+              3,
+              2,
+              1
+            ]
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets?filter[span][eq]=20",
+          "status": 400,
+          "reply": {
+            "error": "invalid_filter_field",
+            "field": "span"
+          },
+          "partial": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets?sort=span:asc",
+          "status": 400,
+          "reply": {
+            "error": "invalid_sort",
+            "field": "span"
+          },
+          "partial": true
+        }
+      ]
+    },
+    {
+      "name": "many-to-many-reply",
+      "door": "reply",
+      "kind": "http",
+      "faults": [
+        "F3",
+        "F4",
+        "F5"
+      ],
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/sites/1/assets",
+          "status": 200,
+          "reply": [
+            {
+              "asset_id": 1,
+              "@kind": "Bridge",
+              "tag-x": "t1",
+              "bridge_span": 100,
+              "y": "bx"
+            },
+            {
+              "asset_id": 2,
+              "@kind": "Tunnel",
+              "tag-x": "t2",
+              "span": 20,
+              "mark": "Long tunnel",
+              "x": "ty"
+            },
+            {
+              "asset_id": 3,
+              "@kind": "Road",
+              "tag-x": "t3",
+              "span": "left"
+            }
+          ],
+          "anyOrder": "asset_id",
+          "absentPerRow": [
+            [
+              "mark",
+              "span",
+              "pin",
+              "x",
+              "id",
+              "kind",
+              "tag"
+            ],
+            [
+              "bridge_span",
+              "title",
+              "y",
+              "id",
+              "kind",
+              "tag"
+            ],
+            [
+              "bridge_span",
+              "mark",
+              "lane",
+              "id",
+              "kind",
+              "tag"
+            ]
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/sites",
+          "status": 200,
+          "reply": [
+            {
+              "site_id": 1,
+              "site-name": "North"
+            },
+            {
+              "site_id": 2,
+              "site-name": "South"
+            }
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/sites/2",
+          "status": 200,
+          "reply": {
+            "site_id": 2,
+            "site-name": "South"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/sites",
+          "body": {
+            "site-name": "East"
+          },
+          "status": 201,
+          "reply": {
+            "site_id": 3,
+            "site-name": "East"
+          }
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/sites/3",
+          "body": {
+            "site-name": "West"
+          },
+          "status": 200,
+          "reply": {
+            "site_id": 3,
+            "site-name": "West"
+          }
+        },
+        {
+          "method": "PUT",
+          "path": "/api/sites/3",
+          "body": {
+            "site-name": "Up"
+          },
+          "status": 200,
+          "reply": {
+            "site_id": 3,
+            "site-name": "Up"
+          }
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/sites/3",
+          "status": 204
+        },
+        {
+          "method": "GET",
+          "path": "/api/site_assets?filter[assetId][eq]=1",
+          "status": 200,
+          "ids": [
+            "link_id",
+            [
+              1,
+              2,
+              3
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "operation-command",
+      "door": "body",
+      "kind": "http",
+      "handler": "Answers the input's own members: itemId, p and q.",
+      "requests": [
+        {
+          "method": "PUT",
+          "path": "/api/items/1/label",
+          "body": {
+            "q": "pp",
+            "p": "a longer q"
+          },
+          "status": 200,
+          "reply": {
+            "item_id": 1,
+            "q": "pp",
+            "p": "a longer q"
+          },
+          "received": {
+            "operation": "relabel",
+            "input": {
+              "itemId": 1,
+              "p": "pp",
+              "q": "a longer q"
+            }
+          }
+        },
+        {
+          "method": "PUT",
+          "path": "/api/items/1/label",
+          "body": {
+            "q": "too long",
+            "p": "x"
+          },
+          "status": 400,
+          "paths": [
+            [
+              "q"
+            ]
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/search/labels?q=pp&p=a%20longer%20q",
+          "status": 200,
+          "reply": {
+            "q": "pp",
+            "p": "a longer q"
+          },
+          "received": {
+            "operation": "searchLabels",
+            "input": {
+              "p": "pp",
+              "q": "a longer q"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "file-csv",
+      "door": "file-or-text",
+      "kind": "http",
+      "faults": [
+        "F10"
+      ],
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/item_views?format=csv&sort=item_id:asc&limit=2",
+          "status": 200,
+          "text": "item_id,b,a,content-type\r\n1,one,first label,text/plain\r\n2,two,a label,text/html\r\n"
+        }
+      ]
+    },
+    {
+      "name": "file-xml",
+      "door": "file-or-text",
+      "kind": "http",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/item_totals?format=xml&sort=a:asc&limit=1",
+          "status": 200,
+          "textHas": [
+            "<a>one</a>",
+            "<items>1</items>"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "text-json-reply",
+      "door": "file-or-text",
+      "kind": "parse",
+      "template": "Describe",
+      "text": "{\"q\": \"P\", \"p\": \"Q\", \"many\": {\"q\": \"in\", \"p\": \"text\", \"plain-x\": \"pl\"}, \"one\": [{\"q\": \"m1\", \"p\": \"many\", \"plain-x\": \"pm\"}]}",
+      "value": {
+        "p": "P",
+        "q": "Q",
+        "one": {
+          "p": "in",
+          "q": "text",
+          "plain": "pl"
+        },
+        "many": [
+          {
+            "p": "m1",
+            "q": "many",
+            "plain": "pm"
+          }
+        ]
+      }
+    },
+    {
+      "name": "text-xml-reply",
+      "door": "file-or-text",
+      "kind": "parse",
+      "template": "DescribeXml",
+      "text": "<Reply><p>P</p><q>Q</q><one><p>in</p><q>text</q><plain>pl</plain></one><many><p>m1</p><q>many</q><plain>pm</plain></many></Reply>",
+      "value": {
+        "p": "P",
+        "q": "Q",
+        "one": {
+          "p": "in",
+          "q": "text",
+          "plain": "pl"
+        },
+        "many": [
+          {
+            "p": "m1",
+            "q": "many",
+            "plain": "pm"
+          }
+        ]
+      }
+    },
+    {
+      "name": "text-prompt-format",
+      "door": "file-or-text",
+      "kind": "output-format",
+      "template": "Describe",
+      "has": [
+        "\"q\"",
+        "\"p\"",
+        "\"many\"",
+        "\"one\"",
+        "\"plain-x\""
+      ],
+      "hasNot": [
+        "\"plain\""
+      ]
+    },
+    {
+      "name": "text-template-words",
+      "door": "file-or-text",
+      "kind": "render",
+      "faults": [
+        "F14"
+      ],
+      "templates": [
+        "Describe",
+        "DescribeXml",
+        "Notice"
+      ],
+      "payload": {
+        "p": "P",
+        "q": "Q",
+        "one": {
+          "p": "in",
+          "q": "text",
+          "plain": "pl"
+        },
+        "many": [
+          {
+            "p": "m1",
+            "q": "many",
+            "plain": "pm"
+          }
+        ]
+      },
+      "text": "p=P q=Q one=in/text/pl many=[m1/many/pm]\n"
+    },
+    {
+      "name": "pages-show-both-names",
+      "door": "file-or-text",
+      "kind": "api-pages",
+      "faults": [
+        "F22",
+        "F23",
+        "F24"
+      ],
+      "object": "Item",
+      "names": [
+        [
+          "contentType",
+          "content-type"
+        ],
+        [
+          "label",
+          "code"
+        ],
+        [
+          "geoLat",
+          "geo.lat"
+        ]
+      ]
+    },
+    {
+      "name": "security-tests-send-json-names",
+      "door": "body",
+      "kind": "security-tests",
+      "object": "Item",
+      "createBodyKeys": [
+        "b",
+        "content-type"
+      ]
+    },
+    {
+      "name": "copied-generators-compile",
+      "door": "file-or-text",
+      "kind": "copied-generators",
+      "faults": [
+        "F19"
+      ]
+    }
+  ]
+}

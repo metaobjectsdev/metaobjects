@@ -18,6 +18,8 @@ conformance test asserts:
    port (language-neutral pages about the model; it runs when the project's generator
    list declares it, like every generator — ADR-0034 Amendment 9).
 4. **Layer agreement** — a name's `layer` matches the port's registry entry.
+5. **A JSON-name case** — every entry has a `jsonDoor` (below), and the case it names is one
+   the port runs.
 
 Because every port validates against this one file, a **shared concept is
 spelled identically everywhere** (e.g. the REST surface is `routes` in every
@@ -61,6 +63,18 @@ no service at all), and it will hold one generator per port as each port adds it
 
 `layer` rather than a reuse of "tier", which is already taken twice
 (native/neutral in ADR-0020, and server/UI elsewhere).
+
+## `jsonDoor` — where a generator meets JSON names
+
+A field may have another name in JSON (`@jsonName`, ADR-0079), and only the border of the
+generated code may know it. `jsonDoor` says which case sends swapped names through this
+generator's output. It is required, and it is one of:
+
+- the name of a case in `fixtures/json-name-conformance/doors/` (`cases.json` for every port,
+  `screens.json` for the browser generators, `language.json` for a generator of one language);
+- `{ "none": "<reason>" }`: what the generator writes never holds a JSON name, and why.
+
+A new generator without the key fails in every port.
 
 ## `eject` — the eject contract
 
