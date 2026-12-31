@@ -58,8 +58,8 @@ type Workflow = { jobs: Record<string, { needs?: string | string[]; steps: Step[
 const jobsOf = (file: string) => (Bun.YAML.parse(readFileSync(join(WORKFLOWS, file), "utf8")) as Workflow).jobs;
 
 describe("the test workflows write, upload and compare the proof lines", () => {
-  // `packs` tests the independent packs, which are not features of a language's tool.
-  const PORTLESS = ["detect", "gates", "answers", "notify", "packs", "pr-ci"];
+  // `packs` and `terraform` test the independent packs, which are not features of a language's tool.
+  const PORTLESS = ["detect", "gates", "answers", "notify", "packs", "terraform", "pr-ci"];
   const JUDGE: Record<string, string> = { "pr-ci.yml": "pr-ci", "local-ci.yml": "answers" };
 
   test("the gate waits for every local-ci job that tests a language", () => {

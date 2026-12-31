@@ -30,7 +30,8 @@ name: pr-ci
 #   ts      — ts-fast (build + typecheck, conformance, completeness) and ts-unit
 #             (the per-package suites), plus packs: the independent packs under
 #             packs/ (ADR-0069), blocking for a pack the PR touches and a canary that
-#             reports without failing for every other. And ts-slow: the docker
+#             reports without failing for every other. terraform: that check of the
+#             terraform-aws pack's output, on the same terms. And ts-slow: the docker
 #             integration half (migrate-ts and runtime-ts real-Postgres suites, the
 #             persistence and api-contract corpora, the migration scenarios among
 #             them). It ran only on main, so a PR could merge green and turn main red
@@ -153,6 +154,22 @@ jobs:
           path: ${{ runner.temp }}/conformance-metrics
           if-no-files-found: ignore
           retention-days: 90
+
+  # TERRAFORM lane: the terraform-aws pack's committed output given to Terraform, with a mocked
+  # AWS provider: no AWS account, no login, nothing applied. Blocking when the PR touches that pack
+  # or the check, and a canary that reports without failing otherwise (ADR-0069). Its own job,
+  # because the matrix above leaves out what needs docker. It needs no install or build.
+  terraform:
+    needs: detect
+    if: contains(format(' {0} ', needs.detect.outputs.ports), ' ts ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # the blocking/canary decision diffs against the PR's base
+          persist-credentials: false
+      - run: scripts/ci-local.sh --only terraform --strict-toolchains
 
   # TS SLOW lane: the same `--only ts-slow` selection and sidecar as local-ci.yml's
   # ts-slow job. That job is not called from here: wrapping it in a reusable workflow
@@ -529,7 +546,7 @@ jobs:
   # The stable required-check name. Runs even when lanes are skipped or failed.
   pr-ci:
     if: always()
-    needs: [detect, gates, ts, ts-slow, java, python, csharp, rust]
+    needs: [detect, gates, ts, terraform, ts-slow, java, python, csharp, rust]
     runs-on: ubuntu-latest
     steps:
       - name: Every selected lane passed
