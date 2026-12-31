@@ -88,6 +88,7 @@ public sealed class ApiDocsCrossPortConformanceTests
                     $"rendered api/csharp page for '{node}' must carry the contract back-link:\n  " +
                     $"{expectedBackLink}\nactual page:\n{page}");
             }
+            Proof.Case("conformance/api-docs-cross-port");
         }
         finally
         {

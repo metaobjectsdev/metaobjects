@@ -69,6 +69,7 @@ public class WireConformanceTests
         Assert.Equal(c.GetProperty("decimals").GetString(), WireFormat.Spelling(wire.Decimals));
         Assert.Equal(c.GetProperty("nullMembers").GetString(), WireFormat.Spelling(wire.NullMembers));
         Assert.Equal(c.GetProperty("durations").GetString(), WireFormat.Spelling(wire.Durations));
+        Proof.Case($"wire-conformance/config-blocks#{name}");
     }
 
     [Theory]

@@ -21,4 +21,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../TestSupport/Proof.cs" Link="TestSupport/Proof.cs" />
+  </ItemGroup>
 </Project>

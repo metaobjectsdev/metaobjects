@@ -26,6 +26,7 @@ public sealed class ApiContractWriteThroughConformanceTest
         await using var server = await WriteThroughGeneratedServerFactory.StartAsync(pg);
         await server.ApplySeedAsync();
         await RunAsync(scenario, server.BaseUrl);
+        Proof.File(scenarioPath);
     }
 
     /// <summary>The extended/ corpus: a base entity and an entity that extends it with only a view,
@@ -39,6 +40,7 @@ public sealed class ApiContractWriteThroughConformanceTest
         await using var server = await WriteThroughGeneratedServerFactory.StartAsync(pg, extended: true);
         await server.ApplySeedAsync();
         await RunAsync(scenario, server.BaseUrl);
+        Proof.File(scenarioPath);
     }
 
     /// <summary>The groups/ corpus (ADR-0075): create/update view groups and view validators.</summary>
@@ -51,6 +53,7 @@ public sealed class ApiContractWriteThroughConformanceTest
         await using var server = await WriteThroughGeneratedServerFactory.StartGroupsAsync(pg);
         await server.ApplySeedAsync();
         await RunAsync(scenario, server.BaseUrl);
+        Proof.File(scenarioPath);
     }
 
     private static async Task RunAsync(ApiScenario scenario, string baseUrl)

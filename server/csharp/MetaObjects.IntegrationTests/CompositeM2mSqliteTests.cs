@@ -238,6 +238,7 @@ public sealed class CompositeM2mSqliteTests
             await app.StopAsync();
             await app.DisposeAsync();
         }
+        Proof.Case("persistence-conformance/composite-m2m");
     }
 
     [Fact]

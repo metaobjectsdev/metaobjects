@@ -89,6 +89,7 @@ public sealed class ApiContractTextSortCaseConformanceTest
         {
             await SeedPostgresAsync(pg.ConnectionString);
             await RunScenarioAsync(scenario, baseUrl);
+            Proof.File(scenario.SourcePath);
         }
     }
 
@@ -131,6 +132,7 @@ public sealed class ApiContractTextSortCaseConformanceTest
             {
                 await SeedSqliteAsync(cs);
                 await RunScenarioAsync(scenario, baseUrl);
+                Proof.File(scenario.SourcePath);
             }
         }
         finally

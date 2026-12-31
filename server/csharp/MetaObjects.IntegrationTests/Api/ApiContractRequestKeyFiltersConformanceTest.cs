@@ -59,6 +59,7 @@ public sealed class ApiContractRequestKeyFiltersConformanceTest
         await using var server = await GeneratedRoutesServer.StartAsync(
             ApiContractCorpusPaths.RequestKeyFiltersMetaJson, Namespace, ScenarioEngine.Sqlite, connString);
         await RunAsync(scenario, server.BaseUrl);
+        Proof.File(scenarioPath);
     }
 
     private static async Task ProvisionAndSeedAsync(string connString)

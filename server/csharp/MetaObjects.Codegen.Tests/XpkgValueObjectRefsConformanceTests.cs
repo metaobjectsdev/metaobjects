@@ -17,6 +17,9 @@ namespace MetaObjects.Codegen.Tests;
 
 public sealed class XpkgValueObjectRefsConformanceTests
 {
+    private static readonly Action Proven =
+        Proof.Together("codegen-conformance/xpkg-value-object-refs", 3);
+
     private static string FixtureDir()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -56,6 +59,7 @@ public sealed class XpkgValueObjectRefsConformanceTests
         var ex = Assert.Throws<ModelRefusedException>(() => new EntityGenerator().Generate(Ctx(Load(), mapPackages: false)).ToList());
         Assert.Contains(NameClaims.ERR_NAME_COLLISION, ex.Message);
         Assert.Contains("\"Note\"", ex.Message);
+        Proven();
     }
 
     [Fact]
@@ -70,6 +74,7 @@ public sealed class XpkgValueObjectRefsConformanceTests
         Assert.Contains("System.Collections.Generic.List<global::Acme.Beta.Note>", routes);
         Assert.Contains("System.Collections.Generic.Dictionary<string, global::Acme.Beta.Note>", routes);
         Assert.DoesNotMatch(@"[<\s(]Note[>\s)]", routes);
+        Proven();
     }
 
     [Fact]
@@ -95,5 +100,6 @@ public sealed class XpkgValueObjectRefsConformanceTests
             .Select(d => $"{d.Location.SourceTree?.GetText().Lines[d.Location.GetLineSpan().StartLinePosition.Line].ToString().Trim()} | {d.Id}: {d.GetMessage()} [{sources.FirstOrDefault(f => f.Content == d.Location.SourceTree?.ToString())?.Path}]")
             .ToList();
         Assert.True(errors.Count == 0, "generated code should compile, but got:\n" + string.Join("\n", errors));
+        Proven();
     }
 }

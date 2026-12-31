@@ -37,6 +37,7 @@ public sealed class ApiContractSecretFieldsTphConformanceTest
             object? parsed = string.IsNullOrEmpty(bodyText) ? null : ToObject(JsonNode.Parse(bodyText));
             ApiContractAssertions.AssertResponse(scenario.Name, req, (int)response.StatusCode, parsed);
         }
+        Proof.File(scenarioPath);
     }
 
     public static IEnumerable<object[]> Scenarios() =>

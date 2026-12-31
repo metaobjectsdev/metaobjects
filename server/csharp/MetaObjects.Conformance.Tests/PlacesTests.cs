@@ -52,6 +52,7 @@ public sealed class PlacesTests
         var actual = ScreenMaps.ScreenMap(res.Root);
         Assert.Equal(expected.Places, actual.Places);
         Assert.Equal(expected.Arrows, actual.Arrows);
+        Proof.Case("screen-map-conformance/expected");
     }
 
     [Fact]

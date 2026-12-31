@@ -133,6 +133,8 @@ public class TimersEndpointTests
                 }
             }
             Assert.Equal(35, count);
+            foreach (var c in root.GetProperty("cases").EnumerateArray())
+                Proof.Case($"timers-endpoint-conformance/cases#{c.GetProperty("name").GetString()}");
 
             // Non-GET probes also return 404 (never 405 leaking existence).
             var postResp = await client.PostAsync("/timers", null);

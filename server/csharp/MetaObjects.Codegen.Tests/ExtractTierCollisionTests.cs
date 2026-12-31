@@ -32,6 +32,9 @@ namespace MetaObjects.Codegen.Tests;
 
 public sealed class ExtractTierCollisionTests
 {
+    private static readonly Action Proven =
+        Proof.Together("template-output-render-conformance/xpkg-collision-json", 2);
+
     private static string Corpus()
     {
         var dir = AppContext.BaseDirectory;
@@ -101,6 +104,7 @@ public sealed class ExtractTierCollisionTests
         // "Note" that the compiler would bind to whichever namespace happens to be in scope.
         foreach (var f in parserFiles.Append(extractorFile).Where(f => !f.Path.EndsWith("NoteExtracted.g.cs")))
             Assert.DoesNotMatch(@"(?<![\w.])Note\b(?!>)(?<!<c>Note)", System.Text.RegularExpressions.Regex.Replace(f.Content, @"///.*|<c>Note</c>", ""));
+        Proven();
     }
 
     // Compile + RUN — the strongest proof: each nested VO extracts into ITS OWN shape, never the
@@ -137,6 +141,7 @@ public sealed class ExtractTierCollisionTests
         Assert.Equal("Acme.Beta.Note", fromBeta.GetType().FullName);
         Assert.Equal("BB", fromBeta.GetType().GetProperty("BetaText")!.GetValue(fromBeta));
         Assert.Null(fromBeta.GetType().GetProperty("AlphaText"));
+        Proven();
     }
 
     // ---------------------------------------------------------------------

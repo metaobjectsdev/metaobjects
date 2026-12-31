@@ -81,6 +81,7 @@ public class SharedModelConformanceTests
                     .ToList();
                 Assert.Equal(expected, thrown.Pairs.ToList());
             }
+            Proof.Case($"shared-model-conformance/cases#{caseName}");
             return;
         }
 
@@ -92,5 +93,6 @@ public class SharedModelConformanceTests
         Assert.Equal(expectedManifest, files.Manifest);
         Assert.Equal(input.GetProperty("name").GetString() + ".metaobjects.json", files.ArtifactPath);
         Assert.Equal("metaobjects.pkg.json", files.ManifestPath);
+        Proof.Case($"shared-model-conformance/cases#{caseName}");
     }
 }

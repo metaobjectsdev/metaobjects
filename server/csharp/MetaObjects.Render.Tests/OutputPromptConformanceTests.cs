@@ -100,6 +100,7 @@ public class OutputPromptConformanceTests
                 Assert.False(bad, $"{caseName}: field '{field}' read back as {state}");
             }
         }
+        Proof.File(dir);
     }
 
     // ─── BuildOutputSpec / BuildExtractSchema (mirror the TS runner) ──────────

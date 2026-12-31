@@ -54,6 +54,7 @@ public class ScopeConformanceTests
                 exp.GetProperty("matches").GetBoolean() == Scope.MatchesScope(fqn, compiled),
                 $"{name}: {fqn}");
         }
+        Proof.Case($"scope-conformance/cases#{name}");
     }
 
     // --- Pattern errors: not in the corpus (which is matches-only), so pinned here ---

@@ -18,6 +18,9 @@ namespace MetaObjects.Codegen.Tests;
 /// </summary>
 public class EnumConformanceTests
 {
+    private static readonly Action Proven =
+        Proof.Together("codegen-conformance/enum", 3);
+
     private static string LocateRepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -51,6 +54,7 @@ public class EnumConformanceTests
         var ticket = Assert.Single(files, f => f.Path == "Ticket.g.cs");
         Assert.Contains("public enum TicketStatus { OPEN, PENDING, CLOSED }", ticket.Content);
         Assert.Contains("public TicketStatus", ticket.Content);
+        Proven();
     }
 
     [Fact]
@@ -64,6 +68,7 @@ public class EnumConformanceTests
         var ticket = Assert.Single(files, f => f.Path == "Ticket.g.cs");
         Assert.DoesNotContain("public enum Priority", ticket.Content);
         Assert.Contains("public Priority", ticket.Content);
+        Proven();
     }
 
     [Fact]
@@ -73,5 +78,6 @@ public class EnumConformanceTests
         var ctx = Assert.Single(files);
         // EF stores the enum as its string member name.
         Assert.Contains("HasConversion<string>()", ctx.Content);
+        Proven();
     }
 }

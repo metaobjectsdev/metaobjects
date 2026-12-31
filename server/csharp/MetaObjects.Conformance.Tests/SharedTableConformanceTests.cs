@@ -52,5 +52,6 @@ public class SharedTableConformanceTests
 
         var obj = result.Root.Objects().Single(o => o.Name == "OrderListing");
         Assert.Equal(row.GetProperty("shares").GetBoolean() ? "Order" : null, SharedTable.BaseOf(obj)?.Name);
+        Proof.Case($"shared-table-conformance/cases#{name}");
     }
 }

@@ -81,6 +81,7 @@ public class DependencyConformanceTests : IDisposable
         var results = DependencyResolver.CheckDependencies(resolveDir, cfg!.Dependencies, DependencyResolver.ReadLock(resolveDir));
         var expected = c.GetProperty("expectCheck").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
         Assert.Equal(expected.OrderBy(kv => kv.Key), results.ToDictionary(r => r.Name, r => r.StatusName).OrderBy(kv => kv.Key));
+        Proof.Case($"dependency-conformance/cases#{name}");
     }
 
     [Fact]
@@ -160,6 +161,7 @@ public class DependencyConformanceTests : IDisposable
                 var explicitEx = Assert.Throws<MetaModelException>(() => MetadataLocation.Resolve(explicitDir, _tmp));
                 Assert.Equal(expectError.GetString(), explicitEx.Code.ToString());
             }
+            Proof.Case($"dependency-conformance/cases#{name}");
             return;
         }
 
@@ -178,6 +180,7 @@ public class DependencyConformanceTests : IDisposable
             Assert.Equal(Sorted(expectedArtifacts), Sorted(gotArtifacts));
             AssertArms(c, explicitResolved, name + " (explicit metadata dir)", resolveDir);
         }
+        Proof.Case($"dependency-conformance/cases#{name}");
     }
 
     /// <summary>Dependency artifacts then the project's own files; compared as a set AND by length.</summary>
