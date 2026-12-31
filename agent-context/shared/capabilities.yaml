@@ -1011,6 +1011,7 @@ rows:
       - template-output-render-conformance/runtime-drift
       - template-output-render-conformance/xpkg-collision
       - template-output-render-conformance/xpkg-collision-json
+      - template-output-render-conformance/float-digits
     section: template
     types: [template.output]
     generators: [render-helper]

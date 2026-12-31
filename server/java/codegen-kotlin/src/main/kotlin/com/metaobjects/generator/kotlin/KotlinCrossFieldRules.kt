@@ -506,6 +506,9 @@ object KotlinCrossFieldRules {
             val fName = fn.model
             val fLit = KotlinWriter.str(fName)
             val wireLit = fn.jsonLit
+            // Read the SAFE property name first (the one generated data classes use —
+            // `class` -> `class_`), then the declared raw name, so a class written under it
+            // still works. A failure's path carries the JSON name.
             val escapedProp = fn.property
             val vName = "__f${idx++}"
             val isArray = field.isArrayType
@@ -724,8 +727,10 @@ object KotlinCrossFieldRules {
                 val cls = target.javaClass
                 for (name in names) {
                     try {
-                        val m = cls.getMethod(name)
-                        if (m.parameterCount == 0 && m.declaringClass != Any::class.java) return m.invoke(target)
+                        if (name !in setOf("clone", "finalize", "getClass", "hashCode", "notify", "notifyAll", "toString", "wait")) {
+                            val m = cls.getMethod(name)
+                            if (m.parameterCount == 0) return m.invoke(target)
+                        }
                     } catch (_: NoSuchMethodException) {
                     } catch (e: ReflectiveOperationException) {
                         throw IllegalStateException("failed reading property '" + name + "' on " + cls.name, e)

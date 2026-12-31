@@ -46,6 +46,8 @@ export default defineConfig({
     recordCodecFile({
       filter: (obj) => effectivePackage(obj) === "acme::fleet",
       keys: "literal", // "literal" (default) | "snake_case" | "kebab-case" | "upper_snake" | "pascal"
+      databaseKeys: "include", // "include" (default) | "omit" — exclude increment and uuid primary keys
+      optionalFields: "null", // "null" (default) | "omit" — leave optional fields out instead of writing null
     }),
     jsonSchemaFile({ filter: (obj) => effectivePackage(obj) === "acme::fleet" }),
   ],
@@ -75,6 +77,23 @@ export default defineConfig({
     emitted guards and rewrite the concrete subtype.
   - `parse<Name>KeyValue(text)` / `format<Name>KeyValue(value)` — emitted for objects whose fields
     are all scalars or scalar arrays.
+
+### Generator options
+
+- **`databaseKeys`** — controls how database-generated primary keys are handled. Default `"include"`.
+  - `"include"`: all primary identity fields appear in the codec (type, decode, encode).
+  - `"omit"`: primary key fields with `generation: increment` or `uuid` are excluded from the type,
+    not read on decode, and not written on encode. Useful when the file format does not include
+    database-made keys. Keys with `generation: assigned` or no generation always stay.
+
+- **`optionalFields`** — controls how optional fields without defaults are typed and serialized.
+  Default `"null"`.
+  - `"null"`: optional fields are typed `T | null`, decoded absent values become `null`, and encoded
+    optional fields are written as `null`.
+  - `"omit"`: optional fields are typed `name?: T`, decoded absent or null values are left out, and
+    encode omits them. Works recursively in nested objects and lists. Fields with `@default` are
+    unaffected (they keep their default behavior). In the `changes` argument of `rewrite<Name>`,
+    `null` takes an optional field's key out of the record and `undefined` keeps it as written.
 
 ## Recipes and naming guidance
 

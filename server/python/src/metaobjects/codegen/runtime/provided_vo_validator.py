@@ -238,6 +238,10 @@ def _write_one_validator(
         non_nested_keys = [k for k in spec if k != "nested_target"]
         if not non_nested_keys and nested_vo is None:
             continue
+        # Read the SAFE generated attribute name first (python_field_name: `from` -> `from_`,
+        # `_links` -> `links_`) so a hand-written class matches generated models; fall back to
+        # the declared raw name for classes written before escaping existed. An error
+        # carries the JSON name.
         py_name = python_field_name(f.name)
         wire_name = json_name_of(f)
         if py_name != f.name:

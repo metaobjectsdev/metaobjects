@@ -1600,11 +1600,15 @@ public final class SpringGeneratorSupport {
                 || !enumValues.isEmpty() || nestedVo != null;
             if (!hasAnyRule) continue;
 
+            // Read the SAFE member name first (the one generated records use — `notify` ->
+            // `notify_`), then the declared raw name so a class written under it still works.
+            // A failure's path carries the JSON name.
             SpringNaming.FieldNames fn = SpringNaming.fieldNamesOf(field);
             String wireLit = fn.jsonLit();
             String escapedMember = fn.member();
-            if (!escapedMember.equals(field.getName())) {
-                w.line("Object " + var + " = __readProvidedProp(__v, \"" + escapeJavaString(escapedMember) + "\", " + fLit + ");");
+            if (!escapedMember.equals(fName)) {
+                w.line("Object " + var + " = __readProvidedProp(__v, \"" + escapeJavaString(escapedMember)
+                    + "\", " + fLit + ");");
             } else {
                 w.line("Object " + var + " = __readProvidedProp(__v, " + fLit + ");");
             }
@@ -1810,8 +1814,10 @@ public final class SpringGeneratorSupport {
                 Class<?> cls = target.getClass();
                 for (String name : names) {
                     try {
-                        java.lang.reflect.Method m = cls.getMethod(name);
-                        if (m.getParameterCount() == 0 && m.getDeclaringClass() != Object.class) return m.invoke(target);
+                        if (!java.util.Set.of("clone", "finalize", "getClass", "hashCode", "notify", "notifyAll", "toString", "wait").contains(name)) {
+                            java.lang.reflect.Method m = cls.getMethod(name);
+                            if (m.getParameterCount() == 0) return m.invoke(target);
+                        }
                     } catch (NoSuchMethodException ignored) {
                     } catch (ReflectiveOperationException e) {
                         throw new IllegalStateException("failed reading property '" + name + "' on " + cls.getName(), e);

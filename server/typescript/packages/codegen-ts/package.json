@@ -26,6 +26,11 @@
       "types": "./dist/templates/zod-validators.d.ts",
       "default": "./dist/templates/zod-validators.js"
     },
+    "./templates/date-time-regex": {
+      "bun": "./src/templates/date-time-regex.ts",
+      "types": "./dist/templates/date-time-regex.d.ts",
+      "default": "./dist/templates/date-time-regex.js"
+    },
     "./templates/entity-file": {
       "bun": "./src/templates/entity-file.ts",
       "types": "./dist/templates/entity-file.d.ts",

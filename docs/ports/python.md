@@ -770,14 +770,13 @@ package.
 **What your Python class must provide.** Export either a standard-library `@dataclass` or a plain
 Pydantic `BaseModel` under the declared short name with typed attributes matching the model's
 field names (keyword construction and attribute access; no `Field(...)` constraints and no
-MetaObjects imports needed). For fields Python cannot name directly — a keyword such as `from` or
-a leading underscore such as `_links` — name the Python attribute with a trailing underscore
-(`from_`, `links_`), matching what MetaObjects generates on its own model classes (and keep the
-JSON wire name as the alias if using Pydantic). The generated `@provided` validator reads the
-escaped attribute (`from_`, `links_`) first and falls back to the raw model name if an existing
-hand-written class sets it dynamically (for example via `setattr`). Model validation still runs on
-the `@provided` value object's fields via Pydantic `@field_validator` / `AfterValidator` helpers.
-See [Field types — Externally provided value objects](../features/field-types.md#externally-provided-value-objects-provided)
+MetaObjects imports needed). Generated model classes name a field Python cannot use as an attribute
+(a keyword such as `from`, or a leading underscore such as `_links`) with a trailing underscore
+(`from_`, `links_`) and keep the JSON name as the wire alias. The generated `@provided` validator
+reads each field under that safe attribute name first (`getattr(v, "from_")`) and falls back to
+the declared name (`getattr(v, "from", None)`), so a hand-written class satisfies it under either
+naming. Model validation still runs on the `@provided` value object's fields via
+Pydantic `@field_validator` / `AfterValidator` helpers. See [Field types — Externally provided value objects](../features/field-types.md#externally-provided-value-objects-provided)
 for the cross-language guide.
 
 ### REST collection segments and reverse finders

@@ -1757,6 +1757,7 @@
    "capability": "Document and email rendering",
    "cases": [
     "template-output-render-conformance/drift",
+    "template-output-render-conformance/float-digits",
     "template-output-render-conformance/meta",
     "template-output-render-conformance/nested",
     "template-output-render-conformance/runtime-drift",

@@ -204,6 +204,16 @@ impl Ty {
             _ => None,
         }
     }
+
+    /// Whether this type is `f32` or a map of `f32`, so a field of it serializes with
+    /// `meta_support::wire::float`.
+    pub fn has_float(&self) -> bool {
+        match self {
+            Ty::Prim("f32") => true,
+            Ty::Map(inner) => inner.has_float(),
+            _ => false,
+        }
+    }
 }
 
 /// What a field holds, by its metamodel subtype.
