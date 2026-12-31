@@ -75,6 +75,14 @@ export interface CapabilityRow {
   notAGap?: boolean;
   /** The requirements-ledger nodes the row covers (a node name, or a dotted suffix of its address). */
   requirements?: string[];
+  /** The shared test cases that prove it (ADR-0077), as patterns under `fixtures/`. */
+  proof?: string[];
+  /** Why a language does not pass them all, keyed by language or a comma-separated list. */
+  gaps?: Record<string, unknown>;
+  /** The `.metaobjects/config.json` settings it answers to, dotted. */
+  settings?: string[];
+  /** The tool commands it answers to. */
+  commands?: string[];
 }
 
 export interface CapabilityList {
@@ -84,6 +92,8 @@ export interface CapabilityList {
   noCapability: Record<string, string>;
   /** Live L3/L4 ledger promises no row covers, each with the reason. */
   uncoveredRequirements: Record<string, string>;
+  /** Corpora, settings and commands that are no feature of their own, each with the reason. */
+  noFeature?: Partial<Record<"corpora" | "settings" | "commands", Record<string, string>>>;
 }
 
 export interface GeneratorManifest {
@@ -100,7 +110,7 @@ export interface TypeRegistryEntry {
 
 const ROW_KEYS = new Set([
   "id", "capability", "section", "types", "generators", "ports", "evidence", "aliases", "hunt",
-  "whenMissing", "notAGap", "requirements",
+  "whenMissing", "notAGap", "requirements", "proof", "gaps", "settings", "commands",
 ]);
 
 export function loadCapabilityList(contentRoot: string): CapabilityList {
@@ -111,6 +121,7 @@ export function loadCapabilityList(contentRoot: string): CapabilityList {
     unlisted: raw.unlisted ?? {},
     noCapability: raw.noCapability ?? {},
     uncoveredRequirements: raw.uncoveredRequirements ?? {},
+    noFeature: raw.noFeature ?? {},
   };
 }
 

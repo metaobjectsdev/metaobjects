@@ -1,0 +1,175 @@
+// The check that every language has an answer for every feature (scripts/port-answers.mjs,
+// ADR-0077). A language's answer comes from its own test run, so what is pinned here is which
+// combinations of proof lines and gaps stop, and that nobody can type the answer "works".
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { answerFor, expandProof, gapProblems, joinAnswers, readProofLines, unnamedCases, unnamedFolders } from "./port-answers.mjs";
+
+const created: string[] = [];
+afterAll(() => { for (const d of created) rmSync(d, { recursive: true, force: true }); });
+
+function tree(files: Record<string, string>): string {
+  const root = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), "port-answers-"));
+  created.push(root);
+  for (const [rel, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, rel)), { recursive: true });
+    writeFileSync(join(root, rel), body);
+  }
+  return root;
+}
+
+const CORPUS = {
+  "template/README.md": "",
+  "template/shared.json": "{}",
+  "template/root/meta.json": "{}",
+  "template/docs-view/meta.json": "{}",
+  "api/append-only/meta.json": "{}",
+  "api/append-only/scenarios/create-201.yaml": "",
+  "api/append-only/scenarios/delete-405.yaml": "",
+  "migrations/add-column.yaml": "",
+  "migrations/states/one.json": "{}",
+  "list-query/cases.json": JSON.stringify({ cases: [{ name: "eq" }, { name: "in" }] }),
+  "naming/expected.json": "{}",
+};
+
+describe("which cases a proof pattern names", () => {
+  const fixtures = tree(CORPUS);
+
+  test("the case folders, not the shared files beside them", () => {
+    expect(expandProof(fixtures, "template/*")).toEqual(["template/docs-view", "template/root"]);
+  });
+  test("the case files of a folder that holds only files", () => {
+    expect(expandProof(fixtures, "api/append-only/scenarios/*")).toEqual([
+      "api/append-only/scenarios/create-201", "api/append-only/scenarios/delete-405",
+    ]);
+  });
+  test("files of one extension, where folders sit beside them", () => {
+    expect(expandProof(fixtures, "migrations/*.yaml")).toEqual(["migrations/add-column"]);
+  });
+  test("a prefix", () => {
+    expect(expandProof(fixtures, "template/docs-*")).toEqual(["template/docs-view"]);
+  });
+  test("the named entries of a case file", () => {
+    expect(expandProof(fixtures, "list-query/cases.json#*")).toEqual(["list-query/cases#eq", "list-query/cases#in"]);
+  });
+  test("one whole file", () => {
+    expect(expandProof(fixtures, "naming/expected.json")).toEqual(["naming/expected"]);
+  });
+  test("nothing, when nothing is there", () => {
+    expect(expandProof(fixtures, "gone/*")).toEqual([]);
+    expect(expandProof(fixtures, "naming/gone.json")).toEqual([]);
+  });
+  test("a new case beside a named one is reported until a row names it", () => {
+    expect(unnamedCases(fixtures, ["template/root"])).toEqual(["template/docs-view"]);
+    expect(unnamedCases(fixtures, ["template/root", "template/docs-*"])).toEqual([]);
+  });
+});
+
+const CASES = ["t/a", "t/b"];
+const answer = (passed: string[], gap?: object) =>
+  answerFor({ id: "template", language: "rust", cases: CASES, passed: new Set(passed), gap: gap as never });
+
+describe("the answer for one feature in one language", () => {
+  test("every case passed and no gap: works", () => {
+    expect(answer(CASES)).toEqual({ state: "works" });
+  });
+  test("a hidden gap stops, naming the feature and the language", () => {
+    expect(answer([]).problem).toBe(
+      "template: no answer for rust. 0 of 2 shared cases passed in rust, first not run: t/a. Run them, or write why not under gaps.");
+  });
+  test("a written gap is the answer", () => {
+    expect(answer([], { state: "missing", why: "Not built." })).toEqual({ state: "missing" });
+  });
+  test("a gap whose cases all passed is out of date", () => {
+    expect(answer(CASES, { state: "missing", why: "Not built." }).problem).toBe(
+      "template: rust is listed as missing, but 2 of 2 shared cases passed in rust. Remove the gap.");
+  });
+  test("partly must name exactly the cases that did not run", () => {
+    expect(answer(["t/a"], { state: "partly", why: "No b.", without: ["t/b"] })).toEqual({ state: "partly" });
+    expect(answer(["t/a"], { state: "partly", why: "No b.", without: ["t/a"] }).problem).toBe(
+      "template: rust is listed as partly, but the cases that did not run are not the ones listed: t/b");
+  });
+  test("a missing feature with some cases passing is partly there", () => {
+    expect(answer(["t/a"], { state: "missing", why: "Not built." }).problem).toContain("1 of 2 shared cases passed");
+  });
+});
+
+describe("what a gap may say", () => {
+  test("nobody can write works", () => {
+    expect(gapProblems("template", "rust", { state: "works", why: "It does." })).toEqual([
+      'template: "works" cannot be written for rust. Only a test run gives that answer.',
+    ]);
+  });
+  test("a reason is required, and so is a known state", () => {
+    expect(gapProblems("template", "rust", { state: "missing", why: " " })).toEqual(["template: rust has a gap with no reason"]);
+    expect(gapProblems("template", "rust", { state: "maybe", why: "x" })[0]).toContain('unknown state "maybe"');
+  });
+  test("only partly lists cases, and it must", () => {
+    expect(gapProblems("template", "rust", { state: "partly", why: "x" })[0]).toContain("without");
+    expect(gapProblems("template", "rust", { state: "missing", why: "x", without: ["t/a"] })[0]).toContain("without");
+  });
+  test("a complete gap has no problems", () => {
+    expect(gapProblems("template", "rust", { state: "missing", why: "Not built." })).toEqual([]);
+  });
+});
+
+describe("the proof lines a test run left", () => {
+  test("read from every artifact folder, per language", () => {
+    const dir = tree({ "a/rust.tsv": "rust\tt/a\n", "b/deep/rust.tsv": "rust\tt/a\nrust\tt/b\n", "b/java.tsv": "kotlin\tt/a\n" });
+    const { passed, problems } = readProofLines(dir, new Set(CASES));
+    expect(problems).toEqual([]);
+    expect([...(passed.get("rust") ?? [])].sort()).toEqual(CASES);
+    expect([...(passed.get("kotlin") ?? [])]).toEqual(["t/a"]);
+    expect(passed.get("java")).toBeUndefined();
+  });
+  test("a line naming no known case or language is an error, never ignored", () => {
+    const dir = tree({ "x.tsv": "rust\tt/typo\ngo\tt/a\nrust t/a\n" });
+    expect(readProofLines(dir, new Set(CASES)).problems).toHaveLength(3);
+  });
+});
+
+describe("the whole list joined with one run", () => {
+  const row = (gaps: object) => ({ id: "template", capability: "Templates", cases: CASES, gaps: gaps as never });
+  const ran = (entries: Record<string, string[]>) => new Map(Object.entries(entries).map(([k, v]) => [k, new Set(v)]));
+
+  test("only the languages that ran are judged", () => {
+    const { problems, answers } = joinAnswers([row({})], ran({ java: CASES }), ["java"]);
+    expect(problems).toEqual([]);
+    expect(answers.get("template")).toEqual({ java: "works" });
+  });
+  test("a language that ran and left no proof line stops", () => {
+    expect(joinAnswers([], ran({}), ["rust"]).problems).toEqual(["rust: its tests ran, but left no proof lines"]);
+  });
+  test("Kotlin may answer through Java, and only while Java's own proof is complete", () => {
+    const through = row({ kotlin: { through: "java" } });
+    expect(joinAnswers([through], ran({ java: CASES, kotlin: ["x"] }), ["java", "kotlin"]).answers.get("template"))
+      .toEqual({ java: "works", kotlin: "works" });
+    expect(joinAnswers([through], ran({ java: ["t/a"], kotlin: ["x"] }), ["java", "kotlin"]).problems).toContain(
+      "template: kotlin answers through java, whose own proof is not complete.");
+  });
+  test("a row not yet joined to a test is reported, not stopped", () => {
+    const { problems, unjoined } = joinAnswers([{ id: "new", capability: "New", cases: [], gaps: {} }], ran({ rust: ["x"] }), ["rust"]);
+    expect(problems).toEqual([]);
+    expect(unjoined).toEqual(["new"]);
+  });
+});
+
+describe("answering through another language", () => {
+  test("only Kotlin, and only through Java", () => {
+    expect(gapProblems("t", "kotlin", { through: "java" })).toEqual([]);
+    expect(gapProblems("t", "rust", { through: "java" })[0]).toContain("only kotlin may answer through java");
+    expect(gapProblems("t", "kotlin", { through: "typescript" })[0]).toContain("only kotlin may answer through java");
+  });
+});
+
+describe("a shared test folder no row names", () => {
+  test("a corpus and a nested scenarios folder are each found", () => {
+    const fixtures = tree(CORPUS);
+    expect(unnamedFolders(fixtures, ["template/*", "migrations/*.yaml", "list-query/cases.json#*"], ["naming"]))
+      .toEqual(["api/append-only/scenarios"]);
+    expect(unnamedFolders(fixtures, ["template/*", "api/append-only/scenarios/*"], []))
+      .toEqual(["list-query", "migrations", "naming"]);
+  });
+});
