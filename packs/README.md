@@ -6,7 +6,7 @@ that is not part of core, built and versioned as if it were its own repository
 
 **To use one, install it from npm**, for example `npm install --save-dev @metaobjectsdev/pack-compose`. Generating
 needs Node.js on the machine that generates, whatever language your app is written in. For the deployment packs,
-follow [Generate a deployment](../docs/features/deployments.md). `railway` and `files` are `preview`, the others `stable`
+follow [Generate a deployment](../docs/features/deployments.md). `railway`, `files` and `terraform-aws` are `preview`, the others `stable`
 ([Stability labels](../docs/features/stability-labels.md)). The rest of this page is
 for people who work on a pack.
 
@@ -19,6 +19,7 @@ for people who work on a pack.
 | [`compose`](compose/README.md) | no vocabulary; a Docker Compose project per environment, system and target whose platform's emitter is `compose`: PostgreSQL, Valkey and volumes, the apps with the names contract's variables, each process of an app as a service with its command, port, health check, stop time and restart rule, and a provisioning script setting up roles, users and passwords from the grants; a `compose.test.yaml` for a throwaway test environment; a control script (start, stop, restart, pause, resume, status, logs) | `delivery` | TypeScript |
 | [`systemd`](systemd/README.md) | no vocabulary; for each target whose platform's emitter is `systemd`, unit files and timers for its services and jobs and a deploy script per app (release directories, migration, symlink swap, health check, rollback), on a server's system units or a workstation's user units; a `provision.sh` and backup timer per resource kept there (a PostgreSQL database in the host's cluster, a SQLite file, a volume); a control script (start, stop, restart, pause, resume, status, logs) | `delivery` | TypeScript |
 | [`cloudflare`](cloudflare/README.md) | no vocabulary; for each Cloudflare account a target names, on a platform whose emitter is `wrangler`: a `wrangler.jsonc` per Worker with its D1, KV, R2 and queue bindings from the grants and the names contract's variables, Pages projects for static clients, token-scoped deploy, secret sync and doctor scripts, an unexpressed-facts list and a deploy skill; a control script (status, logs, and pause and resume of queue delivery; not tried on Cloudflare) | `delivery`, `config` | TypeScript |
+| [`terraform-aws`](terraform-aws/README.md) | no vocabulary; for each target whose platform's emitter is `terraform`, a Terraform stack per environment and system on AWS: lookups of the network, load balancer, state bucket and deploy role, and the Aurora clusters, S3 buckets and SQS queues the system's apps share; an unexpressed-facts list. No services, jobs or roles yet; never run on a real AWS account; not on npm | `delivery` | TypeScript |
 
 An independent pack is not in the default bundle. A project opts in by naming its provider. It is
 never in `fixtures/registry-conformance/expected-registry.json` and never moves
