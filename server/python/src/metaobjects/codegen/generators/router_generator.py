@@ -694,14 +694,6 @@ def _frozen_strip_step(entity: MetaObject) -> BodyStep:
     return _write_frozen_strip if _frozen_names(entity) else _no_step
 
 
-#: 1.2.1 security fix. The request body cut down to what the input model validated, emitted
-#: once per writable router. 1.2.0 validated the body and then handed the RAW body to the
-#: repository, so a client-sent server-generated id, a ``readOnly`` field or a name the entity
-#: does not declare (an ``isAdmin``) reached the write. Pydantic ignores a key a model does not
-#: declare, and the input models leave out every field a client may not set, so keeping only
-#: the keys the model validated (at every depth: a nested value object included) drops all of
-#: them silently, as the TypeScript routes do. The values stay the body's own (decimal-exact)
-#: values, so a repository receives the same value types as in 1.2.0.
 def _reaches_aliased_field(obj: MetaObject, seen: frozenset[str] = frozenset()) -> bool:
     """True iff *obj*, or a value object it embeds at any depth, has an aliased field."""
     seen = seen | {_effective_fqn(obj)}
@@ -715,6 +707,14 @@ def _reaches_aliased_field(obj: MetaObject, seen: frozenset[str] = frozenset()) 
     return False
 
 
+#: 1.2.1 security fix. The request body cut down to what the input model validated, emitted
+#: once per writable router. 1.2.0 validated the body and then handed the RAW body to the
+#: repository, so a client-sent server-generated id, a ``readOnly`` field or a name the entity
+#: does not declare (an ``isAdmin``) reached the write. Pydantic ignores a key a model does not
+#: declare, and the input models leave out every field a client may not set, so keeping only
+#: the keys the model validated (at every depth: a nested value object included) drops all of
+#: them silently, as the TypeScript routes do. The values stay the body's own (decimal-exact)
+#: values, so a repository receives the same value types as in 1.2.0.
 def _write_validated_input(w: PyWriter, *, aliased: bool = False) -> None:
     w.gap()
     if aliased:
