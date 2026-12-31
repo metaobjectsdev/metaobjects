@@ -6,7 +6,8 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 - **The pack is `stable`** ([Stability labels](../../docs/features/stability-labels.md)). Apps of a downstream consumer run on it.
 - **New: `rollback.sh`.** `bash rollback.sh <environment> [<version, commit or id> | --list]` deploys an older Worker version or Pages
-  production deployment again and asks its domains. It has not been tried on Cloudflare itself.
+  production deployment again and asks its domains. You name it: Cloudflare does not say which release was healthy, so with no
+  name the script lists the releases it could be and exits 2. It has not been tried on Cloudflare itself.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 - The README's settings example is accepted: `compatibilityFlags` is a comma-separated string, not a list.
 - **Requires `pack-delivery` 0.2** (`>=0.2.0 <0.3.0`) and `pack-config` 0.2. Upgrade the packs you use together.

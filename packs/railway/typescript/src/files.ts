@@ -739,7 +739,7 @@ function rollbackSh(project: Project, dir: string): string {
       [
         "Goes back to an earlier release of one service: Railway starts the image it kept of it, with the",
         "variables it had then, and builds nothing. With no version it takes the release before the running",
-        "one; `--list` shows them. A project with several services needs --service. Exit 0: the older release",
+        "one whose latest start did not fail; `--list` shows them. A project with several services needs --service. Exit 0: the older release",
         "runs and is healthy. 1: it does not, or there is none. 2: wrong use.",
         ROLLBACK_NOTE,
         "It follows Railway's documentation and its public API, and has not been tried on Railway.",
@@ -848,7 +848,7 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
           `## ${ROLLBACK_SECTION}`,
           "",
           `\`${script(FILE_ROLLBACK)} <environment>${names.length === 1 ? "" : " --service <service>"}\` starts the release before the running one again and waits`,
-          "until it is healthy. `--list` shows the releases Railway lists; name one by its version, its commit or its id",
+          "until it is healthy; one whose latest start failed is not chosen. `--list` shows the releases Railway lists; name one by its version, its commit or its id",
           "to go back to it. Railway keeps an old image for some hours or days, by your plan",
           "(https://docs.railway.com/pricing/plans#image-retention-policy). For an older release, check out its commit",
           `and run \`${FILE_DEPLOY}\`, or for an image set its tag and run \`${FILE_DEPLOY}\`.`,

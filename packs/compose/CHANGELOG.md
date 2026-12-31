@@ -9,7 +9,8 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   not start or is not healthy, it starts the last good one again, waits until that is healthy, names both and exits 1.
   With no earlier good release it says so and leaves what it started, as before.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
-- **New: `rollback.sh`.** `bash rollback.sh [<version, commit or image> | --list]` goes back to a kept release by hand. It builds and
+- **New: `rollback.sh`.** `bash rollback.sh [<version, commit or image> | --list]` goes back to a kept release by hand. With no name it
+  starts the newest good release that does not run now and that no rollback has left. It builds and
   migrates nothing. The project's `README.md` says how to go back when the newer release changed a table.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 - Releases deployed before this version are not kept: the first `deploy.sh` that passes keeps the first one.

@@ -481,20 +481,25 @@ bash $D/web/control.sh status
 
 Every platform has the same script beside `deploy.sh`:
 
-| Platform | The release before | One you name | The list |
+| Platform | The last good release | One you name | The list |
 |---|---|---|---|
 | Docker Compose, systemd | `bash $D/rollback.sh` | `bash $D/rollback.sh <version or commit>` | `bash $D/rollback.sh --list` |
-| Railway, Cloudflare | `bash …/rollback.sh production` | `bash …/rollback.sh production <version or commit>` | `bash …/rollback.sh production --list` |
+| Railway | `bash …/rollback.sh production` | `bash …/rollback.sh production <version or commit>` | `bash …/rollback.sh production --list` |
+| Cloudflare | not chosen for you | `bash …/rollback.sh production <version or commit>` | `bash …/rollback.sh production --list` |
+
+With no name, the script starts the newest release that passed its health check, does not run now and was not left by an
+earlier rollback. When there is none it says so and changes nothing. Cloudflare does not say which release was healthy,
+so there `rollback.sh production` changes nothing, lists the releases to name one of and exits 2.
 
 For systemd it is `$D/web/rollback.sh`, one for each app. On Railway add `--service <service>` when there are several.
 
-It starts a release the platform still has, builds nothing, waits until it is healthy, and exits 1 when it is not. Run
-it again to go further back. For a release that is no longer kept, check out its commit and deploy it. After going back,
+It starts a release the platform still has, builds nothing, waits until it is healthy, and exits 1 when it is not. On
+Compose, systemd and Railway, run it again to go further back. For a release that is no longer kept, check out its commit and deploy it. After going back,
 fix the code before the next `deploy.sh`: that deploys what the checkout says.
 
 **When an update fails its health check**, nobody has to run it. Compose and systemd start the last good release again.
 On Railway a release that is not healthy never takes over, except for a service with a volume. On Cloudflare the new
-version stays: run `rollback.sh`.
+version stays: run `rollback.sh` and name the release to go back to.
 
 ### When the update changed a table
 

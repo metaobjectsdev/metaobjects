@@ -1089,6 +1089,9 @@ function upUnlessHeld(p: Project, running: readonly ControlledService[]): string
 const checkWords = (c: HealthCheck, path: (s: string) => string): string =>
   `${path(c.service)} ${c.copies} ${c.seconds} ${c.page !== undefined ? `${c.page.port} ${path(c.page.path)}` : c.command !== undefined ? "cmd -" : "-"}`;
 
+/** The services whose restart rule control.sh stop turns off, so that a start has to put it back. */
+const restartedOnFailure = (p: Project): string[] => servicesOf(p).flatMap((a) => (copiesOf(a) < 1 ? [] : a.units.filter(forgetsAStop).map((u) => u.service)));
+
 /** The apps a rollback starts: each process that keeps running. */
 const rolledBack = (p: Project): ControlledService[] => controlled(p).filter((s) => s.kind === "service");
 
@@ -1104,8 +1107,8 @@ function rollbackSh(p: Project): string {
     "#",
     `#   ${ROLLBACK_USAGE}`,
     "#",
-    "# With no argument: the release before the last good one. deploy.sh keeps each release that passed its health",
-    `# checks (--keep), the last ${KEPT_RELEASES} of them, and goes back by itself when a new one does not (--after-failure).`,
+    "# With no argument: the newest kept release that does not run now and that no rollback has left. deploy.sh keeps each release",
+    `# that passed its health checks (--keep), the last ${KEPT_RELEASES} of them, and goes back by itself when a new one does not (--after-failure).`,
     "# Every variable README.md lists must be set. Exit 0: the older release runs and is healthy. 1: not. 2: wrong use.",
     "#",
     `# Needs: docker${running.some((s) => s.page !== undefined) ? ", and curl on the machine Docker runs on" : ""}.`,
@@ -1115,6 +1118,7 @@ function rollbackSh(p: Project): string {
         services: names,
         checks: healthChecks(p).map((c) => checkWords(c, (x) => x)),
         waits: waitedFor(p).filter((s) => names.includes(s)),
+        restarts: restartedOnFailure(p).filter((s) => names.includes(s)),
         images: p.apps.filter((a) => served(a) && !isJob(a) && copiesOf(a) > 0).map((a) => {
           const { variable, shell } = imageOf(p, a);
           return { service: a.service, image: shell, ...(variable !== undefined ? { variable } : {}) };
@@ -1132,7 +1136,7 @@ function deploySh(p: Project, hasProvision: boolean, send: SnapshotStep | undefi
   const services = waitedFor(p);
   const checks = healthChecks(p);
   const pages = checks.some((c) => c.page !== undefined);
-  const resumed = servicesOf(p).flatMap((a) => (copiesOf(a) < 1 ? [] : a.units.filter(forgetsAStop).map((u) => u.service)));
+  const resumed = restartedOnFailure(p);
   const running = rolledBack(p);
   const starts = services.length > 0 || servicesOf(p).length > 0;
   const images = pinImages(p);
@@ -1471,13 +1475,16 @@ function rollbackReadme(p: Project, databases: readonly Database[]): string[] {
     `## ${ROLLBACK_SECTION}`,
     "",
     "```bash",
-    "bash rollback.sh                  # the release before the last good one",
+    "bash rollback.sh                  # the newest good release that does not run now",
     "bash rollback.sh <version>        # or a commit, or an image as --list shows it",
     "bash rollback.sh --list           # the releases kept",
     "```",
     "",
     `\`deploy.sh\` keeps each release that passed its health checks, the last ${KEPT_RELEASES} of them. When a new one does not start or is not healthy, it starts the last good one again,`,
     "checks its health, names both and exits with an error. With no earlier good release it says so and leaves things as they are.",
+    "",
+    "With no name, `rollback.sh` starts the newest kept release that does not run now, was not left by an earlier rollback and has not failed a later start.",
+    "When there is none it says so and changes nothing. Any kept release can be named.",
     "",
     "A release is the exact image of each app, its version and the Compose file it ran with. The variables below come from your environment, as for `deploy.sh`.",
     `Each is an empty volume \`${p.name}-release-<time>\` on the Docker host, so it is the same from any checkout; no password is in it. \`docker volume prune --all\` removes them.`,

@@ -308,7 +308,7 @@ live("a server: deploys, swaps, rolls back on a failing health check, and prunes
   const rollback = (...args: string[]): Result => run("bash", [join(repo, SERVER, "api/rollback.sh"), ...args], { env: viaSsh() });
   expect(ok(rollback("--list")).split("\n")).toEqual([expect.stringMatching(new RegExp(`\\(commit ${two.slice(0, 12)}\\), deployed .*, running$`)), expect.stringMatching(new RegExp(`\\(commit ${one.slice(0, 12)}\\), deployed .*Z$`))]);
   const unknown = rollback("9.9.9");
-  expect([unknown.status, unknown.out.includes("9.9.9 is not kept here. No such earlier release is kept, so nothing was changed.")]).toEqual([1, true]);
+  expect([unknown.status, unknown.out.includes("9.9.9 is not kept here. No such release to go back to is kept, so nothing was changed.")]).toEqual([1, true]);
   expect(ok(rollback())).toContain(`rolled back: release 1.0.0 (commit ${one.slice(0, 12)}) is running and passed its health checks.`);
   expect(answer()["RELEASE_COMMIT"]).toBe(one);
   expect(rollback().status).toBe(1); // nothing before it

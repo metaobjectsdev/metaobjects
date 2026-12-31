@@ -93,14 +93,16 @@ fi
 
 name="~{NAMES[~{chosen[0]}]}" kind="~{KINDS[~{chosen[0]}]}" limit="~{LIMITS[~{chosen[0]}]}" pages="~{PAGES[~{chosen[0]}]}"
 all="$(deployments "$name")" || { echo "$name: Railway did not list its deployments" >&2; exit 1; }
-seen="" now="" now_id="" ids=() rows=() last=0
+seen="" now="" now_id="" ids=() rows=() last=0 healthy=$'\n' unhealthy=$'\n'
 while IFS=$'\t' read -r id status at release version commit; do
   [ -n "$id" ] || continue
   [ -n "$seen" ] || seen="$id"
   case "$status" in
     ${UNDER_WAY}) echo "$name: a deployment is on its way ($status): go back once it has ended. Nothing was changed." >&2; exit 1 ;;
-    SUCCESS | SLEEPING | CRASHED) if [ -z "$now" ]; then now="$release" now_id="$id"; fi ;;
-    REMOVED | REMOVING) ;;
+    SUCCESS | SLEEPING | CRASHED) if [ -z "$now" ]; then now="$release" now_id="$id"; fi; healthy+="$release"$'\n' ;;
+    REMOVED | REMOVING) healthy+="$release"$'\n' ;;
+    # A release whose latest start failed is not chosen by itself.
+    FAILED) [[ "$healthy" == *$'\n'"$release"$'\n'* ]] || unhealthy+="$release"$'\n'; continue ;;
     *) continue ;; # it never ran
   esac
   ids+=("$id")
@@ -112,7 +114,7 @@ goal=""
 for i in "~{!ids[@]}"; do
   IFS=$'\t' read -r release version commit <<<"~{rows[$i]}"
   if [ -z "$WANTED" ]; then
-    if [ -n "$now" ] && [ "$i" -ge "$last" ]; then goal="~{ids[$i]}"; fi
+    if [ -n "$now" ] && [ "$i" -ge "$last" ] && [[ "$unhealthy" != *$'\n'"$release"$'\n'* ]]; then goal="~{ids[$i]}"; fi
   elif [ "$WANTED" = "~{ids[$i]}" ] || [ "$WANTED" = "$version" ] || [ "$WANTED" = "$release" ]; then
     goal="~{ids[$i]}"
   elif [ "~{#WANTED}" -ge 7 ] && [[ "$commit" == "$WANTED"* ]]; then

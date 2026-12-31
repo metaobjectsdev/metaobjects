@@ -6,7 +6,8 @@
 #
 #   bash rollback.sh [<version, commit or tag> | --list]
 #
-# With no argument: the release before the running one. deploy.sh goes back by itself when a new release is not healthy.
+# With no argument: the newest release that passed its health checks, does not run now and that no rollback has left.
+# deploy.sh goes back by itself when a new release is not healthy.
 # Exit 0: the older release runs and is healthy, or --list printed. 1: not. 2: wrong use.
 set -euo pipefail
 NAME='beacon-development-api'

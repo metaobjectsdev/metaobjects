@@ -44,12 +44,12 @@ function apiSh(keysAxi: boolean): string[] {
   ];
 }
 
-/** Sets "releases": one line per release, the newest first: its id, version, commit, time, and where it stands to the running one. */
+/** Sets "releases": one line per release, the newest first: its id, version, commit, time, and whether it or its commit runs. */
 function releasesSh(pages: boolean): string[] {
   const place = [
     "  | sort_by(.at) | reverse",
     "  | (map(select(.id == $running))[0] // map(select(.at <= $at))[0]) as $now",
-    '  | .[] | [.id, .version, .commit, .at, (if $now == null then "unknown" elif .id == $now.id then "running" elif .at > $now.at then "newer" else "older" end)] | @tsv',
+    '  | .[] | [.id, .version, .commit, .at, (if $now != null and .id == $now.id then "running" elif $now != null and .commit != "-" and .commit == $now.commit then "same" else "other" end)] | @tsv',
   ];
   return pages
     ? [
@@ -98,16 +98,24 @@ export function rollbackBody(s: RollbackShape): string[] {
     "  exit 0",
     "fi",
     "",
-    'chosen="" running=""',
+    'if [ -z "$WANTED" ]; then',
+    "  # Cloudflare keeps no record of which release was healthy, so none is chosen here. The same commit deployed twice is one release.",
+    '  others=""',
+    "  while IFS=$'\\t' read -r id version commit at place; do",
+    '    [ "$place" != other ] || others+="$(title), deployed $at, $id"$\'\\n\'',
+    '  done <<<"$releases"',
+    '  if [ -z "$others" ]; then',
+    '    echo "$NAME: no other release was found, so nothing was changed. For an older one, check out its commit and run deploy.sh." >&2',
+    "    exit 1",
+    "  fi",
+    `  echo "$NAME: nothing was changed: Cloudflare does not say which release was healthy, so name one of these: bash $0 $ENVIRONMENT <version, commit or id>" >&2`,
+    `  printf '%s' "$others" >&2`,
+    "  exit 2",
+    "fi",
+    'chosen=""',
     "while IFS=$'\\t' read -r id version commit at place; do",
     '  [ -n "$id" ] || continue',
-    '  [ "$place" != running ] || running="$commit"',
-    '  if [ -z "$WANTED" ]; then',
-    "    # The same commit deployed twice is one release.",
-    s.pages
-      ? '    if [ "$place" = older ] && { [ "$commit" = - ] || [ "$commit" != "$running" ]; }; then chosen="$id"; fi'
-      : '    if [ "$place" = older ] && [ "$commit" != "$running" ]; then chosen="$id"; fi',
-    '  elif [ "$WANTED" = "$id" ] || [ "$WANTED" = "$version" ]; then',
+    '  if [ "$WANTED" = "$id" ] || [ "$WANTED" = "$version" ]; then',
     '    chosen="$id"',
     '  elif [ "${#WANTED}" -ge 7 ] && [[ "$commit" == "$WANTED"* ]]; then',
     '    chosen="$id"',
@@ -115,7 +123,7 @@ export function rollbackBody(s: RollbackShape): string[] {
     '  [ -z "$chosen" ] || break',
     'done <<<"$releases"',
     'if [ -z "$chosen" ]; then',
-    `  echo "$NAME: \${WANTED:+$WANTED is not among the releases Cloudflare lists. }No \${WANTED:+such }earlier release was found, so nothing was changed. The listed ones: bash $0 $ENVIRONMENT --list. For an older one, check out its commit and run deploy.sh." >&2`,
+    `  echo "$NAME: $WANTED is not among the releases Cloudflare lists, so nothing was changed. The listed ones: bash $0 $ENVIRONMENT --list. For an older one, check out its commit and run deploy.sh." >&2`,
     "  exit 1",
     "fi",
     'if [ "$place" = running ]; then echo "$NAME: $(title) is what runs already: nothing was changed"; exit 0; fi',

@@ -24,12 +24,13 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 ## Go back a version
 
 ```bash
-bash rollback.sh                  # the release before the running one
+bash rollback.sh                  # the newest good release that does not run now
 bash rollback.sh <version>        # or a commit or a tag
 bash rollback.sh --list           # the releases kept
 ```
 
 It starts a release that is still on the host: nothing is built, copied or migrated.
+With no name it starts the newest release that passed its health checks, does not run now and was not left by an earlier rollback. When there is none it says so and changes nothing.
 For one that is no longer kept, `bash deploy.sh <commit or tag>` builds it again; that runs its migration command too.
 
 ### When the newer release changed a table

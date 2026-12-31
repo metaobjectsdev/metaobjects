@@ -290,10 +290,14 @@ check too, it says that.
 To go back by hand:
 
 ```bash
-bash rollback.sh                      # the release before the running one; again goes further back
+bash rollback.sh                      # the newest good release that does not run; again goes further back
 bash rollback.sh --list               # the releases kept here, and which one runs
 bash rollback.sh <version>            # or a commit, or an image
 ```
+
+With no name it starts the newest kept release that passed its health checks, does not run now (Docker's containers
+say which does, also after a deploy that was cut off) and was not left by an earlier rollback. A release that a later
+start failed with is not chosen either. When there is none, it says so and changes nothing. Any kept release can be named.
 
 It needs the same variables as `deploy.sh`, starts the kept image, builds and migrates nothing, and waits for the same
 health check. Exit 0 means that the older release runs and is healthy, 1 that it does not or that there is none, 2 wrong use.

@@ -45,6 +45,6 @@ export function liveProject(what: string): string {
 /** Removes the releases deploy.sh kept of a project: volumes of their own, which `compose down` does not know. */
 export function removeKept(project: string): void {
   const docker = (...args: string[]): string => spawnSync("docker", args, { env: dockerEnv(), encoding: "utf8" }).stdout;
-  const kept = docker("volume", "ls", "--quiet", "--filter", `label=dev.metaobjects.release-of=${project}`).split("\n").filter(Boolean);
+  const kept = ["release-of", "left-of"].flatMap((label) => docker("volume", "ls", "--quiet", "--filter", `label=dev.metaobjects.${label}=${project}`).split("\n").filter(Boolean));
   if (kept.length > 0) docker("volume", "rm", ...kept);
 }

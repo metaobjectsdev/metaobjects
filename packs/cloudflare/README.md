@@ -167,10 +167,14 @@ a log only while it is written.
 ## Go back a version
 
 ```bash
-bash rollback.sh <environment>             # the release before the running one; again goes further back
-bash rollback.sh <environment> --list      # the releases Cloudflare keeps, and which one runs
 bash rollback.sh <environment> <version>   # or a commit, or the id Cloudflare gives it
+bash rollback.sh <environment> --list      # the releases Cloudflare keeps, and which one runs
+bash rollback.sh <environment>             # changes nothing: lists the releases to name one of, and exits 2
 ```
+
+**You name the release.** The other platforms' scripts can choose the last good release by themselves. Cloudflare keeps
+no record of which release passed a health check, or of which one was left by an earlier rollback, so this script does
+not guess.
 
 It deploys the older release again with `wrangler`
 ([rollbacks](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/)) and asks its

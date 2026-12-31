@@ -37,8 +37,9 @@ its log as it is written. Both only read. There is nothing to start or stop: Clo
 
 ## Go back a version
 
-`bash deploy/cloudflare/quiz-site/rollback.sh <environment>` deploys the release before the running one again, and asks its domains. `--list` shows the releases
-Cloudflare still keeps; name one by its version, its commit or its id to go back to it.
+`bash deploy/cloudflare/quiz-site/rollback.sh <environment> <version, commit or id>` deploys that release again, and asks its domains. Cloudflare does not say which release
+was healthy, so with no name it lists the releases it could be, changes nothing and exits 2. `--list` shows the releases
+Cloudflare still keeps.
 For one Cloudflare no longer keeps, check out its commit and deploy it.
 
 A version holds its secrets too: a secret changed since has its old value again. Cloudflare changes no secret while an older version runs,

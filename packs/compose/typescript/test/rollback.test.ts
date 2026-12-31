@@ -2,7 +2,7 @@
 // docker first on PATH that keeps volumes in a directory and fails to start the images it is told to.
 import { afterAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GOLDEN } from "./golden.js";
@@ -15,8 +15,9 @@ case "$*" in
     shift 2; labels=()
     while [ "$1" = --label ]; do labels+=("$2"); shift 2; done
     printf '%s\\n' "\${labels[@]}" > "$STUB/volumes/$1" ;;
-  "volume ls "*release-of*) (cd "$STUB/volumes" && ls) ;;
-  "volume inspect "*kept*) sed -n 's/^dev.metaobjects.kept=//p' "$STUB/volumes/\${!#}" ;;
+  "volume ls "*"--filter label="*) filter="\${!#}"; (cd "$STUB/volumes" && grep -lxF -- "\${filter#label=}" * 2>/dev/null) || true ;;
+  "volume inspect "*.kept*) sed -n 's/^dev.metaobjects.kept=//p' "$STUB/volumes/\${!#}" ;;
+  "volume inspect "*.runs*) sed -n 's/^dev.metaobjects.runs=//p' "$STUB/volumes/\${!#}" ;;
   "volume rm "*) shift 2; for v in "$@"; do rm "$STUB/volumes/$v"; done ;;
   "image inspect "*image.version*) echo 1.0.0 ;;
   "image inspect "*metaobjects.model*) echo sha256:model ;;
@@ -25,11 +26,15 @@ case "$*" in
   *valkey-cli*) cat >/dev/null; echo OK ;;
   *" psql "*) cat >/dev/null ;;
   "compose config --no-interpolate"*) cat compose.yaml ;;
+  "ps "*config-hash*) [ ! -f "$STUB/running" ] || cat "$STUB/running" ;;
   "ps "*) [ ! -f "$STUB/others" ] || cat "$STUB/others" ;;
   "compose "*" up "* | "compose up "* | "stop "* | "rm "*)
     file=compose.yaml
     [ "$2" != --project-directory ] || file="$5"
     echo "\${*//$file/FILE} web=\${TIDES_WEB_IMAGE##*:} version=$RELEASE_VERSION note=$(sed -n 's/^# note: //p' "$file" 2>/dev/null)" >> "$STUB/log"
+    case "$*" in *" up "*) echo "web=\${TIDES_WEB_IMAGE##*:}-$RELEASE_COMMIT" > "$STUB/running" ;; esac
+    # Ctrl-C while the app is waited for.
+    case "$*" in *"--wait"*web*) [ "\${TIDES_WEB_IMAGE##*:}" != "$CUT" ] || { kill -INT "$PPID"; exit 130; } ;; esac
     # Only the wait for the app fails, as when it does not start.
     case "$*" in *"--wait"*web*) case " $BAD " in *" \${TIDES_WEB_IMAGE##*:} "*) echo "web exited (1)" >&2; exit 17 ;; esac ;; esac ;;
 esac
@@ -61,12 +66,12 @@ function site() {
   git("init", "-q");
   const passwords = Object.fromEntries([...readFileSync(join(project, "provision.sh"), "utf8").matchAll(/\$\{(\w+):\?/g)].map((m) => [m[1]!, "a password"]));
   let tag = "2.1.0";
-  const run = (script: string, args: readonly string[] = [], bad = "") => {
+  const run = (script: string, args: readonly string[] = [], bad = "", cut = "") => {
     writeFileSync(join(stub, "log"), "");
     const r = spawnSync("bash", [join(project, script), ...args], {
       cwd: dir,
       encoding: "utf8",
-      env: { PATH: `${join(stub, "bin")}:${process.env.PATH ?? ""}`, HOME: dir, STUB: stub, BAD: bad, ...passwords },
+      env: { PATH: `${join(stub, "bin")}:${process.env.PATH ?? ""}`, HOME: dir, STUB: stub, BAD: bad, CUT: cut, ...passwords },
     });
     return { status: r.status, out: r.stdout, err: r.stderr, log: readFileSync(join(stub, "log"), "utf8").trim().split("\n") };
   };
@@ -77,7 +82,7 @@ function site() {
     kept: () => readdirSync(join(stub, "volumes")).sort(),
     volume: (name: string) => readFileSync(join(stub, "volumes", name), "utf8"),
     /** Generates, commits and deploys the release whose apps have `to` as their tag. */
-    release: (to: string, bad = "") => {
+    release: (to: string, bad = "", cut = "") => {
       for (const f of ["compose.yaml", "deploy.sh", "rollback.sh"]) {
         const path = join(project, f);
         const text = readFileSync(path, "utf8").replaceAll(tag, to);
@@ -87,7 +92,7 @@ function site() {
       git("add", "-A");
       git("commit", "-q", "--allow-empty", "-m", to);
       git("tag", `v${to}`);
-      return run("deploy.sh", [], bad);
+      return run("deploy.sh", [], bad, cut);
     },
   };
 }
@@ -121,16 +126,60 @@ test("with no earlier good release it says so and leaves things as they are", ()
   expect(s.kept()).toEqual([]);
 });
 
-test("the last good release that fails again, and a rollback that fails too, are each said", () => {
+test("the last good release that fails again is said to be it", () => {
   const s = site();
   s.release("2.1.0");
   const again = s.run("deploy.sh", [], "2.1.0");
   expect([again.status, again.err.includes("It was already the last good release, so there is nothing to go back to")]).toEqual([17, true]);
-  const both = s.release("2.2.0", "2.1.0 2.2.0");
-  expect(both.status).toBe(17);
-  expect(both.err).toContain("THE ROLLBACK FAILED TOO: release 2.1.0 ");
-  expect(both.err).toContain("README.md says what to do: Go back a version.");
 });
+
+const wentTo = (r: { log: string[] }): string | undefined => / web=(\S+) /.exec(r.log.at(-1)!)?.[1];
+
+test("a way back that fails too is said, and neither release it left is chosen again", () => {
+  const s = site();
+  s.release("2.1.0");
+  s.release("2.2.0");
+  const both = s.release("2.3.0", "2.2.0 2.3.0");
+  expect(both.status).toBe(17);
+  expect(both.err).toContain("THE ROLLBACK FAILED TOO: release 2.2.0 ");
+  expect(both.err).toContain("README.md says what to do: Go back a version.");
+  expect(wentTo(s.run("rollback.sh"))).toBe("2.1.0");
+
+  const byHand = site();
+  byHand.release("2.1.0");
+  byHand.release("2.2.0");
+  expect(byHand.run("rollback.sh", [], "2.1.0").err).toContain("THE ROLLBACK FAILED: release 2.1.0 ");
+  const none = byHand.run("rollback.sh");
+  expect([none.status, none.log]).toEqual([1, [""]]);
+  expect(wentTo(byHand.run("rollback.sh", ["2.2.0"]))).toBe("2.2.0");
+}, 20_000);
+
+test("after a deploy that was cut off, the newest good release is started, not the one before it", () => {
+  const s = site();
+  s.release("2.1.0");
+  s.release("2.2.0");
+  expect(s.release("2.3.0", "", "2.3.0").status).toBe(130);
+  expect(wentTo(s.run("rollback.sh"))).toBe("2.2.0");
+
+  const one = site();
+  one.release("2.1.0");
+  one.release("2.2.0", "", "2.2.0");
+  expect(wentTo(one.run("rollback.sh"))).toBe("2.1.0");
+}, 20_000);
+
+test("a release a rollback left is not chosen until it passes again, and one kept release that runs leaves nothing", () => {
+  const s = site();
+  s.release("2.1.0");
+  const only = s.run("rollback.sh");
+  expect([only.status, only.log]).toEqual([1, [""]]);
+  expect(only.err).toContain("nothing was changed");
+  s.release("2.2.0");
+  expect(wentTo(s.run("rollback.sh"))).toBe("2.1.0");
+  expect(s.release("2.3.0", "2.3.0").status).toBe(17);
+  expect(s.run("rollback.sh").status).toBe(1);
+  expect(s.release("2.2.0").status).toBe(0);
+  expect(wentTo(s.run("rollback.sh"))).toBe("2.1.0");
+}, 20_000);
 
 test("rollback.sh goes back one release, then further, and to a named one", () => {
   const s = site();
@@ -170,5 +219,4 @@ test("a service only the failed release has is removed", () => {
   s.others("aaa web\nbbb feed\n");
   const r = s.release("2.2.0", "2.2.0");
   expect(r.log.filter((l) => /^(stop|rm) /.test(l)).map((l) => l.split(" web=")[0])).toEqual(["stop bbb", "rm bbb"]);
-  expect(existsSync(join(GOLDEN, "harbour", PROJECT, "rollback.sh"))).toBe(true);
 });

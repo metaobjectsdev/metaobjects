@@ -506,6 +506,23 @@ describe("rollback.sh", () => {
     expect(end.output).toContain("No earlier release was found, so nothing was changed.");
   });
 
+  test("skips what a rollback left and what failed to start, and with only one release starts nothing", () => {
+    const at = (day: number, release: number, status: string): Listed => ({ ...upload(release, status), id: `id-${day}`, createdAt: `2026-01-0${day}T00:00:00Z` });
+    // Good, bad, back, and the bad one again: back to the good one.
+    lists("tolls-kiosk", [at(4, 2, "SUCCESS"), at(3, 1, "REMOVED"), at(2, 2, "REMOVED"), at(1, 1, "REMOVED")]);
+    expect(wentTo(back(KIOSK))).toEqual(["id-1"]);
+    // A deploy that was cut off never ran.
+    lists("tolls-kiosk", [at(3, 3, "FAILED"), at(2, 2, "SUCCESS"), at(1, 1, "REMOVED")]);
+    expect(wentTo(back(KIOSK))).toEqual(["id-1"]);
+    // The way back to 1 failed: it is not chosen again by itself.
+    lists("tolls-kiosk", [at(3, 1, "FAILED"), at(2, 2, "SUCCESS"), at(1, 1, "REMOVED")]);
+    const failed = back(KIOSK);
+    expect({ status: failed.status, to: wentTo(failed) }).toEqual({ status: 1, to: [] });
+    lists("tolls-kiosk", [at(1, 1, "SUCCESS")]);
+    const only = back(KIOSK);
+    expect({ status: only.status, to: wentTo(only) }).toEqual({ status: 1, to: [] });
+  });
+
   test("takes a version, a commit or an id, and says when that is what runs or is not there", () => {
     for (const wanted of ["1.1.0", COMMITS[0].slice(0, 7), "id-1"]) {
       lists("tolls-kiosk", [upload(3, "SUCCESS"), upload(2, "REMOVED"), upload(1, "REMOVED")]);

@@ -149,7 +149,7 @@ asks for it with [`railway domain`](https://docs.railway.com/cli/domain) after t
 prints it, and checks the health page there; `doctor.sh` and `control.sh status` check it there too. It is not in
 `railway.ts`: Railway's documentation says that
 [generated service domains are not part of that file](https://docs.railway.com/infrastructure-as-code/reference), so the
-plan does not call it a difference.
+plan does not call it a difference. When a service stops being public the address stays, until you remove it by hand.
 
 ## Start, stop and look
 
@@ -187,6 +187,10 @@ bash rollback.sh <environment>             # the release before the running one;
 bash rollback.sh <environment> --list      # the releases Railway lists, and which one runs
 bash rollback.sh <environment> <version>   # or a commit, or the id Railway gives the deployment
 ```
+
+With no name it starts the newest release that ran before the running one first did and whose latest start did not fail.
+A `deploy.sh` of an older commit looks the same to Railway as a rollback to it, so the releases deployed in between are
+not chosen: name one to go to it.
 
 With several services, name one with `--service <service>`. It uses Railway's own
 [rollback](https://docs.railway.com/deployments/deployment-actions#rollback), through `deploymentRollback` of its public

@@ -20,13 +20,16 @@ By hand, each app runs the image its tag names at that moment, and `RELEASE_VERS
 ## Go back a version
 
 ```bash
-bash rollback.sh                  # the release before the last good one
+bash rollback.sh                  # the newest good release that does not run now
 bash rollback.sh <version>        # or a commit, or an image as --list shows it
 bash rollback.sh --list           # the releases kept
 ```
 
 `deploy.sh` keeps each release that passed its health checks, the last 5 of them. When a new one does not start or is not healthy, it starts the last good one again,
 checks its health, names both and exits with an error. With no earlier good release it says so and leaves things as they are.
+
+With no name, `rollback.sh` starts the newest kept release that does not run now, was not left by an earlier rollback and has not failed a later start.
+When there is none it says so and changes nothing. Any kept release can be named.
 
 A release is the exact image of each app, its version and the Compose file it ran with. The variables below come from your environment, as for `deploy.sh`.
 Each is an empty volume `rates-production-dc-rotterdam-release-<time>` on the Docker host, so it is the same from any checkout; no password is in it. `docker volume prune --all` removes them.

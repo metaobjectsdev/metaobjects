@@ -256,7 +256,9 @@ shows. A `stable` pack stays `0.x` until its maintainer calls it `1.0`, and a br
   `cloudflare` (apps of a downstream consumer run on it), and `delivery` and `config`, which they use.
 - **Still `preview`:** `railway`, not yet run on Railway, and `files`, which is no deployment pack.
 - **Every deployment pack writes a `rollback.sh`** beside `deploy.sh`, with the same arguments where the
-  platform allows it. No pack changes a database back: that loses data, so it is the operator's decision.
+  platform allows it. With no name it starts the newest release that passed its health check, does not run now
+  and was not left by a rollback. Where the platform does not say which that is (Cloudflare), it lists the
+  releases and asks for one by name. No pack changes a database back: that loses data, so it is the operator's decision.
 
 ## Related
 

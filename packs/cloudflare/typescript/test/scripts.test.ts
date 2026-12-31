@@ -631,9 +631,8 @@ describe.if(HAS_JQ)("rollback.sh", () => {
     };
     const back = (id: string, commit: string): string => `npx --yes wrangler@${W} rollback ${id} --config ${TRIPS}/wrangler.jsonc --message rollback.sh: back to ${commit} --yes`;
 
-    test("goes back to the release before the running one, also when a changed secret made the running version", () => {
-      const go = trips("s9");
-      const r = go([]);
+    test("goes back to the named release, asks its health, and prints no token", () => {
+      const r = trips("s9")(["1.2.0"]);
       expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
       expect(r.calls("npx")).toEqual([back("v2", COMMITS[1]!)]);
       expect(r.stdout).toContain("trips: going back to 1.2.0 (commit bbbbbbbbbbbb). A rollback swaps code only");
@@ -646,10 +645,13 @@ describe.if(HAS_JQ)("rollback.sh", () => {
       expect(`${r.stdout}${r.stderr}`).not.toContain("value-of-");
     });
 
-    test("once back, going back again goes further back, and a commit deployed twice is one release", () => {
-      expect(trips("v2")([]).calls("npx")).toEqual([back("v1", COMMITS[0]!)]);
+    test("with no name it changes nothing and lists the other releases, the running commit's left out", () => {
+      // A changed secret made the running version: its release is the one before it.
+      const r = trips("s9")([]);
+      expect({ status: r.status, npx: r.calls("npx") }).toEqual({ status: 2, npx: [] });
+      expect(r.stderr.split("\n").slice(1)).toEqual([`1.2.0 (commit bbbbbbbbbbbb), deployed ${at(2)}, v2`, `1.1.0 (commit aaaaaaaaaaaa), deployed ${at(1)}, v1`, ""]);
       const again = { ...release(4), annotations: (release(3) as { annotations: object }).annotations };
-      expect(trips("v4", [again, release(3), release(2)])([]).calls("npx")).toEqual([back("v2", COMMITS[1]!)]);
+      expect(trips("v4", [again, release(3), release(2)])([]).stderr.split("\n").slice(1)).toEqual([`1.2.0 (commit bbbbbbbbbbbb), deployed ${at(2)}, v2`, ""]);
     });
 
     test("lists the releases, and goes to the one named by version, commit or id", () => {
@@ -668,10 +670,10 @@ describe.if(HAS_JQ)("rollback.sh", () => {
 
     test("changes nothing when there is none, when Cloudflare refuses, and on a wrong argument", () => {
       const cases: [Run, number, string][] = [
-        [trips("v1")([]), 1, "No earlier release was found, so nothing was changed"],
+        [trips("v1", [release(1)])([]), 1, "no other release was found, so nothing was changed"],
         [trips("v3")(["9.9.9"]), 1, "9.9.9 is not among the releases Cloudflare lists"],
-        [trips("v3")([], { STUB_API_FAIL: "GET" }), 1, "Cloudflare refused: no such thing"],
-        [trips("v3")([], { STUB_MISSING: TRIPS_TOKEN }), 1, `the deploy token ${TRIPS_TOKEN} is empty or is not in its store`],
+        [trips("v3")(["1.1.0"], { STUB_API_FAIL: "GET" }), 1, "Cloudflare refused: no such thing"],
+        [trips("v3")(["1.1.0"], { STUB_MISSING: TRIPS_TOKEN }), 1, `the deploy token ${TRIPS_TOKEN} is empty or is not in its store`],
         [trips("v3")(["--what"]), 2, "usage: "],
         [trips("v3")(["1.1.0", "more"]), 2, "usage: "],
       ];
@@ -682,10 +684,10 @@ describe.if(HAS_JQ)("rollback.sh", () => {
     });
 
     test("says so when wrangler refuses, and when the older release does not answer", () => {
-      const refused = trips("v3")([], { STUB_NPX_FAIL: "rollback" });
+      const refused = trips("v3")(["1.2.0"], { STUB_NPX_FAIL: "rollback" });
       expect(refused.status).toBe(1);
       expect(refused.stderr).toContain("wrangler did not go back. What ran before still runs.");
-      const unwell = trips("v3")([], { STUB_CURL_FAIL: "1" });
+      const unwell = trips("v3")(["1.2.0"], { STUB_CURL_FAIL: "1" });
       expect(unwell.status).toBe(1);
       expect(unwell.stderr).toContain("THE ROLLBACK FAILED: 1.2.0 (commit bbbbbbbbbbbb) is deployed again and https://trips.example.com/health does not answer 2xx. If a migration changed a table");
     });
@@ -697,11 +699,13 @@ describe.if(HAS_JQ)("rollback.sh", () => {
     test("goes back through Cloudflare's API, past a deployment that failed", () => {
       const dir = stage("waypost", [TRIPS_TOKEN]);
       const env = answer(dir, { canonical_deployment: deployment(4) }, [deployment(4), deployment(3, "failure"), deployment(2), deployment(1)]);
-      const r = run(dir, `${DOCS}/rollback.sh`, ["production"], env);
+      const asked = run(dir, `${DOCS}/rollback.sh`, ["production"], env);
+      expect({ status: asked.status, post: asked.calls("curl").some((c) => c.startsWith("POST ")) }).toEqual({ status: 2, post: false });
+      const r = run(dir, `${DOCS}/rollback.sh`, ["production", "v1.2.0"], env);
       expect({ status: r.status, stderr: r.stderr, npx: r.calls("npx") }).toEqual({ status: 0, stderr: "", npx: [] });
       expect(r.calls("curl").at(-1)).toMatch(/^POST [0-9a-f]{32}\/pages\/projects\/[a-z-]+\/deployments\/p2\/rollback$/);
       expect(r.stdout).toContain("rolled back: v1.2.0 (commit bbbbbbbbbbbb) is deployed again.");
-      const refused = run(dir, `${DOCS}/rollback.sh`, ["production"], { ...env, STUB_API_FAIL: "POST" });
+      const refused = run(dir, `${DOCS}/rollback.sh`, ["production", "v1.2.0"], { ...env, STUB_API_FAIL: "POST" });
       expect(refused.status).toBe(1);
       expect(refused.stderr).toContain("Cloudflare did not go back. What ran before still runs.");
     });
@@ -712,7 +716,7 @@ describe.if(HAS_JQ)("rollback.sh", () => {
       const env = answer(dir, { canonical_deployment: bare(3) }, [bare(3), bare(2), deployment(1)]);
       const listed = run(dir, `${DOCS}/rollback.sh`, ["production", "--list"], env);
       expect(listed.stdout).toBe([`deployment p3, deployed ${at(3)}, p3, running`, `deployment p2, deployed ${at(2)}, p2`, `v1.1.0 (commit aaaaaaaaaaaa), deployed ${at(1)}, p1`, ""].join("\n"));
-      const r = run(dir, `${DOCS}/rollback.sh`, ["production"], env);
+      const r = run(dir, `${DOCS}/rollback.sh`, ["production", "p2"], env);
       expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
       expect(r.calls("curl").at(-1)).toMatch(/\/deployments\/p2\/rollback$/);
     });

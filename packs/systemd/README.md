@@ -231,10 +231,14 @@ The words, answers and exit codes are the [compose pack's](../compose/README.md#
 When an update fails after the swap, `deploy.sh` goes back by itself (above). To go back by hand:
 
 ```bash
-bash rollback.sh                      # the release before the running one; again goes further back
+bash rollback.sh                      # the newest good release that does not run; again goes further back
 bash rollback.sh --list               # the releases kept on the host, and which one runs
 bash rollback.sh <version>            # or a commit or a tag
 ```
+
+With no name it starts the newest release that passed its health checks, does not run now and was not left by an earlier
+rollback. A release that a later start failed with is not chosen either. When there is none, it says so and changes
+nothing. Any release that passed can be named.
 
 It swaps to a release the host still keeps (`keepReleases`), so it builds, copies and migrates nothing, and waits for
 the health check `deploy.sh` uses. Exit 0 means that the older release runs and is healthy, 1 that it does not or that

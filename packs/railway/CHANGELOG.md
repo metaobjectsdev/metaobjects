@@ -5,7 +5,8 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 ## [0.2.0] (preview)
 
 - **New: `rollback.sh`.** `bash rollback.sh <environment> [<version, commit or id> | --list] [--service <service>]` uses Railway's own rollback,
-  which starts the older image with the variables it had. It has not yet been run on Railway.
+  which starts the older image with the variables it had. With no name it takes the release before the running one whose latest
+  start did not fail. It has not yet been run on Railway.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 - **A public service with no host name in the settings gets Railway's own free address.** `deploy.sh` asks for it, prints it and
   checks the health page there; `doctor.sh` and `control.sh status` do too. The plan does not call it a difference.

@@ -5,7 +5,8 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 ## [0.2.0]
 
 - **The pack is `stable`** ([Stability labels](../../docs/features/stability-labels.md)). Spring Petclinic was deployed with it, updated and rolled back.
-- **New: `rollback.sh`.** `bash rollback.sh [<version, commit or tag> | --list]` goes back to a release the host still keeps. It builds,
+- **New: `rollback.sh`.** `bash rollback.sh [<version, commit or tag> | --list]` goes back to a release the host still keeps. With no name
+  it starts the newest release that passed its health checks, does not run now and that no rollback has left. It builds,
   copies and migrates nothing. The app's `README.md` says how to go back when the newer release changed a table.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 - **The first deployment says to make the app's directory.** The README has the command to run before `app.env` is written, and

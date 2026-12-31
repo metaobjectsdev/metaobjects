@@ -7,8 +7,8 @@
 #
 #   bash rollback.sh [<version, commit or image> | --list]
 #
-# With no argument: the release before the last good one. deploy.sh keeps each release that passed its health
-# checks (--keep), the last 5 of them, and goes back by itself when a new one does not (--after-failure).
+# With no argument: the newest kept release that does not run now and that no rollback has left. deploy.sh keeps each release
+# that passed its health checks (--keep), the last 5 of them, and goes back by itself when a new one does not (--after-failure).
 # Every variable README.md lists must be set. Exit 0: the older release runs and is healthy. 1: not. 2: wrong use.
 #
 # Needs: docker.
@@ -41,6 +41,22 @@ image_name() {
   local tag
   tag="$(docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}' "$1" 2>/dev/null | sed -n 1p)" || true
   echo "${tag:-$1}"
+}
+
+# What runs, as Docker says it: each app's containers, by service and Compose config hash.
+runs_now() {
+  docker ps --all --filter "label=com.docker.compose.project=$name" --filter label=com.docker.compose.oneoff=False --filter label=dev.metaobjects.app \
+    --format '{{.Label "com.docker.compose.service"}}={{.Label "com.docker.compose.config-hash"}}' | sort -u | tr '\n' ' '
+}
+runs_of() { docker volume inspect --format '{{index .Labels "dev.metaobjects.runs"}}' "$1"; } # <kept release>
+# A release rollback.sh does not choose by itself: one a rollback left, or one that was started and was not healthy.
+is_left() { grep -Fxq -- "$1-left" <<<"$left"; }
+leave() { docker volume create --label "dev.metaobjects.left-of=$name" "$1-left" >/dev/null; }
+unleave() { ! is_left "$1" || docker volume rm "$1-left" >/dev/null; }
+# Keeps "release" under this name, with what runs now.
+record() { # <volume>
+  docker volume create --label "dev.metaobjects.release-of=$name" --label "dev.metaobjects.release=$(title)" \
+    --label "dev.metaobjects.runs=$now" --label "dev.metaobjects.kept=$(gzip -nc <<<"$release" | base64 | tr -d '\n')" "$1" >/dev/null
 }
 
 # This release, as deploy.sh has just started it: its exact images, its checks and its Compose file, with no variable filled in.
@@ -186,6 +202,12 @@ start_release() {
     echo "$name: paused $(since "$paused"): ${left[*]} left stopped. To continue: bash control.sh resume"
   fi
   [ "${#going[@]}" -eq 0 ] || compose up -d --no-deps "${going[@]}" || return 1
+  # control.sh stop turns these restart rules off, and Compose does not put one back on a container it keeps.
+  while read -r service; do
+    [ -n "$service" ] || continue
+    ! is_held "$service" || continue
+    for id in $(compose ps --all --quiet "$service"); do docker update --restart on-failure "$id" >/dev/null || return 1; done
+  done < <(facts restart)
   while read -r service; do
     [ -z "$service" ] || is_held "$service" || waited+=("$service")
   done < <(facts wait)
@@ -226,56 +248,84 @@ trap '[ -z "$file" ] || rm -f "$file"' EXIT
 
 kept="$(kept_releases)"
 newest="${kept%%$'\n'*}"
+left="$(docker volume ls --quiet --filter "label=dev.metaobjects.left-of=$name")"
+now="$(runs_now)"
 case "$mode" in
   list)
     [ -n "$kept" ] || { echo "$name: no release is kept yet: deploy.sh keeps each one that passes its health checks"; exit 0; }
-    while read -r volume; do read_release "$volume"; echo "$(title), kept ${volume##*-release-}"; done <<<"$kept"
+    while read -r volume; do
+      read_release "$volume"
+      echo "$(title), kept ${volume##*-release-}$([ "$(runs_of "$volume")" != "$now" ] || echo ", running")"
+    done <<<"$kept"
     exit 0
     ;;
   keep)
     this="$(this_release)"
+    volume="$name-release-$(date -u +%Y-%m-%dT%H.%M.%SZ)"
     [ -z "$newest" ] || read_release "$newest"
-    [ "$this" != "$release" ] || exit 0
+    if [ "$this" = "$release" ]; then
+      unleave "$newest"
+      [ "$(runs_of "$newest")" != "$now" ] || exit 0
+      docker volume rm "$newest" >/dev/null
+      volume="$newest"
+    fi
     release="$this"
-    docker volume create --label "dev.metaobjects.release-of=$name" --label "dev.metaobjects.release=$(title)" \
-      --label "dev.metaobjects.kept=$(gzip -nc <<<"$release" | base64 | tr -d '\n')" "$name-release-$(date -u +%Y-%m-%dT%H.%M.%SZ)" >/dev/null
-    kept_releases | sed '1,5d' | while read -r volume; do docker volume rm "$volume" >/dev/null; done
+    record "$volume"
+    kept_releases | sed '1,5d' | while read -r volume; do unleave "$volume" && docker volume rm "$volume" >/dev/null; done
     exit 0
     ;;
   after-failure)
     release="$(this_release)"
     this="$release" failed="$(title)"
-    if [ -z "$newest" ]; then
+    chosen="" same=""
+    while read -r volume; do
+      [ -n "$volume" ] || continue
+      read_release "$volume"
+      if [ -z "$chosen" ] && ! is_left "$volume"; then
+        chosen="$volume"
+        [ "$release" != "$this" ] || same=1
+      fi
+      [ "$release" != "$this" ] || leave "$volume"
+    done <<<"$kept"
+    if [ -z "$chosen" ]; then
       echo "$name: release $failed failed. No earlier release is kept as good, so there is nothing to go back to. What was started stays." >&2
       exit 1
     fi
-    read_release "$newest"
-    if [ "$this" = "$release" ]; then
+    if [ -n "$same" ]; then
       echo "$name: release $failed failed. It was already the last good release, so there is nothing to go back to: deploy another one. What was started stays." >&2
       exit 1
     fi
+    read_release "$chosen"
     echo "$name: release $failed failed: rolling back to $(title). A rollback swaps code only: the database schema stays as the migration left it." >&2
     ;;
   hand)
-    newer=()
     chosen=""
     while read -r volume; do
       [ -n "$volume" ] || continue
       read_release "$volume"
       if [ -z "$wanted" ]; then
-        [ "$volume" = "$newest" ] || chosen="$volume"
+        if ! is_left "$volume" && [ "$(runs_of "$volume")" != "$now" ]; then chosen="$volume"; fi
       elif [ "$wanted" = "$(facts version)" ] || facts image | awk -v image="$wanted" '$2 == image { found = 1 } END { exit !found }'; then
         chosen="$volume"
       elif [ "${#wanted}" -ge 7 ] && [[ "$(facts commit)" == "$wanted"* ]]; then
         chosen="$volume"
       fi
       [ -z "$chosen" ] || break
-      newer+=("$volume")
     done <<<"$kept"
     if [ -z "$chosen" ]; then
-      echo "$name: ${wanted:+$wanted is not kept here. }No ${wanted:+such }earlier release is kept, so nothing was changed. The kept ones: bash rollback.sh --list. For an older one, deploy its image again." >&2
+      echo "$name: ${wanted:+$wanted is not kept here. }No ${wanted:+such }release to go back to is kept, so nothing was changed. The kept ones: bash rollback.sh --list. For an older one, deploy its image again." >&2
       exit 1
     fi
+    # What this goes away from is not chosen by itself again: the newer releases, and the one that runs.
+    newer=1
+    while read -r volume; do
+      if [ "$volume" = "$chosen" ]; then
+        newer=""
+      elif [ -n "$newer" ] || [ "$(runs_of "$volume")" = "$now" ]; then
+        leave "$volume"
+      fi
+    done <<<"$kept"
+    read_release "$chosen"
     echo "$name: going back to $(title). A rollback swaps code only: the database schema stays as the migration left it."
     ;;
 esac
@@ -285,17 +335,20 @@ older="If a migration changed a table so that $goal cannot use it, README.md say
 ready_to_ask
 read_pause
 if ! start_release; then
+  leave "$chosen"
   if [ "$mode" = after-failure ]; then
     echo "$name: THE ROLLBACK FAILED TOO: release $goal was started again and is not healthy. $older" >&2
   else
-    echo "$name: THE ROLLBACK FAILED: release $goal was started and is not healthy. $older The newer releases are still kept: bash rollback.sh --list" >&2
+    echo "$name: THE ROLLBACK FAILED: release $goal was started and is not healthy. $older The other releases are still kept: bash rollback.sh --list" >&2
   fi
   exit 1
 fi
+unleave "$chosen"
+now="$(runs_now)"
+docker volume rm "$chosen" >/dev/null
+record "$chosen"
 if [ "$mode" = after-failure ]; then
   echo "$name: rolled back: release $goal is running again and passed its health checks. Release $failed failed. $older" >&2
 else
-  # Going back once more goes further back: what was newer is no longer kept.
-  [ "${#newer[@]}" -eq 0 ] || docker volume rm "${newer[@]}" >/dev/null
   echo "$name: rolled back: release $goal is running and passed its health checks. $older"
 fi
