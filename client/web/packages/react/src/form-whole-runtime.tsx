@@ -349,6 +349,10 @@ export interface WholeFormConfig {
   readonly pkField?: string | undefined;
   readonly lockField?: string | undefined;
   readonly editable: boolean;
+  /** True when this form is built from an operation input value object (`@inputRef` or `formFile({ inputs })`). */
+  readonly operationInput?: boolean | undefined;
+  /** True when the model's command(s) for this input object use HTTP `PATCH` or `PUT`. */
+  readonly operationUpdate?: boolean | undefined;
   readonly modelDefaults?: Readonly<Record<string, unknown>> | undefined;
   readonly dependentRules?: readonly DependentFieldRule[] | undefined;
   readonly createEditableFields: readonly string[];
@@ -944,6 +948,7 @@ interface BuildInitialArgs {
   readonly defaultValues: Readonly<Record<string, unknown>> | undefined;
   readonly parent: Readonly<Record<string, unknown>> | undefined;
   readonly initialValues: Readonly<Record<string, unknown>> | undefined;
+  readonly given: Readonly<Record<string, unknown>> | undefined;
   readonly joinedValues: Readonly<Record<string, Readonly<Record<string, unknown>> | null | undefined>> | undefined;
   readonly canUpdateJoined: Readonly<Record<string, boolean | undefined>> | undefined;
   readonly can: ((permission: string) => boolean) | undefined;
@@ -969,6 +974,7 @@ function buildInitialState(args: BuildInitialArgs): BuiltInitial {
     defaultValues,
     parent,
     initialValues,
+    given,
     joinedValues,
     canUpdateJoined,
     can,
@@ -980,13 +986,23 @@ function buildInitialState(args: BuildInitialArgs): BuiltInitial {
 
   let main: RecordSlot;
   if (!isEdit) {
-    const createBaseline = mergeFormDefaults(config.modelDefaults, parent, initialValues, undefined);
+    const opening = initialValues !== undefined || given !== undefined
+      ? { ...initialValues, ...given }
+      : undefined;
+    const createBaseline = mergeFormDefaults(config.modelDefaults, parent, opening, undefined);
     main = openSlot(undefined, createBaseline, baseToken);
   } else if (defaultValues !== undefined) {
-    main = openSlot(recordIdStr, defaultValues, baseToken);
+    const seed = given !== undefined ? { ...defaultValues, ...given } : defaultValues;
+    main = openSlot(recordIdStr, seed, baseToken);
     if (initialValues !== undefined) {
       main = edit(main, { ...slotValues(main), ...initialValues }, editableFields);
     }
+  } else if (config.operationInput === true) {
+    const opening = initialValues !== undefined || given !== undefined
+      ? { ...initialValues, ...given }
+      : undefined;
+    const opBaseline = mergeFormDefaults(undefined, parent, opening, undefined);
+    main = openSlot(recordIdStr, opBaseline, baseToken);
   } else if (recordIdStr !== undefined && fetcher !== undefined && config.entityPath !== undefined) {
     main = openSlot(recordIdStr, undefined, baseToken);
   } else {
@@ -1074,14 +1090,24 @@ export function useWholeEntityForm<
   asked: WholeFormOptions<TRow> = {},
   appScreens?: FormScreensSource | undefined,
 ): WholeEntityFormResult<Partial<TRow>, TEntity> {
-  const props = asked.initialValues === undefined && asked.given === undefined
-    ? asked
-    : { ...asked, initialValues: typedValues(entity, { ...asked.initialValues, ...asked.given }) as Partial<TRow> };
+  const typedInitial = asked.initialValues === undefined
+    ? undefined
+    : (typedValues(entity, asked.initialValues) as Partial<TRow>);
+  const typedGiven = asked.given === undefined
+    ? undefined
+    : (typedValues(entity, asked.given) as Partial<TRow>);
+  const mergedInitial = typedInitial === undefined && typedGiven === undefined
+    ? undefined
+    : ({ ...typedInitial, ...typedGiven } as Partial<TRow>);
+  const props = mergedInitial === undefined ? asked : { ...asked, initialValues: mergedInitial };
   const ctxScreens = useOptionalScreens() as FormScreensSource | undefined;
   const screens = ctxScreens ?? appScreens;
   const mode: "create" | "update" = !config.editable
     ? "create"
-    : (props.mode ?? (props.defaultValues !== undefined ? "update" : "create"));
+    : (props.mode ??
+        (props.defaultValues !== undefined || (config.operationUpdate === true && asked.initialValues !== undefined)
+          ? "update"
+          : "create"));
   const isEdit = mode === "update";
 
   const fetcher = props.fetcher ?? screens?.fetcher;
@@ -1131,7 +1157,8 @@ export function useWholeEntityForm<
       joinedConfigs,
       defaultValues: defaultRec,
       parent: props.parent as Readonly<Record<string, unknown>> | undefined,
-      initialValues: props.initialValues as Readonly<Record<string, unknown>> | undefined,
+      initialValues: typedInitial as Readonly<Record<string, unknown>> | undefined,
+      given: typedGiven as Readonly<Record<string, unknown>> | undefined,
       joinedValues: props.joinedValues,
       canUpdateJoined: props.canUpdateJoined,
       can,
@@ -2042,6 +2069,15 @@ export function useWholeEntityForm<
           record: mainValues,
           send: async () => {
             if (capturedOnSubmit) {
+              if (config.operationInput === true && isEdit) {
+                const opValues: Record<string, unknown> = { ...mainValues };
+                for (const key of blankFields) {
+                  if (opValues[key] === null && !(key in mainPatch)) {
+                    delete opValues[key];
+                  }
+                }
+                return capturedOnSubmit(opValues as Partial<TRow>, event as never);
+              }
               return capturedOnSubmit((guided && isEdit ? mainPatch : mainValues) as Partial<TRow>, event as never);
             }
             if (!isEdit) {

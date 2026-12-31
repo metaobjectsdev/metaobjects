@@ -13,6 +13,7 @@ import { isProvidedValueObject, providedValueObjectImportSpecifierFromPath } fro
 import { DEFAULT_OUTPUT_LAYOUT } from "../import-path.js";
 import { claimModuleNames } from "../naming/name-claims.js";
 import { renderValueObjectFile } from "../templates/value-object-file.js";
+import { createTakesNull } from "../templates/zod-validators.js";
 import { renderSharedEnumsFile, SHARED_ENUMS_BASENAME } from "../templates/enums-file.js";
 import {
   renderErrorsContract,
@@ -90,7 +91,10 @@ export function contractTypes(opts?: ContractTypesFileOpts): Generator {
         const operations = pkg.operations.map((o) => {
           const providedInput = o.input !== undefined && isProvidedValueObject(o.input) ? o.input : undefined;
           const input = providedInput === undefined && o.input
-            ? shape(o.input, `${rc.valueObjectEmittedName(o.input)}InsertSchema`)
+            ? shape(
+                o.input,
+                `${rc.valueObjectEmittedName(o.input)}${o.kind === "command" && createTakesNull(o.input) ? "InsertWithNullsSchema" : "InsertSchema"}`,
+              )
             : undefined;
           const output = o.output && shape(o.output, o.output.subType === OBJECT_SUBTYPE_VALUE ? rc.valueObjectEmittedName(o.output) : o.output.name);
           return {

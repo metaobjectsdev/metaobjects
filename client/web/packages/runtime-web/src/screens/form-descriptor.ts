@@ -4,7 +4,8 @@
 
 import type { FormMoneyFormat, FormProblemSlot } from "./form-messages.js";
 import {
-  AUTO_SET_ON_UPDATE, CARDINALITY_ONE, DB_COLUMN_TYPE_JSONB, DOC_ATTR_TITLE,
+  API_SUBTYPE_OPERATIONAL, AUTO_SET_ON_UPDATE, BINDING_ATTR_METHOD, BINDING_SUBTYPE_REST,
+  CARDINALITY_ONE, DB_COLUMN_TYPE_JSONB, DOC_ATTR_TITLE,
   FIELD_ATTR_AUTO_SET, FIELD_ATTR_DB_COLUMN_TYPE, FIELD_ATTR_DB_DEFAULT, FIELD_ATTR_DEFAULT,
   FIELD_ATTR_FORM_EXCLUDE, FIELD_ATTR_LENIENT, FIELD_ATTR_MAX_LENGTH, FIELD_ATTR_OBJECT_REF,
   FIELD_ATTR_REQUIRED, FIELD_ATTR_STRING_FORMAT, FIELD_ATTR_VALUES, FIELD_SUBTYPE_BOOLEAN,
@@ -15,6 +16,7 @@ import {
   IDENTITY_ATTR_FIELDS, IDENTITY_ATTR_GENERATION, IDENTITY_REFERENCE_ATTR_REFERENCES,
   IDENTITY_SUBTYPE_PRIMARY, IDENTITY_SUBTYPE_REFERENCE, OBJECT_ATTR_DISCRIMINATOR,
   OBJECT_ATTR_DISCRIMINATOR_VALUE, OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_VALUE,
+  OPERATION_ATTR_INPUT_REF, OPERATION_SUBTYPE_COMMAND,
   PACKAGE_SEPARATOR, RELATIONSHIP_ATTR_CARDINALITY, RELATIONSHIP_ATTR_OBJECT_REF,
   RELATIONSHIP_ATTR_SOURCE_REF_FIELD, STRING_FORMAT_EMAIL, STRING_FORMAT_HOSTNAME,
   VALIDATOR_ATTR_EQUALS, VALIDATOR_ATTR_FIELD, VALIDATOR_ATTR_MAX, VALIDATOR_ATTR_MIN,
@@ -104,6 +106,7 @@ export interface RuntimeEntityMeta { readonly name: string; readonly fields: rea
 export interface RuntimeWholeFormConfig {
   readonly entityName: string; readonly entityPath?: string | undefined; readonly pkField?: string | undefined;
   readonly lockField?: string | undefined; readonly editable: boolean;
+  readonly operationInput?: boolean | undefined; readonly operationUpdate?: boolean | undefined;
   readonly modelDefaults?: Readonly<Record<string, unknown>> | undefined;
   readonly dependentRules?: readonly DependentFieldRule[] | undefined;
   readonly createEditableFields: readonly string[]; readonly updateEditableFields: readonly string[];
@@ -478,6 +481,24 @@ function moneyFormats(
   return out;
 }
 
+function isOperationUpdateInput(model: MetaModelRead, object: MetaRead): boolean {
+  let found = false;
+  for (const api of model.apis?.() ?? []) {
+    if (api.subType !== API_SUBTYPE_OPERATIONAL) continue;
+    for (const op of api.operations()) {
+      if (op.subType !== OPERATION_SUBTYPE_COMMAND) continue;
+      const pkg = op.package ?? api.package ?? model.package;
+      if (resolveObjectRef(model, op.attr(OPERATION_ATTR_INPUT_REF), pkg) !== object) continue;
+      found = true;
+      const rest = op.bindings().find((b) => b.subType === BINDING_SUBTYPE_REST);
+      const rawMethod = rest?.attr(BINDING_ATTR_METHOD);
+      const method = typeof rawMethod === "string" ? rawMethod.toUpperCase() : "POST";
+      if (method !== "PATCH" && method !== "PUT") return false;
+    }
+  }
+  return found;
+}
+
 /** Build the runtime form descriptor for an entity or operation `@inputRef` value object. */
 export function buildFormDescriptor(
   model: MetaModelRead, objectOrName: string | MetaRead, opts: BuildFormDescriptorOptions = {},
@@ -488,6 +509,7 @@ export function buildFormDescriptor(
   if (object === undefined) throw new Error(`Model declares no object "${String(objectOrName)}".`);
 
   const isOpInput = object.subType === OBJECT_SUBTYPE_VALUE;
+  const opUpdate = isOpInput && isOperationUpdateInput(model, object);
   const tenancy = opts.tenancy ?? model.tenancy;
   const tenantOwner = isOpInput ? undefined : tenantOwnerFieldOf(model, object, tenancy);
   const assignedPkFields = isOpInput ? new Set<string>() : assignedPkFieldsOf(object);
@@ -647,7 +669,9 @@ export function buildFormDescriptor(
       ...(!isOpInput ? { entityPath: objectAddressOf(model, object) } : {}),
       ...(pkField !== undefined ? { pkField } : {}),
       ...(lockField !== undefined ? { lockField } : {}),
-      editable: !isOpInput && objectVerbsOf(model, object).has("update"),
+      editable: isOpInput || objectVerbsOf(model, object).has("update"),
+      ...(isOpInput ? { operationInput: true } : {}),
+      ...(opUpdate ? { operationUpdate: true } : {}),
       ...(Object.keys(modelDefaults).length > 0 ? { modelDefaults } : {}),
       ...(dependentRules.length > 0 ? { dependentRules } : {}),
       createEditableFields: [...new Set(createEntries.filter((e) => e.mode === "input").map((e) => e.field.name))],

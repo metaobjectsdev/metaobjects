@@ -16,7 +16,7 @@ import { entityTypeNames } from "../entity-type-names.js";
 import { frag, importName, importType, type Frag, type TsImport } from "../writer/ts-fragment.js";
 import { CodeWriter } from "../writer/code-writer.js";
 import { TsWriter } from "../writer/ts-writer.js";
-import { isMetaObject, MetaObject, MetaField, type MetaRoot, type MetaValidator, stripPackage, groupViews, hasCredentialMark } from "@metaobjectsdev/metadata";
+import { isMetaObject, isMetaRoot, MetaObject, MetaField, type MetaRoot, type MetaValidator, refTarget, stripPackage, groupViews, hasCredentialMark } from "@metaobjectsdev/metadata";
 import {
   FIELD_SUBTYPE_STRING, FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_CURRENCY,
   FIELD_SUBTYPE_BOOLEAN, FIELD_SUBTYPE_DECIMAL, FIELD_ATTR_PRECISION, FIELD_ATTR_SCALE, FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT,
@@ -42,6 +42,7 @@ import {
   GENERATION_INCREMENT, GENERATION_UUID,
   OBJECT_ATTR_DISCRIMINATOR, OBJECT_ATTR_DISCRIMINATOR_VALUE,
   OBJECT_SUBTYPE_ENTITY, OBJECT_SUBTYPE_VALUE,
+  OPERATION_ATTR_INPUT_REF, OPERATION_SUBTYPE_COMMAND, TYPE_API, TYPE_OPERATION,
 } from "@metaobjectsdev/metadata";
 import { CodegenError } from "../errors.js";
 import { isAbstract } from "../instance-artifacts.js";
@@ -817,13 +818,13 @@ export function writeInsertSchemaOnly(w: TsWriter, obj: MetaObject, ctx?: Render
 
     const autoSet = child.attr(FIELD_ATTR_AUTO_SET);
     if (autoSet === AUTO_SET_ON_CREATE || autoSet === AUTO_SET_ON_UPDATE) {
-      if (takesNullOnCreate(obj, child, pkFields)) nullFields.push(child);
+      if (takesNullOnCreate(obj, child, pkFields, undefined, ctx?.loadedRoot)) nullFields.push(child);
       insertFieldLines.push(frag(child.name, ": ", autoSetStampExpr(ctx)));
     } else {
       if (leavesOut(createGroup, child)) continue;
       const viewVals = createGroup.viewValidatorsByField.get(child.name);
       // A stored entity in a contract-only target (runtime: false) is written here too.
-      if (takesNullOnCreate(obj, child, pkFields, viewVals)) nullFields.push(child);
+      if (takesNullOnCreate(obj, child, pkFields, viewVals, ctx?.loadedRoot)) nullFields.push(child);
       insertFieldLines.push(
         frag(child.name, ": ", zodFieldExpr(child, obj, ctx, isInsertRequiredPk(child, assignedPkFields), false, viewVals)),
       );
@@ -938,20 +939,39 @@ export interface SchemaFieldShape {
   nullable?: boolean;
 }
 
+/** True when `obj` is a concrete `object.value` referenced by an `operation.command`'s `@inputRef`. */
+function isCommandInputValue(obj: MetaObject, root?: MetaRoot): boolean {
+  if (obj.subType !== OBJECT_SUBTYPE_VALUE || obj.isAbstract) return false;
+  const resolvedRoot = root ?? (isMetaRoot(obj.root()) ? obj.root() : undefined);
+  if (resolvedRoot === undefined) return false;
+  for (const api of resolvedRoot.childrenOfType(TYPE_API)) {
+    for (const op of api.childrenOfType(TYPE_OPERATION)) {
+      if (op.subType !== OPERATION_SUBTYPE_COMMAND) continue;
+      if (refTarget(op, OPERATION_ATTR_INPUT_REF) === obj) return true;
+    }
+  }
+  return false;
+}
+
 /**
- * Whether a create accepts an explicit null for `field` and stores NULL. True for a field that is
- * neither required nor part of the key, including one with a `@default`: leaving the key out asks
- * for the default, and null asks for no value, as an update already has it. Only for an object
- * whose rows MetaObjects stores: a value object and a sourceless entity have no column to clear,
- * and their own type gives such a member no null.
+ * Whether a create (or command input) accepts an explicit null for `field`. True for a field that
+ * is neither required nor part of the key, including one with a `@default`: leaving the key out
+ * asks for the default (or leaves the field untouched), and null asks to clear it. Applies to
+ * stored objects and `operation.command` `@inputRef` value objects (so edit forms built from an
+ * input object can clear optional fields with null and the server accepts it). Pure value objects
+ * and sourceless entities keep no null on their insert shape.
  */
 function takesNullOnCreate(
   obj: MetaObject,
   field: MetaField,
   pkFields: ReadonlySet<string>,
   extraValidators?: readonly MetaValidator[],
+  root?: MetaRoot,
 ): boolean {
-  return hasWritableRdbSource(tphStorageObject(obj)) && !isRequired(field) && !requiredByView(extraValidators) && !pkFields.has(field.name);
+  return (hasWritableRdbSource(tphStorageObject(obj)) || isCommandInputValue(obj, root))
+    && !isRequired(field)
+    && !requiredByView(extraValidators)
+    && !pkFields.has(field.name);
 }
 
 /**

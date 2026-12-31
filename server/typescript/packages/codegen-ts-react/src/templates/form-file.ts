@@ -116,7 +116,9 @@ import {
   findLockField,
   flattenLayoutFields,
   hasGeneratedFormTarget,
+  isCommandInputObject,
   isOperationInputObject,
+  isOperationUpdateInputObject,
   modelUsesWholeForms,
   resolveWholeFormLayout,
   type FormLayoutNode,
@@ -137,6 +139,7 @@ import {
 import { tphDiscriminatorPin } from "@metaobjectsdev/codegen-ts/engine";
 import {
   NUMERIC_FIELD_SUBTYPES,
+  createTakesNull,
   crossFieldRefinement,
   hasInsertRefinements,
   insertSchemaFields,
@@ -2193,6 +2196,7 @@ function writeWholeFormFile(
   opts: FormFileRenderOpts,
 ): void {
   const isOpInput = opts.operationInput ?? isOperationInputObject(entity, ctx.loadedRoot);
+  const opUpdate = isOpInput && isOperationUpdateInputObject(entity, ctx.loadedRoot);
   const guided = opts.guided ?? opts.componentMap !== undefined;
   const entityName = isOpInput ? ctx.valueObjectEmittedName(entity) : entity.name;
   const entityFileSpec = entityModuleSpecifier(
@@ -2205,7 +2209,7 @@ function writeWholeFormFile(
   const tphPin = tphDiscriminatorPin(entity);
   const pkFields = isOpInput ? [] : getPkFields(entity);
   const compositePk = pkFields.length > 1;
-  const editable = !isOpInput && !isAppendOnlyObject(entity) && !compositePk;
+  const editable = isOpInput || (!isAppendOnlyObject(entity) && !compositePk);
   const defaultVis = visibleFields(entity, tphPin?.fieldName);
 
   const createLayout = resolveWholeFormLayout(entity, "create", tphPin?.fieldName, defaultVis);
@@ -2217,7 +2221,7 @@ function writeWholeFormFile(
   const updateEntries = flattenLayoutFields(updateLayout);
   const createViewChecks = collectWholeViewValidatorChecks(createEntries);
   const updateViewChecks = editable ? collectWholeViewValidatorChecks(updateEntries) : [];
-  const joinedSections = editable ? collectJoinedSections(updateLayout) : [];
+  const joinedSections = !isOpInput && editable ? collectJoinedSections(updateLayout) : [];
   const dependentRules = extractDependentFieldRules(entity);
   const presentIffFields = new Set(
     dependentRules.filter((r) => r.kind === "presentIff").map((r) => r.field),
@@ -2227,7 +2231,7 @@ function writeWholeFormFile(
   const lockField = isOpInput ? undefined : findLockField(entity);
   const pkField = isOpInput || compositePk ? undefined : pkFields[0];
   const entityPath = isOpInput ? undefined : restPath(entity);
-  const recordKeyField = editable ? pkField : undefined;
+  const recordKeyField = !isOpInput && editable ? pkField : undefined;
 
   const omitTph = (schema: string) => tphPin !== undefined
     ? `${schema}.omit({ ${tphPin.fieldName}: true })`
@@ -2252,7 +2256,7 @@ function writeWholeFormFile(
     fromBody ? `${entityName}InsertBodySchema` : `${entityName}InsertSchema`,
     entityFileSpec,
   );
-  const rowType = w.useType(entityName, entityFileSpec, `${entityName}Row`);
+  const importedRowType = w.useType(entityName, entityFileSpec, `${entityName}Row`);
 
   const baseInsertSchema = ownCreateSchema
     ? CREATE_SCHEMA
@@ -2261,20 +2265,45 @@ function writeWholeFormFile(
       : `${insertSchemaName}${omitCall(omitted)}`;
   const insertSchema = createViewChecks.length > 0 ? CREATE_VIEW_SCHEMA : baseInsertSchema;
 
-  const updateSchemaRef = editable ? w.use(`${entityName}UpdateSchema`, entityFileSpec) : "";
-  const updateSchemaFieldSet = editable
+  // Operation input value objects carry no `<Name>UpdateSchema` in `<Name>.ts`. For a command
+  // input object with optional fields, `<Name>.ts` exports `<Name>InsertWithNullsSchema`; for
+  // any other input object (such as `formFile({ inputs })`), optional fields are extended with
+  // `.nullable()` locally so edit mode accepts explicit `null` for cleared optional fields.
+  const opHasWithNulls = isOpInput && isCommandInputObject(entity, ctx.loadedRoot) && createTakesNull(entity);
+  const opInsertWithNullsRef = opHasWithNulls ? w.use(`${entityName}InsertWithNullsSchema`, entityFileSpec) : "";
+  const surfaceByName = isOpInput ? new Map(flatSurfaceFields(entity).map((f) => [f.name, f] as const)) : undefined;
+  const opLocalNullFields = isOpInput && !opHasWithNulls && !hasInsertRefinements(entity)
+    ? insertSchemaFields(entity)
+        .filter((f) => !omitted.includes(f.name) && surfaceByName?.get(f.name)?.attr(FIELD_ATTR_REQUIRED) !== true)
+        .map((f) => f.name)
+    : [];
+  const OP_UPDATE_SCHEMA = "UPDATE_BASE_SCHEMA";
+  const opUpdateSchemaBase = opHasWithNulls
+    ? (ownCreateSchema
+        ? OP_UPDATE_SCHEMA
+        : omitted.length === 0
+          ? opInsertWithNullsRef
+          : `${opInsertWithNullsRef}${omitCall(omitted)}`)
+    : opLocalNullFields.length > 0
+      ? OP_UPDATE_SCHEMA
+      : baseInsertSchema;
+
+  const updateSchemaRef = !isOpInput && editable ? w.use(`${entityName}UpdateSchema`, entityFileSpec) : "";
+  const updateSchemaFieldSet = !isOpInput && editable
     ? new Set(updateSchemaFields(entity).map((f) => f.name))
     : undefined;
   const hasUpdateGroup = entity.group(GROUP_NAME_UPDATE) !== undefined;
-  const updatePickNames = editable && hasUpdateGroup && updateSchemaFieldSet !== undefined
+  const updatePickNames = !isOpInput && editable && hasUpdateGroup && updateSchemaFieldSet !== undefined
     ? [...new Set(updateEntries.filter((e) => e.mode === "input").map((e) => e.field.name))]
         .filter((name) => updateSchemaFieldSet.has(name))
     : undefined;
-  const baseUpdateSchema = editable
-    ? updatePickNames !== undefined
-      ? `${omitTph(updateSchemaRef)}${pickCall(updatePickNames)}`
-      : omitTph(updateSchemaRef)
-    : "";
+  const baseUpdateSchema = isOpInput
+    ? opUpdateSchemaBase
+    : editable
+      ? updatePickNames !== undefined
+        ? `${omitTph(updateSchemaRef)}${pickCall(updatePickNames)}`
+        : omitTph(updateSchemaRef)
+      : "";
   const updateSchema = editable
     ? updateViewChecks.length > 0
       ? UPDATE_VIEW_SCHEMA
@@ -2296,6 +2325,19 @@ function writeWholeFormFile(
   );
 
   if (ownCreateSchema) writeCreateSchema(w, insertSchemaName, omitted, shownRules);
+  if (opHasWithNulls && ownCreateSchema) {
+    w.blank();
+    w.open(`const ${OP_UPDATE_SCHEMA} = ${opInsertWithNullsRef}${omitCall(omitted)}.superRefine((row, ctx) => {`);
+    writeRefinementBody(w, shownRules);
+    w.close("});");
+  } else if (opLocalNullFields.length > 0) {
+    w.blank();
+    w.block(`const ${OP_UPDATE_SCHEMA} = ${baseInsertSchema}.extend({`, () => {
+      for (const name of opLocalNullFields) {
+        w.line(`${name}: ${baseInsertSchema}.shape.${name}.nullable(),`);
+      }
+    }, "});");
+  }
   if (createViewChecks.length > 0) writeWholeViewValidatedSchema(w, CREATE_VIEW_SCHEMA, baseInsertSchema, createViewChecks, guided);
   if (editable && updateViewChecks.length > 0) writeWholeViewValidatedSchema(w, UPDATE_VIEW_SCHEMA, baseUpdateSchema, updateViewChecks, guided);
 
@@ -2364,6 +2406,8 @@ function writeWholeFormFile(
     if (pkField !== undefined) w.line(`pkField: ${str(pkField)},`);
     if (lockField !== undefined) w.line(`lockField: ${str(lockField)},`);
     w.line(`editable: ${editable ? "true" : "false"},`);
+    if (isOpInput) w.line("operationInput: true,");
+    if (opUpdate) w.line("operationUpdate: true,");
     if (Object.keys(modelDefaults).length > 0) {
       w.line(`modelDefaults: ${JSON.stringify(modelDefaults)},`);
     }
@@ -2438,6 +2482,11 @@ function writeWholeFormFile(
   const reactElementType = w.useType("ReactElement", "react");
 
   w.blank();
+  const rowType = isOpInput ? `${entityName}FormValues` : importedRowType;
+  if (isOpInput) {
+    w.line(`export type ${rowType} = { [K in keyof ${importedRowType}]: undefined extends ${importedRowType}[K] ? ${importedRowType}[K] | null : ${importedRowType}[K] };`);
+    w.blank();
+  }
   const formOptionsType = compositePk
     ? `Omit<${wholeFormOptionsType}<${rowType}>, "mode" | "id" | "defaultValues">`
     : `${wholeFormOptionsType}<${rowType}>`;
