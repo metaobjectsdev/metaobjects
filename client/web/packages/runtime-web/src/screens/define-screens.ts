@@ -6,6 +6,7 @@
 // component and optional address). `defineScreens` returns the typed value and does
 // nothing else.
 
+import type { FormTestId, FormWords } from "./form-messages.js";
 import type { EntityFetcher } from "../fetcher.js";
 import type { GridStateAdapter, StorageLike } from "./grid-state.js";
 import type { OpenFn } from "./place.js";
@@ -180,6 +181,16 @@ export function sessionDraft(options: SessionDraftOptions = {}): FormDraftAdapte
 export interface ScreenFormConfig {
   readonly draft?: FormDraftAdapter | undefined;
   readonly warnUnsaved?: boolean | undefined;
+  /**
+   * Guide the person filling in the form: a summary of the problems with a link to each field,
+   * plain messages made from the model, an answer when nothing has changed, and only the changed
+   * fields sent on an edit. Generated forms carry their own setting (`formFile({ guided })`).
+   */
+  readonly guided?: boolean | undefined;
+  /** Name the parts of every form for tests: a prefix, or a function for any other scheme. */
+  readonly testId?: FormTestId | undefined;
+  /** Mark the fields that may be left empty. Off by default. */
+  readonly optionalMark?: boolean | undefined;
 }
 
 /**
@@ -220,6 +231,8 @@ type WordRecordsOf<M extends ScreenModelSpec> = "wordRecords" extends keyof M
     ? M["wordRecords"]
     : Record<string, unknown>
   : Record<string, unknown>;
+/** A typed table also takes a form's sentences; an open one already takes every key. */
+type FormWordsOf<M extends ScreenModelSpec> = string extends WordKeyOf<M> ? unknown : FormWords;
 type PlaceValuesOf<M extends ScreenModelSpec> = "placeValues" extends keyof M
   ? M["placeValues"] extends Partial<Record<string, Readonly<Record<string, unknown>>>>
     ? M["placeValues"]
@@ -262,7 +275,7 @@ export interface ScreensConfig<M extends ScreenModelSpec = ScreenModelSpec> {
   readonly draw?: ScreenDraw<DrawKeyOf<M>, RenderOf<M>> | undefined;
   readonly grid?: ScreenGridConfig | undefined;
   readonly form?: ScreenFormConfig | undefined;
-  readonly words?: WordsTable<WordKeyOf<M>, WordRecordsOf<M>> | undefined;
+  readonly words?: (WordsTable<WordKeyOf<M>, WordRecordsOf<M>> & FormWordsOf<M>) | undefined;
 }
 
 /**

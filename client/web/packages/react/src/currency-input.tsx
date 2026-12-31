@@ -21,6 +21,9 @@ export interface CurrencyInputProps {
   required?: boolean;
   id?: string;
   name?: string;
+  "data-testid"?: string | undefined;
+  "aria-invalid"?: boolean | undefined;
+  "aria-describedby"?: string | undefined;
 }
 
 /**
@@ -135,6 +138,9 @@ export function CurrencyInput(props: CurrencyInputProps): ReactElement {
       required={props.required}
       id={props.id}
       name={props.name}
+      data-testid={props["data-testid"]}
+      aria-invalid={props["aria-invalid"]}
+      aria-describedby={props["aria-describedby"]}
       data-invalid={isInvalid ? "true" : undefined}
     />
   );

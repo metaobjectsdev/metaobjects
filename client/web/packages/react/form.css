@@ -88,6 +88,9 @@ select.metaobjects-field-input option {
 
 .metaobjects-field-hint { font-size: 0.78rem; opacity: 0.75; }
 .metaobjects-field-required { color: var(--mo-accent, #c9a467); }
+.metaobjects-field-optional { font-weight: 400; opacity: 0.75; }
+.metaobjects-form-problems { margin: 0.25rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.25rem; }
+.metaobjects-form-problems button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
 
 .metaobjects-choice-picker { display: grid; gap: 0.5rem; width: 100%; max-width: 100%; }
 .metaobjects-choice-picker-combobox { position: relative; width: 100%; }

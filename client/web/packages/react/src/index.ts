@@ -47,6 +47,13 @@ export {
   type WholeEntityFormResult,
 } from "./form-whole-runtime.js";
 export {
+  FormProblems,
+  type FormControlAttributes,
+  type FormGuide,
+  type FormProblem,
+  type FormProblemsProps,
+} from "./form-guide.js";
+export {
   MetaModelProvider,
   useOptionalMetaModel,
   type MetaModelProviderProps,

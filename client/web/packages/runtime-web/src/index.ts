@@ -223,3 +223,11 @@ export {
   formatChoiceValue,
 } from "./screens/references.js";
 export type { ChoiceEntrySpec, ReferenceTargetSpec } from "./screens/references.js";
+export {
+  FORM_PROBLEM_SLOTS, FORM_SENTENCE_SLOTS,
+  formFieldLabel, formFieldPath, formIssueMessage, formProblemMessage, formSentence, formTestId, formWord,
+} from "./screens/form-messages.js";
+export type {
+  FormIssueLike, FormMessageFacts, FormMoneyFormat, FormProblemContext, FormProblemSlot,
+  FormSentenceSlot, FormTestId, FormTestIdPart, FormWords,
+} from "./screens/form-messages.js";

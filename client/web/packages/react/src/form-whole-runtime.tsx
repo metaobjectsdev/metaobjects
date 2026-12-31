@@ -18,6 +18,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useReducer,
   useRef,
@@ -44,6 +45,7 @@ import {
   buildIfMatchHeaders,
   edit,
   evaluateDependentFields,
+  formSentence,
   extractListRows,
   extractServerFormError,
   forgetSaved,
@@ -70,6 +72,10 @@ import {
   type DependentFieldRule,
   type DrawRenderer,
   type EntityFetcher,
+  type FormIssueLike,
+  type FormMoneyFormat,
+  type FormTestId,
+  type FormTestIdPart,
   type FormDraftAdapter,
   type FormState,
   type RecordSlot,
@@ -99,6 +105,10 @@ import {
   type EntityMeta,
   type InputAccessor,
 } from "./use-entity-form.js";
+import {
+  controlAttributes, controlErrorId, focusControl, formNaming, guidedIssueMessage, guidedLabel, guidedProblemMessage, listFormErrors,
+  type FormControlAttributes, type FormGuide, type FormMessageSource, type FormProblem,
+} from "./form-guide.js";
 
 // ---------------------------------------------------------------------------
 // Reference picker (item 5: `search=<typed>&limit=20`, drawn with `choice`)
@@ -120,6 +130,10 @@ export interface ReferencePickerFieldProps {
   readonly required?: boolean | undefined;
   readonly disabled?: boolean | undefined;
   readonly placeholder?: string | undefined;
+  readonly id?: string | undefined;
+  readonly "data-testid"?: string | undefined;
+  readonly "aria-invalid"?: boolean | undefined;
+  readonly "aria-describedby"?: string | undefined;
   readonly fetcher: EntityFetcher;
   readonly baseUrl?: string | undefined;
   readonly ChoicePicker?: ComponentType<ReactUiCatalogProps["ChoicePicker"]> | undefined;
@@ -260,6 +274,14 @@ export function ReferencePickerField(props: ReferencePickerFieldProps): ReactEle
         isLoading={isLoading}
         clearable={!required}
         aria-label={label}
+        {...(props.id !== undefined
+          ? {
+              id: props.id,
+              "data-testid": props["data-testid"],
+              "aria-invalid": props["aria-invalid"],
+              "aria-describedby": props["aria-describedby"],
+            }
+          : {})}
       />
       {labelError !== undefined && (
         <span className="metaobjects-field-error" role="alert" data-picker-error={name}>
@@ -315,6 +337,8 @@ export interface JoinedSectionConfig {
   readonly blankFields: readonly string[];
   readonly updateSchema?: ZodTypeAny | SafeParseableSchema | undefined;
   readonly fieldLabels?: Readonly<Record<string, string>> | undefined;
+  /** How the limits of money fields are written, by field path. */
+  readonly money?: Readonly<Record<string, FormMoneyFormat>> | undefined;
   readonly dependentRules?: readonly DependentFieldRule[] | undefined;
 }
 
@@ -332,6 +356,10 @@ export interface WholeFormConfig {
   readonly createBlankFields: readonly string[];
   readonly updateBlankFields: readonly string[];
   readonly fieldLabels?: Readonly<Record<string, string>> | undefined;
+  /** How the limits of money fields are written, by field path. */
+  readonly money?: Readonly<Record<string, FormMoneyFormat>> | undefined;
+  /** Whether this form guides the person filling it in, unless the page or `screens.form` says. */
+  readonly guided?: boolean | undefined;
   readonly joinedSections?: readonly JoinedSectionConfig[] | undefined;
 }
 
@@ -371,6 +399,14 @@ export interface WholeFormOptions<TRow = Record<string, unknown>> {
   readonly canUpdateJoined?: Readonly<Record<string, boolean | undefined>> | undefined;
   readonly submitLabel?: string | undefined;
   readonly className?: string | undefined;
+  /** Draw a cancel button that calls this. A saved draft is kept; call `discardDraft` to drop it. */
+  readonly onCancel?: (() => void) | undefined;
+  /** Override `screens.form.guided`. */
+  readonly guided?: boolean | undefined;
+  /** Override `screens.form.testId`. */
+  readonly testId?: FormTestId | undefined;
+  /** Override `screens.form.optionalMark`. */
+  readonly optionalMark?: boolean | undefined;
 }
 
 /** Live state of one joined record section (`relationship.group` in `update`). */
@@ -445,6 +481,25 @@ export interface WholeEntityFormResult<
   readonly reload: () => Promise<void>;
   readonly discardDraft: () => void;
   readonly handleSubmit: (event?: unknown) => Promise<void>;
+  /** Whether the form guides the person filling it in: plain messages, a problem list, changed fields only. */
+  readonly guided: boolean;
+  /** Every field that needs a fix, in the form's order, each with a way to it. */
+  readonly problems: readonly FormProblem[];
+  /** The sentence above {@link problems}, with their number. */
+  readonly problemsTitle: string;
+  /** Set when a guided form was submitted with nothing changed: nothing was sent. */
+  readonly unchanged?: string | undefined;
+  /** The attributes that tie a field's control to its label, its message and its test id. */
+  readonly control: (name: string) => FormControlAttributes;
+  /** The id a control's `aria-describedby` points at: the element holding the field's message. */
+  readonly errorId: (name: string) => string;
+  /** The id a test finds a part by, when `testId` is set. */
+  readonly testId: (part: FormTestIdPart["part"], name?: string) => string | undefined;
+  /** The word beside a field that may be left empty, when the app asked for one. */
+  readonly optionalMark: (required: boolean) => string | undefined;
+  readonly cancelLabel: string;
+  /** The page's `onCancel`. */
+  readonly cancel?: (() => void) | undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -501,7 +556,7 @@ function runSafeParse(
   data: Record<string, unknown>,
 ):
   | { readonly ok: true; readonly data: Record<string, unknown> }
-  | { readonly ok: false; readonly issues: ReadonlyArray<{ readonly path: readonly (string | number)[]; readonly message: string; readonly code?: string | undefined }> } {
+  | { readonly ok: false; readonly issues: ReadonlyArray<{ readonly path: readonly (string | number)[]; readonly message: string; readonly code?: string | undefined; readonly raw: FormIssueLike }> } {
   if (schema === undefined) return { ok: true, data };
   const parsed = (schema as unknown as SafeParseableSchema).safeParse(data);
   if (parsed.success) {
@@ -520,9 +575,14 @@ function runSafeParse(
           : [],
         message: typeof it.message === "string" ? it.message : "Invalid value",
         code: typeof it.code === "string" ? it.code : undefined,
+        raw: it as FormIssueLike,
       }))
     : [];
   return { ok: false, issues };
+}
+
+function joinedMessages(sec: JoinedSectionConfig, words: AnyWordsTable | undefined): FormMessageSource {
+  return { entity: sec.targetEntity, mode: "update", labels: sec.fieldLabels, money: sec.money, words };
 }
 
 function toIdString(value: unknown): string | undefined {
@@ -1029,6 +1089,7 @@ export function useWholeEntityForm<
   const draw = props.draw ?? (screens?.draw as ScreenDraw<string, DrawRenderer<unknown, ReactNode>> | undefined);
   const draft = props.draft === false ? undefined : (props.draft ?? screens?.form?.draft);
   const warnUnsaved = props.warnUnsaved ?? screens?.form?.warnUnsaved ?? false;
+  const guided = props.guided ?? screens?.form?.guided ?? config.guided ?? false;
   const can = screens?.can as ((permission: string) => boolean) | undefined;
 
   const pkField = config.pkField;
@@ -1140,6 +1201,16 @@ export function useWholeEntityForm<
     [words, liveRecord],
   );
 
+  const messages = useMemo<FormMessageSource>(() => {
+    const money: Record<string, FormMoneyFormat> = {};
+    for (const field of Object.values(entity)) {
+      if (typeof field !== "object" || field === null || !("name" in field)) continue;
+      const { name, currency } = field as EntityFieldMeta;
+      if (currency !== undefined) money[name] = { currency };
+    }
+    return { entity: config.entityName, mode, labels: config.fieldLabels, money: { ...money, ...config.money }, words };
+  }, [entity, config.entityName, config.fieldLabels, config.money, mode, words]);
+
   // Resolver enforcing: hidden dependent fields stripped, blank tristate normalized,
   // Zod + view validators checked, and `requiredWhen`/`presentIff` required fields checked.
   const resolver = useMemo<Resolver<Partial<TRow>>>(() => {
@@ -1162,7 +1233,8 @@ export function useWholeEntityForm<
           const top = issue.path[0];
           if (typeof top === "string" && depEval.hidden.has(top)) continue;
           const path = issue.path.length > 0 ? issue.path : ["root"];
-          setNestedError(fieldErrors, path, issue.message, issue.code ?? "validation");
+          const message = guided ? guidedIssueMessage(messages, issue.raw, issue.path, toValidate) : issue.message;
+          setNestedError(fieldErrors, path, message, issue.code ?? "validation");
         }
       }
 
@@ -1171,7 +1243,8 @@ export function useWholeEntityForm<
         const val = toValidate[reqField];
         if (val == null || val === "") {
           const label = config.fieldLabels?.[reqField] ?? reqField;
-          setNestedError(fieldErrors, [reqField], `${label} is required`, "required");
+          const message = guided ? guidedProblemMessage(messages, "required", reqField, mergedForDeps) : `${label} is required`;
+          setNestedError(fieldErrors, [reqField], message, "required");
         }
       }
 
@@ -1186,7 +1259,7 @@ export function useWholeEntityForm<
         errors: {},
       };
     };
-  }, [activeSchema, blankFields, config.fieldLabels, dependentRules, editableFields, isEdit]);
+  }, [activeSchema, blankFields, config.fieldLabels, dependentRules, editableFields, guided, isEdit, messages]);
 
   const initialMainValues = useMemo(
     () => slotValues(activeState.main),
@@ -1823,6 +1896,9 @@ export function useWholeEntityForm<
   const settleRef = useRef(settle);
   settleRef.current = settle;
 
+  // The state a guided edit was submitted in with nothing changed; any later edit ends the answer.
+  const [unchangedAt, setUnchangedAt] = useState<FormState | undefined>(undefined);
+
   const onValidSubmit = useCallback(
     async (
       validatedValues: Partial<TRow>,
@@ -1880,13 +1956,16 @@ export function useWholeEntityForm<
         if (!parsed.ok) {
           for (const issue of parsed.issues) {
             const key = issue.path.length > 0 ? String(issue.path[0]) : "_section";
-            if (!hidden.has(key) && errs[key] === undefined) errs[key] = issue.message;
+            if (hidden.has(key) || errs[key] !== undefined) continue;
+            errs[key] = guided ? guidedIssueMessage(joinedMessages(sec, words), issue.raw, issue.path, jVals) : issue.message;
           }
         }
         for (const reqField of required) {
           if (!sec.editableFields.includes(reqField)) continue;
           if (normalized[reqField] == null || normalized[reqField] === "") {
-            errs[reqField] = `${sec.fieldLabels?.[reqField] ?? reqField} is required`;
+            errs[reqField] = guided
+              ? guidedProblemMessage(joinedMessages(sec, words), "required", reqField, jVals)
+              : `${sec.fieldLabels?.[reqField] ?? reqField} is required`;
           }
         }
         if (Object.keys(errs).length > 0) {
@@ -1918,6 +1997,10 @@ export function useWholeEntityForm<
         dependentRules,
         isEdit,
       });
+      if (guided && isEdit && Object.keys(mainPatch).length === 0 && joinedWork.length === 0) {
+        if (live) setUnchangedAt(pressed);
+        return;
+      }
       const shouldSendMain = !isEdit
         ? true
         : props.onSubmit !== undefined
@@ -1958,7 +2041,7 @@ export function useWholeEntityForm<
           record: mainValues,
           send: async () => {
             if (capturedOnSubmit) {
-              return capturedOnSubmit(mainValues as Partial<TRow>, event as never);
+              return capturedOnSubmit((guided && isEdit ? mainPatch : mainValues) as Partial<TRow>, event as never);
             }
             if (!isEdit) {
               return capturedFetcher!<TRow>(joinBaseUrl(capturedBaseUrl, entityPath!), {
@@ -2015,11 +2098,13 @@ export function useWholeEntityForm<
       dependentRules,
       editableFields,
       fetcher,
+      guided,
       isEdit,
       joined,
       joinedConfigs,
       props.onSubmit,
       refuseToSend,
+      words,
     ],
   );
 
@@ -2118,7 +2203,45 @@ export function useWholeEntityForm<
     [config.entityName, mode, savedRecord, words],
   );
 
+  const formId = `f${useId().replace(/\W/g, "")}`;
+  const controlId = (name: string): string => `${formId}-${name}`;
+  const naming = formNaming(messages, {
+    testId: props.testId ?? screens?.form?.testId,
+    optionalMark: props.optionalMark ?? screens?.form?.optionalMark ?? false,
+  });
+  const problem = (name: string, label: string, message: string): FormProblem => ({
+    name, label, message,
+    focus: () => focusControl(controlId(name), name, () => rhf.setFocus(name as Path<Partial<TRow>>)),
+  });
+  const problems: FormProblem[] = listFormErrors(rhf.formState.errors as Record<string, unknown>, editableFields)
+    .map(({ name, message }) => problem(name, name === "root" ? "" : guidedLabel(messages, name, currentMainValues), message));
+  for (const sec of joinedConfigs) {
+    const section = joined[sec.key];
+    if (section === undefined) continue;
+    for (const [field, message] of Object.entries(section.errors)) {
+      const label = field in section.values || sec.editableFields.includes(field)
+        ? guidedLabel(joinedMessages(sec, words), field, section.values)
+        : section.heading;
+      problems.push(problem(`${sec.key}.${field}`, label, message));
+    }
+  }
+  const isUnchanged = unchangedAt !== undefined
+    && unchangedAt.main === activeState.main && unchangedAt.joined === activeState.joined;
+  const guide: FormGuide = {
+    problems,
+    problemsTitle: formSentence("problems", messages, problems.length),
+    unchanged: isUnchanged ? formSentence("unchanged", messages) : undefined,
+    testId: naming.testId,
+  };
+
   return {
+    ...guide,
+    guided,
+    control: (name) => controlAttributes(controlId(name), naming.testId("field", name), problems.some((p) => p.name === name)),
+    errorId: (name) => controlErrorId(controlId(name)),
+    optionalMark: naming.optionalMark,
+    cancelLabel: naming.cancelLabel,
+    cancel: props.onCancel,
     form,
     mode,
     status: activeState.main.status,
