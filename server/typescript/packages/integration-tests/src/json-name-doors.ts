@@ -82,7 +82,7 @@ export function languageCase(name: string): DoorCase & Row {
 /** The corpus's model, with the wire settings its cases are written against. */
 export async function loadDoorsModel(unknownFields?: UnknownFieldsMode): Promise<MetaRoot> {
   const root = await loadMetadataFile(join(DOORS_DIR, "meta.json"));
-  root.wireFormat = { decimals: "string", nullMembers: "omit" };
+  root.wireFormat = { ...root.wireFormat, decimals: "string", nullMembers: "omit" };
   if (unknownFields !== undefined) root.apiUnknownFields = unknownFields;
   return root;
 }

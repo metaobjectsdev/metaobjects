@@ -53,9 +53,19 @@ The other kinds: `parse` reads a model's reply, `output-format` looks at the for
 looks at the bodies the generated security tests send, and `copied-generators` copies every generator
 the language ships, generates this model with the copies and compiles the result.
 
+A case in `language.json` may carry its own `requests`, which only that language runs.
+
+Three rules of the [API contract](../../../docs/features/api-contract.md) decide what a body case expects:
+
+- A `@secret` field in a body is ignored: it is not stored and not refused.
+- On a subtype's route, a JSON name that only a sibling subtype has is dropped. A key that is no
+  subtype's JSON name is unknown, and the answer is 400.
+- An undeclared member of a nested value is dropped, so a nested model name shows up as a missing
+  required member.
+
 ## A new door
 
 `fixtures/generator-registry-conformance/registry.json` names the case of every generator in
 `jsonDoor`, or says why it has none. Each language checks that the name is a case of this folder that
 its own run proves, and compares the routes that exist with the routes the run called. So a generator
-without a case fails, and a route without a case fails.
+without a case fails, and a route without a case fails. A route that only answers 405 has no door.
