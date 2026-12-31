@@ -16,7 +16,9 @@ Run it once, before an app uses it, and again when its backup schedule changes: 
 1. Creates `/opt/apps/beacon-production-media/data`, owned by `beacon`, and `/opt/apps/beacon-production-media/backups`, which only root reads.
 2. Installs `/opt/apps/beacon-production-media/backup.sh` and starts `beacon-production-media-backup.timer`, which backs up the directory `/opt/apps/beacon-production-media/data` at `0 3 * * *` in UTC as a tar archive, and keeps backups for 7 days.
 
+The first command shows when the next backup is due, the second makes one now:
+
 ```bash
 systemctl list-timers beacon-production-media-backup.timer
-bash /opt/apps/beacon-production-media/backup.sh        # one backup now
+bash /opt/apps/beacon-production-media/backup.sh
 ```

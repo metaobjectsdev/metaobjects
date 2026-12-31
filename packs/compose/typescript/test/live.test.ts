@@ -191,6 +191,12 @@ function deploys(compose: (...args: string[]) => string): void {
   expect({ status: second.status, stderr: second.status === 0 ? "" : second.stderr }).toEqual({ status: 0, stderr: "" });
   expect(compose("exec", "-T", "web", "env")).toContain("SECOND=yes");
   expect(run("bash", ["rollback.sh", "--list"]).stdout.trim().split("\n")).toHaveLength(2);
+  // A try without one of the passwords stops before it starts anything, and the next one goes to the same release.
+  const runs = compose("ps", "--quiet", "web");
+  const halted = run("bash", ["rollback.sh"], { TIDES_WEB_DB_PASSWORD: "" });
+  expect(halted.status).toBe(1);
+  expect(halted.stderr).toContain("nothing was changed");
+  expect(compose("ps", "--quiet", "web")).toBe(runs);
   const back = run("bash", ["rollback.sh"]);
   expect({ status: back.status, stderr: back.status === 0 ? "" : back.stderr }).toEqual({ status: 0, stderr: "" });
   expect(compose("exec", "-T", "web", "env")).not.toContain("SECOND=yes");
