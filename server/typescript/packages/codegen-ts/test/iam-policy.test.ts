@@ -150,6 +150,16 @@ describe("the generator", () => {
     expect([...files.keys()].filter((p) => !without.has(p)).map((p) => p.replace("gen/security/", "")).sort()).toEqual(["permissions.ts", "policy.test.ts", "policy.ts"]);
   });
 
+  test("both forms of the policy answer through one body, so a rule cannot differ between them", async () => {
+    const policy = (await generate(await load(), [entityFile(), iamPolicyFile()])).files.get(join("gen", "security", "policy.ts"))!;
+    expect(policy).toContain("export function iamPolicy<A>(deps: IamPolicyDeps<A>): IamSharedPolicy<A> {");
+    expect(policy).toContain("export interface IamSharedPolicy<A> extends IamPolicy<A> {");
+    expect(policy).toContain("forRequest(): IamPolicy<A>;");
+    expect(policy.match(/async allows\(/g)).toHaveLength(1);
+    // Each question of the shared form is at most two reads, and so is a whole request.
+    expect(policy.match(/\.from\((userRoles|groupMemberRoles|groupMembers)\)/g)).toEqual([".from(userRoles)", ".from(groupMemberRoles)"]);
+  });
+
   test("tests in another target import the policy from where it is", async () => {
     const { files } = await generate(await load(), [entityFile(), iamPolicyFile(), securityTests({ framework: "vitest", target: "tests" })], {
       importBase: "@acme/db",

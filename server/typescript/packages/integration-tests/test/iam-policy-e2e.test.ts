@@ -138,8 +138,21 @@ describe("the generated policy tests on SQLite", () => {
         ["eq(groups.organisationId, organisationId),\n", "", "a role granted in another organisation grants nothing here"],
         ["or(isNull(roles.groupTypeId), eq(roles.groupTypeId, groups.groupTypeId)),\n", "", "a role limited to one kind of group"],
         ["isNull(roles.organisationId),\n", "", "a built-in role granted outside any group counts everywhere"],
-        ["return ended.length === 0;", "return true;", "an ended membership of the organisation"],
+        ["or(isNull(whole.status), eq(whole.status, \"active\")),\n", "", "an ended membership of the organisation"],
         ["or(isNull(roles.organisationId), eq(roles.organisationId, organisationId)),\n", "isNull(roles.organisationId),\n", "an organisation's own role counts the same"],
+        // What the form made for one request keeps, and what it must not.
+        ["const known = kept.get(key);", "const known = undefined as Promise<Held> | undefined;", "a request reads what a person holds once"],
+        ["  kept.set(key, reading);\n  reading.catch(() => kept.delete(key));", "  void reading.then(() => kept.set(key, reading), () => undefined);", "a request reads what a person holds once"],
+        ["reading.catch(() => kept.delete(key));", "", "a read that fails fails every question waiting for it"],
+        ["const from = db === deps.db ? kept : undefined;", "const from = kept;", "a question asked with a transaction reads through it"],
+        ["once(kept.everywhere, userId,", "once(kept.everywhere, \"\",", "in one request, another person and another organisation"],
+        ["once(people, userId,", "once(people, \"\",", "in one request, another person and another organisation"],
+        ["kept.inOrganisation.get(organisationId)", "[...kept.inOrganisation.values()][0]", "in one request, another person and another organisation"],
+        [
+          "  return {\n    ...policyOver(deps, undefined),\n    forRequest: () => policyOver(deps, { everywhere: new Map(), inOrganisation: new Map() }),",
+          "  const kept: Kept = { everywhere: new Map(), inOrganisation: new Map() };\n  return {\n    ...policyOver(deps, undefined),\n    forRequest: () => policyOver(deps, kept),",
+          "a role taken away stops counting on the next request",
+        ],
       ];
       for (const [rule, without, name] of broken) {
         expect(policy).toContain(rule);
@@ -147,6 +160,61 @@ describe("the generated policy tests on SQLite", () => {
         const red = runPolicyTests(dir);
         expect(red.exitCode, `without ${rule}`).not.toBe(0);
         expect(red.output).toMatch(new RegExp(`\\(fail\\).*${name}`));
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("one request reads the iam tables twice, whether it asks 1, 5 or 21 questions, on its own or through the generated service", async () => {
+    const root = await loadShop();
+    const dir = await generate(root, "sqlite", "package");
+    try {
+      writeDb(dir, `
+import { Database } from "bun:sqlite";
+import { drizzle } from "drizzle-orm/bun-sqlite";
+const sqlite = new Database(":memory:");
+sqlite.exec(${JSON.stringify(await generateCanonicalSchemaSql(root, { dialect: "sqlite" }))});
+export const statements: string[] = [];
+export const db = drizzle(sqlite, { logger: { logQuery: (text: string) => { statements.push(text); } } });
+`);
+      const load = async (path: string): Promise<any> => import(pathToFileURL(join(dir, path)).href);
+      const { db, statements } = await load("db.ts");
+      const { iamPolicy, seedPermissions } = await load("security/policy.ts");
+      const { Permissions } = await load("security/permissions.ts");
+      const { createShopService } = await load("acme/shop/service/index.ts");
+      await seedPermissions(db);
+      const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+      const [type, org, person, clerk] = [1, 2, 3, 4].map(id);
+      const at = "'2026-01-01T00:00:00.000Z'";
+      for (const statement of [
+        `INSERT INTO iam_group_type (id, key, name, created_at, updated_at) VALUES ('${type}', 'org', 'Organisation', ${at}, ${at})`,
+        `INSERT INTO iam_group (id, group_type_id, organisation_id, key, name, created_at, updated_at) VALUES ('${org}', '${type}', '${org}', 'acme', 'Acme', ${at}, ${at})`,
+        `INSERT INTO iam_user (id, username, email, display_name, created_at, updated_at) VALUES ('${person}', 'p', 'p@example.test', 'P', ${at}, ${at})`,
+        `INSERT INTO iam_group_member (user_id, group_id, joined_at) VALUES ('${person}', '${org}', ${at})`,
+        `INSERT INTO iam_role (id, key, name, created_at, updated_at) VALUES ('${clerk}', 'clerk', 'Clerk', ${at}, ${at})`,
+        `INSERT INTO iam_role_permission (role_id, permission_id) SELECT '${clerk}', id FROM iam_permission`,
+        `INSERT INTO iam_group_member_role (user_id, group_id, role_id, granted_at) VALUES ('${person}', '${org}', '${clerk}', ${at})`,
+      ]) db.run(statement);
+
+      const policy = iamPolicy({ db, userOf: (a: string) => a, organisationOf: () => org });
+      const trips = async (work: () => Promise<unknown>): Promise<number> => {
+        statements.length = 0;
+        await work();
+        return statements.filter((s: string) => s.includes("iam_")).length;
+      };
+      expect(Permissions.length).toBeGreaterThanOrEqual(21);
+      for (const n of [1, 5, 21]) {
+        const ask = (form: { allows(p: string, a: string): Promise<boolean> }) => async (): Promise<void> => {
+          for (const p of Permissions.slice(0, n)) expect(await form.allows(p, person!)).toBe(true);
+        };
+        expect(await trips(ask(policy)), `${n} asked one by one`).toBe(2 * n);
+        expect(await trips(ask(policy.forRequest())), `${n} asked in one request`).toBe(2);
+        // The service passes its own connection as `tx`, which is no transaction.
+        const service = createShopService({ db, policy: policy.forRequest() });
+        expect(await trips(async () => {
+          for (let i = 0; i < n; i++) expect((await service.listOrders({}, { actor: person })).ok).toBe(true);
+        }), `${n} service calls in one request`).toBe(2);
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -218,7 +286,7 @@ describe("the generated policy with the row check on, on SQLite", () => {
       const policy = readFileSync(path, "utf8");
       const broken: ReadonlyArray<readonly [string, string]> = [
         ["return (await deps.allowsRow({ permission, actor, row, input, db })) === true;", "return true;"],
-        ["if (!(await holdsInOrganisation(db, userId, organisationId, permission))) return false;", ""],
+        ["if (!(await holdsInOrganisation(db, from, userId, organisationId, permission))) return false;", ""],
       ];
       for (const [rule, instead] of broken) {
         expect(policy).toContain(rule);
@@ -403,9 +471,14 @@ describe("the generated policy on Postgres", () => {
       expect(await status(service.deleteOrder(order.id, inAcme))).toBe(403);
       expect(await status(service.createOrder({ title: "Three" }))).toBe(401);
 
-      // The caller's transaction: a grant it took away, not yet committed, already refuses there.
+      // The caller's transaction: a grant it took away, not yet committed, already refuses there,
+      // also in the form made for one request, which goes on with what it read outside.
+      const request = policy.forRequest();
+      expect(await request.allows("orders.pay", inAcme.actor)).toBe(true);
       await db.transaction(async (tx: any) => {
         await tx.execute('DELETE FROM iam_group_member_role');
+        expect(await request.allows("orders.pay", inAcme.actor, undefined, undefined, tx)).toBe(false);
+        expect(await request.allows("orders.pay", inAcme.actor)).toBe(true);
         expect(await policy.allows("orders.pay", inAcme.actor, undefined, undefined, tx)).toBe(false);
         expect(await policy.allows("orders.pay", inAcme.actor)).toBe(true);
       });
@@ -479,7 +552,9 @@ export const wire = (db: IamPolicyDeps<Actor>["db"]) => {
   const policy = iamPolicy<Actor>({ db, userOf: (a) => a.userId, organisationOf: (a) => a.organisationId });
   const service: ServiceDeps<Actor>["policy"] = policy;
   const routes: RoutePolicy<Permission, Actor> = policy;
-  return { service, routes, layout: ${JSON.stringify(layout)} };
+  // One line where a request begins: the same policy, reading once for that request.
+  const inRequest: ServiceDeps<Actor>["policy"] & RoutePolicy<Permission, Actor> = policy.forRequest();
+  return { service, routes, inRequest, layout: ${JSON.stringify(layout)} };
 };
 `;
 
