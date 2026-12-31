@@ -1660,8 +1660,7 @@
         "csharp",
         "java",
         "kotlin",
-        "python",
-        "rust"
+        "python"
       ],
       "types": [
         "object.report",
@@ -1673,13 +1672,12 @@
         "segment.filter"
       ],
       "generators": [
-        "entity",
         "routes"
       ],
+      "whenMissing": "Rust generates the report struct and `sqlx` store read, not a report HTTP route; serving a report there stays in application code.",
       "notAGap": false,
       "hunt": "**`object.report`** (`dimension.attribute`, `dimension.time`, `measure.aggregate`,\n`measure.ratio`, `measure.derived`, `segment.filter`) — hunt a hand-written `GROUP BY` query\nor view with its own endpoint, a totals table assembled in application code, and a filter\nrestated in several dashboards. A report with a read-only `source.rdb @kind: view` is\nlowered to a SQL view by `meta migrate` and served as one read-only list route (rows past a\n10,000 cap answer `report_too_large`); the web client gets a list hook, never a grid or form.",
       "layers": [
-        "model",
         "api",
         "persistence"
       ]
@@ -2410,13 +2408,16 @@
       "ports": [
         "typescript",
         "csharp",
+        "java",
+        "kotlin",
+        "python",
         "rust"
       ],
       "types": [],
       "generators": [],
       "whenMissing": "Not generated in that port yet; hand-written search or OR-filter handling beside its generated list route is expected there. Do NOT flag its absence.",
       "notAGap": false,
-      "hunt": "**The richer list surface** (ADR-0068: free-text `?search=`, explicit `filter[or][N]` /\n`filter[and][N]` combinators and their nesting-depth cap, leading-wildcard gating) — hunt\nhand-written search and OR-filter handling beside a generated list route.",
+      "hunt": "**The richer list surface** (ADR-0068: free-text `?search=`, explicit `filter[or][N]` /\n`filter[and][N]` combinators and their nesting-depth cap, leading-wildcard gating) — hunt\nhand-written search and OR-filter handling beside a generated list route. Java binds\n`ListQuery` for a consumer-implemented repository; Python's router parses the parameters\nand its default repository raises `UnsupportedListQuery` until implemented.",
       "layers": []
     },
     {

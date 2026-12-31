@@ -254,7 +254,7 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
 - *Layers: model, api, service.* **Rule names** — hunt state, transition, permission and error-code names typed as string
   literals beside the generated constants.
 - *Layers: model, api, service.* **Contract types** — hunt hand-written input/output types for a declared operation.
-- *Layers: model, api, persistence.* **`object.report`** (`dimension.attribute`, `dimension.time`, `measure.aggregate`,
+- *Layers: api, persistence.* **`object.report`** (`dimension.attribute`, `dimension.time`, `measure.aggregate`,
   `measure.ratio`, `measure.derived`, `segment.filter`) — hunt a hand-written `GROUP BY` query
   or view with its own endpoint, a totals table assembled in application code, and a filter
   restated in several dashboards. A report with a read-only `source.rdb @kind: view` is
@@ -403,7 +403,9 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   **Flag hand-rolled filter parsing** in a port that generates routes.
 - *Layers: every change.* **The richer list surface** (ADR-0068: free-text `?search=`, explicit `filter[or][N]` /
   `filter[and][N]` combinators and their nesting-depth cap, leading-wildcard gating) — hunt
-  hand-written search and OR-filter handling beside a generated list route.
+  hand-written search and OR-filter handling beside a generated list route. Java binds
+  `ListQuery` for a consumer-implemented repository; Python's router parses the parameters
+  and its default repository raises `UnsupportedListQuery` until implemented.
 
 ## 5. Never flag these
 

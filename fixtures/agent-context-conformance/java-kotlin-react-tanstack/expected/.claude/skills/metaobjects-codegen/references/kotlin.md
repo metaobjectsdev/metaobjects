@@ -346,9 +346,9 @@ import com.metaobjects.timers.CallTimers
 val quote = CallTimers.timed("acme::shipping::Shipment", "priceCheck") { priceOrder(order) }
 ```
 
-To read timings over HTTP, add `"libraries": ["timers"]` to `.metaobjects/config.json` and
-mount the Spring Web MVC route (`metaobjects-core-spring`), passing the env var name that holds
-the secret key:
+To read timings over HTTP, declare `timers` under `<loader><libraries>` in `pom.xml` (the Maven
+plugin ignores `"libraries"` in `.metaobjects/config.json`) and mount the Spring Web MVC route
+(`metaobjects-core-spring`), passing the env var name that holds the secret key:
 
 ```kotlin
 import com.metaobjects.spring.TimersRoute

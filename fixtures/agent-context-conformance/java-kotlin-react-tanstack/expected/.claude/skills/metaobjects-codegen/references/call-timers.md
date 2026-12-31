@@ -20,12 +20,14 @@ metadata.
 - **Automatic timers:** off by default (absent or `false` leaves generated code
   byte-identical). Add `"timers": { "generate": true }` to `.metaobjects/config.json`, then
   regenerate.
-- **Reading timings:** add `"libraries": ["timers"]` to `.metaobjects/config.json` and mount
+- **Reading timings:** add `"libraries": ["timers"]` to `.metaobjects/config.json` (or declare
+  `timers` under `<loader><libraries>` in `pom.xml` for Java and Kotlin, where the Maven plugin
+  ignores the `config.json` key) and mount
   the `GET /timers` read address in your application (passing the environment variable name
   holding the secret key; when unset or empty, the address is not mounted). This is
   independent of `"timers": { "generate": true }` and works with manual timer calls alone.
   Compact text (`text/plain; charset=utf-8`) is the default; send
-  `Accept: application/json` for a bare `TimerRow[]` JSON array, or
+  `Accept: application/json` for a bare `TimerRow[]` JSON array, or (in the next release)
   `Accept: application/vnd.metaobjects.timers+json` for one JSON object
   `{ "startedAt", "copyId", "rows": [...] }` carrying the UTC process start time to the second
   (`YYYY-MM-DDTHH:MM:SSZ`), the process copy id, and the same rows (send

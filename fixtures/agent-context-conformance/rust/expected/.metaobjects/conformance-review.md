@@ -233,12 +233,6 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
 - *Layers: model, api, service.* **Rule names** — hunt state, transition, permission and error-code names typed as string
   literals beside the generated constants.
 - *Layers: model, api, service.* **Contract types** — hunt hand-written input/output types for a declared operation.
-- *Layers: model, api, persistence.* **`object.report`** (`dimension.attribute`, `dimension.time`, `measure.aggregate`,
-  `measure.ratio`, `measure.derived`, `segment.filter`) — hunt a hand-written `GROUP BY` query
-  or view with its own endpoint, a totals table assembled in application code, and a filter
-  restated in several dashboards. A report with a read-only `source.rdb @kind: view` is
-  lowered to a SQL view by `meta migrate` and served as one read-only list route (rows past a
-  10,000 cap answer `report_too_large`); the web client gets a list hook, never a grid or form.
 - *Layers: every change.* `requirement.functional` — `@statement`, `@status`, `@level`, `@counterexample` — hunt a
   `CAPABILITIES.md`, a features table in a README, a `docs/status/` tree, or a spreadsheet
   that lists what the system does and how done each item is. Prose goes stale silently; a
@@ -351,7 +345,9 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   **Flag hand-rolled filter parsing** in a port that generates routes.
 - *Layers: every change.* **The richer list surface** (ADR-0068: free-text `?search=`, explicit `filter[or][N]` /
   `filter[and][N]` combinators and their nesting-depth cap, leading-wildcard gating) — hunt
-  hand-written search and OR-filter handling beside a generated list route.
+  hand-written search and OR-filter handling beside a generated list route. Java binds
+  `ListQuery` for a consumer-implemented repository; Python's router parses the parameters
+  and its default repository raises `UnsupportedListQuery` until implemented.
 
 ## 5. Never flag these
 
@@ -365,6 +361,7 @@ job is a finding.
 - **Data grids from a layout** (in TypeScript only). The declaration is valid metadata everywhere; nothing generates a server-rendered grid from it, so a hand-built grid outside the web client is expected.
 - **A typed client of an API's declared operations** (in TypeScript only). Only TypeScript generates it today; the other ports' clients are planned. A hand-written client in another port is expected, and is not an adopter defect.
 - **Eventing and batch APIs** (in no port). They load and verify; nothing is generated from them yet.
+- **Declared reports served as read-only list routes** (in TypeScript, C#, Java, Kotlin and Python only). Rust generates the report struct and `sqlx` store read, not a report HTTP route; serving a report there stays in application code.
 - **CSV, JSON and XML report export** (in TypeScript, C#, Java, Kotlin and Python only). A port without the generator serves no report route either; a hand-written export there is expected.
 - **Cube data model export** (in TypeScript only). A project on another port can still run the Node `meta` CLI's generator over the same model.
 - **Systems, apps, resources, roles and grants** (in no port). The vocabulary loads and verifies; the core generates no code from it.

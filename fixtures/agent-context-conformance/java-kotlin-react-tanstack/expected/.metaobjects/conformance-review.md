@@ -238,7 +238,7 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   generation until their service layer lands.
 - *Layers: model, api, service.* **Rule names** — hunt state, transition, permission and error-code names typed as string
   literals beside the generated constants.
-- *Layers: model, api, persistence.* **`object.report`** (`dimension.attribute`, `dimension.time`, `measure.aggregate`,
+- *Layers: api, persistence.* **`object.report`** (`dimension.attribute`, `dimension.time`, `measure.aggregate`,
   `measure.ratio`, `measure.derived`, `segment.filter`) — hunt a hand-written `GROUP BY` query
   or view with its own endpoint, a totals table assembled in application code, and a filter
   restated in several dashboards. A report with a read-only `source.rdb @kind: view` is
@@ -364,6 +364,11 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   already provides: the `?filter[field][op]` grammar, the generated allowlist and the
   `invalid-field` / `invalid-op` / `in`-over-cap 400s (api-contract corpus, both lanes).
   **Flag hand-rolled filter parsing** in a port that generates routes.
+- *Layers: every change.* **The richer list surface** (ADR-0068: free-text `?search=`, explicit `filter[or][N]` /
+  `filter[and][N]` combinators and their nesting-depth cap, leading-wildcard gating) — hunt
+  hand-written search and OR-filter handling beside a generated list route. Java binds
+  `ListQuery` for a consumer-implemented repository; Python's router parses the parameters
+  and its default repository raises `UnsupportedListQuery` until implemented.
 
 ## 5. Never flag these
 
@@ -382,7 +387,6 @@ job is a finding.
 - **Screens places, menus, routes and model-typed navigation** (in TypeScript only). It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built menus and routes only where that client is in use.
 - **Audit history of the generated services' writes** (in TypeScript only). Only TypeScript generates the rows. On another port the library's table is available and the application writes to it; check that it does so in the transaction of the change.
 - **Generated authorization policy over the iam library's roles** (in TypeScript only). Only TypeScript generates it. On another port the application's own policy behind the generated guard is expected; a hand-kept permission list is still worth checking against the generated code.
-- **The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating)** (in TypeScript, C# and Rust only). Not generated in that port yet; hand-written search or OR-filter handling beside its generated list route is expected there. Do NOT flag its absence.
 
 
 ## 6. What agents skip: check these on every change

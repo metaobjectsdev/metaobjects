@@ -70,9 +70,9 @@ generated call.
 ## Physical names come from the names artifact
 
 The runtime tier is where you write the code codegen leaves to you (a repository, a raw query,
-a migration script), and that is where a table or column name gets respelled. A physical name
-is declared once, in metadata (`@table` / `@view` / `@column` / `@schema`), and every port can
-emit it per object: `ProgramNames.fields.createdAt.column` on TypeScript,
+a migration script), and that is where a table or column name gets respelled. A physical name is declared once, in metadata (`@table` / `@view` / `@column` / `@schema`), and
+TypeScript, C#, Java, Kotlin and Python (and Rust in the next release) can emit it per object:
+`ProgramNames.fields.createdAt.column` on TypeScript,
 `ProgramNames.CreatedAtColumn` on C#, `ProgramNames.CREATED_AT_COLUMN` on the JVM,
 `PROGRAM_CREATED_AT_COLUMN` on Python. Reference that. A literal is a second spelling of a fact
 the metadata owns: rename the column in metadata and the constant follows, the literal does

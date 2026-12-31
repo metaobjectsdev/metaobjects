@@ -3,8 +3,9 @@
 > Part of the `metaobjects-codegen` skill. Read it when choosing between a code generator and a Mustache template, or to find the template path on your port.
 
 A generator can be **programmatic** (code that builds the output) or **declarative** (a
-Mustache template plus a scope). Both are first-class, both ship in every port, and they
-are good at different things.
+Mustache template plus a scope). Both are first-class; programmatic generators ship in every
+port, declarative templates ship in TypeScript, C#, Java (shared with Kotlin in Maven) and Python
+(not Rust), and they are good at different things.
 
 | | Programmatic | Declarative template |
 |---|---|---|
@@ -30,7 +31,7 @@ and when it refuses to write" in `SKILL.md`.
 **A template is not limited to documents.** It emits source as readily as docs — that is
 what the neutral data dict is for.
 
-## Both are available in every port
+## Availability and wiring per port
 
 **TypeScript** has both, and the whole programmatic procedure is documented: `meta
 generator new`, `meta eject`, the `metaobjects.config.ts` keys, the exported `render*`

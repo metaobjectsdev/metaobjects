@@ -275,7 +275,7 @@ run it, and the project writes it):
 | A Railway project as Infrastructure as Code, with its databases, variables, deploy and check scripts, from the same model as Compose and systemd (railway pack) | yes | — | — | — | — | — |
 | Cloudflare Workers and Pages projects, with a Worker's D1, KV, R2 and queue bindings from the grants, and its deploy, secret sync and check scripts, from the same model as Railway, Compose and systemd (cloudflare pack) | yes | — | — | — | — | — |
 | Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`) | yes | — | — | — | — | — |
-| Declared reports served as read-only list routes | yes | yes | yes | yes | yes | yes |
+| Declared reports served as read-only list routes | yes | yes | yes | yes | yes | — |
 | CSV, JSON and XML report export | yes | yes | yes | yes | yes | — |
 | Cube data model export | yes | — | — | — | — | — |
 | Requirement titles and summaries | yes | yes | yes | yes | yes | yes |
@@ -299,7 +299,7 @@ run it, and the project writes it):
 | Physical-name constants | yes | yes | yes | yes | yes | yes |
 | Generated constants for every metadata-derived value | yes | yes | yes | yes | yes | yes |
 | Generated REST routes with the filter, sort and paging grammar | yes | yes | yes | yes | yes | yes |
-| The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating) | yes | yes | — | — | — | yes |
+| The richer list surface (`?search=`, `filter[or]` / `filter[and]`, leading-wildcard gating) | yes | yes | yes | yes | yes | yes |
 | ORM tables and data-access wiring | yes | yes | yes | yes | — | yes |
 | Contracts and parsers with no run-time dependency | yes | — | — | — | — | — |
 | Publishing a model for other repositories | yes | yes | yes | yes | yes | yes |
