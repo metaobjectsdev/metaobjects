@@ -17,6 +17,13 @@ export const RefundPurchaseInputInsertSchema = z.object({
 });
 
 /**
+ * What a create of RefundPurchaseInput accepts: RefundPurchaseInputInsertSchema, and an explicit null where the column may hold none.
+ */
+export const RefundPurchaseInputInsertWithNullsSchema = RefundPurchaseInputInsertSchema.extend({
+  purchaseId: RefundPurchaseInputInsertSchema.shape.purchaseId.nullable(),
+});
+
+/**
  * Metadata constants for the value object RefundPurchaseInput: each field's name, label, view and the
  * validation rules derived from its validator children (e.g. `RefundPurchaseInput.<field>.rules.maxLength.value`).
  */

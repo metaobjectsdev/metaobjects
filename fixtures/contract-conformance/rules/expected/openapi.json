@@ -1250,7 +1250,10 @@
             "type": "boolean"
           },
           "note": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 200
           }
         },
@@ -1289,14 +1292,20 @@
         "type": "object",
         "properties": {
           "requestId": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64"
           },
           "approve": {
             "type": "boolean"
           },
           "note": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "maxLength": 200
           }
         },

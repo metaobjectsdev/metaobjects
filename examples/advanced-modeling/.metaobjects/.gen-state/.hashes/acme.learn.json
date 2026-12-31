@@ -1,6 +1,6 @@
 {
   "src/generated/ArchivePurchasesInput.form.tsx": {
-    "hash": "d45291c226251c8d4d7b9c16b9fe4e4fdb14fb1890525c10bcb8f54fd984e58a",
+    "hash": "68d4d927b929c87642db9b6fe1ae015c8bc8ad993706edb68122844bb9655046",
     "generatedBy": "form-file",
     "sourceNode": "acme::learn::ArchivePurchasesInput"
   },
@@ -137,12 +137,12 @@
     "sourceNode": "acme::learn::Purchase"
   },
   "src/generated/RefundPurchaseInput.form.tsx": {
-    "hash": "85b5918747c96be907de44e455fb9e2fc76ad920826f2d649e9167b972021a02",
+    "hash": "6f0b2fa07098866dcff67da859559164e559a24e5f4ecad0856e43d97412b6af",
     "generatedBy": "form-file",
     "sourceNode": "acme::learn::RefundPurchaseInput"
   },
   "src/generated/RefundPurchaseInput.ts": {
-    "hash": "0565db41a84fef668f2508e744a832497f7d3d1001b9daae349230aff369db8e",
+    "hash": "e3517087c9a38aca1de5d9d5746aea0adbffdf205845ea1ced43e75f522f0f0d",
     "generatedBy": "entity-file",
     "sourceNode": "acme::learn::RefundPurchaseInput"
   },

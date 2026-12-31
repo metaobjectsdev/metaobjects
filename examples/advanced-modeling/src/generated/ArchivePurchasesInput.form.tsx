@@ -21,9 +21,10 @@ import {
 
 const WHOLE_FORM_CONFIG: WholeFormConfig = {
   entityName: "ArchivePurchasesInput",
-  editable: false,
+  editable: true,
+  operationInput: true,
   createEditableFields: ["purchaseIds"],
-  updateEditableFields: [],
+  updateEditableFields: ["purchaseIds"],
   createBlankFields: [],
   updateBlankFields: [],
   fieldLabels: {"purchaseIds":"Purchase Ids"},
@@ -32,10 +33,12 @@ const WHOLE_FORM_CONFIG: WholeFormConfig = {
 export type ArchivePurchasesInputFormEntryKey = "purchaseIds";
 export type ArchivePurchasesInputFormSectionKey = never;
 
-export interface ArchivePurchasesInputFormProps extends WholeFormOptions<ArchivePurchasesInputRow> {
+export type ArchivePurchasesInputFormValues = { [K in keyof ArchivePurchasesInputRow]: undefined extends ArchivePurchasesInputRow[K] ? ArchivePurchasesInputRow[K] | null : ArchivePurchasesInputRow[K] };
+
+export interface ArchivePurchasesInputFormProps extends WholeFormOptions<ArchivePurchasesInputFormValues> {
   fields?: Partial<Record<ArchivePurchasesInputFormEntryKey, DrawRenderer<any, ReactNode>>> | undefined;
-  sections?: Partial<Record<ArchivePurchasesInputFormSectionKey, FormSectionRenderer<Partial<ArchivePurchasesInputRow>>>> | undefined;
-  onSubmit: SubmitHandler<Partial<ArchivePurchasesInputRow>>;
+  sections?: Partial<Record<ArchivePurchasesInputFormSectionKey, FormSectionRenderer<Partial<ArchivePurchasesInputFormValues>>>> | undefined;
+  onSubmit: SubmitHandler<Partial<ArchivePurchasesInputFormValues>>;
 }
 
 /**
@@ -43,8 +46,8 @@ export interface ArchivePurchasesInputFormProps extends WholeFormOptions<Archive
  * warnings, dependent fields, joined-record sections, `If-Match` concurrency locks,
  * and server validation issue mapping without drawing any markup.
  */
-export function useArchivePurchasesInputForm(props: ArchivePurchasesInputFormProps): WholeEntityFormResult<Partial<ArchivePurchasesInputRow>, typeof ArchivePurchasesInput> {
-  return useWholeEntityForm<typeof ArchivePurchasesInput, ArchivePurchasesInputRow>(ArchivePurchasesInput, ArchivePurchasesInputInsertSchema, undefined, WHOLE_FORM_CONFIG, props, appScreens);
+export function useArchivePurchasesInputForm(props: ArchivePurchasesInputFormProps): WholeEntityFormResult<Partial<ArchivePurchasesInputFormValues>, typeof ArchivePurchasesInput> {
+  return useWholeEntityForm<typeof ArchivePurchasesInput, ArchivePurchasesInputFormValues>(ArchivePurchasesInput, ArchivePurchasesInputInsertSchema, ArchivePurchasesInputInsertSchema, WHOLE_FORM_CONFIG, props, appScreens);
 }
 
 /**
@@ -102,29 +105,60 @@ export function ArchivePurchasesInputForm(props: ArchivePurchasesInputFormProps)
         {wf.isEdit && wf.status === "none" && <p className="metaobjects-form-none" data-form-state="none">{wf.word("ArchivePurchasesInput.view.empty", "Record not found.", recordObj)}</p>}
         {wf.status === "ready" && (
           <>
-            {props.given?.["purchaseIds"] === undefined && (
-              <div className="metaobjects-field" key="purchaseIds" data-entry="purchaseIds" data-required={true ? "true" : undefined}>
-                <label className="metaobjects-field-label" htmlFor={ArchivePurchasesInput.purchaseIds.name}>{wf.word("ArchivePurchasesInput.purchaseIds.label", ArchivePurchasesInput.purchaseIds.label, recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
-                {(() => {
-                  const customRender = props.fields?.["purchaseIds"] ?? resolveDraw(draw, "text", "form");
-                  if (customRender !== undefined) {
-                    return (
-                      <Controller name="purchaseIds" control={form.control} render={({ field: f }) => (
-                        <>{customRender(f.value, { surface: "form", field: "purchaseIds", view: "text", name: f.name, label: wf.word("ArchivePurchasesInput.purchaseIds.label", ArchivePurchasesInput.purchaseIds.label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
-                      )} />
-                    );
-                  }
-                  return (
-                    <input className="metaobjects-field-input" {...form.input.purchaseIds} type="text" aria-label={wf.word("ArchivePurchasesInput.purchaseIds.label", ArchivePurchasesInput.purchaseIds.label, recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("ArchivePurchasesInput.purchaseIds.placeholder", recordObj)} />
-                  );
-                })()}
-                {(() => { const h = wf.optionalWord("ArchivePurchasesInput.purchaseIds.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
-                {form.formState.errors.purchaseIds !== undefined && (
-                  <span className="metaobjects-field-error" role="alert">
-                    {String(form.formState.errors.purchaseIds?.message ?? "")}
-                  </span>
+            {wf.isEdit ? (
+              <>
+                {props.given?.["purchaseIds"] === undefined && (
+                  <div className="metaobjects-field" key="purchaseIds" data-entry="purchaseIds" data-required={true ? "true" : undefined}>
+                    <label className="metaobjects-field-label" htmlFor={ArchivePurchasesInput.purchaseIds.name}>{wf.word("ArchivePurchasesInput.purchaseIds.label", ArchivePurchasesInput.purchaseIds.label, recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                    {(() => {
+                      const customRender = props.fields?.["purchaseIds"] ?? resolveDraw(draw, "text", "form");
+                      if (customRender !== undefined) {
+                        return (
+                          <Controller name="purchaseIds" control={form.control} render={({ field: f }) => (
+                            <>{customRender(f.value, { surface: "form", field: "purchaseIds", view: "text", name: f.name, label: wf.word("ArchivePurchasesInput.purchaseIds.label", ArchivePurchasesInput.purchaseIds.label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                          )} />
+                        );
+                      }
+                      return (
+                        <input className="metaobjects-field-input" {...form.input.purchaseIds} type="text" aria-label={wf.word("ArchivePurchasesInput.purchaseIds.label", ArchivePurchasesInput.purchaseIds.label, recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("ArchivePurchasesInput.purchaseIds.placeholder", recordObj)} />
+                      );
+                    })()}
+                    {(() => { const h = wf.optionalWord("ArchivePurchasesInput.purchaseIds.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                    {form.formState.errors.purchaseIds !== undefined && (
+                      <span className="metaobjects-field-error" role="alert">
+                        {String(form.formState.errors.purchaseIds?.message ?? "")}
+                      </span>
+                    )}
+                  </div>
                 )}
-              </div>
+              </>
+            ) : (
+              <>
+                {props.given?.["purchaseIds"] === undefined && (
+                  <div className="metaobjects-field" key="purchaseIds" data-entry="purchaseIds" data-required={true ? "true" : undefined}>
+                    <label className="metaobjects-field-label" htmlFor={ArchivePurchasesInput.purchaseIds.name}>{wf.word("ArchivePurchasesInput.purchaseIds.label", ArchivePurchasesInput.purchaseIds.label, recordObj)}{true && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}</label>
+                    {(() => {
+                      const customRender = props.fields?.["purchaseIds"] ?? resolveDraw(draw, "text", "form");
+                      if (customRender !== undefined) {
+                        return (
+                          <Controller name="purchaseIds" control={form.control} render={({ field: f }) => (
+                            <>{customRender(f.value, { surface: "form", field: "purchaseIds", view: "text", name: f.name, label: wf.word("ArchivePurchasesInput.purchaseIds.label", ArchivePurchasesInput.purchaseIds.label, recordObj), readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur })}</>
+                          )} />
+                        );
+                      }
+                      return (
+                        <input className="metaobjects-field-input" {...form.input.purchaseIds} type="text" aria-label={wf.word("ArchivePurchasesInput.purchaseIds.label", ArchivePurchasesInput.purchaseIds.label, recordObj)} aria-required={true || undefined} placeholder={wf.optionalWord("ArchivePurchasesInput.purchaseIds.placeholder", recordObj)} />
+                      );
+                    })()}
+                    {(() => { const h = wf.optionalWord("ArchivePurchasesInput.purchaseIds.hint", recordObj); return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}
+                    {form.formState.errors.purchaseIds !== undefined && (
+                      <span className="metaobjects-field-error" role="alert">
+                        {String(form.formState.errors.purchaseIds?.message ?? "")}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </>
             )}
           </>
         )}

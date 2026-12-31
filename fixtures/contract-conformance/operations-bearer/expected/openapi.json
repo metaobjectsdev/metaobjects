@@ -900,7 +900,10 @@
         "type": "object",
         "properties": {
           "shipmentId": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64"
           },
           "destination": {
