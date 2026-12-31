@@ -55,7 +55,9 @@ warning lists, through these ordered stages. Mirror the order; the mechanism is 
 2. **Parse** each source's JSON into a node tree with **deferred super-resolution enabled** —
    an `extends` reference is saved as a raw string, not resolved yet. Strip a leading UTF-8
    BOM. Malformed JSON → `ERR_MALFORMED_JSON` (in non-strict mode, accumulate rather than
-   throw).
+   throw). A document whose top-level wrapper is not `metadata` / `metadata.root` (for example
+   a bare `object.entity:` first key) → `ERR_ROOT_NOT_METADATA`, naming the file; check it
+   before the body shape and before merge or fresh-root handling.
 3. **Multi-source overlay merge** into one accumulating root. Same `package` + same object
    `name` across files → merged: **last-writer-wins** on attribute conflicts, structural
    children **accumulate** (append, not re-sort). An `@overlay` node with no existing target
