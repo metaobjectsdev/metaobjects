@@ -248,6 +248,16 @@ public class YamlConformanceTest {
                                 + "', got '" + g.code + "'");
                             continue;
                         }
+                        if (w.messageIncludes != null) {
+                            for (String needle : w.messageIncludes) {
+                                if (g.message == null) {
+                                    failures.add("envelope[" + i + "].messageIncludes: adapter exposes no message");
+                                } else if (!g.message.contains(needle)) {
+                                    failures.add("envelope[" + i + "].messageIncludes: message lacks '"
+                                        + needle + "': " + g.message);
+                                }
+                            }
+                        }
                         if (w.source == null) continue;
                         if (!w.source.format.equals(g.format)) {
                             failures.add("envelope[" + i + "].source.format: expected '"
@@ -260,16 +270,6 @@ public class YamlConformanceTest {
                         if (w.source.jsonPath != null && !w.source.jsonPath.equals(g.jsonPath)) {
                             failures.add("envelope[" + i + "].source.jsonPath: expected '"
                                 + w.source.jsonPath + "', got '" + g.jsonPath + "'");
-                        }
-                        if (w.messageIncludes != null) {
-                            for (String needle : w.messageIncludes) {
-                                if (g.message == null) {
-                                    failures.add("envelope[" + i + "].messageIncludes: adapter exposes no message");
-                                } else if (!g.message.contains(needle)) {
-                                    failures.add("envelope[" + i + "].messageIncludes: message lacks '"
-                                        + needle + "': " + g.message);
-                                }
-                            }
                         }
                     }
                 }

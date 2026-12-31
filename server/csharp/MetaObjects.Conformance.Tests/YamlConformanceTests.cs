@@ -369,6 +369,16 @@ public class YamlConformanceTests
                                     $"envelope[{i}].code: expected '{w.Code}', got '{g.Code}'");
                                 continue;
                             }
+                            if (w.MessageIncludes is { Count: > 0 })
+                            {
+                                foreach (var needle in w.MessageIncludes)
+                                {
+                                    if (g.Message is null)
+                                        failures.Add($"envelope[{i}].messageIncludes: the adapter exposes no message");
+                                    else if (!g.Message.Contains(needle, StringComparison.Ordinal))
+                                        failures.Add($"envelope[{i}].messageIncludes: '{needle}' is not in message '{g.Message}'");
+                                }
+                            }
                             if (w.Source is null) continue;
                             if (w.Source.Format != g.Format)
                                 failures.Add(
@@ -380,16 +390,6 @@ public class YamlConformanceTests
                             if (w.Source.JsonPath != null && w.Source.JsonPath != g.JsonPath)
                                 failures.Add(
                                     $"envelope[{i}].source.jsonPath: expected '{w.Source.JsonPath}', got '{g.JsonPath}'");
-                            if (w.MessageIncludes is { Count: > 0 })
-                            {
-                                foreach (var needle in w.MessageIncludes)
-                                {
-                                    if (g.Message is null)
-                                        failures.Add($"envelope[{i}].messageIncludes: the adapter exposes no message");
-                                    else if (!g.Message.Contains(needle, StringComparison.Ordinal))
-                                        failures.Add($"envelope[{i}].messageIncludes: '{needle}' is not in message '{g.Message}'");
-                                }
-                            }
                         }
                     }
                 }
