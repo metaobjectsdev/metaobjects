@@ -363,7 +363,9 @@ older="If a migration changed a table so that $goal cannot use it, README.md say
 ready_to_ask
 read_pause
 if ! start_release; then
-  if [ -z "$touched" ]; then
+  if [ -z "$touched" ] && [ "$mode" = after-failure ]; then
+    echo "$name: THE ROLLBACK STOPPED before it started anything: release $goal cannot be started, for the reason above. Release $failed failed, and what was started of it stays." >&2
+  elif [ -z "$touched" ]; then
     echo "$name: THE ROLLBACK STOPPED before it started anything: release $goal cannot be started, for the reason above. It changed no container and no mark, so nothing was changed by it: try again when that is put right." >&2
   elif [ "$mode" = after-failure ]; then
     echo "$name: THE ROLLBACK FAILED TOO: release $goal was started again and is not healthy. $older" >&2
