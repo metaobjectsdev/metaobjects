@@ -15,6 +15,9 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 - **A failed health check no longer fills the output** with the same log line many times.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 - **Requires `pack-delivery` 0.2** (`>=0.2.0 <0.3.0`). Upgrade the packs you use together.
+- **New: a service can get its app's own keys when it starts.** Set `"loadKeys": true` on the app: `app.env` then holds the login of
+  the key store and none of the app's keys, and a private file is handed over by systemd. See [an app that gets its own keys](../../docs/features/deployments.md#an-app-that-gets-its-own-keys).
+  A project that does not set it gets the same files as before.
 
 ## [0.1.0] (preview)
 

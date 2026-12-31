@@ -15,6 +15,9 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 - Releases deployed before this version are not kept: the first `deploy.sh` that passes keeps the first one.
 - **Requires `pack-delivery` 0.2** (`>=0.2.0 <0.3.0`). Upgrade the packs you use together.
+- **New: a container can get its app's own keys when it starts.** Set `"loadKeys": true` on the app: `deploy.sh` then needs the login of the
+  key store and none of the app's keys. New error `ERR_COMPOSE_KEYS`. See [an app that gets its own keys](../../docs/features/deployments.md#an-app-that-gets-its-own-keys).
+  A project that does not set it gets the same files as before.
 
 ## [0.1.0] (preview)
 

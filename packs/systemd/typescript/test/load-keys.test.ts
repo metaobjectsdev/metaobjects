@@ -9,17 +9,21 @@ import { ERR_SYSTEMD_SETTING, SystemdError, systemdTree, type SystemdTreeOptions
 import { LIVE } from "./golden.js";
 import { SETTINGS, YAML, lighthouse, settingsFrom } from "./lighthouse.js";
 
-type Json = Record<string, any>;
+type Apps = Record<string, { loadKeys?: boolean; user?: string }>;
+interface Estate {
+  secrets: { stores: Record<string, Readonly<Record<string, string>>>; generated?: Record<string, string> };
+  environments: Record<"Production" | "Development", { apps: Apps }>;
+}
 const API = "lighthouse::Beacon.api";
 const TIDY = "lighthouse::Beacon.tidy";
 const TILES = "lighthouse::Beacon.tiles";
 
 /** The golden estate with every app that has a key loading it, from `store`. */
-async function tree(store: Json, change: (s: Json) => void = () => {}, options?: SystemdTreeOptions, yaml = YAML): Promise<Map<string, string>> {
-  const s = JSON.parse(SETTINGS) as Json;
-  s["secrets"].stores = { vault: store };
-  for (const app of [API, TIDY, TILES]) s["environments"].Production.apps[app].loadKeys = true;
-  s["environments"].Development.apps[API].loadKeys = true;
+async function tree(store: Readonly<Record<string, string>>, change: (s: Estate) => void = () => {}, options?: SystemdTreeOptions, yaml = YAML): Promise<Map<string, string>> {
+  const s = JSON.parse(SETTINGS) as Estate;
+  s.secrets.stores = { vault: store };
+  for (const app of [API, TIDY, TILES]) s.environments.Production.apps[app]!.loadKeys = true;
+  s.environments.Development.apps[API]!.loadKeys = true;
   change(s);
   const files = await systemdTree(await lighthouse(yaml), await settingsFrom(JSON.stringify(s)), "ab".repeat(32), ".", options);
   return new Map(files.map((f) => [f.path, f.content]));
@@ -98,13 +102,13 @@ test("a database whose login the app loads says so, instead of that nobody runs 
 
 test("an app that does not ask for it is written as before, beside one that does", async () => {
   const all = await tree(INFISICAL, (s) => {
-    for (const app of [API, TIDY, TILES]) delete s["environments"].Production.apps[app].loadKeys;
-    delete s["environments"].Development.apps[API].loadKeys;
+    for (const app of [API, TIDY, TILES]) delete s.environments.Production.apps[app]!.loadKeys;
+    delete s.environments.Development.apps[API]!.loadKeys;
   });
   expect([...all.keys()].filter((p) => p.endsWith("load-keys.sh"))).toEqual([]);
   const one = await tree(INFISICAL, (s) => {
-    for (const app of [TIDY, TILES]) delete s["environments"].Production.apps[app].loadKeys;
-    delete s["environments"].Development.apps[API].loadKeys;
+    for (const app of [TIDY, TILES]) delete s.environments.Production.apps[app]!.loadKeys;
+    delete s.environments.Development.apps[API]!.loadKeys;
   });
   for (const [path, content] of all) if (path.includes("/tidy/") || path.includes("/tiles/")) expect(one.get(path)).toBe(content);
 });
@@ -116,7 +120,7 @@ test("a tree of job units alone has the script its units start through", async (
 });
 
 test("an app with nothing to load, and a store that cannot be found, are refused with the app's name", async () => {
-  const refused = async (change: (s: Json) => void): Promise<SystemdError> => {
+  const refused = async (change: (s: Estate) => void): Promise<SystemdError> => {
     try {
       await tree(INFISICAL, change);
     } catch (e) {
@@ -125,10 +129,10 @@ test("an app with nothing to load, and a store that cannot be found, are refused
     }
     throw new Error("nothing was refused");
   };
-  const none = await refused((s) => (s["environments"].Production.apps["lighthouse::Beacon.reindex"] = { user: "beacon", loadKeys: true }));
+  const none = await refused((s) => (s.environments.Production.apps["lighthouse::Beacon.reindex"] = { user: "beacon", loadKeys: true }));
   expect(none.code).toBe(ERR_SYSTEMD_SETTING);
   expect(none.message).toContain('lighthouse::Beacon.reindex in Production: "loadKeys" is on, and the app has no secret');
-  const nowhere = await refused((s) => (s["secrets"].generated = {}));
+  const nowhere = await refused((s) => (s.secrets.generated = {}));
   expect(nowhere.message).toContain("(DB_PASSWORD) has no key store: set secrets.targets.beacon-01, or secrets.generated");
 });
 
