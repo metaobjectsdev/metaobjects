@@ -4,6 +4,7 @@ import {
   formatFieldValue,
   slotValues,
   type EntityFetcher,
+  type JsonNames,
   type ScreensConfig,
 } from "@metaobjectsdev/runtime-web";
 import { CurrencyInputComponent } from "./currency-input.component.js";
@@ -60,6 +61,7 @@ export interface WholeFormPickerMeta {
   readonly choiceFields: readonly string[];
   readonly numericKey: boolean;
   readonly maxLimit?: number | undefined;
+  readonly jsonNames?: JsonNames | undefined;
 }
 
 /**

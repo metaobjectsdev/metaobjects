@@ -1,54 +1,54 @@
-// Runtime-web screen descriptors (@jsonName conformance, ADR-0079):
-// verifies buildFormDescriptor, buildListDescriptor, and buildRecordDescriptor
-// use effectiveJsonName across pkField, editable fields, columns, filters, sort, and schema validation.
+// The descriptors a screen is drawn from at run time (ADR-0079): every name in them is the
+// model's, and each address carries the names table the fetcher wrapper converts with.
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { InMemoryStringSource, MetaDataLoader, canonicalSerializeEffective } from "@metaobjectsdev/metadata";
-import {
-  buildFormDescriptor,
-  buildListDescriptor,
-  buildRecordDescriptor,
-  loadMetaModel,
-} from "../src/index.js";
+import { InMemoryStringSource, MetaDataLoader, canonicalSerializeEffective, jsonNamesOf } from "@metaobjectsdev/metadata";
+import { toJson, type JsonNames } from "@metaobjectsdev/metadata/json-names";
+import { buildFormDescriptor, buildListDescriptor, buildRecordDescriptor, loadMetaModel } from "../src/index.js";
 
-const FULL_MODEL_PATH = resolve(
-  import.meta.dir,
-  "../../../../../fixtures/json-name-conformance/full-surface/model/meta.json-name-full.json",
-);
+const MODEL = resolve(import.meta.dir, "../../../../../fixtures/json-name-conformance/doors/meta.json");
 
-describe("runtime-web screen descriptors with @jsonName", () => {
-  test("form, list, and record descriptors use @jsonName wire keys", async () => {
-    const modelJson = readFileSync(FULL_MODEL_PATH, "utf8");
-    const loaded = await new MetaDataLoader().load([
-      new InMemoryStringSource(modelJson, { id: "meta.json-name-full.json" }),
-    ]);
-    expect(loaded.errors.map((e) => e.message)).toEqual([]);
+/** A table with its lazy references followed once, so two tables can be compared. */
+function shown(names: JsonNames | undefined, seen = new Set<unknown>()): unknown {
+  if (names === undefined || seen.has(names.fields)) return undefined;
+  seen.add(names.fields);
+  return {
+    fields: { ...names.fields },
+    nested: Object.fromEntries(Object.entries(names.nested ?? {}).map(([k, n]) => [k, { map: n.map ?? false, names: shown(n.names(), seen) }])),
+    discriminator: names.discriminator,
+    subtypes: Object.fromEntries(Object.entries(names.subtypes ?? {}).map(([k, n]) => [k, shown(n, seen)])),
+  };
+}
 
-    const model = loadMetaModel(canonicalSerializeEffective(loaded.root));
+const loaded = await new MetaDataLoader().load([new InMemoryStringSource(readFileSync(MODEL, "utf8"), { id: "meta.json" })]);
+const model = loadMetaModel(canonicalSerializeEffective(loaded.root));
+const tableOf = (name: string) => jsonNamesOf(loaded.root.objects().find((o) => o.name === name)!);
 
-    const formDesc = buildFormDescriptor(model, "Record");
-    expect(formDesc.config.pkField).toBe("record_id");
-    expect(formDesc.config.createEditableFields).toContain("content-type");
-    expect(formDesc.config.createEditableFields).toContain("@type");
-    expect(formDesc.config.createEditableFields).not.toContain("contentType");
-    const badParse = formDesc.createSchema.safeParse({});
-    expect(badParse.success).toBe(false);
-    if (!badParse.success) {
-      const paths = badParse.error.issues.map((i) => i.path.join("."));
-      expect(paths).toContain("content-type");
-      expect(paths).not.toContain("contentType");
-    }
+describe("screens drawn from a model with JSON names", () => {
+  test("a form edits model names and carries the table", () => {
+    const { config, createSchema } = buildFormDescriptor(model, "Item");
+    expect(config.pkField).toBe("id");
+    expect(config.createEditableFields).toEqual(expect.arrayContaining(["a", "b", "contentType", "geoLat"]));
+    expect(shown(config.jsonNames)).toEqual(shown(tableOf("Item")));
+    expect(createSchema.safeParse({ a: "one", num: "not a number" }).error?.issues.map((i) => i.path[0])).toContain("num");
+  });
 
-    const listDesc = buildListDescriptor(model, "Record");
-    expect(listDesc.keyFields).toEqual(["record_id"]);
-    const accessors = (listDesc.groups.list ?? []).map((c) => c.accessorKey);
-    expect(accessors).toContain("content-type");
-    expect(accessors).not.toContain("contentType");
+  test("a list and a record read model names and carry the table", () => {
+    const list = buildListDescriptor(model, "Item");
+    expect(list.keyFields).toEqual(["id"]);
+    expect((list.groups["list"] ?? []).map((c) => c.accessorKey)).toEqual(expect.arrayContaining(["a", "contentType"]));
+    expect(shown(list.jsonNames)).toEqual(shown(tableOf("Item")));
+    const record = buildRecordDescriptor(model, "Item");
+    expect(record.pkField).toBe("id");
+    expect(record.leadingFields.map((f) => f.field)).toContain("contentType");
+    expect(shown(record.jsonNames)).toEqual(shown(tableOf("Item")));
+  });
 
-    const recDesc = buildRecordDescriptor(model, "Record");
-    expect(recDesc.pkField).toBe("record_id");
-    expect(recDesc.leadingFields.map((f) => f.field)).toContain("content-type");
-    expect(recDesc.leadingFields.map((f) => f.field)).not.toContain("contentType");
+  test("the table of a family converts each row by its own subtype", () => {
+    const { jsonNames } = buildListDescriptor(model, "Asset");
+    expect(shown(jsonNames)).toEqual(shown(tableOf("Asset")));
+    expect(toJson(jsonNames, { id: 1, kind: "Bridge", span: 5 }) as unknown).toEqual({ asset_id: 1, "@kind": "Bridge", bridge_span: 5 });
+    expect(toJson(jsonNames, { id: 3, kind: "Road", lane: "left" }) as unknown).toEqual({ asset_id: 3, "@kind": "Road", span: "left" });
   });
 });

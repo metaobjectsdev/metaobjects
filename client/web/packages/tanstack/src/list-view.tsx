@@ -31,6 +31,7 @@ import {
   type GridPresentation,
   type GridRowActionsMode,
   type GridStateAdapter,
+  type JsonNames,
   type OpenFn,
   type RecordKey,
   type ScreenActionSpec,
@@ -75,6 +76,8 @@ export interface ListPlaceSpec {
 export interface ListSpec {
   readonly object: string;
   readonly path: string;
+  /** The rows' names table, when a field of them has a JSON name of its own. */
+  readonly jsonNames?: JsonNames | undefined;
   readonly keyFields?: readonly string[] | undefined;
   readonly pageSize?: number | undefined;
   /** The list route's row cap, when the server configures one. */
@@ -526,6 +529,7 @@ export function EntityListView<Row extends object, Filter = Record<string, unkno
 
   const list: UseEntityListDataResult<Row> = useEntityListData<Row, Filter>({
     path: spec.path,
+    jsonNames: spec.jsonNames,
     filter: props.linkFilter === undefined ? props.filter : { ...props.linkFilter.values, ...props.filter } as Filter,
     presetFilter: spec.presetFilter,
     defaultSort: spec.defaultSort,

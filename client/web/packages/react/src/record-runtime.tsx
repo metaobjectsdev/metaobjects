@@ -32,6 +32,7 @@ import {
   encodeRecordKey,
   fetchReferenceRows,
   joinBaseUrl,
+  jsonFetcher,
   lookupWordOverride,
   partStateFromError,
   sharedEntityFetcherContext,
@@ -40,6 +41,7 @@ import {
   type ChoiceEntrySpec,
   type DrawRenderer,
   type EntityFetcher,
+  type JsonNames,
   type KeyPrimitive,
   type OpenFn,
   type PartState,
@@ -101,6 +103,8 @@ export function resolveScreenWord(
 export interface UseRecordDataOptions<Row> {
   readonly initialRecord?: Row | undefined;
   readonly screens?: ScreensConfig<any> | undefined;
+  /** The record's names table, when a field of it has a JSON name of its own. */
+  readonly jsonNames?: JsonNames | undefined;
   readonly enabled?: boolean | undefined;
 }
 
@@ -131,7 +135,7 @@ export function useRecordData<Row>(
     let cancelled = false;
     // Reading the same record again keeps it on the page, with whatever a person has open in it.
     setFetched((shown) => (shown.of === address && shown.state.status === "ready" ? shown : { of: address, state: { status: "reading" } }));
-    fetcher<Row>(address).then(
+    jsonFetcher(fetcher, opts.jsonNames)<Row>(address).then(
       (data) => {
         if (!cancelled) setFetched({ of: address, state: { status: "ready", data } });
       },
@@ -196,6 +200,8 @@ export type RelatedListFetchSpec =
       readonly offset?: number | undefined;
       readonly filter?: Readonly<Record<string, unknown>> | undefined;
       readonly maxLimit?: number | undefined;
+      /** The target's names table, when a field of it has a JSON name of its own. */
+      readonly jsonNames?: JsonNames | undefined;
     }
   | {
       readonly kind: "manyToMany";
@@ -205,6 +211,7 @@ export type RelatedListFetchSpec =
       readonly limit?: number | undefined;
       readonly offset?: number | undefined;
       readonly maxLimit?: number | undefined;
+      readonly jsonNames?: JsonNames | undefined;
     };
 
 /** Options for {@link useRelatedListData}. */
@@ -243,7 +250,7 @@ function buildRelatedListUrl(spec: RelatedListFetchSpec): string | undefined {
       limit,
       ...(spec.offset !== undefined ? { offset: spec.offset } : {}),
       withCount: 1,
-    });
+    }, undefined, spec.jsonNames);
     return `${spec.targetPath}?${qs}`;
   }
   // The many-to-many route counts nothing, so one row past the page says whether more exist.
@@ -294,7 +301,7 @@ export function useRelatedListData<Row = Readonly<Record<string, unknown>>>(
         ? shown
         : { state: { status: "reading" }, total: undefined, hasMore: false });
     const pageSize = relatedPageSize(spec);
-    fetcher<unknown>(url).then(
+    jsonFetcher(fetcher, spec.jsonNames)<unknown>(url).then(
       (payload) => {
         if (cancelled) return;
         const { rows: fetched, total } = unpackListPayload<Row>(payload);
@@ -909,6 +916,8 @@ export function RecordToOneGroupSection(props: {
   readonly targetEntity: string;
   readonly targetPath: string;
   readonly targetGroup: string;
+  /** The related record's names table, when a field of it has a JSON name of its own. */
+  readonly jsonNames?: JsonNames | undefined;
   readonly fkValue: KeyPrimitive | undefined;
   readonly fields: readonly ToOneGroupFieldSpec[];
   readonly draw?: ScreenDraw<string, DrawRenderer<any, ReactNode>> | undefined;
@@ -925,7 +934,7 @@ export function RecordToOneGroupSection(props: {
   const { state, record } = useRecordData<Readonly<Record<string, unknown>>>(
     props.targetPath,
     props.fkValue,
-    { screens: effectiveScreens, enabled: props.fkValue !== undefined },
+    { screens: effectiveScreens, enabled: props.fkValue !== undefined, jsonNames: props.jsonNames },
   );
 
   const refRequests = useMemo<ReferenceBatchRequest[]>(() => {

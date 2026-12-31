@@ -11,6 +11,7 @@ import {
   lookupWordOverride,
   type AnyWordsTable,
   type EntityFetcher,
+  type JsonNames,
   type KeyPrimitive,
   type OpenFn,
   type ReferenceTargetSpec,
@@ -51,6 +52,7 @@ export interface RecordRelatedListSpec {
   readonly targetPkField: string;
   readonly title: string;
   readonly sourcePath: string;
+  readonly jsonNames?: JsonNames | undefined;
   readonly backRefField?: string | undefined;
   readonly createEntity?: string | undefined;
   readonly createParentField?: string | undefined;
@@ -62,11 +64,13 @@ export type RecordLayoutBlock =
   | { readonly kind: "fields"; readonly key: string; readonly entries: readonly RecordFieldDescriptor[] }
   | { readonly kind: "section"; readonly key: string; readonly groupName: string; readonly title: string; readonly entries: readonly RecordFieldDescriptor[]; readonly nestedBlocks: readonly RecordLayoutBlock[] }
   | { readonly kind: "relatedList"; readonly key: string; readonly spec: RecordRelatedListSpec }
-  | { readonly kind: "toOneGroup"; readonly key: string; readonly title: string; readonly fkField: string; readonly targetEntity: string; readonly targetPath: string; readonly targetGroup?: string | undefined; readonly fields: readonly RecordFieldDescriptor[] };
+  | { readonly kind: "toOneGroup"; readonly key: string; readonly title: string; readonly fkField: string; readonly targetEntity: string; readonly targetPath: string; readonly targetGroup?: string | undefined; readonly jsonNames?: JsonNames | undefined; readonly fields: readonly RecordFieldDescriptor[] };
 
 export interface EntityRecordLayout {
   readonly entity: string;
   readonly path: string;
+  /** The names table of what this address serves, when a field of it has a JSON name of its own. */
+  readonly jsonNames?: JsonNames | undefined;
   readonly pkField?: string | undefined;
   readonly maxLimit?: number | undefined;
   readonly leadingFields: readonly RecordFieldDescriptor[];
@@ -390,6 +394,7 @@ export class EntityRecordViewComponent implements OnChanges, OnDestroy {
         screens: this.screens,
         fetcher: this.fetcher,
         allowMissing: true,
+        jsonNames: block.jsonNames,
       });
       entry = { ctrl, fk: Symbol("init") };
       this.toOneMap.set(block.key, entry);
@@ -418,8 +423,8 @@ export class EntityRecordViewComponent implements OnChanges, OnDestroy {
     const parentId: KeyPrimitive | undefined = typeof rawId === "string" || typeof rawId === "number" ? rawId : undefined;
     const spec = block.spec;
     const fetchSpec = spec.kind === "oneToMany"
-      ? { kind: "oneToMany" as const, targetPath: spec.targetPath, fkField: spec.backRefField!, parentId, maxLimit: this.layout.maxLimit }
-      : { kind: "manyToMany" as const, sourcePath: spec.sourcePath, relationName: spec.relationName, parentId, maxLimit: this.layout.maxLimit };
+      ? { kind: "oneToMany" as const, targetPath: spec.targetPath, fkField: spec.backRefField!, parentId, maxLimit: this.layout.maxLimit, jsonNames: spec.jsonNames }
+      : { kind: "manyToMany" as const, sourcePath: spec.sourcePath, relationName: spec.relationName, parentId, maxLimit: this.layout.maxLimit, jsonNames: spec.jsonNames };
     let entry = this.relatedMap.get(block.key);
     if (!entry) {
       const ctrl = new RelatedListController(fetchSpec, {

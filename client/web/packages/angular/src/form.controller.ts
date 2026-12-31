@@ -2,11 +2,11 @@ import { computed, signal } from "@angular/core";
 import {
   applyDraft, buildIfMatchHeaders, edit, encodeRecordKey, evaluateDependentFields,
   extractListRows, extractServerFormError, forgetSaved, formatChoiceLabel, formatChoiceOption, formSentence, formTestId,
-  hasFormDraft, isFormDirty, isSlotDirty, lookupWordOverride, mergeFormDefaults, openSlot,
+  hasFormDraft, isFormDirty, isSlotDirty, jsonFetcher, lookupWordOverride, mergeFormDefaults, openSlot,
   parseStoredDraft, partStateFromError, patchOf, rebase, recordsChanged, runSave, saved,
   slotValues, stripHiddenDependentValues, toStoredDraft,
   type AnyWordsTable, type DependentFieldRule, type EntityFetcher, type FormDraftAdapter,
-  type FormState, type FormTestIdPart, type RecordSlot, type SaveRequest, type SaveRun, type ScreensConfig,
+  type FormState, type FormTestIdPart, type JsonNames, type RecordSlot, type SaveRequest, type SaveRun, type ScreensConfig,
   type ServerFormError, type UiChoiceOption,
 } from "@metaobjectsdev/runtime-web";
 import {
@@ -28,6 +28,7 @@ export interface WholeFormCheck {
 export interface JoinedSectionDescriptor {
   readonly key: string; readonly relationship: string; readonly fkField: string;
   readonly targetEntity: string; readonly targetPath: string; readonly targetPkField: string;
+  readonly targetJsonNames?: JsonNames | undefined;
   readonly targetChoiceFields: readonly string[]; readonly targetLockField?: string | undefined;
   readonly targetUpdatePermission: string; readonly title: string;
   readonly editableFields: readonly string[]; readonly blankFields: readonly string[];
@@ -37,6 +38,8 @@ export interface JoinedSectionDescriptor {
 
 export interface WholeFormDescriptor {
   readonly entityName: string; readonly entityPath?: string | undefined; readonly pkField?: string | undefined;
+  /** The names table of what this address serves, when a field of it has a JSON name of its own. */
+  readonly jsonNames?: JsonNames | undefined;
   readonly lockField?: string | undefined; readonly editable: boolean;
   readonly fieldTypes?: Readonly<Record<string, "number" | "boolean">> | undefined;
   readonly modelDefaults?: Readonly<Record<string, unknown>> | undefined;
@@ -319,6 +322,7 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
   private async fetchSlot(identity: string, slotKey: string, url: string, id: string, token: number, isReload: boolean): Promise<void> {
     const fetcher = this.fetcher();
     const isMain = slotKey === "main";
+    const names = isMain ? this.desc.jsonNames : this.desc.joinedSections?.find((sec) => sec.key === slotKey)?.targetJsonNames;
     if (fetcher === undefined && !(isMain && isReload && this.opts.onReload)) {
       this.patch(identity, (s) => {
         const cur = isMain ? s.main : s.joined[slotKey];
@@ -329,7 +333,7 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
       return;
     }
     try {
-      const fresh = isMain && isReload && this.opts.onReload ? await this.opts.onReload() : await fetcher!<Record<string, unknown>>(url);
+      const fresh = isMain && isReload && this.opts.onReload ? await this.opts.onReload() : await jsonFetcher(fetcher!, names)<Record<string, unknown>>(url);
       if (this.destroyed || !fresh || typeof fresh !== "object") return;
       this.patch(identity, (s) => {
         const cur = isMain ? s.main : s.joined[slotKey];
@@ -487,7 +491,7 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
         slot: "main", id: s.main.id, typed: { ...s.main.edits }, replaces: capSubmit === undefined, patch: mainPatch, record: vals,
         send: async () => capSubmit
           ? await capSubmit(mainPatch as Partial<TRow>)
-          : await fetcher!(isEdit ? `${this.desc.entityPath}/${encodeRecordKey(s.main.id!)}` : this.desc.entityPath!, {
+          : await jsonFetcher(fetcher!, this.desc.jsonNames)(isEdit ? `${this.desc.entityPath}/${encodeRecordKey(s.main.id!)}` : this.desc.entityPath!, {
               method: isEdit ? "PATCH" : "POST", headers: buildIfMatchHeaders(isEdit ? lockVal : undefined), body: JSON.stringify(mainPatch),
             }),
       });
@@ -506,7 +510,7 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
           heading: this.joinedHeading(sec.key), targetEntity: sec.targetEntity,
           send: async () => {
             if (!fetcher) throw new Error("No fetcher configured.");
-            return await fetcher(`${sec.targetPath}/${encodeRecordKey(targetId)}`, { method: "PATCH", headers: buildIfMatchHeaders(lockVal), body: JSON.stringify(jPatch) });
+            return await jsonFetcher(fetcher, sec.targetJsonNames)(`${sec.targetPath}/${encodeRecordKey(targetId)}`, { method: "PATCH", headers: buildIfMatchHeaders(lockVal), body: JSON.stringify(jPatch) });
           },
         });
       }
@@ -621,6 +625,7 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
 export interface ReferencePickerOptions {
   readonly targetPath: string; readonly pkField: string; readonly choiceFields: readonly string[];
   readonly numericKey: boolean; readonly maxLimit?: number | undefined; readonly isEdit: boolean;
+  readonly jsonNames?: JsonNames | undefined;
   readonly screens?: ScreensConfig<any> | undefined; readonly fetcher?: EntityFetcher | undefined;
 }
 
@@ -637,7 +642,8 @@ export class ReferencePickerController {
   readonly isLoading = signal(false);
 
   constructor(private readonly opts: ReferencePickerOptions) {
-    this.fetcher = resolveAngularFetcher(opts.screens, opts.fetcher);
+    const fetcher = resolveAngularFetcher(opts.screens, opts.fetcher);
+    this.fetcher = fetcher && jsonFetcher(fetcher, opts.jsonNames);
   }
 
   async setSearch(term: string): Promise<void> {

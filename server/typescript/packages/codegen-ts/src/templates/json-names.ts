@@ -34,7 +34,7 @@ export function jsonNamesConst(obj: MetaObject): string {
 }
 
 /** What the generated table of `obj` says, or undefined when it needs none. */
-export function generatedJsonNamesPlan(obj: MetaObject): JsonNamesPlan | undefined {
+export function generatedJsonNamesPlan(obj: MetaObject): JsonNamesPlan<MetaObject> | undefined {
   return jsonNamesPlanOf(obj, flatSurfaceFields);
 }
 
@@ -170,7 +170,7 @@ function writeProvidedTables(w: TsWriter, holder: MetaObject, refs: TableRefs, s
   }
 }
 
-function writeTable(w: TsWriter, declaration: string, obj: MetaObject, plan: JsonNamesPlan, refs: TableRefs): void {
+function writeTable(w: TsWriter, declaration: string, obj: MetaObject, plan: JsonNamesPlan<MetaObject>, refs: TableRefs): void {
   const fieldNamed = new Map(flatSurfaceFields(obj).map((f) => [f.name, f]));
   w.block(`${declaration}: ${refs.type?.() ?? w.useType("JsonNames", JSON_NAMES_MODULE)} = {`, () => {
     w.block("fields: {", () => {

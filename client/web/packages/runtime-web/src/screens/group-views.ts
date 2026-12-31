@@ -27,6 +27,7 @@ import {
   VIEW_SUBTYPE_CURRENCY, VIEW_SUBTYPE_HIDDEN, VIEW_SUBTYPE_PASSWORD, VIEW_SUBTYPE_TEXT,
   databaseDefaultSpelling, defaultViewForSubType, isCurrentTimestampExpression,
 } from "@metaobjectsdev/metadata/constants";
+import { jsonNamesMember } from "./json-names-of-model.js";
 import type {
   MetaFieldRead, MetaModelRead, MetaNodeRead, MetaOperationRead, MetaRead, MetaViewRead,
 } from "../meta-read.js";
@@ -295,7 +296,7 @@ export function referenceTargetFor(
     if (target === undefined || !hasItemRouteFor(target)) continue;
     return {
       entity: target.name, target, path: restPathFor(target, model), pkField: pkFieldsOf(target)[0] ?? "id",
-      choice: choiceEntriesFor(model, target), ...(maxLimit !== undefined ? { maxLimit } : {}),
+      choice: choiceEntriesFor(model, target), ...(maxLimit !== undefined ? { maxLimit } : {}), ...jsonNamesMember(model, target),
     };
   }
   return undefined;

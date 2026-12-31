@@ -1,4 +1,5 @@
 import qs from "qs";
+import { jsonNameIn, type JsonNames } from "@metaobjectsdev/metadata/json-names";
 
 /** One sort key (`"field"` or `"field:asc|desc"`) or up to three keys in order. */
 export type ListSortParam<S extends string = string> = S | readonly S[];
@@ -103,16 +104,19 @@ export function combineFilters(
  *
  * `withCount`, `withMore`, and `withNext` options accept `1` or `true` and are sent as `=1`;
  * `false`, `0` and `undefined` emit nothing.
+ *
+ * Every name given here is a field's name in the model. `names` is the names table of the type; with
+ * it the query says each field's JSON name (`@jsonName`).
  */
-export function buildFilterQs(filter: Record<string, unknown>, fieldNames?: readonly string[]): string {
+export function buildFilterQs(filter: Record<string, unknown>, fieldNames?: readonly string[], names?: JsonNames): string {
   const { limit, offset, sort, or, and, ...fields } = filter as any;
   const top: Record<string, unknown> = {};
   if (limit !== undefined) top.limit = limit;
   if (offset !== undefined) top.offset = offset;
   if (Array.isArray(sort)) {
-    if (sort.length > 0) top.sort = sort.join(",");
+    if (sort.length > 0) top.sort = sortInJson(names, sort.join(","));
   } else if (sort !== undefined) {
-    top.sort = sort;
+    top.sort = sortInJson(names, sort);
   }
   const filterObj: Record<string, unknown> = { ...fields };
   for (const [key, hasOptionForm] of LIST_OPTIONS) {
@@ -127,5 +131,23 @@ export function buildFilterQs(filter: Record<string, unknown>, fieldNames?: read
   }
   if (or !== undefined) filterObj.or = or;
   if (and !== undefined) filterObj.and = and;
-  return qs.stringify({ ...top, filter: filterObj });
+  return qs.stringify({ ...top, filter: names === undefined ? filterObj : conditionsInJson(names, filterObj) });
+}
+
+/** `"createdAt:desc,id"`, each key by its JSON name. */
+function sortInJson(names: JsonNames | undefined, sort: unknown): unknown {
+  if (names === undefined || typeof sort !== "string") return sort;
+  return sort.split(",").map((key) => {
+    const [field = "", ...order] = key.split(":");
+    return [jsonNameIn(names, field.trim()), ...order].join(":");
+  }).join(",");
+}
+
+/** Filter conditions by JSON name, inside `or` and `and` too. */
+function conditionsInJson(names: JsonNames, conditions: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(conditions).map(([key, value]) =>
+    key === "or" || key === "and"
+      ? [key, Array.isArray(value) ? value.map((part) => conditionsInJson(names, part as Record<string, unknown>)) : value]
+      : [jsonNameIn(names, key), value],
+  ));
 }

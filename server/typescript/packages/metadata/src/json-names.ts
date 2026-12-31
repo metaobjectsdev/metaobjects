@@ -6,7 +6,9 @@
 // names table of its type. No other TypeScript module chooses between the two names.
 //
 // Generated code reads its tables from here at run time, in the browser as well as on a server, so
-// this module imports nothing.
+// this module imports nothing but the table rules beside it.
+
+export * from "./json-names-table.js";
 
 /** The document a field holds: the names of its type, and whether the field is a map of them. */
 export interface NestedJsonNames {

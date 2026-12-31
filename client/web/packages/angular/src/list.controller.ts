@@ -17,6 +17,7 @@ import {
   draftToFilter,
   encodeRecordKey,
   gridFiltersToListFilter,
+  jsonFetcher,
   isActionOffered,
   lookupWordOverride,
   onRecordsChanged,
@@ -43,6 +44,7 @@ import {
   type GridSortKey,
   type GridState,
   type GridStateAdapter,
+  type JsonNames,
   type OpenFn,
   type PartState,
   type RecordKey,
@@ -93,6 +95,8 @@ export interface ListPlaceSpec {
 export interface ListSpec {
   readonly object: string;
   readonly path: string;
+  /** The names table of what this address serves, when a field of it has a JSON name of its own. */
+  readonly jsonNames?: JsonNames | undefined;
   readonly keyFields?: readonly string[] | undefined;
   readonly pageSize?: number | undefined;
   /** The list route's row cap, when the server configures one. */
@@ -645,7 +649,7 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
             ...(this.options.withTotal ?? this.screensSig()?.grid?.total ?? false ? { withCount: 1 } : {}),
           }
         : { offset: (page - 1) * pageSize, ...(this.mode === "more" ? { withMore: true } : { withCount: 1 }) }),
-    });
+    }, undefined, this.spec.jsonNames);
   }
 
   private patchState(change: Partial<GridState> | ((prev: GridState) => Partial<GridState>), persist = true): void {
@@ -688,7 +692,7 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
     this.partState.set({ status: "reading", ...(prevRows !== undefined ? { data: prevRows } : {}) });
     const qs = this.queryString();
     try {
-      const payload = await fetcher<unknown>(`${this.spec.path}?${qs}`);
+      const payload = await jsonFetcher(fetcher, this.spec.jsonNames)<unknown>(`${this.spec.path}?${qs}`);
       if (id !== this.seq) return;
       const got = unpackPage<Row>(payload, this.mode === "count");
       this.pageInfo.set(got);
@@ -1043,7 +1047,7 @@ export class EntityListController<Row extends object = Record<string, unknown>, 
     this.exportPending.set(true);
     try {
       if (fetcher === undefined) throw new Error(NO_FETCHER_MESSAGE);
-      const qs = buildFilterQs({ ...this.matchingQuery(), format });
+      const qs = buildFilterQs({ ...this.matchingQuery(), format }, undefined, this.spec.jsonNames);
       await saveExport(fetcher, `${this.spec.path}?${qs}`, format);
     } catch (raw) {
       const word = `${this.spec.object}.${this.groupSig()}.export`;
