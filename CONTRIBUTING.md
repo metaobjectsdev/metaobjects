@@ -64,6 +64,33 @@ means adding/updating a conformance fixture** so every port verifies it — see
 - **Preserve the cross-language wire format and vocabulary exactly** — see
   [CLAUDE.md](CLAUDE.md) → *Cross-language porting*.
 
+## A new feature needs an answer in every language
+
+You may build a feature in one language only. You must then say, for each other language, that it is
+missing and why. [`agent-context/shared/capabilities.yaml`](agent-context/shared/capabilities.yaml)
+is the one list; its header describes every key.
+
+1. Add the shared test cases under `fixtures/`, and name them in the feature's row under `proof`.
+2. In the shared test runner of the language you build in, write a proof line after the last
+   assertion of each case. Each language has a small helper for it: `proof.ts`, `Proof.java` (Java and
+   Kotlin), `proof.py`, `Proof.cs`, `common/proof.rs`.
+3. For each other language write a gap: `state` (`missing`, `refused`, `partly` or `untested`), `why`,
+   and `instead` when there is another way. You cannot write `works`; only a passing test run says that.
+4. Rebuild the generated files: `bun server/typescript/packages/sdk/scripts/build-agent-context-shared.ts`
+   and `bun scripts/build-port-answers.ts`.
+
+To compare one language with the list on your own machine, run its tests with the proof folder set,
+then the check:
+
+```bash
+MO_CI_PROOF_DIR=<dir> scripts/ci-local.sh --only python
+node scripts/port-answers.mjs --proof <dir> --ports "python"
+```
+
+The offline gates stop a new generator, setting, command, model word or shared test folder that no row
+names. The `pr-ci` job stops a language with neither a passing case nor a gap
+([ADR-0078](spec/decisions/ADR-0078-language-answers-come-from-test-runs.md)).
+
 ## Coding discipline
 
 - **TDD** — write the failing test first, then the implementation.
