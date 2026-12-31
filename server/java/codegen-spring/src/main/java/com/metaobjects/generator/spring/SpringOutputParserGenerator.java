@@ -354,7 +354,7 @@ public class SpringOutputParserGenerator extends MultiFileDirectGeneratorBase<Me
                 w.line("java.util.Map<String, Object> __m = new java.util.LinkedHashMap<>();");
                 for (MetaField<?> field : fields) {
                     String arg = mapperArgForField(field, vo, payloadClass, mapperNames, nestedVos);
-                    w.line("__m.put(\"" + escapeJava(field.getName()) + "\", " + arg + ");");
+                    w.line("__m.put(" + SpringNaming.fieldNamesOf(field).jsonLit() + ", " + arg + ");");
                 }
                 w.line("return MAPPER.convertValue(__m, " + payloadClass + ".class);");
             } else {

@@ -717,7 +717,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             : "public ResponseEntity<?> create(@RequestBody " + dtoName + " dto" + reqParam + ") {";
         try (CodeWriter.Block m = w.block(head); TimedClose __tb = timedBody(w, "create")) {
             writePermissionCheck(w, permission);
-            if (bindsRaw) writeFillDefaults(w, dtoName, defaultPuts, api.rejectsUnknownFields(), createGroup.allowedFields());
+            if (bindsRaw) writeFillDefaults(w, dtoName, defaultPuts, api.rejectsUnknownFields(),
+                allowedWireKeys(entity, createGroup.allowedFields()));
             // #484: a @formExclude / credential value is IGNORED (never rejected): the DTO is rebuilt
             // without it, so the column is left to the repository's default.
             // Also dropped (never rejected): a server-generated primary key, a readOnly field and a derived
@@ -750,9 +751,9 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                     """);
                 // Only the absence is forgiven: a value the caller did send keeps every constraint.
                 for (MetaField f : databaseFilledOnCreate(entity)) {
-                    String component = SpringNaming.recordComponentName(f.getName());
-                    w.line("if (dto." + component + "() != null) __issues.addAt(validator.validateValue(" + dtoName + ".class, \""
-                        + component + "\", dto." + component + "()), \"" + SpringGeneratorSupport.escapeJavaString(f.getName()) + "\");");
+                    SpringNaming.FieldNames fn = SpringNaming.fieldNamesOf(f);
+                    w.line("if (dto." + fn.member() + "() != null) __issues.addAt(validator.validateValue(" + dtoName + ".class, \""
+                        + fn.member() + "\", dto." + fn.member() + "()), " + fn.jsonLit() + ");");
                 }
             }
             writeCreateViewValidation(w, entity, components, createGroup);
@@ -800,8 +801,9 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
              TimedClose __tb = timedBody(w, "update")) {
             writePermissionCheck(w, permission);
             writeUnknownFieldsGuard(w, api);
-            writePatchBinding(w, patchName, dtoName);
-            writeUpdateViewValidation(w, entity, SpringGeneratorSupport.settableFields(entity),
+            List<MetaField> settable = SpringGeneratorSupport.settableFields(entity);
+            writePatchBinding(w, patchName, dtoName, settable);
+            writeUpdateViewValidation(w, entity, settable,
                 SpringGeneratorSupport.resolveWriteGroup(entity, com.metaobjects.screens.MetaGroup.NAME_UPDATE));
             // Program D (spec section 0): validateValue does NOT cascade @Valid into a nested value
             // object's own constraints, so validate each PRESENT VO element EXPLICITLY. The property's
@@ -909,6 +911,10 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      * for {@link #writePatchVerdict}.
      */
     protected void writePatchBinding(SpringJavaWriter w, String patchName, String dtoName) {
+        writePatchBinding(w, patchName, dtoName, List.of());
+    }
+
+    protected void writePatchBinding(SpringJavaWriter w, String patchName, String dtoName, List<MetaField> settable) {
         w.line("ValidationIssues __issues = new ValidationIssues();");
         w.line(patchName + " __patch = null;");
         w.line("Map<String, Object> __assigned;");
@@ -922,9 +928,25 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                 __assigned = e.assignedValues();
                 """);
         }
-        try (CodeWriter.Block f = w.block("for (Map.Entry<String, Object> __e : __assigned.entrySet()) {")) {
-            w.line("__issues.addAt(validator.validateValue(" + dtoName
-                + ".class, RecordComponentNames.escape(__e.getKey()), __e.getValue()), __e.getKey());");
+        List<String> wireEntries = new ArrayList<>();
+        for (MetaField sf : settable) {
+            SpringNaming.FieldNames fn = SpringNaming.fieldNamesOf(sf);
+            if (!fn.json().equals(fn.model())) {
+                wireEntries.add("Map.entry(" + javaLiteral(fn.model()) + ", " + fn.jsonLit() + ")");
+            }
+        }
+        if (wireEntries.isEmpty()) {
+            try (CodeWriter.Block f = w.block("for (Map.Entry<String, Object> __e : __assigned.entrySet()) {")) {
+                w.line("__issues.addAt(validator.validateValue(" + dtoName
+                    + ".class, RecordComponentNames.escape(__e.getKey()), __e.getValue()), __e.getKey());");
+            }
+        } else {
+            w.line("Map<String, String> __wireNames = Map.ofEntries(" + String.join(", ", wireEntries) + ");");
+            try (CodeWriter.Block f = w.block("for (Map.Entry<String, Object> __e : __assigned.entrySet()) {")) {
+                w.line("__issues.addAt(validator.validateValue(" + dtoName
+                    + ".class, RecordComponentNames.escape(__e.getKey()), __e.getValue()), "
+                    + "__wireNames.getOrDefault(__e.getKey(), __e.getKey()));");
+            }
         }
     }
 
@@ -954,12 +976,14 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      */
     protected void writeValueObjectValidation(SpringJavaWriter w, MetaObject entity) {
         for (ObjectField vf : SpringGeneratorSupport.valueObjectJsonbFields(entity)) {
-            String name = SpringGeneratorSupport.escapeJavaString(vf.getName());
+            SpringNaming.FieldNames fn = SpringNaming.fieldNamesOf(vf);
+            String modelLit = javaLiteral(fn.model());
+            String wireLit = fn.jsonLit();
             if (vf.isArrayType()) {
-                writeAssignedElementLoop(w, name);
+                writeAssignedElementLoop(w, modelLit, wireLit);
             } else {
-                try (CodeWriter.Block b = w.block("if (__assigned.get(\"" + name + "\") != null) {")) {
-                    w.line("__issues.addViolations(validator.validate(__assigned.get(\"" + name + "\")), \"" + name + "\");");
+                try (CodeWriter.Block b = w.block("if (__assigned.get(" + modelLit + ") != null) {")) {
+                    w.line("__issues.addViolations(validator.validate(__assigned.get(" + modelLit + ")), " + wireLit + ");");
                 }
             }
         }
@@ -974,16 +998,21 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
     /** The map-of-value-object part of {@link #writeValueObjectValidation}, for a TPH subtype's PATCH. */
     protected void writeValueObjectMapValidation(SpringJavaWriter w, MetaObject entity) {
         for (MetaField vf : SpringGeneratorSupport.valueObjectMapFields(entity)) {
-            writeAssignedMapLoop(w, SpringGeneratorSupport.escapeJavaString(vf.getName()));
+            SpringNaming.FieldNames fn = SpringNaming.fieldNamesOf(vf);
+            writeAssignedMapLoop(w, javaLiteral(fn.model()), fn.jsonLit());
         }
     }
 
     /** The element-wise validation of a present array-of-value-object {@code __assigned} entry. */
     protected void writeAssignedElementLoop(SpringJavaWriter w, String name) {
-        try (CodeWriter.Block b = w.block("if (__assigned.get(\"" + name + "\") instanceof java.util.Collection<?> __c) {")) {
+        writeAssignedElementLoop(w, javaLiteral(name), javaLiteral(name));
+    }
+
+    protected void writeAssignedElementLoop(SpringJavaWriter w, String modelLit, String wireLit) {
+        try (CodeWriter.Block b = w.block("if (__assigned.get(" + modelLit + ") instanceof java.util.Collection<?> __c) {")) {
             w.line("int __i = 0;");
             try (CodeWriter.Block f = w.block("for (Object __el : __c) {")) {
-                w.line("if (__el != null) __issues.addViolations(validator.validate(__el), \"" + name + "\", __i);");
+                w.line("if (__el != null) __issues.addViolations(validator.validate(__el), " + wireLit + ", __i);");
                 w.line("__i++;");
             }
         }
@@ -991,10 +1020,14 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
 
     /** The value-wise validation of a present map-of-value-object {@code __assigned} entry. */
     protected void writeAssignedMapLoop(SpringJavaWriter w, String name) {
-        try (CodeWriter.Block b = w.block("if (__assigned.get(\"" + name + "\") instanceof Map<?, ?> __m) {")) {
+        writeAssignedMapLoop(w, javaLiteral(name), javaLiteral(name));
+    }
+
+    protected void writeAssignedMapLoop(SpringJavaWriter w, String modelLit, String wireLit) {
+        try (CodeWriter.Block b = w.block("if (__assigned.get(" + modelLit + ") instanceof Map<?, ?> __m) {")) {
             try (CodeWriter.Block f = w.block("for (Map.Entry<?, ?> __en : __m.entrySet()) {")) {
-                w.line("if (__en.getValue() != null) __issues.addViolations(validator.validate(__en.getValue()), \""
-                    + name + "\", String.valueOf(__en.getKey()));");
+                w.line("if (__en.getValue() != null) __issues.addViolations(validator.validate(__en.getValue()), "
+                    + wireLit + ", String.valueOf(__en.getKey()));");
             }
         }
     }
@@ -1261,7 +1294,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             if (SpringGeneratorSupport.isCredentialField(field)) continue;
             // A derived report field over an array is not sortable (a map has no band above).
             if (com.metaobjects.generator.util.GeneratorUtil.isReport(entity) && (field.isArrayType() || field instanceof com.metaobjects.field.MapField)) continue;
-            sortFields.add(field.getJsonName());
+            sortFields.add(SpringNaming.fieldNamesOf(field).json());
         }
         return sortFields;
     }
@@ -1323,11 +1356,11 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         List<String> nonNull = new ArrayList<>();
         for (MetaField f : owner.getMetaFields()) {
             if (SpringGeneratorSupport.isRequired(f) || idSet.contains(f.getName())) {
-                nonNull.add(f.getJsonName());
+                nonNull.add(SpringNaming.fieldNamesOf(f).json());
             }
         }
         w.line("private static final List<String> IDENTITY_FIELDS = List.of("
-            + quotedList(identity.stream().map(n -> owner.getMetaField(n).getJsonName()).toList()) + ");");
+            + quotedList(identity.stream().map(n -> SpringNaming.fieldNamesOf(owner.getMetaField(n)).json()).toList()) + ");");
         w.line("private static final Set<String> NON_NULL_FIELDS = Set.of(" + quotedList(nonNull) + ");");
         w.blank();
     }
@@ -1798,7 +1831,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         for (MetaField field : base.getMetaFields()) {
             if (!FilterOps.supportsFiltering(field.getSubType())) continue;
             if (hierarchyCredentials.contains(field.getName())) continue; // never sortable: the order leaks it
-            sortFields.add(field.getJsonName());
+            sortFields.add(SpringNaming.fieldNamesOf(field).json());
         }
 
         ApiSettings api = apiSettingsOf(base);
@@ -2116,18 +2149,20 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             : "public ResponseEntity<?> create" + suffix + "(@RequestBody " + dtoName + " dto" + reqParam + ") {";
         try (CodeWriter.Block m = w.block(head); TimedClose __tb = timedBody(w, "create")) {
             writePermissionCheck(w, permission);
-            if (bindsRaw) writeFillDefaults(w, dtoName, subDefaultPuts, api.rejectsUnknownFields(), stCreateGroup.allowedFields());
+            if (bindsRaw) writeFillDefaults(w, dtoName, subDefaultPuts, api.rejectsUnknownFields(),
+                allowedWireKeys(st.entity(), stCreateGroup.allowedFields()));
             w.line("ValidationIssues __issues = new ValidationIssues();");
             for (MetaField vf : createValidated) {
                 // Both the property STRING and the accessor take the escaped component name:
                 // Bean Validation resolves a record's property by its COMPONENT, and
                 // `dto.notify()` would bind to Object.notify().
-                String vc = SpringNaming.recordComponentName(vf.getName());
+                SpringNaming.FieldNames fn = SpringNaming.fieldNamesOf(vf);
+                String vc = fn.member();
                 // The database fills an absent one, so only a value the caller sent is checked.
                 String present = com.metaobjects.database.DatabaseDefault.expression(vf) != null
                     ? "if (dto." + vc + "() != null) " : "";
                 w.line(present + "__issues.addAt(validator.validateValue(" + subDto + ".class, \"" + vc + "\", dto." + vc
-                    + "()), \"" + SpringGeneratorSupport.escapeJavaString(vf.getName()) + "\");");
+                    + "()), " + fn.jsonLit() + ");");
             }
             writeCreateViewValidation(w, st.entity(), createValidated, stCreateGroup);
             for (Map.Entry<MetaValidator, String> rule : crossFieldRules) {
@@ -2142,8 +2177,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             // The vanilla create cascades via @Valid on the DTO component; this is the TPH
             // path's equivalent, so the two write surfaces agree.
             for (MetaField vf : SpringGeneratorSupport.valueObjectMapFields(st.entity())) {
-                writeMapValueValidationLoop(
-                    w, "dto." + SpringNaming.recordComponentName(vf.getName()) + "()", vf.getName());
+                SpringNaming.FieldNames fn = SpringNaming.fieldNamesOf(vf);
+                writeMapValueValidationLoop(w, "dto." + fn.member() + "()", fn.json());
             }
             writeIssuesVerdict(w);
             // ADR-0045 (#203/#229): honor @autoSet on the TPH per-subtype create — stamp EVERY
@@ -2206,9 +2241,10 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
              TimedClose __tb = timedBody(w, "update")) {
             writePermissionCheck(w, permission);
             writeUnknownFieldsGuard(w, api);
-            writePatchBinding(w, subPatch, subDto);
-            writeUpdateViewValidation(w, st.entity(),
-                SpringGeneratorSupport.settableFields(st.entity(), TphPlan.discriminatorFieldOf(st.entity())),
+            List<MetaField> subSettable = SpringGeneratorSupport.settableFields(
+                st.entity(), TphPlan.discriminatorFieldOf(st.entity()));
+            writePatchBinding(w, subPatch, subDto, subSettable);
+            writeUpdateViewValidation(w, st.entity(), subSettable,
                 SpringGeneratorSupport.resolveWriteGroup(st.entity(), com.metaobjects.screens.MetaGroup.NAME_UPDATE));
             writeValueObjectMapValidation(w, st.entity());
             writePatchVerdict(w);
@@ -2379,12 +2415,12 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         java.util.Set<String> sortable = new java.util.LinkedHashSet<>(sortFields);
         List<String> entries = new ArrayList<>();
         for (MetaField f : owner.getMetaFields()) {
-            String name = f.getJsonName();
-            if (!sortable.contains(name)) continue;
+            SpringNaming.FieldNames fn = SpringNaming.fieldNamesOf(f);
+            if (!sortable.contains(fn.json())) continue;
             if (!f.hasMetaAttr(MetaField.ATTR_SORTABLE_DEFAULT_ORDER)) continue;
             String v = f.getMetaAttr(MetaField.ATTR_SORTABLE_DEFAULT_ORDER).getValueAsString();
             if (!"asc".equals(v) && !"desc".equals(v)) continue;
-            entries.add("Map.entry(" + javaLiteral(name) + ", \"" + v + "\")");
+            entries.add("Map.entry(" + fn.jsonLit() + ", \"" + v + "\")");
         }
         w.continuation("Map.ofEntries(" + String.join(", ", entries) + "));");
         w.blank();
@@ -2548,7 +2584,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                 default -> null;
             };
             if (value == null) continue;
-            String key = javaLiteral(f.getName());
+            String key = SpringNaming.fieldNamesOf(f).jsonLit();
             out.add("if (!filled.has(" + key + ")) filled.put(" + key + ", " + value + ");");
         }
         return out;
@@ -2589,6 +2625,18 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         }
     }
 
+    /** Map a write group's allowed model field names to their wire JSON keys (ADR-0079). */
+    protected static Set<String> allowedWireKeys(MetaObject entity, Set<String> allowedFields) {
+        if (allowedFields == null) return null;
+        Set<String> out = new java.util.LinkedHashSet<>(allowedFields.size());
+        for (String modelName : allowedFields) {
+            out.add(entity.hasMetaField(modelName)
+                ? SpringNaming.fieldNamesOf(entity.getMetaField(modelName)).json()
+                : modelName);
+        }
+        return out;
+    }
+
     /** ADR-0075: enforce view-level validators attached to the active {@code create} group views. */
     protected void writeCreateViewValidation(
             SpringJavaWriter w, MetaObject entity, List<MetaField> fields,
@@ -2599,9 +2647,10 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             if (vals == null || vals.isEmpty()) continue;
             if (createGroup.allowedFields() != null && !createGroup.allowedFields().contains(f.getName())) continue;
             if (f.isDerived() || isNonSettableOnCreate(f) || AutoSetSupport.isAutoSet(f)) continue;
-            String comp = SpringNaming.recordComponentName(f.getName());
+            SpringNaming.FieldNames fn = SpringNaming.fieldNamesOf(f);
+            String comp = fn.member();
             String expr = "dto." + comp + "()";
-            String wire = javaLiteral(f.getName());
+            String wire = fn.jsonLit();
             boolean isArray = f.isArrayType();
             boolean isString = !isArray && com.metaobjects.field.StringField.SUBTYPE_STRING.equals(f.getSubType());
             boolean hasAuthoredMinLen = hasAuthoredMinLength(f, vals);
@@ -2659,7 +2708,9 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         for (MetaField f : settable) {
             List<MetaValidator> vals = updateGroup.viewValidatorsByField().get(f.getName());
             if (vals == null || vals.isEmpty()) continue;
-            String wire = javaLiteral(f.getName());
+            SpringNaming.FieldNames fn = SpringNaming.fieldNamesOf(f);
+            String modelLit = javaLiteral(fn.model());
+            String wire = fn.jsonLit();
             boolean isArray = f.isArrayType();
             boolean isString = !isArray && com.metaobjects.field.StringField.SUBTYPE_STRING.equals(f.getSubType());
             boolean hasAuthoredMinLen = hasAuthoredMinLength(f, vals);
@@ -2702,8 +2753,8 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
                 }
             }
             if (checks.isEmpty()) continue;
-            try (CodeWriter.Block b = w.block("if (__assigned.get(" + wire + ") != null) {")) {
-                w.line("Object __v = __assigned.get(" + wire + ");");
+            try (CodeWriter.Block b = w.block("if (__assigned.get(" + modelLit + ") != null) {")) {
+                w.line("Object __v = __assigned.get(" + modelLit + ");");
                 for (String c : checks) w.line(c);
             }
         }
@@ -2759,7 +2810,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
     protected void writeKnownFields(SpringJavaWriter w, ApiSettings api, List<MetaField> declared) {
         if (!api.rejectsUnknownFields()) return;
         Set<String> names = new java.util.LinkedHashSet<>();
-        for (MetaField f : declared) names.add(f.getJsonName());
+        for (MetaField f : declared) names.add(SpringNaming.fieldNamesOf(f).json());
         w.doc("Every field the entity declares, as named on the wire: a body key outside it is refused.");
         w.line("private static final Set<String> KNOWN_FIELDS = Set.of(" + quotedList(names) + ");");
         w.blank();

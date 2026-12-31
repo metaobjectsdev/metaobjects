@@ -136,7 +136,7 @@ public final class MetaObjectExtractor {
     public static ExtractionResult<Object> extract(MetaObject mo, String text, Format format, ExtractOptions opts) {
         ExtractSchema schema = extractSchemaFor(mo, format);
         ExtractionOutcome outcome = Extract.extract(text, schema, opts == null ? ExtractOptions.defaults() : opts);
-        Object obj = assemble(mo, outcome.data());
+        Object obj = assemble(mo, outcome.data(), format);
         return new ExtractionResult<>(obj, outcome.report());
     }
 
@@ -290,11 +290,16 @@ public final class MetaObjectExtractor {
      *         classified in the report during the engine pass).
      */
     public static Object assemble(MetaObject mo, Map<String, Object> data) {
-        return assemble(mo, data, newVisited(), 0);
+        return assemble(mo, data, Format.JSON);
+    }
+
+    /** Assemble an extracted map using {@code format}'s field-name namespace (JSON uses {@code @jsonName}; XML uses model names). */
+    public static Object assemble(MetaObject mo, Map<String, Object> data, Format format) {
+        return assemble(mo, data, format == null ? Format.JSON : format, newVisited(), 0);
     }
 
     @SuppressWarnings("unchecked")
-    private static Object assemble(MetaObject mo, Map<String, Object> data,
+    private static Object assemble(MetaObject mo, Map<String, Object> data, Format format,
                                    Set<MetaObject> visited, int depth) {
         Object o = mo.newInstance();
         if (data == null) {
@@ -302,8 +307,8 @@ public final class MetaObjectExtractor {
         }
         visited.add(mo);
         for (MetaField<?> field : mo.getMetaFields()) {
-            String jName = field.getJsonName();
-            Object value = data.containsKey(jName) ? data.get(jName) : data.get(field.getName());
+            String key = (format == Format.JSON) ? field.getJsonName() : field.getName();
+            Object value = data.get(key);
 
             boolean isObjectField = field instanceof ObjectField || MetaDataUtil.hasObjectRef(field);
             // Enum fields are string-backed scalars/arrays — treat them as scalar assignment.
@@ -346,7 +351,7 @@ public final class MetaObjectExtractor {
                     List<Object> children = new ArrayList<>(elems.size());
                     for (Object elem : elems) {
                         if (elem instanceof Map && !cyclicOrDeep) {
-                            children.add(assemble(ref, (Map<String, Object>) elem, visited, depth + 1));
+                            children.add(assemble(ref, (Map<String, Object>) elem, format, visited, depth + 1));
                         }
                     }
                     field.setObjectArray(o, children);
@@ -355,7 +360,7 @@ public final class MetaObjectExtractor {
             } else {
                 // Single object.
                 if (value instanceof Map && !cyclicOrDeep) {
-                    Object child = assemble(ref, (Map<String, Object>) value, visited, depth + 1);
+                    Object child = assemble(ref, (Map<String, Object>) value, format, visited, depth + 1);
                     field.setObject(o, child);
                 }
                 // else leave null.

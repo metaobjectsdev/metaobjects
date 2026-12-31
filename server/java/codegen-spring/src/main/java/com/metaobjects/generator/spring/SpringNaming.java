@@ -395,14 +395,33 @@ public final class SpringNaming {
     }
 
     /**
+     * One prepared view of a field's four namespaces (ADR-0079): logical model name,
+     * effective JSON wire name (plus escaped Java string literal), physical database column,
+     * and escaped Java record-component / member identifier.
+     */
+    public record FieldNames(String model, String json, String jsonLit, String column, String member) {}
+
+    /**
+     * Resolve every naming view of {@code field} in one place (ADR-0079), delegating JSON name
+     * resolution to {@link MetaField#getJsonName()}.
+     */
+    public static FieldNames fieldNamesOf(MetaField<?> field) {
+        String model = field.getName();
+        String json = field.getJsonName();
+        String jsonLit = "\"" + JavaIdentifiers.escapeStringLiteral(json) + "\"";
+        String column = com.metaobjects.database.ColumnNaming.resolve(field);
+        String member = recordComponentName(model);
+        return new FieldNames(model, json, jsonLit, column, member);
+    }
+
+    /**
      * {@code @JsonProperty("<jsonName>")} when {@code field} declares {@code @jsonName} (ADR-0079)
      * or its record component name had to be escaped; else empty (byte-identical when absent).
      */
     public static String jsonPropertyAnnotation(MetaField<?> field) {
         String declared = field.getDeclaredJsonName();
         if (declared != null || isIllegalRecordComponent(field.getName())) {
-            return "@com.fasterxml.jackson.annotation.JsonProperty(\""
-                + JavaIdentifiers.escapeStringLiteral(field.getJsonName()) + "\")";
+            return "@com.fasterxml.jackson.annotation.JsonProperty(" + fieldNamesOf(field).jsonLit() + ")";
         }
         return "";
     }

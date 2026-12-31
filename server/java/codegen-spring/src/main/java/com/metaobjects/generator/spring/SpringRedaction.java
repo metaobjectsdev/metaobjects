@@ -79,10 +79,11 @@ public final class SpringRedaction {
 
             private Object redact(Object row, String... hidden) {
                 com.fasterxml.jackson.databind.node.ObjectNode node = objectMapper.valueToTree(row);
-                node.remove(credentialWireKeys.computeIfAbsent(
-                        List.of(row.getClass(), List.of(hidden)), k -> credentialKeysOf(row.getClass(), hidden)));
+                java.util.Set<String> wireKeys = credentialWireKeys.computeIfAbsent(
+                        List.of(row.getClass(), List.of(hidden)), k -> credentialKeysOf(row.getClass(), hidden));
+                node.remove(wireKeys);
                 java.util.Set<String> spelled = new java.util.HashSet<>();
-                for (String h : hidden) spelled.add(normalizedKey(h));
+                for (String k : wireKeys) spelled.add(normalizedKey(k));
                 List<String> stray = new java.util.ArrayList<>();
                 node.fieldNames().forEachRemaining(k -> { if (spelled.contains(normalizedKey(k))) stray.add(k); });
                 node.remove(stray);

@@ -81,7 +81,7 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
     /** The input members an operation's input may name. */
     protected static List<String> inputMembers(Operation op) {
         List<String> out = new ArrayList<>();
-        for (MetaField<?> f : op.input().getMetaFields()) out.add(f.getJsonName());
+        for (MetaField<?> f : op.input().getMetaFields()) out.add(SpringNaming.fieldNamesOf(f).json());
         return out;
     }
 
@@ -227,7 +227,7 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
                 }
                 if (op.inputKeyField() != null) {
                     w.line("// The key is the path's: it replaces any the input names.");
-                    w.line("given.set(" + SpringJavaWriter.str(op.inputKeyField()) + ", objectMapper.valueToTree("
+                    w.line("given.set(" + SpringJavaWriter.str(op.inputKeyJsonName()) + ", objectMapper.valueToTree("
                         + pathParam(key) + "));");
                 }
                 w.line(type + " input = readInput(given, " + known + ", " + type + ".class);");

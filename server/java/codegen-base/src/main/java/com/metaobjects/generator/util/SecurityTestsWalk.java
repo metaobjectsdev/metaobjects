@@ -431,7 +431,7 @@ public final class SecurityTestsWalk {
             String mut = f.hasMetaAttr("mutability") ? f.getMetaAttr("mutability").getValueAsString() : null;
             if ("readOnly".equals(mut) || (isUpdate && "writeOnce".equals(mut))) continue;
             Object scalar = sampleScalarForField(f);
-            out.put(f.getShortName(), isFieldArray(f) && !"map".equals(f.getSubType()) ? List.of(scalar) : scalar);
+            out.put(f.getJsonName(), isFieldArray(f) && !"map".equals(f.getSubType()) ? List.of(scalar) : scalar);
         }
         return out;
     }
@@ -442,7 +442,7 @@ public final class SecurityTestsWalk {
             if (f.getShortName().equals(excludeKeyField)) continue;
             if (!isFieldRequired(f)) continue;
             Object scalar = sampleScalarForField(f);
-            out.put(f.getShortName(), isFieldArray(f) && !"map".equals(f.getSubType()) ? List.of(scalar) : scalar);
+            out.put(f.getJsonName(), isFieldArray(f) && !"map".equals(f.getSubType()) ? List.of(scalar) : scalar);
         }
         return out;
     }

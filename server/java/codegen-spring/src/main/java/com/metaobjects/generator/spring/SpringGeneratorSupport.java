@@ -1600,9 +1600,9 @@ public final class SpringGeneratorSupport {
                 || !enumValues.isEmpty() || nestedVo != null;
             if (!hasAnyRule) continue;
 
-            String wireName = field.getJsonName();
-            String wireLit = "\"" + escapeJavaString(wireName) + "\"";
-            String escapedMember = SpringNaming.recordComponentName(field.getName());
+            SpringNaming.FieldNames fn = SpringNaming.fieldNamesOf(field);
+            String wireLit = fn.jsonLit();
+            String escapedMember = fn.member();
             if (!escapedMember.equals(field.getName())) {
                 w.line("Object " + var + " = __readProvidedProp(__v, \"" + escapeJavaString(escapedMember) + "\", " + fLit + ");");
             } else {
@@ -1620,13 +1620,13 @@ public final class SpringGeneratorSupport {
                     try (CodeWriter.Block cs = w.block("if (" + var + " instanceof CharSequence __s) {")) {
                         if (lengthMin != null) {
                             try (CodeWriter.Block b = w.block("if (__s.length() < " + lengthMin + ") {")) {
-                                emitProvidedFail(w, directIssues, "ValidationIssues.TOO_SMALL", fLit,
+                                emitProvidedFail(w, directIssues, "ValidationIssues.TOO_SMALL", wireLit,
                                     "\"length must be at least " + lengthMin + "\"");
                             }
                         }
                         if (lengthMax != null) {
                             try (CodeWriter.Block b = w.block("if (__s.length() > " + lengthMax + ") {")) {
-                                emitProvidedFail(w, directIssues, "ValidationIssues.TOO_BIG", fLit,
+                                emitProvidedFail(w, directIssues, "ValidationIssues.TOO_BIG", wireLit,
                                     "\"length must be at most " + lengthMax + "\"");
                             }
                         }
@@ -1634,7 +1634,7 @@ public final class SpringGeneratorSupport {
                             try (CodeWriter.Block b = w.block(
                                     "if (!java.util.regex.Pattern.compile(\"" + escapeJavaString(regex)
                                         + "\").matcher(__s).matches()) {")) {
-                                emitProvidedFail(w, directIssues, "ValidationIssues.INVALID_FORMAT", fLit,
+                                emitProvidedFail(w, directIssues, "ValidationIssues.INVALID_FORMAT", wireLit,
                                     "\"must match pattern\"");
                             }
                         }
@@ -1642,14 +1642,14 @@ public final class SpringGeneratorSupport {
                             try (CodeWriter.Block b = w.block(
                                     "if (!java.util.regex.Pattern.compile(\"" + escapeJavaString(EMAIL_REGEX)
                                         + "\").matcher(__s).matches()) {")) {
-                                emitProvidedFail(w, directIssues, "ValidationIssues.INVALID_FORMAT", fLit,
+                                emitProvidedFail(w, directIssues, "ValidationIssues.INVALID_FORMAT", wireLit,
                                     "\"must be a valid email\"");
                             }
                         } else if (StringField.STRING_FORMAT_HOSTNAME.equals(stringFormat)) {
                             try (CodeWriter.Block b = w.block(
                                     "if (!java.util.regex.Pattern.compile(\"" + escapeJavaString(HOSTNAME_REGEX)
                                         + "\").matcher(__s).matches()) {")) {
-                                emitProvidedFail(w, directIssues, "ValidationIssues.INVALID_FORMAT", fLit,
+                                emitProvidedFail(w, directIssues, "ValidationIssues.INVALID_FORMAT", wireLit,
                                     "\"must be a valid hostname\"");
                             }
                         }
@@ -1661,14 +1661,14 @@ public final class SpringGeneratorSupport {
                         if (numMin != null) {
                             try (CodeWriter.Block b = w.block(
                                     "if (__bd.compareTo(new java.math.BigDecimal(\"" + escapeJavaString(numMin) + "\")) < 0) {")) {
-                                emitProvidedFail(w, directIssues, "ValidationIssues.TOO_SMALL", fLit,
+                                emitProvidedFail(w, directIssues, "ValidationIssues.TOO_SMALL", wireLit,
                                     "\"must be >= " + escapeJavaString(numMin) + "\"");
                             }
                         }
                         if (numMax != null) {
                             try (CodeWriter.Block b = w.block(
                                     "if (__bd.compareTo(new java.math.BigDecimal(\"" + escapeJavaString(numMax) + "\")) > 0) {")) {
-                                emitProvidedFail(w, directIssues, "ValidationIssues.TOO_BIG", fLit,
+                                emitProvidedFail(w, directIssues, "ValidationIssues.TOO_BIG", wireLit,
                                     "\"must be <= " + escapeJavaString(numMax) + "\"");
                             }
                         }
@@ -1679,13 +1679,13 @@ public final class SpringGeneratorSupport {
                         + var + ".getClass().isArray() ? java.lang.reflect.Array.getLength(" + var + ") : -1);");
                     if (arrMin != null) {
                         try (CodeWriter.Block b = w.block("if (__sz >= 0 && __sz < " + arrMin + ") {")) {
-                            emitProvidedFail(w, directIssues, "ValidationIssues.TOO_SMALL", fLit,
+                            emitProvidedFail(w, directIssues, "ValidationIssues.TOO_SMALL", wireLit,
                                 "\"size must be at least " + arrMin + "\"");
                         }
                     }
                     if (arrMax != null) {
                         try (CodeWriter.Block b = w.block("if (__sz >= 0 && __sz > " + arrMax + ") {")) {
-                            emitProvidedFail(w, directIssues, "ValidationIssues.TOO_BIG", fLit,
+                            emitProvidedFail(w, directIssues, "ValidationIssues.TOO_BIG", wireLit,
                                 "\"size must be at most " + arrMax + "\"");
                         }
                     }
@@ -1702,14 +1702,14 @@ public final class SpringGeneratorSupport {
                                 w.line("if (__ev == null) continue;");
                                 w.line("String __es = (__ev instanceof Enum<?> __en) ? __en.name() : String.valueOf(__ev);");
                                 try (CodeWriter.Block bad = w.block("if (!__allowed.contains(__es)) {")) {
-                                    emitProvidedFail(w, directIssues, "ValidationIssues.INVALID_VALUE", fLit, msgLit);
+                                    emitProvidedFail(w, directIssues, "ValidationIssues.INVALID_VALUE", wireLit, msgLit);
                                 }
                             }
                         }
                     } else {
                         w.line("String __es = (" + var + " instanceof Enum<?> __en) ? __en.name() : String.valueOf(" + var + ");");
                         try (CodeWriter.Block bad = w.block("if (!" + setExpr + ".contains(__es)) {")) {
-                            emitProvidedFail(w, directIssues, "ValidationIssues.INVALID_VALUE", fLit, msgLit);
+                            emitProvidedFail(w, directIssues, "ValidationIssues.INVALID_VALUE", wireLit, msgLit);
                         }
                     }
                 }
@@ -1720,7 +1720,7 @@ public final class SpringGeneratorSupport {
                             try (CodeWriter.Block fe = w.block("for (java.util.Map.Entry<?, ?> __ne : __nm.entrySet()) {")) {
                                 w.line("if (__ne.getValue() == null) continue;");
                                 w.line("java.util.List<Object> __np = new java.util.ArrayList<>(__prefix);");
-                                w.line("__np.add(" + fLit + ");");
+                                w.line("__np.add(" + wireLit + ");");
                                 w.line("__np.add(new String[] { String.valueOf(__ne.getKey()) });");
                                 if (directIssues) {
                                     w.line("__validateProvided" + nStem + "(__ne.getValue(), __issues, __np);");
@@ -1735,7 +1735,7 @@ public final class SpringGeneratorSupport {
                             try (CodeWriter.Block fe = w.block("for (Object __nel : __nc) {")) {
                                 try (CodeWriter.Block nn = w.block("if (__nel != null) {")) {
                                     w.line("java.util.List<Object> __np = new java.util.ArrayList<>(__prefix);");
-                                    w.line("__np.add(" + fLit + ");");
+                                    w.line("__np.add(" + wireLit + ");");
                                     w.line("__np.add(Integer.valueOf(__ni));");
                                     if (directIssues) {
                                         w.line("__validateProvided" + nStem + "(__nel, __issues, __np);");
@@ -1748,7 +1748,7 @@ public final class SpringGeneratorSupport {
                         }
                     } else {
                         w.line("java.util.List<Object> __np = new java.util.ArrayList<>(__prefix);");
-                        w.line("__np.add(" + fLit + ");");
+                        w.line("__np.add(" + wireLit + ");");
                         if (directIssues) {
                             w.line("__validateProvided" + nStem + "(" + var + ", __issues, __np);");
                         } else {

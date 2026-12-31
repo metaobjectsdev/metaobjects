@@ -150,7 +150,24 @@ public final class ListMarker {
         Class<?> cls = row.getClass();
         if (cls.isRecord()) {
             for (RecordComponent rc : cls.getRecordComponents()) {
-                if (rc.getName().equals(field) || rc.getName().equals("_" + field)) {
+                com.fasterxml.jackson.annotation.JsonProperty jp =
+                    rc.getAccessor().getAnnotation(com.fasterxml.jackson.annotation.JsonProperty.class);
+                if (jp == null) {
+                    jp = rc.getAnnotation(com.fasterxml.jackson.annotation.JsonProperty.class);
+                }
+                if (jp == null) {
+                    try {
+                        jp = cls.getDeclaredField(rc.getName())
+                            .getAnnotation(com.fasterxml.jackson.annotation.JsonProperty.class);
+                    } catch (NoSuchFieldException ignored) {
+                        // Accessor/component annotations already checked above.
+                    }
+                }
+                String wire = (jp != null && !jp.value().isEmpty()) ? jp.value() : null;
+                boolean matches = wire != null
+                    ? wire.equals(field)
+                    : (rc.getName().equals(field) || rc.getName().equals("_" + field) || rc.getName().equals(field + "_"));
+                if (matches) {
                     try {
                         return rc.getAccessor().invoke(row);
                     } catch (ReflectiveOperationException e) {

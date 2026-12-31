@@ -6784,10 +6784,8 @@ public final class ValidationPhase {
             Map<String, MetaField<?>> seen = new java.util.LinkedHashMap<>();
             for (MetaData member : obj.getChildren(MetaData.class, true)) {
                 if (!(member instanceof MetaField<?> field)) continue;
-                String raw = field.hasMetaAttr(MetaField.ATTR_JSON_NAME)
-                    ? field.getMetaAttr(MetaField.ATTR_JSON_NAME).getValueAsString()
-                    : null;
-                String jsonName = (raw != null && !raw.trim().isEmpty()) ? raw : field.getName();
+                String resolved = field.getJsonName();
+                String jsonName = resolved.trim().isEmpty() ? field.getName() : resolved;
                 MetaField<?> first = seen.putIfAbsent(jsonName, field);
                 if (first == null) continue;
                 boolean firstOwn = first.getParent() == obj;
