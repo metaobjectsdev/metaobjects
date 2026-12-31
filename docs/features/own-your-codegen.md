@@ -514,7 +514,8 @@ Your version is intact on disk; nothing was lost. When HEAD cannot supply the me
 there is exactly one sequence that keeps it, and it starts by **manufacturing the missing
 merge base** — which is why it is not obvious.
 
-Your edit must be COMMITTED before the next command runs — it destroys the on-disk version:
+Your edit must be COMMITTED before `meta gen --baseline=fresh` runs, because that command destroys
+the on-disk version. Check first:
 
 ```bash
 git status

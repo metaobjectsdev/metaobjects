@@ -699,8 +699,9 @@ twine upload --repository-url https://git.example.com/api/packages/<owner>/pypi 
   -u <user> -p "$GITEA_TOKEN" dist/*
 ```
 
-Consumers point their package manager at the registry with no credentials — or, in
-`pyproject.toml` / `uv`, declare an extra index with that URL:
+Consumers point their package manager at the registry with no credentials, with `.npmrc` for npm
+and `pip install` for Python. In `pyproject.toml` / `uv`, instead declare an extra index with the
+registry's `/pypi/simple/` URL:
 
 ```ini
 # consumer's .npmrc
