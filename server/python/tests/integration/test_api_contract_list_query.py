@@ -25,6 +25,7 @@ from metaobjects.codegen.runtime.list_query_sql import render_list_sql
 from . import api_contract_assertions
 from .list_query_app import fixture_dir, generated_router
 from .postgres_container import PostgresContainer
+from tests.proof import prove_scenario
 
 _CORPUS = fixture_dir("api-contract-conformance", "list-query")
 _SEED = json.loads((_CORPUS / "seed.json").read_text())["rows"]
@@ -175,3 +176,4 @@ def test_list_query_scenario(
         for field_name, var_name in (request.get("capture") or {}).items():
             assert isinstance(body, dict) and isinstance(body.get(field_name), str)
             captured[var_name] = body[field_name]
+    prove_scenario(scenario["name"], _CORPUS / "scenarios")

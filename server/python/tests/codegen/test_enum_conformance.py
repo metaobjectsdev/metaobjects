@@ -13,6 +13,7 @@ import metaobjects.core_types  # noqa: F401  — side-effect: registers attr cla
 from metaobjects import MetaDataLoader
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.codegen.generators.entity_model import render_entity_model
+from tests.proof import prove_together
 
 
 _FIXTURE_DIR = Path(__file__).resolve().parents[4] / "fixtures/codegen-conformance/enum/input"
@@ -27,10 +28,14 @@ def _by_name() -> dict[str, MetaObject]:
     }
 
 
+_passed = prove_together("codegen-conformance/enum", 2)
+
+
 def test_inline_enum_field_is_literal_member_set() -> None:
     src = render_entity_model(_by_name()["Ticket"])
     # `status` declares its own @values; required → no `| None`.
     assert 'status: Literal["OPEN", "PENDING", "CLOSED"]' in src
+    _passed()
 
 
 def test_extended_abstract_enum_is_materialized_and_referenced() -> None:
@@ -40,3 +45,4 @@ def test_extended_abstract_enum_is_materialized_and_referenced() -> None:
     assert "priority: Priority" in src
     assert "from .enums import Priority" in src
     assert 'priority: Literal["LOW", "MEDIUM", "HIGH"]' not in src
+    _passed()

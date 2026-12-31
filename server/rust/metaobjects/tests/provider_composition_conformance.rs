@@ -13,6 +13,9 @@
 //! The named providers are test-only and match every other port's id, dependencies and
 //! registration exactly.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::path::{Path, PathBuf};
 
 use metaobjects::errors::MetaError;
@@ -243,6 +246,7 @@ fn flat_corpus_surfaces_the_expected_error() {
     let mut failures = Vec::new();
     let cases = manifests(&corpus_root());
     for (name, manifest) in &cases {
+        let before = failures.len();
         let expected = manifest["expectedError"].as_str().expect("expectedError");
         let providers = named_providers(manifest);
         let actual = match manifest["sealThenRegister"].as_str() {
@@ -261,6 +265,10 @@ fn flat_corpus_surfaces_the_expected_error() {
             Ok(other) => failures.push(format!("{name}: expected {expected}, got {other:?}")),
             Err(why) => failures.push(format!("{name}: {why}")),
         }
+        if failures.len() == before {
+            let file = name.trim_end_matches(".json");
+            proof::prove(&format!("provider-composition-conformance/{file}"));
+        }
     }
     assert!(
         failures.is_empty(),
@@ -276,6 +284,7 @@ fn compose_load_corpus_keeps_consumer_extensions() {
     let mut failures = Vec::new();
     let cases = manifests(&corpus_root().join("compose-load"));
     for (name, manifest) in &cases {
+        let before = failures.len();
         let mut providers = if manifest["composeWithCore"].as_bool() == Some(true) {
             core_providers()
         } else {
@@ -324,6 +333,12 @@ fn compose_load_corpus_keeps_consumer_extensions() {
                 ));
             }
         }
+        if failures.len() == before {
+            let file = name.trim_end_matches(".json");
+            proof::prove(&format!(
+                "provider-composition-conformance/compose-load/{file}"
+            ));
+        }
     }
     assert!(
         failures.is_empty(),
@@ -339,6 +354,7 @@ fn attr_ownership_corpus_names_each_owner() {
     let mut failures = Vec::new();
     let cases = manifests(&corpus_root().join("attr-ownership"));
     for (name, manifest) in &cases {
+        let before = failures.len();
         let owners = manifest["expectOwners"]
             .as_array()
             .cloned()
@@ -381,6 +397,12 @@ fn attr_ownership_corpus_names_each_owner() {
                     o["owner"]
                 ));
             }
+        }
+        if failures.len() == before {
+            let file = name.trim_end_matches(".json");
+            proof::prove(&format!(
+                "provider-composition-conformance/attr-ownership/{file}"
+            ));
         }
     }
     assert!(

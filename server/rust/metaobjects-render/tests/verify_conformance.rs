@@ -8,6 +8,9 @@
 //! directory exists) and `expected-drift.json`, a list of `{ code, path }` compared as a
 //! sorted multiset.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -139,4 +142,7 @@ fn the_verify_corpus_holds() {
         failures.len(),
         failures.join("\n")
     );
+    for n in &names {
+        proof::prove(&format!("verify-conformance/{n}"));
+    }
 }

@@ -37,6 +37,7 @@ from metaobjects.meta.core.reporting.report_read_model import report_read_source
 from metaobjects.meta.core.reporting.report_shape import report_shape, report_spine_hops
 from metaobjects.meta.meta_root import MetaRoot
 from metaobjects.shared.base_types import TYPE_OBJECT
+from tests.proof import prove_case
 
 CORPUS = Path(__file__).parents[3] / "fixtures" / "persistence-conformance"
 
@@ -120,6 +121,7 @@ def generate_report_shapes_json(root) -> str:
 def test_derived_shapes_byte_match_the_committed_artifact() -> None:
     expected = (CORPUS / "report-shapes.json").read_text(encoding="utf-8")
     assert generate_report_shapes_json(_root()) == expected
+    prove_case("persistence-conformance/report-shapes")
 
 
 def test_the_canonical_model_has_twenty_seven_reports() -> None:

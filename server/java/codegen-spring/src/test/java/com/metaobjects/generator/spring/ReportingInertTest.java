@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -55,6 +56,8 @@ import static org.junit.Assert.assertTrue;
  * other four ports' copies of this test.
  */
 public class ReportingInertTest extends SharedRegistryTestBase {
+    private static final Runnable PROOF = Proof.proveTogether("codegen-noop/reporting", 7);
+
 
     @Rule
     public TemporaryFolder tempFolder = new TemporaryFolder();
@@ -185,6 +188,7 @@ public class ReportingInertTest extends SharedRegistryTestBase {
         for (MetaObject mo : load("without").getMetaObjects()) {
             assertFalse("without-model declares a report", MetaObject.SUBTYPE_REPORT.equals(mo.getSubType()));
         }
+        PROOF.run();
     }
 
     @Test
@@ -229,6 +233,7 @@ public class ReportingInertTest extends SharedRegistryTestBase {
         seen.sort(null);
         assertEquals("every generator REPORT_FILES names is registered under that name",
             new ArrayList<>(new java.util.TreeSet<>(REPORT_FILES.keySet())), seen);
+        PROOF.run();
     }
 
     @Test
@@ -237,6 +242,7 @@ public class ReportingInertTest extends SharedRegistryTestBase {
         GeneratorInfo info = GeneratorRegistry.list().get(DocsSiteInert.GENERATOR);
         List<String> problems = DocsSiteInert.check(emit("without", List.of(info)), emit("with", List.of(info)), Set.of("object", "dimension", "measure", "segment"));
         assertTrue(String.join("\n", problems), problems.isEmpty());
+        PROOF.run();
     }
 
     @Test
@@ -248,6 +254,7 @@ public class ReportingInertTest extends SharedRegistryTestBase {
                     SOURCELESS_REPORTS.stream().anyMatch(path::contains));
             }
         }
+        PROOF.run();
     }
 
     @Test
@@ -269,6 +276,7 @@ public class ReportingInertTest extends SharedRegistryTestBase {
         }
         threw.sort(null);
         assertEquals(why.toString(), List.of("shared-model", "template"), threw);
+        PROOF.run();
     }
 
     @Test
@@ -288,6 +296,7 @@ public class ReportingInertTest extends SharedRegistryTestBase {
                 .collect(Collectors.toList());
             assertSameBut(tier.toString(), expected, emit("with", suite), extras);
         }
+        PROOF.run();
     }
 
     /**
@@ -340,5 +349,6 @@ public class ReportingInertTest extends SharedRegistryTestBase {
                 assertFalse("a sourceless report is documented: " + sourceless, page.contains(sourceless));
             }
         }
+        PROOF.run();
     }
 }

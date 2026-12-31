@@ -9,6 +9,7 @@ import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
 
 /**
  * `fixtures/list-query-conformance/` against the EMITTED `ListQueryParser`, handed the rules the
@@ -41,6 +42,7 @@ internal class ListQueryConformanceTest {
                 val got = json.readTree(json.writeValueAsString(actual))
                 val want = case.get("expect")
                 assertTrue(same(want, got), "query: ${case.get("query").asText()}\nexpected $want\nactual   $got")
+                Proof.proveCase("list-query-conformance/cases#${case.get("name").asText()}")
             }
         }
     }

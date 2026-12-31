@@ -33,6 +33,10 @@ public class DurationWireTests
     // The `precision` key for this port: the fractional digits a TimeSpan holds.
     private const string PrecisionKey = "7";
 
+    // Every theory that runs a `wire` vector: parse and precision twice each, refused once.
+    private static readonly Action WireProven = Proof.Together("duration-wire/vectors#wire",
+        2 * Wire("parse").GetArrayLength() + 2 * Wire("precision").GetArrayLength() + Wire("refused").GetArrayLength());
+
     public static TheoryData<string, string> ParseVectors()
     {
         var data = new TheoryData<string, string>();
@@ -71,6 +75,7 @@ public class DurationWireTests
         Assert.Equal(canonical, DurationWire.Canonical(input));
         // The canonical form is a fixed point.
         Assert.Equal(canonical, DurationWire.Format(DurationWire.Parse(canonical)));
+        WireProven();
     }
 
     [Theory, MemberData(nameof(PrecisionVectors))]
@@ -79,6 +84,7 @@ public class DurationWireTests
         Assert.True(DurationWire.TryParse(input, out var span), $"'{input}' was refused");
         Assert.Equal(canonical, DurationWire.Format(span));
         Assert.Equal(canonical, DurationWire.Format(DurationWire.Parse(canonical)));
+        WireProven();
     }
 
     [Theory, MemberData(nameof(ParseVectors)), MemberData(nameof(PrecisionVectors))]
@@ -86,6 +92,7 @@ public class DurationWireTests
     {
         var h = JsonSerializer.Deserialize<Holder>($"{{\"Span\":\"{input}\",\"Maybe\":\"{input}\",\"Many\":[\"{input}\"]}}")!;
         Assert.Equal($"{{\"Span\":\"{canonical}\",\"Maybe\":\"{canonical}\",\"Many\":[\"{canonical}\"]}}", JsonSerializer.Serialize(h));
+        WireProven();
     }
 
     [Theory, MemberData(nameof(RefusedVectors))]
@@ -98,6 +105,7 @@ public class DurationWireTests
         Assert.ThrowsAny<JsonException>(() => JsonSerializer.Deserialize<Holder>($"{{\"Span\":{json}}}"));
         Assert.ThrowsAny<JsonException>(() => JsonSerializer.Deserialize<Holder>($"{{\"Maybe\":{json}}}"));
         Assert.ThrowsAny<JsonException>(() => JsonSerializer.Deserialize<Holder>($"{{\"Many\":[{json}]}}"));
+        WireProven();
     }
 
     [Theory]

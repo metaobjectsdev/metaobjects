@@ -23,6 +23,7 @@ public sealed class ApiContractKeyTypesConformanceTest
         await using var server = await KeyTypesGeneratedServerFactory.StartAsync(pg);
         await server.ApplySeedAsync();
         await RunAsync(scenario, server.BaseUrl);
+        Proof.File(scenarioPath);
     }
 
     private static async Task RunAsync(ApiScenario scenario, string baseUrl)

@@ -30,6 +30,7 @@ public sealed class ApiContractReportConformanceTest(MySqlServer mysqlServer)
         await using var server = await ReportGeneratedServerFactory.StartAsync(pg);
         await server.ApplySeedAsync();
         await RunAsync(scenario, server.BaseUrl);
+        Proof.File(scenarioPath);
     }
 
     // The same generated routes, over SQLite: the schema is the TypeScript-produced
@@ -45,6 +46,7 @@ public sealed class ApiContractReportConformanceTest(MySqlServer mysqlServer)
         await using var server = await ReportGeneratedServerFactory.StartSqliteAsync(db.FilePath);
         await server.ApplySeedAsync();
         await RunAsync(scenario, server.BaseUrl);
+        Proof.File(scenarioPath);
     }
 
     // ...and over MySQL 8.4: the schema is report/schema.mysql.sql (the adopter's tables plus
@@ -58,6 +60,7 @@ public sealed class ApiContractReportConformanceTest(MySqlServer mysqlServer)
         await using var server = await ReportGeneratedServerFactory.StartMySqlAsync(mysql);
         await server.ApplySeedAsync();
         await RunAsync(scenario, server.BaseUrl);
+        Proof.File(scenarioPath);
     }
 
     private static async Task RunAsync(ApiScenario scenario, string baseUrl)

@@ -1,5 +1,8 @@
 //! Unit and shared-corpus tests for the screens places/flows vocabulary in Rust.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::path::PathBuf;
 
 use metaobjects::errors::ERR_PLACE_UNRESOLVED;
@@ -60,6 +63,7 @@ fn shared_screen_map_conformance_fixture_matches_expected() {
         })).collect::<Vec<_>>(),
     });
     assert_eq!(actual_json, expected);
+    proof::prove("screen-map-conformance/expected");
 }
 
 #[test]

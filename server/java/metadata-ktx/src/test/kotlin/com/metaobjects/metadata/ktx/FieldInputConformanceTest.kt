@@ -10,6 +10,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import java.nio.file.Files
 import java.nio.file.Path
+import com.metaobjects.testsupport.Proof
 
 /** Cross-port corpus: `fixtures/field-input-conformance/` through the Kotlin facade. */
 class FieldInputConformanceTest {
@@ -41,5 +42,6 @@ class FieldInputConformanceTest {
             assertEquals(row.get("create").asBoolean, field.takesInput(InputMode.CREATE, obj), "$label create (ext)")
             assertEquals(row.get("update").asBoolean, field.takesInput(InputMode.UPDATE, obj), "$label update (ext)")
         }
+        Proof.proveCase("field-input-conformance/expected")
     }
 }

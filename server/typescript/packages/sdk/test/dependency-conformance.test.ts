@@ -7,6 +7,7 @@
 // `inMigrateScope` exclude what a dependency owns unless the project's own scope
 // NAMES that package.
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { copyFile, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -115,6 +116,7 @@ describe("dependency conformance", () => {
         await expect(resolveCollection(resolveDir, { explicitDir: resolveDir })).rejects.toMatchObject({
           code: c.expectError,
         });
+        proveCase(`dependency-conformance/cases#${c.name}`);
         return;
       }
 
@@ -168,6 +170,8 @@ describe("dependency conformance", () => {
           );
         }
       }
+      const inCli = ["expectGenerated", "expectGenerateError", "expectLedger", "expectRules"].some((part) => part in c);
+      if (!inCli) proveCase(`dependency-conformance/cases#${c.name}`);
     });
   }
 });

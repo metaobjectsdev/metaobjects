@@ -37,4 +37,7 @@
          cannot rot against the public API (RecipeGeneratorTests runs them end to end). -->
     <Compile Include="../../../docs/recipes/generators/csharp/*.cs" Link="Recipes/%(Filename)%(Extension)" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../TestSupport/Proof.cs" Link="TestSupport/Proof.cs" />
+  </ItemGroup>
 </Project>

@@ -37,6 +37,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
@@ -124,6 +125,7 @@ public class SharedModelConformanceTest {
                     assertEquals(expected, r.pairs());
                 }
             }
+            Proof.proveCase("shared-model-conformance/cases#" + testCase.get("name").getAsString());
             return;
         }
 
@@ -135,6 +137,7 @@ public class SharedModelConformanceTest {
         assertEquals(expectedManifest, out.manifest());
         assertEquals(input.get("name").getAsString() + ".metaobjects.json", out.artifactPath());
         assertEquals("metaobjects.pkg.json", out.manifestPath());
+        Proof.proveCase("shared-model-conformance/cases#" + testCase.get("name").getAsString());
     }
 
     @Test

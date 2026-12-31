@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -176,6 +177,7 @@ public class RegistryManifestConformanceTest {
                 + "(fixtures/registry-conformance/expected-registry.json). Fix the Java "
                 + "registration to match the cross-port contract, or escalate if TS is wrong.",
             wantNorm, gotNorm);
+        Proof.proveCase("registry-conformance/expected-registry");
     }
 
     // Wave 3b — the in/out boundary is an EXPLICIT classification (a reason

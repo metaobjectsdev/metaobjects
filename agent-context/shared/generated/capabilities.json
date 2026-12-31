@@ -2633,6 +2633,434 @@
       "whenMissing": "Codegen's `dialect` is `sqlite` for D1 (`d1` is refused there); `migrate.dialect: \"d1\"` targets it. Do NOT recommend porting D1 support to other languages.",
       "notAGap": false,
       "layers": []
+    },
+    {
+      "id": "table-per-hierarchy",
+      "capability": "Several kinds of one entity in one table (`@discriminator`)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "append-only",
+      "capability": "Append-only entities (`@appendOnly`)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "view-groups",
+      "capability": "Which fields a create or update route accepts, from `group.views`",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "api-settings",
+      "capability": "List page sizes and the answer to an unknown field (`api.pagination`, `api.unknownFields`)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "row-check",
+      "capability": "A second check of the stored row before a guarded write (`rowCheck`)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "Only TypeScript generates it. Every other port refuses the setting, so the check belongs in the application's own policy there.",
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "tenancy",
+      "capability": "Tenant scoping of generated reads and writes (the `tenancy` block)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "Only TypeScript generates it. Every other port refuses a model with a `tenancy` block, so hand-written tenant filters are expected there.",
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "call-timers",
+      "capability": "Timings of every generated call (`timers.generate`)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "wire-format",
+      "capability": "How decimals, nulls and durations are written to JSON (the `wire` block)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "naming-rules",
+      "capability": "Table, column and collection naming rules (the `naming` block)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "database-checks",
+      "capability": "Database CHECK constraints from the model's validators",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "`meta migrate` writes the constraints for a database any port uses; a port that declares no constraint in its own generated model is not a finding.",
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "enum-length",
+      "capability": "The column length of an enum stored as text (`enums.maxLength`)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "Python and Rust put no column length in generated code, so the length lives in the project's own migrations.",
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "template-docs-view",
+      "capability": "A project template that reads the documentation view, with pages and assets",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "Run the template with the Node `meta` CLI, which reads the same model.",
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "load-model",
+      "capability": "Reading and checking a model",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "model-scope",
+      "capability": "Which objects a run generates (`scope`), and models that only answer references",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "model-dependencies",
+      "capability": "Using a model another repository published (`dependencies`)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "dependency-packages",
+      "capability": "Reading a published model from a package manager (`verify --deps`)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "Run `npx meta deps sync` and `npx meta deps check`. The port's own check compares a dependency it can reach by `path`, and reads the committed snapshot of any other.",
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "libraries",
+      "capability": "Ready-made models switched on by name (`libraries`)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "format-metadata",
+      "capability": "One layout for every model file (`fmt`)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "Run `npx meta fmt`: a model file reads the same in every language.",
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "upgrade-metadata",
+      "capability": "Rewriting a model that an older release accepted (`meta upgrade`)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "Run `npx meta upgrade`: a model file reads the same in every language.",
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "skip-unchanged",
+      "capability": "Generating nothing when nothing changed, and saying what differs (`gen`, `verify --codegen`)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "unused-features-inert",
+      "capability": "A feature a model or a setting turns on changes only the code that uses it",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "own-a-generator",
+      "capability": "Copying a shipped generator into the project, or starting a new one (`eject`, `generator`)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "rules-gate",
+      "capability": "The business-rules check in `verify`",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "authoring-checks",
+      "capability": "Advice in `verify` about fields and old names that load with no error",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "model-advice",
+      "capability": "Advice in `verify` about names and deprecations in the model",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "Run `npx meta verify`: the advice is about the model, not about one language's code.",
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "hidden-field-advice",
+      "capability": "Advice in `verify` about a hidden field the API still accepts",
+      "kind": "behaviour",
+      "ports": [
+        "typescript"
+      ],
+      "types": [],
+      "generators": [],
+      "whenMissing": "Run `npx meta verify`: the advice is about the model, not about one language's code.",
+      "notAGap": false,
+      "layers": []
+    },
+    {
+      "id": "agent-pages",
+      "capability": "The pages a coding agent reads in a project (`agent-docs`, `agent-check`, `init`)",
+      "kind": "behaviour",
+      "ports": [
+        "typescript",
+        "csharp",
+        "java",
+        "kotlin",
+        "python",
+        "rust"
+      ],
+      "types": [],
+      "generators": [],
+      "notAGap": false,
+      "layers": []
     }
   ]
 }

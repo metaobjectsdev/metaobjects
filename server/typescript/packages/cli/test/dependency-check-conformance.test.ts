@@ -8,6 +8,7 @@
 // (fixtures/dependency-conformance/, see its README); the resolution arm is run by
 // `sdk/test/dependency-conformance.test.ts`.
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { copyFile, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -62,6 +63,7 @@ describe("dependency conformance — the check arm", () => {
       const results = await checkDependencies(dir, cfg.dependencies, await readLockOrThrow(dir));
       const got = Object.fromEntries(results.map((r) => [r.name, r.status]));
       expect(got).toEqual(c.expectCheck!);
+      proveCase(`dependency-conformance/cases#${c.name}`);
     });
   }
 });

@@ -2,6 +2,7 @@
 // against the TypeScript reference implementation. Every port ships an equivalent
 // runner reading this same file; see its README for the case schema.
 import { afterAll, describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -43,10 +44,12 @@ describe("reference-source-conformance", () => {
       const load = loadMemory(root);
       if (c.expectLoadError !== undefined) {
         await expect(load).rejects.toMatchObject({ code: c.expectLoadError });
+        proveCase(`reference-source-conformance/cases#${c.name}`);
         return;
       }
       const loaded = await load;
       expect([...loaded.referenceNodes].sort()).toEqual([...(c.expectReference ?? [])].sort());
+      proveCase(`reference-source-conformance/cases#${c.name}`);
     });
   }
 });

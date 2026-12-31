@@ -11,6 +11,7 @@ import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
 
 /**
  * The shared foreign-key index corpus, `fixtures/foreign-key-index-conformance/`: which foreign
@@ -47,6 +48,7 @@ class KotlinForeignKeyIndexConformanceTest {
             expected[table] = list.map { ix -> "${ix["name"].asText()}(${ix["columns"].joinToString(",") { it.asText() }})" }
         }
         assertEquals(expected, actual)
+        Proof.proveCase("foreign-key-index-conformance/${file.removeSuffix(".json")}")
     }
 
     @Test fun `postgres - the indexes are meta migrate's`() = check("expected.postgres.json", "postgres")
@@ -72,6 +74,7 @@ class KotlinForeignKeyIndexConformanceTest {
             expected[table] = list.map { ix -> "${ix["name"].asText()}(${ix["columns"].joinToString(",") { it.asText() }})" }
         }
         assertEquals(expected, actual)
+        Proof.proveCase("foreign-key-index-conformance/${file.removeSuffix(".json")}")
     }
 
     @Test fun `postgres - declared index names are meta migrate's`() = checkDeclared("declared.postgres.json", "postgres")

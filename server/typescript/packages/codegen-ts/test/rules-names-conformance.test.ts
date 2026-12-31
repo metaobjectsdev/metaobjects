@@ -2,6 +2,7 @@
 // the fixture all six languages read (fixtures/rules-names-conformance/), and the reason they
 // exist: renaming the node breaks the code that used its name.
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import ts from "typescript";
@@ -59,6 +60,7 @@ describe("rules-names conformance (TypeScript)", () => {
     dir = run.dir;
   });
 
+  const proved = proveTogether("rules-names-conformance/expected", 3);
   test("each package's operations, permissions and errors", async () => {
     for (const p of expected.packages) {
       const rules = await load(dir, p.package, "rules");
@@ -75,6 +77,7 @@ describe("rules-names conformance (TypeScript)", () => {
           .toEqual({ name: o.name, api: api.fullName, permission: o.permission, errors: o.errors });
       }
     }
+    proved();
   });
 
   test("each lifecycle's states, transitions and commands", async () => {
@@ -87,6 +90,7 @@ describe("rules-names conformance (TypeScript)", () => {
       expect(rules[`${l.entity}Commands`]).toEqual(Object.fromEntries(l.transitions.filter((t) => t.command).map((t) =>
         [t.name, { lifecycle: l.field, ...(t.permission === null ? { public: true } : { permission: t.permission }) }])));
     }
+    proved();
   });
 
   test("each system's jobs and resources", async () => {
@@ -95,6 +99,7 @@ describe("rules-names conformance (TypeScript)", () => {
       if (s.jobs.length === 0) expect(existsSync(fileOf(dir, s.package, `${s.name}Jobs`))).toBe(false);
       else expect((await load(dir, s.package, `${s.name}Jobs`))[`${s.name}Jobs`]).toEqual(byName(s.jobs));
     }
+    proved();
   });
 
   test("renaming a node breaks code that used its name", async () => {

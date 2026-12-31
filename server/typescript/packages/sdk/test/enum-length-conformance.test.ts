@@ -4,6 +4,7 @@
 // resolveEnumMaxLength, the function `meta migrate` and the generated bindings call.
 
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -43,6 +44,7 @@ describe("enum-length conformance", () => {
       const actual: Record<string, number | null> = {};
       for (const name of Object.keys(c.lengths)) actual[name] = resolveEnumMaxLength(ticketField(root, name)) ?? null;
       expect(actual).toEqual(c.lengths);
+      proveCase(`enum-length-conformance/cases#${c.name}`);
     });
   }
 

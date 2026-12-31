@@ -9,6 +9,8 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
 import java.util.stream.Stream
+import com.metaobjects.testsupport.Proof
+import java.nio.file.Path
 
 /**
  * The persistence corpus' report scenarios (`report-*.yaml`) on MySQL, through Exposed. The schema
@@ -41,6 +43,7 @@ internal class QueryScenarioMySqlTest {
         assertDoesNotThrow {
             QueryScenarioRunner.run(scenario, server.jdbcUrl, server.username, server.password, ScenarioEngine.MYSQL)
         }
+        Proof.proveFile(Path.of(scenario.sourcePath))
     }
 
     companion object {

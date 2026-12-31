@@ -9,6 +9,7 @@
 // this implementation by `scripts/write-requirement-corpus-expected.ts` and reviewed by
 // hand; this runner is what stops it drifting afterwards.
 import { describe, test, expect } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -257,6 +258,7 @@ describe("requirement-check conformance corpus", () => {
       });
       expect(multiset(checkRequirements(result.root, scan))).toEqual(multiset(expected.diagnostics));
       expect(summariseRequirements(result.root, scan) ?? null).toStrictEqual(expected.summary);
+      proveCase(`requirement-check-conformance/${name}`);
     });
   }
 });

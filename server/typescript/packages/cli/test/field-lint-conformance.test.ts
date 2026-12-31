@@ -5,6 +5,7 @@
 // Python runners assert the same `expected.json`, so the codes, addresses and message
 // text cannot drift between the ports.
 import { describe, test, expect } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { MetaDataLoader } from "@metaobjectsdev/metadata";
@@ -40,6 +41,7 @@ describe("field-lint conformance corpus", () => {
       ].map(({ code, path, message }) => ({ code, path: path ?? "", message }));
 
       expect(actual.sort(order)).toEqual([...expected.findings].sort(order));
+      proveCase(`field-lint-conformance/${name}`);
     });
   }
 });

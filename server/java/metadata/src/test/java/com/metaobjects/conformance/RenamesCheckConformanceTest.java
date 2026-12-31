@@ -33,6 +33,7 @@ import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -119,6 +120,7 @@ public class RenamesCheckConformanceTest {
 
         assertEquals(name, multiset(expected.getAsJsonArray("diagnostics")),
             actualRows(RenamesCheck.check(loader.getRoot(), rules)));
+        Proof.proveFile(dir);
     }
 
     private static List<String> multiset(JsonArray diagnostics) {

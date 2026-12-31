@@ -15,6 +15,9 @@
 //! - `generated-file-edited` runs, and "regenerate" means the run is attempted and the edited file
 //!   is REFUSED (the run fails and names it): Rust has no three-way merge, as Python has none.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 mod common;
 
 use std::thread::sleep;
@@ -502,6 +505,7 @@ fn every_case_in_the_shared_corpus_behaves_as_it_says() {
             }
             (expected, other) => panic!("{id}: verify should {expected}, got {other:?}"),
         }
+        proof::prove(&format!("codegen-skip-conformance/cases#{id}"));
         ran += 1;
     }
     assert!(

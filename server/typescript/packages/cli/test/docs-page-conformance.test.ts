@@ -18,6 +18,7 @@
 // test/docs-page-conformance.test.ts`, then review the diff — it is the cross-port contract.
 
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { buildDocsView, InMemoryStringSource, MetaDataLoader, physicalNamingOf } from "@metaobjectsdev/metadata";
@@ -151,6 +152,7 @@ describe("docs-page-conformance", () => {
       // The SET of pages is pinned too: a page one port writes and another does not is drift.
       expect([...actual.keys()].sort()).toEqual([...expected.keys()].sort());
       for (const [path, content] of expected) expect({ path, content: actual.get(path) }).toEqual({ path, content });
+      proveCase(`docs-page-conformance/cases/${name}`);
     });
   }
 });

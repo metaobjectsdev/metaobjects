@@ -30,6 +30,9 @@ namespace MetaObjects.Codegen.Tests;
 
 public class ReportingInertTests
 {
+    private static readonly Action Proven =
+        Proof.Together("codegen-noop/reporting", 7 + ((System.Collections.IEnumerable)GeneratorNames()).Cast<object>().Count());
+
     /// <summary>The with-model's reports that declare no source: inert in every generator but <c>names</c>.</summary>
     private static readonly string[] SourcelessReports = ["ProgramEngagement", "DailyRevenue", "ProgramCatalogue"];
 
@@ -96,6 +99,7 @@ public class ReportingInertTests
         var reports = Load("with").Objects().Where(o => o.IsReport()).Select(o => o.Name).OrderBy(n => n).ToList();
         Assert.Equal(["DailyRevenue", "ProgramCatalogue", "ProgramEngagement", "StoreTotals"], reports);
         Assert.DoesNotContain(Load("without").Objects(), o => o.IsReport());
+        Proven();
     }
 
     // The four generators that emit for a view-backed report (ReportRows). Every other
@@ -315,6 +319,7 @@ public class ReportingInertTests
         // For every generator but `entity`, `db-context`, `filter-allowlist`, `routes` and `names`
         // this is plain equality.
         AssertSameExceptTheReportRow(expected, actual, [name]);
+        Proven();
     }
 
     [Fact]
@@ -331,6 +336,7 @@ public class ReportingInertTests
         // shared-model publishes the metadata files its options name; a bare model names none, and it writes no
         // code a report could leak into.
         Assert.Equal(new List<string> { SharedModelTestSupport.Name }, threw);
+        Proven();
     }
 
     [Fact]
@@ -347,6 +353,7 @@ public class ReportingInertTests
         Assert.False(actual.ContainsKey("<threw>"), actual.GetValueOrDefault("<threw>"));
         Assert.True(expected.Count > 10, $"only {expected.Count} files — the suite barely ran");
         AssertSameExceptTheReportRow(expected, actual, runnable.Select(e => e.Key).ToList());
+        Proven();
     }
 
     /// <summary>
@@ -363,6 +370,7 @@ public class ReportingInertTests
         Assert.Equal(expected.Keys.ToList(), actual.Keys.ToList());
         var changed = expected.Keys.Where(k => expected[k] != actual[k]).Select(k => k.Replace('\\', '/')).ToList();
         Assert.Equal(["site/explorer-model.js", "site/explorer-stamp.js", "site/explorer.json"], changed);
+        Proven();
     }
 
     [Fact]
@@ -393,6 +401,7 @@ public class ReportingInertTests
             ((string[])[DbContextFile, RowFile, NamesFile, AllowlistFile, RoutesFile, ExportModuleFile, ApiDocsReportPage, AgentSchemaPage, .. ApiDocsSharedPages])
                 .OrderBy(k => k, StringComparer.Ordinal).ToList(),
             mentions);
+        Proven();
     }
 
     /// <summary>
@@ -442,6 +451,7 @@ public class ReportingInertTests
         // A sourceless report is mentioned nowhere.
         foreach (var sourceless in SourcelessReports)
             Assert.DoesNotContain(actual.Values, c => c.Contains(sourceless, StringComparison.Ordinal));
+        Proven();
     }
 
     [Fact]
@@ -462,5 +472,6 @@ public class ReportingInertTests
                 (ApiSymbolKind.Filter, "StoreTotalsFilterAllowlist"),
             ],
             unit.Symbols.Select(s => (s.Kind, s.Name)).ToList());
+        Proven();
     }
 }

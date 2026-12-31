@@ -5,6 +5,7 @@
 // ERR_UNKNOWN_ATTR) unless `--lax` is passed. This closes the gap where Java's
 // Maven verify rejected the attr but the TS/Python CLIs silently passed.
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -48,11 +49,13 @@ describe("meta verify — strict-by-default (#96)", () => {
     writeFileSync(join(dir, "metaobjects", "meta.users.json"), MADE_UP_META);
   }
 
+  const proved = proveTogether("verify-strict-conformance/unregistered-attr", 2);
   test("FAILS (exit 1) on an undeclared own @attr by default (strict)", async () => {
     writeMadeUpAttrMeta();
     const { verifyCommand } = await import("../../src/commands/verify.js");
     const code = await verifyCommand([], dir);
     expect(code).toBe(1);
+    proved();
   });
 
   test("PASSES (exit 0) on the same metadata with --lax", async () => {
@@ -60,6 +63,7 @@ describe("meta verify — strict-by-default (#96)", () => {
     const { verifyCommand } = await import("../../src/commands/verify.js");
     const code = await verifyCommand(["--lax"], dir);
     expect(code).toBe(0);
+    proved();
   });
 
   // ── The remedy `verify` prints, which is a separate contract from the exit code ──

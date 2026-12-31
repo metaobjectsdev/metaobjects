@@ -58,6 +58,7 @@ from metaobjects.shared.base_types import (
     TYPE_OBJECT,
     TYPE_TEMPLATE,
 )
+from tests.proof import prove_together
 
 # tests/codegen/<file> -> parents[0]=codegen, [1]=tests, [2]=python, [3]=server, [4]=repo-root
 CORPUS = (
@@ -122,6 +123,9 @@ def _materialize_and_import(files, tmp_path, pkg_name: str):
 # ---------------------------------------------------------------------------
 
 
+_passed = prove_together("template-output-render-conformance/xpkg-collision-json", 6)
+
+
 def test_output_parser_emits_both_colliding_mirrors_and_mappers() -> None:
     files = [
         f
@@ -152,6 +156,7 @@ def test_output_parser_emits_both_colliding_mirrors_and_mappers() -> None:
     # cross-wire, not just a naming cosmetic).
     assert 'alphaText=_dlg_str(_read_prop(o, "alphaText"))' in src
     assert 'betaText=_dlg_str(_read_prop(o, "betaText"))' in src
+    _passed()
 
 
 # ---------------------------------------------------------------------------
@@ -182,6 +187,7 @@ def test_extractor_imports_and_maps_both_colliding_value_object_models() -> None
     # Each mapper constructs its OWN model from its OWN mirror field.
     assert "return AcmeAlphaNote(" in src
     assert "return AcmeBetaNote(" in src
+    _passed()
 
 
 def test_entity_tier_emits_both_colliding_models_never_bare_note() -> None:
@@ -197,6 +203,7 @@ def test_entity_tier_emits_both_colliding_models_never_bare_note() -> None:
     digest = files["acme/app/Digest.py"]
     assert "from ..alpha.Note import Note as AcmeAlphaNote" in digest
     assert "from ..beta.Note import Note as AcmeBetaNote" in digest
+    _passed()
 
 
 # ---------------------------------------------------------------------------
@@ -237,6 +244,7 @@ def test_extract_and_extract_lenient_run_each_nested_vo_into_its_own_shape(
     # was never cross-wired onto alpha's shape (the pre-fix wrong-node bug).
     assert not hasattr(strict.fromAlpha, "betaText")
     assert not hasattr(strict.fromBeta, "alphaText")
+    _passed()
 
 
 # ---------------------------------------------------------------------------
@@ -516,6 +524,7 @@ def test_no_churn_unique_payload_name_keeps_bare_scan_no_fqn_resolver() -> None:
     assert "root.own_children()" in src
     assert "resolve_object_ref" not in src
     assert "from metaobjects.naming_refs" not in src
+    _passed()
 
 
 def test_flat_layout_refuses_the_colliding_corpus_with_err_name_collision() -> None:
@@ -527,3 +536,4 @@ def test_flat_layout_refuses_the_colliding_corpus_with_err_name_collision() -> N
     assert "ERR_NAME_COLLISION" in msg
     assert "acme::alpha::Note" in msg and "acme::beta::Note" in msg
     assert 'output_layout: "package"' in msg
+    _passed()

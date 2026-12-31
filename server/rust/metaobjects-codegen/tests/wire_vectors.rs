@@ -4,6 +4,9 @@
 //! `metaobjects_codegen::emitted::wire` is the module the `entity` generator writes
 //! verbatim as `meta_support/src/wire.rs`, so passing here is passing in the generated code.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::path::PathBuf;
 
 use metaobjects_codegen::emitted::wire::{Decimal, Duration};
@@ -47,6 +50,7 @@ fn decimals_are_written_in_the_canonical_form() {
             "{row}"
         );
     }
+    proof::prove("decimal-wire/vectors#format");
 }
 
 #[test]
@@ -65,6 +69,7 @@ fn decimals_are_read_from_a_string_or_a_number_and_nothing_else() {
             "{row}"
         );
     }
+    proof::prove("decimal-wire/vectors#parse");
 }
 
 #[test]
@@ -78,6 +83,7 @@ fn a_decimal_filter_operand_follows_the_same_grammar() {
             assert_eq!(got.unwrap().as_str(), text(row, "value"), "{row}");
         }
     }
+    proof::prove("decimal-wire/vectors#filterOperand");
 }
 
 #[test]
@@ -90,6 +96,7 @@ fn a_float_becomes_its_fifteen_digit_decimal() {
     }
     assert!(Decimal::from_f64(f64::NAN).is_none());
     assert!(Decimal::from_f64(f64::INFINITY).is_none());
+    proof::prove("decimal-wire/vectors#double15");
 }
 
 #[test]
@@ -134,6 +141,7 @@ fn durations_parse_and_print_in_the_canonical_form() {
             "{row}"
         );
     }
+    proof::prove_together("duration-wire/vectors#wire", 3);
 }
 
 #[test]
@@ -143,6 +151,7 @@ fn durations_keep_nine_fraction_digits_and_drop_the_rest() {
         let got = Duration::parse(text(row, "in")).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(got.to_string(), text(&row["out"], RUST_PRECISION), "{row}");
     }
+    proof::prove_together("duration-wire/vectors#wire", 3);
 }
 
 #[test]
@@ -163,6 +172,7 @@ fn durations_outside_the_grammar_are_refused() {
         serde_json::from_str::<Duration>("90").is_err(),
         "a number is not a duration"
     );
+    proof::prove_together("duration-wire/vectors#wire", 3);
 }
 
 #[test]

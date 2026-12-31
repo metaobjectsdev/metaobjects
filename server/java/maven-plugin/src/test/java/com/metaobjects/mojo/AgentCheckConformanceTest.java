@@ -9,6 +9,7 @@ import org.junit.Test;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
@@ -45,6 +46,7 @@ public class AgentCheckConformanceTest {
                 assertEquals(name, "refused".equals(text(expect)) ? AgentCheck.Edit.REFUSED : AgentCheck.Edit.UNCHANGED, edit);
             }
             cases++;
+            Proof.proveCase("agent-check-conformance/settings#" + name);
         }
         assertEquals(fixture.getAsJsonArray("cases").size(), cases);
     }
@@ -61,6 +63,7 @@ public class AgentCheckConformanceTest {
             AgentCheck.Now now = gson.fromJson(c.get("now"), AgentCheck.Now.class);
             if (c.get("verdict").isJsonNull()) {
                 assertEquals(name, false, AgentCheck.needsCheck(state, now));
+                Proof.proveCase("agent-check-conformance/decisions#" + name);
                 continue;
             }
             assertEquals(name, true, AgentCheck.needsCheck(state, now));
@@ -72,6 +75,7 @@ public class AgentCheckConformanceTest {
             assertEquals(name, expect.get("state"), gson.toJsonTree(result.state()));
             JsonElement output = expect.get("output");
             assertEquals(name, output.isJsonNull() ? null : output, result.output() == null ? null : gson.toJsonTree(result.output()));
+            Proof.proveCase("agent-check-conformance/decisions#" + name);
         }
     }
 

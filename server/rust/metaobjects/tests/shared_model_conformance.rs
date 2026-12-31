@@ -4,6 +4,9 @@
 //! every other port. The engine is `metaobjects::shared_model`, the one the `shared-model`
 //! generator calls.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::path::{Path, PathBuf};
 
 use metaobjects::errors::MetaError;
@@ -95,6 +98,7 @@ fn every_shared_model_case_publishes_or_refuses_as_in_every_port() {
         let registry = registry_for(&strings(&input["providers"]));
         let built = build_shared_model(&request, &registry);
 
+        let before = failures.len();
         if let Some(refusal) = case.get("expectRefusal") {
             let want = refusal["reason"].as_str().unwrap();
             match built {
@@ -127,6 +131,9 @@ fn every_shared_model_case_publishes_or_refuses_as_in_every_port() {
                         }
                     }
                 }
+            }
+            if failures.len() == before {
+                proof::prove(&format!("shared-model-conformance/cases#{name}"));
             }
             continue;
         }
@@ -168,6 +175,9 @@ fn every_shared_model_case_publishes_or_refuses_as_in_every_port() {
                 "{name}: manifest bytes differ from {manifest}\n--- got ---\n{}",
                 files.manifest.1
             ));
+        }
+        if failures.len() == before {
+            proof::prove(&format!("shared-model-conformance/cases#{name}"));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));

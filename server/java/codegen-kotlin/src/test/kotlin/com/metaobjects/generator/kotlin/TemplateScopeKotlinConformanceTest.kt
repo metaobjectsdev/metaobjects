@@ -10,6 +10,7 @@ import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
 
 /**
  * Proves a Kotlin consumer gets the declarative template generator for the first
@@ -68,5 +69,6 @@ class TemplateScopeKotlinConformanceTest {
                 Files.readString(out.resolve(rel)),
                 "byte mismatch in $rel")
         }
+        Proof.proveCase("template-codegen-conformance/spec")
     }
 }

@@ -230,6 +230,7 @@ public sealed class SystemsRulesConformanceTests : IDisposable
         Assert.DoesNotContain(got, f => f.Severity == "error");
         Assert.Equal(ExpectedBaseFindings(repo), got);
         Assert.Empty(RulesFindings(root, dir));
+        Proof.File(dir);
     }
 
     [Theory]
@@ -253,5 +254,6 @@ public sealed class SystemsRulesConformanceTests : IDisposable
                 e.TryGetProperty("path", out var p) ? p.GetString()! : ""))
             .ToList();
         Assert.Equal(wanted, got);
+        Proof.Case($"systems-conformance/quillhaven/cases#{name}");
     }
 }

@@ -20,6 +20,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
@@ -34,6 +35,8 @@ import static org.junit.Assert.assertTrue;
  * against the same rule, exactly as the C# and Python ports pin it in theirs.</p>
  */
 public class RouteNamingTest {
+    private static final Runnable PLURALS_PROOF =
+            Proof.proveTogether("naming-conformance/already-plural-pluralize", 4);
 
     // A single regular word. Every port's OLD rule already agreed here, which is
     // precisely why four different spellings shipped with every corpus green.
@@ -155,6 +158,7 @@ public class RouteNamingTest {
                 "pluralize(" + name + ")",
                 expected.toLowerCase(), RouteNaming.pluralize(name.toLowerCase()));
         }
+        PLURALS_PROOF.run();
     }
 
     // ---- assertNoCollectionNameCollisions ---------------------------------
@@ -223,6 +227,7 @@ public class RouteNamingTest {
             assertThrows("(" + a + ", " + b + ")", GeneratorException.class,
                 () -> RouteNaming.assertNoCollectionNameCollisions(List.of(entity(a), entity(b))));
         }
+        PLURALS_PROOF.run();
     }
 
     // ---- an object that emits no collection never claims a collection name ----
@@ -280,6 +285,7 @@ public class RouteNamingTest {
             RouteNaming.assertNoCollectionNameCollisions(packagedObjects(emitting, shapeOnly));
             ObjectClassRegistry.resetGlobal();
         }
+        PLURALS_PROOF.run();
     }
 
     @Test
@@ -293,6 +299,7 @@ public class RouteNamingTest {
             assertTrue(ex.getMessage(), ex.getMessage().contains(c.get("collidesOn").getAsString().toLowerCase()));
             assertTrue(ex.getMessage(), ex.getMessage().startsWith(RouteNaming.ERR_COLLECTION_NAME_COLLISION + ":"));
         }
+        PLURALS_PROOF.run();
     }
 
     // ---- @collectionName / naming.collections: fixtures/naming-conformance/collection-segments.json ----
@@ -331,6 +338,7 @@ public class RouteNamingTest {
             assertEquals(name + " / " + declared + " / " + pluralizer, c.get("segment").getAsString(),
                 RouteNaming.collectionSegment(segmentObject(name, declared, pluralizer)));
         }
+        Proof.proveCase("naming-conformance/collection-segments");
     }
 
     @Test

@@ -11,6 +11,7 @@
 // `scripts/write-requirement-corpus-expected.ts identity` and reviewed by hand; this
 // runner is what stops it drifting afterwards.
 import { describe, test, expect } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -138,6 +139,7 @@ describe("requirement-test identity conformance corpus", () => {
       });
       expect(byId(tests)).toStrictEqual(byId(expected.tests));
       expect(sortedPairs(witnessKeyCollisions(tests))).toStrictEqual(sortedPairs(expected.collisions));
+      proveCase(`requirement-test-identity-conformance/${name}`);
     });
   }
 });

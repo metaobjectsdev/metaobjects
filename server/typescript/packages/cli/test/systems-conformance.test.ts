@@ -22,6 +22,7 @@
 // UPDATE_SYSTEMS_CONFORMANCE=1 rewrites what the engine produces (snapshots, locks,
 // artifacts/, expected/) instead of comparing. Review the diff: it is the contract.
 import { afterAll, describe, expect, test } from "bun:test";
+import { proveCase, proveTogether } from "@metaobjectsdev/conformance/proof";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -345,10 +346,12 @@ describe("systems conformance (Quillhaven)", () => {
     }
   });
 
+  const provedRepo = new Map(repos.map((r) => [r, proveTogether(`systems-conformance/quillhaven/repos/${r}`, 2)]));
   for (const repo of repos) {
     test(`reader: ${repo} loads from its own root`, async () => {
       const root = await load(join(REPOS, repo));
       compareOrWrite(join(CORPUS, "expected", `${repo}.canonical.json`), serializeSharedDocument(topLevel(root)));
+      provedRepo.get(repo)!();
     });
   }
 
@@ -359,6 +362,7 @@ describe("systems conformance (Quillhaven)", () => {
       expect(got.filter((f) => f.severity === "error")).toEqual([]);
       expect(got).toEqual([...(baseFindings[repo] ?? [])]);
       expect(rulesFindings(root, join(REPOS, repo))).toEqual([]);
+      provedRepo.get(repo)!();
     });
   }
 
@@ -397,15 +401,18 @@ describe("systems conformance (Quillhaven)", () => {
         const got = c.stage === STAGE_VERIFY ? findings(root) : rulesFindings(root, repoDir);
         if (c.expectError !== undefined) expect(got.map((f) => f.code)).toContain(c.expectError);
         expect(got).toEqual([...c.expectFindings]);
+        proveCase(`systems-conformance/quillhaven/cases#${c.name}`);
         return;
       }
       if (c.expectError !== undefined) {
         await expect(load(repoDir)).rejects.toMatchObject({ code: c.expectError });
+        proveCase(`systems-conformance/quillhaven/cases#${c.name}`);
         return;
       }
       if (c.expectCanonical === undefined) throw new Error(`case "${c.name}" has neither expectError nor expectCanonical`);
       const root = await load(repoDir);
       expect(serializeSharedDocument(topLevel(root))).toBe(readFileSync(join(CORPUS, c.expectCanonical), "utf8"));
+      proveCase(`systems-conformance/quillhaven/cases#${c.name}`);
     });
   }
 });

@@ -65,6 +65,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
 
 /**
  * End-to-end Kotlin Spring proof for call timers and `GET /timers`:
@@ -185,6 +186,7 @@ class KotlinTimersEndpointConformanceTest {
                     res.response.getContentAsString(StandardCharsets.UTF_8),
                     "$name 404 body parity",
                 )
+                Proof.proveCase("timers-endpoint-conformance/cases#$name")
                 continue
             }
 
@@ -230,6 +232,7 @@ class KotlinTimersEndpointConformanceTest {
             if (expect.has("error")) {
                 assertEquals(expect["error"], mapper.readTree(body), "$name error")
             }
+            Proof.proveCase("timers-endpoint-conformance/cases#$name")
         }
         assertEquals(35, caseCount, "expected all 35 shared conformance cases to run")
 

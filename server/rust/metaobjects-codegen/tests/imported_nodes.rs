@@ -2,6 +2,8 @@
 //! generators emit nothing for what it exports unless `scope.include` names its package.
 
 mod common;
+#[path = "../../test-support/proof.rs"]
+mod proof;
 
 use std::path::PathBuf;
 
@@ -235,6 +237,8 @@ fn assert_case_generates_and_builds(tag: &str, name: &str) {
 
     let ws = common::generated_workspace(tag, &project, None);
     common::assert_builds(&ws, name);
+    // The load half of the case is asserted by the loader crate's dependency runner.
+    proof::prove(&format!("dependency-conformance/cases#{name}"));
 }
 
 #[test]
@@ -255,8 +259,8 @@ fn naming_the_package_in_scope_include_still_generates_all_of_it() {
 
 #[test]
 fn a_reached_dependency_value_object_that_scope_excludes_stops_generation() {
-    let case =
-        corpus_case("a-reached-dependency-value-object-that-scope-excludes-stops-generation");
+    let name = "a-reached-dependency-value-object-that-scope-excludes-stops-generation";
+    let case = corpus_case(name);
     let project = materialize_case("dep-vo-exclude", &case);
     let mut opts = metaobjects_codegen::RunOptions::new(project.path());
     opts.out_dir = PathBuf::from("generated");
@@ -277,4 +281,5 @@ fn a_reached_dependency_value_object_that_scope_excludes_stops_generation() {
         rs_files.is_empty(),
         "nothing should be written when generation stops; saw {rs_files:?}"
     );
+    proof::prove(&format!("dependency-conformance/cases#{name}"));
 }

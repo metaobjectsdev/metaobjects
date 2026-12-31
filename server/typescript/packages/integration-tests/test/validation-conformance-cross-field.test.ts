@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ZodTypeAny } from "zod";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { renderZodValidators } from "@metaobjectsdev/codegen-ts/templates/zod-validators";
 import { VALIDATION_DIR } from "../src/paths.ts";
 import { loadMetadataFile } from "../src/load-metadata.ts";
@@ -55,6 +56,7 @@ describe("cross-field validation conformance — TS Zod reference runner", () =>
         schema.safeParse(c.payload).success,
         `case "${c.name}": expected valid=${c.expectValid}`,
       ).toBe(c.expectValid);
+      proveCase(`validation-conformance/cross-field-cases#${c.name}`);
     });
   }
 

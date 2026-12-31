@@ -10,6 +10,11 @@ name: pr-ci
 # sidecar: ts-slow, java, python and csharp, which run the docker half), so a local run
 # is the same check. Change a check in the script, never here.
 #
+# EVERY LANGUAGE ANSWERS (ADR-0078): each lane uploads the shared cases that passed in it,
+# and the final job joins them with agent-context/shared/capabilities.yaml through
+# scripts/port-answers.mjs. A feature one language has no passing case for, and no written
+# gap, stops the pull request.
+#
 # WHICH PORTS: `detect` maps the PR's changed paths to ports with
 # scripts/ci-affected-ports.sh. local-ci.yml calls this through `ci-ports-to-run.sh`, which
 # also re-runs lanes not known-green on main. A change under a port's directory selects that
@@ -128,9 +133,18 @@ jobs:
             ${{ runner.os }}-bun-
       - name: ${{ matrix.lane }}
         env:
+          MO_CI_PROOF_DIR: ${{ runner.temp }}/port-proof
           LANE: ${{ matrix.lane }}
           MO_CI_METRICS_DIR: ${{ runner.temp }}/conformance-metrics
         run: scripts/ci-local.sh --only "$LANE" --no-integration --strict-toolchains
+      - name: Upload the proof lines (which shared cases passed here)
+        uses: actions/upload-artifact@v4
+        with:
+          name: port-proof-${{ matrix.lane }}
+          path: ${{ runner.temp }}/port-proof
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
       - name: Upload conformance metrics (record only; never fails the job)
         if: always()
         continue-on-error: true
@@ -209,6 +223,7 @@ jobs:
           -c "SELECT pg_reload_conf()"
       - name: ts-slow
         env:
+          MO_CI_PROOF_DIR: ${{ runner.temp }}/port-proof
           METAOBJECTS_TEST_PG_URL: postgres://metaobjects:metaobjects@localhost:${{ job.services.postgres.ports['5432'] }}/metaobjects_test
           MIGRATE_TS_PG_URL: postgres://metaobjects:metaobjects@localhost:${{ job.services.postgres.ports['5432'] }}/metaobjects_test
           # The EXPECT flags make the real-Postgres suites FAIL rather than skip if the URL
@@ -217,6 +232,14 @@ jobs:
           RUNTIME_TS_PG_EXPECT: '1'
           MO_RUNTIME_SCREEN_EXPECT: '1'
         run: scripts/ci-local.sh --only ts-slow --strict-toolchains
+      - name: Upload the proof lines (which shared cases passed here)
+        uses: actions/upload-artifact@v4
+        with:
+          name: port-proof-ts-slow
+          path: ${{ runner.temp }}/port-proof
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
 
   java:
     needs: detect
@@ -285,6 +308,7 @@ jobs:
           -c "SELECT pg_reload_conf()"
       - name: ${{ matrix.lane }} (${{ matrix.shard }})
         env:
+          MO_CI_PROOF_DIR: ${{ runner.temp }}/port-proof
           LANE: ${{ matrix.lane }}
           SHARD: ${{ matrix.shard }}
           METAOBJECTS_TEST_PG_URL: postgres://metaobjects:metaobjects@localhost:${{ job.services.postgres.ports['5432'] }}/metaobjects_test
@@ -292,6 +316,14 @@ jobs:
         run: |
           METAOBJECTS_CI_M2_RUN_REPO="$HOME/.m2/repository" \
             scripts/ci-local.sh --only "$LANE" --java-shard "$SHARD" --strict-toolchains
+      - name: Upload the proof lines (which shared cases passed here)
+        uses: actions/upload-artifact@v4
+        with:
+          name: port-proof-${{ matrix.lane }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/port-proof
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
 
   python:
     needs: detect
@@ -346,10 +378,19 @@ jobs:
           -c "ALTER SYSTEM SET full_page_writes = off"
           -c "SELECT pg_reload_conf()"
       - env:
+          MO_CI_PROOF_DIR: ${{ runner.temp }}/port-proof
           METAOBJECTS_TEST_PG_URL: postgres://metaobjects:metaobjects@localhost:${{ job.services.postgres.ports['5432'] }}/metaobjects_test
           MO_CI_METRICS_DIR: ${{ runner.temp }}/conformance-metrics
           MO_RUNTIME_SCREEN_EXPECT: '1'
         run: scripts/ci-local.sh --only python --strict-toolchains
+      - name: Upload the proof lines (which shared cases passed here)
+        uses: actions/upload-artifact@v4
+        with:
+          name: port-proof-python
+          path: ${{ runner.temp }}/port-proof
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
       - name: Upload conformance metrics (record only; never fails the job)
         if: always()
         continue-on-error: true
@@ -420,10 +461,19 @@ jobs:
           -c "ALTER SYSTEM SET full_page_writes = off"
           -c "SELECT pg_reload_conf()"
       - env:
+          MO_CI_PROOF_DIR: ${{ runner.temp }}/port-proof
           METAOBJECTS_TEST_PG_URL: postgres://metaobjects:metaobjects@localhost:${{ job.services.postgres.ports['5432'] }}/metaobjects_test
           MO_CI_METRICS_DIR: ${{ runner.temp }}/conformance-metrics
           MO_RUNTIME_SCREEN_EXPECT: '1'
         run: scripts/ci-local.sh --only csharp --strict-toolchains
+      - name: Upload the proof lines (which shared cases passed here)
+        uses: actions/upload-artifact@v4
+        with:
+          name: port-proof-csharp
+          path: ${{ runner.temp }}/port-proof
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
       - name: Upload conformance metrics (record only; never fails the job)
         if: always()
         continue-on-error: true
@@ -471,9 +521,18 @@ jobs:
       - name: Install web dependencies for screen proof
         run: bun install --frozen-lockfile
       - env:
+          MO_CI_PROOF_DIR: ${{ runner.temp }}/port-proof
           MO_CI_METRICS_DIR: ${{ runner.temp }}/conformance-metrics
           MO_RUNTIME_SCREEN_EXPECT: '1'
         run: scripts/ci-local.sh --only rust --no-integration --strict-toolchains
+      - name: Upload the proof lines (which shared cases passed here)
+        uses: actions/upload-artifact@v4
+        with:
+          name: port-proof-rust
+          path: ${{ runner.temp }}/port-proof
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
       - name: Upload conformance metrics (record only; never fails the job)
         if: always()
         continue-on-error: true
@@ -501,3 +560,21 @@ jobs:
               *) echo "a lane finished '$r'" >&2; exit 1 ;;
             esac
           done
+      # The lane jobs uploaded one line per shared case that passed. This joins them with the
+      # one list of what each language can do and stops a hole, a stale gap or a missing line.
+      # It judges only the languages that ran. An upload step that fails turns its lane red above.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            agent-context/shared/generated
+      - name: Collect the proof lines
+        uses: actions/download-artifact@v4
+        with:
+          pattern: port-proof-*
+          path: ${{ runner.temp }}/port-proof
+      - name: Every language has an answer for every feature
+        env:
+          PORTS: ${{ needs.detect.outputs.ports }}
+        run: node scripts/port-answers.mjs --proof "$RUNNER_TEMP/port-proof" --ports "$PORTS"

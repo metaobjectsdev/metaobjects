@@ -1,5 +1,6 @@
 package com.metaobjects.integration.api;
 
+import com.metaobjects.testsupport.Proof;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.metaobjects.generator.spring.SpringControllerGenerator;
 import com.metaobjects.generator.spring.SpringDtoGenerator;
@@ -497,6 +498,7 @@ final class TextSortCaseGeneratedApiContractConformanceTest {
                             }
                         }
                     }
+                    Proof.proveFile(Path.of(scenario.sourcePath()));
                 } catch (AssertionError e) {
                     failures.add(label + " / " + scenario.name() + ": " + e.getMessage());
                 }

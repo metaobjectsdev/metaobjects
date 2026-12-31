@@ -2,6 +2,7 @@
 // Runs every case in `fixtures/security-tests-conformance/` against `securityTestPlan`.
 
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -55,6 +56,7 @@ describe("fixtures/security-tests-conformance (cross-port security-tests plan)",
       ) as SecurityTestConformancePlan;
       const actual = toSecurityTestConformancePlan(securityTestPlan(loaded.root, opts));
       expect(actual).toEqual(expected);
+      proveCase(`security-tests-conformance/${name}`);
     });
   }
 });

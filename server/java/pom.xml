@@ -50,6 +50,8 @@
   <properties>
     <!-- Maven Properties - Updated to Java 21 LTS -->
     <java.version>21</java.version>
+    <!-- The language a module's shared test cases prove. The Kotlin modules override it. -->
+    <mo.proof.language>java</mo.proof.language>
     <maven.compiler.target>${java.version}</maven.compiler.target>
     <maven.compiler.source>${java.version}</maven.compiler.source>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -259,6 +261,27 @@
           <release>${java.version}</release>
         </configuration>
       </plugin>
+      <!-- Test code every module shares (the proof line of a shared test case). A source
+           folder, not an artifact: nothing is published and no module gains a dependency. -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>build-helper-maven-plugin</artifactId>
+        <version>3.6.0</version>
+        <executions>
+          <execution>
+            <id>add-shared-test-source</id>
+            <phase>generate-test-sources</phase>
+            <goals>
+              <goal>add-test-source</goal>
+            </goals>
+            <configuration>
+              <sources>
+                <source>${maven.multiModuleProjectDirectory}/src/test/java</source>
+              </sources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-deploy-plugin</artifactId>
@@ -298,6 +321,7 @@
         <version>${surefire.plugin.version}</version>
         <configuration>
           <systemPropertyVariables>
+            <mo.proof.language>${mo.proof.language}</mo.proof.language>
             <logback.configurationFile>${maven.multiModuleProjectDirectory}/src/test/resources/logback-test.xml</logback.configurationFile>
           </systemPropertyVariables>
         </configuration>

@@ -23,6 +23,7 @@ import org.junit.jupiter.params.provider.MethodSource
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.stream.Stream
+import com.metaobjects.testsupport.Proof
 
 /**
  * FR-044 Plan 3: the Kotlin GENERATED-controller lane for the view-backed-report
@@ -50,6 +51,7 @@ internal abstract class ReportGeneratedApiContractConformanceTest {
                 val parsed = HARNESS.parseBody(res.body)
                 ApiContractAssertions.assertResponse(scenario.name, req, res.status, parsed, res.body, res.headers)
             }
+            Proof.proveFile(Path.of(scenario.sourcePath))
         }
     }
 

@@ -2,6 +2,7 @@
 // (fixtures/full-name-conformance/), and the reason the constant exists: renaming the object
 // breaks the code that used it.
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import ts from "typescript";
@@ -73,6 +74,7 @@ describe("full-name conformance (TypeScript)", () => {
     dir = run.dir;
   });
 
+  const proved = proveTogether("full-name-conformance/expected", expected.objects.length + 1);
   for (const o of expected.objects) {
     test(`${o.fullName} names itself`, async () => {
       const names = await namesOf(dir, o);
@@ -90,11 +92,13 @@ describe("full-name conformance (TypeScript)", () => {
       } else {
         expect(Object.values(sources!.primary!)).toContain(o.physical!);
       }
+      proved();
     });
   }
 
   test("an abstract object nothing stored extends has no names file", () => {
     for (const fullName of expected.noFile) expect(existsSync(fileOf(dir, fullName))).toBe(false);
+    proved();
   });
 
   test("the entity constant's $fullName is the names file's", async () => {

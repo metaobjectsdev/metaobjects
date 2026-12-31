@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -79,6 +80,7 @@ public class EnumLengthConformanceTest extends SharedRegistryTestBase {
                 assertEquals(c.get("name").getAsString() + ": " + e.getKey(),
                     expected, EnumLength.resolveMaxLength(ticketField(defaults, e.getKey())));
             }
+            Proof.proveCase("enum-length-conformance/cases#" + c.get("name").getAsString());
         }
     }
 

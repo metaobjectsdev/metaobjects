@@ -15,6 +15,7 @@ import pytest
 from metaobjects.cli import _load_collection_result
 from metaobjects.config.source_resolver import resolve_collection_full
 from metaobjects.errors import ParseError
+from tests.proof import prove_case
 
 _CORPUS = (
     Path(__file__).resolve().parents[4]
@@ -50,10 +51,13 @@ def test_reference_source_conformance(case: dict, tmp_path: Path) -> None:
             result = _load_collection_result(collection)
         except ParseError as e:
             assert e.code.value == expected
+            prove_case(f"reference-source-conformance/cases#{case['name']}")
             return
         assert expected in {str(getattr(e.code, "value", e.code)) for e in result.errors}
+        prove_case(f"reference-source-conformance/cases#{case['name']}")
         return
 
     result = _load_collection_result(collection)
     assert not result.errors
     assert sorted(result.root.reference_nodes) == sorted(case.get("expectReference", []))
+    prove_case(f"reference-source-conformance/cases#{case['name']}")

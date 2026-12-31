@@ -4,6 +4,9 @@
 //! runs all shared cases in `fixtures/timers-endpoint-conformance/cases.json` plus key, prefix,
 //! non-GET, and non-resetting read checks over real HTTP.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 mod common;
 
 use std::path::PathBuf;
@@ -280,6 +283,12 @@ async fn main() {{
     );
     assert_formatted(&ws);
     run_probe(&ws);
+    let text = std::fs::read_to_string(&cases_path).unwrap();
+    let file: serde_json::Value = serde_json::from_str(&text).unwrap();
+    for case in file["cases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        proof::prove(&format!("timers-endpoint-conformance/cases#{name}"));
+    }
 }
 
 #[test]

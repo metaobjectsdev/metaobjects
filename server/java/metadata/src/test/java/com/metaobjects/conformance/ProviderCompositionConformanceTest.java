@@ -51,6 +51,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
@@ -359,6 +360,7 @@ public class ProviderCompositionConformanceTest {
                 } catch (MetaDataException ex) {
                     assertEquals(expected, codeOf(ex));
                 }
+                Proof.proveFile(corpusRoot().resolve(fileName));
                 return;
             }
 
@@ -369,6 +371,7 @@ public class ProviderCompositionConformanceTest {
             } catch (MetaDataException ex) {
                 assertEquals(expected, codeOf(ex));
             }
+            Proof.proveFile(corpusRoot().resolve(fileName));
         }
     }
 
@@ -434,6 +437,7 @@ public class ProviderCompositionConformanceTest {
                     expected.get("owner").getAsString(),
                     registry.getCommonAttrProvider(expected.get("attr").getAsString()));
             });
+            Proof.proveFile(ownershipCorpusRoot().resolve(fileName));
         }
     }
 
@@ -548,6 +552,7 @@ public class ProviderCompositionConformanceTest {
                 Collections.sort(expectedCodes);
                 assertEquals(expectedCodes, actualCodes);
             }
+            Proof.proveFile(composeLoadCorpusRoot().resolve(fileName));
         }
     }
 

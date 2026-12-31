@@ -2,6 +2,7 @@
 // @dbDefault answers (fixtures/default-expression-conformance).
 
 import { describe, expect, test } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -36,9 +37,12 @@ function advisories(root: Awaited<ReturnType<typeof load>>) {
   return [...defaultIsExpressionRule.check(root, {} as never)];
 }
 
+const proved = proveTogether("default-expression-conformance/expected", 4);
+
 describe("default expressions", () => {
   test("the spellings are the shared list", () => {
     expect([...DATABASE_DEFAULT_SPELLINGS]).toEqual(expected.spellings as never);
+    proved();
   });
 
   test("every field answers as the corpus says", async () => {
@@ -53,12 +57,14 @@ describe("default expressions", () => {
         startingValue: hasStartingValue(f),
       }).toEqual(want as never);
     }
+    proved();
   });
 
   test("verify advises on each old spelling, once", async () => {
     const found = advisories(await load(MODEL));
     expect(found.map((a) => a.message)).toEqual(expected.advisories.map((a) => a.message));
     expect(new Set(found.map((a) => a.code))).toEqual(new Set([expected.advisoryCode]));
+    proved();
   });
 });
 
@@ -74,6 +80,7 @@ describe("meta upgrade", () => {
     }
     expect(rewriteDocument(text).changes).toEqual([]);
     expect(rewriteDocument(MODEL, { maxVersion: "1.3.6" }).text).toBe(MODEL);
+    proved();
   });
 
   test("keeps YAML comments, quoting and flow style", () => {

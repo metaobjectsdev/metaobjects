@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assumptions.abort;
@@ -140,5 +141,6 @@ final class QueryScenarioTests {
                 QueryScenarioRunner.run(scenario, pg, CORPUS.resolve("canonical"));
             }
         });
+        Proof.proveFile(Path.of(scenario.sourcePath()));
     }
 }

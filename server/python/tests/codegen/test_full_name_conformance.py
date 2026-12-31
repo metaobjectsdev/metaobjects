@@ -16,6 +16,7 @@ from metaobjects import load_uris
 from metaobjects.codegen.config import GenConfig
 from metaobjects.codegen.generators.names_generator import _member, names_generator
 from metaobjects.codegen.runner import RunGenResult, run_gen
+from tests.proof import prove_together
 
 CORPUS = Path(__file__).parents[4] / "fixtures" / "full-name-conformance"
 EXPECTED: dict[str, Any] = json.loads((CORPUS / "expected.json").read_text(encoding="utf-8"))
@@ -66,8 +67,12 @@ def whole(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     return {**files, **other}
 
 
+_passed = prove_together("full-name-conformance/expected", 1 + len(EXPECTED["objects"]))
+
+
 def test_exactly_the_listed_objects_have_a_names_module(whole: dict[str, str]) -> None:
     assert set(whole) == {_path(o) for o in EXPECTED["objects"]}
+    _passed()
 
 
 @pytest.mark.parametrize("o", EXPECTED["objects"], ids=lambda o: o["fullName"])
@@ -84,6 +89,7 @@ def test_every_object_names_itself(o: dict[str, Any], whole: dict[str, str], tmp
         assert consts[f"{upper}_FULL_NAME"] == o["fullName"]
         fields = sorted(v for k, v in consts.items() if k.startswith(f"{upper}_") and k.endswith("_FIELD"))
         assert fields == o["fields"]
+        _passed()
         return
     assert f'{upper}_NAME: Final[str] = "{o["name"]}"' in source
     assert f'{upper}_FULL_NAME: Final[str] = "{o["fullName"]}"' in source
@@ -93,6 +99,7 @@ def test_every_object_names_itself(o: dict[str, Any], whole: dict[str, str], tmp
         assert "SOURCE_" not in source
     else:
         assert f'= "{o["physical"]}"' in source
+    _passed()
 
 
 def test_renaming_an_object_breaks_the_import_that_used_it(tmp_path: Path) -> None:

@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
@@ -51,6 +52,7 @@ public class DecimalWireTest {
         }
         assertNull(CanonicalDecimal.format(null));
         assertEquals("{\"v\":null}", MAPPER.writeValueAsString(new Holder(null)));
+        Proof.proveCase("decimal-wire/vectors#format");
     }
 
     @Test
@@ -73,6 +75,7 @@ public class DecimalWireTest {
                 assertEquals("parse " + json + " gave " + got, 0, want.compareTo(got));
             }
         }
+        Proof.proveCase("decimal-wire/vectors#parse");
     }
 
     @Test
@@ -87,6 +90,7 @@ public class DecimalWireTest {
                 assertEquals("operand " + text, 0, want.compareTo(CanonicalDecimal.parseFilterOperand(text)));
             }
         }
+        Proof.proveCase("decimal-wire/vectors#filterOperand");
     }
 
     @Test
@@ -95,6 +99,7 @@ public class DecimalWireTest {
             double d = Double.parseDouble(v.get("double").asText());
             assertEquals("double15 " + d, v.get("out").asText(), CanonicalDecimal.formatDouble15(d));
         }
+        Proof.proveCase("decimal-wire/vectors#double15");
     }
 
     @Test

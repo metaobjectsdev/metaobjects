@@ -2,6 +2,7 @@
 // stored one shares its table, and what is named when it does not.
 
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { MetaDataLoader } from "../src/loader/meta-data-loader.js";
@@ -25,6 +26,7 @@ describe("shared-table conformance", () => {
       const obj = root.findObject("OrderListing")!;
       expect(sharedTableBase(obj)?.name).toBe(c.shares ? "Order" : undefined);
       expect(sharedTableDifferences(obj)).toEqual(c.differences ?? []);
+      proveCase(`shared-table-conformance/cases#${c.name}`);
     });
   }
 });

@@ -142,6 +142,8 @@ public class TimersEndpointTests
             Assert.False(TimersEndpoint.CreateGuard(keyEnv, _ => "").Enabled);
             // Guard string representation never leaks the secret.
             Assert.DoesNotContain(key, TimersEndpoint.CreateGuard(keyEnv, _ => key).ToString(), StringComparison.Ordinal);
+            foreach (var c in root.GetProperty("cases").EnumerateArray())
+                Proof.Case($"timers-endpoint-conformance/cases#{c.GetProperty("name").GetString()}");
         }
         finally
         {

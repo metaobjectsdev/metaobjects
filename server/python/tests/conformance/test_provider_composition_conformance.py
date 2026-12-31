@@ -27,6 +27,7 @@ from metaobjects.provider import Provider, compose_registry
 from metaobjects.registry import AttrSchema, ChildRule, TypeDefinition, TypeRegistry
 from metaobjects.meta.template.meta_template import MetaTemplate
 from metaobjects.shared.base_types import TYPE_ATTR, TYPE_VIEW
+from tests.proof import prove_file
 
 # Fresh, otherwise-unused template subtype the attr-conflict / seal providers use.
 _CONFLICT_SUBTYPE = "compositionprobe"
@@ -253,12 +254,14 @@ def test_provider_composition(manifest_path: Path) -> None:
         with pytest.raises(ParseError) as exc_info:
             probe.register_types(registry)
         assert _error_code(exc_info.value) == expected
+        prove_file(manifest_path)
         return
 
     # Ordinary scenario: the compose call itself throws.
     with pytest.raises(ParseError) as exc_info:
         compose_registry(resolved)
     assert _error_code(exc_info.value) == expected
+    prove_file(manifest_path)
 
 
 # ---------------------------------------------------------------------------
@@ -294,6 +297,7 @@ def test_provider_composition_compose_load(manifest_path: Path) -> None:
         actual_codes = sorted(_error_code(e) for e in result.errors)
         expected_codes = sorted(manifest.get("expectErrors", []))
         assert actual_codes == expected_codes
+    prove_file(manifest_path)
 
 
 # ---------------------------------------------------------------------------
@@ -320,3 +324,4 @@ def test_provider_composition_attr_ownership(manifest_path: Path) -> None:
         assert registry.attr_origin(owner["type"], owner["subType"], owner["attr"]) == owner["owner"]
     for owner in manifest.get("expectCommonOwners", []):
         assert registry.common_attr_origin(owner["attr"]) == owner["owner"]
+    prove_file(manifest_path)

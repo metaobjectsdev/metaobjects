@@ -27,6 +27,7 @@ from metaobjects.codegen.requirement_walk import (
     witness_key_collisions,
     witness_key_of,
 )
+from tests.proof import prove_case
 
 
 def _corpus_root() -> Path:
@@ -153,6 +154,7 @@ def test_fixture(name: str) -> None:
 
     assert _by_id([_record(t) for t in tests]) == _by_id(expected["tests"])
     assert _sorted_pairs(witness_key_collisions(tests)) == _sorted_pairs(expected["collisions"])
+    prove_case(f"requirement-test-identity-conformance/{name}")
 
 
 def test_the_witness_key_class_is_ascii_letters_and_digits_only() -> None:

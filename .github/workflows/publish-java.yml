@@ -57,6 +57,13 @@ jobs:
       - name: Eject release gate
         run: node scripts/eject-release-gate.mjs "$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' server/java/pom.xml | head -n 1)"
 
+      # Nor while the green run above left a language out, or the comparison of the six languages
+      # with it (ADR-0078). A release candidate passes.
+      - name: Answers release gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/answers-release-gate.mjs "$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' server/java/pom.xml | head -n 1)"
+
       - name: Set up JDK 21 + Maven settings (Central server + GPG import)
         uses: actions/setup-java@v4
         with:

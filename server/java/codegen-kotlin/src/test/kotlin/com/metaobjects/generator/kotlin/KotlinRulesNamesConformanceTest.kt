@@ -20,6 +20,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
 
 /**
  * Kotlin lane of `fixtures/rules-names-conformance`: the generated names of operations,
@@ -139,6 +140,7 @@ class KotlinRulesNamesConformanceTest {
             }
         }
         assertEquals<Map<String, String?>>(expectedConstants(), constants)
+        Proof.proveCase("rules-names-conformance/expected")
     }
 
     @Test

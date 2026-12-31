@@ -5,6 +5,7 @@
 // fixture (mirrors fixtures/conformance/'s own README rule).
 
 import { describe, it, expect } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { composeRegistry } from "../src/provider.js";
@@ -53,6 +54,7 @@ describe("fmt conformance corpus", () => {
         if (result.ok) return;
         expect(result.overlay).toBe(skip.reason === "overlay");
       }
+      proveCase(`fmt-conformance/${name}`);
     });
   }
 });

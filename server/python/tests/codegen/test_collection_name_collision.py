@@ -16,6 +16,7 @@ from metaobjects.codegen.collection_name_collision import (
     ERR_COLLECTION_NAME_COLLISION,
     assert_no_collection_name_collisions,
 )
+from tests.proof import prove_together
 
 _NAMING_CONFORMANCE_FIXTURE = (
     Path(__file__).parents[4] / "fixtures" / "naming-conformance" / "already-plural-pluralize.json"
@@ -100,6 +101,10 @@ def test_excludes_value_objects(tmp_path: Path) -> None:
     assert_no_collection_name_collisions(_entity_and_value(tmp_path, "Address", "Addresses"))
 
 
+# the shared plural file, read by three modules: 8 + 8 + 1 + 4 + 1 tests
+_plurals_passed = prove_together("naming-conformance/already-plural-pluralize", 22)
+
+
 def test_naming_conformance_collision_cases_are_refused(tmp_path: Path) -> None:
     cases = json.loads(_NAMING_CONFORMANCE_FIXTURE.read_text())["collisionCases"]
     for i, case in enumerate(cases):
@@ -107,6 +112,7 @@ def test_naming_conformance_collision_cases_are_refused(tmp_path: Path) -> None:
             assert_no_collection_name_collisions(
                 _entities(tmp_path / str(i), case["entityA"], case["entityB"])
             )
+    _plurals_passed()
 
 
 def test_raises_for_route_segment_twins(tmp_path: Path) -> None:
@@ -154,6 +160,7 @@ def test_naming_conformance_an_object_that_emits_no_collection_claims_no_name(
     # Both orders: the first-seen object owns a name, so order must not matter.
     assert_no_collection_name_collisions(objects)
     assert_no_collection_name_collisions(list(reversed(objects)))
+    _plurals_passed()
 
 
 def test_naming_conformance_two_emitting_entities_in_two_packages_still_collide(tmp_path: Path) -> None:
@@ -161,3 +168,4 @@ def test_naming_conformance_two_emitting_entities_in_two_packages_still_collide(
         objects = _packaged_objects(tmp_path / case["collidesOn"], case["entityA"], case["entityB"])
         with pytest.raises(ValueError, match=f'{ERR_COLLECTION_NAME_COLLISION}.*"{case["collidesOn"]}"'):
             assert_no_collection_name_collisions(objects)
+    _plurals_passed()

@@ -31,6 +31,7 @@ from . import api_contract_assertions
 from .api_contract_jsonb_server import DocumentRepository, make_jsonb_app
 from .generated_jsonb_app import build_generated_jsonb_app
 from .postgres_container import PostgresContainer
+from tests.proof import prove_scenario
 
 
 def _find_jsonb_corpus(start: Path | None = None) -> Path:
@@ -114,6 +115,7 @@ def test_jsonb_generated_scenario(scenario_name: str, scenario: dict[str, Any]) 
         _GEN_REPO.seed(_SEED_ROWS)
     for req in scenario.get("requests", []):
         _run_request(_GEN_CLIENT, scenario_name, req)
+    prove_scenario(scenario_name, _CORPUS / "scenarios")
 
 
 # --------------------------------------------------------------------------

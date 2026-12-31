@@ -37,6 +37,9 @@ namespace MetaObjects.Codegen.Tests;
 /// </summary>
 public class ProvidedValueObjectConformanceTests
 {
+    private static readonly Action Proven =
+        Proof.Together("codegen-conformance/provided-value-object", 6);
+
     private const string GeneratedNamespace = "Acme.Shop.Generated";
     private const string ExternalCommonNamespace = "Acme.External.Common";
     private const string ExternalGeoNamespace = "Acme.External.Geo";
@@ -118,6 +121,7 @@ public class ProvidedValueObjectConformanceTests
             Assert.Equal(expectedProvided, ValueObjectNames.IsProvided(obj));
             Assert.Equal(expectedMaterialized, emittedLeaves.Contains($"{CSharpNaming.Pascal(obj.Name)}.g.cs"));
         }
+        Proven();
     }
 
     // -------------------------------------------------------------------------
@@ -223,6 +227,7 @@ public class ProvidedValueObjectConformanceTests
         Assert.DoesNotContain(apiModel.Units, u => u.Kind == "value" && (u.Node == "Money" || u.Node == "Address"));
         Assert.Contains(apiModel.Units, u => u.Kind == "value" && u.Node == "LineItem");
         Assert.Contains(apiModel.Units, u => u.Kind == "value" && u.Node == "DiscountedMoney");
+        Proven();
     }
 
     // -------------------------------------------------------------------------
@@ -276,6 +281,7 @@ public class ProvidedValueObjectConformanceTests
             new OutputParserGenerator().Generate(Ctx(root, unconfigured)).ToList());
         Assert.Contains("Money", exParser.Message);
         Assert.Contains("acme::common", exParser.Message);
+        Proven();
     }
 
     [Fact]
@@ -317,6 +323,7 @@ public class ProvidedValueObjectConformanceTests
             TypeOverrides = new Dictionary<string, string> { ["acme::common::Money"] = "Acme.ExactMoney" },
         };
         Assert.Equal("Acme.ExactMoney", ValueObjectNames.Namespace(money, typeCfg));
+        Proven();
     }
 
     // -------------------------------------------------------------------------
@@ -558,6 +565,7 @@ public class ProvidedValueObjectConformanceTests
         {
             alc.Unload();
         }
+        Proven();
     }
 
     // -------------------------------------------------------------------------
@@ -629,6 +637,7 @@ public class ProvidedValueObjectConformanceTests
         Assert.True(Accepts(cases.RootElement.GetProperty("valid")));
         foreach (var bad in cases.RootElement.GetProperty("invalid").EnumerateObject())
             Assert.False(Accepts(bad.Value), bad.Name);
+        Proof.Case("codegen-conformance/provided-value-object-rules");
     }
 
     // -------------------------------------------------------------------------

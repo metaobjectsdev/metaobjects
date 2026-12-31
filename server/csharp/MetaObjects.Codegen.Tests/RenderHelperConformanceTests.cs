@@ -30,6 +30,12 @@ namespace MetaObjects.Codegen.Tests;
 /// </summary>
 public sealed class RenderHelperConformanceTests
 {
+    private static readonly Action DriftProven =
+        Proof.Together("template-output-render-conformance/runtime-drift", 5);
+
+    private static readonly Action RootProven =
+        Proof.Together("template-output-render-conformance/meta", 3);
+
     // Walk upward from the test assembly to the repo root (contains the corpus dir).
     private static string Corpus()
     {
@@ -97,6 +103,7 @@ public sealed class RenderHelperConformanceTests
         var provider = new FilesystemProvider(templates);
         var outText = (string)helper.GetMethod("Render")!.Invoke(null, [payload, provider])!;
         Assert.Equal("Hello Ada", outText);
+        RootProven();
     }
 
     // ---------------------------------------------------------------------
@@ -121,6 +128,7 @@ public sealed class RenderHelperConformanceTests
         Assert.Equal("Welcome Ada", email.Subject);
         Assert.Equal("<p>Hi Ada</p>", email.HtmlBody);
         Assert.Equal("Hi Ada", email.TextBody);
+        RootProven();
     }
 
     // ---------------------------------------------------------------------
@@ -149,6 +157,7 @@ public sealed class RenderHelperConformanceTests
         // text parts (@format=text): raw, NOT escaped.
         Assert.Equal("Welcome <b>A & Co</b>", email.Subject);
         Assert.Equal("Hi <b>A & Co</b>", email.TextBody);
+        RootProven();
     }
 
     // ---------------------------------------------------------------------
@@ -204,6 +213,7 @@ public sealed class RenderHelperConformanceTests
         Assert.Equal("Order for Ada: A1 x2; B2 x1;", email.TextBody);
         // the partial resolved into the html body.
         Assert.Contains("<hr/>Sent by Acme", email.HtmlBody);
+        Proof.Case("template-output-render-conformance/nested");
     }
 
     // ---------------------------------------------------------------------
@@ -276,6 +286,7 @@ public sealed class RenderHelperConformanceTests
         var helper = asm.GetType("Acme.Generated.DigestDocRenderHelper")!;
         var outText = (string)helper.GetMethod("Render")!.Invoke(null, [digest, new FilesystemProvider(templates)])!;
         Assert.Equal("Alpha=AA Beta=BB", outText);
+        Proof.Case("template-output-render-conformance/xpkg-collision");
     }
 
     // ---------------------------------------------------------------------
@@ -297,6 +308,7 @@ public sealed class RenderHelperConformanceTests
         Assert.Contains("pages/bad", ex.Message);
         Assert.Contains(Verify.ERR_VAR_NOT_ON_PAYLOAD, ex.Message);
         Assert.Contains("missing", ex.Message);
+        Proof.Case("template-output-render-conformance/drift");
     }
 
     // ---------------------------------------------------------------------
@@ -326,6 +338,7 @@ public sealed class RenderHelperConformanceTests
         var ex = Assert.Throws<System.Reflection.TargetInvocationException>(
             () => render.Invoke(null, [payload, new FilesystemProvider(drifted)]));
         Assert.Contains("ERR_VAR_NOT_ON_PAYLOAD (nmae)", ex.InnerException!.Message);
+        DriftProven();
     }
 
     // runtime-drift/email-<part>/ drifts one part of the WelcomeEmail helper each, so the
@@ -352,6 +365,7 @@ public sealed class RenderHelperConformanceTests
         var ex = Assert.Throws<System.Reflection.TargetInvocationException>(
             () => render.Invoke(null, [payload, new FilesystemProvider(drifted)]));
         Assert.Contains("ERR_VAR_NOT_ON_PAYLOAD (nmae)", ex.InnerException!.Message);
+        DriftProven();
     }
 
     // ---------------------------------------------------------------------

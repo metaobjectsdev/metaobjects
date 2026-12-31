@@ -71,5 +71,6 @@ public sealed class SecurityTestsConformanceTests
         Assert.True(
             JsonNode.DeepEquals(expectedNode, actualNode),
             $"conformance mismatch on case `{caseName}`:\nExpected:\n{expectedNode.ToJsonString(new JsonSerializerOptions { WriteIndented = true })}\nActual:\n{actualNode.ToJsonString(new JsonSerializerOptions { WriteIndented = true })}");
+        Proof.File(dir);
     }
 }

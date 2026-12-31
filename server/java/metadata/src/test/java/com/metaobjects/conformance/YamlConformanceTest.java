@@ -56,6 +56,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -118,6 +119,7 @@ public class YamlConformanceTest {
         assertTrue(
             fix.name + " [" + status + "]: " + detail,
             "pass".equals(status) || "known-gap".equals(status));
+        if ("pass".equals(status)) Proof.proveFile(fix.dir);
     }
 
     // -----------------------------------------------------------------------

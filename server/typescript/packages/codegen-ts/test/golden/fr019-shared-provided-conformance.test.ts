@@ -10,6 +10,7 @@
 //   • A `@provided` enum with no `providedEnumModule` config → a codegen-time error.
 
 import { describe, test, expect, setDefaultTimeout } from "bun:test";
+import { proveCase, proveTogether } from "@metaobjectsdev/conformance/proof";
 import { readFileSync, readdirSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import ts from "typescript";
@@ -90,6 +91,7 @@ async function gen(
 }
 
 describe("FR-019 shared + provided enum conformance (TS)", () => {
+  const provedSharedEnum = proveTogether("codegen-conformance/shared-provided-enum", 3);
   test("shared abstract enum is materialized ONCE; both consumers reference it", async () => {
     const files = await gen(await loadSharedFixture(), "@acme/ext-enums");
     const enums = files["enums.ts"]!;
@@ -105,6 +107,7 @@ describe("FR-019 shared + provided enum conformance (TS)", () => {
       expect(f).toContain("PriorityEnum");
       expect(f).not.toContain("export type Priority =");
     }
+    provedSharedEnum();
   });
 
   test("@provided enum is NOT materialized; referenced from the configured module; @values still drive validation + CHECK", async () => {
@@ -118,6 +121,7 @@ describe("FR-019 shared + provided enum conformance (TS)", () => {
     // @values stay the SSOT: validation + CHECK are still emitted from the members.
     expect(t).toContain('z.enum(["USD", "EUR", "GBP"])');
     expect(t).toContain("currency IN ('USD', 'EUR', 'GBP')");
+    provedSharedEnum();
   });
 
   // A CHAINED declaration: root abstract `Money extends` root abstract `@provided Currency`.
@@ -159,6 +163,7 @@ describe("FR-019 shared + provided enum conformance (TS)", () => {
     }
     expect(actual).toEqual(expected.fields);
     expect(materializedSharedEnums(root).map((e) => e.name).sort()).toEqual(expected.materialized);
+    provedSharedEnum();
   });
 
   // MULTI-HOP, on generated output. Each consumer below reaches the shared `Priority` through
@@ -335,6 +340,7 @@ function loadProvidedVoDecisionTable(): {
 }
 
 describe("ADR-0026 @provided value objects conformance (TS)", () => {
+  const provedValueObject = proveTogether("codegen-conformance/provided-value-object", 2);
   test("every value object in the shared fixture matches the decision table (own-only @provided)", async () => {
     const root = await loadProvidedVoFixture();
     const expected = loadProvidedVoDecisionTable();
@@ -354,6 +360,7 @@ describe("ADR-0026 @provided value objects conformance (TS)", () => {
       .map((v) => v.name)
       .sort();
     expect(materialized.sort()).toEqual(expectedMaterialized);
+    provedValueObject();
   });
 
   test("emits no file for @provided value objects and points every generated use at the configured package module", async () => {
@@ -452,6 +459,7 @@ describe("ADR-0026 @provided value objects conformance (TS)", () => {
     } finally {
       removeTree(tmp);
     }
+    provedValueObject();
   });
 
   test("missing or unmapped providedEnumModule stops generation naming the value object and its package", async () => {
@@ -638,5 +646,6 @@ describe("ADR-0026 @provided value objects conformance (TS)", () => {
     } finally {
       removeTree(tmp);
     }
+    proveCase("codegen-conformance/provided-value-object-rules");
   });
 });

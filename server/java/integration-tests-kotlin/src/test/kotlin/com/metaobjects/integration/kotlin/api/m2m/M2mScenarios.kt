@@ -38,6 +38,7 @@ object M2mScenarios {
     /** One scenario file (one `.yaml` under `m2m/scenarios/`). */
     data class M2mScenario(
         val name: String,
+        val sourcePath: String,
         val description: String,
         val extraPostTags: ExtraPostTags?,
         val requests: List<M2mRequest>,
@@ -81,6 +82,7 @@ object M2mScenarios {
         val rawRequests = (root["requests"] as? List<Map<String, Any?>>) ?: emptyList()
         return M2mScenario(
             name = root["name"]?.toString() ?: file.fileName.toString(),
+            sourcePath = file.toString(),
             description = (root["description"] as? String) ?: "",
             extraPostTags = extraPostTags,
             requests = rawRequests.map { parseRequest(it) },

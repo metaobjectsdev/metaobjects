@@ -6,6 +6,7 @@
 // The manifest golden carries the token `@@METAMODEL_VERSION@@` where the manifest records the
 // toolchain's `metamodelVersion`, so the goldens do not move with it.
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
@@ -107,6 +108,7 @@ describe("shared-model conformance — the publish corpus", () => {
         const got = classify(err);
         expect(got.reason).toBe(c.expectRefusal.reason);
         if (c.expectRefusal.pairs !== undefined) expect(got.pairs).toEqual(c.expectRefusal.pairs);
+        proveCase(`shared-model-conformance/cases#${c.name}`);
         return;
       }
       if (c.expectArtifact === undefined || c.expectManifest === undefined) {
@@ -117,6 +119,7 @@ describe("shared-model conformance — the publish corpus", () => {
       expect(artifact.content).toBe(read(c.expectArtifact));
       expect(manifest.path).toBe("metaobjects.pkg.json");
       expect(manifest.content).toBe(read(c.expectManifest).replaceAll(METAMODEL_VERSION_TOKEN, METAMODEL_VERSION));
+      proveCase(`shared-model-conformance/cases#${c.name}`);
     });
   }
 });

@@ -24,6 +24,7 @@ from metaobjects.naming_refs import ref_target
 from metaobjects.shared.base_types import TYPE_OBJECT
 from metaobjects.source_resolution import primary_rdb_source
 from tests.conformance.naming_corpus import register_corpus_strategies
+from tests.proof import prove_case
 
 REPO = Path(__file__).parents[4]
 CORPUS = REPO / "fixtures" / "naming-conformance" / "physical-names"
@@ -103,6 +104,7 @@ def test_physical_names_case(case: dict[str, object], tmp_path: Path) -> None:
             member = next(f for f in target.fields() if f.name == member_name[0])
             actual = resolve_flattened_column_name(field, member)
         assert actual == expected_column, f"case {case['name']!r}: {key} column"
+    prove_case(f"naming-conformance/physical-names/cases#{case['name']}")
 
 
 @pytest.mark.parametrize("invalid", _INVALID, ids=lambda c: c["name"])

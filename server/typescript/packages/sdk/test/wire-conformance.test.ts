@@ -3,6 +3,7 @@
 // the config is read, and the project-aware load sets the root.
 
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -32,6 +33,7 @@ describe("wire conformance (ADR-0019 Amendment 2)", () => {
     test(`${c.name}: resolves to decimals=${c.decimals} nullMembers=${c.nullMembers} durations=${c.durations}`, () => {
       const wire = wireFormatFromConfig(ConfigSchema.parse(configFor(c.wire)));
       expect(wire).toEqual({ decimals: c.decimals, nullMembers: c.nullMembers, durations: c.durations });
+      proveCase(`wire-conformance/config-blocks#${c.name}`);
     });
   }
 

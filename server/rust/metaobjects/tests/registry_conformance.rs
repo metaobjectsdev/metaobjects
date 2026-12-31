@@ -1,6 +1,9 @@
 //! The registry-conformance gate: the built-in registry, written as a manifest,
 //! must match the shared `expected-registry.json` byte for byte.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::path::PathBuf;
 
 use metaobjects::manifest::emit_manifest;
@@ -45,4 +48,5 @@ fn manifest_matches_the_shared_registry_fixture() {
             out.display()
         );
     }
+    proof::prove("registry-conformance/expected-registry");
 }

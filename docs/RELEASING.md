@@ -132,6 +132,24 @@ To clear it for a final release: close the gaps and delete their entries. There 
 step. Each port's eject-contract test fails on a gap that is not listed, so an entry cannot be
 deleted before its gap is closed.
 
+**Every language answered, in one full run.** A final version does not ship until one green
+`local-ci` run of the released commit tested all six languages and compared them with the capability
+list ([ADR-0078](../spec/decisions/ADR-0078-language-answers-come-from-test-runs.md)). A green run can
+leave lanes out: a push that touches one language runs only that language's lane. The same scripted
+paths enforce this through `scripts/answers-release-gate.mjs`, after the green-run check. A release
+candidate is allowed. A known gap with a written reason does not stop a release. When it refuses
+because a lane did not run, dispatch a full run and wait for it to pass:
+
+```bash
+gh workflow run local-ci.yml --ref <branch> -f tier=full
+```
+
+Before a publish you type by hand, run it yourself, beside the eject gate:
+
+```
+node scripts/answers-release-gate.mjs <version>
+```
+
 **Why this is step 0 and not a nicety:** `0.21.1` shipped *without* a `timestampMode` fix that was
 already written and sitting on an unmerged branch. Because versions are immutable on all five
 registries, the only correction was a full coordinated `0.21.2` within the hour — four publishes, an
@@ -1134,7 +1152,8 @@ OIDC publish has succeeded, the owner may delete the secret (and the Infisical c
    exists` on a release that had shipped — a red run that reads exactly like a failed publish.
    The local route is the fallback only when the workflow cannot run. Run
    `node scripts/eject-release-gate.mjs <version>` from the repository root first (it must exit
-   0; the workflow runs the same gate) and `node scripts/check-release-ci.mjs`, then `UV_PUBLISH_TOKEN=<a PyPI API token> uv publish
+   0; the workflow runs the same gate), then `node scripts/check-release-ci.mjs` and
+   `node scripts/answers-release-gate.mjs <version>`, then `UV_PUBLISH_TOKEN=<a PyPI API token> uv publish
    dist/*` from `server/python`, and then do not push a `python-v*` tag for that version.
 4. **Verify:** `curl -s https://pypi.org/pypi/metaobjects/json | python3 -c "import sys,json;print(json.load(sys.stdin)['info']['version'])"`.
 
@@ -1223,7 +1242,8 @@ versioned on its own major line — npm major + 7, so `7.x` while npm was `0.x` 
    shipped; it takes no version override, so it deploys the COMMITTED version — do not fire
    it for an uncommitted pre-release); or run
    `node scripts/eject-release-gate.mjs <maven-version>` from the repository root (it must exit
-   0; the workflow runs the same gate) and `node scripts/check-release-ci.mjs`, and then `mvn -Prelease deploy` from `server/java`.
+   0; the workflow runs the same gate), `node scripts/check-release-ci.mjs` and
+   `node scripts/answers-release-gate.mjs <maven-version>`, and then `mvn -Prelease deploy` from `server/java`.
    The `central-publishing-maven-plugin`
    (`<publishingServerId>central</publishingServerId>`, `<autoPublish>false</autoPublish>`,
    `<waitUntil>validated</waitUntil>`) uploads the signed bundle and waits until Central has
