@@ -45,7 +45,7 @@
               "field.enum": {
                 "name": "orderState",
                 "@jsonName": "order_state",
-                "@values": ["draft", "active", "archived"],
+                "@values": ["draft", "active", "closed"],
                 "@default": "draft",
                 "children": [
                   {
@@ -60,7 +60,7 @@
                       }
                     }
                   },
-                  { "transition.action": { "name": "archive", "@from": ["active"], "@to": "archived" } }
+                  { "transition.action": { "name": "close", "@from": ["active"], "@to": "closed" } }
                 ]
               }
             },
@@ -149,6 +149,15 @@
         }
       },
       {
+        "object.value": {
+          "name": "ArchiveResult",
+          "children": [
+            { "field.long": { "name": "recordId", "@jsonName": "record_id", "@required": true } },
+            { "field.string": { "name": "archivedAt", "@jsonName": "archived_at", "@required": true } }
+          ]
+        }
+      },
+      {
         "api.operational": {
           "name": "RecordApi",
           "children": [
@@ -156,7 +165,7 @@
               "operation.command": {
                 "name": "archiveRecord",
                 "@inputRef": "ArchiveInput",
-                "@outputRef": "Record",
+                "@outputRef": "ArchiveResult",
                 "@public": true
               }
             }
