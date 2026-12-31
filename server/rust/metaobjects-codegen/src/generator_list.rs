@@ -31,6 +31,7 @@ use std::path::Path;
 
 use crate::eject;
 use crate::generator::Options;
+use crate::port_gaps;
 use crate::writer::toml_string;
 
 /// The file that holds the list, from the project root.
@@ -384,11 +385,13 @@ fn entry(item: &serde_json::Value) -> Result<Entry, String> {
 /// generator that builds on another has it in the list too.
 pub fn check(names: &[String], available: &[&str]) -> Result<(), String> {
     if let Some(bad) = names.iter().find(|n| !available.contains(&n.as_str())) {
-        return Err(format!(
-            "{GENERATOR_LIST_FILE} lists the generator \"{bad}\", which is not available; \
-             available: {}. (`cargo meta gen --list` shows them)",
-            available.join(", ")
-        ));
+        return Err(port_gaps::generator_or(&[bad], || {
+            format!(
+                "{GENERATOR_LIST_FILE} lists the generator \"{bad}\", which is not available; \
+                 available: {}. (`cargo meta gen --list` shows them)",
+                available.join(", ")
+            )
+        }));
     }
     for name in names {
         let Some(shipped) = eject::reference(name) else {

@@ -63,9 +63,9 @@ export function portDisplayNames(contentRoot: string): Record<string, string> {
 }
 
 /** "TypeScript", "TypeScript and C#", "TypeScript, C# and Rust". */
-export function joinNames(names: string[]): string {
+export function joinNames(names: string[], word: "and" | "or" = "and"): string {
   if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `${names.slice(0, -1).join(", ")} ${word} ${names[names.length - 1]}`;
 }
 
 /** A row's ports in prose: "every port", "no port", or the names. */

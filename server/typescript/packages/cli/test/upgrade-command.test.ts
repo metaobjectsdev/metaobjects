@@ -10,6 +10,7 @@ import { mkdtemp, rm, mkdir, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { upgradeCommand } from "../src/commands/upgrade.js";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 const dirs: string[] = [];
 afterAll(async () => {
@@ -91,6 +92,7 @@ describe("meta upgrade", () => {
     // Everything else survives, byte-for-byte in the untouched regions.
     expect(after).toContain('"@statement": "An order records what was bought"');
     expect(after).toContain('"name": "orderRecord"');
+    proveCase("own/upgrade-metadata");
   });
 
   test("a project with nothing retired exits 0 and is untouched", async () => {

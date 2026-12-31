@@ -276,6 +276,8 @@ run it, and the project writes it):
 | A Railway project as Infrastructure as Code, with its databases, variables, deploy and check scripts, from the same model as Compose and systemd (railway pack) | yes | — | — | — | — | — |
 | Cloudflare Workers and Pages projects, with a Worker's D1, KV, R2 and queue bindings from the grants, and its deploy, secret sync and check scripts, from the same model as Railway, Compose and systemd (cloudflare pack) | yes | — | — | — | — | — |
 | Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`) | yes | — | — | — | — | — |
+| Terraform for AWS (one stack per environment, target and system - Aurora, S3 and SQS), from the same model as Railway, Compose and systemd (terraform-aws pack, preview) | yes | — | — | — | — | — |
+| Readers and writers for record files - JSON, JSONL, key=value and Markdown lists (files pack `recordCodecFile()`, preview) | yes | — | — | — | — | — |
 | Declared reports served as read-only list routes | yes | yes | yes | yes | yes | yes |
 | CSV, JSON and XML report export | yes | yes | yes | yes | yes | — |
 | Cube data model export | yes | — | — | — | — | — |
@@ -308,7 +310,7 @@ run it, and the project writes it):
 | A metadata-driven runtime data-access tier (ObjectManager) | yes | — | yes | yes | yes | — |
 | Hand-edit-preserving regeneration by three-way merge | yes | — | — | — | — | — |
 | Schema migrations and live-database drift (`meta migrate`, `verify --db`) | yes | — | — | — | — | — |
-| MySQL as a codegen dialect | yes | — | — | — | — | — |
+| MySQL as a codegen dialect | yes | yes | — | yes | — | — |
 | MySQL in the runtime data-access tier | yes | — | yes | yes | yes | — |
 | Cloudflare D1 as a migration target | yes | — | — | — | — | — |
 | Several kinds of one entity in one table (`@discriminator`) | yes | yes | yes | yes | yes | yes |

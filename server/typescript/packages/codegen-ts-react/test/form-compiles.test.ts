@@ -12,6 +12,7 @@ import { entityFile } from "@metaobjectsdev/codegen-ts/generators";
 import { InMemoryStringSource, MetaDataLoader } from "@metaobjectsdev/metadata";
 import { formFile } from "../src/index.js";
 import { formCompilerOptions } from "./form-compiler-options.js";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 setDefaultTimeout(180_000);
 
@@ -281,6 +282,7 @@ describe("a generated form parses and type-checks", () => {
   test("nothing outside the generated files is reported either", () => {
     const known = new Set(dirOf.values());
     expect([...problems].filter(([dir]) => !known.has(dir)).flatMap(([, list]) => list).slice(0, 5)).toEqual([]);
+    proveCase("own/web-forms");
   });
 
   test("the groups are drawn: a form with a map and groups holds the fields of its groups", () => {

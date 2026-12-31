@@ -4,6 +4,7 @@ import com.metaobjects.loader.InMemoryStringSource;
 import com.metaobjects.loader.LoaderOptions;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.object.MetaObject;
+import com.metaobjects.testsupport.Proof;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -132,6 +133,7 @@ public class GeneratedTraceHelperCompileRunTest {
 
         // --- compile the emitted Java in-memory (omdb + om + render on test classpath) ---
         compileGenerated(gen);
+        Proof.proveCase("own/trace-helper");
     }
 
     /**

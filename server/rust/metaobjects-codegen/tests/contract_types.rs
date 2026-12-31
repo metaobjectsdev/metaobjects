@@ -9,6 +9,8 @@
 //! generated types, so the oracle is the compiler and serde, not the generator's text.
 
 mod common;
+#[path = "../../test-support/proof.rs"]
+mod proof;
 
 use common::{
     Scratch, assert_builds, assert_formatted, generate_all, generated_workspace, run_probe,
@@ -117,6 +119,8 @@ fn the_contract_crate_builds_is_formatted_and_reads_the_wire_forms_the_contract_
     assert_formatted(&ws);
     assert_builds(&ws, "the contract crate");
     assert_eq!(run_probe(&ws), EXPECTED);
+    proof::prove("own/contract-types");
+    proof::prove("own/contract-types-operations");
 }
 
 #[test]

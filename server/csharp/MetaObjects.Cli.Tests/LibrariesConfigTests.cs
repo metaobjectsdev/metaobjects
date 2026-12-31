@@ -57,6 +57,7 @@ public sealed class LibrariesConfigTests : IDisposable
         // class — proof the library's base actually resolved, not merely that the
         // load didn't error.
         Assert.Contains("TraceId", File.ReadAllText(Path.Combine(outDir, "AgentCall.g.cs")));
+        Proof.Case("own/libraries-from-config");
     }
 
     [Fact]

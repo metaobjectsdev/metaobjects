@@ -1,6 +1,7 @@
 package com.metaobjects.generator.kotlin
 
 import com.metaobjects.metadata.ktx.loadString
+import com.metaobjects.testsupport.Proof
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -45,6 +46,7 @@ class KotlinValidatorGeneratorTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        Proof.proveCase("own/startup-table-check")
     }
 
     /** Entities in different packages than the validator: their Table objects must be imported. */

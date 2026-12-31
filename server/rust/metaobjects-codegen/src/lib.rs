@@ -43,6 +43,7 @@ pub mod object_names;
 pub mod output_parser;
 pub mod output_prompt;
 pub mod plan;
+pub mod port_gaps;
 pub mod project;
 // The text `eject --provider` copies, compiled here so a copy that no longer builds fails
 // this crate's own tests first.

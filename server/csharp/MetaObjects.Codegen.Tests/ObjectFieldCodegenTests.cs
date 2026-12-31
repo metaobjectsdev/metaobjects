@@ -288,6 +288,7 @@ public class ObjectFieldCodegenTests
             "b.Property(p => p.Badge).HasColumnName(\"profile_badge\").HasColumnType(\"jsonb\").HasConversion(MapJsonb.ObjectConverter<",
             dbContext);
         Assert.DoesNotContain("nb.ToJson", dbContext);
+        Proof.Case("own/flattened-columns");
     }
 
     // A field.map member USED to be the one member kind deliberately not named: the port

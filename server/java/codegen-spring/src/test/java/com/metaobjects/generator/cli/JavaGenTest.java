@@ -1,5 +1,8 @@
 package com.metaobjects.generator.cli;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.metaobjects.testsupport.Proof;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -7,13 +10,19 @@ import org.junit.rules.TemporaryFolder;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.PrintStream;
+import java.io.Reader;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -250,5 +259,47 @@ public class JavaGenTest {
         assertTrue(out.toString().lines().anyMatch(l -> l.startsWith("names ")));
         assertTrue(out.toString(), out.toString().lines()
                 .anyMatch(l -> l.startsWith("dto ") && l.endsWith("(needs value-object)")));
+    }
+
+    /** ADR-0078: a command or a generator that only another language has gets its own answer. */
+    @Test
+    public void aFeatureOnlyAnotherLanguageHasGetsAClearAnswer() throws IOException {
+        JsonObject texts;
+        try (Reader in = new InputStreamReader(JavaGenTest.class.getResourceAsStream(
+                "/metaobjects/port-gaps/java.json"), StandardCharsets.UTF_8)) {
+            texts = JsonParser.parseReader(in).getAsJsonObject();
+        }
+        Set<String> rows = new TreeSet<>();
+        assertFalse(texts.getAsJsonObject("commands").isEmpty());
+        for (String command : texts.getAsJsonObject("commands").keySet()) {
+            assertEquals(2, run(command));
+            rows.add(clearRow(command));
+        }
+        for (String generator : texts.getAsJsonObject("generators").keySet()) {
+            assertEquals(2, gen("--generators", generator));
+            clearRow(generator);
+        }
+
+        Files.writeString(project.resolve("build/meta.json"), """
+                { "metadata.root": { "package": "shop", "children": [
+                  { "object.projection": { "name": "Totals", "children": [
+                    { "source.rdb": { "@kind": "storedProc" } }, { "field.long": { "name": "total" } } ] } }
+                ] } }
+                """);
+        assertEquals(err.toString(), 0, gen("--generators", "names"));
+        assertTrue(err.toString(), err.toString().startsWith(
+                "warning: Totals uses a feature that is not available in Java: stored procedures"));
+
+        assertEquals(2, run("migrat"));
+        assertTrue(err.toString(), err.toString().startsWith("error: unknown command 'migrat'"));
+        for (String row : rows) Proof.proveCase("asks/" + row);
+    }
+
+    private String clearRow(String asked) {
+        String answer = err.toString();
+        assertTrue(answer, answer.contains("\"" + asked + "\" is not available in Java."));
+        Matcher page = Pattern.compile("/docs/features/language-differences\\.md#([a-z0-9-]+)\\R$").matcher(answer);
+        assertTrue(answer, page.find());
+        return page.group(1);
     }
 }

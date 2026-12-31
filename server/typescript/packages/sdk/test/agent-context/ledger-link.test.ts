@@ -80,7 +80,7 @@ describe("status", () => {
     const note = ledgerNote(r, LEDGER)!;
     expect(note.status).toBe("planned");
     expect(ledgerSentence(note)).toBe("MetaObjects' requirements ledger says Beta (`beta`) is planned: do not present it as shipped.");
-    const joined = joinCapabilities(list([r]), { ports: ["typescript"], generators: {} }, [], LEDGER);
+    const joined = joinCapabilities(list([r]), { ports: ["typescript"], generators: {} }, LEDGER);
     expect(joined.rows[0]!.ledger?.status).toBe("planned");
     expect(ledgerNote(row("live", ["alpha"]), LEDGER)).toBeUndefined();
   });
@@ -119,9 +119,7 @@ describe("the real ledger", () => {
     const ledger = await loadLedger(join(REPO_ROOT, "metaobjects"));
     const fieldString = resolveRef(ledger, "fieldString");
     expect(fieldString.map((n) => [n.path, n.level, n.status])).toEqual([
-      // Joined, not quoted: scripts/requirement-harness-coverage.ts reads a quoted address in a test
-      // file as a filled harness slot.
-      [["metaobjects", "declare", "typedFieldVocabulary", "fieldString"].join("."), 4, "live"],
+      ["metaobjects.declare.typedFieldVocabulary.fieldString", 4, "live"],
     ]);
     expect(ledger.nodes.some((n) => n.architectural && n.path.startsWith("quality."))).toBe(true);
   });

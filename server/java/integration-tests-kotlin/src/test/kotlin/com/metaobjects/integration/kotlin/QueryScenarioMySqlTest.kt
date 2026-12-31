@@ -44,6 +44,8 @@ internal class QueryScenarioMySqlTest {
             QueryScenarioRunner.run(scenario, server.jdbcUrl, server.username, server.password, ScenarioEngine.MYSQL)
         }
         Proof.proveFile(Path.of(scenario.sourcePath))
+        Proof.proveCase("own/mysql-runtime")
+        Proof.proveCase("own/mysql-codegen")
     }
 
     companion object {

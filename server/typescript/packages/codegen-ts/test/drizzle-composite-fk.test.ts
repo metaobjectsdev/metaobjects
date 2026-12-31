@@ -19,6 +19,7 @@ import { makeRenderContext } from "../src/render-context.js";
 import { buildPkMap } from "../src/index.js";
 import { buildRelationMap } from "../src/relation-resolver.js";
 import { TsWriter } from "../src/writer/ts-writer.js";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 const MODEL = {
   "metadata.root": {
@@ -248,5 +249,6 @@ describe("drizzle-schema composite foreign keys", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+    proveCase("own/composite-relationships");
   });
 });

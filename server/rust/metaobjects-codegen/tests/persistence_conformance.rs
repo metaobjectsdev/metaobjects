@@ -12,8 +12,8 @@
 //! Postgres runs in `docker run --rm` on a capped tmpfs with durability off, and is removed when
 //! the test ends, pass or fail. Without docker the test says so and passes: it cannot run, and
 //! the SQLite probe (`tests/repository.rs`) still covers the store. Scenarios this port does not
-//! run yet are in [`LEDGER`] with the reason; the ledger only shrinks, because a scenario on it
-//! that passes fails the test until it is taken off.
+//! pass yet are gaps in `agent-context/shared/capabilities.yaml`, each with its reason; a scenario
+//! listed there that passes fails the test until the gap is taken off.
 
 #[path = "../../test-support/proof.rs"]
 mod proof;
@@ -28,29 +28,11 @@ use std::time::{Duration, Instant};
 use saphyr::{LoadableYamlNode, Scalar, Yaml};
 use serde_json::{Map, Value, json};
 
-use common::{Scratch, assert_builds, assert_pinned, cargo, generate_all, generated_workspace};
+use common::{
+    Scratch, assert_builds, assert_pinned, cargo, generate_all, generated_workspace, listed_gaps,
+};
 
 const CORPUS: &str = "../../../fixtures/persistence-conformance";
-
-/// Scenarios not run yet, with what is missing. Shrink-only.
-const LEDGER: &[(&str, &str)] = &[
-    (
-        "auto-set-stamps",
-        "the generated store (repository) does not stamp @autoSet (stamping lives in the generated service) and has no bulk createMany or filtered updateMany",
-    ),
-    (
-        "tph-delete-many-one-subtype",
-        "the generated store deletes one row by key; it has no filtered delete",
-    ),
-    (
-        "tph-update-many-one-subtype",
-        "the generated store updates one row by key; it has no filtered update",
-    ),
-    (
-        "update-many",
-        "the generated store updates one row by key; it has no filtered update",
-    ),
-];
 
 fn corpus() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(CORPUS)
@@ -674,30 +656,32 @@ fn the_persistence_corpus_reads_and_writes_through_the_generated_store_on_postgr
             }
         }
     }
-    let ledgered: BTreeMap<&str, &str> = LEDGER.iter().copied().collect();
+    let gaps = listed_gaps("persistence-conformance/queries/");
     let mut report = Vec::new();
     for (name, problems) in &failing {
-        if !ledgered.contains_key(name.as_str()) {
+        if !gaps.contains(name) {
             report.push(format!("{name}:\n{}", problems.join("\n")));
         }
     }
-    for name in ledgered.keys() {
+    for name in &gaps {
         assert!(
-            all.contains_key(*name),
-            "the ledger names {name}, which is not a Postgres scenario"
+            all.contains_key(name),
+            "the list of gaps names {name}, which is not a Postgres scenario"
         );
-        if !failing.contains_key(*name) {
-            report.push(format!("{name} passes: take it off the ledger"));
+        if !failing.contains_key(name) {
+            report.push(format!(
+                "{name} passes: take it out of Rust's gap in capabilities.yaml"
+            ));
         }
     }
     println!(
-        "{} scenarios on Postgres, {} on the ledger",
+        "{} scenarios on Postgres, {} listed as gaps",
         all.len(),
-        ledgered.len()
+        gaps.len()
     );
     assert!(report.is_empty(), "{}", report.join("\n"));
     for name in all.keys() {
-        if !failing.contains_key(name) && !ledgered.contains_key(name.as_str()) {
+        if !failing.contains_key(name) && !gaps.contains(name) {
             proof::prove(&format!("persistence-conformance/queries/{name}"));
         }
     }

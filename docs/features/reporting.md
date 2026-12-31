@@ -12,7 +12,7 @@ comes from `buildReportViews`, see [MySQL](#mysql)), every port reads it through
 runtime, and every port's generators **serve it over REST**: one read-only list route, with
 the standard filter, sort and paging on the derived fields. (The Rust `service-routes` list
 pages like an entity list, without the report row cap, and the shared report API tests are not
-run on it yet; see [the Rust port](../ports/rust.md#what-does-not-exist-yet).)
+run on it yet; see [What differs by language](language-differences.md#what-works-in-which-language).)
 [What a report lowers to](#what-a-report-lowers-to) is the column contract and
 [How a report is served](#how-a-report-is-served) is the REST one. A report with no `source.*`
 stays inert: it is a checked statement of intent. No generator, migration or runtime acts on

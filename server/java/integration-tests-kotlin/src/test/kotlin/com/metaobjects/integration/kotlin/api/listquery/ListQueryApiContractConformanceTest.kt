@@ -58,6 +58,7 @@ internal class ListQueryApiContractConformanceTest {
             }
             Proof.proveFile(Path.of(scenario.sourcePath))
         }
+        Proof.proveCase("own/list-query-generated")
     }
 
     @Test

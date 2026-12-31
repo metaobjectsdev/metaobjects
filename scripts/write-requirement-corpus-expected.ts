@@ -28,7 +28,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-// RELATIVE, as in `generate-requirement-harness.ts`: `scripts/` sits outside the bun
+// RELATIVE, as in `scaffold-metamodel-entry.ts`: `scripts/` sits outside the bun
 // workspace, so a bare `@metaobjectsdev/*` specifier does not resolve from here.
 import {
   ATTR_SUBTYPE_INT,

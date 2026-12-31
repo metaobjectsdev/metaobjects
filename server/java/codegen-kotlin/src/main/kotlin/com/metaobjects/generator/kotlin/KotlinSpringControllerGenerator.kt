@@ -59,6 +59,7 @@ import org.slf4j.LoggerFactory
 import com.metaobjects.generator.util.CrudPermissions
 import com.metaobjects.generator.util.GeneratorUtil
 import com.metaobjects.generator.util.OperationWalk
+import com.metaobjects.generator.util.PortGaps
 import com.metaobjects.generator.util.RestSurfaceGate
 import com.metaobjects.generator.util.SentSecrets
 import com.metaobjects.generator.util.TenancyRefusal
@@ -1287,7 +1288,11 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         val pkParamType = primaryKeyParamType(base, pkFieldName)
         val discField = base.metaFields.first { it.name == plan.discriminatorField }
         val discEnum = KotlinTypeMapper.enumTypeName(discField, base, providedEnums)?.simpleName
-            ?: error("TPH base ${base.name}: discriminator field '${plan.discriminatorField}' is not an enum")
+            ?: error(
+                "TPH base ${base.name}: discriminator field '${plan.discriminatorField}' is not an enum. A text field " +
+                    "there is not available in Kotlin. Use field.enum for that field. " +
+                    "All differences: ${PortGaps.PAGE}#table-per-hierarchy"
+            )
         // The controller scopes/injects the discriminator as `<Enum>.<Value>` (an enum constant), so
         // every @discriminatorValue MUST be a valid Kotlin identifier — fail loud at generation with a
         // clear message rather than emit code that won't compile (the Java lane uses string literals

@@ -15,6 +15,7 @@ import pytest
 
 from metaobjects.cli import main
 from metaobjects.codegen.generator_registry import GENERATOR_REGISTRY
+from tests.proof import prove_case
 
 FITNESS = (
     Path(__file__).parents[4]
@@ -157,6 +158,7 @@ def test_edited_owned_copy_drives_gen_and_verify(tmp_path: Path, monkeypatch) ->
     program = (tmp_path / "gen" / "Program.py").read_text(encoding="utf-8")
     assert marker in program
     assert main(["verify", "--codegen"]) == 0
+    prove_case("own/eject")
 
 
 def test_list_marks_owned_copies(tmp_path: Path, monkeypatch, capsys) -> None:

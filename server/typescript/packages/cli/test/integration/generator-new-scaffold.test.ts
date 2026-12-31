@@ -13,6 +13,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { meta, requireFreshDist } from "./support/built-cli.js";
 import { SHOP_MODEL, newShopProject, typecheckGenerators, writeModel } from "./support/generator-project.js";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 beforeAll(requireFreshDist);
 
@@ -69,6 +70,7 @@ describe("meta generator new — scaffold, gen, verify", () => {
       const stale = await meta(root, "verify", "--codegen");
       expect(stale.exit).not.toBe(0);
       expect(stale.output).toContain("codegen drift");
+      proveCase("own/generator-new");
     }, 180_000);
   }
 

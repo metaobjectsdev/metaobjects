@@ -7,6 +7,7 @@ import { writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decideAndWrite } from "../../src/overwrite-policy.js";
 import { makeScratchDir, removeTree } from "../../src/scratch-dir.js";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 let tmp: string;
 let state: string;
@@ -72,5 +73,6 @@ describe("clean three-way merge", () => {
     // Snapshot advances to the fresh content (NOT the merged content) so the
     // next merge correctly identifies the canonical baseline.
     expect(readFileSync(join(state, "User.ts"), "utf-8")).toBe(v2);
+    proveCase("own/three-way-merge");
   });
 });
