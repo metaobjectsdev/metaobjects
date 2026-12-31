@@ -5880,8 +5880,7 @@ public static partial class ValidationPasses
             var seen = new Dictionary<string, MetaField>(StringComparer.Ordinal);
             foreach (var field in obj.Children().OfType<MetaField>())
             {
-                var raw = field.Attr(FIELD_ATTR_JSON_NAME) as string;
-                var jsonName = !string.IsNullOrWhiteSpace(raw) ? raw : field.Name;
+                var jsonName = field.EffectiveJsonName;
                 if (!seen.TryGetValue(jsonName, out var first))
                 {
                     seen[jsonName] = field;

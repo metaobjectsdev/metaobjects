@@ -358,7 +358,7 @@ public static class OperationWalk
         {
             var sup = f.SuperData;
             if (sup is null || sup.Name != keyField || sup.Parent is null) continue;
-            if (lineage.Any(e => ReferenceEquals(sup.Parent, e))) return f.Name;
+            if (lineage.Any(e => ReferenceEquals(sup.Parent, e))) return CSharpNaming.JsonName(f);
         }
         return null;
     }

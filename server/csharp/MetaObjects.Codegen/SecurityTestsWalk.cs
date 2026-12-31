@@ -376,7 +376,7 @@ public static class SecurityTestsWalk
             if (f.Name == excludeKeyField) continue;
             if (!CSharpNaming.IsRequired(input, f)) continue;
             var scalar = SampleScalarForField(f);
-            result[f.Name] = f.ResolvedIsArray() && f.SubType != FIELD_SUBTYPE_MAP ? new[] { scalar } : scalar;
+            result[CSharpNaming.JsonName(f)] = f.ResolvedIsArray() && f.SubType != FIELD_SUBTYPE_MAP ? new[] { scalar } : scalar;
         }
         return result;
     }
@@ -397,7 +397,7 @@ public static class SecurityTestsWalk
             var mut = f.Attr("mutability") as string;
             if (mut == "readOnly" || (isUpdate && mut == "writeOnce")) continue;
             var scalar = SampleScalarForField(f);
-            result[f.Name] = f.ResolvedIsArray() && f.SubType != FIELD_SUBTYPE_MAP ? new[] { scalar } : scalar;
+            result[CSharpNaming.JsonName(f)] = f.ResolvedIsArray() && f.SubType != FIELD_SUBTYPE_MAP ? new[] { scalar } : scalar;
         }
         return result;
     }

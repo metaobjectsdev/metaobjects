@@ -28,7 +28,20 @@ namespace MetaObjects.Codegen;
 /// the function <c>meta migrate</c> names them with), keyed by the member's field name.
 /// <paramref name="Column"/> is null on a flattened field: it names no column of the table.</para>
 /// </summary>
-public sealed record FieldNames(string Name, string? Column, IReadOnlyDictionary<string, FieldNames>? Members = null);
+public sealed record FieldNames(string Name, string? Column, IReadOnlyDictionary<string, FieldNames>? Members = null)
+{
+    /// <summary>Logical metamodel field name (same as <see cref="Name"/>).</summary>
+    public string Model => Name;
+
+    /// <summary>Effective JSON wire name (<c>@jsonName</c> if declared/inherited, else <see cref="Model"/>).</summary>
+    public string Json { get; init; } = Name;
+
+    /// <summary>Escaped C# string literal content for <see cref="Json"/> (without surrounding quotes).</summary>
+    public string JsonLit { get; init; } = CSharpNaming.CSharpStringLiteral(Name);
+
+    /// <summary>Generated C# CLR property name.</summary>
+    public string Property { get; init; } = CSharpNaming.Pascal(Name);
+}
 
 /// <summary>
 /// One <c>source.rdb</c> child, under the ROLE it plays.
@@ -1093,17 +1106,50 @@ public static class CSharpNaming
     /// resolved <c>@storage</c> is <c>flattened</c>. A flattened field whose <c>@objectRef</c>
     /// does not resolve has no members; the loader refuses that model before codegen runs.
     /// </summary>
-    public static FieldNames FieldNamesOf(MetaField f, ColumnNamingStrategy strategy)
+    public static FieldNames FieldNamesOf(MetaField f, ColumnNamingStrategy strategy) =>
+        FieldNamesOf(f, config: null, strategy: strategy);
+
+    /// <summary>
+    /// One field's prepared names across all four namespaces: <see cref="FieldNames.Model"/>,
+    /// <see cref="FieldNames.Json"/> / <see cref="FieldNames.JsonLit"/> (backed by
+    /// <see cref="MetaField.EffectiveJsonName"/>), <see cref="FieldNames.Column"/>, and
+    /// <see cref="FieldNames.Property"/>.
+    /// </summary>
+    public static FieldNames FieldNamesOf(MetaField f, GenConfig? config = null, ColumnNamingStrategy? strategy = null)
     {
+        var effectiveStrategy = strategy ?? config?.ColumnNamingStrategy ?? ColumnNamingStrategy.SnakeCase;
+        var json = JsonName(f);
+        var jsonLit = CSharpStringLiteral(json);
+        var prop = PropertyName(f, config);
         if (f.SubType != FIELD_SUBTYPE_OBJECT || f.Storage != STORAGE_FLATTENED)
-            return new FieldNames(f.Name, Column(f, strategy));
+        {
+            return new FieldNames(f.Name, Column(f, effectiveStrategy))
+            {
+                Json = json,
+                JsonLit = jsonLit,
+                Property = prop,
+            };
+        }
         var members = new Dictionary<string, FieldNames>(StringComparer.Ordinal);
         if (NamingRefs.RefTarget(f, FIELD_ATTR_OBJECT_REF) is MetaObject vo)
         {
             foreach (var m in vo.Fields())
-                members[m.Name] = new FieldNames(m.Name, PhysicalNaming.ResolveFlattenedColumnName(f, m, strategy));
+            {
+                var mJson = JsonName(m);
+                members[m.Name] = new FieldNames(m.Name, PhysicalNaming.ResolveFlattenedColumnName(f, m, effectiveStrategy))
+                {
+                    Json = mJson,
+                    JsonLit = CSharpStringLiteral(mJson),
+                    Property = PropertyName(m, config),
+                };
+            }
         }
-        return new FieldNames(f.Name, null, members);
+        return new FieldNames(f.Name, null, members)
+        {
+            Json = json,
+            JsonLit = jsonLit,
+            Property = prop,
+        };
     }
 
     /// <summary>One field member: <c>EmailField</c> / <c>EmailColumn</c>. See <see cref="PascalToken"/>

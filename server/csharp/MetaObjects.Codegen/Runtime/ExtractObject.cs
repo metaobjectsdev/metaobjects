@@ -70,7 +70,7 @@ public static class ExtractObject
     {
         ExtractSchema schema = ExtractSchemaFor(mo, format);
         ExtractionOutcome outcome = Render.Extract.ExtractEngine.Run(text, schema, opts ?? ExtractOptions.Defaults());
-        object obj = Assemble(mo, outcome.Data);
+        object obj = Assemble(mo, outcome.Data, format);
         return new ExtractionResult<object>(obj, outcome.Report);
     }
 
@@ -184,10 +184,13 @@ public static class ExtractObject
     /// lost/malformed data (those were classified in the report during the engine pass).
     /// </summary>
     public static object Assemble(MetaObject mo, IReadOnlyDictionary<string, object?> data) =>
-        Assemble(mo, data, NewVisited(), 0);
+        Assemble(mo, data, Format.Json);
+
+    public static object Assemble(MetaObject mo, IReadOnlyDictionary<string, object?> data, Format format) =>
+        Assemble(mo, data, format, NewVisited(), 0);
 
     private static object Assemble(MetaObject mo, IReadOnlyDictionary<string, object?>? data,
-        HashSet<MetaObject> visited, int depth)
+        Format format, HashSet<MetaObject> visited, int depth)
     {
         object o = mo.NewInstance();
         if (data is null) return o;
@@ -195,9 +198,8 @@ public static class ExtractObject
         visited.Add(mo);
         foreach (MetaField field in mo.Fields())
         {
-            string jName = field.EffectiveJsonName;
-            if (!data.TryGetValue(jName, out object? value))
-                data.TryGetValue(field.Name, out value);
+            string key = format == Format.Json ? field.EffectiveJsonName : field.Name;
+            data.TryGetValue(key, out object? value);
 
             bool isObjectField = field.SubType == FIELD_SUBTYPE_OBJECT || field.ObjectRef is not null;
             // Enum fields are string-backed scalars/arrays — treat them as scalar assignment.
@@ -221,14 +223,14 @@ public static class ExtractObject
                     var children = new List<object>(elems.Count);
                     foreach (object? elem in elems)
                         if (elem is IReadOnlyDictionary<string, object?> childMap && !cyclicOrDeep)
-                            children.Add(Assemble(referenced!, childMap, visited, depth + 1));
+                            children.Add(Assemble(referenced!, childMap, format, visited, depth + 1));
                     field.SetValue(o, children);
                 }
                 // absent array stays absent (the engine reports it).
             }
             else if (value is IReadOnlyDictionary<string, object?> childMap && !cyclicOrDeep)
             {
-                object child = Assemble(referenced!, childMap, visited, depth + 1);
+                object child = Assemble(referenced!, childMap, format, visited, depth + 1);
                 field.SetValue(o, child);
             }
             // else leave null.

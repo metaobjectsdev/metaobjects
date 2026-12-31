@@ -261,7 +261,7 @@ public static class ServiceInput
         }
         catch (Exception e)
         {
-            issues.AddReadFailure(e, typeof(T));
+            issues.AddReadFailure(e, typeof(T), options);
         }
         if (bound is null) return issues.Any ? issues.ToResult() : ValidationIssues.Unreadable();
         ValueObjectValidator.Collect(bound, issues, options);

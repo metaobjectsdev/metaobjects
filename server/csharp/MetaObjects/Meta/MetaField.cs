@@ -166,7 +166,7 @@ public class MetaField(TypeId typeId, string name) : MetaData(typeId, name), IDa
 
     /// <summary>Explicit JSON property name override (<c>@jsonName</c>, ADR-0079), or null when absent.
     /// ADR-0039: resolving — inheritable via extends.</summary>
-    public string? JsonName => Attr(FIELD_ATTR_JSON_NAME) is string s && s.Length > 0 ? s : null;
+    public string? JsonName => Attr(FIELD_ATTR_JSON_NAME) is string s && !string.IsNullOrWhiteSpace(s) ? s : null;
 
     /// <summary>Effective JSON property name (<c>@jsonName</c> if declared/inherited, else <see cref="MetaData.Name"/>).
     /// ADR-0039: resolving — inheritable via extends.</summary>

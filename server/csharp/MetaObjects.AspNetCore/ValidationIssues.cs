@@ -21,6 +21,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Http;
 
 namespace MetaObjects.AspNetCore;
@@ -68,14 +69,22 @@ public sealed class ValidationIssues
     /// <paramref name="type"/> (the CLR type at the prefix) lets an enum member that does not exist read as
     /// invalid_value and a value that cannot be read as the target type as invalid_type.
     /// </summary>
-    public void AddJson(JsonException error, Type? type, params object[] prefix)
+    public void AddJson(JsonException error, Type? type, params object[] prefix) =>
+        AddJson(error, type, (JsonSerializerOptions?)null, prefix);
+
+    /// <summary>
+    /// Record a failure to read a value, consulting <paramref name="options"/> (including any
+    /// <see cref="JsonSerializerOptions.TypeInfoResolver"/> modifiers such as <c>ProvidedJsonNames.Apply</c>)
+    /// when resolving nested property types along the error path.
+    /// </summary>
+    public void AddJson(JsonException error, Type? type, JsonSerializerOptions? options, params object[] prefix)
     {
         var path = prefix.ToList();
         path.AddRange(ParseJsonPath(error.Path));
         var message = error.Message;
         var cut = message.IndexOf(" Path: ", StringComparison.Ordinal);
         if (cut > 0) message = message[..cut];
-        Add(CodeFor(error, ResolveType(type, path.Skip(prefix.Length))), message, [.. path]);
+        Add(CodeFor(error, ResolveType(type, path.Skip(prefix.Length), options)), message, [.. path]);
     }
 
     /// <summary>
@@ -83,9 +92,13 @@ public sealed class ValidationIssues
     /// reader failure (a host converter that cannot take a null or a wrongly typed token may throw anything, such
     /// as an ArgumentNullException or FormatException) unless a more specific issue is already recorded.
     /// </summary>
-    public void AddReadFailure(Exception error, Type? type, params object[] prefix)
+    public void AddReadFailure(Exception error, Type? type, params object[] prefix) =>
+        AddReadFailure(error, type, (JsonSerializerOptions?)null, prefix);
+
+    /// <summary>Overload of <see cref="AddReadFailure(Exception, Type?, object[])"/> carrying <paramref name="options"/>.</summary>
+    public void AddReadFailure(Exception error, Type? type, JsonSerializerOptions? options, params object[] prefix)
     {
-        if (error is JsonException json) AddJson(json, type, prefix);
+        if (error is JsonException json) AddJson(json, type, options, prefix);
         else if (!Any) Add("invalid_type", error.Message, prefix);
     }
 
@@ -132,7 +145,7 @@ public sealed class ValidationIssues
     }
 
     // The CLR type at the end of a wire path below <paramref name="root"/>; null once it cannot be followed.
-    private static Type? ResolveType(Type? root, IEnumerable<object> path)
+    private static Type? ResolveType(Type? root, IEnumerable<object> path, JsonSerializerOptions? options)
     {
         var type = root;
         foreach (var step in path)
@@ -146,8 +159,23 @@ public sealed class ValidationIssues
             }
             if (typeof(IDictionary).IsAssignableFrom(type)) { type = type.IsGenericType ? type.GetGenericArguments()[^1] : null; continue; }
             var name = (string)step;
-            type = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .FirstOrDefault(p => string.Equals(WireName(p, null), name, StringComparison.OrdinalIgnoreCase)
+            Type? resolved = null;
+            if (options is not null)
+            {
+                try
+                {
+                    var info = options.GetTypeInfo(type);
+                    if (info.Kind == JsonTypeInfoKind.Object)
+                    {
+                        var jp = info.Properties.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+                        if (jp is not null) resolved = jp.PropertyType;
+                    }
+                }
+                catch (NotSupportedException) { }
+                catch (InvalidOperationException) { }
+            }
+            type = resolved ?? type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .FirstOrDefault(p => string.Equals(WireName(p, options), name, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))?.PropertyType;
         }
         return type;
@@ -158,16 +186,39 @@ public sealed class ValidationIssues
         : type.IsGenericType ? type.GetGenericArguments()[0]
         : null;
 
-    /// <summary>The wire name of a property: its [JsonPropertyName], else the options' naming policy, else the CLR name.</summary>
+    private static string? TryGetContractWireName(Type owner, string clrName, JsonSerializerOptions options)
+    {
+        try
+        {
+            var info = options.GetTypeInfo(owner);
+            if (info.Kind != JsonTypeInfoKind.Object) return null;
+            foreach (var p in info.Properties)
+                if (p.AttributeProvider is MemberInfo m && string.Equals(m.Name, clrName, StringComparison.Ordinal))
+                    return p.Name;
+        }
+        catch (NotSupportedException) { }
+        catch (InvalidOperationException) { }
+        return null;
+    }
+
+    /// <summary>The wire name of a property: its serializer contract name (when <paramref name="options"/> carries one,
+    /// including <c>ProvidedJsonNames.Apply</c>), else its [JsonPropertyName], else the options' naming policy, else the CLR name.</summary>
     public static string WireName(PropertyInfo property, JsonSerializerOptions? options)
     {
+        if (options is not null && (property.ReflectedType ?? property.DeclaringType) is { } owner
+            && TryGetContractWireName(owner, property.Name, options) is { } contractName)
+            return contractName;
         if (property.GetCustomAttribute<JsonPropertyNameAttribute>() is { } named) return named.Name;
         return (options is null ? JsonNamingPolicy.CamelCase : options.PropertyNamingPolicy)?.ConvertName(property.Name) ?? property.Name;
     }
 
     /// <summary>The wire name of the CLR property <paramref name="clrName"/> of <paramref name="owner"/>.</summary>
-    public static string WireName(Type owner, string clrName, JsonSerializerOptions? options) =>
-        owner.GetProperty(clrName) is { } property ? WireName(property, options) : clrName;
+    public static string WireName(Type owner, string clrName, JsonSerializerOptions? options)
+    {
+        if (options is not null && TryGetContractWireName(owner, clrName, options) is { } contractName)
+            return contractName;
+        return owner.GetProperty(clrName) is { } property ? WireName(property, options) : clrName;
+    }
 
     /// <summary>
     /// Evaluate every DataAnnotations attribute of every property of <paramref name="instance"/>, recording one

@@ -153,7 +153,7 @@ public class ReportExportGenerator : IGenerator
             w.Line("/// <summary>The exported field names, in column order: the CSV header row.</summary>");
             w.Line("public static readonly IReadOnlyList<string> Columns =");
             w.Open("[");
-            foreach (var f in fields) w.Line($"\"{f.Name}\",");
+            foreach (var f in fields) w.Line($"\"{CSharpNaming.FieldNamesOf(f, ctx.Config).JsonLit}\",");
             w.Close("];");
             w.Blank();
             w.Line("/// <summary>One row's cells in wire form, in <see cref=\"Columns\"/> order.</summary>");
@@ -206,6 +206,16 @@ public class ReportExportGenerator : IGenerator
             w.Open("[");
             foreach (var f in fields) w.Line($"\"{f.Name}\",");
             w.Close("];");
+            var hasJsonRename = fields.Any(f => f.JsonName is not null);
+            if (hasJsonRename)
+            {
+                w.Blank();
+                w.Line("/// <summary>The derived JSON wire names, in derived-field order: the CSV header row.</summary>");
+                w.Line("public static readonly IReadOnlyList<string> CsvColumns =");
+                w.Open("[");
+                foreach (var f in fields) w.Line($"\"{CSharpNaming.FieldNamesOf(f, ctx.Config).JsonLit}\",");
+                w.Close("];");
+            }
             w.Blank();
             w.Line("/// <summary>One row's cells in wire form, in <see cref=\"Columns\"/> order.</summary>");
             w.Line($"public static {cell}[] Cells({cls} row) =>");
@@ -217,7 +227,7 @@ public class ReportExportGenerator : IGenerator
             w.Line("/// <summary>Writes the rows as RFC 4180 CSV.</summary>");
             w.Line($"public static void WriteCsv(TextWriter writer, IEnumerable<{cls}> rows) =>");
             using (w.Hanging())
-                w.Line($"{writer}.WriteCsv(writer, Columns, rows.Select(Cells));");
+                w.Line($"{writer}.WriteCsv(writer, {(hasJsonRename ? "CsvColumns" : "Columns")}, rows.Select(Cells));");
             w.Blank();
             w.Line("/// <summary>Writes the rows as XML.</summary>");
             w.Line($"public static void WriteXml(TextWriter writer, IEnumerable<{cls}> rows) =>");
@@ -267,6 +277,20 @@ public readonly record struct ReportExportCell(string? Value, bool IsText);
 """);
         using (w.Braced("public static class ReportExportWriter"))
         {
+            var hasProvided = ProvidedJsonNames.Needed(ctx.Root);
+            var fx = CSharpNaming.FrameworkPrefix(ctx.Config);
+            var providedDecl = hasProvided
+                ? $$"""
+
+    private static readonly {{fx}}System.Text.Json.JsonSerializerOptions CellJsonOptions = new()
+    {
+        TypeInfoResolver = new {{fx}}System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver
+        {
+            Modifiers = { {{ProvidedJsonNames.Ref(ctx.Config)}}.Apply },
+        },
+    };
+"""
+                : "";
             w.Text($$"""
     /// <summary>Start the CSV with a UTF-8 byte order mark. Flip it here, or regenerate with <c>CsvBom = true</c>.</summary>
     public static readonly bool ExportCsvBom = {{Literal(CsvBom)}};
@@ -276,7 +300,7 @@ public readonly record struct ReportExportCell(string? Value, bool IsText);
 
     /// <summary>Write a null field as an empty element carrying <c>xsi:nil="true"</c> (and declare <c>xmlns:xsi</c> on the root) instead of as a bare empty element.</summary>
     public static readonly bool XmlNil = {{Literal(XmlNulls == ReportExportXmlNulls.Nil)}};
-
+{{providedDecl}}
     private const string XsiNamespace = "http://www.w3.org/2001/XMLSchema-instance";
 
     /// <summary>The wire form of a row property: currency as integer minor units, a date as <c>YYYY-MM-DD</c>, a timestamp as UTC with <c>Z</c>, {{(durations ? DurationDoc : "")}}a boolean as <c>true</c>/<c>false</c>, a null as null.</summary>
@@ -299,8 +323,11 @@ public readonly record struct ReportExportCell(string? Value, bool IsText);
             case IPAddress ip: return new(ip.ToString(), false);
 """);
                 if (durations) w.Line(DurationCase);
+                var serializeCall = hasProvided
+                    ? $"{fx}System.Text.Json.JsonSerializer.Serialize(value, CellJsonOptions)"
+                    : $"{fx}System.Text.Json.JsonSerializer.Serialize(value)";
                 w.Text($$"""
-            case IEnumerable: return new({{CSharpNaming.FrameworkPrefix(ctx.Config)}}System.Text.Json.JsonSerializer.Serialize(value), false);
+            case IEnumerable: return new({{serializeCall}}, false);
             case IFormattable f: return new(f.ToString(null, CultureInfo.InvariantCulture), false);
             default: return new(Convert.ToString(value, CultureInfo.InvariantCulture), true);
 """);

@@ -102,7 +102,9 @@ public static class SerializerKeys
     public static void StripBody(JsonNode? node, object? body, bool envelope, JsonSerializerOptions options, IReadOnlyCollection<string> clrNames)
     {
         var keys = KeysOf(body, envelope, options, clrNames);
-        Strip(envelope ? EnvelopeRows(node, body, options) : node, keys, clrNames);
+        // When KeysOf resolved the exact wire keys from the serializer contract, strip ONLY those
+        // keys so a credential's CLR/model name never collides with a non-secret field's @jsonName.
+        Strip(envelope ? EnvelopeRows(node, body, options) : node, keys, keys.Count > 0 ? null : clrNames);
     }
 
     // The rows array of a serialized { rows, total } envelope, found under the key the serializer's contract

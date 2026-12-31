@@ -194,9 +194,12 @@ public class ServiceRoutesGenerator : IGenerator
     /// projection answered here strips what its own routes strip. Empty when there are none.</summary>
     protected virtual string Omitted(DeclaredOperation op, GenContext ctx)
     {
-        // The CLR property, then the field name: SerializerKeys also removes a key that spells it.
+        // The CLR property (what SerializerKeys.KeysOfType matches in the serializer contract);
+        // when @jsonName is absent, keep both CLR property and wire name (equal ignoring case unless renamed).
         var names = op.Output is null ? [] : SentSecrets.HiddenFields(op.Output, ctx.Root)
-            .SelectMany(f => new[] { CSharpNaming.PropertyName(f, ctx.Config), CSharpNaming.JsonName(f) })
+            .SelectMany(f => f.JsonName is not null
+                ? new[] { CSharpNaming.PropertyName(f, ctx.Config) }
+                : new[] { CSharpNaming.PropertyName(f, ctx.Config), CSharpNaming.JsonName(f) })
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         return names.Count == 0 ? "" : $", [{string.Join(", ", names.Select(Literal))}]";
     }
