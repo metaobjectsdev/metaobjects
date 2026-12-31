@@ -49,7 +49,7 @@ const readerTool = (p: Project): string => (reader(p) === undefined ? "" : reade
 const loginPlaces = (e: RailwayEnvironment): SecretPlace[] => e.databases.flatMap((d) => d.logins.flatMap((l) => (l.password.kind === "copy" ? [l.password.from] : [])));
 const copyPlaces = (e: RailwayEnvironment): SecretPlace[] => e.services.flatMap((s) => s.variables.flatMap((v) => (v.copy === undefined ? [] : [v.copy])));
 /** The lines that read the keys kept in private files, for one script. */
-const filled = (script: string, p: Project, places: (e: RailwayEnvironment) => SecretPlace[]): string[] => fileKeys(script, p.environments.map((e) => ({ name: e.name, places: places(e) })));
+const filled = (script: string, p: Project, places: (e: RailwayEnvironment) => SecretPlace[], when?: string): string[] => fileKeys(script, p.environments.map((e) => ({ name: e.name, places: places(e) })), when);
 const provisions = (p: Project): boolean => p.environments.some((e) => e.databases.some((d) => d.script !== undefined));
 const uploaded = (s: Service): s is Service & { readonly source: { readonly upload: string } } => s.source !== undefined && "upload" in s.source;
 /** The one script that says which release this is, from a project's directory (`deploy/<platform>/<slug>`). */
@@ -180,7 +180,7 @@ function provisionSh(project: Project, dir: string): string {
     ),
     "PASSWORDS=0",
     ...flags(s, { "--passwords": "PASSWORDS=1" }),
-    ...filled("provision", project, loginPlaces),
+    ...filled("provision", project, loginPlaces, '[ "$PASSWORDS" = 1 ]'),
     "",
     ...LINK,
     "",
@@ -267,6 +267,7 @@ function provisionSh(project: Project, dir: string): string {
 function syncSecretsSh(project: Project, dir: string): string {
   const s: Script = { project, file: FILE_SYNC_SECRETS, dir, args: "<environment> [--dry-run]" };
   const keysAxi = reader(project) === READER_KEYS_AXI;
+  const files = filled("sync-secrets", project, copyPlaces, '[ "$DRY_RUN" != 1 ]');
   return text([
     ...head(
       s,
@@ -289,7 +290,7 @@ function syncSecretsSh(project: Project, dir: string): string {
     ),
     "DRY_RUN=0",
     ...flags(s, { "--dry-run": "DRY_RUN=1" }),
-    ...filled("sync-secrets", project, copyPlaces),
+    ...files,
     "",
     ...LINK,
     "",
@@ -319,7 +320,7 @@ function syncSecretsSh(project: Project, dir: string): string {
                 "",
                 "# copy_if_set <KEY> <service> <railway environment> <VARIABLE>: for a key the app starts without",
                 "copy_if_set() {",
-                '  if [ -n "${!1:-}" ]; then copy "$@"; else echo "skipped $1 for service $2 ($3): it is not set, and the app starts without it. What Railway has stays"; fi',
+                `  if ${files.length === 0 ? "" : '[ "$DRY_RUN" = 1 ] || '}[ -n "\${!1:-}" ]; then copy "$@"; else echo "skipped $1 for service $2 ($3): it is not set, and the app starts without it. What Railway has stays"; fi`,
                 "}",
               ]
             : []),

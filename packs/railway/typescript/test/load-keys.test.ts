@@ -159,6 +159,18 @@ test("sync-secrets.sh takes the same keys from a private file, and passes on onl
   expect(r.piped + r.output + r.calls).not.toMatch(/SOMEONE_ELSES|not-ours/);
 });
 
+test("a run that uses no key value needs no private file", () => {
+  rmSync(FILE, { force: true });
+  const dry = run("local", "sync-secrets.sh", ["production", "--dry-run"]);
+  expect({ status: dry.status, piped: dry.piped }).toEqual({ status: 0, piped: "" });
+  expect(dry.output).toContain("would copy HORN_ECHO");
+  expect(dry.output).not.toContain("skipped");
+  expect(run("local", "provision.sh", ["production"])).toMatchObject({ status: 0 });
+  const passwords = run("local", "provision.sh", ["production", "--passwords"]);
+  expect(passwords.status).not.toBe(0);
+  expect(passwords.output).toContain(FILE);
+});
+
 test("sync-secrets.sh refuses a file others can read, and names a key the file lacks", () => {
   keyFile(KEYS, 0o644);
   const open = run("local", "sync-secrets.sh", ["production"]);

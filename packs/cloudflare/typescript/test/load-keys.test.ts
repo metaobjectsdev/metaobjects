@@ -177,6 +177,11 @@ test("the token and the keys come from private files just as well, and a file ot
   expect(r.piped).toBe(run(infisical, `${TRIPS_DIR}/deploy.sh`, ["production"], KEYS).piped);
   expect(r.output + r.calls + r.piped).not.toMatch(/SOMEONE_ELSES|not-ours|a-token/);
   expect(r.output + r.calls).not.toContain(VALUE);
+  rmSync(keys);
+  const dry = run(dir, `${TRIPS_DIR}/sync-secrets.sh`, ["production", "--dry-run"]);
+  expect({ status: dry.status, calls: dry.calls }).toEqual({ status: 0, calls: "" });
+  expect(dry.output).toContain("would copy HORN_ECHO");
+  writeFileSync(keys, `${Object.entries(rest).map(([k, v]) => `${k}=${v}`).join("\n")}\n`, { mode: 0o600 });
   for (const [script, file] of [["deploy.sh", keys], ["wrangler.sh", tokens]] as const) {
     chmodSync(file, 0o644);
     const open = run(dir, `${TRIPS_DIR}/${script}`, script === "deploy.sh" ? ["production"] : ["production", "whoami"]);

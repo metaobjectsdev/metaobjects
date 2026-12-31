@@ -136,17 +136,16 @@ const fileCalls = (places: readonly SecretPlace[]): string[] => filesOf(places).
  * Lines of a bash script that put the keys of its private files into its own environment, not exported, before it
  * reads any: nothing when no key is in one, so other scripts stay as they are. `$ENVIRONMENT` picks the
  * environment. A file that others can read stops the script; a key that is not there is named and left unset, which
- * whatever needs it then reports.
+ * whatever needs it then reports. With `when`, a shell test, the files are read only where it holds.
  */
-export function fileKeys(script: string, environments: readonly { readonly name: string; readonly places: readonly SecretPlace[] }[]): string[] {
+export function fileKeys(script: string, environments: readonly { readonly name: string; readonly places: readonly SecretPlace[] }[], when?: string): string[] {
   const calls = environments.map((e) => ({ name: e.name, lines: fileCalls(e.places) })).filter((e) => e.lines.length > 0);
   if (calls.length === 0) return [];
+  const read = ['case "$ENVIRONMENT" in', ...calls.flatMap((e) => [`  ${word(e.name)})`, ...e.lines.map((l) => `    ${l}`), "    ;;"]), "esac"];
   return [
     "",
     ...fileFunctions(`echo "${script}: $1" >&2; exit 1`, `echo "${script}: $mo_what is not in $mo_from, store $mo_store" >&2`),
-    'case "$ENVIRONMENT" in',
-    ...calls.flatMap((e) => [`  ${word(e.name)})`, ...e.lines.map((l) => `    ${l}`), "    ;;"]),
-    "esac",
+    ...(when === undefined ? read : [`if ${when}; then`, ...read.map((l) => `  ${l}`), "fi"]),
     "",
   ];
 }

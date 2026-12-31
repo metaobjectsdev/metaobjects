@@ -54,8 +54,8 @@ const copyPlaces = (e: SiteEnvironment): SecretPlace[] => e.secrets.flatMap((v) 
 /** A key a script reads, as its arguments: with keys-axi, where to read it, then its name. */
 const placeArgs = (p: SecretPlace): string => (p.reader === READER_KEYS_AXI ? `${sh(p.project)} ${sh(p.env)} ${p.key}` : p.key);
 /** The lines that read the keys kept in private files, for one script. */
-const filled = (script: string, environments: readonly SiteEnvironment[], places: (e: SiteEnvironment) => SecretPlace[]): string[] =>
-  fileKeys(script, environments.map((e) => ({ name: e.name, places: places(e) })));
+const filled = (script: string, environments: readonly SiteEnvironment[], places: (e: SiteEnvironment) => SecretPlace[], when?: string): string[] =>
+  fileKeys(script, environments.map((e) => ({ name: e.name, places: places(e) })), when);
 const tokens = (s: Site): SecretPlace[] => s.environments.map((e) => e.token);
 const kind = (s: Site): string => (pages(s) ? "Pages project" : "Worker");
 const names = (s: Site): string => [...new Set(s.environments.map((e) => e.cfName))].join(", ");
@@ -210,6 +210,7 @@ function syncSecretsSh(s: Site, p: Paths): string {
   const source = keysAxi ? "its store" : "this script's environment";
   // An empty value is copied as it is, unless the settings ask that every required key is there.
   const set = s.environments.some((e) => e.required.length > 0) ? ":-" : "+set";
+  const files = filled("sync-secrets", s.environments, copyPlaces, '[ "$DRY_RUN" != 1 ]');
   return text([
     ...head(
       s,
@@ -230,7 +231,7 @@ function syncSecretsSh(s: Site, p: Paths): string {
     ),
     "DRY_RUN=0",
     ...flags(usage, { "--dry-run": "DRY_RUN=1" }),
-    ...filled("sync-secrets", s.environments, copyPlaces),
+    ...files,
     ...(keysAxi
       ? [
           KEYS_AXI,
@@ -277,7 +278,7 @@ function syncSecretsSh(s: Site, p: Paths): string {
                 "",
                 "# copy_if_set <KEY> <the rest as copy takes it>: for a key the app runs without",
                 "copy_if_set() {",
-                '  if [ -n "${!1:-}" ]; then copy "$@"; else echo "skipped $1: it is not set, and the app runs without it. What Cloudflare has stays"; fi',
+                `  if ${files.length === 0 ? "" : '[ "$DRY_RUN" = 1 ] || '}[ -n "\${!1:-}" ]; then copy "$@"; else echo "skipped $1: it is not set, and the app runs without it. What Cloudflare has stays"; fi`,
                 "}",
               ]
             : []),
