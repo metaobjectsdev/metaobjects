@@ -10,6 +10,7 @@
 // (test → metadata → packages → typescript → repo-root).
 
 import { expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { join } from "node:path";
 import {
 	discoverFixtures,
@@ -53,5 +54,6 @@ for (const fix of fixtures) {
 			throw new Error(`${fix.name} [${status}]: ${problems.join("; ")}`);
 		}
 		expect(["pass", "known-gap"]).toContain(status);
+		if (status === "pass") proveCase(`conformance/${fix.name}`);
 	});
 }

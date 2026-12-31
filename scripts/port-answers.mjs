@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Every language has an answer for every feature (ADR-0077).
+// Every language has an answer for every feature (ADR-0078).
 //
 // The capability list (agent-context/shared/capabilities.yaml) names, per feature, the shared test
 // cases that prove it (`proof`) and, per language, why a case is not proved (`gaps`). A test runner
@@ -44,16 +44,18 @@ const PROOF_FILE = ".tsv";
 const COMMENT = "$comment";
 
 /**
- * @typedef {{ state?: string, why?: string, instead?: string, without?: string[], through?: string }} Gap
- * @typedef {{ id: string, capability: string, cases: string[], gaps: Record<string, Gap> }} Row
+ * @typedef {{ state?: string, why?: string, instead?: string, without?: string[], through?: string, cases?: string[] }} Gap
+ * `cases` is the ones a `through` gap takes from the other language's run; without it, all of them.
+ * `ungenerated` is the languages that ship none of the feature's generators.
+ * @typedef {{ id: string, capability: string, cases: string[], gaps: Record<string, Gap>, ungenerated?: string[] }} Row
  * @typedef {{ state: string, problem?: undefined } | { problem: string, state?: undefined }} Answer
  */
 
 /** @param {string} path */
 const withoutExtension = (path) => path.replace(/\.(json|ya?ml)$/, "");
 
-/** @param {string} glob */
-const globPattern = (glob) =>
+/** `*` stands for any text. @param {string} glob */
+export const globPattern = (glob) =>
   new RegExp(`^${glob.split(WILDCARD).map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`);
 
 /**
@@ -171,8 +173,13 @@ export function unnamedFolders(fixtures, patterns, exempt) {
 export function gapProblems(id, language, gap) {
   if (gap.state === WORKS) return [`${id}: "${WORKS}" cannot be written for ${language}. Only a test run gives that answer.`];
   if (gap.through !== undefined) {
-    if (language === THROUGH.from && gap.through === THROUGH.to) return [];
-    return [`${id}: only ${THROUGH.from} may answer through ${THROUGH.to}, not ${language} through ${gap.through}`];
+    if (language !== THROUGH.from || gap.through !== THROUGH.to) {
+      return [`${id}: only ${THROUGH.from} may answer through ${THROUGH.to}, not ${language} through ${gap.through}`];
+    }
+    if (gap.state === undefined) return [];
+    if (gap.cases === undefined) return [`${id}: ${language} answers through ${gap.through} and has a state too, so it must name the cases it takes`];
+  } else if (gap.cases !== undefined) {
+    return [`${id}: only a gap that answers through ${THROUGH.to} may list cases (${language})`];
   }
   /** @type {string[]} */
   const problems = [];
@@ -187,13 +194,19 @@ export function gapProblems(id, language, gap) {
 }
 
 /**
- * One feature's answer in one language that ran.
- * @param {{ id: string, language: string, cases: string[], passed: ReadonlySet<string>, gap?: Gap | undefined }} input
+ * One feature's answer in one language that ran. A language that ships none of the feature's
+ * generators needs a gap even when every case passed: those cases reach it some other way, such as
+ * the loader accepting the words.
+ * @param {{ id: string, language: string, cases: string[], passed: ReadonlySet<string>, gap?: Gap | undefined, ungenerated?: boolean }} input
  * @returns {Answer}
  */
-export function answerFor({ id, language, cases, passed, gap }) {
+export function answerFor({ id, language, cases, passed, gap, ungenerated = false }) {
   const notRun = cases.filter((c) => !passed.has(c));
   const count = `${cases.length - notRun.length} of ${cases.length} shared cases passed in ${language}`;
+  if (ungenerated && gap?.state !== PARTLY) {
+    if (gap === undefined) return { problem: `${id}: no answer for ${language}. It ships none of the feature's generators. Write why not under gaps.` };
+    return { state: gap.state ?? "" };
+  }
   if (gap === undefined) {
     if (notRun.length === 0) return { state: WORKS };
     return { problem: `${id}: no answer for ${language}. ${count}, first not run: ${notRun[0]}. Run them, or write why not under gaps.` };
@@ -224,19 +237,26 @@ export function joinAnswers(rows, passed, ran) {
   const answers = new Map();
   /** @type {string[]} */
   const unjoined = [];
-  for (const { id, cases, gaps } of rows) {
+  for (const { id, cases, gaps, ungenerated = [] } of rows) {
     if (cases.length === 0) { unjoined.push(id); continue; }
     /** @type {Record<string, string>} */
     const states = {};
+    /** @param {string} language @param {Gap} [gap] @param {string[]} [borrowed] */
+    const judge = (language, gap, borrowed = []) => answerFor({
+      id, language, cases, passed: new Set([...(passed.get(language) ?? none), ...borrowed]), gap, ungenerated: ungenerated.includes(language),
+    });
     for (const language of ran) {
       const gap = gaps[language];
-      if (gap?.through !== undefined) {
-        const base = passed.get(gap.through) ?? none;
-        if (cases.every((c) => base.has(c))) states[language] = WORKS;
-        else problems.push(`${id}: ${language} answers through ${gap.through}, whose own proof is not complete.`);
+      const source = gap?.through;
+      if (source !== undefined && gap?.cases === undefined) {
+        const base = judge(source, gaps[source]);
+        if (base.problem === undefined) states[language] = base.state;
+        else problems.push(`${id}: ${language} answers through ${source}, which has no right answer itself.`);
         continue;
       }
-      const answer = answerFor({ id, language, cases, passed: passed.get(language) ?? none, gap });
+      const own = gap?.state === undefined ? undefined : gap;
+      const borrowed = source === undefined ? [] : (gap?.cases ?? []).filter((c) => passed.get(source)?.has(c));
+      const answer = judge(language, own, borrowed);
       if (answer.problem !== undefined) problems.push(answer.problem);
       else states[language] = answer.state;
     }

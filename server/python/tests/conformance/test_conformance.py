@@ -264,5 +264,6 @@ def test_conformance(fix: Fixture) -> None:
     passed, detail = _run_checks(fix)
     status = classify(passed, fix.name)
     assert status in ("pass", "known-gap"), f"{fix.name} [{status}]: {detail}"
-    if status == "pass":
+    # A layout-only case (``expected-paths.json``) pins another tool's output, not a load.
+    if status == "pass" and not (fix.dir / "expected-paths.json").is_file():
         prove_case(f"conformance/{fix.name}")

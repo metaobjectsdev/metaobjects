@@ -6,6 +6,7 @@
 // setting. Every generated tree is compiled with the TypeScript compiler.
 
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -145,6 +146,7 @@ describe("dependency conformance: the codegen arm", () => {
         } finally {
           await rm(root, { recursive: true, force: true });
         }
+        proveCase(`dependency-conformance/cases#${c.name}`);
       });
     }
   }
@@ -188,6 +190,7 @@ describe("dependency conformance: the codegen arm", () => {
       } finally {
         await rm(root, { recursive: true, force: true });
       }
+      proveCase(`dependency-conformance/cases#${c.name}`);
     });
   }
 

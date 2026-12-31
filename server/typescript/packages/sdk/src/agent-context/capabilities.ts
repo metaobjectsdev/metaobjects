@@ -75,7 +75,7 @@ export interface CapabilityRow {
   notAGap?: boolean;
   /** The requirements-ledger nodes the row covers (a node name, or a dotted suffix of its address). */
   requirements?: string[];
-  /** The shared test cases that prove it (ADR-0077), as patterns under `fixtures/`. */
+  /** The shared test cases that prove it (ADR-0078), as patterns under `fixtures/`. */
   proof?: string[];
   /** Why a language does not pass them all, keyed by language or a comma-separated list. */
   gaps?: Record<string, unknown>;

@@ -618,7 +618,7 @@ jobs:
         run: scripts/ci-local.sh --only packs --only estate --strict-toolchains
 
   # Joins the proof lines the lanes uploaded with the one list of what each language can do
-  # (ADR-0077), as pr-ci.yml's final job does. A release needs this job green in a run where
+  # (ADR-0078), as pr-ci.yml's final job does. A release needs this job green in a run where
   # every lane ran (scripts/answers-release-gate.mjs).
   answers:
     needs: [detect, ts-fast, ts-unit, ts-slow, java-slow, python, csharp, rust]

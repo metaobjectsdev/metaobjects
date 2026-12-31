@@ -1,4 +1,4 @@
-"""The proof line a shared test case leaves when it passed (ADR-0077).
+"""The proof line a shared test case leaves when it passed (ADR-0078).
 
 Call after the case's last assertion, and never for a case that was skipped or is on a list of
 known failures. With ``MO_CI_PROOF_DIR`` unset, as in a hand-run test, nothing is written.

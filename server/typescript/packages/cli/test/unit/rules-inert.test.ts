@@ -20,6 +20,7 @@
 // its own for the model with it, so it adds files and moves none.
 
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
@@ -320,6 +321,7 @@ describe("ADR-0066 the business-rules vocabulary is inert in every generator and
       delete expected[p];
     }
     expect(actual).toEqual(expected);
+    proveCase("codegen-noop/rules");
   });
 
   test("migrate's expected schema is the same", () => {

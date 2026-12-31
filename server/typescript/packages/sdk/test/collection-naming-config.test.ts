@@ -3,6 +3,7 @@
 // one when the file is read, and the loaded root carries the selection to `collectionNameOf`.
 
 import { afterEach, describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -53,6 +54,7 @@ describe("naming.collections", () => {
     const corpus = JSON.parse(readFileSync(PLURALS, "utf8")) as { cases: { name: string; apiPlural: string }[] };
     expect(corpus.cases.length).toBeGreaterThan(0);
     for (const c of corpus.cases) expect([c.name, pluralizer("standard")(c.name)]).toEqual([c.name, c.apiPlural]);
+    proveCase("naming-conformance/already-plural-pluralize");
   });
 
   test("the config reads a built-in and the root carries it to collectionNameOf", async () => {

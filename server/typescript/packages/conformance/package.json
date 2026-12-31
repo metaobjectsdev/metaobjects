@@ -10,6 +10,11 @@
       "bun": "./src/index.ts",
       "types": "./src/index.ts",
       "default": "./dist/index.js"
+    },
+    "./proof": {
+      "bun": "./src/proof.ts",
+      "types": "./src/proof.ts",
+      "default": "./dist/proof.js"
     }
   },
   "bin": { "conformance": "./bin/conformance.ts" },

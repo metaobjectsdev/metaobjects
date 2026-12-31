@@ -58,6 +58,16 @@ filter parsing beside generated routes, a hand parser for a responding `template
 | MySQL as a codegen dialect | TypeScript | C#, Java, Kotlin, Python, Rust | `meta migrate` does not own a MySQL schema in any port; the project keeps the DDL. |
 | MySQL in the runtime data-access tier | TypeScript, Java, Kotlin, Python | C#, Rust | C# has no ObjectManager: its generated EF Core code reaches MySQL through the project's EF provider. Rust's store crates run on Postgres and SQLite only, so a hand-written MySQL data-access layer there is expected. |
 | Cloudflare D1 as a migration target | TypeScript | C#, Java, Kotlin, Python, Rust | Codegen's `dialect` is `sqlite` for D1 (`d1` is refused there); `migrate.dialect: "d1"` targets it. Do NOT recommend porting D1 support to other languages. |
+| A second check of the stored row before a guarded write (`rowCheck`) | TypeScript | C#, Java, Kotlin, Python, Rust | Only TypeScript generates it. Every other port refuses the setting, so the check belongs in the application's own policy there. |
+| Tenant scoping of generated reads and writes (the `tenancy` block) | TypeScript | C#, Java, Kotlin, Python, Rust | Only TypeScript generates it. Every other port refuses a model with a `tenancy` block, so hand-written tenant filters are expected there. |
+| Database CHECK constraints from the model's validators | TypeScript, C# | Java, Kotlin, Python, Rust | `meta migrate` writes the constraints for a database any port uses; a port that declares no constraint in its own generated model is not a finding. |
+| The column length of an enum stored as text (`enums.maxLength`) | TypeScript, C#, Java, Kotlin, Rust | Python | Python generates no table definition, so the length lives in the project's own migrations. |
+| A project template that reads the documentation view, with pages and assets | TypeScript | C#, Java, Kotlin, Python, Rust | Run the template with the Node `meta` CLI, which reads the same model. |
+| Reading a published model from a package manager (`verify --deps`) | TypeScript | C#, Java, Kotlin, Python, Rust | Run `npx meta deps sync` and `npx meta deps check`. The port's own check compares a dependency it can reach by `path`, and reads the committed snapshot of any other. |
+| One layout for every model file (`fmt`) | TypeScript, C#, Java, Kotlin, Python | Rust | Run `npx meta fmt`: a model file reads the same in every language. |
+| Rewriting a model that an older release accepted (`meta upgrade`) | TypeScript | C#, Java, Kotlin, Python, Rust | Run `npx meta upgrade`: a model file reads the same in every language. |
+| Advice in `verify` about names and deprecations in the model | TypeScript, C# | Java, Kotlin, Python, Rust | Run `npx meta verify`: the advice is about the model, not about one language's code. |
+| Advice in `verify` about a hidden field the API still accepts | TypeScript | C#, Java, Kotlin, Python, Rust | Run `npx meta verify`: the advice is about the model, not about one language's code. |
 
 ## Never in any port
 

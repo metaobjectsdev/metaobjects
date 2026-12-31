@@ -10,7 +10,7 @@ name: pr-ci
 # sidecar: ts-slow, java, python and csharp, which run the docker half), so a local run
 # is the same check. Change a check in the script, never here.
 #
-# EVERY LANGUAGE ANSWERS (ADR-0077): each lane uploads the shared cases that passed in it,
+# EVERY LANGUAGE ANSWERS (ADR-0078): each lane uploads the shared cases that passed in it,
 # and the final job joins them with agent-context/shared/capabilities.yaml through
 # scripts/port-answers.mjs. A feature one language has no passing case for, and no written
 # gap, stops the pull request.

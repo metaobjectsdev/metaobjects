@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The answers release gate (ADR-0077): a FINAL version is not released unless one passing run of
+ * The answers release gate (ADR-0078): a FINAL version is not released unless one passing run of
  * the full checks compared every language with the one list of what each language can do.
  *
  *   node scripts/answers-release-gate.mjs 1.5.0      # exit 1 and say why, or exit 0
@@ -76,7 +76,7 @@ export function answersReleaseRefusal(version, { sha, ref, commits, jobs }) {
   const why = run === undefined ? "the run is gone" : fullRunRefusal(jobs(run.databaseId));
   if (why === null) return null;
   return [
-    `${version} is a final release, and no passing run compared all six languages (ADR-0077).`,
+    `${version} is a final release, and no passing run compared all six languages (ADR-0078).`,
     `  local-ci is green on ${green.green.slice(0, 9)}, but not as a full run: ${why}`,
     ...(run === undefined ? [] : [`  run: ${run.url}`]),
     "  Start a full run on this commit and wait for it to pass:",

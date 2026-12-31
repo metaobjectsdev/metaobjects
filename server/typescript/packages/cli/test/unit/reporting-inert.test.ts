@@ -43,6 +43,7 @@
 // the served report's list hook. Everything else is byte-identical.
 
 import { describe, test, expect, beforeAll } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { mkdtempSync, mkdirSync, copyFileSync, rmSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
@@ -473,6 +474,7 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
     // In the full suite the barrel re-exports the report's modules.
     expect(actual[BARREL]).toContain("StoreTotals");
     expect(expected[BARREL]).not.toContain("StoreTotals");
+    proveCase("codegen-noop/reporting");
   });
 });
 

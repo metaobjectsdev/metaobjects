@@ -282,7 +282,7 @@ const ciVerdict = findGreen(headSha, branch, ciReader);
 if ("refusal" in ciVerdict) die(ciVerdict.refusal);
 ok(`local-ci: green on ${ciVerdict.green.slice(0, 9)}${ciVerdict.green === headSha ? "" : " (version commits follow it)"}`);
 // A green run can have left languages out. A final version needs one that ran all six and compared
-// them with the one list of what each language can do (ADR-0077).
+// them with the one list of what each language can do (ADR-0078).
 const answersRefusal = answersReleaseRefusal(VERSION, { sha: headSha, ref: branch, commits: ciReader, jobs: readJobs });
 if (answersRefusal !== null) die(answersRefusal);
 

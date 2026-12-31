@@ -20,6 +20,8 @@ from pathlib import Path
 
 from metaobjects import cli
 
+from tests.proof import prove_case
+
 
 def _repo_root() -> Path:
     """Walk up to the dir holding both ``fixtures/`` and ``server/``."""
@@ -92,3 +94,4 @@ def test_python_api_docs_paths_and_back_links_match_shared_manifest(tmp_path: Pa
             f"(https://docs.example.test/model/{unit['modelPath']})"
         )
         assert expected in contents, contents
+    prove_case("conformance/api-docs-cross-port")

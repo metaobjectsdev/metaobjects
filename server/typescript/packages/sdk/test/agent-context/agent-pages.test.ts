@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -18,6 +19,7 @@ describe("agent-pages-pointer corpus", () => {
       const dir = join(CASES, name);
       const section = renderAgentPagesSection(TEMPLATE, wiredAgentPages(dir));
       expect(section).toBe(readFileSync(join(dir, "expected-section.md"), "utf8"));
+      proveCase(`agent-pages-pointer/cases/${name}`);
     });
   }
 });

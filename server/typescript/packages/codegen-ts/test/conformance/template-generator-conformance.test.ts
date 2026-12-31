@@ -6,6 +6,7 @@
 // emitted file equals expected/<outputPath> byte-for-byte.
 
 import { describe, test, expect } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import { InMemoryProvider, type RenderFormat } from "@metaobjectsdev/render";
@@ -97,6 +98,7 @@ describe("template-generator conformance corpus", () => {
       const walk = JSON.parse(readFileSync(join(dir, "walk.json"), "utf8")) as WalkEntry[];
       const expected = collectExpectedFiles(dir);
 
+      const proved = proveTogether(`render-conformance/template-generator/${name}`, 1 + walk.length);
       test("emits exactly the files declared in walk.json", async () => {
         const provider = new InMemoryProvider({ "conformance/template": tpl });
         const root = buildRootFromMeta(meta);
@@ -117,6 +119,7 @@ describe("template-generator conformance corpus", () => {
         const emittedPaths = files.map((f) => f.path).sort();
         const expectedPaths = walk.map((w) => w.outputPath).sort();
         expect(emittedPaths).toEqual(expectedPaths);
+        proved();
       });
 
       for (const w of walk) {
@@ -136,6 +139,7 @@ describe("template-generator conformance corpus", () => {
           const exp = expected.get(w.outputPath);
           expect(exp).toBeDefined();
           expect(emitted!.content).toBe(exp!);
+          proved();
         });
       }
     });

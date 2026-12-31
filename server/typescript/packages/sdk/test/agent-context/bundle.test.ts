@@ -12,7 +12,7 @@ const source = join(pkgDir, "../../../..", "agent-context");
 // What an install never reads: the skill eval harness, and the three inputs of the repo-only
 // shared-content build. Written out here, apart from the script, so a wrong edit to the script's
 // list fails this test instead of being accepted by it.
-const EXPECTED_EXCLUDED = ["evals", "shared/capabilities.yaml", "shared/claim-allowlist.yaml", "shared/guidance-allowlist.yaml"];
+const EXPECTED_EXCLUDED = ["evals", "shared/capabilities.yaml", "shared/claim-allowlist.yaml", "shared/guidance-allowlist.yaml", "shared/generated/port-answers.json"];
 // What an install does read (`meta init` and the assembler), so the bundle must ship it.
 const INSTALL_READS = [
   "shared/generated/capabilities.json",

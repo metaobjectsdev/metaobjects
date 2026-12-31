@@ -594,7 +594,10 @@ fn metamodel_corpus() {
         let listed = ledger.contains(&name);
         match (failures.is_empty(), listed) {
             (true, false) => {
-                proof::prove(&format!("conformance/{name}"));
+                // A layout-only case (`expected-paths.json`) pins another tool's output, not a load.
+                if !dir.join("expected-paths.json").is_file() {
+                    proof::prove(&format!("conformance/{name}"));
+                }
                 passed += 1;
             }
             (true, true) => fixed.push(name),

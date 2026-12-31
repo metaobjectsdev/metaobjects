@@ -1,4 +1,5 @@
 import { describe, it, expect } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import {
   toPascalColumn,
   applyColumnNamingStrategy,
@@ -380,11 +381,13 @@ describe("fixtures/naming-conformance/already-plural-pluralize.json", () => {
     cases: { name: string; apiPlural: string; legacyPlural: string }[];
   };
 
+  const proved = proveTogether("naming-conformance/already-plural-pluralize", cases.length);
   it.each(cases.map((c) => [c.name, c.apiPlural, c.legacyPlural] as const))(
     "%s -> api %s, legacy %s",
     (name, apiPlural, legacyPlural) => {
       expect(pluralize(name)).toBe(apiPlural);
       expect(pluralizeTableNameLegacy(name)).toBe(legacyPlural);
+      proved();
     },
   );
 });
@@ -401,10 +404,12 @@ describe("fixtures/naming-conformance/collection-segments.json", () => {
     cases: { name: string; collectionName?: string; pluralizer?: string; segment: string }[];
   };
 
+  const proved = proveTogether("naming-conformance/collection-segments", cases.length);
   it.each(cases.map((c) => [c.name, c.collectionName ?? null, c.pluralizer ?? null, c.segment] as const))(
     "%s (declared %s, pluralizer %s) -> %s",
     (name, declared, configured, segment) => {
       expect(collectionSegmentOf(name, declared ?? undefined, configured ?? undefined)).toBe(segment);
+      proved();
     },
   );
 });

@@ -12,6 +12,7 @@
 // typescript → server → repo-root).
 
 import { test, expect, beforeAll } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { join } from "node:path";
 import { loadDirectory } from "../src/loader/shortcuts.js";
 import type { MetaRoot } from "../src/shared/meta-root.js";
@@ -64,10 +65,12 @@ beforeAll(async () => {
 });
 
 // 1. instantiate-value -------------------------------------------------------
+const proved = proveTogether("object-model-conformance/meta", 7);
 test("scenario 1: instantiate-value → ValueObject with Person back-ref", () => {
   const inst = person.newInstance();
   expect(inst).toBeInstanceOf(ValueObject);
   expect((inst as ValueObject).getMetaData()).toBe(person);
+  proved();
 });
 
 // 2. scalar-round-trip -------------------------------------------------------
@@ -83,6 +86,7 @@ test("scenario 2: scalar round-trip via field setValue/getValue", () => {
   const age = ageField.getValue(inst);
   expect(age).toBe(36);
   expect(typeof age).toBe("number");
+  proved();
 });
 
 // 3. nested-object -----------------------------------------------------------
@@ -103,6 +107,7 @@ test("scenario 3: nested object round-trip with back-ref", () => {
   expect(address.getMetaField("street")!.getValue(gotHome)).toBe("1 Main");
   expect(address.getMetaField("city")!.getValue(gotHome)).toBe("Anytown");
   expect(gotHome.getMetaData()).toBe(address);
+  proved();
 });
 
 // 4. array-of-objects --------------------------------------------------------
@@ -128,6 +133,7 @@ test("scenario 4: array of objects round-trip with per-element back-refs", () =>
   expect(tag.getMetaField("label")!.getValue(gotTags[1]!)).toBe("b");
   expect((gotTags[0] as ValueObject).getMetaData()).toBe(tag);
   expect((gotTags[1] as ValueObject).getMetaData()).toBe(tag);
+  proved();
 });
 
 // 5. overflow ----------------------------------------------------------------
@@ -135,6 +141,7 @@ test("scenario 5: overflow key round-trips on a ValueObject", () => {
   const inst = person.newInstance() as ValueObject;
   inst.set("nickname", "Countess");
   expect(inst.get("nickname")).toBe("Countess");
+  proved();
 });
 
 // 6. bound-type --------------------------------------------------------------
@@ -193,6 +200,7 @@ test("scenario 6: registered native type instantiated + IO identical", () => {
 
   // does not leak into the default registry
   expect(person.newInstance()).toBeInstanceOf(ValueObject);
+  proved();
 });
 
 // 7. no-binding-fallback -----------------------------------------------------
@@ -200,4 +208,5 @@ test("scenario 7: no binding → ValueObject fallback", () => {
   const empty = new ObjectClassRegistry();
   expect(address.newInstance(empty)).toBeInstanceOf(ValueObject);
   expect(address.newInstance()).toBeInstanceOf(ValueObject);
+  proved();
 });

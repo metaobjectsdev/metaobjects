@@ -5,6 +5,7 @@
 // binds the pair under package-qualified local aliases, and the whole output type-checks.
 
 import { describe, test, expect, afterAll } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import ts from "typescript";
@@ -49,8 +50,10 @@ async function gen(outputLayout: "flat" | "package"): Promise<{ dir: string; fil
 }
 
 describe("xpkg-value-object-refs", () => {
+  const proved = proveTogether("codegen-conformance/xpkg-value-object-refs", 2);
   test("under the flat layout the same-named pairs share one module directory and are refused", async () => {
     await expect(gen("flat")).rejects.toThrow(new RegExp(`${ERR_NAME_COLLISION}.*"(Note|Summary)" in the module directory`));
+    proved();
   });
 
   test("under the package layout every file binds the pair under local aliases, and it type-checks", async () => {
@@ -79,5 +82,6 @@ describe("xpkg-value-object-refs", () => {
       // The routes import the adopter's db singleton and fastify, which this test does not provide.
       .filter((m) => !/'(\.\.\/)*\.?\/?db\.js'|'fastify'/.test(m));
     expect(diagnostics).toEqual([]);
+    proved();
   });
 });

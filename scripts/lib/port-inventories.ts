@@ -1,4 +1,4 @@
-// What a user can ask any of the six tools for, read from the code that answers (ADR-0077): the
+// What a user can ask any of the six tools for, read from the code that answers (ADR-0078): the
 // settings of `.metaobjects/config.json` and the commands of each language's tool. The other
 // inventories (generators, model words, shared test folders) are already files.
 import { readdirSync, readFileSync } from "node:fs";

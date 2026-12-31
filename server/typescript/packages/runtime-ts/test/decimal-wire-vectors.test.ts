@@ -5,6 +5,7 @@
 // same file.
 
 import { describe, test, expect } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -23,14 +24,17 @@ const vectors = JSON.parse(
 ) as Vectors;
 
 describe("decimal wire vectors (production helpers)", () => {
+  const provedFormat = proveTogether("decimal-wire/vectors#format", vectors.format.length);
   for (const v of vectors.format) {
     test(`format ${v.in} -> ${v.out}`, () => {
       expect(canonicalDecimal(v.in)).toBe(v.out);
       expect(DECIMAL_CANONICAL_RE.test(v.out)).toBe(true);
       // a driver's string goes through the same path
       expect(decimalToWire(v.in)).toBe(v.out);
+      provedFormat();
     });
   }
+  const provedParse = proveTogether("decimal-wire/vectors#parse", vectors.parse.length);
   for (const v of vectors.parse) {
     test(`parse ${v.json}`, () => {
       const parsed: unknown = JSON.parse(v.json);
@@ -41,18 +45,23 @@ describe("decimal wire vectors (production helpers)", () => {
       } else {
         expect(parseDecimalInput(parsed)).toBe(v.value as string);
       }
+      provedParse();
     });
   }
+  const provedFilterOperand = proveTogether("decimal-wire/vectors#filterOperand", vectors.filterOperand.length);
   for (const v of vectors.filterOperand) {
     test(`filter operand ${JSON.stringify(v.text)}`, () => {
       if (v.error === true) expect(parseDecimalOperand(v.text)).toBeUndefined();
       else expect(parseDecimalOperand(v.text)).toBe(v.value as string);
+      provedFilterOperand();
     });
   }
+  const provedDouble15 = proveTogether("decimal-wire/vectors#double15", vectors.double15.length);
   for (const v of vectors.double15) {
     test(`double15 ${v.double} -> ${v.out}`, () => {
       expect(decimalFromDouble15(Number(v.double))).toBe(v.out);
       expect(decimalToWire(Number(v.double))).toBe(v.out);
+      provedDouble15();
     });
   }
 });

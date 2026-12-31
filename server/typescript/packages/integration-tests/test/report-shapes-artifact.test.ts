@@ -8,6 +8,7 @@
 // Regenerate the artifact with: `bun run gen:report-shapes` (in this package).
 
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 import { InMemoryStringSource, MetaDataLoader } from "@metaobjectsdev/metadata";
 
@@ -66,6 +67,7 @@ describe("canonical report-shapes artifact (report-shapes.json)", () => {
       ["fitness::TrackBookingsBySlot", null],
       ["fitness::TrackBookingsByBackupSlot", null],
     ]);
+    proveCase("persistence-conformance/report-shapes");
   });
 
   test("@spine and @default (Table C): a spine key and a defaulted measure are required, their undefaulted twins are not", () => {

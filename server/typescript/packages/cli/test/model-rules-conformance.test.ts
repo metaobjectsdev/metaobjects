@@ -4,6 +4,7 @@
 // catalogue, which this runner implements, registers them under the providers the case names,
 // loads the input strict and compares what the hook reports. `expected.json` is hand-written.
 import { describe, test, expect } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -104,6 +105,7 @@ describe("model-rules conformance corpus", () => {
       const { diagnostics, summary } = checkModelRules(result.root);
       expect(rows(diagnostics)).toEqual(rows(expected.diagnostics));
       expect(summary ?? null).toStrictEqual(expected.summary);
+      proveCase(`model-rules-conformance/${name}`);
     });
   }
 });

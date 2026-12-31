@@ -108,7 +108,7 @@ if (out("git rev-parse HEAD") !== out(`git rev-parse --verify --quiet origin/${b
 ok(`on ${branch}, clean, synced with origin`);
 
 // ── 1b. every language has an answer for every feature ──────────────────────
-// One passing run compared all six languages with the one list of what each can do (ADR-0077),
+// One passing run compared all six languages with the one list of what each can do (ADR-0078),
 // on this commit or on the one its version commits follow. It asks GitHub, so it comes after
 // the checks that are free.
 const answersRefusal = answersReleaseRefusalHere(VERSION);

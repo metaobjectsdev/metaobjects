@@ -215,7 +215,7 @@
 # the directory as the conformance-metrics-* artifact.
 #
 # MO_CI_PROOF_DIR=<dir> makes every language's shared test runners write one line per case that
-# passed into <dir>/<language>.tsv (ADR-0077). pr-ci.yml and local-ci.yml set it, and their last job
+# passed into <dir>/<language>.tsv (ADR-0078). pr-ci.yml and local-ci.yml set it, and their last job
 # joins the lines with the list of what each language can do:
 #   node scripts/port-answers.mjs --proof <dir> --ports "ts java python csharp rust"
 #
@@ -630,7 +630,7 @@ gate_assess_prompt() { node scripts/build-assess-prompt.mjs --out /dev/null && n
 gate_agent_context_shared() { bun server/typescript/packages/sdk/scripts/build-agent-context-shared.ts --check; }
 
 # Every generator, model word, setting, command and shared test folder is in the one list, each gap in
-# it has a state and a reason, and nobody typed "works" (ADR-0077). Whether a language that ran has a
+# it has a state and a reason, and nobody typed "works" (ADR-0078). Whether a language that ran has a
 # passing case is the last job's question (port-answers.mjs --proof), because only that job sees every
 # language's lines.
 gate_port_answers() { bun scripts/build-port-answers.ts --check && bun test ./scripts/port-answers.test.ts; }

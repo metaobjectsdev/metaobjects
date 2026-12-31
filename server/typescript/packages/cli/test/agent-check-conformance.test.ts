@@ -1,5 +1,6 @@
 // The shared cases of the end-of-turn check: fixtures/agent-check-conformance/README.md.
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { type CheckNow, type CheckState, decide, editSettings, needsCheck, type Switch, type Verdict } from "../src/lib/agent-check.js";
@@ -19,6 +20,7 @@ describe("the switch in .claude/settings.json", () => {
       const edit = editSettings(c.before ?? undefined, c.to, settings.command, settings.marker);
       if (c.expect === "refused") expect(edit).toEqual({ refused: true });
       else expect(edit).toEqual({ write: c.expect === "unchanged" ? undefined : c.expect.write });
+      proveCase(`agent-check-conformance/settings#${c.name}`);
     });
   }
 });
@@ -32,9 +34,13 @@ describe("what the check says", () => {
   for (const c of decisions.cases) {
     test(c.name, () => {
       expect(needsCheck(c.state, c.now)).toBe(c.verdict !== null);
-      if (c.verdict === null) return;
+      if (c.verdict === null) {
+        proveCase(`agent-check-conformance/decisions#${c.name}`);
+        return;
+      }
       const { state, output } = decide(c.state, c.now, c.verdict, decisions.commands);
       expect({ state, output: output ?? null }).toEqual(c.expect!);
+      proveCase(`agent-check-conformance/decisions#${c.name}`);
     });
   }
 });

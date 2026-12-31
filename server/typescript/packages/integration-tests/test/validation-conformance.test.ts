@@ -11,6 +11,7 @@
 // hand-written Zod schema, so the test gates the generator.
 
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -78,6 +79,7 @@ describe("validation conformance — TS Zod reference runner", () => {
         result.success,
         `case "${c.name}": expected verdict valid=${c.expectValid} but generated ${entityName}InsertSchema returned valid=${result.success}`,
       ).toBe(c.expectValid);
+      proveCase(`validation-conformance/cases#${c.name}`);
     });
   }
 });

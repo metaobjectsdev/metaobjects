@@ -4,6 +4,7 @@
 // Device (uuid), Country (string) and Level (int) routes. Generated lane only — see the corpus README. One Postgres testcontainer per scenario.
 
 import { describe, test } from "bun:test";
+import { proveFile } from "@metaobjectsdev/conformance/proof";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { API_CONTRACT_KEY_TYPES_DIR, API_CONTRACT_KEY_TYPES_SCENARIOS_DIR } from "../src/paths.ts";
@@ -52,4 +53,5 @@ async function runScenario(scenario: ApiScenario, server: GeneratedKeyTypesServe
     }
     assertResponse(scenario.name, req, res.status, body);
   }
+  proveFile(scenario.sourcePath);
 }

@@ -1,4 +1,4 @@
-// The answers release gate (scripts/answers-release-gate.mjs, ADR-0077): a final version needs one
+// The answers release gate (scripts/answers-release-gate.mjs, ADR-0078): a final version needs one
 // passing run in which every language ran and was compared with the one list. What it refuses is
 // pinned here, and so is its wiring, by running it: `release.mjs` and each publish workflow's step
 // below, `finish-release.mjs` in scripts/finish-release.test.ts (gate 1b).

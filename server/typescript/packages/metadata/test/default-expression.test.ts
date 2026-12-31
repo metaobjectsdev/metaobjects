@@ -2,6 +2,7 @@
 // @dbDefault answers (fixtures/default-expression-conformance).
 
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -53,6 +54,7 @@ describe("default expressions", () => {
         startingValue: hasStartingValue(f),
       }).toEqual(want as never);
     }
+    proveCase("default-expression-conformance/expected");
   });
 
   test("verify advises on each old spelling, once", async () => {

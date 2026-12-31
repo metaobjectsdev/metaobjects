@@ -7,6 +7,7 @@
 // holds the drifted text; the clean text the helpers are generated from is the parent corpus's
 // `templates/`.
 import { describe, test, expect, afterAll } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
@@ -33,6 +34,7 @@ const drifted = () => new FileSystemProvider(join(CORPUS, "runtime-drift", "temp
 const PAYLOADS = "export interface Welcome { name: string; }\n";
 
 describe("runtime drift — a variable not on the payload raises at render time", () => {
+  const proved = proveTogether("template-output-render-conformance/runtime-drift", 3);
   test("render-helper (template.output)", async () => {
     const root = await load();
     const src = renderRenderHelper(root, "WelcomePage", clean());
@@ -43,6 +45,7 @@ describe("runtime drift — a variable not on the payload raises at render time"
     const mod = await import(join(dir, "WelcomePage.render.ts"));
     expect(mod.renderWelcomePage({ name: "Ada" }, clean())).toBe("Hello Ada");
     expect(() => mod.renderWelcomePage({ name: "Ada" }, drifted())).toThrow(/ERR_VAR_NOT_ON_PAYLOAD \(nmae\)/);
+    proved();
   });
 
   test("render-helper email (template.output @kind email) — each part raises", async () => {
@@ -62,6 +65,7 @@ describe("runtime drift — a variable not on the payload raises at render time"
       const provider = new FileSystemProvider(join(CORPUS, "runtime-drift", `email-${part}`));
       expect(() => mod.renderWelcomeEmail({ name: "Ada" }, provider)).toThrow(/ERR_VAR_NOT_ON_PAYLOAD \(nmae\)/);
     }
+    proved();
   });
 
   test("promptRender() handle (template.prompt)", async () => {
@@ -88,5 +92,6 @@ describe("runtime drift — a variable not on the payload raises at render time"
     const mod = await import(join(dir, "prompts.ts"));
     expect(mod.renderWelcomePrompt({ name: "Ada" }, clean())).toBe("Hello Ada");
     expect(() => mod.renderWelcomePrompt({ name: "Ada" }, drifted())).toThrow(/ERR_VAR_NOT_ON_PAYLOAD \(nmae\)/);
+    proved();
   });
 });
