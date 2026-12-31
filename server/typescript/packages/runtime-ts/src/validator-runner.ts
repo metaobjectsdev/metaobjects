@@ -329,10 +329,13 @@ function checkType(field: MetaData, value: unknown, label: string): ValidationFa
     // generated `z.enum([...])` checks — even for an int-backed enum: the write
     // contract hands the codec the symbol (type-coercer.ts encodes it afterwards),
     // so a stored integer is not a member here. An enum with no `@values` declares
-    // no membership — the generated check falls back to `z.string()` — so nothing
-    // is checked.
+    // no membership — the generated check falls back to `z.string()` — so any
+    // string passes and nothing else does.
     const members = enumMembersOf(field);
-    if (members !== undefined && (typeof value !== "string" || !members.includes(value))) {
+    if (members === undefined) {
+      return typeof value === "string" ? null : typeFailure(label, value, subType, "must be a string");
+    }
+    if (typeof value !== "string" || !members.includes(value)) {
       return {
         field: label, rule: "type",
         message: `'${label}' must be one of: ${members.join(", ")}`,

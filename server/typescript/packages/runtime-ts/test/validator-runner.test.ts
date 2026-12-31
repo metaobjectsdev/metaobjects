@@ -542,7 +542,13 @@ describe("runValidators — field.enum membership", () => {
 
   test("an enum with no @values declares no membership (the generated z.string() fallback)", () => {
     const f = meta(new TypeId(TYPE_FIELD, FIELD_SUBTYPE_ENUM), "status");
-    expect(errorsOf(entityWith(f), { status: "anything" })).toEqual([]);
+    const e = entityWith(f);
+    expect(errorsOf(e, { status: "anything" })).toEqual([]);
+    for (const bad of [42, {}]) {
+      const errs = errorsOf(e, { status: bad });
+      expect(errs).toHaveLength(1);
+      expect(errs[0]?.message).toBe("'status' must be a string");
+    }
   });
 });
 
