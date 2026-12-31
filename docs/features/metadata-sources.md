@@ -281,12 +281,11 @@ never the metadata directory itself; where the metadata lives is `sources`' answ
 pointing a command at `metaobjects/` asks it to find a `metaobjects/metaobjects/`.
 
 `meta gen` from the project root is the normal form; `--cwd ./apps/api` is also fine — a
-project root elsewhere. Pointing at `metaobjects/` is wrong: that is the metadata directory.
+project root elsewhere. Do not point it at the metadata folder (`meta gen --cwd metaobjects`).
 
 ```bash
 meta gen
 meta gen --cwd ./apps/api
-meta gen --cwd metaobjects
 ```
 
 Pointed at a metadata directory, `ERR_COLLECTION_NOT_FOUND` now says so and names the
