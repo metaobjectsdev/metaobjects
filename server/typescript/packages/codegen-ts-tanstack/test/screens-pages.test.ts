@@ -150,6 +150,18 @@ describe("screensPages()", () => {
     expect(page.address.current()).toBe("/courses/2?tab=tags");
   });
 
+  test("nothing links to a page the application has not, and the address's conditions reach the list", async () => {
+    const dir = await generate([...base(), screensPages()]);
+    expect(readFileSync(join(dir, "screens.table.ts"), "utf8")).toContain("    onlyPlaces: true,\n    ...options,\n");
+    expect(readFileSync(join(dir, "Course.pages.tsx"), "utf8"))
+      .toContain("linkFilter: filter && { values: filter, onRemove: onRemoveFilter }");
+    const app = start(dir, "/courses?filter[status]=draft");
+    await waitFor(() => expect(app.text().includes("Course 2")).toBe(true));
+    expect(app.requests.find((r: string) => r.startsWith("/courses"))).toContain("filter[status]");
+    // The run writes no forms, so the list offers no New.
+    expect(app.queryAllByRole("button", { name: /New/ })).toEqual([]);
+  });
+
   test("a page of the application stands over a generated one", async () => {
     const dir = await generate([...base(), screensPages()]);
     const app = start(dir, "/courses/2", { pages: { "Course.view": ({ recordKey }: any) => `Mine ${recordKey}` } });

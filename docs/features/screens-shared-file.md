@@ -260,6 +260,14 @@ The server must mount the routes: `serviceFile()` with `serviceRoutesFile()` ser
 
 See [`examples/advanced-modeling/src/app.tsx`](../../examples/advanced-modeling/src/app.tsx) for a page with each kind.
 
+## Whole pages without a frame (`screens-pages`)
+
+`webScreens({ views: [...] })` from `@metaobjectsdev/codegen-ts-tanstack` also writes a list page, a
+record page and the add and edit pages around the generated parts, with a side drawer, related lists
+as tabs and an address for each. It needs no `place.page` in the model. How a cursor list shows its
+total, how lists get your class names, and how `routeFetcher()` calls an API with its own routes are
+in the same guide: [`screens-pages.md`](screens-pages.md).
+
 ## Generating places, menus, `canOpen`, and routes (`screens-routes`)
 
 Wire `screensRoutes()` from `@metaobjectsdev/codegen-ts-tanstack` in `metaobjects.config.ts`
@@ -499,6 +507,7 @@ notes for Angular, Blazor, and server-rendered apps), see
 
 ## See also
 
+- [`docs/features/screens-pages.md`](screens-pages.md) — list page, record page, drawer and tabs
 - [`docs/features/screens-target-guide.md`](screens-target-guide.md) — how to implement the
   five target points in another UI framework and run `@metaobjectsdev/runtime-web/target-test-kit`
 - [`docs/recipes/screen-events.md`](../recipes/screen-events.md) — full order-of-events guide,

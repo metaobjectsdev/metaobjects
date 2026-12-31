@@ -406,6 +406,12 @@ the gate applies (levels, statuses, codes) are in `requirements.md`, "Requiremen
   between screens when the model declares its places and frame; `screens-routes` emits typed
   places, menus, `canOpen`, model-typed `useOpen`, and routes from the screen map.
   - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** It belongs to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-built menus and routes only where that client is in use.
+- **List pages, record pages and their addresses** — hunt hand-written pages around a generated
+  list or record: page headers, side drawers, related-list tabs, "1–50 of 65" pagers, hash or
+  path routers, and code that turns a list's query string into an API's own parameters.
+  `screens-pages` (`webScreens()`) emits the pages and their route table; `routeFetcher()` hands
+  an API with its own routes the request in parts.
+  - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** The pages are React and belong to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-written pages only where that client is in use.
 
 ## Security — guards, operation permissions and credentials
 

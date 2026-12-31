@@ -2088,6 +2088,26 @@
       ]
     },
     {
+      "id": "screens-pages",
+      "capability": "Whole list and record pages with a drawer, tabs and addresses",
+      "kind": "generator",
+      "ports": [
+        "typescript"
+      ],
+      "types": [
+        "group.views"
+      ],
+      "generators": [
+        "screens-pages"
+      ],
+      "whenMissing": "The pages are React and belong to the web client, which the Node `meta` CLI generates for a project on any backend; flag hand-written pages only where that client is in use.",
+      "notAGap": false,
+      "hunt": "**List pages, record pages and their addresses** — hunt hand-written pages around a generated\nlist or record: page headers, side drawers, related-list tabs, \"1–50 of 65\" pagers, hash or\npath routers, and code that turns a list's query string into an API's own parameters.\n`screens-pages` (`webScreens()`) emits the pages and their route table; `routeFetcher()` hands\nan API with its own routes the request in parts.",
+      "layers": [
+        "client"
+      ]
+    },
+    {
       "id": "rust-http-client",
       "capability": "A typed Rust HTTP client and command-line tool",
       "kind": "generator",

@@ -19,8 +19,8 @@ ordering, see [`screens-shared-file.md`](screens-shared-file.md),
 |---|---|---|
 | Metamodel vocabulary (`group.views`, `place.page`, `@opens`, `@confirm`, validators under `view.*`), `groupViews`, `takesInput`, `screenMap`, `ERR_GROUP_VIEW_*`, `ERR_PLACE_UNRESOLVED`, `/_meta`, and the REST API contract | All six (TypeScript, C#, Java, Kotlin, Python, Rust) | Every backend language serves the exact same HTTP contract and model helpers. |
 | `@metaobjectsdev/runtime-web` (shared target contract + target test kit) | TypeScript / JavaScript | Browser-bundleable, framework-free. |
-| Reference client tier (`@metaobjectsdev/react`, `@metaobjectsdev/tanstack`, `formFile`, `recordFile`, `screensModelFile`, `tanstackQuery`, `tanstackGrid`, `tanstackGridHook`, `screensRoutes`) | TypeScript only | Universal browser client: talks to any of the six backends. |
-| Second client tier (`@metaobjectsdev/angular`, `angularFormFile`, `angularRecordFile`, `angularGridFile`, `angularServiceFile`) | TypeScript only (source-only, ADR-0048) | Implements all five points at runtime; does not yet ship an Angular equivalent of `screensRoutes()`. |
+| Reference client tier (`@metaobjectsdev/react`, `@metaobjectsdev/tanstack`, `formFile`, `recordFile`, `screensModelFile`, `tanstackQuery`, `tanstackGrid`, `tanstackGridHook`, `screensRoutes`, `screensPages`) | TypeScript only | Universal browser client: talks to any of the six backends. |
+| Second client tier (`@metaobjectsdev/angular`, `angularFormFile`, `angularRecordFile`, `angularGridFile`, `angularServiceFile`) | TypeScript only (source-only, ADR-0048) | Implements all five points at runtime; does not yet ship an Angular equivalent of `screensRoutes()` or of the [whole pages](screens-pages.md). |
 | `meta verify` screen advisories (`WARN_PLACE_UNREACHABLE`, `WARN_PLACE_NO_COMPONENT`) and `screenMapFile()` | TypeScript CLI (`meta`) | `ERR_PLACE_UNRESOLVED` runs at load in all six ports. |
 
 A target outside JavaScript (native mobile, desktop, voice) reads `group.views` and

@@ -289,6 +289,7 @@ run it, and the project writes it):
 | Generated-code API reference | yes | yes | yes | yes | yes | — |
 | Web forms, grids and data hooks | yes | — | — | — | — | — |
 | Screens places, menus, routes and model-typed navigation | yes | — | — | — | — | — |
+| Whole list and record pages with a drawer, tabs and addresses | yes | — | — | — | — | — |
 | Declared permission points on operations instead of typed handler checks | yes | yes | yes | yes | yes | yes |
 | Guarded stock CRUD mounts and owner-scoped operations | yes | yes | yes | yes | yes | yes |
 | Credentials excluded from generated routes and secrets kept out of code | yes | yes | yes | yes | yes | yes |

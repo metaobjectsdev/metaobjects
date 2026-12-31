@@ -129,6 +129,9 @@ To generate a list, record, create, edit, and delete app shell over the same com
 frame `place.page` and `app.client @shell` in your model and wire `screensRoutes()`. See
 [`screens-shared-file.md#generating-places-menus-canopen-and-routes-screens-routes`](screens-shared-file.md#generating-places-menus-canopen-and-routes-screens-routes).
 
+For pages around the generated list and record without a frame in the model, see
+[`screens-pages.md`](screens-pages.md).
+
 ## Scope
 
 TypeScript only. The catalog adds no metamodel vocabulary, and no other port reads it. The
