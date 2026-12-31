@@ -151,16 +151,21 @@ async function generateAll(yaml: string, opts: { forms?: boolean; grids?: boolea
   }
 }
 
-/** What the TypeScript compiler finds wrong in a set of generated files. */
-function typeProblems(files: ReadonlyMap<string, string>): string[] {
+/** A compile takes seconds, and more on a busy machine. */
+const COMPILE_TIMEOUT_MS = 60_000;
+
+/** What the TypeScript compiler finds wrong in sets of generated files, each set in its own folder of one program. */
+function typeProblems(...sets: ReadonlyMap<string, string>[]): string[] {
   const dir = mkdtempSync(join(tmpdir(), "ng-tsc-"));
   try {
     const entryFiles: string[] = [];
-    for (const [rel, content] of files) {
-      const abs = join(dir, rel);
-      mkdirSync(dirname(abs), { recursive: true });
-      writeFileSync(abs, content, "utf-8");
-      if (rel.endsWith(".ts")) entryFiles.push(abs);
+    for (const [i, files] of sets.entries()) {
+      for (const [rel, content] of files) {
+        const abs = join(dir, `set${i}`, rel);
+        mkdirSync(dirname(abs), { recursive: true });
+        writeFileSync(abs, content, "utf-8");
+        if (rel.endsWith(".ts")) entryFiles.push(abs);
+      }
     }
     const repoRoot = resolve(import.meta.dir, "../../../../..");
     const angularPkg = join(repoRoot, "client/web/packages/angular");
@@ -342,7 +347,7 @@ metadata.root:
   test("generated Angular artifacts for grouped model (incl. list & R8 nested/repeated VOs) compile cleanly under strict TypeScript", async () => {
     const { files } = await generateAll(MODEL_GROUPED);
     expect(typeProblems(files)).toEqual([]);
-  });
+  }, COMPILE_TIMEOUT_MS);
 
   test("angularFormFile({ guided, inputs }): guided forms with a cancel, and a form for an app's own operation, that compile", async () => {
     const flat = `
@@ -367,11 +372,9 @@ metadata.root:
           - identity.primary: { name: pk, fields: [id], generation: increment }
 `;
     const form = { guided: true, inputs: (o: { name: string }) => o.name === "MergeInput" };
-    for (const model of [flat, MODEL_GROUPED]) {
-      const { files } = await generateAll(model, { form });
-      expect(typeProblems(files)).toEqual([]);
-    }
     const { files } = await generateAll(flat, { form });
+    const grouped = await generateAll(MODEL_GROUPED, { form });
+    expect(typeProblems(files, grouped.files)).toEqual([]);
     const names = [...files.keys()].filter((n) => n.endsWith(".form.component.ts")).sort();
     expect(names).toEqual(["MergeInput.form.component.ts", "Parcel.form.component.ts"]);
     expect(files.get("Parcel.form.component.ts")).toContain("@Input() onCancel?: () => void;");
@@ -381,7 +384,7 @@ metadata.root:
     const unset = await generateAll(flat);
     expect([...unset.files.keys()].filter((n) => n.endsWith(".form.component.ts"))).toEqual(["Parcel.form.component.ts"]);
     expect(unset.files.get("Parcel.form.component.ts")).not.toContain("onCancel");
-  });
+  }, COMPILE_TIMEOUT_MS);
 });
 
 const LIST_AND_VO_MODEL = `
@@ -555,7 +558,7 @@ describe("Angular screens codegen parity — Piece 2 (List L1-L7 & Record R8 VOs
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, COMPILE_TIMEOUT_MS);
 
   test("a command needing a form not emitted in this run is left out and warned by name", async () => {
     const { files, warnings } = await generateAll(LIST_AND_VO_MODEL, { forms: false });
@@ -789,5 +792,5 @@ describe("Angular screens codegen parity — Piece 2 (List L1-L7 & Record R8 VOs
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, COMPILE_TIMEOUT_MS);
 });

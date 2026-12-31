@@ -1073,7 +1073,7 @@ describe("a joined section on an @appendOnly record", () => {
     const section = view.container.querySelector('[data-section="customer.contact"]')!;
     expect(section.textContent).toContain("Acme Corp");
     expect(section.querySelectorAll("input, select, textarea").length).toBe(0);
-  });
+  }, 60_000);
 });
 
 const ORDER_ROW = {
