@@ -131,7 +131,13 @@ fn refuses_post_escape_member_collision_naming_both_fields() {
         .expect_err("expected collision error for self + self_")
         .to_string();
     assert!(
-        err.contains("self") && err.contains("self_"),
-        "collision message must name both fields: {err}"
+        err.contains("'self'") && err.contains("'self_'") && err.contains("Rust field self_"),
+        "collision message must name both fields and colliding name: {err}"
+    );
+    assert!(
+        err.contains(
+            "Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out."
+        ),
+        "collision message must include outside-API guidance: {err}"
     );
 }

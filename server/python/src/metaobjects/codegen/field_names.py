@@ -90,7 +90,8 @@ def check_field_collisions(owner: str, field_names: Iterable[str]) -> dict[str, 
         if prior is not None and prior != declared:
             raise ValueError(
                 f'{owner}: fields "{prior}" and "{declared}" both map to generated Python '
-                f'attribute "{py_name}"; rename one of the fields so they do not collide.'
+                f'attribute "{py_name}". Rename one if the names are yours. '
+                "If they come from an outside API, this version cannot hold both; leave one out."
             )
         seen[py_name] = declared
         mapping[declared] = py_name

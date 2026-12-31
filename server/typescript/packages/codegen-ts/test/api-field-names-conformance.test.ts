@@ -107,8 +107,9 @@ describe("api-field-names conformance (TypeScript)", () => {
 
     const dir = makeScratchDir("api-field-collision-");
     dirs.push(dir);
-    await expect(
-      runGen({
+    let errMsg = "";
+    try {
+      await runGen({
         config: defineConfig({
           outDir: dir,
           extStyle: "none",
@@ -117,7 +118,15 @@ describe("api-field-names conformance (TypeScript)", () => {
           generators: [entityFile(), queriesFile()],
         }),
         metadata: loaded.root,
-      }),
-    ).rejects.toThrow(/"default".*"defaultValue"/);
+      });
+    } catch (err) {
+      errMsg = err instanceof Error ? err.message : String(err);
+    }
+    expect(errMsg).toContain('"default"');
+    expect(errMsg).toContain('"defaultValue"');
+    expect(errMsg).toContain('parameter "defaultValue"');
+    expect(errMsg).toContain(
+      "Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out.",
+    );
   });
 });

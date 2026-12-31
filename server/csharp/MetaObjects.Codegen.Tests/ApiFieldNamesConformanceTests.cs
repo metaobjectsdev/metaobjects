@@ -107,5 +107,9 @@ public class ApiFieldNamesConformanceTests
         var ex = Assert.Throws<ModelRefusedException>(() => new EntityGenerator().Generate(ctx).ToList());
         Assert.Contains("\"item\"", ex.Message);
         Assert.Contains("\"item_\"", ex.Message);
+        Assert.Contains("property \"Item_\"", ex.Message);
+        Assert.Contains(
+            "Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out.",
+            ex.Message);
     }
 }

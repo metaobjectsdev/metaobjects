@@ -301,8 +301,8 @@ export function checkParamCollisions(
     const prior = seen.get(param);
     if (prior !== undefined && prior !== field) {
       throw new Error(
-        `${ownerName}: fields "${prior}" and "${field}" both map to generated TypeScript parameter "${param}"; ` +
-        "rename one of the fields so they do not collide.",
+        `${ownerName}: fields "${prior}" and "${field}" both map to generated TypeScript parameter "${param}". ` +
+        "Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out.",
       );
     }
     seen.set(param, field);

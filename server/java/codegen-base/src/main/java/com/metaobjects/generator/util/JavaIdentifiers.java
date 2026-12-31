@@ -111,7 +111,7 @@ public final class JavaIdentifiers {
                 throw new IllegalArgumentException(
                     ownerName + ": fields \"" + prior + "\" and \"" + field
                         + "\" both map to generated Java member \"" + member
-                        + "\"; rename one of the fields so they do not collide.");
+                        + "\". Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out.");
             }
         }
     }

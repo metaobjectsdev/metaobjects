@@ -81,15 +81,15 @@ def test_loads_generates_compiles_and_round_trips_original_wire_names(tmp_path: 
 
 
 @pytest.mark.parametrize(
-    ("fixture", "first", "second"),
+    ("fixture", "first", "second", "target"),
     [
-        ("class-escape-collision.json", "class", "class_"),
-        ("from-escape-collision.json", "from", "from_"),
-        ("underscore-escape-collision.json", "_links", "links_"),
+        ("class-escape-collision.json", "class", "class_", "class_"),
+        ("from-escape-collision.json", "from", "from_", "from_"),
+        ("underscore-escape-collision.json", "_links", "links_", "links_"),
     ],
 )
 def test_refuses_post_escape_member_collision_naming_both_fields(
-    tmp_path: Path, fixture: str, first: str, second: str
+    tmp_path: Path, fixture: str, first: str, second: str, target: str
 ) -> None:
     loaded = load_uris([(CORPUS / "collisions" / fixture).as_uri()])
     assert not loaded.errors, [e.message for e in loaded.errors]
@@ -103,3 +103,8 @@ def test_refuses_post_escape_member_collision_naming_both_fields(
     msg = str(exc.value)
     assert f'"{first}"' in msg, msg
     assert f'"{second}"' in msg, msg
+    assert f'attribute "{target}"' in msg, msg
+    assert (
+        "Rename one if the names are yours. "
+        "If they come from an outside API, this version cannot hold both; leave one out."
+    ) in msg, msg

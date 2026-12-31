@@ -503,7 +503,7 @@ pub fn query_items(
                 return Err(GenError::new(
                     ERR_NAME_COLLISION,
                     format!(
-                        "{}: sortable fields '{prev}' and '{}' both become the sort variant {sort}::{variant}",
+                        "{}: sortable fields '{prev}' and '{}' both become the sort variant {sort}::{variant}. Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out.",
                         s.name, f.wire
                     ),
                 ));

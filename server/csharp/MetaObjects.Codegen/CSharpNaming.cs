@@ -414,8 +414,8 @@ public static class CSharpNaming
             if (seen.TryGetValue(prop, out var prior) && !string.Equals(prior, f.Name, StringComparison.Ordinal))
             {
                 throw new ModelRefusedException(
-                    $"{owner.Name}: fields \"{prior}\" and \"{f.Name}\" both map to generated C# property \"{prop}\"; " +
-                    "rename one of the fields so they do not collide.");
+                    $"{owner.Name}: fields \"{prior}\" and \"{f.Name}\" both map to generated C# property \"{prop}\". " +
+                    "Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out.");
             }
             seen[prop] = f.Name;
         }

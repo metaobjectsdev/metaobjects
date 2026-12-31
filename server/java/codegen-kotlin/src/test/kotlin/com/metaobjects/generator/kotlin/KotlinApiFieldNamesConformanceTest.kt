@@ -112,6 +112,13 @@ class KotlinApiFieldNamesConformanceTest {
             val ex = assertFailsWith<GeneratorException> { gen.execute(loader) }
             assertTrue(ex.message!!.contains("\"class\""), "message must name 'class': ${ex.message}")
             assertTrue(ex.message!!.contains("\"class_\""), "message must name 'class_': ${ex.message}")
+            assertTrue(ex.message!!.contains("member \"class_\""), "message must name colliding member: ${ex.message}")
+            assertTrue(
+                ex.message!!.contains(
+                    "Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out."
+                ),
+                "message must include outside-API guidance: ${ex.message}",
+            )
         } finally {
             outDir.toFile().deleteRecursively()
         }

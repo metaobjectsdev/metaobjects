@@ -113,8 +113,8 @@ object KotlinNaming {
             val prior = seen.putIfAbsent(prop, field)
             if (prior != null && prior != field) {
                 throw GeneratorException(
-                    "$ownerName: fields \"$prior\" and \"$field\" both map to generated Kotlin member \"$prop\"; " +
-                        "rename one of the fields so they do not collide."
+                    "$ownerName: fields \"$prior\" and \"$field\" both map to generated Kotlin member \"$prop\". " +
+                        "Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out."
                 )
             }
         }
@@ -150,8 +150,8 @@ object KotlinNaming {
             val prior = seen.putIfAbsent(prop, field)
             if (prior != null && prior != field) {
                 throw GeneratorException(
-                    "$ownerName: fields \"$prior\" and \"$field\" both map to generated Exposed column property \"$prop\"; " +
-                        "rename one of the fields so they do not collide."
+                    "$ownerName: fields \"$prior\" and \"$field\" both map to generated Exposed column property \"$prop\". " +
+                        "Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out."
                 )
             }
         }
