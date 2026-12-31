@@ -375,7 +375,8 @@ node_modules/
 
 **The scripts read each secret from the environment variable of its name.** They print no value, put
 none on a command line and write none to a file. So any secret store works, through its own command that
-runs a program with the store's keys in its environment:
+runs a program with the store's keys in its environment. (A store read from a private file, or an app that
+[gets its own keys](#an-app-that-gets-its-own-keys) when it starts, are the other two ways.)
 
 ```bash
 infisical run --env=prod -- bash deploy.sh
