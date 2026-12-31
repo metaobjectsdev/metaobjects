@@ -50,7 +50,11 @@ fn model_mistake_and_usage_error_do_not_print_section_2_notice() {
     let dir = temp_dir("model-err");
     fs::create_dir_all(dir.join(".metaobjects")).unwrap();
     fs::create_dir_all(dir.join("metaobjects")).unwrap();
-    fs::write(dir.join(".metaobjects/config.json"), r#"{"sources":["metaobjects"]}"#).unwrap();
+    fs::write(
+        dir.join(".metaobjects/config.json"),
+        r#"{"sources":["metaobjects"]}"#,
+    )
+    .unwrap();
     fs::write(
         dir.join("metaobjects/meta.broken.json"),
         r#"{"metadata.root":{"package":"acme::broken","children":[{"object.entity":{"name":"Thing","children":[{"field.bogus":{"name":"x"}}]}}]}}"#,
@@ -64,7 +68,10 @@ fn model_mistake_and_usage_error_do_not_print_section_2_notice() {
         .unwrap();
     assert!(!broken.status.success());
     let stderr = String::from_utf8_lossy(&broken.stderr);
-    assert!(!stderr.contains(EXPECTED_NOTICE), "unexpected notice on model mistake: {stderr}");
+    assert!(
+        !stderr.contains(EXPECTED_NOTICE),
+        "unexpected notice on model mistake: {stderr}"
+    );
 
     let bad_flag = Command::new(bin)
         .args(["gen", "--not-a-flag"])
@@ -72,7 +79,10 @@ fn model_mistake_and_usage_error_do_not_print_section_2_notice() {
         .unwrap();
     assert_eq!(bad_flag.status.code(), Some(2));
     let stderr2 = String::from_utf8_lossy(&bad_flag.stderr);
-    assert!(!stderr2.contains(EXPECTED_NOTICE), "unexpected notice on usage error: {stderr2}");
+    assert!(
+        !stderr2.contains(EXPECTED_NOTICE),
+        "unexpected notice on usage error: {stderr2}"
+    );
 
     let _ = fs::remove_dir_all(&dir);
 }
