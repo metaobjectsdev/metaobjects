@@ -21,8 +21,9 @@ import { pathToFileURL } from "node:url";
 import { assembleChangelog, readFragments, unfoldedFragmentsProblem } from "./lib/changelog-fragments.mjs";
 import {
   CANDIDATE_LOG_HEADER, appendCandidateLog, candidateFragmentMessage, candidateLogRow, candidateRegistries, changelogVersions, collectPages, decideBase,
-  candidateChangelog, latestReleaseTag, releasedVersion, run,
+  latestReleaseTag, releasedVersion, run,
 } from "./prerelease-version.mjs";
+import { candidateChangelog } from "./npm-candidate.mjs";
 
 let fails = 0;
 const test = async (name, fn) => {
