@@ -434,3 +434,79 @@ where
 pub fn set<T>(member: &Option<Option<T>>) -> Option<&T> {
     member.as_ref().and_then(Option::as_ref)
 }
+
+/// Serializes a `field.float` (`f32`) — single, optional (including a patch's
+/// `Option<Option<T>>`), a list (`Vec<f32>`) or a map (`BTreeMap<String, f32>`) — with the
+/// shortest decimal text of each `f32` rather than its raw `f64` widening.
+///
+/// `serde_json::to_value` widens `f32` with `f64::from`, turning `0.7_f32` into
+/// `0.699999988079071`. Parsing `f32::to_string()` into `f64` keeps the float's own shortest
+/// digits without rounding, matching how `meta_store` reads `REAL` back from Postgres.
+pub fn float<T: FloatWire + ?Sized, S: serde::Serializer>(
+    value: &T,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    value.serialize_float(serializer)
+}
+
+/// Values carrying `f32` fields that serialize with each `f32`'s shortest decimal digits.
+pub trait FloatWire {
+    fn serialize_float<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error>;
+}
+
+struct FloatElement<'a, T: ?Sized>(&'a T);
+
+impl<T: FloatWire + ?Sized> serde::Serialize for FloatElement<'_, T> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.serialize_float(serializer)
+    }
+}
+
+impl FloatWire for f32 {
+    fn serialize_float<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_f64(self.to_string().parse::<f64>().unwrap_or(f64::from(*self)))
+    }
+}
+
+impl<T: FloatWire + ?Sized> FloatWire for &T {
+    fn serialize_float<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        (*self).serialize_float(serializer)
+    }
+}
+
+impl<T: FloatWire> FloatWire for Option<T> {
+    fn serialize_float<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Some(v) => serializer.serialize_some(&FloatElement(v)),
+            None => serializer.serialize_none(),
+        }
+    }
+}
+
+impl<T: FloatWire> FloatWire for [T] {
+    fn serialize_float<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeSeq;
+        let mut seq = serializer.serialize_seq(Some(self.len()))?;
+        for item in self {
+            seq.serialize_element(&FloatElement(item))?;
+        }
+        seq.end()
+    }
+}
+
+impl<T: FloatWire> FloatWire for Vec<T> {
+    fn serialize_float<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.as_slice().serialize_float(serializer)
+    }
+}
+
+impl<K: serde::Serialize, V: FloatWire> FloatWire for std::collections::BTreeMap<K, V> {
+    fn serialize_float<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(Some(self.len()))?;
+        for (k, v) in self {
+            map.serialize_entry(k, &FloatElement(v))?;
+        }
+        map.end()
+    }
+}

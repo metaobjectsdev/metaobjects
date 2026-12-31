@@ -395,6 +395,7 @@ under, so `cargo fmt` over the output changes nothing.
 | `field.object` | the struct its `@objectRef` names, `Box`ed when it closes a cycle; a reference into another package is a path dependency on that package's crate |
 | `field.decimal` | `meta_support::wire::Decimal`, which holds the value as exact decimal text. It writes the portable decimal string and reads a string or a JSON number (a string stays exact; a fractional JSON number arrives as a float). Rust has no standard decimal type, so `wire.decimals` has nothing native to select |
 | `field.duration` | `meta_support::wire::Duration`, signed ISO-8601 |
+| `field.float` | `f32`, serialized through `meta_support::wire::float`, which writes the float's shortest decimal digits (`0.7`, not its `f64` widening `0.699999988079071`), matching the other ports |
 | `field.currency` | `i64` minor units |
 | `field.inet` | `std::net::IpAddr` (text when the field is `@lenient`) |
 | `date`, `time`, `timestamp`, `uuid`, `uri` | `String`, as on the wire; `validate()` checks the form |

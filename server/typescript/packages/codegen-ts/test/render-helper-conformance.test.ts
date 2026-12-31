@@ -19,6 +19,7 @@ import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
 import { type EmailDocument } from "@metaobjectsdev/render";
 import { FileSystemProvider } from "../src/render-engine/framework-provider.js";
 import { renderRenderHelper } from "../src/templates/render-helper.js";
+import { promptRender } from "../src/generators/prompt-render-file.js";
 import { entityFile } from "../src/generators/entity-file.js";
 import { makeRenderContext } from "../src/render-context.js";
 import { buildPkMap } from "../src/pk-resolver.js";
@@ -236,6 +237,27 @@ describe("render-helper conformance — shared cross-port corpus", () => {
     );
     expect(out).toBe("Alpha=AA Beta=BB");
     proveCase("template-output-render-conformance/xpkg-collision");
+  });
+
+  test("prompt ScorePrompt renders a field.float of 0.7 with its own digits", async () => {
+    const root = await loadRootFromFile(join(CORPUS, "float-digits", "meta.json"));
+    const provider = new FileSystemProvider(join(CORPUS, "templates"));
+    const ctx = genContext(root);
+    const entities = await entityFile().generate(ctx);
+    const prompts = await promptRender().generate(ctx);
+    expect(prompts).toHaveLength(1);
+
+    const dir = mkdtempSync(join(import.meta.dir, "rh-conf-float-"));
+    TEMP_DIRS.push(dir);
+    for (const f of [...entities, ...prompts]) {
+      mkdirSync(dirname(join(dir, f.path)), { recursive: true });
+      writeFileSync(join(dir, f.path), f.content);
+    }
+
+    const mod = await import(join(dir, prompts[0]!.path));
+    const out: string = mod.renderScorePrompt({ value: 0.7 }, provider);
+    expect(out).toBe("score=0.7");
+    proveCase("template-output-render-conformance/float-digits");
   });
 
   test("drift case THROWS ERR_VAR_NOT_ON_PAYLOAD (fails codegen)", async () => {

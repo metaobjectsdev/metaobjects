@@ -262,6 +262,20 @@ def test_value_object_collision_types_the_helper_with_distinct_models(tmp_path) 
     _collision_passed()
 
 
+def test_prompt_score_prompt_renders_float_digits(tmp_path) -> None:
+    root = _load_root(CORPUS / "float-digits" / "meta.json")
+    templates = str(CORPUS / "templates")
+    files = [f for f in RenderHelperGenerator(templates).generate(_ctx(root))
+             if f.path == "score_prompt_render_helper.py"]
+    assert len(files) == 1
+    _materialize_and_import([*files, *_models(root)], tmp_path)
+    score_cls = import_module("_rh_conf_pkg.Score").Score
+    helper = import_module("_rh_conf_pkg.score_prompt_render_helper")
+
+    assert helper.render_score_prompt(score_cls(value=0.7), FilesystemProvider(templates)) == "score=0.7"
+    prove_case("template-output-render-conformance/float-digits")
+
+
 # ---------------------------------------------------------------------------
 # drift/ → codegen FAILS (ValueError) with ERR_VAR_NOT_ON_PAYLOAD.
 # ---------------------------------------------------------------------------

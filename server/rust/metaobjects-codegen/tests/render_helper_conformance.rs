@@ -293,6 +293,24 @@ fn a_section_drift_inside_an_array_fails_generation() {
 }
 
 #[test]
+fn a_float_field_renders_its_own_digits() {
+    let templates = corpus().join("templates");
+    let p = project("rh-float-digits", &["float-digits/meta.json"], &templates);
+    let body = r#"
+    let provider = acme_ai_prompts::FilesystemProvider::new(root);
+    let payload = acme_ai::Score { value: 0.7_f32 };
+    vec![acme_ai_prompts::render_score_prompt(&payload, &provider).unwrap()]"#;
+    let printed = render(
+        "rh-float-digits",
+        &p,
+        &deps(&["acme_ai", "acme_ai_prompts"]),
+        &probe_main("", body, &[templates]),
+    );
+    assert_eq!(printed.trim_end(), "score=0.7");
+    proof::prove("template-output-render-conformance/float-digits");
+}
+
+#[test]
 fn an_unchanged_project_rewrites_nothing() {
     let templates = corpus().join("templates");
     let p = project("rh-idempotent", &["meta.json"], &templates);

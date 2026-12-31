@@ -183,3 +183,116 @@ fn durations_order_by_length() {
     assert_eq!(d("PT90M"), d("PT1H30M"));
     assert_eq!(d("P1D").nanos(), 86_400_000_000_000);
 }
+
+#[test]
+fn floats_serialize_with_their_own_digits_across_shapes() {
+    use std::collections::BTreeMap;
+
+    #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+    struct Row {
+        #[serde(serialize_with = "metaobjects_codegen::emitted::wire::float")]
+        single: f32,
+        #[serde(serialize_with = "metaobjects_codegen::emitted::wire::float")]
+        optional_some: Option<f32>,
+        #[serde(serialize_with = "metaobjects_codegen::emitted::wire::float")]
+        optional_none: Option<f32>,
+        #[serde(serialize_with = "metaobjects_codegen::emitted::wire::float")]
+        list: Vec<f32>,
+        #[serde(serialize_with = "metaobjects_codegen::emitted::wire::float")]
+        optional_list: Option<Vec<f32>>,
+        #[serde(serialize_with = "metaobjects_codegen::emitted::wire::float")]
+        map: BTreeMap<String, f32>,
+        #[serde(serialize_with = "metaobjects_codegen::emitted::wire::float")]
+        optional_map: Option<BTreeMap<String, f32>>,
+        // Untouched by wire::float: double keeps full f64 precision, decimal stays canonical string.
+        double: f64,
+        decimal: Decimal,
+    }
+
+    #[derive(Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+    struct Patch {
+        #[serde(
+            default,
+            deserialize_with = "metaobjects_codegen::emitted::wire::present",
+            skip_serializing_if = "Option::is_none",
+            serialize_with = "metaobjects_codegen::emitted::wire::float"
+        )]
+        absent: Option<Option<f32>>,
+        #[serde(
+            default,
+            deserialize_with = "metaobjects_codegen::emitted::wire::present",
+            skip_serializing_if = "Option::is_none",
+            serialize_with = "metaobjects_codegen::emitted::wire::float"
+        )]
+        cleared: Option<Option<f32>>,
+        #[serde(
+            default,
+            deserialize_with = "metaobjects_codegen::emitted::wire::present",
+            skip_serializing_if = "Option::is_none",
+            serialize_with = "metaobjects_codegen::emitted::wire::float"
+        )]
+        updated: Option<Option<f32>>,
+        #[serde(
+            default,
+            deserialize_with = "metaobjects_codegen::emitted::wire::present",
+            skip_serializing_if = "Option::is_none",
+            serialize_with = "metaobjects_codegen::emitted::wire::float"
+        )]
+        list: Option<Option<Vec<f32>>>,
+        #[serde(
+            default,
+            deserialize_with = "metaobjects_codegen::emitted::wire::present",
+            skip_serializing_if = "Option::is_none",
+            serialize_with = "metaobjects_codegen::emitted::wire::float"
+        )]
+        map: Option<Option<BTreeMap<String, f32>>>,
+    }
+
+    let row = Row {
+        single: 0.7_f32,
+        optional_some: Some(0.1_f32),
+        optional_none: None,
+        list: vec![0.7_f32, -0.3_f32, 0.1234567_f32, 2.0_f32, 0.0_f32],
+        optional_list: Some(vec![0.7_f32, 1e-20_f32]),
+        map: BTreeMap::from([("a".into(), 0.7_f32), ("b".into(), 0.3_f32)]),
+        optional_map: Some(BTreeMap::from([("k".into(), 0.1_f32)])),
+        double: 0.1234567890123456_f64,
+        decimal: Decimal::parse("0.70").unwrap(),
+    };
+
+    let val = serde_json::to_value(&row).unwrap();
+    assert_eq!(
+        val,
+        serde_json::json!({
+            "single": 0.7,
+            "optional_some": 0.1,
+            "optional_none": null,
+            "list": [0.7, -0.3, 0.1234567, 2.0, 0.0],
+            "optional_list": [0.7, 1e-20],
+            "map": { "a": 0.7, "b": 0.3 },
+            "optional_map": { "k": 0.1 },
+            "double": 0.1234567890123456_f64,
+            "decimal": "0.7"
+        })
+    );
+    assert_eq!(serde_json::from_value::<Row>(val).unwrap(), row);
+
+    let patch = Patch {
+        absent: None,
+        cleared: Some(None),
+        updated: Some(Some(0.7_f32)),
+        list: Some(Some(vec![0.7_f32, 0.1_f32])),
+        map: Some(Some(BTreeMap::from([("x".into(), 0.7_f32)]))),
+    };
+    let patch_val = serde_json::to_value(&patch).unwrap();
+    assert_eq!(
+        patch_val,
+        serde_json::json!({
+            "cleared": null,
+            "updated": 0.7,
+            "list": [0.7, 0.1],
+            "map": { "x": 0.7 }
+        })
+    );
+    assert_eq!(serde_json::from_value::<Patch>(patch_val).unwrap(), patch);
+}
