@@ -1,5 +1,5 @@
 import { CommonModule } from "@angular/common";
-import { Component, Input, type OnChanges, type SimpleChanges } from "@angular/core";
+import { Component, ElementRef, inject, Input, type OnChanges, type SimpleChanges } from "@angular/core";
 import {
   formatFieldValue,
   slotValues,
@@ -7,6 +7,7 @@ import {
   type ScreensConfig,
 } from "@metaobjectsdev/runtime-web";
 import { CurrencyInputComponent } from "./currency-input.component.js";
+import { layoutFields, problemText, type WholeFormProblem } from "./form-guide.js";
 import {
   ReferencePickerController,
   WholeFormController,
@@ -86,6 +87,7 @@ export interface WholeFormPickerMeta {
           novalidate
           class="metaobjects-form"
           [attr.data-mode]="controller.mode()"
+          [attr.data-testid]="controller.testId('form') ?? null"
           (submit)="onFormSubmit($event)">
       <div *ngIf="controller.hasDraft() && controller.state().draftApplied" role="status" class="metaobjects-form-draft">
         <span>{{ controller.word(entityName + '.' + controller.mode() + '.draftRestored', 'Unsaved draft restored.') }}</span>
@@ -109,10 +111,32 @@ export interface WholeFormPickerMeta {
         {{ controller.state().main.refusal }}
       </div>
 
+      <ng-container *ngIf="controller.guided()">
+        <div *ngIf="controller.problems().length > 0; else noProblems" role="alert" class="metaobjects-form-summary"
+             [attr.data-testid]="controller.testId('summary') ?? null">
+          <p>{{ controller.problemsTitle() }}</p>
+          <ul class="metaobjects-form-problems">
+            <li *ngFor="let problem of controller.problems(); trackBy: trackByName">
+              <button type="button" [attr.data-problem]="problem.name"
+                      [attr.data-testid]="controller.testId('summaryLink', problem.name) ?? null"
+                      (click)="focusField(problem.name)">{{ textOf(problem) }}</button>
+            </li>
+          </ul>
+        </div>
+        <ng-template #noProblems>
+          <p *ngIf="controller.unchanged() as unchanged" role="status" class="metaobjects-form-unchanged"
+             [attr.data-testid]="controller.testId('summary') ?? null">{{ unchanged }}</p>
+        </ng-template>
+      </ng-container>
+
       <ng-container *ngTemplateOutlet="renderNodes; context: { $implicit: activeNodes() }"></ng-container>
 
       <div class="metaobjects-form-actions">
-        <button type="submit" [disabled]="controller.isSaving()">{{ effectiveSubmitLabel() }}</button>
+        <button type="submit" [disabled]="controller.isSaving()"
+                [attr.data-testid]="controller.testId('save') ?? null">{{ effectiveSubmitLabel() }}</button>
+        <button *ngIf="controller.cancel() as cancel" type="button" data-action="cancel" [disabled]="controller.isSaving()"
+                [attr.data-testid]="controller.testId('cancel') ?? null"
+                (click)="cancel()">{{ controller.cancelLabel() }}</button>
         <span *ngIf="controller.savedNotice() as done" role="status" class="metaobjects-form-saved">{{ done }}</span>
       </div>
     </form>
@@ -131,6 +155,7 @@ export interface WholeFormPickerMeta {
               <label [attr.for]="'mo-f-' + node.key">
                 {{ fieldLabel(node) }}
                 <span *ngIf="isFieldRequired(node)" aria-hidden="true">*</span>
+                <span *ngIf="node.mode === 'input' && controller.optionalMark(isFieldRequired(node)) as mark" class="metaobjects-field-optional">{{ mark }}</span>
               </label>
 
               <output *ngIf="node.mode === 'readOnly'" [attr.id]="'mo-f-' + node.key" data-readonly-value="true">
@@ -142,6 +167,8 @@ export interface WholeFormPickerMeta {
                   <div class="metaobjects-picker" [attr.data-picker]="node.field">
                     <input [attr.id]="'mo-f-' + node.key"
                            type="search"
+                           [attr.aria-describedby]="messageId(node)"
+                           [attr.data-testid]="controller.testId('field', node.field) ?? null"
                            role="combobox"
                            [attr.aria-label]="fieldLabel(node)"
                            [attr.aria-invalid]="controller.errors()[node.field] ? 'true' : null"
@@ -169,12 +196,17 @@ export interface WholeFormPickerMeta {
                                        [currency]="node.currency?.currency ?? 'USD'"
                                        [locale]="node.currency?.locale ?? 'en-US'"
                                        [required]="isFieldRequired(node)"
+                                       [invalid]="marksParts() && controller.errors()[node.field] !== undefined"
+                                       [describedBy]="messageId(node) ?? undefined"
+                                       [testId]="controller.testId('field', node.field)"
                                        [valueCents]="asNumberOrNull(controller.values()[node.field])"
                                        (valueChange)="controller.setValue(node.field, $event)">
                     </mo-currency-input>
 
                     <input *ngSwitchCase="'checkbox'"
                            [attr.id]="'mo-f-' + node.key"
+                           [attr.aria-describedby]="messageId(node)"
+                           [attr.data-testid]="controller.testId('field', node.field) ?? null"
                            [attr.name]="node.field"
                            type="checkbox"
                            [checked]="controller.values()[node.field] === true"
@@ -182,6 +214,8 @@ export interface WholeFormPickerMeta {
 
                     <select *ngSwitchCase="'tristate'"
                             [attr.id]="'mo-f-' + node.key"
+                            [attr.aria-describedby]="messageId(node)"
+                            [attr.data-testid]="controller.testId('field', node.field) ?? null"
                             [attr.name]="node.field"
                             [attr.aria-invalid]="controller.errors()[node.field] ? 'true' : null"
                             [value]="tristateValue(controller.values()[node.field])"
@@ -193,6 +227,8 @@ export interface WholeFormPickerMeta {
 
                     <select *ngSwitchCase="'select'"
                             [attr.id]="'mo-f-' + node.key"
+                            [attr.aria-describedby]="messageId(node)"
+                            [attr.data-testid]="controller.testId('field', node.field) ?? null"
                             [attr.name]="node.field"
                             [required]="isFieldRequired(node)"
                             [attr.aria-invalid]="controller.errors()[node.field] ? 'true' : null"
@@ -202,7 +238,9 @@ export interface WholeFormPickerMeta {
                       <option *ngFor="let opt of node.options ?? []" [value]="opt">{{ enumLabel(node.field, opt) }}</option>
                     </select>
 
-                    <div *ngSwitchCase="'radio'" role="radiogroup" [attr.aria-label]="fieldLabel(node)">
+                    <div *ngSwitchCase="'radio'" role="radiogroup" [attr.aria-label]="fieldLabel(node)"
+                         [attr.aria-describedby]="messageId(node)"
+                         [attr.data-testid]="controller.testId('field', node.field) ?? null">
                       <label *ngFor="let opt of node.options ?? []">
                         <input type="radio"
                                [attr.name]="node.field"
@@ -215,6 +253,8 @@ export interface WholeFormPickerMeta {
 
                     <textarea *ngSwitchCase="'textarea'"
                               [attr.id]="'mo-f-' + node.key"
+                              [attr.aria-describedby]="messageId(node)"
+                              [attr.data-testid]="controller.testId('field', node.field) ?? null"
                               [attr.name]="node.field"
                               [required]="isFieldRequired(node)"
                               [attr.aria-invalid]="controller.errors()[node.field] ? 'true' : null"
@@ -223,6 +263,8 @@ export interface WholeFormPickerMeta {
 
                     <input *ngSwitchDefault
                            [attr.id]="'mo-f-' + node.key"
+                           [attr.aria-describedby]="messageId(node)"
+                           [attr.data-testid]="controller.testId('field', node.field) ?? null"
                            [attr.name]="node.field"
                            [attr.type]="inputType(node)"
                            [required]="isFieldRequired(node)"
@@ -233,7 +275,7 @@ export interface WholeFormPickerMeta {
                 </ng-template>
               </ng-container>
 
-              <p *ngIf="controller.errors()[node.field] as err" role="alert" class="metaobjects-field-error">{{ err }}</p>
+              <p *ngIf="controller.errors()[node.field] as err" role="alert" class="metaobjects-field-error" [attr.id]="messageId(node)">{{ err }}</p>
             </ng-template>
           </div>
         </ng-container>
@@ -277,9 +319,11 @@ export interface WholeFormPickerMeta {
                          [attr.name]="node.key + '.' + entry.field"
                          [attr.type]="inputType(entry)"
                          [attr.aria-invalid]="jSlot.errors[entry.field] ? 'true' : null"
+                         [attr.aria-describedby]="joinedMessageId(node.key, entry)"
+                         [attr.data-testid]="controller.testId('field', node.key + '.' + entry.field) ?? null"
                          [value]="asString(joinedValues(node.key)[entry.field])"
                          (input)="controller.setJoinedValue(node.key, entry.field, readInputValue(entry, $event))" />
-                  <p *ngIf="jSlot.errors[entry.field] as jErr" role="alert" class="metaobjects-field-error">{{ jErr }}</p>
+                  <p *ngIf="jSlot.errors[entry.field] as jErr" role="alert" class="metaobjects-field-error" [attr.id]="joinedMessageId(node.key, entry)">{{ jErr }}</p>
                 </div>
               </ng-container>
             </ng-container>
@@ -303,14 +347,59 @@ export class WholeFormViewComponent implements OnChanges {
   @Input() hideGiven = false;
 
   private readonly pickerMap = new Map<string, ReferencePickerController>();
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes["controller"] || changes["layout"]) this.controller.setLayout(this.layout);
     if (changes["pickers"] || changes["screens"] || changes["fetcher"] || changes["controller"]) {
       this.pickerMap.clear();
     }
   }
 
   trackByKey = (_: number, node: WholeFormLayoutNode): string => node.key;
+
+  trackByName = (_: number, problem: WholeFormProblem): string => problem.name;
+
+  textOf(problem: WholeFormProblem): string {
+    return problemText(problem);
+  }
+
+  /** Whether controls are tied to their messages: a form that asks for none of it keeps its markup. */
+  marksParts(): boolean {
+    return this.controller.guided() || this.controller.testId("form") !== undefined;
+  }
+
+  /** The id of the message under a field, while it has one. */
+  messageId(node: WholeFormFieldNode): string | null {
+    return this.marksParts() && this.controller.errors()[node.field] !== undefined ? `mo-f-${node.key}-problem` : null;
+  }
+
+  joinedMessageId(section: string, entry: WholeFormFieldNode): string | null {
+    const error = this.joinedSlot(section)?.errors[entry.field];
+    return this.marksParts() && error !== undefined ? `mo-jf-${section}-${entry.key}-problem` : null;
+  }
+
+  /** Move the keyboard focus to a field named in the list of problems. */
+  focusField(name: string): void {
+    const field = Array.from(this.host.nativeElement.querySelectorAll<HTMLElement>("[data-field],[data-joined-field]")).find((el) => {
+      const joined = el.getAttribute("data-joined-field");
+      return joined !== null ? joined === this.joinedKeyOf(name) : this.nodeKeyOf(name) === el.getAttribute("data-field");
+    });
+    field?.querySelector<HTMLElement>("input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])")?.focus();
+  }
+
+  private nodeKeyOf(name: string): string | undefined {
+    return layoutFields(this.layout, this.controller.mode()).main.find((n) => n.field === name && n.mode === "input")?.key;
+  }
+
+  /** `<section>.<field>` as the joined field's own element carries it: `<section>.<entry key>`. */
+  private joinedKeyOf(name: string): string | undefined {
+    for (const [section, entries] of Object.entries(layoutFields(this.layout, this.controller.mode()).joined)) {
+      const entry = entries.find((e) => `${section}.${e.field}` === name && e.mode === "input");
+      if (entry !== undefined) return `${section}.${entry.key}`;
+    }
+    return undefined;
+  }
 
   activeNodes(): readonly WholeFormLayoutNode[] {
     if (!this.layout) return [];

@@ -63,6 +63,9 @@ import {
       [id]="id ?? null"
       [name]="name ?? null"
       [attr.data-invalid]="isInvalid() ? 'true' : null"
+      [attr.aria-invalid]="invalid ? 'true' : null"
+      [attr.aria-describedby]="describedBy ?? null"
+      [attr.data-testid]="testId ?? null"
       (input)="onInput($event)"
       (focus)="onFocus()"
       (blur)="onBlur()"
@@ -78,6 +81,12 @@ export class CurrencyInputComponent implements ControlValueAccessor, OnChanges {
   @Input() placeholder?: string;
   @Input() id?: string;
   @Input() name?: string;
+  /** Whether the form found a problem with the value. */
+  @Input() invalid = false;
+  /** The id of the element holding the field's message. */
+  @Input() describedBy?: string;
+  /** The id a test finds the control by. */
+  @Input() testId?: string;
   @Output() valueChange = new EventEmitter<number>();
 
   readonly displayText = signal("");

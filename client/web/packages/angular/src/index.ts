@@ -20,6 +20,7 @@ export {
   type WholeFormCheck, type JoinedSectionDescriptor, type WholeFormDescriptor,
   type WholeFormControllerOptions, type PartialSaveSummary, type ReferencePickerOptions,
 } from "./form.controller.js";
+export type { WholeFormGuideOptions, WholeFormProblem } from "./form-guide.js";
 export {
   MAX_LIST_SORT_KEYS, EntityListController,
   type ListTextSort, type ListOpensSpec, type ListActionSpec, type ListPlaceSpec, type ListSpec,

@@ -1,15 +1,20 @@
 import { computed, signal } from "@angular/core";
 import {
   applyDraft, buildIfMatchHeaders, edit, encodeRecordKey, evaluateDependentFields,
-  extractListRows, extractServerFormError, forgetSaved, formatChoiceLabel, formatChoiceOption,
+  extractListRows, extractServerFormError, forgetSaved, formatChoiceLabel, formatChoiceOption, formSentence, formTestId,
   hasFormDraft, isFormDirty, isSlotDirty, lookupWordOverride, mergeFormDefaults, openSlot,
   parseStoredDraft, partStateFromError, patchOf, rebase, recordsChanged, runSave, saved,
   slotValues, stripHiddenDependentValues, toStoredDraft,
   type AnyWordsTable, type DependentFieldRule, type EntityFetcher, type FormDraftAdapter,
-  type FormState, type RecordSlot, type SaveRequest, type SaveRun, type ScreensConfig,
+  type FormState, type FormTestIdPart, type RecordSlot, type SaveRequest, type SaveRun, type ScreensConfig,
   type ServerFormError, type UiChoiceOption,
 } from "@metaobjectsdev/runtime-web";
+import {
+  guidedCheckMessage, layoutFields, listProblems,
+  type FormFieldFacts, type WholeFormGuideOptions, type WholeFormProblem,
+} from "./form-guide.js";
 import { resolveAngularFetcher } from "./screens.js";
+import type { WholeFormLayout } from "./whole-form-view.component.js";
 
 export interface WholeFormCheck {
   readonly kind: "required" | "minLength" | "maxLength" | "regex" | "numMin" | "numMax" | "arrMin" | "arrMax";
@@ -42,9 +47,11 @@ export interface WholeFormDescriptor {
   readonly createBlankFields: readonly string[]; readonly updateBlankFields: readonly string[];
   readonly createChecks?: readonly WholeFormCheck[] | undefined; readonly updateChecks?: readonly WholeFormCheck[] | undefined;
   readonly joinedSections?: readonly JoinedSectionDescriptor[] | undefined;
+  /** Whether this form guides the person filling it in, unless the page or `screens.form` says. */
+  readonly guided?: boolean | undefined;
 }
 
-export interface WholeFormControllerOptions<TRow = Record<string, unknown>> {
+export interface WholeFormControllerOptions<TRow = Record<string, unknown>> extends WholeFormGuideOptions {
   readonly mode?: "create" | "update" | undefined; readonly id?: string | number | undefined;
   readonly defaultValues?: Partial<TRow> | undefined; readonly parent?: Partial<TRow> | undefined;
   readonly initialValues?: Partial<TRow> | undefined; readonly given?: Partial<TRow> | undefined;
@@ -86,13 +93,14 @@ function coerceTypedValues(
   return out;
 }
 
-function runChecks(values: Readonly<Record<string, unknown>>, checks: readonly WholeFormCheck[], hidden: ReadonlySet<string>, req: ReadonlySet<string>): Record<string, string> {
+function runChecks(values: Readonly<Record<string, unknown>>, checks: readonly WholeFormCheck[], hidden: ReadonlySet<string>, req: ReadonlySet<string>, facts?: FormFieldFacts): Record<string, string> {
   const errors: Record<string, string> = {};
-  for (const f of req) if (!hidden.has(f) && (values[f] == null || values[f] === "")) errors[f] = "Required";
+  const say = (field: string, plain: string, check?: WholeFormCheck): string => facts === undefined ? plain : guidedCheckMessage(facts, field, values, check);
+  for (const f of req) if (!hidden.has(f) && (values[f] == null || values[f] === "")) errors[f] = say(f, "Required");
   for (const c of checks) {
     if (hidden.has(c.fieldName) || errors[c.fieldName] !== undefined) continue;
     const v = values[c.fieldName];
-    if (c.kind === "required") { if (v == null || (c.nonEmptyString !== false && v === "")) errors[c.fieldName] = c.message; continue; }
+    if (c.kind === "required") { if (v == null || (c.nonEmptyString !== false && v === "")) errors[c.fieldName] = say(c.fieldName, c.message, c); continue; }
     if (v == null || v === "") continue;
     if ((c.kind === "minLength" && typeof v === "string" && c.value !== undefined && v.length < c.value)
       || (c.kind === "maxLength" && typeof v === "string" && c.value !== undefined && v.length > c.value)
@@ -101,7 +109,7 @@ function runChecks(values: Readonly<Record<string, unknown>>, checks: readonly W
       || (c.kind === "numMax" && typeof v === "number" && c.value !== undefined && v > c.value)
       || (c.kind === "arrMin" && Array.isArray(v) && c.value !== undefined && v.length < c.value)
       || (c.kind === "arrMax" && Array.isArray(v) && c.value !== undefined && v.length > c.value)) {
-      errors[c.fieldName] = c.message;
+      errors[c.fieldName] = say(c.fieldName, c.message, c);
     }
   }
   return errors;
@@ -123,6 +131,10 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
   readonly partialSave = signal<PartialSaveSummary | undefined>(undefined);
   readonly savedTick = signal(0);
   private readonly modeSig = signal<"create" | "update">("create");
+  private readonly guideSig = signal<WholeFormGuideOptions>({});
+  private readonly layoutSig = signal<WholeFormLayout | undefined>(undefined);
+  /** The state a guided edit was submitted in with nothing changed; any later edit ends the answer. */
+  private readonly unchangedAt = signal<FormState | undefined>(undefined);
 
   readonly mode = this.modeSig.asReadonly();
   readonly isEdit = computed(() => this.mode() === "update");
@@ -140,6 +152,28 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
   readonly requiredFields = computed(() => this.dependent().required);
   readonly savedNotice = computed(() => this.savedTick() === 0 ? undefined : this.optionalWord(`${this.desc.entityName}.${this.mode()}.done`, this.lastSaved));
 
+  readonly guided = computed(() => this.guideSig().guided ?? this.screensSig()?.form?.guided ?? this.desc.guided ?? false);
+  /** Every field that needs a fix, in the form's order. */
+  readonly problems = computed((): readonly WholeFormProblem[] => {
+    const s = this.state();
+    const out = listProblems(this.mainFacts(), s.main.errors, slotValues(s.main));
+    for (const sec of this.desc.joinedSections ?? []) {
+      const slot = s.joined[sec.key];
+      if (slot !== undefined) out.push(...listProblems(this.joinedFacts(sec), slot.errors, slotValues(slot), `${sec.key}.`));
+    }
+    return out;
+  });
+  readonly problemsTitle = computed(() => this.sentence("problems", this.problems().length));
+  /** Set when a guided form was submitted with nothing changed: nothing was sent. */
+  readonly unchanged = computed(() => {
+    const at = this.unchangedAt();
+    const s = this.state();
+    return at !== undefined && at.main === s.main && at.joined === s.joined ? this.sentence("unchanged") : undefined;
+  });
+  readonly cancelLabel = computed(() => this.sentence("cancel"));
+  /** The page's `onCancel`. */
+  readonly cancel = computed(() => this.guideSig().onCancel);
+
   constructor(private readonly desc: WholeFormDescriptor, opts: WholeFormControllerOptions<TRow> = {}) {
     this.opts = opts;
     this.screensSig.set(opts.screens); this.wordsSig.set(opts.words);
@@ -150,6 +184,35 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
   private fetcher = (): EntityFetcher | undefined => this.opts.fetcher ?? resolveAngularFetcher(this.screensSig());
   private draft = (): FormDraftAdapter | undefined => this.opts.draft === false ? undefined : (this.opts.draft ?? this.screensSig()?.form?.draft);
   private draftKey = (): string => this.opts.draftKey ?? (this.state().main.id !== undefined ? `${this.desc.entityName}:update:${this.state().main.id}` : `${this.desc.entityName}:${this.mode()}`);
+
+  private sentence = (slot: "problems" | "unchanged" | "cancel" | "optional", count?: number): string =>
+    formSentence(slot, { entity: this.desc.entityName, mode: this.mode(), words: this.words() }, count);
+
+  private mainFacts(): FormFieldFacts {
+    const mode = this.mode();
+    return { entity: this.desc.entityName, mode, fields: layoutFields(this.layoutSig(), mode).main, words: this.words(), labelsFromWords: true };
+  }
+
+  private joinedFacts(sec: JoinedSectionDescriptor): FormFieldFacts {
+    const fields = layoutFields(this.layoutSig(), this.mode()).joined[sec.key] ?? [];
+    return { entity: sec.targetEntity, mode: "update", fields, words: this.words(), labelsFromWords: false };
+  }
+
+  /** Change what guides the person filling in the form, without opening the record again. */
+  setGuide(options: WholeFormGuideOptions): void {
+    const { guided, testId, optionalMark, onCancel } = options;
+    this.guideSig.set({ guided, testId, optionalMark, onCancel });
+  }
+  /** The layout the form is drawn from: where the labels in its messages come from. */
+  setLayout(layout: WholeFormLayout | undefined): void { this.layoutSig.set(layout); }
+  /** The id a test finds a part by, when `testId` is set. */
+  testId(part: FormTestIdPart["part"], name?: string): string | undefined {
+    return formTestId(this.guideSig().testId ?? this.screensSig()?.form?.testId, { entity: this.desc.entityName, mode: this.mode(), part, name });
+  }
+  /** The word beside a field that may be left empty, when the app asked for one. */
+  optionalMark(required: boolean): string | undefined {
+    return !required && (this.guideSig().optionalMark ?? this.screensSig()?.form?.optionalMark ?? false) ? this.sentence("optional") : undefined;
+  }
 
   get warnUnsaved(): boolean { return this.opts.warnUnsaved ?? this.screensSig()?.form?.warnUnsaved ?? false; }
   setWords(words: AnyWordsTable | undefined): void { this.wordsSig.set(words); }
@@ -188,6 +251,8 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
 
   open(opts: WholeFormControllerOptions<TRow>): void {
     this.opts = opts;
+    this.setGuide(opts);
+    this.unchangedAt.set(undefined);
     this.createdSinceLastEdit = false;
     this.screensSig.set(opts.screens ?? this.screensSig()); this.wordsSig.set(opts.words ?? this.wordsSig());
     const mode = !this.desc.editable ? "create" : (opts.mode ?? (opts.id !== undefined || opts.defaultValues !== undefined ? "update" : "create"));
@@ -388,14 +453,14 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
     const vals = slotValues(s.main);
     const dep = evaluateDependentFields(this.desc.dependentRules ?? [], vals);
     const cleanMain = stripHiddenDependentValues(vals, dep.hidden, isEdit, s.main.baseline ?? undefined);
-    const mainErrs = runChecks(cleanMain, isEdit ? (this.desc.updateChecks ?? []) : (this.desc.createChecks ?? []), dep.hidden, dep.required);
+    const mainErrs = runChecks(cleanMain, isEdit ? (this.desc.updateChecks ?? []) : (this.desc.createChecks ?? []), dep.hidden, dep.required, this.guided() ? this.mainFacts() : undefined);
     const joinedErrs: Record<string, Record<string, string>> = {};
     for (const sec of this.desc.joinedSections ?? []) {
       const slot = s.joined[sec.key];
       if (!slot || slot.status !== "ready" || !this.canEditJoined(sec.key) || !isSlotDirty(slot)) continue;
       const jVals = slotValues(slot);
       const jDep = evaluateDependentFields(sec.dependentRules ?? [], jVals);
-      const e = runChecks(stripHiddenDependentValues(jVals, jDep.hidden, true, slot.baseline ?? undefined), sec.checks ?? [], jDep.hidden, jDep.required);
+      const e = runChecks(stripHiddenDependentValues(jVals, jDep.hidden, true, slot.baseline ?? undefined), sec.checks ?? [], jDep.hidden, jDep.required, this.guided() ? this.joinedFacts(sec) : undefined);
       if (Object.keys(e).length > 0) joinedErrs[sec.key] = e;
     }
     if (Object.keys(mainErrs).length > 0 || Object.keys(joinedErrs).length > 0) {
@@ -447,6 +512,11 @@ export class WholeFormController<TRow extends object = Record<string, unknown>> 
       }
     }
     if (requests.length === 0) {
+      if (this.guided()) {
+        this.state.set({ ...s, main: { ...s.main, errors: {} } });
+        this.unchangedAt.set(this.state());
+        return false;
+      }
       this.savedTick.update((n) => n + 1);
       this.opts.onDone?.(s.main.baseline as TRow);
       return true;

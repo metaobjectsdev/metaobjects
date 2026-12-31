@@ -15,6 +15,7 @@ import {
   angularRecordFile,
   angularServiceFile,
   barrel,
+  type AngularFormOpts,
 } from "../src/index.js";
 
 const MODEL_GROUPED = `
@@ -122,7 +123,7 @@ async function loadYaml(yaml: string) {
   return root;
 }
 
-async function generateAll(yaml: string, opts: { forms?: boolean; grids?: boolean; records?: boolean } = {}) {
+async function generateAll(yaml: string, opts: { forms?: boolean; grids?: boolean; records?: boolean; form?: AngularFormOpts } = {}) {
   const root = await loadYaml(yaml);
   const out = new Map<string, string>();
   const dir = mkdtempSync(join(tmpdir(), "ng-screens-"));
@@ -134,10 +135,10 @@ async function generateAll(yaml: string, opts: { forms?: boolean; grids?: boolea
         generators: [
           entityFile(),
           angularServiceFile(),
-          ...(opts.forms === false ? [] : [angularFormFile()]),
+          ...(opts.forms === false ? [] : [angularFormFile(opts.form)]),
           ...(opts.records === false ? [] : [angularRecordFile()]),
           ...(opts.grids === false ? [] : [angularGridFile()]),
-          barrel(),
+          barrel(opts.form?.inputs === undefined ? undefined : { inputs: opts.form.inputs }),
         ],
       }),
       metadata: root,
@@ -145,6 +146,51 @@ async function generateAll(yaml: string, opts: { forms?: boolean; grids?: boolea
     warnings.push(...(res.warnings ?? []));
     for (const f of res.files) out.set(relative(dir, f.path), readFileSync(f.path, "utf-8"));
     return { files: out, warnings };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** What the TypeScript compiler finds wrong in a set of generated files. */
+function typeProblems(files: ReadonlyMap<string, string>): string[] {
+  const dir = mkdtempSync(join(tmpdir(), "ng-tsc-"));
+  try {
+    const entryFiles: string[] = [];
+    for (const [rel, content] of files) {
+      const abs = join(dir, rel);
+      mkdirSync(dirname(abs), { recursive: true });
+      writeFileSync(abs, content, "utf-8");
+      if (rel.endsWith(".ts")) entryFiles.push(abs);
+    }
+    const repoRoot = resolve(import.meta.dir, "../../../../..");
+    const angularPkg = join(repoRoot, "client/web/packages/angular");
+    const runtimeWebPkg = join(repoRoot, "client/web/packages/runtime-web");
+    const runtimeTsPkg = join(repoRoot, "server/typescript/packages/runtime-ts");
+    const codegenNm = join(repoRoot, "server/typescript/packages/codegen-ts/node_modules");
+    const angularNm = join(angularPkg, "node_modules");
+    const options: ts.CompilerOptions = {
+      target: ts.ScriptTarget.ES2023,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      lib: ["lib.es2023.d.ts", "lib.dom.d.ts"],
+      strict: true,
+      noEmit: true,
+      skipLibCheck: true,
+      experimentalDecorators: true,
+      baseUrl: dir,
+      paths: {
+        "@metaobjectsdev/angular": [join(angularPkg, "src/index.ts")],
+        "@metaobjectsdev/runtime-web": [join(runtimeWebPkg, "src/index.ts")],
+        "@metaobjectsdev/runtime-ts/*": [join(runtimeTsPkg, "src/*")],
+        "@angular/*": [join(angularNm, "@angular/*")],
+        zod: [join(codegenNm, "zod")],
+        "drizzle-orm": [join(codegenNm, "drizzle-orm")],
+        "drizzle-orm/*": [join(codegenNm, "drizzle-orm/*")],
+      },
+    };
+    const prog = ts.createProgram(entryFiles, options);
+    const diags = ts.getPreEmitDiagnostics(prog).filter((d) => d.file?.fileName.startsWith(dir));
+    return diags.map((d) => `${d.file?.fileName}:${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -295,48 +341,46 @@ metadata.root:
 
   test("generated Angular artifacts for grouped model (incl. list & R8 nested/repeated VOs) compile cleanly under strict TypeScript", async () => {
     const { files } = await generateAll(MODEL_GROUPED);
-    const dir = mkdtempSync(join(tmpdir(), "ng-tsc-"));
-    try {
-      const entryFiles: string[] = [];
-      for (const [rel, content] of files) {
-        const abs = join(dir, rel);
-        mkdirSync(dirname(abs), { recursive: true });
-        writeFileSync(abs, content, "utf-8");
-        if (rel.endsWith(".ts")) entryFiles.push(abs);
-      }
-      const repoRoot = resolve(import.meta.dir, "../../../../..");
-      const angularPkg = join(repoRoot, "client/web/packages/angular");
-      const runtimeWebPkg = join(repoRoot, "client/web/packages/runtime-web");
-      const runtimeTsPkg = join(repoRoot, "server/typescript/packages/runtime-ts");
-      const codegenNm = join(repoRoot, "server/typescript/packages/codegen-ts/node_modules");
-      const angularNm = join(angularPkg, "node_modules");
-      const options: ts.CompilerOptions = {
-        target: ts.ScriptTarget.ES2023,
-        module: ts.ModuleKind.ESNext,
-        moduleResolution: ts.ModuleResolutionKind.Bundler,
-        lib: ["lib.es2023.d.ts", "lib.dom.d.ts"],
-        strict: true,
-        noEmit: true,
-        skipLibCheck: true,
-        experimentalDecorators: true,
-        baseUrl: dir,
-        paths: {
-          "@metaobjectsdev/angular": [join(angularPkg, "src/index.ts")],
-          "@metaobjectsdev/runtime-web": [join(runtimeWebPkg, "src/index.ts")],
-          "@metaobjectsdev/runtime-ts/*": [join(runtimeTsPkg, "src/*")],
-          "@angular/*": [join(angularNm, "@angular/*")],
-          zod: [join(codegenNm, "zod")],
-          "drizzle-orm": [join(codegenNm, "drizzle-orm")],
-          "drizzle-orm/*": [join(codegenNm, "drizzle-orm/*")],
-        },
-      };
-      const prog = ts.createProgram(entryFiles, options);
-      const diags = ts.getPreEmitDiagnostics(prog).filter((d) => d.file?.fileName.startsWith(dir));
-      const formatted = diags.map((d) => `${d.file?.fileName}:${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`);
-      expect(formatted).toEqual([]);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
+    expect(typeProblems(files)).toEqual([]);
+  });
+
+  test("angularFormFile({ guided, inputs }): guided forms with a cancel, and a form for an app's own operation, that compile", async () => {
+    const flat = `
+metadata.root:
+  package: shop
+  children:
+    - object.value:
+        name: MergeInput
+        children:
+          - field.string: { name: into, required: true, maxLength: 12 }
+          - field.currency: { name: feeCents, currency: USD }
+    - object.value:
+        name: Address
+        children:
+          - field.string: { name: city }
+    - object.entity:
+        name: Parcel
+        children:
+          - source.rdb: { role: primary, table: parcels }
+          - field.long: { name: id }
+          - field.string: { name: code, required: true, maxLength: 8 }
+          - identity.primary: { name: pk, fields: [id], generation: increment }
+`;
+    const form = { guided: true, inputs: (o: { name: string }) => o.name === "MergeInput" };
+    for (const model of [flat, MODEL_GROUPED]) {
+      const { files } = await generateAll(model, { form });
+      expect(typeProblems(files)).toEqual([]);
     }
+    const { files } = await generateAll(flat, { form });
+    const names = [...files.keys()].filter((n) => n.endsWith(".form.component.ts")).sort();
+    expect(names).toEqual(["MergeInput.form.component.ts", "Parcel.form.component.ts"]);
+    expect(files.get("Parcel.form.component.ts")).toContain("@Input() onCancel?: () => void;");
+    expect(files.get("MergeInput.form.component.ts")).toContain('[hideGiven]="true"');
+    expect(files.get("index.ts")).toContain('export * from "./MergeInput.form.component";');
+
+    const unset = await generateAll(flat);
+    expect([...unset.files.keys()].filter((n) => n.endsWith(".form.component.ts"))).toEqual(["Parcel.form.component.ts"]);
+    expect(unset.files.get("Parcel.form.component.ts")).not.toContain("onCancel");
   });
 });
 
