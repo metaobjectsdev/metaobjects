@@ -18,7 +18,8 @@
 // strings for temporal columns directly, and the temporal read parsers pin the
 // wire form.
 
-import { refTarget, type MetaData } from "@metaobjectsdev/metadata";
+import { documentNamesOf, isMetaField, refTarget, type MetaData, type NestedJsonNames } from "@metaobjectsdev/metadata";
+import { documentFromJson, documentToJson } from "@metaobjectsdev/metadata/json-names";
 import {
   TYPE_FIELD,
   FIELD_SUBTYPE_BOOLEAN,
@@ -70,6 +71,7 @@ function fieldsFor(entity: MetaData, applies: (field: MetaData) => boolean): rea
 const isStringMappedEnum = (f: MetaData): boolean => f.subType === FIELD_SUBTYPE_ENUM && stringValueMapOf(f) !== undefined;
 const isIntBackedEnum = (f: MetaData): boolean => intValueMapOf(f) !== undefined;
 const isJsonbWritten = (f: MetaData): boolean => isJsonbObjectField(f) || isJsonbColumnTypeField(f);
+const isRenamedDocument = (f: MetaData): boolean => documentNames(f) !== undefined;
 const isBoolean = (f: MetaData): boolean => f.subType === FIELD_SUBTYPE_BOOLEAN;
 const isTimestamp = (f: MetaData): boolean => f.subType === FIELD_SUBTYPE_TIMESTAMP;
 // ADR-0039: resolving — an array field may be inherited via extends.
@@ -91,7 +93,7 @@ function carries(field: MetaData, subType: string, seen: Set<MetaData> = new Set
 }
 
 export function coerceRowOnRead(entity: MetaData, row: Row, dialect: Dialect): Row {
-  const hydrated = parseJsonTextArrays(entity, deserializeJsonbObjectFields(entity, row));
+  const hydrated = parseJsonTextArrays(entity, documentsFromJson(entity, deserializeJsonbObjectFields(entity, row)));
   const decoded = canonicalizeDurations(entity, canonicalizeDecimals(entity, decodeStoredStringEnums(entity, decodeIntBackedEnums(entity, hydrated))));
   if (dialect !== "sqlite" && dialect !== "mysql") return decoded;
   return mapBooleansFromInt(entity, decoded);
@@ -292,7 +294,7 @@ function encodeArrayElement(fieldName: string, intMap: Record<string, number>, e
 }
 
 export function coerceRowOnWrite(entity: MetaData, row: Row, dialect: Dialect): Row {
-  const jsonbColumned = serializeJsonbColumns(entity, bindDurations(entity, bindDecimals(entity, row), dialect));
+  const jsonbColumned = serializeJsonbColumns(entity, documentsToJson(entity, bindDurations(entity, bindDecimals(entity, row), dialect)));
   // Dialect-independent: an int-backed enum's column is INTEGER on every dialect
   // (SQLite has one integer storage class), so the symbol→int encode is not gated
   // on the dialect the way the boolean mapping below is.
@@ -318,6 +320,38 @@ function isJsonbObjectField(child: MetaData): boolean {
  *  column-type override is never inherited). Keep ownAttr. */
 function isJsonbColumnTypeField(child: MetaData): boolean {
   return child.ownAttr(FIELD_ATTR_DB_COLUMN_TYPE) === DB_COLUMN_TYPE_JSONB;
+}
+
+const documentTables = new WeakMap<MetaData, NestedJsonNames | null>();
+
+/** The names of the document a field stores, or undefined when they are the model's. */
+function documentNames(field: MetaData): NestedJsonNames | undefined {
+  const known = documentTables.get(field);
+  if (known !== undefined) return known ?? undefined;
+  const names = isMetaField(field) ? documentNamesOf(field) : undefined;
+  if (field.isFrozen()) documentTables.set(field, names ?? null);
+  return names;
+}
+
+/** A stored document has JSON names (ADR-0079); the row has the model's. */
+function documentsToJson(entity: MetaData, row: Row): Row {
+  return mapDocuments(entity, row, documentToJson);
+}
+
+function documentsFromJson(entity: MetaData, row: Row): Row {
+  return mapDocuments(entity, row, documentFromJson);
+}
+
+function mapDocuments(entity: MetaData, row: Row, convert: (names: NestedJsonNames, value: unknown) => unknown): Row {
+  let out: Row | null = null;
+  // ADR-0039: resolving — a document field may be inherited from a base via extends.
+  for (const child of fieldsFor(entity, isRenamedDocument)) {
+    const v = row[child.name];
+    if (v === null || typeof v !== "object") continue;
+    out ??= { ...row };
+    out[child.name] = convert(documentNames(child)!, v);
+  }
+  return out ?? row;
 }
 
 function serializeJsonbColumns(entity: MetaData, row: Row): Row {

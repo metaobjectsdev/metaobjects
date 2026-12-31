@@ -1,17 +1,14 @@
 // The GENERATED service (ADR-0067 layer 4) on a model whose every field carries a `@jsonName`
-// different from its name (ADR-0079): a row outside the query holds the JSON names, the tables and
-// views keep the field names, and every operation answers as it does without the attribute. SQLite
-// (bun:sqlite); the MySQL key read-back runs the runtime against mysql2's `$returningId` contract.
+// different from its name (ADR-0079): the service takes and answers the model's names, and every
+// operation answers as it does without the attribute. SQLite (bun:sqlite).
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runGen, defineConfig } from "@metaobjectsdev/codegen-ts";
 import { contractTypes, entityFile, serviceFile } from "@metaobjectsdev/codegen-ts/generators";
-import { insertRow } from "@metaobjectsdev/runtime-ts/service";
 import { applyNearestNaming, loadMetadataFile } from "../src/load-metadata.ts";
 
 const named = (subType: string, name: string, jsonName: string, extra: Record<string, unknown> = {}) => ({
@@ -212,44 +209,44 @@ afterAll(() => {
   rmSync(tmp, { recursive: true, force: true });
 });
 
-describe("the generated service on a model whose fields are all renamed in JSON", () => {
+describe("the generated service on a model whose fields are all renamed in JSON speaks the model's names", () => {
   test("a tenant changes its own shared-defaults row and no built-in one", async () => {
-    const own = await value(service["createRole"]!({ "role-name": "own" }, actor));
-    expect(own).toMatchObject({ "owner-org": 1, "role-name": "own" });
-    expect(await value(service["updateRole"]!(own["@id"], { "role-name": "renamed" }, actor))).toMatchObject({ "role-name": "renamed" });
-    expect(await service["updateRole"]!(1, { "role-name": "mine now" }, actor)).toMatchObject({ ok: false, status: 403 });
+    const own = await value(service["createRole"]!({ name: "own" }, actor));
+    expect(own).toMatchObject({ orgId: 1, name: "own" });
+    expect(await value(service["updateRole"]!(own["id"], { name: "renamed" }, actor))).toMatchObject({ name: "renamed" });
+    expect(await service["updateRole"]!(1, { name: "mine now" }, actor)).toMatchObject({ ok: false, status: 403 });
   });
 
   test("a create checks its references and starts its lifecycle", async () => {
-    const task = await value(service["createTask"]!({ "role-ref": 1, "task-title": "a", homeCity: "Oslo" }, actor));
-    expect(task).toMatchObject({ "@id": 1, "owner-org": 1, "role-ref": 1, "task-status": "ready", homeCity: "Oslo" });
+    const task = await value(service["createTask"]!({ roleId: 1, title: "a", homeCity: "Oslo" }, actor));
+    expect(task).toMatchObject({ id: 1, orgId: 1, roleId: 1, status: "ready", homeCity: "Oslo" });
     expect(events.at(-1)).toMatchObject({ kind: "create", key: 1 });
-    expect(await service["createTask"]!({ "role-ref": 2, "task-title": "b" }, actor)).toMatchObject({ ok: false, status: 409 });
+    expect(await service["createTask"]!({ roleId: 2, title: "b" }, actor)).toMatchObject({ ok: false, status: 409 });
   });
 
   test("a transition moves the row once, and its event names the state it left", async () => {
-    expect(await value(service["startTask"]!(1, actor))).toMatchObject({ "task-status": "doing" });
-    expect(events.at(-1)).toMatchObject({ kind: "transition", key: 1, lifecycle: "task-status", from: "ready", to: "doing" });
+    expect(await value(service["startTask"]!(1, actor))).toMatchObject({ status: "doing" });
+    expect(events.at(-1)).toMatchObject({ kind: "transition", key: 1, lifecycle: "status", from: "ready", to: "doing" });
     expect(await service["startTask"]!(1, actor)).toMatchObject({ ok: false, status: 409, error: { error: "invalid_transition" } });
-    expect(await service["updateTask"]!(1, { "task-status": "ready" }, actor)).toMatchObject({ ok: false, error: { error: "state_managed" } });
-    expect(await value(service["updateTask"]!(1, { "task-title": "renamed" }, actor))).toMatchObject({ "task-title": "renamed" });
+    expect(await service["updateTask"]!(1, { status: "ready" }, actor)).toMatchObject({ ok: false, error: { error: "state_managed" } });
+    expect(await value(service["updateTask"]!(1, { title: "renamed" }, actor))).toMatchObject({ title: "renamed" });
     expect(events.at(-1)).toMatchObject({ kind: "update", key: 1 });
   });
 
   test("a declared command takes the key into its input and moves each row it names", async () => {
-    expect(await value(service["finishTask"]!(1, { "new-title": "done" }, actor))).toMatchObject({ "@id": 1, "task-status": "done" });
-    expect(bodyInputs.at(-1)).toEqual({ "task-ref": 1, "new-title": "done" });
+    expect(await value(service["finishTask"]!(1, { title: "done" }, actor))).toMatchObject({ id: 1, status: "done" });
+    expect(bodyInputs.at(-1)).toEqual({ taskId: 1, title: "done" });
     expect(events.at(-1)).toMatchObject({ kind: "transition", key: 1, from: "doing" });
-    await value(service["createTask"]!({ "role-ref": 1, "task-title": "second" }, actor));
+    await value(service["createTask"]!({ roleId: 1, title: "second" }, actor));
     await value(service["startTask"]!(2, actor));
-    expect((await service["finishTasks"]!({ "task-ids": [2] }, actor)).ok).toBe(true);
+    expect((await service["finishTasks"]!({ taskIds: [2] }, actor)).ok).toBe(true);
     expect(events.at(-1)).toMatchObject({ kind: "transition", key: 2, from: "doing" });
   });
 
   test("a projection lists and gets the same keys", async () => {
-    const row = { "@id": 1, "owner-org": 1, "task-title": "renamed" };
+    const row = { id: 1, orgId: 1, title: "renamed" };
     expect(await value(service["getTaskSummary"]!(1, actor))).toEqual(row);
-    const page = await value(service["listTaskSummaries"]!({ sort: "@id:asc" }, actor));
+    const page = await value(service["listTaskSummaries"]!({ sort: "id:asc" }, actor));
     expect((page["rows"] as Row[])[0]).toEqual(row);
   });
 
@@ -259,27 +256,12 @@ describe("the generated service on a model whose fields are all renamed in JSON"
   });
 
   test("subtypes that share a column each keep their value in the base's list", async () => {
-    await value(service["createEmail"]!({ "doc-title": "e", "mail-subject": "hi" }, actor));
-    await value(service["createSms"]!({ "doc-title": "s", subject: "yo" }, actor));
+    await value(service["createEmail"]!({ title: "e", subject: "hi" }, actor));
+    await value(service["createSms"]!({ title: "s", subject: "yo" }, actor));
     const rows = (await value(service["listDocuments"]!({}, actor)))["rows"] as Row[];
     expect(rows).toMatchObject([
-      { "doc-kind": "Email", "mail-subject": "hi" },
-      { "doc-kind": "Sms", subject: "yo" },
+      { kind: "Email", subject: "hi" },
+      { kind: "Sms", subject: "yo" },
     ]);
   });
-});
-
-test("MySQL reads a renamed key back by its column", async () => {
-  const notes = sqliteTable("notes", { id: integer("id").primaryKey(), title: text("title") });
-  const memory = new Database(":memory:");
-  memory.run("CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT)");
-  const db = drizzle(memory);
-  const mysql = {
-    insert: () => ({ values: (v: { title: string }) => ({ $returningId: async () => db.insert(notes).values(v).returning({ id: notes.id }) }) }),
-    select: () => db.select(),
-  };
-  const columnMap = { fields: { "@id": "id" } };
-  expect(await insertRow(mysql, notes, { title: "generated" }, "mysql", "@id", columnMap)).toEqual({ "@id": 1, title: "generated" });
-  expect(await insertRow(mysql, notes, { "@id": 9, title: "assigned" }, "mysql", "@id", columnMap)).toEqual({ "@id": 9, title: "assigned" });
-  memory.close();
 });

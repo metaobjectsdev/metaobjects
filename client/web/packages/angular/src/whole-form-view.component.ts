@@ -417,7 +417,7 @@ export class WholeFormViewComponent implements OnChanges {
   }
 
   fieldLabel(node: WholeFormFieldNode): string {
-    return this.controller.word(`${this.entityName}.${this.controller.wordName(node.field)}.label`, node.label);
+    return this.controller.word(`${this.entityName}.${node.field}.label`, node.label);
   }
 
   sectionTitle(node: WholeFormSectionNode): string {
@@ -425,7 +425,7 @@ export class WholeFormViewComponent implements OnChanges {
   }
 
   enumLabel(field: string, value: string): string {
-    return this.controller.word(`${this.entityName}.${this.controller.wordName(field)}.${value}`, value);
+    return this.controller.word(`${this.entityName}.${field}.${value}`, value);
   }
 
   effectiveSubmitLabel(): string {

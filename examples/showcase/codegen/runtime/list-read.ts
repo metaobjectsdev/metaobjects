@@ -25,7 +25,7 @@ import {
 } from "./drizzle-fastify/report-export.js";
 import { isTruthyFlag } from "./drizzle-fastify/list-params.js";
 import { columnsOf } from "./drizzle-fastify/util.js";
-import { tableKeyFor, wireKeyFor, type ColumnMap } from "./column-map.js";
+import { tableKeyFor, type ColumnMap } from "./column-map.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: dynamic dispatch over user-supplied tables and driver handles
 type Any = any;
@@ -89,9 +89,8 @@ export async function readListPage(db: Any, src: Any, request: Record<string, un
   if (byMarker && spec.identity.length === 0) {
     throw noIdentityError(parsed.after === undefined ? "withNext" : "after");
   }
-  const wireIdentity = spec.identity.map((f) => wireKeyFor(f, spec.columnMap));
-  const keys = withIdentity(parsed.sort, wireIdentity);
-  const columns = byMarker ? keys.map((k) => keyColumn(src, k, wireIdentity, dialect, spec.columnMap)) : [];
+  const keys = withIdentity(parsed.sort, spec.identity);
+  const columns = byMarker ? keys.map((k) => keyColumn(src, k, spec.identity, dialect, spec.columnMap)) : [];
   const start = parsed.after === undefined
     ? undefined
     : behind(columns, decodeMarker(parsed.after, keys, (i, v) => {

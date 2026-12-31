@@ -39,7 +39,7 @@ import { timed } from "../timers.js";
 import { validationErrorBody } from "../route-errors.js";
 import { evaluateRouteGuard, requireVerbPermission, type RoutePolicy } from "../route-guard-policy.js";
 export type { RoutePolicy } from "../route-guard-policy.js";
-import { fromTableRow, toTableRow, wireKeyFor, type ColumnMap } from "../column-map.js";
+import { fromTableRow, toTableRow, type ColumnMap } from "../column-map.js";
 export type { ColumnMap, SubtypeColumnMap, PolymorphicColumnMap } from "../column-map.js";
 export { isTruthyFlag, contractErrorCode, parseId, coerceIdForColumn } from "./util.js";
 export { pageLimit, ERROR_CODE_LIMIT_TOO_LARGE, type PageSize } from "./list-params.js";
@@ -360,10 +360,13 @@ export function mountCreateRoute(opts: VerbOptions): void {
       return reply.code(400).send(validationErrorBody(parsed.error.issues));
     }
     // FR-017 TPH: the body omits the discriminator (the URL names the subtype);
-    // inject it server-side onto the table row so the row lands tagged with the right subtype.
-    const values = opts.discriminator
-      ? { ...toTableRow(parsed.data as Record<string, unknown>, opts.columnMap), [opts.discriminator.column]: opts.discriminator.value }
-      : toTableRow(parsed.data as Record<string, unknown>, opts.columnMap);
+    // inject it server-side so the row lands tagged with the right subtype.
+    const values = toTableRow(
+      (opts.discriminator
+        ? { ...(parsed.data as Record<string, unknown>), [opts.discriminator.column]: opts.discriminator.value }
+        : parsed.data) as Record<string, unknown>,
+      opts.columnMap,
+    );
     // A constraint the DB enforces (a foreign key from identity.reference, a unique
     // index) must not surface as a 500 echoing the SQL and its bound parameters.
     let row: unknown;
@@ -413,8 +416,7 @@ export function mountUpdateRoute(opts: VerbOptions): void {
     // the patch so a client can't flip a Bridge into a Coupon.
     let data = parsed.data as Record<string, unknown>;
     if (opts.discriminator) {
-      const discWire = wireKeyFor(opts.discriminator.column, opts.columnMap);
-      const { [discWire]: _omitWire, ...rest } = data;
+      const { [opts.discriminator.column]: _omit, ...rest } = data;
       data = rest;
     }
     // A patch that strips to NOTHING is a no-op update, not a failure, and it

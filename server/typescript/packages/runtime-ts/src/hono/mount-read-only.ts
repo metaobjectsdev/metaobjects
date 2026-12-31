@@ -9,6 +9,7 @@ import { REPORT_MAX_ROWS, ReportTooLargeError, FilterParseError, type PageSize }
 import { ReportExportError, type ReportExportSpec } from "../drizzle-fastify/report-export.js";
 import type { FilterAllowlist, SortAllowlist } from "../drizzle-fastify/filter-allowlist.js";
 import { assertSingleKeyItemRoute, contractErrorCode } from "../drizzle-fastify/util.js";
+import { toJson } from "@metaobjectsdev/metadata/json-names";
 import { listBody } from "../list-read.js";
 import { InvalidIdError, rawViewName, readOnlyGet, readOnlyList, type ReadOnlySpec } from "../read-only-read.js";
 import { exportResponse } from "./send-export.js";
@@ -18,7 +19,6 @@ import { withWire, type WireOptions } from "../wire-format.js";
 import { guardRoute } from "./route-guard.js";
 import { evaluateRouteGuard, requireVerbPermission, type RoutePolicy } from "../route-guard-policy.js";
 import { timed } from "../timers.js";
-import { fromTableRow, type ColumnMap } from "../column-map.js";
 
 /** Per-verb permission guard for Hono read-only mounts (ADR-0066 Amendment 1). */
 export interface HonoReadOnlyGuard<P extends string = string, A = unknown> {
@@ -90,8 +90,6 @@ export interface MountReadOnlyOptions extends WireOptions {
   readonly guard?: HonoReadOnlyGuard<any, any>;
   /** Full model name (`pkg::Entity`) when `timers.generate` is true; absent disables timing. */
   readonly timerName?: string;
-  /** Wire-key -> Drizzle-view-property mapping (`@jsonName` overrides, ADR-0079). */
-  readonly columnMap?: ColumnMap;
 }
 
 export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
@@ -101,10 +99,7 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
   if (itemRoutes) assertSingleKeyItemRoute(path, opts.keyColumns);
 
   // The raw-SQL branch (a view with no declared columns) has nothing that names a timestamp.
-  const ts = timestampWire(view);
-  const baseWire = opts.columnMap === undefined ? ts : (row: unknown) => fromTableRow(ts(row), opts.columnMap);
-  const rawWire = opts.columnMap === undefined ? (row: unknown) => row : (row: unknown) => fromTableRow(row, opts.columnMap);
-  const toWire = rawViewName(view) !== undefined ? rawWire : withWire(baseWire, opts);
+  const toWire = rawViewName(view) !== undefined ? (row: unknown) => row : withWire(timestampWire(view), opts);
   const spec: ReadOnlySpec = {
     filterAllowlist,
     sortAllowlist,
@@ -116,7 +111,7 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
     reportMaxRows: opts.reportMaxRows ?? REPORT_MAX_ROWS,
     ...(opts.pagination === undefined ? {} : { pagination: opts.pagination }),
     ...(opts.export === undefined ? {} : { export: opts.export }),
-    ...(opts.columnMap === undefined ? {} : { columnMap: opts.columnMap }),
+    jsonNames: opts.jsonNames,
   };
 
   // ── List ──────────────────────────────────────────────────────────────────
@@ -129,9 +124,9 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
     try {
       const page = await readOnlyList(db, view, parseListQueryString(rawQueryOf(c.req.url)), spec);
       const rows = page.rows.map(toWire);
-      if (opts.export !== undefined && page.format !== undefined) return exportResponse(c, opts.export, page.format, rows, page.total, path, page.more);
+      if (opts.export !== undefined && page.format !== undefined) return exportResponse(c, opts.export, page.format, rows, page.total, path, page.more, opts.jsonNames);
       // biome-ignore lint/suspicious/noExplicitAny: Hono types a JSON body it can infer
-      return c.json(listBody(page, rows) as any);
+      return c.json(listBody(page, rows.map((row) => toJson(opts.jsonNames, row))) as any);
     } catch (err) {
       if (err instanceof ReportTooLargeError) {
         return c.json({ error: "report_too_large", maxRows: err.maxRows }, 400);
@@ -164,7 +159,7 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
       }
       try {
         const row = await readOnlyGet(db, view, c.req.param("id") ?? "", spec);
-        return row ? c.json(toWire(row)) : c.json({ error: "not_found" }, 404);
+        return row ? c.json(toJson(opts.jsonNames, toWire(row))) : c.json({ error: "not_found" }, 404);
       } catch (err) {
         if (err instanceof InvalidIdError) return c.json({ error: "invalid_id" }, 400);
         throw err;

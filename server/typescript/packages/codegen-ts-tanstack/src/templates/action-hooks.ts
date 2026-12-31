@@ -61,9 +61,8 @@ function typeOf(w: TsWriter, obj: MetaObject, fromPkg: string | undefined, ctx: 
 
 function commandCall(w: TsWriter, op: ServiceOperation, fromPkg: string | undefined, ctx: RenderContext): ActionCall {
   const input = op.input === undefined ? undefined : typeOf(w, op.input, fromPkg, ctx);
-  const keyModelField = op.keyed ? op.inputKeyField : undefined;
-  const keyField = keyModelField === undefined ? undefined : (op.input?.findField(keyModelField)?.effectiveJsonName ?? keyModelField);
-  const asks = op.input?.fields().some((f) => f.name !== keyModelField) === true;
+  const keyField = op.keyed ? op.inputKeyField : undefined;
+  const asks = op.input?.fields().some((f) => f.name !== keyField) === true;
   const output = op.output === undefined ? "void" : typeOf(w, op.output, fromPkg, ctx);
   return {
     fn: op.name,

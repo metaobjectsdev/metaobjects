@@ -21,7 +21,7 @@ const SEED: Author[] = [
 
 function fakeOm(): ObjectManager {
   return {
-    keyFields: () => ["id"],
+    keyFields: () => ["id"], jsonNames: () => undefined,
     fieldNames: () => ["id", "name", "createdAt"],
     async findMany(
       _entity: string,

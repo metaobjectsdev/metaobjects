@@ -32,6 +32,8 @@ export {
   effectiveJsonNameOf,
   type FieldJsonNameSource,
 } from "./core/field/json-name.js";
+export { documentNamesOf, jsonNamesOf, jsonNamesPlanOf, type FieldsOf, type JsonNamesPlan } from "./core/object/json-names-of.js";
+export * from "./json-names.js";
 export * from "./core/field/enum-storage.js";
 export * from "./core/field/duration-wire.js";
 // FR-037 R1 — THE mutability accessors. Every consumer deciding "may this be

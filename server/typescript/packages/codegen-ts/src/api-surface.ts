@@ -193,7 +193,7 @@ export function servesClientTier(entity: MetaObject): boolean {
 export function decimalFieldNames(entity: MetaObject): readonly string[] {
   // ADR-0039: resolving. A decimal may be inherited via extends, and a report read model's
   // derived ratio, average or sum is a field of the report itself.
-  return flatSurfaceFields(entity).filter((f) => f.subType === FIELD_SUBTYPE_DECIMAL).map((f) => f.effectiveJsonName);
+  return flatSurfaceFields(entity).filter((f) => f.subType === FIELD_SUBTYPE_DECIMAL).map((f) => f.name);
 }
 
 /**
@@ -237,15 +237,6 @@ function markedFieldNames(
   return [...new Set(objects.flatMap((o) => flatSurfaceFields(o).map((f) => f.name)))].filter((n) => marked.has(n));
 }
 
-function markedJsonFieldNames(
-  objects: readonly MetaObject[],
-  hierarchy: readonly MetaObject[],
-  isMarked: (f: MetaField) => boolean,
-): string[] {
-  const marked = new Set(hierarchy.flatMap((o) => flatSurfaceFields(o).filter(isMarked).map((f) => f.name)));
-  return [...new Set(objects.flatMap((o) => flatSurfaceFields(o).filter((f) => marked.has(f.name)).map((f) => f.effectiveJsonName)))];
-}
-
 /** The objects that share `obj`'s table: a TPH base and every subtype, else `obj` alone. */
 export function tphHierarchy(obj: MetaObject, root: MetaRoot): readonly MetaObject[] {
   const plan = tphPlan(tphStorageObject(obj), root);
@@ -263,7 +254,7 @@ export function hiddenFieldNames(obj: MetaObject, hierarchy: readonly MetaObject
  */
 export function sentRowHiddenNames(obj: MetaObject, root: MetaRoot): string[] {
   const hierarchy = tphHierarchy(obj, root);
-  return markedJsonFieldNames(sentObjects(obj, hierarchy), hierarchy, isCredentialField);
+  return markedFieldNames(sentObjects(obj, hierarchy), hierarchy, isCredentialField);
 }
 
 /** The objects whose rows an answer of `obj` carries: a TPH base answers its subtypes' rows too. */
@@ -339,7 +330,7 @@ export function writeDeniedFieldNames(obj: MetaObject, hierarchy: readonly MetaO
  * `hierarchy` is a TPH subtype's base and every subtype, when the mount serves one.
  */
 export function writeDeniedColumnsMembers(entity: MetaObject, hierarchy: readonly MetaObject[] = [entity]): string[] {
-  const names = markedJsonFieldNames([entity], hierarchy, isApiWriteDenied);
+  const names = writeDeniedFieldNames(entity, hierarchy);
   return names.length === 0 ? [] : [`writeDeniedColumns: ${jsonLiteral(names)},`];
 }
 
@@ -359,15 +350,15 @@ function valueObjectOf(field: MetaData): MetaData | undefined {
 
 function shapeOf(field: MetaData, vo: MetaData, path: readonly MetaData[]): ValueObjectShapeData {
   // ADR-0039: resolving. A value object's members may be inherited via extends.
-  const fields = vo.children().filter((c): c is MetaField => c.type === TYPE_FIELD);
-  const shape: ValueObjectShapeData = { members: fields.map((f) => f.effectiveJsonName) };
+  const fields = vo.children().filter((c) => c.type === TYPE_FIELD);
+  const shape: ValueObjectShapeData = { members: fields.map((f) => f.name) };
   if (field.subType === FIELD_SUBTYPE_MAP) shape.map = true;
   for (const f of fields) {
     const inner = valueObjectOf(f);
     // A value object that contains itself is walked once: the stored value is finite, and
     // shaping stops where the declaration repeats.
     if (inner === undefined || path.includes(inner)) continue;
-    (shape.nested ??= {})[f.effectiveJsonName] = shapeOf(f, inner, [...path, inner]);
+    (shape.nested ??= {})[f.name] = shapeOf(f, inner, [...path, inner]);
   }
   return shape;
 }
@@ -377,7 +368,7 @@ export function valueObjectShapes(entity: MetaObject): Record<string, ValueObjec
   const out: Record<string, ValueObjectShapeData> = {};
   for (const f of flatSurfaceFields(entity)) {
     const vo = valueObjectOf(f);
-    if (vo !== undefined) out[f.effectiveJsonName] = shapeOf(f, vo, [vo]);
+    if (vo !== undefined) out[f.name] = shapeOf(f, vo, [vo]);
   }
   return out;
 }
@@ -394,22 +385,10 @@ export function knownFieldNames(hierarchy: readonly MetaObject[]): string[] {
     ...new Set(
       hierarchy.flatMap((o) => {
         const owner = tenantOwnerFieldOf(o);
-        return flatSurfaceFields(o).filter((f) => f.name !== owner).map((f) => f.effectiveJsonName);
+        return flatSurfaceFields(o).map((f) => f.name).filter((n) => n !== owner);
       }),
     ),
   ];
-}
-
-/**
- * ADR-0079: `columnMap` mount option for a non-TPH entity/projection whose fields declare
- * `@jsonName` overrides different from `field.name`. Empty when no field remaps (byte-identical).
- */
-export function jsonNameColumnMapMembers(entity: MetaObject): string[] {
-  const entries = flatSurfaceFields(entity)
-    .filter((f) => f.effectiveJsonName !== f.name)
-    .map((f) => `${JSON.stringify(f.effectiveJsonName)}: ${JSON.stringify(f.name)}`);
-  if (entries.length === 0) return [];
-  return [`columnMap: { fields: { ${entries.join(", ")} } },`];
 }
 
 /**
@@ -502,7 +481,7 @@ export function wireOptionMembers(
   const wire = wireFormatOf(root ?? first);
   const names = [...new Set(objects.flatMap((o) => decimalFieldNames(o)))];
   const lines: string[] = [];
-  const hidden = markedJsonFieldNames(objects, hierarchy ?? objects, isCredentialField);
+  const hidden = markedFieldNames(objects, hierarchy ?? objects, isCredentialField);
   if (hidden.length > 0) lines.push(`hiddenColumns: ${jsonLiteral(hidden)},`);
   if (names.length > 0) {
     lines.push(`decimalColumns: ${jsonLiteral(names)},`);
@@ -561,7 +540,6 @@ export function readOnlyMountMembers(
   }
   if (opts.exportRef !== undefined) lines.push(`export: ${opts.exportRef},`);
   lines.push(...decimalColumnsMembers(entity, root));
-  lines.push(...jsonNameColumnMapMembers(entity));
   if (!report) lines.push(...paginationMembers(entity, root));
   return lines;
 }

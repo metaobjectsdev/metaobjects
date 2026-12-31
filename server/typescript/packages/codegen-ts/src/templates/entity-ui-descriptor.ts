@@ -114,8 +114,6 @@ export interface UiFieldDescriptor {
    * five hand-written files.
    */
   readonly options?: readonly string[] | undefined;
-  /** Effective JSON wire name (`@jsonName` when set/inherited, else `name`, ADR-0079). */
-  readonly jsonName?: string | undefined;
   /**
    * Present when the generated FORM renders this field as a nested value-object
    * sub-form rather than an input — a `field.object` whose `@objectRef` resolves (see
@@ -395,7 +393,6 @@ export function buildUiFieldDescriptor(
   const vo = root === undefined ? undefined : valueObjectFor(field, root);
   return {
     name: field.name,
-    jsonName: field.effectiveJsonName,
     label: labelFor(field, VIEW_CONTEXT_FORM, owner),
     view,
     htmlType: htmlTypeFromView(view, field.subType),
@@ -437,7 +434,7 @@ export function buildUiGroupDescriptors(obj: MetaObject): readonly UiGroupDescri
       const currencyMeta = currencyMetaForEntry(item.field, item.view);
       entries.push({
         key: item.text,
-        field: item.field.effectiveJsonName,
+        field: item.field.name,
         view,
         viewName: item.view !== undefined && item.view.name.length > 0 ? item.view.name : undefined,
         label: labelForEntry(item.field, item.view),
@@ -496,7 +493,6 @@ export function buildAgentUiFieldDescriptor(
   const vo = root === undefined ? undefined : valueObjectFor(field, root);
   return {
     name: field.name,
-    jsonName: field.effectiveJsonName,
     label: labelForEntry(field, undefined),
     view: declared[0]!.subType,
     htmlType: undefined,

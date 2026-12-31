@@ -7,7 +7,7 @@ import { refuseTenantScoped, tenantScopedClassOf } from "../service-tenancy.js";
 import { isReport } from "../source-detect.js";
 import {
   DEFAULT_EXPORT_MAX_ROWS, DEFAULT_XML_NULLS, EXPORT_WRITERS_BASENAME,
-  renderExportWriters, renderReportExportModule, type XmlNulls,
+  listExportColumns, renderExportWriters, renderReportExportModule, type XmlNulls,
 } from "../templates/report-export-file.js";
 
 /**
@@ -64,8 +64,9 @@ export function reportExport(opts?: ReportExportOpts): Generator {
       );
       const targets = [...matched.filter(isReport), ...lists];
       if (targets.length === 0) return [];
+      const headers = targets.some((o) => listExportColumns(o, ctx.loadedRoot).some((c) => c.header !== undefined));
       const out: EmittedFile[] = [
-        { path: `${EXPORT_WRITERS_BASENAME}.ts`, content: renderExportWriters(emit) },
+        { path: `${EXPORT_WRITERS_BASENAME}.ts`, content: renderExportWriters({ ...emit, headers }) },
       ];
       // One module per object `meta gen <Entity>` named; the writers above serve them all.
       for (const obj of targets.filter((o) => ctx.selected?.(o) ?? true)) {

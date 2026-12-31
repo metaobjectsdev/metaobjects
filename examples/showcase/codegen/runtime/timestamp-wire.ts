@@ -142,8 +142,8 @@ export function timestampWire(...sources: AnySource[]): (row: unknown) => unknow
 }
 
 /** Like {@link timestampWire}, for rows projected from disambiguated TPH keys back to logical names. */
-export function timestampWireMapped(source: AnySource, columnMap: ColumnMap, ...others: AnySource[]): (row: unknown) => unknown {
-  const raw = readTimestampKeys([source, ...others]);
+export function timestampWireMapped(source: AnySource, columnMap: ColumnMap): (row: unknown) => unknown {
+  const raw = readTimestampKeys([source]);
   if (raw.size === 0) return IDENTITY;
   const baseKeys = new Map(raw);
   const byValue = new Map<string, readonly [string, boolean][]>();
@@ -165,15 +165,12 @@ export function timestampWireMapped(source: AnySource, columnMap: ColumnMap, ...
     }
   }
   const common: readonly [string, boolean][] = [...baseKeys];
-  const discriminatorKey = !isPolymorphicColumnMap(columnMap)
-    ? ""
-    : (Object.entries(columnMap.fields ?? {}).find(([, tableKey]) => tableKey === columnMap.discriminator)?.[0] ?? columnMap.discriminator);
   return (row) => {
     if (row === null || typeof row !== "object") return row;
     const out: Record<string, unknown> = { ...(row as Record<string, unknown>) };
     applyTimestampKeys(out, common);
     if (isPolymorphicColumnMap(columnMap)) {
-      const extra = byValue.get(String(out[discriminatorKey]));
+      const extra = byValue.get(String(out[columnMap.discriminator]));
       if (extra !== undefined) applyTimestampKeys(out, extra);
     }
     return out;

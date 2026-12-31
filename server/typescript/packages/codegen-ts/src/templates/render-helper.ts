@@ -106,53 +106,6 @@ export function derivePayloadFieldTree(
   return fields;
 }
 
-/** Map wire JSON keys back to logical model names for template rendering (only when `@jsonName` is used). */
-interface PayloadRemapNode {
-  readonly keys: Readonly<Record<string, string>>;
-  readonly nested: Readonly<Record<string, PayloadRemapNode>>;
-}
-
-export function payloadTemplateRemap(
-  vo: MetaData | undefined,
-  seen: ReadonlySet<MetaData> = new Set(),
-): PayloadRemapNode | undefined {
-  if (vo === undefined || seen.has(vo)) return undefined;
-  const nextSeen = new Set(seen).add(vo);
-  const keys: Record<string, string> = {};
-  const nested: Record<string, PayloadRemapNode> = {};
-  let any = false;
-  for (const f of vo.children().filter(isMetaField)) {
-    const wire = f.effectiveJsonName;
-    if (wire !== f.name) {
-      keys[wire] = f.name;
-      any = true;
-    }
-    if (f.subType === FIELD_SUBTYPE_OBJECT && typeof f.attr(FIELD_ATTR_OBJECT_REF) === "string") {
-      const child = payloadTemplateRemap(refTarget(f, FIELD_ATTR_OBJECT_REF), nextSeen);
-      if (child !== undefined) {
-        nested[f.name] = child;
-        any = true;
-      }
-    }
-  }
-  return any ? { keys, nested } : undefined;
-}
-
-export function writePayloadTemplateRemapHelper(w: TsWriter): void {
-  w.blank();
-  w.block("function remapTemplatePayload(value: unknown, spec: { readonly keys: Readonly<Record<string, string>>; readonly nested: Readonly<Record<string, unknown>> }): unknown {", () => {
-    w.line("if (Array.isArray(value)) return value.map((item) => remapTemplatePayload(item, spec));");
-    w.line("if (value === null || typeof value !== \"object\") return value;");
-    w.line("const out: Record<string, unknown> = {};");
-    w.block("for (const [k, v] of Object.entries(value as Record<string, unknown>)) {", () => {
-      w.line("const modelKey = spec.keys[k] ?? k;");
-      w.line("const childSpec = spec.nested[modelKey] as { readonly keys: Readonly<Record<string, string>>; readonly nested: Readonly<Record<string, unknown>> } | undefined;");
-      w.line("out[modelKey] = childSpec === undefined ? v : remapTemplatePayload(v, childSpec);");
-    });
-    w.line("return out;");
-  });
-}
-
 /** Serialize a PayloadField[] as a stable, deterministic TS array literal so the
  *  emitted render() call runs the same runtime drift check the build gate ran. */
 export function fieldTreeLiteral(fields: PayloadField[]): string {
@@ -249,7 +202,6 @@ export function renderRenderHelper(
 
   const fields = derivePayloadFieldTree(vo);
   const ft = fieldTreeLiteral(fields);
-  const remap = payloadTemplateRemap(vo);
   // Same base as promptRender()'s handle and outputParser()'s symbols (naming.ts).
   const fnName = `render${templateSymbolBase(templateName)}`;
   // ADR-0056 — the payload is the value object's own interface: its emitted name and module
@@ -259,10 +211,6 @@ export function renderRenderHelper(
   const w = new TsWriter();
   const { render, provider: providerType } = startRenderHelper(w);
   const payloadTypeName = useValueObjectType(w, valueObjectImport(ctx, vo, outPath, extStyle));
-  if (remap !== undefined) writePayloadTemplateRemapHelper(w);
-  const payloadArg = remap === undefined
-    ? "payload"
-    : `payload: remapTemplatePayload(payload, ${JSON.stringify(remap)})`;
 
   // ADR-0039: resolving — a template may inherit its @* refs/format/kind via extends.
   const kind = ((tmpl.attr(TEMPLATE_ATTR_KIND) as string | undefined) ?? TEMPLATE_KIND_DEFAULT)
@@ -288,7 +236,7 @@ export function renderRenderHelper(
 
     const emailDocument = w.useType("EmailDocument", RENDER_MODULE);
     const part = (key: string, ref: string, format: string, engine: string): string =>
-      `${key}: ${render}({ ref: ${JSON.stringify(ref)}, ${payloadArg}, format: "${format}", provider, verify: ${ft}${engine} }),`;
+      `${key}: ${render}({ ref: ${JSON.stringify(ref)}, payload, format: "${format}", provider, verify: ${ft}${engine} }),`;
     w.doc(
       `Render the ${templateName} email (subject + html body${typeof textBodyRef === "string" ? " + text body" : ""}) from a`,
       `typed ${payloadTypeName} payload. Wraps the render() engine; the payload field tree is`,
@@ -332,7 +280,7 @@ export function renderRenderHelper(
     "check matches the build-time gate enforced when this file was generated.",
   );
   w.block(`export function ${fnName}(payload: ${payloadTypeName}, provider: ${providerType}): string {`, () => {
-    w.line(`return ${render}({ ref: ${JSON.stringify(textRef)}, ${payloadArg}, format: ${JSON.stringify(format)}, provider, verify: ${ft}${maxCharsArg}${engineArg} });`);
+    w.line(`return ${render}({ ref: ${JSON.stringify(textRef)}, payload, format: ${JSON.stringify(format)}, provider, verify: ${ft}${maxCharsArg}${engineArg} });`);
   });
   return w.toString();
 }

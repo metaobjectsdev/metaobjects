@@ -8,7 +8,7 @@
 // SAME declaration shape, so it lives here once (extracted from projection-decl).
 
 import { frag, importName, type Frag, type TsImport } from "../writer/ts-fragment.js";
-import { key as tsKey, TsWriter } from "../writer/ts-writer.js";
+import { TsWriter } from "../writer/ts-writer.js";
 import { dialectModule } from "../dialect-module.js";
 import type { Dialect } from "../metaobjects-config.js";
 import {
@@ -20,6 +20,7 @@ import { isProvidedValueObject } from "../enum-import.js";
 import { mapColumnType, DURATION_COLUMN_FN, type EnumIntCustomType } from "../column-mapper.js";
 import { writeEnumIntCustomType } from "./enum-int-codec.js";
 import { writeDurationCustomType } from "./duration-wire-helper.js";
+import { documentNamesRef, jsonDocumentCodec, writeJsonDocumentCodec, type JsonDocumentCodec } from "./json-names.js";
 import { zodTypeFor } from "./field-meta.js";
 import { inlineObjectLiteral } from "./drizzle-schema.js";
 import { inlineProvidedValueObjectZod } from "./zod-validators.js";
@@ -99,6 +100,8 @@ function viewColumnLine(
   enumIntTypes: Map<string, EnumIntCustomType>,
   /** The duration codec's name, when a column needs it — declared by the caller, as above. */
   usesDuration: Set<string>,
+  /** The codecs of JSON columns whose documents have renamed fields, declared by the caller too. */
+  jsonDocuments: Map<string, JsonDocumentCodec>,
 ): Frag {
   const { dialect, columnNamingStrategy, timestampMode } = opts;
   const spec = mapColumnType(f, dialect, columnNamingStrategy, timestampMode);
@@ -112,14 +115,21 @@ function viewColumnLine(
   }
   // The field.duration codec is a local const too; collected under its name, declared once.
   if (spec.durationCustomType !== undefined) usesDuration.add(spec.durationCustomType.fnConstName);
+  const document = spec.jsonDocument === undefined ? undefined : jsonDocumentCodec(
+    opts.ctx === undefined ? opts.voRef(f, "JsonNames", false) : documentNamesRef(opts.ctx, f, opts.fromPkg),
+    spec.jsonDocument.map, spec.jsonDocument.dataType,
+  );
+  if (document !== undefined) jsonDocuments.set(document.fnConstName, document);
   const colSym =
     spec.enumIntCustomType !== undefined
       ? spec.enumIntCustomType.fnConstName
       : spec.durationCustomType !== undefined
         ? spec.durationCustomType.fnConstName
-        : importName(spec.fnName, spec.importModule);
+        : document !== undefined
+          ? document.fnConstName
+          : importName(spec.fnName, spec.importModule);
   const optsArg =
-    spec.fnOptions && Object.keys(spec.fnOptions).length > 0
+    document === undefined && spec.fnOptions && Object.keys(spec.fnOptions).length > 0
       ? `, ${inlineObjectLiteral(spec.fnOptions)}`
       : "";
   // #204 — of the table modifiers, only `.array()` (postgres native array element
@@ -191,7 +201,8 @@ export function writeExistingViewDecl(
   const viewSym = importName(viewFn, viewModule);
   const enumIntTypes = new Map<string, EnumIntCustomType>();
   const usesDuration = new Set<string>();
-  const viewColumnLines = fields.map((f) => viewColumnLine(f, opts, enumIntTypes, usesDuration));
+  const jsonDocuments = new Map<string, JsonDocumentCodec>();
+  const viewColumnLines = fields.map((f) => viewColumnLine(f, opts, enumIntTypes, usesDuration, jsonDocuments));
   const viewNameExpr = typeof viewName === "string" ? JSON.stringify(viewName) : viewName;
 
   // @schema — a view lands in a schema exactly as a table does, and migrate qualifies the
@@ -218,6 +229,11 @@ export function writeExistingViewDecl(
     .filter((t) => alreadyDeclared === undefined || !alreadyDeclared.has(t.fnConstName))
     .sort((a, b) => a.fnConstName.localeCompare(b.fnConstName))) {
     writeEnumIntCustomType(w, t, viewModule);
+  }
+  for (const codec of [...jsonDocuments.values()]
+    .filter((c) => alreadyDeclared === undefined || !alreadyDeclared.has(c.fnConstName))
+    .sort((a, b) => a.fnConstName.localeCompare(b.fnConstName))) {
+    writeJsonDocumentCodec(w, codec, viewModule);
   }
 
   w.blank();
@@ -264,19 +280,18 @@ export function writeViewReadZodObject(w: TsWriter, fields: readonly MetaField[]
         f.subType === FIELD_SUBTYPE_OBJECT &&
         typeof f.attr(FIELD_ATTR_OBJECT_REF) === "string" &&
         (f.attr(FIELD_ATTR_OBJECT_REF) as string).length > 0;
-      const jKey = tsKey(f.effectiveJsonName);
       if (hasObjectRef) {
         const target = opts.ctx?.resolveValueObject(f);
         if (opts.ctx && target !== undefined && isMetaObject(target) && isProvidedValueObject(target)) {
           const inline = inlineProvidedValueObjectZod(target, opts.ctx, opts.fromPkg, true);
           const expr = f.resolvedIsArray() ? frag(`${z}.array(`, inline, ")") : inline;
-          w.line(`${jKey}: `, expr, `${nullable},`);
+          w.line(`${f.name}: `, expr, `${nullable},`);
           continue;
         }
         // #228 — the <Ref>InsertSchema symbol + its module resolved together from the
         // field's ref, so a cross-package collision qualifies both consistently.
         const schema = w.useImport(opts.voRef(f, "InsertSchema", false));
-        w.line(`${jKey}: ${f.resolvedIsArray() ? `${z}.array(${schema})` : schema}${nullable},`);
+        w.line(`${f.name}: ${f.resolvedIsArray() ? `${z}.array(${schema})` : schema}${nullable},`);
         continue;
       }
       if (
@@ -288,7 +303,7 @@ export function writeViewReadZodObject(w: TsWriter, fields: readonly MetaField[]
         const target = opts.ctx.resolveValueObject(f);
         if (target !== undefined && isMetaObject(target) && isProvidedValueObject(target)) {
           const inline = inlineProvidedValueObjectZod(target, opts.ctx, opts.fromPkg, true);
-          w.line(`${jKey}: ${z}.record(${z}.string(), `, inline, `)${nullable},`);
+          w.line(`${f.name}: ${z}.record(${z}.string(), `, inline, `)${nullable},`);
           continue;
         }
       }
@@ -296,7 +311,7 @@ export function writeViewReadZodObject(w: TsWriter, fields: readonly MetaField[]
       // CRITICAL 3: thread timestampMode through so a FIELD_SUBTYPE_TIMESTAMP column
       // agrees with the Drizzle view column's mode (both sourced from `opts` above).
       const inner = `${z}.${zodTypeFor(f, timestampMode).replace(/^z\./, "")}`;
-      w.line(`${jKey}: ${f.resolvedIsArray() ? `${z}.array(${inner})` : inner}${nullable},`);
+      w.line(`${f.name}: ${f.resolvedIsArray() ? `${z}.array(${inner})` : inner}${nullable},`);
     }
   }, `})${tail}`);
 }

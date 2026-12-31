@@ -72,6 +72,7 @@ export interface AuditShape {
 
 /** What an audit row holds of one object. */
 export interface AuditedObject {
+  readonly obj: MetaObject;
   /** Its full name, which is what the row says. */
   readonly name: string;
   /** The fields a row records, in model order. */
@@ -259,18 +260,12 @@ function auditedObject(obj: MetaObject, root: MetaRoot, omitted: ReadonlySet<Met
   if (name.length > OBJECT_NAME_MAX) fail(`'${name}' is longer than the ${OBJECT_NAME_MAX} characters an audit row holds of an object's name.`);
   // Single-table types share one row, so a row of one may carry a column another declared.
   const hierarchy = tphHierarchy(obj, root);
-  const secretModelNames = new Set(hierarchy.flatMap((o) => hiddenFieldNames(o, hierarchy)));
-  const secret = new Set<string>();
+  const secret = new Set(hierarchy.flatMap((o) => hiddenFieldNames(o, hierarchy)));
   const fields = new Map<string, MetaField[]>();
   for (const o of hierarchy) {
-    for (const key of omittedKeys(o, omitted)) secret.add(key);
+    for (const name of omittedKeys(o, omitted)) secret.add(name);
     // A derived field is computed on read, and is no value of the row.
-    for (const f of flatSurfaceFields(o)) {
-      if (f.isDerived()) continue;
-      const wire = f.effectiveJsonName;
-      if (secretModelNames.has(f.name)) secret.add(wire);
-      fields.set(wire, [...(fields.get(wire) ?? []), f]);
-    }
+    for (const f of flatSurfaceFields(o)) if (!f.isDerived()) fields.set(f.name, [...(fields.get(f.name) ?? []), f]);
   }
   const recorded = [...fields.keys()].filter((f) => !secret.has(f));
   const nested: Record<string, AuditShape> = {};
@@ -281,6 +276,7 @@ function auditedObject(obj: MetaObject, root: MetaRoot, omitted: ReadonlySet<Met
     }
   }
   return {
+    obj,
     name,
     recorded,
     leftOut: [...fields.keys()].filter((f) => secret.has(f)),
@@ -295,7 +291,7 @@ function omittedKeys(obj: MetaObject, omitted: ReadonlySet<MetaField>): string[]
   // ADR-0039: resolving, so a field declared on an abstract base is the declaration `omit` names.
   const flat = new Set(flatSurfaceFields(obj).map((f) => f.name));
   return obj.fields().flatMap((f) => {
-    if (flat.has(f.name)) return omitted.has(f) ? [f.effectiveJsonName] : [];
+    if (flat.has(f.name)) return omitted.has(f) ? [f.name] : [];
     // A flattened value object: its members are the row's keys.
     const vo = valueObjectOf(f);
     if (vo === undefined) return [];
@@ -321,7 +317,7 @@ function shapeOf(field: MetaField, omitted: ReadonlySet<MetaField>, path: readon
     const inner = valueObjectOf(m);
     // One that contains itself is recorded one level deep: its shape would have no end.
     if (inner !== undefined && inside.includes(inner) && hasLeftOut(inner, omitted, new Set())) continue;
-    members[m.effectiveJsonName] = shapeOf(m, omitted, inside);
+    members[m.name] = shapeOf(m, omitted, inside);
   }
   return { map: field.subType === FIELD_SUBTYPE_MAP, members };
 }

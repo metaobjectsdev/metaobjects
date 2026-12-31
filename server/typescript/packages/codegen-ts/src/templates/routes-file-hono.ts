@@ -35,11 +35,11 @@ import {
   decimalColumnsMembers,
   hasCompositeKey,
   itemRouteField,
-  jsonNameColumnMapMembers,
   keyColumnsMembers,
   knownFieldsMembers,
   paginationMembers,
   readOnlyMountMembers,
+  tphHierarchy,
   writeDeniedColumnsMembers,
   idColumnMembers,
   listExportOption,
@@ -51,6 +51,7 @@ import { tphStorageObject } from "../tph.js";
 import { httpRuntimeSpecifier } from "../owned-runtime.js";
 import { refuseFlatAppendOnly } from "../append-only.js";
 import { refuseFlatRoutes } from "../service-tenancy.js";
+import { jsonNamesConst, jsonNamesMembers } from "./json-names.js";
 import { createBodySchema } from "./zod-validators.js";
 import { str, TsWriter } from "../writer/ts-writer.js";
 
@@ -93,6 +94,7 @@ export function writeRoutesFileHono(
     ctx.extStyle,
   );
   const fromEntity = (name: string): string => w.use(name, entityFileSpec);
+  const jsonNames = jsonNamesMembers(entity, () => fromEntity(jsonNamesConst(entity)));
 
   // Where the mount helpers come from: the package, or an owned copy (owned-runtime.ts).
   const runtimeSpec = httpRuntimeSpecifier("hono", ctx, entityPkg);
@@ -158,6 +160,7 @@ export function writeRoutesFileHono(
       `sortAllowlist: ${sortRef},`,
       `dialect: ${str(ctx.dialect)},`,
       ...readOnlyMountMembers(entity, ctx.loadedRoot, { reportMaxRows, exportRef }),
+      ...jsonNames,
       ...(guarded ? guardMembersHono(entity, readOnlyVerbs) : []),
       ...timerNameMembers(entity, ctx.loadedRoot),
     ]);
@@ -173,6 +176,7 @@ export function writeRoutesFileHono(
   // wired, exactly as it was never wired for #286's `.all()`/`.get()` fix.
   // An extended object writes the table of the entity it extends, from that entity's module.
   const storage = tphStorageObject(entity);
+  const hierarchy = tphHierarchy(entity, ctx.loadedRoot);
   const tableRef = w.use(ctx.collectionName(entity), entityModuleSpecifier(
     ctx.selfTarget, ctx.entityModuleTarget, effectivePackage(storage), storage.name, ctx.extStyle,
   ));
@@ -213,10 +217,11 @@ export function writeRoutesFileHono(
     `sortAllowlist: ${sortRef},`,
     `dialect: ${str(ctx.dialect)},`,
     ...(exportRef !== undefined ? [`export: ${exportRef},`] : []),
-    ...decimalColumnsMembers(entity, ctx.loadedRoot),
-    ...writeDeniedColumnsMembers(entity),
+    ...jsonNames,
+    // The routes of a base entity take the column options of the whole hierarchy, as Fastify's do.
+    ...decimalColumnsMembers(hierarchy, ctx.loadedRoot),
+    ...writeDeniedColumnsMembers(entity, hierarchy),
     ...knownFieldsMembers(entity, ctx.loadedRoot),
-    ...jsonNameColumnMapMembers(entity),
     ...paginationMembers(entity, ctx.loadedRoot),
     ...exposeMembers(effectiveExpose),
     ...(guarded ? guardMembersHono(entity, mountedVerbs) : []),

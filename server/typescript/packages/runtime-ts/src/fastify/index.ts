@@ -17,7 +17,6 @@
 // `require("fastify")`.
 
 import type { FastifyInstance } from "fastify";
-import { fromTableRow, tableKeyFor, toTableRow, wireKeyFor, type ColumnMap } from "../column-map.js";
 import { withConstraintMapping } from "../constraint-errors.js";
 import type { ZodTypeAny } from "zod";
 import { validationErrorBody } from "../route-errors.js";
@@ -32,6 +31,7 @@ import {
   type ReportExportSpec,
 } from "../drizzle-fastify/report-export.js";
 import { sendExport } from "../drizzle-fastify/send-export.js";
+import { fromJson, toJson } from "@metaobjectsdev/metadata/json-names";
 import type { ObjectManager } from "../object-manager.js";
 import type { Row, WhereClause } from "../persistence-driver.js";
 import type { RouteShorthandOptions } from "fastify";
@@ -154,8 +154,8 @@ export function mountListRoute(opts: SingleVerbOptions): void {
     const rawParsed = parseListQueryString(rawQueryOf(req.raw.url));
 
     const om = await opts.om();
-    const wireFields = om.wireToModelMap(opts.entity);
-    const colMap: ColumnMap | undefined = wireFields === undefined ? undefined : { fields: wireFields };
+    const names = om.jsonNames(opts.entity);
+    const withNames = names === undefined ? {} : { jsonNames: names };
     try {
       const format = opts.export === undefined ? undefined : readExportFormat(rawParsed, opts.export);
       const { format: _format, ...rest } = rawParsed;
@@ -172,14 +172,15 @@ export function mountListRoute(opts: SingleVerbOptions): void {
             query: opts.sortAllowlist !== undefined ? parsed : withoutSort(parsed),
             allowlist: opts.filterAllowlist,
             sortAllowlist: opts.sortAllowlist ?? {},
-            isField: (name) => om.wireFieldNames(opts.entity).includes(name),
+            ...withNames,
+            isField: (name) => om.fieldNames(opts.entity).includes(name),
           })
-        : parseListQuery({ query: pageAndSortOnly(parsed, opts.sortAllowlist !== undefined), allowlist: {}, sortAllowlist: opts.sortAllowlist ?? {} });
+        : parseListQuery({ query: pageAndSortOnly(parsed, opts.sortAllowlist !== undefined), allowlist: {}, sortAllowlist: opts.sortAllowlist ?? {}, ...withNames });
       const limit = capped?.limit ?? pageLimit(query.limit, opts.pagination);
       const offset = capped?.offset ?? query.offset;
 
       const byMarker = query.withNext === true || query.after !== undefined;
-      const identity = om.keyFields(opts.entity).map((f) => wireKeyFor(f, colMap));
+      const identity = om.keyFields(opts.entity);
       if (byMarker && identity.length === 0) {
         throw noIdentityError(query.after === undefined ? "withNext" : "after");
       }
@@ -188,10 +189,10 @@ export function mountListRoute(opts: SingleVerbOptions): void {
       const keys = withIdentity(userSort, identity);
       const keyMeta = byMarker
         ? keys.map((k, i) => ({
-            ...om.markerFieldInfo(opts.entity, tableKeyFor(k.field, colMap)),
+            ...om.markerFieldInfo(opts.entity, k.field),
             order: k.order,
             ...(k.textCase !== undefined ? { textCase: k.textCase } : {}),
-            field: tableKeyFor(k.field, colMap),
+            field: k.field,
             alias: `__mo_k${i}`,
           }))
         : [];
@@ -216,13 +217,13 @@ export function mountListRoute(opts: SingleVerbOptions): void {
         limit: probe ? limit + 1 : limit,
         ...(offset !== undefined ? { offset } : {}),
         ...(keys.length > 0
-          ? { orderBy: keys.map((k): [string, "asc" | "desc"] | [string, "asc" | "desc", TextSortCaseValue] => { const mf = tableKeyFor(k.field, colMap); return k.textCase !== undefined ? [mf, k.order, k.textCase] : [mf, k.order]; }) }
+          ? { orderBy: keys.map((k): [string, "asc" | "desc"] | [string, "asc" | "desc", TextSortCaseValue] => k.textCase !== undefined ? [k.field, k.order, k.textCase] : [k.field, k.order]) }
           : {}),
         ...(extraWhere !== undefined ? { extraWhere } : {}),
         ...(byMarker ? { exactFields: keyMeta.map((km) => ({ field: km.field, alias: km.alias, kind: km.kind })) } : {}),
       };
 
-      const filter = listFilter(query, colMap);
+      const filter = listFilter(query);
       const fetched = byMarker
         ? await om.findPage(opts.entity, filter, readOpts)
         : { rows: await om.findMany(opts.entity, filter, readOpts), exactValues: [] as MarkerValue[][] };
@@ -230,12 +231,12 @@ export function mountListRoute(opts: SingleVerbOptions): void {
         assertExportWithinCap(fetched.rows.length, capped, opts.export.maxRows);
       }
 
-      const pageRows = fetched.rows.slice(0, limit).map((r) => fromTableRow(r, colMap) as Row);
+      const pageRows = fetched.rows.slice(0, limit);
       const more = fetched.rows.length > limit;
       const lastExact = pageRows.length > 0 ? fetched.exactValues[pageRows.length - 1] : undefined;
       const total = withCount ? await om.count(opts.entity, filter) : undefined;
       if (format !== undefined && opts.export !== undefined) {
-        return sendExport(reply, opts.export, format, pageRows, total, opts.path, query.withMore ? more : undefined);
+        return sendExport(reply, opts.export, format, pageRows, total, opts.path, query.withMore ? more : undefined, names);
       }
       return listBody(
         {
@@ -244,7 +245,7 @@ export function mountListRoute(opts: SingleVerbOptions): void {
           ...(query.withMore ? { more } : {}),
           ...(byMarker ? { next: more && lastExact !== undefined ? encodeMarker(keys, lastExact) : null } : {}),
         },
-        pageRows,
+        pageRows.map((row) => toJson(names, row)),
       );
     } catch (err) {
       if (err instanceof ReportExportError) return reply.code(err.status).send(err.body);
@@ -292,48 +293,53 @@ function withoutSort(parsed: Record<string, unknown>): Record<string, unknown> {
 }
 
 /** The parsed filter tree and search as one ObjectManager filter (the AND of the two). */
-function listFilter(query: ListQuery, colMap?: ColumnMap): Filter | undefined {
+function listFilter(query: ListQuery): Filter | undefined {
   const parts: Filter[] = [];
-  if (query.filter !== undefined) parts.push(toOmFilter(query.filter, colMap));
+  if (query.filter !== undefined) parts.push(toOmFilter(query.filter));
   if (query.search !== undefined) {
     const pattern = `%${query.search.term}%`;
-    const branches = query.search.fields.map((f): Filter => ({ [tableKeyFor(f, colMap)]: { $ilike: pattern } }));
+    const branches = query.search.fields.map((f): Filter => ({ [f]: { $ilike: pattern } }));
     parts.push(branches.length === 1 ? (branches[0] as Filter) : { $or: branches });
   }
   if (parts.length === 0) return undefined;
   return parts.length === 1 ? parts[0] : { $and: parts };
 }
 
-function toOmFilter(node: FilterNode, colMap?: ColumnMap): Filter {
-  if ("and" in node) return { $and: node.and.map((n) => toOmFilter(n, colMap)) };
-  if ("or" in node) return { $or: node.or.map((n) => toOmFilter(n, colMap)) };
-  return { [tableKeyFor(node.field, colMap)]: { [`$${node.op}`]: node.value } } as Filter;
+function toOmFilter(node: FilterNode): Filter {
+  if ("and" in node) return { $and: node.and.map(toOmFilter) };
+  if ("or" in node) return { $or: node.or.map(toOmFilter) };
+  return { [node.field]: { [`$${node.op}`]: node.value } } as Filter;
 }
 
 export function mountGetRoute(opts: SingleVerbOptions): void {
   opts.fastify.get(`${opts.path}/:id`, routeOpts(opts), async (req, reply) => {
     const { id } = req.params as { id: string };
+    // Pass the RAW path param — ObjectManager coerces it against the PK field's
+    // declared metadata type. Pre-coercing here through parseId conflated
+    // '0123' with 123 on a string pk, hitting the WRONG row.
     const om = await opts.om();
-    const wireFields = om.wireToModelMap(opts.entity);
-    const colMap: ColumnMap | undefined = wireFields === undefined ? undefined : { fields: wireFields };
     const row = await om.findById(opts.entity, id);
-    return row ? fromTableRow(row, colMap) : reply.code(404).send({ error: "not_found" });
+    return row ? toJson(om.jsonNames(opts.entity), row) : reply.code(404).send({ error: "not_found" });
   });
 }
 
 export function mountCreateRoute(opts: SingleVerbOptions): void {
   opts.fastify.post(opts.path, routeOpts(opts), async (req, reply) => {
-    const parsed = opts.insertSchema.safeParse(req.body);
+    const om = await opts.om();
+    const names = om.jsonNames(opts.entity);
+    const parsed = opts.insertSchema.safeParse(names === undefined ? req.body : fromJson(names, req.body));
     if (!parsed.success) {
-      return reply.code(400).send(validationErrorBody(parsed.error.issues));
+      return reply.code(400).send(validationErrorBody(parsed.error.issues, names));
     }
+    // Zod returns `unknown` for parsed.data; the schema is authored from the
+    // same metadata that drives ObjectManager, so the shape is guaranteed
+    // compatible — cast at the trust boundary.
+    // A declared constraint the DB enforces (a foreign key from identity.reference,
+    // a unique index) must not surface as a 500 echoing the SQL and its bound params.
     return withConstraintMapping(
       async () => {
-        const om = await opts.om();
-        const wireFields = om.wireToModelMap(opts.entity);
-        const colMap: ColumnMap | undefined = wireFields === undefined ? undefined : { fields: wireFields };
-        const row = await om.create(opts.entity, toTableRow(parsed.data as Record<string, unknown>, colMap) as Row);
-        return reply.code(201).send(fromTableRow(row, colMap));
+        const row = await om.create(opts.entity, parsed.data as Row);
+        return reply.code(201).send(toJson(names, row));
       },
       (f) => reply.code(f.status).send(f.body),
     );
@@ -348,19 +354,22 @@ export function mountUpdateRoute(opts: SingleVerbOptions): void {
     },
   ) => {
     const { id } = req.params as { id: string };
-    const parsed = opts.updateSchema.safeParse(req.body);
+    const om = await opts.om();
+    const names = om.jsonNames(opts.entity);
+    const parsed = opts.updateSchema.safeParse(names === undefined ? req.body : fromJson(names, req.body));
     if (!parsed.success) {
-      return reply.code(400).send(validationErrorBody(parsed.error.issues));
+      return reply.code(400).send(validationErrorBody(parsed.error.issues, names));
     }
+    // Use ifMissing: "ignore" so the helper itself owns the 404 mapping
+    // (consistent with mountDeleteRoute). ObjectManager's default behavior
+    // throws NotFoundError, which Fastify would surface as 500.
+    // Raw id — ObjectManager coerces per PK metadata (see mountGetRoute).
     return withConstraintMapping(
       async () => {
-        const om = await opts.om();
-        const wireFields = om.wireToModelMap(opts.entity);
-        const colMap: ColumnMap | undefined = wireFields === undefined ? undefined : { fields: wireFields };
-        const row = await om.update(opts.entity, id, toTableRow(parsed.data as Record<string, unknown>, colMap) as Row, {
+        const row = await om.update(opts.entity, id, parsed.data as Row, {
           ifMissing: "ignore",
         });
-        return row ? fromTableRow(row, colMap) : reply.code(404).send({ error: "not_found" });
+        return row ? toJson(names, row) : reply.code(404).send({ error: "not_found" });
       },
       (f) => reply.code(f.status).send(f.body),
     );

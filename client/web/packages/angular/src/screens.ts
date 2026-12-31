@@ -41,8 +41,6 @@ export function scopeAngularOpen<
 export interface RecordFieldDescriptor {
   readonly key: string;
   readonly field: string;
-  /** The field's name in a word key, when its JSON name in `field` differs. */
-  readonly wordName?: string | undefined;
   readonly label: string;
   readonly view: string;
   readonly currency?: { readonly currency: string; readonly locale: string } | undefined;

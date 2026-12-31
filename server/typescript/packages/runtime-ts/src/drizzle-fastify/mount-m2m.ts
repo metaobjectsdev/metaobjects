@@ -31,6 +31,7 @@
 // that checks the source row's own discriminator first.
 
 import type { FastifyInstance, FastifyReply, FastifyRequest, RouteShorthandOptions } from "fastify";
+import { toJson } from "@metaobjectsdev/metadata/json-names";
 import { m2mRelated, type M2mKeyColumns } from "../m2m-read.js";
 import { InvalidIdError } from "../read-only-read.js";
 import type { ColumnMap } from "../column-map.js";
@@ -129,7 +130,7 @@ export function mountM2mRoute(opts: M2mRouteOptions): void {
     const { id } = req.params as { id: string };
     try {
       const page = parseM2mPage((req.query ?? {}) as Record<string, unknown>, opts.pagination);
-      return (await m2mRelated(opts.db, opts, id, {}, page)).map(toWire);
+      return (await m2mRelated(opts.db, opts, id, {}, page)).map((row) => toJson(opts.jsonNames, toWire(row)));
     } catch (e) {
       if (e instanceof InvalidIdError) return reply.code(400).send({ error: "invalid_id" });
       if (e instanceof FilterParseError) {

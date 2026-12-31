@@ -9,6 +9,7 @@
 
 import {
   type MetaData,
+  isMetaField,
   FIELD_SUBTYPE_ENUM,
   FIELD_SUBTYPE_OBJECT,
   FIELD_ATTR_EXAMPLE,
@@ -20,7 +21,6 @@ import {
   RESPONSE_FORMAT_XML,
 } from "@metaobjectsdev/metadata";
 import { responseFormatOf } from "./find-inbound.js";
-import { jsonNameOf } from "../naming.js";
 import {
   fields,
   isRequired,
@@ -66,7 +66,7 @@ function resolvePromptStyle(template: MetaData): string {
 
 /** A PromptField object literal. Field order matches the PromptField interface. */
 function promptFieldLiteral(field: MetaData, isJson: boolean): string {
-  const name = jsonStringLiteral(isJson ? jsonNameOf(field) : field.name);
+  const name = jsonStringLiteral(isJson && isMetaField(field) ? field.effectiveJsonName : field.name);
   const required = isRequired(field);
   const array = isArray(field);
 

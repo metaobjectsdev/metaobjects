@@ -15,7 +15,7 @@ import { flatSurfaceFields } from "@metaobjectsdev/codegen-ts/engine";
 import { entityTypeNames } from "./entity-type-names.js";
 import { frag, importName, importType, type Frag, type TsImport } from "@metaobjectsdev/codegen-ts/engine";
 import { CodeWriter } from "@metaobjectsdev/codegen-ts/engine";
-import { key as tsKey, TsWriter } from "@metaobjectsdev/codegen-ts/engine";
+import { TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 import { isMetaObject, isMetaRoot, MetaObject, MetaField, type MetaRoot, type MetaValidator, refTarget, stripPackage, groupViews, hasCredentialMark } from "@metaobjectsdev/metadata";
 import {
   FIELD_SUBTYPE_STRING, FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_CURRENCY,
@@ -113,11 +113,6 @@ function writeHelpersSince(w: CodeWriter, since: HelperUses): void {
   w.blank();
 }
 
-/** `.shape.<name>` for a valid identifier, else `.shape["..."]` for a non-identifier @jsonName. */
-function shapePropAccess(shape: string, prop: string): string {
-  return tsKey(prop) === prop ? `${shape}.shape.${prop}` : `${shape}.shape[${JSON.stringify(prop)}]`;
-}
-
 /** `head`, then one `name: expr,` line per field, then `close`: a Zod object written open. */
 function writeZodObject(w: CodeWriter, head: readonly unknown[], fieldLines: readonly Frag[], close: string): void {
   if (fieldLines.length === 0) {
@@ -207,9 +202,8 @@ export function writeTphSubtypeReadSchema(w: TsWriter, obj: MetaObject, ctx?: Re
 
   const fieldLines: Frag[] = [];
   for (const child of flatSurfaceFields(obj)) {
-    const jKey = tsKey(child.effectiveJsonName);
     if (tphPin !== undefined && child.name === tphPin.fieldName) {
-      fieldLines.push(frag(jKey, ": z.literal(", JSON.stringify(tphPin.value), ")"));
+      fieldLines.push(frag(child.name, ": z.literal(", JSON.stringify(tphPin.value), ")"));
       continue;
     }
     // forceRequired: a row selected from the table carries every column as a KEY —
@@ -224,8 +218,8 @@ export function writeTphSubtypeReadSchema(w: TsWriter, obj: MetaObject, ctx?: Re
     const expr = zodFieldExpr(child, obj, ctx, !child.isDerived(), true);
     fieldLines.push(
       isTphReadNullTolerant(obj, child)
-        ? frag(jKey, ": ", expr, ".nullable()")
-        : frag(jKey, ": ", expr),
+        ? frag(child.name, ": ", expr, ".nullable()")
+        : frag(child.name, ": ", expr),
     );
   }
 
@@ -549,7 +543,7 @@ export function crossFieldRefinement(
   const pin = tphDiscriminatorPin(obj);
   const acc = (f: MetaField) => pin !== undefined && f.name === pin.fieldName
     ? JSON.stringify(pin.value)
-    : `row[${JSON.stringify(f.effectiveJsonName)}]`;
+    : `row[${JSON.stringify(f.name)}]`;
   const issue = (path: string, msg: string) =>
     `ctx.addIssue({ code: "custom", path: [${path}], message: ${JSON.stringify(msg)} });`;
   // The helpers the rule being built uses; merged into `helpers` only when the rule is kept,
@@ -677,7 +671,7 @@ export function crossFieldRefinement(
         const readKind: CompareKind = kind === "duration" ? "duration" : "plain";
         const l = asKind(acc(left), readKind);
         const r = asKind(acc(right), readKind);
-        const raise = issue(JSON.stringify(left.effectiveJsonName), `${left.effectiveJsonName} must be ${opName} ${right.effectiveJsonName}`);
+        const raise = issue(JSON.stringify(left.name), `${left.name} must be ${opName} ${right.name}`);
         push(v, (w) => w.block("{", () => {
           w.line(`const l: unknown = ${l};`);
           w.line(`const r: unknown = ${r};`);
@@ -695,13 +689,13 @@ export function crossFieldRefinement(
         if (!target || !when || when.resolvedIsArray()) break;
         const { lit, numeric } = crossFieldLiteral(v.attr(VALIDATOR_ATTR_EQUALS), when);
         const gate = numeric ? `g != null && Number(g) === ${lit}` : `g === ${lit}`;
-        const path = JSON.stringify(target.effectiveJsonName);
+        const path = JSON.stringify(target.name);
         const g = acc(when);
         const t = acc(target);
         const equals = String(v.attr(VALIDATOR_ATTR_EQUALS));
         const [test, raise] = v.subType === VALIDATOR_SUBTYPE_REQUIRED_WHEN
-          ? ["open && t == null", issue(path, `${target.effectiveJsonName} is required when ${when.effectiveJsonName} is ${equals}`)]
-          : ["(t != null) !== open", issue(path, `${target.effectiveJsonName} must be present if and only if ${when.effectiveJsonName} is ${equals}`)];
+          ? ["open && t == null", issue(path, `${target.name} is required when ${when.name} is ${equals}`)]
+          : ["(t != null) !== open", issue(path, `${target.name} must be present if and only if ${when.name} is ${equals}`)];
         push(v, (w) => w.block("{", () => {
           w.line(`const g: unknown = ${g};`);
           w.line(`const t: unknown = ${t};`);
@@ -714,7 +708,7 @@ export function crossFieldRefinement(
         const fields = fieldList(v.attr(VALIDATOR_ATTR_FIELDS));
         if (fields === undefined) break;
         const anyPresent = fields.map((f) => `${acc(f)} != null`).join(" || ");
-        const raise = issue(JSON.stringify(fields[0]!.effectiveJsonName), `at least one of ${fields.map((f) => f.effectiveJsonName).join(", ")} is required`);
+        const raise = issue(JSON.stringify(fields[0]!.name), `at least one of ${fields.map((f) => f.name).join(", ")} is required`);
         push(v, (w) => w.block(`if (!(${anyPresent})) {`, () => w.line(raise)));
         break;
       }
@@ -722,7 +716,7 @@ export function crossFieldRefinement(
         const fields = fieldList(v.attr(VALIDATOR_ATTR_FIELDS));
         if (fields === undefined) break;
         const present = fields.map((f) => `${acc(f)}`).join(", ");
-        const raise = issue(JSON.stringify(fields[0]!.effectiveJsonName), `exactly one of ${fields.map((f) => f.effectiveJsonName).join(", ")} is required`);
+        const raise = issue(JSON.stringify(fields[0]!.name), `exactly one of ${fields.map((f) => f.name).join(", ")} is required`);
         push(v, (w) => w.block(`if ([${present}].filter((x) => x != null).length !== 1) {`, () => w.line(raise)));
         break;
       }
@@ -815,10 +809,9 @@ export function writeInsertSchemaOnly(w: TsWriter, obj: MetaObject, ctx?: Render
     if (isReadOnlyMutability(child) || child.isDerived() || child.name === tenantOwner) continue;
 
     // FR-017 Tier 1: TPH subtype pins its discriminator field to z.literal(...).
-    const jKey = tsKey(child.effectiveJsonName);
     if (tphPin !== undefined && child.name === tphPin.fieldName) {
       insertFieldLines.push(
-        frag(jKey, ": z.literal(", JSON.stringify(tphPin.value), ")"),
+        frag(child.name, ": z.literal(", JSON.stringify(tphPin.value), ")"),
       );
       continue;
     }
@@ -826,14 +819,14 @@ export function writeInsertSchemaOnly(w: TsWriter, obj: MetaObject, ctx?: Render
     const autoSet = child.attr(FIELD_ATTR_AUTO_SET);
     if (autoSet === AUTO_SET_ON_CREATE || autoSet === AUTO_SET_ON_UPDATE) {
       if (takesNullOnCreate(obj, child, pkFields, undefined, ctx?.loadedRoot)) nullFields.push(child);
-      insertFieldLines.push(frag(jKey, ": ", autoSetStampExpr(ctx)));
+      insertFieldLines.push(frag(child.name, ": ", autoSetStampExpr(ctx)));
     } else {
       if (leavesOut(createGroup, child)) continue;
       const viewVals = createGroup.viewValidatorsByField.get(child.name);
       // A stored entity in a contract-only target (runtime: false) is written here too.
       if (takesNullOnCreate(obj, child, pkFields, viewVals, ctx?.loadedRoot)) nullFields.push(child);
       insertFieldLines.push(
-        frag(jKey, ": ", zodFieldExpr(child, obj, ctx, isInsertRequiredPk(child, assignedPkFields), false, viewVals)),
+        frag(child.name, ": ", zodFieldExpr(child, obj, ctx, isInsertRequiredPk(child, assignedPkFields), false, viewVals)),
       );
     }
   }
@@ -903,9 +896,7 @@ function writeInsertSchemas(
     writeInsertObject(w, `export const ${insert} = ${z}.object(`, fieldLines, obj);
   }
 
-  const omitPinField = tphPin === undefined ? undefined : obj.findField(tphPin.fieldName);
-  const omitPinKey = tphPin === undefined ? "" : tsKey(omitPinField?.effectiveJsonName ?? tphPin.fieldName);
-  const omitPin = tphPin === undefined ? "" : `.omit({ ${omitPinKey}: true })`;
+  const omitPin = tphPin === undefined ? "" : `.omit({ ${tphPin.fieldName}: true })`;
   if (refined && tphPin !== undefined) {
     w.blank();
     w.doc(`${insert} without the pinned \`${tphPin.fieldName}\` — the body a per-subtype route accepts.`);
@@ -913,13 +904,10 @@ function writeInsertSchemas(
   }
   if (nullFields.length === 0) return;
 
-  const nullLines = nullFields.map((f) => {
-    const jName = f.effectiveJsonName;
-    const jKey = tsKey(jName);
-    return f.attr(FIELD_ATTR_AUTO_SET) === undefined
-      ? frag(jKey, `: ${shapePropAccess(shape, jName)}.nullable()`)
-      : frag(jKey, ": ", autoSetStampExpr(ctx, ".nullable()"));
-  });
+  const nullLines = nullFields.map((f) =>
+    f.attr(FIELD_ATTR_AUTO_SET) === undefined
+      ? frag(f.name, `: ${shape}.shape.${f.name}.nullable()`)
+      : frag(f.name, ": ", autoSetStampExpr(ctx, ".nullable()")));
   w.blank();
   if (tphPin === undefined) {
     w.doc(`What a create of ${objName} accepts: ${insert}, and an explicit null where the column may hold none.`);
@@ -1055,9 +1043,7 @@ export function createBodySchema(obj: MetaObject, use: (name: string) => string,
   const tphPin = tphDiscriminatorPin(obj);
   if (tphPin === undefined) return use(`${obj.name}InsertSchema`);
   if (hasInsertRefinements(obj)) return use(`${obj.name}InsertBodySchema`);
-  const discField = flatSurfaceFields(obj).find((f) => f.name === tphPin.fieldName);
-  const discKey = tsKey(discField?.effectiveJsonName ?? tphPin.fieldName);
-  return `${use(`${obj.name}InsertSchema`)}.omit({ ${discKey}: true })`;
+  return `${use(`${obj.name}InsertSchema`)}.omit({ ${tphPin.fieldName}: true })`;
 }
 
 /**
@@ -1158,9 +1144,8 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
     // The discriminator is implicit on subtype rows (controlled by URL / insert
     // path) — the app never writes it via the body and never updates it.
     // Insert: pinned literal. Update: omitted entirely (clients can't change subtype).
-    const jKey = tsKey(child.effectiveJsonName);
     if (tphPin !== undefined && child.name === tphPin.fieldName) {
-      const litLine = frag(jKey, ": z.literal(", JSON.stringify(tphPin.value), ")");
+      const litLine = frag(child.name, ": z.literal(", JSON.stringify(tphPin.value), ")");
       insertFieldLines.push(litLine);
       preservingFieldLines.push(litLine);
       continue;
@@ -1172,20 +1157,20 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
     // Insert schema: @autoSet fields use transform (always override client input).
     if (autoSet === AUTO_SET_ON_CREATE || autoSet === AUTO_SET_ON_UPDATE) {
       if (takesNullOnCreate(obj, child, pkFields)) nullFields.push(child);
-      insertFieldLines.push(frag(jKey, ": ", autoSetStampExpr(ctx)));
+      insertFieldLines.push(frag(child.name, ": ", autoSetStampExpr(ctx)));
       // Preserving schema: the @autoSet column is validated verbatim (its natural
       // field expr) so an import/restore keeps the caller's original timestamp.
-      preservingFieldLines.push(frag(jKey, ": ", zodFieldExpr(child, obj, ctx)));
+      preservingFieldLines.push(frag(child.name, ": ", zodFieldExpr(child, obj, ctx)));
     } else {
       const insertRequiredPk = isInsertRequiredPk(child, assignedPkFields);
-      const preservingLine = frag(jKey, ": ", zodFieldExpr(child, obj, ctx, insertRequiredPk));
+      const preservingLine = frag(child.name, ": ", zodFieldExpr(child, obj, ctx, insertRequiredPk));
       preservingFieldLines.push(preservingLine);
       if (!leavesOut(createGroup, child)) {
         const createViewVals = createGroup.viewValidatorsByField.get(child.name);
         if (takesNullOnCreate(obj, child, pkFields, createViewVals)) nullFields.push(child);
         const fieldLine = createViewVals === undefined
           ? preservingLine
-          : frag(jKey, ": ", zodFieldExpr(child, obj, ctx, insertRequiredPk, false, createViewVals));
+          : frag(child.name, ": ", zodFieldExpr(child, obj, ctx, insertRequiredPk, false, createViewVals));
         insertFieldLines.push(fieldLine);
       }
     }
@@ -1203,7 +1188,7 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
     if (autoSet === AUTO_SET_ON_CREATE) {
       // Omit: creation timestamps cannot be changed after creation
     } else if (autoSet === AUTO_SET_ON_UPDATE) {
-      updateFieldLines.push(frag(jKey, ": ", autoSetStampExpr(ctx)));
+      updateFieldLines.push(frag(child.name, ": ", autoSetStampExpr(ctx)));
     } else {
       if (leavesOut(updateGroup, child)) continue;
       const updateViewVals = updateGroup.viewValidatorsByField.get(child.name);
@@ -1218,7 +1203,7 @@ export function writeZodValidators(w: TsWriter, obj: MetaObject, ctx?: RenderCon
       // field stays non-nullable so an explicit null on it is a 400 (validation),
       // never a silent clear.
       if (!isRequired(child) && !requiredByView(updateViewVals)) expr = frag(expr, ".nullable()");
-      updateFieldLines.push(frag(jKey, ": ", expr));
+      updateFieldLines.push(frag(child.name, ": ", expr));
     }
   }
 
@@ -1301,11 +1286,9 @@ function writePreservingSchemas(
   const withNulls = `${objName}InsertPreservingWithNullsSchema`;
   w.blank();
   w.doc(`What \`insertPreserving${objName}\` accepts: ${preserving}, and an explicit null where the column may hold none.`);
-  writeInsertObject(w, `export const ${withNulls} = ${shape}.extend(`, nullFields.map((f) => {
-    const jName = f.effectiveJsonName;
-    return frag(tsKey(jName), `: ${shapePropAccess(shape, jName)}.nullable()`,
-      f.attr(FIELD_ATTR_AUTO_SET) === undefined ? "" : ".transform((value) => value ?? undefined)");
-  }), obj);
+  writeInsertObject(w, `export const ${withNulls} = ${shape}.extend(`, nullFields.map((f) =>
+    frag(f.name, `: ${shape}.shape.${f.name}.nullable()`,
+      f.attr(FIELD_ATTR_AUTO_SET) === undefined ? "" : ".transform((value) => value ?? undefined)")), obj);
 }
 
 /**
@@ -1372,7 +1355,7 @@ export function inlineProvidedValueObjectZod(
   const entries: Frag[] = [];
   for (const child of flatSurfaceFields(vo)) {
     const expr = zodFieldExpr(child, vo, ctx, false, readShape, undefined, importFromPkg, nextSeen, fromPath);
-    entries.push(frag(tsKey(child.effectiveJsonName), ": ", expr));
+    entries.push(frag(child.name, ": ", expr));
   }
 
   let out: Frag = entries.length === 0

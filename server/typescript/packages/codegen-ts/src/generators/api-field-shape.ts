@@ -26,7 +26,6 @@ import {
   isMetaObject,
   refTarget,
 } from "@metaobjectsdev/metadata";
-import { key as tsKey } from "../writer/ts-writer.js";
 import { flatSurfaceFields } from "../flattened.js";
 import { fieldTsTypeString } from "../templates/inferred-types.js";
 import {
@@ -34,6 +33,7 @@ import {
   updateSchemaFields,
   type SchemaFieldShape,
 } from "../templates/zod-validators.js";
+import { key } from "../writer/ts-writer.js";
 import { isApiWriteDenied, isCredentialField } from "../api-surface.js";
 
 /** Whether a field is required: `@required` true or a `validator.required` child. The one
@@ -48,6 +48,8 @@ export function isFieldRequired(field: MetaField): boolean {
 export interface FieldShape {
   /** The field name (the property key). */
   name: string;
+  /** The field's name in a request and a response, when that is another one (`@jsonName`). */
+  jsonName?: string;
   /** The TS type expression, e.g. `string`, `number`, `"active" | "archived"`,
    *  `Address[]`. Enum unions are inlined (self-contained for an agent). */
   type: string;
@@ -68,13 +70,18 @@ export function modelFieldShapes(obj: MetaObject): FieldShape[] {
   return fieldShapesOf(obj, flatSurfaceFields(obj).filter((f) => !isCredentialField(f)));
 }
 
+function jsonNameOf(field: MetaField | undefined): Pick<FieldShape, "jsonName"> {
+  return field === undefined || field.effectiveJsonName === field.name ? {} : { jsonName: field.effectiveJsonName };
+}
+
 function fieldShapesOf(obj: MetaObject, fields: readonly MetaField[]): FieldShape[] {
   const pkNames = new Set<string>(obj.primaryIdentity()?.fields ?? []);
   return fields.map((field: MetaField): FieldShape => {
     const isPk = pkNames.has(field.name);
     const required = isPk || isFieldRequired(field);
     return {
-      name: field.effectiveJsonName,
+      name: field.name,
+      ...jsonNameOf(field),
       type: fieldTsTypeString(obj.name, field),
       optional: !required,
     };
@@ -101,7 +108,7 @@ function shapesFromSchemaFields(obj: MetaObject, walk: SchemaFieldShape[]): Fiel
     } else if (sf.autoSet === true) {
       note = "server-set";
     }
-    const shape: FieldShape = { name: field?.effectiveJsonName ?? sf.name, type, optional: sf.optional };
+    const shape: FieldShape = { name: sf.name, ...jsonNameOf(field), type, optional: sf.optional };
     if (note !== undefined) shape.note = note;
     return shape;
   });
@@ -136,6 +143,11 @@ export function payloadFieldShapes(tmpl: MetaData, attrName: string): FieldShape
  *  `{ name: string; status?: "active" | "archived" }`. Empty list → `{}`. */
 export function inlineShape(fields: FieldShape[]): string {
   if (fields.length === 0) return "{}";
-  const parts = fields.map((f) => `${tsKey(f.name)}${f.optional ? "?" : ""}: ${f.type}`);
+  const parts = fields.map((f) => `${f.name}${f.optional ? "?" : ""}: ${f.type}`);
   return `{ ${parts.join("; ")} }`;
+}
+
+/** {@link inlineShape} of a request or response body, whose keys are the JSON names. */
+export function inlineJsonShape(fields: FieldShape[]): string {
+  return inlineShape(fields.map((f) => (f.jsonName === undefined ? f : { ...f, name: key(f.jsonName) })));
 }

@@ -8,7 +8,6 @@ export interface SubtypeColumnMap {
 
 export interface PolymorphicColumnMap {
   readonly discriminator: string;
-  readonly fields?: Readonly<Record<string, string>>;
   readonly byValue: Readonly<Record<string, Readonly<Record<string, string>>>>;
   readonly drop?: readonly string[];
 }
@@ -21,16 +20,7 @@ export function isPolymorphicColumnMap(map: ColumnMap): map is PolymorphicColumn
 
 /** Resolve a logical field name to its Drizzle table property key. */
 export function tableKeyFor(field: string, map: ColumnMap | undefined): string {
-  return map?.fields?.[field] ?? field;
-}
-
-/** Resolve a Drizzle table property key back to its wire JSON name (inverse of {@link tableKeyFor}). */
-export function wireKeyFor(tableKey: string, map: ColumnMap | undefined): string {
-  if (map?.fields === undefined) return tableKey;
-  for (const [wire, tk] of Object.entries(map.fields)) {
-    if (tk === tableKey) return wire;
-  }
-  return tableKey;
+  return map === undefined || isPolymorphicColumnMap(map) ? field : (map.fields?.[field] ?? field);
 }
 
 /** Rewrite a write payload's logical field keys to their Drizzle table property keys. */
@@ -38,7 +28,7 @@ export function toTableRow(
   values: Record<string, unknown>,
   map: ColumnMap | undefined,
 ): Record<string, unknown> {
-  if (map?.fields === undefined) return values;
+  if (map === undefined || isPolymorphicColumnMap(map) || map.fields === undefined) return values;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(values)) out[map.fields[k] ?? k] = v;
   return out;
@@ -55,10 +45,9 @@ export function fromTableRow(row: unknown, map: ColumnMap | undefined): unknown 
   const poly = isPolymorphicColumnMap(map);
   const fields = poly ? map.byValue[String(src[map.discriminator])] : map.fields;
   const mapsToStrip = poly ? Object.values(map.byValue) : (fields === undefined ? [] : [fields]);
-  const live = new Set(Object.values(fields ?? {}));
   for (const m of mapsToStrip) {
     for (const [logical, tableKey] of Object.entries(m)) {
-      if (tableKey !== logical && (m === fields || !live.has(tableKey))) delete out[tableKey];
+      if (tableKey !== logical) delete out[tableKey];
     }
   }
   if (fields !== undefined) {

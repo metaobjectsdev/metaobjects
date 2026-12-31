@@ -99,14 +99,13 @@ export function choiceEntriesFor(target: MetaObject, ctx: RenderContext): Choice
     const currency = currencyMetaForEntry(entry.field, entry.view) ?? undefined;
     out.push({
       key: entry.text,
-      field: entry.field.effectiveJsonName,
+      field: entry.field.name,
       view: viewKind,
       ...(currency !== undefined ? { currency } : {}),
     });
   }
   if (out.length === 0) {
-    const pkModel = getPkInfo(target, ctx).fieldName;
-    const pkField = flatSurfaceFields(target).find((f) => f.name === pkModel)?.effectiveJsonName ?? pkModel;
+    const pkField = getPkInfo(target, ctx).fieldName;
     out.push({ key: pkField, field: pkField, view: "text" });
   }
   return out;
@@ -129,12 +128,11 @@ export function referenceTargetForField(
     if (!isMetaObject(target) || target.isAbstract) continue;
     if (!hasItemRoute(target)) continue;
     const pk = getPkInfo(target, ctx);
-    const pkWire = flatSurfaceFields(target).find((f) => f.name === pk.fieldName)?.effectiveJsonName ?? pk.fieldName;
     return {
       entity: target.name,
       target,
       path: restPath(target),
-      pkField: pkWire,
+      pkField: pk.fieldName,
       choice: choiceEntriesFor(target, ctx),
       maxLimit: apiPaginationOf(ctx.loadedRoot)?.maxLimit,
     };
@@ -173,7 +171,6 @@ export function referenceFieldLabel(
 export interface RelatedListColumnMeta {
   readonly key: string;
   readonly field: string;
-  readonly wordName?: string | undefined;
   readonly label: string;
   readonly view: string;
   readonly currency?: { readonly currency: string; readonly locale: string } | undefined;
@@ -237,8 +234,7 @@ function buildTargetColumns(
       : undefined;
     cols.push({
       key: entry.text,
-      field: entry.field.effectiveJsonName,
-      ...(entry.field.effectiveJsonName !== entry.field.name ? { wordName: entry.field.name } : {}),
+      field: entry.field.name,
       label,
       view: viewKind,
       ...(currency !== undefined ? { currency } : {}),
@@ -263,8 +259,7 @@ export function resolveRelatedListMeta(
   if (!isMetaObject(target) || target.isAbstract) return undefined;
 
   const targetGroupName = targetGroup?.name ?? GROUP_NAME_LIST;
-  const targetPkModel = getPkInfo(target, ctx).fieldName;
-  const targetPkField = flatSurfaceFields(target).find((f) => f.name === targetPkModel)?.effectiveJsonName ?? targetPkModel;
+  const targetPkField = getPkInfo(target, ctx).fieldName;
   const relTitle = rel.attr("title");
   const grpTitle = targetGroup?.attr("title");
   const title =
@@ -295,9 +290,6 @@ export function resolveRelatedListMeta(
       junction !== undefined && isWritableEntity(junction)
         ? crudPermission(junction, "create")
         : undefined;
-    const sourceJoinWire = sourceJoinField !== undefined && junction !== undefined
-      ? (flatSurfaceFields(junction).find((f) => f.name === sourceJoinField)?.effectiveJsonName ?? sourceJoinField)
-      : sourceJoinField;
     return {
       entryKey,
       relationName: rel.name,
@@ -310,17 +302,16 @@ export function resolveRelatedListMeta(
       title,
       sourcePath: restPath(source),
       ...(createEntity !== undefined ? { createEntity } : {}),
-      ...(createEntity !== undefined && sourceJoinWire !== undefined
-        ? { createParentField: sourceJoinWire }
+      ...(createEntity !== undefined && sourceJoinField !== undefined
+        ? { createParentField: sourceJoinField }
         : {}),
       ...(createPermission !== undefined ? { createPermission } : {}),
       columns: buildTargetColumns(target, targetGroupName, undefined, ctx),
     };
   }
 
-  const backRefModel = resolveInverseFkField(source, rel, target);
-  if (backRefModel === undefined) return undefined;
-  const backRefField = flatSurfaceFields(target).find((f) => f.name === backRefModel)?.effectiveJsonName ?? backRefModel;
+  const backRefField = resolveInverseFkField(source, rel, target);
+  if (backRefField === undefined) return undefined;
 
   const createEntity = isWritableEntity(target) ? target.name : undefined;
   const createPermission = isWritableEntity(target) ? crudPermission(target, "create") : undefined;
@@ -338,7 +329,7 @@ export function resolveRelatedListMeta(
     backRefField,
     ...(createEntity !== undefined ? { createEntity, createParentField: backRefField } : {}),
     ...(createPermission !== undefined ? { createPermission } : {}),
-    columns: buildTargetColumns(target, targetGroupName, backRefModel, ctx),
+    columns: buildTargetColumns(target, targetGroupName, backRefField, ctx),
   };
 }
 
@@ -358,7 +349,6 @@ export interface RecordFieldEntryMeta {
 export interface ToOneGroupFieldMeta {
   readonly key: string;
   readonly field: string;
-  readonly wordName?: string | undefined;
   readonly label: string;
   readonly view: string;
   readonly currency?: { readonly currency: string; readonly locale: string } | undefined;
@@ -477,7 +467,7 @@ export function buildRecordLayout(entity: MetaObject, ctx: RenderContext): Recor
     const currency = fromGroup
       ? currencyMetaForEntry(field, view)
       : currencyMetaFor(field, VIEW_CONTEXT_RECORD, entity);
-    if (refMeta !== undefined) recordReference(field.effectiveJsonName, refMeta);
+    if (refMeta !== undefined) recordReference(field.name, refMeta);
     recordEntryKey(key);
     return {
       key,
@@ -606,19 +596,18 @@ export function buildRecordLayout(entity: MetaObject, ctx: RenderContext): Recor
             if (fkField !== undefined) {
               if (targetGroup === undefined) {
                 // Bare to-one relationship: draw target's choice group linking to `<Target>.view`.
-                const targetPkModel = getPkInfo(target, ctx).fieldName;
                 const refMeta: ReferenceTargetMeta = {
                   entity: target.name,
                   target,
                   path: restPath(target),
-                  pkField: flatSurfaceFields(target).find((f) => f.name === targetPkModel)?.effectiveJsonName ?? targetPkModel,
+                  pkField: getPkInfo(target, ctx).fieldName,
                   choice: choiceEntriesFor(target, ctx),
                   maxLimit: apiPaginationOf(ctx.loadedRoot)?.maxLimit,
                 };
                 const relTitle = rel.attr("title");
                 const label =
                   typeof relTitle === "string" && relTitle.length > 0 ? relTitle : humanize(rel.name);
-                recordReference(fkField.effectiveJsonName, refMeta);
+                recordReference(fkField.name, refMeta);
                 recordEntryKey(text);
                 pendingFields.push({
                   key: text,
@@ -649,8 +638,7 @@ export function buildRecordLayout(entity: MetaObject, ctx: RenderContext): Recor
                   const subCur = currencyMetaForEntry(te.field, te.view) ?? undefined;
                   targetFields.push({
                     key: te.text,
-                    field: te.field.effectiveJsonName,
-                    ...(te.field.effectiveJsonName !== te.field.name ? { wordName: te.field.name } : {}),
+                    field: te.field.name,
                     label: subRef !== undefined ? referenceFieldLabel(te.field, te.view, subRef) : labelForEntry(te.field, te.view),
                     view: vk,
                     ...(subCur !== undefined ? { currency: subCur } : {}),
@@ -661,7 +649,7 @@ export function buildRecordLayout(entity: MetaObject, ctx: RenderContext): Recor
                   kind: "toOneGroup",
                   key: text,
                   title,
-                  fkField: fkField.effectiveJsonName,
+                  fkField: fkField.name,
                   targetEntity: target.name,
                   targetPath: restPath(target),
                   targetGroup: targetGroup.name,

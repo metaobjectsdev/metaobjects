@@ -34,7 +34,6 @@ import {
   relativeModuleSpecifier,
   assertNoProjectionWriteGroup,
   restPath,
-  jsonNameColumnMap,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
   currencyMetaForEntry,
@@ -167,32 +166,6 @@ function credentialInFilter(filter: Record<string, unknown>, credentials: Readon
   return undefined;
 }
 
-function wireColumnId(entryText: string, field: MetaField): string {
-  const dot = entryText.indexOf(".");
-  if (dot === -1) return field.effectiveJsonName;
-  return `${field.effectiveJsonName}${entryText.slice(dot)}`;
-}
-
-function remapPresetFilterToWire(
-  filter: Record<string, unknown>,
-  fieldsByName: ReadonlyMap<string, MetaField>,
-): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(filter)) {
-    if ((k === "or" || k === "and") && Array.isArray(v)) {
-      out[k] = v.map((branch) =>
-        typeof branch === "object" && branch !== null && !Array.isArray(branch)
-          ? remapPresetFilterToWire(branch as Record<string, unknown>, fieldsByName)
-          : branch,
-      );
-      continue;
-    }
-    const field = fieldsByName.get(k);
-    out[field !== undefined ? field.effectiveJsonName : k] = v;
-  }
-  return out;
-}
-
 function columnsFromGroup(
   entity: MetaObject,
   groupName: string,
@@ -215,8 +188,8 @@ function columnsFromGroup(
       ? referenceFieldLabel(field, entry.view, refMeta)
       : labelForEntry(field, entry.view);
     const spec: ColumnSpec = {
-      id:          wireColumnId(entry.text, field),
-      accessorKey: field.effectiveJsonName,
+      id:          entry.text,
+      accessorKey: field.name,
       header,
       viewKind,
       sortable:    isSortableField(field),
@@ -233,8 +206,8 @@ function columnsFromGroup(
       const viewKind = fieldViewKind(f, entity);
       if (viewKind === VIEW_SUBTYPE_HIDDEN) continue;
       const spec: ColumnSpec = {
-        id:          f.effectiveJsonName,
-        accessorKey: f.effectiveJsonName,
+        id:          f.name,
+        accessorKey: f.name,
         header:      fieldLabel(f, entity),
         viewKind,
         sortable:    isSortableField(f),
@@ -318,8 +291,8 @@ function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo, ctx
         // and the one about RENDERING is the specific answer to the question a grid asks.
         if (viewKind === VIEW_SUBTYPE_HIDDEN) return [];
         const spec: ColumnSpec = {
-          id:          field.effectiveJsonName,
-          accessorKey: field.effectiveJsonName,
+          id:          name,
+          accessorKey: name,
           header:      fieldLabel(field, entity),
           viewKind,
           // #352 — ALWAYS emitted, never left absent. EntityGrid gates on
@@ -367,7 +340,7 @@ function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo, ctx
             "remove the clause from @filter.",
         );
       }
-      grid.filter = remapPresetFilterToWire(filter, fieldsByName);
+      grid.filter = filter;
     }
     grids.push(grid);
   }
@@ -570,7 +543,7 @@ function listIsFilterable(entity: MetaObject): boolean {
 /** `columns`, each with the filter the server answers for its field; a field drawn twice filters once. */
 function withFilters(entity: MetaObject, columns: ColumnSpec[], ctx: RenderContext): ColumnSpec[] {
   const rules = new Map(filterAllowlistRules(entity, undefined, ctx));
-  const fields = new Map(entity.fields().map((f) => [f.effectiveJsonName, f] as const));
+  const fields = new Map(entity.fields().map((f) => [f.name, f] as const));
   const seen = new Set<string>();
   return columns.map((col) => {
     const field = fields.get(col.accessorKey);
@@ -680,11 +653,6 @@ function writeEntityListPart(
     .set("filterable", String(filterable && entity.fields().some((f) => isFilterableField(f) && isSearchField(f))));
   const maxLimit = apiPaginationOf(ctx.loadedRoot)?.maxLimit;
   if (maxLimit !== undefined) spec.set("maxLimit", String(maxLimit));
-  const wordNames = {
-    ...jsonNameColumnMap(entity),
-    ...Object.fromEntries((tph?.subtypeFields ?? []).filter((f) => f.effectiveJsonName !== f.name).map((f) => [f.effectiveJsonName, f.name])),
-  };
-  if (Object.keys(wordNames).length > 0) spec.set("wordNames", json(wordNames));
   if (primaryGrid.filter !== undefined) spec.set("presetFilter", `${lcEntity}${capitalize(primaryGrid.name)}Filter`);
   if (primaryGrid.defaultSort !== undefined) {
     spec.set("defaultSort", props()
@@ -694,7 +662,7 @@ function writeEntityListPart(
   if (primaryGrid.textSortCase !== undefined) {
     spec.set("textSort", props()
       .set("case", str(primaryGrid.textSortCase))
-      .set("fields", arr(sortableFields(entity, ctx.loadedRoot).filter(isTextSortField).map((f) => str(f.effectiveJsonName)))));
+      .set("fields", arr(sortableFields(entity, ctx.loadedRoot).filter(isTextSortField).map((f) => str(f.name)))));
   }
   setListSurface(w, spec, listSurfaceOf(entity, ctx.loadedRoot, groupSpecs.map((g) => g.name), hasInputForm), entity, ctx);
   w.blank();

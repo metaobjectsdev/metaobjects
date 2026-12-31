@@ -15,8 +15,7 @@
 // returns null too: there are no subtype names to union.
 
 import type { Frag } from "@metaobjectsdev/codegen-ts/engine";
-import { key, TsWriter } from "@metaobjectsdev/codegen-ts/engine";
-import { jsonNameColumnMap } from "@metaobjectsdev/codegen-ts/engine";
+import { TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 import {
   type ColumnNamingStrategy,
   type MetaObject,
@@ -160,8 +159,6 @@ export interface TphColumnPlan {
   readonly hasCollisions: boolean;
   readonly disambiguatedKeys: readonly string[];
   keyFor(holder: MetaObject, fieldName: string): string;
-  /** `jsonName -> field name` for the base fields whose JSON name differs. */
-  readonly baseFieldsMap: Readonly<Record<string, string>>;
   subtypeFieldsMap(sub: MetaObject): Readonly<Record<string, string>>;
   subtypeDropKeys(sub: MetaObject): readonly string[];
   polymorphicByValue(): Readonly<Record<string, Readonly<Record<string, string>>>>;
@@ -186,8 +183,7 @@ const EMPTY_COLUMN_PLAN: TphColumnPlan = {
   hasCollisions: false,
   disambiguatedKeys: [],
   keyFor: (_holder, fieldName) => fieldName,
-  baseFieldsMap: {},
-  subtypeFieldsMap: (sub) => jsonNameColumnMap(sub),
+  subtypeFieldsMap: () => ({}),
   subtypeDropKeys: () => [],
   polymorphicByValue: () => ({}),
 };
@@ -244,12 +240,6 @@ export function tphColumnPlan(
 
   const columns: TphTableColumn[] = [];
   const keyBySubAndField = new Map<string, string>();
-  const keyFor = (holder: MetaObject, fieldName: string): string => keyBySubAndField.get(`${holder.name}\0${fieldName}`) ?? fieldName;
-  const fieldsMapOf = (sub: MetaObject): Record<string, string> => Object.fromEntries(
-    sub.fields()
-      .map((f) => [f.effectiveJsonName, keyFor(sub, f.name)] as const)
-      .filter(([jsonName, column]) => jsonName !== column),
-  );
   const disambiguatedSet = new Set<string>();
   for (const [fieldName, list] of groups) {
     if (list.length === 1) {
@@ -296,46 +286,41 @@ export function tphColumnPlan(
     columns,
     hasCollisions,
     disambiguatedKeys,
-    keyFor,
-    baseFieldsMap: jsonNameColumnMap(base),
-    subtypeFieldsMap: fieldsMapOf,
+    keyFor: (holder, fieldName) => keyBySubAndField.get(`${holder.name}\0${fieldName}`) ?? fieldName,
+    subtypeFieldsMap: (sub) => subFieldsBySub.get(sub.name) ?? {},
     subtypeDropKeys: (sub) => {
       if (!hasCollisions) return [];
       const own = new Set(Object.values(subFieldsBySub.get(sub.name) ?? {}));
       return disambiguatedKeys.filter((k) => !own.has(k));
     },
-    polymorphicByValue: () => {
-      const renamed = new Set(bindings.flatMap(({ subtype }) => Object.values(fieldsMapOf(subtype))));
-      return Object.fromEntries(
-        bindings.flatMap(({ subtype, value }) => {
-          const kept = subtype.fields().filter((f) => renamed.has(f.name) && f.effectiveJsonName === f.name);
-          const m = { ...Object.fromEntries(kept.map((f) => [f.name, f.name])), ...fieldsMapOf(subtype) };
-          return Object.keys(m).length === 0 ? [] : [[value, m] as const];
-        }),
-      );
-    },
+    polymorphicByValue: () => Object.fromEntries(
+      bindings.flatMap(({ subtype, value }) => {
+        const m = subFieldsBySub.get(subtype.name);
+        return m === undefined ? [] : [[value, m] as const];
+      }),
+    ),
   };
 }
 
 /** Format a subtype's `ColumnMap` literal for generated routes/service, or undefined when none is needed. */
 export function formatSubtypeColumnMap(plan: TphColumnPlan, sub: MetaObject): string | undefined {
+  if (!plan.hasCollisions) return undefined;
   const fields = Object.entries(plan.subtypeFieldsMap(sub));
   const drop = plan.subtypeDropKeys(sub);
   if (fields.length === 0 && drop.length === 0) return undefined;
   const parts: string[] = [];
-  if (fields.length > 0) parts.push(`fields: { ${fields.map(([k, v]) => `${key(k)}: ${JSON.stringify(v)}`).join(", ")} }`);
+  if (fields.length > 0) parts.push(`fields: { ${fields.map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(", ")} }`);
   if (drop.length > 0) parts.push(`drop: [${drop.map((k) => JSON.stringify(k)).join(", ")}]`);
   return `{ ${parts.join(", ")} }`;
 }
 
 /** Format the base's polymorphic `ColumnMap` literal for generated routes/service, or undefined when none is needed. */
 export function formatPolymorphicColumnMap(plan: TphColumnPlan): string | undefined {
-  const literal = (fields: Readonly<Record<string, string>>): string =>
-    `{ ${Object.entries(fields).map(([k, v]) => `${key(k)}: ${JSON.stringify(v)}`).join(", ")} }`;
-  const byValue = Object.entries(plan.polymorphicByValue()).map(([val, fields]) => `${JSON.stringify(val)}: ${literal(fields)}`);
-  if (byValue.length === 0) return undefined;
-  const base = Object.keys(plan.baseFieldsMap).length === 0 ? "" : ` fields: ${literal(plan.baseFieldsMap)},`;
-  return `{ discriminator: ${JSON.stringify(plan.discriminatorField)},${base} byValue: { ${byValue.join(", ")} } }`;
+  if (!plan.hasCollisions) return undefined;
+  const byValue = Object.entries(plan.polymorphicByValue()).map(([val, fields]) =>
+    `${JSON.stringify(val)}: { ${Object.entries(fields).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(", ")} }`,
+  );
+  return `{ discriminator: ${JSON.stringify(plan.discriminatorField)}, byValue: { ${byValue.join(", ")} } }`;
 }
 
 /** The `columnMap` literal for M:N target rows read from `storage`'s table, or undefined when none is needed. */
@@ -347,7 +332,6 @@ export function formatTargetColumnMap(
   strategy?: ColumnNamingStrategy,
 ): string | undefined {
   const plan = tphColumnPlan(storage, root, strategy);
-  if (plan === EMPTY_COLUMN_PLAN) return formatSubtypeColumnMap(plan, storage);
   return pinned && targetObjects.length === 1
     ? formatSubtypeColumnMap(plan, targetObjects[0]!)
     : formatPolymorphicColumnMap(plan);
@@ -391,13 +375,11 @@ export function writeTphDiscriminatorUnion(
   w.line(`export type ${baseName} = ${subtypes.map(subType).join(" | ")};`);
 
   // 2. Type guards.
-  const discKey = base.fields().find((f) => f.name === discFieldName)?.effectiveJsonName ?? discFieldName;
-  const discRead = JS_IDENT_RE.test(discKey) ? `value.${discKey}` : `value[${JSON.stringify(discKey)}]`;
   for (const b of subtypes) {
     w.blank();
     w.line(`/** True when value is a ${b.subtype.name} (discriminated by ${discFieldName} === "${b.value}"). */`);
     w.block(`export function is${b.subtype.name}(value: ${baseName}): value is ${subType(b)} {`, () => {
-      w.line(`return ${discRead} === "${b.value}";`);
+      w.line(`return value.${discFieldName} === "${b.value}";`);
     });
   }
 
@@ -422,7 +404,7 @@ export function writeTphDiscriminatorUnion(
         if (remapped.length === 0) {
           w.line(`case ${JSON.stringify(b.value)}: return ${schema}.parse(row);`);
         } else {
-          const spreads = remapped.map(([f, k]) => `...(${JSON.stringify(k)} in r ? { ${key(f)}: r.${k} } : {})`).join(", ");
+          const spreads = remapped.map(([f, k]) => `...(${JSON.stringify(k)} in r ? { ${f}: r.${k} } : {})`).join(", ");
           w.block(`case ${JSON.stringify(b.value)}: {`, () => {
             w.line("const r = row as Record<string, unknown>;");
             w.line(`return ${schema}.parse({ ...r, ${spreads} });`);

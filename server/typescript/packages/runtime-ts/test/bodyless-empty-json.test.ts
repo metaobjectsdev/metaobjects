@@ -59,7 +59,7 @@ beforeAll(async () => {
 
   const row = { id: 1, displayName: "Ann" };
   const om = {
-    keyFields: () => ["id"],
+    keyFields: () => ["id"], jsonNames: () => undefined,
     findMany: async () => [row],
     findPage: async () => ({ rows: [row], exactValues: [[]] }),
     findById: async () => row, create: async () => row,

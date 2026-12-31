@@ -32,8 +32,6 @@ export interface FormFieldFacts {
   readonly mode: "create" | "update";
   readonly fields: readonly WholeFormFieldNode[];
   readonly words?: AnyWordsTable | undefined;
-  /** JSON name -> field name, where they differ: what a field's word keys are built from. */
-  readonly wordNames?: Readonly<Record<string, string>> | undefined;
   /** Whether a label is looked up in `words`, as it is where the field is drawn. */
   readonly labelsFromWords: boolean;
 }
@@ -67,7 +65,7 @@ function nodeOf(facts: FormFieldFacts, field: string): WholeFormFieldNode | unde
 
 export function guidedFieldLabel(facts: FormFieldFacts, field: string, values: unknown): string {
   const override = facts.labelsFromWords
-    ? lookupWordOverride(facts.words, `${facts.entity}.${facts.wordNames?.[field] ?? field}.label`, values)
+    ? lookupWordOverride(facts.words, `${facts.entity}.${field}.label`, values)
     : undefined;
   return override ?? nodeOf(facts, field)?.label ?? formFieldLabel(undefined, field);
 }
@@ -79,7 +77,6 @@ export function guidedCheckMessage(
   const money: FormMoneyFormat | undefined = nodeOf(facts, field)?.currency;
   const context = {
     entity: facts.entity, mode: facts.mode, words: facts.words, name: field, value: values[field], money,
-    wordName: facts.wordNames?.[field],
     label: guidedFieldLabel(facts, field, values),
   };
   return check === undefined

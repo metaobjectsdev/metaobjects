@@ -8,7 +8,7 @@
 // SAME declaration shape, so it lives here once (extracted from projection-decl).
 
 import { frag, importName, type Frag, type TsImport } from "@metaobjectsdev/codegen-ts/engine";
-import { key as tsKey, TsWriter } from "@metaobjectsdev/codegen-ts/engine";
+import { TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 import { dialectModule } from "@metaobjectsdev/codegen-ts/engine";
 import type { Dialect } from "@metaobjectsdev/codegen-ts/engine";
 import {
@@ -264,19 +264,18 @@ export function writeViewReadZodObject(w: TsWriter, fields: readonly MetaField[]
         f.subType === FIELD_SUBTYPE_OBJECT &&
         typeof f.attr(FIELD_ATTR_OBJECT_REF) === "string" &&
         (f.attr(FIELD_ATTR_OBJECT_REF) as string).length > 0;
-      const jKey = tsKey(f.effectiveJsonName);
       if (hasObjectRef) {
         const target = opts.ctx?.resolveValueObject(f);
         if (opts.ctx && target !== undefined && isMetaObject(target) && isProvidedValueObject(target)) {
           const inline = inlineProvidedValueObjectZod(target, opts.ctx, opts.fromPkg, true);
           const expr = f.resolvedIsArray() ? frag(`${z}.array(`, inline, ")") : inline;
-          w.line(`${jKey}: `, expr, `${nullable},`);
+          w.line(`${f.name}: `, expr, `${nullable},`);
           continue;
         }
         // #228 — the <Ref>InsertSchema symbol + its module resolved together from the
         // field's ref, so a cross-package collision qualifies both consistently.
         const schema = w.useImport(opts.voRef(f, "InsertSchema", false));
-        w.line(`${jKey}: ${f.resolvedIsArray() ? `${z}.array(${schema})` : schema}${nullable},`);
+        w.line(`${f.name}: ${f.resolvedIsArray() ? `${z}.array(${schema})` : schema}${nullable},`);
         continue;
       }
       if (
@@ -288,7 +287,7 @@ export function writeViewReadZodObject(w: TsWriter, fields: readonly MetaField[]
         const target = opts.ctx.resolveValueObject(f);
         if (target !== undefined && isMetaObject(target) && isProvidedValueObject(target)) {
           const inline = inlineProvidedValueObjectZod(target, opts.ctx, opts.fromPkg, true);
-          w.line(`${jKey}: ${z}.record(${z}.string(), `, inline, `)${nullable},`);
+          w.line(`${f.name}: ${z}.record(${z}.string(), `, inline, `)${nullable},`);
           continue;
         }
       }
@@ -296,7 +295,7 @@ export function writeViewReadZodObject(w: TsWriter, fields: readonly MetaField[]
       // CRITICAL 3: thread timestampMode through so a FIELD_SUBTYPE_TIMESTAMP column
       // agrees with the Drizzle view column's mode (both sourced from `opts` above).
       const inner = `${z}.${zodTypeFor(f, timestampMode).replace(/^z\./, "")}`;
-      w.line(`${jKey}: ${f.resolvedIsArray() ? `${z}.array(${inner})` : inner}${nullable},`);
+      w.line(`${f.name}: ${f.resolvedIsArray() ? `${z}.array(${inner})` : inner}${nullable},`);
     }
   }, `})${tail}`);
 }

@@ -22,6 +22,7 @@ import {
   TEMPLATE_ATTR_RESPONSE_REF,
   VALIDATOR_SUBTYPE_ARRAY,
   RESPONSE_FORMAT_XML,
+  isMetaObject,
   refTarget,
 } from "@metaobjectsdev/metadata";
 import type { MetaField } from "@metaobjectsdev/metadata";
@@ -41,9 +42,10 @@ import {
   hasNested,
 } from "./extract-delegate-emitter.js";
 import type { RenderContext } from "../render-context.js";
+import { JSON_NAMES_MODULE, templateJsonNames } from "./json-names.js";
 import { emittedVoName, useValueObjectType, valueObjectImport } from "./value-object-import.js";
 import type { CodeWriter } from "../writer/code-writer.js";
-import { key as tsKey, TsWriter } from "../writer/ts-writer.js";
+import { TsWriter } from "../writer/ts-writer.js";
 
 /**
  * A Zod expression for the strict schema: a one-line expression, or an object schema whose
@@ -65,7 +67,7 @@ function writeZod(w: CodeWriter, lead: string, e: ZodExpr, trail: string): void 
     w.line(lead, e.open, e.close, trail);
   } else {
     w.open(lead, e.open);
-    for (const [name, fe] of e.fields) writeZod(w, `${tsKey(name)}: `, fe, ",");
+    for (const [name, fe] of e.fields) writeZod(w, `${name}: `, fe, ",");
     w.close(e.close, trail);
   }
 }
@@ -174,7 +176,7 @@ function fieldZod(field: MetaData, root: MetaData, seen: ReadonlySet<string>): Z
 /** The `z.object({ ... })` schema for an object.value node, one entry per field. */
 function objectSchema(vo: MetaData, root: MetaData, seen: ReadonlySet<string>): ZodExpr {
   const fields = vo.children().filter((c) => c.type === TYPE_FIELD);
-  return { open: "z.object({", fields: fields.map((f) => [(f as MetaField).effectiveJsonName, fieldZod(f, root, seen)] as const), close: "})" };
+  return { open: "z.object({", fields: fields.map((f) => [f.name, fieldZod(f, root, seen)] as const), close: "})" };
 }
 
 /**
@@ -266,6 +268,12 @@ export function renderOutputParser(
   if (emitStrict) {
     const z = w.use("z", "zod");
     const dataName = useValueObjectType(w, dataImport);
+    // The reply has the JSON names; the schema and the type have the field names (ADR-0079).
+    const names = isMetaObject(vo) ? templateJsonNames(w, ctx, vo, outPath) : undefined;
+    const inbound = (json: string): string => (names === undefined ? json : `${w.use("fromJson", JSON_NAMES_MODULE)}(${names}, ${json})`);
+    const error = names === undefined
+      ? "result.error"
+      : `new ${z}.ZodError(${w.use("issuesToJson", JSON_NAMES_MODULE)}(${names}, result.error.issues))`;
     writeZod(w, `const ${schemaName} = `, schema, ";");
     w.blank().line(`export type ${errorName} = ${z}.ZodError;`);
     w.blank().text(`
@@ -275,10 +283,17 @@ export function renderOutputParser(
        * model reply use \`${extractLenientWithName}\`.
        * @throws ZodError on validation failure.
        */
-      export function ${parseName}(text: string): ${dataName} {
-        return ${schemaName}.parse(JSON.parse(text));
+    `);
+    w.block(`export function ${parseName}(text: string): ${dataName} {`, () => {
+      if (names === undefined) {
+        w.line(`return ${schemaName}.parse(JSON.parse(text));`);
+        return;
       }
-
+      w.line(`const result = ${schemaName}.safeParse(${inbound("JSON.parse(text)")});`);
+      w.line(`if (!result.success) throw ${error};`);
+      w.line("return result.data;");
+    });
+    w.blank().text(`
       /**
        * Parse an LLM response with explicit error handling (Result-style).
        * Does not throw on validation failure.
@@ -295,10 +310,10 @@ export function renderOutputParser(
             error: new ${z}.ZodError([{ code: "custom", path: [], message: \`invalid JSON: \${(err as Error).message}\` }]),
           };
         }
-        const result = ${schemaName}.safeParse(parsed);
+        const result = ${schemaName}.safeParse(${inbound("parsed")});
         return result.success
           ? { success: true, data: result.data }
-          : { success: false, error: result.error };
+          : { success: false, error: ${error} };
       }
     `);
   }

@@ -25,7 +25,7 @@ import {
   VALIDATOR_SUBTYPE_REQUIRED,
   VIEW_CURRENCY_ATTR_LOCALE, VIEW_CURRENCY_ATTR_LOCALE_DEFAULT,
   VIEW_SUBTYPE_CURRENCY, VIEW_SUBTYPE_HIDDEN, VIEW_SUBTYPE_PASSWORD, VIEW_SUBTYPE_TEXT,
-  databaseDefaultSpelling, defaultViewForSubType, effectiveJsonNameOf, isCurrentTimestampExpression,
+  databaseDefaultSpelling, defaultViewForSubType, isCurrentTimestampExpression,
 } from "@metaobjectsdev/metadata/constants";
 import type {
   MetaFieldRead, MetaModelRead, MetaNodeRead, MetaOperationRead, MetaRead, MetaViewRead,
@@ -60,30 +60,6 @@ const TRANSITION_COMPARE_ATTRS = [
 export function strList(value: unknown): string[] {
   if (Array.isArray(value)) return value.filter((x): x is string => typeof x === "string" && x.length > 0);
   return typeof value === "string" && value.length > 0 ? [value] : [];
-}
-
-/** Effective JSON wire name of `field` (`@jsonName` when set, else `field.name`). */
-export function wireNameOf(field: MetaFieldRead): string {
-  return effectiveJsonNameOf(field);
-}
-
-/** `wordName` for a spec keyed by `field`'s JSON name, when they differ: word keys use the field name. */
-export function wordNameOf(field: MetaFieldRead): { readonly wordName?: string } {
-  return effectiveJsonNameOf(field) === field.name ? {} : { wordName: field.name };
-}
-
-/** `wordNames` (JSON name -> field name) for the fields of `object` whose JSON name differs. */
-export function wordNamesOf(object: MetaRead): { readonly wordNames?: Readonly<Record<string, string>> } {
-  const names = object.fields()
-    .filter((f) => effectiveJsonNameOf(f) !== f.name)
-    .map((f) => [effectiveJsonNameOf(f), f.name] as const);
-  return names.length === 0 ? {} : { wordNames: Object.fromEntries(names) };
-}
-
-/** Effective JSON wire name of model field `modelName` on `object` (falls back to `modelName`). */
-export function wireFieldName(object: MetaRead, modelName: string): string {
-  const f = object.fields().find((x) => x.name === modelName);
-  return f !== undefined ? effectiveJsonNameOf(f) : modelName;
 }
 
 export function isCredentialField(field: MetaFieldRead): boolean {
@@ -299,11 +275,10 @@ export function choiceEntriesFor(model: MetaModelRead, object: MetaRead): Choice
     const view = entryViewKind(e.field, e.view);
     if (view === VIEW_SUBTYPE_HIDDEN) continue;
     const currency = entryCurrency(e.field, e.view);
-    out.push({ key: e.text, field: effectiveJsonNameOf(e.field), view, ...(currency !== undefined ? { currency } : {}) });
+    out.push({ key: e.text, field: e.field.name, view, ...(currency !== undefined ? { currency } : {}) });
   }
   if (out.length === 0) {
-    const pkModel = pkFieldsOf(object)[0] ?? object.fields()[0]?.name ?? "id";
-    const pk = wireFieldName(object, pkModel);
+    const pk = pkFieldsOf(object)[0] ?? object.fields()[0]?.name ?? "id";
     out.push({ key: pk, field: pk, view: VIEW_SUBTYPE_TEXT });
   }
   return out;
@@ -319,7 +294,7 @@ export function referenceTargetFor(
     const target = resolveObjectRef(model, id.attr(IDENTITY_REFERENCE_ATTR_REFERENCES), object.package ?? model.package);
     if (target === undefined || !hasItemRouteFor(target)) continue;
     return {
-      entity: target.name, target, path: restPathFor(target, model), pkField: wireFieldName(target, pkFieldsOf(target)[0] ?? "id"),
+      entity: target.name, target, path: restPathFor(target, model), pkField: pkFieldsOf(target)[0] ?? "id",
       choice: choiceEntriesFor(model, target), ...(maxLimit !== undefined ? { maxLimit } : {}),
     };
   }

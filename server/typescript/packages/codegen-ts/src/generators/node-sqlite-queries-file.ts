@@ -7,7 +7,7 @@ import { effectivePackage } from "../docs-paths.js";
 import type { EmittedFile, GenContext, Generator } from "../generator.js";
 import { DEFAULT_OUTPUT_LAYOUT, entityOutputPath } from "../import-path.js";
 import { claimModuleNames } from "../naming/name-claims.js";
-import { renderNodeSqliteQueriesFile } from "../templates/node-sqlite-queries.js";
+import { renderNodeSqliteQueriesFile, storesRenamedDocuments } from "../templates/node-sqlite-queries.js";
 import { NODE_SQLITE_SUPPORT_MODULE, renderNodeSqliteSupport } from "../templates/node-sqlite-support.js";
 import { isTphSubtype } from "../tph.js";
 
@@ -47,7 +47,7 @@ function generateNodeSqliteFiles(entities: readonly MetaObject[], ctx: GenContex
         content: renderNodeSqliteQueriesFile(entity, renderContext, { allFields }),
       };
     }),
-    { path: `${NODE_SQLITE_SUPPORT_MODULE}.ts`, content: renderNodeSqliteSupport() },
+    { path: `${NODE_SQLITE_SUPPORT_MODULE}.ts`, content: renderNodeSqliteSupport({ documents: entities.some((e) => storesRenamedDocuments(e, ctx.loadedRoot)) }) },
   ];
 }
 

@@ -64,7 +64,7 @@ export function columnFilterOf(
   rule: FilterAllowlistRule,
   currency: { currency: string; locale: string } | undefined,
 ): ColumnFilter {
-  const base = { field: field.effectiveJsonName, ops: rule.ops };
+  const base = { field: field.name, ops: rule.ops };
   if (field.subType === FIELD_SUBTYPE_ENUM && rule.enumValues !== undefined) {
     return { ...base, kind: "choice", options: rule.enumValues.map((v) => ({ value: v, label: v })) };
   }
@@ -87,8 +87,8 @@ export function columnLinkOf(entity: MetaObject, entry: GroupViewEntry, root: Me
   if (!takesKey(target)) return { place: target.place };
   // A page written by hand has no object to match against: the link carries what it shows.
   const object = target.object;
-  if (object === undefined || !isMetaObject(object)) return { place: target.place, key: field.effectiveJsonName };
-  if (object !== entity && carriesKeyOf(entity, field, object)) return { place: target.place, key: field.effectiveJsonName };
+  if (object === undefined || !isMetaObject(object)) return { place: target.place, key: field.name };
+  if (object !== entity && carriesKeyOf(entity, field, object)) return { place: target.place, key: field.name };
   const key = keyCarriersIn(entity, object);
   if (key === undefined || key.length === 0) {
     throw new CodegenError(

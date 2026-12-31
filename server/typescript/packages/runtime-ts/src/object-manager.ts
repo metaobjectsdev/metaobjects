@@ -1,9 +1,9 @@
-import type { MetaData } from "@metaobjectsdev/metadata";
+import { jsonNamesOf, type JsonNames, type MetaData } from "@metaobjectsdev/metadata";
 import { physicalNamingGuideUrl } from "@metaobjectsdev/metadata/release-docs";
 import {
   TYPE_OBJECT, TYPE_FIELD,
   OBJECT_SUBTYPE_REPORT,
-  isAppendOnly, isMetaField, isMetaObject, isMetaRoot, isReadOnlySource, reportReadModel,
+  isAppendOnly, isMetaObject, isMetaRoot, isReadOnlySource, reportReadModel,
   FIELD_SUBTYPE_INT, FIELD_SUBTYPE_ENUM, FIELD_ATTR_VALUES, FIELD_ATTR_REQUIRED,
   FIELD_ATTR_AUTO_SET, AUTO_SET_ON_CREATE, AUTO_SET_ON_UPDATE,
   FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_FLOAT, FIELD_SUBTYPE_DECIMAL,
@@ -82,6 +82,7 @@ export class ObjectManager {
   private readonly metadata: MetaData;
   private readonly driver: PersistenceDriver;
   private readonly columnNamingStrategy: ColumnNamingStrategy;
+  private readonly jsonNamesCache = new Map<string, { readonly names: JsonNames | undefined }>();
   private readonly nameMapCache = new Map<string, EntityNameMap>();
 
   constructor(opts: ObjectManagerOptions) {
@@ -270,22 +271,17 @@ export class ObjectManager {
     return this.requireEntity(entityName).children().filter((c) => c.type === TYPE_FIELD).map((c) => c.name);
   }
 
-  /** Effective JSON wire field names for `entityName` (ADR-0079). */
-  wireFieldNames(entityName: string): readonly string[] {
-    return this.requireEntity(entityName).children().filter(isMetaField).map((f) => f.effectiveJsonName);
-  }
-
-  /** Map from JSON wire key to logical model field name for any field with `@jsonName` != `name`. */
-  wireToModelMap(entityName: string): Readonly<Record<string, string>> | undefined {
-    const out: Record<string, string> = {};
-    let any = false;
-    for (const f of this.requireEntity(entityName).children().filter(isMetaField)) {
-      if (f.effectiveJsonName !== f.name) {
-        out[f.effectiveJsonName] = f.name;
-        any = true;
-      }
+  /** The names table of an object (ADR-0079), or undefined when its JSON names are the model's. A mounted
+   *  route converts with it; the rows and data of this class have the model's names. */
+  jsonNames(entityName: string): JsonNames | undefined {
+    const entity = this.requireObject(entityName);
+    if (!entity.isFrozen()) return isMetaObject(entity) ? jsonNamesOf(entity) : undefined;
+    let known = this.jsonNamesCache.get(entityName);
+    if (known === undefined) {
+      known = { names: isMetaObject(entity) ? jsonNamesOf(entity) : undefined };
+      this.jsonNamesCache.set(entityName, known);
     }
-    return any ? out : undefined;
+    return known.names;
   }
 
   async load(refString: string): Promise<Row | null> {

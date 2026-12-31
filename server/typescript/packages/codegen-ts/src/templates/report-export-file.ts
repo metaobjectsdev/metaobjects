@@ -41,6 +41,8 @@ export interface ReportExportEmitOpts {
   readonly maxRows: number;
   readonly xmlNulls: XmlNulls;
   readonly csvBom: boolean;
+  /** Some exported column has a JSON name: the CSV header line names it. */
+  readonly headers?: boolean;
 }
 
 /** The shared module: CSV quoting and BOM, the formula-injection guard, XML escaping and the root/row writer. */
@@ -64,13 +66,16 @@ export const EXPORT_XML_NULLS: "empty" | "nil" = ${JSON.stringify(opts.xmlNulls)
 
 export const XSI_NAMESPACE = "http://www.w3.org/2001/XMLSchema-instance";
 
-/** One exported field of a report, in derived-field order. \`guard\` is true for string-valued cells. */
-export interface ExportColumn {
-  readonly name: string;
-  readonly guard: boolean;
-}
-
-export type ExportRow = Readonly<Record<string, unknown>>;
+/** One exported field of a report, in derived-field order. \`guard\` is true for string-valued cells. */`);
+  w.block("export interface ExportColumn {", () => {
+    w.line("readonly name: string;");
+    w.line("readonly guard: boolean;");
+    if (opts.headers !== true) return;
+    w.line("/** The field's JSON name, which the CSV header line has, when it differs from `name`. */");
+    w.line("readonly header?: string;");
+  });
+  w.blank();
+  w.text(`export type ExportRow = Readonly<Record<string, unknown>>;
 
 /** A cell's text: null is empty, a boolean is true/false, a number its digits, anything structured its JSON. */
 export function cellText(value: unknown): string {
@@ -96,7 +101,7 @@ export function csvCell(text: string, guard: boolean): string {
 /** RFC 4180: CRLF after every record including the last, a header row of the field names. */
 export function writeCsv(columns: readonly ExportColumn[], rows: readonly ExportRow[]): string {
   let out = EXPORT_CSV_BOM ? "\\uFEFF" : "";
-  out += columns.map((c) => csvCell(c.name, false)).join(",") + "\\r\\n";
+  out += columns.map((c) => csvCell(${opts.headers === true ? "c.header ?? c.name" : "c.name"}, false)).join(",") + "\\r\\n";
   for (const row of rows) {
     out +=
       columns
@@ -143,12 +148,24 @@ export function writeXml(root: string, columns: readonly ExportColumn[], rows: r
 }`);
 }
 
+/** One exported column: the field, and its JSON name when that differs. */
+export interface ExportColumnSpec {
+  readonly name: string;
+  readonly guard: boolean;
+  readonly header?: string;
+}
+
+function columnOf(field: MetaField): ExportColumnSpec {
+  const guard = GUARDED_SUBTYPES.has(field.subType);
+  return field.effectiveJsonName === field.name ? { name: field.name, guard } : { name: field.name, guard, header: field.effectiveJsonName };
+}
+
 /**
  * The report's exported fields, in derived-field order (the read model's declared order). A
  * credential (#484) is not a column: the list route never returns it, and an export names none.
  */
-export function exportColumns(report: MetaObject): { name: string; guard: boolean }[] {
-  return report.fields().filter((f) => !isCredentialField(f)).map((f) => ({ name: f.effectiveJsonName, guard: GUARDED_SUBTYPES.has(f.subType) }));
+export function exportColumns(report: MetaObject): ExportColumnSpec[] {
+  return report.fields().filter((f) => !isCredentialField(f)).map(columnOf);
 }
 
 /**
@@ -159,7 +176,7 @@ export function exportColumns(report: MetaObject): { name: string; guard: boolea
  *   views here). A credential (`@secret` or `view.password`, anywhere in a single-table hierarchy)
  *   is never exported, even when `@columns` names it.
  */
-export function listExportColumns(obj: MetaObject, root?: MetaRoot): { name: string; guard: boolean }[] {
+export function listExportColumns(obj: MetaObject, root?: MetaRoot): ExportColumnSpec[] {
   if (isReport(obj)) return exportColumns(obj);
   const hierarchy = root !== undefined ? tphHierarchy(obj, root) : [obj];
   const credentials = new Set<string>(
@@ -181,7 +198,7 @@ export function listExportColumns(obj: MetaObject, root?: MetaRoot): { name: str
   const grid = obj.children().find((c) => c.type === TYPE_LAYOUT && c.subType === LAYOUT_SUBTYPE_DATA_GRID);
   const declared = grid?.attr(LAYOUT_DATA_GRID_ATTR_COLUMNS);
   if (Array.isArray(declared) && declared.length > 0) {
-    const picked: { name: string; guard: boolean }[] = [];
+    const picked: ExportColumnSpec[] = [];
     const seen = new Set<string>();
     for (const col of declared) {
       const name = String(col);
@@ -189,11 +206,11 @@ export function listExportColumns(obj: MetaObject, root?: MetaRoot): { name: str
       const f = byName.get(name);
       if (f === undefined) continue;
       seen.add(name);
-      picked.push({ name: f.effectiveJsonName, guard: GUARDED_SUBTYPES.has(f.subType) });
+      picked.push(columnOf(f));
     }
     if (picked.length > 0) return picked;
   }
-  return fields.map((f) => ({ name: f.effectiveJsonName, guard: GUARDED_SUBTYPES.has(f.subType) }));
+  return fields.map(columnOf);
 }
 
 /** The per-object export module: its column list and writers, in the shape a mount takes. */
@@ -232,7 +249,7 @@ export function writeReportExportModule(
       : `${report.name}'s exported CSV columns (dataGrid @columns when declared, else all non-credential fields).`,
   );
   w.block(`export const ${id}Columns: readonly ${column}[] = [`, () => {
-    for (const c of cols) w.line(`{ name: ${str(c.name)}, guard: ${c.guard} },`);
+    for (const c of cols) w.line(`{ name: ${str(c.name)}, guard: ${c.guard}${c.header === undefined ? "" : `, header: ${str(c.header)}`} },`);
   }, "];");
   w.blank().doc(
     reportObj

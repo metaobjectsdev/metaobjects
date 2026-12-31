@@ -273,7 +273,7 @@ function resolveFkFieldForRelationship(entity: MetaObject, rel: MetaData, target
 export function findLockField(entity: MetaObject): string | undefined {
   for (const field of flatSurfaceFields(entity)) {
     if (field.attr(FIELD_ATTR_AUTO_SET) === AUTO_SET_ON_UPDATE) {
-      return field.effectiveJsonName;
+      return field.name;
     }
   }
   return undefined;
@@ -290,16 +290,15 @@ export function extractModelDefaults(entity: MetaObject): Record<string, unknown
     const raw = field.attr(FIELD_ATTR_DEFAULT);
     if (raw === undefined || raw === null) continue;
     if (typeof raw === "string" && isCurrentTimestampExpression(raw)) continue;
-    const wire = field.effectiveJsonName;
     if (field.subType === FIELD_SUBTYPE_BOOLEAN) {
-      if (typeof raw === "boolean") out[wire] = raw;
-      else if (raw === "true" || raw === "1") out[wire] = true;
-      else if (raw === "false" || raw === "0") out[wire] = false;
+      if (typeof raw === "boolean") out[field.name] = raw;
+      else if (raw === "true" || raw === "1") out[field.name] = true;
+      else if (raw === "false" || raw === "0") out[field.name] = false;
     } else if (NUMERIC_FIELD_SUBTYPES.has(field.subType) && field.subType !== "decimal") {
       const n = typeof raw === "number" ? raw : Number(raw);
-      if (!Number.isNaN(n)) out[wire] = n;
+      if (!Number.isNaN(n)) out[field.name] = n;
     } else {
-      out[wire] = raw;
+      out[field.name] = raw;
     }
   }
   return out;
@@ -326,8 +325,8 @@ export function extractDependentFieldRules(entity: MetaObject): DependentFieldRu
         : String(rawEquals);
     out.push({
       kind: v.subType === VALIDATOR_SUBTYPE_PRESENT_IFF ? "presentIff" : "requiredWhen",
-      field: targetField.effectiveJsonName,
-      when: whenField.effectiveJsonName,
+      field: fieldName,
+      when: whenName,
       equals,
       numeric,
     });
@@ -345,20 +344,19 @@ export function extractReferencePickers(entity: MetaObject, root: MetaRoot): Map
     if (!isMetaObject(target) || !servesReadApi(target)) continue;
     const fkField = entity.findField(fieldName);
     if (fkField === undefined) continue;
-    const pkModel = getPkFields(target)[0] ?? "id";
-    const pkField = flatSurfaceFields(target).find((f) => f.name === pkModel)?.effectiveJsonName ?? pkModel;
+    const pkField = getPkFields(target)[0] ?? "id";
     const numericKey = NUMERIC_FIELD_SUBTYPES.has(fkField.subType) && fkField.subType !== "decimal";
     const choiceFields: string[] = [];
     for (const item of groupViews(target, GROUP_NAME_CHOICE)) {
-      if (item.field !== undefined && !choiceFields.includes(item.field.effectiveJsonName)) {
-        choiceFields.push(item.field.effectiveJsonName);
+      if (item.field !== undefined && !choiceFields.includes(item.field.name)) {
+        choiceFields.push(item.field.name);
       }
     }
     if (choiceFields.length === 0) choiceFields.push(pkField);
     const rawTitle = target.attr("title");
     const targetLabel = typeof rawTitle === "string" && rawTitle.length > 0 ? rawTitle : humanize(target.name);
     out.set(fieldName, {
-      fieldName: fkField.effectiveJsonName,
+      fieldName,
       target,
       targetPath: restPath(target),
       pkField,
@@ -395,12 +393,11 @@ export function collectWholeViewValidatorChecks(entries: readonly WholeFormField
       (v) => v.subType === VALIDATOR_SUBTYPE_LENGTH && v.attr(VALIDATOR_ATTR_MIN) === 0,
     );
 
-    const wireFieldName = field.effectiveJsonName;
     for (const v of validators) {
       if (v.subType === VALIDATOR_SUBTYPE_REQUIRED) {
         checks.push({
           kind: "required",
-          fieldName: wireFieldName,
+          fieldName: field.name,
           nonEmptyString: isText && !hasExplicitZeroMin,
           message: `${labelForEntry(field, view)} is required`,
         });
@@ -408,33 +405,33 @@ export function collectWholeViewValidatorChecks(entries: readonly WholeFormField
         const min = v.attr(VALIDATOR_ATTR_MIN);
         const max = v.attr(VALIDATOR_ATTR_MAX);
         if (typeof min === "number" && min > 0) {
-          checks.push({ kind: "minLength", fieldName: wireFieldName, value: min, message: `Must be at least ${min} characters` });
+          checks.push({ kind: "minLength", fieldName: field.name, value: min, message: `Must be at least ${min} characters` });
         }
         if (typeof max === "number") {
-          checks.push({ kind: "maxLength", fieldName: wireFieldName, value: max, message: `Must be ${max} characters or fewer` });
+          checks.push({ kind: "maxLength", fieldName: field.name, value: max, message: `Must be ${max} characters or fewer` });
         }
       } else if (v.subType === VALIDATOR_SUBTYPE_REGEX && isText) {
         const pattern = v.attr(VALIDATOR_ATTR_PATTERN);
         if (typeof pattern === "string") {
-          checks.push({ kind: "regex", fieldName: wireFieldName, pattern: `^(?:${pattern})$`, message: "Invalid format" });
+          checks.push({ kind: "regex", fieldName: field.name, pattern: `^(?:${pattern})$`, message: "Invalid format" });
         }
       } else if (v.subType === VALIDATOR_SUBTYPE_NUMERIC && isNumber) {
         const min = v.attr(VALIDATOR_ATTR_MIN);
         const max = v.attr(VALIDATOR_ATTR_MAX);
         if (typeof min === "number") {
-          checks.push({ kind: "numMin", fieldName: wireFieldName, value: min, message: `Must be at least ${min}` });
+          checks.push({ kind: "numMin", fieldName: field.name, value: min, message: `Must be at least ${min}` });
         }
         if (typeof max === "number") {
-          checks.push({ kind: "numMax", fieldName: wireFieldName, value: max, message: `Must be at most ${max}` });
+          checks.push({ kind: "numMax", fieldName: field.name, value: max, message: `Must be at most ${max}` });
         }
       } else if (v.subType === VALIDATOR_SUBTYPE_ARRAY && isArray) {
         const min = v.attr(VALIDATOR_ATTR_MIN);
         const max = v.attr(VALIDATOR_ATTR_MAX);
         if (typeof min === "number") {
-          checks.push({ kind: "arrMin", fieldName: wireFieldName, value: min, message: `Must have at least ${min} items` });
+          checks.push({ kind: "arrMin", fieldName: field.name, value: min, message: `Must have at least ${min} items` });
         }
         if (typeof max === "number") {
-          checks.push({ kind: "arrMax", fieldName: wireFieldName, value: max, message: `Must have at most ${max} items` });
+          checks.push({ kind: "arrMax", fieldName: field.name, value: max, message: `Must have at most ${max} items` });
         }
       }
     }
@@ -480,7 +477,7 @@ function blankableFromEntries(entries: readonly WholeFormFieldEntry[]): string[]
     if (f.subType === FIELD_SUBTYPE_OBJECT || f.resolvedIsArray()) continue;
     const kind = e.view?.subType ?? null;
     if (kind === VIEW_SUBTYPE_CHECKBOX || kind === VIEW_SUBTYPE_IMAGE) continue;
-    out.push(f.effectiveJsonName);
+    out.push(f.name);
   }
   return out;
 }
@@ -559,23 +556,21 @@ function buildJoinedSectionSpec(
   }
   const choiceFields: string[] = [];
   for (const item of groupViews(target, GROUP_NAME_CHOICE)) {
-    if (item.field !== undefined && !choiceFields.includes(item.field.effectiveJsonName)) {
-      choiceFields.push(item.field.effectiveJsonName);
+    if (item.field !== undefined && !choiceFields.includes(item.field.name)) {
+      choiceFields.push(item.field.name);
     }
   }
-  const targetPkModel = targetPkFields[0] ?? "id";
-  const targetPkField = flatSurfaceFields(target).find((f) => f.name === targetPkModel)?.effectiveJsonName ?? targetPkModel;
+  const targetPkField = targetPkFields[0] ?? "id";
   if (choiceFields.length === 0) choiceFields.push(targetPkField);
-  const fkWireField = flatSurfaceFields(entity).find((f) => f.name === fkField)?.effectiveJsonName ?? fkField;
   const rawTitle = targetGroup.attr("title");
   const title = typeof rawTitle === "string" && rawTitle.length > 0
     ? rawTitle
     : humanize(targetGroup.name);
-  const editableFields = [...new Set(entries.filter((e) => e.mode === "input").map((e) => e.field.effectiveJsonName))];
+  const editableFields = [...new Set(entries.filter((e) => e.mode === "input").map((e) => e.field.name))];
   return {
     key: text,
     relationshipName: rel.name,
-    fkField: fkWireField,
+    fkField,
     target,
     targetGroup,
     targetPath: restPath(target),

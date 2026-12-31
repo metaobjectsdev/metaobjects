@@ -37,8 +37,9 @@ import {
 import { GENERATED_HEADER } from "../constants.js";
 import { crossEntitySpecifier, entityOutputPath } from "../import-path.js";
 import { valueObjectImport } from "./value-object-import.js";
-import { memberAccess } from "../naming.js";
-import { TsWriter, str as tsStr } from "../writer/ts-writer.js";
+import { str, TsWriter } from "../writer/ts-writer.js";
+import { documentNamesRef, JSON_NAMES_MODULE, nestedNames, renamedDocumentOf, siblingJsonNames, writeProvidedJsonNames } from "./json-names.js";
+import { flatSurfaceFields } from "../flattened.js";
 import { resolveObjectNames } from "../names.js";
 import type { RenderContext } from "../render-context.js";
 import { effectivePackage } from "../docs-paths.js";
@@ -119,8 +120,10 @@ export function writeCallableFile(w: TsWriter, entity: MetaObject, ctx?: RenderC
   // Build the parameter list for the SQL call site. Declaration order = arg
   // order. Empty when argsObject is undefined (zero-arg proc).
   // ADR-0039: resolving — a value object may inherit fields via extends (shape reuse).
-  const paramFields = argsObject
-    ? argsObject.fields()
+  const paramFieldNames: string[] = argsObject
+    ? argsObject.children()
+        .filter((c) => c.type === TYPE_FIELD)
+        .map((f) => f.name)
     : [];
 
   // Rows that carry a tenant (ADR-0072): the wrapper takes the tenant, keeps only its rows, and hands
@@ -128,14 +131,13 @@ export function writeCallableFile(w: TsWriter, entity: MetaObject, ctx?: RenderC
   const root = ctx?.loadedRoot ?? entity.root();
   const scope = isMetaRoot(root) ? tenantScopedClassOf(entity, root) : undefined;
   const tenantKey = scope !== undefined && isMetaRoot(root) ? tenantOfModel(root)?.keyField : undefined;
-  const ownerField = scope !== undefined ? paramFields.find((f) => f.name === scope.ownerField) : undefined;
-  const ownerParam = ownerField?.name;
+  const ownerParam = scope !== undefined && paramFieldNames.includes(scope.ownerField) ? scope.ownerField : undefined;
 
   w.header(`// ${GENERATED_HEADER}`);
   const sql = w.use("sql", "drizzle-orm");
   const pgDatabase = w.useType("PgDatabase", "drizzle-orm/pg-core");
   const pgQueryResult = w.useType("PgQueryResultHKT", "drizzle-orm/pg-core");
-  const sqlArgList = paramFields.map((f) => (f.name === ownerParam ? "${tenantId}" : `\${${memberAccess("args", f.effectiveJsonName)}}`)).join(", ");
+  const sqlArgList = paramFieldNames.map((n) => (n === ownerParam ? "\${tenantId}" : `\${args.${n}}`)).join(", ");
 
   // §A6 — reference `<Entity>Names.sources.primary.proc` rather than spelling the
   // procedure a SECOND time. `crossEntitySpecifier` is the same helper `namesRef` uses, so
@@ -181,7 +183,7 @@ export function writeCallableFile(w: TsWriter, entity: MetaObject, ctx?: RenderC
   // code, so this parameter must never be narrowed back.
   const db = `db: ${pgDatabase}<${pgQueryResult}, Record<string, unknown>>`;
   const tenantParam = tenantKey === undefined ? "" : `, tenantId: ${subTypeToTsType(tenantKey.subType)}`;
-  const argsType = ownerField === undefined ? argsTypeName : `Omit<${argsTypeName}, ${tsStr(ownerField.effectiveJsonName)}>`;
+  const argsType = ownerParam === undefined ? argsTypeName : `Omit<${argsTypeName}, "${ownerParam}">`;
   const signature = argsType === undefined ? `${db}${tenantParam}` : `${db}${tenantParam}, args: ${argsType}`;
   const tenantWhere = (): string => {
     const owner = scope === undefined ? undefined : entity.findField(scope.ownerField);
@@ -194,6 +196,13 @@ export function writeCallableFile(w: TsWriter, entity: MetaObject, ctx?: RenderC
   };
 
   const kind = source.effectiveKind === SOURCE_KIND_STORED_PROC ? "stored procedure" : "table function";
+  const documents = ctx === undefined ? [] : flatSurfaceFields(entity).filter((f) => renamedDocumentOf(f) !== undefined);
+  if (ctx !== undefined) {
+    writeProvidedJsonNames(w, documents.map((f) => renamedDocumentOf(f)!.target), (obj) => {
+      const table = siblingJsonNames(ctx, obj, effectivePackage(entity));
+      return w.use(table.local, table.from);
+    });
+  }
   w.doc(
     `FR-015: typed wrapper around the ${kind} named by`,
     `\`${namesConst === undefined ? procName : `${namesConst}.name`}\`.`,
@@ -205,6 +214,18 @@ export function writeCallableFile(w: TsWriter, entity: MetaObject, ctx?: RenderC
     w.block("const r = await db.execute(", () => {
       w.line(`${sql}\`SELECT * FROM ${procNameExpr}(${sqlArgList})${tenantWhere()}\`,`);
     }, ");");
-    w.line(`return r.rows.map((row) => ${projectionSchemaName}.parse(row as unknown));`);
+    if (documents.length === 0) {
+      w.line(`return r.rows.map((row) => ${projectionSchemaName}.parse(row as unknown));`);
+      return;
+    }
+    // A stored document keeps its JSON names (ADR-0079); the schema has the field names.
+    const read = w.use("documentFromJson", JSON_NAMES_MODULE);
+    w.block(`return r.rows.map((row) => ${projectionSchemaName}.parse({`, () => {
+      w.line("...row,");
+      for (const field of documents) {
+        const names = documentNamesRef(ctx!, field, effectivePackage(entity));
+        w.line(`${field.name}: ${read}(`, nestedNames(names, renamedDocumentOf(field)!.map), `, row[${str(field.name)}]),`);
+      }
+    }, "}));");
   });
 }

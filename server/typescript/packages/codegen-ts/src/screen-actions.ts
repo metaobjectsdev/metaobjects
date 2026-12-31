@@ -47,12 +47,9 @@ import {
 } from "./service-walk.js";
 import { json, props, str, type Props, type TsWriter } from "./writer/ts-writer.js";
 
-/** The wire JSON names a row of `obj` carries its key under. */
+/** The names a row of `obj` carries its key under. */
 export function keyFieldsOf(obj: MetaObject): string[] {
-  return (obj.primaryIdentity()?.fields ?? []).map((f) => {
-    const flat = flatKeyOfPath(obj, f);
-    return flatSurfaceFields(obj).find((field) => field.name === flat)?.effectiveJsonName ?? flat;
-  });
+  return (obj.primaryIdentity()?.fields ?? []).map((f) => flatKeyOfPath(obj, f));
 }
 
 /** `field` and every field it extends, nearest first. */
@@ -100,7 +97,7 @@ export function takesKey(target: PlaceTarget): boolean {
 export function keyCarriersIn(obj: MetaObject, target: MetaObject): string[] | undefined {
   if (obj === target) return keyFieldsOf(obj);
   const carriers = flatSurfaceFields(obj).filter((f) => carriesKeyOf(obj, f, target));
-  return carriers.length === 1 ? [carriers[0]!.effectiveJsonName] : undefined;
+  return carriers.length === 1 ? [carriers[0]!.name] : undefined;
 }
 
 /** Where an action goes once it succeeded, and what says which record. */
@@ -210,7 +207,7 @@ function opensOf(
 function moneyOf(answer: MetaObject): { money?: Record<string, { currency: string; locale: string }> } {
   const money = answer.fields().flatMap((f) => {
     const meta = currencyMetaFor(f, VIEW_CONTEXT_RECORD, answer);
-    return meta === null ? [] : [[f.effectiveJsonName, { currency: meta.currency, locale: meta.locale }] as const];
+    return meta === null ? [] : [[f.name, { currency: meta.currency, locale: meta.locale }] as const];
   });
   return money.length === 0 ? {} : { money: Object.fromEntries(money) };
 }
@@ -236,13 +233,6 @@ function commandAction(
   const from = [...new Set(op.transitions.flatMap((t) => [...t.from]))];
   const answer = op.many ? undefined : op.output;
   const opens = opensOf(`command ${op.name}`, entity, answer, op.keyed ? entity : undefined, node, root);
-  const wireKeyField = op.inputKeyField === undefined
-    ? undefined
-    : (op.input?.findField(op.inputKeyField)?.effectiveJsonName ?? op.inputKeyField);
-  const whenField = fields.size === 1 ? [...fields][0]! : undefined;
-  const wireWhenField = whenField === undefined
-    ? undefined
-    : (flatSurfaceFields(entity).find((f) => f.name === whenField)?.effectiveJsonName ?? whenField);
   return {
     name: op.name,
     word: `${entity.name}.${op.name}`,
@@ -250,11 +240,11 @@ function commandAction(
     on: op.keyed ? "row" : keys !== undefined ? "selection" : "list",
     method: op.method,
     path: op.keyed ? op.path.replace(PATH_KEY, ":key") : op.path,
-    ...(op.keyed && wireKeyField !== undefined ? { keyField: wireKeyField } : {}),
-    ...(keys !== undefined ? { keysField: keys.effectiveJsonName } : {}),
+    ...(op.keyed && op.inputKeyField !== undefined ? { keyField: op.inputKeyField } : {}),
+    ...(keys !== undefined ? { keysField: keys.name } : {}),
     ...(op.permission !== undefined ? { permission: op.permission } : {}),
     ...(node.attr(ACTION_ATTR_CONFIRM) === true ? { confirm: true as const } : {}),
-    ...(wireWhenField !== undefined && from.length > 0 ? { when: { field: wireWhenField, in: from } } : {}),
+    ...(fields.size === 1 && from.length > 0 ? { when: { field: [...fields][0]!, in: from } } : {}),
     ...(asked.length > 0 ? { form: op.input! } : {}),
     ...(opens !== undefined ? { opens } : {}),
     ...(op.output !== undefined && op.output !== entity && opens === undefined
@@ -273,7 +263,6 @@ function transitionAction(
   const { name, field, from } = command.transition;
   const entity = service.obj;
   const opens = opensOf(`state change ${entity.name}.${name}`, entity, entity, entity, node, root);
-  const wireField = flatSurfaceFields(entity).find((f) => f.name === field)?.effectiveJsonName ?? field;
   return {
     name,
     word: `${entity.name}.${name}`,
@@ -283,7 +272,7 @@ function transitionAction(
     path: `${service.path}/:key/${name}`,
     ...(command.permission !== undefined ? { permission: command.permission } : {}),
     ...(node.attr(ACTION_ATTR_CONFIRM) === true ? { confirm: true as const } : {}),
-    when: { field: wireField, in: [...from] },
+    when: { field, in: [...from] },
     ...(opens !== undefined ? { opens } : {}),
   };
 }

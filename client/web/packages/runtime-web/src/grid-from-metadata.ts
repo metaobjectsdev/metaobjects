@@ -30,7 +30,6 @@ import {
   TEXT_SORT_CASE_INSENSITIVE,
   TEXT_SORT_CASE_SENSITIVE,
   FIELD_ATTR_SECRET,
-  effectiveJsonNameOf,
   FIELD_ATTR_SORTABLE_DEFAULT_ORDER,
   DOC_ATTR_TITLE,
   VIEW_SUBTYPE_PASSWORD,
@@ -138,7 +137,7 @@ export function resolveRuntimeGridDefaultSort(
   const field = meta.fields().find((f) => f.name === fieldName);
   if (field !== undefined && isCredential(field)) return undefined;
   const declared = layout.attr(LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_ORDER);
-  return { field: field !== undefined ? effectiveJsonNameOf(field) : fieldName, order: gridDefaultSortOrder(declared, field) };
+  return { field: fieldName, order: gridDefaultSortOrder(declared, field) };
 }
 
 /** The fields and views of the object's view group `name`; undefined without such a group. */
@@ -178,7 +177,7 @@ export function buildGrid(meta: MetaRead, gridName?: string, maxLimit: number = 
   const columns: MetaColumn[] = names
     .map((n) => fieldsByName.get(n))
     .filter((f): f is MetaFieldRead => f !== undefined && !isCredential(f))
-    .map((f) => ({ field: effectiveJsonNameOf(f), header: header(f), viewKind: fromGroup?.get(f.name)?.subType ?? viewKind(f) }));
+    .map((f) => ({ field: f.name, header: header(f), viewKind: fromGroup?.get(f.name)?.subType ?? viewKind(f) }));
 
   const pageSizeAttr = layout?.attr(LAYOUT_DATA_GRID_ATTR_PAGE_SIZE);
   const defaultSort = resolveRuntimeGridDefaultSort(meta, layout);

@@ -200,17 +200,12 @@ export function isNumberField(field: EntityFieldMeta): boolean {
 
 /** Starting values carried in an address arrive as text. */
 export function typedValues(entity: EntityMeta, values: Readonly<Record<string, unknown>>): Record<string, unknown> {
-  const byWire = new Map<string, EntityFieldMeta>();
-  for (const v of Object.values(entity)) {
-    if (typeof v === "object" && v !== null && "name" in v && typeof (v as EntityFieldMeta).name === "string") {
-      byWire.set((v as EntityFieldMeta).name, v as EntityFieldMeta);
-    }
-  }
   return Object.fromEntries(Object.entries(values).map(([key, value]) => {
-    const field = byWire.get(key) ?? (typeof entity[key] === "object" && entity[key] !== null ? (entity[key] as EntityFieldMeta) : undefined);
-    if (field === undefined) return [key, value];
-    if (isNumberField(field)) return [key, numberValueAs(false)(value)];
-    return [key, field.htmlType === "checkbox" ? booleanValueAs(false)(value) : value];
+    const field = entity[key];
+    if (typeof field !== "object" || field === null) return [key, value];
+    const meta = field as EntityFieldMeta;
+    if (isNumberField(meta)) return [key, numberValueAs(false)(value)];
+    return [key, meta.htmlType === "checkbox" ? booleanValueAs(false)(value) : value];
   }));
 }
 

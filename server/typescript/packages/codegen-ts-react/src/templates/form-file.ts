@@ -103,10 +103,7 @@ import {
   relativeModuleSpecifier,
   assertNoProjectionWriteGroup,
   getPkFields,
-  key as tsKey,
-  memberAccess,
   restPath,
-  jsonNameColumnMap,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
   collectJoinedSections,
@@ -531,7 +528,7 @@ function renderNestedField(
   if (!field.resolvedIsArray()) {
     // Single nested value object → a fieldset recursing into its fields (or a custom `draw` Controller when drawn).
     const inner = vo.fields().map((sub) =>
-      renderNestedField(sub, `${path}.${sub.effectiveJsonName}`, dynamic, ctx, nextVisited, depth + 1, ui, form, useDraw, vo),
+      renderNestedField(sub, `${path}.${sub.name}`, dynamic, ctx, nextVisited, depth + 1, ui, form, useDraw, vo),
     );
     const writeSubForm = (w: TsWriter) =>
       writeFieldset(w, head.key, head.label, () => {
@@ -574,7 +571,7 @@ function renderNestedField(
   const hookVar = arrayHookVar(path);
   const elementPath = `${path}.\${index}`;
   const inner = vo.fields().map((sub) =>
-    renderNestedField(sub, `${elementPath}.${sub.effectiveJsonName}`, true, ctx, nextVisited, depth + 1, ui, form, useDraw, vo),
+    renderNestedField(sub, `${elementPath}.${sub.name}`, true, ctx, nextVisited, depth + 1, ui, form, useDraw, vo),
   );
   const itemLabel = humanize(vo.name);
   const writeRepeatable = (w: TsWriter): void => {
@@ -682,7 +679,7 @@ function blankableOptionalFields(fields: readonly MetaField[], owner: MetaObject
       const kind = viewKindFor(f, viewForContext(f, VIEW_CONTEXT_FORM, owner));
       return kind !== VIEW_SUBTYPE_CHECKBOX && kind !== VIEW_SUBTYPE_IMAGE;
     })
-    .map((f) => f.effectiveJsonName);
+    .map((f) => f.name);
 }
 
 /** Names of the two symbols the blank-normalizer emits, kept out of the template string. */
@@ -891,12 +888,11 @@ function collectViewValidatorChecks(entries: readonly FormGroupEntry[]): ViewVal
       (v) => v.subType === VALIDATOR_SUBTYPE_LENGTH && v.attr(VALIDATOR_ATTR_MIN) === 0,
     );
 
-    const wireFieldName = field.effectiveJsonName;
     for (const v of validators) {
       if (v.subType === VALIDATOR_SUBTYPE_REQUIRED) {
         checks.push({
           kind: "required",
-          fieldName: wireFieldName,
+          fieldName: field.name,
           nonEmptyString: isText && !hasExplicitZeroMin,
           message: `${labelForEntry(field, view)} is required`,
         });
@@ -906,7 +902,7 @@ function collectViewValidatorChecks(entries: readonly FormGroupEntry[]): ViewVal
         if (typeof min === "number" && min > 0) {
           checks.push({
             kind: "minLength",
-            fieldName: wireFieldName,
+            fieldName: field.name,
             value: min,
             message: `Must be at least ${min} characters`,
           });
@@ -914,7 +910,7 @@ function collectViewValidatorChecks(entries: readonly FormGroupEntry[]): ViewVal
         if (typeof max === "number") {
           checks.push({
             kind: "maxLength",
-            fieldName: wireFieldName,
+            fieldName: field.name,
             value: max,
             message: `Must be ${max} characters or fewer`,
           });
@@ -924,7 +920,7 @@ function collectViewValidatorChecks(entries: readonly FormGroupEntry[]): ViewVal
         if (typeof pattern === "string") {
           checks.push({
             kind: "regex",
-            fieldName: wireFieldName,
+            fieldName: field.name,
             pattern: `^(?:${pattern})$`,
             message: "Invalid format",
           });
@@ -935,7 +931,7 @@ function collectViewValidatorChecks(entries: readonly FormGroupEntry[]): ViewVal
         if (typeof min === "number") {
           checks.push({
             kind: "numMin",
-            fieldName: wireFieldName,
+            fieldName: field.name,
             value: min,
             message: `Must be at least ${min}`,
           });
@@ -943,7 +939,7 @@ function collectViewValidatorChecks(entries: readonly FormGroupEntry[]): ViewVal
         if (typeof max === "number") {
           checks.push({
             kind: "numMax",
-            fieldName: wireFieldName,
+            fieldName: field.name,
             value: max,
             message: `Must be at most ${max}`,
           });
@@ -954,7 +950,7 @@ function collectViewValidatorChecks(entries: readonly FormGroupEntry[]): ViewVal
         if (typeof min === "number") {
           checks.push({
             kind: "arrMin",
-            fieldName: wireFieldName,
+            fieldName: field.name,
             value: min,
             message: `Must have at least ${min} items`,
           });
@@ -962,7 +958,7 @@ function collectViewValidatorChecks(entries: readonly FormGroupEntry[]): ViewVal
         if (typeof max === "number") {
           checks.push({
             kind: "arrMax",
-            fieldName: wireFieldName,
+            fieldName: field.name,
             value: max,
             message: `Must have at most ${max} items`,
           });
@@ -1105,10 +1101,8 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   // An edit submits a PATCH, so it validates against the PATCH schema: still enforcing
   // min/max/enum on present keys, but not demanding required keys the PATCH isn't
   // sending (FR-035 present-key).
-  const wireByModel = new Map(flatSurfaceFields(entity).map((f) => [f.name, f.effectiveJsonName] as const));
-  const toWire = (name: string): string => wireByModel.get(name) ?? name;
   const omitTph = (schema: string) => tphPin !== undefined
-    ? `${schema}.omit({ ${tsKey(toWire(tphPin.fieldName))}: true })`
+    ? `${schema}.omit({ ${tphPin.fieldName}: true })`
     : schema;
   // A subtype's create leaves its discriminator out; a refined schema cannot be `.omit()`ed, so
   // codegen exports that one as `<Entity>InsertBodySchema`. The form sends no explicit null, and
@@ -1127,14 +1121,13 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
     && (notShown.length > 0 || shownRules.rules.length < crossFieldRefinement(entity).rules.length);
   const fromBody = refinedTph && !ownCreateSchema;
   const omitted = [...(tphPin !== undefined && !fromBody ? [tphPin.fieldName] : []), ...notShown];
-  const omittedWire = omitted.map(toWire);
   const entityRef = w.use(entityName, entityFileSpec);
   const insertSchemaName = w.use(fromBody ? `${entityName}InsertBodySchema` : `${entityName}InsertSchema`, entityFileSpec);
   // An append-only object has no edit mode: its form creates, and takes no `defaultValues`.
   const rowType = w.useType(entityName, entityFileSpec, `${entityName}Row`);
   const baseInsertSchema = ownCreateSchema
     ? CREATE_SCHEMA
-    : omittedWire.length === 0 ? insertSchemaName : `${insertSchemaName}${omitCall(omittedWire)}`;
+    : omitted.length === 0 ? insertSchemaName : `${insertSchemaName}${omitCall(omitted)}`;
   const insertSchema = createViewChecks.length > 0
     ? CREATE_VIEW_SCHEMA
     : baseInsertSchema;
@@ -1146,7 +1139,6 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
   const updatePickNames = editable && hasUpdateGroup && updateSchemaFieldSet !== undefined
     ? [...new Set(updateEntries.filter((e) => e.mode === "input").map((e) => e.field.name))]
       .filter((name) => updateSchemaFieldSet.has(name))
-      .map(toWire)
     : undefined;
   const baseUpdateSchema = editable
     ? updatePickNames !== undefined
@@ -1188,11 +1180,9 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
         entity,
       );
   const rawModelDefaults = extractModelDefaults(entity);
-  const shownWire = new Set([...shown].map(toWire));
-  const tphDiscWire = tphPin !== undefined ? toWire(tphPin.fieldName) : undefined;
   const modelDefaults: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(rawModelDefaults)) {
-    if (shownWire.has(k) && k !== tphDiscWire) modelDefaults[k] = v;
+    if (shown.has(k) && k !== tphPin?.fieldName) modelDefaults[k] = v;
   }
   const hasModelDefaults = Object.keys(modelDefaults).length > 0;
   if (hasModelDefaults) {
@@ -1200,7 +1190,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
     w.line(`const MODEL_DEFAULTS = ${JSON.stringify(modelDefaults)};`);
   }
   if (blankFields.length > 0) writeBlankNormalizer(w, blankFields);
-  if (ownCreateSchema) writeCreateSchema(w, insertSchemaName, omittedWire, shownRules);
+  if (ownCreateSchema) writeCreateSchema(w, insertSchemaName, omitted, shownRules);
   if (createViewChecks.length > 0) writeViewValidatedSchema(w, CREATE_VIEW_SCHEMA, baseInsertSchema, createViewChecks);
   if (editable && updateViewChecks.length > 0) writeViewValidatedSchema(w, UPDATE_VIEW_SCHEMA, baseUpdateSchema, updateViewChecks);
 
@@ -1255,7 +1245,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
         };
       }
       if (resolveValueObject(entry.field, ctx) !== undefined) {
-        return renderNestedField(entry.field, entry.field.effectiveJsonName, false, ctx, new Set<string>(), 0, ui, flatForm(editable), useDraw, entity, { entry, entityRef });
+        return renderNestedField(entry.field, entry.field.name, false, ctx, new Set<string>(), 0, ui, flatForm(editable), useDraw, entity, { entry, entityRef });
       }
       return {
         write: (fw: TsWriter) => writeGroupFieldControl(fw, entry, entity, entityRef, ui, editable),
@@ -1281,7 +1271,7 @@ export function writeFormFile(w: TsWriter, entity: MetaObject, ctx: RenderContex
       }
       const inputRender: FieldRender = resolveValueObject(f, ctx) === undefined
         ? { write: (fw: TsWriter) => writeFieldControl(fw, f, entity, entityRef, ui, editable, useDraw), hooks: [] }
-        : renderNestedField(f, f.effectiveJsonName, false, ctx, new Set<string>(), 0, ui, flatForm(editable), useDraw, entity);
+        : renderNestedField(f, f.name, false, ctx, new Set<string>(), 0, ui, flatForm(editable), useDraw, entity);
       if (onCreate && editable && !onUpdate) {
         renders.push({
           write: (fw: TsWriter) => {
@@ -1429,11 +1419,11 @@ const CREATE_VIEW_SCHEMA = "CREATE_VIEW_FORM_SCHEMA";
 const UPDATE_VIEW_SCHEMA = "UPDATE_VIEW_FORM_SCHEMA";
 
 function omitCall(names: readonly string[]): string {
-  return `.omit({ ${names.map((n) => `${tsKey(n)}: true`).join(", ")} })`;
+  return `.omit({ ${names.map((n) => `${n}: true`).join(", ")} })`;
 }
 
 function pickCall(names: readonly string[]): string {
-  return `.pick({ ${names.map((n) => `${tsKey(n)}: true`).join(", ")} })`;
+  return `.pick({ ${names.map((n) => `${n}: true`).join(", ")} })`;
 }
 
 function blankableOptionalGroupEntries(entries: readonly FormGroupEntry[]): string[] {
@@ -1447,7 +1437,7 @@ function blankableOptionalGroupEntries(entries: readonly FormGroupEntry[]): stri
     if (f.subType === FIELD_SUBTYPE_OBJECT || f.resolvedIsArray()) continue;
     const kind = viewKindFor(f, e.view);
     if (kind === VIEW_SUBTYPE_CHECKBOX || kind === VIEW_SUBTYPE_IMAGE) continue;
-    out.push(f.effectiveJsonName);
+    out.push(f.name);
   }
   return out;
 }
@@ -1565,14 +1555,12 @@ function writeBlankNormalizer(w: TsWriter, blankFields: readonly string[]): void
  * The label + control + error wrapper every top-level field renders in. `control` writes the
  * control itself (an <input>, <select>, <textarea>, radio <fieldset> or image <Controller>).
  */
-function writeLabelAndError(w: TsWriter, entityRef: string, field: MetaField, control: () => void, ui: string | undefined): void {
-  const name = field.name;
-  const wire = field.effectiveJsonName;
-  const errors = memberAccess("form.formState.errors", wire);
+function writeLabelAndError(w: TsWriter, entityRef: string, name: string, control: () => void, ui: string | undefined): void {
   if (ui !== undefined) {
+    const errors = `form.formState.errors.${name}`;
     w.open(`<${ui}.Field`);
     w.line(`key=${str(name)}`);
-    w.line(`name=${str(wire)}`);
+    w.line(`name=${str(name)}`);
     w.line(`label={${entityRef}.${name}.label}`);
     w.line(`htmlFor={${entityRef}.${name}.name}`);
     w.line(`error={${errors} !== undefined ? String(${errors}?.message ?? "") : undefined}`);
@@ -1584,9 +1572,9 @@ function writeLabelAndError(w: TsWriter, entityRef: string, field: MetaField, co
   w.block(`<div className="metaobjects-field" key=${str(name)}>`, () => {
     w.line(`<label className="metaobjects-field-label" htmlFor={${entityRef}.${name}.name}>{${entityRef}.${name}.label}</label>`);
     control();
-    w.block(`{${errors} !== undefined && (`, () => {
+    w.block(`{form.formState.errors.${name} !== undefined && (`, () => {
       w.block(`<span className="metaobjects-field-error" role="alert">`, () => {
-        w.line(`{String(${errors}?.message ?? "")}`);
+        w.line(`{String(form.formState.errors.${name}?.message ?? "")}`);
       }, "</span>");
     }, ")}");
   }, "</div>");
@@ -1594,7 +1582,7 @@ function writeLabelAndError(w: TsWriter, entityRef: string, field: MetaField, co
 
 /** Display expression for a read-only field on edit (props.defaultValues is narrowed non-undefined). */
 function readOnlyValueExpr(field: MetaField): string {
-  const value = memberAccess("props.defaultValues", field.effectiveJsonName);
+  const value = `props.defaultValues.${field.name}`;
   if (field.subType === FIELD_SUBTYPE_OBJECT || field.resolvedIsArray()) {
     return `{${value} == null ? "" : JSON.stringify(${value})}`;
   }
@@ -1604,7 +1592,6 @@ function readOnlyValueExpr(field: MetaField): string {
 /** A field that takes no input in edit mode: label and value only, no form input control. */
 function writeReadOnlyField(w: TsWriter, field: MetaField, owner: MetaObject, entityRef: string, ui: string | undefined, useDraw: boolean): void {
   const name = field.name;
-  const wire = field.effectiveJsonName;
   const valueExpr = readOnlyValueExpr(field);
   const writeValue = (): void => {
     if (!useDraw) {
@@ -1616,7 +1603,7 @@ function writeReadOnlyField(w: TsWriter, field: MetaField, owner: MetaObject, en
     w.block("{(() => {", () => {
       w.line(`const customDraw = ${resolveDraw}(draw, ${str(drawKey)}, "form");`);
       w.block("if (customDraw !== undefined) {", () => {
-        w.line(`return customDraw(${memberAccess("props.defaultValues", wire)}, { surface: "form", field: ${str(name)}, view: ${str(drawKey)}, label: ${entityRef}.${name}.label, readOnly: true, record: props.defaultValues as Readonly<Record<string, unknown>> });`);
+        w.line(`return customDraw(props.defaultValues.${name}, { surface: "form", field: ${str(name)}, view: ${str(drawKey)}, label: ${entityRef}.${name}.label, readOnly: true, record: props.defaultValues as Readonly<Record<string, unknown>> });`);
       }, "}");
       w.line(`return <span className="metaobjects-field-value">${valueExpr}</span>;`);
     }, "})()}");
@@ -1624,7 +1611,7 @@ function writeReadOnlyField(w: TsWriter, field: MetaField, owner: MetaObject, en
   if (ui !== undefined) {
     w.open(`<${ui}.Field`);
     w.line(`key=${str(name)}`);
-    w.line(`name=${str(wire)}`);
+    w.line(`name=${str(name)}`);
     w.line(`label={${entityRef}.${name}.label}`);
     w.reopen(">");
     writeValue();
@@ -1653,13 +1640,13 @@ function writeGroupReadOnlyField(
   editable: boolean,
 ): void {
   const field = entry.field;
-  const wire = field.effectiveJsonName;
+  const name = field.name;
   const labelExpr = groupEntryLabelExpr(entry, entityRef);
   const drawKey = formDrawKey(field, entry.view);
   const resolveDraw = w.use("resolveDraw", "@metaobjectsdev/runtime-web");
   const rawExpr = entry.duplicateOfInput
-    ? `form.watch(${str(wire)} as never) as unknown`
-    : memberAccess("props.defaultValues", wire);
+    ? `form.watch(${str(name)} as never) as unknown`
+    : `props.defaultValues.${name}`;
   const recordExpr = editable ? "props.defaultValues as Readonly<Record<string, unknown>> | undefined" : "undefined";
   const formatVal = field.subType === FIELD_SUBTYPE_OBJECT || field.resolvedIsArray()
     ? `rawVal == null ? "" : JSON.stringify(rawVal)`
@@ -1707,10 +1694,9 @@ function writeGroupFieldControl(
 ): void {
   const field = entry.field;
   const name = field.name;
-  const wire = field.effectiveJsonName;
   const labelExpr = groupEntryLabelExpr(entry, entityRef);
   const isEdit = editable ? "props.defaultValues !== undefined" : "false";
-  const registerCall = () => `{...form.register(${str(wire)}${submitsNumber(field) ? `, ${numberOptions(w, isEdit)}` : ""})}`;
+  const registerCall = () => `{...form.register(${str(name)}${submitsNumber(field) ? `, ${numberOptions(w, isEdit)}` : ""})}`;
   const register = () => registerCall();
   const ariaLabel = `aria-label={${labelExpr}}`;
   const view = entry.view;
@@ -1729,7 +1715,7 @@ function writeGroupFieldControl(
     if (view !== undefined && isAppOwnedView(view.subType)) {
       const fallbackOpts = appViewTextFallbackOptions(w, field, isEdit);
       const appRebind = fallbackOpts !== undefined
-        ? ` {...form.register(${str(wire)}, ${fallbackOpts})}`
+        ? ` {...form.register(${str(name)}, ${fallbackOpts})}`
         : "";
       if (ui !== undefined) {
         w.line(`<${ui}.TextInput {...form.input.${name}}${appRebind} ${ariaLabel} />`);
@@ -1777,7 +1763,7 @@ function writeGroupFieldControl(
     if (kind === VIEW_SUBTYPE_IMAGE) {
       const controller = w.use("Controller", "react-hook-form");
       const imageUpload = w.use("ImageUpload", "@metaobjectsdev/react/image-upload");
-      w.block(`<${controller} name=${str(wire)} control={form.control} render={({ field: f }) => (`, () => {
+      w.block(`<${controller} name=${str(name)} control={form.control} render={({ field: f }) => (`, () => {
         w.line(`<${imageUpload} value={f.value as string | null} onChange={f.onChange} meta={`, imageMeta(view), "} />");
       }, ")} />");
       return;
@@ -1793,7 +1779,7 @@ function writeGroupFieldControl(
       w.line(`const customRender = props.fields?.[${str(entry.key)}] ?? ${resolveDraw}(draw, ${str(drawKey)}, "form");`);
       w.block("if (customRender !== undefined) {", () => {
         w.block("return (", () => {
-          w.block(`<${controller} name=${str(wire)} control={form.control} render={({ field: f }) => (`, () => {
+          w.block(`<${controller} name=${str(name)} control={form.control} render={({ field: f }) => (`, () => {
             w.line(`<>{customRender(f.value, { surface: "form", field: ${str(entry.key)}, view: ${str(drawKey)}, name: f.name, label: ${labelExpr}, readOnly: false, record: ${recordExpr}, onChange: f.onChange, onBlur: f.onBlur })}</>`);
           }, ")} />");
         }, ");");
@@ -1804,8 +1790,8 @@ function writeGroupFieldControl(
     }, "})()}");
   };
 
-  const errors = memberAccess("form.formState.errors", wire);
   if (ui !== undefined) {
+    const errors = `form.formState.errors.${name}`;
     w.open(`<${ui}.Field`);
     w.line(`key=${str(entry.key)}`);
     w.line(`name=${str(entry.key)}`);
@@ -1820,9 +1806,9 @@ function writeGroupFieldControl(
   w.block(`<div className="metaobjects-field" key=${str(entry.key)} data-entry=${str(entry.key)}>`, () => {
     w.line(`<label className="metaobjects-field-label" htmlFor={${entityRef}.${name}.name}>{${labelExpr}}</label>`);
     writeControl();
-    w.block(`{${errors} !== undefined && (`, () => {
+    w.block(`{form.formState.errors.${name} !== undefined && (`, () => {
       w.block(`<span className="metaobjects-field-error" role="alert">`, () => {
-        w.line(`{String(${errors}?.message ?? "")}`);
+        w.line(`{String(form.formState.errors.${name}?.message ?? "")}`);
       }, "</span>");
     }, ")}");
   }, "</div>");
@@ -1836,9 +1822,8 @@ function writeGroupFieldControl(
  */
 function writeFieldControl(w: TsWriter, field: MetaField, owner: MetaObject, entityRef: string, ui: string | undefined, editable: boolean, useDraw: boolean): void {
   const name = field.name;
-  const wire = field.effectiveJsonName;
   const isEdit = editable ? "props.defaultValues !== undefined" : "false";
-  const registerCall = () => `{...form.register(${str(wire)}${submitsNumber(field) ? `, ${numberOptions(w, isEdit)}` : ""})}`;
+  const registerCall = () => `{...form.register(${str(name)}${submitsNumber(field) ? `, ${numberOptions(w, isEdit)}` : ""})}`;
   const register = () => registerCall();
   const ariaLabel = `aria-label={${entityRef}.${name}.label}`;
   // #356 + ADR-0039: the view declared for the FORM, resolving through extends.
@@ -1854,7 +1839,7 @@ function writeFieldControl(w: TsWriter, field: MetaField, owner: MetaObject, ent
     if (view !== undefined && isAppOwnedView(view.subType)) {
       const fallbackOpts = appViewTextFallbackOptions(w, field, isEdit);
       const appRebind = fallbackOpts !== undefined
-        ? ` {...form.register(${str(wire)}, ${fallbackOpts})}`
+        ? ` {...form.register(${str(name)}, ${fallbackOpts})}`
         : "";
       if (ui !== undefined) {
         w.line(`<${ui}.TextInput {...form.input.${name}}${appRebind} />`);
@@ -1901,7 +1886,7 @@ function writeFieldControl(w: TsWriter, field: MetaField, owner: MetaObject, ent
       // image field is wrapped in react-hook-form's <Controller>.
       const controller = w.use("Controller", "react-hook-form");
       const imageUpload = w.use("ImageUpload", "@metaobjectsdev/react/image-upload");
-      w.block(`<${controller} name=${str(wire)} control={form.control} render={({ field: f }) => (`, () => {
+      w.block(`<${controller} name=${str(name)} control={form.control} render={({ field: f }) => (`, () => {
         w.line(`<${imageUpload} value={f.value as string | null} onChange={f.onChange} meta={`, imageMeta(view), "} />");
       }, ")} />");
       return;
@@ -1910,7 +1895,7 @@ function writeFieldControl(w: TsWriter, field: MetaField, owner: MetaObject, ent
   };
   // Enum member symbols are validated to /^[A-Za-z_][A-Za-z0-9_]*$/, so raw
   // interpolation into JSX attribute/text positions is safe (no escaping).
-  writeLabelAndError(w, entityRef, field, () => {
+  writeLabelAndError(w, entityRef, name, () => {
     if (!useDraw) {
       writeDefaultControl();
       return;
@@ -1923,7 +1908,7 @@ function writeFieldControl(w: TsWriter, field: MetaField, owner: MetaObject, ent
       w.line(`const customDraw = ${resolveDraw}(draw, ${str(drawKey)}, "form");`);
       w.block("if (customDraw !== undefined) {", () => {
         w.block(`return (`, () => {
-          w.block(`<${controller} name=${str(wire)} control={form.control} render={({ field: f }) => (`, () => {
+          w.block(`<${controller} name=${str(name)} control={form.control} render={({ field: f }) => (`, () => {
             w.line(`<>{customDraw(f.value, { surface: "form", field: ${str(name)}, view: ${str(drawKey)}, name: f.name, label: ${entityRef}.${name}.label, readOnly: false, record: ${recordExpr}, onChange: f.onChange, onBlur: f.onBlur })}</>`);
           }, ")} />");
         }, ");");
@@ -1943,12 +1928,11 @@ function writeFieldControl(w: TsWriter, field: MetaField, owner: MetaObject, ent
 function writeCurrencyControl(w: TsWriter, field: MetaField, view: MetaView | undefined, ui: string | undefined, isEdit: string, guided = false): void {
   const controller = w.use("Controller", "react-hook-form");
   const currencyInput = w.use("CurrencyInput", "@metaobjectsdev/react");
-  const wire = field.effectiveJsonName;
   // ADR-0039: resolving — @currency and the view may be inherited via extends.
   const code = field.attr(FIELD_ATTR_CURRENCY);
   const locale = view?.subType === VIEW_SUBTYPE_CURRENCY ? view.attr(VIEW_CURRENCY_ATTR_LOCALE) : undefined;
   const attrs = [
-    guided ? controlSpread(true, str(wire)).trim() : "id={f.name}",
+    guided ? controlSpread(true, str(field.name)).trim() : "id={f.name}",
     "name={f.name}",
     "value={f.value as number | null | undefined}",
     "onChange={f.onChange}",
@@ -1962,7 +1946,7 @@ function writeCurrencyControl(w: TsWriter, field: MetaField, view: MetaView | un
     else if (isEdit !== "false") attrs.push(`required={${isEdit}}`);
   }
   if (ui === undefined) attrs.push(`className="metaobjects-field-input"`);
-  w.block(`<${controller} name=${str(wire)} control={form.control} render={({ field: f }) => (`, () => {
+  w.block(`<${controller} name=${str(field.name)} control={form.control} render={({ field: f }) => (`, () => {
     w.open(`<${currencyInput}`);
     for (const a of attrs) w.line(a);
     w.close("/>");
@@ -2145,7 +2129,7 @@ function walkNestedFields(
   visited: ReadonlySet<string> = new Set(),
 ): void {
   for (const nested of fields) {
-    const path = `${prefix}${nested.field.effectiveJsonName}`;
+    const path = `${prefix}${nested.field.name}`;
     visit(path, nested);
     const vo = resolveValueObject(nested.field, ctx);
     if (vo === undefined || visited.has(vo.fqn()) || visited.size >= MAX_VO_DEPTH) continue;
@@ -2248,16 +2232,13 @@ function writeWholeFormFile(
   );
   const referencePickers = extractReferencePickers(entity, ctx.loadedRoot);
   const modelDefaults = extractModelDefaults(entity);
-  const wireByModel = new Map(flatSurfaceFields(entity).map((f) => [f.name, f.effectiveJsonName] as const));
-  const toWire = (name: string): string => wireByModel.get(name) ?? name;
   const lockField = isOpInput ? undefined : findLockField(entity);
-  const pkModel = isOpInput || compositePk ? undefined : pkFields[0];
-  const pkField = pkModel !== undefined ? toWire(pkModel) : undefined;
+  const pkField = isOpInput || compositePk ? undefined : pkFields[0];
   const entityPath = isOpInput ? undefined : restPath(entity);
   const recordKeyField = !isOpInput && editable ? pkField : undefined;
 
   const omitTph = (schema: string) => tphPin !== undefined
-    ? `${schema}.omit({ ${tsKey(toWire(tphPin.fieldName))}: true })`
+    ? `${schema}.omit({ ${tphPin.fieldName}: true })`
     : schema;
   const refinedTph = tphPin !== undefined && hasInsertRefinements(entity);
   const shown = new Set(createEntries.filter((e) => e.mode === "input").map((e) => e.field.name));
@@ -2273,7 +2254,6 @@ function writeWholeFormFile(
     && (notShown.length > 0 || shownRules.rules.length < crossFieldRefinement(entity).rules.length);
   const fromBody = refinedTph && !ownCreateSchema;
   const omitted = [...(tphPin !== undefined && !fromBody ? [tphPin.fieldName] : []), ...notShown];
-  const omittedWire = omitted.map(toWire);
 
   const entityRef = w.use(entityName, entityFileSpec);
   const insertSchemaName = w.use(
@@ -2284,9 +2264,9 @@ function writeWholeFormFile(
 
   const baseInsertSchema = ownCreateSchema
     ? CREATE_SCHEMA
-    : omittedWire.length === 0
+    : omitted.length === 0
       ? insertSchemaName
-      : `${insertSchemaName}${omitCall(omittedWire)}`;
+      : `${insertSchemaName}${omitCall(omitted)}`;
   const insertSchema = createViewChecks.length > 0 ? CREATE_VIEW_SCHEMA : baseInsertSchema;
 
   // Operation input value objects carry no `<Name>UpdateSchema`, so edit mode checks the insert
@@ -2296,7 +2276,6 @@ function writeWholeFormFile(
     ? insertSchemaFields(entity)
         .map((f) => f.name)
         .filter((name) => !omitted.includes(name) && !requiredNames.has(name))
-        .map(toWire)
     : [];
   const OP_UPDATE_SCHEMA = "UPDATE_BASE_SCHEMA";
   const opUpdateSchemaBase = opNullFields.length > 0 ? OP_UPDATE_SCHEMA : baseInsertSchema;
@@ -2309,7 +2288,6 @@ function writeWholeFormFile(
   const updatePickNames = !isOpInput && editable && hasUpdateGroup && updateSchemaFieldSet !== undefined
     ? [...new Set(updateEntries.filter((e) => e.mode === "input").map((e) => e.field.name))]
         .filter((name) => updateSchemaFieldSet.has(name))
-        .map(toWire)
     : undefined;
   const baseUpdateSchema = isOpInput
     ? opUpdateSchemaBase
@@ -2324,8 +2302,8 @@ function writeWholeFormFile(
       : baseUpdateSchema
     : "";
 
-  const createEditableFields = [...new Set(createEntries.filter((e) => e.mode === "input").map((e) => e.field.effectiveJsonName))];
-  const updateEditableFields = [...new Set(updateEntries.filter((e) => e.mode === "input").map((e) => e.field.effectiveJsonName))];
+  const createEditableFields = [...new Set(createEntries.filter((e) => e.mode === "input").map((e) => e.field.name))];
+  const updateEditableFields = [...new Set(updateEntries.filter((e) => e.mode === "input").map((e) => e.field.name))];
   const createBlankFields = blankableOptionalGroupEntries(createEntries);
   const updateBlankFields = editable ? blankableOptionalGroupEntries(updateEntries) : [];
 
@@ -2338,7 +2316,7 @@ function writeWholeFormFile(
       : []),
   );
 
-  if (ownCreateSchema) writeCreateSchema(w, insertSchemaName, omittedWire, shownRules);
+  if (ownCreateSchema) writeCreateSchema(w, insertSchemaName, omitted, shownRules);
   if (opNullFields.length > 0) {
     const refined = hasInsertRefinements(entity);
     const object = refined ? "insertObject" : baseInsertSchema;
@@ -2347,10 +2325,10 @@ function writeWholeFormFile(
       const unrefined = writeUnrefinedObject(w, "refinedUpdate", insertSchemaName);
       w.line(`const ${object} = ${unrefined} as ${w.use("z", "zod")}.ZodObject<any>;`);
     }
-    const omit = refined && omittedWire.length > 0 ? omitCall(omittedWire) : "";
+    const omit = refined && omitted.length > 0 ? omitCall(omitted) : "";
     w.open(`const ${OP_UPDATE_SCHEMA} = ${object}${omit}.extend({`);
-    for (const wire of opNullFields) {
-      w.line(`${tsKey(wire)}: ${memberAccess(`${object}.shape`, wire)}.nullable(),`);
+    for (const name of opNullFields) {
+      w.line(`${name}: ${object}.shape.${name}.nullable(),`);
     }
     if (refined && shownRules.rules.length > 0) {
       w.reopen("}).superRefine((row: Record<string, any>, ctx) => {");
@@ -2378,8 +2356,7 @@ function writeWholeFormFile(
       ctx.extStyle,
     );
     const targetUpdateSchema = w.use(`${sec.target.name}UpdateSchema`, targetSpec);
-    const targetWireByModel = new Map(flatSurfaceFields(sec.target).map((f) => [f.name, f.effectiveJsonName] as const));
-    const targetUpdateFieldSet = new Set(updateSchemaFields(sec.target).map((f) => targetWireByModel.get(f.name) ?? f.name));
+    const targetUpdateFieldSet = new Set(updateSchemaFields(sec.target).map((f) => f.name));
     const picked = sec.editableFields.filter((f) => targetUpdateFieldSet.has(f));
     const baseJoined = picked.length > 0 ? `${targetUpdateSchema}${pickCall(picked)}` : targetUpdateSchema;
     const constName = `JOINED_${i}_SCHEMA`;
@@ -2402,12 +2379,11 @@ function writeWholeFormFile(
   // Build field labels map for dependent-field required messages.
   const fieldLabelsMap: Record<string, string> = {};
   for (const e of [...createEntries, ...updateEntries]) {
-    const wire = e.field.effectiveJsonName;
-    if (fieldLabelsMap[wire] !== undefined) continue;
+    if (fieldLabelsMap[e.field.name] !== undefined) continue;
     const picker = referencePickers.get(e.field.name);
     const viewTitle = e.view?.attr("title");
     const fieldTitle = e.field.attr("title");
-    fieldLabelsMap[wire] = typeof viewTitle === "string" && viewTitle.length > 0
+    fieldLabelsMap[e.field.name] = typeof viewTitle === "string" && viewTitle.length > 0
       ? viewTitle
       : typeof fieldTitle === "string" && fieldTitle.length > 0
         ? fieldTitle
@@ -2441,8 +2417,6 @@ function writeWholeFormFile(
     w.line(`createBlankFields: ${JSON.stringify(createBlankFields)},`);
     w.line(`updateBlankFields: ${JSON.stringify(updateBlankFields)},`);
     w.line(`fieldLabels: ${JSON.stringify(fieldLabelsMap)},`);
-    const wordNames = jsonNameColumnMap(entity);
-    if (Object.keys(wordNames).length > 0) w.line(`wordNames: ${JSON.stringify(wordNames)},`);
     if (guided) {
       const money = moneyFormats(nestedFields, ctx);
       if (Object.keys(money).length > 0) w.line(`money: ${JSON.stringify(money)},`);
@@ -2453,7 +2427,7 @@ function writeWholeFormFile(
         for (let i = 0; i < joinedSections.length; i += 1) {
           const sec = joinedSections[i]!;
           const secLabels: Record<string, string> = {};
-          for (const je of sec.entries) secLabels[je.field.effectiveJsonName] = labelForEntry(je.field, je.view);
+          for (const je of sec.entries) secLabels[je.field.name] = labelForEntry(je.field, je.view);
           w.block("{", () => {
             w.line(`key: ${str(sec.key)},`);
             w.line(`relationship: ${str(sec.relationshipName)},`);
@@ -2470,8 +2444,6 @@ function writeWholeFormFile(
             const schemaConst = joinedSchemaConstNames[i];
             if (schemaConst !== undefined) w.line(`updateSchema: ${schemaConst},`);
             w.line(`fieldLabels: ${JSON.stringify(secLabels)},`);
-            const secWordNames = jsonNameColumnMap(sec.target);
-            if (Object.keys(secWordNames).length > 0) w.line(`wordNames: ${JSON.stringify(secWordNames)},`);
             const secMoney = guided ? moneyFormats(sec.entries, ctx) : {};
             if (Object.keys(secMoney).length > 0) w.line(`money: ${JSON.stringify(secMoney)},`);
             if (sec.dependentRules.length > 0) w.line(`dependentRules: ${JSON.stringify(sec.dependentRules)},`);
@@ -2563,13 +2535,12 @@ function writeWholeFormFile(
     for (const node of nodes) {
       if (node.kind === "field") {
         const entry = node.entry;
-        const wire = entry.field.effectiveJsonName;
         const wrapVisible = (inner: (fw: TsWriter) => void): ((fw: TsWriter) => void) => {
-          const wireLit = str(wire);
+          const name = str(entry.field.name);
           const shownWhen = [
             // What the caller already knows (the row's key, the selected keys) is not asked for.
-            ...(isOpInput ? [`props.given?.[${wireLit}] === undefined`] : []),
-            ...(presentIffFields.has(wire) ? [`wf.isVisible(${wireLit})`] : []),
+            ...(isOpInput ? [`props.given?.[${name}] === undefined`] : []),
+            ...(presentIffFields.has(entry.field.name) ? [`wf.isVisible(${name})`] : []),
           ];
           if (shownWhen.length === 0) return inner;
           return (fw: TsWriter) => {
@@ -2594,7 +2565,7 @@ function writeWholeFormFile(
             fromGroup: entry.fromGroup,
             groupName: entry.groupName,
           };
-          const nested = renderNestedField(entry.field, wire, false, ctx, new Set<string>(), 0, ui, { recordExpr: "recordObj", wholeForm: true, guided }, true, entity, { entry: groupEntry, entityRef });
+          const nested = renderNestedField(entry.field, entry.field.name, false, ctx, new Set<string>(), 0, ui, { recordExpr: "recordObj", wholeForm: true, guided }, true, entity, { entry: groupEntry, entityRef });
           registerHooks(nested.hooks);
           out.push(wrapVisible(nested.write));
           continue;
@@ -2777,14 +2748,13 @@ function writeWholeReadOnlyEntry(
 ): void {
   const field = entry.field;
   const name = field.name;
-  const wire = field.effectiveJsonName;
   const defaultLabel = wholeEntryDefaultLabel(entry, entityRef, picker);
   const labelExpr = `wf.word(${str(`${entityName}.${name}.label`)}, ${defaultLabel}, recordObj)`;
   const drawKey = viewKindForEntry(field, entry.view);
   const resolveDraw = w.use("resolveDraw", "@metaobjectsdev/runtime-web");
   const rawExpr = entry.duplicateOfInput
-    ? `form.watch(${str(wire)} as never) as unknown`
-    : `(recordObj?.[${str(wire)}] ?? (form.getValues() as Record<string, unknown>)[${str(wire)}])`;
+    ? `form.watch(${str(name)} as never) as unknown`
+    : `(recordObj?.[${str(name)}] ?? (form.getValues() as Record<string, unknown>)[${str(name)}])`;
   const formatVal = field.subType === FIELD_SUBTYPE_OBJECT || field.resolvedIsArray()
     ? `rawVal == null ? "" : JSON.stringify(rawVal)`
     : `rawVal == null ? "" : String(rawVal)`;
@@ -2833,18 +2803,17 @@ function writeWholeInputEntry(
 ): void {
   const field = entry.field;
   const name = field.name;
-  const wire = field.effectiveJsonName;
   const defaultLabel = wholeEntryDefaultLabel(entry, entityRef, picker);
   const labelExpr = `wf.word(${str(`${entityName}.${name}.label`)}, ${defaultLabel}, recordObj)`;
   const hintExpr = `wf.optionalWord(${str(`${entityName}.${name}.hint`)}, recordObj)`;
   const placeholderExpr = `wf.optionalWord(${str(`${entityName}.${name}.placeholder`)}, recordObj)`;
   const staticReq = field.attr(FIELD_ATTR_REQUIRED) === true;
-  const reqExpr = staticReq ? "true" : `wf.isRequired(${str(wire)})`;
+  const reqExpr = staticReq ? "true" : `wf.isRequired(${str(name)})`;
   const isEditExpr = editable ? "wf.isEdit" : "false";
-  const registerCall = () => `{...form.register(${str(wire)}${submitsNumber(field) ? `, ${numberOptions(w, isEditExpr)}` : ""})}`;
-  const guide = controlSpread(guided, str(wire));
+  const registerCall = () => `{...form.register(${str(name)}${submitsNumber(field) ? `, ${numberOptions(w, isEditExpr)}` : ""})}`;
+  const guide = controlSpread(guided, str(name));
   const ariaLabel = `aria-label={${labelExpr}}${guide}`;
-  const fieldPropsExpr = `wf.fieldProps(${str(wire)}, ${neverMarkedOptional(field) ? "true" : reqExpr})`;
+  const fieldPropsExpr = `wf.fieldProps(${str(name)}, ${neverMarkedOptional(field) ? "true" : reqExpr})`;
   const view = entry.view;
   const kind = viewKindFor(field, view);
   const drawKey = viewKindForEntry(field, view);
@@ -2861,7 +2830,7 @@ function writeWholeInputEntry(
     if (view !== undefined && isAppOwnedView(view.subType)) {
       const fallbackOpts = appViewTextFallbackOptions(w, field, isEditExpr);
       const appRebind = fallbackOpts !== undefined
-        ? ` {...form.register(${str(wire)}, ${fallbackOpts})}`
+        ? ` {...form.register(${str(name)}, ${fallbackOpts})}`
         : "";
       if (ui !== undefined) {
         w.line(`<${ui}.TextInput {...form.input.${name}}${appRebind} ${ariaLabel} placeholder={${placeholderExpr}} />`);
@@ -2873,7 +2842,7 @@ function writeWholeInputEntry(
     if (isDatetimeControl(field, entryHtmlType)) {
       const attrs = [ariaLabel, `placeholder={${placeholderExpr}}`];
       if (ui === undefined) attrs.push(`aria-required={${reqExpr} || undefined}`);
-      writeTimestampControl(w, field, str(wire), attrs, ui);
+      writeTimestampControl(w, field, str(name), attrs, ui);
       return;
     }
     if (field.subType === FIELD_SUBTYPE_CURRENCY && !field.resolvedIsArray()) {
@@ -2929,11 +2898,11 @@ function writeWholeInputEntry(
       const controller = w.use("Controller", "react-hook-form");
       const imageUpload = w.use("ImageUpload", "@metaobjectsdev/react/image-upload");
       const writeUpload = (): void => {
-        w.block(`<${controller} name=${str(wire)} control={form.control} render={({ field: f }) => (`, () => {
+        w.block(`<${controller} name=${str(name)} control={form.control} render={({ field: f }) => (`, () => {
           w.line(`<${imageUpload} value={f.value as string | null} onChange={f.onChange} meta={`, imageMeta(view), "} />");
         }, ")} />");
       };
-      if (guided) w.block(`<div {...wf.control(${str(wire)})} tabIndex={-1}>`, writeUpload, "</div>");
+      if (guided) w.block(`<div {...wf.control(${str(name)})} tabIndex={-1}>`, writeUpload, "</div>");
       else writeUpload();
       return;
     }
@@ -2947,8 +2916,8 @@ function writeWholeInputEntry(
       w.line(`const customRender = props.fields?.[${str(entry.key)}] ?? ${resolveDraw}(draw, ${str(drawKey)}, "form");`);
       w.block("if (customRender !== undefined) {", () => {
         w.block("return (", () => {
-          w.block(`<${controller} name=${str(wire)} control={form.control} render={({ field: f }) => (`, () => {
-            w.line(`<>{customRender(f.value, { surface: "form", field: ${str(entry.key)}, view: ${str(drawKey)}, name: f.name, label: ${labelExpr}, readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur${drawControlArg(guided, str(wire))} })}</>`);
+          w.block(`<${controller} name=${str(name)} control={form.control} render={({ field: f }) => (`, () => {
+            w.line(`<>{customRender(f.value, { surface: "form", field: ${str(entry.key)}, view: ${str(drawKey)}, name: f.name, label: ${labelExpr}, readOnly: false, record: recordObj, onChange: f.onChange, onBlur: f.onBlur${drawControlArg(guided, str(name))} })}</>`);
           }, ")} />");
         }, ");");
       }, "}");
@@ -2957,9 +2926,9 @@ function writeWholeInputEntry(
         w.block("if (wf.fetcher !== undefined) {", () => {
           w.line("const activeFetcher = wf.fetcher;");
           w.block("return (", () => {
-            w.block(`<${controller} name=${str(wire)} control={form.control} render={({ field: f }) => (`, () => {
+            w.block(`<${controller} name=${str(name)} control={form.control} render={({ field: f }) => (`, () => {
               w.open(`<${refPicker}`);
-              w.line(`name=${str(wire)}`);
+              w.line(`name=${str(name)}`);
               w.line(`label={${labelExpr}}`);
               if (guided) w.line(guide.trim());
               w.line("value={f.value}");
@@ -2987,8 +2956,8 @@ function writeWholeInputEntry(
     }, "})()}");
   };
 
-  const errors = memberAccess("form.formState.errors", wire);
   if (ui !== undefined) {
+    const errors = `form.formState.errors.${name}`;
     w.open(`<${ui}.Field`);
     w.line(`key=${str(entry.key)}`);
     w.line(`name=${str(entry.key)}`);
@@ -3009,9 +2978,9 @@ function writeWholeInputEntry(
     writeControl();
     w.line(`{(() => { const h = ${hintExpr}; return h ? <span className="metaobjects-field-hint">{h}</span> : null; })()}`);
     if (guided) writeGuidedMessage(w, fieldPropsExpr);
-    else w.block(`{${errors} !== undefined && (`, () => {
+    else w.block(`{form.formState.errors.${name} !== undefined && (`, () => {
       w.block(`<span className="metaobjects-field-error" role="alert">`, () => {
-        w.line(`{String(${errors}?.message ?? "")}`);
+        w.line(`{String(form.formState.errors.${name}?.message ?? "")}`);
       }, "</span>");
     }, ")}");
   }, "</div>");
@@ -3080,10 +3049,10 @@ function writeWholeJoinedSectionNode(
               }, "</div>");
             }, ")}");
             for (const je of spec.entries) {
-              const wire = je.field.effectiveJsonName;
-              const writeEntry = (): void => writeJoinedFieldEntry(w, spec, je, ui, resolveDraw, ruled.has(wire), guided);
-              if (spec.dependentRules.some((r) => r.kind === "presentIff" && r.field === wire)) {
-                w.block(`{jState.isVisible(${str(wire)}) && (`, writeEntry, ")}");
+              const name = je.field.name;
+              const writeEntry = (): void => writeJoinedFieldEntry(w, spec, je, ui, resolveDraw, ruled.has(name), guided);
+              if (spec.dependentRules.some((r) => r.kind === "presentIff" && r.field === name)) {
+                w.block(`{jState.isVisible(${str(name)}) && (`, writeEntry, ")}");
               } else {
                 writeEntry();
               }
@@ -3119,16 +3088,15 @@ function writeJoinedFieldEntry(
 ): void {
   const field = je.field;
   const name = field.name;
-  const wire = field.effectiveJsonName;
   const fullKey = `${spec.key}.${je.key}`;
-  const inputName = `${spec.key}.${wire}`;
+  const inputName = `${spec.key}.${name}`;
   const defaultLabel = labelForEntry(field, je.view);
   const labelExpr = `wf.word(${str(`${spec.target.name}.${name}.label`)}, ${str(defaultLabel)}, jState.record ?? undefined)`;
   const drawKey = viewKindForEntry(field, je.view);
   const kind = viewKindFor(field, je.view);
   const entryHtmlType = htmlTypeForEntryView(drawKey, field.subType) ?? "text";
   const displayOnly = isJoinedDisplayOnly(field, je.view);
-  const reqExpr = `jState.isRequired(${str(wire)})`;
+  const reqExpr = `jState.isRequired(${str(name)})`;
   const guide = controlSpread(guided, str(inputName));
   const idAttr = guided ? guide.trim() : `id=${str(inputName)}`;
   const required = field.attr(FIELD_ATTR_REQUIRED) === true;
@@ -3142,7 +3110,7 @@ function writeJoinedFieldEntry(
       ? `${w.use("renderRecordFieldValue", "@metaobjectsdev/react")}(draw, ${str(formDrawKey(field, je.view))}, val, { field: ${str(fullKey)}, record: jState.record ?? undefined })`
       : `val == null ? "" : String(val)`;
     w.block("{(() => {", () => {
-      w.line(`const val: unknown = jState.values[${str(wire)}];`);
+      w.line(`const val: unknown = jState.values[${str(name)}];`);
       w.line(`const isRo = ${readOnlyExpr};`);
       w.line(`const customRender = props.fields?.[${str(fullKey)}] ?? ${resolveDraw}(draw, ${str(drawKey)}, "form");`);
       w.block("if (isRo) {", () => {
@@ -3152,7 +3120,7 @@ function writeJoinedFieldEntry(
         w.line(`return <span className="metaobjects-field-value" data-entry=${str(fullKey)} data-view=${str(drawKey)}>{${shown}}</span>;`);
       }, "}");
       w.block("if (customRender !== undefined) {", () => {
-        w.line(`return customRender(val, { surface: "form", field: ${str(fullKey)}, view: ${str(drawKey)}, name: ${str(inputName)}, label: ${labelExpr}, readOnly: false, record: jState.record ?? undefined, onChange: (next: unknown) => jState.setValue(${str(wire)}, next)${drawControlArg(guided, str(inputName))} });`);
+        w.line(`return customRender(val, { surface: "form", field: ${str(fullKey)}, view: ${str(drawKey)}, name: ${str(inputName)}, label: ${labelExpr}, readOnly: false, record: jState.record ?? undefined, onChange: (next: unknown) => jState.setValue(${str(name)}, next)${drawControlArg(guided, str(inputName))} });`);
       }, "}");
       if (guided && ui !== undefined && writeJoinedCatalogControl(w, spec, je, ui, kind, labelExpr, guide)) return;
       if (field.subType === FIELD_SUBTYPE_CURRENCY && !field.resolvedIsArray()) {
@@ -3163,14 +3131,14 @@ function writeJoinedFieldEntry(
         w.line(idAttr);
         w.line(`name=${str(inputName)}`);
         w.line("value={val as number | null | undefined}");
-        w.line(`onChange={(next) => jState.setValue(${str(wire)}, next)}`);
-        w.line(`onClear={() => jState.setValue(${str(wire)}, null)}`);
+        w.line(`onChange={(next) => jState.setValue(${str(name)}, next)}`);
+        w.line(`onClear={() => jState.setValue(${str(name)}, null)}`);
         if (typeof code === "string") w.line(`currency=${str(code)}`);
         if (typeof locale === "string") w.line(`locale=${str(locale)}`);
         if (ui === undefined) w.line(`className="metaobjects-field-input"`);
         w.close("/>);");
       } else if (kind === VIEW_SUBTYPE_DROPDOWN) {
-        w.block(`return (<select ${idAttr} name=${str(inputName)} aria-label={${labelExpr}} className="metaobjects-field-input" value={val == null ? "" : String(val)} onChange={(e) => jState.setValue(${str(wire)}, e.target.value)}>`, () => {
+        w.block(`return (<select ${idAttr} name=${str(inputName)} aria-label={${labelExpr}} className="metaobjects-field-input" value={val == null ? "" : String(val)} onChange={(e) => jState.setValue(${str(name)}, e.target.value)}>`, () => {
           if (field.attr(FIELD_ATTR_REQUIRED) !== true) w.line(`<option value="">Select…</option>`);
           for (const v of enumValues(field)) {
             w.line(`<option value=${str(v)}>{wf.word(${str(`${spec.target.name}.${name}.${v}`)}, ${str(v)}, jState.record ?? undefined)}</option>`);
@@ -3178,13 +3146,13 @@ function writeJoinedFieldEntry(
         }, "</select>);");
       } else if (kind === VIEW_SUBTYPE_TEXTAREA) {
         const rows = (je.view?.attr(VIEW_TEXTAREA_ATTR_ROWS) as number | undefined) ?? 4;
-        w.line(`return <textarea ${idAttr} name=${str(inputName)} aria-label={${labelExpr}} className="metaobjects-field-input" rows={${rows}} value={val == null ? "" : String(val)} onChange={(e) => jState.setValue(${str(wire)}, e.target.value)} />;`);
+        w.line(`return <textarea ${idAttr} name=${str(inputName)} aria-label={${labelExpr}} className="metaobjects-field-input" rows={${rows}} value={val == null ? "" : String(val)} onChange={(e) => jState.setValue(${str(name)}, e.target.value)} />;`);
       } else if (kind === VIEW_SUBTYPE_CHECKBOX || (kind === null && field.subType === FIELD_SUBTYPE_BOOLEAN)) {
-        w.line(`return <input ${idAttr} name=${str(inputName)} aria-label={${labelExpr}} type="checkbox" className="metaobjects-field-checkbox" checked={Boolean(val)} onChange={(e) => jState.setValue(${str(wire)}, e.target.checked)} />;`);
+        w.line(`return <input ${idAttr} name=${str(inputName)} aria-label={${labelExpr}} type="checkbox" className="metaobjects-field-checkbox" checked={Boolean(val)} onChange={(e) => jState.setValue(${str(name)}, e.target.checked)} />;`);
       } else if (kind === VIEW_SUBTYPE_RADIO) {
         w.block(`return (<fieldset aria-label={${labelExpr}}${guide} className="metaobjects-field-radios">`, () => {
           for (const v of enumValues(field)) {
-            w.line(`<label className="metaobjects-field-radio"><input type="radio" name=${str(inputName)} value=${str(v)} checked={val === ${str(v)}} onChange={() => jState.setValue(${str(wire)}, ${str(v)})} /> {wf.word(${str(`${spec.target.name}.${name}.${v}`)}, ${str(v)}, jState.record ?? undefined)}</label>`);
+            w.line(`<label className="metaobjects-field-radio"><input type="radio" name=${str(inputName)} value=${str(v)} checked={val === ${str(v)}} onChange={() => jState.setValue(${str(name)}, ${str(v)})} /> {wf.word(${str(`${spec.target.name}.${name}.${v}`)}, ${str(v)}, jState.record ?? undefined)}</label>`);
           }
         }, "</fieldset>);");
       } else if (isDatetimeControl(field, entryHtmlType)) {
@@ -3194,7 +3162,7 @@ function writeJoinedFieldEntry(
         w.line(`name=${str(inputName)}`);
         w.line(`aria-label={${labelExpr}}`);
         w.line("value={val}");
-        w.line(`onChange={(next) => jState.setValue(${str(wire)}, next)}`);
+        w.line(`onChange={(next) => jState.setValue(${str(name)}, next)}`);
         if (field.attr(FIELD_ATTR_LOCAL_TIME) === true) w.line("localTime");
         w.line(guided && ui !== undefined ? `as={${ui}.TextInput}` : `className="metaobjects-field-input"`);
         w.close("/>);");
@@ -3202,9 +3170,9 @@ function writeJoinedFieldEntry(
         const numAs = w.use("numberValueAs", "@metaobjectsdev/react");
         const step = numericInputControl(field.subType)?.step;
         const stepAttr = step !== undefined ? ` step=${str(step)}` : "";
-        w.line(`return <input ${idAttr} name=${str(inputName)} aria-label={${labelExpr}} type="number"${stepAttr} className="metaobjects-field-input" value={val == null ? "" : (val as number)} onChange={(e) => jState.setValue(${str(wire)}, ${numAs}(true)(e.target.value))} />;`);
+        w.line(`return <input ${idAttr} name=${str(inputName)} aria-label={${labelExpr}} type="number"${stepAttr} className="metaobjects-field-input" value={val == null ? "" : (val as number)} onChange={(e) => jState.setValue(${str(name)}, ${numAs}(true)(e.target.value))} />;`);
       } else {
-        w.line(`return <input ${idAttr} name=${str(inputName)} aria-label={${labelExpr}} type=${str(entryHtmlType)} className="metaobjects-field-input" value={val == null ? "" : String(val)} onChange={(e) => jState.setValue(${str(wire)}, e.target.value)} />;`);
+        w.line(`return <input ${idAttr} name=${str(inputName)} aria-label={${labelExpr}} type=${str(entryHtmlType)} className="metaobjects-field-input" value={val == null ? "" : String(val)} onChange={(e) => jState.setValue(${str(name)}, e.target.value)} />;`);
       }
     }, "})()}");
   };
@@ -3217,7 +3185,7 @@ function writeJoinedFieldEntry(
     w.line(`htmlFor=${str(inputName)}`);
     if (guided) w.line(`required={!(${readOnlyExpr}) && ${markReq}}`);
     else if (hasDependentRule) w.line(`required={${reqExpr}}`);
-    w.line(`error={jState.errors[${str(wire)}]}`);
+    w.line(`error={jState.errors[${str(name)}]}`);
     if (guided) w.line(`{...(${readOnlyExpr} ? {} : ${fieldPropsExpr})}`);
     w.reopen(">");
     writeBody();
@@ -3230,8 +3198,8 @@ function writeJoinedFieldEntry(
     else w.line(`<label className="metaobjects-field-label" htmlFor=${str(inputName)}>{${labelExpr}}${marker}</label>`);
     writeBody();
     if (guided) writeGuidedMessage(w, fieldPropsExpr);
-    else w.block(`{jState.errors[${str(wire)}] !== undefined && (`, () => {
-      w.line(`<span className="metaobjects-field-error" role="alert">{jState.errors[${str(wire)}]}</span>`);
+    else w.block(`{jState.errors[${str(name)}] !== undefined && (`, () => {
+      w.line(`<span className="metaobjects-field-error" role="alert">{jState.errors[${str(name)}]}</span>`);
     }, ")}");
   }, "</div>");
 }
@@ -3252,9 +3220,8 @@ function writeJoinedCatalogControl(
   const { field, view } = je;
   const htmlType = htmlTypeForEntryView(viewKindForEntry(field, view), field.subType) ?? "text";
   if (field.subType === FIELD_SUBTYPE_CURRENCY || isDatetimeControl(field, htmlType)) return false;
-  const wire = field.effectiveJsonName;
-  const nameArg = str(wire);
-  const shared = `name=${str(`${spec.key}.${wire}`)} aria-label={${labelExpr}}${guide} `
+  const nameArg = str(field.name);
+  const shared = `name=${str(`${spec.key}.${field.name}`)} aria-label={${labelExpr}}${guide} `
     + `ref={${w.use("controlValueRef", "@metaobjectsdev/react")}(val)} onBlur={() => {}}`;
   // The map types its events by element or not at all, so the value is read off the target.
   const onChange = (read: string): string =>

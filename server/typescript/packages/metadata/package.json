@@ -26,6 +26,11 @@
       "types": "./dist/constants.d.ts",
       "default": "./dist/constants.js"
     },
+    "./json-names": {
+      "bun": "./src/json-names.ts",
+      "types": "./dist/json-names.d.ts",
+      "default": "./dist/json-names.js"
+    },
     "./release-docs": {
       "bun": "./src/release-docs.ts",
       "types": "./dist/release-docs.d.ts",

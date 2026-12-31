@@ -16,6 +16,7 @@ type Author = { id: number; name: string };
 function fakeOm(): ObjectManager {
   const rows = new Map<string, Author>([["1", { id: 1, name: "Alice" }]]);
   return {
+    jsonNames: () => undefined,
     async update(_entity: string, id: string, data: Partial<Author>) {
       const row = rows.get(String(id));
       if (!row) return undefined;

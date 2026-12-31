@@ -129,7 +129,7 @@ export {
   groupViews, takesInput, restPathFor, crudPermissionFor, pkFieldsOf,
   choiceEntriesFor, referenceTargetFor, entryViewKind, entryLabel, entryCurrency,
   isCredentialField, isFilterableField, isSortableField, isTextSortField,
-  resolveObjectRef, commandTargetOf, hasItemRouteFor, strList, wireNameOf, wireFieldName,
+  resolveObjectRef, commandTargetOf, hasItemRouteFor, strList,
 } from "./screens/group-views.js";
 export type {
   RuntimeGroupEntryKind, RuntimeGroupActionKind, RuntimeGroupViewEntry,

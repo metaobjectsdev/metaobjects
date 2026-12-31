@@ -13,7 +13,6 @@ import { withContractErrorHandler } from "./route-error-handler.js";
 import { InvalidIdError, readOnlyGet, readOnlyList, rawViewName, type ReadOnlySpec } from "../read-only-read.js";
 import { evaluateRouteGuard, requireVerbPermission, type RoutePolicy } from "../route-guard-policy.js";
 import { timed } from "../timers.js";
-import { fromTableRow, type ColumnMap } from "../column-map.js";
 
 /** Per-verb permission guard for Fastify read-only mounts (ADR-0066 Amendment 1). */
 export interface FastifyReadOnlyGuard<P extends string = string, A = unknown> {
@@ -99,8 +98,6 @@ export interface MountReadOnlyOptions extends WireOptions {
   readonly guard?: FastifyReadOnlyGuard<any, any>;
   /** Full model name (`pkg::Entity`) when `timers.generate` is true; absent disables timing. */
   readonly timerName?: string;
-  /** Wire-key -> Drizzle-view-property mapping (`@jsonName` overrides, ADR-0079). */
-  readonly columnMap?: ColumnMap;
 }
 
 const rejectMutation = (resource: string) => async (
@@ -128,10 +125,7 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
 
   // The raw-SQL branch (a view with no declared columns) has nothing that names a timestamp.
   const raw = rawViewName(view) !== undefined;
-  const ts = timestampWire(view);
-  const baseWire = opts.columnMap === undefined ? ts : (row: unknown) => fromTableRow(ts(row), opts.columnMap);
-  const rawWire = opts.columnMap === undefined ? (row: unknown) => row : (row: unknown) => fromTableRow(row, opts.columnMap);
-  const toWire = raw ? rawWire : withWire(baseWire, opts);
+  const toWire = raw ? (row: unknown) => row : withWire(timestampWire(view), opts);
   const spec: ReadOnlySpec = {
     filterAllowlist,
     sortAllowlist,
@@ -142,7 +136,6 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
     reportMaxRows,
     ...(opts.pagination === undefined ? {} : { pagination: opts.pagination }),
     ...(exportSpec === undefined ? {} : { export: exportSpec }),
-    ...(opts.columnMap === undefined ? {} : { columnMap: opts.columnMap }),
   };
 
   // ── List ──────────────────────────────────────────────────────────────────

@@ -11,8 +11,9 @@ import { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import Fastify from "fastify";
 import { InMemoryStringSource, MetaDataLoader, type MetaRoot } from "@metaobjectsdev/metadata";
+import { fromJson, toJson, type JsonNames } from "@metaobjectsdev/metadata/json-names";
 import { proveCase } from "@metaobjectsdev/conformance/proof";
-import { defineConfig, fieldNamesOf, runGen, type Generator } from "../src/index.js";
+import { defineConfig, runGen, type Generator } from "../src/index.js";
 import { contractTypes, serviceRoutesFile } from "../src/generators/index.js";
 import { entityFile } from "../src/generators/entity-file.js";
 import { namesFile } from "../src/generators/names-file.js";
@@ -83,7 +84,7 @@ interface FullSurfaceCases {
     readonly expectedTunnelKeys: readonly string[];
     readonly expectedBridgeKeys: readonly string[];
   };
-  readonly keyedOp: { readonly operation: string; readonly pathKeyJsonName: string; readonly body: Row };
+  readonly keyedOp: { readonly operation: string; readonly body: Row };
   readonly templatePrompt: {
     readonly templateBodyModelNames: string;
     readonly payload: { readonly contentType: string; readonly createdAt: string };
@@ -157,23 +158,28 @@ async function tenantAndViewCases(views: FullSurfaceCases["views"]): Promise<voi
   sqlite.run("INSERT INTO orgs VALUES (1), (2)");
   sqlite.run(`INSERT INTO customers VALUES (${views.ownCustomer}, 1), (${views.otherTenantCustomer}, 2)`);
   const db = drizzle(sqlite);
-  const foreign = { ...views.saleCreate, customer_id: views.otherTenantCustomer };
+  // A query function takes and answers model names; the shared case is written in JSON names.
+  const { SaleJsonNames: names } = (await import(join(dir, "acme/jsonnameviews/Sale.ts"))) as { SaleJsonNames: JsonNames };
+  const model = (value: Row): Row => fromJson(names, value) as Row;
+  const create = model(views.saleCreate);
+  const foreign = { ...create, ...model({ customer_id: views.otherTenantCustomer }) };
 
   for (const name of ["Sale", "Invoice"]) {
     const q = await queries(name);
     await expect(q[`create${name}`]!(db, 1, foreign)).rejects.toThrow("no such Customer");
-    await q[`create${name}`]!(db, 1, views.saleCreate);
-    await expect(q[`update${name}`]!(db, 1, 1, { customer_id: views.otherTenantCustomer })).rejects.toThrow("no such Customer");
+    await q[`create${name}`]!(db, 1, create);
+    await expect(q[`update${name}`]!(db, 1, 1, model({ customer_id: views.otherTenantCustomer }))).rejects.toThrow("no such Customer");
   }
 
   const invoices = await queries("Invoice");
-  const row = views.expectedViewRow;
-  expect(await invoices["createInvoice"]!(db, 1, views.saleCreate)).toEqual({ ...row, sale_id: 2 });
+  const row = model(views.expectedViewRow);
+  const second = { ...row, ...model({ sale_id: 2 }) };
+  expect(await invoices["createInvoice"]!(db, 1, create)).toEqual(second);
   expect(await invoices["findInvoiceById"]!(db, 1, 1)).toEqual(row);
   expect(await invoices["updateInvoice"]!(db, 1, 1, {})).toEqual(row);
-  expect(await invoices["updateInvoice"]!(db, 1, 1, { "content-type": "text/plain" })).toEqual({ ...row, "content-type": "text/plain" });
-  expect((await invoices["listInvoices"]!(db, 1)) as Row[]).toContainEqual({ ...row, sale_id: 2 });
-  expect((await invoices["findInvoicesByCustomer"]!(db, 1, views.ownCustomer)) as Row[]).toContainEqual({ ...row, sale_id: 2 });
+  expect(await invoices["updateInvoice"]!(db, 1, 1, model({ "content-type": "text/plain" }))).toEqual({ ...row, ...model({ "content-type": "text/plain" }) });
+  expect((await invoices["listInvoices"]!(db, 1)) as Row[]).toContainEqual(second);
+  expect((await invoices["findInvoicesByCustomer"]!(db, 1, views.ownCustomer)) as Row[]).toContainEqual(second);
 
   const summaries = await queries("SaleSummary");
   expect(await summaries["findSaleSummaryById"]!(db, 1, 1)).toEqual(row);
@@ -207,20 +213,23 @@ describe("json-name conformance (TypeScript)", () => {
 
     // Read & write JSON round-trip on ApiEnvelope (content-type, @type, resolved clashes, created_at).
     const envMod = await import(join(dir, "acme/jsonname/ApiEnvelope.ts")) as {
+      ApiEnvelopeJsonNames: JsonNames;
       ApiEnvelopeInsertSchema: { parse: (v: unknown) => Record<string, unknown> };
     };
-    const envParsed = envMod.ApiEnvelopeInsertSchema.parse(JSON.parse(JSON.stringify(PAYLOAD.ApiEnvelope)));
-    expect(JSON.parse(JSON.stringify(envParsed))).toEqual(PAYLOAD.ApiEnvelope);
+    const envParsed = envMod.ApiEnvelopeInsertSchema.parse(fromJson(envMod.ApiEnvelopeJsonNames, PAYLOAD.ApiEnvelope));
+    expect(envParsed).toMatchObject({ contentType: PAYLOAD.ApiEnvelope["content-type"], atType: PAYLOAD.ApiEnvelope["@type"] });
+    expect(JSON.parse(JSON.stringify(toJson(envMod.ApiEnvelopeJsonNames, envParsed)))).toEqual(PAYLOAD.ApiEnvelope);
 
     // Read & write JSON round-trip on ApiRecord (including inherited created_at).
     const recMod = await import(join(dir, "acme/jsonname/ApiRecord.ts")) as {
+      ApiRecordJsonNames: JsonNames;
       ApiRecordInsertSchema: { parse: (v: unknown) => Record<string, unknown> };
       ApiRecordFilterAllowlist: Record<string, unknown>;
       ApiRecordSortAllowlist: Record<string, unknown>;
     };
     const { id: _ignoredId, ...recordCreatePayload } = PAYLOAD.ApiRecord;
-    const recParsed = recMod.ApiRecordInsertSchema.parse(JSON.parse(JSON.stringify(recordCreatePayload)));
-    expect(JSON.parse(JSON.stringify(recParsed))).toEqual(recordCreatePayload);
+    const recParsed = recMod.ApiRecordInsertSchema.parse(fromJson(recMod.ApiRecordJsonNames, recordCreatePayload));
+    expect(JSON.parse(JSON.stringify(toJson(recMod.ApiRecordJsonNames, recParsed)))).toEqual(recordCreatePayload);
 
     // Database columns stay derived from model field names (or @column), never @jsonName.
     const namesMod = await import(join(dir, "acme/jsonname/ApiRecord.names.ts")) as {
@@ -230,12 +239,13 @@ describe("json-name conformance (TypeScript)", () => {
       expect(namesMod.ApiRecordNames.fields[field]?.column).toBe(expectedCol);
     }
 
-    // Filter and sort allowlists use @jsonName.
+    // The allowlists are keyed by model name; the names table turns a query word into one.
+    const jsonNameOf = (model: string): string => recMod.ApiRecordJsonNames.fields[model] ?? model;
     for (const f of PAYLOAD.expectedFilterFields) {
-      expect(Object.keys(recMod.ApiRecordFilterAllowlist)).toContain(f);
+      expect(Object.keys(recMod.ApiRecordFilterAllowlist).map(jsonNameOf)).toContain(f);
     }
     for (const s of PAYLOAD.expectedSortFields) {
-      expect(Object.keys(recMod.ApiRecordSortAllowlist)).toContain(s);
+      expect(Object.keys(recMod.ApiRecordSortAllowlist).map(jsonNameOf)).toContain(s);
     }
 
     // OpenAPI schemas use @jsonName property keys.
@@ -263,22 +273,6 @@ describe("json-name conformance (TypeScript)", () => {
     expect(err).toBeDefined();
     expect(err?.message).toContain("code");
     expect(err?.message).toContain("statusCode");
-  });
-
-  test("fieldNamesOf separates model, json, jsonKey, jsonLit, and column from one place", async () => {
-    const modelJson = readFileSync(join(CORPUS, "full-surface", "model", "meta.json-name-full.json"), "utf8");
-    const loaded = await new MetaDataLoader().load([
-      new InMemoryStringSource(modelJson, { id: "meta.json-name-full.json" }),
-    ]);
-    expect(loaded.errors.map((e) => e.message)).toEqual([]);
-    const record = loaded.root.findObject("acme::jsonnamefull::Record")!;
-    const fn = fieldNamesOf(record.findField("contentType")!);
-    expect(fn.model).toBe("contentType");
-    expect(fn.json).toBe("content-type");
-    expect(fn.jsonKey).toBe('"content-type"');
-    expect(fn.jsonLit).toBe('"content-type"');
-    expect(fn.column).toBe("content_type");
-    expect(fn.memberOf("row")).toBe('row["content-type"]');
   });
 
   test("answers every full-surface case of cases.json: generated routes on SQLite, prompts, extraction, flattened storage", async () => {
@@ -317,7 +311,7 @@ describe("json-name conformance (TypeScript)", () => {
       db: drizzle(sqlite),
       policy: { allows: () => true },
       bodies: {
-        archiveRecord: (input: Row) => (archived.push(input), { record_id: input["record_id"], archived_at: "2026-12-31T00:00:00Z" }),
+        archiveRecord: (input: Row) => (archived.push(input), { recordId: input["recordId"], archivedAt: "2026-12-31T00:00:00Z" }),
       },
     });
     const app = Fastify();
@@ -394,7 +388,8 @@ describe("json-name conformance (TypeScript)", () => {
     // Lifecycle condition and keyed operation.
     expect((await ok("POST", "/records/1/activate", 200))["order_state"]).toBe("active");
     await ok("POST", `/records/1/${keyedOp.operation}`, 200, keyedOp.body);
-    expect(archived).toEqual([{ [keyedOp.pathKeyJsonName]: 1, ...keyedOp.body }]);
+    // An operation's body takes model names: `recordId` came from the path, `reason` as `archive_reason`.
+    expect(archived).toEqual([{ recordId: 1, reason: keyedOp.body["archive_reason"] }]);
 
     // Table per hierarchy.
     const bridge = await ok("POST", "/assets/bridge", 201, tph.bridgeCreateWithSpoofedKind);
@@ -415,11 +410,11 @@ describe("json-name conformance (TypeScript)", () => {
     };
     const provider = new InMemoryProvider({ "prompts/summarize.mustache": templatePrompt.templateBodyModelNames });
     const { contentType, createdAt } = templatePrompt.payload;
-    expect(await prompts.renderSummarizeJson({ "content-type": contentType, created_at: createdAt }, provider))
+    expect(await prompts.renderSummarizeJson({ contentType, createdAt }, provider))
       .toBe(templatePrompt.expectedRendered);
     const envelope = root.findObject("acme::jsonnamefull::Envelope")!;
     for (const [reply, format] of [[templatePrompt.jsonReply, Format.JSON], [templatePrompt.xmlReply, Format.XML]] as const) {
-      const value = extractObject(envelope, reply, format).data;
+      const value = extractObject(envelope, reply, format).data!;
       expect(Object.fromEntries(envelope.fields().map((f) => [f.name, f.getValue(value)])))
         .toEqual({ mimeType: "text/plain", atType: "Note", dollarTag: "ok" });
     }

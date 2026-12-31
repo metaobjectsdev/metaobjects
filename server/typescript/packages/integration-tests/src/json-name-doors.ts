@@ -9,7 +9,7 @@ import { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import Fastify, { type FastifyInstance } from "fastify";
 import { Hono } from "hono";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
@@ -110,9 +110,11 @@ export async function generateDoors(root: MetaRoot, generators: Generator[]): Pr
   const tmpRoot = join(HERE, "..", ".gen-tmp");
   mkdirSync(tmpRoot, { recursive: true });
   const dir = mkdtempSync(join(tmpRoot, "json-name-doors-"));
+  cpSync(join(DOORS_DIR, "templates"), join(dir, "templates", "doors"), { recursive: true });
   const result = await runGen({
-    config: defineConfig({ outDir: dir, extStyle: "none", outputLayout: "package", dbImport: "./db", dialect: "sqlite", apiPrefix: DOORS.apiPrefix, generators }),
+    config: defineConfig({ outDir: dir, extStyle: "none", outputLayout: "package", dbImport: "./db", dialect: "sqlite", apiPrefix: DOORS.apiPrefix, targets: { docs: { outDir: join(dir, "docs") } }, generators }),
     metadata: root,
+    projectRoot: dir,
   });
   // The flat Hono routes serve no subtype on its own, and say so.
   const warnings = result.warnings.filter((w) => !w.startsWith("[routes-file-hono] no Hono routes emitted for the TPH subtype"));

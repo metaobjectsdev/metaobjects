@@ -97,7 +97,7 @@ function uniqueRulesForObject(rules: readonly UiRule[]): UiRule[] {
 /** The members of one nested field object: `name`, `label`, `view`, then what the field has. */
 function fieldEntryMembers(f: UiFieldDescriptor): string[] {
   const entries: string[] = [
-    `name: ${JSON.stringify(f.jsonName ?? f.name)}`,
+    `name: ${JSON.stringify(f.name)}`,
     `label: ${JSON.stringify(f.label)}`,
     `view: ${JSON.stringify(f.view)}`,
   ];

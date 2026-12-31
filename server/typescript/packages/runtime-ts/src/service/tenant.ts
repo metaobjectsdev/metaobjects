@@ -7,7 +7,6 @@
 // refusal and never a query without the term.
 
 import { and, eq, isNull, or, type SQL } from "drizzle-orm";
-import { tableKeyFor, type ColumnMap } from "../column-map.js";
 import { constraintFailure } from "../constraint-errors.js";
 import { coerceIdForColumn } from "../drizzle-fastify/util.js";
 import { refuse } from "./index.js";
@@ -76,8 +75,8 @@ export function tenantOrBuiltInScope(table: Drizzle, field: string, tenant: Tena
 }
 
 /** `values` with the owner `field` set to `tenant`, whatever a body, a default or a hook put there. */
-export function stampTenant(values: Record<string, unknown>, table: Drizzle, field: string, tenant: TenantKey, columnMap?: ColumnMap): void {
-  values[field] = ownerValue(table, tableKeyFor(field, columnMap), tenant);
+export function stampTenant(values: Record<string, unknown>, table: Drizzle, field: string, tenant: TenantKey): void {
+  values[field] = ownerValue(table, field, tenant);
 }
 
 /** Refuse a change to a built-in row (one with no owner): every tenant reads it and none changes it. */

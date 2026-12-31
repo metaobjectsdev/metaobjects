@@ -27,7 +27,7 @@ import {
   type GenContext,
   type Generator,
 } from "@metaobjectsdev/codegen-ts/engine";
-import { renderNodeSqliteQueriesFile } from "../templates/node-sqlite-queries.js";
+import { renderNodeSqliteQueriesFile, storesRenamedDocuments } from "../templates/node-sqlite-queries.js";
 import { NODE_SQLITE_SUPPORT_MODULE, renderNodeSqliteSupport } from "../templates/node-sqlite-support.js";
 
 /** The generator's name, as diagnostics and the catalog print it. */
@@ -66,7 +66,7 @@ function generateNodeSqliteFiles(entities: readonly MetaObject[], ctx: GenContex
         content: renderNodeSqliteQueriesFile(entity, renderContext, { allFields }),
       };
     }),
-    { path: `${NODE_SQLITE_SUPPORT_MODULE}.ts`, content: renderNodeSqliteSupport() },
+    { path: `${NODE_SQLITE_SUPPORT_MODULE}.ts`, content: renderNodeSqliteSupport({ documents: entities.some((e) => storesRenamedDocuments(e, ctx.loadedRoot)) }) },
   ];
 }
 

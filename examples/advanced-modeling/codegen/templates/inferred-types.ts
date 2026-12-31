@@ -9,7 +9,7 @@
 
 import { flatSurfaceFields } from "@metaobjectsdev/codegen-ts/engine";
 import type { Frag } from "@metaobjectsdev/codegen-ts/engine";
-import { key as tsKey, TsWriter } from "@metaobjectsdev/codegen-ts/engine";
+import { TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 import type { MetaObject, MetaField } from "@metaobjectsdev/metadata";
 import {
   FIELD_SUBTYPE_ENUM,
@@ -431,7 +431,7 @@ export function writeValueObjectInterface(w: TsWriter, entity: MetaObject, ctx?:
       // `parse<Base>()` returns something this interface rejects. One predicate
       // answers it for both emitters (ADR-style single source, see its docblock).
       const nullable = isTphReadNullTolerant(entity, field) ? " | null" : "";
-      w.line(`${tsKey(field.effectiveJsonName)}${optional}: ${tsType}${nullable}${undefinedArm};`);
+      w.line(`${field.name}${optional}: ${tsType}${nullable}${undefinedArm};`);
     }
   });
 }

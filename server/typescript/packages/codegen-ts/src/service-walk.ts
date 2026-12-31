@@ -815,8 +815,8 @@ export function queryMemberKinds(input: MetaObject): Array<readonly [string, Que
     const json = f.subType === FIELD_SUBTYPE_OBJECT || f.subType === FIELD_SUBTYPE_MAP || f.attr(FIELD_ATTR_DB_COLUMN_TYPE) === DB_COLUMN_TYPE_JSONB;
     const base = json ? "json" : NUMBER_SUBTYPES.has(f.subType) ? "number" : f.subType === FIELD_SUBTYPE_BOOLEAN ? "boolean" : "string";
     const array = f.resolvedIsArray() && f.subType !== FIELD_SUBTYPE_MAP;
-    if (array) out.push([f.effectiveJsonName, `${base}[]` as QueryMemberKind]);
-    else if (base !== "string") out.push([f.effectiveJsonName, base as QueryMemberKind]);
+    if (array) out.push([f.name, `${base}[]` as QueryMemberKind]);
+    else if (base !== "string") out.push([f.name, base as QueryMemberKind]);
   }
   return out;
 }

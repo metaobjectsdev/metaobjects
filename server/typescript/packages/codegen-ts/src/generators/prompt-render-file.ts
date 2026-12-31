@@ -30,7 +30,7 @@ import {
   oncePerRun,
 } from "../generator.js";
 import { templateSymbolBase } from "../naming.js";
-import { derivePayloadFieldTree, fieldTreeLiteral, payloadTemplateRemap, writePayloadTemplateRemapHelper } from "../templates/render-helper.js";
+import { derivePayloadFieldTree, fieldTreeLiteral } from "../templates/render-helper.js";
 import { useValueObjectType, valueObjectImport } from "../templates/value-object-import.js";
 import { TsWriter } from "../writer/ts-writer.js";
 import { GENERATED_HEADER, GENERATED_EDIT_NOTE } from "../constants.js";
@@ -45,7 +45,7 @@ export interface PromptRenderOpts {
 const RENDER_MODULE = "@metaobjectsdev/render";
 
 /** One template.prompt's typed render handle, typed by its payload's own interface. */
-function writeHandle(w: TsWriter, tmpl: MetaData, payloadType: string, payloadVo: MetaData): boolean {
+function writeHandle(w: TsWriter, tmpl: MetaData, payloadType: string, payloadVo: MetaData): void {
   const render = w.use("render", RENDER_MODULE);
   const provider = w.useType("Provider", RENDER_MODULE);
   // ADR-0039: resolving — a template may inherit its @* refs/format via extends.
@@ -56,14 +56,9 @@ function writeHandle(w: TsWriter, tmpl: MetaData, payloadType: string, payloadVo
   // The payload field tree is baked in so render() checks the template it resolves at RUN time
   // against it: `{{nmae}}` for `name` raises ERR_VAR_NOT_ON_PAYLOAD instead of rendering empty.
   const verify = fieldTreeLiteral(derivePayloadFieldTree(payloadVo));
-  const remap = payloadTemplateRemap(payloadVo);
-  const payloadArg = remap === undefined
-    ? "payload"
-    : `payload: remapTemplatePayload(payload, ${JSON.stringify(remap)})`;
   w.blank().block(`export function ${fn}(payload: ${payloadType}, provider: ${provider}): string {`, () => {
-    w.line(`return ${render}({ ref: ${JSON.stringify(textRef)}, ${payloadArg}, format: ${JSON.stringify(format)}, provider, verify: ${verify} });`);
+    w.line(`return ${render}({ ref: ${JSON.stringify(textRef)}, payload, format: ${JSON.stringify(format)}, provider, verify: ${verify} });`);
   });
-  return remap !== undefined;
 }
 
 /**
@@ -91,7 +86,6 @@ export const promptRender = function promptRender(opts?: PromptRenderOpts): Gene
       const w = new TsWriter();
       w.header(`// ${GENERATED_HEADER} — ${GENERATED_EDIT_NOTE}`);
       let handles = 0;
-      let needsRemap = false;
       for (const t of prompts) {
         // ADR-0039: resolving — a template may inherit @payloadRef via extends.
         const ref = t.attr(TEMPLATE_ATTR_PAYLOAD_REF);
@@ -101,12 +95,11 @@ export const promptRender = function promptRender(opts?: PromptRenderOpts): Gene
         const vo = refTarget(t, TEMPLATE_ATTR_PAYLOAD_REF);
         if (vo === undefined) continue;
         const imp = valueObjectImport(ctx.renderContext, vo, outFile, ctx.config.extStyle ?? "js");
-        if (writeHandle(w, t, useValueObjectType(w, imp), vo)) needsRemap = true;
+        writeHandle(w, t, useValueObjectType(w, imp), vo);
         writeSettings(w, t);
         handles++;
       }
       if (handles === 0) return [];
-      if (needsRemap) writePayloadTemplateRemapHelper(w);
 
       const content = w.toString();
       return [{ path: outFile, content }];

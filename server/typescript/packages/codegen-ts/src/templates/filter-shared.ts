@@ -184,10 +184,9 @@ export function resolveGridDefaultSort(
   if (typeof fieldName !== "string" || fieldName === "") return undefined;
   if (credentialFieldNames(entity, root).has(fieldName)) return undefined;
 
-  const field = flatSurfaceFields(entity).find((f) => f.name === fieldName);
-  const wireField = field === undefined ? fieldName : field.effectiveJsonName;
   const declared = layout.attr(LAYOUT_DATA_GRID_ATTR_DEFAULT_SORT_ORDER);
-  if (declared === "asc" || declared === "desc") return { field: wireField, order: declared };
+  if (declared === "asc" || declared === "desc") return { field: fieldName, order: declared };
 
-  return { field: wireField, order: field === undefined ? "asc" : sortDefaultOrder(field) };
+  const field = flatSurfaceFields(entity).find((f) => f.name === fieldName);
+  return { field: fieldName, order: field === undefined ? "asc" : sortDefaultOrder(field) };
 }

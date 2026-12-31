@@ -32,6 +32,7 @@ import { fitPgIdentifier } from "../pg-identifier.js";
 import { intValueMapOf } from "../enum-meta.js";
 import { writeEnumIntCustomType } from "./enum-int-codec.js";
 import { writeDurationCustomType } from "./duration-wire-helper.js";
+import { documentNamesRef, jsonDocumentCodec, writeJsonDocumentCodec, type JsonDocumentCodec } from "./json-names.js";
 import { writeRelationsBlock } from "./relations-block.js";
 import { arr, TsWriter } from "../writer/ts-writer.js";
 import { writeDocsFor } from "./jsdoc.js";
@@ -268,6 +269,8 @@ export function writeDrizzleSchema(
   const enumIntTypes = new Map<string, EnumIntCustomType>();
   // The field.duration codec: one declaration serves every duration column of the table.
   let usesDurationCodec = false;
+  // The codecs of JSON columns whose documents have renamed fields, by const name.
+  const jsonDocuments = new Map<string, JsonDocumentCodec>();
   // One column per member of a flattened value object, keyed `<field><Member>` and named by
   // core naming (`resolveFlattenedColumnName`), the name `meta migrate` creates; the
   // `<Entity>Names` constant when the artifact carries it. No CHECK constraint: migrate derives
@@ -291,6 +294,7 @@ export function writeDrizzleSchema(
       const dbExpr: Frag = names !== undefined && named !== undefined
         ? frag(names.symbol, ".fields.", owner.name, ".members.", m.member.name, ".column")
         : frag(JSON.stringify(m.column));
+      collectJsonDocument(jsonDocuments, spec, m.member, ctx, pkg, obj);
       const column = renderColumn(spec, dbExpr, m.member, ctx, false, undefined, undefined, isComposite, pkg, obj.name, false, m.key);
       columnWriters.push((w) => writeColumn(w, column));
     }
@@ -318,6 +322,7 @@ export function writeDrizzleSchema(
       enumIntTypes.set(spec.enumIntCustomType.fnConstName, spec.enumIntCustomType);
     }
     if (spec.durationCustomType !== undefined) usesDurationCodec = true;
+    collectJsonDocument(jsonDocuments, spec, child, ctx, pkg, obj);
     const column = renderColumn(spec, columnNameExpr(child, spec.dbName), child, ctx, isPk, pkGeneration, fkInfo, isComposite, pkg, obj.name, false, child.name, pkSequence);
     columnWriters.push((w) => writeColumn(w, column, child));
     if (spec.checkConstraint !== undefined) checkConstraints.push(checkEntry(child, spec));
@@ -339,6 +344,7 @@ export function writeDrizzleSchema(
       enumIntTypes.set(spec.enumIntCustomType.fnConstName, spec.enumIntCustomType);
     }
     if (spec.durationCustomType !== undefined) usesDurationCodec = true;
+    collectJsonDocument(jsonDocuments, spec, child, ctx, pkg, obj);
     const column = renderColumn(
       spec, columnNameExpr(child, spec.dbName, subtypes[0]), child, ctx, false, undefined, fkMap.get(key), isComposite, pkg, obj.name, true, key,
     );
@@ -549,10 +555,14 @@ export function writeDrizzleSchema(
   if (declaredEnumIntCodecs !== undefined) {
     for (const name of enumIntTypes.keys()) declaredEnumIntCodecs.add(name);
     if (usesDurationCodec) declaredEnumIntCodecs.add(DURATION_COLUMN_FN);
+    for (const name of jsonDocuments.keys()) declaredEnumIntCodecs.add(name);
   }
   if (usesDurationCodec) writeDurationCustomType(w, dialect, importModule);
   for (const t of [...enumIntTypes.values()].sort((a, b) => a.fnConstName.localeCompare(b.fnConstName))) {
     writeEnumIntCustomType(w, t, importModule);
+  }
+  for (const codec of [...jsonDocuments.values()].sort((a, b) => a.fnConstName.localeCompare(b.fnConstName))) {
+    writeJsonDocumentCodec(w, codec, importModule);
   }
 
   w.blank();
@@ -563,6 +573,15 @@ export function writeDrizzleSchema(
 
   // The relations() block (nothing when the entity has no relations).
   writeRelationsBlock(w, obj, ctx);
+}
+
+/** Remember the codec of a JSON column whose documents have renamed fields. */
+function collectJsonDocument(
+  codecs: Map<string, JsonDocumentCodec>, spec: ColumnSpec, field: MetaField, ctx: RenderContext, pkg: string | undefined, self: MetaObject,
+): void {
+  if (spec.jsonDocument === undefined) return;
+  const codec = jsonDocumentCodec(documentNamesRef(ctx, field, pkg, self), spec.jsonDocument.map, spec.jsonDocument.dataType);
+  codecs.set(codec.fnConstName, codec);
 }
 
 /** One column of the table: its leading comment and docs, then `<key>: <column expression>,`. */
@@ -770,10 +789,12 @@ function renderColumn(
       ? spec.enumIntCustomType.fnConstName
       : spec.durationCustomType !== undefined
         ? spec.durationCustomType.fnConstName
-        : importName(spec.fnName, spec.importModule);
+        : spec.jsonDocument !== undefined
+          ? jsonDocumentCodec(documentNamesRef(ctx, field, entityPackage), spec.jsonDocument.map, spec.jsonDocument.dataType).fnConstName
+          : importName(spec.fnName, spec.importModule);
 
   let baseCall: Frag;
-  if (spec.fnOptions !== undefined && Object.keys(spec.fnOptions).length > 0) {
+  if (spec.jsonDocument === undefined && spec.fnOptions !== undefined && Object.keys(spec.fnOptions).length > 0) {
     baseCall = frag(fnSym, "(", dbNameExpr, ", ", inlineObjectLiteral(spec.fnOptions), ")");
   } else {
     baseCall = frag(fnSym, "(", dbNameExpr, ")");

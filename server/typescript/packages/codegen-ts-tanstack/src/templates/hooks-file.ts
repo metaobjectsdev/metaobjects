@@ -461,14 +461,13 @@ function writeTphHooksFile(w: TsWriter, base: MetaObject, ctx: RenderContext, ba
   const baseFields = declaredFilterFieldNames(base, undefined, ctx.loadedRoot);
   writeListHook(w, `use${hookListNameSegment(base)}`, baseRef, baseFilter, baseFields, path, `${keysVar}.list(filter)`);
 
-  const discWire = base.findField(discField)?.effectiveJsonName ?? discField;
   // Per-subtype hooks — scoped to each discriminator value's REST sub-path.
   for (const { entity: subEntity, value, routeSegment: seg } of plan.subtypes) {
     const m = entityModuleSpecifier(ctx.selfTarget, ctx.entityModuleTarget, effectivePackage(subEntity), subEntity.name, ctx.extStyle);
     const subName = w.useType(subEntity.name, m);
     const subFilter = w.useType(`${subEntity.name}Filter`, m);
     const valueLit = str(value);
-    const createInput = `Omit<${subName}, ${str(discWire)}>`;
+    const createInput = `Omit<${subName}, ${str(discField)}>`;
     const subPath = `${path}/${seg}`;
     const subFields = declaredFilterFieldNames(subEntity, discField, ctx.loadedRoot);
     writeListHook(w, `use${hookListNameSegment(subEntity)}`, subName, subFilter, subFields, subPath, `${keysVar}.subtypeList(${valueLit}, filter)`);

@@ -3,6 +3,7 @@ import { parseListQueryString } from "./list-query.js";
 import { REPORT_MAX_ROWS, ReportTooLargeError, FilterParseError, type PageSize } from "./filter-parser.js";
 import { ReportExportError, type ReportExportSpec } from "./report-export.js";
 import { sendExport } from "./send-export.js";
+import { toJson } from "@metaobjectsdev/metadata/json-names";
 import { listBody } from "../list-read.js";
 import type { FilterAllowlist, SortAllowlist } from "./filter-allowlist.js";
 import { assertSingleKeyItemRoute, contractErrorCode } from "./util.js";
@@ -13,7 +14,6 @@ import { withContractErrorHandler } from "./route-error-handler.js";
 import { InvalidIdError, readOnlyGet, readOnlyList, rawViewName, type ReadOnlySpec } from "../read-only-read.js";
 import { evaluateRouteGuard, requireVerbPermission, type RoutePolicy } from "../route-guard-policy.js";
 import { timed } from "../timers.js";
-import { fromTableRow, type ColumnMap } from "../column-map.js";
 
 /** Per-verb permission guard for Fastify read-only mounts (ADR-0066 Amendment 1). */
 export interface FastifyReadOnlyGuard<P extends string = string, A = unknown> {
@@ -99,8 +99,6 @@ export interface MountReadOnlyOptions extends WireOptions {
   readonly guard?: FastifyReadOnlyGuard<any, any>;
   /** Full model name (`pkg::Entity`) when `timers.generate` is true; absent disables timing. */
   readonly timerName?: string;
-  /** Wire-key -> Drizzle-view-property mapping (`@jsonName` overrides, ADR-0079). */
-  readonly columnMap?: ColumnMap;
 }
 
 const rejectMutation = (resource: string) => async (
@@ -128,10 +126,7 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
 
   // The raw-SQL branch (a view with no declared columns) has nothing that names a timestamp.
   const raw = rawViewName(view) !== undefined;
-  const ts = timestampWire(view);
-  const baseWire = opts.columnMap === undefined ? ts : (row: unknown) => fromTableRow(ts(row), opts.columnMap);
-  const rawWire = opts.columnMap === undefined ? (row: unknown) => row : (row: unknown) => fromTableRow(row, opts.columnMap);
-  const toWire = raw ? rawWire : withWire(baseWire, opts);
+  const toWire = raw ? (row: unknown) => row : withWire(timestampWire(view), opts);
   const spec: ReadOnlySpec = {
     filterAllowlist,
     sortAllowlist,
@@ -142,7 +137,7 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
     reportMaxRows,
     ...(opts.pagination === undefined ? {} : { pagination: opts.pagination }),
     ...(exportSpec === undefined ? {} : { export: exportSpec }),
-    ...(opts.columnMap === undefined ? {} : { columnMap: opts.columnMap }),
+    jsonNames: opts.jsonNames,
   };
 
   // ── List ──────────────────────────────────────────────────────────────────
@@ -157,8 +152,8 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
       const qIdx = url.indexOf("?");
       const page = await readOnlyList(db, view, parseListQueryString(qIdx >= 0 ? url.slice(qIdx + 1) : ""), spec);
       const rows = page.rows.map(toWire);
-      if (exportSpec && page.format !== undefined) return sendExport(reply, exportSpec, page.format, rows, page.total, path, page.more);
-      return listBody(page, rows);
+      if (exportSpec && page.format !== undefined) return sendExport(reply, exportSpec, page.format, rows, page.total, path, page.more, opts.jsonNames);
+      return listBody(page, rows.map((row) => toJson(opts.jsonNames, row)));
     } catch (err) {
       if (err instanceof ReportTooLargeError) {
         reply.code(400).send({ error: "report_too_large", maxRows: err.maxRows });
@@ -196,7 +191,7 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
       const { id } = req.params as { id: string };
       try {
         const row = await readOnlyGet(db, view, id, spec);
-        return row ? toWire(row) : reply.code(404).send({ error: "not_found" });
+        return row ? toJson(opts.jsonNames, toWire(row)) : reply.code(404).send({ error: "not_found" });
       } catch (err) {
         if (err instanceof InvalidIdError) return reply.code(400).send({ error: "invalid_id" });
         throw err;

@@ -588,8 +588,6 @@ export function RecordStateNotice(props: {
 export interface RelatedListColumnSpec {
   readonly key: string;
   readonly field: string;
-  /** The field's name in a word key, when its JSON name in `field` differs. */
-  readonly wordName?: string | undefined;
   readonly label: string;
   readonly view: string;
   readonly currency?: { readonly currency: string; readonly locale: string } | undefined;
@@ -803,7 +801,7 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
       const gridCols = props.columns.map((col) => ({
         id: col.key,
         accessorKey: col.field,
-        header: resolveScreenWord(words, `${props.targetEntity}.${col.wordName ?? col.field}.label`, undefined, col.label),
+        header: resolveScreenWord(words, `${props.targetEntity}.${col.field}.label`, undefined, col.label),
         meta: {
           view: col.view,
           sortable: false,
@@ -846,7 +844,7 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
               <tr>
                 {props.columns.map((col) => (
                   <th key={col.key}>
-                    {resolveScreenWord(words, `${props.targetEntity}.${col.wordName ?? col.field}.label`, undefined, col.label)}
+                    {resolveScreenWord(words, `${props.targetEntity}.${col.field}.label`, undefined, col.label)}
                   </th>
                 ))}
               </tr>
@@ -896,8 +894,6 @@ export function RecordRelatedListSection(props: RecordRelatedListSectionProps): 
 export interface ToOneGroupFieldSpec {
   readonly key: string;
   readonly field: string;
-  /** The field's name in a word key, when its JSON name in `field` differs. */
-  readonly wordName?: string | undefined;
   readonly label: string;
   readonly view: string;
   readonly currency?: { readonly currency: string; readonly locale: string } | undefined;
@@ -964,7 +960,7 @@ export function RecordToOneGroupSection(props: {
   return (
     <dl className="metaobjects-record-fields">
       {props.fields.map((f) => {
-        const label = resolveScreenWord(words, `${props.targetEntity}.${f.wordName ?? f.field}.label`, record, f.label);
+        const label = resolveScreenWord(words, `${props.targetEntity}.${f.field}.label`, record, f.label);
         const val =
           f.reference !== undefined
             ? renderReferenceDisplay(record[f.field], f.reference, refLookup, { draw, open })

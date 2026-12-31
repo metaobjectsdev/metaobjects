@@ -8,7 +8,6 @@ import {
   flatSurfaceFields, GENERATED_EDIT_NOTE, GENERATED_HEADER, restPath, siblingSpecifier,
   tphHierarchy, viewForContext, VIEW_CONTEXT_GRID,
   type HasInputForm, type Props, type RenderContext, type ScreenActionEntry,
-  jsonNameColumnMap,
 } from "@metaobjectsdev/codegen-ts/engine";
 import {
   currencyMetaForEntry, labelForEntry, viewKindForEntry,
@@ -120,32 +119,6 @@ function tphGridInfo(entity: MetaObject, root: MetaRoot): TphGridInfo | undefine
   };
 }
 
-function wireColumnId(entryText: string, field: MetaField): string {
-  const dot = entryText.indexOf(".");
-  if (dot === -1) return field.effectiveJsonName;
-  return `${field.effectiveJsonName}${entryText.slice(dot)}`;
-}
-
-function remapPresetFilterToWire(
-  filter: Record<string, unknown>,
-  fieldsByName: ReadonlyMap<string, MetaField>,
-): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(filter)) {
-    if ((k === "or" || k === "and") && Array.isArray(v)) {
-      out[k] = v.map((branch) =>
-        typeof branch === "object" && branch !== null && !Array.isArray(branch)
-          ? remapPresetFilterToWire(branch as Record<string, unknown>, fieldsByName)
-          : branch,
-      );
-      continue;
-    }
-    const field = fieldsByName.get(k);
-    out[field !== undefined ? field.effectiveJsonName : k] = v;
-  }
-  return out;
-}
-
 function columnsFromGroup(
   entity: MetaObject,
   groupName: string,
@@ -167,8 +140,8 @@ function columnsFromGroup(
       ? referenceFieldLabel(field, entry.view, refMeta)
       : labelForEntry(field, entry.view);
     const spec: ColumnSpec = {
-      id: wireColumnId(entry.text, field),
-      accessorKey: field.effectiveJsonName,
+      id: entry.text,
+      accessorKey: field.name,
       header,
       viewKind,
       sortable: isSortableField(field),
@@ -185,8 +158,8 @@ function columnsFromGroup(
       const viewKind = fieldViewKind(f, entity);
       if (viewKind === VIEW_SUBTYPE_HIDDEN) continue;
       const spec: ColumnSpec = {
-        id: f.effectiveJsonName,
-        accessorKey: f.effectiveJsonName,
+        id: f.name,
+        accessorKey: f.name,
         header: fieldLabel(f, entity),
         viewKind,
         sortable: isSortableField(f),
@@ -230,8 +203,8 @@ function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo, ctx
         const viewKind = fieldViewKind(f, entity);
         if (viewKind === VIEW_SUBTYPE_HIDDEN) return [];
         const spec: ColumnSpec = {
-          id: f.effectiveJsonName,
-          accessorKey: f.effectiveJsonName,
+          id: name,
+          accessorKey: name,
           header: fieldLabel(f, entity),
           viewKind,
           sortable: isSortableField(f),
@@ -266,7 +239,7 @@ function extractGrids(entity: MetaObject, root: MetaRoot, tph?: TphGridInfo, ctx
             "remove the clause from @filter.",
         );
       }
-      grid.filter = remapPresetFilterToWire(filter, fieldsByName);
+      grid.filter = filter;
     }
     grids.push(grid);
   }
@@ -291,7 +264,7 @@ function listIsFilterable(entity: MetaObject): boolean {
 
 function withFilters(entity: MetaObject, columns: ColumnSpec[], ctx: RenderContext): ColumnSpec[] {
   const rules = new Map(filterAllowlistRules(entity, undefined, ctx));
-  const fields = new Map(entity.fields().map((f) => [f.effectiveJsonName, f] as const));
+  const fields = new Map(entity.fields().map((f) => [f.name, f] as const));
   const seen = new Set<string>();
   return columns.map((col) => {
     const field = fields.get(col.accessorKey);
@@ -475,11 +448,6 @@ function writeGroupedListComponent(
     .set("filterable", String(filterable && entity.fields().some((f) => isFilterableField(f) && isSearchField(f))));
   const maxLimit = apiPaginationOf(ctx.loadedRoot)?.maxLimit;
   if (maxLimit !== undefined) spec.set("maxLimit", String(maxLimit));
-  const wordNames = {
-    ...jsonNameColumnMap(entity),
-    ...Object.fromEntries((tph?.subtypeFields ?? []).filter((f) => f.effectiveJsonName !== f.name).map((f) => [f.effectiveJsonName, f.name])),
-  };
-  if (Object.keys(wordNames).length > 0) spec.set("wordNames", json(wordNames));
   if (primary.filter !== undefined) spec.set("presetFilter", `${lcEntity}PresetFilter`);
   if (primary.defaultSort !== undefined) {
     spec.set("defaultSort", props()
@@ -489,7 +457,7 @@ function writeGroupedListComponent(
   if (primary.textSortCase !== undefined) {
     spec.set("textSort", props()
       .set("case", str(primary.textSortCase))
-      .set("fields", arr(sortableFields(entity, ctx.loadedRoot).filter(isTextSortField).map((f) => str(f.effectiveJsonName)))));
+      .set("fields", arr(sortableFields(entity, ctx.loadedRoot).filter(isTextSortField).map((f) => str(f.name)))));
   }
   spec.set("keyFields", json(surface.keyFields));
   if (surface.guarded) spec.set("guarded", "true");
@@ -613,7 +581,7 @@ function writeLegacyGridComponent(
   const onInit = w.useType("OnInit", "@angular/core");
   const pageChangeType = w.useType("EntityGridPageChange", ANGULAR);
   const textSortFields = primary.textSortCase !== undefined
-    ? new Set(sortableFields(entity, ctx.loadedRoot).filter(isTextSortField).map((f) => f.effectiveJsonName))
+    ? new Set(sortableFields(entity, ctx.loadedRoot).filter(isTextSortField).map((f) => f.name))
     : undefined;
   const defaultSortParam = primary.defaultSort
     ? `${primary.defaultSort.field}:${primary.defaultSort.order}${textSortFields?.has(primary.defaultSort.field) ? `:${primary.textSortCase}` : ""}`

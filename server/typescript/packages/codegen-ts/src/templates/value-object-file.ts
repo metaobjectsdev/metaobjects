@@ -26,6 +26,7 @@ import { isTphSubtype, tphDiscriminatorPin } from "../tph.js";
 import { writeEntityConstants, writeValueObjectConstants } from "./entity-constants.js";
 import { writeFilterAllowlist, writeSortAllowlist } from "./filter-allowlist.js";
 import { writeFilterType } from "./filter-type.js";
+import { writeJsonNames } from "./json-names.js";
 import { GENERATED_HEADER, GENERATED_EDIT_NOTE, sidecarComment } from "../constants.js";
 import { namesRef, namesConstArg } from "../names.js";
 import { isSourcelessEntity } from "../source-detect.js";
@@ -111,4 +112,5 @@ export function writeValueObjectFile(w: TsWriter, obj: MetaObject, ctx?: RenderC
     }
     writeFilterType(w, obj, undefined, ctx?.loadedRoot);
   }
+  writeJsonNames(w, obj, ctx);
 }

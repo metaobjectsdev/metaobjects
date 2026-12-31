@@ -15,8 +15,7 @@ import {
   ORIGIN_SUBTYPE_PASSTHROUGH, OPERATION_ATTR_MANY, OPERATION_ATTR_OUTPUT_REF, PACKAGE_SEPARATOR,
   OPERATION_ATTR_PERMISSION, OPERATION_ATTR_PUBLIC, OPERATION_ATTR_TRANSITIONS, OPERATION_SUBTYPE_COMMAND,
   PLACE_ATTR_OPENS, TEXT_SORT_CASE_INSENSITIVE, TEXT_SORT_CASE_SENSITIVE, TRANSITION_ATTR_FROM,
-  TRANSITION_ATTR_PERMISSION, TRANSITION_ATTR_PUBLIC, VIEW_SUBTYPE_HIDDEN, VIEW_SUBTYPE_HOTLINK,
-  effectiveJsonNameOf, opsForField, FILTER_COMPOSE_AND, FILTER_COMPOSE_OR,
+  TRANSITION_ATTR_PERMISSION, TRANSITION_ATTR_PUBLIC, VIEW_SUBTYPE_HIDDEN, VIEW_SUBTYPE_HOTLINK, opsForField,
 } from "@metaobjectsdev/metadata/constants";
 import { resolveRuntimeGridDefaultSort } from "../grid-from-metadata.js";
 import type { MetaFieldRead, MetaModelRead, MetaNodeRead, MetaOperationRead, MetaRead } from "../meta-read.js";
@@ -25,8 +24,7 @@ import type { ActionOpensSpec, ScreenActionSpec } from "./actions.js";
 import {
   commandTargetOf, crudPermissionFor, entryCurrency, entryLabel, entryViewKind, groupViews,
   isCredentialField, isFilterableField, isSortableField, isTextSortField, lifecycleTransitionsOf, lineageOf,
-  pkFieldsOf, projectionBaseOf, referenceTargetFor, resolveObjectRef, strList, wireFieldName, wordNamesOf,
-  type RuntimeGroupViewEntry,
+  pkFieldsOf, projectionBaseOf, referenceTargetFor, resolveObjectRef, strList, type RuntimeGroupViewEntry,
 } from "./group-views.js";
 import type { ReferenceTargetSpec } from "./references.js";
 import {
@@ -58,8 +56,6 @@ export interface ListScreenDescriptor<Form = unknown> {
   readonly view?: { readonly place: string; readonly permission?: string | undefined } | undefined;
   readonly groupActions?: Readonly<Record<string, readonly string[]>> | undefined;
   readonly guarded?: boolean | undefined;
-  /** JSON name -> field name, where they differ: what a column's or a filter's word keys are built from. */
-  readonly wordNames?: Readonly<Record<string, string>> | undefined;
   readonly groups: Readonly<Record<string, readonly ListColumnDescriptor[]>>;
 }
 
@@ -79,19 +75,18 @@ function isSearchField(field: MetaFieldRead): boolean {
 
 function columnFilterFor(field: MetaFieldRead, currency?: { readonly currency: string; readonly locale: string }): UiColumnFilterSpec {
   const ops = opsForField(field);
-  const wire = effectiveJsonNameOf(field);
   if (field.subType === FIELD_SUBTYPE_ENUM) {
-    return { field: wire, kind: "choice", ops, options: strList(field.attr(FIELD_ATTR_VALUES)).map((v) => ({ value: v, label: v })) };
+    return { field: field.name, kind: "choice", ops, options: strList(field.attr(FIELD_ATTR_VALUES)).map((v) => ({ value: v, label: v })) };
   }
   if (field.subType === FIELD_SUBTYPE_CURRENCY && currency !== undefined) {
-    return { field: wire, kind: "currency", ops, currency: currency.currency, locale: currency.locale };
+    return { field: field.name, kind: "currency", ops, currency: currency.currency, locale: currency.locale };
   }
   let kind: UiColumnFilterKind = NUMERIC_FILTER_SUBTYPES.has(field.subType) ? "number" : "text";
   if (field.subType === FIELD_SUBTYPE_DATE) kind = "date";
   else if (field.subType === FIELD_SUBTYPE_TIME) kind = "time";
   else if (field.subType === FIELD_SUBTYPE_TIMESTAMP) kind = field.attr(FIELD_ATTR_LOCAL_TIME) === true ? "datetime" : "instant";
   else if (field.subType === FIELD_SUBTYPE_BOOLEAN) kind = "boolean";
-  return { field: wire, kind, ops };
+  return { field: field.name, kind, ops };
 }
 
 function memberOf(ref: string): string {
@@ -126,9 +121,9 @@ function carriesKeyOf(model: MetaModelRead, object: MetaRead, field: MetaFieldRe
 }
 
 function keyCarriersIn(model: MetaModelRead, src: MetaRead, target: MetaRead): string[] | undefined {
-  if (src === target) return pkFieldsOf(src).map((k) => wireFieldName(src, k));
+  if (src === target) return pkFieldsOf(src);
   const carriers = src.fields().filter((f) => carriesKeyOf(model, src, f, target));
-  return carriers.length === 1 ? [effectiveJsonNameOf(carriers[0]!)] : undefined;
+  return carriers.length === 1 ? [carriers[0]!.name] : undefined;
 }
 
 function resolvePlaceOpens(
@@ -139,7 +134,7 @@ function resolvePlaceOpens(
   const { place, needsKey, target } = canonicalOpensTarget(model, owner, raw, false, fromPkg);
   if (!needsKey) return { place };
   if (target === undefined) {
-    const rk = row !== undefined ? pkFieldsOf(row).map((k) => wireFieldName(row, k)) : [];
+    const rk = row !== undefined ? pkFieldsOf(row) : [];
     return rk.length > 0 ? { place, from: "row", key: rk } : { place };
   }
   for (const [from, src] of [["result", answer], ["row", row]] as const) {
@@ -179,7 +174,7 @@ function columnLinkFor(
   }
   const { place, needsKey, target } = opens;
   if (!needsKey) return { place };
-  if (target === undefined || (target !== object && carriesKeyOf(model, object, field, target))) return { place, key: effectiveJsonNameOf(field) };
+  if (target === undefined || (target !== object && carriesKeyOf(model, object, field, target))) return { place, key: field.name };
   const key = keyCarriersIn(model, object, target);
   if (key === undefined || key.length === 0) return undefined;
   return { place, key: key.length === 1 ? key[0]! : key };
@@ -197,7 +192,7 @@ function keysFieldOf(input: MetaRead, entity: MetaRead): MetaFieldRead | undefin
 }
 
 function moneyOf(answer: MetaRead): Record<string, { readonly currency: string; readonly locale: string }> | undefined {
-  const entries = answer.fields().flatMap((f) => { const m = entryCurrency(f, f.views()[0]); return m ? [[effectiveJsonNameOf(f), m] as const] : []; });
+  const entries = answer.fields().flatMap((f) => { const m = entryCurrency(f, f.views()[0]); return m ? [[f.name, m] as const] : []; });
   return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
@@ -220,10 +215,10 @@ export function buildActionsDescriptor(model: MetaModelRead, object: MetaRead): 
   if (canUpdate && updatePlace !== undefined) {
     actions.push({ name: "update", word: `${object.name}.update`, title: "Edit", on: "row", place: updatePlace, permission: crudPermissionFor(model, object, "update") });
   }
-  const transitionMap = new Map<string, { modelField: string; field: string; from: string[]; node: MetaNodeRead }>();
+  const transitionMap = new Map<string, { field: string; from: string[]; node: MetaNodeRead }>();
   for (const field of object.fields()) {
     for (const tr of lifecycleTransitionsOf(model, object, field, lineage)) {
-      transitionMap.set(tr.name, { modelField: field.name, field: effectiveJsonNameOf(field), from: strList(tr.attr(TRANSITION_ATTR_FROM)), node: tr });
+      transitionMap.set(tr.name, { field: field.name, from: strList(tr.attr(TRANSITION_ATTR_FROM)), node: tr });
     }
   }
   const claimed = new Set<string>();
@@ -241,10 +236,10 @@ export function buildActionsDescriptor(model: MetaModelRead, object: MetaRead): 
       if (hit.target === object) ops.push({ apiPkg: api.package, op, keyField: hit.keyField });
     }
   }
-  for (const [name, { modelField, field, from, node }] of transitionMap) {
+  for (const [name, { field, from, node }] of transitionMap) {
     if (!canUpdate || claimed.has(name)) continue;
     const perm = resolvePerm(model, object, node, TRANSITION_ATTR_PUBLIC, TRANSITION_ATTR_PERMISSION, name);
-    const declPkg = transitionDeclaringPackageOf(model, object, modelField, node, lineage);
+    const declPkg = transitionDeclaringPackageOf(model, object, field, node, lineage);
     const opens = resolvePlaceOpens(model, object, node.attr(PLACE_ATTR_OPENS), object, object, declPkg);
     actions.push({
       name, word: `${object.name}.${name}`, ...titleAttr(node), on: "row", method: "POST", path: `${basePath}/:key/${name}`,
@@ -273,13 +268,11 @@ export function buildActionsDescriptor(model: MetaModelRead, object: MetaRead): 
     );
     const showResult = output !== undefined && output !== object && opens === undefined;
     const money = showResult ? moneyOf(output) : undefined;
-    const keyFieldWire = keyField !== undefined && input !== undefined ? wireFieldName(input, keyField) : keyField;
-    const keysFieldWire = keysField !== undefined && input !== undefined ? wireFieldName(input, keysField) : keysField;
     actions.push({
       name: op.name, word: `${object.name}.${op.name}`, ...titleAttr(op),
       on: isKeyed ? "row" : keysField !== undefined ? "selection" : "list",
       method, path: isKeyed ? rawPath.replace(PATH_KEY_RE, ":key") : rawPath,
-      ...(isKeyed ? { keyField: keyFieldWire } : {}), ...(keysFieldWire !== undefined ? { keysField: keysFieldWire } : {}),
+      ...(isKeyed ? { keyField } : {}), ...(keysField !== undefined ? { keysField } : {}),
       ...(perm !== undefined ? { permission: perm } : {}), ...(op.attr(ACTION_ATTR_CONFIRM) === true ? { confirm: true } : {}),
       ...(trFields.size === 1 && trFrom.length > 0 ? { when: { field: [...trFields][0]!, in: trFrom } } : {}),
       ...(asked.length > 0 && input !== undefined ? { inputObject: input.name } : {}),
@@ -290,18 +283,6 @@ export function buildActionsDescriptor(model: MetaModelRead, object: MetaRead): 
     actions.push({ name: "delete", word: `${object.name}.delete`, on: "row", method: "DELETE", path: `${basePath}/:key`, confirm: true, danger: true, permission: crudPermissionFor(model, object, "delete") });
   }
   return actions;
-}
-
-function isFilterObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** A declared `@filter` preset keyed by JSON name, at every depth of its `and` / `or` composition. */
-function wireFilter(object: MetaRead, filter: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(filter).map(([key, clause]) =>
-    (key === FILTER_COMPOSE_AND || key === FILTER_COMPOSE_OR) && Array.isArray(clause)
-      ? [key, clause.map((branch) => (isFilterObject(branch) ? wireFilter(object, branch) : branch))]
-      : [wireFieldName(object, key), clause]));
 }
 
 /** Build the runtime list descriptor for `objectOrName`, matching generated `<Entity>.columns.ts`. */
@@ -358,7 +339,7 @@ export function buildListDescriptor(
       const filter = layoutFilterable && isFilterableField(field) && !seenFilter.has(field.name)
         ? (seenFilter.add(field.name), columnFilterFor(field, currency)) : undefined;
       cols.push({
-        id: entry.text, accessorKey: effectiveJsonNameOf(field), header, view, sortable: isSortableField(field),
+        id: entry.text, accessorKey: field.name, header, view, sortable: isSortableField(field),
         ...(currency !== undefined ? { currency: currency.currency, locale: currency.locale } : {}),
         ...(ref !== undefined ? { reference: { entity: ref.entity, path: ref.path, pkField: ref.pkField, choice: ref.choice, ...(ref.maxLimit !== undefined ? { maxLimit: ref.maxLimit } : {}) } } : {}),
         ...(link !== undefined ? { link } : {}), ...(filter !== undefined ? { filter } : {}),
@@ -372,15 +353,16 @@ export function buildListDescriptor(
   const defaultSort = resolveRuntimeGridDefaultSort(object, layout);
   const rawCase = layout?.attr(LAYOUT_DATA_GRID_ATTR_TEXT_SORT_CASE);
   const textSort = rawCase === TEXT_SORT_CASE_INSENSITIVE || rawCase === TEXT_SORT_CASE_SENSITIVE
-    ? { case: rawCase as "insensitive" | "sensitive", fields: object.fields().filter((f) => isSortableField(f) && isTextSortField(f)).map((f) => effectiveJsonNameOf(f)) } : undefined;
+    ? { case: rawCase as "insensitive" | "sensitive", fields: object.fields().filter((f) => isSortableField(f) && isTextSortField(f)).map((f) => f.name) } : undefined;
   const rawPreset = layout?.attr(LAYOUT_DATA_GRID_ATTR_FILTER);
-  const presetFilter = isFilterObject(rawPreset) ? wireFilter(object, rawPreset) : undefined;
+  const presetFilter = typeof rawPreset === "object" && rawPreset !== null && !Array.isArray(rawPreset)
+    ? (rawPreset as Readonly<Record<string, unknown>>) : undefined;
   const verbs = objectVerbsOf(model, object);
   const createPlace = derivedPlaceNameFor(model, object, GROUP_NAME_CREATE);
   const viewPlace = derivedPlaceNameFor(model, object, GROUP_NAME_VIEW);
 
   return {
-    object: object.name, path: objectAddressOf(model, object), keyFields: pkFieldsOf(object).map((k) => wireFieldName(object, k)),
+    object: object.name, path: objectAddressOf(model, object), keyFields: pkFieldsOf(object),
     pageSize: Math.min(typeof rawPage === "number" ? rawPage : 25, maxLimit),
     ...(opts.maxLimit !== undefined ? { maxLimit: opts.maxLimit } : {}),
     filterable: layoutFilterable && object.fields().some((f) => isFilterableField(f) && isSearchField(f)),
@@ -392,7 +374,6 @@ export function buildListDescriptor(
     ...(verbs.has("get") && viewPlace !== undefined ? { view: { place: viewPlace, permission: crudPermissionFor(model, object, "get") } } : {}),
     ...(Object.keys(groupActions).length > 0 ? { groupActions } : {}),
     ...(opts.guarded === true ? { guarded: true } : {}),
-    ...wordNamesOf(object),
     groups,
   };
 }
