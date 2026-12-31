@@ -6,6 +6,13 @@ REST contract, not just a TS server. It pairs with the `codegen-ts-react`
 `formFile()` generator, which emits `<Entity>.form.tsx` files that import from this
 package.
 
+## Contents
+- Install
+- Key exports
+- Generated forms (`formFile()`) — with every part, and pages with no form
+- Currency input
+- Talking to the backend
+
 ## Install
 
 ```bash
@@ -65,6 +72,34 @@ export function AuthorForm({ onSubmit }: { onSubmit: (v: AuthorInsert) => void }
 Validation runs through `zodResolver` against the generated `AuthorInsertSchema`.
 `handleSubmit`, `formState`, `setValue`, etc. are all available since the hook
 returns the full RHF surface.
+
+### Do not hand-write a form to get its parts
+
+Before writing a form by hand, turn on the generated one's parts. A guided form has plain messages,
+a problem list with a link to each field, Cancel, an answer when nothing has changed, an edit that sends
+only what changed, test ids and an optional mark, drawn with the app's component map:
+
+```ts
+formFile({ componentMap: "./ui/component-map", guided: true,
+  inputs: (o) => o.name.endsWith("Input") })   // inputs of operations the app names itself
+```
+
+```tsx
+<OrderForm mode="update" id={id} testId="orders.form" optionalMark onCancel={goBack} onDone={goBack} />
+<CloseOrderInputForm onSubmit={(values) => closeOrder(id, values)} onCancel={goBack} />
+```
+
+- App-wide: `defineScreens({ form: { guided, testId, optionalMark }, words })`. Replace a sentence
+  with a word such as `form.problem.required` or `Order.code.problem.tooLong`.
+- An app's own `Button` must put its `testId` prop on the element.
+- For a layout of your own, spread `control(name)` on the input and `fieldProps(name, required)` on
+  the `Field`; both come from `use<Entity>Form()`.
+
+### Pages with no form
+
+Import from `@metaobjectsdev/react/record` in a page that only shows records, and load its form on
+demand. Set `splitFormLibrary: true` in `metaobjects.config.ts` so generated files do the same. Bun
+needs this to keep `react-hook-form` out of the first load; Vite leaves it out by itself.
 
 ## Currency input
 

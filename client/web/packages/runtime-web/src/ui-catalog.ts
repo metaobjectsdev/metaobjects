@@ -80,6 +80,10 @@ export interface UiFormProps<N = unknown, E = unknown> {
   entity: string;
   className?: string | undefined;
   onSubmit(event: E): unknown;
+  /** Leave the browser's own messages off: the form shows its own. */
+  noValidate?: boolean | undefined;
+  /** The id a test finds the form by, when the app set `testId`. */
+  testId?: string | undefined;
   children?: N;
 }
 
@@ -102,7 +106,13 @@ export interface UiFieldProps<N = unknown> {
   hint?: string | undefined;
   /** Whether the field is currently required (including via `requiredWhen` / `presentIff`). */
   required?: boolean | undefined;
+  /** The word to show beside the label of a field that may be left empty ("optional"), when the app asked for one. */
+  optional?: string | undefined;
   error?: string | undefined;
+  /** The id of the element holding `error`: the control's `aria-describedby` points at it. */
+  errorId?: string | undefined;
+  /** The id a test finds the field's control by. The control already carries it; a look may use it for the shell. */
+  testId?: string | undefined;
   children?: N;
 }
 
@@ -138,7 +148,11 @@ export interface UiControlBinding<E = unknown, R = unknown> {
   onBlur(event: E): unknown;
   ref?: R;
   disabled?: boolean | undefined;
+  id?: string | undefined;
+  "data-testid"?: string | undefined;
   "aria-label"?: string | undefined;
+  "aria-invalid"?: boolean | undefined;
+  "aria-describedby"?: string | undefined;
 }
 
 /** One choice of a select or radio group. `value` is the stored member symbol. */
@@ -183,6 +197,8 @@ export interface UiButtonProps<N = unknown> {
   variant?: "primary" | "secondary" | undefined;
   disabled?: boolean | undefined;
   onClick?(): unknown;
+  /** The id a test finds the button by. */
+  testId?: string | undefined;
   children?: N;
 }
 
@@ -470,7 +486,11 @@ export interface UiChoicePickerProps<E = unknown, R = unknown> {
   disabled?: boolean | undefined;
   isLoading?: boolean | undefined;
   clearable?: boolean | undefined;
+  id?: string | undefined;
+  "data-testid"?: string | undefined;
   "aria-label"?: string | undefined;
+  "aria-invalid"?: boolean | undefined;
+  "aria-describedby"?: string | undefined;
 }
 
 /** Semantic severity of a {@link UiNoticeProps} banner or toast. */
@@ -484,6 +504,8 @@ export interface UiNoticeProps<N = unknown> {
   action?: N;
   onDismiss?: (() => unknown) | undefined;
   dismissLabel?: string | undefined;
+  /** The id a test finds the notice by. */
+  testId?: string | undefined;
   children?: N;
 }
 

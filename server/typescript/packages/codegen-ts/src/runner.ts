@@ -1,3 +1,4 @@
+import { withLightReactImports } from "./light-react-imports.js";
 import { CodegenError } from "./errors.js";
 import type { SchemaBuildSettings } from "@metaobjectsdev/migrate-ts";
 import { join, relative, resolve, isAbsolute, dirname, sep } from "node:path";
@@ -1224,6 +1225,9 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
     let files: EmittedFile[];
     try {
       files = await generator.generate(ctx);
+      if (config.splitFormLibrary) {
+        files = files.map((f) => ({ ...f, content: withLightReactImports(f.content) }));
+      }
       // A generator the author DELIBERATELY WIRED that matched nothing is a fact
       // worth one line. `namesFile()` on a model with no DB-backed object once emitted
       // zero files with no line, no count and no warning, and an adopter could not

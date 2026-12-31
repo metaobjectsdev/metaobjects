@@ -36,6 +36,9 @@ config value in `metaobjects.config.ts`:
   server and client from one tree** (React Server Components — Next.js App Router and
   friends); leave it off otherwise, where the directive is inert and some bundlers warn
   about it.
+- **`splitFormLibrary`** — `true` makes each generated file that needs no form import
+  `@metaobjectsdev/react/record`, so a page with no form does not load `react-hook-form`.
+  Defaults to `false`. Bun needs it when it splits bundles; Vite does not.
 - **`outDir`** / **`targets`** — where output lands, per generator.
 - **`apiPrefix`**, **`dialect`** — route mounting and column mapping.
 

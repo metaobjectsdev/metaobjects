@@ -46,6 +46,15 @@ export {
   type FormConflictState,
   type WholeEntityFormResult,
 } from "./form-whole-runtime.js";
+export { controlValueRef } from "./control-value-ref.js";
+export {
+  FormProblems,
+  type FormControlAttributes,
+  type FormFieldAttributes,
+  type FormGuide,
+  type FormProblem,
+  type FormProblemsProps,
+} from "./form-guide.js";
 export {
   MetaModelProvider,
   useOptionalMetaModel,

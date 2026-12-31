@@ -78,7 +78,7 @@ type Native<P> = Omit<P, "ref">;
 
 function Form(props: UiFormProps<ReactNode, SyntheticEvent>): ReactElement {
   return (
-    <form className={props.className ?? "metaobjects-form"} data-entity={props.entity} onSubmit={props.onSubmit}>
+    <form className={props.className ?? "metaobjects-form"} data-entity={props.entity} data-testid={props.testId} noValidate={props.noValidate} onSubmit={props.onSubmit}>
       {props.children}
     </form>
   );
@@ -94,13 +94,14 @@ function Field(props: UiFieldProps<ReactNode>): ReactElement {
       <label className="metaobjects-field-label" htmlFor={props.htmlFor}>
         {props.label}
         {props.required && <span className="metaobjects-field-required" aria-hidden="true"> *</span>}
+        {props.optional !== undefined && <span className="metaobjects-field-optional"> {props.optional}</span>}
       </label>
       {props.children}
       {props.hint !== undefined && props.hint !== "" && (
         <span className="metaobjects-field-hint">{props.hint}</span>
       )}
       {props.error !== undefined && (
-        <span className="metaobjects-field-error" role="alert">{props.error}</span>
+        <span className="metaobjects-field-error" role="alert" id={props.errorId}>{props.error}</span>
       )}
     </div>
   );
@@ -162,9 +163,9 @@ const Checkbox = forwardRef<HTMLInputElement, Native<UiCheckboxProps<SyntheticEv
 );
 
 const RadioGroup = forwardRef<HTMLInputElement, Native<UiRadioGroupProps<SyntheticEvent, UiControlRef>>>(
-  function RadioGroup({ options, "aria-label": ariaLabel, ...rest }, ref) {
+  function RadioGroup({ options, id, "data-testid": testId, "aria-label": ariaLabel, "aria-invalid": _invalid, "aria-describedby": describedBy, ...rest }, ref) {
     return (
-      <fieldset aria-label={ariaLabel} className="metaobjects-field-radios">
+      <fieldset id={id} data-testid={testId} aria-label={ariaLabel} aria-describedby={describedBy} className="metaobjects-field-radios">
         {options.map((o: UiOption) => (
           <label key={o.value} className="metaobjects-field-radio">
             <input type="radio" value={o.value} {...rest} ref={ref} /> {o.label}
@@ -182,6 +183,7 @@ function Button(props: UiButtonProps<ReactNode>): ReactElement {
     <button
       type={type}
       className={className}
+      data-testid={props.testId}
       disabled={props.disabled}
       onClick={props.onClick !== undefined ? () => props.onClick?.() : undefined}
     >
@@ -480,7 +482,7 @@ function Action(props: UiActionProps<ReactNode>): ReactElement {
 
 const ChoicePicker = forwardRef<HTMLSelectElement, Native<UiChoicePickerProps<SyntheticEvent, UiControlRef>>>(
   function ChoicePicker(
-    { name, value, selectedLabel, search, onSearchChange, options, onSelect, onBlur, placeholder, disabled, isLoading, clearable, "aria-label": ariaLabel },
+    { name, value, selectedLabel, search, onSearchChange, options, onSelect, onBlur, placeholder, disabled, isLoading, clearable, id, "data-testid": testId, "aria-label": ariaLabel, "aria-invalid": invalid, "aria-describedby": describedBy },
     ref,
   ) {
     const listboxId = useId();
@@ -588,7 +590,11 @@ const ChoicePicker = forwardRef<HTMLSelectElement, Native<UiChoicePickerProps<Sy
           className="metaobjects-field-input metaobjects-choice-picker-select"
           value={value ?? ""}
           disabled={disabled}
+          id={id}
+          data-testid={testId}
           aria-label={ariaLabel}
+          aria-invalid={invalid}
+          aria-describedby={describedBy}
           onBlur={onBlur}
           onChange={(e) => {
             const next = e.target.value;
@@ -615,7 +621,7 @@ const ChoicePicker = forwardRef<HTMLSelectElement, Native<UiChoicePickerProps<Sy
 function Notice(props: UiNoticeProps<ReactNode>): ReactElement {
   const role = props.tone === "error" || props.tone === "warning" ? "alert" : "status";
   return (
-    <div className={`metaobjects-notice metaobjects-notice-${props.tone}`} role={role}>
+    <div className={`metaobjects-notice metaobjects-notice-${props.tone}`} role={role} data-testid={props.testId}>
       {props.title !== undefined && <strong className="metaobjects-notice-title">{props.title}</strong>}
       {props.message !== undefined && <p className="metaobjects-notice-message">{props.message}</p>}
       {props.children}
