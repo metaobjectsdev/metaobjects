@@ -1,9 +1,11 @@
 import { describe, test, expect } from "bun:test";
-import type { MetaData } from "@metaobjectsdev/metadata";
+import type { MetaData, AttrValue } from "@metaobjectsdev/metadata";
 import { TypeId, TYPE_OBJECT, TYPE_FIELD, TYPE_VALIDATOR, TYPE_IDENTITY, IDENTITY_SUBTYPE_PRIMARY,
          FIELD_SUBTYPE_URI, FIELD_SUBTYPE_INET, VALIDATOR_SUBTYPE_NUMERIC, VALIDATOR_SUBTYPE_ARRAY,
          FIELD_SUBTYPE_STRING, FIELD_SUBTYPE_INT, FIELD_SUBTYPE_LONG, FIELD_SUBTYPE_BOOLEAN,
-         FIELD_SUBTYPE_CURRENCY, FIELD_SUBTYPE_DOUBLE,
+         FIELD_SUBTYPE_CURRENCY, FIELD_SUBTYPE_DOUBLE, FIELD_SUBTYPE_ENUM,
+         FIELD_SUBTYPE_TIMESTAMP, FIELD_SUBTYPE_DATE, FIELD_SUBTYPE_TIME,
+         FIELD_ATTR_VALUES, FIELD_ATTR_INT_VALUE_MAP,
          VALIDATOR_SUBTYPE_REQUIRED, VALIDATOR_SUBTYPE_LENGTH, VALIDATOR_SUBTYPE_REGEX,
          OBJECT_SUBTYPE_ENTITY } from "@metaobjectsdev/metadata";
 import { meta } from "./_meta-build.js";
@@ -286,7 +288,7 @@ describe("runValidators — scalar arrays", () => {
 
 // ── Rules the validation-conformance corpus requires of the run-time runner ──────────────
 
-function fieldOf(subType: string, name: string, attrs: Record<string, string | number | boolean> = {}): MetaData {
+function fieldOf(subType: string, name: string, attrs: Record<string, AttrValue> = {}): MetaData {
   const f = meta(new TypeId(TYPE_FIELD, subType), name);
   for (const [k, v] of Object.entries(attrs)) f.setAttr(k, v);
   return f;
@@ -489,6 +491,184 @@ describe("runValidators — assigned primary key", () => {
 
   test("presence only — the non-empty floor belongs to a declared @required", () => {
     expect(errorsOf(ledger(), { code: "" })).toEqual([]);
+  });
+});
+
+// ── The three wrong values the runtime row check let through that the generated Zod
+//    checks refuse (seen with the released 1.4.0 packages): a value outside the enum, a
+//    fraction in a whole-number field, a timestamp that is not a time. Each is refused
+//    with a message that names the field. ─────────────────────────────────────────────
+
+describe("runValidators — field.enum membership", () => {
+  const statusOf = (extraAttrs: Record<string, AttrValue> = {}): MetaData => {
+    const f = meta(new TypeId(TYPE_FIELD, FIELD_SUBTYPE_ENUM), "status");
+    f.setAttr(FIELD_ATTR_VALUES, ["DRAFT", "PUBLISHED"]);
+    for (const [k, v] of Object.entries(extraAttrs)) f.setAttr(k, v);
+    return entityWith(f);
+  };
+
+  test("a declared member passes; a value outside the enum is refused, naming the field", () => {
+    const e = statusOf();
+    expect(errorsOf(e, { status: "DRAFT" })).toEqual([]);
+    expect(errorsOf(e, { status: "PUBLISHED" })).toEqual([]);
+    const errs = errorsOf(e, { status: "NOPE" });
+    expect(errs).toHaveLength(1);
+    expect(errs[0]?.field).toBe("status");
+    expect(errs[0]?.message).toBe("'status' must be one of: DRAFT, PUBLISHED");
+  });
+
+  test("an int-backed enum is still given by name: the member passes, the integer does not", () => {
+    const e = statusOf({ [FIELD_ATTR_INT_VALUE_MAP]: { DRAFT: 0, PUBLISHED: 5 } });
+    expect(errorsOf(e, { status: "PUBLISHED" })).toEqual([]);
+    expect(errorsOf(e, { status: "NOPE" })).toHaveLength(1);
+    expect(errorsOf(e, { status: 5 })).toHaveLength(1);
+  });
+
+  test("a non-string value is refused too", () => {
+    expect(errorsOf(statusOf(), { status: 42 })).toHaveLength(1);
+  });
+
+  test("an enum array checks each element, naming its index", () => {
+    const f = meta(new TypeId(TYPE_FIELD, FIELD_SUBTYPE_ENUM), "tags");
+    f.setAttr(FIELD_ATTR_VALUES, ["a", "b"]);
+    f.isArray = true;
+    const e = entityWith(f);
+    expect(errorsOf(e, { tags: ["a", "b"] })).toEqual([]);
+    const errs = errorsOf(e, { tags: ["a", "zzz"] });
+    expect(errs).toHaveLength(1);
+    expect(errs[0]?.field).toBe("tags[1]");
+    expect(errs[0]?.message).toContain("'tags[1]'");
+  });
+
+  test("an enum with no @values declares no membership (the generated z.string() fallback)", () => {
+    const f = meta(new TypeId(TYPE_FIELD, FIELD_SUBTYPE_ENUM), "status");
+    expect(errorsOf(entityWith(f), { status: "anything" })).toEqual([]);
+  });
+});
+
+describe("runValidators — whole-number fields (field.int / field.long / field.currency)", () => {
+  test("field.int refuses a fraction, NaN and Infinity, naming the field; whole numbers pass", () => {
+    const e = entityWith(fieldOf(FIELD_SUBTYPE_INT, "count"));
+    for (const good of [0, 42, -7]) expect(errorsOf(e, { count: good })).toEqual([]);
+    for (const bad of [1.5, -1.5, NaN, Infinity, -Infinity]) {
+      const errs = errorsOf(e, { count: bad });
+      expect(errs).toHaveLength(1);
+      expect(errs[0]?.field).toBe("count");
+      expect(errs[0]?.message).toBe(`'count' must be a whole number (got ${String(bad)})`);
+    }
+  });
+
+  test("field.long and field.currency given as a JS number close the same hole", () => {
+    const e = entityWith(fieldOf(FIELD_SUBTYPE_LONG, "total"), fieldOf(FIELD_SUBTYPE_CURRENCY, "cents"));
+    expect(errorsOf(e, { total: 42 })).toEqual([]);
+    expect(errorsOf(e, { cents: 100 })).toEqual([]);
+    expect(errorsOf(e, { total: 1.5 })).toHaveLength(1);
+    expect(errorsOf(e, { cents: 10.5 })).toHaveLength(1);
+    // The int64 write contract is unchanged: a numeric string and a bigint still pass.
+    expect(errorsOf(e, { total: "9223372036854775807" })).toEqual([]);
+    expect(errorsOf(e, { total: 12n })).toEqual([]);
+  });
+
+  test("field.double still accepts a fraction", () => {
+    expect(errorsOf(entityWith(fieldOf(FIELD_SUBTYPE_DOUBLE, "ratio")), { ratio: 1.5 })).toEqual([]);
+  });
+});
+
+describe("runValidators — field.timestamp / field.date / field.time", () => {
+  const temporal = () => entityWith(
+    fieldOf(FIELD_SUBTYPE_TIMESTAMP, "createdAt"),
+    fieldOf(FIELD_SUBTYPE_DATE, "dueDate"),
+    fieldOf(FIELD_SUBTYPE_TIME, "dueTime"),
+  );
+
+  test("a valid Date passes on all three", () => {
+    expect(errorsOf(temporal(), {
+      createdAt: new Date("2026-09-21T12:00:00Z"),
+      dueDate: new Date(2026, 8, 21),
+      dueTime: new Date(2000, 0, 1, 12, 30),
+    })).toEqual([]);
+  });
+
+  test("an Invalid Date is refused, naming the field", () => {
+    const invalid = new Date("next tuesday");
+    for (const field of ["createdAt", "dueDate", "dueTime"]) {
+      const errs = errorsOf(temporal(), { [field]: invalid });
+      expect(errs).toHaveLength(1);
+      expect(errs[0]?.field).toBe(field);
+      expect(errs[0]?.message).toContain(`'${field}'`);
+    }
+  });
+
+  test("every text form the generated check accepts passes", () => {
+    // The spellings date-time-regex.ts says must pass or round-trips break:
+    // new Date().toISOString(), SQLite CURRENT_TIMESTAMP text, Postgres string-mode
+    // timestamptz output, an <input type="datetime-local"> value, and a date alone.
+    for (const createdAt of [
+      "2026-09-21T12:00:00.000Z",       // new Date().toISOString()
+      "2026-09-20 12:00:00",            // SQLite CURRENT_TIMESTAMP text
+      "2026-09-20 12:00:00.123456+00",  // Postgres string-mode timestamptz output
+      "2026-09-21T12:00",               // <input type="datetime-local">
+      "2026-09-21",                     // a date alone (midnight UTC)
+      "2026-09-21T12:00:00+05:30",      // a zoned instant
+      "2026-09-21t12:00:00Z",           // lowercase T and Z
+    ]) {
+      expect(errorsOf(temporal(), { createdAt })).toEqual([]);
+    }
+    for (const dueDate of ["1999-01-01", "2024-02-29", "2000-02-29"]) {
+      expect(errorsOf(temporal(), { dueDate })).toEqual([]);
+    }
+    for (const dueTime of ["00:00", "12:30", "23:59", "12:30:45", "12:30:45.123", "12:30:00+05:00"]) {
+      expect(errorsOf(temporal(), { dueTime })).toEqual([]);
+    }
+  });
+
+  test("text that is not a time is refused, naming the field", () => {
+    for (const [field, bad] of [
+      ["createdAt", "next tuesday"],
+      ["createdAt", "2026-13-45"],
+      ["dueDate", "2026-02-30"],        // not a real calendar day
+      ["dueDate", "2023-02-29"],        // not a leap year
+      ["dueDate", "yesterday"],
+      ["dueTime", "25:00"],
+      ["dueTime", "noon"],
+    ] as const) {
+      const errs = errorsOf(temporal(), { [field]: bad });
+      expect(errs).toHaveLength(1);
+      expect(errs[0]?.field).toBe(field);
+      expect(errs[0]?.message).toContain(`'${field}'`);
+    }
+  });
+
+  test("a value that is neither text nor a Date is refused", () => {
+    // coerceRowOnWrite turns timestamp TEXT into a Date on MySQL and nothing else —
+    // it never makes a time out of a number — so a finite number is refused too,
+    // as the generated check refuses it.
+    for (const bad of [42, 1.5, true, {}, []]) {
+      for (const field of ["createdAt", "dueDate", "dueTime"]) {
+        const errs = errorsOf(temporal(), { [field]: bad });
+        expect(errs).toHaveLength(1);
+        expect(errs[0]?.field).toBe(field);
+        expect(errs[0]?.message).toContain(`'${field}'`);
+      }
+    }
+  });
+});
+
+describe("runValidators — type messages name the field", () => {
+  test("every checkType message starts with the quoted field name", () => {
+    const e = entityWith(
+      fieldOf(FIELD_SUBTYPE_STRING, "title"),
+      fieldOf(FIELD_SUBTYPE_INT, "count"),
+      fieldOf(FIELD_SUBTYPE_LONG, "total"),
+      fieldOf(FIELD_SUBTYPE_BOOLEAN, "active"),
+    );
+    const errs = errorsOf(e, { title: 5, count: "x", total: { o: 1 }, active: "yes" });
+    expect(errs.map((x) => x.message)).toEqual([
+      "'title' must be a string",
+      "'count' must be a number",
+      "'total' must be a 64-bit integer (number, bigint, or numeric string)",
+      "'active' must be a boolean",
+    ]);
   });
 });
 
