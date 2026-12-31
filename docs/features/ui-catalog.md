@@ -122,6 +122,59 @@ required only on edit, so the default can fill a blank on create. With a map:
   component renders the map's `DataGrid` with the grid's columns and config, so you spread the
   grid hook's result into it. Pass `columns` to draw columns of your own instead.
 
+## Forms with every part
+
+A guided form has the parts a person needs to finish it: plain messages, a list of the fields that
+need a fix with a link to each, a Cancel button, an answer when nothing has changed, an edit that
+sends only what changed, test ids, and a mark on the fields that may be left empty. All of them are
+drawn with your own `Field`, `Button`, `Notice` and inputs.
+
+```ts
+formFile({
+  componentMap: "./ui/component-map",
+  guided: true,
+  // Value objects that are the input of an operation you declare with a word of your own.
+  inputs: (object) => object.name.endsWith("Input"),
+}),
+```
+
+```tsx
+<OrderForm mode="update" id={id} testId="orders.form" optionalMark onCancel={goBack} onDone={goBack} />
+<CloseOrderInputForm onSubmit={(values) => closeOrder(id, values)} onCancel={goBack} />
+```
+
+- **When it is on.** With `guided` unset, a form with a component map is guided when the model has view
+  groups or when it is the input of an operation. Every other form keeps the text it had. `true` makes
+  every form guided and `false` none. At run time the `guided` prop wins, then `defineScreens({ form: { guided } })`.
+- **Cancel** shows only when the page passes `onCancel`.
+- **Test ids.** `testId="orders.form"` gives `orders.form`, `orders.form.field.<name>`,
+  `orders.form.save`, `orders.form.cancel`, `orders.form.summary` and `orders.form.summary.<name>`.
+  Pass a function for any other scheme, or set one for the whole app in `defineScreens({ form: { testId } })`.
+  A `Button` of your own must put its `testId` prop on the element.
+- **Sentences** come from the model ("At most 8 characters (12 now)."). Replace one in
+  `defineScreens({ words })`: `form.problem.<rule>` for every form, `<Object>.<mode>.problem.<rule>`
+  for one form, `<Object>.<field>.problem.<rule>` for one field, and `form.problems`,
+  `form.unchanged`, `form.cancel`, `form.optional` for the rest. The rules are `required`, `tooShort`, `tooLong`, `tooSmall`,
+  `tooBig`, `tooFew`, `tooMany`, `notAChoice`, `notANumber`, `notAWholeNumber`, `wrongFormat`, `notValid`.
+- **A layout of your own.** `use<Entity>Form()` returns `control(name)` and `fieldProps(name, required)`.
+  Spread them on the input and on the `Field` around it, and the label, message and test id stay tied together.
+
+`<MetaForm>` takes the same props and app-wide settings, with no generated code.
+
+In Angular, `angularFormFile({ guided: true, inputs })` with `barrel({ inputs })` gives the generated
+components the same parts as inputs (`[onCancel]`, `testId`, `[optionalMark]`). Angular forms are never guided
+unless the generator, the page or `defineScreens` says so.
+
+## Pages with no form
+
+A page that only shows a record or a list need not load the form library (`react-hook-form`).
+
+- **Vite and Rollup** leave it out on their own once the forms are loaded on demand (`lazy(() => import("./Order.form"))`).
+- **Bun** keeps it when it splits bundles. Set `splitFormLibrary: true` in `metaobjects.config.ts`
+  and run `meta gen`: generated files that need no form then import `@metaobjectsdev/react/record`. In your own files,
+  import from `@metaobjectsdev/react/record` (records, sections, parts, screens) and
+  `@metaobjectsdev/react/form` (forms). `@metaobjectsdev/react` still exports everything.
+
 ## Composing screens: the frame and places
 
 To generate a list, record, create, edit, and delete app shell over the same component map

@@ -26,6 +26,10 @@ export default defineConfig({
 targets". The form imports the entity module from wherever `entityFile()` is
 routed (relative when same target, the entity-module target's `importBase` when not).
 
+`formFile({ componentMap, guided: true, inputs })` gives a form plain messages, a problem list, Cancel,
+test ids and an optional mark, and makes a form for the input of an app's own operation. See
+[Forms with every part](https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/ui-catalog.md#forms-with-every-part).
+
 ### The generator is yours
 
 `formFile()` has a reference template: `meta eject form` copies it into `codegen/generators/form.ts`
