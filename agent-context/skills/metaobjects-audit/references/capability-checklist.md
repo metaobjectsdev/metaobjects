@@ -319,10 +319,11 @@ below say which ports generate from it.
   restated in several dashboards. A report with a read-only `source.rdb @kind: view` is
   lowered to a SQL view by `meta migrate` and served as one read-only list route (rows past a
   10,000 cap answer `report_too_large`); the web client gets a list hook, never a grid or form.
-  - **CALIBRATION — available in TypeScript, C#, Java, Kotlin and Python; not in Rust.** Rust generates the report struct and `sqlx` store read, not a report HTTP route; serving a report there stays in application code.
+  Rust serves it from `service-routes`, paged like an entity list; the shared API tests do not
+  cover that route yet.
 - **Report export** — hunt a hand-written CSV or spreadsheet writer over a report's rows that
   `?format=csv|json|xml` on the generated route replaces.
-  - **CALIBRATION — generated in TypeScript, C#, Java, Kotlin and Python; not in Rust.** A port without the generator serves no report route either; a hand-written export there is expected.
+  - **CALIBRATION — generated in TypeScript, C#, Java, Kotlin and Python; not in Rust.** Rust has no `report-export`: its report list route answers `?format=csv`, and a hand-written XML export there is expected.
 - **Cube export** — hunt hand-maintained Cube (or other semantic-layer) cube files that restate
   the declared dimensions and measures.
   - **CALIBRATION — generated in TypeScript; not in C#, Java, Kotlin, Python and Rust.** A project on another port can still run the Node `meta` CLI's generator over the same model.

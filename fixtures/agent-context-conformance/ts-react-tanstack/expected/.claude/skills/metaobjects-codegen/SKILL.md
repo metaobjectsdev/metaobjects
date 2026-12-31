@@ -355,8 +355,7 @@ shipped generator emits either.
 
 ## Never hand-write a physical name
 
-A table, column, schema or index name is declared in metadata. TypeScript, C#, Java, Kotlin and
-Python (and Rust in the next release) can emit a
+A table, column, schema or index name is declared in metadata. Every port can emit a
 per-object names artifact (`<Entity>.names.ts`, `<Entity>Names.java`, …), but only when you
 wire the `names` generator, since no port generates it by default. Reference its constants
 from raw SQL, migration scripts and external mappings; prefer the ORM's typed column handle

@@ -19,11 +19,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -127,7 +127,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -135,7 +135,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -151,7 +151,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -215,7 +215,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -247,7 +247,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "dd4a6ea5b681b69d.md"
+          "file": "4c88ca5fba7215b4.md"
         }
       ]
     },
@@ -265,11 +265,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -373,7 +373,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -381,7 +381,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -397,7 +397,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -461,7 +461,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -493,7 +493,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "dd4a6ea5b681b69d.md"
+          "file": "4c88ca5fba7215b4.md"
         }
       ]
     },
@@ -513,11 +513,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -621,7 +621,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -629,7 +629,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -645,7 +645,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -709,7 +709,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -745,7 +745,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "dd4a6ea5b681b69d.md"
+          "file": "4c88ca5fba7215b4.md"
         }
       ]
     },
@@ -765,11 +765,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -873,7 +873,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -881,7 +881,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -897,7 +897,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -961,7 +961,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -997,7 +997,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "dd4a6ea5b681b69d.md"
+          "file": "4c88ca5fba7215b4.md"
         }
       ]
     },
@@ -1018,11 +1018,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -1126,7 +1126,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -1134,7 +1134,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -1150,7 +1150,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -1214,7 +1214,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -1254,7 +1254,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "dd4a6ea5b681b69d.md"
+          "file": "4c88ca5fba7215b4.md"
         }
       ]
     },
@@ -1275,11 +1275,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -1383,7 +1383,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -1391,7 +1391,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -1407,7 +1407,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -1471,7 +1471,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -1511,7 +1511,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "dd4a6ea5b681b69d.md"
+          "file": "4c88ca5fba7215b4.md"
         }
       ]
     },
@@ -1531,11 +1531,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -1639,7 +1639,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -1647,7 +1647,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -1663,7 +1663,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -1727,7 +1727,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -1759,7 +1759,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "dd4a6ea5b681b69d.md"
+          "file": "4c88ca5fba7215b4.md"
         }
       ]
     },
@@ -1779,11 +1779,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -1887,7 +1887,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -1895,7 +1895,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -1911,7 +1911,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -1975,7 +1975,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/typescript.md",
@@ -2007,7 +2007,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "dd4a6ea5b681b69d.md"
+          "file": "4c88ca5fba7215b4.md"
         }
       ]
     },
@@ -2025,11 +2025,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -2133,7 +2133,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -2141,7 +2141,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -2161,7 +2161,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -2197,7 +2197,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -2229,7 +2229,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "3634e93394655c7b.md"
+          "file": "9ba5537cfd71077b.md"
         }
       ]
     },
@@ -2247,11 +2247,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -2355,7 +2355,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -2363,7 +2363,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -2383,7 +2383,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -2419,7 +2419,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -2451,7 +2451,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "3634e93394655c7b.md"
+          "file": "9ba5537cfd71077b.md"
         }
       ]
     },
@@ -2471,11 +2471,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -2579,7 +2579,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -2587,7 +2587,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -2607,7 +2607,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -2643,7 +2643,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -2679,7 +2679,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "774409e7b965d1d5.md"
+          "file": "5f24fd4454796e54.md"
         }
       ]
     },
@@ -2699,11 +2699,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -2807,7 +2807,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -2815,7 +2815,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -2835,7 +2835,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -2871,7 +2871,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -2907,7 +2907,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "774409e7b965d1d5.md"
+          "file": "5f24fd4454796e54.md"
         }
       ]
     },
@@ -2928,11 +2928,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -3036,7 +3036,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -3044,7 +3044,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -3064,7 +3064,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -3100,7 +3100,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -3140,7 +3140,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "774409e7b965d1d5.md"
+          "file": "5f24fd4454796e54.md"
         }
       ]
     },
@@ -3161,11 +3161,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -3269,7 +3269,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -3277,7 +3277,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -3297,7 +3297,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -3333,7 +3333,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -3373,7 +3373,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "774409e7b965d1d5.md"
+          "file": "5f24fd4454796e54.md"
         }
       ]
     },
@@ -3393,11 +3393,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -3501,7 +3501,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -3509,7 +3509,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -3529,7 +3529,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -3565,7 +3565,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -3597,7 +3597,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "774409e7b965d1d5.md"
+          "file": "5f24fd4454796e54.md"
         }
       ]
     },
@@ -3617,11 +3617,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -3725,7 +3725,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -3733,7 +3733,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -3753,7 +3753,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -3789,7 +3789,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -3821,7 +3821,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "774409e7b965d1d5.md"
+          "file": "5f24fd4454796e54.md"
         }
       ]
     },
@@ -3839,11 +3839,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -3947,7 +3947,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -3955,7 +3955,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -3975,7 +3975,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -4011,7 +4011,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -4043,7 +4043,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "9b793e2d6fcf8d0d.md"
+          "file": "7277921667ded712.md"
         }
       ]
     },
@@ -4061,11 +4061,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -4169,7 +4169,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -4177,7 +4177,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -4197,7 +4197,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -4233,7 +4233,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -4265,7 +4265,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "9b793e2d6fcf8d0d.md"
+          "file": "7277921667ded712.md"
         }
       ]
     },
@@ -4285,11 +4285,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -4393,7 +4393,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -4401,7 +4401,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -4421,7 +4421,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -4457,7 +4457,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -4493,7 +4493,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "b96a60261257c87f.md"
+          "file": "a67935a6494f1982.md"
         }
       ]
     },
@@ -4513,11 +4513,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -4621,7 +4621,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -4629,7 +4629,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -4649,7 +4649,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -4685,7 +4685,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -4721,7 +4721,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "b96a60261257c87f.md"
+          "file": "a67935a6494f1982.md"
         }
       ]
     },
@@ -4742,11 +4742,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -4850,7 +4850,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -4858,7 +4858,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -4878,7 +4878,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -4914,7 +4914,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -4954,7 +4954,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "b96a60261257c87f.md"
+          "file": "a67935a6494f1982.md"
         }
       ]
     },
@@ -4975,11 +4975,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -5083,7 +5083,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -5091,7 +5091,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -5111,7 +5111,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -5147,7 +5147,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -5187,7 +5187,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "b96a60261257c87f.md"
+          "file": "a67935a6494f1982.md"
         }
       ]
     },
@@ -5207,11 +5207,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -5315,7 +5315,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -5323,7 +5323,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -5343,7 +5343,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -5379,7 +5379,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -5411,7 +5411,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "b96a60261257c87f.md"
+          "file": "a67935a6494f1982.md"
         }
       ]
     },
@@ -5431,11 +5431,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -5539,7 +5539,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -5547,7 +5547,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -5567,7 +5567,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -5603,7 +5603,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/kotlin.md",
@@ -5635,7 +5635,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "b96a60261257c87f.md"
+          "file": "a67935a6494f1982.md"
         }
       ]
     },
@@ -5653,11 +5653,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/csharp.md",
@@ -5761,7 +5761,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -5769,7 +5769,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -5789,7 +5789,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -5825,7 +5825,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -5857,7 +5857,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "fa2bfa608f8e602e.md"
+          "file": "585581c04a584044.md"
         }
       ]
     },
@@ -5875,11 +5875,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/csharp.md",
@@ -5983,7 +5983,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -5991,7 +5991,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -6011,7 +6011,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -6047,7 +6047,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -6079,7 +6079,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "fa2bfa608f8e602e.md"
+          "file": "585581c04a584044.md"
         }
       ]
     },
@@ -6099,11 +6099,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/csharp.md",
@@ -6207,7 +6207,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -6215,7 +6215,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -6235,7 +6235,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -6271,7 +6271,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -6307,7 +6307,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "c479bd49a58cca3e.md"
+          "file": "57c05b0adb0aac03.md"
         }
       ]
     },
@@ -6327,11 +6327,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/csharp.md",
@@ -6435,7 +6435,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -6443,7 +6443,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -6463,7 +6463,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -6499,7 +6499,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -6535,7 +6535,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "c479bd49a58cca3e.md"
+          "file": "57c05b0adb0aac03.md"
         }
       ]
     },
@@ -6556,11 +6556,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/csharp.md",
@@ -6664,7 +6664,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -6672,7 +6672,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -6692,7 +6692,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -6728,7 +6728,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -6768,7 +6768,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "c479bd49a58cca3e.md"
+          "file": "57c05b0adb0aac03.md"
         }
       ]
     },
@@ -6789,11 +6789,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/csharp.md",
@@ -6897,7 +6897,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -6905,7 +6905,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -6925,7 +6925,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -6961,7 +6961,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -7001,7 +7001,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "c479bd49a58cca3e.md"
+          "file": "57c05b0adb0aac03.md"
         }
       ]
     },
@@ -7021,11 +7021,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/csharp.md",
@@ -7129,7 +7129,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -7137,7 +7137,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -7157,7 +7157,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -7193,7 +7193,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -7225,7 +7225,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "c479bd49a58cca3e.md"
+          "file": "57c05b0adb0aac03.md"
         }
       ]
     },
@@ -7245,11 +7245,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/csharp.md",
@@ -7353,7 +7353,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -7361,7 +7361,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -7381,7 +7381,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -7417,7 +7417,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/csharp.md",
@@ -7449,7 +7449,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "c479bd49a58cca3e.md"
+          "file": "57c05b0adb0aac03.md"
         }
       ]
     },
@@ -7467,11 +7467,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -7575,7 +7575,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -7583,7 +7583,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -7599,7 +7599,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -7639,7 +7639,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
@@ -7671,7 +7671,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "12f8dab69c8d8aec.md"
+          "file": "7bda17d77763b268.md"
         }
       ]
     },
@@ -7689,11 +7689,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -7797,7 +7797,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -7805,7 +7805,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -7821,7 +7821,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -7861,7 +7861,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
@@ -7893,7 +7893,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "12f8dab69c8d8aec.md"
+          "file": "7bda17d77763b268.md"
         }
       ]
     },
@@ -7913,11 +7913,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -8021,7 +8021,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -8029,7 +8029,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -8045,7 +8045,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -8085,7 +8085,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
@@ -8121,7 +8121,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "1ba12a62d93a66d6.md"
+          "file": "2ec2b8cd033d4482.md"
         }
       ]
     },
@@ -8141,11 +8141,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -8249,7 +8249,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -8257,7 +8257,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -8273,7 +8273,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -8313,7 +8313,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
@@ -8349,7 +8349,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "1ba12a62d93a66d6.md"
+          "file": "2ec2b8cd033d4482.md"
         }
       ]
     },
@@ -8370,11 +8370,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -8478,7 +8478,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -8486,7 +8486,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -8502,7 +8502,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -8542,7 +8542,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
@@ -8582,7 +8582,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "1ba12a62d93a66d6.md"
+          "file": "2ec2b8cd033d4482.md"
         }
       ]
     },
@@ -8603,11 +8603,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -8711,7 +8711,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -8719,7 +8719,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -8735,7 +8735,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -8775,7 +8775,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
@@ -8815,7 +8815,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "1ba12a62d93a66d6.md"
+          "file": "2ec2b8cd033d4482.md"
         }
       ]
     },
@@ -8835,11 +8835,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -8943,7 +8943,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -8951,7 +8951,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -8967,7 +8967,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -9007,7 +9007,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
@@ -9039,7 +9039,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "1ba12a62d93a66d6.md"
+          "file": "2ec2b8cd033d4482.md"
         }
       ]
     },
@@ -9059,11 +9059,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -9167,7 +9167,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -9175,7 +9175,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -9191,7 +9191,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -9231,7 +9231,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/python.md",
@@ -9263,7 +9263,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "1ba12a62d93a66d6.md"
+          "file": "2ec2b8cd033d4482.md"
         }
       ]
     },
@@ -9281,11 +9281,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -9301,7 +9301,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/rust.md",
-          "file": "13467a0f8760648e.md"
+          "file": "d2589c946499f352.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -9389,7 +9389,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -9397,7 +9397,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -9413,7 +9413,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -9445,7 +9445,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -9473,7 +9473,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "05525f7e2db4e1fe.md"
+          "file": "3401a5fa40b74de2.md"
         }
       ]
     },
@@ -9491,11 +9491,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -9511,7 +9511,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/rust.md",
-          "file": "13467a0f8760648e.md"
+          "file": "d2589c946499f352.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -9599,7 +9599,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -9607,7 +9607,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -9623,7 +9623,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -9655,7 +9655,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -9683,7 +9683,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "05525f7e2db4e1fe.md"
+          "file": "3401a5fa40b74de2.md"
         }
       ]
     },
@@ -9703,11 +9703,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -9723,7 +9723,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/rust.md",
-          "file": "13467a0f8760648e.md"
+          "file": "d2589c946499f352.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -9811,7 +9811,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -9819,7 +9819,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -9835,7 +9835,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -9867,7 +9867,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -9899,7 +9899,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "f1c8c6b1af0b9ec5.md"
+          "file": "de3f446dbe810824.md"
         }
       ]
     },
@@ -9919,11 +9919,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -9939,7 +9939,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/rust.md",
-          "file": "13467a0f8760648e.md"
+          "file": "d2589c946499f352.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -10027,7 +10027,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -10035,7 +10035,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -10051,7 +10051,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -10083,7 +10083,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -10115,7 +10115,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "f1c8c6b1af0b9ec5.md"
+          "file": "de3f446dbe810824.md"
         }
       ]
     },
@@ -10136,11 +10136,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -10156,7 +10156,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/rust.md",
-          "file": "13467a0f8760648e.md"
+          "file": "d2589c946499f352.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -10244,7 +10244,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -10252,7 +10252,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -10268,7 +10268,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -10300,7 +10300,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -10336,7 +10336,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "f1c8c6b1af0b9ec5.md"
+          "file": "de3f446dbe810824.md"
         }
       ]
     },
@@ -10357,11 +10357,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -10377,7 +10377,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/rust.md",
-          "file": "13467a0f8760648e.md"
+          "file": "d2589c946499f352.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -10465,7 +10465,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -10473,7 +10473,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -10489,7 +10489,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -10521,7 +10521,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/react.md",
@@ -10557,7 +10557,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "f1c8c6b1af0b9ec5.md"
+          "file": "de3f446dbe810824.md"
         }
       ]
     },
@@ -10577,11 +10577,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -10597,7 +10597,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/rust.md",
-          "file": "13467a0f8760648e.md"
+          "file": "d2589c946499f352.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -10685,7 +10685,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -10693,7 +10693,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -10709,7 +10709,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -10741,7 +10741,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -10769,7 +10769,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "f1c8c6b1af0b9ec5.md"
+          "file": "de3f446dbe810824.md"
         }
       ]
     },
@@ -10789,11 +10789,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -10809,7 +10809,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/rust.md",
-          "file": "13467a0f8760648e.md"
+          "file": "d2589c946499f352.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/surface-review-axes.md",
@@ -10897,7 +10897,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -10905,7 +10905,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -10921,7 +10921,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -10953,7 +10953,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-verify/SKILL.md",
@@ -10981,7 +10981,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "f1c8c6b1af0b9ec5.md"
+          "file": "de3f446dbe810824.md"
         }
       ]
     },
@@ -11000,11 +11000,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -11116,7 +11116,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -11124,7 +11124,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -11148,7 +11148,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -11188,7 +11188,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -11224,7 +11224,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "3c3d14d18a753e20.md"
+          "file": "85b765e78ff5d7ce.md"
         }
       ]
     },
@@ -11243,11 +11243,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -11359,7 +11359,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -11367,7 +11367,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -11391,7 +11391,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -11431,7 +11431,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -11467,7 +11467,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "3c3d14d18a753e20.md"
+          "file": "85b765e78ff5d7ce.md"
         }
       ]
     },
@@ -11488,11 +11488,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -11604,7 +11604,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -11612,7 +11612,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -11636,7 +11636,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -11676,7 +11676,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -11716,7 +11716,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "62dfa5648dc24482.md"
+          "file": "2b7b02457da460b3.md"
         }
       ]
     },
@@ -11737,11 +11737,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -11853,7 +11853,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -11861,7 +11861,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -11885,7 +11885,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -11925,7 +11925,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -11965,7 +11965,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "62dfa5648dc24482.md"
+          "file": "2b7b02457da460b3.md"
         }
       ]
     },
@@ -11987,11 +11987,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -12103,7 +12103,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -12111,7 +12111,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -12135,7 +12135,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -12175,7 +12175,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -12219,7 +12219,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "62dfa5648dc24482.md"
+          "file": "2b7b02457da460b3.md"
         }
       ]
     },
@@ -12241,11 +12241,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -12357,7 +12357,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -12365,7 +12365,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -12389,7 +12389,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -12429,7 +12429,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -12473,7 +12473,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "62dfa5648dc24482.md"
+          "file": "2b7b02457da460b3.md"
         }
       ]
     },
@@ -12494,11 +12494,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -12610,7 +12610,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -12618,7 +12618,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -12642,7 +12642,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -12682,7 +12682,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -12718,7 +12718,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "62dfa5648dc24482.md"
+          "file": "2b7b02457da460b3.md"
         }
       ]
     },
@@ -12739,11 +12739,11 @@
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/calibration.md",
-          "file": "e034c6db1eaa16f1.md"
+          "file": "0069ea638a6e32ed.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/capability-checklist.md",
-          "file": "326147d140a54148.md"
+          "file": "ec6da633d06cb415.md"
         },
         {
           "path": ".claude/skills/metaobjects-audit/references/drift-signatures.md",
@@ -12855,7 +12855,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/SKILL.md",
-          "file": "ec1abbb91f0589a5.md"
+          "file": "9cf92e7ed1c11f1b.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/any-stack.md",
@@ -12863,7 +12863,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/call-timers.md",
-          "file": "a6939b8d5b2b0a1f.md"
+          "file": "8453823cf99c7194.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/choosing-layers.md",
@@ -12887,7 +12887,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/physical-names.md",
-          "file": "ef634825d9d0fbd9.md"
+          "file": "72ee31cae7551f32.md"
         },
         {
           "path": ".claude/skills/metaobjects-codegen/references/principles.md",
@@ -12927,7 +12927,7 @@
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/SKILL.md",
-          "file": "08f4a30093c72d20.md"
+          "file": "43c2d1124b9b7ca7.md"
         },
         {
           "path": ".claude/skills/metaobjects-runtime-ui/references/java.md",
@@ -12963,7 +12963,7 @@
         },
         {
           "path": ".metaobjects/conformance-review.md",
-          "file": "62dfa5648dc24482.md"
+          "file": "2b7b02457da460b3.md"
         }
       ]
     }

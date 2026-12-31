@@ -16,8 +16,7 @@ neither the field name nor any transformation of it. A consumer deriving the col
 - Where generated code consumes it, and where it does not
 - But prefer a typed handle where one exists — this rule has a real limit
 
-TypeScript, C#, Java, Kotlin and Python emit a per-object names artifact (Rust gains `names` in
-the next release). Reference it:
+Every port emits a per-object names artifact. Reference it:
 
 ```ts
 import { ProgramNames } from "./generated/Program.names.js";
@@ -48,7 +47,7 @@ everywhere — **each physical name is spelled once, and generated code referenc
 | Java | `<Entity>Names.java` | `ProgramNames.CREATED_AT_COLUMN` |
 | Kotlin | `<Entity>Names.kt` | `ProgramNames.CREATED_AT_COLUMN` |
 | Python | `<entity_snake>_names.py` | `PROGRAM_CREATED_AT_COLUMN` |
-| Rust (in the next release) | `<package>_names` crate | `acme_names::program::column::CREATED_AT` |
+| Rust | `<package>_names` crate | `acme_names::program::column::CREATED_AT` |
 
 **Check that it is actually wired before you reference it — on EVERY port a project
 emits none until it asks for it.** ADR-0034 Amendment 2 made codegen opt-in everywhere: no
@@ -61,7 +60,7 @@ emitting this artifact. "Wired" is the only fact there is.
 | Python | a target's `generators` in `metaobjects.config.yaml` — the complete list | **No** — add `names` |
 | TypeScript | `metaobjects.config.ts` `generators: [...]` — the complete list | **No** — add `namesFile()` |
 | Java / Kotlin | the pom's `<generators>` — the complete list | **No** — add `SpringNamesGenerator` / `KotlinNamesGenerator` |
-| Rust | `metaobjects.config.json` `generators` | **No** — add `names` (in the next release) |
+| Rust | `metaobjects.config.json` `generators` | **No** — add `names` |
 
 `meta init` scaffolds `generators: []` and an empty `codegen/generators/`, so even a
 project *initialized* at 1.0 has to choose this one — the scaffold is deliberately not a

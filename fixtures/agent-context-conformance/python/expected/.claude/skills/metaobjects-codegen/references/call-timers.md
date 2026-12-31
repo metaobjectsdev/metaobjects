@@ -27,7 +27,7 @@ metadata.
   holding the secret key; when unset or empty, the address is not mounted). This is
   independent of `"timers": { "generate": true }` and works with manual timer calls alone.
   Compact text (`text/plain; charset=utf-8`) is the default; send
-  `Accept: application/json` for a bare `TimerRow[]` JSON array, or (in the next release)
+  `Accept: application/json` for a bare `TimerRow[]` JSON array, or
   `Accept: application/vnd.metaobjects.timers+json` for one JSON object
   `{ "startedAt", "copyId", "rows": [...] }` carrying the UTC process start time to the second
   (`YYYY-MM-DDTHH:MM:SSZ`), the process copy id, and the same rows (send

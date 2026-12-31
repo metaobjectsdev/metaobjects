@@ -168,8 +168,9 @@ before 1.3.0 counts these as generators the project writes, from the examples in
   a read-only `source.rdb @kind: view` is lowered to a SQL view by `meta migrate` (Postgres, SQLite,
   D1; MySQL SQL from `buildReportViews`), and the TypeScript, C#, Java, Kotlin and Python generators
   serve it as one read-only list route (rows past a 10,000 cap answer `report_too_large`). The
-  `report-export` generator adds `?format=csv|json|xml` in the same five; Rust has neither
-  (`docs/features/reporting.md`, "Exporting a report"). The TypeScript `cube-model` reference
+  `report-export` generator adds `?format=csv|json|xml` in the same five. Rust has no
+  `report-export`: its `service-routes` report list pages like an entity list and answers
+  `?format=csv` (`docs/features/reporting.md`, "Exporting a report"). The TypeScript `cube-model` reference
   generator exports it to Cube. TanStack gets a list hook only: no grid or form for a report.
 - **Requirements** (`docs/features/requirements.md`): `requirement.functional` / `.architectural`
   load in every port. The `verify` requirement gate runs in all six ports (TypeScript, C#, Java,
@@ -275,7 +276,7 @@ run it, and the project writes it):
 | A Railway project as Infrastructure as Code, with its databases, variables, deploy and check scripts, from the same model as Compose and systemd (railway pack) | yes | — | — | — | — | — |
 | Cloudflare Workers and Pages projects, with a Worker's D1, KV, R2 and queue bindings from the grants, and its deploy, secret sync and check scripts, from the same model as Railway, Compose and systemd (cloudflare pack) | yes | — | — | — | — | — |
 | Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`) | yes | — | — | — | — | — |
-| Declared reports served as read-only list routes | yes | yes | yes | yes | yes | — |
+| Declared reports served as read-only list routes | yes | yes | yes | yes | yes | yes |
 | CSV, JSON and XML report export | yes | yes | yes | yes | yes | — |
 | Cube data model export | yes | — | — | — | — | — |
 | Requirement titles and summaries | yes | yes | yes | yes | yes | yes |

@@ -532,8 +532,8 @@ each handler they register instead; an `HTTPException` is rethrown to your
     ascending order (`limit=0` returns `[]`). An explicit `limit` above `maxLimit` answers the
     same `400 limit_too_large`; a negative or non-integer `limit` or `offset` answers
     `400 pagination.invalid_value`.
-  - Guarded in TypeScript, C#, Java, Kotlin and Python by `fixtures/api-contract-conformance/m2m/scenarios/`
-    (`m2m-limit-at-max`, `m2m-limit-over-max-refused`, `m2m-limit-and-offset`, `m2m-bad-limit`; Rust's full `m2m` HTTP sub-corpus is ledgered in `api_contract.rs`).
+  - Guarded across all six languages by `fixtures/api-contract-conformance/m2m/scenarios/`
+    (`m2m-limit-at-max`, `m2m-limit-over-max-refused`, `m2m-limit-and-offset`, `m2m-bad-limit`).
     See the 1.4.0 upgrade guide: [m2m-list-limit-of-thousand](migrations/m2m-list-limit-of-thousand.md).
 
   **Without the setting a list still pages: 50 rows by default, and a ceiling of 1000.** With `limit` omitted, an entity or projection
@@ -646,7 +646,7 @@ corpus does not: `headers` on `expect` (a map of lower-cased header name to its 
 ### Entity and projection list export (`?format=csv`)
 
 Since 1.4.0, entity and projection list routes also accept `?format=csv` when `report-export` is
-wired (and in Rust's generated entity list routes — Rust does not emit projection HTTP routes yet), returning the filtered and sorted rows as RFC 4180
+wired (and in Rust's generated list routes), returning the filtered and sorted rows as RFC 4180
 CSV using the same writer, escaping, formula-injection guard, `maxRows` cap and refusals as
 report export above:
 
@@ -905,7 +905,7 @@ log-only.
 | Java | shipped — `metaobjects-codegen-spring` `SpringControllerGenerator` + `SpringDtoGenerator` + `SpringRepositoryGenerator` → Spring `@RestController` (Spring Boot 3.x / Spring Web MVC) | One controller per writable entity (`source.rdb @kind="table"`) plus a READ-ONLY one per view-kind `object.projection` (F22, see "Read-only projections" below); 5 CRUD endpoints (GET list / GET by id / POST / PATCH + PUT / DELETE); full list query (multi-sort, `?limit/?offset`, `?withCount=1`, `?withMore=1`, `?withNext=1`/`?after=`, `?search=`, `filter[or]`/`filter[and]`, `?format=csv` when `report-export` is wired), 404 + 400 envelopes per the contract. Java 21 record DTOs for request/response; a `<Entity>Repository` interface the consumer implements against their persistence layer (JPA / jOOQ / JDBC). Filter and sort rules ship via the generated `<Entity>FilterAllowlist` (`SpringFilterAllowlistGenerator`) + `ListQueryParser` / `ListMarker` / `ListQuerySql`. |
 | Kotlin | shipped — `metaobjects-codegen-kotlin` `KotlinSpringControllerGenerator` → Spring `@RestController` | One controller per writable entity (`source.rdb @kind="table"`) plus a READ-ONLY one per view-kind `object.projection` (F22, see "Read-only projections" below); 5 CRUD endpoints (GET list / GET by id / POST / PATCH+PUT / DELETE); full list query (multi-sort, `?limit/?offset`, `?withCount=1`, `?withMore=1`, `?withNext=1`/`?after=`, `?search=`, `filter[or]`/`filter[and]`, `?format=csv` when `report-export` is wired), 404 + 400 envelopes per the contract. Filter and sort rules ship via the generated `<Entity>FilterAllowlist` (`KotlinFilterAllowlistGenerator`) + the emitted `ListQueryParser` / `ListMarker` / `ListQueryExposed`. |
 | Python | shipped — `metaobjects.codegen.generators.router_generator` → FastAPI `APIRouter` | One router per writable entity (`source.rdb @kind="table"`) plus a READ-ONLY one per view-kind `object.projection` (F22, see "Read-only projections" below); 5 CRUD endpoints (GET list / GET by id / POST / PATCH+PUT / DELETE); 404 + 400 envelopes per the contract; `?format=csv` when `report-export` is wired. The router parses the full list query (multi-sort, `?limit/?offset`, `?withCount=1`, `?withMore=1`, `?withNext=1`/`?after=`, `?search=`, `filter[or]`/`filter[and]`) via `<entity>_filter_allowlist.py` + `list_query` and passes it to the consumer's repository `Protocol`, whose default raises `UnsupportedListQuery` until implemented (consumer wires the repository via FastAPI `app.dependency_overrides`). |
-| Rust | shipped — `metaobjects-codegen` `service-routes` → axum (`meta_http` + `meta_service` + `meta_store`) | Per-entity CRUD, write-through, secret-fields, full entity list query (`meta_http/src/list_query.rs` + store: multi-sort, `?search=`, `filter[or]`/`filter[and]`, `?withCount=1`, `?withMore=1`, `?withNext=1`/`?after=`, entity `?format=csv`), key-types, guarded routes, declared operations, and business-rules lifecycle enforcement (`state_managed`, guarded updates). Projection HTTP routes, report HTTP routes, `report-export`, M:N traversal routes, TPH HTTP routes, and `jsonb`/`decimal`/`duration` HTTP sub-corpora are not built yet (ledgered in `api_contract.rs`). |
+| Rust | shipped — `metaobjects-codegen` `service-routes` → axum (`meta_http` + `meta_service` + `meta_store`) | Per-entity CRUD, write-through, secret-fields, full entity list query (`meta_http/src/list_query.rs` + store: multi-sort, `?search=`, `filter[or]`/`filter[and]`, `?withCount=1`, `?withMore=1`, `?withNext=1`/`?after=`, entity `?format=csv`), key-types, guarded routes, declared operations, and business-rules lifecycle enforcement (`state_managed`, guarded updates). Also M:N traversal, projection, report and TPH routes, with `?format=csv` on projection and report lists (a report list pages like an entity list; there is no `report-export`). The shared `projection`, `report`, `tph`, TPH-scoped `m2m`, `jsonb`, `decimal` and `duration` API tests are not run yet (ledgered in `api_contract.rs`). |
 
 ## Credentials and excluded fields
 

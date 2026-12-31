@@ -34,7 +34,7 @@ allowed:
     text: "**Report export** — hunt a hand-written CSV or spreadsheet writer over a report's rows that `?format=csv|json|xml` on the generated route replaces."
   - file: agent-context/shared/capabilities.yaml
     reason: "Port-gap note for Rust, which ships no report-export generator."
-    text: "A port without the generator serves no report route either; a hand-written export there is expected."
+    text: "Rust has no `report-export`: its report list route answers `?format=csv`, and a hand-written XML export there is expected."
   - file: agent-context/shared/capabilities.yaml
     reason: "Audit hunt flagging hand-written client forms/grids/hooks that call generated routes."
     text: "**Forms, grids and hooks** — hunt hand-written form components, TanStack Query hooks and table column definitions over a modeled entity, whatever the backend: the client tiers are generated from the same model and call any port's generated routes."

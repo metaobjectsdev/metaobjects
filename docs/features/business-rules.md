@@ -771,7 +771,7 @@ else if (renamed.error.error === "title_unchanged") keepEditing();
 A test generates the operations corpus's service, transport and client in one run and calls every
 operation through the client against the running routes, on Fastify and on Hono
 (`integration-tests/test/api-client-roundtrip.test.ts`); the service compile gate builds the client
-with the rest of the tier. Only TypeScript ships `api-client` (Rust's `client` is entity-CRUD only).
+with the rest of the tier. Only TypeScript ships `api-client` (Rust's `client` covers entity routes only).
 
 ## Requirements can claim operations and transitions
 

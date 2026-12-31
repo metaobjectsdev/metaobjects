@@ -474,8 +474,9 @@ The transport is `reqwest` with its default features plus `json` and `query`, wr
 `meta_client` crate. A project that wants another HTTP stack or TLS backend changes that one crate,
 which it owns.
 
-Not generated yet: clients (and commands) for `object.projection` and `object.report` routes. The
-Rust transport serves neither yet (see [What does not exist yet](#what-does-not-exist-yet)), so they wait for it.
+Not generated yet: clients (and commands) for `object.projection` and `object.report` routes.
+`service-routes` serves both (a report list pages like an entity list), but the client does not
+cover them.
 
 ### `commands`: command-line commands over the client
 
@@ -1147,7 +1148,7 @@ The API corpora run too, with no ledger in the list-query one:
 |---|---|
 | `persistence-conformance` | 58 of 62 query scenarios (4 on the ledger), through the generated `repository` crates (see [`repository`](#repository-data-access-on-sqlx)) |
 | `list-query-conformance` | all 126 cases, through the list parser `meta_http` ships, with the allowlist derived from the fixture's model as the generator derives it (`tests/list_query_conformance.rs`) |
-| `api-contract-conformance` | the generated lane: each sub-corpus's model generated into a project, its routes served on SQLite (and real Postgres with `en-x-icu` for `text-sort-case`) and every scenario sent over HTTP (`tests/api_contract.rs`). `core` 35 scenarios, `declared-sort` 2, `request-key-filters` 6, `write-through` 2, `extended` 5, `groups` 5, `secret-fields` 3, `list-query` 31, `text-sort-case` 7, `key-types` 12, `guarded` 12, `append-only` 2, `operations` 10 of 12, `rules` 16 and one in each of its three settings variants: 151 scenarios. Its ledger lists the sub-corpora not built yet (see [What does not exist yet](#what-does-not-exist-yet)), and a sub-corpus neither run nor ledgered fails the test. There is no hand-rolled reference-server lane: the generated lane is the one that tests a generator. |
+| `api-contract-conformance` | the generated lane: each sub-corpus's model generated into a project, its routes served on SQLite (and real Postgres with `en-x-icu` for `text-sort-case`) and every scenario sent over HTTP (`tests/api_contract.rs`). `core` 35 scenarios, `declared-sort` 2, `request-key-filters` 6, `write-through` 2, `extended` 5, `groups` 5, `secret-fields` 3, `list-query` 31, `text-sort-case` 7, `key-types` 12, `guarded` 12, `append-only` 2, `operations` 10 of 12, `rules` 16 and one in each of its three settings variants: 151 scenarios. Its ledger lists the sub-corpora not run yet (see [What does not exist yet](#what-does-not-exist-yet)), and a sub-corpus neither run nor ledgered fails the test. There is no hand-rolled reference-server lane: the generated lane is the one that tests a generator. |
 
 ### Load benchmark
 
@@ -1163,7 +1164,8 @@ regeneration, peak memory), so a port's speed can be tracked per feature next to
 ## What does not exist yet
 
 - **Other generators.** The documentation generators are `metamodel-docs`, `requirements`, `agent-docs` and `docs-site`: there is no
-  per-entity reference page generator (`docs`, `api-docs`) and no static export of the explorer. Projections and reports get no route,
+  per-entity reference page generator (`docs`, `api-docs`) and no static export of the explorer. There is no `report-export` generator (`service-routes` lists
+  answer `?format=csv`; there is no XML report export). Projections and reports get routes but no
   client or commands yet, and a template over a sourceless `object.projection` payload gets no
   render function.
 - **The rest of the API-contract corpus.** The transport passes `core`, `declared-sort`, `request-key-filters`, `write-through`, `extended`,
@@ -1171,10 +1173,11 @@ regeneration, peak memory), so a port's speed can be tracked per feature next to
   settings variants. Two `operations` scenarios are on the runner's own list: an operation's input drops an
   undeclared key and stops at the first missing member, and a query bound to `GET` reads its input
   from the body, not from the query string.
-  These sub-corpora are not built yet and are on the runner's ledger
+  These sub-corpora are not run yet and are on the runner's ledger
   (`metaobjects-codegen/tests/api_contract.rs`): `tph` and `secret-fields/tph` (single-table
-  inheritance), `m2m` (many-to-many traversal), `jsonb` (object fields stored as JSON),
-  `projection`, `report`, `decimal`, `duration`, `api-settings`, `enum-default`, `tenant` (tenant
+  inheritance), `m2m` (many-to-many traversal; its non-TPH limit and traversal scenarios run in a
+  test of their own), `projection` and `report` (`service-routes` generates the routes for all of
+  these), `jsonb` (object fields stored as JSON), `decimal`, `duration`, `api-settings`, `enum-default`, `tenant` (tenant
   scoping, which the port refuses) and `guarded/row-check` (`api.rowCheck`, which the port refuses
   too).
 - **Other gates.** `verify --codegen`, `verify --templates`, `verify --deps`, the business-rules gate
