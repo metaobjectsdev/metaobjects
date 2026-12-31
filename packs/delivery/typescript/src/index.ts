@@ -153,8 +153,34 @@ export {
   type ProvisioningScript,
 } from "./provisioning.js";
 export {
+  LOADED_STORE_KEYS,
+  SETTING_LOAD_KEYS,
+  heldKeys,
+  isLoaded,
+  keyFiles,
+  loadPlan,
+  loadReadme,
+  loadScript,
+  loadsKeys,
+  type LoadPlan,
+  type LoadPlanInput,
+} from "./load-keys.js";
+export {
+  FILE_LOAD_KEYS,
+  LoadKeysError,
+  checkedCommand,
+  credentialName,
+  execCommand,
+  infisicalAddress,
+  infisicalLogin,
+  localFileVariable,
+} from "@metaobjectsdev/pack-config";
+export {
   READER_ENVIRONMENT,
+  READER_FILE,
   READER_KEYS_AXI,
+  fileKeys,
+  fileKeysReadme,
   STORE_KEY_READER,
   placesProblem,
   readableKey,

@@ -327,16 +327,12 @@ mo_infisical() { # <the key, as an address has it> <the key> <the rest of the ad
   },
 };
 
-const LOCAL_FILE: Reader = {
-  problems(store) {
-    const path = store.values[STORE_KEY_PATH];
-    const at = `secrets.stores.${store.name}.${STORE_KEY_PATH}`;
-    if (path === undefined) return [`secrets.stores.${store.name}: a service reads its keys from this file when it starts, so it needs "${STORE_KEY_PATH}", the file's place on the machine it runs on, such as "/etc/shop/keys.env"`];
-    return path.startsWith("/") ? [] : [`${at} is "${path}": a service reads it when it starts, so give its place on the machine it runs on, from the root, such as "/etc/shop/keys.env"`];
-  },
-  hostVariables: () => [],
-  tools: ["awk", "ls"],
-  functions: `# Stops unless the file is one that only its owner can read.
+/**
+ * `mo_private <file>` and `mo_file <file> <key>`: the one way a private file of keys is read, by a start script and
+ * by a script on the machine that deploys. They read `mo_store` and `mo_what`, stop through `mo_cannot <why>`, and
+ * leave `mo_found` and `mo_value`.
+ */
+export const PRIVATE_FILE_SH = `# Stops unless the file is one that only its owner can read.
 mo_private() { # <file>
   case $(ls -ldL -- "$1" 2>/dev/null) in
     -???------*) ;;
@@ -377,7 +373,18 @@ mo_file() { # <file> <the key>
     4) mo_cannot "the line of $2 in $1, store \\"$mo_store\\", has quotes that cannot be read one way only: put the value in single quotes, or in none ($mo_what)" ;;
     *) mo_cannot "$1, store \\"$mo_store\\", cannot be read, to ask for $mo_what" ;;
   esac
-}`,
+}`;
+
+const LOCAL_FILE: Reader = {
+  problems(store) {
+    const path = store.values[STORE_KEY_PATH];
+    const at = `secrets.stores.${store.name}.${STORE_KEY_PATH}`;
+    if (path === undefined) return [`secrets.stores.${store.name}: a service reads its keys from this file when it starts, so it needs "${STORE_KEY_PATH}", the file's place on the machine it runs on, such as "/etc/shop/keys.env"`];
+    return path.startsWith("/") ? [] : [`${at} is "${path}": a service reads it when it starts, so give its place on the machine it runs on, from the root, such as "/etc/shop/keys.env"`];
+  },
+  hostVariables: () => [],
+  tools: ["awk", "ls"],
+  functions: PRIVATE_FILE_SH,
   take(store, n) {
     const given = localFileVariable(store.name);
     return [`mo_path_${n}=\${${given}:-}`, `unset ${given}`];

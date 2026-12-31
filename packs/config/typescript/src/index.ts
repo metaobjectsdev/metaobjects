@@ -34,6 +34,7 @@ export {
   LOADED_PRODUCTS,
   LOAD_KEYS_SECONDS,
   LoadKeysError,
+  PRIVATE_FILE_SH,
   checkedCommand,
   credentialName,
   execCommand,
