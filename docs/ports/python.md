@@ -18,14 +18,14 @@ Go from an empty folder to a running, guarded FastAPI app backed by SQLite, then
 
 ### 1. Create a folder, install, and initialize
 
+The commands below create a virtual environment; run every later command with it active. If your `python3` is older than 3.11, create it with `python3.11 -m venv .venv` instead. On Debian and Ubuntu, install the matching `venv` package first (`sudo apt install python3-venv`, or `python3.11-venv`).
+
 ```bash
 mkdir my-blog && cd my-blog
 python3 -m venv .venv && . .venv/bin/activate
 pip install "metaobjects[pydantic]" fastapi uvicorn
 metaobjects init
 ```
-
-Run every command below with this virtual environment active. If your `python3` is older than 3.11, create it with `python3.11 -m venv .venv` instead. On Debian and Ubuntu, install the matching `venv` package first (`sudo apt install python3-venv`, or `python3.11-venv`).
 
 `metaobjects init` writes `metaobjects.config.yaml`, an empty `metaobjects/meta.app.yaml`, and `.metaobjects/config.json` with `api.guard: "required"` so generated routes stay protected by default.
 
