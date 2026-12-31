@@ -1108,6 +1108,19 @@ open class KotlinExposedTableGenerator : MultiFileDirectGeneratorBase<MetaObject
             // initialized"). Inherited PK fields (BaseEntity) otherwise sort last.
             // Stable sort preserves declaration order within each group.
             val pkFirstFields = entity.metaFields.sortedBy { if (it.name in primaryFieldSet) 0 else 1 }
+            val allColPropFields = ArrayList<String>()
+            for (field in pkFirstFields) {
+                if (field is ObjectField || field is MapField) continue
+                if (excludeDerivedFields && KotlinGenUtil.isDerivedField(field)) continue
+                allColPropFields.add(field.name)
+            }
+            for (field in KotlinTphPlan.collectSubtypeFields(entity, loader)) {
+                if (field is ObjectField || field is MapField) continue
+                allColPropFields.add(field.name)
+            }
+            for (oc in objectColumns) allColPropFields.add(oc.propertyName)
+            for (fk in fkColumns) allColPropFields.add(fk.propertyName)
+            KotlinNaming.checkColumnPropertyCollisions(entity.name, allColPropFields, exposedApi())
             for (field in pkFirstFields) {
                 // ObjectField AND MapField columns are produced by buildObjectColumns() so we
                 // can emit @storage flattened (N columns) or jsonb (1 column) uniformly; a

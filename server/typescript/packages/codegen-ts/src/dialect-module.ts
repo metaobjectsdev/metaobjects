@@ -63,24 +63,25 @@ export function dbTypeBlock(dialect: Dialect): { import: string; alias: string }
  * SQLite accepts a sync and an async driver: the service layer drives a sync driver's transaction
  * itself (`@metaobjectsdev/runtime-ts/service`), so no tier needs to narrow it.
  */
-export function writeDbType(w: TsWriter, dialect: Dialect): void {
+export function writeDbType(w: TsWriter, dialect: Dialect, recordShadowed = false): void {
+  const schema = recordShadowed ? "{ [key: string]: unknown }" : "Record<string, unknown>";
   switch (dialect) {
     case "postgres": {
       const db = w.useType("PgDatabase", "drizzle-orm/pg-core");
       const hkt = w.useType("PgQueryResultHKT", "drizzle-orm/pg-core");
-      w.line(`type Db = ${db}<${hkt}, Record<string, unknown>>;`);
+      w.line(`type Db = ${db}<${hkt}, ${schema}>;`);
       return;
     }
     case "mysql": {
       const db = w.useType("MySqlDatabase", "drizzle-orm/mysql-core");
       const hkt = w.useType("MySqlQueryResultHKT", "drizzle-orm/mysql-core");
       const prepared = w.useType("PreparedQueryHKTBase", "drizzle-orm/mysql-core");
-      w.line(`type Db = ${db}<${hkt}, ${prepared}, Record<string, unknown>>;`);
+      w.line(`type Db = ${db}<${hkt}, ${prepared}, ${schema}>;`);
       return;
     }
     case "sqlite": {
       const db = w.useType("BaseSQLiteDatabase", "drizzle-orm/sqlite-core");
-      w.line(`type Db = ${db}<"sync" | "async", unknown, Record<string, unknown>>;`);
+      w.line(`type Db = ${db}<"sync" | "async", unknown, ${schema}>;`);
       return;
     }
   }

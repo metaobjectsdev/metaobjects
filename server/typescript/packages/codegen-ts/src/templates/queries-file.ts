@@ -103,7 +103,7 @@ export function writeQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderContex
 
   const entityName = obj.name;
   writeHeader(w, obj);
-  writeDbType(w, ctx.dialect);
+  writeDbType(w, ctx.dialect, entityName === "Record");
   // The typed create inputs are spelled through the schemas (useSchemaInputType), so nothing
   // here names the `<Entity>Create` aliases — an owned copy of this import predating them still works.
   // #203 — an @autoSet entity additionally imports its preserving-shape schema and emits the
@@ -177,7 +177,7 @@ function writeProjectionQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderCon
   const entityName = obj.name;
   const viewVar = `${entityName.charAt(0).toLowerCase() + entityName.slice(1)}View`;
   writeHeader(w, obj, `${isReport(obj) ? "report" : "projection"} (read-only)`);
-  writeDbType(w, ctx.dialect);
+  writeDbType(w, ctx.dialect, entityName === "Record");
   const spec = entitySpecifier(obj, ctx);
   w.use(viewVar, spec);
   w.useType(entityName, spec);
@@ -186,8 +186,8 @@ function writeProjectionQueriesFile(w: TsWriter, obj: MetaObject, ctx: RenderCon
   if (hasByIdQuery(obj)) {
     sections.push(() => {
       const parts = pkPartsOf(obj, ctx);
-      const pkParams = parts.map((p) => `${p.fieldName}: ${p.tsType}`).join(", ");
-      const tenant = finderTenant(w, obj, ctx, ...parts.map((p) => p.fieldName));
+      const pkParams = parts.map((p) => `${p.paramName}: ${p.tsType}`).join(", ");
+      const tenant = finderTenant(w, obj, ctx, ...parts.map((p) => p.paramName));
       writeQueryBlock(w, ctx, obj, "findById", `export async function ${findByIdFnName(entityName)}(db: Db, ${tenant.param}${pkParams}): Promise<${entityName} | null> {`, () => {
         w.line(`const [row] = await db.select().from(${viewVar}).where(${tenant.and(pkWhereExpr(w, viewVar, parts), viewVar, "read")}).limit(1);`);
         w.line("return row ?? null;");
@@ -332,12 +332,12 @@ function writeTphQueriesFile(w: TsWriter, base: MetaObject, ctx: RenderContext):
   // ADR-0039: own — TPH discriminator, read own to identify the base level.
   const discField = base.ownAttr(OBJECT_ATTR_DISCRIMINATOR) as string;
   const parts = pkPartsOf(base, ctx);
-  const pkNames = parts.map((p) => p.fieldName);
-  const pkParams = parts.map((p) => `${p.fieldName}: ${p.tsType}`).join(", ");
+  const pkNames = parts.map((p) => p.paramName);
+  const pkParams = parts.map((p) => `${p.paramName}: ${p.tsType}`).join(", ");
   const pkArgs = pkNames.join(", ");
 
   writeHeader(w, base, "TPH discriminator base");
-  writeDbType(w, ctx.dialect);
+  writeDbType(w, ctx.dialect, baseName === "Record");
   const baseSpec = entitySpecifier(base, ctx);
   const table = w.use(ctx.collectionName(baseName), baseSpec);
   const baseType = w.useType(baseName, baseSpec);
@@ -380,7 +380,7 @@ function writeTphSubtypeFns(
   const { table, discField, parts, pkParams, pkArgs, byPk, colMap } = t;
   const pkField = parts[0]!.fieldName;
   const pkType = parts[0]!.tsType;
-  const pkNames = parts.map((p) => p.fieldName);
+  const pkNames = parts.map((p) => p.paramName);
   const remapped = Object.entries(colMap);
   const parseRow = (rowExpr: string, subSchema: string): string =>
     remapped.length === 0

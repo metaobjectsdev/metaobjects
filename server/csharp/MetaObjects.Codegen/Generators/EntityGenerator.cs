@@ -434,6 +434,7 @@ public class EntityGenerator : IGenerator
         // shape, which declares no Validate, and every property it carries is present on this
         // class (own or inherited through the base chain), so every effective rule is emitted here.
         var validate = isProjection ? null : PlanCrossFieldValidate(entity, validatingBase: null);
+        CSharpNaming.CheckPropertyCollisions(entity, entity.Fields(), ctx.Config);
         EmitClassHeader(w, entity, className, isProjection, pkFields, ctx);
         if (validate is not null) w.AddBaseType("IValidatableObject");
         using (w.Block("{"))
@@ -1023,6 +1024,7 @@ public class EntityGenerator : IGenerator
         XmlDocBuilder.WriteTo(w, vo);
         EmitClassAttributes(w, vo, className, ClassDeclarationKind.ValueObject, ctx);
         EmitClassDeclarationLine(w, vo, className, ClassDeclarationKind.ValueObject, ctx);
+        CSharpNaming.CheckPropertyCollisions(vo, vo.Fields(), ctx.Config);
         using (w.Block("{"))
         {
             foreach (var decl in CollectEnumDecls(vo))
@@ -1074,7 +1076,7 @@ public class EntityGenerator : IGenerator
     /// policy (or a document already keyed by the CLR name) decide instead.
     /// </summary>
     protected virtual IEnumerable<string> ValueObjectMemberAttributes(MetaObject vo, MetaField f, GenContext ctx) =>
-        [$"[JsonPropertyName(\"{f.Name}\")]"];
+        [$"[JsonPropertyName(\"{CSharpNaming.CSharpStringLiteral(f.Name)}\")]"];
 
     // Collects nested C# enum declarations for all enum-subtype fields on an object,
     // deduplicating by type name so two fields that extend the same abstract enum emit
@@ -1767,7 +1769,12 @@ public class EntityGenerator : IGenerator
     private void BeginMember(CsWriter w, MetaObject owner, MetaField field)
     {
         XmlDocBuilder.WriteTo(w, field);
-        if (_voLead is not { } lead) return;
+        if (_voLead is not { } lead)
+        {
+            if (CSharpNaming.IsAutoEscapedProperty(field, _config))
+                w.Line($"[{Fx}System.Text.Json.Serialization.JsonPropertyName(\"{CSharpNaming.CSharpStringLiteral(field.Name)}\")]");
+            return;
+        }
         _voLead = null;
         foreach (var line in ValueObjectMemberAttributes(lead.Vo, field, lead.Ctx))
             w.Line(line);

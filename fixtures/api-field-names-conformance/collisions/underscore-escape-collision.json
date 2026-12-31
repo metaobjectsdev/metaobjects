@@ -1,0 +1,16 @@
+{
+  "metadata.root": {
+    "package": "acme::collision",
+    "children": [
+      {
+        "object.value": {
+          "name": "UnderscoreCollision",
+          "children": [
+            { "field.string": { "name": "_links" } },
+            { "field.string": { "name": "links_" } }
+          ]
+        }
+      }
+    ]
+  }
+}

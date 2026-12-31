@@ -165,9 +165,10 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
                                 if (name in required) issues.add("invalid_type", listOf(name), "field '" + name + "' is required")
                                 continue
                             }
-                            val member = objectMapper.typeFactory.constructType(type.getDeclaredField(name).genericType)
+                            val property = if (name == "class") "class_" else if (name.all { it == '_' }) "field_" else name
+                            val member = objectMapper.typeFactory.constructType(type.getDeclaredField(property).genericType)
                             val value: Any? = issues.bind(name) { objectMapper.readValue<Any?>(objectMapper.treeAsTokens(node), member) }
-                            if (value != null) issues.addAt(validator.validateValue(type, name, value), name)
+                            if (value != null) issues.addAt(validator.validateValue(type, property, value), name)
                         }
                         throw ServiceRefusal(400, issues.addFailure(e).body())
                     }

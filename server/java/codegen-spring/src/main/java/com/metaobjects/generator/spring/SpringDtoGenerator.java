@@ -703,6 +703,7 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
         if (requestBodies.contains(entity.getName())) {
             w.line("@com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)");
         }
+        SpringNaming.checkRecordComponentCollisions(entity.getName(), fields);
         w.line("public record " + recordName + "(");
         // Filter ObjectField — see class javadoc. Same reason as the Kotlin port's
         // KotlinExposedTableGenerator scalar-only filter.

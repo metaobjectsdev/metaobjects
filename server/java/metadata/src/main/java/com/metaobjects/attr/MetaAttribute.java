@@ -306,7 +306,7 @@ public class MetaAttribute<T> extends MetaData implements DataTypeAware<T>, Meta
                 "attr",                     // Target type
                 "*",                        // Any subtype
                 "*",                        // Any name
-                "^[a-zA-Z][a-zA-Z0-9_]*$",  // Pattern
+                "^[a-zA-Z_][a-zA-Z0-9_]*$", // Pattern
                 false                       // Don't allow null (required)
             ));
 

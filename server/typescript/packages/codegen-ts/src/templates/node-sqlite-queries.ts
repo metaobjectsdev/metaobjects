@@ -31,8 +31,8 @@ import { effectivePackage } from "../docs-paths.js";
 import { enumValues } from "../enum-meta.js";
 import { flatSurfaceFields, flattenedMembersOf } from "../flattened.js";
 import {
-  collectionPascal, createFnName, deleteByIdFnName, findByIdFnName, findByKeyFnName, insertPreservingFnName, listFnName,
-  reverseFinderFnName, reverseFinderInFnName, tableNameFromEntity, TS_RESERVED_WORDS, updateFnName,
+  checkParamCollisions, collectionPascal, createFnName, deleteByIdFnName, findByIdFnName, findByKeyFnName, insertPreservingFnName, listFnName,
+  reverseFinderFnName, reverseFinderInFnName, safeParamName, tableNameFromEntity, updateFnName,
 } from "../naming.js";
 import { relativeModuleSpecifier } from "../import-path.js";
 import { pkInfoOf, subTypeToTsType } from "../pk-resolver.js";
@@ -442,7 +442,8 @@ function writeFindByKeys(w: TsWriter, surface: Surface, ctx: RenderContext, keye
     const fnName = findByKeyFnName(obj.name, fields);
     if (taken.has(fnName) || !fields.every((f) => columns.has(f))) continue;
     taken.add(fnName);
-    const key = fields.map((f) => ({ field: f, param: paramName(f), type: tsType(undefined, columns.get(f)!, ctx) }));
+    const params = checkParamCollisions(obj.name, fields, FINDER_LOCALS);
+    const key = fields.map((f) => ({ field: f, param: params.get(f)!, type: tsType(undefined, columns.get(f)!, ctx) }));
     writeFindOne(w, fnName, key, surface, support(keyed, ctx));
   }
 }
@@ -468,11 +469,6 @@ function writeFindOne(
 
 /** The names a finder's body declares. */
 const FINDER_LOCALS: ReadonlySet<string> = new Set(["db", "where", "row"]);
-
-/** A key field as a parameter name. */
-function paramName(field: string): string {
-  return FINDER_LOCALS.has(field) || TS_RESERVED_WORDS.has(field) ? `${field}Value` : field;
-}
 
 function rowKeyType(w: TsWriter, obj: MetaObject, supportSpec: string): string {
   const keys = primaryIdentityFieldNames(obj);
@@ -575,7 +571,9 @@ function writeReverseFinders(w: TsWriter, surface: Surface, ctx: RenderContext):
   for (const fk of reverseFksFor(obj)) {
     const db = w.useType("DatabaseSync", "node:sqlite");
     const key = fk.fkField;
-    const optsParam = key === "opts" ? "listOpts" : "opts";
+    const param = safeParamName(key, FINDER_LOCALS);
+    const pluralParam = safeParamName(`${key}s`, FINDER_LOCALS);
+    const optsParam = param === "opts" || pluralParam === "opts" ? "listOpts" : "opts";
     const target = fk.target === undefined ? undefined : pkInfoOf(fk.target);
     const type = subTypeToTsType(target?.fieldSubType ?? obj.findField(key)?.subType ?? FIELD_SUBTYPE_LONG);
     const body = (values: string): void => {
@@ -584,11 +582,11 @@ function writeReverseFinders(w: TsWriter, surface: Surface, ctx: RenderContext):
       w.line(`return ${w.use("decodeRows", s)}(${surface.rulesConst}, rows, (row) => ${surface.decode("row")}, ${optsParam}?.onBadRow);`);
     };
     w.blank();
-    w.block(`export function ${reverseFinderFnName(obj, key)}(db: ${db}, ${key}: ${type}, ${optsParam}?: ${listOpts}): ${obj.name}[] {`, () => body(key));
+    w.block(`export function ${reverseFinderFnName(obj, key)}(db: ${db}, ${param}: ${type}, ${optsParam}?: ${listOpts}): ${obj.name}[] {`, () => body(param));
     w.blank();
-    w.block(`export function ${reverseFinderInFnName(obj, key)}(db: ${db}, ${key}s: readonly ${type}[], ${optsParam}?: ${listOpts}): ${obj.name}[] {`, () => {
-      w.block(`if (${key}s.length === 0) {`, () => w.line("return [];"));
-      body(`...${key}s`);
+    w.block(`export function ${reverseFinderInFnName(obj, key)}(db: ${db}, ${pluralParam}: readonly ${type}[], ${optsParam}?: ${listOpts}): ${obj.name}[] {`, () => {
+      w.block(`if (${pluralParam}.length === 0) {`, () => w.line("return [];"));
+      body(`...${pluralParam}`);
     });
   }
 }

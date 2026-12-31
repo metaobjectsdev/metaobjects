@@ -37,11 +37,13 @@
 //! Not generated yet: clients for `object.projection` and `object.report` routes, and the
 //! report export.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use metaobjects_codegen::emitted::CLIENT_TRANSPORT_RS;
-use metaobjects_codegen::generator::{EmittedFile, GenContext, GenError, Generator};
-use metaobjects_codegen::names::{literal, pascal, snake};
+use metaobjects_codegen::generator::{
+    ERR_NAME_COLLISION, EmittedFile, GenContext, GenError, Generator,
+};
+use metaobjects_codegen::names::{literal, snake, type_ident};
 use metaobjects_codegen::plan::{
     CLIENT_CRATE, CLIENT_SUFFIX, CratePlan, FieldPlan, Plan, Route, SUPPORT_CRATE, StructPlan, Ty,
     dep_spec,
@@ -493,13 +495,21 @@ pub fn query_items(
     })?);
     if s.has_sort() {
         let sort = s.sort_name();
-        // Two fields that differ only in case would be one variant; the wire name decides.
-        let mut seen = BTreeSet::new();
-        let variants: Vec<(String, &FieldPlan)> = s
-            .sortable()
-            .map(|f| (pascal(&f.wire), f))
-            .filter(|(variant, _)| seen.insert(variant.clone()))
-            .collect();
+        let mut seen: BTreeMap<String, &str> = BTreeMap::new();
+        let mut variants: Vec<(String, &FieldPlan)> = Vec::new();
+        for f in s.sortable() {
+            let variant = type_ident(&f.wire);
+            if let Some(prev) = seen.insert(variant.clone(), &f.wire) {
+                return Err(GenError::new(
+                    ERR_NAME_COLLISION,
+                    format!(
+                        "{}: sortable fields '{prev}' and '{}' both become the sort variant {sort}::{variant}. Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out.",
+                        s.name, f.wire
+                    ),
+                ));
+            }
+            variants.push((variant, f));
+        }
         items.push(item(|w| {
             w.prose(&format!(
                 "The fields of `{}` a list can be sorted on.",

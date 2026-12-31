@@ -210,6 +210,7 @@ public class SpringValueObjectGenerator extends MultiFileDirectGeneratorBase<Met
         if (requestBodies.contains(vo.getName())) {
             w.line("@com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)");
         }
+        SpringNaming.checkRecordComponentCollisions(vo.getName(), fields);
         w.line("public record " + recordName + "(");
         List<String[]> components = new ArrayList<>(fields.size());
         w.deeper(1, () -> {

@@ -778,9 +778,10 @@ public object KotlinGenUtil {
         exposedApi: ExposedApi = ExposedApi.V0,
     ): String {
         val column = "$table.${KotlinNaming.safeColumnProperty(field.name, exposedApi)}"
+        val prop = KotlinNaming.propertyIdent(field.name)
         val mayBeAbsent = isDatabaseFilled(field) && isNullableShapeProperty(field)
-        return if (mayBeAbsent) "dto.${field.name}?.let { value -> $stmt[$column] = value }"
-        else "$stmt[$column] = dto.${field.name}"
+        return if (mayBeAbsent) "dto.$prop?.let { value -> $stmt[$column] = value }"
+        else "$stmt[$column] = dto.$prop"
     }
 
     /**

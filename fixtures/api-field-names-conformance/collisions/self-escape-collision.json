@@ -1,0 +1,16 @@
+{
+  "metadata.root": {
+    "package": "acme::collision",
+    "children": [
+      {
+        "object.value": {
+          "name": "RustEscapeCollision",
+          "children": [
+            { "field.string": { "name": "self" } },
+            { "field.string": { "name": "self_" } }
+          ]
+        }
+      }
+    ]
+  }
+}

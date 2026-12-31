@@ -19,7 +19,7 @@ use crate::layers::rules::{
     EntityNames, RULES_SUFFIX, RulesCrate, crud_permission_name, rules_crates_in,
 };
 use crate::layers::store::{StoredCrate, StoredEntity, stored_crates_in};
-use crate::names::{pascal, snake, type_ident};
+use crate::names::{field_ident, pascal, snake, type_ident};
 use crate::plan::{Plan, Presence, ProvidedStructPlan, StructPlan};
 use crate::writer::item;
 
@@ -286,7 +286,7 @@ fn moves_of(
             .fields
             .iter()
             .find(|f| f.wire == l.names.field)
-            .map_or_else(|| snake(&l.names.field), |f| f.ident.clone());
+            .map_or_else(|| field_ident(&l.names.field), |f| f.ident.clone());
         for (t, variant) in l.names.transitions.iter().zip(&l.transitions) {
             if !wanted(&t.name) {
                 continue;
