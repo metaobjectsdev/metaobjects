@@ -26,7 +26,7 @@ import {
 } from "./constants.js";
 import { cmp, local, placesRead, railwayProjects, RELEASE_VARIABLES, shellWord as sh, skillName, type Project, type RailwayEnvironment, type Service } from "./plan.js";
 import { renderRailwayTs } from "./railway-ts.js";
-import { ROLLBACK_ARGS, ROLLBACK_FLAGS_SH, rollbackBody, UNDER_WAY } from "./rollback.js";
+import { RELEASES_SH, ROLLBACK_ARGS, ROLLBACK_FLAGS_SH, rollbackBody, UNDER_WAY } from "./rollback.js";
 
 /** One file, its path relative to the generator's output directory. */
 export interface RailwayFile {
@@ -694,29 +694,20 @@ can_go_back() {
   # shellcheck disable=SC2016 # $id is GraphQL's own
   railway api 'query deployment($id: String!) { deployment(id: $id) { canRollback } }' --raw-var "id=$1" | jq -e '.data.deployment.canRollback == true' >/dev/null
 }
-# newest_healthy <deployments json>: id of the newest deployment whose release did not fail
-newest_healthy() {
-  jq -r '
-    sort_by(.createdAt? // "") | reverse
-    | map(
-        ([.meta // {} | .. | strings | capture("^(?<version>[^\\s]+), commit (?<commit>[0-9a-f]{40,64})$")][0]) as $ours
-        | ($ours.commit // .meta.commitHash? // "") as $commit
-        | {
-            id: (.id? // ""),
-            status,
-            release: (if $commit != "" then $commit else .meta.image? // .id? // "" end),
-            failed: (.status == "FAILED" or .status == "CRASHED" or (.meta.failedReason? // "") != "")
-          }
-      ) as $all
-    | (reduce ($all | reverse)[] as $d ({}; if has($d.release) then . else .[$d.release] = $d.failed end)) as $firstFailed
-    | (reduce $all[] as $d ({}; if has($d.release) then . else .[$d.release] = $d.failed end)) as $latestFailed
-    | [$all[] | select(
-        .id != ""
-        and (.status == "SUCCESS" or .status == "SLEEPING" or .status == "REMOVED" or .status == "REMOVING")
-        and (.failed | not)
-        and ($firstFailed[.release] | not)
-        and ($latestFailed[.release] | not)
-      ) | .id][0] // empty' <<<"$1"
+${RELEASES_SH}
+# to_start <releases>: when nothing serves, sets how, goal and the release to start. One that crashed or
+# failed is deployed again; after "stop" it is the newest release that was healthy.
+to_start() {
+  local status pick
+  while IFS=$'\t' read -r goal status _ release version commit _ pick; do
+    case "$status" in
+      CRASHED | FAILED) how=redeploy; return ;;
+      SLEEPING) break ;;
+    esac
+  done <<<"$1"
+  while IFS=$'\t' read -r goal status _ release version commit _ pick; do
+    if [ "$pick" = 1 ]; then how=rollback; return; fi
+  done <<<"$1"
 }
 RESTART_TIMEOUT="~{RESTART_TIMEOUT:-30}"
 # run_limited <seconds> <command...>: runs a command with a time limit; exits 124 if it did not return
@@ -795,7 +786,7 @@ case "$verb" in
     ;;
   start | restart)
     for i in "~{chosen[@]}"; do
-      name="~{NAMES[$i]}"
+      name="~{NAMES[$i]}" how="" started="" up=1
       json="$(deployments_json "$name")" || { row "$name" unknown "Railway did not list its deployments"; code=1; continue; }
       all="$(jq -r 'sort_by(.createdAt? // "") | reverse | .[].status' <<<"$json")" || { row "$name" unknown "Railway did not list its deployments"; code=1; continue; }
       if [ -z "$all" ]; then
@@ -806,19 +797,25 @@ case "$verb" in
         case "~{all%%$'\n'*}" in
           ${UNDER_WAY}) ;;
           *)
-            goal="$(newest_healthy "$json")"
-            if [ -z "$goal" ]; then
+            releases="$(judged <<<"$json")" || { row "$name" unknown "Railway did not list its deployments"; code=1; continue; }
+            to_start "$releases"
+            if [ -z "$how" ]; then
               row "$name" stopped "no healthy release to start: run deploy.sh"
               code=1
               continue
             fi
-            if ! can_go_back "$goal"; then
-              row "$name" stopped "Railway no longer keeps the image of its newest healthy release: run deploy.sh"
-              code=1
-              continue
+            started="$(title)"
+            if [ "$how" = redeploy ]; then
+              railway redeploy --service "$name" --yes >/dev/null || { row "$name" stopped "Railway did not start $started again: bash rollback.sh $ENVIRONMENT --list --service $name names what to go back to"; code=1; continue; }
+            else
+              if ! can_go_back "$goal"; then
+                row "$name" stopped "Railway no longer keeps the image of its newest healthy release, $started: run deploy.sh"
+                code=1
+                continue
+              fi
+              # shellcheck disable=SC2016 # $id is GraphQL's own
+              railway api 'mutation deploymentRollback($id: String!) { deploymentRollback(id: $id) }' --raw-var "id=$goal" | jq -e '.data.deploymentRollback == true' >/dev/null || { row "$name" stopped "Railway did not start $started"; code=1; continue; }
             fi
-            # shellcheck disable=SC2016 # $id is GraphQL's own
-            railway api 'mutation deploymentRollback($id: String!) { deploymentRollback(id: $id) }' --raw-var "id=$goal" | jq -e '.data.deploymentRollback == true' >/dev/null || { row "$name" stopped "Railway did not start it"; code=1; continue; }
             ;;
         esac
       elif [ "$verb" = restart ] && [ "~{KINDS[$i]}" = service ]; then
@@ -834,10 +831,11 @@ case "$verb" in
       fi
       deadline=$((SECONDS + ~{LIMITS[$i]}))
       until line="$(report "$i")"; do
-        [ "$SECONDS" -lt "$deadline" ] || { code=1; break; }
+        [ "$SECONDS" -lt "$deadline" ] || { code=1 up=0; break; }
         sleep 5
       done
-      printf '%s\n' "$line"
+      printf '%s%s\n' "$line" "~{started:+, started $started}"
+      if [ "$up" = 0 ] && [ "$how" = redeploy ]; then echo "control: $name: $started did not come up: bash rollback.sh $ENVIRONMENT --list --service $name names what to go back to" >&2; fi
     done
     ;;
 esac
@@ -897,7 +895,7 @@ function rollbackSh(project: Project, dir: string): string {
       [
         "Goes back to an earlier release of one service: Railway starts the image it kept of it, with the",
         "variables it had then, and builds nothing. With no version it takes the release before the running",
-        "one that did not fail (skipping crashed ones and removed ones with meta.failedReason); `--list` shows them. A project with several services needs --service. Exit 0: the older release",
+        "one that was healthy and whose latest deployment did not fail; `--list` shows them. A project with several services needs --service. Exit 0: the older release",
         "runs and is healthy. 1: it does not, or there is none. 2: wrong use.",
         ROLLBACK_NOTE,
         "",
@@ -987,7 +985,7 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
           "",
           `\`${script(FILE_CONTROL)} <environment> start|stop|restart|pause|resume|status|logs [<service>] [--follow]\`. \`status\` and \`logs\``,
           "only read. It exits 0 when the services run and are healthy or the word worked, 1 when not, 2 for wrong use.",
-          "After `stop` and `start`, look at `status`. A push to a connected branch deploys a stopped service again.",
+          "After `stop` and `start`, look at `status`. `start` and `restart` deploy a crashed or failed release again, never an older one. A push to a connected branch deploys a stopped service again.",
           "",
         ]),
     ...(names.length === 0
@@ -996,7 +994,7 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
           `## ${ROLLBACK_SECTION}`,
           "",
           `\`${script(FILE_ROLLBACK)} <environment>${names.length === 1 ? "" : " --service <service>"}\` starts the release before the running one again and waits`,
-          "until it is healthy; one that failed (including a crashed deployment, or a removed one with `meta.failedReason`) is not chosen. `--list` shows the releases Railway lists; name one by its version, its commit or its id",
+          "until it is healthy; one that was never healthy, or whose latest deployment failed, is not chosen. `--list` shows what there is to go back to; name one by its version, its commit or its id",
           "to go back to it. Railway keeps an old image for some hours or days, by your plan",
           "(https://docs.railway.com/pricing/plans#image-retention-policy). For an older release, check out its commit",
           `and run \`${FILE_DEPLOY}\`, or for an image set its tag and run \`${FILE_DEPLOY}\`.`,

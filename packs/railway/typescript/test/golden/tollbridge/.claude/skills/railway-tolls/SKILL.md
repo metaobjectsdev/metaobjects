@@ -44,12 +44,12 @@ them. To change a deployment, change those and run `meta gen`, never the generat
 
 `bash deploy/railway/tolls/control.sh <environment> start|stop|restart|pause|resume|status|logs [<service>] [--follow]`. `status` and `logs`
 only read. It exits 0 when the services run and are healthy or the word worked, 1 when not, 2 for wrong use.
-After `stop` and `start`, look at `status`. A push to a connected branch deploys a stopped service again.
+After `stop` and `start`, look at `status`. `start` and `restart` deploy a crashed or failed release again, never an older one. A push to a connected branch deploys a stopped service again.
 
 ## Go back a version
 
 `bash deploy/railway/tolls/rollback.sh <environment> --service <service>` starts the release before the running one again and waits
-until it is healthy; one that failed (including a crashed deployment, or a removed one with `meta.failedReason`) is not chosen. `--list` shows the releases Railway lists; name one by its version, its commit or its id
+until it is healthy; one that was never healthy, or whose latest deployment failed, is not chosen. `--list` shows what there is to go back to; name one by its version, its commit or its id
 to go back to it. Railway keeps an old image for some hours or days, by your plan
 (https://docs.railway.com/pricing/plans#image-retention-policy). For an older release, check out its commit
 and run `deploy.sh`, or for an image set its tag and run `deploy.sh`.

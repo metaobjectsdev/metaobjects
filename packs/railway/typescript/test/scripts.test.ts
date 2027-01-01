@@ -54,10 +54,13 @@ case "$1 $2" in
     fi ;;
   "redeploy --service")
     if [ -e "$STATE/$3.json" ]; then
-      if ! jq -e 'any(.[]; .status == "SUCCESS")' "$STATE/$3.json" >/dev/null; then
+      if ! jq -e 'any(.[]; .status != "REMOVED")' "$STATE/$3.json" >/dev/null; then
         echo "No deployment found for service" >&2; exit 1
       fi
-    elif [ -e "$STATE/$3" ] && [ "$(cat "$STATE/$3")" != SUCCESS ]; then
+      jq --arg status "\${ROLLED:-SUCCESS}" '
+        (sort_by(.createdAt) | reverse) as $all
+        | [first($all[] | select(.status != "REMOVED")) | . + {id: (.id + "-again"), status: $status, createdAt: "2026-02-\\(($all | length) + 10)T00:00:00Z"}] + $all' "$STATE/$3.json" > "$STATE/$3.json.new" && mv "$STATE/$3.json.new" "$STATE/$3.json"
+    elif [ -e "$STATE/$3" ] && { [ "$(cat "$STATE/$3")" = REMOVED ] || [ "$(cat "$STATE/$3")" = NONE ]; }; then
       echo "No deployment found for service" >&2; exit 1
     else
       printf SUCCESS > "$STATE/$3"
@@ -598,15 +601,6 @@ describe("control.sh", () => {
     expect(skipped.status).toBe(0);
     expect(skipped.calls.some((c) => c.includes("deploymentRollback") && c.includes("id=dep-1"))).toBe(true);
 
-    // A crashed deployment with no failedReason is not started either.
-    writeHistory([
-      { id: "dep-3", status: "CRASHED", createdAt: "2026-01-03T00:00:00Z", meta: { cliMessage: `1.3.0, commit ${c3}` } },
-      { id: "dep-1", status: "REMOVED", createdAt: "2026-01-01T00:00:00Z", meta: { cliMessage: `1.1.0, commit ${c1}` } },
-    ]);
-    const uncrashed = control(["production", "start", "console"]);
-    expect(uncrashed.status).toBe(0);
-    expect(uncrashed.calls.some((c) => c.includes("deploymentRollback") && c.includes("id=dep-1"))).toBe(true);
-
     // 3. Only failed deployments -> clear message, exit 1.
     writeHistory([
       { id: "dep-3", status: "REMOVED", createdAt: "2026-01-03T00:00:00Z", meta: { cliMessage: `1.3.0, commit ${c3}`, failedReason: "The deploy failed to start." } },
@@ -624,6 +618,39 @@ describe("control.sh", () => {
     expect(gone.status).toBe(1);
     expect(gone.output).toContain("no longer keeps the image");
   });
+  test("a crashed release is deployed again, never an older one, and one that does not come up names rollback.sh", () => {
+    const at = (n: number, status: string, meta: Record<string, unknown> = {}): Record<string, unknown> => ({ id: `dep-${n}`, status, createdAt: `2026-01-0${n}T00:00:00Z`, meta: { cliMessage: `1.${n}.0, commit ${String(n).repeat(40)}`, ...meta } });
+    const write = (rows: readonly Record<string, unknown>[]): void => writeFileSync(join(dir, "state", "console.json"), JSON.stringify(rows));
+    const acted = (r: Run): string[] => r.calls.filter((c) => c.startsWith("railway redeploy") || c.includes("mutation"));
+
+    for (const verb of ["restart", "start"]) {
+      write([at(3, "CRASHED"), at(1, "REMOVED")]);
+      const r = control(["production", verb, "console"]);
+      expect({ status: r.status, acted: acted(r) }).toEqual({ status: 0, acted: ["railway redeploy --service console --yes"] });
+      expect(r.output).toMatch(/console +running +health ok, started 1\.3\.0 \(commit 333333333333\)/);
+    }
+
+    write([at(3, "CRASHED"), at(1, "REMOVED")]);
+    const fast = join(dir, "fast-crash");
+    cpSync(join(dir, SIGNALS), fast, { recursive: true });
+    writeFileSync(join(fast, "control.sh"), readFileSync(join(fast, "control.sh"), "utf8").replace("has console service 120 ", "has console service 1 "));
+    const down = run("fast-crash", "control.sh", ["production", "start", "console"], { ROLLED: "CRASHED" }, 5000);
+    expect({ status: down.status, acted: acted(down) }).toEqual({ status: 1, acted: ["railway redeploy --service console --yes"] });
+    expect(down.output).toContain("1.3.0 (commit 333333333333) did not come up: bash rollback.sh production --list --service console");
+  }, 15_000);
+
+  test("after stop, a release whose first deployment failed and whose redeploy served is started", () => {
+    const commit = "d".repeat(40);
+    writeFileSync(join(dir, "state", "console.json"), JSON.stringify([
+      { id: "dep-2", status: "REMOVED", createdAt: "2026-01-02T00:00:00Z", meta: { cliMessage: `1.2.0, commit ${commit}` } },
+      { id: "dep-1", status: "REMOVED", createdAt: "2026-01-01T00:00:00Z", meta: { cliMessage: `1.2.0, commit ${commit}`, failedReason: "The deploy failed to start." } },
+    ]));
+    const r = control(["production", "start", "console"]);
+    expect(r.status).toBe(0);
+    expect(r.calls.some((c) => c.includes("mutation") && c.endsWith("id=dep-2"))).toBe(true);
+    expect(r.output).toContain("started 1.2.0 (commit dddddddddddd)");
+  });
+
   test("restart imposes a time limit on a hanging railway restart, then checks the health page and reports what it found", () => {
     // 1. railway restart hangs, health page answers -> returns promptly, checks health, exits 0.
     const ok = run(SIGNALS, "control.sh", ["production", "restart", "console"], { RESTART_HANG: "1", RESTART_TIMEOUT: "1" }, 5000);
@@ -791,7 +818,7 @@ describe("rollback.sh", () => {
     ]);
   });
 
-  test("skips a removed deployment with meta.failedReason and a release whose first deployment failed, in rollback and --list", () => {
+  test("skips a release that was never healthy, also after a rollback to it, in rollback and --list", () => {
     const failedMeta = (n: number, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
       reason: "deploy",
       cliMessage: `1.${n}.0, commit ${COMMITS[n - 1]!}`,
@@ -813,11 +840,10 @@ describe("rollback.sh", () => {
     const r1 = back(KIOSK);
     expect({ status: r1.status, to: wentTo(r1) }).toEqual({ status: 0, to: ["id-1"] });
 
-    // A rollback copies the note; judge a release by its first deployment too:
-    // even if a later REMOVED deployment of release 2 has no failedReason, release 2's first deployment failed.
+    // A rollback to the failed release copies the note, so it does not make the release healthy.
     lists("tolls-kiosk", [
       { id: "id-4", status: "SUCCESS", createdAt: "2026-01-04T00:00:00Z", meta: { reason: "deploy", cliMessage: `1.3.0, commit ${COMMITS[2]!}` } },
-      { id: "id-3", status: "REMOVED", createdAt: "2026-01-03T00:00:00Z", meta: { reason: "rollback", cliMessage: `1.2.0, commit ${COMMITS[1]!}` } },
+      { id: "id-3", status: "REMOVED", createdAt: "2026-01-03T00:00:00Z", meta: failedMeta(2, { reason: "rollback" }) },
       { id: "id-2", status: "REMOVED", createdAt: "2026-01-02T00:00:00Z", meta: failedMeta(2) },
       upload(1, "REMOVED"),
     ]);
@@ -826,6 +852,27 @@ describe("rollback.sh", () => {
     expect(list2.output).not.toContain("1.2.0");
     const r2 = back(KIOSK);
     expect({ status: r2.status, to: wentTo(r2) }).toEqual({ status: 0, to: ["id-1"] });
+  });
+
+  test("a release whose first deployment failed and whose redeploy served can be gone back to", () => {
+    lists("tolls-kiosk", [
+      upload(3, "SUCCESS"),
+      { ...upload(2, "REMOVED"), id: "id-2-again", createdAt: "2026-01-02T01:00:00Z" },
+      { ...upload(2, "REMOVED"), meta: { ...upload(2, "REMOVED").meta, failedReason: "The deploy failed to start." } },
+      upload(1, "REMOVED"),
+    ]);
+    expect(back(["--list", ...KIOSK]).output).toContain("id-2-again");
+    expect(wentTo(back(KIOSK))).toEqual(["id-2-again"]);
+  });
+
+  test("naming the crashed running release says that it is in place, and changes nothing", () => {
+    lists("tolls-kiosk", [upload(3, "CRASHED"), upload(2, "REMOVED")]);
+    expect(back(["--list", ...KIOSK]).output).toContain("id-3, running");
+    for (const wanted of ["1.3.0", "id-3", COMMITS[2].slice(0, 7)]) {
+      const r = back([wanted, ...KIOSK]);
+      expect({ status: r.status, to: wentTo(r) }).toEqual({ status: 0, to: [] });
+      expect(r.output).toContain("1.3.0 (commit cccccccccccc) is the release in place: nothing was changed. bash control.sh production restart tolls-kiosk starts it again.");
+    }
   });
 
   test("never goes back to a crashed deployment, and does not list one as a release to go to", () => {

@@ -164,14 +164,14 @@ services run and are healthy or the word worked, 1 that they do not, 2 wrong use
 the service again, and a schedule cannot be switched off. `unexpressed.md` names each process marked `@pausable`.
 
 Tried on Railway: `stop`, `status` and `logs` work. `start` after `stop` (using `deploymentRollback`
-on the newest healthy release) and `restart`'s time limit have been tested against stand-ins only
-and not yet re-run on Railway.
+on the newest healthy release), `start` of a crashed or failed release (using `railway redeploy`) and
+`restart`'s time limit have been tested against stand-ins only and not yet re-run on Railway.
 
 | Word | Runs | Notes |
 |---|---|---|
 | `stop` | [`railway down`](https://docs.railway.com/cli/down), which removes the latest successful deployment | No older deployment takes its place; the address answers 404 |
-| `start` | [`deploymentRollback`](https://docs.railway.com/deployments/deployment-actions#rollback) on the newest healthy release, when nothing serves | Not yet re-run on Railway; if Railway no longer keeps the image, run `deploy.sh <environment> --redeploy` |
-| `restart` | [`railway restart`](https://docs.railway.com/cli/restart) with a time limit (default 30 s, `RESTART_TIMEOUT`), then checks the health page | CLI 5.91.2 did not return after restarting the process; the time limit has not yet been re-run on Railway |
+| `start` | When nothing serves: `railway redeploy` of a release that crashed or failed, the same one and never an older one; after `stop`, [`deploymentRollback`](https://docs.railway.com/deployments/deployment-actions#rollback) on the newest healthy release. It names the release it started | Not yet re-run on Railway; if Railway no longer keeps the image, run `deploy.sh <environment> --redeploy` |
+| `restart` | [`railway restart`](https://docs.railway.com/cli/restart) with a time limit (default 30 s, `RESTART_TIMEOUT`), then checks the health page; as `start` when nothing serves | CLI 5.91.2 did not return after restarting the process; the time limit has not yet been re-run on Railway |
 | `status` | [`railway deployment list`](https://docs.railway.com/cli/deployment), then the health page of each public service | |
 | `logs` | [`railway logs`](https://docs.railway.com/cli/logs); `--follow` takes one service at a time | |
 
@@ -187,7 +187,7 @@ and not yet re-run on Railway.
 ## Go back a version
 
 - With only the environment, it starts the release before the running one; again goes further back.
-- `--list` shows the releases Railway lists, and which one runs.
+- `--list` shows the release that runs, and those there are to go back to.
 - `<version>` is also a commit, or the id Railway gives the deployment.
 
 ```bash
@@ -196,8 +196,9 @@ bash rollback.sh <environment> --list
 bash rollback.sh <environment> <version>
 ```
 
-With no name it starts the newest release that ran before the running one first did and did not fail
-(skipping crashed deployments, deployments with `meta.failedReason` and releases whose first deployment failed).
+With no name it starts the newest release that ran before the running one first did, was healthy, and whose latest
+deployment did not fail. A release was healthy when one of its deployments runs or sleeps, or was removed without
+`meta.failedReason`; a crashed or failed deployment does not show that, and does not undo it.
 A `deploy.sh` of an older commit looks the same to Railway as a rollback to it, so the releases deployed in between are
 not chosen: name one to go to it.
 
@@ -226,8 +227,9 @@ a migration that renames or drops something. If the older release cannot use the
 volume on an app, scheduled jobs, Redis, several apps in one project, going back over a changed
 table — and the fixes from the trial (`deploy.sh --first` moving a newly created empty database to a
 `region`, `rollback.sh` skipping removed deployments with `meta.failedReason`, `control.sh start`
-after `stop`, `control.sh restart`'s time limit, and `provision.sh` printing the last SSH error),
-which have been tested against stand-ins only.
+after `stop` or a crash, `control.sh restart`'s time limit, and `provision.sh` printing the last SSH error),
+which have been tested against stand-ins only. Also unproven: whether `railway redeploy` copies
+`meta.failedReason` from the deployment before.
 
 ## Schedules
 
