@@ -10,7 +10,7 @@ import { SETTINGS_INPUT, SYSTEMD_SETTINGS_KEYS, type SystemdWriteMode } from "./
 export interface SystemdGeneratorOptions {
   /** The directory the tree is written under, relative to the output directory. Default: none. */
   readonly dir?: string;
-  /** `tree` (the default) writes everything. `job-units` writes only each scheduled job's .service and .timer, for a project that deploys itself. */
+  /** `tree` (the default) writes everything. `units` writes only each app's .service and .timer, and `job-units` only a scheduled job's, for a project that deploys itself. */
   readonly write?: SystemdWriteMode;
 }
 

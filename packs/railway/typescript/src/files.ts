@@ -268,7 +268,7 @@ function provisionSh(project: Project, dir: string): string {
 function syncSecretsSh(project: Project, dir: string): string {
   const s: Script = { project, file: FILE_SYNC_SECRETS, dir, args: "<environment> [--dry-run]" };
   const keysAxi = reader(project) === READER_KEYS_AXI;
-  const files = filled("sync-secrets", project, copyPlaces, '[ "$DRY_RUN" != 1 ]');
+  const files = filled("sync-secrets", project, copyPlaces);
   return text([
     ...head(
       s,
@@ -311,6 +311,7 @@ function syncSecretsSh(project: Project, dir: string): string {
       : [
           "# copy <KEY> <service> <railway environment> <VARIABLE>",
           "copy() {",
+          ...(files.length === 0 ? [] : ['  if [ "$DRY_RUN" = 1 ] && [ -z "${!1:-}" ]; then echo "would stop at $1: it is not set, and the app needs it"; return; fi']),
           '  if [ "$DRY_RUN" = 1 ]; then echo "would copy $1 from the environment to $4 on service $2 ($3)"; return; fi',
           '  [ -n "${!1:-}" ] || { echo "sync-secrets: $1 is not set in the environment" >&2; exit 1; }',
           `  printf %s "\${!1}" | railway variable set "$4" --stdin --service "$2" --environment "$3" --skip-deploys >/dev/null`,
@@ -321,7 +322,7 @@ function syncSecretsSh(project: Project, dir: string): string {
                 "",
                 "# copy_if_set <KEY> <service> <railway environment> <VARIABLE>: for a key the app starts without",
                 "copy_if_set() {",
-                `  if ${files.length === 0 ? "" : '[ "$DRY_RUN" = 1 ] || '}[ -n "\${!1:-}" ]; then copy "$@"; else echo "skipped $1 for service $2 ($3): it is not set, and the app starts without it. What Railway has stays"; fi`,
+                `  if [ -n "\${!1:-}" ]; then copy "$@"; else echo "skipped $1 for service $2 ($3): it is not set, and the app starts without it. What Railway has stays"; fi`,
                 "}",
               ]
             : []),

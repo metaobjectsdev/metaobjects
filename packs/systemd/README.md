@@ -44,6 +44,7 @@ export default defineConfig({ providers: [deliveryProvider, systemdProvider], ge
 | app `tag`, `digest` | The image's tag, or its exact digest (`sha256:…`), for a `build.image`. The digest wins |
 | app `requireReleaseTag`, `requireImageDigest` | Stricter rules for production: [what production refuses](../delivery/README.md#what-production-refuses) |
 | app `consumerGroup` | Overrides the derived `<system>.<app>` consumer group name |
+| app `loadCredentials`, `lockdown`, `protections`, `memoryMax` and ten more | What else its units say: [private files, protections, limits and timers](#private-files-protections-limits-and-timers) |
 
 `host`, `scope` and `installRoot` have no default: a target without one is refused
 (`ERR_SYSTEMD_SETTING`). `systemdFiles()` declares the settings keys this pack reads
@@ -184,23 +185,99 @@ release carries, and then becomes the app's own command
 - **A store that is not up yet is asked again** every 5 seconds, for as long as it takes. A process with no health check
   has to stay up for 15 seconds instead of 5 for a deployment to pass.
 
-## Only the timer and service
+## Private files, protections, limits and timers
 
-For a project that handles its own deployment and wants only the scheduled jobs' systemd units,
-pass `write: "job-units"`:
+A unit written by hand often says more than how to start the app: what the process may not touch, how much
+memory it gets, which private file it is handed. These settings of an app write the same lines, so nothing has to be
+added beside the generated files. Each is off until you set it, and an app that sets none gets the files it had.
 
-```ts
-export default defineConfig({ providers: [deliveryProvider, systemdProvider], generators: [systemdFiles({ write: "job-units" })] });
+```jsonc
+// .metaobjects/settings.json, under environments.Production.apps
+"lighthouse::Beacon.api": {
+  "user": "beacon",
+  "loadCredentials": "store.json:/etc/beacon/store.json",
+  "lockdown": true,
+  "protections": "StateDirectory=beacon; MemoryDenyWriteExecute=yes",
+  "memoryHigh": "400M",
+  "memoryMax": "512M",
+  "startAfter": "postgresql.service",
+  "restartSeconds": 5,
+  "restartLimitCount": 5,
+  "restartLimitSeconds": 300
+},
+"lighthouse::Beacon.tidy": { "user": "beacon", "catchUpMissed": true }
 ```
 
-This writes only `<app>.service` and `<app>.timer` under each scheduled job's `release/units/`
+| Setting | Means | In the unit |
+|---|---|---|
+| `loadCredentials` | Private files systemd hands to the app, each `<name>:<file on the host>`, with spaces between. Root owns the file, and the app reads a copy at `$CREDENTIALS_DIRECTORY/<name>`. `deploy.sh` stops when a file is missing or others can read it | `LoadCredential=` |
+| `lockdown` | `true`: the process may not write to the system, see home directories, other processes or devices, gain rights, or make unusual system calls. It may still use the network | 21 lines, listed below |
+| `protections` | Single protections, `<Directive>=<value>` with `;` between. One that `lockdown` writes too replaces that line | as given |
+| `memoryHigh`, `memoryMax` | Above the first the app is slowed down, above the second it is ended: `"512M"`, or a share of the host's memory such as `"25%"` | `MemoryHigh=`, `MemoryMax=` |
+| `startAfter` | Units of the same machine that start first at a boot, such as the database's. The order alone: the app also runs without them | `After=` |
+| `restartSeconds` | How long systemd waits before it starts an ended process again: 2 unless set, 5 with `loadKeys` | `RestartSec=` |
+| `restartLimitCount`, `restartLimitSeconds` | So many starts in so many seconds, and systemd leaves the process stopped. Set both | `StartLimitBurst=`, `StartLimitIntervalSec=` |
+| `repeatEvery` | For a job with no `@schedule`: it starts again so long after its last start, such as `"15min"` (`s`, `min`, `h` or `d`) | `OnUnitActiveSec=` |
+| `repeatFirstAfter` | The first run, so long after a boot; `repeatEvery` unless set | `OnActiveSec=` |
+| `catchUpMissed` | `true`, for a job with a `@schedule`: a run missed while the host was off is made up when it is on again, once | `Persistent=true` |
+| `workingDirectory`, `environmentFile` | Where the app is, and its file of variables, when your project puts it there itself. Only with [units alone](#only-the-units) | `WorkingDirectory=`, `EnvironmentFile=` |
+
+**A job's or service's own login to the key store** can be one of the private files. Name it as the login's variable, as in
+`"loadCredentials": "KEYS_VAULT_CLIENT_SECRET:/etc/beacon/login"` beside `"loadKeys": true`. The start script signs in with it,
+`app.env` need not hold it, and the app never sees it.
+
+**What `lockdown` writes**: `NoNewPrivileges=yes`, an empty `CapabilityBoundingSet=`, `ProtectSystem=strict`, `ProtectHome=yes`,
+`PrivateTmp=yes`, `PrivateDevices=yes`, `ProtectProc=invisible`, `ProtectHostname=`, `ProtectClock=`, `ProtectKernelTunables=`, `ProtectKernelModules=`,
+`ProtectKernelLogs=` and `ProtectControlGroups=yes`, `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK`, `RestrictNamespaces=`,
+`RestrictRealtime=`, `RestrictSUIDSGID=` and `LockPersonality=yes`, `SystemCallArchitectures=native`, `SystemCallFilter=@system-service` and
+`SystemCallErrorNumber=EPERM`.
+
+- The volumes the model lets the app write stay writable. For anything else it writes, add `StateDirectory=<name>` (`/var/lib/<name>`) or
+  `ReadWritePaths=<directory>` to `protections`.
+- `MemoryDenyWriteExecute=yes` is not in it, since Node.js and Java do not start with it. Add it for an app that can take it.
+- To loosen one line, give it in `protections`: `"ProtectHome=read-only"`.
+
+**What systemd would ignore or refuse is an error when you generate**, and names the setting: a directive this pack does not know, a
+value systemd does not take, a limit that could never be reached, a made-up run for a job with no schedule. Most
+protections do not work in a user's own units (`"scope": "user"`), nor does an order after the machine's units, so there they
+are errors too. Memory limits in a user's units need a host with cgroup v2 alone, as current distributions have. A `build.image` takes none of the
+protections, memory limits and private files: its unit only runs the docker client, and they would not reach the app.
+
+The units need systemd 247 or newer. On the host, `systemd-analyze security <unit>` rates what a unit leaves open.
+
+## Only the units
+
+For a project that puts its apps on the host itself and wants systemd's files alone, pass `write: "units"`, or
+`write: "job-units"` for the jobs a timer starts and nothing else:
+
+```ts
+export default defineConfig({ providers: [deliveryProvider, systemdProvider], generators: [systemdFiles({ write: "units" })] });
+```
+
+An app in a directory of its own, with its own settings file, says so:
+
+```jsonc
+"lighthouse::Beacon.tidy": {
+  "user": "beacon",
+  "workingDirectory": "/srv/tidy",
+  "environmentFile": "/etc/beacon/tidy.env",
+  "loadKeys": true,
+  "loadCredentials": "KEYS_VAULT_CLIENT_SECRET:/etc/beacon/login",
+  "catchUpMissed": true
+}
+```
+
+The unit then runs in `/srv/tidy` and does not start without `/etc/beacon/tidy.env`. Put `load-keys.sh` at
+`/srv/tidy/.release/load-keys.sh`.
+
+This writes only `<app>.service`, and `<app>.timer` where a timer starts the app, under each app's `release/units/`
 directory and omits `deploy.sh`, `control.sh`, `host.sh`, `README.md`, resources, `stamp.sh` and
-`unexpressed.md`. Each service unit expects the deployed code at `<install root>/<app>/current`
+`unexpressed.md`. Each service unit expects the deployed code at `<install root>/<app>/current`, unless `workingDirectory` says where it is,
 and reads its environment from `<install root>/<app>/app.env` (required when the model gives the
 job variables from `app.env`, optional otherwise); `.release/release.env` is marked optional
-(`EnvironmentFile=-…`) so the unit starts without a `deploy.sh`-written release record. A
-scheduled job with `build.image` is refused (`ERR_SYSTEMD_SETTING`) in this mode because an image
-unit reads `RELEASE_IMAGE` from that release file. A job with `"loadKeys": true` also gets its `load-keys.sh`
+(`EnvironmentFile=-…`) so the unit starts without a `deploy.sh`-written release record. An
+app with `build.image` is refused (`ERR_SYSTEMD_SETTING`) in this mode because an image
+unit reads `RELEASE_IMAGE` from that release file. An app with `"loadKeys": true` also gets its `load-keys.sh`
 under `release/`, for your own deployment to put in the release's `.release/` directory.
 
 ## Start, stop and look
@@ -235,7 +312,7 @@ The words, answers and exit codes are the [compose pack's](../compose/README.md#
 - **`pause`** stops the processes marked [`@pausable`](../delivery/README.md) and the timers of marked jobs, and
   nothing else. A deploy, a rollback and a reboot keep the pause, until `resume` starts them on the current
   release. The pause is a file, `paused`, in the app's directory on the host. A job's run in hand is left to
-  finish, a run missed is not made up, and a queue is left alone. `start` and `restart` leave what is held alone.
+  finish, a run missed is not made up (unless `catchUpMissed` is set), and a queue is left alone. `start` and `restart` leave what is held alone.
   It exits 1 when a part did not stop and 2 when nothing is marked. A rollback to a release from before the
   mark, or to scripts from before this word, starts the part again.
 - **A scheduled job** (`app.job` with a `@schedule`): `stop` stops its timer and a run in hand, and no run
@@ -358,4 +435,7 @@ migration is dumped first. The
 container gets no privilege and no mount from the machine; it needs Docker's
 `writable-cgroups` option (Docker 28 or later). Three things are not run there: `DynamicUser=` and
 `ReadOnlyPaths=`, which need a privilege the container is not given (the test's reader is refused by the files' owner), and a real image, for which a script stands in for Docker.
+The settings of [private files, protections, limits and timers](#private-files-protections-limits-and-timers) run in a container of their own,
+which may make mounts since systemd sets a sandbox up with them: a locked-down service is compared with a unit written by hand, property by
+property, and a job in a directory of its own signs in to a made-up key store and makes up a missed run.
 The generated `--env-file` arguments of an image's migration are tried on the machine's own Docker.

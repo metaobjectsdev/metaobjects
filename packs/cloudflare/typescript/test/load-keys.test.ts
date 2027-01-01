@@ -177,10 +177,21 @@ test("the token and the keys come from private files just as well, and a file ot
   expect(r.piped).toBe(run(infisical, `${TRIPS_DIR}/deploy.sh`, ["production"], KEYS).piped);
   expect(r.output + r.calls + r.piped).not.toMatch(/SOMEONE_ELSES|not-ours|a-token/);
   expect(r.output + r.calls).not.toContain(VALUE);
+  // A practice run says what the real run does with the file as it is.
+  const dry = (): ReturnType<typeof run> => run(dir, `${TRIPS_DIR}/sync-secrets.sh`, ["production", "--dry-run"]);
+  const lacks = dry();
+  expect({ status: lacks.status, calls: lacks.calls }).toEqual({ status: 0, calls: "" });
+  expect(lacks.output).toContain("skipped HORN_ECHO");
+  expect(lacks.output).toContain("would copy HORN_TONE");
+  writeFileSync(keys, `${Object.entries(rest).map(([k, v]) => `${k}=${v}`).join("\n")}\nHORN_ECHO=${VALUE}\n`, { mode: 0o600 });
+  expect(dry().output).toContain("would copy HORN_ECHO");
+  writeFileSync(keys, "HORN_ECHO=x\n", { mode: 0o600 });
+  expect(dry().output).toContain("would stop at HORN_TONE");
   rmSync(keys);
-  const dry = run(dir, `${TRIPS_DIR}/sync-secrets.sh`, ["production", "--dry-run"]);
-  expect({ status: dry.status, calls: dry.calls }).toEqual({ status: 0, calls: "" });
-  expect(dry.output).toContain("would copy HORN_ECHO");
+  const none = dry();
+  expect(none.status).toBe(run(dir, `${TRIPS_DIR}/sync-secrets.sh`, ["production"]).status!);
+  expect(none.output).toContain(keys);
+  expect(none.output).not.toContain("would copy");
   writeFileSync(keys, `${Object.entries(rest).map(([k, v]) => `${k}=${v}`).join("\n")}\n`, { mode: 0o600 });
   for (const [script, file] of [["deploy.sh", keys], ["wrangler.sh", tokens]] as const) {
     chmodSync(file, 0o644);
