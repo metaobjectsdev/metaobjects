@@ -5,7 +5,8 @@ import { renderApiClient } from "../templates/api-client-file.js";
 
 /**
  * A typed `fetch` client per `api.operational`: `<pkg>/client/<Api>Client.ts`, whose methods call
- * the declared operations at the routes `service-routes` mounts, with the contract types' shapes,
+ * the declared operations at the routes the API serves (which a call-only API's host serves, not this
+ * project), with the contract types' shapes,
  * and answer the output or the typed error body. The base URL comes from the API's address variable
  * (`<API>_ADDRESS`) and, when a `grant.api` gives a role the API, the bearer token from its
  * credential variable (`<API>_CREDENTIAL`); options win over both. The file imports only the

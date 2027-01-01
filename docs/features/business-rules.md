@@ -735,9 +735,10 @@ a single path segment cannot name every key column. See [api-contract.md](api-co
 ## The API client (TypeScript)
 
 `apiClientFile()` (stable name `api-client`, layer `client`) writes a typed `fetch` client for each
-`api.operational`, `<pkg path>/client/<Api>Client.ts`, from the operation model the service's
-routes are mounted from. So it calls every declared operation of the API that the routes serve, at
-the same method and path, `binding.rest` or derived, with `apiPrefix` in front. An operation whose
+`api.operational`, `<pkg path>/client/<Api>Client.ts`, from the operation model of that API. It keeps
+every API, including a call-only one that this project only calls and whose routes it does not
+serve. So it calls every declared operation of the API at the same method and path the API's routes
+serve, `binding.rest` or derived, with `apiPrefix` in front. An operation whose
 target or output is a keyed entity with no `source.rdb` (a remote API resource) gets its method too,
 when the entity has a single-field primary key and a contract module. Any operation still left out
 (a composite key, no primary identity, an abstract target) is reported as a codegen warning naming
