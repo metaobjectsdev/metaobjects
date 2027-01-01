@@ -145,7 +145,7 @@ export class EntityFileWriter extends TsWriter {
 
   /** The value-only module: interface + Zod schema (value-object-file.ts). */
   protected writeShape(): void {
-    writeValueObjectFile(this, this.entity, this.ctx);
+    writeValueObjectFile(this, this.entity, this.ctx, { allowlists: this.allowlists });
   }
 
   /** The projection's read model: view declaration, read schema, constants, filters (projection-decl.ts). */
