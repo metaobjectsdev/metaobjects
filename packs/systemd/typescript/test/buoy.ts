@@ -103,7 +103,7 @@ export const LIGHT = "buoy-production-light";
 export const SWEEP = "buoy-production-sweep";
 
 /** The estate on a container of its own, which `up` starts and `down` removes. */
-export function buoy(name: string, estate: string = ESTATE, settings: string = SETTINGS, files: Readonly<Record<string, string>> = {}) {
+export function buoy(name: string, estate: string = ESTATE, settings: string = SETTINGS, files: Readonly<Record<string, string>> = {}, hostArgs: readonly string[] = []) {
   const container = `${process.env["MO_SYSTEMD_LIVE_PREFIX"] ?? `mo-systemd-live-${process.pid}`}-${name}`;
   const scratch = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), `pack-systemd-${name}-`));
   const repo = join(scratch, "repo");
@@ -139,7 +139,7 @@ export function buoy(name: string, estate: string = ESTATE, settings: string = S
 
   async function up(): Promise<void> {
     // /opt is the container's own layer here, not a tmpfs: an app has to be there after the reboot.
-    await startHost(container, scratch, []);
+    await startHost(container, scratch, hostArgs);
     inHost("mkdir /srv/buoy && echo 200 > /srv/buoy/health && echo 2 > /srv/buoy/work && chmod 777 /srv/buoy");
     const written = [...(await systemdTree(await lighthouse(estate), await settingsFrom(settings), "ab".repeat(32))).map((f) => [f.path, f.content] as const), ...Object.entries(app).map(([n, c]) => [`app/${n}`, c] as const)];
     for (const [path, content] of written) {

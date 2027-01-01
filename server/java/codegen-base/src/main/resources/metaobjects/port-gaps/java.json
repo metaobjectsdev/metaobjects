@@ -49,9 +49,7 @@
   "upgrade": "the command \"upgrade\" is not available in Java. The tool has no `upgrade` command. It works in TypeScript. Instead: run `npx meta upgrade`, which rewrites the same model files. All differences: https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/language-differences.md#upgrade-metadata",
   "generator": "the command \"generator\" is not available in Java. No command starts a new, empty generator. It works in TypeScript and Python. Instead: copy a shipped generator with `eject`, and change it. All differences: https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/language-differences.md#own-a-generator"
  },
- "settings": {
-  "libraries": "the setting \"libraries\" in .metaobjects/config.json is only partly available in Java. The Maven plugin does not read `libraries` in `.metaobjects/config.json`. It works in TypeScript, C#, Python and Rust, and partly in Kotlin. Instead: list the library under `<loader><libraries>` in `pom.xml`. All differences: https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/language-differences.md#libraries"
- },
+ "settings": {},
  "stops": {
   "api.rowCheck": "the setting \"api.rowCheck\" in .metaobjects/config.json is not available in Java. The generators stop while `api.rowCheck` is set, because no code would check the loaded row. It works in TypeScript. Instead: write the check in your own service, or generate the service with the TypeScript tool. All differences: https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/language-differences.md#row-check",
   "tenancy": "the setting \"tenancy\" in .metaobjects/config.json is not available in Java. The generators stop while `tenancy` is set, because the generated queries would not be limited to one tenant. It works in TypeScript. Instead: limit the queries in your own data access, or generate it with the TypeScript tool. All differences: https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/language-differences.md#tenancy"

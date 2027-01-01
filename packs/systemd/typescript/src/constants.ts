@@ -36,10 +36,11 @@ export type Scope = (typeof SCOPES)[number];
 /** The default time zone of a job's schedule when `@timeZone` is absent. */
 export const DEFAULT_TIME_ZONE = "UTC";
 
-/** What `systemdFiles()` writes: the whole host tree, or only scheduled jobs' `.service` and `.timer` units. */
+/** What `systemdFiles()` writes: the whole host tree, every app's `.service` and `.timer` units alone, or only those of scheduled jobs. */
 export const WRITE_TREE = "tree";
+export const WRITE_UNITS = "units";
 export const WRITE_JOB_UNITS = "job-units";
-export type SystemdWriteMode = typeof WRITE_TREE | typeof WRITE_JOB_UNITS;
+export type SystemdWriteMode = typeof WRITE_TREE | typeof WRITE_UNITS | typeof WRITE_JOB_UNITS;
 
 /** An app's settings this pack reads, beside the `tag` and `replicas` every platform shares. */
 export const APP_SETTING_TAG = "tag";
@@ -53,6 +54,34 @@ export const APP_SETTING_KEEP_RELEASES = "keepReleases";
 export const DEFAULT_KEEP_RELEASES = 5;
 /** The running release and the one before it, so there is always one to return to by hand. */
 export const MIN_KEEP_RELEASES = 2;
+
+/** What the settings add to an app's units. Each is off unless it is set (`service-settings.ts`). */
+/** Private files systemd hands to the app: `<name>:<file>`, with spaces between. */
+export const APP_SETTING_LOAD_CREDENTIALS = "loadCredentials";
+/** A standard set of what the process may not do. */
+export const APP_SETTING_LOCKDOWN = "lockdown";
+/** Single protections, `<Directive>=<value>; ...`: added to `lockdown`, or in place of its own of that name. */
+export const APP_SETTING_PROTECTIONS = "protections";
+export const APP_SETTING_MEMORY_MAX = "memoryMax";
+export const APP_SETTING_MEMORY_HIGH = "memoryHigh";
+/** How long systemd waits before it starts a process again, and when it gives up. */
+export const APP_SETTING_RESTART_SECONDS = "restartSeconds";
+export const APP_SETTING_RESTART_LIMIT_COUNT = "restartLimitCount";
+export const APP_SETTING_RESTART_LIMIT_SECONDS = "restartLimitSeconds";
+/** Units of the same machine to start after, such as its database's. */
+export const APP_SETTING_START_AFTER = "startAfter";
+/** A job that repeats at an interval, counted from the start of its last run. */
+export const APP_SETTING_REPEAT_EVERY = "repeatEvery";
+export const APP_SETTING_REPEAT_FIRST_AFTER = "repeatFirstAfter";
+/** Makes up a scheduled run that was missed while the host was off. */
+export const APP_SETTING_CATCH_UP_MISSED = "catchUpMissed";
+/** An app that is not in a release directory: where it is, and the file its variables are in. */
+export const APP_SETTING_WORKING_DIRECTORY = "workingDirectory";
+export const APP_SETTING_ENVIRONMENT_FILE = "environmentFile";
+
+/** How long systemd waits before it starts a process again. Five starts in ten seconds are its own limit, so one that loads keys waits longer. */
+export const DEFAULT_RESTART_SECONDS = 2;
+export const DEFAULT_RESTART_LOADING_SECONDS = 5;
 
 /** How long a new release may take to pass its health check when `runtime.process @healthTimeoutSeconds` does not say. */
 export const DEFAULT_HEALTH_TIMEOUT_SECONDS = 60;
@@ -139,6 +168,20 @@ export const SYSTEMD_SETTINGS_KEYS: SettingsKeys = {
     APP_SETTING_MIGRATE,
     APP_SETTING_USER,
     APP_SETTING_KEEP_RELEASES,
+    APP_SETTING_LOAD_CREDENTIALS,
+    APP_SETTING_LOCKDOWN,
+    APP_SETTING_PROTECTIONS,
+    APP_SETTING_MEMORY_MAX,
+    APP_SETTING_MEMORY_HIGH,
+    APP_SETTING_RESTART_SECONDS,
+    APP_SETTING_RESTART_LIMIT_COUNT,
+    APP_SETTING_RESTART_LIMIT_SECONDS,
+    APP_SETTING_START_AFTER,
+    APP_SETTING_REPEAT_EVERY,
+    APP_SETTING_REPEAT_FIRST_AFTER,
+    APP_SETTING_CATCH_UP_MISSED,
+    APP_SETTING_WORKING_DIRECTORY,
+    APP_SETTING_ENVIRONMENT_FILE,
   ],
   resource: [
     ...(DELIVERY_SETTINGS_KEYS.resource ?? []),

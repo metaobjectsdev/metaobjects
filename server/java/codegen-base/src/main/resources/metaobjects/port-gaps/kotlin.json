@@ -41,9 +41,7 @@
   "json-schema": "the generator \"json-schema\" is not available in Kotlin. Kotlin has no generator of its own for these pages. It works in Java. Instead: name the Java generator class in the Maven plugin. All differences: https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/language-differences.md#java-metamodel-docs"
  },
  "commands": {},
- "settings": {
-  "libraries": "the setting \"libraries\" in .metaobjects/config.json is only partly available in Kotlin. The Maven plugin does not read `libraries` in `.metaobjects/config.json`. It works in TypeScript, C#, Python and Rust, and partly in Java. Instead: list the library under `<loader><libraries>` in `pom.xml`. All differences: https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/language-differences.md#libraries"
- },
+ "settings": {},
  "stops": {
   "api.rowCheck": "the setting \"api.rowCheck\" in .metaobjects/config.json is not available in Kotlin. The generators stop while `api.rowCheck` is set, because no code would check the loaded row. It works in TypeScript. Instead: write the check in your own service, or generate the service with the TypeScript tool. All differences: https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/language-differences.md#row-check",
   "tenancy": "the setting \"tenancy\" in .metaobjects/config.json is not available in Kotlin. The generators stop while `tenancy` is set, because the generated queries would not be limited to one tenant. It works in TypeScript. Instead: limit the queries in your own data access, or generate it with the TypeScript tool. All differences: https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/language-differences.md#tenancy"

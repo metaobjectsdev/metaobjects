@@ -15,6 +15,9 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   Cloudflare, `deploy.sh` names it and deploys nothing. See [an app that gets its own keys](../../docs/features/deployments.md#an-app-that-gets-its-own-keys).
   A project that does not set it gets the same files as before.
 - **New: the scripts can read keys from a private file**, with `"reader": "file"` on an `env-file` store.
+- **Fixed: `sync-secrets.sh <environment> --dry-run` says what the real run does.** It now reads the private file as the real run does, and says which keys
+  would be copied, which optional ones are not set and skipped, and at which missing one the run would stop. Before, it said of a key that was not set that it would be copied.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 
 ## [0.1.0] (preview)
 
