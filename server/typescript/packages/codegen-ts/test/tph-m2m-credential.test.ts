@@ -132,3 +132,14 @@ describe("a TPH column marked on one subtype only (#484)", () => {
     }
   });
 });
+
+describe("M:N onto one subtype of a hierarchy", () => {
+  const model = structuredClone(MODEL) as { "metadata.root": { children: Record<string, { name: string; children: unknown[] }>[] } };
+  const payer = model["metadata.root"].children[0]!["object.entity"]!;
+  payer.children.push({ "relationship.association": { name: "coupons", "@cardinality": "many", "@objectRef": "CouponAuth", "@through": "PayerAuth" } });
+
+  test("the traversal takes the column options of the whole hierarchy", async () => {
+    const routes = fileNamed(await generate(await loadModel(model)), "Payer.routes.ts");
+    expect(m2mMount(routes, "coupons")).toContain('hiddenColumns: ["pinHash"]');
+  });
+});

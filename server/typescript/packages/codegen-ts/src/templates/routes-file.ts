@@ -41,6 +41,7 @@ import {
   knownFieldsMembers,
   paginationMembers,
   readOnlyMountMembers,
+  tphHierarchy,
   writeDeniedColumnsMembers,
   idColumnMembers,
   listExportOption,
@@ -492,7 +493,12 @@ function writeM2mMount(
     ...keyMembers("sourceKey", sourceStorage, entry.sourceKeyPairs),
     ...keyMembers("targetKey", target, entry.targetKeyPairs),
     `symmetric: ${entry.symmetric ? "true" : "false"},`,
-    ...decimalColumnsMembers(targetObjects, ctx.loadedRoot),
+    // The target rows are whole table rows, so a target in a hierarchy takes the hierarchy's options.
+    ...decimalColumnsMembers(
+      targetObjects,
+      ctx.loadedRoot,
+      ctx.loadedRoot === undefined ? undefined : tphHierarchy(entry.target, ctx.loadedRoot),
+    ),
     ...paginationMembers(source, ctx.loadedRoot),
     ...(columnMap === undefined ? [] : [`columnMap: ${columnMap},`]),
     ...(pin !== undefined

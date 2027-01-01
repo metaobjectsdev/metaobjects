@@ -102,7 +102,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | `agent-context-conformance/` | all 6 | all 6 | all 6 | all 6 | all 6 | all 6 |
 | `agent-pages-pointer/` | all 3 | all 3 | all 3 | all 3 | all 3 | all 3 |
 | `ai-cost-conformance/` | all 1 | none | all 1 | none | all 1 | none |
-| `api-contract-conformance/` | all 314 | 251 of 314 | 249 of 314 | 251 of 314 | 248 of 314 | 166 of 314 |
+| `api-contract-conformance/` | all 315 | 252 of 315 | 250 of 315 | 252 of 315 | 249 of 315 | 166 of 315 |
 | `api-field-names-conformance/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
 | `call-only-api-conformance/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
 | `check-constraint-conformance/` | all 5 | all 5 | none | none | none | none |
@@ -126,7 +126,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | `foreign-key-index-conformance/` | all 4 | all 4 | none | all 4 | none | none |
 | `full-name-conformance/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
 | `hidden-field-writable-conformance/` | all 5 | none | none | none | none | none |
-| `jinja-render-conformance/` | all 16 | none | none | none | all 16 | none |
+| `jinja-render-conformance/` | all 33 | none | none | none | all 33 | none |
 | `jinja-verify-conformance/` | all 31 | none | none | none | all 31 | none |
 | `list-query-conformance/` | all 126 | all 126 | all 126 | all 126 | all 126 | all 126 |
 | `metamodel-docs/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
@@ -140,7 +140,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | `reference-source-conformance/` | all 6 | all 6 | all 6 | all 6 | all 6 | all 6 |
 | `registry-conformance/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
 | `renamed-from-check-conformance/` | all 13 | all 13 | all 13 | all 13 | all 13 | all 13 |
-| `render-conformance/` | all 30 | all 30 | all 30 | 27 of 30 | all 30 | 27 of 30 |
+| `render-conformance/` | all 46 | all 46 | all 46 | 43 of 46 | all 46 | 43 of 46 |
 | `requirement-check-conformance/` | all 67 | all 67 | all 67 | all 67 | all 67 | all 67 |
 | `requirement-test-identity-conformance/` | all 27 | all 27 | all 27 | all 27 | all 27 | all 27 |
 | `response-verify-conformance/` | all 7 | all 7 | all 7 | all 7 | all 7 | all 7 |
@@ -661,9 +661,9 @@ REAL, a MySQL `DECIMAL` keeps its scale, a MySQL `DATETIME` is the UTC wall cloc
 `report-relative-date` carries a per-engine seed (`seed-data-engine`). `op: relate` and the
 write ops stay Postgres-only. See [features/reporting.md](features/reporting.md#what-the-corpus-gates).
 
-### `fixtures/api-contract-conformance/` (307)
+### `fixtures/api-contract-conformance/` (308)
 
-All 305 scenarios → [features/api-contract.md](features/api-contract.md) (cross-port
+All 308 scenarios → [features/api-contract.md](features/api-contract.md) (cross-port
 REST API URL grammar + JSON wire format). Verifies every backend's emitted CRUD
 routes answer identically over HTTP — list / get / create / patch+put / delete,
 plus pagination (`limit`/`offset`), sort (`sort=field:dir`), the `withCount=1`
@@ -1207,7 +1207,7 @@ shared input.
 ## Orphaned fixtures (tested but not yet documented)
 
 The fixtures in the nine corpora mapped above (metamodel 719 + yaml 26 + verify 45
-+ render 43 + persistence 76 + api-contract 307 + source-resolution 30 + scope 10 +
++ render 43 + persistence 76 + api-contract 308 + source-resolution 30 + scope 10 +
 dependency 55) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `api-field-names-conformance`, `shared-table-conformance`, `rules-check-conformance`, `renamed-from-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, `screen-map-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining
 corpora in the totals table gate tooling contracts (registry manifests, provider

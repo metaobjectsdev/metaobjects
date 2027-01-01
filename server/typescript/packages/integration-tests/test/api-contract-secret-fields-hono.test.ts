@@ -148,7 +148,7 @@ export const db = drizzle(sqlite);
     const patch = await app.request("/api/auths/3", {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ approver: "HACKED" }),
+      body: JSON.stringify({ approver: "someone else" }),
     });
     expect(patch.status).toBe(400);
     expect(storedApprover()).toBe("Dr. Smith");
@@ -157,7 +157,7 @@ export const db = drizzle(sqlite);
     const fastifyPatch = await fastifyApp.inject({
       method: "PATCH",
       url: "/api/auths/permit/3",
-      payload: { approver: "HACKED" },
+      payload: { approver: "someone else" },
     });
     expect(fastifyPatch.statusCode).toBe(200);
     expect(storedApprover()).toBe("Dr. Smith");

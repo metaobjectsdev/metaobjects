@@ -24,7 +24,7 @@ import { pkInfoOf } from "../pk-resolver.js";
 import { createBodySchema, createTakesNull, hasInsertRefinements } from "./zod-validators.js";
 import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
 import { withExtIfRelative, type RenderContext } from "../render-context.js";
-import { keyColumnsMembers, knownFieldsMembers, paginationMembers, refuseSecretOutput, refuseSentSecrets, restPath, sentRowHiddenNames, wireOptionMembers, writeDeniedColumnsMembers, listExportOption } from "../api-surface.js";
+import { keyColumnsMembers, knownFieldsMembers, paginationMembers, refuseSecretOutput, refuseSentSecrets, restPath, sentRowHiddenNames, tphHierarchy, wireOptionMembers, writeDeniedColumnsMembers, listExportOption } from "../api-surface.js";
 import { writeDbType } from "../dialect-module.js";
 import { mapTypeExpression, recordNameShadowed } from "../record-shadow.js";
 import { contractObjectPath, contractOperationsPath, contractSpecifier } from "../contract-walk.js";
@@ -1412,7 +1412,7 @@ function renderServiceIndex(pkg: ServicePackage, path: string, ctx: RenderContex
       const target = w.use(ctx.collectionName(r.target), modulesOf(path, r.target, ctx).entity);
       const relColMap = relationTargetColumnMap(r, ctx);
       const relTs = relColMap === undefined ? `${timestampWire()}(${target})` : `${w.use("timestampWireMapped", runtime)}(${target}, ${relColMap})`;
-      objectLiteral(w, `export const ${wireMapperName(r.fn)} = ${withWire()}(${relTs}, `, wireOptionMembers(r.targetObjects, ctx.loadedRoot), ");");
+      objectLiteral(w, `export const ${wireMapperName(r.fn)} = ${withWire()}(${relTs}, `, wireOptionMembers(r.targetObjects, ctx.loadedRoot, tphHierarchy(r.targetObjects[0]!, ctx.loadedRoot)), ");");
     }
   }
   return w.toString();
@@ -1444,7 +1444,7 @@ function refuseRouteCollisions(routes: readonly MountedRoute[]): void {
 function refuseSecretAnswers(pkg: ServicePackage, ctx: RenderContext): void {
   for (const e of pkg.entities) {
     refuseSentSecrets(`"${e.obj.name}"`, e.discriminator !== undefined ? [e.obj] : e.hierarchy, e.hierarchy);
-    for (const r of e.relations) refuseSentSecrets(`"${e.obj.name}.${r.name}"`, r.targetObjects);
+    for (const r of e.relations) refuseSentSecrets(`"${e.obj.name}.${r.name}"`, r.targetObjects, tphHierarchy(r.targetObjects[0]!, ctx.loadedRoot));
   }
   for (const op of pkg.operations) if (op.output !== undefined) refuseSecretOutput(op.name, op.output, ctx.loadedRoot);
 }
