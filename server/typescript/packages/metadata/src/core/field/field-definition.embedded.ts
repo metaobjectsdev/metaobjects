@@ -79,6 +79,14 @@ export const FIELD_DEFINITION: ProviderDefinition = {
           "min": 0,
           "max": 1,
           "description": "When true, the field holds a secret or credential. On an entity, projection or report, generated routes, filters, sorts, grids and exports omit it (and generated write routes ignore it); on an object.settings, the value lives in a secret store and may not declare @default. Inherited via extends."
+        },
+        {
+          "type": "attr",
+          "subType": "string",
+          "name": "jsonName",
+          "min": 0,
+          "max": 1,
+          "description": "JSON property name for this field when reading and writing JSON (wire payloads, validators, OpenAPI, clients, prompt replies). Defaults to the field's logical name when omitted. Does not change the database column (@column) or file key (@fileKey wins for record files). Inherited via extends."
         }
       ]
     },

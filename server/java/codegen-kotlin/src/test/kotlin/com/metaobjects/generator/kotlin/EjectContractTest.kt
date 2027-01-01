@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.metaobjects.generator.Generator
 import com.metaobjects.generator.ProjectClassLoaderAware
 import com.metaobjects.metadata.ktx.loadDirectory
+import com.metaobjects.testsupport.Proof
 import com.tschuchort.compiletesting.KotlinCompilation
 import com.tschuchort.compiletesting.SourceFile
 import java.io.ByteArrayInputStream
@@ -294,6 +295,32 @@ class EjectContractTest {
         assertEquals(emptyList(), silent, "emitted nothing over the corpora, so nothing was compared")
     }
 
+    /**
+     * What the owned copies write over a model whose JSON names are swapped (`@jsonName`) compiles
+     * together. An emitter that calls a helper its copy did not get, or that gives one JSON name to
+     * two members, fails here.
+     */
+    @Test
+    fun `depth - what the owned copies emit over swapped JSON names compiles`() {
+        // One writes a test against a harness the project supplies, one wires Spring Boot, which this
+        // module has not; neither names a field's JSON name in code.
+        val needsTheProject = setOf("security-tests", "spring-config")
+        val emitted = sortedMapOf<String, String>()
+        for ((name, info) in ejectable() - needsTheProject) {
+            val owned = ownedCopy(name).classLoader.loadClass("$OWNED_PACKAGE.${simpleName(info)}")
+            emitted += run(owned.getDeclaredConstructor().newInstance() as Generator, JSON_NAMES)
+        }
+        val result = KotlinCompilation().apply {
+            sources = emitted.filterKeys { it.endsWith(".kt") }
+                .map { (path, text) -> SourceFile.kotlin(path.substringAfterLast('/'), text) }
+            inheritClassPath = true
+            messageOutputStream = java.io.OutputStream.nullOutputStream()
+        }.compile()
+        assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode,
+            "what the owned copies emit does not compile:\n${result.messages}")
+        Proof.proveCase("json-name-conformance/doors/cases#copied-generators-compile")
+    }
+
     companion object {
         private const val PORT = "kotlin"
         private const val OWNED_PACKAGE = "com.acme.owned"
@@ -306,6 +333,10 @@ class EjectContractTest {
         private val MANIFEST_PATH: Path = FIXTURES.resolve("generator-registry-conformance/registry.json")
         private val manifest: JsonNode by lazy { ObjectMapper().readTree(Files.readString(MANIFEST_PATH)) }
 
+        /** Every JSON name is the model name of another field (`@jsonName`). */
+        private val JSON_NAMES =
+            Corpus("json-names", "json-name-conformance/doors/meta.json", "json-name-conformance/doors/templates")
+
         /** Shared models that between them make every ejectable generator emit. */
         private val CORPORA = listOf(
             Corpus("fitness", "persistence-conformance/canonical", "persistence-conformance/canonical/prompts"),
@@ -313,6 +344,7 @@ class EjectContractTest {
             Corpus("stored-proc", "conformance/parameter-ref-on-stored-proc/input"),
             // The declared operations `service` and `service-routes` write from.
             Corpus("operations", "api-contract-conformance/operations/meta.json"),
+            JSON_NAMES,
         )
 
         private fun simpleName(info: GeneratorInfo): String =

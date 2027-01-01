@@ -26,6 +26,7 @@ import { classifyConstraintError, RedactedDatabaseError, logAndRedact } from "..
 import type { ZodTypeAny } from "zod";
 import { validationErrorBody } from "../route-errors.js";
 import { eq, and } from "drizzle-orm";
+import { toJson } from "@metaobjectsdev/metadata/json-names";
 import { identityOf, listBody, readListPage } from "../list-read.js";
 import { ReportExportError, type ReportExportSpec } from "../drizzle-fastify/report-export.js";
 import { exportResponse } from "./send-export.js";
@@ -43,7 +44,7 @@ export type {
 import { assertSingleKeyItemRoute, coerceIdForColumn, firstRow, extractRowCount } from "../drizzle-fastify/util.js";
 import { supportsReturning, type SqlDialect } from "../sql-dialect.js";
 import { timestampWire } from "../timestamp-wire.js";
-import { ERROR_CODE_UNKNOWN_FIELDS, stripDeniedColumns, unknownBodyKeys, withWire, type WireOptions } from "../wire-format.js";
+import { ERROR_CODE_UNKNOWN_FIELDS, readWriteBody, withWire, type WireOptions } from "../wire-format.js";
 // Every handler below is wrapped in guardRoute (an unexpected error answers
 // `500 { error: "internal" }`, logged server-side) and reads its body through
 // readJsonBody (a malformed body answers `400 { error: "invalid_json" }`).
@@ -290,11 +291,12 @@ export function mountListRoute(opts: VerbOptions): void {
         identity: identityOf(src, opts.keyColumns ?? [pkOf(opts)]),
         pagination: opts.pagination,
         export: opts.export,
+        jsonNames: opts.jsonNames,
       });
       const rows = page.rows.map(toWire);
-      if (opts.export !== undefined && page.format !== undefined) return exportResponse(c, opts.export, page.format, rows, page.total, opts.path, page.more);
+      if (opts.export !== undefined && page.format !== undefined) return exportResponse(c, opts.export, page.format, rows, page.total, opts.path, page.more, opts.jsonNames);
       // biome-ignore lint/suspicious/noExplicitAny: Hono types a JSON body it can infer
-      return c.json(listBody(page, rows) as any);
+      return c.json(listBody(page, rows.map((row) => toJson(opts.jsonNames, row))) as any);
     } catch (err) {
       if (err instanceof FilterParseError) {
         // Map to the cross-port wire code, exactly as the Fastify mount does. Emitting
@@ -325,7 +327,7 @@ export function mountGetRoute(opts: VerbOptions): void {
     const idValue = coerceIdForColumn(getSrc[pkOf(opts)], id);
     if (idValue === undefined) return c.json({ error: "invalid_id" }, 400);
     const row = await firstRow(opts.db, getSrc, eq(getSrc[pkOf(opts)], idValue));
-    return row ? c.json(toWire(row)) : c.json({ error: "not_found" }, 404);
+    return row ? c.json(toJson(opts.jsonNames, toWire(row))) : c.json({ error: "not_found" }, 404);
   })));
 }
 
@@ -339,11 +341,11 @@ export function mountCreateRoute(opts: VerbOptions): void {
     }
     const read = await readJsonBody(c);
     if (!read.ok) return read.response;
-    const unknown = unknownBodyKeys(read.body, opts.knownFields);
+    const { unknown, body } = readWriteBody(read.body, opts);
     if (unknown.length > 0) return c.json({ error: ERROR_CODE_UNKNOWN_FIELDS, fields: unknown }, 400);
-    const parsed = opts.insertSchema.safeParse(stripDeniedColumns(read.body, opts.writeDeniedColumns));
+    const parsed = opts.insertSchema.safeParse(body);
     if (!parsed.success) {
-      return c.json(validationErrorBody(parsed.error.issues), 400);
+      return c.json(validationErrorBody(parsed.error.issues, opts.jsonNames), 400);
     }
     // Same redaction contract as the Fastify mount: a constraint the DB enforces must not
     // come back as a 500 carrying the SQL and its bound parameters. Both mounts are
@@ -366,7 +368,7 @@ export function mountCreateRoute(opts: VerbOptions): void {
       return c.json(f.body, f.status as 400 | 409);
     }
     // Echo the row through the replica view so derived columns are present (#214).
-    return c.json(toWire(await reReadThroughView(opts, row)), 201);
+    return c.json(toJson(opts.jsonNames, toWire(await reReadThroughView(opts, row))), 201);
   })));
 }
 
@@ -382,11 +384,11 @@ export function mountUpdateRoute(opts: VerbOptions): void {
     const id = c.req.param("id") ?? "";
     const read = await readJsonBody(c);
     if (!read.ok) return read.response;
-    const unknown = unknownBodyKeys(read.body, opts.knownFields);
+    const { unknown, body } = readWriteBody(read.body, opts);
     if (unknown.length > 0) return c.json({ error: ERROR_CODE_UNKNOWN_FIELDS, fields: unknown }, 400);
-    const parsed = opts.updateSchema.safeParse(stripDeniedColumns(read.body, opts.writeDeniedColumns));
+    const parsed = opts.updateSchema.safeParse(body);
     if (!parsed.success) {
-      return c.json(validationErrorBody(parsed.error.issues), 400);
+      return c.json(validationErrorBody(parsed.error.issues, opts.jsonNames), 400);
     }
     // An empty patch is a no-op update, answered as a read — the Fastify mount's
     // rule; its block in drizzle-fastify/index.ts carries the full rationale.
@@ -395,7 +397,7 @@ export function mountUpdateRoute(opts: VerbOptions): void {
       const noopId = coerceIdForColumn(src[pkOf(opts)], id);
       if (noopId === undefined) return c.json({ error: "invalid_id" }, 400);
       const row = await firstRow(opts.db, src, eq(src[pkOf(opts)], noopId));
-      return row ? c.json(toWire(row)) : c.json({ error: "not_found" }, 404);
+      return row ? c.json(toJson(opts.jsonNames, toWire(row))) : c.json({ error: "not_found" }, 404);
     }
     // Compare against the PK's real type (see mountGetRoute) — a numeric-
     // LOOKING id on a TEXT pk would otherwise UPDATE the wrong row.
@@ -414,7 +416,7 @@ export function mountUpdateRoute(opts: VerbOptions): void {
       if (f === undefined) { logAndRedact(err); throw new RedactedDatabaseError(); }
       return c.json(f.body, f.status as 400 | 409);
     }
-    return row ? c.json(toWire(await reReadThroughView(opts, row))) : c.json({ error: "not_found" }, 404);
+    return row ? c.json(toJson(opts.jsonNames, toWire(await reReadThroughView(opts, row)))) : c.json({ error: "not_found" }, 404);
   }));
   const path = `${opts.path}/:id`;
   // Cross-port REST contract (FR-008): the update verb is reachable via BOTH PATCH

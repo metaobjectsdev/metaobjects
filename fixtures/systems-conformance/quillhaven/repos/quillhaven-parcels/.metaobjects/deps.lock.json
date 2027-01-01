@@ -3,7 +3,7 @@
   "dependencies": {
     "corvid-wayfinder": {
       "version": "1.0.0",
-      "metamodelVersion": "1.4",
+      "metamodelVersion": "1.5",
       "artifact": "corvid-wayfinder.metaobjects.json",
       "integrity": "sha256-06fbc8a62833cbe27d4015afd2ba1afdd6575dfc02db4b0e3145cd9c6edf335e",
       "packages": [
@@ -22,7 +22,7 @@
     },
     "quillhaven-common": {
       "version": "1.0.0",
-      "metamodelVersion": "1.4",
+      "metamodelVersion": "1.5",
       "artifact": "quillhaven-common.metaobjects.json",
       "integrity": "sha256-a7dc465c22e8ef035f2f555c100d9bf69c63d70f223ce06a3f45581b8f2a50ff",
       "packages": [
@@ -44,7 +44,7 @@
     },
     "quillhaven-ledger-api": {
       "version": "1.0.0",
-      "metamodelVersion": "1.4",
+      "metamodelVersion": "1.5",
       "artifact": "quillhaven-ledger-api.metaobjects.json",
       "integrity": "sha256-067deca80813e8e7539a03c059cf8365a53ba9a11cdd6bf11d6a45e0b1b61db7",
       "packages": [
@@ -65,7 +65,7 @@
     },
     "quillhaven-rates-api": {
       "version": "1.0.0",
-      "metamodelVersion": "1.4",
+      "metamodelVersion": "1.5",
       "artifact": "quillhaven-rates-api.metaobjects.json",
       "integrity": "sha256-e1fd1ec255183ce1587afda912b39ab04f2294c2bbc25287b12a9b16bb18360c",
       "packages": [

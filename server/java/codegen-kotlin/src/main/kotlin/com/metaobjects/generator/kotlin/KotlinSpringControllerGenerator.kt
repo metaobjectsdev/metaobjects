@@ -195,6 +195,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     private var timerEntity: String? = null
     private var timerSuffix: String = ""
     private var timerActive = false
+
+    /** Whether the controller being written sends rows with a renamed field, its own or a relationship target's. */
+    private var renamedRows = false
     private var timerHasConstraint = false
 
     private fun timersEnabled(loader: MetaDataLoader): Boolean = loader.root.timersSettings.generate()
@@ -298,12 +301,26 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
      */
     private fun appendParse(
         w: KotlinWriter, shortName: String, badRequest: String, reserved: String = "", rules: String = "RULES",
+        words: ListWords = ListWords.SHARED,
     ) {
         val allow = "${shortName}FilterAllowlist"
-        val sortRules = if (declaredSort) "$allow.SORT" else "${shortName}SortRules"
-        w.line("val parsed = ListQueryParser.parse(request.queryString, $allow.$rules, $sortRules, $allow.FIELD_NAMES$reserved)")
+        val own = words.suffix
+        val sortRules = if (declaredSort) "$allow.SORT$own" else "${shortName}SortRules$own"
+        val elsewhere = if (words.elsewhere) ", elsewhere = $allow.ELSEWHERE" else ""
+        w.line("val parsed = ListQueryParser.parse(request.queryString, $allow.$rules, $sortRules, $allow.FIELD_NAMES$own$reserved$elsewhere)")
         w.line("if (parsed.error != null) return $badRequest")
         w.line("val listQuery = parsed.query")
+    }
+
+    /**
+     * Whose query words a list route takes: [suffix] names a subtype's own words, where the
+     * subtypes name a field differently in the JSON (`@jsonName`); [elsewhere] says the route
+     * refuses some words with the subtype route to ask instead.
+     */
+    private class ListWords(val suffix: String = "", val elsewhere: Boolean = false) {
+        companion object {
+            val SHARED = ListWords()
+        }
     }
 
     /**
@@ -316,16 +333,18 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         else candidates.filterNot { isNonScalarSurface(it) || it.name in hidden }
 
     /** The controller's own sort allowlist; under `listSort=declared` the filter allowlist's is read instead. */
-    private fun appendSortRules(w: KotlinWriter, shortName: String, fields: List<MetaField<*>>, entityTextCases: List<String> = emptyList()) {
+    private fun appendSortRules(
+        w: KotlinWriter, shortName: String, fields: List<MetaField<*>>, entityTextCases: List<String> = emptyList(), suffix: String = "",
+    ) {
         if (declaredSort) return
         w.line("/** GENERATED — the sort allowlist: every scalar field. */")
         w.line(
-            "private val ${shortName}SortRules: Map<String, ListSortRule> = ",
+            "private val ${shortName}SortRules$suffix: Map<String, ListSortRule> = ",
             if (fields.isEmpty()) "emptyMap()"
             else KotlinWriter.call(
                 "mapOf",
                 *fields.map { f ->
-                    "${KotlinWriter.str(f.name)} to ${KotlinGenUtil.sortRuleExpr(f, entityTextCases)}"
+                    "${KotlinNaming.fieldNamesOf(f).jsonLit} to ${KotlinGenUtil.sortRuleExpr(f, entityTextCases)}"
                 }.toTypedArray(),
             ),
         )
@@ -367,6 +386,14 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             if (!KotlinGenUtil.isNullableReadProperty(f)) out.add(f.name)
         }
         return out
+    }
+
+    /** Map model field names from a write group to their JSON wire string literals. */
+    private fun allowedWireLits(entity: MetaObject, allowed: Collection<String>): String {
+        val byName = entity.metaFields.associateBy { it.name }
+        return allowed.joinToString(", ") { name ->
+            byName[name]?.let { KotlinNaming.fieldNamesOf(it).jsonLit } ?: KotlinWriter.str(name)
+        }
     }
 
     /**
@@ -440,7 +467,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     private fun appendKnownFields(w: KotlinWriter, shortName: String, names: Collection<String>) {
         if (!rejectUnknown) return
         w.line("/** GENERATED — every field ${shortName} declares, as named on the wire: a body key outside it is refused. */")
-        w.line("private val ${shortName}KnownFields: Set<String> = setOf(${names.distinct().joinToString(", ") { "\"$it\"" }})").blank()
+        w.line("private val ${shortName}KnownFields: Set<String> = setOf(${names.distinct().joinToString(", ") { KotlinWriter.str(it) }})").blank()
     }
 
     /** The unknown-key check of a write handler (after the non-object-body answer), only under `reject`. */
@@ -590,6 +617,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             if ((entity.metaFields + KotlinTphPlan.collectSubtypeFields(entity, loader)).any { it is DurationField }) {
                 durationWirePackages.add(PackageMapping.splitFqn(entity.name).first)
             }
+            renamedRows = RestSurfaceGate.sendsRenamedRows(entity, loader)
             if (RestSurfaceGate.isReadOnly(entity)) {
                 emitReadOnly(entity, outRoot, loader)
                 continue
@@ -610,8 +638,16 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     }
 
     /** #484: the call that turns a ResultRow into the response value — redacted when [creds] is non-empty. */
-    private fun wireRow(shortName: String, creds: Collection<String>, arg: String): String =
-        if (creds.isEmpty()) "rowTo$shortName($arg)" else "redact$shortName(objectMapper, rowTo$shortName($arg))"
+    private fun wireRow(shortName: String, creds: Collection<String>, arg: String, wireObj: String? = null): String =
+        if (wireObj != null) "$wireObj.of(rowTo$shortName($arg))"
+        else if (creds.isEmpty()) "rowTo$shortName($arg)" else "redact$shortName(objectMapper, rowTo$shortName($arg))"
+
+    /** As [wireRow], for the read rows of a list page. */
+    private fun wireRows(shortName: String, creds: Collection<String>, wireObj: String?): String = when {
+        wireObj != null -> "pageRows.map { $wireObj.of(it) }"
+        creds.isEmpty() -> "pageRows"
+        else -> "pageRows.map { redact${shortName}(objectMapper, it) }"
+    }
 
     /**
      * #484: a credential is never returned. The shared data class keeps its declared types, so the key is
@@ -620,11 +656,11 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
      * shared `stripCredentials` helper at all (its own [creds], or an M:N target's).
      */
     private fun appendRedactor(w: KotlinWriter, shortName: String, creds: Collection<String>, strips: Boolean) {
-        if (strips) KotlinRedaction.writeStripCredentials(w)
+        if (strips) KotlinRedaction.writeStripCredentials(w, renamedRows)
         if (creds.isEmpty()) return
         w.line("/** GENERATED — the ${shortName} response value with its credential field(s) removed. */")
         w.line("private fun redact${shortName}(mapper: ObjectMapper, row: ${shortName}): Any =")
-        w.indented { w.line("stripCredentials(mapper, row, ${creds.joinToString(", ") { "\"$it\"" }})") }.blank()
+        w.indented { w.line("stripCredentials(mapper, row, ${KotlinRedaction.hiddenArgs(creds, renamedRows)})") }.blank()
     }
 
     /**
@@ -888,7 +924,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.use("$line")
         }
         w.blank()
-        appendKnownFields(w, shortName, entity.metaFields.map { it.name })
+        appendKnownFields(w, shortName, entity.metaFields.map { KotlinNaming.fieldNamesOf(it).json })
         appendSortRules(w, shortName, sortRuleFields, RestSurfaceGate.declaredEntityTextSortCases(entity))
 
         // FR-009: ListQueryParser does the parse; this emits the typed column comparisons.
@@ -960,7 +996,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("if (!body.isObject) return ResponseEntity.badRequest().body(issues.add(\"invalid_type\", emptyList(), \"request body must be a JSON object\").body() as Any)")
             appendUnknownGuard(w, shortName)
             val bindNodeVar = if (createGroup.explicit) {
-                val retained = createGroup.allowedFields!!.joinToString(", ") { "\"${KotlinGenUtil.kotlinStringLiteral(it)}\"" }
+                val retained = allowedWireLits(entity, createGroup.allowedFields!!)
                 w.line("val createBody = (body.deepCopy() as com.fasterxml.jackson.databind.node.ObjectNode).apply { retain(listOf($retained)) }")
                 "createBody"
             } else {
@@ -977,17 +1013,19 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                     !KotlinGenUtil.isServerOwnedOnCreate(field, entity) && !KotlinGenUtil.isNullableShapeProperty(field) &&
                     !KotlinGenUtil.isDerivedField(field)
                 ) {
-                    w.line("if (!$bindNodeVar.has(\"${field.name}\") || $bindNodeVar.get(\"${field.name}\").isNull) issues.add(\"invalid_type\", listOf(\"${field.name}\"), \"field '${field.name}' is required\")")
+                    val fn = KotlinNaming.fieldNamesOf(field)
+                    val reqMsg = KotlinWriter.str("field '${fn.json}' is required")
+                    w.line("if (!$bindNodeVar.has(${fn.jsonLit}) || $bindNodeVar.get(${fn.jsonLit}).isNull) issues.add(\"invalid_type\", listOf(${fn.jsonLit}), $reqMsg)")
                 }
             }
             for (field in createCatchFields) {
-                val fn = field.name
-                val cap = capitalizeFirst(fn)
+                val fn = KotlinNaming.fieldNamesOf(field)
+                val cap = capitalizeFirst(fn.model)
                 val kt = patchKtType(field)
-                w.open("if ($bindNodeVar.has(\"$fn\") && !$bindNodeVar.get(\"$fn\").isNull) {")
-                w.line("val v$cap: $kt? = issues.bind<$kt>(\"$fn\") { ${patchBindExpr(field, fn, kt, bindNodeVar)} }")
-                w.line("if (v$cap != null) issues.addAt(validator.validateValue(${shortName}::class.java, \"${KotlinNaming.propertyName(fn)}\", v$cap), \"$fn\")")
-                appendViewValidatorsForField(w, field, createGroup.viewValidatorsByField[fn], "v$cap", isUpdate = false, isNullableValue = true)
+                w.open("if ($bindNodeVar.has(${fn.jsonLit}) && !$bindNodeVar.get(${fn.jsonLit}).isNull) {")
+                w.line("val v$cap: $kt? = issues.bind<$kt>(${fn.jsonLit}) { ${patchBindExpr(field, kt, bindNodeVar)} }")
+                w.line("if (v$cap != null) issues.addAt(validator.validateValue(${shortName}::class.java, \"${fn.property}\", v$cap), ${fn.jsonLit})")
+                appendViewValidatorsForField(w, field, createGroup.viewValidatorsByField[fn.model], "v$cap", isUpdate = false, isNullableValue = true)
                 appendDecimalRangeCheck(w, field, "v$cap")
                 w.close("}")
             }
@@ -995,7 +1033,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("return ResponseEntity.badRequest().body(issues.body() as Any)")
             w.close("}")
             if (createGroup.explicit) {
-                val allowedSet = createGroup.allowedFields!!.joinToString(", ") { "\"${KotlinGenUtil.kotlinStringLiteral(it)}\"" }
+                val allowedSet = allowedWireLits(entity, createGroup.allowedFields!!)
                 w.line("issues.addViolations(validator.validate(dto).filter { MetaValidationIssues.pathOf(it.propertyPath, it.rootBeanClass).firstOrNull()?.toString() in setOf($allowedSet) })")
             } else {
                 w.line("issues.addViolations(validator.validate(dto))")
@@ -1146,23 +1184,23 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                         (KotlinTypeMapper.enumTypeName(field, entity, providedEnums) ?: KotlinTypeMapper.kotlinTypeName(field)).toString()
                     }
                     val ktType = if (field.isArrayType) "kotlin.collections.List<$elem>" else elem
-                    val fn = field.name
-                    val cap = capitalizeFirst(fn)
-                    appendPatchFieldBinding(w, field, ktType, patchBindExpr(field, fn, ktType), "${shortName}::class.java")
-                    appendViewValidatorsForField(w, field, updateGroup.viewValidatorsByField[fn], "v$cap", isUpdate = true, isNullableValue = true)
+                    val fn = KotlinNaming.fieldNamesOf(field)
+                    val cap = capitalizeFirst(fn.model)
+                    appendPatchFieldBinding(w, field, ktType, patchBindExpr(field, ktType), "${shortName}::class.java")
+                    appendViewValidatorsForField(w, field, updateGroup.viewValidatorsByField[fn.model], "v$cap", isUpdate = true, isNullableValue = true)
                     // Program D (spec §0): jakarta validateValue does NOT cascade @Valid into a nested
                     // value-object's constraints, so a present VO is validated EXPLICITLY —
                     // validator.validate(voElement) per element (single VO whole; array VO per element),
                     // 400 on any violation. (A present-null / cleared value is already handled above.)
                     if (field is MapField) {
                         // Each map VALUE is a value object validated on its own (the keys are arbitrary text).
-                        w.line("if (v$cap != null) for ((k, el) in v$cap) issues.addViolations(validator.validate(el), \"$fn\", k)")
+                        w.line("if (v$cap != null) for ((k, el) in v$cap) issues.addViolations(validator.validate(el), ${fn.jsonLit}, k)")
                     }
                     if (field is ObjectField) {
                         if (field.isArrayType) {
-                            w.line("if (v$cap != null) v$cap.forEachIndexed { i, el -> issues.addViolations(validator.validate(el), \"$fn\", i) }")
+                            w.line("if (v$cap != null) v$cap.forEachIndexed { i, el -> issues.addViolations(validator.validate(el), ${fn.jsonLit}, i) }")
                         } else {
-                            w.line("if (v$cap != null) issues.addViolations(validator.validate(v$cap), \"$fn\")")
+                            w.line("if (v$cap != null) issues.addViolations(validator.validate(v$cap), ${fn.jsonLit})")
                         }
                     }
                 }
@@ -1171,7 +1209,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             }
             openTransactionBody(w, valueFree = creds.isNotEmpty())
             if (hasPatchFields) {
-                val settableNamesList = patchSettableFields.joinToString(", ") { "\"${it.name}\"" }
+                val settableNamesList = patchSettableFields.joinToString(", ") { KotlinNaming.fieldNamesOf(it).jsonLit }
                 // #203/ADR-0045: with onUpdate @autoSet columns the update must run on EVERY patch
                 // (to bump them) — no "any present" guard; otherwise the guard keeps the update out
                 // when the caller sent no settable field (Exposed rejects an empty SET).
@@ -1309,7 +1347,14 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             KotlinTphPlan.collectSubtypeFields(base, plan).filterNot { it is ObjectField || it is MapField })
         val hierarchyCredentials = KotlinTphPlan.hierarchyCredentialNames(base, loader)
         val sortRuleFields = listSortFields(base, KotlinGenUtil.columnFields(base), hierarchyCredentials)
-        val sortFields = sortRuleFields.map { it.name }
+        // A hierarchy whose subtypes name a field differently in the JSON: each subtype route has its
+        // own words, and each row leaves as the JSON type of its own subtype.
+        val wireObj = KotlinTphPlan.wireObjectName(base, loader)
+        val unclear = RestSurfaceGate.unclearWords(base, loader).keys
+        val subtypeSortFields = if (wireObj == null) emptyMap() else plan.subtypes.associate { st ->
+            "_${st.value}" to listSortFields(st.entity, KotlinGenUtil.columnFields(st.entity), hierarchyCredentials)
+        }
+        val sortFields = (sortRuleFields + subtypeSortFields.values.flatten()).map { it.name }.distinct()
         val baseFieldNames = base.metaFields.map { it.name }.toSet()
         val allowlistName = "${shortName}FilterAllowlist"
         // Union filter-dispatch specs (base + subtype columns) for the FR-009 pipeline — EXCLUDING the
@@ -1401,7 +1446,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // #484: credential columns (base or subtype-only) are removed from every response; the controller
         // then needs the ObjectMapper even when no subtype has a settable column.
         val creds = credentialNames(markFields)
-        val strips = creds.isNotEmpty() ||
+        val redacted = if (wireObj == null) creds else emptyList()
+        val strips = redacted.isNotEmpty() ||
             (listOf(baseM2mNavs) + plan.subtypes.map { subtypeM2mNavs(it) }).any { navs -> navs.any { it.targetCredentialFields.isNotEmpty() } }
         val needsMapper = anyPatchFields || anyExplicitCreateGroup || rejectUnknown || strips
 
@@ -1512,10 +1558,12 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
 
         // A key declared by the base or by ANY subtype is known on every route: a sibling subtype's column is
         // dropped on another subtype's route, never refused.
-        appendKnownFields(w, shortName, base.metaFields.map { it.name } + plan.subtypes.flatMap { st -> st.entity.metaFields.map { it.name } })
+        appendKnownFields(w, shortName, base.metaFields.map { KotlinNaming.fieldNamesOf(it).json } + plan.subtypes.flatMap { st -> st.entity.metaFields.map { KotlinNaming.fieldNamesOf(it).json } })
         // FR-009 filter pipeline over the UNION columns (parse + per-field Exposed Op dispatch),
         // shared by the polymorphic + per-subtype list handlers — matches the Python/TS TPH lanes.
-        appendSortRules(w, shortName, sortRuleFields, RestSurfaceGate.declaredEntityTextSortCases(base))
+        val baseTextCases = RestSurfaceGate.declaredEntityTextSortCases(base)
+        appendSortRules(w, shortName, sortRuleFields.filterNot { KotlinNaming.fieldNamesOf(it).json in unclear }, baseTextCases)
+        for ((suffix, fields) in subtypeSortFields) appendSortRules(w, shortName, fields, baseTextCases, suffix)
         emitFilterPipeline(w, shortName, table, allowlistName, filterSpecs, keysetSpecs, identityFields, nonNullFields, creds)
 
         val pkCol = colProp(pkFieldName)
@@ -1526,7 +1574,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.open("private fun rowTo${shortName}(row: ResultRow): $shortName = $shortName(")
         for (field in scalarFields) w.line("${KotlinNaming.propertyIdent(field.name)} = row[$table.${colProp(field.name)}],")
         w.close(")").blank()
-        appendRedactor(w, shortName, creds, strips)
+        appendRedactor(w, shortName, redacted, strips)
 
         val policyStem = policyStemOf(base)
         val baseListPerm = if (guardRequired) CrudPermissions.permission(base, CrudPermissions.VERB_LIST) else null
@@ -1564,7 +1612,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
 
         // polymorphic list
         val baseExport = listExportOf(base)
-        appendListHandler(w, shortName, table, identityFields, baseExport, creds, baseListPerm)
+        appendListHandler(
+            w, shortName, table, identityFields, baseExport, creds, baseListPerm, wireObj, ListWords(elsewhere = unclear.isNotEmpty()),
+        )
         var anyFileExport = baseExport == ListExport.FILE
 
         // polymorphic get
@@ -1573,7 +1623,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             openTransactionHandler(w, "fun get(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", baseGetPerm)
             w.line("val row = $table.selectAll().where { $table.$pkCol eq id }.singleOrNull()")
             w.indented { w.line("?: return@transaction ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)") }
-            w.line("ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
+            w.line("ResponseEntity.ok(${wireRow(shortName, creds, "row", wireObj)} as Any)")
             closeTransactionHandler(w, baseGetPerm)
             w.blank()
         }
@@ -1623,7 +1673,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("@GetMapping(\"/$seg\")")
             openListHandler(w, sfx, export, stListPerm)
             val routeRules = "RULES" + RestSurfaceGate.routeRulesSuffix(base, st.entity, st.value, loader)
-            appendParse(w, shortName, "${bad}parsed.error.body() as Any)", reserved, routeRules)
+            val words = if (wireObj == null) ListWords.SHARED else ListWords(suffix = "_${st.value}")
+            appendParse(w, shortName, "${bad}parsed.error.body() as Any)", reserved, routeRules, words)
             appendLimitGuard(w, bad)
             w.line("val effectiveSorts = ListQueryParser.effectiveSort(listQuery.sorts, ${shortName}IdentityFields)")
             w.open("val keyset: Op<Boolean>? = if (listQuery.after != null) {")
@@ -1654,7 +1705,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("val hasMore = (wantMore || wantNext) && rawRows.size > effectiveLimit")
             w.line("val pageRows = if (hasMore) rawRows.take(effectiveLimit) else rawRows")
             w.line("val nextMarker = if (wantNext && hasMore && pageRows.isNotEmpty()) ListMarker.encode(effectiveSorts, effectiveSorts.map { ${shortName}KeyValue(pageRows.last(), it.field) }) else null")
-            val wireList = if (creds.isEmpty()) "pageRows" else "pageRows.map { redact${shortName}(objectMapper, it) }"
+            val wireList = wireRows(shortName, creds, wireObj)
             w.line("${okBody}ListMarker.pageBody($wireList, total, if (wantMore) hasMore else null, wantNext, nextMarker))")
             closeCheckedHandler(w)
             w.blank()
@@ -1662,7 +1713,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 anyFileExport = true
                 val module = if (stPkg == pkg || stPkg.isEmpty()) "${stShort}Export" else "$stPkg.${stShort}Export"
                 appendEntityExportHandler(
-                    w, shortName, table, "export$sfx", module, "$table.$discCol eq $disc", routeRules,
+                    w, shortName, table, "export$sfx", module, "$table.$discCol eq $disc", routeRules, words,
                 )
             }
 
@@ -1672,7 +1723,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 openTransactionHandler(w, "fun get$sfx(@PathVariable id: $pkParamType$reqParam): ResponseEntity<Any>", stGetPerm)
                 w.line("val row = $table.selectAll().where { ($table.$pkCol eq id) and ($table.$discCol eq $disc) }.singleOrNull()")
                 w.indented { w.line("?: return@transaction ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)") }
-                w.line("ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
+                w.line("ResponseEntity.ok(${wireRow(shortName, creds, "row", wireObj)} as Any)")
                 closeTransactionHandler(w, stGetPerm)
                 w.blank()
             }
@@ -1701,25 +1752,30 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 w.line("if (!body.isObject) return ResponseEntity.badRequest().body(MetaValidationIssues.Collector().add(\"invalid_type\", emptyList(), \"request body must be a JSON object\").body() as Any)")
                 appendUnknownGuard(w, shortName)
                 val bindNodeVar = if (stCreateGroup.explicit) {
-                    val retained = stCreateGroup.allowedFields!!.joinToString(", ") { "\"${KotlinGenUtil.kotlinStringLiteral(it)}\"" }
+                    val retained = allowedWireLits(st.entity, stCreateGroup.allowedFields!!)
                     w.line("val createBody = (body.deepCopy() as com.fasterxml.jackson.databind.node.ObjectNode).apply { retain(listOf($retained)) }")
                     "createBody"
                 } else {
                     "body"
                 }
                 w.open("val dto: $shortName = try {")
-                w.line("objectMapper.treeToValue($bindNodeVar, ${shortName}::class.java)")
+                w.line(
+                    if (wireObj == null) "objectMapper.treeToValue($bindNodeVar, ${shortName}::class.java)"
+                    else "objectMapper.treeToValue($bindNodeVar, $wireObj.${KotlinTphPlan.wireClassName(st)}::class.java).to$shortName()"
+                )
                 w.reopen("} catch (e: Exception) {")
                 w.line("return ResponseEntity.badRequest().body(MetaDecimalWire.unreadableBody(e) as Any)")
                 w.close("}")
             } else {
-                openCheckedHandler(w, "fun create$sfx(@RequestBody dto: $shortName$reqParam): ResponseEntity<Any>", stCreatePerm)
+                val sent = if (wireObj == null) "dto: $shortName" else "sent: $wireObj.${KotlinTphPlan.wireClassName(st)}"
+                openCheckedHandler(w, "fun create$sfx(@RequestBody $sent$reqParam): ResponseEntity<Any>", stCreatePerm)
+                if (wireObj != null) w.line("val dto = sent.to$shortName()")
             }
             w.line("val issues = MetaValidationIssues.Collector()")
             for (field in stCreate) {
-                val prop = KotlinNaming.propertyIdent(field.name)
-                w.line("issues.addAt(validator.validateValue($validationRef::class.java, \"${KotlinNaming.propertyName(field.name)}\", dto.$prop), \"${field.name}\")")
-                appendDecimalRangeCheck(w, field, "dto.$prop")
+                val fn = KotlinNaming.fieldNamesOf(field)
+                w.line("issues.addAt(validator.validateValue($validationRef::class.java, \"${fn.property}\", dto.${fn.propertyIdent}), ${fn.jsonLit})")
+                appendDecimalRangeCheck(w, field, "dto.${fn.propertyIdent}")
             }
             appendCreateViewValidation(w, st.entity, st.entity.metaFields, stCreateGroup, isTph = true)
             for ((_, rule) in crossFieldRules) {
@@ -1729,7 +1785,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             // vanilla create's is not), so a body that omits it is a 400 here, the same
             // `invalid_type` a missing @required column gets, never a 500 from the insert below.
             for (key in assignedKeys) {
-                w.line("if (dto.${KotlinNaming.propertyIdent(key)} == null) issues.add(\"invalid_type\", listOf(\"$key\"), \"must not be null\")")
+                val keyWireLit = base.metaFields.firstOrNull { it.name == key }?.let { KotlinNaming.fieldNamesOf(it).jsonLit } ?: KotlinWriter.str(key)
+                w.line("if (dto.${KotlinNaming.propertyIdent(key)} == null) issues.add(\"invalid_type\", listOf($keyWireLit), \"must not be null\")")
             }
             w.line("if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)")
             openTransactionBody(w, valueFree = creds.isNotEmpty())
@@ -1769,7 +1826,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                     w.line("it[$table.${colProp(f.name)}] = ${insertNowVal[KotlinTypeMapper.nowExpr(f)]}")
                 }
             }
-            w.line("ResponseEntity.status(HttpStatus.CREATED).body(${wireRow(shortName, creds, "saved")} as Any)")
+            w.line("ResponseEntity.status(HttpStatus.CREATED).body(${wireRow(shortName, creds, "saved", wireObj)} as Any)")
             closeCheckedHandler(w, valueFree = creds.isNotEmpty())
             w.blank()
 
@@ -1808,14 +1865,14 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                         val ktType = if (field.isArrayType) "kotlin.collections.List<$elem>" else "$elem"
                         val fn = field.name
                         val cap = capitalizeFirst(fn)
-                        appendPatchFieldBinding(w, field, ktType, patchBindExpr(field, fn, ktType), "$validationRef::class.java")
+                        appendPatchFieldBinding(w, field, ktType, patchBindExpr(field, ktType), "$validationRef::class.java")
                         appendViewValidatorsForField(w, field, stUpdateGroup.viewValidatorsByField[fn], "v$cap", isUpdate = true, isNullableValue = true)
                     }
                     w.line("if (!issues.isEmpty()) return ResponseEntity.badRequest().body(issues.body() as Any)")
                 }
                 openTransactionBody(w, valueFree = creds.isNotEmpty())
                 if (stPatch.isNotEmpty()) {
-                    val settableNamesList = stPatch.joinToString(", ") { "\"${it.name}\"" }
+                    val settableNamesList = stPatch.joinToString(", ") { KotlinNaming.fieldNamesOf(it).jsonLit }
                     if (!mustStampOnUpdate) w.open("if (listOf($settableNamesList).any { body.has(it) }) {")
                     // Apply the already-bound + validated values, scoped to (pk eq id) and (disc eq value).
                     // Columns are qualified ($table.col) so a field named like the body/id params can't shadow.
@@ -1848,7 +1905,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
                 }
                 w.line("val row = $table.selectAll().where { ($table.$pkCol eq id) and ($table.$discCol eq $disc) }.singleOrNull()")
                 w.line("if (row == null) ResponseEntity.status(HttpStatus.NOT_FOUND).body(mapOf(\"error\" to \"not_found\") as Any)")
-                w.line("else ResponseEntity.ok(${wireRow(shortName, creds, "row")} as Any)")
+                w.line("else ResponseEntity.ok(${wireRow(shortName, creds, "row", wireObj)} as Any)")
                 closeCheckedHandler(w, valueFree = creds.isNotEmpty())
                 w.blank()
 
@@ -2008,12 +2065,13 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // No @precision: the column is unbounded NUMERIC, so there is no declared range to check
         // (Java, C#, TypeScript and Python check only a declared precision).
         if (KotlinTypeMapper.isUnboundedDecimal(field)) return
+        val fn = KotlinNaming.fieldNamesOf(field)
         val outOfRange = if (field.isArrayType) {
             "$value?.any { !${decimalFitsExpr(field, "it")} } == true"
         } else {
             "!${decimalFitsExpr(field, value)}"
         }
-        w.line("if ($outOfRange) issues.add(\"too_big\", listOf(\"${field.name}\"), \"decimal does not fit the declared precision and scale\")")
+        w.line("if ($outOfRange) issues.add(\"too_big\", listOf(${fn.jsonLit}), \"decimal does not fit the declared precision and scale\")")
     }
 
     /**
@@ -2035,23 +2093,25 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     /** `wire.durations: iso` for the current run; native leaves a PATCH duration to the ObjectMapper. */
     private var durationsIso = false
 
-    private fun patchBindExpr(field: MetaField<*>, fn: String, ktType: String, nodeVar: String = "body"): String =
-        if (field is DurationField && durationsIso) {
+    private fun patchBindExpr(field: MetaField<*>, ktType: String, nodeVar: String = "body"): String {
+        val keyLit = KotlinNaming.fieldNamesOf(field).jsonLit
+        return if (field is DurationField && durationsIso) {
             // field.duration: the accepted ISO-8601 form only, never the ObjectMapper's Duration.parse.
             if (field.isArrayType) {
-                "$nodeVar.get(\"$fn\").also { require(it.isArray) }.map { MetaDurationWire.fromNode(it) }"
+                "$nodeVar.get($keyLit).also { require(it.isArray) }.map { MetaDurationWire.fromNode(it) }"
             } else {
-                "MetaDurationWire.fromNode($nodeVar.get(\"$fn\"))"
+                "MetaDurationWire.fromNode($nodeVar.get($keyLit))"
             }
         } else if (field is DecimalField) {
             if (field.isArrayType) {
-                "$nodeVar.get(\"$fn\").also { require(it.isArray) }.map { MetaDecimalWire.fromNode(it) }"
+                "$nodeVar.get($keyLit).also { require(it.isArray) }.map { MetaDecimalWire.fromNode(it) }"
             } else {
-                "MetaDecimalWire.fromNode($nodeVar.get(\"$fn\"))"
+                "MetaDecimalWire.fromNode($nodeVar.get($keyLit))"
             }
         } else {
-            "objectMapper.treeToValue($nodeVar.get(\"$fn\"), object : TypeReference<$ktType>() {})"
+            "objectMapper.treeToValue($nodeVar.get($keyLit), object : TypeReference<$ktType>() {})"
         }
+    }
 
     /**
      * The head of a PATCH handler: the issue collector, a non-object body (an issue with an empty path), and an
@@ -2069,7 +2129,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         for (field in fields) {
             val viewReq = updateGroup != null && KotlinGenUtil.hasRequiredValidator(updateGroup.viewValidatorsByField[field.name])
             if (KotlinGenUtil.isRequiredField(field) || viewReq) {
-                w.line("if (body.has(\"${field.name}\") && body.get(\"${field.name}\").isNull) issues.add(\"invalid_type\", listOf(\"${field.name}\"), \"field '${field.name}' cannot be null\")")
+                val fn = KotlinNaming.fieldNamesOf(field)
+                val nullMsg = KotlinWriter.str("field '${fn.json}' cannot be null")
+                w.line("if (body.has(${fn.jsonLit}) && body.get(${fn.jsonLit}).isNull) issues.add(\"invalid_type\", listOf(${fn.jsonLit}), $nullMsg)")
             }
         }
     }
@@ -2109,8 +2171,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         isNullableValue: Boolean,
     ) {
         if (validators.isNullOrEmpty()) return
-        val fn = field.name
-        val fnEsc = KotlinGenUtil.kotlinStringLiteral(fn)
+        val fn = KotlinNaming.fieldNamesOf(field)
+        val fnEsc = KotlinGenUtil.kotlinStringLiteral(fn.json)
         if (!isUpdate && isNullableValue && KotlinGenUtil.hasRequiredValidator(validators)) {
             w.line("if ($valueExpr == null) issues.add(\"invalid_type\", listOf(\"$fnEsc\"), \"field '$fnEsc' is required\")")
         }
@@ -2170,12 +2232,12 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
      * `has<Cap>` and `null<Cap>` are the presence flags the update block reads.
      */
     private fun appendPatchFieldBinding(w: KotlinWriter, field: MetaField<*>, ktType: String, bindExpr: String, validationClass: String) {
-        val fn = field.name
-        val cap = capitalizeFirst(fn)
-        w.line("val has$cap = body.has(\"$fn\")")
-        w.line("val null$cap = has$cap && body.get(\"$fn\").isNull")
-        w.line("val v$cap: $ktType? = if (has$cap && !null$cap) issues.bind<$ktType>(\"$fn\") { $bindExpr } else null")
-        w.line("if (v$cap != null) issues.addAt(validator.validateValue($validationClass, \"${KotlinNaming.propertyName(fn)}\", v$cap), \"$fn\")")
+        val fn = KotlinNaming.fieldNamesOf(field)
+        val cap = capitalizeFirst(fn.model)
+        w.line("val has$cap = body.has(${fn.jsonLit})")
+        w.line("val null$cap = has$cap && body.get(${fn.jsonLit}).isNull")
+        w.line("val v$cap: $ktType? = if (has$cap && !null$cap) issues.bind<$ktType>(${fn.jsonLit}) { $bindExpr } else null")
+        w.line("if (v$cap != null) issues.addAt(validator.validateValue($validationClass, \"${fn.property}\", v$cap), ${fn.jsonLit})")
         appendDecimalRangeCheck(w, field, "v$cap")
     }
 
@@ -2279,7 +2341,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("val p = ${shortName}FilterPredicate(leaf.field, leaf.op, leaf.value)")
         } else {
             w.open("val value: Any = if (leaf.op == \"isNull\") leaf.value else when (leaf.field) {")
-            for ((name, conversion) in converted) w.line("\"$name\" -> leaf.operand { $conversion }")
+            for ((field, conversion) in converted) w.line("${KotlinWriter.str(field)} -> leaf.operand { $conversion }")
             w.line("else -> leaf.value")
             w.close("}")
             w.line("val p = ${shortName}FilterPredicate(leaf.field, leaf.op, value)")
@@ -2315,7 +2377,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             else KotlinWriter.call(
                 "mapOf",
                 *searchable.map {
-                    "\"${it.name}\" to $tableObjectName.${KotlinNaming.safeColumnProperty(it.name, api)}"
+                    "${KotlinWriter.str(it.name)} to $tableObjectName.${KotlinNaming.safeColumnProperty(it.name, api)}"
                 }.toTypedArray(),
             ),
         )
@@ -2328,7 +2390,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             else KotlinWriter.call(
                 "mapOf",
                 *distinctKeyset.map {
-                    "\"${it.name}\" to $tableObjectName.${KotlinNaming.safeColumnProperty(it.name, api)}"
+                    "${KotlinWriter.str(it.name)} to $tableObjectName.${KotlinNaming.safeColumnProperty(it.name, api)}"
                 }.toTypedArray(),
             ),
         )
@@ -2359,7 +2421,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.open("private fun ${shortName}KeyValue(row: $shortName, field: String): Any? {")
             w.open("val raw: Any? = when (field) {")
             for (spec in distinctKeyset) {
-                w.line("\"${spec.name}\" -> row.${KotlinNaming.propertyIdent(spec.name)}")
+                w.line("${KotlinWriter.str(spec.name)} -> row.${KotlinNaming.propertyIdent(spec.name)}")
             }
             w.line("else -> error(\"$shortName: key field not mapped: \" + field)")
             w.close("}")
@@ -2385,8 +2447,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
 
     private fun emitKeysetDispatchArm(w: KotlinWriter, tableObjectName: String, spec: ScalarFieldSpec) {
         val column = "$tableObjectName.${KotlinNaming.safeColumnProperty(spec.name, exposedApi())}"
+        val key = KotlinWriter.str(spec.name)
         if (spec.intBackedEnumType != null) {
-            w.open("\"${spec.name}\" -> {")
+            w.open("$key -> {")
             w.line("val v = ${spec.intBackedEnumType}.entries.firstOrNull { it.name == (value as String) } ?: throw IllegalArgumentException(\"unknown enum\")")
             w.line("when (op) { \"eq\" -> $column eq v; \"gt\" -> $column greater v; \"gte\" -> $column greaterEq v; \"lt\" -> $column less v; \"lte\" -> $column lessEq v; else -> error(op) }")
             w.close("}")
@@ -2395,7 +2458,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         if (spec.elementType == "InetAddress") {
             // InetAddress is not Comparable, so the ordering operators are built directly on the
             // native column: the marker must walk the same order ORDER BY does.
-            w.open("\"${spec.name}\" -> {")
+            w.open("$key -> {")
             w.line("val text = value as String")
             w.line("require(':' in text || text.matches(Regex(\"(\\\\d{1,3}\\\\.){3}\\\\d{1,3}\"))) { \"not an IP literal\" }")
             w.line("val v = try { InetAddress.getByName(text) } catch (e: java.net.UnknownHostException) { throw IllegalArgumentException(e) }")
@@ -2424,7 +2487,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             spec.elementType == "URI" -> "URI.create(value as String)"
             else -> "value as ${spec.elementType}"
         }
-        w.open("\"${spec.name}\" -> {")
+        w.open("$key -> {")
         w.line("val v = $conv")
         w.line("when (op) { \"eq\" -> $col eq v; \"gt\" -> $col greater v; \"gte\" -> $col greaterEq v; \"lt\" -> $col less v; \"lte\" -> $col lessEq v; else -> error(op) }")
         w.close("}")
@@ -2469,6 +2532,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         // `sourceColumn`), and `Table.source` is that member, not the column. Identity for
         // every other name, so existing output is unchanged.
         val column = "${tableObjectName}.${KotlinNaming.safeColumnProperty(fieldName, exposedApi())}"
+        val key = KotlinWriter.str(fieldName)
         // An INT-BACKED enum (@intValueMap) stores the member's declared INTEGER, so the CAST(col AS
         // text) comparison below — right for a string-backed enum — compared '30' to 'DELIVERED':
         // eq/in matched nothing and ne matched everything, all with a 200. Compare through the
@@ -2478,12 +2542,12 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         if (intBackedEnumType != null) {
             val member = "$intBackedEnumType.entries.firstOrNull { it.name == (p.value as String) }"
             val col = column
-            w.open("\"$fieldName\" -> when (p.op) {")
+            w.open("$key -> when (p.op) {")
             w.line("\"eq\" -> $member?.let { $col eq it } ?: Op.FALSE")
             w.line("\"ne\" -> $member?.let { $col neq it } ?: $col.isNotNull()")
             w.line("\"in\" -> $col inList (p.value as List<String>).mapNotNull { s -> $intBackedEnumType.entries.firstOrNull { it.name == s } }")
             w.line("\"isNull\" -> if (p.value as Boolean) $col.isNull() else $col.isNotNull()")
-            w.line("else -> throw IllegalStateException(\"unsupported op for $fieldName: \" + p.op)")
+            w.line("else -> throw IllegalStateException(${KotlinWriter.str("unsupported op for $fieldName: ")} + p.op)")
             w.close("}")
             return
         }
@@ -2501,7 +2565,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         val band = fieldFilterBand(subType, null)
         val col = if (isEnum) "$column.castTo<String>(TextColumnType())"
                   else column
-        w.open("\"$fieldName\" -> when (p.op) {")
+        w.open("$key -> when (p.op) {")
         w.line("\"eq\" -> $col eq (p.value as $elementType)")
         if (FilterOps.FILTER_OP_NE in band) {
             w.line("\"ne\" -> $col neq (p.value as $elementType)")
@@ -2529,7 +2593,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             w.line("\"like\" -> listLike($likeCol, p.value as String)")
         }
         w.line("\"isNull\" -> if (p.value as Boolean) $column.isNull() else $column.isNotNull()")
-        w.line("else -> throw IllegalStateException(\"unsupported op for $fieldName: \" + p.op)")
+        w.line("else -> throw IllegalStateException(${KotlinWriter.str("unsupported op for $fieldName: ")} + p.op)")
         w.close("}")
     }
 
@@ -2588,6 +2652,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     private fun appendM2mRows(w: KotlinWriter, nav: KotlinM2mSupport.M2mNav, targetType: String, query: String, maxLimit: Long) {
         val api = exposedApi()
         val creds = nav.targetCredentialFields
+        val wireObj = nav.targetWireObj?.let { if (targetType == nav.targetType) it else "${nav.targetPackage}.$it" }
         val capPlusOne = (maxLimit + 1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         w.line("val fetchLimit = requestedLimit ?: $capPlusOne")
         val targetKeyPairs = nav.targetKeyPairs
@@ -2603,15 +2668,15 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         } else {
             "$ordered.limit(fetchLimit, effectiveOffset)"
         }
-        w.open("val rows${if (creds.isNotEmpty()) ": List<Any>" else ""} = $paged.map { row ->")
+        w.open("val rows${if (creds.isNotEmpty() || wireObj != null) ": List<Any>" else ""} = $paged.map { row ->")
         if (creds.isNotEmpty()) w.open("stripCredentials(").line("objectMapper,")
-        w.open("$targetType(")
+        w.open(if (wireObj == null) "$targetType(" else "$wireObj.of($targetType(")
         for (fname in nav.targetScalarFields) {
             w.line("${KotlinNaming.propertyIdent(fname)} = row[${nav.targetTableObj}.${colProp(fname)}],")
         }
-        w.close(")${if (creds.isNotEmpty()) "," else ""}")
+        w.close("${if (wireObj == null) ")" else "))"}${if (creds.isNotEmpty()) "," else ""}")
         if (creds.isNotEmpty()) {
-            w.line("${creds.joinToString(", ") { "\"$it\"" }},").close(")")
+            w.line("${KotlinRedaction.hiddenArgs(creds, renamedRows)},").close(")")
         }
         w.close("}")
         w.line("if (requestedLimit == null && rows.size > ${maxLimit}L) return@transaction ResponseEntity.badRequest().body(${limitTooLargeBodyExpr(maxLimit)})")
@@ -3066,6 +3131,8 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         export: ListExport,
         creds: Collection<String> = emptyList(),
         permission: String? = null,
+        wireObj: String? = null,
+        words: ListWords = ListWords.SHARED,
     ) {
         val api = exposedApi()
         val bad = if (export == ListExport.FILE) "jsonBadRequest(" else "ResponseEntity.badRequest().body("
@@ -3074,7 +3141,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("@GetMapping")
         openListHandler(w, "", export, permission)
         val withCountOne = if (export == ListExport.FILE) "withCount == \"1\"" else "withCount == 1"
-        appendParse(w, shortName, "${bad}parsed.error.body() as Any)", reserved)
+        appendParse(w, shortName, "${bad}parsed.error.body() as Any)", reserved, words = words)
         val maxLimit = apiSettings.pagination()?.maxLimit() ?: ApiSettings.DEFAULT_MAX_PAGE_LIMIT
         w.line("if ((listQuery.limit ?: 0L) > ${maxLimit}L) return ${bad}${limitTooLargeBodyExpr(maxLimit)})")
         if (identityFields.isEmpty()) {
@@ -3117,11 +3184,11 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         } else {
             w.line("val nextMarker = if (wantNext && hasMore && pageRows.isNotEmpty()) ListMarker.encode(effectiveSorts, effectiveSorts.map { ${shortName}KeyValue(pageRows.last(), it.field) }) else null")
         }
-        val wireList = if (creds.isEmpty()) "pageRows" else "pageRows.map { redact${shortName}(objectMapper, it) }"
+        val wireList = wireRows(shortName, creds, wireObj)
         w.line("${okBody}ListMarker.pageBody($wireList, total, if (wantMore) hasMore else null, wantNext, nextMarker))")
         closeCheckedHandler(w)
         w.blank()
-        if (export == ListExport.FILE) appendEntityExportHandler(w, shortName, readObj, "export", "${shortName}Export", null)
+        if (export == ListExport.FILE) appendEntityExportHandler(w, shortName, readObj, "export", "${shortName}Export", null, words = words)
     }
 
     /**
@@ -3131,6 +3198,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     private fun appendEntityExportHandler(
         w: KotlinWriter, shortName: String, readObj: String, handler: String, module: String, scope: String?,
         rules: String = "RULES",
+        words: ListWords = ListWords.SHARED,
     ) {
         val api = exposedApi()
         val x = module
@@ -3140,7 +3208,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         w.line("val maxRows = $x.MAX_ROWS")
         w.line("if (!$x.isFormat(format)) return jsonBadRequest($x.invalidFormat())")
         w.line("if ($x.isTruthy(withCount)) return jsonBadRequest($x.withCountRefused())")
-        appendParse(w, shortName, "jsonBadRequest(parsed.error.body())", ", reserved = setOf(\"format\")", rules)
+        appendParse(w, shortName, "jsonBadRequest(parsed.error.body())", ", reserved = setOf(\"format\")", rules, words)
         w.line("if (listQuery.withMore) return jsonBadRequest($x.withPagingRefused(\"withMore\"))")
         w.line("if (listQuery.withNext) return jsonBadRequest($x.withPagingRefused(\"withNext\"))")
         w.line("if (listQuery.after != null) return jsonBadRequest($x.withPagingRefused(\"after\"))")

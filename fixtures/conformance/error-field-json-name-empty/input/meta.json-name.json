@@ -1,0 +1,20 @@
+{
+  "metadata.root": {
+    "package": "demo",
+    "children": [
+      {
+        "object.value": {
+          "name": "BadJsonName",
+          "children": [
+            {
+              "field.string": {
+                "name": "contentType",
+                "@jsonName": ""
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

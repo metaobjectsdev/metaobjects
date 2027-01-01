@@ -3,6 +3,7 @@ import { parseListQueryString } from "./list-query.js";
 import { REPORT_MAX_ROWS, ReportTooLargeError, FilterParseError, type PageSize } from "./filter-parser.js";
 import { ReportExportError, type ReportExportSpec } from "./report-export.js";
 import { sendExport } from "./send-export.js";
+import { toJson } from "@metaobjectsdev/metadata/json-names";
 import { listBody } from "../list-read.js";
 import type { FilterAllowlist, SortAllowlist } from "./filter-allowlist.js";
 import { assertSingleKeyItemRoute, contractErrorCode } from "./util.js";
@@ -136,6 +137,7 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
     reportMaxRows,
     ...(opts.pagination === undefined ? {} : { pagination: opts.pagination }),
     ...(exportSpec === undefined ? {} : { export: exportSpec }),
+    jsonNames: opts.jsonNames,
   };
 
   // ── List ──────────────────────────────────────────────────────────────────
@@ -150,8 +152,8 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
       const qIdx = url.indexOf("?");
       const page = await readOnlyList(db, view, parseListQueryString(qIdx >= 0 ? url.slice(qIdx + 1) : ""), spec);
       const rows = page.rows.map(toWire);
-      if (exportSpec && page.format !== undefined) return sendExport(reply, exportSpec, page.format, rows, page.total, path, page.more);
-      return listBody(page, rows);
+      if (exportSpec && page.format !== undefined) return sendExport(reply, exportSpec, page.format, rows, page.total, path, page.more, opts.jsonNames);
+      return listBody(page, rows.map((row) => toJson(opts.jsonNames, row)));
     } catch (err) {
       if (err instanceof ReportTooLargeError) {
         reply.code(400).send({ error: "report_too_large", maxRows: err.maxRows });
@@ -189,7 +191,7 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
       const { id } = req.params as { id: string };
       try {
         const row = await readOnlyGet(db, view, id, spec);
-        return row ? toWire(row) : reply.code(404).send({ error: "not_found" });
+        return row ? toJson(opts.jsonNames, toWire(row)) : reply.code(404).send({ error: "not_found" });
       } catch (err) {
         if (err instanceof InvalidIdError) return reply.code(400).send({ error: "invalid_id" });
         throw err;

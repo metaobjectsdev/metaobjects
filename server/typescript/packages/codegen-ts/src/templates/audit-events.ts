@@ -3,6 +3,7 @@
 // each object and joins the insert to the package's write hook. Which objects and fields is
 // `audit-events-walk.ts`'s.
 
+import type { MetaObject } from "@metaobjectsdev/metadata";
 import {
   AUDIT_ENTRY_PATH,
   AUDIT_ORGANISATION_FIELD,
@@ -16,6 +17,7 @@ import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
 import { contractSpecifier, contractValuePath } from "../contract-walk.js";
 import { writeDbType } from "../dialect-module.js";
 import type { RenderContext } from "../render-context.js";
+import { hasJsonNames, JSON_NAMES_MODULE, jsonNamesConst } from "./json-names.js";
 import { runtimeSpecifierFrom, servicePath } from "../service-walk.js";
 import { str, TsWriter } from "../writer/ts-writer.js";
 
@@ -30,6 +32,8 @@ export function renderAuditEntry(model: AuditEventsModel, ctx: RenderContext): s
   const entityFile = contractValuePath(ctx.outputLayout, model.entry);
   const table = w.use(ctx.collectionName(model.entry), contractSpecifier(AUDIT_ENTRY_PATH, entityFile, ctx.extStyle));
   const event = w.useType("WriteEvent", runtimeSpecifierFrom(AUDIT_ENTRY_PATH, "service", ctx));
+
+  const renamed = model.packages.some((p) => [...p.objects.values(), ...p.operations.values()].some((o) => hasJsonNames(o.obj)));
 
   w.doc("The connection of the write, with its transaction open.");
   writeDbType(w, ctx.dialect);
@@ -67,6 +71,10 @@ export function renderAuditEntry(model: AuditEventsModel, ctx: RenderContext): s
     w.doc("Stamped by every update, so on their own they are no change.");
     w.line("readonly stamps?: readonly string[];");
     w.line("readonly nested?: { readonly [field: string]: AuditShape };");
+    if (renamed) {
+      w.doc("The JSON names of its fields: a row is a stored document, so its values are kept under them.");
+      w.line(`readonly jsonNames?: ${w.useType("JsonNames", JSON_NAMES_MODULE)};`);
+    }
   });
 
   w.blank();
@@ -113,7 +121,12 @@ export function renderAuditEntry(model: AuditEventsModel, ctx: RenderContext): s
       w.line("case \"delete\": return { before: pick(object, event.row, object.recorded) };");
       w.block("case \"transition\": {", () => {
         w.line("if (!object.recorded.includes(event.lifecycle)) return { before: {}, after: {} };");
-        w.line("return { before: { [event.lifecycle]: event.from }, after: { [event.lifecycle]: event.to } };");
+        if (renamed) {
+          w.line("const moved = (state: unknown) => named(object, {}, { [event.lifecycle]: state });");
+          w.line("return { before: moved(event.from), after: moved(event.to) };");
+        } else {
+          w.line("return { before: { [event.lifecycle]: event.from }, after: { [event.lifecycle]: event.to } };");
+        }
       });
       w.line("case \"update\": return changedValues(object, event.previous as Values, event.row as Values);");
     });
@@ -137,8 +150,18 @@ export function renderAuditEntry(model: AuditEventsModel, ctx: RenderContext): s
       w.line("const value = plain((row as Values)[f]);");
       w.line("if (value !== undefined) out[f] = shaped(value, object.nested?.[f]);");
     });
-    w.line("return out;");
+    w.line(renamed ? "return named(object, row as Values, out);" : "return out;");
   });
+
+  if (renamed) {
+    w.blank().doc("`values` of `row` under the JSON names of its own type.");
+    w.block("function named(object: AuditedObject, row: Values, values: Values): Values {", () => {
+      w.line("const names = object.jsonNames;");
+      w.line("if (names === undefined) return values;");
+      w.line(`const own = names.discriminator === undefined ? names : ${w.use("subtypeNames", JSON_NAMES_MODULE)}(names, row[names.discriminator]);`);
+      w.line(`return ${w.use("toJson", JSON_NAMES_MODULE)}(own, values) as unknown as Values;`);
+    });
+  }
 
   w.blank().doc("`value` as JSON holds it: a date as its ISO text, a bigint as digits.");
   w.block("function plain(value: unknown): unknown {", () => {
@@ -179,14 +202,17 @@ export function renderAuditEvents(pkg: AuditPackage, model: AuditEventsModel, ct
   const options = w.useType("AuditOptions", entry);
   const write = w.use("writeAuditEntry", entry);
 
+  const jsonNames = (obj: MetaObject): string =>
+    w.use(jsonNamesConst(obj), contractSpecifier(pkg.path, contractValuePath(ctx.outputLayout, obj), ctx.extStyle));
+
   w.doc("What an audit row records of each object, by the name its events carry.");
   w.block(`const OBJECTS: { readonly [entity: string]: ${audited} } = {`, () => {
-    for (const [name, object] of pkg.objects) writeObject(w, name, object);
+    for (const [name, object] of pkg.objects) writeObject(w, name, object, jsonNames);
   }, "};");
   if (pkg.operations.size > 0) {
     w.blank().doc("The commands that act on another package's object.");
     w.block(`const OPERATIONS: { readonly [operation: string]: ${audited} } = {`, () => {
-      for (const [name, object] of pkg.operations) writeObject(w, name, object);
+      for (const [name, object] of pkg.operations) writeObject(w, name, object, jsonNames);
     }, "};");
   }
 
@@ -211,7 +237,7 @@ export function renderAuditEvents(pkg: AuditPackage, model: AuditEventsModel, ct
   return w.toString();
 }
 
-function writeObject(w: TsWriter, key: string, object: AuditedObject): void {
+function writeObject(w: TsWriter, key: string, object: AuditedObject, jsonNames: (obj: MetaObject) => string): void {
   w.block(`${str(key)}: {`, () => {
     w.line(`name: ${str(object.name)},`);
     w.line(`recorded: ${names(object.recorded)},`);
@@ -219,6 +245,7 @@ function writeObject(w: TsWriter, key: string, object: AuditedObject): void {
     if (object.stamps.length > 0) w.line(`stamps: ${names(object.stamps)},`);
     const nested = Object.entries(object.nested);
     if (nested.length > 0) w.line(`nested: { ${nested.map(([f, s]) => `${str(f)}: ${shapeText(s)}`).join(", ")} },`);
+    if (hasJsonNames(object.obj)) w.line(`jsonNames: ${jsonNames(object.obj)},`);
   }, "},");
 }
 

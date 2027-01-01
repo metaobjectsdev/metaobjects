@@ -20,11 +20,11 @@ import {
   tphPlan,
 } from "@metaobjectsdev/codegen-ts/templates/tph-discriminator";
 import { writeCommandHooks, writeEntityActionHooks } from "./action-hooks.js";
+import { filterNamesArg, pathFetcher } from "./json-fetcher.js";
 import { modelHasAnyGroup } from "@metaobjectsdev/codegen-ts/templates/record-groups";
 import { declaredFilterFieldNames } from "@metaobjectsdev/codegen-ts/templates/filter-type";
 
 const TANSTACK_QUERY = "@tanstack/react-query";
-const METAOBJECTS_TANSTACK = "@metaobjectsdev/tanstack";
 const RUNTIME_WEB = "@metaobjectsdev/runtime-web";
 
 /** The DB-free `<Entity>.meta` descriptor. The UI generator writes it into ITS OWN target,
@@ -106,6 +106,8 @@ function writeHookFn(w: TsWriter, name: string, params: readonly string[], retur
 
 interface QueryHook {
   name: string;
+  /** The object the collection serves. */
+  of: MetaObject;
   /** The leading parameter: `id: number`, `filter?: XFilter`, `sourceId: string | undefined`. */
   param: string;
   /** The type the query resolves to. */
@@ -124,10 +126,10 @@ function writeQueryHook(w: TsWriter, h: QueryHook): void {
   const result = w.useType("UseQueryResult", TANSTACK_QUERY);
   const opts = `opts?: Omit<${options}<${h.data}>, "queryKey" | "queryFn">`;
   writeHookFn(w, h.name, [h.param, opts], `${result}<${h.data}>`, () => {
-    w.line(`const fetcher = ${w.use("useEntityPathFetcher", METAOBJECTS_TANSTACK)}();`);
+    w.line(`const fetcher = ${pathFetcher(w, h.of)};`);
     if (h.filterFields !== undefined) {
       const fields = `[${h.filterFields.map(str).join(", ")}]`;
-      w.line(`const qs = filter ? "?" + ${w.use("buildFilterQs", RUNTIME_WEB)}(filter as Record<string, unknown>, ${fields}) : "";`);
+      w.line(`const qs = filter ? "?" + ${w.use("buildFilterQs", RUNTIME_WEB)}(filter as Record<string, unknown>, ${fields}${filterNamesArg(w, h.of)}) : "";`);
     }
     w.block(`return ${w.use("useQuery", TANSTACK_QUERY)}<${h.data}>({`, () => {
       w.line(`queryKey: ${h.queryKey},`);
@@ -140,6 +142,8 @@ function writeQueryHook(w: TsWriter, h: QueryHook): void {
 
 interface MutationHook {
   name: string;
+  /** The object the collection serves. */
+  of: MetaObject;
   data: string;
   /** The mutation's variables type. */
   vars: string;
@@ -161,7 +165,7 @@ function writeMutationHook(w: TsWriter, h: MutationHook): void {
   const options = w.useType("UseMutationOptions", TANSTACK_QUERY);
   const result = w.useType("UseMutationResult", TANSTACK_QUERY);
   writeHookFn(w, h.name, [`opts?: Omit<${options}<${typeArgs}>, "mutationFn">`], `${result}<${typeArgs}>`, () => {
-    w.line(`const fetcher = ${w.use("useEntityPathFetcher", METAOBJECTS_TANSTACK)}();`);
+    w.line(`const fetcher = ${pathFetcher(w, h.of)};`);
     w.line(`const qc = ${w.use("useQueryClient", TANSTACK_QUERY)}();`);
     const mutation = w.use("useMutation", TANSTACK_QUERY);
     w.block(`return ${mutation}${h.typed ? `<${typeArgs}>` : ""}({`, () => {
@@ -190,10 +194,11 @@ function writeMutationHook(w: TsWriter, h: MutationHook): void {
  */
 function writeCrudMutations(
   w: TsWriter,
-  m: { name: string; row: string; createInput: string; updateInput: string | undefined; pkType: string; path: string; keysVar: string; tellsScreens: boolean },
+  m: { name: string; of: MetaObject; row: string; createInput: string; updateInput: string | undefined; pkType: string; path: string; keysVar: string; tellsScreens: boolean },
 ): void {
   writeMutationHook(w, {
     name: `useCreate${m.name}`,
+    of: m.of,
     data: m.row,
     vars: m.createInput,
     typed: true,
@@ -206,6 +211,7 @@ function writeCrudMutations(
   if (m.updateInput === undefined) return;
   writeMutationHook(w, {
     name: `useUpdate${m.name}`,
+    of: m.of,
     data: m.row,
     vars: `{ id: ${m.pkType}; input: ${m.updateInput} }`,
     typed: false,
@@ -217,6 +223,7 @@ function writeCrudMutations(
   });
   writeMutationHook(w, {
     name: `useDelete${m.name}`,
+    of: m.of,
     data: "void",
     vars: m.pkType,
     typed: false,
@@ -229,9 +236,10 @@ function writeCrudMutations(
 }
 
 /** The detail and list hooks of one REST collection. */
-function writeDetailHook(w: TsWriter, name: string, row: string, pkType: string, path: string, queryKey: string): void {
+function writeDetailHook(w: TsWriter, of: MetaObject, name: string, row: string, pkType: string, path: string, queryKey: string): void {
   writeQueryHook(w, {
     name,
+    of,
     param: `id: ${pkType}`,
     data: row,
     queryKey,
@@ -240,10 +248,11 @@ function writeDetailHook(w: TsWriter, name: string, row: string, pkType: string,
 }
 
 function writeListHook(
-  w: TsWriter, name: string, row: string, filterType: string, filterFields: readonly string[], path: string, queryKey: string,
+  w: TsWriter, of: MetaObject, name: string, row: string, filterType: string, filterFields: readonly string[], path: string, queryKey: string,
 ): void {
   writeQueryHook(w, {
     name,
+    of,
     param: `filter?: ${filterType}`,
     data: `${row}[]`,
     queryKey,
@@ -306,7 +315,7 @@ function writeM2mHooks(w: TsWriter, entity: MetaObject, ctx: RenderContext, keys
       [`sourceId: ${pkType} | undefined`, "page?: { limit?: number; offset?: number }", opts],
       `${result}<${data}>`,
       () => {
-        w.line(`const fetcher = ${w.use("useEntityPathFetcher", METAOBJECTS_TANSTACK)}();`);
+        w.line(`const fetcher = ${pathFetcher(w, e.target)};`);
         w.line(`const q = page ? ${w.use("buildFilterQs", RUNTIME_WEB)}(page as Record<string, unknown>) : "";`);
         w.line('const qs = q ? "?" + q : "";');
         w.block(`return ${w.use("useQuery", TANSTACK_QUERY)}<${data}>({`, () => {
@@ -373,9 +382,9 @@ function writeReadOnlyHooksFile(w: TsWriter, entity: MetaObject, entityModule: s
     if (m2mEntries.length > 0) writeM2mKey(w, keysVar, pkType);
   }, "};");
 
-  if (keyed) writeDetailHook(w, `use${entityName}`, row, pkType, path, `${keysVar}.detail(id)`);
+  if (keyed) writeDetailHook(w, entity, `use${entityName}`, row, pkType, path, `${keysVar}.detail(id)`);
   const filterFields = declaredFilterFieldNames(entity, undefined, ctx.loadedRoot);
-  writeListHook(w, `use${hookListNameSegment(entity)}`, row, filter, filterFields, path, `${keysVar}.list(filter)`);
+  writeListHook(w, entity, `use${hookListNameSegment(entity)}`, row, filter, filterFields, path, `${keysVar}.list(filter)`);
   writeM2mHooks(w, entity, ctx, keysVar, m2mEntries);
 }
 
@@ -408,11 +417,11 @@ function writeFullHooksFile(w: TsWriter, entity: MetaObject, entityModule: strin
     if (m2mEntries.length > 0) writeM2mKey(w, keysVar, pkType);
   }, "};");
 
-  if (keyed) writeDetailHook(w, `use${entityName}`, row, pkType, path, `${keysVar}.detail(id)`);
+  if (keyed) writeDetailHook(w, entity, `use${entityName}`, row, pkType, path, `${keysVar}.detail(id)`);
   const filterFields = declaredFilterFieldNames(entity, undefined, ctx.loadedRoot);
-  writeListHook(w, `use${hookListNameSegment(entity)}`, row, filter, filterFields, path, `${keysVar}.list(filter)`);
+  writeListHook(w, entity, `use${hookListNameSegment(entity)}`, row, filter, filterFields, path, `${keysVar}.list(filter)`);
   writeM2mHooks(w, entity, ctx, keysVar, m2mEntries);
-  writeCrudMutations(w, { name: entityName, row, createInput: insert, updateInput: update, pkType, path, keysVar, tellsScreens: modelHasAnyGroup(ctx.loadedRoot) });
+  writeCrudMutations(w, { name: entityName, of: entity, row, createInput: insert, updateInput: update, pkType, path, keysVar, tellsScreens: modelHasAnyGroup(ctx.loadedRoot) });
   writeEntityActionHooks(w, [entity], ctx, () => row);
 }
 
@@ -457,9 +466,9 @@ function writeTphHooksFile(w: TsWriter, base: MetaObject, ctx: RenderContext, ba
   }, "};");
 
   // Polymorphic reads — return the discriminated union.
-  if (keyed) writeDetailHook(w, `use${baseName}`, baseRef, pkType, path, `${keysVar}.detail(id)`);
+  if (keyed) writeDetailHook(w, base, `use${baseName}`, baseRef, pkType, path, `${keysVar}.detail(id)`);
   const baseFields = declaredFilterFieldNames(base, undefined, ctx.loadedRoot);
-  writeListHook(w, `use${hookListNameSegment(base)}`, baseRef, baseFilter, baseFields, path, `${keysVar}.list(filter)`);
+  writeListHook(w, base, `use${hookListNameSegment(base)}`, baseRef, baseFilter, baseFields, path, `${keysVar}.list(filter)`);
 
   // Per-subtype hooks — scoped to each discriminator value's REST sub-path.
   for (const { entity: subEntity, value, routeSegment: seg } of plan.subtypes) {
@@ -470,10 +479,11 @@ function writeTphHooksFile(w: TsWriter, base: MetaObject, ctx: RenderContext, ba
     const createInput = `Omit<${subName}, ${str(discField)}>`;
     const subPath = `${path}/${seg}`;
     const subFields = declaredFilterFieldNames(subEntity, discField, ctx.loadedRoot);
-    writeListHook(w, `use${hookListNameSegment(subEntity)}`, subName, subFilter, subFields, subPath, `${keysVar}.subtypeList(${valueLit}, filter)`);
-    if (keyed) writeDetailHook(w, `use${subName}`, subName, pkType, subPath, `${keysVar}.subtypeDetail(${valueLit}, id)`);
+    writeListHook(w, subEntity, `use${hookListNameSegment(subEntity)}`, subName, subFilter, subFields, subPath, `${keysVar}.subtypeList(${valueLit}, filter)`);
+    if (keyed) writeDetailHook(w, subEntity, `use${subName}`, subName, pkType, subPath, `${keysVar}.subtypeDetail(${valueLit}, id)`);
     writeCrudMutations(w, {
       name: subName,
+      of: subEntity,
       row: subName,
       createInput,
       updateInput: !keyed || isAppendOnlyObject(subEntity) ? undefined : `Partial<${createInput}>`,

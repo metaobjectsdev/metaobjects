@@ -1,22 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
-import ts from "typescript";
 import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
-import {
-  buildPkMap, buildRelationMap, defineConfig, makeRenderContext, runGen,
-  type GenContext,
-} from "@metaobjectsdev/codegen-ts";
-import { entityFile } from "@metaobjectsdev/codegen-ts/generators";
-import {
-  angularFormFile,
-  angularGridFile,
-  angularRecordFile,
-  angularServiceFile,
-  barrel,
-  type AngularFormOpts,
-} from "../src/index.js";
+import { buildPkMap, buildRelationMap, makeRenderContext, type GenContext } from "@metaobjectsdev/codegen-ts";
+import { angularFormFile } from "../src/index.js";
+import { COMPILE_TIMEOUT_MS, generateAngular, mountAngular, typeProblems, type AngularScreenOpts } from "./support/generated-angular.js";
 
 const MODEL_GROUPED = `
 metadata.root:
@@ -123,83 +109,7 @@ async function loadYaml(yaml: string) {
   return root;
 }
 
-async function generateAll(yaml: string, opts: { forms?: boolean; grids?: boolean; records?: boolean; form?: AngularFormOpts } = {}) {
-  const root = await loadYaml(yaml);
-  const out = new Map<string, string>();
-  const dir = mkdtempSync(join(tmpdir(), "ng-screens-"));
-  const warnings: string[] = [];
-  try {
-    const res = await runGen({
-      config: defineConfig({
-        outDir: dir, extStyle: "none", dbImport: "../db", outputLayout: "flat", dialect: "postgres",
-        generators: [
-          entityFile(),
-          angularServiceFile(),
-          ...(opts.forms === false ? [] : [angularFormFile(opts.form)]),
-          ...(opts.records === false ? [] : [angularRecordFile()]),
-          ...(opts.grids === false ? [] : [angularGridFile()]),
-          barrel(opts.form?.inputs === undefined ? undefined : { inputs: opts.form.inputs }),
-        ],
-      }),
-      metadata: root,
-    });
-    warnings.push(...(res.warnings ?? []));
-    for (const f of res.files) out.set(relative(dir, f.path), readFileSync(f.path, "utf-8"));
-    return { files: out, warnings };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-/** A compile takes seconds, and more on a busy machine. */
-const COMPILE_TIMEOUT_MS = 60_000;
-
-/** What the TypeScript compiler finds wrong in sets of generated files, each set in its own folder of one program. */
-function typeProblems(...sets: ReadonlyMap<string, string>[]): string[] {
-  const dir = mkdtempSync(join(tmpdir(), "ng-tsc-"));
-  try {
-    const entryFiles: string[] = [];
-    for (const [i, files] of sets.entries()) {
-      for (const [rel, content] of files) {
-        const abs = join(dir, `set${i}`, rel);
-        mkdirSync(dirname(abs), { recursive: true });
-        writeFileSync(abs, content, "utf-8");
-        if (rel.endsWith(".ts")) entryFiles.push(abs);
-      }
-    }
-    const repoRoot = resolve(import.meta.dir, "../../../../..");
-    const angularPkg = join(repoRoot, "client/web/packages/angular");
-    const runtimeWebPkg = join(repoRoot, "client/web/packages/runtime-web");
-    const runtimeTsPkg = join(repoRoot, "server/typescript/packages/runtime-ts");
-    const codegenNm = join(repoRoot, "server/typescript/packages/codegen-ts/node_modules");
-    const angularNm = join(angularPkg, "node_modules");
-    const options: ts.CompilerOptions = {
-      target: ts.ScriptTarget.ES2023,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      lib: ["lib.es2023.d.ts", "lib.dom.d.ts"],
-      strict: true,
-      noEmit: true,
-      skipLibCheck: true,
-      experimentalDecorators: true,
-      baseUrl: dir,
-      paths: {
-        "@metaobjectsdev/angular": [join(angularPkg, "src/index.ts")],
-        "@metaobjectsdev/runtime-web": [join(runtimeWebPkg, "src/index.ts")],
-        "@metaobjectsdev/runtime-ts/*": [join(runtimeTsPkg, "src/*")],
-        "@angular/*": [join(angularNm, "@angular/*")],
-        zod: [join(codegenNm, "zod")],
-        "drizzle-orm": [join(codegenNm, "drizzle-orm")],
-        "drizzle-orm/*": [join(codegenNm, "drizzle-orm/*")],
-      },
-    };
-    const prog = ts.createProgram(entryFiles, options);
-    const diags = ts.getPreEmitDiagnostics(prog).filter((d) => d.file?.fileName.startsWith(dir));
-    return diags.map((d) => `${d.file?.fileName}:${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
+const generateAll = async (yaml: string, opts: AngularScreenOpts = {}) => generateAngular(await loadYaml(yaml), opts);
 
 describe("Angular screens codegen parity (Record, Forms, Actions)", () => {
   test("takesInput(field, mode) on non-grouped forms: omits joined/autoSet/readOnly on create, read-only on update, respects viewForContext('form')", async () => {
@@ -518,46 +428,7 @@ describe("Angular screens codegen parity — Piece 2 (List L1-L7 & Record R8 VOs
     expect(grid).not.toContain("asRecords(");
 
     // Strict TypeScript compile check of every emitted file (including Order.grid.component.ts & Order.record.component.ts)!
-    const dir = mkdtempSync(join(tmpdir(), "ng-list-tsc-"));
-    try {
-      const entryFiles: string[] = [];
-      for (const [rel, content] of files) {
-        const abs = join(dir, rel);
-        mkdirSync(dirname(abs), { recursive: true });
-        writeFileSync(abs, content, "utf-8");
-        if (rel.endsWith(".ts")) entryFiles.push(abs);
-      }
-      const repoRoot = resolve(import.meta.dir, "../../../../..");
-      const angularPkg = join(repoRoot, "client/web/packages/angular");
-      const runtimeWebPkg = join(repoRoot, "client/web/packages/runtime-web");
-      const runtimeTsPkg = join(repoRoot, "server/typescript/packages/runtime-ts");
-      const codegenNm = join(repoRoot, "server/typescript/packages/codegen-ts/node_modules");
-      const angularNm = join(angularPkg, "node_modules");
-      const prog = ts.createProgram(entryFiles, {
-        target: ts.ScriptTarget.ES2023,
-        module: ts.ModuleKind.ESNext,
-        moduleResolution: ts.ModuleResolutionKind.Bundler,
-        lib: ["lib.es2023.d.ts", "lib.dom.d.ts"],
-        strict: true,
-        noEmit: true,
-        skipLibCheck: true,
-        experimentalDecorators: true,
-        baseUrl: dir,
-        paths: {
-          "@metaobjectsdev/angular": [join(angularPkg, "src/index.ts")],
-          "@metaobjectsdev/runtime-web": [join(runtimeWebPkg, "src/index.ts")],
-          "@metaobjectsdev/runtime-ts/*": [join(runtimeTsPkg, "src/*")],
-          "@angular/*": [join(angularNm, "@angular/*")],
-          zod: [join(codegenNm, "zod")],
-          "drizzle-orm": [join(codegenNm, "drizzle-orm")],
-          "drizzle-orm/*": [join(codegenNm, "drizzle-orm/*")],
-        },
-      });
-      const diags = ts.getPreEmitDiagnostics(prog).filter((d) => d.file?.fileName.startsWith(dir));
-      expect(diags.map((d) => `${d.file?.fileName}:${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`)).toEqual([]);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    expect(typeProblems(files)).toEqual([]);
   }, COMPILE_TIMEOUT_MS);
 
   test("a command needing a form not emitted in this run is left out and warned by name", async () => {
@@ -612,100 +483,14 @@ describe("Angular screens codegen parity — Piece 2 (List L1-L7 & Record R8 VOs
     expect(gridSrc).toContain("<mo-entity-list");
     expect(gridSrc).toContain("ngOnChanges(");
 
-    // Transpile and mount the ACTUAL generated Angular components in JSDOM + Angular TestBed!
-    const { createRequire } = await import("node:module");
-    const repoRoot = resolve(import.meta.dir, "../../../../..");
-    const angularPkg = join(repoRoot, "client/web/packages/angular");
-    const runtimeWebPkg = join(repoRoot, "client/web/packages/runtime-web");
-    const reactPkg = join(repoRoot, "client/web/packages/react");
-    const fromAngular = createRequire(join(angularPkg, "package.json"));
-    const fromReact = createRequire(join(reactPkg, "package.json"));
-    await import(join(angularPkg, "node_modules/@angular/compiler/fesm2022/compiler.mjs"));
-    fromAngular("zone.js");
-
-    const g = globalThis as Record<string, unknown>;
-    if (g.document === undefined) {
-      const { JSDOM } = fromReact("jsdom") as { JSDOM: new (html: string, opts?: Record<string, unknown>) => { window: Record<string, unknown> } };
-      const dom = new JSDOM("<!DOCTYPE html><html><body></body></html>", { url: "http://localhost/" });
-      g.window = dom.window;
-      g.document = dom.window.document;
-      for (const k of [
-        "HTMLElement", "Element", "Node", "Event", "CustomEvent", "MouseEvent", "KeyboardEvent",
-        "HTMLInputElement", "HTMLSelectElement", "HTMLTextAreaElement", "HTMLButtonElement",
-        "HTMLAnchorElement", "DocumentFragment", "Text", "Comment", "MutationObserver",
-        "DOMParser", "getComputedStyle", "NodeFilter", "navigator",
-      ]) {
-        if (g[k] === undefined && (dom.window as unknown as Record<string, unknown>)[k] !== undefined) {
-          g[k] = (dom.window as unknown as Record<string, unknown>)[k];
-        }
-      }
-    }
-
-    const { TestBed } = await import(join(angularPkg, "node_modules/@angular/core/fesm2022/testing.mjs"));
-    const { BrowserDynamicTestingModule, platformBrowserDynamicTesting } = await import(
-      join(angularPkg, "node_modules/@angular/platform-browser-dynamic/fesm2022/testing.mjs")
-    );
-    try { TestBed.initTestEnvironment(BrowserDynamicTestingModule, platformBrowserDynamicTesting()); } catch { /* already init */ }
-
-    const angularCoreUrl = join(angularPkg, "node_modules/@angular/core/fesm2022/core.mjs");
-    const angularCommonUrl = join(angularPkg, "node_modules/@angular/common/fesm2022/common.mjs");
-    const angularFormsUrl = join(angularPkg, "node_modules/@angular/forms/fesm2022/forms.mjs");
-    const runtimeWebUrl = join(runtimeWebPkg, "src/index.ts");
-
-    const dir = mkdtempSync(join(tmpdir(), "ng-gen-render-"));
+    // Mount the generated components themselves.
+    const mounted = await mountAngular(files);
+    const { TestBed, runtime: ngRuntime } = mounted;
     try {
-      // Transpile `@metaobjectsdev/angular/src/*.ts` with legacy TypeScript decorators
-      // (`experimentalDecorators: true`) so Angular 18 JIT works even when `bun test` runs
-      // under `codegen-ts-angular/tsconfig.json` (which does not enable legacy decorators).
-      const ngSrcDir = join(angularPkg, "src");
-      const ngOutDir = join(dir, "_angular");
-      mkdirSync(ngOutDir, { recursive: true });
-      const ngSpecMap: Record<string, string> = {
-        "@angular/core": angularCoreUrl,
-        "@angular/common": angularCommonUrl,
-        "@angular/forms": angularFormsUrl,
-        "@metaobjectsdev/runtime-web": runtimeWebUrl,
-      };
-      const transpileAngularTs = (source: string, map: Record<string, string>): string => {
-        let rewritten = source;
-        for (const [pkg, target] of Object.entries(map)) {
-          rewritten = rewritten.replaceAll(`from "${pkg}"`, `from ${JSON.stringify(target)}`);
-        }
-        rewritten = rewritten.replace(/from "(\.[^"]+?)(\.js)?"/g, (_, m: string) => `from "${m}.mjs"`);
-        return ts.transpileModule(rewritten, {
-          compilerOptions: {
-            target: ts.ScriptTarget.ES2022,
-            module: ts.ModuleKind.ESNext,
-            experimentalDecorators: true,
-            useDefineForClassFields: false,
-          },
-        }).outputText;
-      };
-      for (const name of readdirSync(ngSrcDir)) {
-        if (!name.endsWith(".ts")) continue;
-        const js = transpileAngularTs(readFileSync(join(ngSrcDir, name), "utf-8"), ngSpecMap);
-        writeFileSync(join(ngOutDir, name.replace(/\.ts$/, ".mjs")), js, "utf-8");
-      }
-
-      const ngIndexUrl = join(ngOutDir, "index.mjs");
-      const ngRuntime = await import(ngIndexUrl);
-      const specMap: Record<string, string> = {
-        ...ngSpecMap,
-        "@metaobjectsdev/angular": ngIndexUrl,
-      };
-
-      for (const [rel, raw] of files) {
-        if (!rel.endsWith(".ts")) continue;
-        const js = transpileAngularTs(raw, specMap);
-        const abs = join(dir, rel.replace(/\.ts$/, ".mjs"));
-        mkdirSync(dirname(abs), { recursive: true });
-        writeFileSync(abs, js, "utf-8");
-      }
-
-      const { OrderFormComponent } = await import(join(dir, "Order.form.component.mjs"));
-      const { CancelInputFormComponent } = await import(join(dir, "CancelInput.form.component.mjs"));
-      const { OrderRecordComponent } = await import(join(dir, "Order.record.component.mjs"));
-      const { OrderGridComponent } = await import(join(dir, "Order.grid.component.mjs"));
+      const { OrderFormComponent } = await mounted.module("Order.form.component");
+      const { CancelInputFormComponent } = await mounted.module("CancelInput.form.component");
+      const { OrderRecordComponent } = await mounted.module("Order.record.component");
+      const { OrderGridComponent } = await mounted.module("Order.grid.component");
 
       const calls: string[] = [];
       const fetcher = async (rawPath: string, init?: RequestInit) => {
@@ -790,7 +575,7 @@ describe("Angular screens codegen parity — Piece 2 (List L1-L7 & Record R8 VOs
       expect(calls.filter((c) => c.startsWith("GET /orders?")).length).toBeGreaterThan(beforeRefresh);
       TestBed.resetTestingModule();
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      mounted.close();
     }
   }, COMPILE_TIMEOUT_MS);
 });

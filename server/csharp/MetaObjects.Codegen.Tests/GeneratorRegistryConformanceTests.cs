@@ -152,6 +152,28 @@ public sealed class GeneratorRegistryConformanceTests
             string.Join(", ", bad));
     }
 
+    /// <summary>(5): every C# entry says where a JSON name passes through it: a case the doors
+    /// runner runs, or <c>none</c> with the reason.</summary>
+    [Fact]
+    public void EveryCsharpEntry_NamesItsJsonDoorCaseOrSaysWhyItHasNone()
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(ManifestPath()));
+        var run = JsonNameDoorsTests.CaseNames().ToHashSet(StringComparer.Ordinal);
+        var bad = new List<string>();
+        foreach (var entry in doc.RootElement.GetProperty("generators").EnumerateObject())
+        {
+            if (!entry.Value.GetProperty("ports").EnumerateArray().Any(p => p.GetString() == Port)) continue;
+            var ok = entry.Value.TryGetProperty("jsonDoor", out var door) && door.ValueKind switch
+            {
+                JsonValueKind.String => run.Contains(door.GetString()!),
+                JsonValueKind.Object => door.TryGetProperty("none", out var why) && !string.IsNullOrWhiteSpace(why.GetString()),
+                _ => false,
+            };
+            if (!ok) bad.Add(entry.Name);
+        }
+        Assert.True(bad.Count == 0, "entries with no usable jsonDoor: " + string.Join(", ", bad));
+    }
+
     private static bool LayerMatches(string manifestLayer, GeneratorLayer registryLayer) =>
         manifestLayer == registryLayer.ToString().ToLowerInvariant();
 

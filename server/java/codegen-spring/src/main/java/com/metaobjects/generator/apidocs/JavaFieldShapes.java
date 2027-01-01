@@ -74,7 +74,7 @@ public final class JavaFieldShapes {
             // Required iff the DTO component carries @NotNull or @NotBlank — read
             // straight from the generator's own annotation string (drift-proof).
             boolean required = annotations.contains("@NotNull") || annotations.contains("@NotBlank");
-            out.add(new FieldShape(field.getName(), type, !required, enumNote(field)));
+            out.add(new FieldShape(field.getName(), type, !required, note(field)));
         }
         return out;
     }
@@ -100,9 +100,17 @@ public final class JavaFieldShapes {
             String type = fr019 != null ? fr019 : SpringGeneratorSupport.componentType(field, vo);
             String annotations = SpringGeneratorSupport.validationAnnotations(field);
             boolean required = annotations.contains("@NotNull") || annotations.contains("@NotBlank");
-            out.add(new FieldShape(field.getName(), type, !required, enumNote(field)));
+            out.add(new FieldShape(field.getName(), type, !required, note(field)));
         }
         return out;
+    }
+
+    /** The JSON name of a field that has one of its own, then its {@link #enumNote}; {@code null} for neither. */
+    private static String note(MetaField<?> field) {
+        String allowed = enumNote(field);
+        if (field.getJsonName().equals(field.getName())) return allowed;
+        String json = "JSON name: `" + field.getJsonName() + "`";
+        return allowed == null ? json : json + "; " + allowed;
     }
 
     /** Allowed-values note for an {@link EnumField} ({@code "ACTIVE | RETIRED"}); {@code null} otherwise. */

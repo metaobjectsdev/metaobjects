@@ -67,8 +67,9 @@ function polymorphicSchema(obj: MetaObject, env: ObjectSchemaEnv): JsonSchema | 
   if (plan === null) return undefined;
   const oneOf = plan.subtypes.map((s) => ({ $ref: env.refFor(s.entity, "read") }));
   if (env.openApiDiscriminator !== true) return { oneOf };
+  const discField = obj.findField(plan.discriminatorField);
   const mapping = Object.fromEntries(plan.subtypes.map((s) => [s.value, env.refFor(s.entity, "read")]));
-  return { oneOf, discriminator: { propertyName: plan.discriminatorField, mapping } };
+  return { oneOf, discriminator: { propertyName: discField?.effectiveJsonName ?? plan.discriminatorField, mapping } };
 }
 
 function readSchema(obj: MetaObject, env: ObjectSchemaEnv, wire: WireFormat): JsonSchema {
@@ -81,22 +82,23 @@ function readSchema(obj: MetaObject, env: ObjectSchemaEnv, wire: WireFormat): Js
   const required: string[] = [];
   // A credential is never on the wire: the key is absent, not null.
   for (const field of flatSurfaceFields(obj).filter((f) => !hidden.has(f.name))) {
+    const prop = field.effectiveJsonName;
     if (pin !== undefined && field.name === pin.fieldName) {
-      properties[field.name] = { const: pin.value };
-      required.push(field.name);
+      properties[prop] = { const: pin.value };
+      required.push(prop);
       continue;
     }
     const schema = fieldSchema(field, "read", env.refFor, wire);
     if (pk.has(field.name) || field.isRequired) {
-      properties[field.name] = schema;
-      required.push(field.name);
+      properties[prop] = schema;
+      required.push(prop);
     } else if (isValueObject(obj) && wire.nullMembers === WIRE_NULL_MEMBERS_OMIT) {
-      properties[field.name] = schema;
+      properties[prop] = schema;
     } else if (isValueObject(obj) && wire.nullMembers !== WIRE_NULL_MEMBERS_EMIT) {
-      properties[field.name] = withNull(schema);
+      properties[prop] = withNull(schema);
     } else {
-      properties[field.name] = withNull(schema);
-      required.push(field.name);
+      properties[prop] = withNull(schema);
+      required.push(prop);
     }
   }
   return objectBody(properties, required);
@@ -122,9 +124,10 @@ function createSchema(obj: MetaObject, env: ObjectSchemaEnv, wire: WireFormat): 
     // A TPH subtype's discriminator is injected from the URL, not read from the body.
     if (shape.pinnedLiteral !== undefined || !isClientWritten(field, shape.autoSet, denied)) continue;
     const schema = fieldSchema(field, "create", env.refFor, wire);
+    const prop = field.effectiveJsonName;
     // A present null on a create stores NULL, whatever the field's default.
-    properties[shape.name] = shape.nullable === true ? withNull(schema) : schema;
-    if (!shape.optional) required.push(shape.name);
+    properties[prop] = shape.nullable === true ? withNull(schema) : schema;
+    if (!shape.optional) required.push(prop);
   }
   return objectBody(properties, required);
 }
@@ -138,8 +141,9 @@ function updateSchema(obj: MetaObject, env: ObjectSchemaEnv, wire: WireFormat): 
     const field = fieldByName.get(shape.name);
     if (!isClientWritten(field, shape.autoSet, denied)) continue;
     const schema = fieldSchema(field, "update", env.refFor, wire);
+    const prop = field.effectiveJsonName;
     // FR-035: a present null clears a non-@required field. A key is never cleared.
-    properties[shape.name] = field.isRequired || pk.has(shape.name) ? schema : withNull(schema);
+    properties[prop] = field.isRequired || pk.has(shape.name) ? schema : withNull(schema);
   }
   return objectBody(properties, []);
 }

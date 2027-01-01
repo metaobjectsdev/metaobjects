@@ -767,10 +767,10 @@ public class RoutesGenerator : PerEntityGenerator
         }
         var createVoFields = createGroup.AllowedFields is null
             ? p.VoFields
-            : p.VoFields.Where(v => createGroup.AllowedFields.Contains(v.WireName)).ToList();
+            : p.VoFields.Where(v => createGroup.AllowedFields.Contains(v.ModelName)).ToList();
         var createMapVoFields = createGroup.AllowedFields is null
             ? p.MapVoFields
-            : p.MapVoFields.Where(v => createGroup.AllowedFields.Contains(v.WireName)).ToList();
+            : p.MapVoFields.Where(v => createGroup.AllowedFields.Contains(v.ModelName)).ToList();
         w.Blank();
         // #214 — a write-through create binds the derived-FREE WRITE entity, persists to
         // the table, then RE-READS the row through the replica view by PK so the returned
@@ -844,7 +844,9 @@ public class RoutesGenerator : PerEntityGenerator
         }
         WritePartialMergeLoop(w, null, p.VoFields, p.MapVoFields, p.AutoSetFields.Select(a => a.Nav).ToList(), p.FrozenNavs, HasDecimalField(entity),
             deniedKeys, deniedClr, HasIsoDurationField(entity, ctx.Root),
-            updateViewChecks: UpdateViewCheckEntries(entity, updateGroup, f => p.PkFields.Contains(f.Name), ctx.Config));
+            updateViewChecks: UpdateViewCheckEntries(entity, updateGroup, f => p.PkFields.Contains(f.Name), ctx.Config),
+            hasJsonName: entity.Fields().Any(f => f.JsonName is not null),
+            hasProvidedVo: ProvidedJsonNames.Needed(ctx.Root));
         WriteGuardedSave(w, p.Credentials.Count > 0 ? p.DbSet : null);
         WriteArrayNullClears(w, p.VoFields, p.TableRef, p.PkColumnRef);
         // #214 — writes target the table; for a write-through entity re-read the row
@@ -1230,7 +1232,7 @@ public class RoutesGenerator : PerEntityGenerator
                         && f.AutoSet is null && !f.IsDerived() && !f.IsReadOnlyMutability
                         && (f.SubType == FIELD_SUBTYPE_OBJECT || DatabaseDefault.Expression(f) is null)
                         && !isPkOrDisc(f))
-            .Select(f => f.Name)
+            .Select(CSharpNaming.JsonName)
             .ToList();
 
     protected record ViewCheckEntry(MetaField Field, string Prop, string Wire, IReadOnlyList<MetaValidator> Validators);
@@ -1262,7 +1264,7 @@ public class RoutesGenerator : PerEntityGenerator
             if (!createGroup.ViewValidatorsByField.TryGetValue(f.Name, out var vals) || vals.Count == 0) continue;
             if (createGroup.AllowedFields is not null && !createGroup.AllowedFields.Contains(f.Name)) continue;
             if (f.IsDerived() || f.IsReadOnlyMutability || f.AutoSet is not null) continue;
-            list.Add(new ViewCheckEntry(f, CSharpNaming.PropertyName(f, config), CSharpNaming.CSharpStringLiteral(f.Name), vals));
+            list.Add(new ViewCheckEntry(f, CSharpNaming.PropertyName(f, config), CSharpNaming.CSharpStringLiteral(CSharpNaming.JsonName(f)), vals));
         }
         return list;
     }
@@ -1277,7 +1279,7 @@ public class RoutesGenerator : PerEntityGenerator
             if (!updateGroup.ViewValidatorsByField.TryGetValue(f.Name, out var vals) || vals.Count == 0) continue;
             if (updateGroup.AllowedFields is not null && !updateGroup.AllowedFields.Contains(f.Name)) continue;
             if (isPkOrDisc(f) || f.IsDerived() || f.IsReadOnlyMutability || f.IsWriteOnceMutability || f.AutoSet is not null) continue;
-            list.Add(new ViewCheckEntry(f, CSharpNaming.PropertyName(f, config), CSharpNaming.CSharpStringLiteral(f.Name), vals));
+            list.Add(new ViewCheckEntry(f, CSharpNaming.PropertyName(f, config), CSharpNaming.CSharpStringLiteral(CSharpNaming.JsonName(f)), vals));
         }
         return list;
     }
@@ -1360,51 +1362,65 @@ public class RoutesGenerator : PerEntityGenerator
     // host's naming policy applied to the resolved name). Credential stripping and the PATCH
     // deny and value-object arms match on both, so a renamed property cannot escape them. Without
     // a rename the two differ at most by case and the list is the field name alone.
-    protected static List<string> WireKeys(MetaField f, GenConfig config) =>
-        new[] { f.Name, CSharpNaming.PropertyName(f, config) }
+    protected static List<string> WireKeys(MetaField f, GenConfig config)
+    {
+        // @jsonName pins the body key to that one name: the model name is not a key, and the property
+        // name may be another field's JSON name.
+        if (f.JsonName is not null) return [CSharpNaming.JsonName(f)];
+        return new[] { f.Name, CSharpNaming.PropertyName(f, config) }
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
 
     // The CLR property names of an entity's credentials. The JSON key each is written under is not
     // derived here: the generated result asks the host's serializer (SerializerKeys.StripBody).
     protected static List<string> CredentialNames(MetaObject entity, GenConfig config) =>
         entity.Fields().Where(IsCredentialField).SelectMany(f => CredentialSpellings(f, config)).ToList();
 
-    // The CLR property first (what the serializer's contract is matched on), then the field name: the
-    // normalized-spelling backstop in SerializerKeys.Strip also removes a key that spells it. Equal
-    // ignoring case when no resolver renames, so the list is then the one CLR name.
+    // The CLR property first (what the serializer's contract is matched on). When @jsonName is
+    // declared, emit ONLY the CLR property so KeysOfType resolves its exact [JsonPropertyName]
+    // wire key without ever matching or stripping another field whose @jsonName spells this name.
     protected static IEnumerable<string> CredentialSpellings(MetaField f, GenConfig config) =>
-        new[] { CSharpNaming.PropertyName(f, config), f.Name }.Distinct(StringComparer.OrdinalIgnoreCase);
+        f.JsonName is not null
+            ? [CSharpNaming.PropertyName(f, config)]
+            : new[] { CSharpNaming.PropertyName(f, config), CSharpNaming.JsonName(f) }.Distinct(StringComparer.OrdinalIgnoreCase);
 
     // `string.Equals(prop.Name, "a", ...) || string.Equals(prop.Name, "b", ...)` over the keys.
     // `fx` is the run's framework prefix (CSharpNaming.FrameworkPrefix).
     protected static string KeyMatch(IEnumerable<string> keys, string fx = "") =>
-        string.Join(" || ", keys.Select(k => $"string.Equals(prop.Name, \"{k}\", {fx}System.StringComparison.OrdinalIgnoreCase)"));
+        string.Join(" || ", keys.Select(k => $"string.Equals(prop.Name, \"{CSharpNaming.CSharpStringLiteral(k)}\", {fx}System.StringComparison.OrdinalIgnoreCase)"));
 
     // The sort rules (case-insensitive) a list route hands ListQueryParser: each key gives the CLR property to
-    // sort on and the field's DECLARED @sortableDefaultOrder. The keys are the property names (the field name
-    // matches one ignoring case); when a resolver renamed a property beyond case the field name is a key too,
-    // so `?sort=` takes the same key as `?filter[...]` (which keys on the field name) and the property name a
-    // client may have read from a response.
+    // sort on and the field's DECLARED @sortableDefaultOrder. A field without @jsonName is listed under its
+    // property name and, when a resolver renamed the property, its field name. A field with @jsonName is
+    // listed under its JSON name only, and carries its model name for the parser to answer with.
     protected virtual void WriteSortRules(CsWriter w, string name, IReadOnlyList<MetaField> fields, GenConfig config, IReadOnlyList<string>? entityTextCases = null)
     {
         var pairs = fields.Select(f => (
-            Field: f.Name,
+            Renamed: f.JsonName is not null,
+            Field: f.EffectiveJsonName,
+            Model: f.EffectiveJsonName == f.Name ? null : f.Name,
             Prop: CSharpNaming.PropertyName(f, config),
             Order: f.Attr(FIELD_ATTR_SORTABLE_DEFAULT_ORDER) as string,
             Cases: entityTextCases is { Count: > 0 } && InstanceArtifacts.IsTextSortField(f) ? entityTextCases : null
         )).ToList();
         w.Line($"private static readonly {Fx}System.Collections.Generic.Dictionary<string, SortFieldRule> {name} = new({Fx}System.StringComparer.OrdinalIgnoreCase)");
         w.Open("{");
-        // Property names first, so a field name that spells another field's property never shadows it.
+        // JSON names first: no other name may take such a word. Then property names, so a field name
+        // that spells another field's property never shadows it.
         var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        static string Rule((string Field, string Prop, string? Order, IReadOnlyList<string>? Cases) p)
+        static string Rule((bool Renamed, string Field, string? Model, string Prop, string? Order, IReadOnlyList<string>? Cases) p)
         {
             var ctor = p.Order is "asc" or "desc" ? $"new SortFieldRule(\"{p.Order}\", \"{p.Prop}\")" : $"new SortFieldRule(property: \"{p.Prop}\")";
-            if (p.Cases is null || p.Cases.Count == 0) return ctor;
-            return $"{ctor} {{ TextSortCases = new[] {{ {string.Join(", ", p.Cases.Select(m => $"\"{m}\""))} }} }}";
+            var init = new List<string>();
+            if (p.Model is not null) init.Add($"Name = \"{CSharpNaming.CSharpStringLiteral(p.Model)}\"");
+            if (p.Cases is { Count: > 0 }) init.Add($"TextSortCases = new[] {{ {string.Join(", ", p.Cases.Select(m => $"\"{m}\""))} }}");
+            return init.Count == 0 ? ctor : $"{ctor} {{ {string.Join(", ", init)} }}";
         }
-        foreach (var p in pairs) if (keys.Add(p.Prop)) w.Line($"[\"{p.Prop}\"] = {Rule(p)},");
-        foreach (var p in pairs) if (keys.Add(p.Field)) w.Line($"[\"{p.Field}\"] = {Rule(p)},");
+        var words = pairs.Where(p => p.Renamed).Select(p => (Word: p.Field, Rule: Rule(p)))
+            .Concat(pairs.Where(p => !p.Renamed).Select(p => (Word: p.Prop, Rule: Rule(p))))
+            .Concat(pairs.Where(p => !p.Renamed).Select(p => (Word: p.Field, Rule: Rule(p))));
+        foreach (var (word, rule) in words)
+            if (keys.Add(word)) w.Line($"[\"{CSharpNaming.CSharpStringLiteral(word)}\"] = {rule},");
         w.Close("};");
         w.Blank();
     }
@@ -1416,7 +1432,7 @@ public class RoutesGenerator : PerEntityGenerator
 
     // A C# string[] expression of the names, spliced into the credential-omitting result.
     protected static string NamesLiteral(IEnumerable<string> names) =>
-        "new string[] { " + string.Join(", ", names.Select(n => "\"" + n + "\"")) + " }";
+        "new string[] { " + string.Join(", ", names.Select(n => "\"" + CSharpNaming.CSharpStringLiteral(n) + "\"")) + " }";
 
     // The ok / created result for a body that may carry credentials: byte-identical `Results.*`
     // when there are none, else the nested CredentialOmittingResult (emitted by WriteOmitResultClass).
@@ -1511,6 +1527,8 @@ public class RoutesGenerator : PerEntityGenerator
     protected record VoField(
         IReadOnlyList<string> WireKeys, string WireName, string Nav, string DeserType, string JsonColumnRef, bool IsArray, bool Required)
     {
+        /// <summary>The logical metamodel field name (for matching against <c>group.views</c> allowed fields).</summary>
+        public string ModelName { get; init; } = "";
         /// <summary>The resolved value-object target (for model-driven validation of <c>@provided</c> value objects).</summary>
         public MetaObject? Target { get; init; }
         internal MetaRoot? Root { get; init; }
@@ -1524,6 +1542,8 @@ public class RoutesGenerator : PerEntityGenerator
     // map reached neither, so its values were written unchecked on every write path.
     protected record MapVoField(IReadOnlyList<string> WireKeys, string WireName, string Nav, string DeserType)
     {
+        /// <summary>The logical metamodel field name (for matching against <c>group.views</c> allowed fields).</summary>
+        public string ModelName { get; init; } = "";
         /// <summary>The resolved value-object target (for model-driven validation of <c>@provided</c> value objects).</summary>
         public MetaObject? Target { get; init; }
         internal MetaRoot? Root { get; init; }
@@ -1547,10 +1567,11 @@ public class RoutesGenerator : PerEntityGenerator
             var target = ValueObjectNames.ResolveFieldRef(f, root);
             if (target is null || !target.IsValue()) continue;   // scalar-valued maps have no bean
             list.Add(new MapVoField(
-                WireKeys: WireKeys(f, config), WireName: f.Name,
+                WireKeys: WireKeys(f, config), WireName: CSharpNaming.JsonName(f),
                 Nav: CSharpNaming.PropertyName(f, config),
                 DeserType: $"{Fx}System.Collections.Generic.Dictionary<string, {VoTypeRef(target, root, config)}>")
             {
+                ModelName = f.Name,
                 Target = target,
                 Root = root,
             });
@@ -1571,13 +1592,14 @@ public class RoutesGenerator : PerEntityGenerator
             var voType = VoTypeRef(target, root, config);
             var isArray = f.ResolvedIsArray();                    // ADR-0039: resolving array-ness
             list.Add(new VoField(
-                WireKeys: WireKeys(f, config), WireName: f.Name,
+                WireKeys: WireKeys(f, config), WireName: CSharpNaming.JsonName(f),
                 Nav: CSharpNaming.PropertyName(f, config),
                 DeserType: isArray ? $"{Fx}System.Collections.Generic.List<{voType}>" : voType,
                 JsonColumnRef: CSharpNaming.ColumnRef(entity, f, strategy, includeNames, config),
                 IsArray: isArray,
                 Required: f.IsRequired)
             {
+                ModelName = f.Name,
                 Target = target,
                 Root = root,
             });
@@ -1600,12 +1622,12 @@ public class RoutesGenerator : PerEntityGenerator
     protected virtual void WriteKnownFields(CsWriter w, IEnumerable<MetaObject> objects, MetaRoot root)
     {
         if (root.Api.UnknownFields != UnknownFieldsMode.Reject) return;
-        var names = objects.SelectMany(o => o.Fields()).Select(f => f.Name)
+        var names = objects.SelectMany(o => o.Fields()).Select(CSharpNaming.JsonName)
             .Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal).ToList();
         w.Line("// api.unknownFields: reject — the declared field names (wire spelling); any other body key is a 400.");
         w.Line($"private static readonly {Fx}System.Collections.Generic.HashSet<string> " + KnownFieldsConst + $" = new({Fx}System.StringComparer.Ordinal)");
         w.Open("{");
-        foreach (var n in names) w.Line($"\"{n}\",");
+        foreach (var n in names) w.Line($"\"{CSharpNaming.CSharpStringLiteral(n)}\",");
         w.Close("};");
         w.Blank();
     }
@@ -1719,7 +1741,7 @@ public class RoutesGenerator : PerEntityGenerator
             w.Line($"var __present = new {Fx}System.Collections.Generic.HashSet<string>({Fx}System.StringComparer.OrdinalIgnoreCase);");
             w.Line("foreach (var __p in __body.RootElement.EnumerateObject())");
             using (w.Hanging()) w.Line($"if (__p.Value.ValueKind != {Fx}System.Text.Json.JsonValueKind.Null) __present.Add(__p.Name);");
-            w.Line("foreach (var __req in new[] { " + string.Join(", ", requiredKeys.Select(k => "\"" + k + "\"")) + " })");
+            w.Line("foreach (var __req in new[] { " + string.Join(", ", requiredKeys.Select(k => "\"" + CSharpNaming.CSharpStringLiteral(k) + "\"")) + " })");
             using (w.Hanging()) w.Line("if (!__present.Contains(__req)) __issues.AddRequired(__req);");
         }
         // ADR-0075: when an explicit `create` group is declared, drop keys outside the group
@@ -1752,7 +1774,8 @@ public class RoutesGenerator : PerEntityGenerator
         // JsonException: it is listed at its path, and the body cannot be checked further.
         w.Line($"{cls}? input = null;");
         w.Line($"try {{ input = {Fx}System.Text.Json.JsonSerializer.Deserialize<" + cls + ">(" + rawJsonExpr + ", jsonOpts); }");
-        w.Line($"catch ({Fx}System.Exception __e) {{ __issues.AddReadFailure(__e, typeof(" + cls + ")); }");
+        var readFailOpts = root is not null && ProvidedJsonNames.Needed(root) ? ", jsonOpts" : "";
+        w.Line($"catch ({Fx}System.Exception __e) {{ __issues.AddReadFailure(__e, typeof(" + cls + ")" + readFailOpts + "); }");
         w.Line("if (input is null) return __issues.Any ? __issues.ToResult() : ValidationIssues.Unreadable();");
         WriteCreateServerOwned(w, serverOwned);
         WriteCreateIgnoreDenied(w, deniedNavs);
@@ -1981,7 +2004,7 @@ public class RoutesGenerator : PerEntityGenerator
             if (vf.Target is not null && vf.Root is not null && ProvidedValueObjectValidation.NeedsProvidedValidation(vf.Target, vf.Root))
                 ProvidedValueObjectValidation.WriteFieldValidation(w, vf.Target, $"input.{vf.Nav}", vf.WireName, vf.IsArray, isMap: false, "__issues", "jsonOpts", vf.Root);
             else
-                w.Line($"ValueObjectValidator.Collect(input.{vf.Nav}, __issues, jsonOpts, \"{vf.WireName}\");");
+                w.Line($"ValueObjectValidator.Collect(input.{vf.Nav}, __issues, jsonOpts, \"{CSharpNaming.CSharpStringLiteral(vf.WireName)}\");");
         }
         // #362 — a field.map @objectRef's values are value objects and get the same graph
         // validation. ValueObjectValidator unwraps an IDictionary to its Values; before that
@@ -1992,7 +2015,7 @@ public class RoutesGenerator : PerEntityGenerator
             if (mf.Target is not null && mf.Root is not null && ProvidedValueObjectValidation.NeedsProvidedValidation(mf.Target, mf.Root))
                 ProvidedValueObjectValidation.WriteFieldValidation(w, mf.Target, $"input.{mf.Nav}", mf.WireName, isArray: false, isMap: true, "__issues", "jsonOpts", mf.Root);
             else
-                w.Line($"ValueObjectValidator.Collect(input.{mf.Nav}, __issues, jsonOpts, \"{mf.WireName}\");");
+                w.Line($"ValueObjectValidator.Collect(input.{mf.Nav}, __issues, jsonOpts, \"{CSharpNaming.CSharpStringLiteral(mf.WireName)}\");");
         }
     }
 
@@ -2075,7 +2098,9 @@ public class RoutesGenerator : PerEntityGenerator
         IReadOnlyList<MapVoField> mapVoFields,
         IReadOnlyList<string> autoSetNavs, IReadOnlyList<string> frozenNavs, bool hasDecimal,
         IReadOnlyList<string> deniedKeys, IReadOnlyList<string> deniedClr, bool hasDuration = false,
-        IReadOnlyList<ViewCheckEntry>? updateViewChecks = null)
+        IReadOnlyList<ViewCheckEntry>? updateViewChecks = null,
+        bool hasJsonName = false,
+        bool hasProvidedVo = false)
     {
         // A nullable array-of-VO column that a request clears to null (present-null) can NOT be
         // NULLed by an owned-nav assignment — EF OwnsMany(...).ToJson writes `[]` for a null
@@ -2099,7 +2124,7 @@ public class RoutesGenerator : PerEntityGenerator
         if (deniedClr.Count > 0)
             w.Line($"if (__clr is {string.Join(" or ", deniedClr.Select(n => "\"" + n + "\""))}) continue; // @formExclude / credential: not writable");
         foreach (var key in deniedKeys)
-            w.Line($"if (string.Equals(prop.Name, \"{key}\", {Fx}System.StringComparison.OrdinalIgnoreCase)) continue; // @formExclude / credential: not writable");
+            w.Line($"if (string.Equals(prop.Name, \"{CSharpNaming.CSharpStringLiteral(key)}\", {Fx}System.StringComparison.OrdinalIgnoreCase)) continue; // @formExclude / credential: not writable");
         // Program D — typed value-object arms FIRST (owned-nav columns are invisible to
         // EF's FindProperty below, so the generic scalar path would silently drop them).
         // Present value → deserialize + recursive VO validation + assign the CLR nav
@@ -2110,13 +2135,14 @@ public class RoutesGenerator : PerEntityGenerator
         {
             var vf = voFields[i];
             var v = "__vo" + i;
+            var vfWireLit = CSharpNaming.CSharpStringLiteral(vf.WireName);
             w.Line($"if ({KeyMatch(vf.WireKeys, Fx)} || __clr == \"{vf.Nav}\")");
             w.Open("{");
             w.Line($"if (prop.Value.ValueKind == {Fx}System.Text.Json.JsonValueKind.Null)");
             w.Open("{");
             if (vf.Required)
             {
-                w.Line($"__issues.AddRequired(\"{vf.WireName}\"); // @required VO column: present-null is a 400");
+                w.Line($"__issues.AddRequired(\"{vfWireLit}\"); // @required VO column: present-null is a 400");
                 w.Line("continue;");
             }
             else
@@ -2132,7 +2158,10 @@ public class RoutesGenerator : PerEntityGenerator
             // unhandled 500 (matches every other port + this port's own reference lane).
             w.Line($"{vf.DeserType} {v};");
             w.Line($"try {{ {v} = {Fx}System.Text.Json.JsonSerializer.Deserialize<{vf.DeserType}>(prop.Value.GetRawText(), jsonOpts); }}");
-            w.Line($"catch ({Fx}System.Text.Json.JsonException __e) {{ __issues.AddJson(__e, null, \"{vf.WireName}\"); continue; }}");
+            if (hasProvidedVo)
+                w.Line($"catch ({Fx}System.Text.Json.JsonException __e) {{ __issues.AddJson(__e, typeof({vf.DeserType}), jsonOpts, \"{vfWireLit}\"); continue; }}");
+            else
+                w.Line($"catch ({Fx}System.Text.Json.JsonException __e) {{ __issues.AddJson(__e, null, \"{vfWireLit}\"); continue; }}");
             if (vf.Target is not null && vf.Root is not null && ProvidedValueObjectValidation.NeedsProvidedValidation(vf.Target, vf.Root))
             {
                 w.Line($"var __voBefore{i} = __issues.Count;");
@@ -2141,7 +2170,7 @@ public class RoutesGenerator : PerEntityGenerator
             }
             else
             {
-                w.Line($"if (!ValueObjectValidator.Collect({v}, __issues, jsonOpts, \"{vf.WireName}\")) continue;");
+                w.Line($"if (!ValueObjectValidator.Collect({v}, __issues, jsonOpts, \"{vfWireLit}\")) continue;");
             }
             w.Line($"existing.{vf.Nav} = {v}{(vf.Required ? "!" : "")};");
             w.Line("continue;");
@@ -2156,13 +2185,17 @@ public class RoutesGenerator : PerEntityGenerator
         {
             var mf = mapVoFields[i];
             var mv = "__map" + i;
+            var mfWireLit = CSharpNaming.CSharpStringLiteral(mf.WireName);
             w.Line($"if ({KeyMatch(mf.WireKeys, Fx)} || __clr == \"{mf.Nav}\")");
             w.Open("{");
             w.Line($"if (prop.Value.ValueKind == {Fx}System.Text.Json.JsonValueKind.Null)");
             w.Line($"{{ existing.{mf.Nav} = null; continue; }}");
             w.Line($"{mf.DeserType}? {mv};");
             w.Line($"try {{ {mv} = {Fx}System.Text.Json.JsonSerializer.Deserialize<{mf.DeserType}>(prop.Value.GetRawText(), jsonOpts); }}");
-            w.Line($"catch ({Fx}System.Text.Json.JsonException __e) {{ __issues.AddJson(__e, null, \"{mf.WireName}\"); continue; }}");
+            if (hasProvidedVo)
+                w.Line($"catch ({Fx}System.Text.Json.JsonException __e) {{ __issues.AddJson(__e, typeof({mf.DeserType}), jsonOpts, \"{mfWireLit}\"); continue; }}");
+            else
+                w.Line($"catch ({Fx}System.Text.Json.JsonException __e) {{ __issues.AddJson(__e, null, \"{mfWireLit}\"); continue; }}");
             if (mf.Target is not null && mf.Root is not null && ProvidedValueObjectValidation.NeedsProvidedValidation(mf.Target, mf.Root))
             {
                 w.Line($"var __mapBefore{i} = __issues.Count;");
@@ -2171,15 +2204,22 @@ public class RoutesGenerator : PerEntityGenerator
             }
             else
             {
-                w.Line($"if (!ValueObjectValidator.Collect({mv}, __issues, jsonOpts, \"{mf.WireName}\")) continue;");
+                w.Line($"if (!ValueObjectValidator.Collect({mv}, __issues, jsonOpts, \"{mfWireLit}\")) continue;");
             }
             w.Line($"existing.{mf.Nav} = {mv};");
             w.Line("continue;");
             w.Close("}");
         }
-        w.Line("var target = (__clr is null ? null : entry.Metadata.FindProperty(__clr))");
-        using (w.Hanging()) w.Line("?? entry.Metadata.FindProperty(prop.Name)");
-        using (w.Hanging()) w.Line($"?? entry.Metadata.GetProperties().FirstOrDefault(p => string.Equals(p.Name, prop.Name, {Fx}System.StringComparison.OrdinalIgnoreCase));");
+        if (hasJsonName)
+        {
+            w.Line("var target = __clr is null ? null : entry.Metadata.FindProperty(__clr);");
+        }
+        else
+        {
+            w.Line("var target = (__clr is null ? null : entry.Metadata.FindProperty(__clr))");
+            using (w.Hanging()) w.Line("?? entry.Metadata.FindProperty(prop.Name)");
+            using (w.Hanging()) w.Line($"?? entry.Metadata.GetProperties().FirstOrDefault(p => string.Equals(p.Name, prop.Name, {Fx}System.StringComparison.OrdinalIgnoreCase));");
+        }
         w.Line("if (target is null) continue;");
         w.Line("var __wire = ValidationIssues.WireName(existing.GetType(), target.Name, jsonOpts);");
         w.Line("if (target.IsPrimaryKey()) continue;                        // PK is route-authoritative");
@@ -2439,7 +2479,7 @@ public class RoutesGenerator : PerEntityGenerator
         }
         var stCreateMapVoFields = stCreateGroup.AllowedFields is null
             ? mapVoFields
-            : mapVoFields.Where(v => stCreateGroup.AllowedFields.Contains(v.WireName)).ToList();
+            : mapVoFields.Where(v => stCreateGroup.AllowedFields.Contains(v.ModelName)).ToList();
         w.Blank();
         // VO columns on a TPH subtype are out of scope (Program D §6) — no typed arms.
         WriteCreateHandler(w, "/" + subRoute, subType, ValueObjectNames.ContextTypeRef(config), dbSet, requiredKeys,
@@ -2496,7 +2536,9 @@ public class RoutesGenerator : PerEntityGenerator
             }
             WritePartialMergeLoop(w, discProp, [], mapVoFields, autoSetNavs, frozenNavs, HasDecimalField(st.Entity),
                 stDeniedKeys, stDeniedClr, HasIsoDurationField(st.Entity, root),
-                updateViewChecks: UpdateViewCheckEntries(st.Entity, stUpdateGroup, isPkOrDisc, config));
+                updateViewChecks: UpdateViewCheckEntries(st.Entity, stUpdateGroup, isPkOrDisc, config),
+                hasJsonName: st.Entity.Fields().Any(f => f.JsonName is not null),
+                hasProvidedVo: ProvidedJsonNames.Needed(root));
             WriteGuardedSave(w, credentials.Count > 0 ? dbSet : null);
             w.Line($"return {OkResult("existing", credentials)};");
             w.Close("}");

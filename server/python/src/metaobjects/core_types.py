@@ -32,6 +32,7 @@ from .meta.core.field.field_constants import (
     FIELD_ATTR_REQUIRED,
     FIELD_ATTR_SCALE,
     FIELD_ATTR_SECRET,
+    FIELD_ATTR_JSON_NAME,
     FIELD_ATTR_STORAGE,
     FIELD_ATTR_STRING_FORMAT,
     FIELD_ATTR_UNIQUE,
@@ -411,6 +412,7 @@ _FIELD_COMMON_ATTRS = [
     ),
     AttrSchema(name=FIELD_ATTR_UNIQUE, value_type=ATTR_SUBTYPE_BOOLEAN, required=False),
     AttrSchema(name=FIELD_ATTR_SECRET, value_type=ATTR_SUBTYPE_BOOLEAN, required=False),
+    AttrSchema(name=FIELD_ATTR_JSON_NAME, value_type=ATTR_SUBTYPE_STRING, required=False),
     # @db.indexed — DB-domain index-intent flag on every field subtype. The TS
     # port registers it through a dedicated metaobjects-db provider; Python keeps
     # the DB-domain physical attrs (@column / @dbColumnType / @db.indexed) on the

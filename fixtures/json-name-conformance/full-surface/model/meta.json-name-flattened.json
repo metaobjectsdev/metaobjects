@@ -1,0 +1,28 @@
+{
+  "metadata.root": {
+    "package": "acme::jsonnameflat",
+    "children": [
+      {
+        "object.value": {
+          "name": "FlatAddress",
+          "children": [
+            { "field.string": { "name": "street", "@jsonName": "street_line", "@required": true } },
+            { "field.string": { "name": "city", "@required": true } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "FlatOrder",
+          "children": [
+            { "source.rdb": { "@table": "flat_orders" } },
+            { "field.long": { "name": "id", "@jsonName": "order_id" } },
+            { "field.object": { "name": "billTo", "@objectRef": "FlatAddress", "@storage": "flattened" } },
+            { "field.object": { "name": "shipTo", "@objectRef": "FlatAddress", "@storage": "flattened", "@jsonName": "ship_to" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+          ]
+        }
+      }
+    ]
+  }
+}

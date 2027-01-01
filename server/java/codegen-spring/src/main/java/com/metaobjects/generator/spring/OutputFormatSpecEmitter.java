@@ -75,12 +75,13 @@ public final class OutputFormatSpecEmitter {
      *         {@code new OutputFormatSpec(Format.JSON, "Foo", PromptStyle.GUIDE, java.util.List.of(...))}
      */
     public static String specLiteral(MetaObject vo, MetaTemplate template, String rootName) {
-        String formatEnum = resolveFormatEnum(template);
+        boolean isJson = !FindInbound.isXml(FindInbound.responseFormatOf(template));
+        String formatEnum = isJson ? "Format.JSON" : "Format.XML";
         String promptStyleEnum = resolvePromptStyleEnum(template);
 
         List<String> fieldLiterals = new ArrayList<>();
         for (MetaField<?> field : vo.getMetaFields()) {
-            fieldLiterals.add(promptFieldLiteral(field));
+            fieldLiterals.add(promptFieldLiteral(field, isJson));
         }
 
         return "new OutputFormatSpec(" + formatEnum + ", \""
@@ -136,8 +137,8 @@ public final class OutputFormatSpecEmitter {
      * instruction-or-null, nested-or-null)}
      */
     @SuppressWarnings("rawtypes")
-    private static String promptFieldLiteral(MetaField<?> field) {
-        String name = field.getName();
+    private static String promptFieldLiteral(MetaField<?> field, boolean isJson) {
+        String name = javaStringLiteral(isJson ? field.getJsonName() : field.getName());
         boolean required = isRequired(field);
         // ADR-0039: resolving array-ness (isArray() is the own-only native flag).
         boolean array = field.isArrayType();

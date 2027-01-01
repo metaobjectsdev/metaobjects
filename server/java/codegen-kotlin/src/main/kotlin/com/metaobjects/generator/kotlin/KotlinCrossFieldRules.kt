@@ -502,12 +502,14 @@ object KotlinCrossFieldRules {
     ) {
         var idx = 0
         for (field in vo.metaFields) {
-            val fName = field.name
+            val fn = KotlinNaming.fieldNamesOf(field)
+            val fName = fn.model
             val fLit = KotlinWriter.str(fName)
+            val wireLit = fn.jsonLit
             // Read the SAFE property name first (the one generated data classes use —
             // `class` -> `class_`), then the declared raw name, so a class written under it
-            // still works. Failure messages keep the declared name.
-            val escapedProp = KotlinNaming.propertyName(fName)
+            // still works. A failure's path carries the JSON name.
+            val escapedProp = fn.property
             val vName = "__f${idx++}"
             val isArray = field.isArrayType
             val isString = field is StringField
@@ -565,7 +567,7 @@ object KotlinCrossFieldRules {
             }
             if (required) {
                 w.block("if ($vName == null) {") {
-                    emitProvidedFail(w, directIssues, "\"invalid_type\"", fLit, "\"must not be null\"")
+                    emitProvidedFail(w, directIssues, "\"invalid_type\"", wireLit, "\"must not be null\"")
                 }
             }
             w.block("if ($vName != null) {") {
@@ -574,26 +576,26 @@ object KotlinCrossFieldRules {
                     w.block("if ($vName is CharSequence) {") {
                         if (lengthMin != null) {
                             w.block("if ($vName.length < $lengthMin) {") {
-                                emitProvidedFail(w, directIssues, "\"too_small\"", fLit, "\"length must be at least $lengthMin\"")
+                                emitProvidedFail(w, directIssues, "\"too_small\"", wireLit, "\"length must be at least $lengthMin\"")
                             }
                         }
                         if (lengthMax != null) {
                             w.block("if ($vName.length > $lengthMax) {") {
-                                emitProvidedFail(w, directIssues, "\"too_big\"", fLit, "\"length must be at most $lengthMax\"")
+                                emitProvidedFail(w, directIssues, "\"too_big\"", wireLit, "\"length must be at most $lengthMax\"")
                             }
                         }
                         if (regex != null) {
                             w.block("if (!java.util.regex.Pattern.compile(${KotlinWriter.str(regex)}).matcher($vName).matches()) {") {
-                                emitProvidedFail(w, directIssues, "\"invalid_format\"", fLit, "\"must match pattern\"")
+                                emitProvidedFail(w, directIssues, "\"invalid_format\"", wireLit, "\"must match pattern\"")
                             }
                         }
                         if (stringFormat == StringField.STRING_FORMAT_EMAIL) {
                             w.block("if (!java.util.regex.Pattern.compile(${KotlinWriter.str(EMAIL_REGEX)}).matcher($vName).matches()) {") {
-                                emitProvidedFail(w, directIssues, "\"invalid_format\"", fLit, "\"must be a valid email\"")
+                                emitProvidedFail(w, directIssues, "\"invalid_format\"", wireLit, "\"must be a valid email\"")
                             }
                         } else if (stringFormat == StringField.STRING_FORMAT_HOSTNAME) {
                             w.block("if (!java.util.regex.Pattern.compile(${KotlinWriter.str(HOSTNAME_REGEX)}).matcher($vName).matches()) {") {
-                                emitProvidedFail(w, directIssues, "\"invalid_format\"", fLit, "\"must be a valid hostname\"")
+                                emitProvidedFail(w, directIssues, "\"invalid_format\"", wireLit, "\"must be a valid hostname\"")
                             }
                         }
                     }
@@ -603,12 +605,12 @@ object KotlinCrossFieldRules {
                         w.line("val __bd = java.math.BigDecimal($vName.toString())")
                         if (numMin != null) {
                             w.block("if (__bd.compareTo(java.math.BigDecimal(${KotlinWriter.str(numMin)})) < 0) {") {
-                                emitProvidedFail(w, directIssues, "\"too_small\"", fLit, KotlinWriter.str("must be >= $numMin"))
+                                emitProvidedFail(w, directIssues, "\"too_small\"", wireLit, KotlinWriter.str("must be >= $numMin"))
                             }
                         }
                         if (numMax != null) {
                             w.block("if (__bd.compareTo(java.math.BigDecimal(${KotlinWriter.str(numMax)})) > 0) {") {
-                                emitProvidedFail(w, directIssues, "\"too_big\"", fLit, KotlinWriter.str("must be <= $numMax"))
+                                emitProvidedFail(w, directIssues, "\"too_big\"", wireLit, KotlinWriter.str("must be <= $numMax"))
                             }
                         }
                     }
@@ -617,12 +619,12 @@ object KotlinCrossFieldRules {
                     w.line("val __sz = when { $vName is Collection<*> -> $vName.size; $vName.javaClass.isArray -> java.lang.reflect.Array.getLength($vName); else -> -1 }")
                     if (arrMin != null) {
                         w.block("if (__sz in 0 until $arrMin) {") {
-                            emitProvidedFail(w, directIssues, "\"too_small\"", fLit, "\"size must be at least $arrMin\"")
+                            emitProvidedFail(w, directIssues, "\"too_small\"", wireLit, "\"size must be at least $arrMin\"")
                         }
                     }
                     if (arrMax != null) {
                         w.block("if (__sz > $arrMax) {") {
-                            emitProvidedFail(w, directIssues, "\"too_big\"", fLit, "\"size must be at most $arrMax\"")
+                            emitProvidedFail(w, directIssues, "\"too_big\"", wireLit, "\"size must be at most $arrMax\"")
                         }
                     }
                 }
@@ -636,14 +638,14 @@ object KotlinCrossFieldRules {
                                 w.line("if (__ev == null) continue")
                                 w.line("val __es = if (__ev is Enum<*>) __ev.name else __ev.toString()")
                                 w.block("if (__es !in __allowed) {") {
-                                    emitProvidedFail(w, directIssues, "\"invalid_value\"", fLit, msgLit)
+                                    emitProvidedFail(w, directIssues, "\"invalid_value\"", wireLit, msgLit)
                                 }
                             }
                         }
                     } else {
                         w.line("val __es = if ($vName is Enum<*>) $vName.name else $vName.toString()")
                         w.block("if (__es !in $setExpr) {") {
-                            emitProvidedFail(w, directIssues, "\"invalid_value\"", fLit, msgLit)
+                            emitProvidedFail(w, directIssues, "\"invalid_value\"", wireLit, msgLit)
                         }
                     }
                 }
@@ -654,7 +656,7 @@ object KotlinCrossFieldRules {
                         w.block("if ($vName is Map<*, *>) {") {
                             w.block("for ((__nk, __nv) in $vName) {") {
                                 w.line("if (__nv == null) continue")
-                                w.line("val __np = __prefix + listOf($fLit, arrayOf(__nk.toString()))")
+                                w.line("val __np = __prefix + listOf($wireLit, arrayOf(__nk.toString()))")
                                 if (directIssues) w.line("$callTarget(__nv, __issues, __np)")
                                 else w.line("if (!$callTarget(__nv, __ctx, __np)) __ok = false")
                             }
@@ -663,14 +665,14 @@ object KotlinCrossFieldRules {
                         w.block("if ($vName is Collection<*>) {") {
                             w.block("$vName.forEachIndexed { __ni, __nel ->") {
                                 w.block("if (__nel != null) {") {
-                                    w.line("val __np = __prefix + listOf($fLit, __ni)")
+                                    w.line("val __np = __prefix + listOf($wireLit, __ni)")
                                     if (directIssues) w.line("$callTarget(__nel, __issues, __np)")
                                     else w.line("if (!$callTarget(__nel, __ctx, __np)) __ok = false")
                                 }
                             }
                         }
                     } else {
-                        w.line("val __np = __prefix + listOf($fLit)")
+                        w.line("val __np = __prefix + listOf($wireLit)")
                         if (directIssues) w.line("$callTarget($vName, __issues, __np)")
                         else w.line("if (!$callTarget($vName, __ctx, __np)) __ok = false")
                     }

@@ -42,6 +42,7 @@ from metaobjects.codegen.import_path import ModuleScope, use_import
 from metaobjects.codegen.name_claims import claimed_module_path
 from metaobjects.codegen.value_objects import is_provided_value_object, local_name, pkg_of
 from metaobjects.codegen.writer import PyWriter, call, seq, str_lit
+from metaobjects.wire_name_tables import renames
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.meta.meta_data import MetaData
 
@@ -184,16 +185,18 @@ def render_output_parser(
                 pydantic.ValidationError: when the input does not match the schema.
             """
         ''')
+        # A reply is JSON from outside, so a renamed field is read by its JSON name only.
+        by_json_name = ", by_alias=True, by_name=False" if renames(payload) else ""
         if payload_is_provided:
             if payload_has_rules:
                 fn = pvv.validator_fn_name(payload)
                 w.line(
-                    f"return TypeAdapter(Annotated[{payload_class}, AfterValidator({fn})]).validate_json(text)"
+                    f"return TypeAdapter(Annotated[{payload_class}, AfterValidator({fn})]).validate_json(text{by_json_name})"
                 )
             else:
-                w.line(f"return TypeAdapter({payload_class}).validate_json(text)")
+                w.line(f"return TypeAdapter({payload_class}).validate_json(text{by_json_name})")
         else:
-            w.line(f"return {payload_class}.model_validate_json(text)")
+            w.line(f"return {payload_class}.model_validate_json(text{by_json_name})")
         w.dedent()
         w.gap()
 

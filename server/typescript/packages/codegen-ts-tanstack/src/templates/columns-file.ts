@@ -1,5 +1,5 @@
 import { CodegenError } from "@metaobjectsdev/codegen-ts";
-import { arr, json, props, str, TsWriter, type HasInputForm, type Props } from "@metaobjectsdev/codegen-ts/engine";
+import { arr, json, jsonNamesMember, props, str, TsWriter, type HasInputForm, type Props } from "@metaobjectsdev/codegen-ts/engine";
 import type { MetaObject, MetaField, MetaRoot, TextSortCaseValue } from "@metaobjectsdev/metadata";
 import {
   GROUP_NAME_CREATE,
@@ -22,6 +22,7 @@ import {
   groupViews,
 } from "@metaobjectsdev/metadata";
 import type { RenderContext } from "@metaobjectsdev/codegen-ts/engine";
+import { JSON_NAMES_TYPE } from "./json-fetcher.js";
 import {
   GENERATED_HEADER,
   GENERATED_EDIT_NOTE,
@@ -375,7 +376,7 @@ export function gridViewSubTypes(entity: MetaObject, root: MetaRoot): string[] {
 }
 
 /** One column definition: `{ id, accessorKey, header, meta: { view, ... } }`. */
-function columnDef(col: ColumnSpec): Props {
+function columnDef(w: TsWriter, col: ColumnSpec): Props {
   const meta = props().set("view", str(col.viewKind));
   if (col.sortable !== undefined) meta.set("sortable", String(col.sortable));
   if (col.renderer !== undefined) meta.set("renderer", str(col.renderer));
@@ -397,6 +398,7 @@ function columnDef(col: ColumnSpec): Props {
           ...(c.currency !== undefined ? { currency: c.currency } : {}),
         })),
         ...(col.reference.maxLimit !== undefined ? { maxLimit: col.reference.maxLimit } : {}),
+        ...jsonNamesMember(w, col.reference.target, JSON_NAMES_TYPE),
       }),
     );
   }
@@ -490,7 +492,7 @@ export function writeColumnsFile(w: TsWriter, entity: MetaObject, ctx: RenderCon
     w.blank();
     w.line(`export const ${lcEntity}${capitalize(grid.name)}Grid = `, gridConst, ";");
     w.blank();
-    w.line(`export const ${lcEntity}${capitalize(grid.name)}Columns: ${columnDefType}<${row}>[] = `, arr(grid.columns.map(columnDef)), ";");
+    w.line(`export const ${lcEntity}${capitalize(grid.name)}Columns: ${columnDefType}<${row}>[] = `, arr(grid.columns.map((col) => columnDef(w, col))), ";");
     const colKeyType = grid.fromGroup === true ? `${entityName}${capitalize(grid.name)}ColumnKey` : undefined;
     if (colKeyType !== undefined) {
       const keys = [...new Set(grid.columns.map((c) => c.id))];
@@ -636,7 +638,7 @@ function writeEntityListPart(
   w.blank();
   const groupColsObj = props();
   for (const g of groupSpecs) {
-    groupColsObj.set(g.name, arr(g.columns.map(columnDef)));
+    groupColsObj.set(g.name, arr(g.columns.map((col) => columnDef(w, col))));
   }
   w.line(
     `export const ${lcEntity}GroupColumns: Record<${entityName}ListGroupName, ${columnDefType}<${row}>[]> = `,
@@ -648,6 +650,7 @@ function writeEntityListPart(
   const spec = props()
     .set("object", str(entityName))
     .set("path", str(entityPath))
+    .setAll(jsonNamesMember(w, entity, JSON_NAMES_TYPE))
     .set("pageSize", String(primaryGrid.pageSize))
     // The search box asks for text in the filterable text fields, so without one there is none.
     .set("filterable", String(filterable && entity.fields().some((f) => isFilterableField(f) && isSearchField(f))));

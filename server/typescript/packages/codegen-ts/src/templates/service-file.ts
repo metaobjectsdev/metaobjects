@@ -21,6 +21,7 @@
 
 import { OBJECT_SUBTYPE_VALUE, TYPE_FIELD, crudPermission, resolveColumnName, timersGenerateOf, type MetaObject, type TenantScopedClass } from "@metaobjectsdev/metadata";
 import { pkInfoOf } from "../pk-resolver.js";
+import { tphDiscriminatorBase } from "../tph.js";
 import { createBodySchema, createTakesNull, hasInsertRefinements } from "./zod-validators.js";
 import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
 import { withExtIfRelative, type RenderContext } from "../render-context.js";
@@ -31,6 +32,7 @@ import { contractObjectPath, contractOperationsPath, contractSpecifier } from ".
 import { toPascalCase } from "../naming.js";
 import { DEFAULT_OUTPUT_LAYOUT, entityOutputPath } from "../import-path.js";
 import { effectivePackage } from "../docs-paths.js";
+import { isProvidedValueObject } from "../enum-import.js";
 import {
   fastifyTransportPath,
   honoTransportPath,
@@ -50,6 +52,7 @@ import {
   type ServiceTransition,
   type ServiceTransitionCommand,
 } from "../service-walk.js";
+import { hasJsonNames, jsonNamesConst, writeProvidedJsonNames } from "./json-names.js";
 import { TsWriter, str } from "../writer/ts-writer.js";
 import { CodegenError } from "../errors.js";
 import { readsBuiltIns, stampsTenant, type TenantReferenceModel } from "../service-tenancy.js";
@@ -69,12 +72,13 @@ export interface ServiceFile {
 /**
  * The input of a GET or DELETE operation, read from the query string with each member that is not a
  * lone string read as its type (`queryMemberKinds`), so the input schema checks typed values.
- * `listInput` (a `@many` operation) names the input's members, apart from the list query's keys.
+ * `listInput` (a `@many` operation) names the input's members, apart from the list query's keys; `names`
+ * is the argument that gives their JSON names.
  */
-function queryInputCall(w: TsWriter, runtime: string, input: MetaObject, raw: string, listInput: string | undefined): string {
+function queryInputCall(w: TsWriter, runtime: string, input: MetaObject, raw: string, listInput: string | undefined, names: string): string {
   const members = queryMemberKinds(input).map(([name, kind]) => `${/^[A-Za-z_$][\w$]*$/.test(name) ? name : str(name)}: ${str(kind)}`);
   const list = listInput === undefined ? "" : `, ${listInput}`;
-  return `${w.use("queryInput", runtime)}(${raw}, {${members.length === 0 ? "" : ` ${members.join(", ")} `}}${list})`;
+  return `${w.use("queryInput", runtime)}(${raw}, {${members.length === 0 ? "" : ` ${members.join(", ")} `}}${list}${names})`;
 }
 
 /** The names of the input members a `@many` GET or DELETE operation reads beside its list query. */
@@ -549,6 +553,8 @@ function renderOperation(
   if (op === "create" || op === "update") {
     const writeRules = w.useType("WriteBodyRules", runtime);
     const validateBody = w.use("validateBody", runtime);
+    // A before hook may replace the input; a refusal still names the fields the caller sent.
+    const sent = (body: string): string => (tx && hasJsonNames(obj) ? `, ${body}` : "");
     w.doc("What a write body may name: every other key is refused, a server-owned one dropped.");
     objectLiteral(
       w,
@@ -584,7 +590,7 @@ function renderOperation(
         w.block(`return ${inWriteTransaction}(deps.db, opts.tx, async (tx) => {`, () => {
           emitGuard("tx");
           const emitPrepare = () => {
-            w.line(`const values: ${mapTypeExpression("unknown", recordShadowed)} = ${validateBody}(${schema}, given, writeRules);`);
+            w.line(`const values: ${mapTypeExpression("unknown", recordShadowed)} = ${validateBody}(${schema}, given, writeRules${sent("input")});`);
             if (disc !== undefined) w.line(`values[${str(disc.field)}] = ${str(disc.value)};`);
             if (e.lifecycles.length > 0) {
               if (pkg.settings.lifecycleCreate === "initial") {
@@ -657,7 +663,7 @@ function renderOperation(
             w.line(`${w.use("checkStateManaged", runtime)}(data, current, ${JSON.stringify(lifecycleFields)});`);
           };
           const emitPrepare = () => {
-            w.line(`const data: ${mapTypeExpression("unknown", recordShadowed)} = ${validateBody}(${schema}, given, writeRules);`);
+            w.line(`const data: ${mapTypeExpression("unknown", recordShadowed)} = ${validateBody}(${schema}, given, writeRules${sent("patch")});`);
             if (disc !== undefined) w.line(`delete data[${str(disc.field)}];`);
             if (!rowCheck) emitStateCheck();
             if (tenancy !== undefined) emitReferenceChecks(w, tenancy.references, "data", "current", path, ctx, runtime);
@@ -1546,6 +1552,36 @@ function getActorDoc(pkg: ServicePackage): string[] {
   ];
 }
 
+/** How a transport writes the calls that convert JSON names (ADR-0079): the argument an object's table
+ *  adds to a call, or the call as it is when the object's JSON has the model's names. */
+function jsonNameCalls(w: TsWriter, path: string, runtime: string, ctx: RenderContext) {
+  const generated = (obj: MetaObject): string => w.use(jsonNamesConst(obj), modulesOf(path, obj, ctx).entity);
+  const table = (obj: MetaObject | undefined): string | undefined =>
+    obj === undefined || !hasJsonNames(obj) ? undefined : isProvidedValueObject(obj) ? jsonNamesConst(obj) : generated(obj);
+  return {
+    /** Declare the tables of the operations' `@provided` inputs and outputs, which no generated module has. */
+    writeProvided: (operations: readonly ServiceOperation[]): void =>
+      writeProvidedJsonNames(w, operations.flatMap((op) => [op.input, op.output].filter((o) => o !== undefined)), generated),
+    /** `body`, sent in the JSON names of `obj`, in model names. */
+    body: (obj: MetaObject, body: string): string => {
+      const names = table(obj);
+      if (names === undefined) return body;
+      const hierarchy = table(tphDiscriminatorBase(obj));
+      return `${w.use("jsonBody", runtime)}(${names}, ${body}${hierarchy === undefined ? "" : `, ${hierarchy}`})`;
+    },
+    /** `query`, whose words are the JSON names of `obj`. */
+    query: (obj: MetaObject | undefined, query: string): string => {
+      const names = table(obj);
+      return names === undefined ? query : `${w.use("jsonQuery", runtime)}(${names}, ${query})`;
+    },
+    /** The argument of a call that reads or answers `obj`; `missing` stands for an argument left out before it. */
+    argument: (obj: MetaObject | undefined, missing = ""): string => {
+      const names = table(obj);
+      return names === undefined ? "" : `${missing}, ${names}`;
+    },
+  };
+}
+
 /** The thin Fastify transport of package `pkg`: parse, resolve the actor, call the service, send what it answered. */
 export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext): ServiceFile {
   const path = fastifyTransportPath(pkg.package);
@@ -1563,10 +1599,12 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
   const rawQuery = w.use("rawQueryOf", runtime);
   const type = w.useType(serviceTypeName(pkg.package), serviceIndex);
   const routes = serviceRoutesName(pkg.package);
+  const json = jsonNameCalls(w, path, runtime, ctx);
 
   refuseRouteCollisions(transportRoutes(pkg));
   refuseSecretAnswers(pkg, ctx);
 
+  json.writeProvided(pkg.operations);
   w.doc("What the routes need: the service they call, and who is calling.");
   w.block(`export interface ${type}RoutesOptions<A = unknown> {`, () => {
     w.line(`readonly service: ${type}<A>;`);
@@ -1596,9 +1634,9 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
           const exported = ctx.includeReportExport && ctx.exportsList(e.obj);
           const exportOf = exported ? `, { spec: ${w.use(`${e.obj.name}Export`, exportSpecifier(path, e.obj, ctx))}, path: ${base} }` : "";
           w.line(
-            `${app}.get(${base}, ro, async (req, reply) => ${listPage}(reply, await service.${o.list}(${parseQuery}(${rawQuery}(req.raw.url)), await actorOf(req)), ${toWire}${exportOf}));`,
+            `${app}.get(${base}, ro, async (req, reply) => ${listPage}(reply, await service.${o.list}(${json.query(e.obj, `${parseQuery}(${rawQuery}(req.raw.url))`)}, await actorOf(req)), ${toWire}${exportOf}${json.argument(e.obj, exportOf === "" ? ", undefined" : "")}));`,
           );
-          if (keyed) w.line(`${app}.get<${params}>(${item}, ro, async (req, reply) => ${send}(reply, await service.${o.get}(req.params.id, await actorOf(req)), 200, ${toWire}));`);
+          if (keyed) w.line(`${app}.get<${params}>(${item}, ro, async (req, reply) => ${send}(reply, await service.${o.get}(req.params.id, await actorOf(req)), 200, ${toWire}${json.argument(e.obj)}));`);
           const notAllowed = w.use("methodNotAllowed", runtime);
           w.line(`// A ${e.kind} is read-only: every write answers 405.`);
           w.line(`const ${lowerFirst(e.obj.name)}ReadOnly = async (req: ${fastifyRequest}, reply: ${w.useType("FastifyReply", "fastify")}) => reply.code(405).send(${notAllowed}(req.method, ${str(e.kind)}));`);
@@ -1610,9 +1648,9 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
         const exported = ctx.includeReportExport && ctx.exportsList(e.obj);
         const exportOf = exported ? `, { spec: ${w.use(`${e.obj.name}Export`, exportSpecifier(path, e.obj, ctx))}, path: ${base} }` : "";
         w.line(
-          `${app}.get(${base}, ro, async (req, reply) => ${listPage}(reply, await service.${o.list}(${parseQuery}(${rawQuery}(req.raw.url)), await actorOf(req)), ${toWire}${exportOf}));`,
+          `${app}.get(${base}, ro, async (req, reply) => ${listPage}(reply, await service.${o.list}(${json.query(e.obj, `${parseQuery}(${rawQuery}(req.raw.url))`)}, await actorOf(req)), ${toWire}${exportOf}${json.argument(e.obj, exportOf === "" ? ", undefined" : "")}));`,
         );
-        w.line(`${app}.get<${params}>(${item}, ro, async (req, reply) => ${send}(reply, await service.${o.get}(req.params.id, await actorOf(req)), 200, ${toWire}));`);
+        w.line(`${app}.get<${params}>(${item}, ro, async (req, reply) => ${send}(reply, await service.${o.get}(req.params.id, await actorOf(req)), 200, ${toWire}${json.argument(e.obj)}));`);
         const writeWire = e.readView && (e.verbs.includes("create") || e.verbs.includes("update") || e.commands.length > 0) ? w.use(writeWireMapperName(e.obj.name), serviceIndex) : toWire;
         const declared = new Set<string>();
         /** The 405 handler for `write`, declared once per reason. */
@@ -1641,27 +1679,27 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
         }
         if (e.verbs.includes("create")) {
           const create = createBodyType(w, e, path, ctx);
-          w.line(`${app}.post(${base}, ro, async (req, reply) => ${send}(reply, await service.${o.create}(req.body as ${create}, await actorOf(req)), 201, ${writeWire}));`);
+          w.line(`${app}.post(${base}, ro, async (req, reply) => ${send}(reply, await service.${o.create}(${json.body(e.obj, "req.body")} as ${create}, await actorOf(req)), 201, ${writeWire}${json.argument(e.obj)}));`);
         }
         if (e.verbs.includes("update")) {
           const patch = w.useType(`${e.obj.name}Patch`, modulesOf(path, e.obj, ctx).contract);
           w.line("// The update is reachable by PATCH and by PUT, as in every port.");
           for (const verb of ["patch", "put"]) {
             w.line(
-              `${app}.${verb}<${params}>(${item}, ro, async (req, reply) => ${send}(reply, await service.${o.update}(req.params.id, req.body as ${patch}, await actorOf(req)), 200, ${writeWire}));`,
+              `${app}.${verb}<${params}>(${item}, ro, async (req, reply) => ${send}(reply, await service.${o.update}(req.params.id, ${json.body(e.obj, "req.body")} as ${patch}, await actorOf(req)), 200, ${writeWire}${json.argument(e.obj)}));`,
             );
           }
           w.line(`${app}.delete<${params}>(${item}, ro, async (req, reply) => ${send}(reply, await service.${o.delete}(req.params.id, await actorOf(req)), 204));`);
         }
         for (const c of e.commands) {
           w.line(
-            `${app}.post<${params}>(${str(`${e.path}/:id/${c.transition.name}`)}, ro, async (req, reply) => ${send}(reply, await service.${c.fn}(req.params.id, await actorOf(req)), 200, ${writeWire}));`,
+            `${app}.post<${params}>(${str(`${e.path}/:id/${c.transition.name}`)}, ro, async (req, reply) => ${send}(reply, await service.${c.fn}(req.params.id, await actorOf(req)), 200, ${writeWire}${json.argument(e.obj)}));`,
           );
         }
         for (const r of e.relations) {
           const relWire = w.use(wireMapperName(r.fn), serviceIndex);
           w.line(
-            `${app}.get<${params}>(${str(`${e.path}/:id/${r.name}`)}, ro, async (req, reply) => ${send}(reply, await service.${r.fn}(req.params.id, await actorOf(req), ${parseQuery}(${rawQuery}(req.raw.url))), 200, (rows) => rows.map(${relWire})));`,
+            `${app}.get<${params}>(${str(`${e.path}/:id/${r.name}`)}, ro, async (req, reply) => ${send}(reply, await service.${r.fn}(req.params.id, await actorOf(req), ${json.query(r.target, `${parseQuery}(${rawQuery}(req.raw.url))`)}), 200, (rows) => rows.map(${relWire})${json.argument(r.target)}));`,
           );
         }
       }
@@ -1673,12 +1711,13 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
         const listQuery = `${parseQuery}(${rawQuery}(req.raw.url))`;
         const args = [
           ...(key === undefined ? [] : [`req.params.${key}`]),
-          ...(op.input !== undefined ? [`(${fromGet ? queryInputCall(w, runtime, op.input, `${rawQuery}(req.raw.url)`, listInput) : "req.body ?? {}"}) as never`] : []),
-          ...(op.kind === "query" && op.many ? [listInput === undefined ? listQuery : `${w.use("listQueryBeside", runtime)}(${listQuery}, ${listInput})`] : []),
+          ...(op.input !== undefined ? [`(${json.body(op.input, fromGet ? queryInputCall(w, runtime, op.input, `${rawQuery}(req.raw.url)`, listInput, json.argument(op.input, listInput === undefined ? ", undefined" : "")) : "req.body ?? {}")}) as never`] : []),
+          ...(op.kind === "query" && op.many ? [json.query(op.output, listInput === undefined ? listQuery : `${w.use("listQueryBeside", runtime)}(${listQuery}, ${listInput}${json.argument(op.input)})`)] : []),
           "await actorOf(req)",
         ];
         const result = `await service.${op.name}(${args.join(", ")})`;
-        const wire = outputWire(w, op, serviceIndex, runtime, ctx);
+        const mapped = outputWire(w, op, serviceIndex, runtime, ctx);
+        const wire = `${mapped}${json.argument(op.output, mapped === "" ? ", undefined" : "")}`;
         const status = op.output === undefined && op.kind === "command" ? "204" : "200";
         w.line(`${app}.${op.method.toLowerCase()}${generic}(${str(op.path)}, ro, async (req, reply) => ${send}(reply, ${result}, ${status}${wire}));`);
       }
@@ -1710,12 +1749,14 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
   const rawQuery = w.use("rawQueryOf", runtime);
   const type = w.useType(serviceTypeName(pkg.package), serviceIndex);
   const routes = serviceHonoRoutesName(pkg.package);
+  const json = jsonNameCalls(w, path, runtime, ctx);
   const prefix = ctx.apiPrefix ?? "";
   const at = (p: string) => str(`${prefix}${p}`);
 
   refuseRouteCollisions(transportRoutes(pkg));
   refuseSecretAnswers(pkg, ctx);
 
+  json.writeProvided(pkg.operations);
   w.doc("What the routes need: the service they call, and who is calling.");
   w.block(`export interface ${type}HonoRoutesOptions<A = unknown> {`, () => {
     w.line(`readonly service: ${type}<A>;`);
@@ -1752,13 +1793,13 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
         const exportOf = exported ? `, { spec: ${w.use(`${e.obj.name}Export`, exportSpecifier(path, e.obj, ctx))}, path: ${str(basePath)} }` : "";
         const kind = str(e.kind);
         route(basePath, () => {
-          w.line(`app.get(${base}, ${guard}(async (c) => ${listPage}(c, await service.${o.list}(${parseQuery}(${rawQuery}(c.req.url)), await actorOf(c)), ${toWire}${exportOf})));`);
+          w.line(`app.get(${base}, ${guard}(async (c) => ${listPage}(c, await service.${o.list}(${json.query(e.obj, `${parseQuery}(${rawQuery}(c.req.url))`)}, await actorOf(c)), ${toWire}${exportOf}${json.argument(e.obj, exportOf === "" ? ", undefined" : "")})));`);
           w.line(`// A ${e.kind} is read-only: every write answers 405.`);
           w.line(`app.post(${base}, (c) => ${notAllowed}(c, ${kind}));`);
         });
         if (keyed) {
           route(itemPath, () => {
-            w.line(`app.get(${item}, ${guard}(async (c) => ${send}(c, await service.${o.get}(${id}, await actorOf(c)), 200, ${toWire})));`);
+            w.line(`app.get(${item}, ${guard}(async (c) => ${send}(c, await service.${o.get}(${id}, await actorOf(c)), 200, ${toWire}${json.argument(e.obj)})));`);
             for (const verb of ["patch", "put", "delete"]) w.line(`app.${verb}(${item}, (c) => ${notAllowed}(c, ${kind}));`);
           });
         }
@@ -1775,7 +1816,7 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
       const exported = ctx.includeReportExport && ctx.exportsList(e.obj);
       const exportOf = exported ? `, { spec: ${w.use(`${e.obj.name}Export`, exportSpecifier(path, e.obj, ctx))}, path: ${str(basePath)} }` : "";
       route(basePath, () => {
-        w.line(`app.get(${base}, ${guard}(async (c) => ${listPage}(c, await service.${o.list}(${parseQuery}(${rawQuery}(c.req.url)), await actorOf(c)), ${toWire}${exportOf})));`);
+        w.line(`app.get(${base}, ${guard}(async (c) => ${listPage}(c, await service.${o.list}(${json.query(e.obj, `${parseQuery}(${rawQuery}(c.req.url))`)}, await actorOf(c)), ${toWire}${exportOf}${json.argument(e.obj, exportOf === "" ? ", undefined" : "")})));`);
         if (e.refusedVerbs.includes("create")) {
           w.line(refusalOf(e, "create").note);
           w.line(`app.post(${base}, ${refuse("create")});`);
@@ -1784,11 +1825,11 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
         w.block(`app.post(${base}, ${guard}(async (c) => {`, () => {
           w.line(`const read = await ${readBody}(c);`);
           w.line("if (!read.ok) return read.response;");
-          w.line(`return ${send}(c, await service.${o.create}(read.body as ${create}, await actorOf(c)), 201, ${writeWire});`);
+          w.line(`return ${send}(c, await service.${o.create}(${json.body(e.obj, "read.body")} as ${create}, await actorOf(c)), 201, ${writeWire}${json.argument(e.obj)});`);
         }, "}));");
       });
       route(itemPath, () => {
-        w.line(`app.get(${item}, ${guard}(async (c) => ${send}(c, await service.${o.get}(${id}, await actorOf(c)), 200, ${toWire})));`);
+        w.line(`app.get(${item}, ${guard}(async (c) => ${send}(c, await service.${o.get}(${id}, await actorOf(c)), 200, ${toWire}${json.argument(e.obj)})));`);
         if (e.refusedVerbs.includes("update")) {
           const { note } = refusalOf(e, "change");
           // A shared object's reason stands above its first refused route, the create.
@@ -1801,7 +1842,7 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
           w.block(`app.${verb}(${item}, ${guard}(async (c) => {`, () => {
             w.line(`const read = await ${readBody}(c);`);
             w.line("if (!read.ok) return read.response;");
-            w.line(`return ${send}(c, await service.${o.update}(${id}, read.body as ${patch}, await actorOf(c)), 200, ${writeWire});`);
+            w.line(`return ${send}(c, await service.${o.update}(${id}, ${json.body(e.obj, "read.body")} as ${patch}, await actorOf(c)), 200, ${writeWire}${json.argument(e.obj)});`);
           }, "}));");
         }
         w.line(`app.delete(${item}, ${guard}(async (c) => ${send}(c, await service.${o.delete}(${id}, await actorOf(c)), 204)));`);
@@ -1813,14 +1854,14 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
       for (const c of e.commands) {
         const path = `${itemPath}/${c.transition.name}`;
         route(path, () =>
-          w.line(`app.post(${at(path)}, ${guard}(async (c) => ${send}(c, await service.${c.fn}(${id}, await actorOf(c)), 200, ${writeWire})));`),
+          w.line(`app.post(${at(path)}, ${guard}(async (c) => ${send}(c, await service.${c.fn}(${id}, await actorOf(c)), 200, ${writeWire}${json.argument(e.obj)})));`),
         );
       }
       for (const r of e.relations) {
         const path = `${itemPath}/${r.name}`;
         const relWire = w.use(wireMapperName(r.fn), serviceIndex);
         route(path, () =>
-          w.line(`app.get(${at(path)}, ${guard}(async (c) => ${send}(c, await service.${r.fn}(${id}, await actorOf(c), ${parseQuery}(${rawQuery}(c.req.url))), 200, (rows) => rows.map(${relWire}))));`),
+          w.line(`app.get(${at(path)}, ${guard}(async (c) => ${send}(c, await service.${r.fn}(${id}, await actorOf(c), ${json.query(r.target, `${parseQuery}(${rawQuery}(c.req.url))`)}), 200, (rows) => rows.map(${relWire})${json.argument(r.target)})));`),
         );
       }
     }
@@ -1832,12 +1873,13 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
       const listQuery = `${parseQuery}(${rawQuery}(c.req.url))`;
       const args = [
         ...(key === undefined ? [] : [`c.req.param(${str(key)}) ?? ""`]),
-        ...(op.input !== undefined ? [`(${fromGet ? queryInputCall(w, runtime, op.input, `${rawQuery}(c.req.url)`, listInput) : "read.body ?? {}"}) as never`] : []),
-        ...(op.kind === "query" && op.many ? [listInput === undefined ? listQuery : `${w.use("listQueryBeside", runtime)}(${listQuery}, ${listInput})`] : []),
+        ...(op.input !== undefined ? [`(${json.body(op.input, fromGet ? queryInputCall(w, runtime, op.input, `${rawQuery}(c.req.url)`, listInput, json.argument(op.input, listInput === undefined ? ", undefined" : "")) : "read.body ?? {}")}) as never`] : []),
+        ...(op.kind === "query" && op.many ? [json.query(op.output, listInput === undefined ? listQuery : `${w.use("listQueryBeside", runtime)}(${listQuery}, ${listInput}${json.argument(op.input)})`)] : []),
         "await actorOf(c)",
       ];
       const result = `await service.${op.name}(${args.join(", ")})`;
-      const wire = outputWire(w, op, serviceIndex, runtime, ctx);
+      const mapped = outputWire(w, op, serviceIndex, runtime, ctx);
+      const wire = `${mapped}${json.argument(op.output, mapped === "" ? ", undefined" : "")}`;
       const status = op.output === undefined && op.kind === "command" ? "204" : "200";
       const head = `app.${op.method.toLowerCase()}(${at(op.path)}, ${guard}(async (c) => `;
       route(op.path, () => {

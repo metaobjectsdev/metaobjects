@@ -169,9 +169,9 @@ public static class PayloadAccessors
         WireNameCache = new();
 
     /// <summary>
-    /// The readable public properties of <paramref name="type"/>, each keyed by its
-    /// <c>[JsonPropertyName]</c> (or its own name when it has none) — or null when no property
-    /// declares a wire name, which leaves the type to the overlay.
+    /// The readable public properties of <paramref name="type"/>, each keyed by the name a template
+    /// calls it: its <see cref="TemplateNameAttribute"/>, else its <c>[JsonPropertyName]</c>, else its
+    /// own name. Null when no property declares either, which leaves the type to the overlay.
     /// </summary>
     private static (string, System.Reflection.PropertyInfo)[]? WireNamedProperties(Type type) =>
         WireNameCache.GetOrAdd(type, static t =>
@@ -180,7 +180,9 @@ public static class PayloadAccessors
                 .Where(p => p.CanRead && p.GetIndexParameters().Length == 0)
                 .ToArray();
             string? WireName(System.Reflection.PropertyInfo p) =>
-                (p.GetCustomAttributes(typeof(System.Text.Json.Serialization.JsonPropertyNameAttribute), inherit: true)
+                (p.GetCustomAttributes(typeof(TemplateNameAttribute), inherit: true)
+                    .FirstOrDefault() as TemplateNameAttribute)?.Name
+                ?? (p.GetCustomAttributes(typeof(System.Text.Json.Serialization.JsonPropertyNameAttribute), inherit: true)
                     .FirstOrDefault() as System.Text.Json.Serialization.JsonPropertyNameAttribute)?.Name;
             if (!props.Any(p => WireName(p) is not null)) return null;
             return props.Select(p => (WireName(p) ?? p.Name, p)).ToArray();

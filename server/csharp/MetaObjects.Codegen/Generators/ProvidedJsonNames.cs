@@ -70,7 +70,7 @@ public static class ProvidedJsonNames
         foreach (var vo in Provided(ctx.Root))
         {
             var names = string.Join(", ", vo.Fields()
-                .Select(f => $"[\"{CSharpNaming.PropertyName(f, ctx.Config)}\"] = \"{f.Name}\""));
+                .Select(f => $"[\"{CSharpNaming.PropertyName(f, ctx.Config)}\"] = \"{CSharpNaming.CSharpStringLiteral(CSharpNaming.JsonName(f))}\""));
             var type = $"global::{ValueObjectNames.ProvidedNamespace(vo, ctx.Config)}.{ValueObjectNames.TypeName(vo, ctx.Root)}";
             w.Line($"[typeof({type})] = new() {{ {names} }},");
         }

@@ -66,10 +66,13 @@ from metaobjects.codegen.writer import (
 )
 from metaobjects.codegen.field_names import (
     check_field_collisions,
-    is_aliased_field,
+    json_name_of,
+    needs_alias,
     python_field_name,
+    shadowed_attribute_names,
 )
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
+from metaobjects.wire_name_tables import nested_target, renames
 from metaobjects.codegen.generators.tph_plan import tph_plan_for, tph_subtype_binding
 from metaobjects.codegen.import_path import (
     ModuleScope,
@@ -561,8 +564,16 @@ def _literal_default_expr(field: MetaField, enum_type_name: str | None) -> str:
     return py_literal(default_raw)
 
 
+def _alias_parts(py_name: str, wire_name: str) -> list[str]:
+    """The ``Field(...)`` alias keyword of a member, empty when its JSON name is *py_name*."""
+    return [] if py_name == wire_name else [f"alias={str_lit(wire_name)}"]
+
+
 def _field_line(
-    field: MetaField, imports: set[str], config: GenConfig, scope: ModuleScope = ModuleScope()
+    field: MetaField,
+    imports: set[str],
+    config: GenConfig,
+    scope: ModuleScope = ModuleScope(),
 ) -> tuple[Piece, bool]:
     """Return (member, uses_field). Collects required imports into *imports*."""
     type_expr, enum_type_name = _type_expr_for_field(field, imports, config, wire=False, scope=scope)
@@ -574,8 +585,7 @@ def _field_line(
 
     parts, _extra_patterns = _field_parts(field, wire=False)
     py_name = python_field_name(field.name)
-    if py_name != field.name:
-        parts = [f"alias={str_lit(field.name)}", *parts]
+    parts = [*_alias_parts(py_name, json_name_of(field)), *parts]
     uses_field = bool(parts)
 
     default_expr = _literal_default_expr(field, enum_type_name) if has_default else None
@@ -1088,8 +1098,7 @@ def _create_field_line(
     if extra_patterns and extra_steps is not None:
         extra_steps.append(_extra_pattern_validator_step(field.name, extra_patterns, imports))
     py_name = python_field_name(field.name)
-    if py_name != field.name:
-        parts = [f"alias={str_lit(field.name)}", *parts]
+    parts = [*_alias_parts(py_name, json_name_of(field)), *parts]
     uses_field = bool(parts)
 
     if literal_default:
@@ -1126,18 +1135,19 @@ def _patch_field_line(
     if extra_patterns and extra_steps is not None:
         extra_steps.append(_extra_pattern_validator_step(field.name, extra_patterns, imports))
     py_name = python_field_name(field.name)
-    if py_name != field.name:
-        parts = [f"alias={str_lit(field.name)}", *parts]
+    parts = [*_alias_parts(py_name, json_name_of(field)), *parts]
     if parts:
         return _member(py_name, _optional(type_expr), _field_call(parts, "None")), True
     return _member(py_name, _optional(type_expr), "None"), False
 
 
-def _discriminator_member(name: str, value: str) -> tuple[str, bool]:
+def _discriminator_member(name: str, value: str, wire_name: str | None) -> tuple[str, bool]:
     """FR-017 TPH: a subtype's discriminator pinned to its own value. Returns (line, uses_field)."""
     py_name = python_field_name(name)
-    if py_name != name:
-        return f'{py_name}: Literal["{value}"] = Field(default="{value}", alias={str_lit(name)})', True
+    alias = wire_name if wire_name is not None else name
+    if py_name != alias:
+        parts = ", ".join(_alias_parts(py_name, alias))
+        return f'{py_name}: Literal["{value}"] = Field(default="{value}", {parts})', True
     return f'{name}: Literal["{value}"] = "{value}"', False
 
 
@@ -1220,6 +1230,30 @@ def _write_enum_class(w: PyWriter, name: str, members: dict[str, str]) -> None:
         w.line(f'{member} = "{value}"')
     w.dedent()
     w.gap()
+
+
+def _holds(obj: MetaObject, key: str, seen: set[str]) -> bool:
+    """True iff *obj* is the type *key*, or holds it at any depth."""
+    if obj.resolution_key() == key:
+        return True
+    seen.add(obj.resolution_key())
+    return any(
+        target is not None and target.resolution_key() not in seen and _holds(target, key, seen)
+        for target in map(nested_target, obj.fields())
+    )
+
+
+def _looping_imports(entity: MetaObject, scope: ModuleScope) -> tuple[set[str], set[str]]:
+    """The imports of *entity*'s module that lead back to it: those of itself, then those of
+    the value objects that hold it."""
+    own: set[str] = set()
+    others: set[str] = set()
+    for target in map(nested_target, entity.fields()):
+        if target is None or not _holds(target, entity.resolution_key(), set()):
+            continue
+        statements = {scope.import_object(target, suffix) for suffix in ("", "Create")}
+        (own if target.resolution_key() == entity.resolution_key() else others).update(statements)
+    return own, others
 
 
 class EntityModelGenerator:
@@ -1372,7 +1406,12 @@ class EntityModelGenerator:
         # default so the URL-injected create body may omit it) — mirrors the read model.
         if binding is not None:
             disc_name, disc_value = binding
-            disc_line, disc_uses_field = _discriminator_member(disc_name, disc_value)
+            disc_f = next((f for f in entity.fields() if f.name == disc_name), None)
+            disc_line, disc_uses_field = _discriminator_member(
+                disc_name,
+                disc_value,
+                json_name_of(disc_f) if disc_f is not None else None,
+            )
             lines = [disc_line, *lines]
             uses_field = uses_field or disc_uses_field
             imports.add("from typing import Literal")
@@ -1476,11 +1515,16 @@ class EntityModelGenerator:
         binding = tph_subtype_binding(entity)
         if binding is not None:
             disc_field, disc_value = binding
-            disc_line, disc_uses_field = _discriminator_member(disc_field, disc_value)
+            disc_f = next((f for f in entity.fields() if f.name == disc_field), None)
+            disc_line, disc_uses_field = _discriminator_member(
+                disc_field,
+                disc_value,
+                json_name_of(disc_f) if disc_f is not None else None,
+            )
             lines = [disc_line, *lines]
             uses_field = uses_field or disc_uses_field
             imports.add("from typing import Literal")
-        has_aliased = any(is_aliased_field(f.name) for f in entity.fields())
+        has_aliased = any(needs_alias(f) for f in entity.fields())
         body: list[Piece] = lines if lines else ["pass"]
 
         # FR-036 — an object.entity emits two flat WIRE-validation models the generated
@@ -1624,10 +1668,15 @@ class EntityModelGenerator:
             entity, object_index, config if config is not None else GenConfig(out_dir="")
         ) - ({base_import} if base_import is not None else set())
         deferred &= imports
+        # A renamed value object that holds itself: a module cannot import itself, and one
+        # that imports it back is imported after the classes, when the names exist.
+        own, later = _looping_imports(entity, scope) if renames(entity) else (set(), set())
+        imports -= own
+        later &= imports
         w = PyWriter()
         w.header(*generated_header_lines(entity.name, _effective_fqn(entity)))
         w.use_future()
-        for statement in sorted(imports - deferred):
+        for statement in sorted(imports - deferred - later):
             use_import(w, statement)
         if deferred:
             w.use("TYPE_CHECKING", "typing")
@@ -1666,7 +1715,17 @@ class EntityModelGenerator:
             read_roots = [vo for _f, vo in pvv.provided_fields_of(read_prov_fields, wire=False)]
             if pvv.write_provided_vo_validators(w, read_roots, wire=False, suffix="_read"):
                 w.gap()
-        _alias_cfg = "model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)"
+        _alias_cfg: Piece = "model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)"
+        if shadowed_attribute_names(entity.fields()):
+            # Both switches are written off: a base class may have turned them on, and Pydantic
+            # 2.11 does not let `populate_by_name=False` alone undo an inherited one.
+            _alias_cfg = (
+                "model_config = ",
+                call(
+                    "ConfigDict",
+                    ["populate_by_name=False", "validate_by_name=False", "serialize_by_alias=True"],
+                ),
+            )
         read_body: list[Piece] = [_alias_cfg, *body] if (has_aliased and body != ["pass"]) else body
         self._write_model(w, self._emit_class_header(entity, base_class), None, read_body, read_prov_step)
         if emit_create:
@@ -1690,6 +1749,8 @@ class EntityModelGenerator:
                 patch_body,
                 patch_extra,
             )
+        for statement in sorted(later):
+            w.line(f"{statement}  # noqa: E402")
         return w.to_string()
 
     def _write_model(

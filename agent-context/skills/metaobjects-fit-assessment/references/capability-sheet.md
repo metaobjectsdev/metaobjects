@@ -256,6 +256,7 @@ run it, and the project writes it):
 | Entity classes and their data-transfer shapes | yes | yes | yes | yes | yes | yes |
 | Value objects | yes | yes | yes | yes | yes | yes |
 | Read-only projections | yes | yes | yes | yes | yes | yes |
+| Another name for a field in the JSON (`@jsonName`) | yes | yes | yes | yes | yes | yes |
 | Stored procedures and table functions | yes | yes | — | yes | — | — |
 | Data grids from a layout | yes | — | — | — | — | — |
 | Prompt render, payload and the reply parser | yes | yes | yes | yes | yes | yes |

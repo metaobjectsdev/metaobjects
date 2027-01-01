@@ -1,0 +1,73 @@
+{
+  "metadata.root": {
+    "package": "acme::jsonnameviews",
+    "children": [
+      {
+        "object.entity": {
+          "name": "Org",
+          "children": [
+            { "source.rdb": { "@table": "orgs" } },
+            { "field.long": { "name": "id" } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Customer",
+          "children": [
+            { "source.rdb": { "@table": "customers" } },
+            { "field.long": { "name": "id", "@jsonName": "customer_key" } },
+            { "field.long": { "name": "orgId", "@jsonName": "owner_org", "@required": true } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "identity.reference": { "name": "fkOrg", "@fields": ["orgId"], "@references": "Org" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Sale",
+          "children": [
+            { "source.rdb": { "@table": "sales" } },
+            { "field.long": { "name": "id", "@jsonName": "sale_id" } },
+            { "field.long": { "name": "orgId", "@jsonName": "owner_org", "@required": true } },
+            { "field.long": { "name": "customerId", "@jsonName": "customer_id" } },
+            { "field.string": { "name": "contentType", "@jsonName": "content-type", "@required": true, "@maxLength": 40 } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "identity.reference": { "name": "fkOrg", "@fields": ["orgId"], "@references": "Org" } },
+            { "identity.reference": { "name": "fkCustomer", "@fields": ["customerId"], "@references": "Customer" } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Invoice",
+          "children": [
+            { "source.rdb": { "@role": "primary", "@table": "invoices" } },
+            { "source.rdb": { "@role": "replica", "@kind": "view", "@view": "v_invoices" } },
+            { "field.long": { "name": "id", "@jsonName": "sale_id" } },
+            { "field.long": { "name": "orgId", "@jsonName": "owner_org", "@required": true } },
+            { "field.long": { "name": "customerId", "@jsonName": "customer_id" } },
+            { "field.string": { "name": "contentType", "@jsonName": "content-type", "@required": true, "@maxLength": 40 } },
+            { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } },
+            { "identity.reference": { "name": "fkOrg", "@fields": ["orgId"], "@references": "Org" } },
+            { "identity.reference": { "name": "fkCustomer", "@fields": ["customerId"], "@references": "Customer" } }
+          ]
+        }
+      },
+      {
+        "object.projection": {
+          "name": "SaleSummary",
+          "children": [
+            { "source.rdb": { "@kind": "view", "@view": "v_sale_summary" } },
+            { "field.long": { "name": "id", "extends": "Sale.id" } },
+            { "field.long": { "name": "orgId", "extends": "Sale.orgId" } },
+            { "field.long": { "name": "customerId", "extends": "Sale.customerId" } },
+            { "field.string": { "name": "contentType", "extends": "Sale.contentType" } },
+            { "identity.primary": { "name": "pk", "extends": "Sale.pk" } }
+          ]
+        }
+      }
+    ]
+  }
+}

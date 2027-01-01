@@ -187,7 +187,7 @@ function makeDrizzleDriver(
     const out: Row = {};
     for (const [dbKey, val] of Object.entries(dbKeyed)) {
       const jsKey = dbToJs.get(dbKey);
-      if (jsKey) out[jsKey] = val;
+      if (jsKey) out[jsKey] = typeof val === "string" && convertsDocuments(cols[jsKey]) ? sql`${val}` : val;
     }
     return out;
   }
@@ -407,6 +407,28 @@ function makeDrizzleDriver(
   };
 }
 
+const documentColumns = new WeakMap<object, boolean>();
+
+/**
+ * True for a custom column whose codec reads JSON text as a document: the generated table of an object
+ * whose stored documents have JSON names of their own (ADR-0079). ObjectManager converts a document
+ * from the metadata, for every driver alike, so it is given the stored value, not the column's.
+ */
+function convertsDocuments(column: AnyColumn): boolean {
+  if (!String(column.columnType).endsWith("CustomColumn")) return false;
+  let known = documentColumns.get(column);
+  if (known === undefined) {
+    try {
+      const read: unknown = column.mapFromDriverValue("{}");
+      known = read !== null && typeof read === "object";
+    } catch {
+      known = false;
+    }
+    documentColumns.set(column, known);
+  }
+  return known;
+}
+
 /**
  * Build the `select` arg for Drizzle by mapping DB column names back to
  * the table's JS columns. Drizzle expects a `Record<aliasKey, column>`;
@@ -428,7 +450,7 @@ function buildSelectMap(
   const out: Record<string, AnyColumn> = {};
   for (const dbName of dbColumnNames) {
     const c = dbToCol.get(dbName);
-    if (c) out[dbName] = c;
+    if (c) out[dbName] = convertsDocuments(c) ? sql`${c}` : c;
   }
   if (exact && dialect) {
     for (const ex of exact) {

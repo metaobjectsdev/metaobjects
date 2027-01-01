@@ -558,12 +558,7 @@ class KotlinApiModelBuilder(
         for (f in entity.metaFields) {
             if (f is ObjectField) continue
             val type = kotlinTypeLabel(f, entity)
-            var note: String? = null
-            if (f is EnumField) {
-                val values = enumValues(f)
-                if (values.isNotEmpty()) note = "allowed: " + values.joinToString(" | ")
-            }
-            rows.add(FieldShape(KotlinNaming.propertyName(f.name), type, optional = !KotlinGenUtil.isRequiredField(f), note = note))
+            rows.add(FieldShape(KotlinNaming.propertyName(f.name), type, optional = !KotlinGenUtil.isRequiredField(f), note = note(f)))
         }
         return rows
     }
@@ -576,10 +571,20 @@ class KotlinApiModelBuilder(
         val rows = mutableListOf<FieldShape>()
         for (f in vo.metaFields) {
             if (f is ObjectField) continue
-            rows.add(FieldShape(KotlinNaming.propertyName(f.name), kotlinTypeLabel(f, vo, forPayload = true), optional = !KotlinGenUtil.isRequiredField(f)))
+            val type = kotlinTypeLabel(f, vo, forPayload = true)
+            rows.add(FieldShape(KotlinNaming.propertyName(f.name), type, optional = !KotlinGenUtil.isRequiredField(f), note = jsonNameNote(f)))
         }
         return rows
     }
+
+    /** The JSON name of a field that has one of its own, then an enum's allowed values; null for neither. */
+    private fun note(f: MetaField<*>): String? {
+        val allowed = if (f is EnumField) enumValues(f).takeIf { it.isNotEmpty() }?.let { "allowed: " + it.joinToString(" | ") } else null
+        return listOfNotNull(jsonNameNote(f), allowed).joinToString("; ").ifEmpty { null }
+    }
+
+    private fun jsonNameNote(f: MetaField<*>): String? =
+        if (f.jsonName == f.name) null else "JSON name: `${f.jsonName}`"
 
     /**
      * The simple Kotlin type label for a documented field (enum → generated enum class name).

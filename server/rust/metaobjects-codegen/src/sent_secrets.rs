@@ -79,13 +79,13 @@ pub fn hidden(tree: &Tree, plan: &Plan, object: NodeId) -> Vec<String> {
             .fields
             .iter()
             .filter(|f| f.credential)
-            .map(|f| f.wire.clone())
+            .map(|f| f.json_name.clone())
             .collect();
     }
     fields(tree, object)
         .into_iter()
         .filter(|&f| is_credential(tree, f))
-        .map(|f| tree.node(f).name.clone())
+        .map(|f| metaobjects::field_json_name(tree, f).to_string())
         .collect()
 }
 
@@ -101,7 +101,10 @@ pub fn refuse(
     let hidden = hidden(tree, plan, object);
     let sent = fields(tree, object)
         .into_iter()
-        .filter(|&f| !hidden.contains(&tree.node(f).name))
+        .filter(|&f| {
+            let wire = metaobjects::field_json_name(tree, f);
+            !hidden.iter().any(|h| h == wire)
+        })
         .collect();
     let mut walk = Walk {
         tree,

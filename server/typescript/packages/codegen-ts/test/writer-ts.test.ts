@@ -210,7 +210,33 @@ describe("TsWriter doc samples and the 1.2 member form", () => {
   });
 });
 
+describe("TsWriter first", () => {
+  test("a section printed between the imports and the body, asked for from inside the body", () => {
+    const w = new TsWriter();
+    w.block("export function read() {", () => {
+      w.first((top) => void top.line("const names = ", top.use("table", "./table"), "();"));
+      w.line("return ", w.use("load", "./load"), "(names);");
+    }, "}");
+    const body = "const names = table();\n\nexport function read() {\n  return load(names);\n}";
+    expect(w.toString()).toBe(
+      `import { load } from "./load";\nimport { table } from "./table";\n\n${body}\n`,
+    );
+    const host = new TsWriter();
+    host.fragment(w.toFrag());
+    expect(host.toString()).toBe(w.toString());
+  });
+});
+
 describe("TsWriter json", () => {
+  test("a fragment inside the value is code, with its import; setAll prints each member as json()", () => {
+    const w = new TsWriter();
+    w.line("const f = ", json({ names: frag`() => ${importName("table", "./table")}`, on: true }), ";");
+    w.line("const g = ", props().set("a", "1").setAll({ "b-c": ["x"], d: { e: 2 } }), ";");
+    expect(w.toString()).toBe(
+      'import { table } from "./table";\n\nconst f = { "names": () => table, "on": true };\nconst g = { a: 1, "b-c": ["x"], d: { "e": 2 } };\n',
+    );
+  });
+
   test("writes a JSON value as a literal that fits or breaks, keys always quoted", () => {
     const value = { or: [{ active: { eq: true } }, { age: { gte: 18 } }], note: null, tags: [] };
     const fits = new TsWriter();

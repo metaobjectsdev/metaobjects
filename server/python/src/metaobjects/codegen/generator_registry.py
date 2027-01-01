@@ -344,6 +344,7 @@ _SHARED_PREDICATES: tuple[str, ...] = ("shared_predicates",)
 #: generator base stay in the package as the engine. See ``tests/conformance/test_eject_contract.py``.
 _FR010_FIELD_MAPPING = "fr010_field_mapping"
 _M2M_CODEGEN = "m2m_codegen"
+_WIRE_NAMES_EMIT = "wire_names_emit"
 _FR019_SHARED_ENUM = "fr019_shared_enum"
 _PROVIDED_VO_VALIDATOR = "provided_vo_validator"
 #: The field.duration codec the entity tier emits as the generated package's ``_duration_wire.py``.
@@ -375,7 +376,7 @@ GENERATOR_REGISTRY: dict[str, GeneratorEntry] = {
             "Per-entity model/class — the entity module (table-backed or value object). "
             "[A field with @stringFormat email is typed pydantic EmailStr, which imports "
             "email-validator when the class is defined. The `pydantic` extra of `metaobjects` "
-            "installs it (`pydantic[email]>=2.8`); without it the generated module fails at "
+            "installs it (`pydantic[email]>=2.11`); without it the generated module fails at "
             "import.]"
         ),
         tier="native",
@@ -412,7 +413,7 @@ GENERATOR_REGISTRY: dict[str, GeneratorEntry] = {
             "filter-allowlist": lambda o, _objects: (o,) if emits_router(o) else (),
         },
         source=router_generator,
-        runtime=_ROUTER_RUNTIME + (_EXPORT_RUNTIME, _GUARD_RUNTIME) + _SHARED_PREDICATES + (_FR010_FIELD_MAPPING, _M2M_CODEGEN),
+        runtime=_ROUTER_RUNTIME + (_EXPORT_RUNTIME, _GUARD_RUNTIME) + _SHARED_PREDICATES + (_FR010_FIELD_MAPPING, _M2M_CODEGEN, _WIRE_NAMES_EMIT),
     ),
     "rules-names": GeneratorEntry(
         name="rules-names",
@@ -455,7 +456,7 @@ GENERATOR_REGISTRY: dict[str, GeneratorEntry] = {
         # The routes call <Stem>Service and validate against the input models.
         requires=("service", "entity"),
         source=service_routes_generator,
-        runtime=_SERVICE_ROUTES_RUNTIME + (_PROVIDED_VO_VALIDATOR,),
+        runtime=_SERVICE_ROUTES_RUNTIME + (_PROVIDED_VO_VALIDATOR,) + (_WIRE_NAMES_EMIT,),
     ),
     "report-export": GeneratorEntry(
         name="report-export",

@@ -835,6 +835,95 @@ fn an_ejected_generator_builds_and_writes_what_the_shipped_one_writes() {
     proof::prove("own/eject");
 }
 
+/// Every generator of code and pages copied at once, over the model whose JSON names differ from its field names
+/// (`fixtures/json-name-conformance/doors/`): the copies write what the shipped set writes, and
+/// the crates they write compile.
+#[test]
+fn copies_of_every_generator_write_json_names_that_compile() {
+    let _turn = owned_builds_one_at_a_time();
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let doors = root.join("fixtures/json-name-conformance/doors");
+    let read = |rel: &str| std::fs::read_to_string(doors.join(rel)).unwrap();
+    let cases: serde_json::Value = serde_json::from_str(&read("cases.json")).unwrap();
+    let case = "copied-generators-compile";
+    let all = cases["cases"].as_array().unwrap();
+    assert!(all.iter().any(|c| c["name"] == case));
+    let mut config = cases["config"].clone();
+    config["schema_version"] = 1.into();
+    let references = metaobjects_codegen::eject::REFERENCES;
+    // `shared-model` publishes the metadata itself, and runs only with options. `docs-site` has
+    // no copy, and its pages show the name of the project's folder.
+    let listed = |name: &str| !matches!(name, "shared-model" | "docs-site");
+    let names: Vec<&str> = references
+        .iter()
+        .map(|r| r.name)
+        .filter(|name| listed(name))
+        .collect();
+    let project = |tag: &str| {
+        let p = Project::new(tag);
+        std::fs::remove_file(p.0.join("metaobjects/meta.shop.json")).unwrap();
+        p.write("metaobjects/meta.json", &read("meta.json"));
+        p.write(".metaobjects/config.json", &config.to_string());
+        let template = "doors/describe.mustache";
+        p.write(
+            &format!("prompts/{template}"),
+            &read(&format!("templates/{template}")),
+        );
+        p.write(
+            metaobjects_codegen::generator_list::GENERATOR_LIST_FILE,
+            &serde_json::json!({ "generators": names }).to_string(),
+        );
+        p
+    };
+    let shipped = project("doors-shipped");
+    ok(&shipped.run(&["meta", "gen"]));
+    assert!(shipped.exists("generated/acme_doors_http/src/item.rs"));
+
+    let owned = project("doors-owned");
+    let engine = this_checkout();
+    for copied in references
+        .iter()
+        .filter(|r| !r.package_only && listed(r.name))
+    {
+        ok(&owned.run(&["meta", "eject", copied.name, "--engine", &engine]));
+    }
+    pin_the_repository_lockfile(&owned);
+    ok(&owned.run(&["meta", "gen"]));
+    let (copies, originals) = (owned.generated(), shipped.generated());
+    let differ: Vec<&String> = originals
+        .keys()
+        .chain(copies.keys())
+        .filter(|path| originals.get(*path) != copies.get(*path))
+        .collect();
+    assert!(differ.is_empty(), "{differ:?}");
+
+    let checkout = PathBuf::from(&engine);
+    owned.write(
+        "Cargo.toml",
+        &format!(
+            "[workspace]\nresolver = \"2\"\nmembers = [\"generated/acme_*\", \"generated/meta_*\"]\nexclude = [\"codegen\"]\n\n[patch.crates-io]\nmetaobjects = {{ path = {:?} }}\nmetaobjects-render = {{ path = {:?} }}\n",
+            checkout.join("metaobjects"),
+            checkout.join("metaobjects-render"),
+        ),
+    );
+    std::fs::copy(
+        checkout.join("metaobjects-codegen/tests/gen-check.lock"),
+        owned.0.join("Cargo.lock"),
+    )
+    .unwrap();
+    let target = std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| checkout.join("target"));
+    let built = Command::new(env!("CARGO"))
+        .args(["check", "-q", "--workspace"])
+        .current_dir(&owned.0)
+        .env("CARGO_TARGET_DIR", target)
+        .output()
+        .unwrap();
+    ok(&built);
+    proof::prove(&format!("json-name-conformance/doors/cases#{case}"));
+}
+
 /// Point the project's owned crate at this checkout's engine, offline.
 fn pin_the_repository_lockfile(p: &Project) {
     std::fs::copy(

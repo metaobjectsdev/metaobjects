@@ -179,9 +179,14 @@ public static class Fr010FieldMapping
     }
 
     /// <summary>The <c>ExtractMap.As*</c> call that reads this field from the forgiving map <c>d</c>.</summary>
-    public static string ExtractMapCall(MetaData field)
+    public static string ExtractMapCall(MetaData field) => ExtractMapCall(field, isJson: true);
+
+    /// <summary>The <c>ExtractMap.As*</c> call that reads this field from the forgiving map <c>d</c>
+    /// using its JSON name when <paramref name="isJson"/> is true or its logical model name for XML.</summary>
+    public static string ExtractMapCall(MetaData field, bool isJson)
     {
-        string name = field.Name;
+        string raw = isJson && field is MetaField mf ? CSharpNaming.JsonName(mf) : field.Name;
+        string name = CSharpNaming.CSharpStringLiteral(raw);
         // Object BEFORE array (object-before-isArray): a nested object/array-of-objects defers to
         // null on the self-contained path (it cannot map a List<NestedExtracted> from a flat map).
         if (field.SubType == FIELD_SUBTYPE_OBJECT) return "null /* FR-010: nested extract deferred (self-contained) */";

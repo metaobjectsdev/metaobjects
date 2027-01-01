@@ -5,8 +5,10 @@
 // never one request per row. When a reader may not read the target (401/403) or a fetch
 // fails, the batch settles empty so the UI falls back to displaying the raw id.
 
+import type { JsonNames } from "@metaobjectsdev/metadata/json-names";
 import type { EntityFetcher } from "../fetcher.js";
 import { buildFilterQs } from "../filter-qs.js";
+import { jsonFetcher } from "../json-fetcher.js";
 import { formatFieldValue, type FormatFieldValueOptions } from "../format-value.js";
 import type { KeyPrimitive } from "./place.js";
 
@@ -29,6 +31,8 @@ export interface ReferenceTargetSpec {
   readonly choice: readonly ChoiceEntrySpec[];
   /** The target list route's row cap, when the server configures one. */
   readonly maxLimit?: number | undefined;
+  /** The target's names table, when a field of it has a JSON name of its own. */
+  readonly jsonNames?: JsonNames | undefined;
 }
 
 /**
@@ -65,11 +69,12 @@ export function buildReferenceBatchUrl(
   targetPath: string,
   pkField: string,
   ids: readonly KeyPrimitive[],
+  jsonNames?: JsonNames | undefined,
 ): string {
   const qs = buildFilterQs({
     [pkField]: { in: ids.map(String).join(",") },
     limit: ids.length,
-  });
+  }, undefined, jsonNames);
   return `${targetPath}?${qs}`;
 }
 
@@ -96,7 +101,7 @@ function extractRows(payload: unknown): readonly Readonly<Record<string, unknown
  */
 export async function fetchReferenceRows(
   fetcher: EntityFetcher,
-  target: Pick<ReferenceTargetSpec, "path" | "pkField" | "maxLimit">,
+  target: Pick<ReferenceTargetSpec, "path" | "pkField" | "maxLimit" | "jsonNames">,
   ids: readonly unknown[],
   maxBatch: number = MAX_REFERENCE_BATCH_SIZE,
 ): Promise<ReadonlyMap<string, Readonly<Record<string, unknown>>>> {
@@ -104,8 +109,9 @@ export async function fetchReferenceRows(
   const out = new Map<string, Readonly<Record<string, unknown>>>();
   if (chunks.length === 0) return out;
 
+  const read = jsonFetcher(fetcher, target.jsonNames);
   const settled = await Promise.allSettled(
-    chunks.map((chunk) => fetcher<unknown>(buildReferenceBatchUrl(target.path, target.pkField, chunk))),
+    chunks.map((chunk) => read<unknown>(buildReferenceBatchUrl(target.path, target.pkField, chunk, target.jsonNames))),
   );
   for (const res of settled) {
     if (res.status !== "fulfilled") continue;

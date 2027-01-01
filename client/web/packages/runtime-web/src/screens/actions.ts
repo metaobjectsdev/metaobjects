@@ -4,8 +4,10 @@
 //
 // The generated list, the generated record and the generated functions for hand pages all use this.
 
+import { toJson, type JsonNames } from "@metaobjectsdev/metadata/json-names";
 import type { EntityFetcher } from "../fetcher.js";
 import { formatFieldValue, type FormatFieldValueOptions } from "../format-value.js";
+import { jsonFetcher } from "../json-fetcher.js";
 import { opensPlace, type OpenFn, type KeyPrimitive, type RecordKey } from "./place.js";
 import { lookupWordOverride, type AnyWordsTable } from "./form-helpers.js";
 import { partStateFromError } from "./part-state.js";
@@ -53,6 +55,8 @@ export interface ScreenActionSpec<Form = unknown> {
   readonly showResult?: boolean | undefined;
   /** How the money in the answer is written, by the answer's field. */
   readonly money?: Readonly<Record<string, FormatFieldValueOptions>> | undefined;
+  /** The names tables of its input and its answer, where a field has a JSON name of its own. */
+  readonly jsonNames?: { readonly input?: JsonNames | undefined; readonly result?: JsonNames | undefined } | undefined;
 }
 
 /** What one run of an action sends. */
@@ -90,7 +94,7 @@ function pathKey(key: RecordKey): string {
 /** Run an action: its method on its path, with its input where the route reads it. */
 export async function sendAction<Result = unknown>(
   fetcher: EntityFetcher,
-  action: Pick<ScreenActionSpec, "method" | "path" | "keyField" | "keysField">,
+  action: Pick<ScreenActionSpec, "method" | "path" | "keyField" | "keysField" | "jsonNames">,
   { recordKey, values, selection }: ActionInput = {},
 ): Promise<Result> {
   if (action.path === undefined) throw new Error("This action has no route.");
@@ -105,7 +109,7 @@ export async function sendAction<Result = unknown>(
   const inQuery = method === "DELETE";
   if (inQuery) {
     const qs = new URLSearchParams();
-    for (const [name, value] of Object.entries(body)) {
+    for (const [name, value] of Object.entries(toJson(action.jsonNames?.input, body))) {
       for (const v of Array.isArray(value) ? value : [value]) {
         if (v !== undefined && v !== null) qs.append(name, typeof v === "object" ? JSON.stringify(v) : String(v));
       }
@@ -113,7 +117,7 @@ export async function sendAction<Result = unknown>(
     if (qs.toString() !== "") path += `?${qs}`;
   }
   const hasBody = !inQuery && (values !== undefined || action.keysField !== undefined);
-  return fetcher<Result>(path, {
+  return jsonFetcher(fetcher, action.jsonNames?.result, action.jsonNames?.input)<Result>(path, {
     method,
     ...(hasBody ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
   });

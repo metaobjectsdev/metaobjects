@@ -62,6 +62,7 @@ import { enumValues, intValueMapOf, intValueForMember } from "./enum-meta.js";
 import { DEFAULT_COLUMN_NAMING_STRATEGY, stripPackage } from "@metaobjectsdev/metadata";
 import type { Dialect, ColumnNamingStrategy } from "./metaobjects-config.js";
 import { dialectModule } from "./dialect-module.js";
+import { renamedDocumentOf } from "./templates/json-names.js";
 
 export type { Dialect };
 
@@ -282,6 +283,8 @@ export interface ColumnSpec {
   enumIntCustomType?: EnumIntCustomType;
   /** Set for a scalar `field.duration`: `fnName` is the LOCAL duration codec const — never `imp()` it. */
   durationCustomType?: DurationCustomType;
+  /** Set for a JSON column whose documents have renamed fields: the document type, the map flag, and the DDL type. */
+  jsonDocument?: { readonly target: MetaObject; readonly map: boolean; readonly dataType: string };
   /** DB column name (snake_case from field name, or @column override). */
   dbName: string;
   /** Positional args after dbName (currently always empty; reserved). */
@@ -1067,6 +1070,10 @@ export function mapColumnType(
   }
   if (dollarTypeRef !== undefined) result.dollarTypeRef = dollarTypeRef;
   if (leadingComment !== undefined) result.leadingComment = leadingComment;
+  const document = renamedDocumentOf(field);
+  if (document !== undefined) {
+    result.jsonDocument = { ...document, dataType: fnName };
+  }
 
   // Enum fields: emit a CHECK constraint listing the valid member values — unless the enum opts
   // out (`@dbCheck: false`, ADR-0039 resolving), exactly as migrate-ts's buildChecks decides, or

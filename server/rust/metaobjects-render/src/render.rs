@@ -234,6 +234,83 @@ pub fn render_part<T: Serialize>(
     })
 }
 
+/// One object-key rename between serde's JSON wire key (`@jsonName`, ADR-0079) and the model
+/// field name used by Mustache templates and XML replies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyMap {
+    /// The key name present on the input `serde_json::Value`.
+    pub from: &'static str,
+    /// The key name to emit on the remapped `serde_json::Value`.
+    pub to: &'static str,
+    /// Nested key maps for a `field.object` (single or array) or `field.map` of value objects.
+    pub nested: &'static [KeyMap],
+    /// Whether this field is a `field.map` (whose object values are mapped rather than the map keys).
+    pub is_map: bool,
+}
+
+pub(crate) fn remap_value(value: &mut Value, entries: &[KeyMap]) {
+    if entries.is_empty() {
+        return;
+    }
+    match value {
+        Value::Object(map) => {
+            let old = std::mem::take(map);
+            let mut rebuilt = serde_json::Map::with_capacity(old.len());
+            for (k, mut v) in old {
+                if let Some(entry) = entries.iter().find(|e| e.from == k) {
+                    if !entry.nested.is_empty() {
+                        if entry.is_map {
+                            if let Value::Object(inner) = &mut v {
+                                for val in inner.values_mut() {
+                                    remap_value(val, entry.nested);
+                                }
+                            }
+                        } else {
+                            remap_value(&mut v, entry.nested);
+                        }
+                    }
+                    rebuilt.insert(entry.to.to_string(), v);
+                } else {
+                    rebuilt.insert(k, v);
+                }
+            }
+            *map = rebuilt;
+        }
+        Value::Array(items) => {
+            for item in items {
+                remap_value(item, entries);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Render one [`Part`] over a serializable payload whose generated struct carries `@jsonName`
+/// renames, remapping serialized JSON wire keys back to model field names before Mustache
+/// verification and rendering.
+///
+/// # Errors
+/// The payload does not serialize, the body names a variable the payload lacks, or anything
+/// [`render`] refuses.
+pub fn render_part_mapped<T: Serialize>(
+    payload: &T,
+    provider: &dyn Provider,
+    part: &Part<'_>,
+    key_map: &[KeyMap],
+) -> Result<String, RenderError> {
+    let mut value = serde_json::to_value(payload)
+        .map_err(|e| RenderError(format!("payload does not serialize: {e}")))?;
+    remap_value(&mut value, key_map);
+    render(&RenderRequest {
+        body: Body::Ref(part.reference),
+        payload: &value,
+        provider,
+        format: part.format,
+        max_chars: part.max_chars,
+        verify: Some(part.fields),
+    })
+}
+
 /// What an `email` template renders to: the subject and HTML body always, the text body
 /// when the template declares one.
 #[derive(Debug, Clone, PartialEq, Eq)]

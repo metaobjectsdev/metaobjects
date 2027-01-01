@@ -615,8 +615,8 @@ fn read_struct(
                 w.doc(doc);
             }
             let mut attrs: Vec<String> = Vec::new();
-            if f.bare_ident() != f.wire {
-                attrs.push(format!("rename = {}", literal(&f.wire)));
+            if f.bare_ident() != f.json_name {
+                attrs.push(format!("rename = {}", literal(&f.json_name)));
             }
             if f.optional || f.credential {
                 // A row follows the project's `wire.nullMembers`; a credential is never part

@@ -170,7 +170,7 @@ def _json_object(
         return f"{{\n{brace_indent}}}"
     field_indent = brace_indent + _INDENT
     lines = [
-        f'{field_indent}"{field.name}": '
+        f'{field_indent}"{_escape_json(field.name)}": '
         f"{_json_value(field, overrides, field_indent, mode, path, depth)}"
         for field in spec.fields
     ]

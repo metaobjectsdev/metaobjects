@@ -1,6 +1,6 @@
 # Conformance coverage
 
-The MetaObjects standard ships **66 shared conformance corpora** under
+The MetaObjects standard ships **67 shared conformance corpora** under
 [`fixtures/`](../fixtures/). Every port runs every corpus that is *applicable to
 it* and asserts the same expected behaviour against the same fixtures. **This page
 is the inverse index**: fixture → feature doc, and which language passes what, and it is the
@@ -26,7 +26,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 
 | Corpus | Fixtures |
 |---|---|
-| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 719 |
+| [`fixtures/conformance/`](../fixtures/conformance/) (metamodel) | 724 |
 | [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 26 |
 | [`fixtures/verify-conformance/`](../fixtures/verify-conformance/) | 45 |
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 |
@@ -49,6 +49,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/full-name-conformance/`](../fixtures/full-name-conformance/) (the names each port's `names` generator writes for every object: short name, full name, fields, and a table or view only where one exists; and a renamed object breaks code that used the old name) | 1 model, 9 objects + 1 with no file |
 | [`fixtures/rules-names-conformance/`](../fixtures/rules-names-conformance/) (the names each port generates for declared operations, permissions, errors, lifecycles, scheduled jobs and system resources; and a renamed operation breaks code that used the old name) | 1 model, 2 packages |
 | [`fixtures/api-field-names-conformance/`](../fixtures/api-field-names-conformance/) (outside API field names — leading underscore `_links`, field named like its class, reserved words across all six languages, and post-escape collision refusal: load, generate, compile, DB columns, and JSON round-trip keeping original wire names) | 1 model + 6 collision cases |
+| [`fixtures/json-name-conformance/`](../fixtures/json-name-conformance/) (`@jsonName` on `field.*`, ADR-0079) | 1 model + 1 collision case + 53 cases of the doors a JSON name passes (`doors/`: 31 in every language, 14 for the browser packages, 8 of one language) |
 | [`fixtures/real-apis-conformance/`](../fixtures/real-apis-conformance/) (real published vendor API descriptions — Gmail, Calendar, Resend, OpenAI, Slack, GitHub, Stripe — held as metadata at pinned revisions: the shapes and the calls with no key in the path must load, generate and compile, and the calls that do carry a key in the path must be refused by name with `ERR_BINDING_PATH_MISMATCH`; faults that are still present are listed in `known-faults.json` and each language's test checks its own lines still fail) | 7 APIs × 2 files |
 | [`fixtures/provider-composition-conformance/`](../fixtures/provider-composition-conformance/) | 18 (11 error-shape + 4 compose-load + 3 attr-ownership) |
 | [`fixtures/source-resolution-conformance/`](../fixtures/source-resolution-conformance/) | 30 cases |
@@ -109,7 +110,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | `codegen-conformance/` | all 8 | all 8 | all 8 | all 8 | all 8 | 2 of 8 |
 | `codegen-noop/` | all 5 | 3 of 5 | 3 of 5 | 3 of 5 | 3 of 5 | 2 of 5 |
 | `codegen-skip-conformance/` | all 27 | all 27 | all 27 | all 27 | 26 of 27 | 25 of 27 |
-| `conformance/` | all 716 | all 716 | all 716 | all 716 | all 716 | 715 of 716 |
+| `conformance/` | all 721 | all 721 | all 721 | all 721 | all 721 | 720 of 721 |
 | `contract-conformance/` | all 27 | none | none | none | none | none |
 | `cube-model/` | all 47 | none | none | none | none | none |
 | `decimal-wire/` | all 4 | all 4 | all 4 | all 4 | all 4 | all 4 |
@@ -128,6 +129,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | `hidden-field-writable-conformance/` | all 5 | none | none | none | none | none |
 | `jinja-render-conformance/` | all 36 | none | none | none | all 36 | none |
 | `jinja-verify-conformance/` | all 32 | none | none | none | all 32 | none |
+| `json-name-conformance/` | all 47 | 33 of 47 | 33 of 47 | 33 of 47 | 33 of 47 | 29 of 47 |
 | `list-query-conformance/` | all 126 | all 126 | all 126 | all 126 | all 126 | all 126 |
 | `metamodel-docs/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
 | `model-lint-conformance/` | all 17 | all 17 | none | none | none | none |
@@ -553,7 +555,7 @@ carry it, and a model that uses it fails there by name. There is no row per pack
 
 ## Fixture-to-doc mapping
 
-### `fixtures/conformance/` — metamodel loader + canonical serializer (719)
+### `fixtures/conformance/` — metamodel loader + canonical serializer (724)
 
 | Fixture prefix | Feature doc |
 |---|---|
@@ -1206,9 +1208,9 @@ shared input.
 
 ## Orphaned fixtures (tested but not yet documented)
 
-The fixtures in the nine corpora mapped above (metamodel 719 + yaml 26 + verify 45
+The fixtures in the nine corpora mapped above (metamodel 724 + yaml 26 + verify 45
 + render 48 + persistence 76 + api-contract 308 + source-resolution 30 + scope 10 +
-dependency 55) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `api-field-names-conformance`, `shared-table-conformance`, `rules-check-conformance`, `renamed-from-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, `screen-map-conformance`, the
+dependency 55) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `api-field-names-conformance`, `json-name-conformance`, `shared-table-conformance`, `rules-check-conformance`, `renamed-from-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, `screen-map-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining
 corpora in the totals table gate tooling contracts (registry manifests, provider
 composition, agent context, docs emit) rather than user-facing metamodel behaviour,

@@ -9,6 +9,7 @@ import { REPORT_MAX_ROWS, ReportTooLargeError, FilterParseError, type PageSize }
 import { ReportExportError, type ReportExportSpec } from "../drizzle-fastify/report-export.js";
 import type { FilterAllowlist, SortAllowlist } from "../drizzle-fastify/filter-allowlist.js";
 import { assertSingleKeyItemRoute, contractErrorCode } from "../drizzle-fastify/util.js";
+import { toJson } from "@metaobjectsdev/metadata/json-names";
 import { listBody } from "../list-read.js";
 import { InvalidIdError, rawViewName, readOnlyGet, readOnlyList, type ReadOnlySpec } from "../read-only-read.js";
 import { exportResponse } from "./send-export.js";
@@ -110,6 +111,7 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
     reportMaxRows: opts.reportMaxRows ?? REPORT_MAX_ROWS,
     ...(opts.pagination === undefined ? {} : { pagination: opts.pagination }),
     ...(opts.export === undefined ? {} : { export: opts.export }),
+    jsonNames: opts.jsonNames,
   };
 
   // ── List ──────────────────────────────────────────────────────────────────
@@ -122,9 +124,9 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
     try {
       const page = await readOnlyList(db, view, parseListQueryString(rawQueryOf(c.req.url)), spec);
       const rows = page.rows.map(toWire);
-      if (opts.export !== undefined && page.format !== undefined) return exportResponse(c, opts.export, page.format, rows, page.total, path, page.more);
+      if (opts.export !== undefined && page.format !== undefined) return exportResponse(c, opts.export, page.format, rows, page.total, path, page.more, opts.jsonNames);
       // biome-ignore lint/suspicious/noExplicitAny: Hono types a JSON body it can infer
-      return c.json(listBody(page, rows) as any);
+      return c.json(listBody(page, rows.map((row) => toJson(opts.jsonNames, row))) as any);
     } catch (err) {
       if (err instanceof ReportTooLargeError) {
         return c.json({ error: "report_too_large", maxRows: err.maxRows }, 400);
@@ -157,7 +159,7 @@ export function mountReadOnlyCrudRoutes(opts: MountReadOnlyOptions): void {
       }
       try {
         const row = await readOnlyGet(db, view, c.req.param("id") ?? "", spec);
-        return row ? c.json(toWire(row)) : c.json({ error: "not_found" }, 404);
+        return row ? c.json(toJson(opts.jsonNames, toWire(row))) : c.json({ error: "not_found" }, 404);
       } catch (err) {
         if (err instanceof InvalidIdError) return c.json({ error: "invalid_id" }, 400);
         throw err;

@@ -86,6 +86,8 @@ replaces it (the `metaobjects-audit` skill has the detail behind each row).
   already drives.
 - *Layers: model, api, persistence, service, client.* **`field.map`** (`@valueType`) — hunt ad-hoc open-keyed key/value bags stuffed into a jsonb
   column by hand.
+- *Layers: model, api, persistence, service, client.* **`@jsonName`** — hunt a hand-written mapping whose only work is to give a member another name
+  in the JSON: a serializer attribute, a rename in a DTO, or a key table.
 - *Layers: model, api, persistence, service, client.* **Common field attrs** — `@column` (hand column-name mapping), `@default` (hand default
   assignment), `@required` (hand presence checks), `@unique` (hand uniqueness),
   `@mutability` (hand write-guards: `readOnly` for a column the DB/replication owns,

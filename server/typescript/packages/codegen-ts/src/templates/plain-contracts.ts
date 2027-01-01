@@ -491,7 +491,7 @@ class PlainContractModule {
           });
       w.blank();
       w.block(`const ${name}Members: Record<string, ${c}.Read<unknown>> = {`, () => {
-        for (const m of members) w.line(`${key(m.field.name)}: ${m.read},`);
+        for (const m of members) w.line(`${key(m.field.effectiveJsonName)}: ${m.read},`);
       }, "};");
       const refinement = crossFieldRefinement(target);
       w.blank();
@@ -550,12 +550,12 @@ class PlainContractModule {
     w.block(`export interface ${name} {`, () => {
       for (const m of members) {
         writeDocsFor(w, m.field);
-        w.line(`${key(m.field.name)}${m.optional ? "?" : ""}: ${m.type};`);
+        w.line(`${key(m.field.effectiveJsonName)}${m.optional ? "?" : ""}: ${m.type};`);
       }
     });
     w.blank();
     w.block(`const ${name}Members: ${c}.Members<${name}> = {`, () => {
-      for (const m of members) w.line(`${key(m.field.name)}: ${m.read},`);
+      for (const m of members) w.line(`${key(m.field.effectiveJsonName)}: ${m.read},`);
     }, "};");
     const refinement = crossField ? crossFieldRefinement(obj) : undefined;
     this.reader(name, () => {
@@ -586,7 +586,9 @@ class PlainContractModule {
     if (name === this.obj.name) writeDocsFor(w, this.obj);
     w.line(`export type ${name} = ${cases.map(([, type]) => type).join(" | ")};`);
     this.reader(name, () => {
-      w.block(`return ${c}.union<${name}>(value, path, problems, ${str(cases[0]![0].fieldName)}, {`, () => {
+      const discModelName = cases[0]![0].fieldName;
+      const discWire = flatSurfaceFields(this.obj).find((f) => f.name === discModelName)?.effectiveJsonName ?? discModelName;
+      w.block(`return ${c}.union<${name}>(value, path, problems, ${str(discWire)}, {`, () => {
         for (const [pin, , read] of cases) w.line(`${key(pin.value)}: ${read},`);
       }, "});");
     });

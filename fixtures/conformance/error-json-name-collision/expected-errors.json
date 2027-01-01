@@ -1,0 +1,25 @@
+{
+  "errors": [
+    {
+      "code": "ERR_JSON_NAME_COLLISION",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.json-name.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.value'].children[1]['field.string']"
+      }
+    },
+    {
+      "code": "ERR_JSON_NAME_COLLISION",
+      "source": {
+        "format": "json",
+        "files": [
+          "meta.json-name.json"
+        ],
+        "jsonPath": "$['metadata.root'].children[0]['object.value'].children[3]['field.string']"
+      }
+    }
+  ],
+  "warnings": []
+}

@@ -23,6 +23,8 @@ import uuid as _uuid
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from ..codegen.runtime.wire_names import from_wire_names, to_wire_names
+from ..wire_name_tables import names_of, nested_target, renames
 from ..codegen.runtime.duration_wire import (
     duration_from_driver,
     format_duration,
@@ -205,7 +207,8 @@ def coerce_write_value(field: MetaField, value: Any, *, for_filter: bool = False
         if storage != "flattened":  # None / "jsonb" / "subdocument" → single jsonb column
             # A field.duration inside the value object is stored in its canonical form, so the
             # column holds what every port writes (and refuses what is not a duration).
-            return _json.dumps(_vo_durations(field, value, _write_duration_member))
+            document = _vo_durations(field, value, _write_duration_member)
+            return _json.dumps(_stored_names(field, document, to_wire_names))
     # field.enum carrying @intValueMap: the column is an INTEGER while the native
     # and wire contract stays the member SYMBOL (int-backing is a persistence-layer
     # concern, invisible above this codec), so encode symbol -> declared int here.
@@ -323,6 +326,18 @@ def _vo_durations(field: MetaField, value: Any, convert: Any, seen: frozenset[in
     return one(value)
 
 
+def _stored_names(field: MetaField, value: Any, convert: Any) -> Any:
+    """The document of a jsonb ``field.object`` / ``field.map`` with *convert* applied: a stored
+    document keeps the JSON names of its value object, code reads and writes its model names."""
+    target = nested_target(field)
+    if value is None or target is None or not renames(target):
+        return value
+    table = names_of(target, hide=False)
+    if field.sub_type == fc.FIELD_SUBTYPE_MAP:
+        return {k: convert(v, table) for k, v in value.items()} if isinstance(value, Mapping) else value
+    return convert(value, table)
+
+
 def _duration_write_value(field: MetaField, value: Any) -> DurationParam:
     """The bound value of a ``field.duration``: a :class:`DurationParam`, so the dialect that
     binds a duration as text does so by the field, never by a value's type."""
@@ -398,7 +413,8 @@ def decode_read_value(field: MetaField, value: Any) -> Any:
     if field.sub_type in (fc.FIELD_SUBTYPE_OBJECT, fc.FIELD_SUBTYPE_MAP):
         # A jsonb value object's duration members read back in their canonical form.
         if field.get_meta_attr(fc.FIELD_ATTR_STORAGE) != "flattened":  # ADR-0039 resolving
-            return _vo_durations(field, value, _read_duration_member)
+            document = _stored_names(field, value, from_wire_names)
+            return _vo_durations(field, document, _read_duration_member)
         return value
     if field.sub_type == fc.FIELD_SUBTYPE_CURRENCY:
         if isinstance(value, _decimal.Decimal) and value == value.to_integral_value():
@@ -475,11 +491,12 @@ def decoded_fields(fields: Iterable[MetaField], dialect: Dialect = POSTGRES) -> 
 
 
 def _is_verbatim_json(field: MetaField) -> bool:
-    """A jsonb value object or map with no ``field.duration`` member, read back as stored."""
+    """A jsonb value object or map with no ``field.duration`` member and no ``@jsonName``, read
+    back as stored."""
     if field.sub_type not in (fc.FIELD_SUBTYPE_OBJECT, fc.FIELD_SUBTYPE_MAP):
         return False
     target = ref_target(field, fc.FIELD_ATTR_OBJECT_REF)  # ADR-0039 resolving @objectRef
-    return not isinstance(target, MetaObject) or not _vo_has_duration(target)
+    return not isinstance(target, MetaObject) or not (_vo_has_duration(target) or renames(target))
 
 
 def decode_read_row(

@@ -64,6 +64,7 @@ const UNIVERSAL: Record<string, AttrExp> = {
   unique: { valueType: "boolean", required: false },
   default: { valueType: null, required: false },
   secret: { valueType: "boolean", required: false },
+  jsonName: { valueType: "string", required: false },
   // metaobjects-db — every field is a column
   column: { valueType: "string", required: false },
   "db.indexed": { valueType: "boolean", required: false },

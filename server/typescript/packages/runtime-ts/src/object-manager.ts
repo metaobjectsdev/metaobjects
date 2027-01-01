@@ -1,4 +1,4 @@
-import type { MetaData } from "@metaobjectsdev/metadata";
+import { jsonNamesOf, type JsonNames, type MetaData } from "@metaobjectsdev/metadata";
 import { physicalNamingGuideUrl } from "@metaobjectsdev/metadata/release-docs";
 import {
   TYPE_OBJECT, TYPE_FIELD,
@@ -82,6 +82,7 @@ export class ObjectManager {
   private readonly metadata: MetaData;
   private readonly driver: PersistenceDriver;
   private readonly columnNamingStrategy: ColumnNamingStrategy;
+  private readonly jsonNamesCache = new Map<string, { readonly names: JsonNames | undefined }>();
   private readonly nameMapCache = new Map<string, EntityNameMap>();
 
   constructor(opts: ObjectManagerOptions) {
@@ -268,6 +269,19 @@ export class ObjectManager {
   /** The fields of an object (effective: inherited ones included), as `findMany` returns them. */
   fieldNames(entityName: string): readonly string[] {
     return this.requireEntity(entityName).children().filter((c) => c.type === TYPE_FIELD).map((c) => c.name);
+  }
+
+  /** The names table of an object (ADR-0079), or undefined when its JSON names are the model's. A mounted
+   *  route converts with it; the rows and data of this class have the model's names. */
+  jsonNames(entityName: string): JsonNames | undefined {
+    const entity = this.requireObject(entityName);
+    if (!entity.isFrozen()) return isMetaObject(entity) ? jsonNamesOf(entity) : undefined;
+    let known = this.jsonNamesCache.get(entityName);
+    if (known === undefined) {
+      known = { names: isMetaObject(entity) ? jsonNamesOf(entity) : undefined };
+      this.jsonNamesCache.set(entityName, known);
+    }
+    return known.names;
   }
 
   async load(refString: string): Promise<Row | null> {

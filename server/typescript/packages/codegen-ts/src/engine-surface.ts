@@ -82,6 +82,7 @@ export const ENGINE_MODULES: readonly string[] = [
   "codegen-ts/src/templates/entity-ui-descriptor.ts",
   "codegen-ts/src/templates/find-inbound.ts",
   "codegen-ts/src/templates/find-templates.ts",
+  "codegen-ts/src/templates/json-names.ts",
   "codegen-ts/src/tph.ts",
   "codegen-ts/src/view-context.ts",
   "codegen-ts/src/writer/code-writer.ts",

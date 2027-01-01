@@ -103,6 +103,12 @@ public final class OperationWalk {
         public boolean answersNothing() {
             return kind == Kind.COMMAND && output == null;
         }
+
+        /** Effective JSON wire name of {@link #inputKeyField()}, or {@code null} when absent (ADR-0079). */
+        public String inputKeyJsonName() {
+            if (input == null || inputKeyField == null) return null;
+            return input.getMetaField(inputKeyField).getJsonName();
+        }
     }
 
     /** One metadata package's declared operations, in model order. */

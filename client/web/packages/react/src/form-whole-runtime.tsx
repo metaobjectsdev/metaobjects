@@ -55,6 +55,7 @@ import {
   isFormDirty,
   isSlotDirty,
   joinBaseUrl,
+  jsonFetcher,
   lookupWordOverride,
   mergeFormDefaults,
   normalizeFormBlanks,
@@ -72,6 +73,7 @@ import {
   type DependentFieldRule,
   type DrawRenderer,
   type EntityFetcher,
+  type JsonNames,
   type FormIssueLike,
   type FormMoneyFormat,
   type FormTestId,
@@ -136,6 +138,8 @@ export interface ReferencePickerFieldProps {
   readonly "aria-describedby"?: string | undefined;
   readonly fetcher: EntityFetcher;
   readonly baseUrl?: string | undefined;
+  /** The target's names table, when a field of it has a JSON name of its own. */
+  readonly jsonNames?: JsonNames | undefined;
   readonly ChoicePicker?: ComponentType<ReactUiCatalogProps["ChoicePicker"]> | undefined;
 }
 
@@ -156,9 +160,10 @@ export function ReferencePickerField(props: ReferencePickerFieldProps): ReactEle
     required,
     disabled,
     placeholder,
-    fetcher,
     baseUrl,
+    jsonNames,
   } = props;
+  const fetcher = useMemo(() => jsonFetcher(props.fetcher, jsonNames), [props.fetcher, jsonNames]);
 
   const Picker = props.ChoicePicker ?? defaultComponents.ChoicePicker;
   const [search, setSearch] = useState("");
@@ -328,6 +333,8 @@ export interface JoinedSectionConfig {
   readonly fkField: string;
   readonly targetEntity: string;
   readonly targetPath: string;
+  /** The target's names table, when a field of it has a JSON name of its own. */
+  readonly targetJsonNames?: JsonNames | undefined;
   readonly targetPkField: string;
   readonly targetChoiceFields: readonly string[];
   readonly targetLockField?: string | undefined;
@@ -346,6 +353,8 @@ export interface JoinedSectionConfig {
 export interface WholeFormConfig {
   readonly entityName: string;
   readonly entityPath?: string | undefined;
+  /** The entity's names table, when a field of it has a JSON name of its own. */
+  readonly jsonNames?: JsonNames | undefined;
   readonly pkField?: string | undefined;
   readonly lockField?: string | undefined;
   readonly editable: boolean;
@@ -1426,7 +1435,7 @@ export function useWholeEntityForm<
           applyAction({ type: "MAIN_LOAD_START", id: target.id, token });
           try {
             const url = joinBaseUrl(baseUrl, `${config.entityPath}/${encodeURIComponent(target.id)}`);
-            const row = await fetcher<Record<string, unknown> | null>(url);
+            const row = await jsonFetcher(fetcher, config.jsonNames)<Record<string, unknown> | null>(url);
             if (
               stateRef.current.identity !== startIdentity ||
               stateRef.current.main.id !== target.id ||
@@ -1508,7 +1517,7 @@ export function useWholeEntityForm<
             if (res && typeof res === "object") fresh = res as Record<string, unknown>;
           } else if (fetcher && config.entityPath && target.id !== undefined) {
             const url = joinBaseUrl(baseUrl, `${config.entityPath}/${encodeURIComponent(target.id)}`);
-            const res = await fetcher<Record<string, unknown>>(url);
+            const res = await jsonFetcher(fetcher, config.jsonNames)<Record<string, unknown>>(url);
             if (res && typeof res === "object") fresh = res;
           }
         } catch (err) {
@@ -1554,7 +1563,7 @@ export function useWholeEntityForm<
         applyAction({ type: "JOINED_LOAD_START", key: sec.key, id: fkStr, token });
         try {
           const url = joinBaseUrl(baseUrl, `${sec.targetPath}/${encodeURIComponent(fkStr)}`);
-          const row = await fetcher<Record<string, unknown> | null>(url);
+          const row = await jsonFetcher(fetcher, sec.targetJsonNames)<Record<string, unknown> | null>(url);
           const curSlot = stateRef.current.joined[sec.key];
           if (
             stateRef.current.identity !== startIdentity ||
@@ -1611,7 +1620,7 @@ export function useWholeEntityForm<
       applyAction({ type: "JOINED_RELOAD_START", key: sec.key, token });
       try {
         const url = joinBaseUrl(baseUrl, `${sec.targetPath}/${encodeURIComponent(fkStr)}`);
-        const row = await fetcher<Record<string, unknown> | null>(url);
+        const row = await jsonFetcher(fetcher, sec.targetJsonNames)<Record<string, unknown> | null>(url);
         const curSlot = stateRef.current.joined[sec.key];
         if (
           runRef.current !== null ||
@@ -1652,6 +1661,7 @@ export function useWholeEntityForm<
       can,
       config.entityName,
       config.entityPath,
+      config.jsonNames,
       editableFields,
       fetcher,
       joinedConfigs,
@@ -2051,7 +2061,7 @@ export function useWholeEntityForm<
 
       // 3. Plan every request now (capturing id, lock, typed edits, fetcher, onSubmit),
       //    then execute sequentially via `runSave` so every outcome passes through `settle`.
-      const capturedFetcher = fetcher;
+      const mainFetcher = fetcher && jsonFetcher(fetcher, config.jsonNames);
       const capturedBaseUrl = baseUrl;
       const capturedOnSubmit = props.onSubmit;
 
@@ -2081,13 +2091,13 @@ export function useWholeEntityForm<
               return capturedOnSubmit((guided && isEdit ? mainPatch : mainValues) as Partial<TRow>, event as never);
             }
             if (!isEdit) {
-              return capturedFetcher!<TRow>(joinBaseUrl(capturedBaseUrl, entityPath!), {
+              return mainFetcher!<TRow>(joinBaseUrl(capturedBaseUrl, entityPath!), {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(mainPatch),
               });
             }
-            return capturedFetcher!<Record<string, unknown>>(
+            return mainFetcher!<Record<string, unknown>>(
               joinBaseUrl(capturedBaseUrl, `${entityPath!}/${encodeURIComponent(mainId!)}`),
               {
                 method: "PATCH",
@@ -2111,7 +2121,7 @@ export function useWholeEntityForm<
           heading: item.heading,
           targetEntity: item.sec.targetEntity,
           send: () =>
-            capturedFetcher!<Record<string, unknown>>(targetUrl, {
+            jsonFetcher(fetcher!, item.sec.targetJsonNames)<Record<string, unknown>>(targetUrl, {
               method: "PATCH",
               headers: buildIfMatchHeaders(item.lockVal),
               body: JSON.stringify(item.patch),
@@ -2131,6 +2141,7 @@ export function useWholeEntityForm<
       blankFields,
       config.entityName,
       config.entityPath,
+      config.jsonNames,
       config.lockField,
       dependentRules,
       editableFields,

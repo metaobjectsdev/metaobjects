@@ -72,6 +72,7 @@ export interface AuditShape {
 
 /** What an audit row holds of one object. */
 export interface AuditedObject {
+  readonly obj: MetaObject;
   /** Its full name, which is what the row says. */
   readonly name: string;
   /** The fields a row records, in model order. */
@@ -275,6 +276,7 @@ function auditedObject(obj: MetaObject, root: MetaRoot, omitted: ReadonlySet<Met
     }
   }
   return {
+    obj,
     name,
     recorded,
     leftOut: [...fields.keys()].filter((f) => secret.has(f)),

@@ -36,6 +36,7 @@ import { effectivePackage } from "./docs-paths.js";
 import { CodegenError } from "./errors.js";
 import { flatKeyOfPath, flatSurfaceFields } from "./flattened.js";
 import { currencyMetaFor } from "./templates/field-meta.js";
+import { actionJsonNames, hasJsonNames } from "./templates/json-names.js";
 import { VIEW_CONTEXT_RECORD } from "./view-context.js";
 import type { GenContext } from "./generator.js";
 import type { RenderContext } from "./render-context.js";
@@ -45,6 +46,7 @@ import {
   type ServiceOperation,
   type ServiceTransitionCommand,
 } from "./service-walk.js";
+import { importType } from "./writer/ts-fragment.js";
 import { json, props, str, type Props, type TsWriter } from "./writer/ts-writer.js";
 
 /** The names a row of `obj` carries its key under. */
@@ -129,6 +131,8 @@ export interface ScreenActionEntry {
   showResult?: true;
   /** How the money in the answer is written, by the answer's field. */
   money?: Record<string, { currency: string; locale: string }>;
+  /** What it sends and answers, when either has a field whose JSON name differs. */
+  jsonNames?: { readonly input?: MetaObject; readonly result?: MetaObject };
 }
 
 /** Whether this run generates the form of a command's input beside the screens that offer it. */
@@ -203,6 +207,15 @@ function opensOf(
   );
 }
 
+/** The renamed types of what an action sends and answers. */
+function jsonNamesOfAction(input: MetaObject | undefined, result: MetaObject | undefined): Pick<ScreenActionEntry, "jsonNames"> {
+  const renamed = {
+    ...(input !== undefined && hasJsonNames(input) ? { input } : {}),
+    ...(result !== undefined && hasJsonNames(result) ? { result } : {}),
+  };
+  return Object.keys(renamed).length === 0 ? {} : { jsonNames: renamed };
+}
+
 /** The currency and locale of each money field of a command's answer, as a record writes them. */
 function moneyOf(answer: MetaObject): { money?: Record<string, { currency: string; locale: string }> } {
   const money = answer.fields().flatMap((f) => {
@@ -250,6 +263,7 @@ function commandAction(
     ...(op.output !== undefined && op.output !== entity && opens === undefined
       ? { showResult: true as const, ...moneyOf(op.output) }
       : {}),
+    ...jsonNamesOfAction(op.input, op.output),
   };
 }
 
@@ -274,6 +288,7 @@ function transitionAction(
     ...(node.attr(ACTION_ATTR_CONFIRM) === true ? { confirm: true as const } : {}),
     when: { field, in: [...from] },
     ...(opens !== undefined ? { opens } : {}),
+    ...jsonNamesOfAction(undefined, entity),
   };
 }
 
@@ -372,18 +387,37 @@ export function groupActionsOf(entity: MetaObject, root: MetaRoot, group: string
   return { named: namesAny ? named : undefined, pages };
 }
 
+/** Where the parts of an action come from in one UI framework. */
+export interface ScreenActionParts {
+  /** The module the file imports `JsonNames` from. */
+  readonly runtime: string;
+  /** What the generated form of `input` is called, and the file it is in. */
+  readonly form: (input: string) => { readonly name: string; readonly file: string };
+}
+
+const REACT_ACTION_PARTS: ScreenActionParts = {
+  runtime: "@metaobjectsdev/runtime-web",
+  form: (input) => ({ name: `${input}Form`, file: `${input}.form` }),
+};
+
+export const ANGULAR_ACTION_PARTS: ScreenActionParts = {
+  runtime: "@metaobjectsdev/angular",
+  form: (input) => ({ name: `${input}FormComponent`, file: `${input}.form.component` }),
+};
+
 /** `action` as the members of the emitted `ScreenActionSpec`, importing the form it names. */
-export function writeScreenAction(w: TsWriter, action: ScreenActionEntry, entity: MetaObject, ctx: RenderContext): Props {
-  const { form, ...rest } = action;
+export function writeScreenAction(
+  w: TsWriter, action: ScreenActionEntry, entity: MetaObject, ctx: RenderContext, parts = REACT_ACTION_PARTS,
+): Props {
+  const { form, jsonNames, ...rest } = action;
   const out = props();
   for (const [key, value] of Object.entries(rest)) out.set(key, typeof value === "string" ? str(value) : json(value));
   if (form !== undefined) {
-    const name = ctx.valueObjectEmittedName(form);
-    out.set("form", w.use(
-      `${name}Form`,
-      crossEntitySpecifier(ctx.outputLayout, effectivePackage(entity), effectivePackage(form), `${name}.form`, ctx.extStyle),
-    ));
+    const { name, file } = parts.form(ctx.valueObjectEmittedName(form));
+    out.set("form", w.use(name, crossEntitySpecifier(ctx.outputLayout, effectivePackage(entity), effectivePackage(form), file, ctx.extStyle)));
   }
+  const names = actionJsonNames(w, jsonNames?.input, jsonNames?.result, importType("JsonNames", parts.runtime));
+  if (names !== undefined) out.set("jsonNames", names);
   return out;
 }
 

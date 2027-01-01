@@ -98,6 +98,45 @@ object KotlinNaming {
     fun isRenamedProperty(fieldName: String): Boolean = propertyName(fieldName) != fieldName
 
     /**
+     * Prepared names for one field across every Kotlin namespace so generators cannot mix
+     * logical model names, JSON wire names, physical DB column names, and Kotlin identifiers.
+     */
+    data class FieldNames(
+        val model: String,
+        val json: String,
+        val jsonLit: String,
+        val column: String,
+        val property: String,
+        val propertyIdent: String,
+        val tableProp: String,
+    )
+
+    /** Build the prepared [FieldNames] record for [field] from the single core accessor `field.jsonName`. */
+    fun fieldNamesOf(
+        field: com.metaobjects.field.MetaField<*>,
+        exposedApi: ExposedApi = ExposedApi.V0,
+    ): FieldNames {
+        val model = field.name
+        val json = jsonName(field)
+        return FieldNames(
+            model = model,
+            json = json,
+            jsonLit = KotlinWriter.str(json),
+            column = com.metaobjects.database.ColumnNaming.resolve(field),
+            property = propertyName(model),
+            propertyIdent = propertyIdent(model),
+            tableProp = safeColumnProperty(model, exposedApi),
+        )
+    }
+
+    /** Effective JSON property name of [field]: declared `@jsonName` (resolving via `extends`), else `field.name` (ADR-0079). */
+    fun jsonName(field: com.metaobjects.field.MetaField<*>): String = field.jsonName
+
+    /** True iff [field] needs `@get:JsonProperty` / `@param:JsonProperty` (declared `@jsonName` or escaped property). */
+    fun needsJsonProperty(field: com.metaobjects.field.MetaField<*>): Boolean =
+        field.declaredJsonName != null || isRenamedProperty(field.name)
+
+    /**
      * Kotlin source identifier for a metadata field: [propertyName] with Kotlin hard keywords
      * backtick-escaped via [KotlinWriter.escapeName].
      */
@@ -115,7 +154,7 @@ object KotlinNaming {
             if (prior != null && prior != field) {
                 throw GeneratorException(
                     "$ownerName: fields \"$prior\" and \"$field\" both map to generated Kotlin member \"$prop\". " +
-                        "Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out."
+                        "Rename one if the names are yours. If they come from an outside API, rename one field in the model and set @jsonName on it to keep its JSON name."
                 )
             }
         }
@@ -152,7 +191,7 @@ object KotlinNaming {
             if (prior != null && prior != field) {
                 throw GeneratorException(
                     "$ownerName: fields \"$prior\" and \"$field\" both map to generated Exposed column property \"$prop\". " +
-                        "Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out."
+                        "Rename one if the names are yours. If they come from an outside API, rename one field in the model and set @jsonName on it to keep its JSON name."
                 )
             }
         }

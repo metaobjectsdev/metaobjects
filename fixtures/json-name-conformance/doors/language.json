@@ -1,0 +1,685 @@
+{
+  "cases": [
+    {
+      "name": "csharp-names-differ-in-capitals",
+      "language": "csharp",
+      "door": "body",
+      "faults": [
+        "F18"
+      ],
+      "does": "The C# generator refuses two JSON names that differ only in capitals, because ASP.NET reads them as one. The loader and the other languages take the model.",
+      "fields": [
+        {
+          "name": "code",
+          "@jsonName": "Label"
+        },
+        {
+          "name": "label"
+        }
+      ],
+      "error": [
+        "code",
+        "label",
+        "Label"
+      ]
+    },
+    {
+      "name": "typescript-query-rows",
+      "language": "typescript",
+      "door": "reply",
+      "faults": [
+        "F10"
+      ],
+      "does": "The generated query functions take and answer model names, and an export file written from their rows has each value under its own header.",
+      "row": {
+        "id": 2,
+        "a": "two",
+        "b": "a label",
+        "num": 5,
+        "txt": "five",
+        "code": "c2",
+        "label": "L-two",
+        "contentType": "text/html",
+        "hidden": "s3cret2",
+        "shown": "seen2"
+      },
+      "csvHeader": "item_id,b,a"
+    },
+    {
+      "name": "typescript-hono-routes",
+      "language": "typescript",
+      "door": "reply",
+      "faults": [
+        "F6"
+      ],
+      "does": "Every HTTP case of cases.json, sent to the Hono routes too. The whole table is the one resource they write.",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/assets",
+          "body": {
+            "@kind": "Road",
+            "tag-x": "n"
+          },
+          "status": 201,
+          "reply": {
+            "asset_id": 4,
+            "@kind": "Road",
+            "tag-x": "n"
+          }
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/assets/3",
+          "body": {
+            "tag-x": "z"
+          },
+          "status": 200,
+          "reply": {
+            "asset_id": 3,
+            "@kind": "Road",
+            "tag-x": "z",
+            "span": "left"
+          },
+          "absent": [
+            "bridge_span",
+            "mark",
+            "lane",
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "PUT",
+          "path": "/api/assets/1",
+          "body": {
+            "tag-x": "y"
+          },
+          "status": 200,
+          "reply": {
+            "asset_id": 1,
+            "@kind": "Bridge",
+            "tag-x": "y",
+            "bridge_span": 100,
+            "y": "bx"
+          },
+          "absent": [
+            "mark",
+            "span",
+            "pin",
+            "x",
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "POST",
+          "path": "/api/assets",
+          "body": {
+            "kind": "Road"
+          },
+          "status": 400,
+          "reply": {
+            "error": "unknown_fields",
+            "fields": [
+              "kind"
+            ]
+          }
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/assets/3",
+          "status": 204
+        }
+      ]
+    },
+    {
+      "name": "typescript-reads-without-a-library",
+      "language": "typescript",
+      "door": "body",
+      "does": "The plain readers and the node:sqlite query functions read and write the same rows."
+    },
+    {
+      "name": "typescript-audit-row",
+      "language": "typescript",
+      "door": "file-or-text",
+      "does": "An audit row is a stored document, so it keeps JSON names, and it leaves out the secret.",
+      "changedField": "a",
+      "recordedAs": "b"
+    },
+    {
+      "name": "csharp-callable",
+      "language": "csharp",
+      "door": "body",
+      "does": "A stored procedure call passes its arguments in the procedure's own order and never by JSON name."
+    },
+    {
+      "name": "rust-hand-written-code",
+      "language": "rust",
+      "kind": "hand-written",
+      "door": "reply",
+      "does": "A policy and the event hook are handed JSON values. They read the model's names in lifecycle, row, previous and input, also in a value object that holds itself. The keys of a map stay.",
+      "model": {
+        "metadata.root": {
+          "package": "acme::hand",
+          "children": [
+            { "object.value": { "name": "Note", "children": [
+              { "field.string": { "name": "a", "@jsonName": "b" } },
+              { "field.string": { "name": "b", "@jsonName": "a" } },
+              { "field.object": { "name": "replies", "@jsonName": "re-plies", "@objectRef": "Note", "isArray": true } }
+            ] } },
+            { "object.value": { "name": "AnnotateInput", "children": [
+              { "field.long": { "name": "ticketId", "extends": "Ticket.id" } },
+              { "field.string": { "name": "a", "@jsonName": "b" } },
+              { "field.string": { "name": "b", "@jsonName": "a" } },
+              { "field.object": { "name": "note", "@jsonName": "in-note", "@objectRef": "Note" } }
+            ] } },
+            { "object.entity": { "name": "Ticket", "children": [
+              { "source.rdb": { "@table": "tickets" } },
+              { "field.long": { "name": "id", "@jsonName": "ticket_id" } },
+              { "field.int": { "name": "rank", "@jsonName": "ticket-rank", "@required": true } },
+              { "field.enum": { "name": "state", "@jsonName": "ticket-state", "@values": ["open", "closed"], "@default": "open", "@required": true, "children": [
+                { "transition.action": { "name": "close", "@from": ["open"], "@to": "closed",
+                  "@condition": { "op": "gt", "left": { "field": "rank" }, "right": { "value": 0 } } } }
+              ] } },
+              { "field.object": { "name": "note", "@jsonName": "the-note", "@objectRef": "Note", "@storage": "jsonb" } },
+              { "field.object": { "name": "history", "@jsonName": "past-notes", "@objectRef": "Note", "@storage": "jsonb", "isArray": true } },
+              { "field.map": { "name": "notes", "@jsonName": "by-key", "@objectRef": "Note" } },
+              { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+            ] } },
+            { "api.operational": { "name": "Tickets", "children": [
+              { "operation.command": { "name": "annotate", "@inputRef": "AnnotateInput", "children": [
+                { "binding.rest": { "@method": "PUT", "@path": "/tickets/{id}/note" } }
+              ] } }
+            ] } }
+          ]
+        }
+      },
+      "create": {
+        "ticket-rank": 1,
+        "ticket-state": "open",
+        "the-note": { "b": "one", "a": "two", "re-plies": [{ "b": "three", "a": "four", "re-plies": [{ "b": "five" }] }] },
+        "past-notes": [{ "b": "six", "a": "seven" }],
+        "by-key": { "b": { "b": "eight", "a": "nine" } }
+      },
+      "patch": { "ticket-rank": 2 },
+      "input": { "ticket_id": 0, "b": "ten", "a": "eleven", "in-note": { "b": "twelve", "a": "thirteen" } },
+      "seen": [
+        { "event": "create", "row": "$created" },
+        { "event": "update", "row": "$updated", "previous": "$created" },
+        { "policy": "close", "row": "$updated" },
+        { "event": "transition", "lifecycle": "state" },
+        { "policy": "annotate", "row": "$closed", "input": { "ticketId": 1, "a": "ten", "b": "eleven", "note": { "a": "twelve", "b": "thirteen" } } },
+        { "event": "command" },
+        { "event": "delete", "row": "$closed" }
+      ],
+      "rows": {
+        "$created": {
+          "id": 1,
+          "rank": 1,
+          "state": "open",
+          "note": { "a": "one", "b": "two", "replies": [{ "a": "three", "b": "four", "replies": [{ "a": "five" }] }] },
+          "history": [{ "a": "six", "b": "seven" }],
+          "notes": { "b": { "a": "eight", "b": "nine" } }
+        },
+        "$updated": {
+          "id": 1,
+          "rank": 2,
+          "state": "open",
+          "note": { "a": "one", "b": "two", "replies": [{ "a": "three", "b": "four", "replies": [{ "a": "five" }] }] },
+          "history": [{ "a": "six", "b": "seven" }],
+          "notes": { "b": { "a": "eight", "b": "nine" } }
+        },
+        "$closed": {
+          "id": 1,
+          "rank": 2,
+          "state": "closed",
+          "note": { "a": "one", "b": "two", "replies": [{ "a": "three", "b": "four", "replies": [{ "a": "five" }] }] },
+          "history": [{ "a": "six", "b": "seven" }],
+          "notes": { "b": { "a": "eight", "b": "nine" } }
+        }
+      }
+    },
+    {
+      "name": "rust-base-routes",
+      "language": "rust",
+      "kind": "http",
+      "door": "reply",
+      "does": "The routes of a table with several kinds answer the members every kind has, under their JSON names. Rust also writes through them. A query reads its input from the body. The rest are the requests of subtype-reply, many-to-many-reply and operation-command that Rust answers as the other languages do.",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/assets",
+          "status": 200,
+          "reply": [
+            {
+              "asset_id": 1,
+              "@kind": "Bridge",
+              "tag-x": "t1"
+            },
+            {
+              "asset_id": 2,
+              "@kind": "Tunnel",
+              "tag-x": "t2"
+            },
+            {
+              "asset_id": 3,
+              "@kind": "Road",
+              "tag-x": "t3"
+            }
+          ],
+          "absent": [
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/1",
+          "status": 200,
+          "reply": {
+            "asset_id": 1,
+            "@kind": "Bridge",
+            "tag-x": "t1"
+          },
+          "absent": [
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/sites/1/assets",
+          "status": 200,
+          "reply": [
+            {
+              "asset_id": 1,
+              "@kind": "Bridge",
+              "tag-x": "t1"
+            },
+            {
+              "asset_id": 2,
+              "@kind": "Tunnel",
+              "tag-x": "t2"
+            },
+            {
+              "asset_id": 3,
+              "@kind": "Road",
+              "tag-x": "t3"
+            }
+          ],
+          "absent": [
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/bridge",
+          "status": 200,
+          "reply": [
+            {
+              "asset_id": 1,
+              "@kind": "Bridge",
+              "tag-x": "t1",
+              "bridge_span": 100,
+              "y": "bx"
+            }
+          ],
+          "absent": [
+            "mark",
+            "span",
+            "pin",
+            "x",
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/tunnel",
+          "status": 200,
+          "reply": [
+            {
+              "asset_id": 2,
+              "@kind": "Tunnel",
+              "tag-x": "t2",
+              "span": 20,
+              "mark": "Long tunnel",
+              "x": "ty"
+            }
+          ],
+          "absent": [
+            "bridge_span",
+            "title",
+            "y",
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/road",
+          "status": 200,
+          "reply": [
+            {
+              "asset_id": 3,
+              "@kind": "Road",
+              "tag-x": "t3",
+              "span": "left"
+            }
+          ],
+          "absent": [
+            "bridge_span",
+            "mark",
+            "lane",
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/bridge/1",
+          "status": 200,
+          "reply": {
+            "asset_id": 1,
+            "@kind": "Bridge",
+            "tag-x": "t1",
+            "bridge_span": 100,
+            "y": "bx"
+          },
+          "absent": [
+            "mark",
+            "span",
+            "pin",
+            "x",
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/tunnel/2",
+          "status": 200,
+          "reply": {
+            "asset_id": 2,
+            "@kind": "Tunnel",
+            "tag-x": "t2",
+            "span": 20,
+            "mark": "Long tunnel",
+            "x": "ty"
+          },
+          "absent": [
+            "bridge_span",
+            "title",
+            "y",
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/assets/road/3",
+          "status": 200,
+          "reply": {
+            "asset_id": 3,
+            "@kind": "Road",
+            "tag-x": "t3",
+            "span": "left"
+          },
+          "absent": [
+            "bridge_span",
+            "mark",
+            "lane",
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/sites",
+          "status": 200,
+          "reply": [
+            {
+              "site_id": 1,
+              "site-name": "North"
+            },
+            {
+              "site_id": 2,
+              "site-name": "South"
+            }
+          ],
+          "partial": true,
+          "absent": [
+            "id",
+            "name"
+          ]
+        },
+        {
+          "method": "GET",
+          "path": "/api/sites/2",
+          "status": 200,
+          "reply": {
+            "site_id": 2,
+            "site-name": "South"
+          },
+          "partial": true,
+          "absent": [
+            "id",
+            "name"
+          ]
+        },
+        {
+          "method": "POST",
+          "path": "/api/sites",
+          "body": {
+            "site-name": "East"
+          },
+          "status": 201,
+          "reply": {
+            "site_id": 3,
+            "site-name": "East"
+          },
+          "partial": true,
+          "absent": [
+            "id",
+            "name"
+          ]
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/sites/3",
+          "body": {
+            "site-name": "West"
+          },
+          "status": 200,
+          "reply": {
+            "site_id": 3,
+            "site-name": "West"
+          },
+          "partial": true,
+          "absent": [
+            "id",
+            "name"
+          ]
+        },
+        {
+          "method": "PUT",
+          "path": "/api/sites/3",
+          "body": {
+            "site-name": "Up"
+          },
+          "status": 200,
+          "reply": {
+            "site_id": 3,
+            "site-name": "Up"
+          },
+          "partial": true,
+          "absent": [
+            "id",
+            "name"
+          ]
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/sites/3",
+          "status": 204
+        },
+        {
+          "method": "GET",
+          "path": "/api/site_assets?filter[assetId][eq]=1",
+          "status": 200,
+          "ids": [
+            "link_id",
+            [
+              1,
+              2,
+              3
+            ]
+          ]
+        },
+        {
+          "method": "PUT",
+          "path": "/api/items/1/label",
+          "body": {
+            "q": "pp",
+            "p": "a longer q"
+          },
+          "status": 200,
+          "reply": {
+            "item_id": 1,
+            "q": "pp",
+            "p": "a longer q"
+          },
+          "received": {
+            "operation": "relabel",
+            "input": {
+              "itemId": 1,
+              "p": "pp",
+              "q": "a longer q"
+            }
+          }
+        },
+        {
+          "method": "PUT",
+          "path": "/api/items/1/label",
+          "body": {
+            "q": "too long",
+            "p": "x"
+          },
+          "status": 400,
+          "paths": [
+            [
+              "q"
+            ]
+          ]
+        },
+        {
+          "method": "POST",
+          "path": "/api/assets",
+          "body": {
+            "@kind": "Road",
+            "tag-x": "n"
+          },
+          "status": 201,
+          "reply": {
+            "asset_id": 4,
+            "@kind": "Road",
+            "tag-x": "n"
+          },
+          "absent": [
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/assets/3",
+          "body": {
+            "tag-x": "z"
+          },
+          "status": 200,
+          "reply": {
+            "asset_id": 3,
+            "@kind": "Road",
+            "tag-x": "z"
+          },
+          "absent": [
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "PUT",
+          "path": "/api/assets/1",
+          "body": {
+            "tag-x": "y"
+          },
+          "status": 200,
+          "reply": {
+            "asset_id": 1,
+            "@kind": "Bridge",
+            "tag-x": "y"
+          },
+          "absent": [
+            "id",
+            "kind",
+            "tag"
+          ]
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/assets/3",
+          "body": {
+            "tag": "model name"
+          },
+          "status": 400,
+          "reply": {
+            "error": "unknown_fields",
+            "fields": [
+              "tag"
+            ]
+          }
+        },
+        {
+          "method": "DELETE",
+          "path": "/api/assets/2",
+          "status": 204
+        },
+        {
+          "method": "GET",
+          "path": "/api/search/labels",
+          "body": {
+            "q": "pp",
+            "p": "a longer q"
+          },
+          "status": 200,
+          "reply": {
+            "q": "pp",
+            "p": "a longer q"
+          },
+          "received": {
+            "operation": "searchLabels",
+            "input": {
+              "p": "pp",
+              "q": "a longer q"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

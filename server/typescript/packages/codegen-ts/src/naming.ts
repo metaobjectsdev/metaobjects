@@ -302,7 +302,7 @@ export function checkParamCollisions(
     if (prior !== undefined && prior !== field) {
       throw new Error(
         `${ownerName}: fields "${prior}" and "${field}" both map to generated TypeScript parameter "${param}". ` +
-        "Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out.",
+        "Rename one if the names are yours. If they come from an outside API, rename one field in the model and set @jsonName on it to keep its JSON name.",
       );
     }
     seen.set(param, field);

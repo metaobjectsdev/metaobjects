@@ -23,6 +23,7 @@
  * malformed body. A 5xx body is otherwise implementation-defined there.
  */
 
+import { issuesToJson, type JsonNames } from "@metaobjectsdev/metadata/json-names";
 import { RedactedDatabaseError, logAndRedact } from "./constraint-errors.js";
 
 /** Wire code for an unexpected server-side failure. Carries no detail, by design. */
@@ -47,14 +48,16 @@ export const ERROR_CODE_VALIDATION = "validation";
  * minus `pattern`. Zod 4 attaches the regex SOURCE to a failed `.regex()` check, and for a
  * generated `field.date` / `field.timestamp` check that is a ~300-character calendar regex
  * (an authored `validator.regex` pattern is likewise the server's own business). The
- * issue's `message` already names the expected format. Shared by every mount.
+ * issue's `message` already names the expected format. Shared by every mount. A schema reads
+ * field names, so with the type's names table each issue's path is the one the caller sent.
  */
 export function validationErrorBody<T extends object>(
   issues: readonly T[],
+  names?: JsonNames,
 ): { readonly error: string; readonly issues: Omit<T, "pattern">[] } {
   return {
     error: ERROR_CODE_VALIDATION,
-    issues: issues.map((issue) => {
+    issues: issuesToJson(names, issues).map((issue) => {
       const { pattern: _pattern, ...rest } = issue as T & { pattern?: unknown };
       return rest;
     }),

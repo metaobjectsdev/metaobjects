@@ -9,6 +9,8 @@ import {
   RELATIONSHIP_ATTR_SOURCE_REF_FIELD, RELATIONSHIP_ATTR_THROUGH, VIEW_SUBTYPE_HIDDEN,
   VIEW_SUBTYPE_HOTLINK,
 } from "@metaobjectsdev/metadata/constants";
+import type { JsonNames } from "@metaobjectsdev/metadata/json-names";
+import { jsonNamesMember } from "./json-names-of-model.js";
 import type { MetaFieldRead, MetaModelRead, MetaNodeRead, MetaRead, MetaViewRead } from "../meta-read.js";
 import {
   choiceEntriesFor, crudPermissionFor, entryCurrency, entryLabel, entryViewKind, findGroup, findSectionGroup, groupViews,
@@ -40,6 +42,7 @@ export interface RelatedListDescriptor {
   readonly entryKey: string; readonly relationName: string; readonly kind: "oneToMany" | "manyToMany";
   readonly targetEntity: string; readonly targetPath: string; readonly targetGroup: string;
   readonly targetPkField: string; readonly title: string; readonly sourcePath: string;
+  readonly jsonNames?: JsonNames | undefined;
   readonly backRefField?: string | undefined; readonly createEntity?: string | undefined;
   readonly createParentField?: string | undefined; readonly createPermission?: string | undefined;
   readonly columns: readonly RelatedListColumnDescriptor[];
@@ -49,7 +52,7 @@ export type RecordSectionBlockDescriptor =
   | { readonly kind: "fields"; readonly key: string; readonly entries: readonly RecordFieldDescriptor[] }
   | { readonly kind: "section"; readonly key: string; readonly groupName: string; readonly title: string; readonly entries: readonly RecordFieldDescriptor[]; readonly nestedBlocks: readonly RecordSectionBlockDescriptor[] }
   | { readonly kind: "relatedList"; readonly key: string; readonly spec: RelatedListDescriptor }
-  | { readonly kind: "toOneGroup"; readonly key: string; readonly title: string; readonly fkField: string; readonly targetEntity: string; readonly targetPath: string; readonly targetGroup: string; readonly fields: readonly RecordFieldDescriptor[] };
+  | { readonly kind: "toOneGroup"; readonly key: string; readonly title: string; readonly fkField: string; readonly targetEntity: string; readonly targetPath: string; readonly targetGroup: string; readonly jsonNames?: JsonNames | undefined; readonly fields: readonly RecordFieldDescriptor[] };
 
 export interface RecordActionsDescriptor {
   readonly keyFields: readonly string[];
@@ -59,6 +62,7 @@ export interface RecordActionsDescriptor {
 
 export interface RecordScreenDescriptor {
   readonly object: string; readonly path: string; readonly pkField: string; readonly title: string;
+  readonly jsonNames?: JsonNames | undefined;
   readonly hasViewGroup: boolean;
   readonly leadingFields: readonly RecordFieldDescriptor[];
   readonly blocks: readonly RecordSectionBlockDescriptor[];
@@ -76,6 +80,7 @@ function stripTarget(ref: ReferenceTargetSpec & { readonly target: MetaRead }): 
   return {
     entity: ref.entity, path: ref.path, pkField: ref.pkField, choice: ref.choice,
     ...(ref.maxLimit !== undefined ? { maxLimit: ref.maxLimit } : {}),
+    ...(ref.jsonNames !== undefined ? { jsonNames: ref.jsonNames } : {}),
   };
 }
 
@@ -158,7 +163,7 @@ export function buildRecordDescriptor(
       const canCreate = junction !== undefined && objectVerbsOf(model, junction).has("create");
       return {
         entryKey, relationName: rel.name, kind: "manyToMany", targetEntity: target.name, targetPath: objectAddressOf(model, target),
-        targetGroup: targetGroupName, targetPkField: targetPk, title, sourcePath: objectAddressOf(model, object),
+        targetGroup: targetGroupName, targetPkField: targetPk, title, sourcePath: objectAddressOf(model, object), ...jsonNamesMember(model, target),
         ...(canCreate ? { createEntity: junction.name, createPermission: crudPermissionFor(model, junction, "create"), ...(createParentField ? { createParentField } : {}) } : {}),
         columns: buildCols(),
       };
@@ -168,7 +173,7 @@ export function buildRecordDescriptor(
     const canCreate = objectVerbsOf(model, target).has("create");
     return {
       entryKey, relationName: rel.name, kind: "oneToMany", targetEntity: target.name, targetPath: objectAddressOf(model, target),
-      targetGroup: targetGroupName, targetPkField: targetPk, title, sourcePath: objectAddressOf(model, object), backRefField,
+      targetGroup: targetGroupName, targetPkField: targetPk, title, sourcePath: objectAddressOf(model, object), backRefField, ...jsonNamesMember(model, target),
       ...(canCreate ? { createEntity: target.name, createParentField: backRefField, createPermission: crudPermissionFor(model, target, "create") } : {}),
       columns: buildCols(backRefField),
     };
@@ -219,7 +224,7 @@ export function buildRecordDescriptor(
               if (target !== undefined && fkField !== undefined && !isCredentialField(fkField)) {
                 const reference: ReferenceTargetSpec = {
                   entity: target.name, path: objectAddressOf(model, target), pkField: pkFieldsOf(target)[0] ?? "id",
-                  choice: choiceEntriesFor(model, target), ...(opts.maxLimit !== undefined ? { maxLimit: opts.maxLimit } : {}),
+                  choice: choiceEntriesFor(model, target), ...(opts.maxLimit !== undefined ? { maxLimit: opts.maxLimit } : {}), ...jsonNamesMember(model, target),
                 };
                 trackReference(fkField.name, reference);
                 pending.push({ key: text, field: fkField.name, label: titleOf(rel, rel.name), view: VIEW_SUBTYPE_HOTLINK, isArray: fkField.isArray === true, reference, link: true });
@@ -255,7 +260,7 @@ export function buildRecordDescriptor(
                   const built = makeField(target, e.text, e.field, e.view, false);
                   if (built !== undefined) fields.push(built);
                 }
-                ownBlocks.push({ kind: "toOneGroup", key: text, title: titleOf(tg.attr(DOC_ATTR_TITLE) ? tg : rel, rel.name), fkField, targetEntity: target.name, targetPath: objectAddressOf(model, target), targetGroup: tg.name, fields });
+                ownBlocks.push({ kind: "toOneGroup", key: text, title: titleOf(tg.attr(DOC_ATTR_TITLE) ? tg : rel, rel.name), fkField, targetEntity: target.name, targetPath: objectAddressOf(model, target), targetGroup: tg.name, ...jsonNamesMember(model, target), fields });
               }
             }
           }
@@ -290,7 +295,7 @@ export function buildRecordDescriptor(
   const keyFields = pkFieldsOf(object);
 
   return {
-    object: object.name, path: objectAddressOf(model, object), pkField: keyFields[0] ?? "id", title: titleOf(object, object.name),
+    object: object.name, path: objectAddressOf(model, object), pkField: keyFields[0] ?? "id", title: titleOf(object, object.name), ...jsonNamesMember(model, object),
     hasViewGroup: viewGroup !== undefined, leadingFields, blocks, references, relatedLists,
     ...(mergedActions.length > 0 && keyFields.length > 0
       ? { actions: { keyFields, actions: mergedActions, ...(opts.guarded === true ? { guarded: true } : {}) } }

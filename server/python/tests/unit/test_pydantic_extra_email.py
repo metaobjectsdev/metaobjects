@@ -24,5 +24,5 @@ def test_pydantic_extra_carries_the_email_part() -> None:
         req.startswith("pydantic[email]") for req in pydantic_extra
     ), f"the pydantic extra must carry pydantic[email] (email-validator), got {pydantic_extra!r}"
     assert any(
-        req.startswith("pydantic[email]>=2.8") for req in pydantic_extra
-    ), f"the e-mail part must keep the 2.8 minimum, got {pydantic_extra!r}"
+        req.startswith("pydantic[email]>=2.11") for req in pydantic_extra
+    ), f"the e-mail part must keep the 2.11 minimum, got {pydantic_extra!r}"

@@ -114,7 +114,7 @@ function renderControl(opts: {
       <ReferencePickerField
         name={name} label={label} value={value} onChange={onChange}
         targetPath={picker.targetPath} pkField={picker.pkField} choiceFields={picker.choiceFields}
-        numericKey={picker.numericKey} maxLimit={picker.maxLimit} isEdit={isEdit}
+        numericKey={picker.numericKey} maxLimit={picker.maxLimit} jsonNames={picker.jsonNames} isEdit={isEdit}
         required={required} disabled={disabled} fetcher={fetcher} baseUrl={baseUrl}
         ChoicePicker={ui.ChoicePicker}
         {...attributes}

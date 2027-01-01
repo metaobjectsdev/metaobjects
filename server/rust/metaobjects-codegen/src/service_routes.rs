@@ -31,6 +31,7 @@
 use std::collections::BTreeSet;
 
 use metaobjects::config::UnknownFieldsMode;
+use metaobjects::naming::is_tph_subtype;
 use metaobjects::node::{NodeId, Tree};
 use metaobjects::rules_names::OperationKind;
 use metaobjects::validate::rules::route_shape;
@@ -46,7 +47,9 @@ use metaobjects_codegen::layers::service::{
     SERVICE_CRATE, ServiceEntity, ServiceOperation, ServicePackage, service_packages_in,
 };
 use metaobjects_codegen::names::literal;
-use metaobjects_codegen::plan::{FieldPlan, Kind, Plan, Presence, STORE_CRATE, SUPPORT_CRATE};
+use metaobjects_codegen::plan::{
+    FieldPlan, Kind, Plan, Presence, STORE_CRATE, SUPPORT_CRATE, hierarchy_objects,
+};
 use metaobjects_codegen::sent_secrets::{hidden, refuse};
 use metaobjects_codegen::writer::{
     CodeWriter, Manifest, RUSTFMT_TOML, file, fixed, item, list, padded, piece, sibling_dep,
@@ -270,7 +273,7 @@ pub fn list_spec_for_entity(
         .iter()
         .map(|f| {
             let order = tree.attr(f.node, ATTR_SORT_ORDER).and_then(|v| v.as_str());
-            (f.wire.clone(), order == Some(ORDER_DESC))
+            (f.json_name.clone(), order == Some(ORDER_DESC))
         })
         .collect();
     let sort_text_cases = sortable
@@ -289,7 +292,7 @@ pub fn list_spec_for_entity(
             .filter(plain)
             .filter(|f| !f.filter_ops.is_empty())
             .map(|f| FilterRulePlan {
-                field: f.wire.clone(),
+                field: f.json_name.clone(),
                 ops: f.filter_ops.clone(),
                 kind: kind_of(f),
                 values: (f.kind == Kind::Enum)
@@ -302,7 +305,7 @@ pub fn list_spec_for_entity(
         fields: fields
             .iter()
             .filter(|f| !f.credential)
-            .map(|f| f.wire.clone())
+            .map(|f| f.json_name.clone())
             .collect(),
     }
 }
@@ -316,7 +319,7 @@ pub fn body_spec(tree: &Tree, fields: &[FieldPlan], reject_unknown: bool) -> Bod
         fields
             .iter()
             .filter(|f| keep(f))
-            .map(|f| f.wire.clone())
+            .map(|f| f.json_name.clone())
             .collect()
     };
     let create = |f: &FieldPlan| settable(f) && f.create != Presence::Absent;
@@ -336,7 +339,7 @@ pub fn secret(fields: &[FieldPlan]) -> Vec<String> {
     fields
         .iter()
         .filter(|f| f.credential)
-        .map(|f| f.wire.clone())
+        .map(|f| f.json_name.clone())
         .collect()
 }
 
@@ -359,9 +362,9 @@ pub fn list_export_columns(tree: &Tree, obj: NodeId, fields: &[FieldPlan]) -> Ve
             if !seen.insert(col.clone()) {
                 continue;
             }
-            if let Some(f) = visible.iter().find(|f| f.wire == col) {
+            if let Some(f) = visible.iter().find(|f| f.model == col) {
                 picked.push(CsvColumnPlan {
-                    name: f.wire.clone(),
+                    name: f.json_name.clone(),
                     guard: guard_of(f),
                 });
             }
@@ -373,7 +376,7 @@ pub fn list_export_columns(tree: &Tree, obj: NodeId, fields: &[FieldPlan]) -> Ve
     visible
         .into_iter()
         .map(|f| CsvColumnPlan {
-            name: f.wire.clone(),
+            name: f.json_name.clone(),
             guard: guard_of(f),
         })
         .collect()
@@ -413,11 +416,23 @@ pub fn routes_packages(ctx: &GenContext<'_>) -> Result<Vec<RoutesPackage>, GenEr
                 }
                 traversal_secrets.push(target.map(|s| secret(&s.fields)).unwrap_or_default());
             }
+            let mut body = body_spec(tree, &s.fields, reject);
+            if is_tph_subtype(tree, s.node) {
+                // A key that only another subtype has is dropped, not refused.
+                let hierarchy = hierarchy_objects(tree, ctx.root, s.node);
+                for other in plan.structs.iter().filter(|o| hierarchy.contains(&o.node)) {
+                    for f in &other.fields {
+                        if !body.declared.contains(&f.json_name) {
+                            body.declared.push(f.json_name.clone());
+                        }
+                    }
+                }
+            }
             entities.push(RoutesEntity {
                 index,
                 path: route.path.clone(),
                 list: list_spec_for_entity(tree, Some(s.node), &s.fields),
-                body: body_spec(tree, &s.fields, reject),
+                body,
                 export_columns: list_export_columns(tree, s.node, &s.fields),
                 secret: secret(&s.fields),
                 traversal_secrets,

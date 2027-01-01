@@ -129,10 +129,14 @@ units. The comparison includes the indent, and a line exactly `width` long fits.
 - **No `Code` interop.** The vendored ts-poet printer (`poet.ts`) and its `code`, `imp` and `Code`
   exports were removed in 1.3.0; a part is text or an import the writer itself owns.
 - Helpers: `str` (a quoted string literal), `arr`, `call`, `props()` (an object literal built
-  with `.set(name, value)` and `.add(member)`) and `key` (an object key, quoted only when it is
+  with `.set(name, value)`, `.add(member)` and `.setAll(members)`, which prints each value as
+  `json` does) and `key` (an object key, quoted only when it is
   not an identifier).
 - `json(value)` writes a JSON value as a literal. Arrays and objects are breakable lists (an
-  object is padded, `{ "k": v }`), and object keys stay quoted, as JSON writes them.
+  object is padded, `{ "k": v }`), and object keys stay quoted, as JSON writes them. A fragment
+  inside the value is code and prints as it is.
+- **`first(write)`** adds a section between the imports and the body, however late the body asks
+  for it. `write` gets a writer of its own, whose imports join the file's.
 - `docSample(writer)` turns a code sample laid out by another writer into doc-comment lines,
   each indented four spaces, for a worked example inside a `doc(...)` comment.
 - `legacyMemberLines(members, indent)` is the 1.2 string form of a member list (a line break

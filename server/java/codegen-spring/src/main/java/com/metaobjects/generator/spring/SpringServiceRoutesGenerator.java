@@ -11,6 +11,7 @@ import com.metaobjects.generator.spring.SpringNaming;
 import com.metaobjects.generator.spring.SpringTypeMapper;
 import com.metaobjects.generator.util.OperationWalk;
 import com.metaobjects.generator.util.OperationWalk.Operation;
+import com.metaobjects.generator.util.RestSurfaceGate;
 import com.metaobjects.generator.util.TenancyRefusal;
 import com.metaobjects.generator.writer.CodeWriter;
 import com.metaobjects.loader.MetaDataLoader;
@@ -82,7 +83,7 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
     /** The input members an operation's input may name. */
     protected static List<String> inputMembers(Operation op) {
         List<String> out = new ArrayList<>();
-        for (MetaField<?> f : op.input().getMetaFields()) out.add(f.getShortName());
+        for (MetaField<?> f : op.input().getMetaFields()) out.add(SpringNaming.fieldNamesOf(f).json());
         return out;
     }
 
@@ -171,7 +172,10 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
                 writeRoute(w, op, providedInputStems);
             }
             w.blank();
-            if (redacts) SpringRedaction.writeHelpers(w);
+            if (redacts) {
+                SpringRedaction.writeHelpers(w, pkg.operations().stream().anyMatch(op ->
+                    !hiddenOf(op).isEmpty() && RestSurfaceGate.sendsRenamedRows(op.output(), op.output().getLoader())));
+            }
             writeHelpers(w);
             SpringGeneratorSupport.writeProvidedVoDirectValidators(w, providedInputs, providedInputStems);
         }
@@ -228,7 +232,7 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
                 }
                 if (op.inputKeyField() != null) {
                     w.line("// The key is the path's: it replaces any the input names.");
-                    w.line("given.set(" + SpringJavaWriter.str(op.inputKeyField()) + ", objectMapper.valueToTree("
+                    w.line("given.set(" + SpringJavaWriter.str(op.inputKeyJsonName()) + ", objectMapper.valueToTree("
                         + pathParam(key) + "));");
                 }
                 w.line(type + " input = readInput(given, " + known + ", " + type + ".class);");
@@ -257,6 +261,12 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
             } else {
                 List<String> hidden = hiddenOf(op);
                 refuseSentSecrets(op, hidden);
+                // A renamed hierarchy's whole-table record has no JSON names: each row goes out as its subtype's.
+                if (RestSurfaceGate.hierarchyRenames(op.output(), op.output().getLoader())) {
+                    call = op.many()
+                        ? call + ".stream().map(row -> row.toSubtypeDto()).toList()"
+                        : "java.util.Optional.ofNullable(" + call + ").map(row -> row.toSubtypeDto()).orElse(null)";
+                }
                 w.line("return ResponseEntity.ok("
                     + (op.many() ? SpringRedaction.all(call, hidden) : SpringRedaction.one(call, hidden)) + ");");
             }

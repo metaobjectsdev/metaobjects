@@ -1,0 +1,66 @@
+{
+  "metadata.root": {
+    "package": "acme::jsonname",
+    "children": [
+      {
+        "object.entity": {
+          "name": "StampedBase",
+          "abstract": true,
+          "children": [
+            {
+              "field.string": {
+                "name": "createdAt",
+                "@jsonName": "created_at",
+                "@required": true,
+                "@filterable": true,
+                "@sortable": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ApiEnvelope",
+          "children": [
+            { "field.string": { "name": "contentType", "@jsonName": "content-type", "@required": true } },
+            { "field.string": { "name": "atType", "@jsonName": "@type", "@required": true } },
+            { "field.string": { "name": "createdAt", "@jsonName": "created_at", "@required": true } },
+            { "field.string": { "name": "class", "@required": true } },
+            { "field.string": { "name": "classRaw", "@jsonName": "class_", "@required": true } },
+            { "field.string": { "name": "from", "@required": true } },
+            { "field.string": { "name": "fromRaw", "@jsonName": "from_", "@required": true } },
+            { "field.string": { "name": "self", "@required": true } },
+            { "field.string": { "name": "selfRaw", "@jsonName": "self_", "@required": true } },
+            { "field.string": { "name": "default", "@required": true } },
+            { "field.string": { "name": "defaultRaw", "@jsonName": "defaultValue", "@required": true } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "ApiRecord",
+          "extends": "StampedBase",
+          "children": [
+            { "source.rdb": { "@table": "api_records" } },
+            { "field.long": { "name": "id" } },
+            { "field.string": { "name": "contentType", "@jsonName": "content-type", "@required": true, "@filterable": true, "@sortable": true } },
+            { "field.string": { "name": "atType", "@jsonName": "@type", "@required": true, "@filterable": true } },
+            { "field.int": { "name": "statusCode", "@jsonName": "status-code", "@column": "http_status", "@required": true } },
+            { "field.string": { "name": "class", "@required": true } },
+            { "field.string": { "name": "classRaw", "@jsonName": "class_", "@required": true } },
+            { "field.string": { "name": "from", "@required": true } },
+            { "field.string": { "name": "fromRaw", "@jsonName": "from_", "@required": true } },
+            { "field.string": { "name": "self", "@required": true } },
+            { "field.string": { "name": "selfRaw", "@jsonName": "self_", "@required": true } },
+            { "field.string": { "name": "default", "@required": true } },
+            { "field.string": { "name": "defaultRaw", "@jsonName": "defaultValue", "@required": true } },
+            { "field.string": { "name": "apiRecord", "@required": true } },
+            { "field.string": { "name": "apiRecordRaw", "@jsonName": "apiRecord_", "@required": true } },
+            { "identity.primary": { "name": "id", "@fields": ["id"], "@generation": "increment" } }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -22,8 +22,9 @@ import {
   opsForField,
   type MetaField,
   type MetaObject,
+  type MetaRoot,
 } from "@metaobjectsdev/metadata";
-import { hasByIdQuery, isCredentialField, sentRowHiddenNames } from "../api-surface.js";
+import { hasByIdQuery, isCredentialField, sentRowHiddenNames, tphHierarchy } from "../api-surface.js";
 import { isAppendOnlyObject } from "../append-only.js";
 import { isRequired, mapColumnType } from "../column-mapper.js";
 import { GENERATED_EDIT_NOTE, GENERATED_HEADER, sidecarComment } from "../constants.js";
@@ -41,11 +42,13 @@ import { isProjection, isWriteThrough } from "../projection/projection-detector.
 import type { RenderContext } from "../render-context.js";
 import { refuseTenantScoped } from "../service-tenancy.js";
 import { isReport } from "../source-detect.js";
+import { importType } from "../writer/ts-fragment.js";
 import { str, TsWriter } from "../writer/ts-writer.js";
 import { filterAllowlistRules, sortAllowlistRules } from "./filter-allowlist.js";
 import { declaredSortDefaultOrder } from "./filter-shared.js";
 import { writeFilterType } from "./filter-type.js";
 import { fieldTsTypeString, mapValueTsType } from "./inferred-types.js";
+import { localJsonNames, renamedDocumentOf } from "./json-names.js";
 import { NODE_SQLITE_SUPPORT_MODULE } from "./node-sqlite-support.js";
 import { pkPartsOf, reverseFksFor } from "./queries.js";
 import { isTphDiscriminatorBase, tphColumnPlan, tphConcreteSubtypes } from "./tph-discriminator.js";
@@ -603,12 +606,14 @@ function writeColumns(w: TsWriter, constName: string, columns: readonly Column[]
   w.blank();
   w.block(`const ${constName} = {`, () => {
     for (const c of columns) {
-      w.line(`${c.key}: ${columnLiteral(c, keys.has(c.key), keyAuto)},`);
+      w.line(`${c.key}: ${columnLiteral(w, c, keys.has(c.key), keyAuto, supportSpec)},`);
     }
   }, `} as const satisfies ${s};`);
 }
 
-function columnLiteral(c: Column, isKey: boolean, keyAuto: "uuid" | "increment" | undefined): string {
+function columnLiteral(
+  w: TsWriter, c: Column, isKey: boolean, keyAuto: "uuid" | "increment" | undefined, supportSpec: string,
+): string {
   const spec = mapColumnType(c.field, "sqlite");
   const codec = spec.enumIntCustomType;
   const parts = [`name: ${str(c.dbName)}`, `kind: ${str(kindOf(c.field))}`];
@@ -620,6 +625,11 @@ function columnLiteral(c: Column, isKey: boolean, keyAuto: "uuid" | "increment" 
   const autoSet = c.field.attr(FIELD_ATTR_AUTO_SET);
   if (isKey && keyAuto !== undefined) parts.push(`auto: ${str(keyAuto)}`);
   else if (autoSet === AUTO_SET_ON_CREATE || autoSet === AUTO_SET_ON_UPDATE) parts.push(`auto: ${str(autoSet)}`);
+  const document = renamedDocumentOf(c.field);
+  if (document !== undefined) {
+    const names = localJsonNames(w, document.target, importType("SqliteJsonNames", supportSpec));
+    parts.push(`document: { names: () => ${names}${document.map ? ", map: true" : ""} }`);
+  }
   return `{ ${parts.join(", ")} }`;
 }
 
@@ -783,6 +793,11 @@ function writeTypes(w: TsWriter, ctx: RenderContext, body: () => void, vos: Read
       }
     });
   }
+}
+
+/** True when a JSON column of `obj`'s rows holds documents whose stored members are renamed. */
+export function storesRenamedDocuments(obj: MetaObject, root: MetaRoot): boolean {
+  return tphHierarchy(obj, root).some((o) => flatSurfaceFields(o).some((f) => renamedDocumentOf(f) !== undefined));
 }
 
 function writeReadType(
