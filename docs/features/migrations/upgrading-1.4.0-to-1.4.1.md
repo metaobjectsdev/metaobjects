@@ -126,7 +126,8 @@ a test. Code that only reads them, and generated code, needs no change.
     `resources: Vec::new()` if there are none. The function `crate_of` in the same module takes the
     resource groups as a new last argument: pass `Vec::new()` if there are none.
 - **Java:** the 1.4.0 constructor of `LlmCallInput` still works; only a record pattern that lists every
-  component needs the new `costMicros`, after `costMinor`.
+  component needs the new `costMicros`, after `costMinor`. A record pattern on
+  `SpringNamesGenerator.Member`, in your own subclass, needs the new last part, `doc`.
 - **C#:** nothing, unless your own subclass of `NamesGenerator` takes a `Member` apart by position. Add
   the new last part, `Doc`.
 - **Kotlin and Python:** nothing. The new fields come last and have a default.
@@ -134,6 +135,8 @@ a test. Code that only reads them, and generated code, needs no change.
   `DialectModule` has `extraConfigValue` and `NormalizedMetaobjectsGenConfig` has `splitFormLibrary`.
   In `@metaobjectsdev/codegen-ts/engine`, `RulesNamesOperation` has `api` and `SystemJobSchedule` has
   `fullName`. In `@metaobjectsdev/runtime-web`, `MemoryAddressAdapter` has the method `forward()`.
+  In `@metaobjectsdev/react`, `WholeEntityFormResult` has `guided`, `problems`, `problemsTitle`,
+  `control`, `fieldProps`, `testId`, `optionalMark` and `cancelLabel`.
 
 ### Warnings for features your language does not have
 
