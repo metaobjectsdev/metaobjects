@@ -100,7 +100,9 @@ import {
   BUILD_INFO_FILE,
   LOOPBACK,
   MIGRATE_ENV_FILE,
+  LIST_MIGRATIONS_SECONDS,
   MIGRATE_NAMES_FILE,
+  MIGRATE_STEPS_FILE,
   MIN_KEEP_RELEASES,
   PAUSABLE_FILE,
   PAUSED_FILE,
@@ -126,6 +128,7 @@ import {
   type SystemdWriteMode,
 } from "./constants.js";
 import { onCalendar } from "./schedule.js";
+import { AFTER, APPLIED, BEFORE, KNOWN, listUnitName, migrateSteps, stepUnitName, stepsFile, stepsOnHost, type MigrateSteps, type Step } from "./migrate-steps.js";
 import { serviceSettings, type ServiceSettings } from "./service-settings.js";
 import { CONTROL_SH, DEPLOY_LAST, DEPLOY_MAIN, DEPLOY_SH, HOST_SH, ROLLBACK_SH } from "./scripts.js";
 import { assignment, execText, execWord, unitText } from "./unit.js";
@@ -260,6 +263,8 @@ interface App {
   readonly calendar?: readonly string[];
   readonly timeZone?: string;
   readonly migrate?: string;
+  /** What the settings run around it, and how a rollback sees whether the database has moved on. */
+  readonly steps: MigrateSteps;
   readonly user?: string;
   /** Where the settings name that account. */
   readonly userSetting: string;
@@ -412,6 +417,7 @@ function apps(
       invalid(APP_SETTING_MIGRATE, "give the command that migrates the schema");
       continue;
     }
+    const steps = migrateSteps(setting, invalid);
     const user = setting(APP_SETTING_USER);
     if (user !== undefined && (typeof user !== "string" || !ACCOUNT_PATTERN.test(user))) {
       invalid(APP_SETTING_USER, "give the name of an account on the host");
@@ -550,6 +556,7 @@ function apps(
       units: runnable.map((p, i) => ({ name: i === 0 ? name : `${name}-${kebab(p.name)}`, process: p })),
       ...(calendar !== undefined ? { calendar: calendar.onCalendar, timeZone: zone } : {}),
       ...(migrate !== undefined ? { migrate } : {}),
+      steps,
       ...(user !== undefined && host.scope === "system" && !image ? { user } : {}),
       userSetting,
       keep,
@@ -804,13 +811,15 @@ function timerUnit(a: App): string {
   return `${lines.join("\n")}\n`;
 }
 
-function migrateUnit(a: App): string {
+/** A unit deploy.sh starts for one release, whose commit is its instance. `owner`: it also has what only the migration reads. */
+function onceUnit(a: App, unit: string, why: readonly string[], what: string, command: string, owner: boolean, output: readonly string[] = []): string {
+  const image = "image" in a.build;
   const lines = [
-    ...header(a, `${a.name}-migrate@.service`),
-    "# deploy.sh starts it with the new release's commit as its instance, before that release is current.",
+    ...header(a, `${unit}@.service`),
+    ...why,
     "",
     "[Unit]",
-    description(a, ", migration"),
+    description(a, what),
     ...(a.on.scope === "system" ? ["Wants=network-online.target", "After=network-online.target"] : []),
     ...(a.service.startAfter.length === 0 ? [] : [`After=${a.service.startAfter.join(" ")}`]),
     ...needsVolumes(a),
@@ -818,15 +827,46 @@ function migrateUnit(a: App): string {
     "[Service]",
     "Type=oneshot",
     ...runIn(a, "releases/%i"),
-    ...("image" in a.build
-      ? [`# Docker reads ${MIGRATE_ENV_FILE}, what only the migration reads (NAME=value, taken literally), after the names this release passes on, so it wins.`]
-      : ["# Optional: what only the migration reads, such as the password of the login that owns the schema.", `EnvironmentFile=-${unitAppDir(a)}/${MIGRATE_ENV_FILE}`]),
-    ...exec(a, "releases/%i", `${a.name}-migrate-%i`, a.migrate, [
-      `--env-file ${unitAppDir(a)}/releases/%i/${RELEASE_DIR}/${MIGRATE_NAMES_FILE}`,
-      `--env-file ${unitAppDir(a)}/${MIGRATE_ENV_FILE}`,
-    ]),
+    ...(!owner
+      ? []
+      : image
+        ? [`# Docker reads ${MIGRATE_ENV_FILE}, what only the migration reads (NAME=value, taken literally), after the names this release passes on, so it wins.`]
+        : ["# Optional: what only the migration reads, such as the password of the login that owns the schema.", `EnvironmentFile=-${unitAppDir(a)}/${MIGRATE_ENV_FILE}`]),
+    ...output,
+    ...exec(a, "releases/%i", `${unit}-%i`, command, owner
+      ? [`--env-file ${unitAppDir(a)}/releases/%i/${RELEASE_DIR}/${MIGRATE_NAMES_FILE}`, `--env-file ${unitAppDir(a)}/${MIGRATE_ENV_FILE}`]
+      : undefined),
   ];
   return `${lines.join("\n")}\n`;
+}
+
+function migrateUnit(a: App): string {
+  return onceUnit(a, `${a.name}-migrate`, ["# deploy.sh starts it with the new release's commit as its instance, before that release is current."], ", migration", a.migrate!, true);
+}
+
+/** One of the app's own scripts: it runs as the app does, with the same variables and keys. */
+function stepUnit(a: App, s: Step): string {
+  return onceUnit(a, stepUnitName(a.name, s), [`# deploy.sh starts it with the new release's commit as its instance, ${s.when} the migration.`], `, ${s.script} ${s.when} the migration`, `exec ./${s.script}`, false);
+}
+
+/** Lists the changes the database has, or the ones a release knows, into the release. */
+function listUnit(a: App, which: typeof APPLIED | typeof KNOWN, command: string): string {
+  const unit = listUnitName(a.name, which);
+  const text = onceUnit(
+    a,
+    unit,
+    [`# Lists the changes ${which === APPLIED ? "the database has" : "this release knows"}. deploy.sh${which === APPLIED ? " and rollback.sh start" : " starts"} it, to see whether an older release knows the database.`],
+    `, ${which} migrations`,
+    command,
+    true,
+    [`StandardOutput=file:${unitAppDir(a)}/releases/%i/${RELEASE_DIR}/migrations.${which}`, `TimeoutStartSec=${LIST_MIGRATIONS_SECONDS}`],
+  );
+  // What docker itself prints is no name of a change.
+  return text.replaceAll(/=-\/usr\/bin\/env (docker rm --force \S+)$/gm, '=-/bin/sh -c "$1 >/dev/null"');
+}
+
+function migrateStepsFile(a: App): string {
+  return `${[...header(a, MIGRATE_STEPS_FILE), "# The app's own scripts around the migration, in order: when, the unit, the script.", ...stepsFile(a.name, a.steps)].join("\n")}\n`;
 }
 
 function migrateNames(a: App): string {
@@ -1041,7 +1081,7 @@ function hostSh(a: App): string {
     "# The databases backed up before each migration, by the directories their provision.sh made beside this app's.",
     `BACKUPS=(${a.backups.map((r) => r.name).join(" ")})`,
     `ROLLBACK_NOTE=${shell(ROLLBACK_NOTE)}`,
-  ].join("\n") + `\n${serviceOnHost(a, loadedOnHost(a, healthInHome(a, HOST_SH)))}`;
+  ].join("\n") + `\n${stepsOnHost(a.steps, serviceOnHost(a, loadedOnHost(a, healthInHome(a, HOST_SH))))}`;
 }
 
 /** `text` with `from` replaced. */
@@ -1169,6 +1209,7 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
   const where = host === HOST_LOCAL ? "this machine" : `host \`${host}\``;
   const service = a.node.subType !== APP_SUBTYPE_JOB;
   const image = "image" in a.build ? a.build : undefined;
+  const ordered = (when: Step["when"]): string[] => a.steps.scripts.filter((s) => s.when === when).map((s) => `\`${s.script}\``);
   const steps = [
     image === undefined
       ? `Builds: exports the commit to an empty directory and runs \`${("command" in a.build ? a.build.command : "").replace(/\s*\n\s*/g, "; ")}\` there. Uncommitted changes are not in it.`
@@ -1176,7 +1217,7 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
     `Copies ${image === undefined ? "the built directory" : "the units and the release record"} to \`${dir}/releases/<commit>\`, a new directory. Nothing is ever copied into the running one.`,
     a.migrate === undefined
       ? `Migrates nothing: the settings give no \`${APP_SETTING_MIGRATE}\` command for this app.`
-      : `Migrates: ${a.backups.length > 0 ? `first dumps ${a.backups.map((r) => `database \`${r.script!.database}\` (\`${installRoot}/${r.name}/${BACKUP_SCRIPT}\`)`).join(" and ")}, then ` : ""}runs \`${a.migrate.replace(/\s*\n\s*/g, "; ")}\` in the new release. If it fails, the deployment stops and the running release is not touched.`,
+      : `Migrates: ${a.backups.length > 0 ? `first dumps ${a.backups.map((r) => `database \`${r.script!.database}\` (\`${installRoot}/${r.name}/${BACKUP_SCRIPT}\`)`).join(" and ")}, then ` : ""}${ordered(BEFORE).map((s) => `runs ${s}, then `).join("")}runs \`${a.migrate.replace(/\s*\n\s*/g, "; ")}\` in the new release${ordered(AFTER).map((s) => `, then runs ${s}`).join("")}. If it fails, the deployment stops and the running release is not touched.`,
     `Points \`${dir}/current\` at the new release and ${
       service
         ? "restarts the service. The old process stops before the new one starts, so the port is closed in between"
@@ -1186,6 +1227,7 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
     }.`,
     ...(service ? ["Checks health, as below."] : []),
     "Rolls back when a step from the swap on fails: the previous release's units and directory are current again, and deploy.sh exits with an error.",
+    ...(a.steps.lists === undefined ? [] : ["Goes back to no release that does not know every change the database has: then the failed one stays installed, and deploy.sh says what can be done."]),
     `After a deployment that succeeds, keeps ${a.keep} releases (the running one, the one it replaced and the newest others) and removes the rest.`,
     ...(send === undefined ? [] : [`Then it ${send.summary}. The snapshot is written from the checkout, so it is not sent when that is another commit or has uncommitted changes. This needs ${send.neededTools}.`]),
   ];
@@ -1212,6 +1254,7 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
     ...steps.map((s, i) => `${i + 1}. ${s}`),
     "",
     ...rollbackText(a),
+    ...scriptsReadme(a, user),
     "",
     "## Before the first deployment",
     "",
@@ -1331,6 +1374,18 @@ function rollbackText(a: App): string[] {
       : []),
     "For one that is no longer kept, `bash deploy.sh <commit or tag>` builds it again; that runs its migration command too.",
     "",
+    ...(a.steps.lists === undefined
+      ? []
+      : [
+          "### When the database has moved on",
+          "",
+          "Going back stops, and changes nothing, when the database has a change the older release does not know. It names those changes and says what can be done instead. `deploy.sh` keeps to this too when a new release is not healthy: the failed release then stays installed, and the app may be down until you act.",
+          "",
+          `Each deployment asks the new release which changes it knows: \`${a.steps.lists.known}\`. Going back asks the database which it has: \`${a.steps.lists.applied}\`. When either cannot be told, nothing goes back either.`,
+          "",
+          "An older release may still run on the database, as when the change only added a column. If you know that it does, `bash deploy.sh <commit or tag>` deploys it again and does not ask.",
+          "",
+        ]),
     "### When the newer release changed a table",
     "",
     `**${ROLLBACK_NOTE}** Nothing here runs a migration backwards.`,
@@ -1348,6 +1403,23 @@ function rollbackText(a: App): string[] {
           "",
           ROLLBACK_NEW_TABLES,
         ]),
+  ];
+}
+
+/** The app's own scripts around its migration: the order, and what is left when one fails. Nothing when there are none. */
+function scriptsReadme(a: App, user: boolean): string[] {
+  if (a.steps.scripts.length === 0) return [];
+  return [
+    "",
+    "## Scripts around the migration",
+    "",
+    "| Order | Script | Runs |",
+    "|---|---|---|",
+    ...a.steps.scripts.map((s, i) => `| ${i + 1} | \`${s.script}\` | ${s.when} the migration |`),
+    "",
+    `Each is a file of ${"image" in a.build ? "the image, found from its working directory" : "the repository"} that may be run (\`git add --chmod=+x\`) and starts with its \`#!\` line. It runs in the new release, with the variables, keys and account the app starts with. Every deployment runs all of them, so each has to be safe to run again.`,
+    "",
+    `The first that fails stops the deployment, and the release that runs is not touched. **Before** the migration, the database is then as it was. **After** it, the database has been changed and the running release runs on it: mend the script and deploy again. \`deploy.sh\` names the script and prints nothing it wrote, since it has the app's keys; \`journalctl${user ? " --user" : ""} -u '${a.name}-*-migrate-*'\` on the host shows it.`,
   ];
 }
 
@@ -1510,6 +1582,9 @@ export function systemdTree(
     for (const u of a.units) put(`release/units/${u.name}.service`, serviceUnit(a, u.name, u.process));
     if (timed(a)) put(`release/units/${a.name}.timer`, timerUnit(a));
     if (a.migrate !== undefined) put(`release/units/${a.name}-migrate@.service`, migrateUnit(a));
+    for (const s of a.steps.scripts) put(`release/units/${stepUnitName(a.name, s)}@.service`, stepUnit(a, s));
+    if (a.steps.scripts.length > 0) put(`release/${MIGRATE_STEPS_FILE}`, migrateStepsFile(a));
+    if (a.steps.lists !== undefined) for (const which of [APPLIED, KNOWN] as const) put(`release/units/${listUnitName(a.name, which)}@.service`, listUnit(a, which, a.steps.lists[which]));
     if (a.migrate !== undefined && "image" in a.build) put(`release/${MIGRATE_NAMES_FILE}`, migrateNames(a));
   }
   if (!unitsOnly) {

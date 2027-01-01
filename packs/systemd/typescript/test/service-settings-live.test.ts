@@ -1,5 +1,6 @@
 // What the settings add to the units, run for real when MO_SYSTEMD_LIVE=1 (the `estate` lane), against the
 // throwaway container of host.ts: a service and a job, each beside a unit as somebody would write it by hand.
+// The service also migrates a database, with scripts of its own around that, and goes back or is refused.
 //
 // systemd sets a sandbox up with mounts, so this container alone may make them: SYS_ADMIN and no filter of
 // docker's. It still gets no device, no mount and no network of the host's. Its own mounts are shared, as
@@ -53,6 +54,38 @@ const LIGHT_SETTINGS = {
   restartSeconds: 1,
   restartLimitCount: 3,
   restartLimitSeconds: 60,
+  beforeMigrate: "app/ops/close.sh app/ops/drain.sh",
+  migrate: "python3 app/migrate.py",
+  afterMigrate: "app/ops/open.sh",
+  appliedMigrations: "python3 app/migrate.py applied",
+  knownMigrations: "ls app/migrations",
+};
+
+// A database in the app's own directory, changed by the files of app/migrations, and scripts that note when they ran, what
+// the database had then, and whether they have the app's variables and keys.
+const MIGRATE = `import os, sqlite3, sys
+db = sqlite3.connect(os.environ["STATE_DIRECTORY"] + "/buoy.db")
+db.execute("create table if not exists applied (name text primary key)")
+done = [n for (n,) in db.execute("select name from applied order by name")]
+if sys.argv[1:] == ["applied"]:
+    print("\\n".join(done))
+    sys.exit()
+open(os.environ["STATE_DIRECTORY"] + "/ran", "a").write("migrate\\n")
+for name in sorted(set(os.listdir("app/migrations")) - set(done)):
+    db.executescript(open("app/migrations/" + name).read())
+    db.execute("insert into applied values (?)", (name,))
+    db.commit()
+`;
+const step = (name: string): string => `#!/bin/sh
+[ "$HORN" = ${HORN} ] && [ "$RELEASE_APP" = ${LIGHT_APP} ] && [ -f "$CREDENTIALS_DIRECTORY/chart.json" ] || { echo "not as the app starts"; exit 1; }
+echo "${name}, database: $(python3 app/migrate.py applied | xargs)" >> "$STATE_DIRECTORY/ran"
+`;
+const AROUND: Record<string, string> = {
+  "migrate.py": MIGRATE,
+  "migrations/001_lamp.sql": "create table lamp (name text);\n",
+  "ops/close.sh": step("close"),
+  "ops/drain.sh": step("drain"),
+  "ops/open.sh": step("open"),
 };
 
 // What the process can do, in a file of the test's: it tries each thing, and reads what it was handed.
@@ -81,8 +114,8 @@ out = os.environ.get("STATE_DIRECTORY", "/srv/buoy")
 open(out + "/said." + sys.argv[1], "a").write(json.dumps(said) + "\\n")
 `;
 
-const { note, script, control, inHost, up, down } = buoy(
-  "settings", estate, settingsWith(LIGHT_SETTINGS, { loadKeys: true, loadCredentials: LOGIN, repeatEvery: "3s", repeatFirstAfter: "1s" }), { "report.py": REPORT }, MAY_MOUNT,
+const { note, git, script, control, inHost, release, up, down } = buoy(
+  "settings", estate, settingsWith(LIGHT_SETTINGS, { loadKeys: true, loadCredentials: LOGIN, repeatEvery: "3s", repeatFirstAfter: "1s" }), { "report.py": REPORT, ...AROUND }, MAY_MOUNT,
 );
 const put = (path: string, text: string): string => inHost(`mkdir -p "$(dirname ${path})" && echo ${Buffer.from(text).toString("base64")} | base64 -d > ${path}`);
 const said = (file: string): Record<string, unknown> => JSON.parse(inHost(`tail -n 1 ${file}`)) as Record<string, unknown>;
@@ -137,6 +170,95 @@ live("a locked-down service runs with its private file and its keys, and can do 
   expect(said("/srv/buoy/said.health")).toMatchObject({ horn: HORN, login: [], chart: '{"made": "up"}' });
   expect(ok(control("light", "status"))).toContain("health ok");
 }, 120_000);
+
+const ran = (): string[] => inHost("cat /var/lib/buoy/ran; rm /var/lib/buoy/ran").split("\n").map((l) => l.trim());
+const tables = (): string => inHost("sqlite3 /var/lib/buoy/buoy.db .tables").split(/\s+/).filter((t) => t !== "applied").join(" ");
+const current = (): string => inHost(`basename "$(readlink /opt/apps/${LIGHT}/current)"`);
+/** What is installed, to hold a refusal to changing nothing: the links, the units, the running process and the database. */
+const state = (): string => inHost(`readlink /opt/apps/${LIGHT}/*; ls /opt/apps/${LIGHT}/releases; sha256sum /etc/systemd/system/${LIGHT}* /var/lib/buoy/buoy.db; systemctl show -p MainPID ${LIGHT} ${LIGHT}-worker`);
+/** The unit's limit counts a deployment as a start: a test deploys more often in a minute than it allows. */
+const again = (): string => inHost(`systemctl reset-failed ${LIGHT} ${LIGHT}-worker`);
+
+live("the app's scripts run in order, before and after the database change, with the app's keys", () => {
+  expect(ran()).toEqual(["close, database:", "drain, database:", "migrate", "open, database: 001_lamp.sql"]);
+  release("migrations/002_colour.sql", () => "create table colour (name text);\n");
+  again();
+  const r = script("light", "deploy.sh");
+  expect(ok(r)).toMatch(/running app\/ops\/close\.sh, before the migration[^]*running app\/ops\/drain\.sh, before[^]*migrating[^]*running app\/ops\/open\.sh, after/);
+  expect(ran()).toEqual(["close, database: 001_lamp.sql", "drain, database: 001_lamp.sql", "migrate", "open, database: 001_lamp.sql 002_colour.sql"]);
+}, 120_000);
+
+live("a script before the database change that fails leaves the database and the running release as they were", () => {
+  const before = current();
+  const was = state().replace(/^.*-migrat.*$/gm, "");
+  release("ops/drain.sh", (text) => `${text}echo "said by the script"; exit 3\n`);
+  const sha = release("migrations/003_bell.sql", () => "create table bell (name text);\n");
+  const r = script("light", "deploy.sh");
+  expect(r.status).toBe(1);
+  expect(r.out).toContain("app/ops/drain.sh FAILED, so the deployment stopped. These ran before it: app/ops/close.sh. The migration did not run, so the database is as it was");
+  expect(r.out).toContain(`The running release (${before}) was not touched.`);
+  expect(ran().map((l) => l.split(",")[0])).toEqual(["close", "drain"]);
+  expect([tables(), current()]).toEqual(["colour lamp", before]);
+  expect(state().replace(/^.*-migrat.*$/gm, "").replace(`${sha}\n`, "")).toBe(was);
+  // Its words are on the host alone, by the command the message ends with.
+  expect(r.out).not.toContain("said by the script");
+  expect(inHost(/journalctl -u \S+\.service/.exec(r.out)![0])).toContain("said by the script");
+}, 120_000);
+
+live("a script after the database change that fails says that the database has been changed", () => {
+  const before = current();
+  release("ops/drain.sh", () => step("drain"));
+  release("ops/open.sh", (text) => `${text}exit 3\n`);
+  const r = script("light", "deploy.sh");
+  expect(r.status).toBe(1);
+  expect(r.out).toContain("app/ops/open.sh FAILED, so the deployment stopped. THE DATABASE HAS BEEN CHANGED");
+  expect(r.out).toContain(`The running release (${before}) was not touched, and it now runs on the changed database.`);
+  expect([tables(), current()]).toEqual(["bell colour lamp", before]);
+  release("ops/open.sh", () => step("open"));
+  again();
+  ok(script("light", "deploy.sh"));
+  ran();
+}, 120_000);
+
+live("going back works with no database change in between, and is refused, changing nothing, after one", () => {
+  const good = current();
+  release("note.txt", () => "no database change\n");
+  again();
+  ok(script("light", "deploy.sh"));
+  const same = current();
+  again();
+  ok(script("light", "rollback.sh"));
+  expect(current()).toBe(good);
+
+  release("migrations/004_rope.sql", () => "alter table bell rename to gong;\n");
+  again();
+  ok(script("light", "deploy.sh"));
+  const then = state();
+  for (const words of [[], [same]]) {
+    const r = script("light", "rollback.sh", ...words);
+    expect(r.status).toBe(1);
+    expect(r.out).toMatch(/the database has moved on\. Release .* does not know these changes:\n {2}004_rope\.sql\nWhat can be done instead:\n/);
+    expect(r.out).toContain("nothing was changed");
+    expect(state()).toBe(then);
+  }
+  ok(control("light", "status"));
+}, 180_000);
+
+live("a new release that is not healthy is not replaced by one the database has left behind", () => {
+  git("tag", "healthy");
+  release("migrations/005_mast.sql", () => "create table mast (name text);\n");
+  const web = release("web.py", (text) => text.replace("self.send_response(", "self.send_response(300 + "));
+  again();
+  const r = script("light", "deploy.sh");
+  expect(r.status).toBe(1);
+  expect(r.out).toContain("005_mast.sql");
+  expect(r.out).toContain("FAILED ITS START AND STAYS INSTALLED");
+  expect(current()).toBe(web);
+  release("web.py", (text) => text.replace("300 + ", ""));
+  again();
+  ok(script("light", "deploy.sh"));
+  expect(ran()).toContain("migrate");
+}, 180_000);
 
 live("it keeps every protection of a unit written by hand, and systemd rates both the same", () => {
   put("/etc/systemd/system/by-hand.service", `[Unit]

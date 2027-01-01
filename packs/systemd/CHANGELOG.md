@@ -2,6 +2,16 @@
 
 This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
+## [Unreleased]
+
+- **New: scripts of your own around the database change.** The app's settings `beforeMigrate` and `afterMigrate` name scripts of your repository.
+  `deploy.sh` runs them in that order, with the app's own variables and keys. One that fails stops the deployment, and the message says which one it was
+  and whether the database has been changed. See [scripts around the database change](README.md#scripts-around-the-database-change).
+  A project that sets none of them gets the same files as before.
+- **New: going back stops when the database has moved on.** With `appliedMigrations` and `knownMigrations` set, `rollback.sh`, and `deploy.sh` after a failed
+  start, change nothing when the database has a change the older release does not know. They name it and say what can be done instead.
+  See [undo looks at the database](README.md#undo-looks-at-the-database). A project that sets neither gets the same files as before.
+
 ## [0.2.0]
 
 - **The pack is `stable`** ([Stability labels](../../docs/features/stability-labels.md)). Spring Petclinic was deployed with it, updated and rolled back.
