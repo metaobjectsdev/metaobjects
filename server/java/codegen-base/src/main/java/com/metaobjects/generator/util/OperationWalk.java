@@ -5,22 +5,34 @@ import com.metaobjects.MetaRoot;
 import com.metaobjects.api.ApiConstants;
 import com.metaobjects.api.Lifecycles;
 import com.metaobjects.api.RulesCheck;
+import com.metaobjects.attr.MetaAttribute;
 import com.metaobjects.config.RulesSettings;
 import com.metaobjects.field.MetaField;
 import com.metaobjects.generator.GeneratorException;
+import com.metaobjects.library.LibrarySources;
+import com.metaobjects.loader.References;
 import com.metaobjects.object.AppendOnly;
 import com.metaobjects.object.MetaObject;
-import com.metaobjects.loader.References;
 import com.metaobjects.relationship.MetaRelationship;
+import com.metaobjects.systems.SystemsConstants;
+import com.metaobjects.systems.SystemsRules;
+import com.metaobjects.validation.ReferenceFacet;
+import com.metaobjects.validation.ReferenceMatch;
+import com.metaobjects.validation.SymbolTable;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -99,16 +111,132 @@ public final class OperationWalk {
 
     private static final Pattern PATH_VARIABLE = Pattern.compile("\\{([^}]*)}");
 
+    private static List<String> sysRefList(MetaData node, String attr) {
+        if (!node.hasMetaAttr(attr)) return List.of();
+        Object raw = node.getMetaAttr(attr).getValue();
+        List<String> out = new ArrayList<>();
+        if (raw instanceof String s) {
+            if (!s.isEmpty()) out.add(s);
+        } else if (raw instanceof List<?> many) {
+            for (Object v : many) {
+                if (v instanceof String s && !s.isEmpty()) out.add(s);
+            }
+        }
+        return out;
+    }
+
+    private static MetaData resolveSysRef(SymbolTable table, MetaData from, String ref, String targetType) {
+        MetaData top = References.topLevelNodeOf(from);
+        ReferenceMatch found = table.lookup(
+            from, ref, new ReferenceFacet(List.of(targetType), null, false, false, null, null),
+            References.effectivePackageOf(top));
+        if (found.ambiguous() != null || found.path() == null || found.path().isEmpty()) return null;
+        MetaData target = found.path().get(found.path().size() - 1);
+        return targetType.equals(target.getType()) ? target : null;
+    }
+
+    /**
+     * Every {@code api.operational} in {@code root} that this project only calls, never serves:
+     * (1) declared in an imported dependency or a shipped library package,
+     * (2) no app in own sources names it in {@code @provides}, AND
+     * (3) at least one app in own sources runs as a role holding {@code grant.api} on it
+     * (directly or through {@code @memberOf} groups).
+     */
+    public static List<MetaData> callOnlyApisOf(MetaRoot root) {
+        Set<String> libPackages = LibrarySources.libraryPackages();
+        List<MetaData> topNodes = new ArrayList<>();
+        // ADR-0039 sanctioned own: root has no super chain, so own children are all top-level nodes.
+        for (MetaData c : root.getChildren(MetaData.class, false)) {
+            if (!(c instanceof MetaAttribute)) topNodes.add(c);
+        }
+        List<MetaData> ownSystems = new ArrayList<>();
+        for (MetaData n : topNodes) {
+            if ("system".equals(n.getType()) && SystemsRules.isOwnTopLevel(root, n)) {
+                ownSystems.add(n);
+            }
+        }
+        if (ownSystems.isEmpty()) return List.of();
+
+        SymbolTable table = SymbolTable.build(root);
+        Set<MetaData> provided = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<MetaData> called = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        for (MetaData system : ownSystems) {
+            for (MetaData app : system.getChildren(MetaData.class, true)) {
+                if (!SystemsConstants.TYPE_APP.equals(app.getType())) continue;
+                for (String ref : sysRefList(app, SystemsConstants.APP_ATTR_PROVIDES)) {
+                    MetaData api = resolveSysRef(table, app, ref, ApiConstants.TYPE_API);
+                    if (api != null) provided.add(api);
+                }
+                for (String roleRef : sysRefList(app, SystemsConstants.APP_ATTR_RUNS_AS)) {
+                    MetaData role = resolveSysRef(table, app, roleRef, SystemsConstants.TYPE_ROLE);
+                    if (role == null) continue;
+                    Deque<MetaData> queue = new ArrayDeque<>();
+                    Set<MetaData> seenRoles = Collections.newSetFromMap(new IdentityHashMap<>());
+                    queue.add(role);
+                    while (!queue.isEmpty()) {
+                        MetaData cur = queue.pop();
+                        if (!seenRoles.add(cur)) continue;
+                        for (MetaData child : cur.getChildren(MetaData.class, true)) {
+                            if ("grant".equals(child.getType())
+                                && SystemsConstants.GRANT_SUBTYPE_API.equals(child.getSubType())) {
+                                for (String apiRef : sysRefList(child, SystemsConstants.GRANT_ATTR_API)) {
+                                    MetaData api = resolveSysRef(table, child, apiRef, ApiConstants.TYPE_API);
+                                    if (api != null) called.add(api);
+                                }
+                            }
+                        }
+                        for (String grpRef : sysRefList(cur, SystemsConstants.ROLE_ATTR_MEMBER_OF)) {
+                            MetaData grp = resolveSysRef(table, cur, grpRef, SystemsConstants.TYPE_ROLE);
+                            if (grp != null) queue.add(grp);
+                        }
+                    }
+                }
+            }
+        }
+
+        List<MetaData> out = new ArrayList<>();
+        for (MetaData n : topNodes) {
+            if (!ApiConstants.TYPE_API.equals(n.getType())
+                || !ApiConstants.API_SUBTYPE_OPERATIONAL.equals(n.getSubType())) continue;
+            boolean externalPkg = !SystemsRules.isOwnTopLevel(root, n)
+                || libPackages.contains(References.effectivePackageOf(n));
+            if (externalPkg && called.contains(n) && !provided.contains(n)) {
+                out.add(n);
+            }
+        }
+        return out;
+    }
+
     /**
      * The packages with a covered operation, sorted by package. Throws {@link GeneratorException}
      * for an operation the JVM shells cannot serve faithfully (see the class comment), and for
      * two operations mounted on one method and path.
      */
     public static List<Package> packagesOf(MetaRoot root) {
+        return packagesOf(root, null);
+    }
+
+    /**
+     * {@link #packagesOf(MetaRoot)} with a warning sink for skipped call-only APIs.
+     */
+    public static List<Package> packagesOf(MetaRoot root, Consumer<String> warn) {
         Map<String, List<Operation>> byPackage = new TreeMap<>();
         Set<String> seen = new HashSet<>();
         boolean requireNames = root.getRulesSettings().permissionNames() == RulesSettings.PermissionNames.REQUIRE;
+        Set<MetaData> callOnly = Collections.newSetFromMap(new IdentityHashMap<>());
+        callOnly.addAll(callOnlyApisOf(root));
+        Set<MetaData> warnedApis = Collections.newSetFromMap(new IdentityHashMap<>());
         for (MetaData op : RulesCheck.modelOperations(root)) {
+            MetaData api = op.getParent();
+            if (api != null && callOnly.contains(api)) {
+                if (warn != null && warnedApis.add(api)) {
+                    warn.accept("Skipping routes and service for call-only API \"" + api.getName()
+                        + "\": declared in an imported or library package, called via grant.api, "
+                        + "and not in any own app's @provides.");
+                }
+                continue;
+            }
             MetaData targetNode = Lifecycles.operationTarget(op);
             MetaObject target = targetNode instanceof MetaObject o ? o : null;
             // As in TypeScript: an operation on an entity the routes do not serve by a single key

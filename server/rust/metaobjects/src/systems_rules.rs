@@ -117,6 +117,7 @@ const GRANT_SUBTYPE_OBJECT_STORE: &str = "objectStore";
 const GRANT_SUBTYPE_QUEUE: &str = "queue";
 const GRANT_SUBTYPE_STREAM: &str = "stream";
 const GRANT_SUBTYPE_API: &str = "api";
+const API_SUBTYPE_OPERATIONAL: &str = "operational";
 const API_SUBTYPE_EVENTING: &str = "eventing";
 const API_SUBTYPE_BATCH: &str = "batch";
 const OPERATION_SUBTYPE_EXPORT: &str = "export";
@@ -177,6 +178,105 @@ const FREQUENCIES: [&str; 4] = [
     FREQUENCY_WEEKLY,
     FREQUENCY_MONTHLY,
 ];
+
+/// Every `api.operational` in `root` that this project only calls, never serves:
+/// (1) declared in an imported dependency or a shipped library package,
+/// (2) no app in own sources names it in `@provides`, AND
+/// (3) at least one app in own sources runs as a role holding `grant.api` on it
+/// (directly or via `@memberOf` groups).
+pub fn call_only_apis_of(
+    tree: &Tree,
+    root: NodeId,
+    imported_packages: &std::collections::BTreeSet<String>,
+    reference_nodes: &std::collections::BTreeSet<String>,
+) -> Vec<NodeId> {
+    let lib_pkgs = crate::library::library_packages();
+    fn package_of_key(key: &str) -> &str {
+        key.rsplit_once("::").map_or("", |(pkg, _)| pkg)
+    }
+    let is_own = |node: NodeId| {
+        let key = tree.resolution_key(node);
+        !imported_packages.contains(package_of_key(&key)) && !reference_nodes.contains(&key)
+    };
+    let ref_list = |node: NodeId, attr: &str| -> Vec<&str> {
+        match tree.attr(node, attr) {
+            Some(Value::String(s)) if !s.is_empty() => vec![s.as_str()],
+            Some(Value::Array(items)) => items
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .collect(),
+            _ => Vec::new(),
+        }
+    };
+
+    let top_nodes = tree.own_children(root);
+    let own_systems: Vec<NodeId> = top_nodes
+        .iter()
+        .copied()
+        .filter(|&n| tree.node(n).type_name == TYPE_SYSTEM && is_own(n))
+        .collect();
+    if own_systems.is_empty() {
+        return Vec::new();
+    }
+
+    let symbols = SymbolTable::build(tree, root);
+    let mut provided = std::collections::BTreeSet::new();
+    let mut called = std::collections::BTreeSet::new();
+
+    for system in own_systems {
+        for &app in tree.children(system).iter() {
+            if tree.node(app).type_name != TYPE_APP {
+                continue;
+            }
+            for r in ref_list(app, APP_ATTR_PROVIDES) {
+                if let Some(api) = resolve_ref_value(&symbols, tree, app, APP_ATTR_PROVIDES, r, TYPE_API) {
+                    provided.insert(api);
+                }
+            }
+            for role_ref in ref_list(app, APP_ATTR_RUNS_AS) {
+                let Some(role) = resolve_ref_value(&symbols, tree, app, APP_ATTR_RUNS_AS, role_ref, TYPE_ROLE) else {
+                    continue;
+                };
+                let mut stack = vec![role];
+                let mut seen_roles = std::collections::BTreeSet::new();
+                while let Some(cur) = stack.pop() {
+                    if !seen_roles.insert(cur) {
+                        continue;
+                    }
+                    for &child in tree.children(cur).iter() {
+                        let cn = tree.node(child);
+                        if cn.type_name == TYPE_GRANT && cn.sub_type == GRANT_SUBTYPE_API {
+                            for api_ref in ref_list(child, GRANT_ATTR_API) {
+                                if let Some(api) = resolve_ref_value(&symbols, tree, child, GRANT_ATTR_API, api_ref, TYPE_API) {
+                                    called.insert(api);
+                                }
+                            }
+                        }
+                    }
+                    for grp_ref in ref_list(cur, ROLE_ATTR_MEMBER_OF) {
+                        if let Some(grp) = resolve_ref_value(&symbols, tree, cur, ROLE_ATTR_MEMBER_OF, grp_ref, TYPE_ROLE) {
+                            stack.push(grp);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    top_nodes
+        .iter()
+        .copied()
+        .filter(|&n| {
+            let node = tree.node(n);
+            if node.type_name != TYPE_API || node.sub_type != API_SUBTYPE_OPERATIONAL {
+                return false;
+            }
+            let external_pkg = !is_own(n) || lib_pkgs.contains(&tree.effective_package(n));
+            external_pkg && called.contains(&n) && !provided.contains(&n)
+        })
+        .collect()
+}
 
 // ---- reading the model -------------------------------------------------------------------
 

@@ -186,7 +186,8 @@ export function renderLlmCallSupport(): string {
 
       /**
        * Maps (model, usage) to a cost in integer USD minor units (cents), or null when unknown.
-       * No rate table ships: supply your own from your LLM library's usage and your rates.
+       * Prefer costMicros (USD millionths) so sub-cent calls are not rounded to 0; sum
+       * costMicros for spend totals. No rate table ships: supply your own from your rates.
        */
       export type CostFn = (model: string, usage: LlmUsage | undefined) => number | null;
 
@@ -203,7 +204,10 @@ export function renderLlmCallSupport(): string {
 
       export interface RunLlmCallDeps {
         client: LlmClient;
+        /** Legacy cost callback returning integer USD cents; omit when supplying costMicros. */
         cost?: CostFn;
+        /** Preferred cost callback returning integer USD millionths ($0.0015 = 1500). */
+        costMicros?: CostFn;
         clock?: Clock;
         ids?: IdGen;
       }
@@ -260,6 +264,10 @@ export function renderLlmCallSupport(): string {
         if (completion?.usage?.inputTokens !== undefined) recInput.inputTokens = completion.usage.inputTokens;
         if (completion?.usage?.outputTokens !== undefined) recInput.outputTokens = completion.usage.outputTokens;
         if (completion?.finishReason !== undefined) recInput.finishReason = completion.finishReason;
+        if (completion !== undefined && deps.costMicros !== undefined) {
+          const cm = deps.costMicros(completion.model ?? input.request.model, completion.usage);
+          if (cm !== null) recInput.costMicros = cm;
+        }
         if (completion !== undefined && deps.cost !== undefined) {
           const c = deps.cost(completion.model ?? input.request.model, completion.usage);
           if (c !== null) recInput.costMinor = c;

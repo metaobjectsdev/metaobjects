@@ -142,7 +142,7 @@ class ServiceRoutesGenerator:
         wire = wire_of(ctx.loaded_root)
         prefix = ctx.config.api_prefix if ctx.config.api_prefix is not None else DEFAULT_API_PREFIX
         files: list[EmittedFile] = []
-        for pkg in packages_of(ctx.loaded_root):
+        for pkg in packages_of(ctx.loaded_root, warn=ctx.warn):
             scope = ModuleScope(ctx.config.output_layout, pkg.pkg, config=ctx.config)
             module = routes_module(pkg.pkg)
             files.append(EmittedFile(

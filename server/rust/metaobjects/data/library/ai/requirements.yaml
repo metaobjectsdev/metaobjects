@@ -49,21 +49,23 @@ metadata:
               name: accounting
               level: 4
               status: live
-              statement: A trace row carries the tokens in, the tokens out, and the cost in integer minor units.
-              counterexample: A cost stored as a float.
+              statement: A trace row carries the tokens in, the tokens out, and the cost in exact integer units (USD millionths in costMicros for spend totals, plus rounded integer cents in costMinor).
+              counterexample: A cost stored as a float, or a sub-cent call rounded to 0 with no finer column.
               description: >-
-                `field.currency` — integer minor units on the wire, always. Float arithmetic for
-                money is forbidden by the cross-port wire contract, and a spend total is exactly
-                the sum that exposes it.
+                `costMicros` (`field.long`, USD millionths: $0.0015 = 1500) preserves sub-cent
+                LLM calls without float arithmetic and is the column spend totals sum.
+                `costMinor` (`field.currency`, USD cents) stays beside it for legacy callers and
+                is derived from `costMicros` by half-away-from-zero cent rounding when only
+                `costMicros` is supplied.
               implementedBy: [LlmCallBase]
               children:
                 - requirement.functional:
                     name: tokenAndCostColumns
                     level: 5
                     status: live
-                    statement: Tokens in, tokens out and cost are three declared columns, the cost a field.currency.
+                    statement: Tokens in, tokens out and cost are declared integer columns (costMicros in USD millionths and costMinor as field.currency).
                     counterexample: A cost column declared as a double.
-                    implementedBy: [LlmCallBase.inputTokens, LlmCallBase.outputTokens, LlmCallBase.costMinor]
+                    implementedBy: [LlmCallBase.inputTokens, LlmCallBase.outputTokens, LlmCallBase.costMinor, LlmCallBase.costMicros]
 
           - requirement.functional:
               name: typedIo

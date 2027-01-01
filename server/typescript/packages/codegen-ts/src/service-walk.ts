@@ -22,6 +22,8 @@ import { CodegenError } from "./errors.js";
 import {
   API_GUARD_REQUIRED,
   API_SUBTYPE_OPERATIONAL,
+  APP_ATTR_PROVIDES,
+  APP_ATTR_RUNS_AS,
   DB_COLUMN_TYPE_JSONB,
   FIELD_ATTR_DB_COLUMN_TYPE,
   FIELD_SUBTYPE_BOOLEAN,
@@ -49,11 +51,15 @@ import {
   GRANT_ATTR_CREDENTIAL,
   GRANT_SUBTYPE_API,
   ROLE_ATTR_CREDENTIAL,
+  ROLE_ATTR_MEMBER_OF,
   TYPE_API,
+  TYPE_APP,
   TYPE_BINDING,
   TYPE_CREDENTIAL,
   TYPE_GRANT,
   TYPE_OPERATION,
+  TYPE_ROLE,
+  TYPE_SYSTEM,
   TYPE_TRANSITION,
   apiGuardOf,
   borrowedKeyFieldsOf,
@@ -63,6 +69,7 @@ import {
   derivedCommandsOf,
   effectivePackageOf,
   isMetaObject,
+  isOwnTopLevel,
   isPublicPoint,
   lifecyclesOf,
   lookupReference,
@@ -337,6 +344,93 @@ export interface ServiceWalkOpts {
    * service and route generators pass `true` to skip files their library's runtime already serves.
    */
   skipRuntimeLibraryOperations?: boolean;
+  /**
+   * Whether to skip operations of a call-only `api.operational`: an API from an imported or
+   * library package that no own app names in `@provides` AND an own app declares it calls via
+   * `grant.api`. Defaults to `false` so `api-client` and `contract-types` keep every API. Only
+   * `service`, `service-routes`, and `service-routes-hono` pass `true`.
+   */
+  skipCallOnlyApis?: boolean;
+  /** Called once per skipped call-only API naming the API and why. */
+  warn?: (msg: string) => void;
+}
+
+function libraryPackages(libraries?: readonly LibraryManifest[]): ReadonlySet<string> {
+  const manifests = libraries ?? Object.values(libraryManifests());
+  const out = new Set<string>();
+  for (const m of manifests) {
+    for (const pkg of m.packages ?? []) out.add(pkg);
+  }
+  return out;
+}
+
+function resolveRefNode(holder: MetaData, attr: string, raw: string, targetType: string): MetaData | undefined {
+  if (raw === "") return undefined;
+  const found = lookupReference(holder, attr, raw, { targetType });
+  if (found.ambiguous !== undefined) return undefined;
+  const node = found.path?.[found.path.length - 1];
+  return node?.type === targetType ? node : undefined;
+}
+
+function heldGrantsOfRole(role: MetaData, seen = new Set<MetaData>()): MetaData[] {
+  if (seen.has(role)) return [];
+  seen.add(role);
+  const out: MetaData[] = [];
+  for (const c of role.children()) {
+    if (c.type === TYPE_GRANT) out.push(c);
+  }
+  for (const ref of stringsOf(role, ROLE_ATTR_MEMBER_OF)) {
+    const group = resolveRefNode(role, ROLE_ATTR_MEMBER_OF, ref, TYPE_ROLE);
+    if (group !== undefined) out.push(...heldGrantsOfRole(group, seen));
+  }
+  return out;
+}
+
+/**
+ * The `api.operational` nodes this project only calls: each comes from an imported or library
+ * package, no app in this project's own sources names it in `@provides`, and an app in this
+ * project's own sources declares it calls it (`grant.api` on the role its `@runsAs` resolves to,
+ * directly or through `@memberOf` groups).
+ */
+export function callOnlyApisOf(root: MetaRoot, libraries?: readonly LibraryManifest[]): ReadonlySet<MetaData> {
+  const libPkgs = libraryPackages(libraries);
+  const ownProvided = new Set<MetaData>();
+  const ownCalled = new Set<MetaData>();
+  for (const node of root.children()) {
+    if (node.type !== TYPE_SYSTEM || !isOwnTopLevel(root, node)) continue;
+    for (const child of node.children()) {
+      if (child.type !== TYPE_APP) continue;
+      for (const ref of stringsOf(child, APP_ATTR_PROVIDES)) {
+        const api = resolveRefNode(child, APP_ATTR_PROVIDES, ref, TYPE_API);
+        if (api !== undefined) ownProvided.add(api);
+      }
+      const runsAs = child.attr(APP_ATTR_RUNS_AS);
+      if (typeof runsAs === "string" && runsAs !== "") {
+        const role = resolveRefNode(child, APP_ATTR_RUNS_AS, runsAs, TYPE_ROLE);
+        if (role !== undefined) {
+          for (const g of heldGrantsOfRole(role)) {
+            if (g.subType !== GRANT_SUBTYPE_API) continue;
+            const apiRef = g.attr(GRANT_ATTR_API);
+            if (typeof apiRef === "string") {
+              const api = resolveRefNode(g, GRANT_ATTR_API, apiRef, TYPE_API);
+              if (api !== undefined) ownCalled.add(api);
+            }
+          }
+        }
+      }
+    }
+  }
+  const out = new Set<MetaData>();
+  for (const api of root.children()) {
+    if (api.type !== TYPE_API || api.subType !== API_SUBTYPE_OPERATIONAL) continue;
+    const pkg = effectivePackageOf(api);
+    const fromImportedOrLibrary = !isOwnTopLevel(root, api) || libPkgs.has(pkg);
+    if (!fromImportedOrLibrary) continue;
+    if (ownProvided.has(api)) continue;
+    if (!ownCalled.has(api)) continue;
+    out.add(api);
+  }
+  return out;
 }
 
 /** Whether `obj` gets service operations: every object the flat routes serve, with a single key where it has one. */
@@ -560,8 +654,22 @@ export function serviceModelOf(root: MetaRoot, opts: ServiceWalkOpts = {}): Serv
   const runtimeLibraries = opts.skipRuntimeLibraryOperations === true
     ? libraryRuntimeByPackage(opts.libraries)
     : undefined;
+  const callOnlyApis = opts.skipCallOnlyApis === true
+    ? callOnlyApisOf(root, opts.libraries)
+    : undefined;
+  const warnedCallOnly = new Set<MetaData>();
   const seen = new Set<string>();
   for (const op of modelOperations(root)) {
+    const api = op.parent;
+    if (api !== undefined && callOnlyApis?.has(api)) {
+      if (!warnedCallOnly.has(api)) {
+        warnedCallOnly.add(api);
+        opts.warn?.(
+          `skipped "${api.resolutionKey()}": imported or library API called via grant.api and not named in @provides of any app in this project.`,
+        );
+      }
+      continue;
+    }
     const targetNode = operationTarget(op);
     const target = targetNode === undefined ? undefined : covered.get(targetNode);
     if (targetNode !== undefined && target === undefined) continue;

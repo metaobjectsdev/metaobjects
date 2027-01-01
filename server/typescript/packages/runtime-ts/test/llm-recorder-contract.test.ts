@@ -55,7 +55,7 @@ describe("recorder <-> LlmCallBase contract gate", () => {
       const result = await MetaDataLoader.fromDirectory(dir, { libraries: ["ai"] });
       expect(result.errors, "shipped library + app entity must load cleanly").toEqual([]);
 
-      // 2. LlmCallBase's effective field names (the 18 base fields).
+      // 2. LlmCallBase's effective field names (the 19 base fields).
       const base = result.root.objects().find((o) => o.name === "LlmCallBase");
       expect(base, "metaobjects::ai::LlmCallBase must be loaded via libraries").toBeDefined();
       baseFieldNames = base!.fields().map((f) => f.name);
@@ -63,9 +63,9 @@ describe("recorder <-> LlmCallBase contract gate", () => {
       rmSync(dir, { recursive: true, force: true });
     }
 
-    // Sanity: the shipped base really does declare 18 fields (catches a silent
+    // Sanity: the shipped base really does declare 19 fields (catches a silent
     // library edit that drops/adds a column).
-    expect(baseFieldNames).toHaveLength(18);
+    expect(baseFieldNames).toHaveLength(19);
 
     // 3. The keys the generic recorder writes for a base row.
     const row = buildLlmCallRow(MINIMAL_INPUT);

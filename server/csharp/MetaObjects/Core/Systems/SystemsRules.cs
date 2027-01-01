@@ -187,6 +187,65 @@ public static class SystemsRules
     private static ModelRuleFinding Finding(string severity, string code, MetaData node, string message) =>
         new(severity, code, message, node);
 
+    /// <summary>
+    /// Every <c>api.operational</c> in <paramref name="root"/> that this project only calls, never serves:
+    /// (1) declared in an imported dependency or a shipped library package,
+    /// (2) no app in own sources names it in <c>@provides</c>, AND
+    /// (3) at least one app in own sources runs as a role holding <c>grant.api</c> on it
+    /// (directly or through <c>@memberOf</c> groups).
+    /// </summary>
+    public static IReadOnlyList<MetaData> CallOnlyApisOf(MetaRoot root)
+    {
+        var libPackages = MetaObjects.Library.LibrarySources.LibraryPackages();
+        var topNodes = TopLevel(root);
+        var ownSystems = Systems(root).Where(s => IsOwnTopLevel(root, s)).ToList();
+        if (ownSystems.Count == 0) return [];
+
+        var provided = new HashSet<MetaData>(ReferenceEqualityComparer.Instance);
+        var called = new HashSet<MetaData>(ReferenceEqualityComparer.Instance);
+
+        foreach (var system in ownSystems)
+        {
+            foreach (var app in MembersOf(system, TYPE_APP))
+            {
+                foreach (var api in ResolveAll(app, APP_ATTR_PROVIDES, TYPE_API))
+                    provided.Add(api);
+                foreach (var role in ResolveAll(app, APP_ATTR_RUNS_AS, TYPE_ROLE))
+                {
+                    var stack = new Stack<MetaData>();
+                    var seenRoles = new HashSet<MetaData>(ReferenceEqualityComparer.Instance);
+                    stack.Push(role);
+                    while (stack.Count > 0)
+                    {
+                        var cur = stack.Pop();
+                        if (!seenRoles.Add(cur)) continue;
+                        foreach (var child in cur.Children())
+                        {
+                            if (child.Type == TYPE_GRANT && child.SubType == GRANT_SUBTYPE_API)
+                            {
+                                foreach (var api in ResolveAll(child, GRANT_ATTR_API, TYPE_API))
+                                    called.Add(api);
+                            }
+                        }
+                        foreach (var grp in ResolveAll(cur, ROLE_ATTR_MEMBER_OF, TYPE_ROLE))
+                            stack.Push(grp);
+                    }
+                }
+            }
+        }
+
+        var result = new List<MetaData>();
+        foreach (var node in topNodes)
+        {
+            if (node.Type != TYPE_API || node.SubType != MetaObjects.Core.Api.ApiConstants.API_SUBTYPE_OPERATIONAL) continue;
+            var pkg = MetaObjects.Config.DependencyResolver.PackageOf(node.ResolutionKey());
+            var externalPkg = !IsOwnTopLevel(root, node) || libPackages.Contains(pkg);
+            if (externalPkg && called.Contains(node) && !provided.Contains(node))
+                result.Add(node);
+        }
+        return result;
+    }
+
     // -----------------------------------------------------------------------
     // apis
     // -----------------------------------------------------------------------

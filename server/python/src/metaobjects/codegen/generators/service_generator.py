@@ -155,7 +155,7 @@ class ServiceGenerator:
     def generate(self, ctx: GenContext) -> list[EmittedFile]:
         if ctx.loaded_root is None:
             return []
-        op_pkgs = {p.pkg: p for p in packages_of(ctx.loaded_root)}
+        op_pkgs = {p.pkg: p for p in packages_of(ctx.loaded_root, warn=ctx.warn)}
         timers_on = timers_of(ctx.loaded_root).generate
         crud_by_pkg = (
             crud_permissions_by_package([o for o in ctx.entities if ctx.matches(o)])

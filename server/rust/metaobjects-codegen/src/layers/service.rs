@@ -11,6 +11,8 @@ use metaobjects::node::{NodeId, Tree};
 use metaobjects::rules_names::{OperationKind, RulesNamesOperation};
 use metaobjects::validate::util::ObjectIndex;
 
+pub use metaobjects::systems_rules::call_only_apis_of;
+
 use crate::entity::{
     Qualifier, provided_validate_fn_name, referenced_provided_vos, validate_provided_item,
 };
@@ -316,12 +318,40 @@ pub fn service_packages_in(
     ctx: &GenContext<'_>,
     plan: &Plan,
 ) -> Result<Vec<ServicePackage>, GenError> {
+    let mut warnings = Vec::new();
+    let pkgs = service_packages_in_with_warnings(ctx, plan, &mut warnings)?;
+    for w in warnings {
+        eprintln!("warning: {w}");
+    }
+    Ok(pkgs)
+}
+
+/// [`service_packages_in`], recording non-fatal warnings (such as skipped call-only APIs) into
+/// `warnings` rather than printing directly to stderr.
+pub fn service_packages_in_with_warnings(
+    ctx: &GenContext<'_>,
+    plan: &Plan,
+    warnings: &mut Vec<String>,
+) -> Result<Vec<ServicePackage>, GenError> {
     let tree = ctx.tree;
     let index = ObjectIndex::build(tree, ctx.root);
     let settings = &ctx.collection.config.rules;
     let require = settings.permission_names == RulesPermissionNames::Require;
     let guarded = ctx.collection.config.api_guard() == Some(ApiGuardMode::Required);
     let rules = rules_crates_in(ctx, plan)?;
+    let call_only_list = call_only_apis_of(
+        tree,
+        ctx.root,
+        &ctx.collection.imported_packages,
+        ctx.reference_nodes,
+    );
+    let call_only: BTreeSet<NodeId> = call_only_list.iter().copied().collect();
+    for &api in &call_only_list {
+        warnings.push(format!(
+            "Skipping routes and service for call-only API \"{}\": declared in an imported or library package, called via grant.api, and not in any own app's @provides.",
+            tree.resolution_key(api)
+        ));
+    }
 
     let mut out = Vec::new();
     for StoredCrate {
@@ -448,6 +478,11 @@ pub fn service_packages_in(
         let mut provided_inputs = Vec::new();
         if let Some(r) = rc {
             for o in &r.operations {
+                if let Some(api) = tree.node(o.node).parent
+                    && call_only.contains(&api)
+                {
+                    continue;
+                }
                 let target = match o.target {
                     Some(t) => match list.iter().position(|e| e.store.node == t) {
                         Some(i) => Some(i),

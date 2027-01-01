@@ -1,0 +1,59 @@
+{
+  "metadata.root": {
+    "package": "shared::billing",
+    "children": [
+      {
+        "object.value": {
+          "name": "ChargeInput",
+          "children": [
+            { "field.long": { "name": "amountCents", "@required": true } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ChargeResult",
+          "children": [
+            { "field.string": { "name": "receiptId", "@required": true } }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "BillingApi",
+          "children": [
+            {
+              "operation.command": {
+                "name": "charge",
+                "@inputRef": "ChargeInput",
+                "@outputRef": "ChargeResult",
+                "@public": true,
+                "children": [
+                  { "binding.rest": { "name": "http", "@method": "POST", "@path": "/charges" } }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "InvoiceApi",
+          "children": [
+            {
+              "operation.query": {
+                "name": "listInvoices",
+                "@outputRef": "ChargeResult",
+                "@many": true,
+                "@public": true,
+                "children": [
+                  { "binding.rest": { "name": "http", "@method": "GET", "@path": "/invoices" } }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -448,10 +448,12 @@ public sealed class ImportScope
     private readonly IReadOnlyList<System.Text.RegularExpressions.Regex> _scopeExclude;
     private readonly Dictionary<string, string> _packageOwners;
 
-    private ImportScope(IReadOnlyList<ResolvedDependency> dependencies, IReadOnlyList<string> scopeInclude, IReadOnlyList<string>? migrateScope, IReadOnlyList<string>? scopeExclude = null)
+    private ImportScope(IReadOnlyList<ResolvedDependency> dependencies, IReadOnlyList<string> scopeInclude, IReadOnlyList<string>? migrateScope, IReadOnlyList<string>? scopeExclude = null, IEnumerable<string>? extraImportedPackages = null)
     {
         Dependencies = dependencies;
-        ImportedPackages = dependencies.SelectMany(d => d.Packages).ToHashSet(StringComparer.Ordinal);
+        ImportedPackages = dependencies.SelectMany(d => d.Packages)
+            .Concat(extraImportedPackages ?? [])
+            .ToHashSet(StringComparer.Ordinal);
         ImportedNodes = dependencies.SelectMany(d => d.Nodes).ToHashSet(StringComparer.Ordinal);
         _packageOwners = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var d in dependencies)
@@ -464,6 +466,14 @@ public sealed class ImportScope
         // surprise at the first predicate call. Undefined (no `migrate.scope`, no dependency) admits all.
         _migrate = migrateScope is null && dependencies.Count == 0 ? null : Scope.CompileScope(migrateScope);
         _scopeExclude = ScopeExclude.Count == 0 ? [] : Scope.CompileScope(null, ScopeExclude).Exclude;
+    }
+
+    /// <summary>Construct an import scope marking the named packages as imported (primarily for tests).</summary>
+    public static ImportScope ForImportedPackages(IEnumerable<string> importedPackages, IEnumerable<string>? scopeInclude = null)
+    {
+        var pkgs = importedPackages.ToList();
+        if (pkgs.Count == 0 && (scopeInclude is null || !scopeInclude.Any())) return None;
+        return new ImportScope([], scopeInclude?.ToList() ?? [], null, null, pkgs);
     }
 
     /// <summary>

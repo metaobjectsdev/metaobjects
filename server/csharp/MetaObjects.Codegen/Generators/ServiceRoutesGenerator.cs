@@ -45,7 +45,7 @@ public class ServiceRoutesGenerator : IGenerator
 
     public virtual IEnumerable<EmittedFile> Generate(GenContext ctx)
     {
-        var packages = OperationWalk.PackagesOf(ctx.Root);
+        var packages = OperationWalk.PackagesOf(ctx.Root, ctx.Warn);
         var accepted = Include is null
             ? null
             : ctx.Root.Objects().Where(Include).Select(o => PackageBindingResolver.EffectivePackage(o) ?? "").ToHashSet(StringComparer.Ordinal);

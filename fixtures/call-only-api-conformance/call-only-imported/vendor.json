@@ -1,0 +1,41 @@
+{
+  "metadata.root": {
+    "package": "vendor::chat",
+    "children": [
+      {
+        "object.value": {
+          "name": "ChatRequest",
+          "children": [
+            { "field.string": { "name": "prompt", "@required": true } }
+          ]
+        }
+      },
+      {
+        "object.value": {
+          "name": "ChatResult",
+          "children": [
+            { "field.string": { "name": "text", "@required": true } }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "VendorChatApi",
+          "children": [
+            {
+              "operation.command": {
+                "name": "chatCompletion",
+                "@inputRef": "ChatRequest",
+                "@outputRef": "ChatResult",
+                "@public": true,
+                "children": [
+                  { "binding.rest": { "name": "http", "@method": "POST", "@path": "/chat/completions" } }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

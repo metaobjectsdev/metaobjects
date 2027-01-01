@@ -57,12 +57,13 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
     private var currentLoader: MetaDataLoader? = null
 
     override fun generate(loader: MetaDataLoader): List<EmittedFile> {
+        clearWarnings()
         TenancyRefusal.refuseDataAccess(this, loader)
         currentLoader = loader
         val wire = WireFormat.of(loader.root)
         val files = ArrayList<EmittedFile>()
         val providedVoPackages = KotlinCrossFieldRules.packagesReachingProvidedVos(loader)
-        for (pkg in OperationWalk.packagesOf(loader.root)) {
+        for (pkg in OperationWalk.packagesOf(loader.root, this::warn)) {
             val ktPkg = PackageMapping.toKotlin(pkg.pkg())
             val stem = OperationWalk.serviceStem(pkg.pkg())
             val dir = if (ktPkg.isEmpty()) "" else ktPkg.replace('.', '/') + "/"

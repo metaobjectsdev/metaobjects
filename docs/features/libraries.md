@@ -208,6 +208,15 @@ not wire: `cube-model` ships today, a dashboard generator does not exist yet.
 [compatibility-policy.md](../compatibility-policy.md). Copy-and-own is the real answer
 to both: a later change to a library reaches only the adopters who chose to track it.
 
+## `ai`: LLM call trace and sub-cent costs
+
+`metaobjects::ai::LlmCallBase` carries two cost fields:
+
+- **`costMicros`** (`field.long`, integer USD millionths — `$0.0015` is `1500`): **sum `costMicros` for spend totals.** Sub-cent calls (such as small or cached model calls) are preserved without truncating to `0`.
+- **`costMinor`** (`field.currency`, integer USD cents): retained for backwards compatibility. When a caller passes `costMicros` to the LLM call recorder, the recorder derives `costMinor` automatically using integer half-away-from-zero rounding (`1 cent = 10,000 micros`) so the two columns never disagree; supplying both with conflicting values is refused with an error. Legacy callers that pass only `costMinor` keep `costMinor` with `costMicros = null`.
+
+The runtime LLM call recorder and `trace-helper` generator ship in TypeScript (`@metaobjectsdev/runtime-ts`), Python (`metaobjects.runtime`), and Java (`metaobjects-omdb`). C#, Kotlin, and Rust have no LLM call recorder yet (known gap — see [language-differences.md](language-differences.md#trace-helper)); applications in those languages write rows directly to their `LlmCallBase` table using `costMicros`.
+
 ## `iam`: organisations, memberships and permission keys
 
 **An organisation is a `Group` row that names itself.** Every group carries a required

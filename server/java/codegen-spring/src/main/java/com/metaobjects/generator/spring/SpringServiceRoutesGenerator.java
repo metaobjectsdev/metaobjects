@@ -58,12 +58,13 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
 
     @Override
     protected List<EmittedFile> generate(MetaDataLoader loader) {
+        clearWarnings();
         TenancyRefusal.refuseDataAccess(this, loader);
         String runtime = getArg(ARG_RUNTIME_PACKAGE, RUNTIME_PACKAGE);
         fr019Config = Fr019SharedEnum.ProvidedEnumConfig.of(
             getArg("providedEnumNamespace"), getArg("providedEnumPackages"));
         List<EmittedFile> files = new ArrayList<>();
-        for (OperationWalk.Package pkg : OperationWalk.packagesOf(loader.getRoot())) {
+        for (OperationWalk.Package pkg : OperationWalk.packagesOf(loader.getRoot(), this::warn)) {
             String javaPkg = SpringNaming.toJavaPackage(pkg.pkg());
             String stem = OperationWalk.serviceStem(pkg.pkg());
             String dir = javaPkg.isEmpty() ? "" : javaPkg.replace('.', '/') + "/";

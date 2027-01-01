@@ -1,0 +1,29 @@
+{
+  "metadata.root": {
+    "package": "acme::billing_server",
+    "children": [
+      {
+        "system.software": {
+          "name": "BillingServer",
+          "children": [
+            {
+              "role.service": {
+                "name": "serverRole",
+                "children": [
+                  { "grant.api": { "name": "selfBilling", "@api": "shared::billing::BillingApi" } }
+                ]
+              }
+            },
+            {
+              "app.service": {
+                "name": "api",
+                "@runsAs": "serverRole",
+                "@provides": ["shared::billing::BillingApi"]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

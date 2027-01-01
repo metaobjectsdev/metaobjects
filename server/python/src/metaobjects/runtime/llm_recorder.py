@@ -51,6 +51,7 @@ _F_RESPONSE_MODEL = "responseModel"
 _F_INPUT_TOKENS = "inputTokens"
 _F_OUTPUT_TOKENS = "outputTokens"
 _F_COST_MINOR = "costMinor"
+_F_COST_MICROS = "costMicros"
 _F_LATENCY_MS = "latencyMs"
 _F_FINISH_REASON = "finishReason"
 _F_STATUS = "status"
@@ -89,6 +90,7 @@ class LlmCallInput:
     input_tokens: int | None = None
     output_tokens: int | None = None
     cost_minor: int | None = None
+    cost_micros: int | None = None
     latency_ms: int | None = None
     finish_reason: str | None = None
 
@@ -145,12 +147,37 @@ def _json_or_wrap(text: str | None) -> Any:
         return {"text": text}
 
 
+def cost_micros_to_minor(cost_micros: int) -> int:
+    """Convert integer USD millionths (``costMicros``) to integer USD cents (``costMinor``),
+    rounding half away from zero (1 cent = 10,000 micros). Uses integer arithmetic so every
+    language port agrees on tie values (e.g. 5000 -> 1, 15000 -> 2, 25000 -> 3)."""
+    if cost_micros >= 0:
+        return (cost_micros + 5000) // 10000
+    return -((-cost_micros + 5000) // 10000)
+
+
 def build_llm_call_row(inp: LlmCallInput) -> LlmCallRow:
-    """Build the base trace row — key set is exactly LlmCallBase's 18 fields.
+    """Build the base trace row — key set is exactly LlmCallBase's 19 fields.
+
+    When ``cost_micros`` is provided, ``cost_minor`` is derived from it via
+    :func:`cost_micros_to_minor` so the two columns never disagree; supplying both
+    with conflicting values raises ``ValueError``. Sum ``costMicros`` for spend totals.
 
     The typed ``voRequest``/``voResponse`` columns are NOT set here; the caller
     (or the generated helper) adds them to the returned row.
     """
+    cost_micros = inp.cost_micros
+    if cost_micros is not None:
+        derived_minor = cost_micros_to_minor(cost_micros)
+        if inp.cost_minor is not None and inp.cost_minor != derived_minor:
+            raise ValueError(
+                f"conflicting LLM call cost: cost_micros={cost_micros} rounds to "
+                f"cost_minor={derived_minor}, but cost_minor={inp.cost_minor} was supplied"
+            )
+        cost_minor: int | None = derived_minor
+    else:
+        cost_minor = inp.cost_minor
+
     return {
         _F_TRACE_ID: inp.trace_id,
         _F_SPAN_ID: inp.span_id,
@@ -162,7 +189,8 @@ def build_llm_call_row(inp: LlmCallInput) -> LlmCallRow:
         _F_RESPONSE_MODEL: inp.response_model,
         _F_INPUT_TOKENS: inp.input_tokens,
         _F_OUTPUT_TOKENS: inp.output_tokens,
-        _F_COST_MINOR: inp.cost_minor,
+        _F_COST_MINOR: cost_minor,
+        _F_COST_MICROS: cost_micros,
         _F_LATENCY_MS: inp.latency_ms,
         _F_FINISH_REASON: inp.finish_reason,
         _F_STATUS: inp.status,

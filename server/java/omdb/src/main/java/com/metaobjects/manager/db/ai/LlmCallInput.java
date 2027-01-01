@@ -35,11 +35,38 @@ public record LlmCallInput(
         Integer inputTokens,
         Integer outputTokens,
         Long costMinor,
+        /** Cost in integer USD millionths ($0.0015 = 1500); preferred over {@code costMinor}. */
+        Long costMicros,
         Integer latencyMs,
         String finishReason,
         /** "ok" | "error". */
         String status,
         String errorDetail) {
+
+    /** Legacy 18-argument constructor without {@code costMicros} (sets {@code costMicros = null}). */
+    public LlmCallInput(
+            String spanId,
+            String traceId,
+            String parentSpanId,
+            String sessionId,
+            String callType,
+            String system,
+            Date startedAt,
+            Object llmRequest,
+            String llmResponseText,
+            String requestModel,
+            String responseModel,
+            Integer inputTokens,
+            Integer outputTokens,
+            Long costMinor,
+            Integer latencyMs,
+            String finishReason,
+            String status,
+            String errorDetail) {
+        this(spanId, traceId, parentSpanId, sessionId, callType, system, startedAt, llmRequest,
+                llmResponseText, requestModel, responseModel, inputTokens, outputTokens,
+                costMinor, null, latencyMs, finishReason, status, errorDetail);
+    }
 
     /** Status value for a successful call. */
     public static final String STATUS_OK = "ok";

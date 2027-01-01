@@ -50,6 +50,8 @@ export function serviceFile(opts?: ServiceFileOpts): Generator {
       const model = serviceModelOf(ctx.loadedRoot, {
         matches,
         skipRuntimeLibraryOperations: true,
+        skipCallOnlyApis: true,
+        warn: (msg) => ctx.warn(`service: ${msg}`),
         ...(ctx.libraries !== undefined && { libraries: ctx.libraries }),
       });
       if (model.length === 0) return [];

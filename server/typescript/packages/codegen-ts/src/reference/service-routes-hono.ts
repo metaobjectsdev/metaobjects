@@ -52,6 +52,8 @@ export function serviceRoutesHonoFile(opts?: ServiceRoutesHonoFileOpts): Generat
       const model = serviceModelOf(ctx.loadedRoot, {
         matches,
         skipRuntimeLibraryOperations: true,
+        skipCallOnlyApis: true,
+        warn: (msg) => ctx.warn(`service-routes-hono: ${msg}`),
         ...(ctx.libraries !== undefined && { libraries: ctx.libraries }),
       });
       if (model.length === 0) return [];

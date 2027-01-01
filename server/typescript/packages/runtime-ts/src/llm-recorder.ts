@@ -87,7 +87,10 @@ export interface LlmCallInput {
   responseModel?: string;
   inputTokens?: number;
   outputTokens?: number;
+  /** Cost in integer USD minor units (cents). Derived from `costMicros` when omitted; legacy callers may supply this alone. */
   costMinor?: number;
+  /** Cost in integer USD millionths (1 USD = 1_000_000; $0.0015 = 1500). Sum this column for spend totals. */
+  costMicros?: number;
   latencyMs?: number;
   finishReason?: string;
   /** Call outcome, caller-supplied (provider/parse failure → "error"). */
@@ -107,10 +110,37 @@ export interface RecordLlmCallResult {
   errorDetail: string | null;
 }
 
+/**
+ * Round integer USD millionths (`costMicros`) to integer USD cents (`costMinor`) using
+ * half-away-from-zero rounding (`sign(m) * trunc((|m| + 5000) / 10000)`), matching the
+ * cross-port `ai-cost-conformance` contract.
+ */
+export function costMicrosToMinor(costMicros: number): number {
+  if (!Number.isInteger(costMicros)) {
+    throw new Error(`costMicros must be an integer (USD millionths), got ${costMicros}`);
+  }
+  return costMicros >= 0
+    ? Math.trunc((costMicros + 5000) / 10000)
+    : -Math.trunc((-costMicros + 5000) / 10000);
+}
+
 /** Build the base trace row (envelope + raw llmRequest/llmResponse) — key set
  *  is exactly LlmCallBase's fields. Typed voRequest/voResponse are added by the
  *  generated typed helper, never here. */
 export function buildLlmCallRow(input: LlmCallInput): LlmCallRow {
+  const hasMicros = input.costMicros !== undefined && input.costMicros !== null;
+  const hasMinor = input.costMinor !== undefined && input.costMinor !== null;
+  const costMicros: number | null = hasMicros ? input.costMicros! : null;
+  let costMinor: number | null = hasMinor ? input.costMinor! : null;
+  if (hasMicros) {
+    const derivedMinor = costMicrosToMinor(costMicros!);
+    if (hasMinor && costMinor !== derivedMinor) {
+      throw new Error(
+        `costMinor (${costMinor}) disagrees with costMicros (${costMicros}, expected ${derivedMinor} cents)`,
+      );
+    }
+    costMinor = derivedMinor;
+  }
   return {
     traceId: input.traceId,
     spanId: input.spanId,
@@ -122,7 +152,8 @@ export function buildLlmCallRow(input: LlmCallInput): LlmCallRow {
     responseModel: input.responseModel ?? null,
     inputTokens: input.inputTokens ?? null,
     outputTokens: input.outputTokens ?? null,
-    costMinor: input.costMinor ?? null,
+    costMinor,
+    costMicros,
     latencyMs: input.latencyMs ?? null,
     finishReason: input.finishReason ?? null,
     status: input.status,

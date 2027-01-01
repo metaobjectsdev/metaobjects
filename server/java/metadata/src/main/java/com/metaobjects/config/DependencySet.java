@@ -58,13 +58,14 @@ public final class DependencySet {
     private final Scope.Compiled compiledScopeExclude;
 
     private DependencySet(List<Dependencies.ResolvedDependency> dependencies, List<String> scopeInclude,
-                          List<String> scopeExclude, List<String> migrateScope, List<String> requirementsInherit) {
+                          List<String> scopeExclude, List<String> migrateScope, List<String> requirementsInherit,
+                          Set<String> extraImportedPackages) {
         this.dependencies = List.copyOf(dependencies);
         this.requirementsInherit = List.copyOf(requirementsInherit);
         this.scopeInclude = List.copyOf(scopeInclude);
         this.scopeExclude = List.copyOf(scopeExclude);
         this.migrateScope = migrateScope == null ? null : List.copyOf(migrateScope);
-        Set<String> packages = new HashSet<>();
+        Set<String> packages = new HashSet<>(extraImportedPackages);
         Set<String> nodes = new HashSet<>();
         for (Dependencies.ResolvedDependency d : this.dependencies) {
             packages.addAll(d.packages());
@@ -74,6 +75,17 @@ public final class DependencySet {
         this.importedNodes = Set.copyOf(nodes);
         this.declaredMigrateScope = this.migrateScope == null ? null : Scope.compileScope(this.migrateScope, null);
         this.compiledScopeExclude = this.scopeExclude.isEmpty() ? null : Scope.compileScope(null, this.scopeExclude);
+    }
+
+    private DependencySet(List<Dependencies.ResolvedDependency> dependencies, List<String> scopeInclude,
+                          List<String> scopeExclude, List<String> migrateScope, List<String> requirementsInherit) {
+        this(dependencies, scopeInclude, scopeExclude, migrateScope, requirementsInherit, Set.of());
+    }
+
+    /** Construct a dependency set marking the named packages as imported (primarily for tests). */
+    public static DependencySet ofImportedPackages(Set<String> importedPackages) {
+        if (importedPackages == null || importedPackages.isEmpty()) return EMPTY;
+        return new DependencySet(List.of(), List.of(), List.of(), null, List.of(), importedPackages);
     }
 
     /**
