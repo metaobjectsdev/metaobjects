@@ -248,18 +248,11 @@ export function hiddenFieldNames(obj: MetaObject, hierarchy: readonly MetaObject
   return markedFieldNames([obj], hierarchy, isCredentialField);
 }
 
-/**
- * The names of the fields a route strips from a row of `obj` it sends. A TPH base answers its
- * subtypes' rows too, so a credential any of them declares counts there.
- */
+/** The names of the fields a route strips from a row of `obj` it sends: a credential any
+ * entity of the hierarchy declares, since a hierarchy route serves the whole table row. */
 export function sentRowHiddenNames(obj: MetaObject, root: MetaRoot): string[] {
   const hierarchy = tphHierarchy(obj, root);
-  return markedFieldNames(sentObjects(obj, hierarchy), hierarchy, isCredentialField);
-}
-
-/** The objects whose rows an answer of `obj` carries: a TPH base answers its subtypes' rows too. */
-function sentObjects(obj: MetaObject, hierarchy: readonly MetaObject[]): readonly MetaObject[] {
-  return hierarchy[0] === obj ? hierarchy : [obj];
+  return markedFieldNames(hierarchy, hierarchy, isCredentialField);
 }
 
 /**
@@ -291,7 +284,7 @@ export function refuseSecretOutput(operation: string, output: MetaObject, root: 
   const subject = `operation "${operation}"`;
   if (output.subType === OBJECT_SUBTYPE_VALUE) return refuseSentSecrets(subject, [output]);
   const hierarchy = tphHierarchy(output, root);
-  refuseSentSecrets(subject, sentObjects(output, hierarchy), hierarchy);
+  refuseSentSecrets(subject, hierarchy, hierarchy);
 }
 
 function refuseSecretMembers(
@@ -481,7 +474,10 @@ export function wireOptionMembers(
   const wire = wireFormatOf(root ?? first);
   const names = [...new Set(objects.flatMap((o) => decimalFieldNames(o)))];
   const lines: string[] = [];
-  const hidden = markedFieldNames(objects, hierarchy ?? objects, isCredentialField);
+  // A mount serving a TPH subtype route sends the whole table row, so the hidden set is every
+  // credential the hierarchy declares; the base and a non-hierarchy object are unchanged.
+  const scope = hierarchy ?? objects;
+  const hidden = markedFieldNames(scope, hierarchy ?? objects, isCredentialField);
   if (hidden.length > 0) lines.push(`hiddenColumns: ${jsonLiteral(hidden)},`);
   if (names.length > 0) {
     lines.push(`decimalColumns: ${jsonLiteral(names)},`);

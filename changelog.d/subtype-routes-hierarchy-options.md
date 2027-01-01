@@ -1,0 +1,1 @@
+the routes and services of a subtype in a single-table hierarchy take the column options of the whole hierarchy, as the base entity's do. Generated-output change: regenerate to pick it up; three-way merge preserves hand edits.
