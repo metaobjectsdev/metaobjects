@@ -412,7 +412,7 @@ no Drizzle `many()` member; reverse navigation is the generated finder
 **Many-to-many and self-joins** use `@through` a junction entity whose two
 `identity.reference` children supply the FK sides; see `references/relationships.md`.
 Reverse finders (`find<Source>By<FkField>` and the batched `…In`) are **generated** for every
-FK, so never hand-write a `WHERE fk = ?` helper.
+single-column FK, so never hand-write a `WHERE fk = ?` helper.
 
 **Adopting an existing database: pin both actions.** `@onDelete` defaults per subtype
 (above) and `@onUpdate` defaults to `cascade`, but a plain SQL foreign key is `NO ACTION` on

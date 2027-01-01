@@ -52,7 +52,7 @@ COMMANDS:
   export                Flatten loaded metadata to one canonical JSON artifact
   metadata-snapshot     Write the model, its vocabulary and build facts to one file a server can read
   fmt [<file>...]       Rewrite metadata files into canonical form; --check lists drift, exits non-zero
-  verify                Drift gate — subverbs: --templates / --db / --codegen / --deps (bare = --codegen --templates)
+  verify                Drift gate — subverbs: --templates / --db / --db-from-env / --codegen / --deps (bare = --codegen --templates)
   validate <Object> [<file>]
                         Check a JSON document (a file, or stdin) against an object of the model (preview)
   upgrade               Rewrite retired metadata vocabulary (previews; --apply writes)

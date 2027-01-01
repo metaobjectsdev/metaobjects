@@ -198,16 +198,18 @@ is not tied to the `audit` library: mark any entity of yours.
   are append-only together.
 - **Runtime `ObjectManager`s** (TypeScript, Java OMDB and XML, Python) refuse update and delete of an
   append-only object with a clear error.
-- **Database rights.** Generated role grants omit `UPDATE`, `DELETE` and `TRUNCATE` on an
-  append-only table regardless of what the role asks for, and `meta verify --db` reports any role
-  that holds one of them.
+- **Database rights.** Only the Node tool writes them, for an app in any language: `meta migrate` on
+  PostgreSQL takes the three rights below away from every role but the owner when it creates the table,
+  and the deploy packs' `provision.sh` grants roles their rights. Generated role grants omit
+  `UPDATE`, `DELETE` and `TRUNCATE` on an append-only table regardless of what the role asks for, and
+  `meta verify --db` reports any role that holds one of them.
 - **Cascade-delete advice.** `meta verify` advises (`WARN_APPEND_ONLY_CASCADE_DELETE`, never a
   failure) when a relationship or reference delete rule would cascade-delete rows of an append-only
   object.
 
 **Direct SQL is held off only by the database rights above.** Generated code and runtime
-`ObjectManager`s refuse updates and deletes, and application roles are granted no `UPDATE`,
-`DELETE` or `TRUNCATE`; direct SQL run under a migration or superuser role is constrained only by
-database privileges.
+`ObjectManager`s refuse updates and deletes, and where MetaObjects writes the rights, application
+roles are granted no `UPDATE`, `DELETE` or `TRUNCATE`; direct SQL run under a migration or superuser
+role is constrained only by database privileges.
 
 Decision record: [ADR-0074](../../spec/decisions/ADR-0074-append-only-objects.md).
