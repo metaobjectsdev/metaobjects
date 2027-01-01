@@ -1,7 +1,7 @@
 {
  "$comment": "GENERATED from agent-context/shared/capabilities.yaml by scripts/build-port-answers.ts. Do not edit.",
  "generators": {
-  "routes": "the generator \"routes\" is not available in Rust. It works in TypeScript, C#, Java, Kotlin and Python. Instead: use the Rust generator `entity` or `service-routes`. All differences: https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/language-differences.md#reports",
+  "routes": "the generator \"routes\" is not available in Rust. It works in TypeScript, C#, Java, Kotlin and Python. Instead: use the Rust generator `service-routes`. All differences: https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/language-differences.md#rest-routes",
   "extractor": "the generator \"extractor\" is not available in Rust. No extract function is written per prompt. It works in TypeScript, C#, Java, Kotlin and Python. Instead: use the generated reply parser, which reads the same replies. All differences: https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/language-differences.md#template-extract",
   "template": "the generator \"template\" is not available in Rust. There is no `template` generator in the Rust tool. It works in TypeScript, C#, Java and Python. Instead: write a generator in Rust, or run this one with the TypeScript tool. All differences: https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/language-differences.md#template-primitive",
   "filter-allowlist": "the generator \"filter-allowlist\" is not available in Rust. It works in C#, Java, Kotlin and Python. Instead: use the Rust generator `service-routes`. All differences: https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/language-differences.md#rest-routes",

@@ -159,12 +159,13 @@ export function buildPortMessages(input: MessageInput): MessageOutput {
 }
 
 /**
- * The row that says most about a generator this language does not ship: the narrowest row the
- * language lacks as a whole; else the narrowest it has through another generator; else the first.
+ * The row that says most about a generator this language does not ship. Rows that list it earlier,
+ * then narrower rows, come first: the first of those the language lacks as a whole; else the first
+ * it has through another generator; else the first of all.
  */
 function rowOfGenerator(rows: CapabilityRow[], byId: Map<string, Row>, generator: string, language: string, ships: (g: string) => boolean): CapabilityRow | undefined {
   const named = rows.filter((r) => r.generators?.includes(generator) === true)
-    .sort((a, b) => a.generators!.length - b.generators!.length);
+    .sort((a, b) => a.generators!.indexOf(generator) - b.generators!.indexOf(generator) || a.generators!.length - b.generators!.length);
   const gap = (r: CapabilityRow): boolean => told(stated(byId.get(r.id)!, language));
   const another = (r: CapabilityRow): boolean => r.generators!.some(ships);
   return named.find((r) => gap(r) && !another(r)) ?? named.find((r) => !gap(r) && another(r)) ?? named[0];

@@ -2406,10 +2406,7 @@
       "persistence-conformance/report-shapes"
      ]
     }
-   },
-   "asks": [
-    "rust"
-   ]
+   }
   },
   {
    "id": "report-export",
