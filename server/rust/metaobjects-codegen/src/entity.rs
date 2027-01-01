@@ -64,7 +64,7 @@ use metaobjects_codegen::writer::{
 };
 
 /// Bump when the emitted text changes shape, so a stored skip key never survives it.
-const FORMAT: u32 = 4;
+const FORMAT: u32 = 5;
 
 /// The line every generated Rust file starts with.
 pub const BANNER: &str = concat!(
@@ -552,11 +552,12 @@ pub fn struct_item(
                 }
                 Access::Opt => {
                     // A request body leaves out what the caller did not set: a `null` there
-                    // would be a value. A row follows the project's `wire.nullMembers`, and
-                    // a credential is never part of one.
+                    // would be a value. A value object follows the project's
+                    // `wire.nullMembers`; a row's own null is always written (ADR-0019), and a
+                    // credential is never part of a row.
                     if shape == Shape::Create
                         || f.credential
-                        || plan.null_members == NullMembers::Omit
+                        || (s.is_value && plan.null_members == NullMembers::Omit)
                     {
                         if f.credential && shape == Shape::Read {
                             attrs.push("default".to_string());
@@ -792,7 +793,27 @@ fn member_checks(
             ],
         )
     };
+    let digits = |field: &str, value: String, (precision, scale): (u64, u64)| {
+        call(
+            "decimal",
+            vec![
+                "&mut out".into(),
+                field.to_string(),
+                value,
+                precision.to_string(),
+                scale.to_string(),
+            ],
+        )
+    };
     if f.array {
+        if let Some(d) = rules.digits {
+            out.push(over_items(&|items| {
+                Stmt::Block(
+                    format!("for (at, value) in {items}.enumerate() {{"),
+                    vec![item_prefix(), digits("&prefix", "Some(value)".into(), d)],
+                )
+            }));
+        }
         if !rules.one_of.is_empty() {
             out.push(over_items(&|items| {
                 Stmt::Block(
@@ -880,6 +901,14 @@ fn member_checks(
                 bound(rules.max.as_ref(), f, false),
             ],
         ));
+    }
+    if let Some(d) = rules.digits {
+        let value = match a {
+            Access::Plain => format!("Some(&{m})"),
+            Access::Opt => format!("{m}.as_ref()"),
+            Access::Tri => format!("{WIRE}::set(&{m})"),
+        };
+        out.push(digits(&name, value, d));
     }
     if !rules.one_of.is_empty() {
         out.push(one_of(&name, str_value(recv, f, a)));

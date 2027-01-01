@@ -44,6 +44,8 @@ pub enum ServiceError {
     LimitTooLarge { max: u64 },
     /// 400 `export_too_large`: an export exceeded its row cap.
     ExportTooLarge { max: u64 },
+    /// 400 `report_too_large`: a report holds, or was asked for, more rows than its cap.
+    ReportTooLarge { max: u64 },
     /// 400 `pagination.invalid_value` (`param: "after"`): malformed or mismatched keyset marker.
     BadMarker(String),
     /// 400 `pagination.no_identity`: `withNext` or `after` on a keyless list.
@@ -73,6 +75,7 @@ impl ServiceError {
             ServiceError::Validation(_) => "validation",
             ServiceError::LimitTooLarge { .. } => "limit_too_large",
             ServiceError::ExportTooLarge { .. } => "export_too_large",
+            ServiceError::ReportTooLarge { .. } => "report_too_large",
             ServiceError::BadMarker(_) => "pagination.invalid_value",
             ServiceError::NoIdentity(_) => "pagination.no_identity",
             ServiceError::Refused { code, .. } => code,
@@ -96,6 +99,7 @@ impl ServiceError {
             ServiceError::Validation(_)
             | ServiceError::LimitTooLarge { .. }
             | ServiceError::ExportTooLarge { .. }
+            | ServiceError::ReportTooLarge { .. }
             | ServiceError::BadMarker(_)
             | ServiceError::NoIdentity(_) => 400,
             ServiceError::Store(StoreError::UnknownField { .. } | StoreError::BadValue { .. }) => {
@@ -112,6 +116,7 @@ impl fmt::Display for ServiceError {
             ServiceError::Validation(v) => write!(f, "validation: {} problem(s)", v.len()),
             ServiceError::LimitTooLarge { max } => write!(f, "limit_too_large: at most {max}"),
             ServiceError::ExportTooLarge { max } => write!(f, "export_too_large: at most {max}"),
+            ServiceError::ReportTooLarge { max } => write!(f, "report_too_large: at most {max}"),
             ServiceError::BadMarker(v) => write!(f, "invalid after marker: {v}"),
             ServiceError::NoIdentity(p) => write!(f, "no identity for {p}"),
             ServiceError::Refused { code, message: Some(m) } => write!(f, "{code}: {m}"),
@@ -388,6 +393,9 @@ pub struct ListOpts {
     pub after: Option<String>,
     /// When `Some(cap)`, fetch as an export (unbounded up to `cap`, refusing above it with `ExportTooLarge`).
     pub export_max_rows: Option<u64>,
+    /// When `Some(cap)`, the list is a report's: with no `limit` every row, and `ReportTooLarge`
+    /// above `cap` rows or for a `limit` above it.
+    pub report_max_rows: Option<u64>,
 }
 
 const B64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -572,7 +580,12 @@ where
             "withNext"
         }));
     }
-    let limit = page_limit(q.limit, default_limit, Some(max_limit))?;
+    let limit = match (opts.report_max_rows, q.limit) {
+        (Some(cap), Some(l)) if l > cap => return Err(ServiceError::ReportTooLarge { max: cap }),
+        (Some(_), Some(l)) => l,
+        (Some(cap), None) => cap.saturating_add(1),
+        (None, l) => page_limit(l, default_limit, Some(max_limit))?,
+    };
     if let Some(ref token) = opts.after {
         let values = decode_marker(token, &q.sort, table.identity, non_null)?;
         for (key, value) in meta_store::effective_sort(&q.sort, table.identity).iter().zip(&values)
@@ -586,6 +599,11 @@ where
     let needs_peek = opts.with_more || opts.with_next || opts.after.is_some();
     q.limit = Some(if needs_peek { limit.saturating_add(1) } else { limit });
     let mut rows: Vec<T> = meta_store::list(&mut *c, table, &q).await?;
+    if let Some(cap) = opts.report_max_rows {
+        if query.limit.is_none() && rows.len() as u64 > cap {
+            return Err(ServiceError::ReportTooLarge { max: cap });
+        }
+    }
     let has_more = needs_peek && (rows.len() as u64 > limit);
     if needs_peek && rows.len() as u64 > limit {
         rows.truncate(limit as usize);

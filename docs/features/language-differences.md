@@ -166,7 +166,7 @@ table, with what to use instead.
 | Feature | TypeScript | C# | Java | Kotlin | Python | Rust |
 | --- | --- | --- | --- | --- | --- | --- |
 | [One-to-many and many-to-one relationships](#relationship-fk) | Works | Works | Partly | Partly | Partly | Missing |
-| [Many-to-many relationships](#relationship-m2m) | Works | Works | Works | Works | Works | Partly |
+| <a id="relationship-m2m"></a>Many-to-many relationships | Works | Works | Works | Works | Works | Works |
 | <a id="relationship-self"></a>Self-relationships | Works | Works | Works | Works | Works | Works |
 | <a id="relationship-actions"></a>Referential actions | Works | Works | Works | Works | Works | Works |
 | <a id="relationship-kinds"></a>Association, aggregation and composition | Works | Works | Works | Works | Works | Works |
@@ -175,8 +175,6 @@ table, with what to use instead.
   - Partly in Java and Python: The generated code leaves joins to your own repository. A relationship over several columns is yours to write. Join on every column of the key in your repository.
   - Partly in Kotlin: The table generator skips a relationship over several columns, with a warning. Write the join on those columns yourself.
   - Missing in Rust: Rust generates no way to move from one record to its related records. Read the related records through their own store.
-- <a id="relationship-m2m"></a>**Many-to-many relationships**
-  - Partly in Rust: The generated routes exist. The cases with an entity that extends another in one table are not run in Rust yet.
 
 ### Identity — `identity.*`
 
@@ -274,14 +272,12 @@ table, with what to use instead.
 
 | Feature | TypeScript | C# | Java | Kotlin | Python | Rust |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Declared reports served as read-only list routes](#reports) | Works | Works | Works | Works | Works | Partly |
-| [CSV, JSON and XML report export](#report-export) | Works | Works | Works | Works | Works | Missing |
+| <a id="reports"></a>Declared reports served as read-only list routes | Works | Works | Works | Works | Works | Works |
+| [CSV, JSON and XML report export](#report-export) | Works | Works | Works | Works | Works | Partly |
 | [Cube data model export](#cube-model) | Works | Missing | Missing | Missing | Missing | Missing |
 
-- <a id="reports"></a>**Declared reports served as read-only list routes**
-  - Partly in Rust: The generated routes exist. The shared API cases are not run in Rust yet.
 - <a id="report-export"></a>**CSV, JSON and XML report export**
-  - Missing in Rust: No export module is written. The list route of a report answers CSV with `?format=csv`. Ask the list route for CSV, and write a JSON or XML export by hand.
+  - Partly in Rust: The list route of a report answers CSV with `?format=csv`. It does not answer JSON or XML. Ask the list route for CSV, and write a JSON or XML export by hand.
 - <a id="cube-model"></a>**Cube data model export**
   - Missing in C#, Java, Kotlin, Python and Rust: Only the TypeScript tool writes Cube models. Run `npx meta gen` for this generator. It reads the same model.
 
@@ -331,13 +327,11 @@ table, with what to use instead.
 | --- | --- | --- | --- | --- | --- | --- |
 | <a id="operation-permissions"></a>Declared permission points on operations instead of typed handler checks | Works | Works | Works | Works | Works | Works |
 | <a id="stock-route-guards"></a>Guarded stock CRUD mounts and owner-scoped operations | Works | Works | Works | Works | Works | Works |
-| [Credentials excluded from generated routes and secrets kept out of code](#credential-exclusion) | Works | Works | Works | Works | Works | Partly |
+| <a id="credential-exclusion"></a>Credentials excluded from generated routes and secrets kept out of code | Works | Works | Works | Works | Works | Works |
 | [Generated HTTP security test suite for guarded routes and route inventory](#security-tests) | Works | Works | Works | Works | Works | Partly |
 | [Audit history of the generated services' writes](#audit-history) | Works | Missing | Missing | Missing | Missing | Missing |
 | [Generated authorization policy over the iam library's roles](#iam-policy) | Works | Missing | Missing | Missing | Missing | Missing |
 
-- <a id="credential-exclusion"></a>**Credentials excluded from generated routes and secrets kept out of code**
-  - Partly in Rust: The case with an entity that extends another in one table is not run in Rust yet.
 - <a id="security-tests"></a>**Generated HTTP security test suite for guarded routes and route inventory**
   - Partly in Rust: An axum router cannot list its routes, so the generated tests hold no list of all routes. Check by hand that no route is missing a guard.
 - <a id="audit-history"></a>**Audit history of the generated services' writes**
@@ -522,7 +516,7 @@ table, with what to use instead.
 - <a id="table-per-hierarchy"></a>**Several kinds of one entity in one table (`@discriminator`)**
   - Partly in Kotlin: Generation stops when the field that names the kind is text. Use `field.enum` for that field.
   - Partly in Python: The run-time library has no delete with a filter. Delete the rows by key, or with your own SQL.
-  - Partly in Rust: The generated store has no update or delete with a filter. The generated routes exist, and their shared cases are not run in Rust yet. Update and delete the rows by key.
+  - Partly in Rust: The generated store has no update or delete with a filter. Update and delete the rows by key.
 - <a id="database-checks"></a>**Database CHECK constraints from the model's validators**
   - Missing in Java, Kotlin, Python and Rust: The generated code declares no CHECK constraint. Run `npx meta migrate`, which creates the constraints, or read them from `npx meta schema`.
 - <a id="template-docs-view"></a>**A project template that reads the documentation view, with pages and assets**

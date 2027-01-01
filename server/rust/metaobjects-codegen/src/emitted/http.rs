@@ -27,6 +27,9 @@ pub use list_query::{FilterRule, Kind, ListQuery, ListSpec, Node, Refusal, Searc
 /// Default maximum rows for a CSV export (100,000, the same in every port).
 pub const DEFAULT_EXPORT_MAX_ROWS: u64 = 100_000;
 
+/// Default maximum rows of a report's list (10,000, the same in every port).
+pub const DEFAULT_REPORT_MAX_ROWS: u64 = 10_000;
+
 /// One column of a CSV export.
 #[derive(Debug, Clone, Copy)]
 pub struct CsvColumn {
@@ -264,8 +267,19 @@ pub fn list_with_export(
         with_next: parsed.with_next,
         after: parsed.after,
         export_max_rows: cap,
+        report_max_rows: None,
     };
     Ok(Listed { query, with_count: parsed.with_count, opts, export_csv })
+}
+
+/// A report's list: every row up to `max_rows` when the request names no `limit`, which must be 1
+/// or more.
+pub fn report(mut l: Listed, max_rows: u64) -> Result<Listed, Response> {
+    if l.query.limit == Some(0) {
+        return Err(reply(StatusCode::BAD_REQUEST, list_query::empty_page_refusal().body()));
+    }
+    l.opts.report_max_rows = Some(max_rows);
+    Ok(l)
 }
 
 fn filter(node: Node) -> Filter {
@@ -420,6 +434,9 @@ pub fn error(e: ServiceError) -> Response {
         ),
         ServiceError::ExportTooLarge { max } => {
             reply(status, json!({ "error": "export_too_large", "maxRows": max }))
+        }
+        ServiceError::ReportTooLarge { max } => {
+            reply(status, json!({ "error": "report_too_large", "maxRows": max }))
         }
         ServiceError::BadMarker(v) => reply(status, list_query::broken_marker_refusal(&v).body()),
         ServiceError::NoIdentity(p) => reply(status, list_query::no_identity_refusal(p).body()),

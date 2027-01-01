@@ -102,7 +102,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | `agent-context-conformance/` | all 6 | all 6 | all 6 | all 6 | all 6 | all 6 |
 | `agent-pages-pointer/` | all 3 | all 3 | all 3 | all 3 | all 3 | all 3 |
 | `ai-cost-conformance/` | all 1 | none | all 1 | none | all 1 | none |
-| `api-contract-conformance/` | all 314 | 251 of 314 | 249 of 314 | 251 of 314 | 248 of 314 | 166 of 314 |
+| `api-contract-conformance/` | all 314 | 251 of 314 | 249 of 314 | 251 of 314 | 248 of 314 | 219 of 314 |
 | `api-field-names-conformance/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
 | `call-only-api-conformance/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
 | `check-constraint-conformance/` | all 5 | all 5 | none | none | none | none |
@@ -175,7 +175,7 @@ and a few fixtures only support another.
   `template-codegen-conformance/spec` with Java's template generator, while the table says "none" because Kotlin has no
   template generator of its own.
 - **`api-contract-conformance/`** has two lanes: a hand-written reference server and the generated routes. Rust
-  has the generated lane only, on SQLite. `text-sort-case` runs on Postgres in every language, and in TypeScript
+  has the generated lane only, on SQLite, with `m2m`, `tph`, `secret-fields/tph` and `report` on Postgres. `text-sort-case` runs on Postgres in every language, and in TypeScript
   on SQLite and MySQL 8.4 too.
 - **`persistence-conformance/`** runs on Postgres. In TypeScript the `report-*`, decimal and duration cases also
   run on SQLite, MySQL and D1.

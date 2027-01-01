@@ -47,7 +47,7 @@ use metaobjects_codegen::writer::{
 };
 
 /// Bump when the emitted text changes shape, so a stored skip key never survives it.
-const FORMAT: u32 = 4;
+const FORMAT: u32 = 5;
 
 /// The line every generated Rust file starts with.
 pub const BANNER: &str = concat!(
@@ -619,12 +619,12 @@ fn read_struct(
                 attrs.push(format!("rename = {}", literal(&f.wire)));
             }
             if f.optional || f.credential {
-                // A row follows the project's `wire.nullMembers`; a credential is never part
-                // of one.
+                // A value object follows the project's `wire.nullMembers`; a row's own null is
+                // always written (ADR-0019), and a credential is never part of a row.
                 if f.credential {
                     attrs.push("default".to_string());
                 }
-                if f.credential || plan.null_members == NullMembers::Omit {
+                if f.credential || (s.is_value && plan.null_members == NullMembers::Omit) {
                     attrs.push("skip_serializing_if = \"Option::is_none\"".to_string());
                 }
             }

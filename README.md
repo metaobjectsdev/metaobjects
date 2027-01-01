@@ -218,7 +218,7 @@ the recommended tier, and `meta init` picks up from there.
 | --- | --- | --- | --- | --- | --- | --- |
 | [Entity classes and their data-transfer shapes](docs/features/language-differences.md#object-entity) | Works | Works | Works | Works | Works | Partly |
 | [One-to-many and many-to-one relationships](docs/features/language-differences.md#relationship-fk) | Works | Works | Partly | Partly | Partly | Missing |
-| [Many-to-many relationships](docs/features/language-differences.md#relationship-m2m) | Works | Works | Works | Works | Works | Partly |
+| [Many-to-many relationships](docs/features/language-differences.md#relationship-m2m) | Works | Works | Works | Works | Works | Works |
 | [Several kinds of one entity in one table (`@discriminator`)](docs/features/language-differences.md#table-per-hierarchy) | Works | Works | Works | Partly | Partly | Partly |
 | [Declared views and read-views](docs/features/language-differences.md#source-views) | Works | Works | Works | Works | Works | Works |
 | [Stored procedures and table functions](docs/features/language-differences.md#callable-sources) | Works | Works | Missing | Partly | Missing | Missing |
@@ -228,7 +228,7 @@ the recommended tier, and `meta init` picks up from there.
 | [Prompt render, payload and the reply parser](docs/features/language-differences.md#template-prompt) | Works | Works | Works | Works | Works | Works |
 | [Jinja template bodies](docs/features/language-differences.md#jinja-bodies) | Works | Refused | Refused | Refused | Works | Refused |
 | [Business rules enforced in a generated service layer](docs/features/language-differences.md#business-rules-services) | Works | Refused | Refused | Refused | Refused | Works |
-| [Declared reports served as read-only list routes](docs/features/language-differences.md#reports) | Works | Works | Works | Works | Works | Partly |
+| [Declared reports served as read-only list routes](docs/features/language-differences.md#reports) | Works | Works | Works | Works | Works | Works |
 | [Tenant scoping of generated reads and writes (the `tenancy` block)](docs/features/language-differences.md#tenancy) | Works | Refused | Refused | Refused | Refused | Refused |
 | [A metadata-driven runtime data-access tier (ObjectManager)](docs/features/language-differences.md#object-manager) | Works | Missing | Works | Works | Works | Missing |
 | [Reading and checking a model](docs/features/language-differences.md#load-model) | Works | Partly | Works | Works | Works | Works |

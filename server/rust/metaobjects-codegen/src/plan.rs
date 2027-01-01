@@ -101,6 +101,8 @@ const ATTR_AUTO_SET: &str = "autoSet";
 const ATTR_LENIENT: &str = "lenient";
 const ATTR_LOCAL_TIME: &str = "localTime";
 const ATTR_MAX_LENGTH: &str = "maxLength";
+const ATTR_PRECISION: &str = "precision";
+const ATTR_SCALE: &str = "scale";
 const ATTR_STRING_FORMAT: &str = "stringFormat";
 const ATTR_FILTERABLE: &str = "filterable";
 const ATTR_SORTABLE: &str = "sortable";
@@ -314,6 +316,9 @@ pub struct Rules {
     pub max: Option<serde_json::Number>,
     pub min_items: Option<u64>,
     pub max_items: Option<u64>,
+    /// The digits a decimal's column holds, and how many of them come after the point
+    /// (`@precision` and `@scale`, 0 when the model names none). Each item of an array.
+    pub digits: Option<(u64, u64)>,
     /// The first `validator.regex` pattern, which the value must match in full.
     pub pattern: Option<String>,
     /// Any additional `validator.regex` patterns (for example from a view validator on top of a field regex).
@@ -588,6 +593,8 @@ pub struct StructPlan {
     /// An `object.report`: its fields are derived from its dimensions and measures (FR-044
     /// Table B), and each is the view's column of its own name.
     pub is_report: bool,
+    /// An `object.value`: the one shape whose null members `wire.nullMembers` may leave out.
+    pub is_value: bool,
     pub fields: Vec<FieldPlan>,
     pub enums: Vec<EnumPlan>,
     /// Rules across the members of the create body, each already lowered.
@@ -1012,43 +1019,60 @@ fn reference_pairing_keys(ref_name: &str, fk_field: &str) -> HashSet<String> {
     keys
 }
 
-/// Every field name marked as a credential on any entity sharing a TPH single-table hierarchy
-/// with `entity`.
-fn hierarchy_credential_names(tree: &Tree, root: NodeId, entity: NodeId) -> HashSet<String> {
-    let tph_root = |obj: NodeId| -> Option<NodeId> {
-        let mut cur = Some(obj);
-        let mut seen = Vec::new();
-        while let Some(n) = cur {
-            if seen.contains(&n) {
-                break;
-            }
-            seen.push(n);
-            if tree
-                .own_attr(n, ATTR_DISCRIMINATOR)
-                .and_then(|a| a.value.as_str())
-                .is_some_and(|s| !s.is_empty())
-            {
-                return Some(n);
-            }
-            cur = tree.node(n).super_node;
+/// The entity whose single-table hierarchy `obj` is part of, which is `obj` itself for the
+/// hierarchy's base.
+pub fn hierarchy_base(tree: &Tree, obj: NodeId) -> Option<NodeId> {
+    let mut cur = Some(obj);
+    let mut seen = Vec::new();
+    while let Some(n) = cur {
+        if seen.contains(&n) {
+            break;
         }
-        None
-    };
-    let Some(base) = tph_root(entity) else {
-        return HashSet::new();
-    };
-    let mut hidden = HashSet::new();
-    for &obj in tree.own_children(root) {
-        if tree.node(obj).type_name != TYPE_OBJECT || tph_root(obj) != Some(base) {
-            continue;
+        seen.push(n);
+        // ADR-0039 sanctioned own: the level that declares `@discriminator` is the base.
+        if tree
+            .own_attr(n, ATTR_DISCRIMINATOR)
+            .and_then(|a| a.value.as_str())
+            .is_some_and(|s| !s.is_empty())
+        {
+            return Some(n);
         }
-        for &f in tree.children(obj).iter() {
-            if tree.node(f).type_name == TYPE_FIELD && is_credential(tree, f) {
-                hidden.insert(tree.node(f).name.clone());
-            }
-        }
+        cur = tree.node(n).super_node;
     }
-    hidden
+    None
+}
+
+/// The name of each field `keep` selects on any entity sharing a single-table hierarchy with
+/// `entity`; none for an entity that is part of no hierarchy.
+fn hierarchy_names(
+    tree: &Tree,
+    root: NodeId,
+    entity: NodeId,
+    keep: &dyn Fn(NodeId) -> bool,
+) -> BTreeSet<String> {
+    let Some(base) = hierarchy_base(tree, entity) else {
+        return BTreeSet::new();
+    };
+    tree.own_children(root)
+        .iter()
+        .filter(|&&obj| {
+            tree.node(obj).type_name == TYPE_OBJECT && hierarchy_base(tree, obj) == Some(base)
+        })
+        .flat_map(|&obj| tree.children(obj).into_owned())
+        .filter(|&f| tree.node(f).type_name == TYPE_FIELD && keep(f))
+        .map(|f| tree.node(f).name.clone())
+        .collect()
+}
+
+/// Every field name marked as a credential on any entity sharing a single-table hierarchy with
+/// `entity`.
+pub fn hierarchy_credential_names(tree: &Tree, root: NodeId, entity: NodeId) -> BTreeSet<String> {
+    hierarchy_names(tree, root, entity, &|f| is_credential(tree, f))
+}
+
+/// Every field name of any entity sharing a single-table hierarchy with `entity`.
+pub fn hierarchy_field_names(tree: &Tree, root: NodeId, entity: NodeId) -> BTreeSet<String> {
+    hierarchy_names(tree, root, entity, &|_| true)
 }
 
 fn pinned_discriminator(tree: &Tree, obj: NodeId) -> Option<String> {
@@ -1240,6 +1264,10 @@ fn field_rules(
     if let Some(min) = length_min {
         rules.min_len = (min > 0).then_some(min);
     }
+    if kind == Kind::Decimal {
+        rules.digits = u64_attr(tree, f, ATTR_PRECISION)
+            .map(|precision| (precision, u64_attr(tree, f, ATTR_SCALE).unwrap_or(0)));
+    }
     if array {
         return rules;
     }
@@ -1365,6 +1393,7 @@ impl Plan {
                 is_entity: n.sub_type == OBJECT_ENTITY,
                 served_read,
                 is_report: n.sub_type == OBJECT_REPORT,
+                is_value: n.sub_type == OBJECT_VALUE,
                 fields: Vec::new(),
                 enums: Vec::new(),
                 cross: Vec::new(),
@@ -1417,6 +1446,7 @@ impl Plan {
                         is_entity: false,
                         served_read: false,
                         is_report: false,
+                        is_value: true,
                         fields: Vec::new(),
                         enums: Vec::new(),
                         cross: Vec::new(),

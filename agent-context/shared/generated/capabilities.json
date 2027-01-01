@@ -1687,7 +1687,7 @@
         "service-routes"
       ],
       "notAGap": false,
-      "hunt": "**`object.report`** (`dimension.attribute`, `dimension.time`, `measure.aggregate`,\n`measure.ratio`, `measure.derived`, `segment.filter`) — hunt a hand-written `GROUP BY` query\nor view with its own endpoint, a totals table assembled in application code, and a filter\nrestated in several dashboards. A report with a read-only `source.rdb @kind: view` is\nlowered to a SQL view by `meta migrate` and served as one read-only list route (rows past a\n10,000 cap answer `report_too_large`); the web client gets a list hook, never a grid or form.\nRust serves it from `service-routes`, paged like an entity list; the shared API tests do not\ncover that route yet.",
+      "hunt": "**`object.report`** (`dimension.attribute`, `dimension.time`, `measure.aggregate`,\n`measure.ratio`, `measure.derived`, `segment.filter`) — hunt a hand-written `GROUP BY` query\nor view with its own endpoint, a totals table assembled in application code, and a filter\nrestated in several dashboards. A report with a read-only `source.rdb @kind: view` is\nlowered to a SQL view by `meta migrate` and served as one read-only list route (rows past a\n10,000 cap answer `report_too_large`); the web client gets a list hook, never a grid or form.\nRust serves it from `service-routes`.",
       "layers": [
         "model",
         "api",
@@ -1703,7 +1703,8 @@
         "csharp",
         "java",
         "kotlin",
-        "python"
+        "python",
+        "rust"
       ],
       "types": [
         "object.report"
