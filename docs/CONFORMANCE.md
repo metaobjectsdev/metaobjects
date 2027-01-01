@@ -30,7 +30,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 26 |
 | [`fixtures/verify-conformance/`](../fixtures/verify-conformance/) | 45 |
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 |
-| [`fixtures/render-conformance/`](../fixtures/render-conformance/) | 45 |
+| [`fixtures/render-conformance/`](../fixtures/render-conformance/) | 48 |
 | [`fixtures/jinja-render-conformance/`](../fixtures/jinja-render-conformance/) (ADR-0061 — Jinja bodies render the same in jinja2 and nunjucks) | 36 |
 | [`fixtures/jinja-verify-conformance/`](../fixtures/jinja-verify-conformance/) (ADR-0061 — the payload check over a Jinja body) | 32 |
 | [`fixtures/extract-conformance/`](../fixtures/extract-conformance/) | 58 |
@@ -599,11 +599,11 @@ YAML 1.1 coercion guards (bool / null / hex in string contexts; bool in int and
 string-array contexts; numeric in enum contexts), reserved-as-attr, and a nested
 object in a map attribute.
 
-### `fixtures/render-conformance/` (45)
+### `fixtures/render-conformance/` (48)
 
-All 45 fixtures → [features/templates-and-payloads.md](features/templates-and-payloads.md)
+All 48 fixtures → [features/templates-and-payloads.md](features/templates-and-payloads.md)
 (render engine output section). 5 are end-to-end shape and escape examples (prompt / email /
-spreadsheet / CSV-injection escape / CSV numeric-literal exemption); 23 pin Mustache-engine
+spreadsheet / CSV-injection escape / CSV numeric-literal exemption); 26 pin Mustache-engine
 semantics — dotted-path lookup (including a shadowed prefix and a list's `length`), parent-context fallthrough, a present `null` hiding the outer value of the same name, falsy/empty-array/zero section behavior,
 inverted sections, nested partials, a comment tag beside a partial, standalone-tag whitespace
 stripping (including two standalone tags in a row, a standalone tag at the end of the file and an
@@ -1207,7 +1207,7 @@ shared input.
 ## Orphaned fixtures (tested but not yet documented)
 
 The fixtures in the nine corpora mapped above (metamodel 719 + yaml 26 + verify 45
-+ render 45 + persistence 76 + api-contract 308 + source-resolution 30 + scope 10 +
++ render 48 + persistence 76 + api-contract 308 + source-resolution 30 + scope 10 +
 dependency 55) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `api-field-names-conformance`, `shared-table-conformance`, `rules-check-conformance`, `renamed-from-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, `screen-map-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining
 corpora in the totals table gate tooling contracts (registry manifests, provider
