@@ -279,18 +279,6 @@ public readonly record struct ReportExportCell(string? Value, bool IsText);
         {
             var hasProvided = ProvidedJsonNames.Needed(ctx.Root);
             var fx = CSharpNaming.FrameworkPrefix(ctx.Config);
-            var providedDecl = hasProvided
-                ? $$"""
-
-    private static readonly {{fx}}System.Text.Json.JsonSerializerOptions CellJsonOptions = new()
-    {
-        TypeInfoResolver = new {{fx}}System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver
-        {
-            Modifiers = { {{ProvidedJsonNames.Ref(ctx.Config)}}.Apply },
-        },
-    };
-"""
-                : "";
             w.Text($$"""
     /// <summary>Start the CSV with a UTF-8 byte order mark. Flip it here, or regenerate with <c>CsvBom = true</c>.</summary>
     public static readonly bool ExportCsvBom = {{Literal(CsvBom)}};
@@ -300,7 +288,21 @@ public readonly record struct ReportExportCell(string? Value, bool IsText);
 
     /// <summary>Write a null field as an empty element carrying <c>xsi:nil="true"</c> (and declare <c>xmlns:xsi</c> on the root) instead of as a bare empty element.</summary>
     public static readonly bool XmlNil = {{Literal(XmlNulls == ReportExportXmlNulls.Nil)}};
-{{providedDecl}}
+""");
+            w.Blank();
+            if (hasProvided)
+            {
+                w.Text($$"""
+    private static readonly {{fx}}System.Text.Json.JsonSerializerOptions CellJsonOptions = new()
+    {
+        TypeInfoResolver = new {{fx}}System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver
+        {
+            Modifiers = { {{ProvidedJsonNames.Ref(ctx.Config)}}.Apply },
+        },
+    };
+""");
+            }
+            w.Text($$"""
     private const string XsiNamespace = "http://www.w3.org/2001/XMLSchema-instance";
 
     /// <summary>The wire form of a row property: currency as integer minor units, a date as <c>YYYY-MM-DD</c>, a timestamp as UTC with <c>Z</c>, {{(durations ? DurationDoc : "")}}a boolean as <c>true</c>/<c>false</c>, a null as null.</summary>

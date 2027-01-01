@@ -193,15 +193,13 @@ class ReportExportGenerator:
         w.line("#: Characters XML 1.0 cannot carry at all.")
         w.line('_XML_ILLEGAL = re.compile("[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\ufffe\\uffff]")')
         w.gap()
-        w.text(
-            r'''
-            @dataclass(frozen=True)
-            class ExportColumn:
-                name: str
-                kind: str  # "string" | "scalar" | "json"
-            ''' + ("    xml_name: str | None = None\n" if xml_names else "")
-        )
-        w.gap()
+        w.line("@dataclass(frozen=True)")
+        w.open("class ExportColumn:")
+        w.line("name: str")
+        w.line('kind: str  # "string" | "scalar" | "json"')
+        if xml_names:
+            w.line("xml_name: str | None = None")
+        w.dedent().gap()
         w.text(
             r'''
             def wire_text(value: Any) -> str:
@@ -251,35 +249,43 @@ class ReportExportGenerator:
             '''
         )
         w.gap()
-        write_xml = (
+        tag = "tag" if xml_names else "c.name"
+        w.open(
+            "def write_xml(root: str, columns: Sequence[ExportColumn], rows: Iterable[Mapping[str, Any]]) -> str:"
+        )
+        w.text(
             r'''
-            def write_xml(root: str, columns: Sequence[ExportColumn], rows: Iterable[Mapping[str, Any]]) -> str:
-                """``<Root><row><field>value</field>...</row>...</Root>``: no declaration, no indentation."""
-                nil = EXPORT_XML_NULLS == "nil"
-                out = [f"<{root}" + (f" xmlns:xsi={quoteattr(XSI_NAMESPACE)}" if nil else "")]
-                body: list[str] = []
-                for row in rows:
-                    body.append("<row>")
-                    for c in columns:
-                        value = row.get(c.name)
-                        if value is None:
-                            body.append(f'<{c.name} xsi:nil="true"/>' if nil else f"<{c.name}/>")
-                        else:
-                            body.append(f"<{c.name}>{xml_text(wire_text(value))}</{c.name}>")
-                    body.append("</row>")
-                if body:
-                    out.append(">" + "".join(body) + f"</{root}>")
-                else:
-                    out.append("/>")
-                return "".join(out)
+            """``<Root><row><field>value</field>...</row>...</Root>``: no declaration, no indentation."""
+            nil = EXPORT_XML_NULLS == "nil"
+            out = [f"<{root}" + (f" xmlns:xsi={quoteattr(XSI_NAMESPACE)}" if nil else "")]
+            body: list[str] = []
             '''
         )
+        w.open("for row in rows:")
+        w.line('body.append("<row>")')
+        w.open("for c in columns:")
         if xml_names:
-            line = "value = row.get(c.name)\n"
-            write_xml = write_xml.replace("{c.name}", "{tag}").replace(
-                line, f"tag = c.xml_name or c.name\n{' ' * 24}{line}"
-            )
-        w.text(write_xml)
+            w.line("tag = c.xml_name or c.name")
+        w.line("value = row.get(c.name)")
+        w.open("if value is None:")
+        w.line(
+            f"""body.append(f'<{{{tag}}} xsi:nil="true"/>' if nil else f"<{{{tag}}}/>")"""
+        )
+        w.dedent().open("else:")
+        w.line(f'body.append(f"<{{{tag}}}>{{xml_text(wire_text(value))}}</{{{tag}}}>")')
+        w.dedent().dedent()
+        w.line('body.append("</row>")')
+        w.dedent()
+        w.text(
+            r'''
+            if body:
+                out.append(">" + "".join(body) + f"</{root}>")
+            else:
+                out.append("/>")
+            return "".join(out)
+            '''
+        )
+        w.dedent()
         return w.to_string()
 
     def render_report(

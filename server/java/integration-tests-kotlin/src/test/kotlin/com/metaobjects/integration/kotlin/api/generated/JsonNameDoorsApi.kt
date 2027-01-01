@@ -211,7 +211,12 @@ class JsonNameDoorsApi(dir: Path, private val corpus: JsonNode, unknownFields: S
         return mapper.readTree(route.sampleBodyJson()).fieldNames().asSequence().toList()
     }
 
-    override fun close() = host.close()
+    /** The default database is one for the whole process: left set, every later suite would write to this one. */
+    override fun close() {
+        host.close()
+        TransactionManager.defaultDatabase = null
+        TransactionManager.closeAndUnregister(database)
+    }
 
     // ---- the database, by column ---------------------------------------------------------------
 

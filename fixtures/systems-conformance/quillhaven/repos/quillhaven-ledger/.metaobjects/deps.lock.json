@@ -3,7 +3,7 @@
   "dependencies": {
     "larkspur-pay": {
       "version": "1.0.0",
-      "metamodelVersion": "1.4",
+      "metamodelVersion": "1.5",
       "artifact": "larkspur-pay.metaobjects.json",
       "integrity": "sha256-7f47901a149a58a6312b1011362732bf9bc4deebaeb95de37c7d27906d0f6bed",
       "packages": [
@@ -23,7 +23,7 @@
     },
     "quillhaven-common": {
       "version": "1.0.0",
-      "metamodelVersion": "1.4",
+      "metamodelVersion": "1.5",
       "artifact": "quillhaven-common.metaobjects.json",
       "integrity": "sha256-a7dc465c22e8ef035f2f555c100d9bf69c63d70f223ce06a3f45581b8f2a50ff",
       "packages": [
@@ -45,7 +45,7 @@
     },
     "quillhaven-parcels-api": {
       "version": "1.0.0",
-      "metamodelVersion": "1.4",
+      "metamodelVersion": "1.5",
       "artifact": "quillhaven-parcels-api.metaobjects.json",
       "integrity": "sha256-d304c3f00b1aa6026a1f97dad4a9ba3a56e07ac3b7b938ad63ed91a5a826497e",
       "packages": [

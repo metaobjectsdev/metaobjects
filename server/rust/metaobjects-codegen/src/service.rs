@@ -238,91 +238,99 @@ pub fn cargo_toml(s: &ServicePackage) -> String {
 // ---- model_names.rs --------------------------------------------------------------------------
 
 /// The one conversion every table of `model_names.rs` goes through.
-const MODEL_NAMES_RS: &str = r#"//! The model's names for what the policy and the event hook are handed (ADR-0079): a row and an
-//! input are written under their JSON names, and hand-written code reads the model's.
+fn model_names_conversion(w: &mut CodeWriter) {
+    w.text(
+        r#"
+        //! The model's names for what the policy and the event hook are handed (ADR-0079): a row and an
+        //! input are written under their JSON names, and hand-written code reads the model's.
 
-#![allow(dead_code)]
+        #![allow(dead_code)]
 
-use serde::Serialize;
-use serde_json::Value;
+        use serde::Serialize;
+        use serde_json::Value;
 
-/// One type: each member whose name differs, or that holds a type with such a member, as its JSON
-/// name, its model name and what it holds.
-pub(crate) struct Names(&'static [(&'static str, &'static str, Held)]);
+        /// One type: each member whose name differs, or that holds a type with such a member, as its JSON
+        /// name, its model name and what it holds.
+        pub(crate) struct Names(&'static [(&'static str, &'static str, Held)]);
 
-/// What a member holds: a value, one object or a list of them, or a map of them.
-pub(crate) enum Held {
-    Plain,
-    Object(&'static Names),
-    Map(&'static Names),
-}
-
-impl Names {
-    /// `value` as JSON, under the model's names.
-    pub(crate) fn of<T: Serialize>(&self, value: &T) -> Value {
-        self.rename(serde_json::to_value(value).unwrap_or(Value::Null))
-    }
-
-    /// A new value, not a renaming in place: two members may exchange their names.
-    fn rename(&self, value: Value) -> Value {
-        match value {
-            Value::Array(items) => items.into_iter().map(|item| self.rename(item)).collect(),
-            Value::Object(members) => members
-                .into_iter()
-                .map(|(key, held)| self.member(key, held))
-                .collect::<serde_json::Map<_, _>>()
-                .into(),
-            other => other,
+        /// What a member holds: a value, one object or a list of them, or a map of them.
+        pub(crate) enum Held {
+            Plain,
+            Object(&'static Names),
+            Map(&'static Names),
         }
-    }
 
-    fn member(&self, key: String, value: Value) -> (String, Value) {
-        let Some((_, model, held)) = self.0.iter().find(|(json, ..)| *json == key) else {
-            return (key, value);
-        };
-        let value = match held {
-            Held::Plain => value,
-            Held::Object(of) => of.rename(value),
-            // The keys of a map are data and stay.
-            Held::Map(of) => match value {
-                Value::Object(entries) => entries
-                    .into_iter()
-                    .map(|(key, item)| (key, of.rename(item)))
-                    .collect::<serde_json::Map<_, _>>()
-                    .into(),
-                other => other,
-            },
-        };
-        (model.to_string(), value)
-    }
-}
-"#;
+        impl Names {
+            /// `value` as JSON, under the model's names.
+            pub(crate) fn of<T: Serialize>(&self, value: &T) -> Value {
+                self.rename(serde_json::to_value(value).unwrap_or(Value::Null))
+            }
 
-fn model_names_table(t: &ModelNames) -> String {
-    let mut out = format!(
-        "#[rustfmt::skip]\npub(crate) static {}: Names = Names(&[\n",
-        t.name
+            /// A new value, not a renaming in place: two members may exchange their names.
+            fn rename(&self, value: Value) -> Value {
+                match value {
+                    Value::Array(items) => items.into_iter().map(|item| self.rename(item)).collect(),
+                    Value::Object(members) => members
+                        .into_iter()
+                        .map(|(key, held)| self.member(key, held))
+                        .collect::<serde_json::Map<_, _>>()
+                        .into(),
+                    other => other,
+                }
+            }
+
+            fn member(&self, key: String, value: Value) -> (String, Value) {
+                let Some((_, model, held)) = self.0.iter().find(|(json, ..)| *json == key) else {
+                    return (key, value);
+                };
+                let value = match held {
+                    Held::Plain => value,
+                    Held::Object(of) => of.rename(value),
+                    // The keys of a map are data and stay.
+                    Held::Map(of) => match value {
+                        Value::Object(entries) => entries
+                            .into_iter()
+                            .map(|(key, item)| (key, of.rename(item)))
+                            .collect::<serde_json::Map<_, _>>()
+                            .into(),
+                        other => other,
+                    },
+                };
+                (model.to_string(), value)
+            }
+        }
+        "#,
     );
+}
+
+fn model_names_table(w: &mut CodeWriter, t: &ModelNames) {
+    w.line("#[rustfmt::skip]");
+    w.open(format!("pub(crate) static {}: Names = Names(&[", t.name));
     for m in &t.members {
         let held = match &m.held {
             ModelHeld::Plain => "Held::Plain".to_string(),
             ModelHeld::Object(of) => format!("Held::Object(&{of})"),
             ModelHeld::Map(of) => format!("Held::Map(&{of})"),
         };
-        out.push_str(&format!(
-            "    ({}, {}, {held}),\n",
-            literal(&m.json_name),
-            literal(&m.model)
-        ));
+        let (json, model) = (literal(&m.json_name), literal(&m.model));
+        w.line(format!("({json}, {model}, {held}),"));
     }
-    out.push_str("]);\n");
-    out
+    w.close("]);");
 }
 
 /// The shipped [`ServiceParts::model_names_file`].
 pub fn model_names_file(s: &ServicePackage) -> String {
-    let mut items = vec![MODEL_NAMES_RS.to_string()];
-    items.extend(s.model_names.iter().map(model_names_table));
+    let written = |build: &dyn Fn(&mut CodeWriter)| {
+        let mut w = CodeWriter::new();
+        build(&mut w);
+        w.finish().expect("an item closes every block")
+    };
+    let mut items = vec![written(&model_names_conversion)];
+    items.extend(
+        s.model_names
+            .iter()
+            .map(|t| written(&|w| model_names_table(w, t))),
+    );
     file(BANNER, &items)
 }
 
