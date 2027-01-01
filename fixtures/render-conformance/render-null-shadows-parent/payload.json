@@ -1,0 +1,11 @@
+{
+  "title": "Outer",
+  "owner": { "name": "OuterOwner" },
+  "items": [
+    { "label": "null-inner", "title": null, "owner": null },
+    { "label": "filled-inner", "title": "Inner", "owner": { "name": "InnerOwner" } },
+    { "label": "absent-inner" },
+    { "label": "null-leaf", "title": null, "owner": { "name": null } }
+  ],
+  "nested": { "title": null }
+}

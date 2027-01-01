@@ -218,8 +218,11 @@ public static class PayloadAccessors
                 value = dict[key];
                 return true;
             case TypedView view:
-                if (ViewLookup(view, key, false) is { } found) { value = found; return true; }
-                if (view.Target.GetType().GetMember(key, PublicInstance).Length > 0) return true;
+                if (ViewLookup(view, key, false) is { } found)
+                {
+                    value = found is Renderer.ResolvedNull ? null : found;
+                    return true;
+                }
                 return false;
             case Delegate or System.Dynamic.IDynamicMetaObjectProvider:
                 return true;
@@ -249,7 +252,7 @@ public static class PayloadAccessors
         if (OwnMember(view.Target, key, ignoreCase) is { } own) return Derive(own, view.Depth + 1, null);
         var flags = ignoreCase ? PublicInstance | System.Reflection.BindingFlags.IgnoreCase : PublicInstance;
         Type type = view.Target.GetType();
-        if (type.GetMember(key, flags).Length > 0) return null; // authored wins, even when null
+        if (HasOwnMember(type, key, flags)) return Renderer.ResolvedNull.Instance; // authored wins, even when null
         if (key == LastAccessor) return view.Last;
         if (!key.StartsWith(HasPrefix, StringComparison.Ordinal) || key.Length == HasPrefix.Length) return null;
         string rest = key.Substring(HasPrefix.Length);
@@ -265,5 +268,20 @@ public static class PayloadAccessors
             if (AccessorValue(read) is { } derived) return derived;
         }
         return null;
+    }
+
+    private static bool HasOwnMember(Type type, string key, System.Reflection.BindingFlags flags)
+    {
+        foreach (var member in type.GetMember(key, flags))
+        {
+            switch (member)
+            {
+                case System.Reflection.PropertyInfo p when p.CanRead && p.GetIndexParameters().Length == 0:
+                case System.Reflection.FieldInfo:
+                case System.Reflection.MethodInfo m when m.GetParameters().Length == 0 && m.ReturnType != typeof(void):
+                    return true;
+            }
+        }
+        return false;
     }
 }
