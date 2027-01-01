@@ -64,4 +64,37 @@ class RenderTest {
             }
         }
     }
+
+    @Test fun `render builder null inner field hides outer field of same name`() {
+        val out = render {
+            template = """
+                {{#items}}
+                {{label}}: val=[{{title}}] sec=[{{#title}}yes{{/title}}] inv=[{{^title}}no{{/title}}] dot=[{{owner.name}}] dotsec=[{{#owner.name}}yes{{/owner.name}}] dotinv=[{{^owner.name}}no{{/owner.name}}]
+                {{/items}}
+                {{#nested}}
+                nested: val=[{{title}}] sec=[{{#title}}yes{{/title}}] inv=[{{^title}}no{{/title}}]
+                {{/nested}}
+            """.trimIndent() + "\n"
+            payload = mapOf(
+                "title" to "Outer",
+                "owner" to mapOf("name" to "OuterOwner"),
+                "items" to listOf(
+                    mapOf("label" to "null-inner", "title" to null, "owner" to null),
+                    mapOf("label" to "filled-inner", "title" to "Inner", "owner" to mapOf("name" to "InnerOwner")),
+                    mapOf("label" to "absent-inner"),
+                    mapOf("label" to "null-leaf", "title" to null, "owner" to mapOf("name" to null)),
+                ),
+                "nested" to mapOf("title" to null),
+            )
+            provider = InMemoryProvider(emptyMap())
+        }
+        assertEquals(
+            "null-inner: val=[] sec=[] inv=[no] dot=[OuterOwner] dotsec=[yes] dotinv=[]\n" +
+                "filled-inner: val=[Inner] sec=[yes] inv=[] dot=[InnerOwner] dotsec=[yes] dotinv=[]\n" +
+                "absent-inner: val=[Outer] sec=[yes] inv=[] dot=[OuterOwner] dotsec=[yes] dotinv=[]\n" +
+                "null-leaf: val=[] sec=[] inv=[no] dot=[] dotsec=[] dotinv=[no]\n" +
+                "nested: val=[] sec=[] inv=[no]\n",
+            out,
+        )
+    }
 }

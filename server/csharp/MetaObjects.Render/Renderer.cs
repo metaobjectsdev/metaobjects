@@ -67,17 +67,17 @@ public static class Renderer
     private static (StubbleVisitorRenderer Engine, ParsedTemplates Parsed) BuildEngine(string format)
     {
         var escaper = Escapers.For(format);
-        // Every list the view carries is a List<object?> (see PayloadAccessors.Derive). A list's
-        // `length` is a property to a JavaScript read, so the engine answers it here.
-        var elementAt = RendererSettingsDefaults.DefaultValueGetters()[typeof(System.Collections.IList)];
         var parsed = new ParsedTemplates();
         var engine = new StubbleBuilder()
             .Configure(settings => settings
                 .SetMustacheParser(parsed)
                 .SetEncodingFunction(v => escaper(v))
                 .AddValueGetter(PayloadAccessors.ViewType, PayloadAccessors.ViewLookup)
-                .AddValueGetter(typeof(List<object?>), (value, key, ignoreCase) =>
-                    key == LengthProperty ? ((System.Collections.IList)value).Count : elementAt(value, key, ignoreCase))
+                .AddValueGetter(typeof(Dictionary<string, object?>), DictionaryGetter)
+                .AddValueGetter(typeof(IDictionary<string, object>), DictionaryGetter)
+                .AddValueGetter(typeof(IDictionary), DictionaryGetter)
+                .AddValueGetter(typeof(List<object?>), ListGetter)
+                .AddValueGetter(typeof(IList), ListGetter)
                 .AddValueGetter(typeof(object), WholePathGetter)
                 .AddTruthyCheck<ResolvedNull>(_ => false))
             .Build();
@@ -208,7 +208,7 @@ public static class Renderer
 
     private static bool IsFalsy(object? v) => v switch
     {
-        null => true,
+        null or ResolvedNull => true,
         bool b => !b,
         string s => s.Length == 0,
         // JavaScript falsiness, as mustache.js reads it: 0 and NaN are falsy.
@@ -265,9 +265,7 @@ public static class Renderer
                 value = items.Count;
                 return true;
             }
-            if (int.TryParse(key, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int index)
-                && index.ToString(System.Globalization.CultureInfo.InvariantCulture) == key
-                && index < items.Count)
+            if (TryArrayIndex(key, items.Count, out int index))
             {
                 value = items[index];
                 return true;
@@ -275,6 +273,11 @@ public static class Renderer
         }
         return false;
     }
+
+    private static bool TryArrayIndex(string key, int count, out int index) =>
+        int.TryParse(key, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out index)
+        && index.ToString(System.Globalization.CultureInfo.InvariantCulture) == key
+        && index < count;
 
     private static readonly RendererSettingsDefaults.ValueGetterDelegate DynamicMember =
         RendererSettingsDefaults.DefaultValueGetters()[typeof(System.Dynamic.IDynamicMetaObjectProvider)];
@@ -313,6 +316,35 @@ public static class Renderer
     private static readonly RendererSettingsDefaults.ValueGetterDelegate ObjectMember =
         RendererSettingsDefaults.DefaultValueGetters()[typeof(object)];
 
+    private static object? DictionaryGetter(object value, string key, bool ignoreCase)
+    {
+        if (key.IndexOf(PathSeparator) >= 0) return null; // WholePathGetter resolves dotted paths
+        if (!ignoreCase && value is IDictionary<string, object?> typed)
+            return typed.TryGetValue(key, out object? found) ? found ?? ResolvedNull.Instance : null;
+        if (value is IDictionary dict)
+        {
+            if (!ignoreCase)
+                return dict.Contains(key) ? dict[key] ?? ResolvedNull.Instance : null;
+            foreach (DictionaryEntry entry in dict)
+            {
+                if (entry.Key is string k && string.Equals(k, key, StringComparison.OrdinalIgnoreCase))
+                    return entry.Value ?? ResolvedNull.Instance;
+            }
+        }
+        return null;
+    }
+
+    // Every list the view carries is a List<object?> (see PayloadAccessors.Derive). A list's
+    // `length` and canonical element indices are properties to a JavaScript read, and a null
+    // element stops the outward context walk.
+    private static object? ListGetter(object value, string key, bool ignoreCase)
+    {
+        if (key.IndexOf(PathSeparator) >= 0) return null; // WholePathGetter resolves dotted paths
+        var list = (IList)value;
+        if (key == LengthProperty) return list.Count;
+        return TryArrayIndex(key, list.Count, out int index) ? list[index] ?? ResolvedNull.Instance : null;
+    }
+
     private static object? WholePathGetter(object value, string key, bool ignoreCase)
     {
         if (key.IndexOf(PathSeparator) < 0) return ObjectMember(value, key, ignoreCase);
@@ -320,10 +352,10 @@ public static class Renderer
         return found ?? ResolvedNull.Instance;
     }
 
-    /// <summary>A whole path that resolved to a present null. Stubble reads a null from a getter as
-    /// "not here" and moves on to the next context out; mustache.js stops at the context where the path
-    /// resolved, so the null is handed over as this marker, which renders empty and is falsy.</summary>
-    private sealed class ResolvedNull
+    /// <summary>A lookup that resolved to a present null. Stubble reads a null from a getter as
+    /// "not here" and moves on to the next context out; mustache.js stops at the context where the
+    /// name resolved, so the null is handed over as this marker, which renders empty and is falsy.</summary>
+    internal sealed class ResolvedNull
     {
         internal static readonly ResolvedNull Instance = new();
         public override string ToString() => "";

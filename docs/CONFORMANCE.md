@@ -135,7 +135,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | `reference-source-conformance/` | all 6 | all 6 | all 6 | all 6 | all 6 | all 6 |
 | `registry-conformance/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
 | `renamed-from-check-conformance/` | all 13 | all 13 | all 13 | all 13 | all 13 | all 13 |
-| `render-conformance/` | all 29 | all 29 | all 29 | 26 of 29 | all 29 | 26 of 29 |
+| `render-conformance/` | all 30 | all 30 | all 30 | 27 of 30 | all 30 | 27 of 30 |
 | `requirement-check-conformance/` | all 67 | all 67 | all 67 | all 67 | all 67 | all 67 |
 | `requirement-test-identity-conformance/` | all 27 | all 27 | all 27 | all 27 | all 27 | all 27 |
 | `response-verify-conformance/` | all 7 | all 7 | all 7 | all 7 | all 7 | all 7 |
@@ -594,12 +594,12 @@ YAML 1.1 coercion guards (bool / null / hex in string contexts; bool in int and
 string-array contexts; numeric in enum contexts), reserved-as-attr, and a nested
 object in a map attribute.
 
-### `fixtures/render-conformance/` (26)
+### `fixtures/render-conformance/` (30)
 
-All 26 fixtures → [features/templates-and-payloads.md](features/templates-and-payloads.md)
+All 30 fixtures → [features/templates-and-payloads.md](features/templates-and-payloads.md)
 (render engine output section). 5 are end-to-end shape and escape examples (prompt / email /
-spreadsheet / CSV-injection escape / CSV numeric-literal exemption); 19 pin Mustache-engine
-semantics — dotted-path lookup (including a shadowed prefix and a list's `length`), parent-context fallthrough, falsy/empty-array/zero section behavior,
+spreadsheet / CSV-injection escape / CSV numeric-literal exemption); 23 pin Mustache-engine
+semantics — dotted-path lookup (including a shadowed prefix and a list's `length`), parent-context fallthrough, a present `null` hiding the outer value of the same name, falsy/empty-array/zero section behavior,
 inverted sections, nested partials, a comment tag beside a partial, standalone-tag whitespace
 stripping (including two standalone tags in a row, a standalone tag at the end of the file and an
 indented standalone tag, which shared docs templates rely on), raw-HTML bypass, trailing-newline preservation, unicode multibyte handling, the derived

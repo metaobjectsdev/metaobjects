@@ -1,0 +1,5 @@
+null-inner: val=[] sec=[] inv=[no] dot=[OuterOwner] dotsec=[yes] dotinv=[]
+filled-inner: val=[Inner] sec=[yes] inv=[] dot=[InnerOwner] dotsec=[yes] dotinv=[]
+absent-inner: val=[Outer] sec=[yes] inv=[] dot=[OuterOwner] dotsec=[yes] dotinv=[]
+null-leaf: val=[] sec=[] inv=[no] dot=[] dotsec=[] dotinv=[no]
+nested: val=[] sec=[] inv=[no]
