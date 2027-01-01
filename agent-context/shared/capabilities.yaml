@@ -2755,6 +2755,7 @@ noFeature:
     metamodel-docs/data: "What the one case in `expected` is written from."
     persistence-conformance/canonical: "The model and rows every stored-data case reads."
     template-output-render-conformance/templates: "The templates the cases beside it render."
+    real-apis-conformance: "Real published vendor API descriptions held as metadata; a cross-language property of the loader and the generators, not a feature an adopter builds or hunts for."
     conformance/docs-file-m2m: "No test reads it; it documents a page an earlier release wrote."
     conformance/template-doc-document: "No test reads it; it documents a page an earlier release wrote."
     conformance/template-doc-email: "No test reads it; it documents a page an earlier release wrote."

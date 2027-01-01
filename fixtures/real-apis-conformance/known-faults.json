@@ -1,0 +1,29 @@
+{
+ "$comment": "Faults this corpus proves are still present. Each line names the API, the language, the error, and one plain sentence. The test in every language checks that each of its own lines STILL fails, so whoever mends one must take its line out.",
+ "faults": [
+  {
+   "api": "calendar",
+   "language": "typescript",
+   "error": "TS2307: Cannot find module './ColorDefinition.js' or its corresponding type declarations.",
+   "note": "A shape reached only through a map is not written, so the file that maps to it is missing."
+  },
+  {
+   "api": "calendar",
+   "language": "typescript",
+   "error": "TS2307: Cannot find module './FreeBusyCalendar.js' or its corresponding type declarations.",
+   "note": "A shape reached only through a map is not written, so the file that maps to it is missing."
+  },
+  {
+   "api": "calendar",
+   "language": "typescript",
+   "error": "TS2307: Cannot find module './FreeBusyGroup.js' or its corresponding type declarations.",
+   "note": "A shape reached only through a map is not written, so the file that maps to it is missing."
+  },
+  {
+   "api": "stripe",
+   "language": "typescript",
+   "error": "TS2307: Cannot find module './CurrencyOption.js' or its corresponding type declarations.",
+   "note": "A shape reached only through a map is not written, so the file that maps to it is missing."
+  }
+ ]
+}

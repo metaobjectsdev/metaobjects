@@ -11,6 +11,7 @@
   "metamodel-docs/data",
   "persistence-conformance/canonical",
   "template-output-render-conformance/templates",
+  "real-apis-conformance",
   "conformance/docs-file-m2m",
   "conformance/template-doc-document",
   "conformance/template-doc-email"

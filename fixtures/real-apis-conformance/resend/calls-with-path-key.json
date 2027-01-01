@@ -1,0 +1,62 @@
+{
+ "metadata.root": {
+  "package": "vendor::resend",
+  "children": [
+   {
+    "api.operational": {
+     "name": "Resend",
+     "children": [
+      {
+       "operation.query": {
+        "name": "emailsGet",
+        "@public": true,
+        "@inputRef": "EmailsGetRequest",
+        "@outputRef": "Email",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "GET",
+           "@path": "/emails/{email_id}"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operation.command": {
+        "name": "emailsUpdate",
+        "@public": true,
+        "@inputRef": "EmailsUpdateRequest",
+        "@outputRef": "UpdateEmailResponse",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "PATCH",
+           "@path": "/emails/{email_id}"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operation.query": {
+        "name": "domainsGet",
+        "@public": true,
+        "@inputRef": "DomainsGetRequest",
+        "@outputRef": "Domain",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "GET",
+           "@path": "/domains/{domain_id}"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

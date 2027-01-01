@@ -1,0 +1,94 @@
+{
+ "metadata.root": {
+  "package": "vendor::gmail",
+  "children": [
+   {
+    "api.operational": {
+     "name": "Gmail",
+     "children": [
+      {
+       "operation.query": {
+        "name": "usersMessagesGet",
+        "@public": true,
+        "@inputRef": "UsersMessagesGetRequest",
+        "@outputRef": "Message",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "GET",
+           "@path": "/gmail/v1/users/{userId}/messages/{id}"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operation.query": {
+        "name": "usersMessagesList",
+        "@public": true,
+        "@inputRef": "UsersMessagesListRequest",
+        "@outputRef": "ListMessagesResponse",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "GET",
+           "@path": "/gmail/v1/users/{userId}/messages"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operation.command": {
+        "name": "usersMessagesSend",
+        "@public": true,
+        "@inputRef": "UsersMessagesSendRequest",
+        "@outputRef": "Message",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "POST",
+           "@path": "/gmail/v1/users/{userId}/messages/send"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operation.command": {
+        "name": "usersSettingsCseKeypairsEnable",
+        "@public": true,
+        "@inputRef": "UsersSettingsCseKeypairsEnableRequest",
+        "@outputRef": "CseKeyPair",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "POST",
+           "@path": "/gmail/v1/users/{userId}/settings/cse/keypairs/{keyPairId}:enable"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operation.query": {
+        "name": "usersSettingsFiltersList",
+        "@public": true,
+        "@inputRef": "UsersSettingsFiltersListRequest",
+        "@outputRef": "ListFiltersResponse",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "GET",
+           "@path": "/gmail/v1/users/{userId}/settings/filters"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

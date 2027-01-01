@@ -1,0 +1,4731 @@
+{
+ "metadata.root": {
+  "package": "vendor::github",
+  "children": [
+   {
+    "object.value": {
+     "name": "SimpleUser",
+     "children": [
+      {
+       "field.string": {
+        "name": "name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "email"
+       }
+      },
+      {
+       "field.string": {
+        "name": "login",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "avatar_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "gravatar_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "html_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "followers_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "following_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "gists_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "starred_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "subscriptions_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "organizations_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "repos_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "events_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "received_events_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "site_admin",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "starred_at"
+       }
+      },
+      {
+       "field.string": {
+        "name": "user_view_type"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "NullableSimpleUser",
+     "children": [
+      {
+       "field.string": {
+        "name": "name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "email"
+       }
+      },
+      {
+       "field.string": {
+        "name": "login",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "avatar_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "gravatar_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "html_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "followers_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "following_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "gists_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "starred_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "subscriptions_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "organizations_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "repos_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "events_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "received_events_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "site_admin",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "starred_at"
+       }
+      },
+      {
+       "field.string": {
+        "name": "user_view_type"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "Repository",
+     "children": [
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "full_name",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "license",
+        "@objectRef": "NullableLicenseSimple",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "forks",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "permissions",
+        "@objectRef": "RepositoryPermissions"
+       }
+      },
+      {
+       "field.object": {
+        "name": "owner",
+        "@objectRef": "SimpleUser",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "private",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "html_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "description",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "fork",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "archive_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "assignees_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "blobs_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "branches_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "collaborators_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "comments_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "commits_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "compare_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "contents_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "contributors_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "deployments_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "downloads_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "events_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "forks_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "git_commits_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "git_refs_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "git_tags_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "git_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "issue_comment_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "issue_events_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "issues_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "keys_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "labels_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "languages_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "merges_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "milestones_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "notifications_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "pulls_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "releases_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "ssh_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "stargazers_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "statuses_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "subscribers_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "subscription_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "tags_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "teams_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "trees_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "clone_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "mirror_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "hooks_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "svn_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "homepage",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "language",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "forks_count",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "stargazers_count",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "watchers_count",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "size",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "default_branch",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "open_issues_count",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "is_template"
+       }
+      },
+      {
+       "field.string": {
+        "name": "topics",
+        "isArray": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "has_issues",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "has_projects",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "has_wiki",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "has_pages",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "has_downloads",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "has_discussions"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "has_pull_requests"
+       }
+      },
+      {
+       "field.string": {
+        "name": "pull_request_creation_policy"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "archived",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "disabled",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "visibility"
+       }
+      },
+      {
+       "field.string": {
+        "name": "pushed_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "created_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "updated_at",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "allow_rebase_merge"
+       }
+      },
+      {
+       "field.string": {
+        "name": "temp_clone_token"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "allow_squash_merge"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "allow_auto_merge"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "delete_branch_on_merge"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "allow_update_branch"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "use_squash_pr_title_as_default"
+       }
+      },
+      {
+       "field.string": {
+        "name": "squash_merge_commit_title"
+       }
+      },
+      {
+       "field.string": {
+        "name": "squash_merge_commit_message"
+       }
+      },
+      {
+       "field.string": {
+        "name": "merge_commit_title"
+       }
+      },
+      {
+       "field.string": {
+        "name": "merge_commit_message"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "allow_merge_commit"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "allow_forking"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "web_commit_signoff_required"
+       }
+      },
+      {
+       "field.long": {
+        "name": "open_issues",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "watchers",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "master_branch"
+       }
+      },
+      {
+       "field.string": {
+        "name": "starred_at"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "anonymous_access_enabled"
+       }
+      },
+      {
+       "field.object": {
+        "name": "code_search_index_status",
+        "@objectRef": "RepositoryCodeSearchIndexStatus"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "NullableLicenseSimple",
+     "children": [
+      {
+       "field.string": {
+        "name": "key",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "spdx_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "html_url"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "RepositoryPermissions",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "admin",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "pull",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "triage"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "push",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "maintain"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "RepositoryCodeSearchIndexStatus",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "lexical_search_ok"
+       }
+      },
+      {
+       "field.string": {
+        "name": "lexical_commit_sha"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "SimpleRepository",
+     "children": [
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "full_name",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "owner",
+        "@objectRef": "SimpleUser",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "private",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "html_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "description",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "fork",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "archive_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "assignees_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "blobs_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "branches_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "collaborators_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "comments_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "commits_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "compare_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "contents_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "contributors_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "deployments_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "downloads_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "events_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "forks_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "git_commits_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "git_refs_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "git_tags_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "issue_comment_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "issue_events_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "issues_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "keys_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "labels_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "languages_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "merges_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "milestones_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "notifications_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "pulls_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "releases_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "stargazers_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "statuses_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "subscribers_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "subscription_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "tags_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "teams_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "trees_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "hooks_url",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "GistSimple",
+     "children": [
+      {
+       "field.object": {
+        "name": "forks",
+        "@objectRef": "GistSimpleForksItem",
+        "isArray": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "history",
+        "@objectRef": "GistHistory",
+        "isArray": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "fork_of",
+        "@objectRef": "GistSimpleForkOf"
+       }
+      },
+      {
+       "field.string": {
+        "name": "url"
+       }
+      },
+      {
+       "field.string": {
+        "name": "forks_url"
+       }
+      },
+      {
+       "field.string": {
+        "name": "commits_url"
+       }
+      },
+      {
+       "field.string": {
+        "name": "id"
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id"
+       }
+      },
+      {
+       "field.string": {
+        "name": "git_pull_url"
+       }
+      },
+      {
+       "field.string": {
+        "name": "git_push_url"
+       }
+      },
+      {
+       "field.string": {
+        "name": "html_url"
+       }
+      },
+      {
+       "field.map": {
+        "name": "files",
+        "@objectRef": "GistSimpleFilesValue"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "public"
+       }
+      },
+      {
+       "field.string": {
+        "name": "created_at"
+       }
+      },
+      {
+       "field.string": {
+        "name": "updated_at"
+       }
+      },
+      {
+       "field.string": {
+        "name": "description"
+       }
+      },
+      {
+       "field.long": {
+        "name": "comments"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "comments_enabled"
+       }
+      },
+      {
+       "field.string": {
+        "name": "user"
+       }
+      },
+      {
+       "field.string": {
+        "name": "comments_url"
+       }
+      },
+      {
+       "field.object": {
+        "name": "owner",
+        "@objectRef": "SimpleUser"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "truncated"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "GistSimpleForksItem",
+     "children": [
+      {
+       "field.string": {
+        "name": "id"
+       }
+      },
+      {
+       "field.string": {
+        "name": "url"
+       }
+      },
+      {
+       "field.object": {
+        "name": "user",
+        "@objectRef": "PublicUser"
+       }
+      },
+      {
+       "field.string": {
+        "name": "created_at"
+       }
+      },
+      {
+       "field.string": {
+        "name": "updated_at"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PublicUser",
+     "children": [
+      {
+       "field.string": {
+        "name": "login",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "user_view_type"
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "avatar_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "gravatar_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "html_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "followers_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "following_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "gists_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "starred_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "subscriptions_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "organizations_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "repos_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "events_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "received_events_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "site_admin",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "company",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "blog",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "location",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "email",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "notification_email"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "hireable",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "bio",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "twitter_username"
+       }
+      },
+      {
+       "field.long": {
+        "name": "public_repos",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "public_gists",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "followers",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "following",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "created_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "updated_at",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "plan",
+        "@objectRef": "PublicUserPlan"
+       }
+      },
+      {
+       "field.long": {
+        "name": "private_gists"
+       }
+      },
+      {
+       "field.long": {
+        "name": "total_private_repos"
+       }
+      },
+      {
+       "field.long": {
+        "name": "owned_private_repos"
+       }
+      },
+      {
+       "field.long": {
+        "name": "disk_usage"
+       }
+      },
+      {
+       "field.long": {
+        "name": "collaborators"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PublicUserPlan",
+     "children": [
+      {
+       "field.long": {
+        "name": "collaborators",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "space",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "private_repos",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "GistHistory",
+     "children": [
+      {
+       "field.object": {
+        "name": "user",
+        "@objectRef": "NullableSimpleUser"
+       }
+      },
+      {
+       "field.string": {
+        "name": "version"
+       }
+      },
+      {
+       "field.string": {
+        "name": "committed_at"
+       }
+      },
+      {
+       "field.object": {
+        "name": "change_status",
+        "@objectRef": "GistHistoryChangeStatus"
+       }
+      },
+      {
+       "field.string": {
+        "name": "url"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "GistHistoryChangeStatus",
+     "children": [
+      {
+       "field.long": {
+        "name": "total"
+       }
+      },
+      {
+       "field.long": {
+        "name": "additions"
+       }
+      },
+      {
+       "field.long": {
+        "name": "deletions"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "GistSimpleForkOf",
+     "children": [
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "forks_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "commits_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "git_pull_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "git_push_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "html_url",
+        "@required": true
+       }
+      },
+      {
+       "field.map": {
+        "name": "files",
+        "@objectRef": "GistSimpleForkOfFilesValue",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "public",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "created_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "updated_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "description",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "comments",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "comments_enabled"
+       }
+      },
+      {
+       "field.object": {
+        "name": "user",
+        "@objectRef": "NullableSimpleUser",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "comments_url",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "owner",
+        "@objectRef": "NullableSimpleUser"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "truncated"
+       }
+      },
+      {
+       "field.string": {
+        "name": "forks",
+        "@dbColumnType": "jsonb",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "history",
+        "@dbColumnType": "jsonb",
+        "isArray": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "GistSimpleForkOfFilesValue",
+     "children": [
+      {
+       "field.string": {
+        "name": "filename"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type"
+       }
+      },
+      {
+       "field.string": {
+        "name": "language"
+       }
+      },
+      {
+       "field.string": {
+        "name": "raw_url"
+       }
+      },
+      {
+       "field.long": {
+        "name": "size"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "GistSimpleFilesValue",
+     "children": [
+      {
+       "field.string": {
+        "name": "filename"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type"
+       }
+      },
+      {
+       "field.string": {
+        "name": "language"
+       }
+      },
+      {
+       "field.string": {
+        "name": "raw_url"
+       }
+      },
+      {
+       "field.long": {
+        "name": "size"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "truncated"
+       }
+      },
+      {
+       "field.string": {
+        "name": "content"
+       }
+      },
+      {
+       "field.string": {
+        "name": "encoding"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "GistsGetRequest",
+     "children": [
+      {
+       "field.string": {
+        "name": "gist_id",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "NullableMilestone",
+     "children": [
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "html_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "labels_url",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "number",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "state",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "title",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "description",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "creator",
+        "@objectRef": "NullableSimpleUser",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "open_issues",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "closed_issues",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "created_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "updated_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "closed_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "due_on",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "IssueType",
+     "children": [
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "description",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "color"
+       }
+      },
+      {
+       "field.string": {
+        "name": "created_at"
+       }
+      },
+      {
+       "field.string": {
+        "name": "updated_at"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "is_enabled"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "NullableIntegration",
+     "children": [
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "slug"
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "client_id"
+       }
+      },
+      {
+       "field.string": {
+        "name": "owner",
+        "@dbColumnType": "jsonb",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "description",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "external_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "html_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "created_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "updated_at",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "permissions",
+        "@objectRef": "NullableIntegrationPermissions",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "events",
+        "isArray": true,
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "installations_count"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "NullableIntegrationPermissions",
+     "children": [
+      {
+       "field.string": {
+        "name": "issues"
+       }
+      },
+      {
+       "field.string": {
+        "name": "checks"
+       }
+      },
+      {
+       "field.string": {
+        "name": "metadata"
+       }
+      },
+      {
+       "field.string": {
+        "name": "contents"
+       }
+      },
+      {
+       "field.string": {
+        "name": "deployments"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ReactionRollup",
+     "children": [
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "total_count",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "n1",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "laugh",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "confused",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "heart",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "hooray",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "eyes",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "rocket",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "SubIssuesSummary",
+     "children": [
+      {
+       "field.long": {
+        "name": "total",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "completed",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "percent_completed",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "NullableIssueComment",
+     "children": [
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "body"
+       }
+      },
+      {
+       "field.string": {
+        "name": "body_text"
+       }
+      },
+      {
+       "field.string": {
+        "name": "body_html"
+       }
+      },
+      {
+       "field.string": {
+        "name": "html_url",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "user",
+        "@objectRef": "NullableSimpleUser",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "created_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "updated_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "issue_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "author_association"
+       }
+      },
+      {
+       "field.object": {
+        "name": "performed_via_github_app",
+        "@objectRef": "NullableIntegration"
+       }
+      },
+      {
+       "field.object": {
+        "name": "reactions",
+        "@objectRef": "ReactionRollup"
+       }
+      },
+      {
+       "field.object": {
+        "name": "pin",
+        "@objectRef": "NullablePinnedIssueComment"
+       }
+      },
+      {
+       "field.object": {
+        "name": "minimized",
+        "@objectRef": "NullableIssueCommentMinimized"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "NullablePinnedIssueComment",
+     "children": [
+      {
+       "field.string": {
+        "name": "pinned_at",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "pinned_by",
+        "@objectRef": "NullableSimpleUser",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "NullableIssueCommentMinimized",
+     "children": [
+      {
+       "field.string": {
+        "name": "reason",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "IssueDependenciesSummary",
+     "children": [
+      {
+       "field.long": {
+        "name": "blocked_by",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "blocking",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "total_blocked_by",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "total_blocking",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "IssueFieldValue",
+     "children": [
+      {
+       "field.long": {
+        "name": "issue_field_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "issue_field_name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "data_type",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "value",
+        "@dbColumnType": "jsonb",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "single_select_option",
+        "@objectRef": "IssueFieldValueSingleSelectOption"
+       }
+      },
+      {
+       "field.object": {
+        "name": "multi_select_options",
+        "@objectRef": "IssueFieldValueMultiSelectOptionsItem",
+        "isArray": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "IssueFieldValueSingleSelectOption",
+     "children": [
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "color",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "IssueFieldValueMultiSelectOptionsItem",
+     "children": [
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "color",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "Team",
+     "children": [
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "slug",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "description",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "privacy"
+       }
+      },
+      {
+       "field.string": {
+        "name": "notification_setting"
+       }
+      },
+      {
+       "field.string": {
+        "name": "permission",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "permissions",
+        "@objectRef": "TeamPermissions"
+       }
+      },
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "html_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "members_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "repositories_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "access_source"
+       }
+      },
+      {
+       "field.long": {
+        "name": "organization_id"
+       }
+      },
+      {
+       "field.long": {
+        "name": "enterprise_id"
+       }
+      },
+      {
+       "field.object": {
+        "name": "parent",
+        "@objectRef": "NullableTeamSimple",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TeamPermissions",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "pull",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "triage",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "push",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "maintain",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "admin",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "NullableTeamSimple",
+     "children": [
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "members_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "description",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "permission",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "privacy"
+       }
+      },
+      {
+       "field.string": {
+        "name": "notification_setting"
+       }
+      },
+      {
+       "field.string": {
+        "name": "html_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "repositories_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "slug",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "ldap_dn"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "organization_id"
+       }
+      },
+      {
+       "field.long": {
+        "name": "enterprise_id"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TeamSimple",
+     "children": [
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "members_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "description",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "permission",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "privacy"
+       }
+      },
+      {
+       "field.string": {
+        "name": "notification_setting"
+       }
+      },
+      {
+       "field.string": {
+        "name": "html_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "repositories_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "slug",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "ldap_dn"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "organization_id"
+       }
+      },
+      {
+       "field.long": {
+        "name": "enterprise_id"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "Commit",
+     "children": [
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "sha",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "html_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "comments_url",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "commit",
+        "@objectRef": "CommitCommit",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "author",
+        "@dbColumnType": "jsonb",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "committer",
+        "@dbColumnType": "jsonb",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "parents",
+        "@objectRef": "CommitParentsItem",
+        "isArray": true,
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "stats",
+        "@objectRef": "CommitStats"
+       }
+      },
+      {
+       "field.object": {
+        "name": "files",
+        "@objectRef": "DiffEntry",
+        "isArray": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CommitCommit",
+     "children": [
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "author",
+        "@objectRef": "NullableGitUser",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "committer",
+        "@objectRef": "NullableGitUser",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "message",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "comment_count",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "tree",
+        "@objectRef": "CommitCommitTree",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "verification",
+        "@objectRef": "Verification"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "NullableGitUser",
+     "children": [
+      {
+       "field.string": {
+        "name": "name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "email"
+       }
+      },
+      {
+       "field.string": {
+        "name": "date"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CommitCommitTree",
+     "children": [
+      {
+       "field.string": {
+        "name": "sha",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "Verification",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "verified",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "reason",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "payload",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "signature",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "verified_at",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CommitParentsItem",
+     "children": [
+      {
+       "field.string": {
+        "name": "sha",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "html_url"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CommitStats",
+     "children": [
+      {
+       "field.long": {
+        "name": "additions"
+       }
+      },
+      {
+       "field.long": {
+        "name": "deletions"
+       }
+      },
+      {
+       "field.long": {
+        "name": "total"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "DiffEntry",
+     "children": [
+      {
+       "field.string": {
+        "name": "sha",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "filename",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "status",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "additions",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "deletions",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "changes",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "blob_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "raw_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "contents_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "patch"
+       }
+      },
+      {
+       "field.string": {
+        "name": "previous_filename"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "Link",
+     "children": [
+      {
+       "field.string": {
+        "name": "href",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "AutoMerge",
+     "children": [
+      {
+       "field.object": {
+        "name": "enabled_by",
+        "@objectRef": "SimpleUser",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "merge_method",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "commit_title",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "commit_message",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PullRequestStack",
+     "children": [
+      {
+       "field.object": {
+        "name": "base",
+        "@objectRef": "PullRequestStackBase",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "size"
+       }
+      },
+      {
+       "field.long": {
+        "name": "position"
+       }
+      },
+      {
+       "field.long": {
+        "name": "id"
+       }
+      },
+      {
+       "field.long": {
+        "name": "number"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PullRequestStackBase",
+     "children": [
+      {
+       "field.string": {
+        "name": "ref",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "sha",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ReposGetCommitRequest",
+     "children": [
+      {
+       "field.string": {
+        "name": "owner",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "repo",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "page"
+       }
+      },
+      {
+       "field.long": {
+        "name": "per_page"
+       }
+      },
+      {
+       "field.string": {
+        "name": "ref",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "IssueEvent",
+     "children": [
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "actor",
+        "@objectRef": "NullableSimpleUser",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "event",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "commit_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "commit_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "created_at",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "issue",
+        "@objectRef": "NullableIssue"
+       }
+      },
+      {
+       "field.object": {
+        "name": "label",
+        "@objectRef": "IssueEventLabel"
+       }
+      },
+      {
+       "field.object": {
+        "name": "assignee",
+        "@objectRef": "NullableSimpleUser"
+       }
+      },
+      {
+       "field.object": {
+        "name": "assigner",
+        "@objectRef": "NullableSimpleUser"
+       }
+      },
+      {
+       "field.object": {
+        "name": "review_requester",
+        "@objectRef": "NullableSimpleUser"
+       }
+      },
+      {
+       "field.object": {
+        "name": "requested_reviewer",
+        "@objectRef": "NullableSimpleUser"
+       }
+      },
+      {
+       "field.object": {
+        "name": "requested_team",
+        "@objectRef": "Team"
+       }
+      },
+      {
+       "field.object": {
+        "name": "dismissed_review",
+        "@objectRef": "IssueEventDismissedReview"
+       }
+      },
+      {
+       "field.object": {
+        "name": "milestone",
+        "@objectRef": "IssueEventMilestone"
+       }
+      },
+      {
+       "field.object": {
+        "name": "project_card",
+        "@objectRef": "IssueEventProjectCard"
+       }
+      },
+      {
+       "field.object": {
+        "name": "rename",
+        "@objectRef": "IssueEventRename"
+       }
+      },
+      {
+       "field.object": {
+        "name": "issue_type",
+        "@objectRef": "IssueTypeWebhook"
+       }
+      },
+      {
+       "field.object": {
+        "name": "prev_issue_type",
+        "@objectRef": "IssueTypeWebhook"
+       }
+      },
+      {
+       "field.object": {
+        "name": "sub_issue",
+        "@objectRef": "NullableIssueReference"
+       }
+      },
+      {
+       "field.object": {
+        "name": "parent_issue",
+        "@objectRef": "NullableIssueReference"
+       }
+      },
+      {
+       "field.object": {
+        "name": "blocked_by",
+        "@objectRef": "NullableIssueReference"
+       }
+      },
+      {
+       "field.object": {
+        "name": "blocking",
+        "@objectRef": "NullableIssueReference"
+       }
+      },
+      {
+       "field.object": {
+        "name": "intent",
+        "@objectRef": "NullableIssueEventIntent"
+       }
+      },
+      {
+       "field.string": {
+        "name": "author_association"
+       }
+      },
+      {
+       "field.string": {
+        "name": "lock_reason"
+       }
+      },
+      {
+       "field.object": {
+        "name": "performed_via_github_app",
+        "@objectRef": "NullableIntegration"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "NullableIssue",
+     "children": [
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "repository_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "labels_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "comments_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "events_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "html_url",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "number",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "state",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "status",
+        "@objectRef": "NullableIssueStatus"
+       }
+      },
+      {
+       "field.string": {
+        "name": "state_reason"
+       }
+      },
+      {
+       "field.string": {
+        "name": "title",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "body"
+       }
+      },
+      {
+       "field.object": {
+        "name": "user",
+        "@objectRef": "NullableSimpleUser",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "labels",
+        "@dbColumnType": "jsonb",
+        "isArray": true,
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "assignee",
+        "@objectRef": "NullableSimpleUser",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "assignees",
+        "@objectRef": "SimpleUser",
+        "isArray": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "milestone",
+        "@objectRef": "NullableMilestone",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "locked",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "active_lock_reason"
+       }
+      },
+      {
+       "field.long": {
+        "name": "comments",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "pull_request",
+        "@objectRef": "NullableIssuePullRequest"
+       }
+      },
+      {
+       "field.string": {
+        "name": "closed_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "created_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "updated_at",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "draft"
+       }
+      },
+      {
+       "field.object": {
+        "name": "closed_by",
+        "@objectRef": "NullableSimpleUser"
+       }
+      },
+      {
+       "field.string": {
+        "name": "body_html"
+       }
+      },
+      {
+       "field.string": {
+        "name": "body_text"
+       }
+      },
+      {
+       "field.string": {
+        "name": "timeline_url"
+       }
+      },
+      {
+       "field.object": {
+        "name": "type",
+        "@objectRef": "IssueType"
+       }
+      },
+      {
+       "field.object": {
+        "name": "repository",
+        "@objectRef": "Repository"
+       }
+      },
+      {
+       "field.object": {
+        "name": "performed_via_github_app",
+        "@objectRef": "NullableIntegration"
+       }
+      },
+      {
+       "field.string": {
+        "name": "author_association"
+       }
+      },
+      {
+       "field.object": {
+        "name": "reactions",
+        "@objectRef": "ReactionRollup"
+       }
+      },
+      {
+       "field.object": {
+        "name": "sub_issues_summary",
+        "@objectRef": "SubIssuesSummary"
+       }
+      },
+      {
+       "field.string": {
+        "name": "parent_issue_url"
+       }
+      },
+      {
+       "field.object": {
+        "name": "pinned_comment",
+        "@objectRef": "NullableIssueComment"
+       }
+      },
+      {
+       "field.object": {
+        "name": "issue_dependencies_summary",
+        "@objectRef": "IssueDependenciesSummary"
+       }
+      },
+      {
+       "field.object": {
+        "name": "issue_field_values",
+        "@objectRef": "IssueFieldValue",
+        "isArray": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "NullableIssueStatus",
+     "children": [
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "category",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "NullableIssuePullRequest",
+     "children": [
+      {
+       "field.string": {
+        "name": "merged_at"
+       }
+      },
+      {
+       "field.string": {
+        "name": "diff_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "html_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "patch_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "IssueEventLabel",
+     "children": [
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "color",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "IssueEventDismissedReview",
+     "children": [
+      {
+       "field.string": {
+        "name": "state",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "review_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "dismissal_message",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "dismissal_commit_id"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "IssueEventMilestone",
+     "children": [
+      {
+       "field.string": {
+        "name": "title",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "IssueEventProjectCard",
+     "children": [
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "project_url",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "project_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "column_name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "previous_column_name"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "IssueEventRename",
+     "children": [
+      {
+       "field.string": {
+        "name": "from",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "to",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "IssueTypeWebhook",
+     "children": [
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "color"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "NullableIssueReference",
+     "children": [
+      {
+       "field.long": {
+        "name": "number",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "title",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "state",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "state_reason"
+       }
+      },
+      {
+       "field.object": {
+        "name": "repository",
+        "@objectRef": "SimpleRepository",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "issue_type",
+        "@objectRef": "NullableIssueReferenceIssueType",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "NullableIssueReferenceIssueType",
+     "children": [
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "color"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "NullableIssueEventIntent",
+     "children": [
+      {
+       "field.string": {
+        "name": "rationale"
+       }
+      },
+      {
+       "field.string": {
+        "name": "confidence"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "IssuesGetEventRequest",
+     "children": [
+      {
+       "field.string": {
+        "name": "owner",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "repo",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "event_id",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PullRequest",
+     "children": [
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "html_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "diff_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "patch_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "issue_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "commits_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "review_comments_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "review_comment_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "comments_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "statuses_url",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "number",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "state",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "locked",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "title",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "user",
+        "@objectRef": "SimpleUser",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "body",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "labels",
+        "@objectRef": "PullRequestLabelsItem",
+        "isArray": true,
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "milestone",
+        "@objectRef": "NullableMilestone",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "active_lock_reason"
+       }
+      },
+      {
+       "field.string": {
+        "name": "created_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "updated_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "closed_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "merged_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "merge_commit_sha",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "assignee",
+        "@objectRef": "NullableSimpleUser",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "assignees",
+        "@objectRef": "SimpleUser",
+        "isArray": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "requested_reviewers",
+        "@objectRef": "SimpleUser",
+        "isArray": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "requested_teams",
+        "@objectRef": "TeamSimple",
+        "isArray": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "head",
+        "@objectRef": "PullRequestHead",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "base",
+        "@objectRef": "PullRequestBase",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "_links",
+        "@objectRef": "PullRequestLinks",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "author_association",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "auto_merge",
+        "@objectRef": "AutoMerge",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "stack",
+        "@objectRef": "PullRequestStack"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "draft"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "merged",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "mergeable",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "rebaseable"
+       }
+      },
+      {
+       "field.string": {
+        "name": "mergeable_state",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "merged_by",
+        "@objectRef": "NullableSimpleUser",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "comments",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "review_comments",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "maintainer_can_modify",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "commits",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "additions",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "deletions",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "changed_files",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PullRequestLabelsItem",
+     "children": [
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "node_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "description",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "color",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "default",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "archived_by",
+        "@objectRef": "SimpleUser",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PullRequestHead",
+     "children": [
+      {
+       "field.string": {
+        "name": "label",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "ref",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "repo",
+        "@objectRef": "Repository",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "sha",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "user",
+        "@objectRef": "SimpleUser",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PullRequestBase",
+     "children": [
+      {
+       "field.string": {
+        "name": "label",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "ref",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "repo",
+        "@objectRef": "Repository",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "sha",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "user",
+        "@objectRef": "SimpleUser",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PullRequestLinks",
+     "children": [
+      {
+       "field.object": {
+        "name": "comments",
+        "@objectRef": "Link",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "commits",
+        "@objectRef": "Link",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "statuses",
+        "@objectRef": "Link",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "html",
+        "@objectRef": "Link",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "issue",
+        "@objectRef": "Link",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "review_comments",
+        "@objectRef": "Link",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "review_comment",
+        "@objectRef": "Link",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "self",
+        "@objectRef": "Link",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PullsGetRequest",
+     "children": [
+      {
+       "field.string": {
+        "name": "owner",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "repo",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "pull_number",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "Email",
+     "children": [
+      {
+       "field.string": {
+        "name": "email",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "primary",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "verified",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "visibility",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "UsersListEmailsForAuthenticatedUserRequest",
+     "children": [
+      {
+       "field.long": {
+        "name": "per_page"
+       }
+      },
+      {
+       "field.long": {
+        "name": "page"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "api.operational": {
+     "name": "GitHub",
+     "children": [
+      {
+       "operation.query": {
+        "name": "usersListEmailsForAuthenticatedUser",
+        "@public": true,
+        "@inputRef": "UsersListEmailsForAuthenticatedUserRequest",
+        "@outputRef": "Email",
+        "@many": true,
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "GET",
+           "@path": "/user/emails"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  ]
+ }
+}
