@@ -479,7 +479,8 @@ let one = orders.get(7).await?;
 - `get`, `update` and `delete` exist when the entity has a single key of text or a whole number. An
   entity with a composite key is listed and created only.
 - A view-backed entity gets reads only. A subtype of a single-table hierarchy is reached under its
-  base, at its discriminator value (`auths/bridge`). A many-to-many relationship gets
+  base, at its discriminator value (`auths/bridge`); the base's own `list` and `get` decode the members
+  every kind shares. A many-to-many relationship gets
   `<relation>_of(id, &query)`, taking a `meta_client::RelatedQuery` with optional `.limit(n)` and
   `.offset(n)` (leaving both unset sends no page query).
 - An error is `meta_client::Error`: `Transport`, `Api` (the status and the contract's
@@ -689,8 +690,12 @@ over it:
 `c` is a `sqlx::PgConnection` or a `sqlx::SqliteConnection` (a transaction derefs to one), through
 `meta_store::Conn`; the shared crate's `postgres` and `sqlite` features pick the engines. Rows come
 back as the model crate's own types, which stay free of sqlx. A subtype in a single-table
-hierarchy writes its discriminator itself and reads only its own rows. Field names in a filter or
-sort are the model's, checked at run time; which fields a caller may filter on is the transport's
+hierarchy writes its discriminator itself and reads only its own rows. The base's module also has an
+enum `Any<Base>`, with a variant per subtype, and `list_any` and `get_any`, which answer each row with
+the members of its own kind; the generated service and routes of the base use them. `list` and `get`
+answer the members every kind shares, and a base that reads through a view of its own has only those.
+Two kinds that store a field of one name in different columns or types are refused at generation
+(`ERR_UNSUPPORTED`). Field names in a filter or sort are the model's, checked at run time; which fields a caller may filter on is the transport's
 choice, not the store's.
 
 ```rust
@@ -1163,7 +1168,7 @@ The API corpora run too:
 |---|---|
 | `persistence-conformance` | 58 of 62 query scenarios (the other 4 are [listed gaps](../features/language-differences.md#what-works-in-which-language)), through the generated `repository` crates (see [`repository`](#repository-data-access-on-sqlx)) |
 | `list-query-conformance` | all 126 cases, through the list parser `meta_http` ships, with the allowlist derived from the fixture's model as the generator derives it (`tests/list_query_conformance.rs`) |
-| `api-contract-conformance` | the generated lane: each sub-corpus's model generated into a project, its routes served on SQLite (and real Postgres with `en-x-icu` for `text-sort-case`) and every scenario sent over HTTP (`tests/api_contract.rs`). `core` 35 scenarios, `declared-sort` 2, `request-key-filters` 6, `write-through` 2, `extended` 5, `groups` 5, `secret-fields` 3, `list-query` 31, `text-sort-case` 7, `key-types` 12, `guarded` 12, `append-only` 2, `operations` 10 of 12, `rules` 16 and one in each of its three settings variants: 151 scenarios. The sub-corpora not run yet are [listed gaps](../features/language-differences.md#what-works-in-which-language), and the check on a pull request fails on one that is neither run nor listed. There is no hand-rolled reference-server lane: the generated lane is the one that tests a generator. |
+| `api-contract-conformance` | the generated lane: each sub-corpus's model generated into a project, its routes served on SQLite in memory, or on a throwaway Postgres for the models that store timestamps with a zone or sort by a Postgres collation (`m2m`, `tph`, `secret-fields/tph`, `report`, `text-sort-case` with `en-x-icu`), and every scenario sent over HTTP (`tests/api_contract.rs`). `core` 35 scenarios, `declared-sort` 2, `request-key-filters` 6, `write-through` 2, `extended` 5, `groups` 5, `secret-fields` 3, `list-query` 31, `text-sort-case` 7, `key-types` 12, `guarded` 12, `append-only` 2, `operations` 10 of 12, `rules` 16 and one in each of its three settings variants, `report` 32, `m2m` 13, `tph` 14 and its `list-query` 1, `secret-fields/tph` 1: 212 scenarios. The sub-corpora not run yet are [listed gaps](../features/language-differences.md#what-works-in-which-language), and the check on a pull request fails on one that is neither run nor listed. There is no hand-rolled reference-server lane: the generated lane is the one that tests a generator. |
 
 ### Load benchmark
 

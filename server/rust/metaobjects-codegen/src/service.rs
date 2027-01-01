@@ -53,7 +53,7 @@ use metaobjects_codegen::writer::{
 };
 
 /// Bump when the emitted text changes shape, so a stored skip key never survives it.
-const FORMAT: u32 = 4;
+const FORMAT: u32 = 5;
 
 /// The line every generated Rust file starts with.
 pub const BANNER: &str = concat!(
@@ -1154,6 +1154,12 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
             "meta_service::DEFAULT_MAX_LIMIT".to_string(),
         ),
     };
+    // The base of a single-table hierarchy answers each row with the members of its own kind.
+    let (read_row, store_get) = match &st.any_row {
+        Some(any) => (format!("store::{}", any.name), "get_any"),
+        None => ("Row".to_string(), "get"),
+    };
+    let page = format!("Page<{read_row}>");
     let non_null: Vec<String> = e.non_null_fields.iter().map(|n| literal(n)).collect();
     let non_null_arg = format!("&[{}]", non_null.join(", "));
     let max_limit = max_limit_expr.clone();
@@ -1184,7 +1190,7 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
             &format!("A page of `{}` rows: the filter, sort and page of `query` ({page_doc}), ordered by the key when it names no sort; with the count of the rows the filter selects when `with_count`.", st.object),
             &format!("list_{m}"),
             &list_params,
-            "Page<Row>",
+            &page,
             &list,
         );
         let mut list_page = Body::default();
@@ -1209,7 +1215,7 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
             &format!("A page of `{}` rows with `withCount`, `withMore`, `withNext`/`after`, or CSV export.", st.object),
             &format!("list_{m}_page"),
             &page_params,
-            "Page<Row>",
+            &page,
             &list_page,
         );
         let Some((_, key_ty)) = st.key.as_ref() else {
@@ -1224,7 +1230,7 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
         if let Some(perm) = e.crud_permissions.as_ref().and_then(|c| c.get.as_ref()) {
             get.append(permission_check(s, Some(perm), false, false, "c"));
         }
-        get.line("store::get(&mut *c, id).await?.ok_or(ServiceError::NotFound)");
+        get.line(format!("store::{store_get}(&mut *c, id).await?.ok_or(ServiceError::NotFound)"));
         let get = timed_body(s.timers_on, &st.model_name, "get", get);
         let mut get_params = Vec::new();
         if s.guarded {
@@ -1236,7 +1242,7 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
             &format!("The `{}` row `id` names: `not_found` when there is none.", st.object),
             &format!("get_{m}"),
             &get_params,
-            "Row",
+            &read_row,
             &get,
         );
         for (i, t) in st.traversals.iter().enumerate() {

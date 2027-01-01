@@ -218,7 +218,7 @@ the recommended tier, and `meta init` picks up from there.
 | --- | --- | --- | --- | --- | --- | --- |
 | [Entity classes and their data-transfer shapes](docs/features/language-differences.md#object-entity) | Works | Works | Works | Works | Works | Partly |
 | [One-to-many and many-to-one relationships](docs/features/language-differences.md#relationship-fk) | Works | Works | Partly | Partly | Partly | Missing |
-| [Many-to-many relationships](docs/features/language-differences.md#relationship-m2m) | Works | Works | Works | Works | Works | Partly |
+| [Many-to-many relationships](docs/features/language-differences.md#relationship-m2m) | Works | Works | Works | Works | Works | Works |
 | [Several kinds of one entity in one table (`@discriminator`)](docs/features/language-differences.md#table-per-hierarchy) | Works | Works | Works | Partly | Partly | Partly |
 | [Declared views and read-views](docs/features/language-differences.md#source-views) | Works | Works | Works | Works | Works | Works |
 | [Stored procedures and table functions](docs/features/language-differences.md#callable-sources) | Works | Works | Missing | Partly | Missing | Missing |

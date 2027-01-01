@@ -15,6 +15,9 @@
 use std::fmt;
 use std::future::Future;
 
+/// What a generated row type implements its reading and writing with.
+pub use {serde, serde_json};
+
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};

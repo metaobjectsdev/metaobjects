@@ -431,9 +431,10 @@ fn entity_arms(store: &Path) -> (String, String) {
                 .next()
                 .unwrap();
             let target = rest
-                .split("meta_store::related(c, &")
-                .nth(1)
+                .split_once("meta_store::related")
+                .and_then(|(_, call)| call.split_once("(c, &"))
                 .unwrap()
+                .1
                 .split(',')
                 .next()
                 .unwrap();

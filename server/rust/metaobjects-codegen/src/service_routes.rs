@@ -46,7 +46,10 @@ use metaobjects_codegen::layers::service::{
     SERVICE_CRATE, ServiceEntity, ServiceOperation, ServicePackage, service_packages_in,
 };
 use metaobjects_codegen::names::literal;
-use metaobjects_codegen::plan::{FieldPlan, Kind, Plan, Presence, STORE_CRATE, SUPPORT_CRATE};
+use metaobjects_codegen::plan::{
+    FieldPlan, Kind, Plan, Presence, STORE_CRATE, SUPPORT_CRATE, StructPlan, hierarchy_base,
+    hierarchy_credential_names, hierarchy_field_names,
+};
 use metaobjects_codegen::sent_secrets::{hidden, refuse};
 use metaobjects_codegen::writer::{
     CodeWriter, Manifest, RUSTFMT_TOML, file, fixed, item, list, padded, piece, sibling_dep,
@@ -54,7 +57,7 @@ use metaobjects_codegen::writer::{
 };
 
 /// Bump when the emitted text changes shape, so a stored skip key never survives it.
-const FORMAT: u32 = 6;
+const FORMAT: u32 = 7;
 
 /// The line every generated Rust file starts with.
 pub const BANNER: &str = concat!(
@@ -340,6 +343,21 @@ pub fn secret(fields: &[FieldPlan]) -> Vec<String> {
         .collect()
 }
 
+/// The wire names a response of `s` leaves out: its own credentials and, as a row read through
+/// the base of a single-table hierarchy carries its own kind's members, every credential of that
+/// hierarchy.
+fn row_secret(tree: &Tree, root: NodeId, s: &StructPlan) -> Vec<String> {
+    let mut names = secret(&s.fields);
+    if hierarchy_base(tree, s.node) == Some(s.node) {
+        for name in hierarchy_credential_names(tree, root, s.node) {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+    }
+    names
+}
+
 /// Single source of truth for an entity's CSV export columns: `layout.dataGrid @columns` when
 /// present and non-empty, else every field in declaration order; never includes credentials.
 /// A later pull request adds the object's `list` view group here.
@@ -403,23 +421,31 @@ pub fn routes_packages(ctx: &GenContext<'_>) -> Result<Vec<RoutesPackage>, GenEr
             refuse(tree, &index_of, &plan, &format!("\"{}\"", s.name), s.node)?;
             let mut traversal_secrets = Vec::new();
             for (t, relation) in e.store.traversals.iter().zip(&route.traversals) {
-                let target = plan
-                    .structs
-                    .iter()
-                    .find(|s| format!("{}::{}", s.crate_name, s.type_name) == t.target_row);
+                let target = plan.structs.iter().find(|s| s.node == t.target_node);
                 if let Some(target) = target {
                     let subject = format!("\"{}.{}\"", s.name, relation.name);
                     refuse(tree, &index_of, &plan, &subject, target.node)?;
                 }
-                traversal_secrets.push(target.map(|s| secret(&s.fields)).unwrap_or_default());
+                traversal_secrets.push(
+                    target
+                        .map(|s| row_secret(tree, ctx.root, s))
+                        .unwrap_or_default(),
+                );
+            }
+            // A sibling kind's member is one the model declares: dropped, not refused.
+            let mut body = body_spec(tree, &s.fields, reject);
+            for name in hierarchy_field_names(tree, ctx.root, s.node) {
+                if !body.declared.contains(&name) {
+                    body.declared.push(name);
+                }
             }
             entities.push(RoutesEntity {
                 index,
                 path: route.path.clone(),
                 list: list_spec_for_entity(tree, Some(s.node), &s.fields),
-                body: body_spec(tree, &s.fields, reject),
+                body,
                 export_columns: list_export_columns(tree, s.node, &s.fields),
-                secret: secret(&s.fields),
+                secret: row_secret(tree, ctx.root, s),
                 traversal_secrets,
             });
         }

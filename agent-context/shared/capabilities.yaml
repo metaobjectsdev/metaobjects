@@ -653,17 +653,6 @@ rows:
       - persistence-conformance/queries/m2n-hetero.yaml
       - persistence-conformance/composite-m2m
       - api-contract-conformance/m2m/scenarios/*
-    quiet: 'The code is written. Only a shared test case is not run.'
-    gaps:
-      rust:
-        state: partly
-        why: 'The generated routes exist. The cases with an entity that extends another in one table are not run in Rust yet.'
-        without:
-          - 'api-contract-conformance/m2m/scenarios/tph-m2m-abstract-mid-declared-traversal'
-          - 'api-contract-conformance/m2m/scenarios/tph-m2m-base-declared-traversal'
-          - 'api-contract-conformance/m2m/scenarios/tph-m2m-cross-subtype-source-empty'
-          - 'api-contract-conformance/m2m/scenarios/tph-m2m-onto-subtype-target'
-          - 'api-contract-conformance/m2m/scenarios/tph-m2m-subtype-declared-traversal'
     section: relationship
     types: [relationship.association]
     hunt: |-
@@ -1848,13 +1837,6 @@ rows:
     proof:
       - api-contract-conformance/secret-fields/scenarios/*
       - api-contract-conformance/secret-fields/tph/scenarios/*
-    quiet: 'The code is written. Only a shared test case is not run.'
-    gaps:
-      rust:
-        state: partly
-        why: 'The case with an entity that extends another in one table is not run in Rust yet.'
-        without:
-          - 'api-contract-conformance/secret-fields/tph/scenarios/tph-sibling-credential'
     section: security
     evidence: [fixtures/api-contract-conformance]
     hunt: |-
@@ -2348,10 +2330,9 @@ rows:
           - 'persistence-conformance/queries/tph-delete-many-one-subtype'
       rust:
         state: partly
-        why: 'The generated store has no update or delete with a filter. The generated routes exist, and their shared cases are not run in Rust yet.'
+        why: 'The generated store has no update or delete with a filter.'
         instead: 'Update and delete the rows by key.'
         without:
-          - 'api-contract-conformance/*'
           - 'persistence-conformance/queries/tph-delete-many-one-subtype'
           - 'persistence-conformance/queries/tph-update-many-one-subtype'
   - id: append-only

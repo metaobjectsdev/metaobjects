@@ -17,6 +17,9 @@
 use std::fmt;
 use std::future::Future;
 
+/// What a generated row type implements its reading and writing with.
+pub use {serde, serde_json};
+
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
@@ -1489,10 +1492,37 @@ pub async fn related<T: DeserializeOwned, C: Conn + ?Sized>(
     limit: Option<u64>,
     offset: Option<u64>,
 ) -> Result<Vec<T>, StoreError> {
+    let key = serde_json::to_value(key).map_err(|e| bad(target.object, e.to_string()))?;
+    related_rows(c, target, None, through, &key, limit, offset).await
+}
+
+/// [`related`] from a row of `source`, a subtype of a single-table hierarchy: a key that names a
+/// row of another subtype relates nothing.
+pub async fn related_from<T: DeserializeOwned, C: Conn + ?Sized>(
+    c: &mut C,
+    target: &Table,
+    source: &Table,
+    through: &Through,
+    key: impl Serialize,
+    limit: Option<u64>,
+    offset: Option<u64>,
+) -> Result<Vec<T>, StoreError> {
+    let key = serde_json::to_value(key).map_err(|e| bad(source.object, e.to_string()))?;
+    related_rows(c, target, Some(source), through, &key, limit, offset).await
+}
+
+async fn related_rows<T: DeserializeOwned, C: Conn + ?Sized>(
+    c: &mut C,
+    target: &Table,
+    source: Option<&Table>,
+    through: &Through,
+    key: &Value,
+    limit: Option<u64>,
+    offset: Option<u64>,
+) -> Result<Vec<T>, StoreError> {
     if limit == Some(0) {
         return Ok(Vec::new());
     }
-    let key = serde_json::to_value(key).map_err(|e| bad(target.object, e.to_string()))?;
     let target = target.reader();
     let engine = c.engine();
     let (s, t) = (&through.source, &through.target);
@@ -1501,7 +1531,7 @@ pub async fn related<T: DeserializeOwned, C: Conn + ?Sized>(
     let mut sql = select(engine, target);
     sql.push(&format!(" WHERE {pk_col} IN (SELECT "));
     let param = |sql: &mut Sql| -> Result<(), StoreError> {
-        let b = scalar_bind(engine, s.field, s.kind, &key)?;
+        let b = scalar_bind(engine, s.field, s.kind, key)?;
         sql.param(b, s);
         Ok(())
     };
@@ -1524,6 +1554,11 @@ pub async fn related<T: DeserializeOwned, C: Conn + ?Sized>(
         param(&mut sql)?;
     }
     sql.push(")");
+    if let Some(source) = source {
+        sql.push(&format!(" AND EXISTS (SELECT 1 FROM {}", table_ref(source)));
+        key_where(&mut sql, source, key)?;
+        sql.push(")");
+    }
     scope(&mut sql, target, false)?;
     sql.push(&format!(" ORDER BY {pk_col} ASC"));
     page(&mut sql, limit, offset);

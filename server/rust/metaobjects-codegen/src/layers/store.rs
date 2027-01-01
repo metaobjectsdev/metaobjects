@@ -15,10 +15,11 @@ use metaobjects::shared_table::shared_table_base;
 use metaobjects::validate::relationships::{derive_m2m_references, reference_key_pairs};
 use metaobjects::validate::util::ObjectIndex;
 
-use crate::generator::{ERR_UNSUPPORTED, GenContext, GenError};
+use crate::generator::{ERR_NAME_COLLISION, ERR_UNSUPPORTED, GenContext, GenError};
 use crate::names::literal;
 use crate::plan::{
-    FieldPlan, Kind, Plan, Route, STORE_SUFFIX, SUPPORT_CRATE, StructPlan, Ty, is_a, names_attr,
+    FieldPlan, Kind, Plan, Route, STORE_SUFFIX, SUPPORT_CRATE, StructPlan, Ty, hierarchy_base,
+    is_a, names_attr,
 };
 
 const ATTR_DISCRIMINATOR: &str = "discriminator";
@@ -37,7 +38,7 @@ const ATTR_SCHEMA: &str = "schema";
 const TYPE_RELATIONSHIP: &str = "relationship";
 
 /// One column of a stored entity, as `TABLE` describes it.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ColumnPlan {
     pub field: String,
     pub column: String,
@@ -85,6 +86,10 @@ pub struct TraversalPlan {
     /// The path of the target's `TABLE`, and of its row type.
     pub target_table: String,
     pub target_row: String,
+    /// The row type's path as the source's own store crate names it.
+    pub store_row: String,
+    /// The target entity's node.
+    pub target_node: NodeId,
     /// The target entity's package and model name, for its derived `list` permission.
     pub target_package: String,
     pub target_object: String,
@@ -94,6 +99,27 @@ impl TraversalPlan {
     pub fn is_composite(&self) -> bool {
         !self.source_key.is_empty()
     }
+}
+
+/// A row of any kind of a single-table hierarchy, read through its base: the enum the base's
+/// store module declares, with a variant per subtype and one for a row of no known subtype.
+pub struct AnyRowPlan {
+    /// The enum's name: `Any<Base>`.
+    pub name: String,
+    /// Its path from another crate.
+    pub path: String,
+    /// The discriminator field.
+    pub field: String,
+    pub kinds: Vec<RowKind>,
+}
+
+/// One subtype of a single-table hierarchy.
+pub struct RowKind {
+    pub variant: String,
+    /// The path of its row type.
+    pub row: String,
+    /// Its `@discriminatorValue`.
+    pub value: String,
 }
 
 /// One stored entity, with everything its file needs resolved.
@@ -127,6 +153,9 @@ pub struct StoredEntity {
     pub is_report: bool,
     pub append_only: bool,
     pub discriminator: Option<(String, String)>,
+    /// For the base of a single-table hierarchy, the row of any of its subtypes. Its columns are
+    /// then part of `columns`.
+    pub any_row: Option<AnyRowPlan>,
     pub lifecycles: Vec<LifecyclePlan>,
     /// Its many-to-many relationships, for an entity with a key.
     pub traversals: Vec<TraversalPlan>,
@@ -414,11 +443,102 @@ fn stored_entity(
         is_report: s.is_report,
         append_only: route.append_only,
         discriminator: discriminator(tree, s.node),
+        any_row: None,
         lifecycles: cycles,
         traversals: Vec::new(),
         shared_table: None,
         read,
     })
+}
+
+/// The stored subtypes of `s`, when it is the base of a single-table hierarchy whose rows it
+/// reads from the table itself: each with its discriminator field and value. A base that reads
+/// through a view of its own answers the members of that view alone.
+fn stored_subtypes<'a>(
+    tree: &Tree,
+    plan: &'a Plan,
+    s: &StructPlan,
+) -> Vec<(&'a StructPlan, String, String)> {
+    // ADR-0039 sanctioned own: the read view is a source the entity declares itself.
+    let own_view = tree
+        .own_children(s.node)
+        .iter()
+        .any(|&c| tree.node(c).type_name == TYPE_SOURCE && source_is_read_only(tree, c));
+    if !s.is_entity || own_view || hierarchy_base(tree, s.node) != Some(s.node) {
+        return Vec::new();
+    }
+    plan.structs
+        .iter()
+        .filter(|k| {
+            k.node != s.node
+                && k.is_entity
+                && k.route.is_some()
+                && hierarchy_base(tree, k.node) == Some(s.node)
+        })
+        .filter_map(|k| discriminator(tree, k.node).map(|(field, value)| (k, field, value)))
+        .collect()
+}
+
+/// The name of the enum of the rows a hierarchy's base answers.
+fn any_row_name(s: &StructPlan) -> String {
+    format!("Any{}", s.type_name)
+}
+
+/// The path of that enum from another crate.
+fn any_row_path(s: &StructPlan) -> String {
+    let (store, module) = (format!("{}{STORE_SUFFIX}", s.crate_name), s.module());
+    format!("{store}::{module}::{}", any_row_name(s))
+}
+
+/// Give the base `e` of a single-table hierarchy the columns of its subtypes and the row type
+/// that holds each of them, with each subtype's model crate added to `deps`.
+fn add_subtype_rows(
+    tree: &Tree,
+    naming: &NamingCtx<'_>,
+    plan: &Plan,
+    s: &StructPlan,
+    e: &mut StoredEntity,
+    deps: &mut BTreeSet<String>,
+) -> Result<(), GenError> {
+    let mut any: Option<AnyRowPlan> = None;
+    for (k, field, value) in stored_subtypes(tree, plan, s) {
+        let route = k.route.as_ref().expect("a stored subtype has a route");
+        for c in stored_entity(tree, naming, k, route, &BTreeMap::new())?.columns {
+            match e.columns.iter().find(|have| have.field == c.field) {
+                None => e.columns.push(c),
+                Some(have) if *have == c => {}
+                Some(_) => {
+                    return Err(unsupported(format!(
+                        "{}.{}: another kind of {} stores a field of this name in another column or as another type, so a list of {} cannot read both",
+                        k.name, c.field, s.name, s.name
+                    )));
+                }
+            }
+        }
+        deps.insert(k.crate_name.clone());
+        let any = any.get_or_insert_with(|| AnyRowPlan {
+            name: any_row_name(s),
+            path: any_row_path(s),
+            field,
+            kinds: Vec::new(),
+        });
+        if k.type_name == s.type_name || any.kinds.iter().any(|o| o.variant == k.type_name) {
+            return Err(GenError::new(
+                ERR_NAME_COLLISION,
+                format!(
+                    "two kinds of {} are both the Rust type {}: rename one",
+                    s.name, k.type_name
+                ),
+            ));
+        }
+        any.kinds.push(RowKind {
+            variant: k.type_name.clone(),
+            row: format!("{}::{}", k.crate_name, k.type_name),
+            value,
+        });
+    }
+    e.any_row = any;
+    Ok(())
 }
 
 /// The path of `target`'s `TABLE` from the store crate of `s`, with `target`'s store crate added
@@ -539,6 +659,17 @@ fn traversals(
         let target = &plan.structs[t.target];
         deps.insert(target.crate_name.clone());
         let target_table = table_path(target, s, deps);
+        let (target_row, store_row) = if stored_subtypes(tree, plan, target).is_empty() {
+            let row = format!("{}::{}", target.crate_name, target.type_name);
+            (row.clone(), row)
+        } else {
+            // The enum is declared beside the target's `TABLE`.
+            let module = target_table.trim_end_matches("TABLE");
+            (
+                any_row_path(target),
+                format!("{module}{}", any_row_name(target)),
+            )
+        };
         out.push(TraversalPlan {
             relation: t.name.clone(),
             function: format!("{}_of", snake_ident(&t.name).trim_start_matches("r#")),
@@ -552,7 +683,9 @@ fn traversals(
             target_key,
             symmetric: refs.symmetric,
             target_table,
-            target_row: format!("{}::{}", target.crate_name, target.type_name),
+            target_row,
+            store_row,
+            target_node: target.node,
             target_package: tree.effective_package(target.node),
             target_object: target.name.clone(),
         });
@@ -620,6 +753,7 @@ pub fn stored_crates_in(ctx: &GenContext<'_>, plan: &Plan) -> Result<Vec<StoredC
             let route = s.route.as_ref().expect("a stored object has a route");
             let mut e = stored_entity(tree, &naming, s, route, &lifecycles)?;
             e.timers_on = ctx.collection.config.timers_generate();
+            add_subtype_rows(tree, &naming, plan, s, &mut e, &mut deps)?;
             if e.read.is_some()
                 && let Some(owner) = shared_table_base(tree, s.node, &naming)
                 && let Some(owner) = plan.structs.iter().find(|p| p.node == owner)

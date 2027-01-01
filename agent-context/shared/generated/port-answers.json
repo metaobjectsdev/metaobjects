@@ -735,19 +735,7 @@
     "persistence-conformance/composite-m2m",
     "persistence-conformance/queries/m2n-hetero"
    ],
-   "gaps": {
-    "rust": {
-     "state": "partly",
-     "why": "The generated routes exist. The cases with an entity that extends another in one table are not run in Rust yet.",
-     "without": [
-      "api-contract-conformance/m2m/scenarios/tph-m2m-abstract-mid-declared-traversal",
-      "api-contract-conformance/m2m/scenarios/tph-m2m-base-declared-traversal",
-      "api-contract-conformance/m2m/scenarios/tph-m2m-cross-subtype-source-empty",
-      "api-contract-conformance/m2m/scenarios/tph-m2m-onto-subtype-target",
-      "api-contract-conformance/m2m/scenarios/tph-m2m-subtype-declared-traversal"
-     ]
-    }
-   }
+   "gaps": {}
   },
   {
    "id": "relationship-self",
@@ -3372,15 +3360,7 @@
     "api-contract-conformance/secret-fields/scenarios/write-ignores-excluded",
     "api-contract-conformance/secret-fields/tph/scenarios/tph-sibling-credential"
    ],
-   "gaps": {
-    "rust": {
-     "state": "partly",
-     "why": "The case with an entity that extends another in one table is not run in Rust yet.",
-     "without": [
-      "api-contract-conformance/secret-fields/tph/scenarios/tph-sibling-credential"
-     ]
-    }
-   }
+   "gaps": {}
   },
   {
    "id": "security-tests",
@@ -4492,24 +4472,9 @@
     },
     "rust": {
      "state": "partly",
-     "why": "The generated store has no update or delete with a filter. The generated routes exist, and their shared cases are not run in Rust yet.",
+     "why": "The generated store has no update or delete with a filter.",
      "instead": "Update and delete the rows by key.",
      "without": [
-      "api-contract-conformance/tph/list-query/tph-list-14",
-      "api-contract-conformance/tph/scenarios/tph-autoset-patch",
-      "api-contract-conformance/tph/scenarios/tph-base-filter-by-discriminator",
-      "api-contract-conformance/tph/scenarios/tph-create-constraint-violation",
-      "api-contract-conformance/tph/scenarios/tph-cross-subtype-404",
-      "api-contract-conformance/tph/scenarios/tph-input-foreign-discriminator-dropped",
-      "api-contract-conformance/tph/scenarios/tph-input-server-owned-dropped",
-      "api-contract-conformance/tph/scenarios/tph-per-subtype-list-and-create",
-      "api-contract-conformance/tph/scenarios/tph-per-subtype-update-and-delete",
-      "api-contract-conformance/tph/scenarios/tph-polymorphic-list-and-get",
-      "api-contract-conformance/tph/scenarios/tph-unknown-fields-rejected",
-      "api-contract-conformance/tph/scenarios/tph-update-constraint-violation",
-      "api-contract-conformance/tph/scenarios/tph-update-explicit-null-clears",
-      "api-contract-conformance/tph/scenarios/tph-validation-lists-issues",
-      "api-contract-conformance/tph/scenarios/tph-writeonce-patch-stripped",
       "persistence-conformance/queries/tph-delete-many-one-subtype",
       "persistence-conformance/queries/tph-update-many-one-subtype"
      ]

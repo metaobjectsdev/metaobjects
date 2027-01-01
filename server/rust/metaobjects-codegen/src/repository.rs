@@ -46,7 +46,7 @@ use metaobjects_codegen::emitted::{
 };
 use metaobjects_codegen::generator::{EmittedFile, GenContext, GenError, Generator};
 use metaobjects_codegen::layers::store::{
-    ColumnPlan, StoredEntity, TraversalPlan, stored_crates_in,
+    AnyRowPlan, ColumnPlan, StoredEntity, TraversalPlan, stored_crates_in,
 };
 use metaobjects_codegen::names::literal;
 use metaobjects_codegen::plan::{CratePlan, Plan, STORE_CRATE, SUPPORT_CRATE, dep_spec};
@@ -56,7 +56,7 @@ use metaobjects_codegen::writer::{
 };
 
 /// Bump when the emitted text changes shape, so a stored skip key never survives it.
-const FORMAT: u32 = 2;
+const FORMAT: u32 = 3;
 
 /// The line every generated Rust file starts with.
 pub const BANNER: &str = concat!(
@@ -432,6 +432,68 @@ fn table_item(w: &mut CodeWriter, e: &StoredEntity) {
     ]);
 }
 
+/// The row of any kind of a single-table hierarchy, read by its discriminator.
+fn any_row_item(w: &mut CodeWriter, e: &StoredEntity, any: &AnyRowPlan) {
+    // The base's own row, for a discriminator value no subtype claims.
+    let base = e.row.rsplit("::").next().unwrap_or(&e.row);
+    let name = &any.name;
+    w.prose(&format!(
+        "A `{}` row with the members of its own kind, which `{}` names.",
+        e.object, any.field
+    ));
+    w.line("#[derive(Debug, Clone, PartialEq)]");
+    w.line("#[allow(clippy::large_enum_variant)]");
+    w.block(format!("pub enum {name} {{"), |w| {
+        for k in &any.kinds {
+            w.line(format!("{}({}),", k.variant, k.row));
+        }
+        w.line("/// A row of no kind the model declares.");
+        w.line(format!("{base}({}),", e.row));
+    });
+    w.blank();
+    w.block(format!("impl serde::Serialize for {name} {{"), |w| {
+        w.block(
+            "fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {",
+            |w| {
+                w.block("match self {", |w| {
+                    for variant in any.kinds.iter().map(|k| k.variant.as_str()).chain([base]) {
+                        w.line(format!("Self::{variant}(row) => row.serialize(to),"));
+                    }
+                });
+            },
+        );
+    });
+    w.blank();
+    w.block(
+        format!("impl<'de> serde::Deserialize<'de> for {name} {{"),
+        |w| {
+            w.block(
+                "fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {",
+                |w| {
+                    w.line("let row = serde_json::Value::deserialize(from)?;");
+                    w.line(format!(
+                        "let kind = row.get({}).and_then(serde_json::Value::as_str);",
+                        literal(&any.field)
+                    ));
+                    w.block_with("let row = match kind {", "};", |w| {
+                        for k in &any.kinds {
+                            w.line(format!(
+                                "Some({}) => serde_json::from_value(row).map(Self::{}),",
+                                literal(&k.value),
+                                k.variant
+                            ));
+                        }
+                        w.line(format!(
+                            "_ => serde_json::from_value(row).map(Self::{base}),"
+                        ));
+                    });
+                    w.line("row.map_err(serde::de::Error::custom)");
+                },
+            );
+        },
+    );
+}
+
 /// The shipped [`RepositoryParts::entity_file`].
 pub fn entity_file(e: &StoredEntity) -> Result<String, GenError> {
     let mut items = Vec::new();
@@ -451,6 +513,9 @@ pub fn entity_file(e: &StoredEntity) -> Result<String, GenError> {
         names.push("CompositeThrough");
     }
     names.sort_unstable();
+    if e.any_row.is_some() {
+        names.extend(["serde", "serde_json"]);
+    }
     items.push(
         item(|w| {
             w.use_list("meta_store", &names);
@@ -458,6 +523,9 @@ pub fn entity_file(e: &StoredEntity) -> Result<String, GenError> {
         .map_err(wrap)?,
     );
     items.push(item(|w| table_item(w, e)).map_err(wrap)?);
+    if let Some(any) = &e.any_row {
+        items.push(item(|w| any_row_item(w, e, any)).map_err(wrap)?);
+    }
     for t in &e.traversals {
         items.push(item(|w| through_item(w, t)).map_err(wrap)?);
     }
@@ -480,6 +548,16 @@ pub fn entity_file(e: &StoredEntity) -> Result<String, GenError> {
             "u64",
             "meta_store::count(c, &TABLE, filter).await",
         );
+        if let Some(any) = &e.any_row {
+            function(
+                w,
+                &format!("[`list`], each row with the members of its own kind of `{}`.", e.object),
+                "list_any",
+                &["query: &Query".to_string()],
+                &format!("Vec<{}>", any.name),
+                "meta_store::list(c, &TABLE, query).await",
+            );
+        }
         if let Some((key, ty)) = &e.key {
             function(
                 w,
@@ -489,6 +567,16 @@ pub fn entity_file(e: &StoredEntity) -> Result<String, GenError> {
                 &format!("Option<{row}>"),
                 "meta_store::get(c, &TABLE, id).await",
             );
+            if let Some(any) = &e.any_row {
+                function(
+                    w,
+                    &format!("[`get`], with the members of the row's own kind of `{}`.", e.object),
+                    "get_any",
+                    &[format!("id: {ty}")],
+                    &format!("Option<{}>", any.name),
+                    "meta_store::get(c, &TABLE, id).await",
+                );
+            }
             for t in &e.traversals {
                 let call = if t.is_composite() {
                     format!("related_composite(c, &{}, &TABLE", t.target_table)
@@ -509,7 +597,7 @@ pub fn entity_file(e: &StoredEntity) -> Result<String, GenError> {
                         "limit: Option<u64>".to_string(),
                         "offset: Option<u64>".to_string(),
                     ],
-                    &format!("Vec<{}>", t.target_row),
+                    &format!("Vec<{}>", t.store_row),
                     &format!(
                         "meta_store::{call}, &{}, id, limit, offset).await",
                         t.constant
