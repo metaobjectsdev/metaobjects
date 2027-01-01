@@ -1,4 +1,5 @@
 [
   { "name": "name" },
-  { "name": "tags", "isArray": true }
+  { "name": "tags", "isArray": true },
+  { "name": "posts", "isArray": true, "fields": [{ "name": "title" }, { "name": "tags", "isArray": true }] }
 ]

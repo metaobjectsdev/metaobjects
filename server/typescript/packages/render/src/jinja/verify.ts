@@ -223,14 +223,17 @@ export function verifyJinja(
       return;
     }
     const attr = attrNode["value"];
-    let current: PayloadField[] | undefined = receiver.fields;
+    let fields = receiver.fields;
+    let isArray = false;
     for (const seg of attr.split(".")) {
-      const hit = current?.find((f) => f.name === seg);
+      const hit: PayloadField | undefined =
+        isArray && seg === "length" ? { name: seg } : fields?.find((f) => f.name === seg);
       if (hit === undefined) {
         report(ERR_VAR_NOT_ON_PAYLOAD, `${receiver.path}.${attr}`);
         return;
       }
-      current = hit.fields;
+      fields = hit.fields;
+      isArray = hit.isArray === true;
     }
   }
 

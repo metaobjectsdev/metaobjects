@@ -50,6 +50,24 @@ class Open(BaseModel):
     name: str
 
 
+class SlottedKeyed:
+    __slots__ = ("_data",)
+
+    def __init__(self) -> None:
+        self._data = {"nick": "ace"}
+
+    @property
+    def title(self) -> str:
+        return "Dr"
+
+    def __getattr__(self, name: str) -> str:
+        return self._data[name]
+
+
+class Keyed(SlottedKeyed):
+    """The same class with a ``__dict__``."""
+
+
 class Colour(enum.Enum):
     RED = "r"
 
@@ -94,6 +112,11 @@ def test_a_name_the_value_does_not_declare_is_absent(value: Any, name: str) -> N
         with pytest.raises(Exception, match="ERR_VAR_NOT_ON_PAYLOAD"):
             _jinja(template, v=value)
     assert _jinja(f"{{% if v.{name} %}}yes{{% else %}}no{{% endif %}}", v=value) == "no"
+
+
+@pytest.mark.parametrize("cls", [Keyed, SlottedKeyed])
+def test_a_class_that_answers_names_itself_offers_them(cls: type) -> None:
+    assert _jinja("{{ v.title }} {{ v.nick }}", v=cls()) == "Dr ace"
 
 
 def test_the_extra_fields_of_a_model_are_data() -> None:

@@ -249,13 +249,16 @@ def verify_jinja(
             report(ERR_TEMPLATE_NOT_STATIC, f"{receiver.path}[*]")
             return
         attr = attr_node.value
-        current = receiver.fields
+        current = PayloadField("", receiver.fields)
         for seg in attr.split("."):
-            hit = next((f for f in current or [] if f.name == seg), None)
+            if current.is_array and seg == "length":
+                hit = PayloadField(seg)
+            else:
+                hit = next((f for f in current.fields or [] if f.name == seg), None)
             if hit is None:
                 report(ERR_VAR_NOT_ON_PAYLOAD, f"{receiver.path}.{attr}")
                 return
-            current = hit.fields
+            current = hit
 
     def eval_extra_args(node: Any, scope: _Scope) -> None:
         for extra in (getattr(node, "dyn_args", None), getattr(node, "dyn_kwargs", None)):

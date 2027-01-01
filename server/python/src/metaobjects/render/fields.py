@@ -29,6 +29,17 @@ ABSENT: Any = object()
 _LIBRARIES = frozenset({"pydantic", "markupsafe"})
 
 
+def _is_pydantic_class(cls: type) -> bool:
+    return cls.__module__.partition(".")[0] == "pydantic"
+
+
+def _own_slot(value: Any, name: str) -> Any:
+    try:
+        return object.__getattribute__(value, name)
+    except AttributeError:
+        return None
+
+
 @lru_cache(maxsize=1024)
 def _is_application_class(cls: type) -> bool:
     root = cls.__module__.partition(".")[0]
@@ -37,12 +48,12 @@ def _is_application_class(cls: type) -> bool:
 
 def _declares(value: Any, name: str) -> bool:
     """Whether *name* is the object's own attribute or one its application classes declare."""
-    if not isinstance(value, type) and name in getattr(value, "__dict__", ()):
+    if not isinstance(value, type) and name in (_own_slot(value, "__dict__") or ()):
         return True
     if name.startswith("_"):
         return False
     lineage = value.__mro__ if isinstance(value, type) else type(value).__mro__
-    if any(name in vars(c) for c in lineage if c.__module__.partition(".")[0] == "pydantic"):
+    if any(name in vars(c) for c in lineage if _is_pydantic_class(c)):
         return False
     classes = [c for c in lineage if _is_application_class(c)]
     if any(name in vars(c) for c in classes):
@@ -54,9 +65,10 @@ def _declares(value: Any, name: str) -> bool:
 
 
 def _attribute(value: Any, name: str) -> Any:
-    extra = getattr(value, "__pydantic_extra__", None)
-    if isinstance(extra, dict) and name in extra:
-        return extra[name]
+    if any(_is_pydantic_class(c) for c in type(value).__mro__):
+        extra = _own_slot(value, "__pydantic_extra__")
+        if isinstance(extra, dict) and name in extra:
+            return extra[name]
     return getattr(value, name, ABSENT) if _declares(value, name) else ABSENT
 
 
