@@ -20,10 +20,22 @@ export function refusedVerb(obj: MetaObject, root: MetaRoot, verb: CrudVerb): bo
   return refusedByTenancy(obj, root, verb);
 }
 
-/** Refuse an append-only object, for a flat route generator: its mount updates and deletes. */
-export function refuseFlatAppendOnly(generator: string, obj: MetaObject, root: MetaRoot, service: string): void {
+/**
+ * Refuse an append-only object, for a flat route generator, unless its `expose` leaves out
+ * `update` and `delete`: the mount emits an `expose` member, so a read-only-plus-create
+ * expose really leaves no verb that changes or deletes a row. `expose` absent means all five
+ * verbs mount, which is refused as before.
+ */
+export function refuseFlatAppendOnly(
+  generator: string,
+  obj: MetaObject,
+  root: MetaRoot,
+  service: string,
+  expose?: readonly CrudVerb[],
+): void {
   if (isProjection(obj) || !isAppendOnly(obj, root)) return;
+  if (expose !== undefined && !expose.includes("update") && !expose.includes("delete")) return;
   throw new CodegenError(
-    `${generator}: '${obj.resolutionKey()}' is @appendOnly, so its update and delete answer 405, and this generator would mount them. Use ${service}, or leave the object out with this generator's \`filter\`.`,
+    `${generator}: '${obj.resolutionKey()}' is @appendOnly, so its update and delete answer 405, and this generator would mount them. Use ${service}, or set this generator's \`expose\` to leave out \`update\` and \`delete\`, or leave the object out with this generator's \`filter\`.`,
   );
 }

@@ -191,7 +191,8 @@ is not tied to the `audit` library: mark any entity of yours.
   `405 {"error":"method_not_allowed"}` where the port answers `405` for a projection. Clients,
   forms, grids, OpenAPI documents and security tests omit edit and delete for the object.
 - TypeScript's flat mounts (`routesFile()`, `routesFileHono()`) refuse an append-only object by
-  name, because their mount cannot leave a verb out.
+  name when they would mount `update` or `delete`. Set the generator's `expose` to leave those
+  verbs out and the routes file is made — no mounted verb can change or delete a row.
 - The create stays. Leave the object out of the service with `filter`, as above, when callers must
   not add rows either.
 - Objects that share one table (a TPH hierarchy or entities targeting the same `source.rdb` table)
