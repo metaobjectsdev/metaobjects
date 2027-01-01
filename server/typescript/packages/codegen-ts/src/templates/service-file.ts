@@ -898,9 +898,10 @@ function renderTransitionCommand(c: ServiceTransitionCommand, e: ServiceEntity, 
   // With a tenant or the row check the permission point is asked before the row is read, and passes
   // none; the row check asks again with the row (ADR-0073 §3).
   const rowCheck = pkg.rowCheck && c.permission !== undefined;
-  const readView = rowCheck && e.readView ? w.use(`${lowerFirst(name)}View`, modulesOf(path, obj, ctx).entity) : undefined;
+  const view = e.readView ? w.use(`${lowerFirst(name)}View`, modulesOf(path, obj, ctx).entity) : undefined;
+  const readView = rowCheck ? view : undefined;
   const readBack = (expr: string) =>
-    readView === undefined ? expr : `(await ${w.use("readThroughView", runtime)}(tx, ${readView}, ${str(e.keyField)}, ${expr}${tenancy === undefined ? "" : `, ${tenantTerm(w, tenancy, readView, runtime, "write")}`})) as ${row}`;
+    view === undefined ? expr : `(await ${w.use("readThroughView", runtime)}(tx, ${view}, ${str(e.keyField)}, ${expr}${tenancy === undefined ? "" : `, ${tenantTerm(w, tenancy, view, runtime, "write")}`})) as ${row}`;
   const emitPermission = (rowArg: string) => {
     if (c.permission === undefined) w.line("// @public: the policy is not asked.");
     else w.line(`await ${w.use("checkPermission", runtime)}(deps.policy, ${str(c.permission)}, opts.actor, ${rowArg}, undefined, tx);`);
@@ -942,7 +943,7 @@ function renderTransitionCommand(c: ServiceTransitionCommand, e: ServiceEntity, 
       }
       if (tenancy === undefined || rowCheck) emitPermission("current");
       w.line(`${w.use("checkState", runtime)}(current, [move]);`);
-      w.line(`const row = (await ${w.use("makeTransition", runtime)}(tx, ${table}, cond, move, ${dialect}${colMapArg})) as ${row};`);
+      w.line(`const row = ${readBack(`(await ${w.use("makeTransition", runtime)}(tx, ${table}, cond, move, ${dialect}${colMapArg}))`)}${view === undefined ? ` as ${row}` : ""};`);
       if (inTx) {
         w.line(
           emitWriteCall(w, runtime, `{ kind: "transition", entity: ${str(name)}, key: current.${e.keyField}, lifecycle: move.field, transition: move.name, from: String(current.${t.field}), to: move.to, operation: ${str(c.fn)}, actor: opts.actor, at: new Date() }`, tenancy !== undefined),
@@ -1131,6 +1132,17 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
       const key = loads ? `current.${target!.keyField}` : "undefined";
       const commandKey = keyList === undefined ? key : `rows.map((r) => r.${target!.keyField})`;
       const commandEvent = emitWriteCall(w, runtime, `{ kind: "command", operation: ${str(op.name)}, entity: ${entity}, key: ${commandKey}, actor: opts.actor, at: new Date() }`, hasTenant);
+      const emitAnswerRow = () => {
+        if (!target!.readView) {
+          w.line(`return (await ${w.use("readOne", runtime)}(tx, ${table}, cond${colMapArg})) as ${row};`);
+          return;
+        }
+        const answerView = readView ?? w.use(`${lowerFirst(target!.obj.name)}View`, modulesOf(path, target!.obj, ctx).entity);
+        const viewCond = addressedCond(w, target!, answerView, answerView, runtime, "write");
+        w.line(
+          `return ((await ${w.use("readOne", runtime)}(tx, ${answerView}, ${viewCond})) ?? (await ${w.use("readOne", runtime)}(tx, ${table}, cond${colMapArg}))) as ${row};`,
+        );
+      };
       if (op.transitions.length > 0) {
         const both = op.output !== undefined && !outputIsTargetRow(op);
         w.line(`const made = ${both ? "outcome.transition" : "outcome"};`);
@@ -1155,12 +1167,12 @@ function renderDeclaredOperation(op: ServiceOperation, path: string, ctx: Render
             emitMove();
           });
         });
-        if (outputIsTargetRow(op)) w.line(`return (await ${w.use("readOne", runtime)}(tx, ${table}, cond${colMapArg})) as ${row};`);
+        if (outputIsTargetRow(op)) emitAnswerRow();
         else if (both) w.line("return outcome.output;");
         return;
       }
       w.line(commandEvent);
-      if (outputIsTargetRow(op)) w.line(`return (await ${w.use("readOne", runtime)}(tx, ${table}, cond${colMapArg})) as ${row};`);
+      if (outputIsTargetRow(op)) emitAnswerRow();
       else if (op.output !== undefined) w.line("return outcome;");
     }, `}${timerArg(ctx, op.ownerName, op.name)});`);
   });
@@ -1436,7 +1448,10 @@ function refuseSecretAnswers(pkg: ServicePackage, ctx: RenderContext): void {
  * sent as it is but for its credential fields, which are left out of every row.
  */
 function outputWire(w: TsWriter, op: ServiceOperation, serviceIndex: string, runtime: string, ctx: RenderContext): string {
-  if (outputIsTargetRow(op)) return `, ${w.use(wireMapperName(op.target!.obj.name), serviceIndex)}`;
+  if (outputIsTargetRow(op)) {
+    const mapper = op.target!.readView ? writeWireMapperName(op.target!.obj.name) : wireMapperName(op.target!.obj.name);
+    return `, ${w.use(mapper, serviceIndex)}`;
+  }
   if (op.output === undefined || op.output.subType === OBJECT_SUBTYPE_VALUE) return "";
   const hidden = sentRowHiddenNames(op.output, ctx.loadedRoot);
   if (hidden.length === 0) return "";
@@ -1591,7 +1606,7 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
           `${app}.get(${base}, ro, async (req, reply) => ${listPage}(reply, await service.${o.list}(${parseQuery}(${rawQuery}(req.raw.url)), await actorOf(req)), ${toWire}${exportOf}));`,
         );
         w.line(`${app}.get<${params}>(${item}, ro, async (req, reply) => ${send}(reply, await service.${o.get}(req.params.id, await actorOf(req)), 200, ${toWire}));`);
-        const writeWire = e.readView && (e.verbs.includes("create") || e.verbs.includes("update")) ? w.use(writeWireMapperName(e.obj.name), serviceIndex) : toWire;
+        const writeWire = e.readView && (e.verbs.includes("create") || e.verbs.includes("update") || e.commands.length > 0) ? w.use(writeWireMapperName(e.obj.name), serviceIndex) : toWire;
         const declared = new Set<string>();
         /** The 405 handler for `write`, declared once per reason. */
         const refused = (write: RefusedWrite): string => {
@@ -1633,7 +1648,7 @@ export function renderFastifyTransport(pkg: ServicePackage, ctx: RenderContext):
         }
         for (const c of e.commands) {
           w.line(
-            `${app}.post<${params}>(${str(`${e.path}/:id/${c.transition.name}`)}, ro, async (req, reply) => ${send}(reply, await service.${c.fn}(req.params.id, await actorOf(req)), 200, ${toWire}));`,
+            `${app}.post<${params}>(${str(`${e.path}/:id/${c.transition.name}`)}, ro, async (req, reply) => ${send}(reply, await service.${c.fn}(req.params.id, await actorOf(req)), 200, ${writeWire}));`,
           );
         }
         for (const r of e.relations) {
@@ -1748,7 +1763,7 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
       const create = creates ? createBodyType(w, e, path, ctx) : "";
       const patch = writable ? w.useType(`${e.obj.name}Patch`, mods.contract) : "";
       const refuse = (write: RefusedWrite) => `(c) => ${w.use("methodNotAllowed", runtime)}(c, ${refusalOf(e, write).resource})`;
-      const writeWire = e.readView && (creates || writable) ? w.use(writeWireMapperName(e.obj.name), serviceIndex) : toWire;
+      const writeWire = e.readView && (creates || writable || e.commands.length > 0) ? w.use(writeWireMapperName(e.obj.name), serviceIndex) : toWire;
       const listPage = w.use("sendListPage", runtime);
       const exported = ctx.includeReportExport && ctx.exportsList(e.obj);
       const exportOf = exported ? `, { spec: ${w.use(`${e.obj.name}Export`, exportSpecifier(path, e.obj, ctx))}, path: ${str(basePath)} }` : "";
@@ -1791,7 +1806,7 @@ export function renderHonoTransport(pkg: ServicePackage, ctx: RenderContext): Se
       for (const c of e.commands) {
         const path = `${itemPath}/${c.transition.name}`;
         route(path, () =>
-          w.line(`app.post(${at(path)}, ${guard}(async (c) => ${send}(c, await service.${c.fn}(${id}, await actorOf(c)), 200, ${toWire})));`),
+          w.line(`app.post(${at(path)}, ${guard}(async (c) => ${send}(c, await service.${c.fn}(${id}, await actorOf(c)), 200, ${writeWire})));`),
         );
       }
       for (const r of e.relations) {
