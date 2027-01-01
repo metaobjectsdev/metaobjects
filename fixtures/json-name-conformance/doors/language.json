@@ -156,6 +156,93 @@
       "does": "A stored procedure call passes its arguments in the procedure's own order and never by JSON name."
     },
     {
+      "name": "rust-hand-written-code",
+      "language": "rust",
+      "kind": "hand-written",
+      "door": "reply",
+      "does": "A policy and the event hook are handed JSON values. They read the model's names in lifecycle, row, previous and input, also in a value object that holds itself. The keys of a map stay.",
+      "model": {
+        "metadata.root": {
+          "package": "acme::hand",
+          "children": [
+            { "object.value": { "name": "Note", "children": [
+              { "field.string": { "name": "a", "@jsonName": "b" } },
+              { "field.string": { "name": "b", "@jsonName": "a" } },
+              { "field.object": { "name": "replies", "@jsonName": "re-plies", "@objectRef": "Note", "isArray": true } }
+            ] } },
+            { "object.value": { "name": "AnnotateInput", "children": [
+              { "field.long": { "name": "ticketId", "extends": "Ticket.id" } },
+              { "field.string": { "name": "a", "@jsonName": "b" } },
+              { "field.string": { "name": "b", "@jsonName": "a" } },
+              { "field.object": { "name": "note", "@jsonName": "in-note", "@objectRef": "Note" } }
+            ] } },
+            { "object.entity": { "name": "Ticket", "children": [
+              { "source.rdb": { "@table": "tickets" } },
+              { "field.long": { "name": "id", "@jsonName": "ticket_id" } },
+              { "field.int": { "name": "rank", "@jsonName": "ticket-rank", "@required": true } },
+              { "field.enum": { "name": "state", "@jsonName": "ticket-state", "@values": ["open", "closed"], "@default": "open", "@required": true, "children": [
+                { "transition.action": { "name": "close", "@from": ["open"], "@to": "closed",
+                  "@condition": { "op": "gt", "left": { "field": "rank" }, "right": { "value": 0 } } } }
+              ] } },
+              { "field.object": { "name": "note", "@jsonName": "the-note", "@objectRef": "Note", "@storage": "jsonb" } },
+              { "field.object": { "name": "history", "@jsonName": "past-notes", "@objectRef": "Note", "@storage": "jsonb", "isArray": true } },
+              { "field.map": { "name": "notes", "@jsonName": "by-key", "@objectRef": "Note" } },
+              { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+            ] } },
+            { "api.operational": { "name": "Tickets", "children": [
+              { "operation.command": { "name": "annotate", "@inputRef": "AnnotateInput", "children": [
+                { "binding.rest": { "@method": "PUT", "@path": "/tickets/{id}/note" } }
+              ] } }
+            ] } }
+          ]
+        }
+      },
+      "create": {
+        "ticket-rank": 1,
+        "ticket-state": "open",
+        "the-note": { "b": "one", "a": "two", "re-plies": [{ "b": "three", "a": "four", "re-plies": [{ "b": "five" }] }] },
+        "past-notes": [{ "b": "six", "a": "seven" }],
+        "by-key": { "b": { "b": "eight", "a": "nine" } }
+      },
+      "patch": { "ticket-rank": 2 },
+      "input": { "ticket_id": 0, "b": "ten", "a": "eleven", "in-note": { "b": "twelve", "a": "thirteen" } },
+      "seen": [
+        { "event": "create", "row": "$created" },
+        { "event": "update", "row": "$updated", "previous": "$created" },
+        { "policy": "close", "row": "$updated" },
+        { "event": "transition", "lifecycle": "state" },
+        { "policy": "annotate", "row": "$closed", "input": { "ticketId": 1, "a": "ten", "b": "eleven", "note": { "a": "twelve", "b": "thirteen" } } },
+        { "event": "command" },
+        { "event": "delete", "row": "$closed" }
+      ],
+      "rows": {
+        "$created": {
+          "id": 1,
+          "rank": 1,
+          "state": "open",
+          "note": { "a": "one", "b": "two", "replies": [{ "a": "three", "b": "four", "replies": [{ "a": "five" }] }] },
+          "history": [{ "a": "six", "b": "seven" }],
+          "notes": { "b": { "a": "eight", "b": "nine" } }
+        },
+        "$updated": {
+          "id": 1,
+          "rank": 2,
+          "state": "open",
+          "note": { "a": "one", "b": "two", "replies": [{ "a": "three", "b": "four", "replies": [{ "a": "five" }] }] },
+          "history": [{ "a": "six", "b": "seven" }],
+          "notes": { "b": { "a": "eight", "b": "nine" } }
+        },
+        "$closed": {
+          "id": 1,
+          "rank": 2,
+          "state": "closed",
+          "note": { "a": "one", "b": "two", "replies": [{ "a": "three", "b": "four", "replies": [{ "a": "five" }] }] },
+          "history": [{ "a": "six", "b": "seven" }],
+          "notes": { "b": { "a": "eight", "b": "nine" } }
+        }
+      }
+    },
+    {
       "name": "rust-base-routes",
       "language": "rust",
       "kind": "http",

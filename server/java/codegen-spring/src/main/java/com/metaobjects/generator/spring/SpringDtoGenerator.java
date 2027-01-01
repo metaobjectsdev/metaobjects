@@ -827,8 +827,11 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
                     w.line("return new " + subtypeDto(st, split[0]) + "(" + String.join(", ", args) + ");");
                 }
             }
-            w.line("throw new IllegalStateException(\"" + split[1] + " has no subtype \" + type);");
+            w.line("return new BaseRow(" + SpringGeneratorSupport.scalarFields(base).stream()
+                .map(f -> SpringNaming.recordComponentName(f.getName()))
+                .collect(java.util.stream.Collectors.joining(", ")) + ");");
         }
+        writeBaseRow(w, base);
         for (TphPlan.Subtype st : plan.subtypes()) {
             List<MetaField> own = SpringGeneratorSupport.dtoComponentFields(st.entity());
             List<String> args = new ArrayList<>();
@@ -844,6 +847,33 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
             try (CodeWriter.Block m = w.block("public static " + rowDto + " fromSubtypeDto(" + subtypeDto(st, split[0]) + " dto) {")) {
                 w.line("return new " + rowDto + "(" + String.join(", ", args) + ");");
             }
+        }
+    }
+
+    /** The record a row of no subtype is written as: the base's fields, under their JSON names. */
+    private void writeBaseRow(SpringJavaWriter w, MetaObject base) {
+        List<MetaField> own = SpringGeneratorSupport.scalarFields(base);
+        List<String[]> components = new ArrayList<>(own.size());
+        w.blank();
+        w.line("/** A row whose discriminator names no subtype. */");
+        w.line("public record BaseRow(");
+        w.deeper(1, () -> {
+            for (int i = 0; i < own.size(); i++) {
+                MetaField<?> field = own.get(i);
+                String type = componentTypeFr019(field, base);
+                String component = SpringNaming.recordComponentName(field.getName());
+                w.line(SpringGeneratorSupport.recordComponentDeclaration("", type, component, field, runtimePackage, wire)
+                    + (i < own.size() - 1 ? "," : ""));
+                components.add(new String[] { type, component });
+            }
+        });
+        Set<String> credentials = SpringGeneratorSupport.credentialComponents(base);
+        if (!SpringRedaction.hides(components, credentials)) {
+            w.line(") {}");
+            return;
+        }
+        try (CodeWriter.Block body = w.block(") {")) {
+            SpringRedaction.writeToString(w, "BaseRow", components, credentials);
         }
     }
 
@@ -906,12 +936,14 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
         boolean usesNetDeser = annotationsPerField.stream().anyMatch(a -> a.contains("@JsonDeserialize"));
 
         SpringJavaWriter w = newWriter(pkg);
+        // A record that never meets JSON still holds one that does: its BaseRow, of the base's fields.
+        List<MetaField> wireFields = json ? fields : SpringGeneratorSupport.scalarFields(entity);
         // ADR-0019 Amendment 1: a decimal component binds the canonical serializer / strict
         // deserializer (JsonDeserialize is imported once, for either reason).
-        boolean usesDecimal = json && fields.stream()
+        boolean usesDecimal = wireFields.stream()
             .anyMatch(f -> SpringGeneratorSupport.isDecimalComponent(componentTypeFr019(f, entity)));
         // field.duration: a Duration component binds the canonical serializer / strict deserializer.
-        boolean usesDuration = json && wire.durationsIso() && fields.stream()
+        boolean usesDuration = wire.durationsIso() && wireFields.stream()
             .anyMatch(f -> SpringGeneratorSupport.isDurationComponent(componentTypeFr019(f, entity)));
         if (usesDecimal) {
             for (String fqn : SpringGeneratorSupport.decimalAnnotationImports(runtimePackage, wire)) w.use(fqn);

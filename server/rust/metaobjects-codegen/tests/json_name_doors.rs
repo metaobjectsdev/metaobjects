@@ -18,8 +18,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
 use common::{
-    Scratch, Workspace, assert_pinned, cargo, generate_all, generated_workspace, listed_gaps,
-    target_dir,
+    Scratch, Workspace, assert_formatted, assert_pinned, cargo, generate_all, generated_workspace,
+    listed_gaps, target_dir,
 };
 use metaobjects_codegen::generator_list::GENERATOR_LIST_FILE;
 use metaobjects_codegen::names::snake;
@@ -374,14 +374,19 @@ fn doors_project(tag: &str, cases: &Value, settings: Option<&Value>) -> Scratch 
 }
 
 /// The project's crates and the probe over them, built: the workspace, and the probe's binary.
-fn built_probe(tag: &str, project: &Scratch, database: &str) -> (Workspace, PathBuf) {
-    let ws = generated_workspace(tag, project, Some((PROBE_DEPENDENCIES, PROBE_MAIN)));
+fn built_probe(
+    tag: &str,
+    project: &Scratch,
+    database: &str,
+    (dependencies, main): (&str, &str),
+) -> (Workspace, PathBuf) {
+    let ws = generated_workspace(tag, project, Some((dependencies, main)));
     // Its own package, so no other test's binary is overwritten.
     let package = format!("probe_{}", tag.replace('-', "_"));
     ws.write(
         "probe/Cargo.toml",
         &format!(
-            "[package]\nname = \"{package}\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n[dependencies]\n{PROBE_DEPENDENCIES}"
+            "[package]\nname = \"{package}\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n[dependencies]\n{dependencies}"
         ),
     );
     ws.write("probe/database.sql", database);
@@ -722,7 +727,8 @@ fn every_door_exchanges_the_two_names() {
     let project = doors_project("doors", &corpus, None);
     generate_all(&project, &[]);
     {
-        let (ws, binary) = built_probe("doors-ws", &project, &database);
+        let probe = (PROBE_DEPENDENCIES, PROBE_MAIN);
+        let (ws, binary) = built_probe("doors-ws", &project, &database, probe);
         assert_pinned(&ws);
         for case in &cases {
             if case["kind"] == "http" && case.get("settings").is_none() {
@@ -767,7 +773,8 @@ fn every_door_exchanges_the_two_names() {
             let name = case["name"].as_str().unwrap();
             let other = doors_project(&format!("doors-{name}"), &corpus, Some(settings));
             generate_all(&other, &[]);
-            let (_ws, binary) = built_probe("doors-settings-ws", &other, &database);
+            let probe = (PROBE_DEPENDENCIES, PROBE_MAIN);
+            let (_ws, binary) = built_probe("doors-settings-ws", &other, &database, probe);
             run_http(&binary, case, &mut called);
         }
     }
@@ -804,6 +811,143 @@ fn every_door_exchanges_the_two_names() {
         proof::prove(&format!("{file}#{name}"));
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The probe of the hand-written pieces: a policy and an event hook that note what they are
+/// handed, over one write of each kind. Its arguments are the create body, the patch and the input.
+const HAND_MAIN: &str = r#"
+use std::sync::{Arc, Mutex};
+
+use acme_hand as model;
+use acme_hand_contract::operations as contract;
+use acme_hand_rules::Permission;
+use acme_hand_service::{
+    AnnotateAnswer, Cx, HandBodies, HandEvents, HandPolicy, HandService, ServiceError, WriteEvent,
+};
+use serde_json::{Value, json};
+use sqlx::SqliteConnection;
+
+#[derive(Clone, Default)]
+struct Seen(Arc<Mutex<Vec<Value>>>);
+
+impl HandPolicy<(), SqliteConnection> for Seen {
+    async fn allows<'a>(
+        &'a self,
+        permission: Permission,
+        _actor: Option<&'a ()>,
+        row: Option<&'a Value>,
+        input: Option<&'a Value>,
+        _conn: &'a mut SqliteConnection,
+    ) -> Result<bool, ServiceError> {
+        let point = if input.is_some() { "annotate" } else { "close" };
+        let _ = permission;
+        self.0.lock().unwrap().push(json!({ "policy": point, "row": row, "input": input }));
+        Ok(true)
+    }
+}
+
+impl HandEvents<(), SqliteConnection> for Seen {
+    async fn on_write<'a>(
+        &'a self,
+        event: &'a WriteEvent<'a, ()>,
+        _conn: &'a mut SqliteConnection,
+    ) -> Result<(), ServiceError> {
+        self.0.lock().unwrap().push(json!({
+            "event": event.kind.as_str(),
+            "lifecycle": event.lifecycle,
+            "row": event.row,
+            "previous": event.previous,
+        }));
+        Ok(())
+    }
+}
+
+struct Bodies;
+
+impl HandBodies<(), SqliteConnection> for Bodies {
+    async fn annotate<'a>(
+        &'a self,
+        _input: &'a contract::AnnotateInput,
+        _row: &'a model::Ticket,
+        _cx: Cx<'a, (), SqliteConnection>,
+    ) -> AnnotateAnswer {
+        Ok(())
+    }
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    sqlx::raw_sql(include_str!("../database.sql")).execute(&pool).await.unwrap();
+    let seen = Seen::default();
+    let service = HandService::new(pool, seen.clone(), Bodies).with_events(seen.clone());
+    let create = serde_json::from_str(&args[0]).unwrap();
+    let id = service.create_ticket(None, create).await.unwrap().id;
+    let patch = serde_json::from_str(&args[1]).unwrap();
+    service.update_ticket(None, id, patch).await.unwrap();
+    service.close_ticket(None, id).await.unwrap();
+    let input = serde_json::from_str(&args[2]).unwrap();
+    service.annotate(None, id, input).await.unwrap();
+    service.delete_ticket(None, id).await.unwrap();
+    print!("{}", Value::from(seen.0.lock().unwrap().clone()));
+}
+"#;
+
+const HAND_DEPENDENCIES: &str = r#"acme_hand = { path = "../out/acme_hand" }
+acme_hand_contract = { path = "../out/acme_hand_contract" }
+acme_hand_rules = { path = "../out/acme_hand_rules" }
+acme_hand_service = { path = "../out/acme_hand_service" }
+serde_json = "1"
+sqlx = { version = "0.8", default-features = false, features = ["sqlite", "runtime-tokio"] }
+tokio = { version = "1", features = ["rt", "macros"] }
+"#;
+
+#[test]
+fn hand_written_code_reads_the_model_names() {
+    let own = read_json("language.json");
+    let case = case_of(&own, "hand-written");
+    let config = json!({ "schema_version": 1 }).to_string();
+    let project = Scratch::project(
+        "doors-hand",
+        &[
+            (".metaobjects/config.json", &config),
+            ("metaobjects/meta.json", &case["model"].to_string()),
+            (
+                GENERATOR_LIST_FILE,
+                r#"{ "generators": ["entity", "rules-names", "contract-types", "repository", "service"] }"#,
+            ),
+        ],
+    );
+    generate_all(&project, &[]);
+    let database = r#"CREATE TABLE "tickets" (
+        "id" INTEGER PRIMARY KEY, "rank" INTEGER NOT NULL, "state" TEXT NOT NULL,
+        "note" TEXT, "history" TEXT, "notes" TEXT
+    );"#;
+    let probe = (HAND_DEPENDENCIES, HAND_MAIN);
+    let (ws, binary) = built_probe("doors-hand-ws", &project, database, probe);
+    assert_formatted(&ws);
+    let [create, patch, input] = ["create", "patch", "input"].map(|key| case[key].to_string());
+    let seen = text_case(&binary, &[&create, &patch, &input]);
+    let seen: Value = serde_json::from_str(&seen).unwrap();
+
+    let mut expected = case["seen"].clone();
+    for entry in expected.as_array_mut().unwrap() {
+        for member in entry.as_object_mut().unwrap().values_mut() {
+            if let Some(row) = member.as_str().and_then(|name| case["rows"].get(name)) {
+                *member = row.clone();
+            }
+        }
+    }
+    assert_eq!(without_nulls(&seen), expected);
+    proof::prove(&format!(
+        "{OWN_PROOFS}#{}",
+        case["name"].as_str().unwrap()
+    ));
 }
 
 /// The case of a kind that only one generator has.

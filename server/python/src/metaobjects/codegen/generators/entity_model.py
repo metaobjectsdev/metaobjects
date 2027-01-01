@@ -72,6 +72,7 @@ from metaobjects.codegen.field_names import (
     shadowed_attribute_names,
 )
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
+from metaobjects.wire_name_tables import nested_target, renames
 from metaobjects.codegen.generators.tph_plan import tph_plan_for, tph_subtype_binding
 from metaobjects.codegen.import_path import (
     ModuleScope,
@@ -1231,6 +1232,30 @@ def _write_enum_class(w: PyWriter, name: str, members: dict[str, str]) -> None:
     w.gap()
 
 
+def _holds(obj: MetaObject, key: str, seen: set[str]) -> bool:
+    """True iff *obj* is the type *key*, or holds it at any depth."""
+    if obj.resolution_key() == key:
+        return True
+    seen.add(obj.resolution_key())
+    return any(
+        target is not None and target.resolution_key() not in seen and _holds(target, key, seen)
+        for target in map(nested_target, obj.fields())
+    )
+
+
+def _looping_imports(entity: MetaObject, scope: ModuleScope) -> tuple[set[str], set[str]]:
+    """The imports of *entity*'s module that lead back to it: those of itself, then those of
+    the value objects that hold it."""
+    own: set[str] = set()
+    others: set[str] = set()
+    for target in map(nested_target, entity.fields()):
+        if target is None or not _holds(target, entity.resolution_key(), set()):
+            continue
+        statements = {scope.import_object(target, suffix) for suffix in ("", "Create")}
+        (own if target.resolution_key() == entity.resolution_key() else others).update(statements)
+    return own, others
+
+
 class EntityModelGenerator:
     """``object.*`` → a Pydantic v2 model module per object.
 
@@ -1643,10 +1668,15 @@ class EntityModelGenerator:
             entity, object_index, config if config is not None else GenConfig(out_dir="")
         ) - ({base_import} if base_import is not None else set())
         deferred &= imports
+        # A renamed value object that holds itself: a module cannot import itself, and one
+        # that imports it back is imported after the classes, when the names exist.
+        own, later = _looping_imports(entity, scope) if renames(entity) else (set(), set())
+        imports -= own
+        later &= imports
         w = PyWriter()
         w.header(*generated_header_lines(entity.name, _effective_fqn(entity)))
         w.use_future()
-        for statement in sorted(imports - deferred):
+        for statement in sorted(imports - deferred - later):
             use_import(w, statement)
         if deferred:
             w.use("TYPE_CHECKING", "typing")
@@ -1719,6 +1749,8 @@ class EntityModelGenerator:
                 patch_body,
                 patch_extra,
             )
+        for statement in sorted(later):
+            w.line(f"{statement}  # noqa: E402")
         return w.to_string()
 
     def _write_model(

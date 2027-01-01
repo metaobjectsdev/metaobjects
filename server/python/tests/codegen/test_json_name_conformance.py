@@ -992,3 +992,107 @@ def test_mustache_and_jinja_render_keep_model_names_on_pydantic_payload(tmp_path
     finally:
         sys.path.remove(str(out))
         _clear_modules("acme")
+
+
+def test_renamed_value_object_that_holds_itself(tmp_path: Path) -> None:
+    """A value object that holds itself, directly and through another one, keeps its JSON names
+    at every depth: on a single type, on the subtype of a hierarchy and on a declared answer."""
+    fastapi = pytest.importorskip("fastapi")
+    testclient = pytest.importorskip("fastapi.testclient")
+
+    def holds(name: str, target: str, json_name: str | None = None) -> dict[str, Any]:
+        field: dict[str, Any] = {"name": name, "@objectRef": target, "@storage": "jsonb"}
+        if json_name is not None:
+            field["@jsonName"] = json_name
+        return {"field.object": field}
+
+    key = [
+        {"field.long": {"name": "id"}},
+        {"identity.primary": {"name": "pk", "@fields": ["id"], "@generation": "increment"}},
+    ]
+    children = [
+        {"object.value": {"name": "Comment", "children": [
+            {"field.string": {"name": "text", "@jsonName": "body"}},
+            {"field.object": {"name": "replies", "@objectRef": "Comment", "isArray": True}},
+            {"field.object": {"name": "quote", "@objectRef": "Quote"}},
+        ]}},
+        {"object.value": {"name": "Quote", "children": [
+            {"field.string": {"name": "source", "@jsonName": "from"}},
+            {"field.object": {"name": "of", "@objectRef": "Comment"}},
+        ]}},
+        {"object.entity": {"name": "Post", "children": [
+            {"source.rdb": {"@table": "posts"}}, holds("top", "Comment"), *key,
+        ]}},
+        {"object.entity": {"name": "Node", "@discriminator": "kind", "children": [
+            {"source.rdb": {"@table": "nodes"}},
+            {"field.enum": {"name": "kind", "@values": ["Leaf"]}}, *key,
+        ]}},
+        {"object.entity": {"name": "Leaf", "extends": "Node", "@discriminatorValue": "Leaf",
+                           "children": [holds("note", "Comment", "the-note")]}},
+        {"api.operational": {"name": "Threads", "children": [
+            {"operation.query": {"name": "latest", "@outputRef": "Comment", "@public": True,
+                                 "children": [{"binding.rest": {"@method": "GET", "@path": "/latest"}}]}},
+        ]}},
+    ]
+    model_path = tmp_path / "meta.rec.json"
+    model_path.write_text(
+        json.dumps({"metadata.root": {"package": "acme::rec", "children": children}}),
+        encoding="utf-8",
+    )
+    loaded = load_uris([model_path.as_uri()])
+    assert not loaded.errors, [e.message for e in loaded.errors]
+    out = tmp_path / "gen"
+    run_gen(
+        GenConfig(out_dir=str(out), output_layout="package"),
+        loaded.root,
+        generators=[entity_model(), filter_allowlist_generator(), router_generator(),
+                    service_generator(), service_routes_generator()],
+    )
+
+    def thread(text: str, source: str) -> dict[str, Any]:
+        return {text: "a", "replies": [
+            {text: "b", "replies": [{text: "c"}], "quote": {source: "d", "of": {text: "e"}}},
+        ]}
+
+    model_side, json_side = thread("text", "source"), thread("body", "from")
+    received: list[dict[str, Any]] = []
+
+    class Posts:
+        def create(self, dto: dict[str, Any]) -> dict[str, Any]:
+            received.append(dto)
+            return {"id": 1, **dto}
+
+    class Nodes:
+        def find_by_id(self, subtype: str | None, id: int) -> dict[str, Any]:
+            return {"id": id, "kind": "Leaf", "note": model_side}
+
+    class Bodies:
+        def latest(self, ctx: Any) -> dict[str, Any]:
+            return model_side
+
+    sys.path.insert(0, str(out))
+    try:
+        posts = importlib.import_module("acme.rec.post_router")
+        nodes = importlib.import_module("acme.rec.node_router")
+        routes = importlib.import_module("acme.rec.rec_service_routes")
+        service = importlib.import_module("acme.rec.rec_service").RecService(Bodies())
+        app = fastapi.FastAPI()
+        for module in (posts, nodes, routes):
+            app.include_router(module.router)
+        app.dependency_overrides[posts.get_repository] = Posts
+        app.dependency_overrides[nodes.get_repository] = Nodes
+        app.dependency_overrides[routes.get_service] = lambda: service
+        app.dependency_overrides[routes.get_actor] = lambda: None
+        client = testclient.TestClient(app)
+
+        created = client.post("/api/posts", json={"top": json_side})
+        assert created.status_code == 201, created.text
+        stored = received[0]["top"]
+        stored = stored if isinstance(stored, dict) else stored.model_dump(exclude_none=True, by_alias=False)
+        assert stored == model_side
+        assert created.json()["top"] == json_side
+        assert client.get("/api/nodes/1").json()["the-note"] == json_side
+        assert client.get("/api/latest").json() == json_side
+    finally:
+        sys.path.remove(str(out))
+        _clear_modules("acme")

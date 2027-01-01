@@ -22,7 +22,7 @@ use crate::layers::rules::{
 };
 use crate::layers::store::{StoredCrate, StoredEntity, stored_crates_in};
 use crate::names::{field_ident, pascal, snake, type_ident};
-use crate::plan::{Plan, Presence, ProvidedStructPlan, StructPlan};
+use crate::plan::{FieldPlan, Plan, Presence, ProvidedStructPlan, StructPlan, Ty};
 use crate::writer::item;
 
 pub use crate::plan::{CONTRACT_SUFFIX, SERVICE_CRATE, SERVICE_SUFFIX};
@@ -53,6 +53,8 @@ pub struct ServiceMove {
     pub name: String,
     /// The lifecycle field's wire name and its member on the row.
     pub field: String,
+    /// The lifecycle field's name in the model, as the event hook is told it.
+    pub model_field: String,
     pub ident: String,
     /// `<rules crate>::<entity>::<field>::Transition::<Variant>`.
     pub path: String,
@@ -96,9 +98,35 @@ pub struct ServiceCrudPermissions {
     pub traversals: Vec<String>,
 }
 
+/// What a member of a [`ModelNames`] table holds.
+pub enum ModelHeld {
+    Plain,
+    /// One object or a list of them, by the table with this name.
+    Object(String),
+    /// A map whose values are objects of the table with this name.
+    Map(String),
+}
+
+/// A member whose name differs, or that holds a type with such a member.
+pub struct ModelMember {
+    pub json_name: String,
+    pub model: String,
+    pub held: ModelHeld,
+}
+
+/// The table that gives one type's JSON its model names (ADR-0079). Only a type that reaches a
+/// `@jsonName` has one.
+pub struct ModelNames {
+    pub name: String,
+    pub members: Vec<ModelMember>,
+}
+
 /// One stored entity's operations.
 pub struct ServiceEntity {
     pub store: StoredEntity,
+    /// The table of its rows, when the policy or the event hook is handed one with another name
+    /// in JSON.
+    pub row_names: Option<String>,
     /// The store crate's module: `<store crate>::<module>`.
     pub store_module: String,
     /// The rules crate's module for the entity, when it has a lifecycle: `<rules crate>::<module>`.
@@ -138,6 +166,8 @@ pub struct ServiceOperation {
     pub target: Option<usize>,
     pub keyed: bool,
     pub has_input: bool,
+    /// The table of the input, when the policy is handed one with another name in JSON.
+    pub input_names: Option<String>,
     /// The function that validates a `@provided` input, which has no `validate()` of its own.
     pub input_validator: Option<String>,
     /// The input's member that borrows the target's key, and whether it is an `Option`.
@@ -182,6 +212,8 @@ pub struct ServicePackage {
     pub stem: String,
     pub entities: Vec<ServiceEntity>,
     pub operations: Vec<ServiceOperation>,
+    /// The tables of `model_names.rs`; empty, and there is no such file.
+    pub model_names: Vec<ModelNames>,
     pub has_policy: bool,
     /// `api.guard: required`: derived CRUD methods take `actor` and ask the policy.
     pub guarded: bool,
@@ -274,6 +306,82 @@ fn struct_of(plan: &Plan, node: NodeId) -> Option<&StructPlan> {
     plan.structs.iter().find(|s| s.node == node)
 }
 
+fn planned_fields(plan: &Plan, node: NodeId) -> Option<(&str, &[FieldPlan])> {
+    struct_of(plan, node)
+        .map(|s| (s.type_name.as_str(), s.fields.as_slice()))
+        .or_else(|| {
+            let p = plan.provided_struct_by_node(node)?;
+            Some((p.type_name.as_str(), p.fields.as_slice()))
+        })
+}
+
+fn held_node(plan: &Plan, f: &FieldPlan) -> Option<NodeId> {
+    let t = f.ty.type_ref()?;
+    plan.provided_struct_of(t)
+        .map(|p| p.node)
+        .or_else(|| plan.struct_of(t).map(|i| plan.structs[i].node))
+}
+
+/// Whether `node`, or a type it holds at any depth, has a member with another name in JSON.
+fn renames(plan: &Plan, node: NodeId, seen: &mut BTreeSet<NodeId>) -> bool {
+    if !seen.insert(node) {
+        return false;
+    }
+    planned_fields(plan, node).is_some_and(|(_, fields)| {
+        fields.iter().any(|f| {
+            f.json_name != f.model
+                || held_node(plan, f).is_some_and(|held| renames(plan, held, seen))
+        })
+    })
+}
+
+/// The [`ModelNames`] of one service crate, one per type: a type that holds itself refers to its
+/// own table.
+#[derive(Default)]
+struct ModelTables {
+    by_node: BTreeMap<NodeId, String>,
+    tables: Vec<ModelNames>,
+}
+
+impl ModelTables {
+    fn of(&mut self, plan: &Plan, node: NodeId) -> Option<String> {
+        if let Some(name) = self.by_node.get(&node) {
+            return Some(name.clone());
+        }
+        if !renames(plan, node, &mut BTreeSet::new()) {
+            return None;
+        }
+        let (type_name, fields) = planned_fields(plan, node)?;
+        let stem = snake(type_name).to_uppercase();
+        let mut name = stem.clone();
+        let mut n = 1;
+        while self.by_node.values().any(|taken| *taken == name) {
+            n += 1;
+            name = format!("{stem}_{n}");
+        }
+        self.by_node.insert(node, name.clone());
+        let mut members = Vec::new();
+        for f in fields {
+            let held = match held_node(plan, f).and_then(|h| self.of(plan, h)) {
+                Some(table) if matches!(f.ty, Ty::Map(_)) => ModelHeld::Map(table),
+                Some(table) => ModelHeld::Object(table),
+                None if f.json_name == f.model => continue,
+                None => ModelHeld::Plain,
+            };
+            members.push(ModelMember {
+                json_name: f.json_name.clone(),
+                model: f.model.clone(),
+                held,
+            });
+        }
+        self.tables.push(ModelNames {
+            name: name.clone(),
+            members,
+        });
+        Some(name)
+    }
+}
+
 fn rewrite_condition_fields(node: &serde_json::Value, s: &StructPlan) -> serde_json::Value {
     let serde_json::Value::Object(map) = node else {
         return node.clone();
@@ -334,6 +442,7 @@ fn moves_of(
             out.push(ServiceMove {
                 name: t.name.clone(),
                 field: field.clone(),
+                model_field: l.names.field.clone(),
                 ident: ident.clone(),
                 path: format!(
                     "{rules_crate}::{}::{}::Transition::{variant}",
@@ -504,6 +613,7 @@ pub fn service_packages_in_with_warnings(
                 .map(|f| f.json_name.clone())
                 .collect();
             list.push(ServiceEntity {
+                row_names: None,
                 stamps,
                 rules_module,
                 store_module: format!("{store}::{}", e.module),
@@ -517,6 +627,7 @@ pub fn service_packages_in_with_warnings(
 
         let mut operations = Vec::new();
         let mut provided_inputs = Vec::new();
+        let mut tables = ModelTables::default();
         if let Some(r) = rc {
             for o in &r.operations {
                 if let Some(api) = tree.node(o.node).parent
@@ -607,7 +718,11 @@ pub fn service_packages_in_with_warnings(
                         .parent
                         .map_or_else(|| tree.resolution_key(o.node), |p| tree.resolution_key(p)),
                 };
+                let input_names = input
+                    .filter(|_| o.permission.is_some())
+                    .and_then(|i| tables.of(plan, i));
                 operations.push(ServiceOperation {
+                    input_names,
                     owner_key,
                     function: snake(&o.name),
                     stem: type_ident(&pascal(&o.name)),
@@ -624,6 +739,18 @@ pub fn service_packages_in_with_warnings(
                     permission: o.permission.as_ref().map(|p| r.permission(p).to_string()),
                     names: o.clone(),
                 });
+            }
+        }
+
+        // The event hook is told of every written row; the policy is shown the row a command
+        // or a declared operation with a permission loads.
+        for (i, e) in list.iter_mut().enumerate() {
+            let shown = e.writable()
+                || operations
+                    .iter()
+                    .any(|o| o.target == Some(i) && o.permission.is_some() && o.loads());
+            if shown {
+                e.row_names = tables.of(plan, e.store.node);
             }
         }
 
@@ -697,6 +824,7 @@ pub fn service_packages_in_with_warnings(
             contract,
             entities: list,
             operations,
+            model_names: tables.tables,
             has_policy,
             guarded,
             deps,

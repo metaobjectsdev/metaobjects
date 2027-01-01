@@ -107,7 +107,7 @@ one field in the model and to keep its JSON name with `@jsonName`.
 | Python | `metaobjects.codegen.runtime.wire_names`. Pydantic aliases stay on the models, and the door chooses the direction: aliases on the way in, attribute names from the repository. This needs Pydantic 2.11. |
 | C# | `[JsonPropertyName]` on the class of each subtype. The conversion happens when ASP.NET writes the result, so there is no type that marks a converted value. ASP.NET reads names without regard to capitals, so the C# generator refuses two JSON names of one object that differ only in capitals. The loader accepts them, because this is a limit of one language. |
 | Java, Kotlin | The serializer attributes on the type of one subtype. The type of the whole table has no JSON attributes and never meets the serializer: a create goes from the subtype's type to it by model name, and a reply goes back the same way. In Kotlin this step is a small generated object beside the type. The shared parser changes the query words, so `FilterPredicate.field` is a model name. |
-| Rust | `#[serde(rename = "…")]` and one plan per type. The store and the query specs of this port work with JSON names inside, taken from that one plan; no second place chooses. |
+| Rust | `#[serde(rename = "…")]` and one plan per type. The store and the query specs of this port work with JSON names inside generated code. A hand-written policy and event hook are handed rows, inputs and the lifecycle field under model names, by one conversion (`model_names.rs` of the service crate) over tables taken from that plan. |
 
 Rust already converted in one place, but the shared cases corrected four answers. The first needs a
 `@jsonName`; the other three change for every model. A JSON name with a dot is one step of an error path.
@@ -142,6 +142,6 @@ place is missed, so the choice was taken away from the generators.
 - Models can represent outside APIs with hyphenated, `@`-prefixed, snake-cased, or colliding JSON
   keys without sacrificing idiomatic logical field names or changing database columns.
 - Because `@jsonName` is optional on `field.base`, all existing models remain valid.
-- Hand-written code behind a generated route (a repository, a service body, a hook) sees model names only.
+- Hand-written code behind a generated route (a repository, a service body, a hook, a policy) sees model names only. In Rust the `meta_store::Query` a body of a list query is handed is for the store, and names fields as the JSON does.
 - A new generator, or a new route of an old one, needs a case before the checks pass.
 - XML naming (`@xmlName`) and any other per-target names remain out of scope of this decision.

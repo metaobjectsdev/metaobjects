@@ -625,6 +625,89 @@ public class SpringJsonNameConformanceTest extends SharedRegistryTestBase {
         }
     }
 
+    /** A stored row whose discriminator is null or names no subtype is answered with the base's fields. */
+    @Test
+    public void tphRowOfNoSubtypeIsAnsweredWithTheBaseFieldsUnderJsonNames() throws Exception {
+        String modelJson = """
+            {
+              "metadata.root": { "package": "acme::nosub", "children": [
+                { "object.entity": { "name": "Shape", "@discriminator": "kind", "children": [
+                  { "source.rdb": { "@table": "shapes" } },
+                  { "field.long": { "name": "id", "@jsonName": "shape_id" } },
+                  { "field.enum": { "name": "kind", "@jsonName": "@kind", "@values": ["Box", "Ghost"] } },
+                  { "field.decimal": { "name": "price", "@jsonName": "unit-price", "@precision": 8, "@scale": 2 } },
+                  { "field.string": { "name": "pin", "@jsonName": "pin-code", "@secret": true } },
+                  { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+                ] } },
+                { "object.entity": { "name": "Box", "extends": "Shape", "@discriminatorValue": "Box", "children": [
+                  { "field.int": { "name": "width", "@jsonName": "box-width" } }
+                ] } },
+                { "api.operational": { "name": "ShapeApi", "children": [
+                  { "operation.query": { "name": "featured", "@outputRef": "Shape", "@public": true, "children": [
+                    { "binding.rest": { "@method": "GET", "@path": "/featured" } }
+                  ] } }
+                ] } }
+              ] }
+            }
+            """;
+        MetaDataLoader loader = SpringTestFixtures.loadFixture(tempFolder.newFolder("nosub-ws").toPath(), "nosub", modelJson);
+        Path srcDir = tempFolder.newFolder("nosub-src").toPath();
+        Path classesDir = tempFolder.newFolder("nosub-classes").toPath();
+        for (Generator g : List.of(new SpringDtoGenerator(), new SpringRepositoryGenerator(),
+                new SpringFilterAllowlistGenerator(), new SpringControllerGenerator(),
+                new SpringServiceGenerator(), new SpringServiceRoutesGenerator())) {
+            g.setArgs(Map.of("outputDir", srcDir.toString()));
+            g.execute(loader);
+        }
+        SpringTestFixtures.compileGenerated(srcDir, classesDir);
+
+        try (ValidatorFactory vf = Validation.buildDefaultValidatorFactory();
+             URLClassLoader cl = new URLClassLoader(new URL[] { classesDir.toUri().toURL() }, getClass().getClassLoader())) {
+            Class<?> dtoCls = cl.loadClass("acme.nosub.ShapeDto");
+            Object row = MAPPER.readValue("{\"id\":1,\"kind\":\"Ghost\",\"price\":\"1.50\",\"pin\":\"s\"}", dtoCls);
+            JsonNode expected = MAPPER.readTree("{\"shape_id\":1,\"@kind\":\"Ghost\",\"unit-price\":1.50}");
+
+            Class<?> repoCls = cl.loadClass("acme.nosub.ShapeRepository");
+            Object repo = Proxy.newProxyInstance(cl, new Class<?>[] { repoCls },
+                (p, m, a) -> m.getReturnType() == Optional.class ? Optional.of(row) : List.of(row));
+            Class<?> ctrlCls = cl.loadClass("acme.nosub.ShapeController");
+            Object ctrl = ctrlCls.getConstructor(repoCls, ObjectMapper.class, Validator.class)
+                .newInstance(repo, MAPPER, vf.getValidator());
+            assertEquals(expected, sent(answer(cl, ctrl, "get", 1L)));
+            assertEquals(expected, sent(answer(cl, ctrl, "list", null)).get(0));
+
+            Class<?> serviceCls = cl.loadClass("acme.nosub.NosubService");
+            Class<?> actorsCls = cl.loadClass("acme.nosub.Actors");
+            Object service = Proxy.newProxyInstance(cl, new Class<?>[] { serviceCls }, (p, m, a) -> row);
+            Object actors = Proxy.newProxyInstance(cl, new Class<?>[] { actorsCls }, (p, m, a) -> null);
+            Class<?> routesCls = cl.loadClass("acme.nosub.NosubServiceRoutes");
+            Object routes = routesCls.getConstructor(serviceCls, actorsCls, ObjectMapper.class, Validator.class)
+                .newInstance(service, actors, MAPPER, vf.getValidator());
+            assertEquals(expected, sent(answer(cl, routes, "featured", null)));
+        }
+    }
+
+    /** {@code body} as the client reads it. */
+    private static JsonNode sent(Object body) throws Exception {
+        return MAPPER.readTree(MAPPER.writeValueAsString(body));
+    }
+
+    /** The body a handler answers; its request holds no query. */
+    private static Object answer(ClassLoader cl, Object handler, String name, Long id) throws Exception {
+        Method method = Arrays.stream(handler.getClass().getMethods())
+            .filter(m -> name.equals(m.getName())).findFirst().orElseThrow();
+        Object[] args = new Object[method.getParameterCount()];
+        for (int i = 0; i < args.length; i++) {
+            Class<?> type = method.getParameterTypes()[i];
+            if (type == jakarta.servlet.http.HttpServletRequest.class) {
+                args[i] = Proxy.newProxyInstance(cl, new Class<?>[] { type }, (p, m, a) -> null);
+            } else if (type == Long.class || type == long.class) {
+                args[i] = id;
+            }
+        }
+        return ((ResponseEntity<?>) method.invoke(handler, args)).getBody();
+    }
+
     /** #17: Entity list CSV uses {@code @jsonName} headers (and escapes special characters). */
     @Test
     public void reportExportUsesJsonNameForCsvHeaders() throws Exception {

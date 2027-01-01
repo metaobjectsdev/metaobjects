@@ -261,6 +261,12 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
             } else {
                 List<String> hidden = hiddenOf(op);
                 refuseSentSecrets(op, hidden);
+                // A renamed hierarchy's whole-table record has no JSON names: each row goes out as its subtype's.
+                if (RestSurfaceGate.hierarchyRenames(op.output(), op.output().getLoader())) {
+                    call = op.many()
+                        ? call + ".stream().map(row -> row.toSubtypeDto()).toList()"
+                        : "java.util.Optional.ofNullable(" + call + ").map(row -> row.toSubtypeDto()).orElse(null)";
+                }
                 w.line("return ResponseEntity.ok("
                     + (op.many() ? SpringRedaction.all(call, hidden) : SpringRedaction.one(call, hidden)) + ");");
             }

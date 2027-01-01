@@ -55,7 +55,9 @@ The other kinds: `parse` reads a model's reply, `output-format` looks at the for
 looks at the bodies the generated security tests send, and `copied-generators` copies every generator
 the language ships, generates this model with the copies and compiles the result.
 
-A case in `language.json` may carry its own `requests`, which only that language runs.
+A case in `language.json` may carry its own `requests`, which only that language runs. The kind
+`hand-written` carries its own `model`: `create`, `patch` and `input` are sent to the generated service, and
+`seen` lists what a hand-written policy and event hook were handed, with its `rows` in model names.
 
 Three rules of the [API contract](../../../docs/features/api-contract.md) decide what a body case expects:
 

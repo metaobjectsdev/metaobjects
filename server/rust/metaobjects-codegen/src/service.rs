@@ -8,6 +8,7 @@
 //! <out>/acme_purchasing_service/src/lib.rs       PurchasingService, its traits and its error
 //! <out>/acme_purchasing_service/src/<type>.rs    one entity's operations
 //! <out>/acme_purchasing_service/src/operations.rs the package's declared operations
+//! <out>/acme_purchasing_service/src/model_names.rs the model's names, when a `@jsonName` is seen
 //! <out>/meta_service/                            what every service crate shares
 //! ```
 //!
@@ -42,8 +43,8 @@ use metaobjects_codegen::emitted::{
 };
 use metaobjects_codegen::generator::{EmittedFile, GenContext, GenError, Generator};
 use metaobjects_codegen::layers::service::{
-    SERVICE_CRATE, ServiceEntity, ServiceLifecycle, ServiceMove, ServiceOperation, ServicePackage,
-    ServiceStamp, service_packages,
+    ModelHeld, ModelNames, SERVICE_CRATE, ServiceEntity, ServiceLifecycle, ServiceMove,
+    ServiceOperation, ServicePackage, ServiceStamp, service_packages,
 };
 use metaobjects_codegen::names::{literal, pascal, snake, type_ident};
 use metaobjects_codegen::plan::{Presence, STORE_CRATE, SUPPORT_CRATE, dep_spec};
@@ -121,6 +122,11 @@ pub trait ServiceParts {
     fn operations_file(&self, s: &ServicePackage) -> String {
         operations_file(s)
     }
+
+    /// The model's names for the rows and inputs hand-written code is handed as JSON.
+    fn model_names_file(&self, s: &ServicePackage) -> String {
+        model_names_file(s)
+    }
 }
 
 /// The shipped [`ServiceParts::render`], through `parts`.
@@ -145,6 +151,9 @@ pub fn render<P: ServiceParts + ?Sized>(
         }
         if !s.operations.is_empty() {
             files.push(file("src/operations.rs", parts.operations_file(&s)));
+        }
+        if !s.model_names.is_empty() {
+            files.push(file("src/model_names.rs", parts.model_names_file(&s)));
         }
     }
     if !files.is_empty() {
@@ -219,8 +228,111 @@ pub fn cargo_toml(s: &ServicePackage) -> String {
             m.entry(dep, &dep_spec(&s.external_deps, dep));
         }
     }
+    if !s.model_names.is_empty() {
+        m.entry("serde", &toml_string("1"));
+    }
     m.entry("serde_json", &toml_string("1"));
     m.finish()
+}
+
+// ---- model_names.rs --------------------------------------------------------------------------
+
+/// The one conversion every table of `model_names.rs` goes through.
+const MODEL_NAMES_RS: &str = r#"//! The model's names for what the policy and the event hook are handed (ADR-0079): a row and an
+//! input are written under their JSON names, and hand-written code reads the model's.
+
+#![allow(dead_code)]
+
+use serde::Serialize;
+use serde_json::Value;
+
+/// One type: each member whose name differs, or that holds a type with such a member, as its JSON
+/// name, its model name and what it holds.
+pub(crate) struct Names(&'static [(&'static str, &'static str, Held)]);
+
+/// What a member holds: a value, one object or a list of them, or a map of them.
+pub(crate) enum Held {
+    Plain,
+    Object(&'static Names),
+    Map(&'static Names),
+}
+
+impl Names {
+    /// `value` as JSON, under the model's names.
+    pub(crate) fn of<T: Serialize>(&self, value: &T) -> Value {
+        self.rename(serde_json::to_value(value).unwrap_or(Value::Null))
+    }
+
+    /// A new value, not a renaming in place: two members may exchange their names.
+    fn rename(&self, value: Value) -> Value {
+        match value {
+            Value::Array(items) => items.into_iter().map(|item| self.rename(item)).collect(),
+            Value::Object(members) => members
+                .into_iter()
+                .map(|(key, held)| self.member(key, held))
+                .collect::<serde_json::Map<_, _>>()
+                .into(),
+            other => other,
+        }
+    }
+
+    fn member(&self, key: String, value: Value) -> (String, Value) {
+        let Some((_, model, held)) = self.0.iter().find(|(json, ..)| *json == key) else {
+            return (key, value);
+        };
+        let value = match held {
+            Held::Plain => value,
+            Held::Object(of) => of.rename(value),
+            // The keys of a map are data and stay.
+            Held::Map(of) => match value {
+                Value::Object(entries) => entries
+                    .into_iter()
+                    .map(|(key, item)| (key, of.rename(item)))
+                    .collect::<serde_json::Map<_, _>>()
+                    .into(),
+                other => other,
+            },
+        };
+        (model.to_string(), value)
+    }
+}
+"#;
+
+fn model_names_table(t: &ModelNames) -> String {
+    let mut out = format!(
+        "#[rustfmt::skip]\npub(crate) static {}: Names = Names(&[\n",
+        t.name
+    );
+    for m in &t.members {
+        let held = match &m.held {
+            ModelHeld::Plain => "Held::Plain".to_string(),
+            ModelHeld::Object(of) => format!("Held::Object(&{of})"),
+            ModelHeld::Map(of) => format!("Held::Map(&{of})"),
+        };
+        out.push_str(&format!(
+            "    ({}, {}, {held}),\n",
+            literal(&m.json_name),
+            literal(&m.model)
+        ));
+    }
+    out.push_str("]);\n");
+    out
+}
+
+/// The shipped [`ServiceParts::model_names_file`].
+pub fn model_names_file(s: &ServicePackage) -> String {
+    let mut items = vec![MODEL_NAMES_RS.to_string()];
+    items.extend(s.model_names.iter().map(model_names_table));
+    file(BANNER, &items)
+}
+
+/// `value`, a row or an input, as the policy and the event hook read it: JSON under the model's
+/// names (ADR-0079).
+fn shown(value: &str, names: Option<&String>) -> String {
+    match names {
+        Some(table) => format!("crate::model_names::{table}.of(&{value})"),
+        None => format!("meta_service::json(&{value})"),
+    }
 }
 
 // ---- lib.rs ----------------------------------------------------------------------------------
@@ -310,6 +422,9 @@ pub fn lib_file(s: &ServicePackage) -> String {
     let mut modules: Vec<&str> = s.entities.iter().map(|e| e.store.module.as_str()).collect();
     if !s.operations.is_empty() {
         modules.push("operations");
+    }
+    if !s.model_names.is_empty() {
+        modules.push("model_names");
     }
     modules.sort_unstable();
     for m in modules {
@@ -860,8 +975,8 @@ fn write_pair(
 fn permission_check(
     s: &ServicePackage,
     permission: Option<&String>,
-    row: bool,
-    input: bool,
+    row: Option<String>,
+    input: Option<String>,
     conn: &str,
 ) -> Body {
     let mut b = Body::default();
@@ -870,17 +985,17 @@ fn permission_check(
         return b;
     };
     let rules = s.rules.as_deref().unwrap_or_default();
-    if row {
-        b.line("let row_json = meta_service::json(&current);");
+    if let Some(json) = &row {
+        b.assign("let row_json =", format!("{json};"));
     }
-    if input {
-        b.line("let input_json = meta_service::json(&input);");
+    if let Some(json) = &input {
+        b.assign("let input_json =", format!("{json};"));
     }
-    let (row_arg, input_arg) = if row || input {
+    let (row_arg, input_arg) = if row.is_some() || input.is_some() {
         b.line(format!(
             "let seen = ({}, {});",
-            if row { "Some(&row_json)" } else { "None" },
-            if input { "Some(&input_json)" } else { "None" },
+            if row.is_some() { "Some(&row_json)" } else { "None" },
+            if input.is_some() { "Some(&input_json)" } else { "None" },
         ));
         ("seen.0", "seen.1")
     } else {
@@ -950,7 +1065,7 @@ fn make_move(n: &Names, e: &ServiceEntity, m: &ServiceMove, operation: &str) -> 
         ))
         .line("event.key = Some(meta_service::json(&id));")
         .line(format!("event.operation = Some({});", literal(operation)))
-        .line(format!("event.lifecycle = Some({field});"))
+        .line(format!("event.lifecycle = Some({});", literal(&m.model_field)))
         .line(format!("event.transition = Some({});", literal(&m.name)))
         .line(format!(
             "event.from = Some(meta_service::state_name(&current.{}));",
@@ -1045,9 +1160,10 @@ fn write_event(kind: &str, e: &ServiceEntity, row: &str, previous: Option<&str>)
     if let Some(k) = e.store.key_ident.as_deref() {
         b.line(format!("event.key = Some(meta_service::json(&{row}.{k}));"));
     }
-    b.line(format!("event.row = Some(meta_service::json(&{row}));"));
+    let names = e.row_names.as_ref();
+    b.assign("event.row =", format!("Some({});", shown(row, names)));
     if let Some(p) = previous {
-        b.line(format!("event.previous = Some(meta_service::json(&{p}));"));
+        b.assign("event.previous =", format!("Some({});", shown(p, names)));
     }
     b.line("self.events.on_write(&event, &mut *conn).await?;");
     b
@@ -1190,7 +1306,7 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
         let mut list_page = Body::default();
         list_page.line("let mut c = self.db.read().await?;");
         if let Some(crud) = &e.crud_permissions {
-            list_page.append(permission_check(s, Some(&crud.list), false, false, "c"));
+            list_page.append(permission_check(s, Some(&crud.list), None, None, "c"));
         }
         list_page.line(format!(
             "meta_service::list_page(&mut *c, &store::TABLE, query, opts, {default_limit}, {max_limit_expr}, {non_null_arg}).await"
@@ -1222,7 +1338,7 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
         let mut get = Body::default();
         get.line("let mut c = self.db.read().await?;");
         if let Some(perm) = e.crud_permissions.as_ref().and_then(|c| c.get.as_ref()) {
-            get.append(permission_check(s, Some(perm), false, false, "c"));
+            get.append(permission_check(s, Some(perm), None, None, "c"));
         }
         get.line("store::get(&mut *c, id).await?.ok_or(ServiceError::NotFound)");
         let get = timed_body(s.timers_on, &st.model_name, "get", get);
@@ -1243,7 +1359,7 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
             let mut b = Body::default();
             b.line("let mut c = self.db.read().await?;");
             if let Some(perm) = e.crud_permissions.as_ref().and_then(|c| c.traversals.get(i)) {
-                b.append(permission_check(s, Some(perm), false, false, "c"));
+                b.append(permission_check(s, Some(perm), None, None, "c"));
             }
             b.line(format!("let fetch = meta_service::m2m_limit(limit, {max_limit})?;"));
             b.line(format!(
@@ -1287,7 +1403,7 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
         let variant = e.variant();
         let mut update = Body::default();
         if let Some(perm) = e.crud_permissions.as_ref().and_then(|c| c.update.as_ref()) {
-            update.append(permission_check(s, Some(perm), false, false, "conn"));
+            update.append(permission_check(s, Some(perm), None, None, "conn"));
         }
         update
             .append(load(&n, true))
@@ -1322,7 +1438,7 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
         );
         let mut delete = Body::default();
         if let Some(perm) = e.crud_permissions.as_ref().and_then(|c| c.delete.as_ref()) {
-            delete.append(permission_check(s, Some(perm), false, false, "conn"));
+            delete.append(permission_check(s, Some(perm), None, None, "conn"));
         }
         delete
             .append(load(&n, true))
@@ -1347,7 +1463,8 @@ pub fn entity_file(s: &ServicePackage, e: &ServiceEntity) -> String {
         for c in &e.commands {
             let t = &c.transition;
             let mut b = load(&n, true);
-            b.append(permission_check(s, c.permission.as_ref(), true, false, "conn"))
+            let row = shown("current", e.row_names.as_ref());
+            b.append(permission_check(s, c.permission.as_ref(), Some(row), None, "conn"))
                 .line(format!("let t = {};", n.rules_path(&t.path)))
                 .block(
                     format!("if !meta_service::in_state(&current.{}, t.from()) {{", t.ident),
@@ -1381,7 +1498,7 @@ fn create(w: &mut CodeWriter, s: &ServicePackage, e: &ServiceEntity, n: &Names) 
     let all: Vec<&ServiceStamp> = e.stamps.iter().collect();
     let mut b = Body::default();
     if let Some(perm) = e.crud_permissions.as_ref().and_then(|c| c.create.as_ref()) {
-        b.append(permission_check(s, Some(perm), false, false, "conn"));
+        b.append(permission_check(s, Some(perm), None, None, "conn"));
     }
     b.line(CX)
         .line(format!(
@@ -1541,11 +1658,13 @@ fn operation(w: &mut CodeWriter, s: &ServicePackage, o: &ServiceOperation) {
         };
         body.line(format!("meta_service::validated({violations})?;"));
     }
+    let row = || shown("current", target.and_then(|e| e.row_names.as_ref()));
+    let input = || shown("input", o.input_names.as_ref());
     body.append(permission_check(
         s,
         o.permission.as_ref(),
-        o.keyed,
-        o.has_input,
+        o.keyed.then(row),
+        o.has_input.then(input),
         "conn",
     ));
     for m in &o.moves {
@@ -1579,8 +1698,8 @@ fn operation(w: &mut CodeWriter, s: &ServicePackage, o: &ServiceOperation) {
                     b.append(permission_check(
                         s,
                         o.permission.as_ref(),
-                        true,
-                        true,
+                        Some(row()),
+                        Some(input()),
                         "conn",
                     ));
                 }
