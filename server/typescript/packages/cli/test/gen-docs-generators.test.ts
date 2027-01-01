@@ -422,7 +422,7 @@ describe("meta verify --codegen checks the documentation the list declares", () 
     model["metadata.root"].children[0]!["object.entity"]!.children.push({ "field.string": { name: "venue" } });
     writeFileSync(join(root, "metaobjects", "meta.app.json"), JSON.stringify(model), "utf8");
     expect(await run(["verify", "--codegen", "--cwd", root])).toBe(1);
-    expect(stderr()).toContain("generated/docs/api/app/Talk.md");
+    expect(stderr().split("~ generated/docs/api/app/Talk.md")).toHaveLength(2);
   });
 });
 
