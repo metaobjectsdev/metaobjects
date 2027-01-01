@@ -1281,7 +1281,7 @@ checks. See [Business rules](../features/business-rules.md#the-names-layer-types
 
 `contractTypes()` (stable name `contract-types`) is the second rules layer of ADR-0067. It writes
 `<Entity>.contract.ts` (read, create and update shapes, as Zod schemas and their types; a keyed
-sourceless entity's read shape is an interface with no schema),
+sourceless entity's read shape is an interface with its primary key fields required and no schema),
 `<Projection>.contract.ts` (the read shape), the value modules they reach (the entity generator's,
 byte for byte), `<pkg path>/operations.contract.ts` per package that declares operations (each
 operation's input, output and errors) and `errors.contract.ts` (the wire error bodies). Every module

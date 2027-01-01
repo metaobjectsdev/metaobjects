@@ -1076,14 +1076,10 @@ pub fn security_test_plan(
 
     let reference_nodes =
         reference_nodes_of(tree, root, &collection.reference_ids).map_err(fail)?;
-    let call_only: BTreeSet<NodeId> = call_only_apis_of(
-        tree,
-        root,
-        &collection.imported_packages,
-        &reference_nodes,
-    )
-    .into_iter()
-    .collect();
+    let call_only: BTreeSet<NodeId> =
+        call_only_apis_of(tree, root, &collection.imported_packages, &reference_nodes)
+            .into_iter()
+            .collect();
 
     for pkg in rules_names_of(tree, root, &index, &collection.config.rules, &|_| true) {
         for e in &pkg.entities {

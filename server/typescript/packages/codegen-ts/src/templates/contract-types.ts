@@ -38,7 +38,8 @@ const union = (values: readonly string[]): string => values.map(str).join(" | ")
  * The text of `<Object>.contract.ts`. An entity gets its three shapes: the read schema and type (a
  * row as the store returns it: the key and every NOT NULL column present, a nullable one `null`),
  * the create and update schemas with their validation, and the typed create and patch inputs. A
- * keyed sourceless entity's read shape is the value-object interface, with no read schema. A
+ * keyed sourceless entity's read shape is the value-object interface with its primary key fields
+ * required (matching `plain-contracts.ts` `recordMembers`), with no read schema. A
  * projection gets its read schema and type. Every section is one the entity file already renders,
  * printed the way the entity file is printed, so a field reads and validates the same in both.
  */
@@ -67,9 +68,9 @@ export function renderObjectContract(obj: MetaObject, ctx: RenderContext): strin
     w.line(`export type ${name} = ${z}.infer<typeof ${name}Schema>;`);
   } else if (isSourcelessEntity(obj)) {
     // A sourceless entity (primary identity, no source.rdb): no SQL row shape, so emit the
-    // value-object interface (matching value-object-file.ts) plus its create and update
-    // schemas below.
-    writeValueObjectInterface(w, obj, ctx);
+    // value-object interface with primary key fields required (matching plain-contracts.ts
+    // `recordMembers`), plus its create and update schemas below.
+    writeValueObjectInterface(w, obj, ctx, { requirePrimaryKey: true });
   } else {
     const z = w.use("z", "zod");
     writeViewReadZodObject(

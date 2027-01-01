@@ -3,7 +3,7 @@
 // behaviour against a stub fetch, the reference twin and the compile gate. The round trip against
 // the generated service routes is in `integration-tests/test/api-client-roundtrip.test.ts`.
 import { describe, expect, test, setDefaultTimeout } from "bun:test";
-import { mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
@@ -544,6 +544,74 @@ describe("api-client — entity with a key and no table", () => {
       expect(seen[0]).toMatchObject({ url: "https://mail.example/api/emails/em-1", method: "GET" });
     } finally {
       removeTree(dir);
+    }
+  });
+
+  test("primary key fields on a sourceless entity contract answer type are required without @required", async () => {
+    const root = await load("acme::acct", [
+      {
+        "object.entity": {
+          name: "Account",
+          children: [
+            { "field.long": { name: "id" } },
+            { "field.string": { name: "nickname" } },
+            { "identity.primary": { name: "pk", "@fields": ["id"] } },
+          ],
+        },
+      },
+      {
+        "api.operational": {
+          name: "AccountApi",
+          children: [
+            {
+              "operation.query": {
+                name: "getAccount",
+                "@outputRef": "Account",
+                "@public": true,
+                children: [{ "binding.rest": { name: "http", "@method": "GET", "@path": "/accounts/{id}" } }],
+              },
+            },
+          ],
+        },
+      },
+    ]);
+    for (const [profile, options] of PROFILES) {
+      const dir = mkdtempSync(join(import.meta.dir, "tmp-api-client-sourceless-pk-"));
+      try {
+        await runGen({
+          config: defineConfig({ outDir: dir, extStyle: "js", dialect: "postgres", outputLayout: "package", apiPrefix: "/api", generators: [contractTypes(), apiClientFile()] }),
+          metadata: root,
+          projectRoot: dir,
+        });
+        const contractPath = join(dir, "acme/acct/Account.contract.ts");
+        const contractText = readFileSync(contractPath, "utf-8");
+        expect(contractText).toContain("id: number;");
+        expect(contractText).not.toContain("id?:");
+        const consumer = join(dir, "consumer.ts");
+        writeFileSync(
+          consumer,
+          [
+            `import { createAccountApiClient } from "./acme/acct/client/AccountApiClient.js";`,
+            `export async function readAccountId(baseUrl: string): Promise<number> {`,
+            `  const client = createAccountApiClient({ baseUrl });`,
+            `  const res = await client.getAccount(42);`,
+            `  if (!res.ok) throw new Error(res.error.error);`,
+            `  const id: number = res.value.id;`,
+            `  return id;`,
+            `}`,
+          ].join("\n"),
+        );
+        writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module" }));
+        const files = emittedTs(dir);
+        const program = ts.createProgram(files, { ...options, noEmit: true });
+        const diagnostics = ts.getPreEmitDiagnostics(program).map((d) => {
+          const where = d.file && d.start !== undefined ? `${d.file.fileName.slice(dir.length + 1)}:${d.file.getLineAndCharacterOfPosition(d.start).line + 1} ` : "";
+          return `[${profile}] ${where}${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`;
+        });
+        expect(diagnostics).toEqual([]);
+      } finally {
+        removeTree(dir);
+      }
     }
   });
 });

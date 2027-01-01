@@ -230,12 +230,16 @@ pub fn call_only_apis_of(
                 continue;
             }
             for r in ref_list(app, APP_ATTR_PROVIDES) {
-                if let Some(api) = resolve_ref_value(&symbols, tree, app, APP_ATTR_PROVIDES, r, TYPE_API) {
+                if let Some(api) =
+                    resolve_ref_value(&symbols, tree, app, APP_ATTR_PROVIDES, r, TYPE_API)
+                {
                     provided.insert(api);
                 }
             }
             for role_ref in ref_list(app, APP_ATTR_RUNS_AS) {
-                let Some(role) = resolve_ref_value(&symbols, tree, app, APP_ATTR_RUNS_AS, role_ref, TYPE_ROLE) else {
+                let Some(role) =
+                    resolve_ref_value(&symbols, tree, app, APP_ATTR_RUNS_AS, role_ref, TYPE_ROLE)
+                else {
                     continue;
                 };
                 let mut stack = vec![role];
@@ -248,14 +252,28 @@ pub fn call_only_apis_of(
                         let cn = tree.node(child);
                         if cn.type_name == TYPE_GRANT && cn.sub_type == GRANT_SUBTYPE_API {
                             for api_ref in ref_list(child, GRANT_ATTR_API) {
-                                if let Some(api) = resolve_ref_value(&symbols, tree, child, GRANT_ATTR_API, api_ref, TYPE_API) {
+                                if let Some(api) = resolve_ref_value(
+                                    &symbols,
+                                    tree,
+                                    child,
+                                    GRANT_ATTR_API,
+                                    api_ref,
+                                    TYPE_API,
+                                ) {
                                     called.insert(api);
                                 }
                             }
                         }
                     }
                     for grp_ref in ref_list(cur, ROLE_ATTR_MEMBER_OF) {
-                        if let Some(grp) = resolve_ref_value(&symbols, tree, cur, ROLE_ATTR_MEMBER_OF, grp_ref, TYPE_ROLE) {
+                        if let Some(grp) = resolve_ref_value(
+                            &symbols,
+                            tree,
+                            cur,
+                            ROLE_ATTR_MEMBER_OF,
+                            grp_ref,
+                            TYPE_ROLE,
+                        ) {
                             stack.push(grp);
                         }
                     }

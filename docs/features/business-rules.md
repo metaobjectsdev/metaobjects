@@ -463,7 +463,8 @@ writes `<Name>.ts`, it writes:
   `<Entity>`, a row as the store returns it), the create and update schemas with their validation
   (`<Entity>InsertSchema`, `<Entity>UpdateSchema`) and the typed `<Entity>Create` and
   `<Entity>Patch`. A keyed sourceless entity has no store row, so in place of the read schema and
-  type it gets the interface `<Entity>` (no `<Entity>Schema`). A TPH subtype's read schema pins its
+  type it gets the interface `<Entity>` with its primary key fields required (matching
+  `plain-contracts.ts`) and no `<Entity>Schema`. A TPH subtype's read schema pins its
   discriminator, and a TPH base's read type is the union of its subtypes';
 - `<Projection>.contract.ts` for each projection: its read schema and type, and nothing a caller
   sends;

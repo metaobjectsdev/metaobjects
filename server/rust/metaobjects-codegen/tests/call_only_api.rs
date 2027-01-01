@@ -38,7 +38,12 @@ fn load_files(paths: &[PathBuf]) -> (metaobjects::node::Tree, metaobjects::node:
     }
     let sources: Vec<(String, String)> = paths
         .iter()
-        .map(|p| (p.to_string_lossy().to_string(), std::fs::read_to_string(p).unwrap()))
+        .map(|p| {
+            (
+                p.to_string_lossy().to_string(),
+                std::fs::read_to_string(p).unwrap(),
+            )
+        })
         .collect();
     let res = Loader::new(&reg).strict(true).load_sources(&sources);
     assert!(
@@ -52,7 +57,8 @@ fn load_files(paths: &[PathBuf]) -> (metaobjects::node::Tree, metaobjects::node:
 #[test]
 fn shared_call_only_api_conformance_corpus() {
     let corpus = corpus_dir();
-    let doc: Value = serde_json::from_str(&std::fs::read_to_string(corpus.join("cases.json")).unwrap()).unwrap();
+    let doc: Value =
+        serde_json::from_str(&std::fs::read_to_string(corpus.join("cases.json")).unwrap()).unwrap();
     let cases = doc["cases"].as_array().unwrap();
     assert!(cases.len() >= 3);
 
@@ -141,13 +147,19 @@ fn service_packages_skips_call_only_api_with_warning_and_keeps_provided_and_own(
     let scratch = Scratch::project(
         "call-only-service",
         &[
-            (".metaobjects/config.json", r#"{ "schema_version": 1, "scope": { "include": ["vendor::chat", "acme::app"] } }"#),
+            (
+                ".metaobjects/config.json",
+                r#"{ "schema_version": 1, "scope": { "include": ["vendor::chat", "acme::app"] } }"#,
+            ),
             ("metaobjects/meta.vendor.json", vendor_src),
             ("metaobjects/meta.app.json", app_src),
         ],
     );
     let mut loaded = load_project(scratch.path(), None, true).unwrap();
-    loaded.collection.imported_packages.insert("vendor::chat".to_string());
+    loaded
+        .collection
+        .imported_packages
+        .insert("vendor::chat".to_string());
 
     let ctx = GenContext {
         tree: &loaded.result.tree,
@@ -166,8 +178,14 @@ fn service_packages_skips_call_only_api_with_warning_and_keeps_provided_and_own(
         .iter()
         .flat_map(|p| p.operations.iter().map(|o| o.names.name.clone()))
         .collect();
-    assert!(!op_names.contains(&"chatCompletion".to_string()), "call-only op must be skipped: {op_names:?}");
-    assert!(op_names.contains(&"ping".to_string()), "own API op must stay: {op_names:?}");
+    assert!(
+        !op_names.contains(&"chatCompletion".to_string()),
+        "call-only op must be skipped: {op_names:?}"
+    );
+    assert!(
+        op_names.contains(&"ping".to_string()),
+        "own API op must stay: {op_names:?}"
+    );
     assert_eq!(warnings.len(), 1, "expected 1 warning, got: {warnings:?}");
     assert!(
         warnings[0].contains("vendor::chat::VendorChatApi") && warnings[0].contains("grant.api"),

@@ -235,12 +235,15 @@ describe("contractTypes() over the fitness corpus", () => {
     });
   }
 
-  // Two objects differ from the entity file's read type, each by intent:
+  // Three objects differ from the entity file's read type, each by intent:
   //   - `Auth`, a TPH base: the entity file unions its subtypes' INPUT interfaces, while the contract
   //     unions their read rows — what the entity file's own `parseAuth` returns at runtime;
   //   - `Asset`: `payload` is a `field.string` whose `@dbColumnType: jsonb` is physical only
-  //     (ADR-0037 step 1), so Drizzle reads it as `unknown` and the contract keeps the declared string.
-  const DIFFERS = new Set(["Auth", "Asset"]);
+  //     (ADR-0037 step 1), so Drizzle reads it as `unknown` and the contract keeps the declared string;
+  //   - `TrackBooking`, a keyed sourceless entity whose primary key omits `@required: true`: the
+  //     contract answer interface keeps primary key fields required (matching `plain-contracts.ts`),
+  //     while the entity module leaves them optional so `InsertSchema.parse(...)` stays assignable.
+  const DIFFERS = new Set(["Auth", "Asset", "TrackBooking"]);
 
   for (const dialect of ["postgres", "sqlite", "mysql"] as const) {
     test(`beside the entity generator (${dialect}): value modules collapse, and every read type matches the entity file's`, async () => {
