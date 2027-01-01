@@ -180,6 +180,7 @@ describe("limits and order", () => {
     [{ memoryMax: "512" }, ".api.memoryMax is ", "K, M, G or T"],
     [{ memoryMax: "512MB" }, ".api.memoryMax is ", "K, M, G or T"],
     [{ memoryMax: "1G", memoryHigh: "1024M" }, ".api.memoryHigh is ", "is not below memoryMax"],
+    [{ memoryMax: "25%", memoryHigh: "50%" }, ".api.memoryHigh is ", "is not below memoryMax"],
     [{ restartLimitCount: 5 }, ".api.restartLimitCount is ", "needs restartLimitSeconds"],
     [{ restartLimitSeconds: 5 }, ".api.restartLimitSeconds is ", "needs restartLimitCount"],
     [{ restartLimitCount: 5, restartLimitSeconds: 10 }, ".api.restartLimitCount is ", "would never be reached"],

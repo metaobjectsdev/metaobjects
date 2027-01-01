@@ -258,7 +258,7 @@ function syncSecretsSh(s: Site, p: Paths): string {
           "",
           `# copy <KEY> <${isPages ? "Pages project> <Pages environment" : "wrangler target arguments"}> <NAME>`,
           "copy() {",
-          ...(files.length === 0 ? [] : ['  if [ "$DRY_RUN" = 1 ] && [ -z "${!1:-}" ]; then echo "would stop at $1: it is not set, and the app needs it"; return; fi']),
+          ...(files.length === 0 ? [] : [`  if [ "$DRY_RUN" = 1 ] && [ -z "\${!1${set}}" ]; then echo "would stop at $1: it is not set, and the app needs it"; return; fi`]),
           isPages
             ? '  if [ "$DRY_RUN" = 1 ]; then echo "would copy $1 from the environment to $4 on Pages project $2, $3 environment ($ENVIRONMENT)"; return; fi'
             : '  if [ "$DRY_RUN" = 1 ]; then echo "would copy $1 from the environment to $3 on the Worker ($ENVIRONMENT)"; return; fi',

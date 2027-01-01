@@ -335,12 +335,11 @@ export function serviceSettings(input: ServiceSettingsInput): ServiceSettings {
       return undefined;
     });
     const [high, max] = sizes;
-    const bytes = (value: string | undefined): number | undefined => {
-      const size = SIZE.exec(value ?? "");
-      return size === null ? undefined : Number(size[1]) * BYTES[size[2]!]!;
+    const amount = (value: string): number => {
+      const size = SIZE.exec(value);
+      return size === null ? Number(value.slice(0, -1)) : Number(size[1]) * BYTES[size[2]!]!;
     };
-    const [slow, most] = [bytes(high), bytes(max)];
-    if (slow !== undefined && most !== undefined && slow >= most) invalid(APP_SETTING_MEMORY_HIGH, `it is not below ${APP_SETTING_MEMORY_MAX} (${max}), where the app is ended, so it would never slow the app down`);
+    if (high !== undefined && max !== undefined && high.endsWith("%") === max.endsWith("%") && amount(high) >= amount(max)) invalid(APP_SETTING_MEMORY_HIGH, `it is not below ${APP_SETTING_MEMORY_MAX} (${max}), where the app is ended, so it would never slow the app down`);
     return [...(high === undefined ? [] : [`MemoryHigh=${high}`]), ...(max === undefined ? [] : [`MemoryMax=${max}`])];
   }
 

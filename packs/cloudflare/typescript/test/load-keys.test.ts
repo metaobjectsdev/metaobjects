@@ -205,6 +205,15 @@ test("the token and the keys come from private files just as well, and a file ot
   shellcheck(dir);
 }, 60_000);
 
+test("without the setting, a practice run copies an empty key from a private file as the real run does", async () => {
+  const keys = join(scratch(), "keys.env");
+  const dir = stage(await tree({ loadKeys: false, change: (s) => void (s.secrets.stores["production"] = { product: "env-file", path: keys, reader: "file" }) }));
+  writeFileSync(keys, `${Object.keys(KEYS).filter((k) => k !== TOKEN && k !== "HORN_TONE").map((k) => `${k}=x`).join("\n")}\nHORN_TONE=\n`, { mode: 0o600 });
+  const dry = run(dir, `${TRIPS_DIR}/sync-secrets.sh`, ["production", "--dry-run"]);
+  expect(dry.output).toContain("would copy HORN_TONE");
+  expect(dry.output).not.toContain("would stop at");
+});
+
 test("with keys-axi every key has to be in the store", async () => {
   expect((await tree({ reader: "keys-axi" })).get(`${TRIPS_DIR}/sync-secrets.sh`)).not.toContain("copy_if_set");
 });
