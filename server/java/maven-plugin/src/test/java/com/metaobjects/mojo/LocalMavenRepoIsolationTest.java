@@ -103,7 +103,8 @@ public class LocalMavenRepoIsolationTest {
         byte[] sentinel = ("<!-- published sentinel mistyped " + reactorVersion + " -->\n")
                 .getBytes(StandardCharsets.UTF_8);
         Path sharedPom = plantPublishedParentPom(standInHome, sentinel);
-        Path typoDir = scratchRoot.resolve("typo-head-dir");
+        // Use a property name no Maven version defines (Maven 3.9.10+ recognises maven.repo.local.head).
+        Path typoDir = scratchRoot.resolve("typo-repo-dir");
 
         CommandResult res = runMaven(
                 serverJavaDir,
@@ -111,15 +112,15 @@ public class LocalMavenRepoIsolationTest {
                 null,
                 "-N", "-B", "-Djacoco.skip=true",
                 "-Duser.home=" + standInHome,
-                "-Dmaven.repo.local.head=" + typoDir,
+                "-Dmaven.repo.local.typo=" + typoDir,
                 "install");
 
-        assertEquals("mvn install with mistyped -Dmaven.repo.local.head failed:\n" + res.output, 0, res.exitCode);
+        assertEquals("mvn install with mistyped -Dmaven.repo.local.typo failed:\n" + res.output, 0, res.exitCode);
         assertArrayEquals(
-                "published POM in stand-in shared folder was modified when -Dmaven.repo.local.head was passed",
+                "published POM in stand-in shared folder was modified when -Dmaven.repo.local.typo was passed",
                 sentinel,
                 Files.readAllBytes(sharedPom));
-        assertFalse("unknown option -Dmaven.repo.local.head should not have created " + typoDir, Files.exists(typoDir));
+        assertFalse("unknown option -Dmaven.repo.local.typo should not have created " + typoDir, Files.exists(typoDir));
         Path installedPom = parentPomPath(checkoutPrivateM2Dir.resolve("repository"));
         assertTrue("expected parent POM in checkout-private repo: " + installedPom, Files.isRegularFile(installedPom));
         assertArrayEquals(reactorPomBytes, Files.readAllBytes(installedPom));
