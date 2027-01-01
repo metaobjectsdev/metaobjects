@@ -1,6 +1,6 @@
 # TypeScript port
 
-The reference implementation. Published to npm at `1.4.0` as 13
+The reference implementation. Published to npm at `1.4.1` as 13
 `@metaobjectsdev/*` packages on the `latest` tag. Targets Node-compatible
 runtimes: the generated code and the CLI run on stock Node (via `tsx` or after a `tsc`
 build), and Bun is simply the fastest dev workflow in this repo.
@@ -1406,7 +1406,7 @@ wire contract (envelopes, status codes, filter / sort / `withCount` semantics
 difference is the framework adapter the emitted code talks to.
 
 Pin Hono 4 when installing (without the number, `npm` can pick Hono 5 against
-`@metaobjectsdev/runtime-ts@1.4.0` and hang during resolution):
+`@metaobjectsdev/runtime-ts@1.4.1` and hang during resolution):
 
 ```bash
 npm i hono@4 @hono/node-server

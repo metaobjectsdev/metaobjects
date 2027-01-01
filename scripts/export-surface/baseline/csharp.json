@@ -1,6 +1,6 @@
 {
- "release": "1.4.0",
- "source": "the NuGet packages published as 1.4.0, listed by scripts/export-surface/record-published.mjs",
+ "release": "1.4.1",
+ "source": "the NuGet packages published as 1.4.1, listed by scripts/export-surface/record-published.mjs",
  "entries": {
   "MetaObjects.AgentContext.AgentContextScaffold": [
    "AgentContextStaleness",
@@ -539,10 +539,13 @@
   "MetaObjects.AspNetCore.TimersEndpoint": [
    "CreateGuard",
    "DefaultTop",
+   "EnvelopeContentType",
    "Evaluate",
+   "FormatEnvelope",
    "FormatJson",
    "FormatText",
    "JsonContentType",
+   "NegotiateFormat",
    "ParseQuery",
    "Query",
    "ReadPermission",
@@ -595,6 +598,11 @@
    "ToString",
    "op_Equality",
    "op_Inequality"
+  ],
+  "MetaObjects.AspNetCore.TimersResponseFormat": [
+   "Envelope",
+   "Json",
+   "Text"
   ],
   "MetaObjects.AspNetCore.TimersRouteExtensions": [
    "MapTimersRoute"
@@ -759,11 +767,13 @@
   "MetaObjects.Codegen.CSharpNaming": [
    "ApplyStrategy",
    "CSharpStringLiteral",
+   "CheckPropertyCollisions",
    "Column",
    "ColumnRef",
    "DbColumnTypeClrOverride",
    "DbSetName",
    "EnumTypeName",
+   "EscapeIdentifier",
    "ExtractorClassName",
    "FieldMemberName",
    "FieldNamesOf",
@@ -774,6 +784,7 @@
    "HasPrimarySource",
    "HostnameRegex",
    "IndexRef",
+   "IsAutoEscapedProperty",
    "IsDatabaseFilledProperty",
    "IsLenientNet",
    "IsLocalTime",
@@ -784,6 +795,7 @@
    "KeyMemberName",
    "MEMBER_COLUMN",
    "MEMBER_FIELD",
+   "MEMBER_FULL_NAME",
    "MEMBER_INDEX",
    "MEMBER_KIND",
    "MEMBER_NAME",
@@ -809,7 +821,10 @@
    "RenderHelperName",
    "RequiresSystemNet",
    "RequiresSystemTextJson",
+   "ReservedKeywords",
+   "ResolveNamesOnly",
    "ResolveObjectNames",
+   "ResolveReportNames",
    "ResolveSuperFragmentNames",
    "ResponseFormatClassName",
    "ReverseFinderFkSegment",
@@ -1655,12 +1670,14 @@
    "WriteColumnsByField",
    "WriteFileHeader",
    "WriteMembers",
+   "WriteNamesOnlyTypeDoc",
    "WriteTypeDoc"
   ],
   "MetaObjects.Codegen.Generators.NamesGenerator.Member": [
    "Attribute",
    "Decl",
    "Deconstruct",
+   "Doc",
    "Equals",
    "GetHashCode",
    "Member",
@@ -2087,6 +2104,7 @@
   ],
   "MetaObjects.Codegen.Generators.RulesNamesGenerator": [
    "Apis",
+   "ChildFullName",
    "Fx",
    "Generate",
    "Ident",
@@ -2099,13 +2117,17 @@
    "RenderEntity",
    "RenderShellErrors",
    "RenderSystemJobs",
+   "RenderSystemResources",
+   "Resources",
    "RulesNamesGenerator",
    "ScheduledJobs",
+   "SystemFullName",
    "Systems",
    "WriteFileHeader",
    "WriteJob",
    "WriteLifecycle",
-   "WriteOperation"
+   "WriteOperation",
+   "WriteResource"
   ],
   "MetaObjects.Codegen.Generators.SecurityTestsGenerator": [
    "ApiPrefix",
@@ -2385,6 +2407,7 @@
   "MetaObjects.Codegen.ObjectNames": [
    "Equals",
    "Fields",
+   "FullName",
    "GetHashCode",
    "Identities",
    "Indexes",
@@ -2423,6 +2446,7 @@
    "op_Inequality"
   ],
   "MetaObjects.Codegen.OperationWalk": [
+   "CallOnlyApisOf",
    "CollectionPath",
    "Covered",
    "CrudPermission",
@@ -2506,6 +2530,11 @@
    "Include",
    "Name",
    "PerEntityGenerator"
+  ],
+  "MetaObjects.Codegen.PortGaps": [
+   "Command",
+   "Generator",
+   "GeneratorOr"
   ],
   "MetaObjects.Codegen.RenderedTest": [
    "Deconstruct",
@@ -2919,6 +2948,7 @@
    "Dependencies",
    "Excludes",
    "FindUnownedPackage",
+   "ForImportedPackages",
    "Imported",
    "ImportedNodes",
    "ImportedPackages",
@@ -4121,6 +4151,7 @@
   "MetaObjects.Core.Systems.SystemsRules": [
    "ApisFindings",
    "ApisRule",
+   "CallOnlyApisOf",
    "ERR_API_NOT_CARRIED",
    "ERR_API_NO_PROVIDER",
    "ERR_API_TWO_PROVIDERS",
@@ -4420,6 +4451,7 @@
    "ERR_REQUIREMENT_RETIRED_HAS_IMPLEMENTORS",
    "ERR_REQUIREMENT_SUPERSEDED_BY_NOT_RETIRED",
    "ERR_RESERVED_ATTR",
+   "ERR_ROOT_NOT_METADATA",
    "ERR_RUNSAS_OTHER_SYSTEM",
    "ERR_SCOPE_PATTERN_INVALID",
    "ERR_SEQUENCE_START_OUT_OF_RANGE",

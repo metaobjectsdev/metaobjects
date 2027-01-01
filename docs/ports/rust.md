@@ -10,7 +10,7 @@ docs generators — and a project chooses which of them run in
 `metaobjects.config.json`. A generated service passes 149 scenarios of the shared API-contract corpus
 over HTTP (see [Conformance](#conformance)); [`examples/rust-service/`](../../examples/rust-service/README.md)
 is a whole app built that way. The four crates are **published on crates.io**: `metaobjects`,
-`metaobjects-render`, `metaobjects-codegen` and `metaobjects-cli` (since 1.3.0; 1.4.0 is the latest). Install the
+`metaobjects-render`, `metaobjects-codegen` and `metaobjects-cli` (since 1.3.0; 1.4.1 is the latest). Install the
 CLI with `cargo install metaobjects-cli`; it installs the `cargo-meta` binary, used as `cargo meta`. Add the
 library crates with `cargo add metaobjects` (and `metaobjects-render` for the prompt tier).
 
@@ -1181,7 +1181,7 @@ What Rust does not have, has only partly, or has without a test is in
 [What differs by language](../features/language-differences.md#what-works-in-which-language), with the reason
 and what to use instead. A check on every pull request holds that list to the tests that ran here.
 
-**Publication.** The four crates are published on crates.io (since 1.3.0; 1.4.0 is the latest). The lane still
+**Publication.** The four crates are published on crates.io (since 1.3.0; 1.4.1 is the latest). The lane still
 proves they package (`cargo publish --dry-run`) before each release.
 
 **A note on the name `cargo-meta`.** The crates.io name `cargo-meta` is held by an unrelated crate, so the
