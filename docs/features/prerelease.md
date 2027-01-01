@@ -516,7 +516,7 @@ worked example and verifies it:
 bun scripts/pack-core-floor-test.mjs files
 ```
 
-To publish `@metaobjectsdev/pack-files@0.1.0-rc.<N>` to the configured private npm registry —
+To publish `@metaobjectsdev/pack-files@<pack-version>-rc.<N>` to the configured private npm registry —
 checks the manifests, the `pack-<name>-v*` tags, the floor test and the target registry; edits
 no file in the repository — run the dry run first:
 
