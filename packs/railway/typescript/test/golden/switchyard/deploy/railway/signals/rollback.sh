@@ -4,7 +4,7 @@
 #
 # Goes back to an earlier release of one service: Railway starts the image it kept of it, with the
 # variables it had then, and builds nothing. With no version it takes the release before the running
-# one that did not fail (skipping removed deployments with meta.failedReason); `--list` shows them. A project with several services needs --service. Exit 0: the older release
+# one that did not fail (skipping crashed ones and removed ones with meta.failedReason); `--list` shows them. A project with several services needs --service. Exit 0: the older release
 # runs and is healthy. 1: it does not, or there is none. 2: wrong use.
 # A rollback swaps code only: the database schema stays as the migration left it.
 #
@@ -99,7 +99,7 @@ deployments() {
             release: (if $commit != "" then $commit else .meta.image? // .id end),
             version: ($ours.version // .meta.image? // "-"),
             commit: (if $commit != "" then $commit else "-" end),
-            failed: (.status == "FAILED" or (.meta.failedReason? // "") != "")
+            failed: (.status == "FAILED" or .status == "CRASHED" or (.meta.failedReason? // "") != "")
           }
       ) as $all
     | (reduce ($all | reverse)[] as $d ({}; if has($d.release) then . else .[$d.release] = $d.failed end)) as $firstFailed
@@ -154,12 +154,9 @@ while IFS=$'\t' read -r id status at release version commit failed; do
       healthy+="$release"$'\n' ;;
     CRASHED)
       if [ -z "$now" ]; then now="$release" now_id="$id"; fi
-      if [ "$failed" = 1 ]; then
-        [[ "$healthy" == *$'\n'"$release"$'\n'* ]] || unhealthy+="$release"$'\n'
-        if [ "$release" = "$now" ]; then last="${#ids[@]}"; fi
-        continue
-      fi
-      healthy+="$release"$'\n' ;;
+      [[ "$healthy" == *$'\n'"$release"$'\n'* ]] || unhealthy+="$release"$'\n'
+      if [ "$release" = "$now" ]; then last="${#ids[@]}"; fi
+      continue ;;
     REMOVED | REMOVING)
       if [ "$failed" = 1 ]; then
         [[ "$healthy" == *$'\n'"$release"$'\n'* ]] || unhealthy+="$release"$'\n'

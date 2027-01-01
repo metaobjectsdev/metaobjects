@@ -197,7 +197,7 @@ bash rollback.sh <environment> <version>
 ```
 
 With no name it starts the newest release that ran before the running one first did and did not fail
-(skipping deployments with `meta.failedReason` and releases whose first deployment failed).
+(skipping crashed deployments, deployments with `meta.failedReason` and releases whose first deployment failed).
 A `deploy.sh` of an older commit looks the same to Railway as a rollback to it, so the releases deployed in between are
 not chosen: name one to go to it.
 

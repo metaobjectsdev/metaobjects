@@ -57,7 +57,7 @@ After `stop` and `start`, look at `status`. A push to a connected branch deploys
 ## Go back a version
 
 `bash deploy/railway/signals/rollback.sh <environment> --service <service>` starts the release before the running one again and waits
-until it is healthy; one that failed (including a removed deployment with `meta.failedReason`) is not chosen. `--list` shows the releases Railway lists; name one by its version, its commit or its id
+until it is healthy; one that failed (including a crashed deployment, or a removed one with `meta.failedReason`) is not chosen. `--list` shows the releases Railway lists; name one by its version, its commit or its id
 to go back to it. Railway keeps an old image for some hours or days, by your plan
 (https://docs.railway.com/pricing/plans#image-retention-policy). For an older release, check out its commit
 and run `deploy.sh`, or for an image set its tag and run `deploy.sh`.

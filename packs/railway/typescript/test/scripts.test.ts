@@ -598,6 +598,15 @@ describe("control.sh", () => {
     expect(skipped.status).toBe(0);
     expect(skipped.calls.some((c) => c.includes("deploymentRollback") && c.includes("id=dep-1"))).toBe(true);
 
+    // A crashed deployment with no failedReason is not started either.
+    writeHistory([
+      { id: "dep-3", status: "CRASHED", createdAt: "2026-01-03T00:00:00Z", meta: { cliMessage: `1.3.0, commit ${c3}` } },
+      { id: "dep-1", status: "REMOVED", createdAt: "2026-01-01T00:00:00Z", meta: { cliMessage: `1.1.0, commit ${c1}` } },
+    ]);
+    const uncrashed = control(["production", "start", "console"]);
+    expect(uncrashed.status).toBe(0);
+    expect(uncrashed.calls.some((c) => c.includes("deploymentRollback") && c.includes("id=dep-1"))).toBe(true);
+
     // 3. Only failed deployments -> clear message, exit 1.
     writeHistory([
       { id: "dep-3", status: "REMOVED", createdAt: "2026-01-03T00:00:00Z", meta: { cliMessage: `1.3.0, commit ${c3}`, failedReason: "The deploy failed to start." } },
@@ -817,5 +826,14 @@ describe("rollback.sh", () => {
     expect(list2.output).not.toContain("1.2.0");
     const r2 = back(KIOSK);
     expect({ status: r2.status, to: wentTo(r2) }).toEqual({ status: 0, to: ["id-1"] });
+  });
+
+  test("never goes back to a crashed deployment, and does not list one as a release to go to", () => {
+    lists("tolls-kiosk", [upload(3, "SUCCESS"), upload(2, "CRASHED"), upload(1, "REMOVED")]);
+    const listed = back(["--list", ...KIOSK]);
+    expect(listed.status).toBe(0);
+    expect(listed.output).not.toContain("1.2.0");
+    const r = back(KIOSK);
+    expect({ status: r.status, to: wentTo(r) }).toEqual({ status: 0, to: ["id-1"] });
   });
 });

@@ -705,14 +705,14 @@ newest_healthy() {
             id: (.id? // ""),
             status,
             release: (if $commit != "" then $commit else .meta.image? // .id? // "" end),
-            failed: (.status == "FAILED" or (.meta.failedReason? // "") != "")
+            failed: (.status == "FAILED" or .status == "CRASHED" or (.meta.failedReason? // "") != "")
           }
       ) as $all
     | (reduce ($all | reverse)[] as $d ({}; if has($d.release) then . else .[$d.release] = $d.failed end)) as $firstFailed
     | (reduce $all[] as $d ({}; if has($d.release) then . else .[$d.release] = $d.failed end)) as $latestFailed
     | [$all[] | select(
         .id != ""
-        and (.status == "SUCCESS" or .status == "SLEEPING" or .status == "CRASHED" or .status == "REMOVED" or .status == "REMOVING")
+        and (.status == "SUCCESS" or .status == "SLEEPING" or .status == "REMOVED" or .status == "REMOVING")
         and (.failed | not)
         and ($firstFailed[.release] | not)
         and ($latestFailed[.release] | not)
@@ -729,7 +729,7 @@ run_limited() {
   fi
   "$@" &
   pid=$!
-  ( sleep "$limit" && kill "$pid" 2>/dev/null ) &
+  ( sleep "$limit" && kill "$pid" ) </dev/null >/dev/null 2>&1 &
   watcher=$!
   wait "$pid" 2>/dev/null || rc=$?
   kill "$watcher" 2>/dev/null || true
@@ -897,7 +897,7 @@ function rollbackSh(project: Project, dir: string): string {
       [
         "Goes back to an earlier release of one service: Railway starts the image it kept of it, with the",
         "variables it had then, and builds nothing. With no version it takes the release before the running",
-        "one that did not fail (skipping removed deployments with meta.failedReason); `--list` shows them. A project with several services needs --service. Exit 0: the older release",
+        "one that did not fail (skipping crashed ones and removed ones with meta.failedReason); `--list` shows them. A project with several services needs --service. Exit 0: the older release",
         "runs and is healthy. 1: it does not, or there is none. 2: wrong use.",
         ROLLBACK_NOTE,
         "",
@@ -996,7 +996,7 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
           `## ${ROLLBACK_SECTION}`,
           "",
           `\`${script(FILE_ROLLBACK)} <environment>${names.length === 1 ? "" : " --service <service>"}\` starts the release before the running one again and waits`,
-          "until it is healthy; one that failed (including a removed deployment with `meta.failedReason`) is not chosen. `--list` shows the releases Railway lists; name one by its version, its commit or its id",
+          "until it is healthy; one that failed (including a crashed deployment, or a removed one with `meta.failedReason`) is not chosen. `--list` shows the releases Railway lists; name one by its version, its commit or its id",
           "to go back to it. Railway keeps an old image for some hours or days, by your plan",
           "(https://docs.railway.com/pricing/plans#image-retention-policy). For an older release, check out its commit",
           `and run \`${FILE_DEPLOY}\`, or for an image set its tag and run \`${FILE_DEPLOY}\`.`,

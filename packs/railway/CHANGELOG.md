@@ -6,7 +6,7 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
 - **New: `rollback.sh`.** `bash rollback.sh <environment> [<version, commit or id> | --list] [--service <service>]` uses Railway's own rollback,
   which starts the older image with the variables it had. With no name it takes the release before the running one that did not
-  fail (skipping removed deployments with `meta.failedReason` and releases whose first deployment failed, and omitting them from `--list`).
+  fail (skipping crashed deployments, removed deployments with `meta.failedReason` and releases whose first deployment failed, and omitting them from `--list`).
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 - **Fixed: `deploy.sh --first` with a `region` and apply errors.** When Railway creates a new database in its default region first and fails the multi-region apply, `deploy.sh --first` moves only databases it just created in that run (never an existing database) and prints Railway's own `environmentPatches` error on a failed apply. Tested against stand-ins; not yet re-run on Railway.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**

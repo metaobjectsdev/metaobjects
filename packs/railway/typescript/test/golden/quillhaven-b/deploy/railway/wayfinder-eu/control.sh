@@ -94,14 +94,14 @@ newest_healthy() {
             id: (.id? // ""),
             status,
             release: (if $commit != "" then $commit else .meta.image? // .id? // "" end),
-            failed: (.status == "FAILED" or (.meta.failedReason? // "") != "")
+            failed: (.status == "FAILED" or .status == "CRASHED" or (.meta.failedReason? // "") != "")
           }
       ) as $all
     | (reduce ($all | reverse)[] as $d ({}; if has($d.release) then . else .[$d.release] = $d.failed end)) as $firstFailed
     | (reduce $all[] as $d ({}; if has($d.release) then . else .[$d.release] = $d.failed end)) as $latestFailed
     | [$all[] | select(
         .id != ""
-        and (.status == "SUCCESS" or .status == "SLEEPING" or .status == "CRASHED" or .status == "REMOVED" or .status == "REMOVING")
+        and (.status == "SUCCESS" or .status == "SLEEPING" or .status == "REMOVED" or .status == "REMOVING")
         and (.failed | not)
         and ($firstFailed[.release] | not)
         and ($latestFailed[.release] | not)
@@ -118,7 +118,7 @@ run_limited() {
   fi
   "$@" &
   pid=$!
-  ( sleep "$limit" && kill "$pid" 2>/dev/null ) &
+  ( sleep "$limit" && kill "$pid" ) </dev/null >/dev/null 2>&1 &
   watcher=$!
   wait "$pid" 2>/dev/null || rc=$?
   kill "$watcher" 2>/dev/null || true
