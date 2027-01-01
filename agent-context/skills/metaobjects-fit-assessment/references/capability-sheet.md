@@ -279,7 +279,7 @@ run it, and the project writes it):
 | Terraform for AWS (one stack per environment, target and system - Aurora, S3 and SQS), from the same model as Railway, Compose and systemd (terraform-aws pack, preview) | yes | — | — | — | — | — |
 | Readers and writers for record files - JSON, JSONL, key=value and Markdown lists (files pack `recordCodecFile()`, preview) | yes | — | — | — | — | — |
 | Declared reports served as read-only list routes | yes | yes | yes | yes | yes | yes |
-| CSV, JSON and XML report export | yes | yes | yes | yes | yes | — |
+| CSV, JSON and XML report export | yes | yes | yes | yes | yes | yes |
 | Cube data model export | yes | — | — | — | — | — |
 | Requirement titles and summaries | yes | yes | yes | yes | yes | yes |
 | The requirement gate in `verify` | yes | yes | yes | yes | yes | yes |
