@@ -442,36 +442,36 @@ public class SpringJsonNameConformanceTest extends SharedRegistryTestBase {
 
             var idField = recordCtrlClass.getDeclaredField("IDENTITY_FIELDS");
             idField.setAccessible(true);
-            assertEquals(List.of("record_id"), idField.get(null));
+            assertEquals(List.of("id"), idField.get(null));
 
             var nonNullField = recordCtrlClass.getDeclaredField("NON_NULL_FIELDS");
             nonNullField.setAccessible(true);
             @SuppressWarnings("unchecked")
             Set<String> nonNull = (Set<String>) nonNullField.get(null);
-            assertTrue("NON_NULL_FIELDS must contain record_id: " + nonNull, nonNull.contains("record_id"));
-            assertTrue("NON_NULL_FIELDS must contain content-type: " + nonNull, nonNull.contains("content-type"));
-            assertFalse("NON_NULL_FIELDS must not contain model name contentType: " + nonNull, nonNull.contains("contentType"));
+            assertTrue("NON_NULL_FIELDS holds model names: " + nonNull, nonNull.containsAll(Set.of("id", "contentType")));
+            assertFalse("NON_NULL_FIELDS holds no JSON name: " + nonNull,
+                nonNull.contains("record_id") || nonNull.contains("content-type"));
 
-            // ListMarker.encode + decode on renamed PK, swapped 'code' (statusLabel vs int code), and reserved 'class' (#20)
+            // ListMarker.encode + decode by model name, as the list parser hands them over (#20)
             List<ListQuery.Sort> markerSorts = List.of(
-                new ListQuery.Sort("code", "asc"),
-                new ListQuery.Sort("class", "asc"),
-                new ListQuery.Sort("record_id", "desc"));
+                new ListQuery.Sort("statusLabel", "asc"),
+                new ListQuery.Sort("publicClass", "asc"),
+                new ListQuery.Sort("id", "desc"));
             String token = ListMarker.encode(savedRecord.get(), markerSorts);
             List<Object> decoded = ListMarker.decode(token, markerSorts, nonNull, ctrlListRules);
             assertNotNull("ListMarker.decode must succeed on encoded marker", decoded);
-            assertEquals("swapped 'code' must read statusLabel ('active-label'), not int code (42)",
+            assertEquals("statusLabel must read its own member, not the int field code (42)",
                 "active-label", decoded.get(0));
-            assertEquals("'class' must read publicClass ('public-tier'), not secret class_",
+            assertEquals("publicClass must read its own member, not the secret class",
                 "public-tier", decoded.get(1));
-            assertEquals("renamed PK 'record_id' must decode as 1L", 1L, decoded.get(2));
-            // Forged cursor carrying null for @required renamed field 'content-type' must be rejected (#7)
+            assertEquals("the renamed primary key must decode as 1L", 1L, decoded.get(2));
+            // Forged cursor carrying null for @required renamed field contentType must be rejected (#7)
             String forgedNull = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
-                "{\"s\":[[\"content-type\",\"asc\"],[\"record_id\",\"asc\"]],\"v\":[null,1]}"
+                "{\"s\":[[\"contentType\",\"asc\"],[\"id\",\"asc\"]],\"v\":[null,1]}"
                     .getBytes(StandardCharsets.UTF_8));
-            assertNull("forged marker with null for NON_NULL_FIELDS 'content-type' must be rejected",
+            assertNull("forged marker with null for NON_NULL_FIELDS contentType must be rejected",
                 ListMarker.decode(forgedNull,
-                    List.of(new ListQuery.Sort("content-type", "asc"), new ListQuery.Sort("record_id", "asc")),
+                    List.of(new ListQuery.Sort("contentType", "asc"), new ListQuery.Sort("id", "asc")),
                     nonNull, ctrlListRules));
 
             // 4. GroupedRecordController: create group retain (#13), create view validator (#14), update view validator (#15)

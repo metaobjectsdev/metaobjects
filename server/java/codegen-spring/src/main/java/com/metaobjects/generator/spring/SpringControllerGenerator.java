@@ -202,6 +202,13 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      * otherwise. Set with the controller's {@code hidden} list and read by {@link #writeConstraintCatch}.
      */
     protected String redactAs;
+
+    /**
+     * Whether the rows the controller being written reads are whole-table rows of a hierarchy that
+     * renames a field. Such a row has model names only, so a body is bound to the DTO of its subtype
+     * and a reply is written from that DTO ({@code toSubtypeDto} / {@code fromSubtypeDto}).
+     */
+    protected boolean subtypeRows;
     protected String timerEntity;
     protected boolean timerHasRefusal;
 
@@ -249,6 +256,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         Set<String> guardedPackages = new LinkedHashSet<>();
         for (MetaObject declared : loader.getMetaObjects()) {
             redactAs = null;
+            subtypeRows = false;
             timerEntity = null;
             timerHasRefusal = false;
             if (!isSelected(declared)) continue;
@@ -876,6 +884,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         String finder = SpringGeneratorSupport.m2mFinderName(nav.relationName());
         String navCall = "repository." + finder + "(id" + SpringGeneratorSupport.targetSubtypeCallArg(nav) + ", fetchLimit, actualOffset)";
         List<String> targetHidden = targetCredentials(source, nav);
+        boolean namesPerSubtype = targetRenames(source, nav);
         refuseTargetSecrets(source, nav, targetHidden);
         String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("@GetMapping(\"/{id}/" + nav.relationName() + "\")");
@@ -895,7 +904,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             try (CodeWriter.Block b = w.block("if (requestedLimit == null && rows.size() > " + maxLimit + ") {")) {
                 w.line("return ResponseEntity.badRequest().body(" + limitTooLargeBodyExpr(maxLimit) + ");");
             }
-            w.line("return ResponseEntity.ok(" + redactAll("rows", targetHidden) + ");");
+            w.line("return ResponseEntity.ok(" + redactAll(rowsReply(namesPerSubtype), targetHidden) + ");");
         }
         w.blank();
     }
@@ -1311,12 +1320,13 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      * sort allowlist of the {@link #ARG_LIST_SORT} choice.
      */
     protected void writeSortAllowlist(SpringJavaWriter w, MetaObject owner, List<String> sortFields) {
-        writeListRules(w, owner, sortFields, "");
+        writeListRules(w, owner, owner, sortFields, "");
         writeIdentityConstants(w, owner);
     }
 
-    /** One {@code LIST_RULES<suffix>} constant over the allowlist's {@code RULES<suffix>}. */
-    private void writeListRules(SpringJavaWriter w, MetaObject owner, List<String> sortFields, String suffix) {
+    /** One {@code LIST_RULES<suffix>} constant over the allowlist's {@code RULES<suffix>}, ordered by the fields of {@code sortOwner}. */
+    private void writeListRules(SpringJavaWriter w, MetaObject owner, MetaObject sortOwner, List<String> sortFields,
+                                String suffix) {
         String rules = SpringNaming.filterAllowlistName(SpringNaming.splitFqn(owner.getName())[1]) + ".RULES" + suffix;
         if (declaredSort) {
             w.line("private static final ListQueryRules LIST_RULES" + suffix + " = " + rules + ";");
@@ -1326,7 +1336,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             for (String f : sortFields) quoted.add(javaLiteral(f));
             w.line("private static final ListQueryRules LIST_RULES" + suffix + " = " + rules + ".withSorts(");
             w.continuation("List.of(" + String.join(", ", quoted) + "),");
-            writeSortDefaultOrders(w, owner, sortFields);
+            writeSortDefaultOrders(w, sortOwner, sortFields);
         }
     }
 
@@ -1356,11 +1366,11 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         List<String> nonNull = new ArrayList<>();
         for (MetaField f : owner.getMetaFields()) {
             if (SpringGeneratorSupport.isRequired(f) || idSet.contains(f.getName())) {
-                nonNull.add(SpringNaming.fieldNamesOf(f).json());
+                nonNull.add(f.getName());
             }
         }
         w.line("private static final List<String> IDENTITY_FIELDS = List.of("
-            + quotedList(identity.stream().map(n -> SpringNaming.fieldNamesOf(owner.getMetaField(n)).json()).toList()) + ");");
+            + quotedList(identity) + ");");
         w.line("private static final Set<String> NON_NULL_FIELDS = Set.of(" + quotedList(nonNull) + ");");
         w.blank();
     }
@@ -1471,11 +1481,11 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         if (wantCount != null) w.line("boolean wantCount = " + wantCount + ";");
         String plain = (wantCount != null ? "!wantCount && " : "") + "!query.withMore() && !wantNext";
         try (CodeWriter.Block b = w.block("if (" + plain + ") {")) {
-            w.line("return " + ok + redactAll("rows", hidden) + ");");
+            w.line("return " + ok + redactAll(rowsReply(subtypeRows), hidden) + ");");
         }
         w.line("Long total = " + (wantCount != null ? "wantCount ? repository.count(query.withoutAfter()) : null" : "null") + ";");
         w.line("String next = wantNext ? (hasMore && !rows.isEmpty() ? ListMarker.encode(rows.get(rows.size() - 1), effectiveSort) : null) : null;");
-        w.line("return " + ok + "ListMarker.pageBody(" + redactAll("rows", hidden)
+        w.line("return " + ok + "ListMarker.pageBody(" + redactAll(rowsReply(subtypeRows), hidden)
             + ", total, query.withMore() ? hasMore : null, wantNext, next));");
     }
 
@@ -1828,12 +1838,15 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         // vanilla allowlist above — hand-listing the exclusions here had already drifted from it.
         List<String> sortFields = new ArrayList<>();
         List<String> hierarchyCredentials = SpringGeneratorSupport.hierarchyCredentialNames(base);
+        Set<String> unclear = RestSurfaceGate.unclearWords(base, loader).keySet();
         for (MetaField field : base.getMetaFields()) {
             if (!FilterOps.supportsFiltering(field.getSubType())) continue;
             if (hierarchyCredentials.contains(field.getName())) continue; // never sortable: the order leaks it
-            sortFields.add(SpringNaming.fieldNamesOf(field).json());
+            String word = SpringNaming.fieldNamesOf(field).json();
+            if (!unclear.contains(word)) sortFields.add(word);
         }
 
+        subtypeRows = RestSurfaceGate.hierarchyRenames(base, loader);
         ApiSettings api = apiSettingsOf(base);
         boolean guarded = api.isGuardRequired();
         String policyStem = OperationWalk.serviceStem(CrudPermissions.effectivePackage(base));
@@ -1867,7 +1880,9 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             writeSortAllowlist(w, base, sortFields);
             for (TphPlan.Subtype st : plan.subtypes()) {
                 String suffix = RestSurfaceGate.routeRulesSuffix(base, st.entity(), st.value(), loader);
-                if (!suffix.isEmpty()) writeListRules(w, base, sortFields, suffix);
+                if (suffix.isEmpty()) continue;
+                writeListRules(w, base, subtypeRows ? st.entity() : base,
+                    subtypeRows ? sortableFields(st.entity()) : sortFields, suffix);
             }
             writeUnsupportedQueryHandler(w);
             // A key declared by the base or by ANY subtype is known on every subtype route: a sibling
@@ -1998,7 +2013,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
              TimedClose __tb = timedBody(w, "get")) {
             writePermissionCheck(w, permission);
             w.line("return repository.findById(id)");
-            w.continuation(".<ResponseEntity<?>>map(" + okMapper(hidden) + ")");
+            w.continuation(".<ResponseEntity<?>>map(" + rowMapper(hidden) + ")");
             w.continuation(".orElseGet(this::notFound);");
         }
         w.blank();
@@ -2090,7 +2105,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
              TimedClose __tb = timedBody(w, "get")) {
             writePermissionCheck(w, permission);
             w.line("return repository.findByIdAndType(id, \"" + disc + "\")");
-            w.continuation(".<ResponseEntity<?>>map(" + okMapper(hidden) + ")");
+            w.continuation(".<ResponseEntity<?>>map(" + rowMapper(hidden) + ")");
             w.continuation(".orElseGet(this::notFound);");
         }
         w.blank();
@@ -2124,6 +2139,9 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         String[] stSplit = SpringNaming.splitFqn(st.entity().getName());
         String stPrefix = stSplit[0].isEmpty() ? "" : stSplit[0] + ".";
         String subDto = stPrefix + SpringNaming.dtoName(stSplit[1]);
+        // The body has the names of its own subtype, so it is bound to that DTO when a field is renamed.
+        String bodyDto = subtypeRows ? subDto : dtoName;
+        String row = subtypeRows ? "row" : "dto";
         String discField = TphPlan.discriminatorFieldOf(st.entity());
         SpringGeneratorSupport.WriteGroupResolution stCreateGroup =
             SpringGeneratorSupport.resolveWriteGroup(st.entity(), com.metaobjects.screens.MetaGroup.NAME_CREATE);
@@ -2146,10 +2164,10 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         String reqParam = permission != null ? ", HttpServletRequest request" : "";
         String head = bindsRaw
             ? "public ResponseEntity<?> create" + suffix + "(@RequestBody JsonNode body" + reqParam + ") {"
-            : "public ResponseEntity<?> create" + suffix + "(@RequestBody " + dtoName + " dto" + reqParam + ") {";
+            : "public ResponseEntity<?> create" + suffix + "(@RequestBody " + bodyDto + " dto" + reqParam + ") {";
         try (CodeWriter.Block m = w.block(head); TimedClose __tb = timedBody(w, "create")) {
             writePermissionCheck(w, permission);
-            if (bindsRaw) writeFillDefaults(w, dtoName, subDefaultPuts, api.rejectsUnknownFields(),
+            if (bindsRaw) writeFillDefaults(w, bodyDto, subDefaultPuts, api.rejectsUnknownFields(),
                 allowedWireKeys(st.entity(), stCreateGroup.allowedFields()));
             w.line("ValidationIssues __issues = new ValidationIssues();");
             for (MetaField vf : createValidated) {
@@ -2199,13 +2217,14 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             // #484: ignore (never reject) a @formExclude / credential value in the body.
             // Also dropped: the generated key, readOnly/derived columns, the discriminator (the
             // route's subtype is its only source) and every column only a SIBLING subtype declares.
-            writeStripWriteDenied(w, dtoName, unionFields,
+            if (subtypeRows) w.line(dtoName + " row = " + dtoName + ".fromSubtypeDto(dto);");
+            writeStripWriteDenied(w, dtoName, row, unionFields,
                 tphCreateDeniedNames(st.entity(), unionFields, writeDenied, discField));
             String createArg = SpringGeneratorSupport.hasAutoSetFields(base)
-                ? dtoName + ".stampForInsert(dto)" : "dto";
+                ? dtoName + ".stampForInsert(" + row + ")" : row;
             try (CodeWriter.Block t = w.block("try {", CATCH_RUNTIME)) {
                 w.line(dtoName + " saved = repository.createWithType(\"" + disc + "\", " + createArg + ");");
-                w.line("return ResponseEntity.status(HttpStatus.CREATED).body(" + redactOne("saved", hidden) + ");");
+                w.line("return ResponseEntity.status(HttpStatus.CREATED).body(" + redactOne(subtypeRows ? "saved.toSubtypeDto()" : "saved", hidden) + ");");
             }
             writeConstraintCatch(w);
         }
@@ -2258,7 +2277,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             }
             try (CodeWriter.Block t = w.block("try {", CATCH_RUNTIME)) {
                 w.line("return repository.patchByIdAndType(id, \"" + disc + "\", patch.assignedValues())");
-                w.continuation(".<ResponseEntity<?>>map(" + okMapper(hidden) + ")");
+                w.continuation(".<ResponseEntity<?>>map(" + rowMapper(hidden) + ")");
                 w.continuation(".orElseGet(this::notFound);");
             }
             writeConstraintCatch(w);
@@ -2315,6 +2334,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         long maxLimit = page != null ? page.maxLimit() : ApiSettings.DEFAULT_MAX_PAGE_LIMIT;
         String subFinder = SpringGeneratorSupport.m2mFinderNameForSubtype(nav.relationName(), disc);
         List<String> targetHidden = targetCredentials(st.entity(), nav);
+        boolean namesPerSubtype = targetRenames(st.entity(), nav);
         refuseTargetSecrets(st.entity(), nav, targetHidden);
         String reqParam = permission != null ? ", HttpServletRequest request" : "";
         w.line("@GetMapping(\"/" + seg + "/{id}/" + nav.relationName() + "\")");
@@ -2338,7 +2358,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             try (CodeWriter.Block b = w.block("if (requestedLimit == null && rows.size() > " + maxLimit + ") {")) {
                 w.line("return ResponseEntity.badRequest().body(" + limitTooLargeBodyExpr(maxLimit) + ");");
             }
-            w.line("return ResponseEntity.ok(" + redactAll("rows", targetHidden) + ");");
+            w.line("return ResponseEntity.ok(" + redactAll(rowsReply(namesPerSubtype), targetHidden) + ");");
         }
         w.blank();
     }
@@ -2514,6 +2534,12 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
         if (target == null) return;
         SpringGeneratorSupport.refuseSentSecrets(
             "\"" + source.getShortName() + "." + nav.relationName() + "\"", target, hidden);
+    }
+
+    /** Whether {@code nav} reads whole-table rows of a hierarchy that renames a field. */
+    private boolean targetRenames(MetaObject source, SpringM2mSupport.M2mNav nav) {
+        MetaObject target = targetOf(source, nav);
+        return target != null && RestSurfaceGate.hierarchyRenames(target, loader);
     }
 
     private static MetaObject targetOf(MetaObject source, SpringM2mSupport.M2mNav nav) {
@@ -2951,13 +2977,19 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
     /** Rebuild {@code dto} with every write-denied component nulled; nothing when none is denied. */
     protected void writeStripWriteDenied(SpringJavaWriter w, String dtoName, List<MetaField> components,
                                          Set<String> writeDenied) {
+        writeStripWriteDenied(w, dtoName, "dto", components, writeDenied);
+    }
+
+    /** As above, for the variable {@code dto}. */
+    private static void writeStripWriteDenied(SpringJavaWriter w, String dtoName, String dto, List<MetaField> components,
+                                              Set<String> writeDenied) {
         if (components.stream().noneMatch(f -> writeDenied.contains(f.getName()))) return;
         List<String> args = new ArrayList<>(components.size());
         for (MetaField f : components) {
             args.add(writeDenied.contains(f.getName())
-                ? "null" : "dto." + SpringNaming.recordComponentName(f.getName()) + "()");
+                ? "null" : dto + "." + SpringNaming.recordComponentName(f.getName()) + "()");
         }
-        w.line("dto = new " + dtoName + "(" + String.join(", ", args) + ");");
+        w.line(dto + " = new " + dtoName + "(" + String.join(", ", args) + ");");
     }
 
     /** Java source for a {@code String...} argument list naming {@code hidden}. */
@@ -2978,6 +3010,16 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
     /** The {@code Optional.map} argument that answers 200 with a row, minus {@code hidden}. */
     protected static String okMapper(List<String> hidden) {
         return hidden.isEmpty() ? "ResponseEntity::ok" : "r -> ResponseEntity.ok(" + redactOne("r", hidden) + ")";
+    }
+
+    /** {@link #okMapper} over this controller's rows. */
+    protected String rowMapper(List<String> hidden) {
+        return subtypeRows ? "r -> ResponseEntity.ok(" + redactOne("r.toSubtypeDto()", hidden) + ")" : okMapper(hidden);
+    }
+
+    /** The {@code rows} of a list reply, each as the DTO of its own subtype when {@code perSubtype}. */
+    private static String rowsReply(boolean perSubtype) {
+        return perSubtype ? "rows.stream().map(row -> row.toSubtypeDto()).toList()" : "rows";
     }
 
     /** #484 — the helpers a controller uses to leave credential fields out of response bodies. */

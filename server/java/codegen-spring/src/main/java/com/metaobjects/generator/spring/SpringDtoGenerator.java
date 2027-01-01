@@ -792,7 +792,85 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
         // by every subtype row in the single table): empty for a non-@autoSet hierarchy, so the
         // union DTO stays byte-identical.
         boolean stamps = SpringGeneratorSupport.repositoryAppliesTo(base) && SpringGeneratorSupport.hasAutoSetFields(base);
-        emitRecord(base, outRoot, fields, annotationsPerField, stamps, false);
+        if (RestSurfaceGate.hierarchyRenames(base, loader)) {
+            emitRecord(base, outRoot, fields, annotationsPerField, stamps, false,
+                w -> writeSubtypeConversions(w, base, fields, loader));
+        } else {
+            emitRecord(base, outRoot, fields, annotationsPerField, stamps, false);
+        }
+    }
+
+    /**
+     * The two conversions between the whole-table record and the DTO of each subtype, matched by
+     * model name. The subtype's DTO carries the JSON names, and two subtypes may give one model name
+     * two JSON names, so the whole-table record has none and is never bound to or written as JSON.
+     */
+    private void writeSubtypeConversions(SpringJavaWriter w, MetaObject base, List<MetaField> fields,
+                                         MetaDataLoader loader) {
+        TphPlan.Plan plan = TphPlan.planFor(base, loader);
+        String[] split = SpringNaming.splitFqn(base.getName());
+        String rowDto = SpringNaming.dtoName(split[1]);
+        w.blank();
+        w.line("/** This row as the DTO of its own subtype, which carries the JSON names. */");
+        try (CodeWriter.Block m = w.block("public Object toSubtypeDto() {")) {
+            w.line("String type = String.valueOf(" + SpringNaming.recordComponentName(plan.discriminatorField()) + ");");
+            for (TphPlan.Subtype st : plan.subtypes()) {
+                List<String> args = new ArrayList<>();
+                for (MetaField<?> field : SpringGeneratorSupport.dtoComponentFields(st.entity())) {
+                    MetaField<?> column = named(fields, field.getName());
+                    args.add(column == null ? "null" : converted(
+                        SpringNaming.recordComponentName(field.getName()),
+                        column, patchComponentType(column, base, rowDto),
+                        field, patchComponentType(field, st.entity(), subtypeDto(st, split[0]))));
+                }
+                try (CodeWriter.Block b = w.block("if (type.equals(\"" + st.value() + "\")) {")) {
+                    w.line("return new " + subtypeDto(st, split[0]) + "(" + String.join(", ", args) + ");");
+                }
+            }
+            w.line("throw new IllegalStateException(\"" + split[1] + " has no subtype \" + type);");
+        }
+        for (TphPlan.Subtype st : plan.subtypes()) {
+            List<MetaField> own = SpringGeneratorSupport.dtoComponentFields(st.entity());
+            List<String> args = new ArrayList<>();
+            for (MetaField<?> column : fields) {
+                MetaField<?> field = named(own, column.getName());
+                args.add(field == null ? "null" : converted(
+                    "dto." + SpringNaming.recordComponentName(field.getName()) + "()",
+                    field, patchComponentType(field, st.entity(), subtypeDto(st, split[0])),
+                    column, patchComponentType(column, base, rowDto)));
+            }
+            w.blank();
+            w.line("/** The whole-table row of one " + st.entity().getShortName() + "; every other column is null. */");
+            try (CodeWriter.Block m = w.block("public static " + rowDto + " fromSubtypeDto(" + subtypeDto(st, split[0]) + " dto) {")) {
+                w.line("return new " + rowDto + "(" + String.join(", ", args) + ");");
+            }
+        }
+    }
+
+    /** The name a record in {@code pkg} calls {@code st}'s DTO by. */
+    private static String subtypeDto(TphPlan.Subtype st, String pkg) {
+        String[] split = SpringNaming.splitFqn(st.entity().getName());
+        return split[0].isEmpty() || split[0].equals(pkg)
+            ? SpringNaming.dtoName(split[1]) : split[0] + "." + SpringNaming.dtoName(split[1]);
+    }
+
+    private static MetaField<?> named(List<MetaField> fields, String name) {
+        for (MetaField<?> f : fields) if (f.getName().equals(name)) return f;
+        return null;
+    }
+
+    /** {@code expr}, a value of {@code from}, as a value of {@code to}: each record nests its own inline enum. */
+    private static String converted(String expr, MetaField<?> from, String fromType, MetaField<?> to, String toType) {
+        if (fromType.equals(toType)) return expr;
+        if (!(from instanceof EnumField a) || !(to instanceof EnumField b) || from.isArrayType() != to.isArrayType()
+                || !Set.copyOf(SpringTypeMapper.effectiveEnumValues(a)).equals(Set.copyOf(SpringTypeMapper.effectiveEnumValues(b)))) {
+            throw new GeneratorException("\"" + from.getParent().getShortName() + "." + from.getName() + "\" and \""
+                + to.getParent().getShortName() + "." + to.getName() + "\" share one column but not one type ("
+                + fromType + ", " + toType + "). Give them the same type, or two model names.");
+        }
+        if (!to.isArrayType()) return expr + " == null ? null : " + toType + ".valueOf(" + expr + ".name())";
+        String element = toType.substring(toType.indexOf('<') + 1, toType.length() - 1);
+        return expr + " == null ? null : " + expr + ".stream().map(v -> " + element + ".valueOf(v.name())).toList()";
     }
 
     /** Shared record emitter: write {@code <Entity>Dto} record from a field + per-field annotation
@@ -804,6 +882,13 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
      *  projection" is exactly "constructable". */
     protected void emitRecord(MetaObject entity, Path outRoot, List<MetaField> fields,
             List<String> annotationsPerField, boolean stamps, boolean crossField) {
+        emitRecord(entity, outRoot, fields, annotationsPerField, stamps, crossField, null);
+    }
+
+    /** As above. {@code modelMembers} marks a record that never meets JSON: it has no JSON annotation, and these members. */
+    private void emitRecord(MetaObject entity, Path outRoot, List<MetaField> fields, List<String> annotationsPerField,
+            boolean stamps, boolean crossField, java.util.function.Consumer<SpringJavaWriter> modelMembers) {
+        boolean json = modelMembers == null;
         String[] split = SpringNaming.splitFqn(entity.getName());
         String pkg = split[0];
         String shortName = split[1];
@@ -823,10 +908,10 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
         SpringJavaWriter w = newWriter(pkg);
         // ADR-0019 Amendment 1: a decimal component binds the canonical serializer / strict
         // deserializer (JsonDeserialize is imported once, for either reason).
-        boolean usesDecimal = fields.stream()
+        boolean usesDecimal = json && fields.stream()
             .anyMatch(f -> SpringGeneratorSupport.isDecimalComponent(componentTypeFr019(f, entity)));
         // field.duration: a Duration component binds the canonical serializer / strict deserializer.
-        boolean usesDuration = wire.durationsIso() && fields.stream()
+        boolean usesDuration = json && wire.durationsIso() && fields.stream()
             .anyMatch(f -> SpringGeneratorSupport.isDurationComponent(componentTypeFr019(f, entity)));
         if (usesDecimal) {
             for (String fqn : SpringGeneratorSupport.decimalAnnotationImports(runtimePackage, wire)) w.use(fqn);
@@ -843,11 +928,12 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
         // Wildcard import keeps the emit simple — record components carry a small,
         // closed set of jakarta.validation.constraints annotations.
         if (usesValidation || crossField) w.use("jakarta.validation.constraints.*");
-        w.line("/** GENERATED — wire DTO for " + shortName + ". " + GeneratorUtil.EDIT_NOTE + " */");
+        w.line("/** GENERATED — " + (json ? "wire DTO for " + shortName
+            : "one row of the " + shortName + " table, of any subtype, by model name") + ". " + GeneratorUtil.EDIT_NOTE + " */");
         // A request body DROPS an undeclared key, never rejects it, whatever FAIL_ON_UNKNOWN_PROPERTIES
         // the host's ObjectMapper carries (a plain ObjectMapper has it on). Only a class bound from a
         // write route's body is one; a projection or report row keeps the host mapper's strictness.
-        if (requestBodies.contains(entity.getName())) {
+        if (json && requestBodies.contains(entity.getName())) {
             w.line("@com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)");
         }
         SpringNaming.checkRecordComponentCollisions(entity.getName(), fields);
@@ -862,8 +948,8 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
                 // A field named notify/wait/toString/… cannot BE a record component (JLS 8.10.3),
                 // so it is escaped here and pinned back to its declared name on the wire.
                 String component = SpringNaming.recordComponentName(field.getName());
-                w.line(SpringGeneratorSupport.recordComponentDeclaration(
-                    annotationsPerField.get(i), type, component, field, runtimePackage, wire)
+                w.line((json ? SpringGeneratorSupport.recordComponentDeclaration(
+                    annotationsPerField.get(i), type, component, field, runtimePackage, wire) : type + " " + component)
                     + (i < fields.size() - 1 ? "," : ""));
                 components.add(new String[] { type, component });
             }
@@ -878,7 +964,7 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
             ? SpringGeneratorSupport.providedValueObjectsIn(fields) : java.util.Map.of();
         java.util.Map<String, String> providedStems = SpringGeneratorSupport.providedVoCheckStems(providedVos);
         if (!hasEnumDecls(fields) && !stamps && !crossField && !builder && !SpringRedaction.hides(components, credentials)
-                && providedVos.isEmpty()) {
+                && providedVos.isEmpty() && json) {
             w.line(") {}");
         } else {
             try (CodeWriter.Block body = w.block(") {")) {
@@ -892,6 +978,7 @@ public class SpringDtoGenerator extends MultiFileDirectGeneratorBase<MetaObject>
                 if (crossField) SpringGeneratorSupport.writeCrossFieldValidationMembers(w, entity, fields);
                 if (builder) SpringRecordBuilder.writeMembers(w, recordName, components);
                 SpringGeneratorSupport.writeProvidedVoValidationMembers(w, providedVos, providedStems);
+                if (modelMembers != null) modelMembers.accept(w);
             }
         }
         writeJavaFile(entity, outRoot, pkg, recordName, w);

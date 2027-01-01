@@ -101,7 +101,7 @@ describe("a file or a text", () => {
 
   for (const c of ofKind("render")) {
     test(`${c.name}: a template speaks the model's names`, async () => {
-      const template = readFileSync(join(DOORS_DIR, "templates", "describe.mustache"), "utf8");
+      const template = readFileSync(join(DOORS_DIR, "templates", "doors", "describe.mustache"), "utf8");
       const provider = { resolve: (ref: string) => (ref === "doors/describe" ? template : undefined) };
       const modules = await Promise.all(["prompts.ts", "Notice.render.ts"].map((p) => load(generated, p)));
       for (const name of c.templates ?? []) {

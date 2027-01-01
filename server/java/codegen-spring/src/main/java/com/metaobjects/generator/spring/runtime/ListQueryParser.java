@@ -163,6 +163,13 @@ public final class ListQueryParser {
             body.put("error", code);
             for (int i = 0; i < details.length; i += 2) body.put((String) details[i], details[i + 1]);
         }
+
+        /** Adds the {@code message} of a word that only the subtype routes take. */
+        private Refusal elsewhere(String word, ListQueryRules rules) {
+            String message = rules.elsewhere().get(word);
+            if (message != null) body.put("message", message);
+            return this;
+        }
     }
 
     private static void rejectBareFields(Map<String, Object> query, Set<String> repeated, ListQueryRules rules,
@@ -218,21 +225,22 @@ public final class ListQueryParser {
             FieldRule rule = rules.filters().get(key);
             if (rule == null) {
                 throw new Refusal("invalid_filter_field", "field", key,
-                    "allowed", List.copyOf(rules.filters().keySet()));
+                    "allowed", List.copyOf(rules.filters().keySet())).elsewhere(key, rules);
             }
             if (value instanceof Map<?, ?> ops) {
                 for (Map.Entry<?, ?> op : ops.entrySet()) {
-                    parts.add(leaf(key, rule, (String) op.getKey(), op.getValue()));
+                    parts.add(leaf(key, rules.modelName(key), rule, (String) op.getKey(), op.getValue()));
                 }
             } else {
-                parts.add(leaf(key, rule, ListQuery.EQ, value));
+                parts.add(leaf(key, rules.modelName(key), rule, ListQuery.EQ, value));
             }
         }
         if (parts.isEmpty()) return null;
         return parts.size() == 1 ? parts.get(0) : new ListQuery.And(parts);
     }
 
-    private static ListQuery.Leaf leaf(String field, FieldRule rule, String op, Object raw) {
+    /** One condition: a refusal names {@code field}, the word that was sent; the leaf carries {@code model}. */
+    private static ListQuery.Leaf leaf(String field, String model, FieldRule rule, String op, Object raw) {
         if (!rule.ops().contains(op)) {
             throw new Refusal("invalid_filter_op", "field", field, "op", op, "allowed", rule.ops());
         }
@@ -248,7 +256,7 @@ public final class ListQueryParser {
             if (values.size() > MAX_IN_LIST) {
                 throw new Refusal("filter.in_too_large", "field", field, "limit", MAX_IN_LIST);
             }
-            return new ListQuery.Leaf(field, op, List.copyOf(values), List.copyOf(operands));
+            return new ListQuery.Leaf(model, op, List.copyOf(values), List.copyOf(operands));
         }
         if (op.equals(ListQuery.LIKE) && text.startsWith("%") && !rule.leadingWildcard()) {
             throw new Refusal("filter.leading_wildcard_disallowed", "field", field);
@@ -256,10 +264,10 @@ public final class ListQueryParser {
         if (op.equals(ListQuery.IS_NULL)) {
             Boolean isNull = asBoolean(text);
             if (isNull == null) throw new Refusal("invalid_filter_value", "field", field, "op", op, "expected", "boolean");
-            return new ListQuery.Leaf(field, op, isNull, isNull);
+            return new ListQuery.Leaf(model, op, isNull, isNull);
         }
         Object value = value(field, op, rule, text);
-        return new ListQuery.Leaf(field, op, value, operand(rule, text));
+        return new ListQuery.Leaf(model, op, value, operand(rule, text));
     }
 
     private static Object value(String field, String op, FieldRule rule, String s) {
@@ -340,7 +348,8 @@ public final class ListQueryParser {
             String field = segs[0];
             String defaultOrder = rules.sorts().get(field);
             if (defaultOrder == null) {
-                throw new Refusal("invalid_sort", "field", field, "expected", SORT_EXPECTED, "allowed", allowed);
+                throw new Refusal("invalid_sort", "field", field, "expected", SORT_EXPECTED, "allowed", allowed)
+                    .elsewhere(field, rules);
             }
             if (!seen.add(field)) {
                 throw new Refusal("invalid_sort", "field", field, "expected", SORT_REPEATED_EXPECTED, "allowed", allowed);
@@ -362,7 +371,7 @@ public final class ListQueryParser {
                 }
                 textCase = mode;
             }
-            out.add(new ListQuery.Sort(field, order, textCase));
+            out.add(new ListQuery.Sort(rules.modelName(field), order, textCase));
         }
         return List.copyOf(out);
     }

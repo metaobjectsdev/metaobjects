@@ -77,16 +77,9 @@ public class JsonNameDoorsTests
     private sealed class Run
     {
         private readonly JsonObject _corpus = Read("cases.json");
-        private readonly string _templates = Directory.CreateTempSubdirectory("json-name-doors-").FullName;
+        private static readonly string Templates = Path.Combine(DoorsDir, "templates");
         private readonly Dictionary<string, Assembly> _apps = new();
         private readonly HashSet<string> _called = new(StringComparer.Ordinal);
-
-        public Run()
-        {
-            Directory.CreateDirectory(Path.Combine(_templates, "doors"));
-            File.Copy(Path.Combine(DoorsDir, "templates", "describe.mustache"),
-                Path.Combine(_templates, "doors", "describe.mustache"));
-        }
 
         private static MetaRoot Load(string json)
         {
@@ -164,7 +157,7 @@ public class JsonNameDoorsTests
             var key = dropUnknown ? "drop" : "usual";
             if (_apps.TryGetValue(key, out var built)) return built;
             var generators = AppGenerators
-                .Select(n => GeneratorRegistry.Entries[n].Factory(new GeneratorBuildContext(_templates))).ToList();
+                .Select(n => GeneratorRegistry.Entries[n].Factory(new GeneratorBuildContext(Templates))).ToList();
             var files = Generate(Model(dropUnknown), generators).Where(f => f.Path.EndsWith(".cs", StringComparison.Ordinal));
             return _apps[key] = Compile(files.Select(f => f.Content).Append(Bodies));
         }
@@ -456,7 +449,7 @@ public class JsonNameDoorsTests
         {
             var code = App();
             var payload = c["payload"]!.Deserialize(code.GetType($"{Ns}.Reply", true)!, ModelNames)!;
-            var provider = new FilesystemProvider(_templates);
+            var provider = new FilesystemProvider(Templates);
             foreach (var template in c["templates"]!.AsArray())
             {
                 var helper = code.GetType($"{Ns}.{(string)template!}RenderHelper", true)!;
@@ -547,11 +540,11 @@ public class JsonNameDoorsTests
 
             var copies = entries.Select(entry =>
             {
-                var packaged = entry.Factory(new GeneratorBuildContext(_templates)).GetType();
+                var packaged = entry.Factory(new GeneratorBuildContext(Templates)).GetType();
                 var type = owned.GetType($"{EjectableGenerators.OwnedNamespace}.{packaged.Name}", true)!;
                 var constructor = type.GetConstructors().OrderBy(k => k.GetParameters().Length).First();
                 var arguments = constructor.GetParameters()
-                    .Select(p => p.ParameterType == typeof(string) ? _templates : p.HasDefaultValue ? p.DefaultValue : null)
+                    .Select(p => p.ParameterType == typeof(string) ? Templates : p.HasDefaultValue ? p.DefaultValue : null)
                     .ToArray();
                 var copy = (IGenerator)constructor.Invoke(arguments);
                 // The settings the shared-model publisher cannot run without.

@@ -24,9 +24,11 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -303,12 +305,83 @@ public final class RestSurfaceGate {
 
     /**
      * The suffix of the filter-rules constant a TPH subtype route reads: empty when the route has
-     * the base route's request keys, so it reads the base's constant.
+     * the base route's request keys and no field of the hierarchy is renamed, so it reads the
+     * base's constant.
      */
     public static String routeRulesSuffix(MetaObject base, MetaObject subtype, String discriminatorValue,
                                           MetaDataLoader loader) {
+        // A hierarchy that renames a field gives each subtype route rules in its own words.
+        if (hierarchyRenames(base, loader)) return "_" + discriminatorValue;
         if (requestKeyFieldNames(subtype, loader).equals(requestKeyFieldNames(base, loader))) return "";
         return "_" + discriminatorValue;
+    }
+
+    /** Whether any field of {@code entity} has a JSON name ({@code @jsonName}) that is not its model name. */
+    public static boolean renames(MetaObject entity) {
+        for (MetaField<?> f : entity.getMetaFields()) {
+            if (!f.getJsonName().equals(f.getName())) return true;
+        }
+        return false;
+    }
+
+    /** Whether the TPH hierarchy under {@code base} renames a field anywhere; false when it is no hierarchy. */
+    public static boolean hierarchyRenames(MetaObject base, MetaDataLoader loader) {
+        List<MetaObject> subtypes = tphSubtypes(base, loader);
+        return !subtypes.isEmpty() && (renames(base) || subtypes.stream().anyMatch(RestSurfaceGate::renames));
+    }
+
+    /**
+     * The query words the whole-table route of {@code base} refuses, each with the discriminator
+     * values of the subtypes that have it. A word is clear only when it names the same field in
+     * every subtype that has it, and the repository, which is asked by model name, can tell that
+     * field apart. Only a hierarchy that renames a field has any.
+     */
+    public static Map<String, List<String>> unclearWords(MetaObject base, MetaDataLoader loader) {
+        if (!hierarchyRenames(base, loader)) return Map.of();
+        List<MetaObject> subtypes = tphSubtypes(base, loader);
+        Map<String, Set<String>> modelsOfWord = new LinkedHashMap<>();
+        Map<String, Set<String>> wordsOfModel = new LinkedHashMap<>();
+        for (MetaObject st : subtypes) {
+            for (MetaField<?> f : st.getMetaFields()) {
+                modelsOfWord.computeIfAbsent(f.getJsonName(), k -> new LinkedHashSet<>()).add(f.getName());
+                wordsOfModel.computeIfAbsent(f.getName(), k -> new LinkedHashSet<>()).add(f.getJsonName());
+            }
+        }
+        Map<String, List<String>> out = new LinkedHashMap<>();
+        for (MetaObject st : subtypes) {
+            String value = st.getMetaAttr(MetaObject.ATTR_DISCRIMINATOR_VALUE, false).getValueAsString();
+            for (MetaField<?> f : st.getMetaFields()) {
+                if (modelsOfWord.get(f.getJsonName()).size() == 1 && wordsOfModel.get(f.getName()).size() == 1) continue;
+                List<String> values = out.computeIfAbsent(f.getJsonName(), k -> new ArrayList<>());
+                if (!values.contains(value)) values.add(value);
+            }
+        }
+        return out;
+    }
+
+    /** What the whole-table route at {@code path} answers for a word only its subtype routes take. */
+    public static String unclearWordMessage(String word, String path, List<String> discriminatorValues) {
+        List<String> routes = new ArrayList<>();
+        for (String value : discriminatorValues) routes.add(path + "/" + value.toLowerCase(Locale.ROOT));
+        return "\"" + word + "\" names a different field in each subtype here: ask " + String.join(" or ", routes);
+    }
+
+    /** The concrete TPH subtypes of {@code base}, by name; empty when it is not a discriminator base. */
+    private static List<MetaObject> tphSubtypes(MetaObject base, MetaDataLoader loader) {
+        List<MetaObject> out = new ArrayList<>();
+        // ADR-0039: @discriminator and @discriminatorValue are declaration-layer markers, read own-only.
+        if (!base.hasMetaAttr(MetaObject.ATTR_DISCRIMINATOR, false)) return out;
+        for (MetaObject obj : loader.getMetaObjects()) {
+            if (obj == base || GeneratorUtil.isAbstract(obj)
+                || !obj.hasMetaAttr(MetaObject.ATTR_DISCRIMINATOR_VALUE, false)) continue;
+            for (MetaObject up = obj.getSuperObject(); up != null; up = up.getSuperObject()) {
+                if (up != base) continue;
+                out.add(obj);
+                break;
+            }
+        }
+        out.sort(java.util.Comparator.comparing(MetaObject::getName));
+        return out;
     }
 
     /** Restrict a field's filter operators to the request-key band ({@code eq} and {@code in} only). */

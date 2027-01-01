@@ -58,14 +58,6 @@ def _load(unknown_fields: str | None) -> Any:
     return loaded.root
 
 
-def _template_root(tmp: Path) -> Path:
-    root = tmp / "templates"
-    (root / "doors").mkdir(parents=True, exist_ok=True)
-    body = (DOORS / "templates" / "describe.mustache").read_text(encoding="utf-8")
-    (root / "doors" / "describe.mustache").write_text(body, encoding="utf-8")
-    return root
-
-
 def _lint_and_import(out: Path, parent: Path) -> dict[str, Any]:
     """Every generated module imports, and none names something it never defined."""
     ruff = subprocess.run(
@@ -279,7 +271,7 @@ class Api:
 
     def __init__(self, tmp: Path, package: str, unknown_fields: str | None) -> None:
         root = self.root = _load(unknown_fields)
-        self.tpl_root = _template_root(tmp)
+        self.tpl_root = DOORS / "templates"
         out = tmp / package
         context = GeneratorBuildContext(template_root=str(self.tpl_root))
         with warnings.catch_warnings():

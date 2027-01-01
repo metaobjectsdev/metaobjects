@@ -194,6 +194,8 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
         java.util.List<MetaField> union = new java.util.ArrayList<>();
         base.getMetaFields().forEach(union::add);
         union.addAll(TphPlan.collectSubtypeFields(base, loader));
+        Set<String> unclear = RestSurfaceGate.unclearWords(base, loader).keySet();
+        union.removeIf(f -> unclear.contains(SpringNaming.fieldNamesOf(f).json()));
         return computeFilterableOps(union, SpringGeneratorSupport.hierarchyCredentialNames(base),
             RestSurfaceGate.requestKeyFieldNames(route, loader));
     }
@@ -290,6 +292,8 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
         entity.getMetaFields().forEach(allFields::add);
         boolean tphBase = TphPlan.isTphBase(entity, loader);
         if (tphBase) allFields.addAll(TphPlan.collectSubtypeFields(entity, loader));
+        Map<String, java.util.List<String>> unclear = RestSurfaceGate.unclearWords(entity, loader);
+        allFields.removeIf(f -> unclear.containsKey(SpringNaming.fieldNamesOf(f).json()));
         java.util.Collection<String> credentials = tphBase
             ? SpringGeneratorSupport.hierarchyCredentialNames(entity)
             : SpringGeneratorSupport.credentialNames(entity);
@@ -326,13 +330,22 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
             w.line("public static final Set<String> DURATION_FIELDS = Set.of(" + quotedList(durationFields) + ");");
             w.blank();
             boolean durationsIso = loader.getRoot().getWireFormat().durationsIso();
-            writeListQueryRules(w, "RULES", entity, opsByField, allFields, credentials, durationsIso);
+            writeListQueryRules(w, "RULES", entity, opsByField, allFields, credentials, durationsIso, unclear);
             TphPlan.Plan plan = tphBase ? TphPlan.planFor(entity, loader) : null;
             if (plan != null) {
                 for (TphPlan.Subtype st : plan.subtypes()) {
                     String suffix = RestSurfaceGate.routeRulesSuffix(entity, st.entity(), st.value(), loader);
                     if (suffix.isEmpty()) continue;
                     w.blank();
+                    if (RestSurfaceGate.hierarchyRenames(entity, loader)) {
+                        // The words of this subtype alone, each the field it names there.
+                        java.util.List<MetaField> own = new java.util.ArrayList<>();
+                        st.entity().getMetaFields().forEach(own::add);
+                        writeListQueryRules(w, "RULES" + suffix, st.entity(),
+                            computeFilterableOps(own, credentials, RestSurfaceGate.requestKeyFieldNames(st.entity(), loader)),
+                            own, credentials, durationsIso);
+                        continue;
+                    }
                     writeListQueryRules(w, "RULES" + suffix, entity,
                         computeRouteFilterableOps(entity, st.entity(), loader), allFields, credentials, durationsIso);
                 }
@@ -356,6 +369,14 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
                                        Map<String, Set<String>> opsByField,
                                        java.util.List<MetaField> allFields, java.util.Collection<String> credentials,
                                        boolean durationsIso) {
+        writeListQueryRules(w, constant, entity, opsByField, allFields, credentials, durationsIso, Map.of());
+    }
+
+    /** As above, with the words this route refuses because each subtype means another field by them. */
+    protected void writeListQueryRules(SpringJavaWriter w, String constant, MetaObject entity,
+                                       Map<String, Set<String>> opsByField,
+                                       java.util.List<MetaField> allFields, java.util.Collection<String> credentials,
+                                       boolean durationsIso, Map<String, java.util.List<String>> unclear) {
         w.line("/** What a list query may ask, in field declaration order (read by ListQueryParser). */");
         w.line("public static final ListQueryRules " + constant + " = ListQueryRules.builder()");
         w.deeper(1, () -> {
@@ -363,6 +384,7 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
                 w.line(".filter(\"" + JavaIdentifiers.escapeStringLiteral(name) + "\", " + fieldRule(named(allFields, name), ops, durationsIso) + ")"));
             for (MetaField f : entity.getMetaFields()) {
                 if (!isDeclaredSortable(f) || credentials.contains(f.getName())) continue;
+                if (unclear.containsKey(SpringNaming.fieldNamesOf(f).json())) continue;
                 String order = f.hasMetaAttr(MetaField.ATTR_SORTABLE_DEFAULT_ORDER)
                     ? f.getMetaAttr(MetaField.ATTR_SORTABLE_DEFAULT_ORDER).getValueAsString() : null;
                 String jLit = SpringNaming.fieldNamesOf(f).jsonLit();
@@ -395,6 +417,14 @@ public class SpringFilterAllowlistGenerator extends MultiFileDirectGeneratorBase
                 String esc = JavaIdentifiers.escapeStringLiteral(name);
                 w.line(typed ? ".field(\"" + esc + "\", " + type + ")" : ".field(\"" + esc + "\")");
             }
+            for (MetaField f : allFields) {
+                SpringNaming.FieldNames fn = SpringNaming.fieldNamesOf(f);
+                if (fn.json().equals(fn.model()) || credentials.contains(fn.model())) continue;
+                w.line(".name(" + fn.jsonLit() + ", \"" + fn.model() + "\")");
+            }
+            unclear.forEach((word, values) -> w.line(".elsewhere("
+                + quotedList(java.util.List.of(word,
+                    RestSurfaceGate.unclearWordMessage(word, SpringNaming.controllerPath(entity), values))) + ")"));
             w.line(".build();");
         });
     }

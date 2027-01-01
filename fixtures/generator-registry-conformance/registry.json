@@ -520,7 +520,7 @@
       "tier": "native",
       "layer": "docs",
       "eject": "full",
-      "jsonDoor": "pages-show-both-names",
+      "jsonDoor": { "none": "It describes the vocabulary and no field of a model." },
       "ports": ["java"]
     },
     "ai-docs": {
@@ -528,7 +528,7 @@
       "tier": "native",
       "layer": "docs",
       "eject": "full",
-      "jsonDoor": "pages-show-both-names",
+      "jsonDoor": { "none": "It describes the vocabulary and no field of a model." },
       "ports": ["java"]
     },
     "json-schema": {
