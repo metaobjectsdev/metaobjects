@@ -386,12 +386,13 @@ mod tests {
             run("{{ys.01}}", &p, "text").unwrap_err().0,
             "render verify failed: ERR_VAR_NOT_ON_PAYLOAD (ys.01)"
         );
+        assert_eq!(run("{{ys.1}} {{ys.length}}", &p, "text").unwrap(), "b 2");
         assert_eq!(
-            run("{{ys.1}} {{s.length}} {{s.0}}", &p, "text").unwrap(),
-            "b 5 h"
+            run("{{s.length}}", &p, "text").unwrap_err().0,
+            "render verify failed: ERR_VAR_NOT_ON_PAYLOAD (s.length)"
         );
         assert_eq!(
-            run("{{#s.length}}{{missing}}{{/s.length}}", &p, "text")
+            run("{{#ys.length}}{{missing}}{{/ys.length}}", &p, "text")
                 .unwrap_err()
                 .0,
             "render verify failed: ERR_VAR_NOT_ON_PAYLOAD (missing)"

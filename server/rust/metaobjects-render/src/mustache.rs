@@ -9,7 +9,7 @@
 //!   holds the first segment but not the rest, or whose walk reaches a null, is skipped, not a stop.
 //!   A present `null` resolves (it renders empty, and it stops the walk outward).
 //! - **Properties.** An object's key, a list's index and a list's `length`, as a JavaScript property
-//!   read finds them; a string's `length` and indices too, when they end a dotted name.
+//!   read finds them. A string has no fields.
 //! - **Truthiness.** `false`, `null`, `0`, `NaN` and `""` are falsy; a list renders its body once
 //!   per element; any object is truthy. A number keeps its value for printing, so `0` is falsy
 //!   for a section and still prints as `0`.
@@ -31,7 +31,7 @@ use crate::tags::{Tag, TagKind};
 
 /// The current-context name.
 const IMPLICIT_ITERATOR: &str = ".";
-/// The list and string property a JavaScript read finds.
+/// The list property a JavaScript read finds.
 const LENGTH: &str = "length";
 
 /// Render the scanned `tags` of `text` over `payload`, escaping each `{{value}}` for `format`.
@@ -240,11 +240,7 @@ pub(crate) fn lookup<'a>(name: &str, stack: &[Cow<'a, Value>]) -> Option<Cow<'a,
         if dotted {
             resolve_path(context, name)
         } else {
-            // An undotted name is looked up only on an object or a list, as JavaScript's `in`.
-            match context.as_ref() {
-                Value::Object(_) | Value::Array(_) => property(context, name),
-                _ => None,
-            }
+            property(context, name)
         }
     })
 }
@@ -274,15 +270,6 @@ fn borrowed_property<'a>(value: &'a Value, key: &str) -> Option<Cow<'a, Value>> 
         Value::Array(items) => array_index(key)
             .and_then(|i| items.get(i))
             .map(Cow::Borrowed),
-        Value::String(s) if key == LENGTH => {
-            Some(Cow::Owned(Value::from(s.encode_utf16().count())))
-        }
-        Value::String(s) => array_index(key)
-            .and_then(|i| {
-                let unit = *s.encode_utf16().collect::<Vec<u16>>().get(i)?;
-                Some(String::from_utf16_lossy(&[unit]))
-            })
-            .map(|c| Cow::Owned(Value::String(c))),
         _ => None,
     }
 }
@@ -390,7 +377,7 @@ mod tests {
     fn length_and_index_read_as_javascript_properties() {
         let p = json!({ "xs": [[1, 2], []], "s": "héllo", "ys": ["a", "b"] });
         assert_eq!(run("{{#xs}}{{length}};{{/xs}}", &p), "2;0;");
-        assert_eq!(run("{{s.length}} {{s.1}} {{ys.1}} {{ys.01}}", &p), "5 é b ");
+        assert_eq!(run("{{s.length}}{{s.1}} {{ys.1}} {{ys.01}}", &p), " b ");
     }
 
     #[test]

@@ -30,13 +30,13 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/yaml-conformance/`](../fixtures/yaml-conformance/) | 26 |
 | [`fixtures/verify-conformance/`](../fixtures/verify-conformance/) | 45 |
 | [`fixtures/verify-strict-conformance/`](../fixtures/verify-strict-conformance/) | 1 |
-| [`fixtures/render-conformance/`](../fixtures/render-conformance/) | 26 |
-| [`fixtures/jinja-render-conformance/`](../fixtures/jinja-render-conformance/) (ADR-0061 — Jinja bodies render the same in jinja2 and nunjucks) | 16 |
-| [`fixtures/jinja-verify-conformance/`](../fixtures/jinja-verify-conformance/) (ADR-0061 — the payload check over a Jinja body) | 31 |
+| [`fixtures/render-conformance/`](../fixtures/render-conformance/) | 48 |
+| [`fixtures/jinja-render-conformance/`](../fixtures/jinja-render-conformance/) (ADR-0061 — Jinja bodies render the same in jinja2 and nunjucks) | 36 |
+| [`fixtures/jinja-verify-conformance/`](../fixtures/jinja-verify-conformance/) (ADR-0061 — the payload check over a Jinja body) | 32 |
 | [`fixtures/extract-conformance/`](../fixtures/extract-conformance/) | 58 |
 | [`fixtures/output-prompt-conformance/`](../fixtures/output-prompt-conformance/) | 17 |
 | [`fixtures/persistence-conformance/`](../fixtures/persistence-conformance/) | 76 (62 query + 14 migration) |
-| [`fixtures/api-contract-conformance/`](../fixtures/api-contract-conformance/) | 307 (35 core + 2 declared-sort + 6 request-key-filters + 15 tph + 13 m2m + 6 jsonb + 2 write-through + 5 extended + 5 groups, generated lane only — all six ports wired + 4 secret-fields + 3 enum-default + 14 projection + 37 report + 11 decimal + 2 duration + 8 api-settings + 31 list-query + 7 text-sort-case + 19 rules + 12 operations + 12 key-types + 12 guarded, generated lane only — all six ports wired + 2 append-only, generated lane only — all six ports wired + 30 tenant and 14 guarded/row-check, generated lane only — TypeScript) |
+| [`fixtures/api-contract-conformance/`](../fixtures/api-contract-conformance/) | 308 (35 core + 2 declared-sort + 6 request-key-filters + 15 tph + 13 m2m + 6 jsonb + 2 write-through + 5 extended + 5 groups, generated lane only — all six ports wired + 5 secret-fields + 3 enum-default + 14 projection + 37 report + 11 decimal + 2 duration + 8 api-settings + 31 list-query + 7 text-sort-case + 19 rules + 12 operations + 12 key-types + 12 guarded, generated lane only — all six ports wired + 2 append-only, generated lane only — all six ports wired + 30 tenant and 14 guarded/row-check, generated lane only — TypeScript) |
 | [`fixtures/decimal-wire/`](../fixtures/decimal-wire/) | 1 vector file (format, parse, filter operand, 15-digit read) |
 | [`fixtures/duration-wire/`](../fixtures/duration-wire/) | 1 vector file: the `wire` vectors (parse, precision, refused) every port passes, and the `codecs` groups (Postgres text read and write, stored microseconds) each port passes only for the codecs it has |
 | [`fixtures/validation-conformance/`](../fixtures/validation-conformance/) | 42 cases + 43 cross-field cases (`cross-field-cases.json`, generated record model only) |
@@ -102,7 +102,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | `agent-context-conformance/` | all 6 | all 6 | all 6 | all 6 | all 6 | all 6 |
 | `agent-pages-pointer/` | all 3 | all 3 | all 3 | all 3 | all 3 | all 3 |
 | `ai-cost-conformance/` | all 1 | none | all 1 | none | all 1 | none |
-| `api-contract-conformance/` | all 314 | 251 of 314 | 249 of 314 | 251 of 314 | 248 of 314 | 166 of 314 |
+| `api-contract-conformance/` | all 315 | 252 of 315 | 250 of 315 | 252 of 315 | 249 of 315 | 166 of 315 |
 | `api-field-names-conformance/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
 | `call-only-api-conformance/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
 | `check-constraint-conformance/` | all 5 | all 5 | none | none | none | none |
@@ -126,8 +126,8 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | `foreign-key-index-conformance/` | all 4 | all 4 | none | all 4 | none | none |
 | `full-name-conformance/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
 | `hidden-field-writable-conformance/` | all 5 | none | none | none | none | none |
-| `jinja-render-conformance/` | all 16 | none | none | none | all 16 | none |
-| `jinja-verify-conformance/` | all 31 | none | none | none | all 31 | none |
+| `jinja-render-conformance/` | all 36 | none | none | none | all 36 | none |
+| `jinja-verify-conformance/` | all 32 | none | none | none | all 32 | none |
 | `list-query-conformance/` | all 126 | all 126 | all 126 | all 126 | all 126 | all 126 |
 | `metamodel-docs/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
 | `model-lint-conformance/` | all 17 | all 17 | none | none | none | none |
@@ -140,7 +140,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | `reference-source-conformance/` | all 6 | all 6 | all 6 | all 6 | all 6 | all 6 |
 | `registry-conformance/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
 | `renamed-from-check-conformance/` | all 13 | all 13 | all 13 | all 13 | all 13 | all 13 |
-| `render-conformance/` | all 30 | all 30 | all 30 | 27 of 30 | all 30 | 27 of 30 |
+| `render-conformance/` | all 48 | all 48 | all 48 | 45 of 48 | all 48 | 45 of 48 |
 | `requirement-check-conformance/` | all 67 | all 67 | all 67 | all 67 | all 67 | all 67 |
 | `requirement-test-identity-conformance/` | all 27 | all 27 | all 27 | all 27 | all 27 | all 27 |
 | `response-verify-conformance/` | all 7 | all 7 | all 7 | all 7 | all 7 | all 7 |
@@ -599,16 +599,17 @@ YAML 1.1 coercion guards (bool / null / hex in string contexts; bool in int and
 string-array contexts; numeric in enum contexts), reserved-as-attr, and a nested
 object in a map attribute.
 
-### `fixtures/render-conformance/` (30)
+### `fixtures/render-conformance/` (48)
 
-All 30 fixtures → [features/templates-and-payloads.md](features/templates-and-payloads.md)
+All 48 fixtures → [features/templates-and-payloads.md](features/templates-and-payloads.md)
 (render engine output section). 5 are end-to-end shape and escape examples (prompt / email /
-spreadsheet / CSV-injection escape / CSV numeric-literal exemption); 23 pin Mustache-engine
+spreadsheet / CSV-injection escape / CSV numeric-literal exemption); 26 pin Mustache-engine
 semantics — dotted-path lookup (including a shadowed prefix and a list's `length`), parent-context fallthrough, a present `null` hiding the outer value of the same name, falsy/empty-array/zero section behavior,
 inverted sections, nested partials, a comment tag beside a partial, standalone-tag whitespace
 stripping (including two standalone tags in a row, a standalone tag at the end of the file and an
 indented standalone tag, which shared docs templates rely on), raw-HTML bypass, trailing-newline preservation, unicode multibyte handling, the derived
-`has` accessor, and the `-last` list-separator accessor. 2 are error cases: a fixture
+`has` accessor, the `-last` list-separator accessor, and a template name being a field of the data
+(as a section, from a parent context, and when the data has it). 17 are error cases: a fixture
 that must refuse carries `expected-error.txt` in place of `expected.txt`, holding the error text
 the render must raise (`render verify failed: ERR_VAR_NOT_ON_PAYLOAD (<name>)`). Every port that runs
 this corpus reads that convention; every port requires it to appear in the raised message (Python's jinja runner compares it exactly).
@@ -620,14 +621,16 @@ shrinks. C# resolves a dotted name whole against each context through Stubble's 
 the Rust crate renders with its own Mustache engine, which follows the baseline's name lookup,
 truthiness and whitespace rules.
 
-### `fixtures/jinja-render-conformance/` (16) and `fixtures/jinja-verify-conformance/` (31)
+### `fixtures/jinja-render-conformance/` (36) and `fixtures/jinja-verify-conformance/` (32)
 
 Both → [features/templates-and-payloads.md](features/templates-and-payloads.md) (Jinja
 templates section, [ADR-0061](../spec/decisions/ADR-0061-per-port-template-engines.md)). Run by
 Python (jinja2) and TypeScript (nunjucks) only; Java, Kotlin and C# refuse a Jinja body with
-`ERR_TEMPLATE_ENGINE_UNSUPPORTED` instead. The render corpus holds 13 output cases and 3 error
-cases (an include cycle, an unresolved include and a missing variable), each with the same
-Mustache-path message.
+`ERR_TEMPLATE_ENGINE_UNSUPPORTED` instead. The render corpus holds 16 output cases and 20 error
+cases (an include cycle, an unresolved include, a missing variable, thirteen names that are not a
+field of the data, and four filter and test names that are not registered), each with the same
+Mustache-path message, except the last four: each engine words those itself, so
+`expected-error-contains.txt` lists what the message must contain.
 The verify corpus reuses `verify-conformance/`'s `payload.json` field-tree shape; an
 `ERR_TEMPLATE_SYNTAX` finding's path is the parser's own message, so runners compare it as
 empty.
@@ -658,9 +661,9 @@ REAL, a MySQL `DECIMAL` keeps its scale, a MySQL `DATETIME` is the UTC wall cloc
 `report-relative-date` carries a per-engine seed (`seed-data-engine`). `op: relate` and the
 write ops stay Postgres-only. See [features/reporting.md](features/reporting.md#what-the-corpus-gates).
 
-### `fixtures/api-contract-conformance/` (307)
+### `fixtures/api-contract-conformance/` (308)
 
-All 305 scenarios → [features/api-contract.md](features/api-contract.md) (cross-port
+All 308 scenarios → [features/api-contract.md](features/api-contract.md) (cross-port
 REST API URL grammar + JSON wire format). Verifies every backend's emitted CRUD
 routes answer identically over HTTP — list / get / create / patch+put / delete,
 plus pagination (`limit`/`offset`), sort (`sort=field:dir`), the `withCount=1`
@@ -678,7 +681,7 @@ inheritance; a subtype decimal filters and refuses extra digits, and the input r
 the whole hierarchy), `m2m/` (13 — 7 plain, 5 gating TPH x M:N together, the combination
 each corpus alone could not reach, and 1 pinning the collection-URL spelling),
 `jsonb/` (6, typed value-object columns; numbers inside them: a double stays a JSON number, a decimal is the canonical string; an undeclared member inside a value object is dropped),
-`write-through/` (2, table-write + view-read entities), `extended/` (5, an entity that extends another saved entity and adds only a read view: both objects are created, read, changed and deleted over the one table, and the field the view adds is read-only), `groups/` (5, ADR-0075 reserved `create`/`update` view groups and view validators: fields outside the active group silently dropped while undeclared keys follow `api.unknownFields`, create/update view validators refusing invalid input, validators in non-reserved groups such as `review` not refusing on the server, inherited groups across abstract base and write-through extended objects, and objects without groups unchanged; generated lane, all six ports wired), `secret-fields/` (4, #484: a `@formExclude` or credential `@secret: true` / deprecated `view.password` field is ignored on create, PATCH and PUT, a credential is never returned, and a credential marked `@filterable` or `@sortable` is still on neither allowlist, so a filter or sort naming it is a 400; the `tph/` sub-directory is a TPH hierarchy whose subtypes share a column one of them marks as a credential, which is on no allowlist of the base or either subtype), `enum-default/` (3, a create that omits a `field.enum` with `@default` stores the default, a supplied value is kept, and an explicit null stores NULL), `projection/` (14, a
+`write-through/` (2, table-write + view-read entities), `extended/` (5, an entity that extends another saved entity and adds only a read view: both objects are created, read, changed and deleted over the one table, and the field the view adds is read-only), `groups/` (5, ADR-0075 reserved `create`/`update` view groups and view validators: fields outside the active group silently dropped while undeclared keys follow `api.unknownFields`, create/update view validators refusing invalid input, validators in non-reserved groups such as `review` not refusing on the server, inherited groups across abstract base and write-through extended objects, and objects without groups unchanged; generated lane, all six ports wired), `secret-fields/` (5, #484: a `@formExclude` or credential `@secret: true` / deprecated `view.password` field is ignored on create, PATCH and PUT, a credential is never returned, and a credential marked `@filterable` or `@sortable` is still on neither allowlist, so a filter or sort naming it is a 400; the `tph/` sub-directory is a TPH hierarchy whose subtypes share a column one of them marks as a credential, which is on no allowlist of the base or either subtype, and the base and subtype GET one routes do not return it, pinned by a scenario), `enum-default/` (3, a create that omits a `field.enum` with `@default` stores the default, a supplied value is kept, and an explicit null stores NULL), `projection/` (14, a
 read-only view answers reads and refuses writes with 405; a projection with no declared
 identity has no item route; a projection keyed on a field not named `id` is addressed by
 it, whether its identity names `@fields` or derives them; decimal and float fields filter), `decimal/` (11, ADR-0019 Amendment 1: a decimal, array element and undeclared-precision column included, is one
@@ -1204,7 +1207,7 @@ shared input.
 ## Orphaned fixtures (tested but not yet documented)
 
 The fixtures in the nine corpora mapped above (metamodel 719 + yaml 26 + verify 45
-+ render 26 + persistence 76 + api-contract 307 + source-resolution 30 + scope 10 +
++ render 48 + persistence 76 + api-contract 308 + source-resolution 30 + scope 10 +
 dependency 55) each map to a feature doc, and so do the two requirement corpora, `field-input-conformance`, `api-field-names-conformance`, `shared-table-conformance`, `rules-check-conformance`, `renamed-from-check-conformance`, `model-rules-conformance`, `default-expression-conformance`, `shared-model-conformance`, `screen-map-conformance`, the
 `cube-model` corpus, `explorer-conformance` and `list-query-conformance`, whose case lists live in their own READMEs. None are orphaned today. The remaining
 corpora in the totals table gate tooling contracts (registry manifests, provider

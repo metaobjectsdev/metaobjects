@@ -1,0 +1,4 @@
+{{ tags.length }} {{ name | length }} {{ name.length }} {{ name[0] }}
+{% for p in posts | sort(attribute="tags.length") %}{% endfor %}
+{% for g in posts | groupby("tags.length") %}{% endfor %}
+{% for p in posts | sort(attribute="title.length") %}{% endfor %}
