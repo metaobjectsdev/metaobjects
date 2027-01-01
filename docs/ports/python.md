@@ -1592,11 +1592,12 @@ itself, with one mirror per nested value object. Two parsers over the same respo
 carry their own copy; a Python module scopes it.
 
 **Consumer dependency.** Both generators emit code that imports `pydantic` (v2).
-Add it via `pip install "pydantic[email]>=2"` or `uv add "pydantic[email]"` if you don't
-already have it. The `[email]` extra is needed as soon as any field carries
-`@stringFormat: email` — the shipped `iam` library's `User.email` does — because the entity
-generator types that field `EmailStr`, which imports `email-validator` when the class is
-defined. Without it the generated module fails at import, not at `gen`.
+The `pydantic` extra of `metaobjects` is `pydantic[email]>=2.8`, so the documented
+`pip install "metaobjects[pydantic]"` already brings it. The `[email]` extra is needed
+as soon as any field carries `@stringFormat: email` — the shipped `iam` library's
+`User.email` does — because the entity generator types that field `EmailStr`, which
+imports `email-validator` when the class is defined. Without it the generated module
+fails at import, not at `gen`.
 
 **Note on emitted output.** Every Python generator lays its modules out with the
 Python code writer (ADR-0063); no formatter runs over them, so what is written does

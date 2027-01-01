@@ -374,8 +374,9 @@ GENERATOR_REGISTRY: dict[str, GeneratorEntry] = {
         description=(
             "Per-entity model/class — the entity module (table-backed or value object). "
             "[A field with @stringFormat email is typed pydantic EmailStr, which imports "
-            "email-validator when the class is defined, so the consuming project needs "
-            "`pydantic[email]` — without it the generated module fails at import.]"
+            "email-validator when the class is defined. The `pydantic` extra of `metaobjects` "
+            "installs it (`pydantic[email]>=2.8`); without it the generated module fails at "
+            "import.]"
         ),
         tier="native",
         layer="model",
