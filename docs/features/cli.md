@@ -712,8 +712,8 @@ libraries: [ai]
   was registered *for* the command line while its input was unreachable *through* it
   ([#333](https://github.com/metaobjectsdev/metaobjects/issues/333)).
 
-On the JVM the same opt-in is a pom element, read by `metaobjects:generate` and
-`metaobjects:verify`:
+On the JVM the same opt-in also works as a pom element, read by `metaobjects:generate` and
+`metaobjects:verify` (both lists are combined):
 
 ```xml
 <loader>
