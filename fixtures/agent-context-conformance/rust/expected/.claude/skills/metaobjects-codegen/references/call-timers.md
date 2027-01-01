@@ -20,9 +20,8 @@ metadata.
 - **Automatic timers:** off by default (absent or `false` leaves generated code
   byte-identical). Add `"timers": { "generate": true }` to `.metaobjects/config.json`, then
   regenerate.
-- **Reading timings:** add `"libraries": ["timers"]` to `.metaobjects/config.json` (or declare
-  `timers` under `<loader><libraries>` in `pom.xml` for Java and Kotlin, where the Maven plugin
-  ignores the `config.json` key) and mount
+- **Reading timings:** add `"libraries": ["timers"]` to `.metaobjects/config.json` (Java and
+  Kotlin also accept `<loader><libraries>` in `pom.xml`) and mount
   the `GET /timers` read address in your application (passing the environment variable name
   holding the secret key; when unset or empty, the address is not mounted). This is
   independent of `"timers": { "generate": true }` and works with manual timer calls alone.
@@ -107,8 +106,7 @@ those calls by hand (or resync an unmodified ejected copy with `eject --force`, 
    (for example `@metaobjectsdev/runtime-ts` in `dependencies`, `MetaObjects.AspNetCore`,
    `metaobjects-metadata` / `metaobjects-core-spring`, `metaobjects`).
 2. Add `"timers": { "generate": true }` and `"libraries": ["timers"]` to
-   `.metaobjects/config.json` (Java and Kotlin: declare `timers` under `<loader><libraries>` in
-   `pom.xml` instead of the `"libraries"` key), then regenerate.
+   `.metaobjects/config.json`, then regenerate.
 3. Mount the `GET /timers` read address with the environment variable name holding the secret.
 4. Find the calls in custom code that leave the process (HTTP clients, AI providers, own SQL,
    untimed generated database callers, queues, files) and long jobs.
