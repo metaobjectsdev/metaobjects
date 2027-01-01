@@ -160,7 +160,7 @@ of it is an adopter defect: do NOT flag its absence.
 - **Web form widgets** (read in TypeScript). Audit the other widgets only where the web client consumes them.
 - **Data grids from a layout** (generated in TypeScript). The declaration is valid metadata everywhere; nothing generates a server-rendered grid from it, so a hand-built grid outside the web client is expected.
 - **Jinja template bodies** (available in TypeScript and Python). The other ports render Mustache and refuse a Jinja-only body with `ERR_TEMPLATE_ENGINE_UNSUPPORTED`.
-- **Typed LLM call trace helpers** (generated in TypeScript, Java and Python). A hand-written function that records each LLM call to the project's trace entity is expected in a port without the generator; it is not an adopter defect.
+- **Typed LLM call trace helpers and cost recording** (generated in TypeScript, Java and Python). A hand-written function that records each LLM call to the project's trace entity is expected in a port without the generator; it is not an adopter defect.
 - **Business rules enforced in a generated service layer** (generated in TypeScript and Rust). The vocabulary still loads and `verify` still checks it; a hand-written service is expected in a port with no service generator, and is not an adopter defect. Do NOT audit for the generated shape there.
 - **A typed client of an API's declared operations** (generated in TypeScript). Only TypeScript generates it today. A hand-written client in another port is expected, and is not an adopter defect.
 - **Persistence-free contract types** (generated in TypeScript, C# and Rust). A port without this generator has no contract types to point at: hand-written operation input and output types there are expected. The declarations still drive `verify`.

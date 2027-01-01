@@ -1220,7 +1220,7 @@
     },
     {
       "id": "trace-helper",
-      "capability": "Typed LLM call trace helpers",
+      "capability": "Typed LLM call trace helpers and cost recording",
       "kind": "generator",
       "ports": [
         "typescript",

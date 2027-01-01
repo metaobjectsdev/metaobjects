@@ -261,7 +261,7 @@ run it, and the project writes it):
 | Prompt render, payload and the reply parser | yes | yes | yes | yes | yes | yes |
 | Document and email rendering | yes | yes | yes | yes | yes | yes |
 | Jinja template bodies | yes | — | — | — | yes | — |
-| Typed LLM call trace helpers | yes | — | yes | — | yes | — |
+| Typed LLM call trace helpers and cost recording | yes | — | yes | — | yes | — |
 | Business rules enforced in a generated service layer | yes | — | — | — | — | yes |
 | Declared commands and queries served by generated routes over a hand-written body | yes | yes | yes | yes | yes | yes |
 | A typed client of an API's declared operations | yes | — | — | — | — | — |
