@@ -27,7 +27,8 @@ Do the steps on this page, and these two for a TypeScript project that owns gene
 
 [Owned 1.2 generator copies](owned-generators-1.2-to-1.3.md) has the details, and applies to copies
 from 1.0 and 1.1 too. When continuing to 1.4, follow
-[Upgrading from 1.3 to 1.4](upgrading-1.3-to-1.4.md) next.
+[Upgrading from 1.3 to 1.4](upgrading-1.3-to-1.4.md) next, then
+[Upgrading from 1.4.0 to 1.4.1](upgrading-1.4.0-to-1.4.1.md).
 
 ## Before you start
 
