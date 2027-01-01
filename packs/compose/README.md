@@ -303,7 +303,7 @@ has the name of its Compose service.
 
 ## Go back a version
 
-`deploy.sh` keeps each release that passed its health checks: the image of every app by its id, and the version. When
+`deploy.sh` keeps each release that passed its health checks: the image of every app by its digest (by its id only when it was built locally and never pushed), and the version. When
 an update fails its check, it starts the last good release again, waits until that is healthy, names both releases and
 exits 1. When there is no earlier good release it says so and leaves what it started. When the old release fails its
 check too, it says that.
@@ -334,9 +334,10 @@ it. A release that was good before stays good through a rollback or a deploy dur
 It needs the same variables as `deploy.sh`, starts the kept image, builds and migrates nothing, and waits for the same
 health check. Exit 0 means that the older release runs and is healthy, 1 that it does not or that there is none, 2 wrong use.
 
-- **Five releases are kept.** Each record is an empty volume, `<project>-release-<time>`, whose labels say what ran:
-  `docker volume prune --all` removes them. The image itself stays only as long as nobody deletes it from the Docker
-  host. For an older release, check out its commit, build it and run `deploy.sh`.
+- **Five releases are kept.** Each record is an empty volume, `<project>-release-<time>`, whose labels say what ran;
+  a rollback also creates an empty volume named `<project>-release-<time>-left`, and `docker volume prune --all`
+  removes them both. Only an image that was built locally and never pushed has to stay on the Docker host; others are
+  pulled again from their registry. For an older release, check out its commit, build it and run `deploy.sh`.
 - **A release is the exact images, the version and the Compose file it ran with.** The variables come from your
   environment, as for `deploy.sh`. A job is not part of it: `docker compose run` uses the image its tag or variable names.
 - **Change the checkout too** after going back: the next `deploy.sh` runs what that says.

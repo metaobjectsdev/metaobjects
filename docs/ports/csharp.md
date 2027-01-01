@@ -19,7 +19,7 @@ dotnet tool install --global MetaObjects.Cli
 dotnet meta init
 ```
 
-`dotnet meta init` writes `codegen/Generators.cs`, `codegen/Program.cs`, `codegen/Codegen.csproj`, and `.metaobjects/config.json` with `api.guard: "required"` so generated routes stay protected by default.
+`dotnet meta init` writes `codegen/Generators.cs`, `codegen/Program.cs`, `codegen/Codegen.csproj`, and `.metaobjects/config.json` with `api.guard: "required"` so generated routes stay protected by default, and creates the `metaobjects/` folder with an empty model to author into.
 
 ### 2. Create the app project
 
@@ -45,13 +45,7 @@ Create `App.csproj` (the `Compile Remove` keeps `codegen/` out of the web app bu
 
 ### 3. Declare the model
 
-Create the `metaobjects` directory:
-
-```bash
-mkdir metaobjects
-```
-
-Create `metaobjects/meta.blog.json`:
+`dotnet meta init` created the `metaobjects/` folder. Create `metaobjects/meta.blog.json`:
 
 ```json
 { "metadata.root": {
