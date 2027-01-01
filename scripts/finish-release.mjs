@@ -2,8 +2,10 @@
 /**
  * Cut `v<version>` — the LAST step of a coordinated release, not the middle one.
  *
- *   bun scripts/finish-release.mjs 0.24.6
- *   bun scripts/finish-release.mjs 0.24.6 --check   # gate only, do not tag
+ *   bun scripts/finish-release.mjs 0.24.6 --check                # gate only, do not tag
+ *   bun scripts/finish-release.mjs 0.24.6 --owner-yes 0.24.6     # gate, then tag and push
+ *
+ * `scripts/publish-release.mjs` runs both: the check before the first publish, the tag after the last.
  *
  * ── Why this exists ──────────────────────────────────────────────────────────
  *
@@ -39,6 +41,7 @@ import { mavenVersion } from "./maven-coordinate.mjs";
 import { ejectReleaseRefusalAt } from "./eject-release-gate.mjs";
 import { answersReleaseRefusalHere } from "./answers-release-gate.mjs";
 import { releaseBranchRefusal, newestNpmReleaseTag } from "./lib/release-branch.mjs";
+import { ownerYes, ownerYesRefusal } from "./lib/owner-yes.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CHECK_ONLY = process.argv.includes("--check");
@@ -52,8 +55,12 @@ const ok = (m) => console.log(`\x1b[32m✓\x1b[0m ${m}`);
 const out = (cmd) => execSync(cmd, { cwd: REPO, encoding: "utf8" }).trim();
 
 if (VERSION === undefined || !/^\d+\.\d+\.\d+$/.test(VERSION)) {
-  die("usage: bun scripts/finish-release.mjs <version> [--check]   (e.g. 0.24.6)");
+  die("usage: bun scripts/finish-release.mjs <version> --check | --owner-yes <version>   (e.g. 0.24.6)");
 }
+
+// The tag is what the website deploys, so cutting it needs the owner's yes to this version.
+const yesRefusal = CHECK_ONLY ? null : ownerYesRefusal(ownerYes(process.argv), VERSION);
+if (yesRefusal !== null) die(yesRefusal);
 
 // The Maven line runs on its own major and shares only `minor.patch` (ADR-0035).
 // Derived rather than passed as a second argument, so the two cannot be inconsistent.
@@ -473,5 +480,4 @@ if (CHECK_ONLY) { ok("--check: gates passed; no tag cut"); process.exit(0); }
 execSync(`git tag -a ${tag} -m "metaobjects ${VERSION} / ${MAVEN_SHIPPED}"`, { cwd: REPO, stdio: "inherit" });
 execSync(`git push origin ${tag}`, { cwd: REPO, stdio: "inherit" });
 ok(`cut and pushed ${tag}`);
-console.log(`\n  Next: \`gh release create ${tag}\` with the CHANGELOG section as the body.`);
 console.log(`  The site's next deploy will pin to ${tag} and inject its payload.`);

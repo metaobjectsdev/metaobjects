@@ -2,17 +2,15 @@ name: publish-java
 
 # Publishes the com.metaobjects:* modules (Java AND Kotlin — they share the
 # server/java Maven reactor) to Maven Central via the Sonatype Central Portal,
-# signed with the maintainer's GPG key. Mirrors publish-csharp.yml: tag-triggered
-# or manual. This is the CI equivalent of the documented manual
-# `mvn -Prelease deploy` from server/java (docs/RELEASING.md).
+# signed with the maintainer's GPG key. Started by `scripts/publish-release.mjs` on
+# the owner's yes.
 #
-# Publishes the versions already in the parent + module poms at the tagged commit
-# (the `8.x` line) — bump them first, commit, then tag. The central-publishing
-# plugin runs with <autoPublish>false</autoPublish> + <waitUntil>validated</waitUntil>
-# (owner decision 2026-12-23): a green run means the signed bundle is UPLOADED and
-# VALIDATED — it is NOT live yet. The owner presses Publish on the deployment in
-# the Sonatype Central Portal, and only then are the artifacts on Central.
-# Maven Central versions are immutable.
+# Uploads the versions already in the parent + module poms (the `8.x` line). The
+# central-publishing plugin runs with <autoPublish>false</autoPublish> +
+# <waitUntil>validated</waitUntil>: a green run means the signed bundle is UPLOADED
+# and VALIDATED. It is NOT live, and this workflow alone cannot make it so. The
+# script that started it publishes the validated deployment through Central's API
+# (scripts/lib/maven-central.mjs). Maven Central versions are immutable.
 #
 # One-time setup (repo Settings -> Secrets and variables -> Actions) — ALREADY SET:
 #   MAVEN_CENTRAL_USERNAME / MAVEN_CENTRAL_PASSWORD = the Central Portal token pair
@@ -21,13 +19,16 @@ name: publish-java
 #   MAVEN_GPG_PASSPHRASE = the key's passphrase (empty here — the signing key is
 #     passphraseless; the empty secret is intentional).
 #
-# Triggers: a `java-v*` tag (e.g. `java-v8.1.1`), or manual workflow_dispatch.
+# Trigger: workflow_dispatch only. Pushing a `java-v*` tag uploads nothing; the tag marks
+# what was published.
 
 on:
   workflow_dispatch:
-  push:
-    tags:
-      - 'java-v*'
+    inputs:
+      owner_yes:
+        description: "The owner's yes: the release version it names, as npm spells it (1.5.0, also for Java's 8.5.0)"
+        type: string
+        required: true
 
 jobs:
   publish:
@@ -39,6 +40,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 10   # the check below compares the version commits with their parents
+
+      # Nothing goes public without the owner's yes to exactly this version
+      # (docs/RELEASING.md, "The owner's yes").
+      - name: The owner's yes names this version
+        env:
+          OWNER_YES: ${{ inputs.owner_yes }}
+        run: node scripts/check-owner-yes.mjs java
 
       # The tag must name the version the manifest commits: these workflows publish the
       # manifest's version whatever tag started them (scripts/check-release-tag.mjs).
@@ -87,7 +95,7 @@ jobs:
           echo "allow-loopback-pinentry" >> ~/.gnupg/gpg-agent.conf
           gpg-connect-agent reloadagent /bye || true
 
-      - name: Deploy to Maven Central (signed; uploads + validates — the owner publishes in the portal)
+      - name: Deploy to Maven Central (signed; uploads + validates, publishes nothing)
         working-directory: server/java
         env:
           MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}

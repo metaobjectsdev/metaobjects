@@ -3,7 +3,7 @@
 // when they have changed (ADR-0065 Amendment 3).
 //
 //   bun run release <version>               # commit, push, then STOP: publish-npm.yml publishes npm
-//   bun run release <version> --finalize    # AFTER npm is live: check live, crates, smoke
+//   bun run release <version> --finalize --owner-yes <version>   # AFTER npm is live: crates, smoke
 //   bun run release <version> --stage       # fallback: stage npm from here for the owner's approval
 //   bun run release <version> --dry-run     # everything except commit/stage/push
 //   bun run release <version> --yes         # skip the interactive confirm
@@ -55,13 +55,13 @@ import { FRAGMENT_DIR, assembleChangelog, fragmentProblems, readFragments } from
 import { createInterface } from "node:readline/promises";
 import { publishSet } from "./publish-set.mjs";
 import { relockProblem, setLockVersions } from "./lock-versions.mjs";
-import { mavenVersion } from "./maven-coordinate.mjs";
 import {
-  RUST_DIR, RUST_TAG_PREFIX, bumpRustManifest, crateVersionTaken, newestRustTag, rustPublishDecision,
-  rustPublishOrder,
+  RUST_DIR, bumpRustManifest, crateVersionTaken, newestRustTag, rustPublishDecision,
+  rustPublishOrder, hasCargoToken,
 } from "./lib/rust-release.mjs";
 import { distTag, npmSupportsStage, pack, stage } from "./npm-tarballs.mjs";
 import { npmRoute, workflowNextSteps } from "./lib/npm-route.mjs";
+import { YES_FLAG, ownerYes, ownerYesRefusal } from "./lib/owner-yes.mjs";
 import { findGreen, commitNotVersionOnly } from "./check-release-ci.mjs";
 import { ejectReleaseRefusalAt } from "./eject-release-gate.mjs";
 import { answersReleaseRefusal, readJobs } from "./answers-release-gate.mjs";
@@ -96,7 +96,7 @@ const ok = (m) => console.log(`\x1b[32m✓\x1b[0m ${m}`);
 const die = (m) => { console.error(`\x1b[31m✗ ${m}\x1b[0m`); process.exit(1); };
 
 if (!VERSION || !/^\d+\.\d+\.\d+(-rc\.\d+)?$/.test(VERSION)) {
-  die("usage: bun run release <version> [--dry-run] [--yes] [--preflight-only] [--finalize] [--stage]   (e.g. 0.12.6)");
+  die("usage: bun run release <version> [--dry-run] [--yes] [--preflight-only] [--stage] | --finalize --owner-yes <version>   (e.g. 0.12.6)");
 }
 
 // --- the second command: after npm is live ---------------------------------------
@@ -104,19 +104,16 @@ if (!VERSION || !/^\d+\.\d+\.\d+(-rc\.\d+)?$/.test(VERSION)) {
 // liveness check, then the crates, then the smoke. It never stages and never publishes npm:
 // the workflow (or the owner's approval of the staged packages) already did.
 if (FINALIZE) {
+  // It uploads the crates, so it needs the owner's yes before its first request.
+  const refusal = DRY ? null : ownerYesRefusal(ownerYes(process.argv), VERSION);
+  if (refusal !== null) die(refusal);
   await finalize();
   process.exit(0);
 }
 
-/**
- * cargo reads a token from CARGO_REGISTRY_TOKEN or from the file `cargo login` writes.
- * Used by the preflight (fail before the bump is committed) and by --finalize (fail before
- * the first irreversible crates.io upload).
- */
+/** Used by the preflight (fail before the bump is committed) and by --finalize (before the first upload). */
 function requireCargoToken() {
-  const cargoHome = process.env.CARGO_HOME ?? join(homedir(), ".cargo");
-  const credentials = ["credentials.toml", "credentials"].map((f) => join(cargoHome, f)).find(existsSync);
-  if (!process.env.CARGO_REGISTRY_TOKEN && !(credentials && /\btoken\s*=/.test(readFileSync(credentials, "utf8")))) {
+  if (!hasCargoToken()) {
     die("crates.io has no token: publishing the crates would fail after the version bump is\n" +
         "  already committed. Run `cargo login` with a crates.io API token that has the\n" +
         "  publish-update scope (and publish-new for a crate's first release), or set\n" +
@@ -154,7 +151,7 @@ async function finalize() {
     die(`not live on npm yet — these packages are missing ${VERSION}:\n  ${missing.join("\n  ")}\n` +
         "Finish the npm publish first: \"Re-run failed jobs\" on the publish-npm.yml run, or, for a\n" +
         "--stage cut, the owner's `npm stage approve <stage-id>` per package,\n" +
-        "then re-run:  bun run release " + VERSION + " --finalize");
+        `then re-run:  bun run release ${VERSION} --finalize ${YES_FLAG} ${VERSION}`);
   }
   ok(`npm: all ${set.length} packages live at ${VERSION} (${distTag(VERSION)})`);
 
@@ -183,12 +180,6 @@ async function finalize() {
           "  (`cargo publish -p <crate> --locked` in dependency order) or re-cut.");
     }
     requireCargoToken();
-    if (!DRY && !YES) {
-      const rl = createInterface({ input: process.stdin, output: process.stdout });
-      const ans = (await rl.question(`Publish ${crates.length} crates to crates.io at ${VERSION} (IRREVERSIBLE)? (y/N) `)).trim().toLowerCase();
-      rl.close();
-      if (ans !== "y" && ans !== "yes") die("aborted — nothing published to crates.io (npm is already live; re-run when ready)");
-    }
     // crates.io asks automated clients to name themselves in the User-Agent.
     const agent = { "user-agent": "metaobjects-release (https://github.com/metaobjectsdev/metaobjects)" };
     for (const name of crates) {
@@ -219,15 +210,6 @@ async function finalize() {
   ok(`smoke: clean external install → meta --version = ${v}`);
 
   console.log(`\n\x1b[32m\x1b[1m✅ ${VERSION} is live on npm ${distTag(VERSION)}${rust.publish ? " and crates.io" : ""}.\x1b[0m`);
-  console.log(`\n\x1b[1mNOT DONE — v${VERSION} is not tagged yet, by design.\x1b[0m`);
-  console.log(`   1. Bump PyPI/NuGet/Maven, run \`bun run site:payload\`, commit, push.`);
-  console.log(`   2. Tag the ports: python-v${VERSION}, csharp-v${VERSION}, java-v${mavenVersion(VERSION)}` +
-    (rust.publish ? `, ${RUST_TAG_PREFIX}${VERSION}.` : "."));
-  console.log(`   3. \`bun scripts/finish-release.mjs ${VERSION}\` — gates the coordinates, then cuts v${VERSION}.`);
-  console.log(`   The website pins to v${VERSION}, so tagging before step 1 publishes three stale versions.`);
-  console.log(`   Docs version refs are NOT auto-bumped (low-value churn for a patch); batch them when convenient.`);
-  console.log(`   The site payload IS auto-bumped and committed with the release — but only its npm coordinate.`);
-  console.log(`   The PyPI/NuGet/Maven bump commit must run \`bun run site:payload\` or gates goes red.\n`);
 }
 
 // --- PHASE 0: preflight (all must pass) -----------------------------------
@@ -611,8 +593,6 @@ ok(`${branch} is pushed`);
 
 if (!STAGE) {
   console.log(`\n${workflowNextSteps({ version: VERSION, branch, sha: out("git rev-parse HEAD") })}\n`);
-  console.log(`   Then the rest of the coordinated cut (docs/RELEASING.md): bump PyPI/NuGet/Maven,`);
-  console.log(`   tag the ports, and cut v${VERSION} with finish-release. The \`v\` tag is NOT cut here.`);
   process.exit(0);
 }
 
@@ -636,6 +616,4 @@ console.log(`   The owner approves each staged package above with 2FA (one comma
 console.log(`   in dependency order). There is no batch approve. A staged package can be rejected\n` +
   "   with `npm stage reject <stage-id>` while the decision is being made.\n");
 console.log(`   After every package is approved and live, finish this cut:`);
-console.log(`     bun run release ${VERSION} --finalize   # checks npm is live, publishes the crates, smoke-tests`);
-console.log(`   Then the rest of the coordinated cut (docs/RELEASING.md): bump PyPI/NuGet/Maven,`);
-console.log(`   tag the ports, and cut v${VERSION} with finish-release. The \`v\` tag is NOT cut here.`);
+console.log(`     node scripts/publish-release.mjs ${VERSION} ${YES_FLAG} ${VERSION}   # sees that npm is live, and does the rest`);

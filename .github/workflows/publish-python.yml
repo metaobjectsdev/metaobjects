@@ -3,14 +3,15 @@ name: publish-python
 # Publishes the `metaobjects` Python package to PyPI using OIDC trusted publishing: PyPI
 # checks GitHub's identity token for THIS workflow file and the `pypi` environment, so no API
 # token is stored in the publish path and each upload carries provenance.
-# Mirrors publish-npm.yml / publish-csharp.yml: tag-triggered or manual.
+# Started by `scripts/publish-release.mjs` on the owner's yes.
 #
 # Two jobs, so the one that builds cannot publish:
 #   build    runs every guard (tag check, green-tests check, eject gate), builds sdist + wheel
 #            with uv, and uploads the artifact.
 #   publish  the only job with `id-token: write` and `environment: pypi`; uploads what `build`
-#            made. With a required reviewer on the `pypi` environment, the owner approves the
-#            upload in the Actions UI before it runs.
+#            made. The `pypi` environment has a required reviewer, and that approval is the
+#            owner's yes: `scripts/publish-release.mjs` gives it, naming the version, with the
+#            GitHub login of the computer it runs on. A run started in another way waits.
 #
 # One-time OWNER setup, BEFORE the first run (docs/RELEASING.md, PyPI section):
 #   1. Create the `pypi` GitHub environment (Settings -> Environments) with a REQUIRED REVIEWER.
@@ -19,19 +20,18 @@ name: publish-python
 #      Add): Owner `metaobjectsdev`, Repository `metaobjects`, Workflow `publish-python.yml`,
 #      Environment `pypi`.
 #
-# The PYPI_API_TOKEN secret is KEPT until the first OIDC publish has worked; the documented
-# fallback stays the manual `uv publish` (docs/RELEASING.md, PyPI procedure). This workflow no
-# longer reads it.
+# PyPI versions are immutable. It publishes the version committed in server/python.
 #
-# PyPI versions are immutable — bump server/python's version, commit, then tag.
-#
-# Triggers: a `python-v*` tag (e.g. `python-v0.12.1`), or manual workflow_dispatch.
+# Trigger: workflow_dispatch only. Pushing a `python-v*` tag publishes nothing; the tag marks
+# what was published.
 
 on:
   workflow_dispatch:
-  push:
-    tags:
-      - 'python-v*'
+    inputs:
+      owner_yes:
+        description: "The owner's yes: the release version it names, as npm spells it (1.5.0, also for Java's 8.5.0)"
+        type: string
+        required: true
 
 jobs:
   build:
@@ -43,6 +43,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 10   # the check below compares the version commits with their parents
+
+      # Nothing goes public without the owner's yes to exactly this version
+      # (docs/RELEASING.md, "The owner's yes").
+      - name: The owner's yes names this version
+        env:
+          OWNER_YES: ${{ inputs.owner_yes }}
+        run: node scripts/check-owner-yes.mjs python
 
       # The tag must name the version the manifest commits: these workflows publish the
       # manifest's version whatever tag started them (scripts/check-release-tag.mjs).
@@ -84,9 +91,9 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-latest
-    # The protected environment is the owner's approval gate: with a required reviewer the
-    # upload waits for the owner in the Actions UI. Created WITHOUT protection if missing —
-    # that is why the setup step above says to create it before the first run.
+    # A second lock on the upload: the run waits here until the owner's yes is given to GitHub too
+    # (see `publish` above). GitHub creates a missing environment WITHOUT protection, which is
+    # why the setup step above says to create it before the first run.
     environment: pypi
     permissions:
       contents: read

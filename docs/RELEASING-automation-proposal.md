@@ -1,9 +1,7 @@
 # Proposal: release automation — Changesets + OIDC Trusted Publishing
 
 **Status:** partly adopted. npm trusted publishing (publishing without a long-lived token)
-is in place — as the MANUAL FALLBACK workflow; since 2026-12-23 the default npm route is
-staged publishing (`npm stage publish`, owner-approved with 2FA — npm is ending direct
-publishing with bypass-2FA tokens), and [`RELEASING.md`](RELEASING.md) is the current
+is in place, and it is the npm route: [`RELEASING.md`](RELEASING.md) is the current
 procedure. The Changesets part is still a proposal, not adopted. The `releasing` skill is
 the gated workflow over the procedure. The "Current state" section below describes 0.11.x.
 
@@ -44,7 +42,8 @@ there's no per-PR record of what is releasable.
 
 ## Two integration risks to resolve first
 
-- **OIDC can't drive `npm dist-tag`** (only `npm publish`). The RC→`next`→promote
+- **OIDC can drive `npm dist-tag` only where the owner allowed it** (npm's "Allow npm dist-tag"
+  option, per package, off by default; when this was written it could not at all). The RC→`next`→promote
   pattern needs `dist-tag`. Options: **(A)** publish RC via OIDC `publish --tag next`,
   promote with a short-lived token scoped to *only* the `dist-tag` step (keeps the
   immutable-`latest` safety net — **recommended**); **(B)** drop the dist-tag window,

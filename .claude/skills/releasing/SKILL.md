@@ -7,13 +7,12 @@ disable-model-invocation: true
 # Releasing the npm/TypeScript packages
 
 Orchestrate a full-lockstep release of the `@metaobjectsdev/*` npm packages: gate
-on readiness, build, publish a release candidate, smoke-test, **stage for the owner to
-approve**, promote to `latest`, tag, then propagate versions to docs + the
-websites. You prepare and stage; **the owner approves and publishes** — nothing npm-related
-goes live without the owner's 2FA, and you never run `npm stage approve` yourself.
+on readiness, build, publish a release candidate, smoke-test, publish on **the owner's yes**, then
+check docs + the websites. **The owner gives one yes that names the exact version, and has no other
+step.** You prepare everything, pass the yes on, and never make one up.
 
 **Core principle:** evidence before every step; **npm versions are immutable**, so the
-approve step is irreversible and belongs to the owner. Every phase is
+publish command is irreversible and waits for the owner's yes. Every phase is
 idempotent — check "is this already done?" before doing it (a half-finished
 release must be re-runnable without double-publishing or double-tagging).
 
@@ -42,16 +41,7 @@ Do not bump or publish anything until every check is green. Print each result.
 | **Target version is free** | `npm view @metaobjectsdev/cli@<version> version` (a 404 = free); `git tag -l v<version>` | the target version is NOT already published or tagged (npm versions are permanent — a taken version can never be reused) |
 | CHANGELOG ready | `sed -n '1,20p' CHANGELOG.md`; `ls changelog.d/` | an entry or a fragment exists, or you will add one (see Phase 8). `release.mjs` assembles the `changelog.d/` fragments into `[Unreleased]`; `node scripts/changelog-fragments.mjs --assemble` does it by hand |
 | **`metamodelVersion` moved if the metamodel did** | `node scripts/check-metamodel-version.mjs` | exit 0. It diffs `expected-registry.json` against the last release tag and fails if the vocabulary changed without the version moving. Read its PROSE warning too — a rule can change with no machine-readable footprint (#210 changed only a `rules` string). Fix with `--set <version>`; detail with `--explain`. |
-| **You CAN stage** | `npm stage --help` exits 0; `npm whoami` prints the owner account | this npm has the `stage` command and you are logged in with write access to `@metaobjectsdev` (see the note under this table) |
-
-**Check that you CAN stage.** npm publishes from the workstation by staging: `npm stage publish`
-uploads a package without 2FA (any token type works), and the OWNER approves each staged package
-with `npm stage approve <stage-id>` — one command per id, each prompting for 2FA; there is no
-batch approve. `scripts/release.mjs` probes for the command and runs `npm whoami` in its preflight;
-do the same by hand, and `npm login` if the session is dead. Staging also creates a package name
-that does not exist yet, so a brand-new name needs no special token. Verify BEFORE the version
-bump: the bump is committed and pushed before the first upload, so a missing login strands the cut
-with other registries one step from shipping. See `docs/RELEASING.md` → Prerequisites.
+| **The logins are there** | `node scripts/release-verify.mjs --preflight`, with the crates.io token from the key store (`docs/RELEASING.md` → "The owner's yes") | each one is set up on this computer. No npm login is needed |
 
 If the code-review check fails (no PR, or unmerged/dirty tree): **stop** — releases
 ship reviewed, merged `main`, never a working tree.
@@ -142,15 +132,13 @@ tar -xzOf /tmp/p/*.tgz package/package.json | grep '@metaobjectsdev'   # must sh
 Two routes; `docs/RELEASING.md` §1 has the details.
 
 - **Workflow candidate (`rc` tag, no commit):** `gh workflow run publish-npm.yml --ref main -f
-  candidate=<version>-rc.N -f dry_run=true`, read the log, then `-f dry_run=false` (IRREVERSIBLE).
-  The pack job writes the version into its own copy only; every package goes to `rc`.
-- **Committed candidate (`next` tag):** `bun run release <version>-rc.N`: it runs the preflight,
-  bumps, builds, commits, pushes, and **stages** the set to `next` (a candidate never moves
-  `latest`), then STOPS. The owner approves the staged packages (`npm stage approve <stage-id>` —
-  the script prints the ids in dependency order), then `bun run release <version>-rc.N --finalize`
-  checks the set is live before the smoke test.
+  candidate=<version>-rc.N -f dry_run=true`, read the log, then `-f dry_run=false -f
+  owner_yes=<version>-rc.N` (IRREVERSIBLE). The pack job writes the version into its own copy only;
+  every package goes to `rc`.
+- **Committed candidate (`next` tag):** `bun run release <version>-rc.N` runs the preflight, bumps,
+  builds, commits, pushes, and stops. It prints the commands that publish it.
 
-Neither route moves `latest`.
+A candidate needs the owner's yes to its own number. Neither route moves `latest`.
 
 ## Phase 5 — External smoke test (npm AND pnpm)
 
@@ -166,52 +154,45 @@ pnpm add @metaobjectsdev/cli@rc && pnpm exec meta --version
 `meta --version` must report the RC. Any module-resolution error = a misclassified
 dep; fix, bump `-rc.2`, repeat.
 
-## Phase 6 — STOP. The owner approves; you never do.
+## Phase 6 — Do you have the owner's yes?
 
-Approving a staged package publishes it — **irreversible** (npm versions are permanent — no reuse
-even after unpublish) — so it is the owner's step, with the owner's 2FA. Summarize the evidence
-(CI SHA, packed deps, smoke results) and hand the staged ids + approve commands over. Never run
-`npm stage approve` yourself; a staged package that must not go out is withdrawn by the owner with
-`npm stage reject <stage-id>`.
+Publishing is **irreversible** (npm versions are permanent — no reuse even after unpublish). Go on
+only with the owner's yes to this exact version, in the owner's own words. If it was given before
+the work started, it holds; do not ask twice. If you do not have it, summarize the evidence (CI SHA,
+packed deps, smoke results), ask for it once, and stop.
 
-## Phase 7 — Promote to `latest`
+## Phase 7 — Cut and publish
 
-`bun run release <version>`: bumps the set, keeps the tested lock, checks the packed files, commits,
-pushes, and **stages** every package in tier order with `npm stage publish`, then STOPS — nothing
-is live. The owner approves each staged package with 2FA (one command per id, dependency order).
-Then `bun run release <version> --finalize`: checks every package is live at the version (naming
-any missing), publishes the crates if this cut has them, and smoke-tests a clean external install.
-A re-run after a partial staging skips what is already staged or live.
+1. `bun run release <version>`: bumps, checks, commits, pushes, and stops. Nothing is public.
+2. Commit and push the PyPI, NuGet and Maven Central versions, `bun run site:payload`, the
+   `CHANGELOG.md` section and the docs of Phase 10.
+3. `bun scripts/finish-release.mjs <version> --check`.
+4. `node scripts/publish-release.mjs <version> --owner-yes <version>`.
 
-## Phase 8 — Tag + GitHub release + changelog
+## Phase 8 — Nothing by hand
 
-```bash
-git push origin main && git tag v<version> && git push origin v<version>
-```
-Add the `CHANGELOG.md` entry (Keep-a-Changelog format) if not already committed.
+The last command publishes to every registry, pushes every tag, creates the GitHub release, deploys
+the website and verifies the result. If it stops, correct what it names and run it again. Never
+replace one of its steps with a command of your own.
 
-## Phase 9 — Cleanup
+## Phase 9 — Old candidates and tags
 
-`npm deprecate <pkg>@<version>-rc.1 "superseded; use <version>"` for each package.
-
-Retire the RC's `next` tag by **repointing, not deleting**: `npm dist-tag rm` was refused for
-every token this project held. Repoint the whole set from your own login:
-`node scripts/npm-dist-tag.mjs add <version> next`. See `docs/RELEASING.md` §4.
+Leave them alone (`docs/RELEASING.md` §4). Record the export-surface baseline (§5) and commit it.
 
 ## Phase 10 — Propagate versions (docs + websites)
 
 Walk [`docs/RELEASING-docs-checklist.md`](../../../docs/RELEASING-docs-checklist.md).
-**npm-only edits** — the npm line bumps; NuGet/PyPI and Maven Central are *different
-ports on different version lines* and must NOT change:
+This repository's edits belong to Phase 7, before the publish. A registry that sits the release out
+keeps its version in the docs:
 - This repo: `CHANGELOG.md`, `AGENTS.md` Status (version line), `docs/project-status.md` (the
   "_Last refreshed_" date), `README.md`, `docs/llms/llms.txt`, `docs/llms/llms-full.txt`,
   `docs/ports/typescript.md`.
-- Site repo `metaobjectsdev.github.io` (→ metaobjects.dev): `www/index.html`,
-  `www/llms.txt`, `www/llms-full.txt`. **Pushing deploys the live site** — confirm first.
+- Site repo `metaobjectsdev.github.io` (→ metaobjects.dev): no version edits; they are injected at
+  deploy. Only a prose claim the release made false needs a PR there. **Pushing deploys the live site.**
 - `metaobjects.com` is version-agnostic — no change.
 
 Audit: `git grep -nE "0\.11\.1\b"` — every remaining old-npm hit must be a
-NuGet/PyPI/C#/Python reference, never npm.
+registry that sat this release out.
 
 ## Phase 11 — Verify the published release
 
@@ -228,9 +209,9 @@ version FAILS by design — skip what's done, never force.
 - **Shipping stale `dist`** — forgot `bun run clean && bun run build`; the tarball lacks your change.
 - **Not updating `bun.lock`** after a version bump — siblings publish pinned to the *previous* version (uninstallable). Always `node scripts/lock-versions.mjs && bun install --frozen-lockfile`; never delete the lock, which re-resolves every third-party dependency. Then verify the packed tarball.
 - **`npm publish` in a package directory** — ships the literal `workspace:*`, breaking every consumer.
-- **Bumping NuGet/PyPI/Maven** version refs in docs — those are separate release lines; npm-only.
+- **Bumping a registry's version in the docs when it sat the release out** — its guide names the version people can install.
 - **Trusting "CI is green"** without checking it's green on the *release SHA*.
-- **Auto-promoting to `latest`** — it's immutable; always stop-and-confirm (Phase 6).
+- **Auto-promoting to `latest`** — it's immutable; only on the owner's yes to that version (Phase 6).
 - **A changed golden/snapshot file is not "just regenerate"** — if generated output changed, prove the new output is correct (run the real conformance scenario) BEFORE regenerating the committed artifact.
 
 ## Red flags — STOP
@@ -238,24 +219,22 @@ version FAILS by design — skip what's done, never force.
 - "It builds and `bun test` is green on my branch, just publish it" → local green ≠ releasable; the work must be merged + CI-green on the release SHA + RC-smoke-tested first.
 - A required check is `pending`/`fail` on `HEAD` → wait/fix, don't override.
 - Urgency pressure pushing you to skip the RC + npm/pnpm smoke test (Phases 4–5) → those are exactly what protect an immutable `latest`; never collapse them.
-- About to treat a staged package as published — staging is NOT publishing; only the owner's
-  `npm stage approve` (2FA) makes it live, and you never run that command.
+- About to write `--owner-yes` without the owner's own yes to that version → stop and ask.
+- About to ask the owner to press, approve or type anything after the yes → that is a defect in the
+  release scripts. Fix it there.
 - About to push the site repo without confirming the live deploy → stop.
 
-## npm credentials and staged publishing
-npm ends direct publishing with tokens that bypass 2FA (target January 2027), so this repo keeps
-no npm token: staging needs a login (any token type) and the owner's 2FA happens at approval. The
-trusted-publisher registration (only for the manual-fallback `publish-npm.yml`) and the read-only
-auth preflight are in `docs/RELEASING.md` → Prerequisites. Read them before the
-first publish of a cut.
+## npm credentials
+This repo keeps no npm token: `publish-npm.yml` publishes with trusted publishing. The one-time
+registration of a new package name is in `docs/RELEASING.md` → Prerequisites.
 
 Separately, and optional: **Changesets** (per-PR intent files → a reviewable "Version
 Packages" PR → automated bump + CHANGELOG). Adopting it would replace Phases 1/3/7's manual
-steps; the preflight gate, smoke test, and stop-and-confirm in this skill stay.
+steps; the preflight gate, smoke test, and the owner's yes in this skill stay.
 
 ## Verify with the committed script, not ad-hoc shell
 `node scripts/release-verify.mjs [--preflight] [<version>] [--smoke]` is the one place
-release verification lives — auth preflight, all four registries, stray dist-tags, and a
+release verification lives — auth preflight, every registry, stray dist-tags, and a
 real external install in npm + pnpm (outside `/tmp`, so nothing shadows it). Use it
 instead of improvising checks per release: the 0.24.0 cut was verified by a dozen
 throwaway scripts, and the improvised auth check was a **write** against a published

@@ -6,8 +6,9 @@ name: publish-packs
 #
 # WHICH packs, and in WHAT ORDER, comes from `scripts/pack-release.mjs`: every pack whose `pack.json`
 # says `publish: true` and whose version is newer than its last `pack-<name>-v<X.Y.Z>` tag. Each pack
-# has its own version. Pushing a tag publishes nothing; the tags are made after the publish
-# (docs/RELEASING.md, "Releasing a pack").
+# has its own version. Pushing a tag publishes nothing: `scripts/publish-release.mjs` starts this
+# workflow on the owner's yes, and makes the tags after the publish (docs/RELEASING.md, "Releasing a
+# pack").
 #
 # Two jobs, so the one that installs dependencies and runs the build cannot publish:
 #   pack     builds, checks and packs, installs the result beside the published core, rehearses.
@@ -26,6 +27,11 @@ on:
         description: 'Build, pack, check and rehearse only; publish nothing'
         type: boolean
         default: true
+      owner_yes:
+        description: "The owner's yes: every pack and version it names, as files@0.2.0,setup@0.3.1. Needed to publish, not for a dry run"
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -46,6 +52,14 @@ jobs:
         with:
           fetch-depth: 0   # the plan compares each pack with its own pack-<name>-v* tag
           persist-credentials: false
+
+      # Nothing goes public without the owner's yes to exactly these packs and versions
+      # (docs/RELEASING.md, "The owner's yes").
+      - name: The owner's yes names these packs
+        if: ${{ !inputs.dry_run }}
+        env:
+          OWNER_YES: ${{ inputs.owner_yes }}
+        run: node scripts/pack-release.mjs yes "$OWNER_YES"
 
       # The packs' own tests run in the `packs` lane of that run (scripts/check-release-ci.mjs).
       - name: Tests are green on this commit

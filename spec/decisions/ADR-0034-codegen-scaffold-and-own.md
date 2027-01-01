@@ -825,7 +825,9 @@ the `bun publish` loop that promotes npm (`docs/RELEASING.md` step 3), the `bun 
 an isolated one-package patch, the `uv publish` that is the PyPI fallback when its workflow
 cannot run, and the local `mvn -Prelease deploy`. `docs/RELEASING.md` has the gate as the
 command before each. An operator who skips it is not stopped at the publish. The first
-refusal is then `scripts/finish-release.mjs`, which withholds the tag.
+refusal is then `scripts/finish-release.mjs`, which withholds the tag. (Since 2027-01-01
+`docs/RELEASING.md` has none of these four: every publish runs through a workflow or script that
+calls the gate.)
 
 **The gaps.** `gap` in a pending entry is a number from this list.
 

@@ -14,6 +14,10 @@
 // - The crates publish in dependency order, each after the crates it depends on, because
 //   crates.io refuses a crate whose dependency is not yet there.
 
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
 /**
  * The part of `cargo metadata --format-version 1 --no-deps` the publish order reads.
  *
@@ -27,6 +31,14 @@
  *   }[],
  * }} CargoMetadata
  */
+
+/** True when cargo has a crates.io token: in CARGO_REGISTRY_TOKEN, or in the file `cargo login` writes. */
+export function hasCargoToken() {
+  if (process.env.CARGO_REGISTRY_TOKEN) return true;
+  const cargoHome = process.env.CARGO_HOME ?? join(homedir(), ".cargo");
+  const file = ["credentials.toml", "credentials"].map((f) => join(cargoHome, f)).find((f) => existsSync(f));
+  return file !== undefined && /\btoken\s*=/.test(readFileSync(file, "utf8"));
+}
 
 /** The workspace that holds the crates, relative to the repository root. */
 export const RUST_DIR = "server/rust";

@@ -59,12 +59,12 @@ or `SKIP_TS_TYPECHECK=1 git push`.
 that "nothing fires" as history. It came back because **NuGet cannot be published without
 it**: `publish-csharp.yml` uses Trusted Publishing (OIDC), and the short-lived key is minted
 by `id-token: write` INSIDE a workflow run. There is no long-lived NuGet key to publish with
-locally — only a `NUGET_USER` username. npm publishes from the workstation by STAGING
-(`scripts/release.mjs` uploads with `npm stage publish`; the owner approves each staged package
-with 2FA), with `publish-npm.yml` (trusted publishing) as a manual fallback that no tag triggers.
-PyPI publishes from `publish-python.yml` (OIDC trusted publishing, `pypi` environment) and Maven
-Central from `publish-java.yml` or a local deploy (see `docs/RELEASING.md`). `publish-python.yml` and
-`publish-java.yml` take no version override, so they publish the committed version;
+locally — only a `NUGET_USER` username. npm, PyPI, NuGet and Maven Central each publish from their
+`publish-*.yml` workflow, which no tag starts and which refuses to run without the owner's yes to the
+exact version (`owner_yes`). `scripts/publish-release.mjs <version> --owner-yes <version>` starts them
+all, publishes the crates and the validated Maven Central deployment, and tags: read
+[`docs/RELEASING.md`](docs/RELEASING.md#the-owners-yes). Never give that yes yourself.
+`publish-python.yml` and `publish-java.yml` take no version override, so they publish the committed version;
 `publish-csharp.yml` has a `version` input, and `publish-npm.yml` a `candidate` input that makes an `X.Y.Z-rc.N` for the npm tag `rc`.
 (To toggle it: `gh api -X PUT repos/<owner>/<repo>/actions/permissions -F enabled=true` — `-F`
 for a TYPED boolean, since `-f` sends the string `"true"` and 422s.)

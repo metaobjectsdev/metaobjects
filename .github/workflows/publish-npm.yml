@@ -1,19 +1,14 @@
 name: publish-npm
 
-# DEFAULT NPM PUBLISH ROUTE — `bun run release <version>` bumps, checks, commits and pushes,
-# then stops and prints the manual start command for this workflow (`docs/RELEASING.md`).
-# Staged publishing from the workstation (`bun run release <version> --stage`, then the owner's
-# `npm stage approve <stage-id>` per package with 2FA) is the fallback when this workflow cannot
-# run. npm is ending direct publishing with tokens that bypass 2FA (target January 2027).
+# THE NPM PUBLISH ROUTE — `bun run release <version>` bumps, checks, commits and pushes, and
+# `scripts/publish-release.mjs` starts this workflow on the owner's yes (`docs/RELEASING.md`).
+# npm is ending direct publishing with tokens that bypass 2FA (target January 2027).
 #
 # This workflow publishes the @metaobjectsdev/* npm packages (the full lockstep set) in tier
 # order with npm trusted publishing: npm checks GitHub's identity token for THIS workflow file,
 # so no npm token is stored anywhere and each package carries provenance. It has NO tag trigger:
-# pushing an `npm-v*` or `v*` tag publishes nothing. Start it once with `dry_run=true` on the
-# release commit and read the log, then start it with `dry_run=false`.
-# The two routes must never publish one version — npm's version uniqueness index makes a
-# double-publish fail loudly, and a manual run publishes the COMMITTED version whatever the
-# staged state is.
+# pushing an `npm-v*` or `v*` tag publishes nothing. A run with `dry_run=true` on the release
+# commit comes first; the run with `dry_run=false` needs `owner_yes`.
 #
 # WHICH packages, and in WHAT ORDER, comes from `scripts/publish-set.mjs`, never from a list here.
 # It publishes the versions COMMITTED at the checked-out commit.
@@ -46,6 +41,11 @@ on:
         type: string
         required: false
         default: ''
+      owner_yes:
+        description: "The owner's yes: the exact version it names. Needed to publish, not for a dry run"
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -61,6 +61,15 @@ jobs:
         with:
           fetch-depth: 10   # the check below compares the version commits with their parents
           persist-credentials: false
+
+      # Nothing goes public without the owner's yes to exactly this version
+      # (docs/RELEASING.md, "The owner's yes").
+      - name: The owner's yes names this version
+        if: ${{ !inputs.dry_run }}
+        env:
+          OWNER_YES: ${{ inputs.owner_yes }}
+          CANDIDATE: ${{ inputs.candidate }}
+        run: node scripts/check-owner-yes.mjs npm "$CANDIDATE"
 
       # The tag must name the version the manifest commits: these workflows publish the
       # manifest's version whatever tag started them (scripts/check-release-tag.mjs).
