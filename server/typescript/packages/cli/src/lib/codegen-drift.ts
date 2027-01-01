@@ -526,6 +526,13 @@ export async function computeCodegenDrift(
                 `~ ${relKey} (edited by hand; its generator sets handEdits: "overwrite", so ` +
                   `'meta gen' replaces it with fresh output)`,
               );
+            } else if (regen.handFilledPaths?.has(join(committed, rel)) === true) {
+              // The generator declares this file meant to be filled in by a person (a
+              // requirement-test stub: its own header says "the BODY below is yours").
+              // The edit IS the product's own instruction, so the hand-edit rule does
+              // not judge it — neither drift nor a hand edit the run's policy fails on.
+              // What the gate still judges is untouched: the stale, missing and orphan
+              // branches are all above this one.
             } else {
               // The generated contribution is current and the bytes still differ: a
               // hand edit `meta gen` preserved. Not drift, but never silent either.

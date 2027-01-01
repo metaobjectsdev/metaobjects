@@ -205,7 +205,7 @@ case "$verb" in
     ;;
   start | restart)
     for i in "${chosen[@]}"; do
-      name="${NAMES[$i]}" how="" started="" note="" up=1
+      name="${NAMES[$i]}" how="" started="" note="" place_status="" up=1
       json="$(deployments_json "$name")" || { row "$name" unknown "Railway did not list its deployments"; code=1; continue; }
       releases="$(judged <<<"$json")" || { row "$name" unknown "Railway did not list its deployments"; code=1; continue; }
       if [ -z "$releases" ]; then
@@ -234,18 +234,47 @@ case "$verb" in
                   continue
                 fi
               else
+                # Railway's deploymentRestart runs asynchronously in place without changing the
+                # deployment's id, status, createdAt or meta, and exposes no documented field
+                # that tells the old process from the new one. Do not poll the old process's
+                # health page and claim it restarted.
                 # shellcheck disable=SC2016 # $id is GraphQL's own
-                railway api 'mutation deploymentRestart($id: String!) { deploymentRestart(id: $id) }' --raw-var "id=$place_id" | jq -e '.data.deploymentRestart == true' >/dev/null || { row "$name" running "Railway did not restart $started"; code=1; continue; }
+                if railway api 'mutation deploymentRestart($id: String!) { deploymentRestart(id: $id) }' --raw-var "id=$place_id" | jq -e '.data.deploymentRestart == true' >/dev/null; then
+                  row "$name" restarting "restart asked for $started; Railway runs it in the background and it may still be running (check: bash control.sh $ENVIRONMENT logs $name)"
+                else
+                  row "$name" running "Railway did not restart $started"
+                  code=1
+                fi
+                continue
               fi
             fi
             ;;
           CRASHED | SLEEPING)
-            how=redeploy started="$(title)"
+            started="$(title)"
             if [ "$place_first" = 1 ]; then
+              how=redeploy
               railway redeploy --service "$name" --yes >/dev/null || { row "$name" stopped "Railway did not start $started again: bash rollback.sh $ENVIRONMENT --list --service $name names what to go back to"; code=1; continue; }
             else
+              how=rollback
+              # A newer failed upload sits above this crashed or sleeping deployment and may have changed
+              # the service's current variables. deploymentRollback restores this release's own
+              # variables; never fall back silently to deploymentRedeploy.
+              if ! can_go_back "$place_id"; then
+                row "$name" stopped "Railway will not roll back $started; redeploying it would give it the failed version's variables: check out $started and run bash deploy.sh $ENVIRONMENT"
+                code=1
+                continue
+              fi
               # shellcheck disable=SC2016 # $id is GraphQL's own
-              railway api 'mutation deploymentRedeploy($id: String!) { deploymentRedeploy(id: $id) { id status } }' --raw-var "id=$place_id" | jq -e '.data.deploymentRedeploy.id' >/dev/null || { row "$name" stopped "Railway did not start $started again: bash rollback.sh $ENVIRONMENT --list --service $name names what to go back to"; code=1; continue; }
+              reply="$(railway api 'mutation deploymentRollback($id: String!) { deploymentRollback(id: $id) }' --raw-var "id=$place_id" 2>&1)" || true
+              if ! jq -e '.data.deploymentRollback == true' >/dev/null 2>&1 <<<"$reply"; then
+                reason="$(jq -r '(.errors // []) | map(.message // empty) | join("; ")' 2>/dev/null <<<"$reply")" || reason=""
+                if [ -z "$reason" ] && ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$reply"; then
+                  reason="$(printf '%s' "$reply" | tr '\n' ' ' | sed 's/  */ /g; s/^ //; s/ $//')"
+                fi
+                row "$name" stopped "Railway refused to roll back $started${reason:+ ($reason)}; redeploying it would give it the failed version's variables: check out $started and run bash deploy.sh $ENVIRONMENT"
+                code=1
+                continue
+              fi
             fi
             ;;
           REMOVED | REMOVING)
@@ -276,7 +305,7 @@ case "$verb" in
         sleep 5
       done
       printf '%s%s%s\n' "$line" "${started:+, started $started}" "$note"
-      if [ "$up" = 0 ] && [ "$how" = redeploy ]; then echo "control: $name: $started did not come up: bash rollback.sh $ENVIRONMENT --list --service $name names what to go back to" >&2; fi
+      if [ "$up" = 0 ] && { [ "$how" = redeploy ] || [ "$place_status" = CRASHED ] || [ "$place_status" = SLEEPING ]; }; then echo "control: $name: $started did not come up: bash rollback.sh $ENVIRONMENT --list --service $name names what to go back to" >&2; fi
     done
     ;;
 esac
