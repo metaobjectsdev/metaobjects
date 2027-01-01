@@ -100,6 +100,13 @@ Each is `{ "error": "<code>" }`. The rules are [business-rules.md](business-rule
 `rules/` sub-corpus pins the answers, generated lane, TypeScript only until each port's 1.3.0
 service work.
 
+A **call-only** API gets no generated routes or service file. That is an `api.operational` that an
+imported dependency or library package declares, that no app in the project's own sources names in
+`@provides`, and that an own app reaches through `grant.api`. The `service` and `service-routes`
+generators skip it and print one warning line naming the API. A shared contract package imported by
+a server keeps its routes, and so does an own API in a model that declares `system.software`. The
+shared scenarios are [`fixtures/call-only-api-conformance/`](../../fixtures/call-only-api-conformance/).
+
 #### A tenant's rows: `tenancy` (ADR-0072)
 
 Under `tenancy` in `.metaobjects/config.json`, the generated TypeScript service keeps every read and
