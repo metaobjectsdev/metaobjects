@@ -35,12 +35,14 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
-  <!-- Pack the C#-port README into every publishable package. -->
+  <!-- Pack the C#-port README and package icon into every publishable package. -->
   <PropertyGroup Condition="'$(IsPackable)' != 'false'">
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
   </PropertyGroup>
   <ItemGroup Condition="'$(IsPackable)' != 'false'">
     <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)icon.png" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
 
   <!-- A pre-release candidate carries the CHANGELOG it was built with (scripts/prerelease.mjs passes
