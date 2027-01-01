@@ -38,7 +38,8 @@ pub const RULE_EXACTLY_ONE: &str = "exactlyOne";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Violation {
     /// The member that broke the rule, by its wire name; a member of a nested object is
-    /// `outer.inner`, and an element of a list is `outer[0].inner`.
+    /// `outer.inner`, an element of a list is `outer[0].inner`, and an entry of a map is
+    /// `outer.key.inner`. A name or key that has one of `.[]` itself is written `["the.name"]`.
     pub field: String,
     /// The rule: `length`, `regex`, `numeric`, `array` or `format`, or the kind of a rule
     /// across members (`comparison`, `requiredWhen`, `presentIff`, `atLeastOne`,
@@ -65,6 +66,14 @@ impl std::error::Error for Violation {}
 /// Report that `field` breaks `rule`.
 pub fn fail(out: &mut Vec<Violation>, field: &str, rule: &'static str, message: &str) {
     out.push(Violation { field: field.to_string(), rule, message: message.to_string() });
+}
+
+/// The path of a map's entry, whose key may be any text.
+pub fn entry(field: &str, key: &str) -> String {
+    if !key.is_empty() && !key.contains(['.', '[', ']']) {
+        return format!("{field}.{key}");
+    }
+    format!("{field}[\"{}\"]", key.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
 /// The violations of a nested value, with `prefix` put before each member name.

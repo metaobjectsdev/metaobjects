@@ -349,8 +349,15 @@ function inputs(...segments: string[]): string[] {
   return readdirSync(dir).sort().map((f) => join(dir, f));
 }
 
+const DOORS_DIR = join(FIXTURES, "json-name-conformance", "doors");
+/** A model whose JSON names differ from its field names, by `@jsonName`. */
+const JSON_NAMES: Corpus = {
+  label: "json-names", files: [join(DOORS_DIR, "meta.json")], templates: join(DOORS_DIR, "templates"),
+};
+
 /** Shared models that between them make every ejectable generator emit. */
 const CORPORA: Corpus[] = [
+  JSON_NAMES,
   { label: "fitness", files: [join(FIXTURES, "persistence-conformance", "canonical", "meta.fitness.json")] },
   {
     label: "template-output",
@@ -575,6 +582,59 @@ describe("eject contract — depth", () => {
       proveCase("own/eject");
     });
   }
+});
+
+// ---------------------------------------------------------------------------------------
+// the copies together
+// ---------------------------------------------------------------------------------------
+
+describe("eject contract — copies used together", () => {
+  const MODEL = ["entity", "queries", "report-export", "prompt-render", "output-parser"];
+  const SERVICE = [...MODEL, "contract-types", "service"];
+  // One way to serve the model per set: two of them write the same files.
+  const SETS = [[...MODEL, "routes"], [...MODEL, "routes-hono"], [...SERVICE, "service-routes"], [...SERVICE, "service-routes-hono"]];
+  // The CLI has no dependency on Hono; the package whose helpers the routes import has one.
+  const options: ts.CompilerOptions = {
+    ...COMPILER_OPTIONS, paths: { hono: [join(PACKAGES, "runtime-ts", "node_modules", "hono")] },
+  };
+  const CASE = "copied-generators-compile";
+  const { apiPrefix, cases } = JSON.parse(readFileSync(join(DOORS_DIR, "cases.json"), "utf8")) as {
+    apiPrefix: string; cases: { name: string }[];
+  };
+
+  test("what they write for a model with JSON names compiles", async () => {
+    expect(cases.map((c) => c.name)).toContain(CASE);
+    for (const names of SETS) {
+      const root = mkdtempSync(join(WORKSPACE_TMP, "eject-together-"));
+      try {
+        const generators: Generator[] = [];
+        for (const name of names) {
+          const entry = catalog.find((e) => e.name === name)!;
+          const { path } = await ejectGenerator({ cwd: root, name });
+          const copy = (await import(join(root, path))) as Record<string, Factory>;
+          generators.push(copy[entry.factoryExport]!());
+        }
+        cpSync(JSON_NAMES.templates!, join(root, "templates"), { recursive: true });
+        writeFileSync(join(root, "db.ts"), `import { drizzle } from "drizzle-orm/bun-sqlite";\nexport const db = drizzle(":memory:");\n`);
+        const { root: metadata, errors } = await new MetaDataLoader().load(JSON_NAMES.files.map((f) => new FileSource(f)));
+        expect(errors).toEqual([]);
+        const outDir = join(root, "out");
+        await runGen({
+          config: defineConfig({ outDir, outputLayout: "flat", extStyle: "none", dbImport: "../db", dialect: "sqlite", apiPrefix, generators }),
+          metadata, projectRoot: root, sourceFiles: JSON_NAMES.files,
+        });
+        const written = filesUnder(outDir).filter((f) => f.endsWith(".ts"));
+        expect(written.length).toBeGreaterThan(0);
+        const faults = ts.getPreEmitDiagnostics(ts.createProgram(written, options))
+          .filter((d) => d.file?.fileName.startsWith(`${outDir}/`))
+          .map((d) => `${relative(outDir, d.file!.fileName)}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`);
+        expect(faults, names.at(-1)!).toEqual([]);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+    proveCase(`json-name-conformance/doors/cases#${CASE}`);
+  }, 60_000);
 });
 
 // ---------------------------------------------------------------------------------------

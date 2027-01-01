@@ -31,6 +31,7 @@
 use std::collections::BTreeSet;
 
 use metaobjects::config::UnknownFieldsMode;
+use metaobjects::naming::is_tph_subtype;
 use metaobjects::node::{NodeId, Tree};
 use metaobjects::rules_names::OperationKind;
 use metaobjects::validate::rules::route_shape;
@@ -46,7 +47,9 @@ use metaobjects_codegen::layers::service::{
     SERVICE_CRATE, ServiceEntity, ServiceOperation, ServicePackage, service_packages_in,
 };
 use metaobjects_codegen::names::literal;
-use metaobjects_codegen::plan::{FieldPlan, Kind, Plan, Presence, STORE_CRATE, SUPPORT_CRATE};
+use metaobjects_codegen::plan::{
+    FieldPlan, Kind, Plan, Presence, STORE_CRATE, SUPPORT_CRATE, hierarchy_objects,
+};
 use metaobjects_codegen::sent_secrets::{hidden, refuse};
 use metaobjects_codegen::writer::{
     CodeWriter, Manifest, RUSTFMT_TOML, file, fixed, item, list, padded, piece, sibling_dep,
@@ -413,11 +416,23 @@ pub fn routes_packages(ctx: &GenContext<'_>) -> Result<Vec<RoutesPackage>, GenEr
                 }
                 traversal_secrets.push(target.map(|s| secret(&s.fields)).unwrap_or_default());
             }
+            let mut body = body_spec(tree, &s.fields, reject);
+            if is_tph_subtype(tree, s.node) {
+                // A key that only another subtype has is dropped, not refused.
+                let hierarchy = hierarchy_objects(tree, ctx.root, s.node);
+                for other in plan.structs.iter().filter(|o| hierarchy.contains(&o.node)) {
+                    for f in &other.fields {
+                        if !body.declared.contains(&f.json_name) {
+                            body.declared.push(f.json_name.clone());
+                        }
+                    }
+                }
+            }
             entities.push(RoutesEntity {
                 index,
                 path: route.path.clone(),
                 list: list_spec_for_entity(tree, Some(s.node), &s.fields),
-                body: body_spec(tree, &s.fields, reject),
+                body,
                 export_columns: list_export_columns(tree, s.node, &s.fields),
                 secret: secret(&s.fields),
                 traversal_secrets,

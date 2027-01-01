@@ -511,7 +511,10 @@ fn check_blank_json_names(tree: &Tree, node_id: NodeId, out: &mut Findings) {
                 tree,
                 node_id,
                 crate::errors::ERR_BAD_ATTR_VALUE,
-                format!("field \"{}\": @jsonName must be a non-empty string.", n.name),
+                format!(
+                    "field \"{}\": @jsonName must be a non-empty string.",
+                    n.name
+                ),
             ));
         }
     }

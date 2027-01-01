@@ -110,7 +110,7 @@ export async function generateDoors(root: MetaRoot, generators: Generator[]): Pr
   const tmpRoot = join(HERE, "..", ".gen-tmp");
   mkdirSync(tmpRoot, { recursive: true });
   const dir = mkdtempSync(join(tmpRoot, "json-name-doors-"));
-  cpSync(join(DOORS_DIR, "templates"), join(dir, "templates", "doors"), { recursive: true });
+  cpSync(join(DOORS_DIR, "templates"), join(dir, "templates"), { recursive: true });
   const result = await runGen({
     config: defineConfig({ outDir: dir, extStyle: "none", outputLayout: "package", dbImport: "./db", dialect: "sqlite", apiPrefix: DOORS.apiPrefix, targets: { docs: { outDir: join(dir, "docs") } }, generators }),
     metadata: root,

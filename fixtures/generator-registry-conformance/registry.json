@@ -475,7 +475,7 @@
       "layer": "docs",
       "note": "Listed like any generator; writes to the `docs` target (ADR-0034 Amendment 9). Every port renders agent/requirements.md and the model-only agent/schema.md from the shared templates/agent/ Mustache pages over its docs view, gated by fixtures/docs-page-conformance/; agent/ui.md and the physical schema (SQL types, defaults, indexes) are TypeScript's.",
       "eject": "full",
-      "jsonDoor": "pages-show-both-names",
+      "jsonDoor": { "none": "Its pages name tables, columns and model fields, and no JSON." },
       "ports": ["typescript", "csharp", "java", "kotlin", "python", "rust"]
     },
     "metamodel-docs": {

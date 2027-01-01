@@ -124,7 +124,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | `hidden-field-writable-conformance/` | all 5 | none | none | none | none | none |
 | `jinja-render-conformance/` | all 16 | none | none | none | all 16 | none |
 | `jinja-verify-conformance/` | all 31 | none | none | none | all 31 | none |
-| `json-name-conformance/` | all 2 | all 2 | all 2 | all 2 | all 2 | all 2 |
+| `json-name-conformance/` | all 33 | all 33 | all 33 | all 33 | all 33 | 29 of 33 |
 | `list-query-conformance/` | all 126 | all 126 | all 126 | all 126 | all 126 | all 126 |
 | `metamodel-docs/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
 | `model-lint-conformance/` | all 17 | all 17 | none | none | none | none |

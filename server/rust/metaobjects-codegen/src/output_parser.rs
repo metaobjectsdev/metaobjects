@@ -529,7 +529,13 @@ fn collect_schema_plan<'s>(
     seen.insert(root_name.to_string());
     let mut out = Vec::new();
     let mut nested_map = std::collections::HashMap::new();
-    walk(root_name.to_string(), schema, &mut seen, &mut out, &mut nested_map);
+    walk(
+        root_name.to_string(),
+        schema,
+        &mut seen,
+        &mut out,
+        &mut nested_map,
+    );
     (out, nested_map)
 }
 
@@ -643,20 +649,21 @@ pub fn schema_fn(w: &mut CodeWriter, p: &ParserPlan, root: bool, name: &str, s: 
         w.open(format!("fn {name}() -> ExtractSchema {{"));
     }
     let (_, nested_map) = collect_schema_plan(&format!("{}_schema", p.module), &p.schema);
-    let fallback_children: Vec<Option<String>> = if nested_map.contains_key(&(s as *const ExtractSchema)) {
-        Vec::new()
-    } else {
-        let mut seen = std::collections::HashSet::new();
-        seen.insert(name.to_string());
-        s.fields
-            .iter()
-            .map(|f| {
-                f.nested
-                    .as_ref()
-                    .map(|_| unique_fn_name(format!("{name}_{}", sanitized_seg(&f.name)), &mut seen))
-            })
-            .collect()
-    };
+    let fallback_children: Vec<Option<String>> =
+        if nested_map.contains_key(&(s as *const ExtractSchema)) {
+            Vec::new()
+        } else {
+            let mut seen = std::collections::HashSet::new();
+            seen.insert(name.to_string());
+            s.fields
+                .iter()
+                .map(|f| {
+                    f.nested.as_ref().map(|_| {
+                        unique_fn_name(format!("{name}_{}", sanitized_seg(&f.name)), &mut seen)
+                    })
+                })
+                .collect()
+        };
     let child_names = nested_map
         .get(&(s as *const ExtractSchema))
         .map(Vec::as_slice)

@@ -135,11 +135,7 @@ fn main() {{
 "##
     );
 
-    let ws = generated_workspace(
-        "json-name-ws",
-        &p,
-        Some((PROBE_DEPENDENCIES, &probe_main)),
-    );
+    let ws = generated_workspace("json-name-ws", &p, Some((PROBE_DEPENDENCIES, &probe_main)));
     assert_formatted(&ws);
     assert_builds(&ws, "json-name conformance");
     let out = run_probe(&ws);
@@ -165,7 +161,9 @@ fn rejects_duplicate_json_names_at_load_naming_both_fields() {
         .expect_err("expected ERR_JSON_NAME_COLLISION for duplicate JSON name")
         .to_string();
     assert!(
-        err.contains("ERR_JSON_NAME_COLLISION") && err.contains("code") && err.contains("statusCode"),
+        err.contains("ERR_JSON_NAME_COLLISION")
+            && err.contains("code")
+            && err.contains("statusCode"),
         "collision error must report ERR_JSON_NAME_COLLISION and name both fields: {err}"
     );
 }
@@ -544,7 +542,8 @@ fn full_surface_conformance_end_to_end() {
     // Static check on generated commands crate for #5 (body_statements) and #6 (--help fields).
     let cmd_record = p.read("generated/acme_jsonnamefull_cli/src/record.rs");
     assert!(
-        cmd_record.contains("\"content-type\"") && !cmd_record.contains("put(&mut body, \"contentType\""),
+        cmd_record.contains("\"content-type\"")
+            && !cmd_record.contains("put(&mut body, \"contentType\""),
         "commands body_statements must write jsonName 'content-type', not model name 'contentType'"
     );
     assert!(

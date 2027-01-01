@@ -424,14 +424,36 @@ rows:
     hunt: |-
       **`field.map`** (`@valueType`) — hunt ad-hoc open-keyed key/value bags stuffed into a jsonb
       column by hand.
+  - id: field-json-name
+    capability: Another name for a field in the JSON (`@jsonName`)
+    requirements: [typedFieldVocabulary]
+    evidence: [fixtures/json-name-conformance]
+    aliases: ["@jsonName", json name]
+    proof:
+      - json-name-conformance/payload.json
+      - json-name-conformance/full-surface/cases.json
+      - json-name-conformance/doors/cases.json#*
+    quiet: 'The same gaps are there without `@jsonName`, and the features they belong to name them.'
+    gaps:
+      rust:
+        state: partly
+        why: 'Four shared cases use routes that Rust does not have in full, with or without `@jsonName`: a GET query reads its input from the body, the routes of a whole table and of a many-to-many relationship answer only the members every kind has, and a report has no XML export.'
+        instead: 'Bind the query to POST, read a row through the route of its kind, and ask a report for CSV.'
+        without:
+          - 'json-name-conformance/doors/cases#operation-command'
+          - 'json-name-conformance/doors/cases#subtype-reply'
+          - 'json-name-conformance/doors/cases#many-to-many-reply'
+          - 'json-name-conformance/doors/cases#file-xml'
+    section: field
+    hunt: |-
+      **`@jsonName`** — hunt a hand-written mapping whose only work is to give a member another name
+      in the JSON: a serializer attribute, a rename in a DTO, or a key table.
   - id: field-common-attrs
     capability: Common field attributes
     requirements: [typedFieldVocabulary]
     proof:
       - field-input-conformance/expected.json
       - default-expression-conformance/expected.json
-      - json-name-conformance/payload.json
-      - json-name-conformance/full-surface/cases.json
       - persistence-conformance/queries/auto-set-stamps.yaml
       - persistence-conformance/queries/roundtrip-db-default.yaml
     quiet: 'It matters only to code that writes rows without the generated routes or service, and the tool cannot see that code.'
@@ -659,7 +681,7 @@ rows:
     gaps:
       rust:
         state: partly
-        why: 'The generated routes exist. The cases with an entity that extends another in one table are not run in Rust yet.'
+        why: 'The generated routes exist. A related row of a table with several kinds answers only the members every kind has, and those shared cases are not run in Rust yet.'
         without:
           - 'api-contract-conformance/m2m/scenarios/tph-m2m-abstract-mid-declared-traversal'
           - 'api-contract-conformance/m2m/scenarios/tph-m2m-base-declared-traversal'
@@ -2348,8 +2370,8 @@ rows:
           - 'persistence-conformance/queries/tph-delete-many-one-subtype'
       rust:
         state: partly
-        why: 'The generated store has no update or delete with a filter. The generated routes exist, and their shared cases are not run in Rust yet.'
-        instead: 'Update and delete the rows by key.'
+        why: 'The generated store has no update or delete with a filter. The routes of the whole table answer only the members every kind has. Their shared cases are not run in Rust yet.'
+        instead: 'Update and delete the rows by key. Read a row through the route of its kind to get every member.'
         without:
           - 'api-contract-conformance/*'
           - 'persistence-conformance/queries/tph-delete-many-one-subtype'

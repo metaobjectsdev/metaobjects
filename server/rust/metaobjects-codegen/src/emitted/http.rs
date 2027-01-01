@@ -19,6 +19,7 @@ use meta_support::wire;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
+use serde_path_to_error::Segment;
 
 mod list_query;
 
@@ -433,7 +434,7 @@ pub fn error(e: ServiceError) -> Response {
         ServiceError::Store(StoreError::UnknownField { field, .. })
         | ServiceError::Store(StoreError::BadValue { field, .. }) => {
             let message = format!("'{field}' is not a value the store can hold");
-            validation_failed(vec![issue("custom", &field, &message)])
+            validation_failed(vec![issue("custom", json!([field]), &message)])
         }
         ServiceError::Store(StoreError::Database(db)) => match constraint(&db) {
             Some((kind, status)) => {
@@ -518,28 +519,37 @@ fn validation_failed(issues: Vec<Value>) -> Response {
 }
 
 /// One issue: its code (Zod's name for the failure), the member's path and a sentence.
-fn issue(code: &str, field: &str, message: &str) -> Value {
-    json!({ "code": code, "path": path(field), "message": message })
+fn issue(code: &str, path: Value, message: &str) -> Value {
+    json!({ "code": code, "path": path, "message": message })
 }
 
-/// `outer[0].inner` as `["outer", 0, "inner"]`.
+/// A violation's `outer[0].inner` as `["outer", 0, "inner"]`, and `["a.b"]` as `["a.b"]`.
 fn path(field: &str) -> Value {
     let mut out = Vec::new();
-    for part in field.split('.').filter(|p| !p.is_empty()) {
-        let mut rest = part;
-        if let Some(at) = rest.find('[') {
-            out.push(Value::from(&rest[..at]));
-            rest = &rest[at..];
-            while let Some(close) = rest.find(']') {
-                match rest[1..close].parse::<u64>() {
-                    Ok(n) => out.push(Value::from(n)),
-                    Err(_) => out.push(Value::from(&rest[1..close])),
+    let mut rest = field;
+    while !rest.is_empty() {
+        if let Some(quoted) = rest.strip_prefix("[\"") {
+            let mut name = String::new();
+            let mut chars = quoted.chars();
+            while let Some(c) = chars.next() {
+                match c {
+                    '"' => break,
+                    '\\' => name.extend(chars.next()),
+                    c => name.push(c),
                 }
-                rest = &rest[close + 1..];
             }
+            out.push(Value::from(name));
+            rest = chars.as_str().strip_prefix(']').unwrap_or_default();
+        } else if let Some(item) = rest.strip_prefix('[') {
+            let (at, after) = item.split_once(']').unwrap_or((item, ""));
+            out.push(at.parse::<u64>().map_or_else(|_| Value::from(at), Value::from));
+            rest = after;
         } else {
-            out.push(Value::from(rest));
+            let end = rest.find(['.', '[']).unwrap_or(rest.len());
+            out.push(Value::from(&rest[..end]));
+            rest = &rest[end..];
         }
+        rest = rest.strip_prefix('.').unwrap_or(rest);
     }
     Value::Array(out)
 }
@@ -561,7 +571,7 @@ pub fn issues(violations: &[Violation]) -> Vec<Value> {
                 validation::RULE_REGEX | validation::RULE_FORMAT => "invalid_format",
                 _ => "custom",
             };
-            issue(code, &v.field, &v.message)
+            issue(code, path(&v.field), &v.message)
         })
         .collect()
 }
@@ -598,8 +608,15 @@ fn members(bytes: &[u8], spec: &BodySpec, keep: &[&str]) -> Result<Map<String, V
 
 fn bind<T: DeserializeOwned>(body: Map<String, Value>) -> Result<T, Vec<Value>> {
     serde_path_to_error::deserialize(Value::Object(body)).map_err(|e| {
-        let field = e.path().to_string();
-        let field = if field == "." { String::new() } else { field };
+        let mut path: Vec<Value> = e
+            .path()
+            .iter()
+            .filter_map(|step| match step {
+                Segment::Map { key } => Some(Value::from(key.as_str())),
+                Segment::Seq { index } => Some(Value::from(*index)),
+                Segment::Enum { .. } | Segment::Unknown => None,
+            })
+            .collect();
         let message = e.inner().to_string();
         let code = if message.starts_with("unknown variant") {
             "invalid_value"
@@ -608,16 +625,18 @@ fn bind<T: DeserializeOwned>(body: Map<String, Value>) -> Result<T, Vec<Value>> 
         } else {
             "custom"
         };
-        let field = match message.strip_prefix("missing field `") {
-            Some(rest) => rest.split('`').next().unwrap_or("").to_string(),
-            None => field,
-        };
-        vec![issue(code, &field, &message)]
+        // The path of an absent member is that of the object that lacks it.
+        if let Some((name, _)) =
+            message.strip_prefix("missing field `").and_then(|rest| rest.rsplit_once('`'))
+        {
+            path.push(Value::from(name));
+        }
+        vec![issue(code, Value::Array(path), &message)]
     })
 }
 
 fn missing(field: &str) -> Value {
-    issue("invalid_type", field, &format!("'{field}' is required"))
+    issue("invalid_type", json!([field]), &format!("'{field}' is required"))
 }
 
 /// A create body as `C`. A required key that is absent or null is an issue, listed together with
@@ -688,7 +707,7 @@ pub fn input_body<I: DeserializeOwned>(bytes: &[u8]) -> Result<I, Response> {
     let Value::Object(body) = value else {
         return Err(validation_failed(vec![issue(
             "invalid_type",
-            "",
+            json!([]),
             "the body must be an object",
         )]));
     };

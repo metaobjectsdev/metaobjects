@@ -1019,9 +1019,8 @@ fn reference_pairing_keys(ref_name: &str, fk_field: &str) -> HashSet<String> {
     keys
 }
 
-/// Every field name marked as a credential on any entity sharing a TPH single-table hierarchy
-/// with `entity`.
-fn hierarchy_credential_names(tree: &Tree, root: NodeId, entity: NodeId) -> HashSet<String> {
+/// The objects that share a TPH single-table hierarchy with `entity`, itself included.
+pub fn hierarchy_objects(tree: &Tree, root: NodeId, entity: NodeId) -> Vec<NodeId> {
     let tph_root = |obj: NodeId| -> Option<NodeId> {
         let mut cur = Some(obj);
         let mut seen = Vec::new();
@@ -1042,13 +1041,20 @@ fn hierarchy_credential_names(tree: &Tree, root: NodeId, entity: NodeId) -> Hash
         None
     };
     let Some(base) = tph_root(entity) else {
-        return HashSet::new();
+        return Vec::new();
     };
+    tree.own_children(root)
+        .iter()
+        .copied()
+        .filter(|&obj| tree.node(obj).type_name == TYPE_OBJECT && tph_root(obj) == Some(base))
+        .collect()
+}
+
+/// Every field name marked as a credential on any entity sharing a TPH single-table hierarchy
+/// with `entity`.
+fn hierarchy_credential_names(tree: &Tree, root: NodeId, entity: NodeId) -> HashSet<String> {
     let mut hidden = HashSet::new();
-    for &obj in tree.own_children(root) {
-        if tree.node(obj).type_name != TYPE_OBJECT || tph_root(obj) != Some(base) {
-            continue;
-        }
+    for obj in hierarchy_objects(tree, root, entity) {
         for &f in tree.children(obj).iter() {
             if tree.node(f).type_name == TYPE_FIELD && is_credential(tree, f) {
                 hidden.insert(tree.node(f).name.clone());

@@ -153,7 +153,7 @@ fn field_spec(
     }
 }
 
-fn field_wire_name<'a>(tree: &'a Tree, field: NodeId, format: Format) -> &'a str {
+fn field_wire_name(tree: &Tree, field: NodeId, format: Format) -> &str {
     if format == Format::Json {
         return metaobjects::field_json_name(tree, field);
     }

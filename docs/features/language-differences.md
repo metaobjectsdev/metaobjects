@@ -124,6 +124,7 @@ table, with what to use instead.
 | <a id="field-uri-inet"></a>URIs and IP addresses | Works | Works | Works | Works | Works | Works |
 | [Owned value-object fields](#field-object) | Works | Works | Partly | Partly | Partly | Partly |
 | [Typed maps](#field-map) | Works | Works | Works | Works | Works | Partly |
+| [Another name for a field in the JSON (`@jsonName`)](#field-json-name) | Works | Works | Works | Works | Works | Partly |
 | [Common field attributes](#field-common-attrs) | Works | Partly | Works | Partly | Works | Partly |
 
 - <a id="field-decimal"></a>**Exact decimals**
@@ -139,6 +140,8 @@ table, with what to use instead.
   - Partly in Rust: Generation stops when the value is stored as one column per nested field. A value stored as JSON is generated, but its shared API cases are not run in Rust yet. Store the value as JSON.
 - <a id="field-map"></a>**Typed maps**
   - Partly in Rust: The field is generated. The shared API case is not run in Rust yet.
+- <a id="field-json-name"></a>**Another name for a field in the JSON (`@jsonName`)**
+  - Partly in Rust: Four shared cases use routes that Rust does not have in full, with or without `@jsonName`: a GET query reads its input from the body, the routes of a whole table and of a many-to-many relationship answer only the members every kind has, and a report has no XML export. Bind the query to POST, read a row through the route of its kind, and ask a report for CSV.
 - <a id="field-common-attrs"></a>**Common field attributes**
   - Partly in C#: `AppDbContext` does not fill `@autoSet` columns. The generated routes do. Fill the columns in your own code when you write without the routes.
   - Partly in Kotlin: The generated tables do not fill `@autoSet` columns. The generated routes do. Fill the columns in your own code when you write without the routes.
@@ -176,7 +179,7 @@ table, with what to use instead.
   - Partly in Kotlin: The table generator skips a relationship over several columns, with a warning. Write the join on those columns yourself.
   - Missing in Rust: Rust generates no way to move from one record to its related records. Read the related records through their own store.
 - <a id="relationship-m2m"></a>**Many-to-many relationships**
-  - Partly in Rust: The generated routes exist. The cases with an entity that extends another in one table are not run in Rust yet.
+  - Partly in Rust: The generated routes exist. A related row of a table with several kinds answers only the members every kind has, and those shared cases are not run in Rust yet.
 
 ### Identity — `identity.*`
 
@@ -524,7 +527,7 @@ table, with what to use instead.
 - <a id="table-per-hierarchy"></a>**Several kinds of one entity in one table (`@discriminator`)**
   - Partly in Kotlin: Generation stops when the field that names the kind is text. Use `field.enum` for that field.
   - Partly in Python: The run-time library has no delete with a filter. Delete the rows by key, or with your own SQL.
-  - Partly in Rust: The generated store has no update or delete with a filter. The generated routes exist, and their shared cases are not run in Rust yet. Update and delete the rows by key.
+  - Partly in Rust: The generated store has no update or delete with a filter. The routes of the whole table answer only the members every kind has. Their shared cases are not run in Rust yet. Update and delete the rows by key. Read a row through the route of its kind to get every member.
 - <a id="database-checks"></a>**Database CHECK constraints from the model's validators**
   - Missing in Java, Kotlin, Python and Rust: The generated code declares no CHECK constraint. Run `npx meta migrate`, which creates the constraints, or read them from `npx meta schema`.
 - <a id="template-docs-view"></a>**A project template that reads the documentation view, with pages and assets**

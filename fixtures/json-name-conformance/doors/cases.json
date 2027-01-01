@@ -1297,6 +1297,21 @@
           "body": {
             "b": "x",
             "content-type": "t",
+            "geo.lat": "a place name that is too long"
+          },
+          "status": 400,
+          "paths": [
+            [
+              "geo.lat"
+            ]
+          ]
+        },
+        {
+          "method": "POST",
+          "path": "/api/items",
+          "body": {
+            "b": "x",
+            "content-type": "t",
             "many": {
               "q": "too long",
               "p": "t",
@@ -1372,6 +1387,19 @@
           "paths": [
             [
               "legacy_code"
+            ]
+          ]
+        },
+        {
+          "method": "PATCH",
+          "path": "/api/items/1",
+          "body": {
+            "geo.lat": "a place name that is too long"
+          },
+          "status": 400,
+          "paths": [
+            [
+              "geo.lat"
             ]
           ]
         }

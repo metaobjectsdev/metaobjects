@@ -429,13 +429,63 @@
    }
   },
   {
+   "id": "field-json-name",
+   "capability": "Another name for a field in the JSON (`@jsonName`)",
+   "cases": [
+    "json-name-conformance/doors/cases#body-create",
+    "json-name-conformance/doors/cases#body-model-name-is-unknown",
+    "json-name-conformance/doors/cases#body-nested-model-name-is-unknown",
+    "json-name-conformance/doors/cases#body-patch",
+    "json-name-conformance/doors/cases#body-references",
+    "json-name-conformance/doors/cases#body-required-with-unknown-dropped",
+    "json-name-conformance/doors/cases#body-server-set",
+    "json-name-conformance/doors/cases#copied-generators-compile",
+    "json-name-conformance/doors/cases#error-path",
+    "json-name-conformance/doors/cases#file-csv",
+    "json-name-conformance/doors/cases#file-xml",
+    "json-name-conformance/doors/cases#many-to-many-reply",
+    "json-name-conformance/doors/cases#operation-command",
+    "json-name-conformance/doors/cases#pages-show-both-names",
+    "json-name-conformance/doors/cases#reply-projection",
+    "json-name-conformance/doors/cases#reply-report",
+    "json-name-conformance/doors/cases#reply-secret",
+    "json-name-conformance/doors/cases#security-tests-send-json-names",
+    "json-name-conformance/doors/cases#subtype-create",
+    "json-name-conformance/doors/cases#subtype-patch",
+    "json-name-conformance/doors/cases#subtype-reply",
+    "json-name-conformance/doors/cases#subtype-word",
+    "json-name-conformance/doors/cases#text-json-reply",
+    "json-name-conformance/doors/cases#text-prompt-format",
+    "json-name-conformance/doors/cases#text-template-words",
+    "json-name-conformance/doors/cases#text-xml-reply",
+    "json-name-conformance/doors/cases#whole-table-word",
+    "json-name-conformance/doors/cases#word-filter",
+    "json-name-conformance/doors/cases#word-model-name-is-unknown",
+    "json-name-conformance/doors/cases#word-paging",
+    "json-name-conformance/doors/cases#word-sort",
+    "json-name-conformance/full-surface/cases",
+    "json-name-conformance/payload"
+   ],
+   "gaps": {
+    "rust": {
+     "state": "partly",
+     "why": "Four shared cases use routes that Rust does not have in full, with or without `@jsonName`: a GET query reads its input from the body, the routes of a whole table and of a many-to-many relationship answer only the members every kind has, and a report has no XML export.",
+     "instead": "Bind the query to POST, read a row through the route of its kind, and ask a report for CSV.",
+     "without": [
+      "json-name-conformance/doors/cases#file-xml",
+      "json-name-conformance/doors/cases#many-to-many-reply",
+      "json-name-conformance/doors/cases#operation-command",
+      "json-name-conformance/doors/cases#subtype-reply"
+     ]
+    }
+   }
+  },
+  {
    "id": "field-common-attrs",
    "capability": "Common field attributes",
    "cases": [
     "default-expression-conformance/expected",
     "field-input-conformance/expected",
-    "json-name-conformance/full-surface/cases",
-    "json-name-conformance/payload",
     "persistence-conformance/queries/auto-set-stamps",
     "persistence-conformance/queries/roundtrip-db-default"
    ],
@@ -739,7 +789,7 @@
    "gaps": {
     "rust": {
      "state": "partly",
-     "why": "The generated routes exist. The cases with an entity that extends another in one table are not run in Rust yet.",
+     "why": "The generated routes exist. A related row of a table with several kinds answers only the members every kind has, and those shared cases are not run in Rust yet.",
      "without": [
       "api-contract-conformance/m2m/scenarios/tph-m2m-abstract-mid-declared-traversal",
       "api-contract-conformance/m2m/scenarios/tph-m2m-base-declared-traversal",
@@ -4528,8 +4578,8 @@
     },
     "rust": {
      "state": "partly",
-     "why": "The generated store has no update or delete with a filter. The generated routes exist, and their shared cases are not run in Rust yet.",
-     "instead": "Update and delete the rows by key.",
+     "why": "The generated store has no update or delete with a filter. The routes of the whole table answer only the members every kind has. Their shared cases are not run in Rust yet.",
+     "instead": "Update and delete the rows by key. Read a row through the route of its kind to get every member.",
      "without": [
       "api-contract-conformance/tph/list-query/tph-list-14",
       "api-contract-conformance/tph/scenarios/tph-autoset-patch",

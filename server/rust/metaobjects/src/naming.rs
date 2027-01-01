@@ -576,7 +576,7 @@ const READ_ONLY_KINDS: [&str; 4] = ["view", "materializedView", "storedProc", "t
 /// A field's effective JSON wire name: its resolved `@jsonName` when set and non-blank,
 /// otherwise its model name (ADR-0079). This is the single place across the Rust port that
 /// reads `@jsonName` for JSON surfaces.
-pub fn field_json_name<'a>(tree: &'a Tree, field: NodeId) -> &'a str {
+pub fn field_json_name(tree: &Tree, field: NodeId) -> &str {
     // ADR-0039: resolving. A concrete field may inherit @jsonName via extends.
     match tree.attr(field, ATTR_JSON_NAME).and_then(|v| v.as_str()) {
         Some(s) if !s.trim().is_empty() => s,

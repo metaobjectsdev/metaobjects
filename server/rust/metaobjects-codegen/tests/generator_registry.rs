@@ -64,6 +64,30 @@ fn census_what_ships_is_what_the_registry_names_for_rust() {
     );
 }
 
+/// A generator whose files carry field names into or out of a program names the shared case that
+/// sends swapped names through it (`fixtures/json-name-conformance/doors/`), or says why none does.
+#[test]
+fn every_generator_names_its_json_name_case_or_says_why_it_has_none() {
+    let doors = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../fixtures/json-name-conformance/doors");
+    let mut cases = BTreeSet::new();
+    for file in ["cases.json", "screens.json", "language.json"] {
+        let read: Value =
+            serde_json::from_str(&std::fs::read_to_string(doors.join(file)).unwrap()).unwrap();
+        for case in read["cases"].as_array().unwrap() {
+            cases.insert(case["name"].as_str().unwrap().to_string());
+        }
+    }
+    for (name, entry) in expected(&registry()) {
+        let door = &entry["jsonDoor"];
+        let answered = match door.as_str() {
+            Some(case) => cases.contains(case),
+            None => door["none"].as_str().is_some_and(|why| !why.is_empty()),
+        };
+        assert!(answered, "{name}: its jsonDoor is {door}");
+    }
+}
+
 #[test]
 fn completeness_every_generator_ships_eject_source_in_run_order() {
     let registry = registry();
