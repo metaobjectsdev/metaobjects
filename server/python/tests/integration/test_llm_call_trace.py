@@ -43,6 +43,7 @@ CREATE TABLE llm_call (
   "inputTokens" integer,
   "outputTokens" integer,
   "costMinor" bigint,
+  "costMicros" bigint,
   "latencyMs" integer,
   "finishReason" varchar(64),
   "status" varchar(16),

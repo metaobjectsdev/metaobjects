@@ -1,0 +1,36 @@
+{
+  "cases": [
+    {
+      "name": "call-only-imported",
+      "description": "Imported API called via grant.api and not provided by any own app is skipped with one warning",
+      "files": [
+        "call-only-imported/vendor.json",
+        "call-only-imported/app.json"
+      ],
+      "importedPackages": ["vendor::chat"],
+      "expectedOperations": [],
+      "expectedSkippedApis": ["vendor::chat::VendorChatApi"]
+    },
+    {
+      "name": "shared-contract-imported",
+      "description": "Shared contract package imported by a server (provided by an own app, or not called via grant.api) keeps its routes",
+      "files": [
+        "shared-contract-imported/shared.json",
+        "shared-contract-imported/app.json"
+      ],
+      "importedPackages": ["shared::billing"],
+      "expectedOperations": ["charge", "listInvoices"],
+      "expectedSkippedApis": []
+    },
+    {
+      "name": "own-api-with-system",
+      "description": "API declared in own sources keeps its routes even when the model declares system.software and no @provides",
+      "files": [
+        "own-api-with-system/app.json"
+      ],
+      "importedPackages": [],
+      "expectedOperations": ["ping"],
+      "expectedSkippedApis": []
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "cases": [
+    {
+      "name": "sub_cent_preserved_in_micros",
+      "description": "$0.0015 keeps 1500 micros and derives 0 cents",
+      "input": { "costMicros": 1500, "costMinor": null },
+      "expect": { "costMicros": 1500, "costMinor": 0 }
+    },
+    {
+      "name": "below_half_cent_rounds_down",
+      "description": "$0.004999 keeps 4999 micros and derives 0 cents",
+      "input": { "costMicros": 4999, "costMinor": null },
+      "expect": { "costMicros": 4999, "costMinor": 0 }
+    },
+    {
+      "name": "half_cent_rounds_away_from_zero",
+      "description": "$0.005 keeps 5000 micros and derives 1 cent",
+      "input": { "costMicros": 5000, "costMinor": null },
+      "expect": { "costMicros": 5000, "costMinor": 1 }
+    },
+    {
+      "name": "multi_cent_half_rounds_away_from_zero",
+      "description": "$0.015 keeps 15000 micros and derives 2 cents (no banker's rounding divergence)",
+      "input": { "costMicros": 15000, "costMinor": null },
+      "expect": { "costMicros": 15000, "costMinor": 2 }
+    },
+    {
+      "name": "two_and_half_cents_rounds_away_from_zero",
+      "description": "$0.025 keeps 25000 micros and derives 3 cents",
+      "input": { "costMicros": 25000, "costMinor": null },
+      "expect": { "costMicros": 25000, "costMinor": 3 }
+    },
+    {
+      "name": "zero_cost",
+      "description": "Zero cost records 0 micros and 0 cents",
+      "input": { "costMicros": 0, "costMinor": null },
+      "expect": { "costMicros": 0, "costMinor": 0 }
+    },
+    {
+      "name": "legacy_minor_only",
+      "description": "Legacy caller passing only costMinor keeps costMinor and leaves costMicros null",
+      "input": { "costMicros": null, "costMinor": 12 },
+      "expect": { "costMicros": null, "costMinor": 12 }
+    },
+    {
+      "name": "both_absent",
+      "description": "Unknown cost leaves both null",
+      "input": { "costMicros": null, "costMinor": null },
+      "expect": { "costMicros": null, "costMinor": null }
+    },
+    {
+      "name": "both_agree",
+      "description": "Matching costMicros and costMinor are accepted",
+      "input": { "costMicros": 1500, "costMinor": 0 },
+      "expect": { "costMicros": 1500, "costMinor": 0 }
+    },
+    {
+      "name": "both_disagree_refused",
+      "description": "Conflicting costMicros and costMinor are refused",
+      "input": { "costMicros": 1500, "costMinor": 5 },
+      "expectError": true
+    }
+  ]
+}

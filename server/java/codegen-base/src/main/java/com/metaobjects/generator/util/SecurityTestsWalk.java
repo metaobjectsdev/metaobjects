@@ -201,7 +201,10 @@ public final class SecurityTestsWalk {
 
         // Declared operations (`api.operational` -> `operation.command` / `operation.query`)
         Set<String> seenOps = new HashSet<>();
+        Set<MetaData> callOnly = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        callOnly.addAll(OperationWalk.callOnlyApisOf(root));
         for (MetaData op : RulesCheck.modelOperations(root)) {
+            if (callOnly.contains(op.getParent())) continue;
             MetaData targetNode = Lifecycles.operationTarget(op);
             MetaObject target = targetNode instanceof MetaObject o ? o : null;
             if (targetNode != null && (target == null || !entityPaths.containsKey(target))) continue;

@@ -23,6 +23,7 @@ ADR-0039: every attribute read here resolves (``get_meta_attr``; Python ``attr()
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 import keyword
 import re
 from dataclasses import dataclass
@@ -39,6 +40,9 @@ from metaobjects.codegen.generators.tph_plan import is_tph_subtype, route_segmen
 from metaobjects.codegen.instance_artifacts import has_composite_key, has_item_route
 from metaobjects.codegen.runtime.shared_predicates import emits_router, is_read_only_routed
 from metaobjects.codegen.value_objects import pkg_of
+from metaobjects.library.library_sources import LIBRARY_MANIFESTS
+from metaobjects.loader.symbol_table import SymbolTable
+from metaobjects.validation_types import ReferenceFacet
 from metaobjects.meta.core.api.api_constants import (
     API_SUBTYPE_OPERATIONAL,
     BINDING_ATTR_METHOD,
@@ -67,6 +71,14 @@ from metaobjects.meta.core.relationship.relationship_constants import (
     RELATIONSHIP_ATTR_OBJECT_REF,
     RELATIONSHIP_ATTR_THROUGH,
 )
+from metaobjects.meta.core.systems.systems_constants import (
+    APP_ATTR_PROVIDES,
+    APP_ATTR_RUNS_AS,
+    GRANT_ATTR_API,
+    GRANT_SUBTYPE_API,
+    ROLE_ATTR_MEMBER_OF,
+)
+from metaobjects.meta.core.systems.systems_rules import is_own_top_level
 from metaobjects.meta.core.transition.lifecycle import (
     entity_lineage,
     operation_is_keyed,
@@ -81,11 +93,15 @@ from metaobjects.rules_check import rules_address
 from metaobjects.rules_settings import rules_settings_of
 from metaobjects.shared.base_types import (
     TYPE_API,
+    TYPE_APP,
     TYPE_BINDING,
     TYPE_FIELD,
+    TYPE_GRANT,
     TYPE_OBJECT,
     TYPE_OPERATION,
     TYPE_RELATIONSHIP,
+    TYPE_ROLE,
+    TYPE_SYSTEM,
 )
 
 
@@ -173,14 +189,115 @@ def operation_permission(op: MetaData) -> str | None:
     return op.name if pkg == "" else f"{pkg}.{op.name}"
 
 
-def packages_of(root: MetaData) -> list[OperationPackage]:
+def _library_packages() -> frozenset[str]:
+    pkgs: set[str] = set()
+    for manifest in LIBRARY_MANIFESTS.values():
+        for pkg in manifest.get("packages", ()):
+            if isinstance(pkg, str) and pkg:
+                pkgs.add(pkg)
+    return frozenset(pkgs)
+
+
+def _sys_ref_list(node: MetaData, attr: str) -> list[str]:
+    val = node.get_meta_attr(attr)  # ADR-0039: resolving
+    if isinstance(val, str):
+        return [val] if val else []
+    if isinstance(val, (list, tuple)):
+        return [v for v in val if isinstance(v, str) and v]
+    return []
+
+
+def _resolve_sys_ref(
+    table: SymbolTable, from_: MetaData, ref: str, target_type: str
+) -> MetaData | None:
+    top = top_level_node_of(from_)
+    found = table.lookup(from_, ref, ReferenceFacet(target_type), effective_package_of(top))
+    if found.ambiguous is not None or found.target is None:
+        return None
+    return found.target if found.target.type == target_type else None
+
+
+def call_only_apis_of(root: MetaData) -> list[MetaData]:
+    """Every ``api.operational`` in *root* that this project only calls, never serves:
+    (1) comes from an imported dependency or a shipped library package,
+    (2) no app in own sources names it in ``@provides``, AND
+    (3) at least one app in own sources runs as a role holding ``grant.api`` on it
+    (directly or via ``@memberOf`` groups)."""
+    lib_pkgs = _library_packages()
+    # ADR-0039 sanctioned own: root has no super chain, so own_children are all top-level nodes.
+    top_nodes = list(root.own_children())
+    own_systems = [
+        n for n in top_nodes if n.type == TYPE_SYSTEM and is_own_top_level(root, n)
+    ]
+    if not own_systems:
+        return []
+    table = SymbolTable.build(root)
+    provided_ids: set[int] = set()
+    called_ids: set[int] = set()
+    for system in own_systems:
+        for app in (c for c in system.children() if c.type == TYPE_APP):
+            for ref in _sys_ref_list(app, APP_ATTR_PROVIDES):
+                api = _resolve_sys_ref(table, app, ref, TYPE_API)
+                if api is not None:
+                    provided_ids.add(id(api))
+            for role_ref in _sys_ref_list(app, APP_ATTR_RUNS_AS):
+                role = _resolve_sys_ref(table, app, role_ref, TYPE_ROLE)
+                if role is None:
+                    continue
+                queue = [role]
+                seen_roles: set[int] = set()
+                while queue:
+                    cur = queue.pop()
+                    if id(cur) in seen_roles:
+                        continue
+                    seen_roles.add(id(cur))
+                    for child in cur.children():
+                        if child.type == TYPE_GRANT and child.sub_type == GRANT_SUBTYPE_API:
+                            for api_ref in _sys_ref_list(child, GRANT_ATTR_API):
+                                api = _resolve_sys_ref(table, child, api_ref, TYPE_API)
+                                if api is not None:
+                                    called_ids.add(id(api))
+                    for grp_ref in _sys_ref_list(cur, ROLE_ATTR_MEMBER_OF):
+                        grp = _resolve_sys_ref(table, cur, grp_ref, TYPE_ROLE)
+                        if grp is not None:
+                            queue.append(grp)
+    out: list[MetaData] = []
+    for node in top_nodes:
+        if node.type != TYPE_API or node.sub_type != API_SUBTYPE_OPERATIONAL:
+            continue
+        is_external_pkg = not is_own_top_level(root, node) or effective_package_of(node) in lib_pkgs
+        if is_external_pkg and id(node) in called_ids and id(node) not in provided_ids:
+            out.append(node)
+    return out
+
+
+def packages_of(
+    root: MetaData,
+    *,
+    warn: Callable[[str], None] | None = None,
+) -> list[OperationPackage]:
     """The packages with a covered operation, sorted by package. Raises
     :class:`OperationWalkError` for an operation the Python shells cannot serve faithfully (see
-    the module comment), and for two operations mounted on one method and path."""
+    the module comment), and for two operations mounted on one method and path.
+
+    Call-only APIs (imported or library ``api.operational`` called via ``grant.api`` and not in
+    any own app's ``@provides``) are skipped with one warning line naming the API and why."""
     by_package: dict[str, list[Operation]] = {}
     seen: set[tuple[str, str]] = set()
     require_names = rules_settings_of(root).permission_names == "require"
+    call_only = {id(api): api for api in call_only_apis_of(root)}
+    warned_apis: set[int] = set()
     for op in model_operations(root):
+        api = op.parent
+        if api is not None and id(api) in call_only:
+            if warn is not None and id(api) not in warned_apis:
+                warned_apis.add(id(api))
+                warn(
+                    f'Skipping routes and service for call-only API "{api.resolution_key()}": '
+                    "declared in an imported or library package, called via grant.api, "
+                    "and not in any own app's @provides."
+                )
+            continue
         target_node = operation_target(op)
         target = target_node if isinstance(target_node, MetaObject) else None
         # As in TypeScript: an operation on an entity the routes do not serve by a single key

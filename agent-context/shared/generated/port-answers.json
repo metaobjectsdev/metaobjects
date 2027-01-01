@@ -1933,25 +1933,26 @@
   },
   {
    "id": "trace-helper",
-   "capability": "Typed LLM call trace helpers",
+   "capability": "Typed LLM call trace helpers and cost recording",
    "cases": [
+    "ai-cost-conformance",
     "own/trace-helper"
    ],
    "gaps": {
     "csharp": {
      "state": "missing",
-     "why": "No function that records a model call is written.",
-     "instead": "Write one small function that saves each call to your trace entity."
+     "why": "No LLM call recorder or trace-helper function is written.",
+     "instead": "Write one small function that saves each call to your trace entity (summing costMicros for spend totals)."
     },
     "kotlin": {
      "state": "missing",
-     "why": "No function that records a model call is written.",
-     "instead": "Write one small function that saves each call to your trace entity."
+     "why": "No LLM call recorder or trace-helper function is written.",
+     "instead": "Write one small function that saves each call to your trace entity (summing costMicros for spend totals)."
     },
     "rust": {
      "state": "missing",
-     "why": "No function that records a model call is written.",
-     "instead": "Write one small function that saves each call to your trace entity."
+     "why": "No LLM call recorder or trace-helper function is written.",
+     "instead": "Write one small function that saves each call to your trace entity (summing costMicros for spend totals)."
     }
    },
    "ungenerated": [
@@ -2134,7 +2135,8 @@
     "api-contract-conformance/operations/scenarios/keyed-query",
     "api-contract-conformance/operations/scenarios/public-query-derived-path",
     "api-contract-conformance/operations/scenarios/query-input-from-query-string",
-    "api-contract-conformance/operations/scenarios/secret-left-out"
+    "api-contract-conformance/operations/scenarios/secret-left-out",
+    "call-only-api-conformance"
    ],
    "gaps": {
     "rust": {

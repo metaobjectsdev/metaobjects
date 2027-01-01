@@ -40,6 +40,7 @@ public final class LlmTraceRowBuilder {
     static final String F_INPUT_TOKENS   = "inputTokens";
     static final String F_OUTPUT_TOKENS  = "outputTokens";
     static final String F_COST_MINOR     = "costMinor";
+    static final String F_COST_MICROS    = "costMicros";
     static final String F_LATENCY_MS     = "latencyMs";
     static final String F_FINISH_REASON  = "finishReason";
     static final String F_STATUS         = "status";
@@ -54,13 +55,42 @@ public final class LlmTraceRowBuilder {
     private LlmTraceRowBuilder() {}
 
     /**
+     * Convert integer USD millionths ({@code costMicros}) to integer USD cents ({@code costMinor}),
+     * rounding half away from zero (1 cent = 10,000 micros). Uses integer arithmetic so every
+     * language port agrees on tie values (e.g. 5000 -&gt; 1, 15000 -&gt; 2, 25000 -&gt; 3).
+     */
+    public static long costMicrosToMinor(long costMicros) {
+        return costMicros >= 0L ? (costMicros + 5000L) / 10000L : -((-costMicros + 5000L) / 10000L);
+    }
+
+    /**
      * Build a base trace row for {@code input} as an instance of {@code traceMo}.
+     *
+     * <p>When {@code costMicros} is provided, {@code costMinor} is derived from it via
+     * {@link #costMicrosToMinor(long)} so the two columns never disagree; supplying both with
+     * conflicting values throws {@link IllegalArgumentException}. Sum {@code costMicros} for
+     * spend totals.</p>
      *
      * @param traceMo the trace entity MetaObject (extends LlmCallBase)
      * @param input   the call fields
-     * @return a populated {@link ValueObject} with the 18 base fields set
+     * @return a populated {@link ValueObject} with the 19 base fields set
      */
     public static ValueObject buildLlmCallRow(MetaObject traceMo, LlmCallInput input) {
+        Long costMicros = input.costMicros();
+        Long costMinor;
+        if (costMicros != null) {
+            long derived = costMicrosToMinor(costMicros);
+            if (input.costMinor() != null && input.costMinor().longValue() != derived) {
+                throw new IllegalArgumentException(
+                    "conflicting LLM call cost: costMicros=" + costMicros
+                        + " rounds to costMinor=" + derived
+                        + ", but costMinor=" + input.costMinor() + " was supplied");
+            }
+            costMinor = derived;
+        } else {
+            costMinor = input.costMinor();
+        }
+
         ValueObject row = (ValueObject) traceMo.newInstance();
 
         setString(traceMo, row, F_TRACE_ID,       input.traceId());
@@ -73,7 +103,8 @@ public final class LlmTraceRowBuilder {
         setString(traceMo, row, F_RESPONSE_MODEL, input.responseModel());
         setInt(traceMo,    row, F_INPUT_TOKENS,   input.inputTokens());
         setInt(traceMo,    row, F_OUTPUT_TOKENS,  input.outputTokens());
-        setLong(traceMo,   row, F_COST_MINOR,     input.costMinor());
+        setLong(traceMo,   row, F_COST_MINOR,     costMinor);
+        setLong(traceMo,   row, F_COST_MICROS,    costMicros);
         setInt(traceMo,    row, F_LATENCY_MS,     input.latencyMs());
         setString(traceMo, row, F_FINISH_REASON,  input.finishReason());
         setString(traceMo, row, F_STATUS,         input.status());
