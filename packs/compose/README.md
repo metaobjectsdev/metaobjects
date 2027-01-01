@@ -6,7 +6,7 @@ system that starts the system's relational databases (PostgreSQL) and key-value 
 declares its volumes, runs each process of its apps, and sets up each role, user and password from the grants.
 TypeScript only (ADR-0069). It registers no vocabulary of its own.
 
-**Install.** `npm install --save-dev @metaobjectsdev/cli @metaobjectsdev/pack-delivery @metaobjectsdev/pack-compose`. Generating needs
+**Install.** `npm install --save-dev @metaobjectsdev/cli @metaobjectsdev/pack-config @metaobjectsdev/pack-delivery @metaobjectsdev/pack-compose`. Generating needs
 Node.js, whatever language your app is written in; what it writes does not. Start with
 [Generate a deployment](../../docs/features/deployments.md), a complete example.
 
