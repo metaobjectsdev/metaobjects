@@ -192,7 +192,7 @@ public static class InitCommand
         if (sources.Count > 0)
         {
             var defaultFull = Path.GetFullPath(Path.Combine(root, NeutralConfig.DefaultMetadataDir));
-            if (!sources.Any(sp => sp.TryGetValue("path", out var p) && Path.GetFullPath(Path.Combine(root, p)) == defaultFull))
+            if (!sources.Any(sp => sp.TryGetValue("path", out var p) && Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(root, p))) == defaultFull))
                 return null;
         }
         return Path.Combine(root, NeutralConfig.DefaultMetadataDir);

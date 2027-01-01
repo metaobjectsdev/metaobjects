@@ -41,6 +41,19 @@ public sealed class InitMetadataFolderTests : IDisposable
     }
 
     [Fact]
+    public void A_config_naming_the_default_folder_with_a_trailing_slash_still_gets_the_folder()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, ".metaobjects"));
+        File.WriteAllText(
+            Path.Combine(_root, ".metaobjects", "config.json"),
+            """{ "schema_version": 1, "sources": [ { "path": "metaobjects/" } ] }""");
+
+        InitCommand.Run(_root);
+
+        Assert.True(Directory.Exists(MetaDir), "metaobjects/ is the default folder, so init must create it");
+    }
+
+    [Fact]
     public void A_project_whose_config_names_another_metadata_folder_gets_no_second_folder()
     {
         Directory.CreateDirectory(Path.Combine(_root, ".metaobjects"));

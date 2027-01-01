@@ -166,18 +166,6 @@ static int RunGen(string[] rest)
         : Directory.GetCurrentDirectory();
     if (RequireGeneratorList(projectRoot, "dotnet meta gen") is { } refused) return refused;
 
-    // A missing metadata folder is the first-run trap: `dotnet meta init` used to leave it
-    // unmade, and gen answered a bare `ERR_UNKNOWN` (an explicit <metadataDir> that is not
-    // there) or the ladder's message without the folder's full path (the default folder).
-    // Name the folder and how to make it HERE, before the hand-off, keeping the code the run
-    // would have produced. Every other resolution refusal keeps the codegen project's own
-    // message — this only speaks for the folder that is not there.
-    if (MissingMetadataFolder(projectRoot, metadataDir) is { } missing)
-    {
-        Console.Error.WriteLine(missing);
-        return 2;
-    }
-
     // Advisory: owned copies identical to the shipped generators carry nothing of the adopter's.
     // One line on stderr, free when there are none; never changes the exit code.
     try { if (OwnedCopy.IdenticalNotice(projectRoot) is { } notice) Console.Error.WriteLine(notice); }
@@ -212,44 +200,6 @@ static int? RequireGeneratorList(string projectRoot, string command)
     }
     return null;
 }
-
-// The refusal for a gen run whose metadata folder is not there, or null when the folder the
-// run would use exists — or the project has declared sources of its own, in which case the
-// ladder's own refusal (several sources, an unresolved source, a malformed config) belongs to
-// the codegen project and is left to it. `code` is the one this run would have produced for
-// the shape: ERR_COLLECTION_NOT_FOUND from the ladder's default-folder lookup, ERR_UNKNOWN
-// from the loader for an explicit <metadataDir> that is not there. No new code is invented.
-static string? MissingMetadataFolder(string projectRoot, string? metadataDir)
-{
-    try
-    {
-        var resolved = MetadataLocation.Resolve(metadataDir, Directory.GetCurrentDirectory());
-        // An explicit <metadataDir> is taken as given and Resolution does not prove it exists;
-        // the default and declared-source branches do prove theirs, so this fires only for an
-        // explicit directory that is simply not there.
-        if (Directory.Exists(resolved.Directory) || File.Exists(resolved.Directory)) return null;
-        return MissingMetadataFolderRefusal(MetaObjects.ErrorCode.ERR_UNKNOWN, resolved.Directory);
-    }
-    catch (MetaObjects.MetaModelException e) when (e.Code == MetaObjects.ErrorCode.ERR_COLLECTION_NOT_FOUND)
-    {
-        // No sources declared and the default folder is absent.
-        return MissingMetadataFolderRefusal(
-            MetaObjects.ErrorCode.ERR_COLLECTION_NOT_FOUND, Path.Combine(projectRoot, NeutralConfig.DefaultMetadataDir));
-    }
-    catch (MetaObjects.MetaModelException)
-    {
-        return null; // a malformed config or an unresolved source: the hand-off's own message
-    }
-    catch (MetadataLocationException)
-    {
-        return null; // several sources, or a file source: the hand-off's own message
-    }
-}
-
-static string MissingMetadataFolderRefusal(MetaObjects.ErrorCode code, string directory) =>
-    $"error: {code}: the metadata directory {Path.GetFullPath(directory)} does not exist. " +
-    "Run `dotnet meta init` to create it, or declare \"sources\" in .metaobjects/config.json " +
-    "to point at the directory that holds the metadata.";
 
 // `dotnet meta docs` was removed in 1.1.0 (ADR-0034 Amendment 9). It prints the line that names
 // the gen command and the migration section, and exits 2.
