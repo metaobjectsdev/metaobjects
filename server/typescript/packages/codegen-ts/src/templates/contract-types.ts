@@ -15,7 +15,8 @@ import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
 import type { RenderContext } from "../render-context.js";
 import { toPascalCase } from "../naming.js";
 import { isProjection } from "../projection/projection-detector.js";
-import { writeEnumTypeAliases } from "./inferred-types.js";
+import { isSourcelessEntity } from "../source-detect.js";
+import { writeEnumTypeAliases, writeValueObjectInterface } from "./inferred-types.js";
 import {
   primaryIdentityFieldNames,
   writeOperationProvidedInputSchema,
@@ -47,12 +48,12 @@ export function renderObjectContract(obj: MetaObject, ctx: RenderContext): strin
     `// ${GENERATED_HEADER} — ${GENERATED_EDIT_NOTE}`,
     `// Source metadata: ${name} (${obj.fqn()}) — contract types, no persistence mapping`,
   );
-  const z = w.use("z", "zod");
   const pkg = effectivePackage(obj);
   const subtypes = tphConcreteSubtypes(obj, ctx.loadedRoot);
   if (subtypes.length > 0) {
     // A TPH base: a row is one of its subtypes, told apart by the discriminator.
     // A subtype shares its base's table, so it shares its base's package and directory.
+    const z = w.use("z", "zod");
     const from = (s: MetaObject) => withExtIfRelative(`./${s.name}${CONTRACT_FILE_SUFFIX.replace(/\.ts$/, "")}`, ctx.extStyle);
     const schemas = subtypes.map((s) => w.use(`${s.name}Schema`, from(s)));
     const types = subtypes.map((s) => w.useType(s.name, from(s)));
@@ -60,9 +61,16 @@ export function renderObjectContract(obj: MetaObject, ctx: RenderContext): strin
     w.line(`export type ${name} = ${types.join(" | ")};`);
   } else if (isTphSubtype(obj)) {
     // A TPH subtype: the discriminator pinned, and a column only some subtypes have nullable.
+    const z = w.use("z", "zod");
     writeTphSubtypeReadSchema(w, obj, ctx);
     w.line(`export type ${name} = ${z}.infer<typeof ${name}Schema>;`);
+  } else if (isSourcelessEntity(obj)) {
+    // A sourceless entity (primary identity, no source.rdb): no SQL row shape, so emit the
+    // value-object interface (matching value-object-file.ts and plain-contracts.ts) plus its
+    // create and update schemas below.
+    writeValueObjectInterface(w, obj, ctx);
   } else {
+    const z = w.use("z", "zod");
     writeViewReadZodObject(
       w,
       obj.fields(),
