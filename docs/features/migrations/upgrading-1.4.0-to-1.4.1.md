@@ -93,7 +93,8 @@ reach it through `grant.api`. The next `gen` removes the routes and services it 
 before. The client is still written.
 
 **Fix:** nothing, if you only call the API. If your application serves it, name the API in `@provides`
-of your `app`.
+of your `app`. An owned copy of `service`, `service-routes` or `service-routes-hono` (TypeScript)
+keeps writing these files until you eject it again.
 
 ### More names files
 
@@ -176,6 +177,8 @@ the text they had.
 ### Files of the timers library
 
 **Message:** `meta gen` removes `metaobjects/timers/service/*` and `metaobjects/timers/transport/*`.
+An owned copy of `service`, `service-routes` or `service-routes-hono` keeps writing them until you
+eject it again.
 
 **Who it concerns:** projects with `"timers"` in `libraries`. Nothing used these files: `GET /timers`
 comes from `@metaobjectsdev/runtime-ts`.
