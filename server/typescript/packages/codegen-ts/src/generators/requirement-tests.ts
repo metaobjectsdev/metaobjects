@@ -243,5 +243,12 @@ export function requirementTests(opts: RequirementTestsOpts = {}): Generator {
       ? { keep: true }
       : opts.forceOrphanDelete === true && { force: true }),
   };
+  // The stubs are the one generated file a person is TOLD to edit — the default
+  // renderer's own header says "the BODY below is yours" — while `meta init`
+  // writes `verify.handEdits: "fail"`. Without the declaration the first
+  // filled-in stub failed `meta verify --codegen`, convicting the person of
+  // doing what the file instructed. The declaration is the generator's, so the
+  // exemption follows the stubs wherever `target` or `path` puts them.
+  generator.handFilled = true;
   return generator;
 }
