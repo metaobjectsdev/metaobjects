@@ -722,7 +722,7 @@ public class RoutesGenerator : PerEntityGenerator
         w.Line($"var withCount = qs.TryGetValue(\"withCount\", out var wc) && (wc == \"1\" || string.Equals(wc, \"true\", {Fx}System.StringComparison.OrdinalIgnoreCase));");
         w.Line($"if (!withCount && !listQuery.WithMore && !__wantNext) return {OkResult("rows", credentials)};");
         w.Line($"long? __total = withCount ? await EfCoreFilterDispatch.Apply({totalSourceExpr}, listQuery, {allowlist}.Rules{fm}).CountAsync() : null;");
-        w.Line($"string? __next = __wantNext ? (__hasMore && rows.Count > 0 ? ListMarker.Encode(rows[^1], __effectiveSort) : null) : null;");
+        w.Line($"string? __next = __wantNext ? (__hasMore && rows.Count > 0 ? ListMarker.Encode(rows[^1], __effectiveSort{fm}) : null) : null;");
         w.Line("var __pageBody = ListMarker.PageBody(rows, __total, listQuery.WithMore ? __hasMore : null, __wantNext, __next);");
         w.Line($"return {OkResult("__pageBody", credentials, envelope: true)};");
     }
@@ -892,12 +892,13 @@ public class RoutesGenerator : PerEntityGenerator
     protected virtual void WriteApplySort(CsWriter w, StandardRoutesPlan p)
     {
         var readCls = p.ReadCls;
+        var fm = FilterMapArg($"{p.Cls}FilterAllowlist", p.Entity, p.Ctx.Config);
         var hasTextSortCase = InstanceArtifacts.DeclaredEntityTextSortCases(p.Entity).Count > 0;
         var extraParams = (p.SqliteSort ? ", bool sqlite" : "") + (hasTextSortCase ? ", string? providerName = null" : "");
         var extraArgs = (p.SqliteSort ? ", sqlite: sqlite" : "") + (hasTextSortCase ? ", providerName: providerName" : "");
         w.Line($"private static IQueryable<{readCls}> ApplySort{p.Cls}(IQueryable<{readCls}> q, {Fx}System.Collections.Generic.IReadOnlyList<ListSort> effectiveSort{extraParams}) =>");
         using (w.Hanging())
-            w.Line($"EfCoreFilterDispatch.ApplySort(q, effectiveSort, NonNullProps{extraArgs});");
+            w.Line($"EfCoreFilterDispatch.ApplySort(q, effectiveSort, NonNullProps{fm}{extraArgs});");
     }
 
     // F22 — the write verbs on a read-only projection, each answering the cross-port
@@ -1190,12 +1191,13 @@ public class RoutesGenerator : PerEntityGenerator
     /// <summary>The polymorphic sort dispatch over the base's scalar columns.</summary>
     protected virtual void WriteTphApplySort(CsWriter w, TphRoutesPlan p)
     {
+        var fmB = FilterMapArg($"{p.BaseCls}FilterAllowlist", p.BaseEntity, p.Ctx.Config);
         var hasTextCase = InstanceArtifacts.DeclaredEntityTextSortCases(p.BaseEntity).Count > 0;
         var extraParam = hasTextCase ? ", string? providerName = null" : "";
         var extraArg = hasTextCase ? ", providerName: providerName" : "";
         w.Line($"private static IQueryable<{p.BaseCls}> ApplySort(IQueryable<{p.BaseCls}> q, {Fx}System.Collections.Generic.IReadOnlyList<ListSort> effectiveSort{extraParam}) =>");
         using (w.Hanging())
-            w.Line($"EfCoreFilterDispatch.ApplySort(q, effectiveSort, NonNullProps{extraArg});");
+            w.Line($"EfCoreFilterDispatch.ApplySort(q, effectiveSort, NonNullProps{fmB}{extraArg});");
     }
 
     // FR-036 #4 — the wire keys of the @required fields whose keys must be PRESENT (and
@@ -1691,7 +1693,7 @@ public class RoutesGenerator : PerEntityGenerator
             w.Open("{");
             w.Line($"if (!ListMarker.TryDecode(listQuery.After, __effectiveSort, {nonNullPropsExpr}, out var __afterValues, out var __markerErr))");
             using (w.Hanging()) w.Line("return Results.BadRequest(__markerErr!.Body());");
-            w.Line($"if (!EfCoreFilterDispatch.TryApplyKeyset(q, __effectiveSort, __afterValues, {nonNullPropsExpr}, listQuery.After, out q, out var __keysetErr, model: db.Model{providerArg}))");
+            w.Line($"if (!EfCoreFilterDispatch.TryApplyKeyset(q, __effectiveSort, __afterValues, {nonNullPropsExpr}, listQuery.After, out q, out var __keysetErr{fm}, model: db.Model{providerArg}))");
             using (w.Hanging()) w.Line("return Results.BadRequest(__keysetErr!.Body());");
             w.Close("}");
         }
@@ -2431,7 +2433,7 @@ public class RoutesGenerator : PerEntityGenerator
         var subTextCases = InstanceArtifacts.DeclaredEntityTextSortCases(st.Entity);
         var subProviderArg = subTextCases.Count > 0 ? ", providerName: db.Database.ProviderName" : "";
         WriteListQuery(w, subType, subAllowlist, fmS, $"{subCls}SortRules", "IdentityProps", $"{subCls}NonNullProps",
-            $"EfCoreFilterDispatch.ApplySort(q, __effectiveSort, {subCls}NonNullProps{subProviderArg})", hasIdentity: true,
+            $"EfCoreFilterDispatch.ApplySort(q, __effectiveSort, {subCls}NonNullProps{fmS}{subProviderArg})", hasIdentity: true,
             servesExport: exportMaxRows is not null, providerArg: subProviderArg);
         if (exported && exportMaxRows is { } cap)
             WriteEntityCsvExportBranch(w, subExport, seg, cap);

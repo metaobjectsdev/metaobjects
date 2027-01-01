@@ -827,6 +827,10 @@ public class JsonNameConformanceTests
 
         var sorted = EfCoreFilterDispatch.ApplySort(rows, effectiveSort).ToList();
         Assert.Equal(["alpha", "beta"], sorted.Select(r => r.B).ToArray());
+        // The sort names a property, so a field of the same spelling does not redirect it.
+        var byField = new Dictionary<string, string> { ["B"] = "A" };
+        Assert.Equal(["alpha", "beta"],
+            EfCoreFilterDispatch.ApplySort(rows, effectiveSort, propertyByField: byField).Select(r => r.B).ToArray());
 
         var marker = ListMarker.Encode(sorted[0], effectiveSort);
         var nonNull = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Id", "A", "B" };
