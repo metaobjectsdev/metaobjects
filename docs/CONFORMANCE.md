@@ -1,6 +1,6 @@
 # Conformance coverage
 
-The MetaObjects standard ships **65 shared conformance corpora** under
+The MetaObjects standard ships **66 shared conformance corpora** under
 [`fixtures/`](../fixtures/). Every port runs every corpus that is *applicable to
 it* and asserts the same expected behaviour against the same fixtures. **This page
 is the inverse index**: fixture → feature doc, and which language passes what, and it is the
