@@ -139,6 +139,11 @@ VERIFY FLAGS (ADR-0021 D2 — explicit subverbs; combine any; exit 1 on ANY drif
                         and compares the fixed rows in rows/ with the database.
                         Supports: file:, libsql:, postgres:, postgresql:. Omit to skip.
                         D1 has no URL — use --dialect d1 / --d1 <binding> instead.
+  --db-from-env         The same check with the address from DATABASE_URL instead of
+                        --db, so the password stays out of the process list. Refused
+                        beside --db and with --dialect d1; needs DATABASE_URL set.
+                        'meta migrate' reads DATABASE_URL by itself; verify reads it
+                        only with this flag.
   --shadow-db <url>     Postgres: a scratch database to apply the expected schema to, so CHECKs,
                         index expressions and defaults are compared in Postgres's own spelling.
                         Default: CREATE DATABASE on the --db server (dropped afterwards), else the
@@ -416,6 +421,11 @@ FLAGS:
   --db <url>            Schema drift — live DB URL enables the schema-drift gate.
                         Supports: file:, libsql:, postgres:, postgresql:
                         D1 has no URL — use --dialect d1 / --d1 <binding> instead.
+  --db-from-env         The same check with the address from DATABASE_URL instead of
+                        --db, so the password stays out of the process list. Refused
+                        beside --db and with --dialect d1; needs DATABASE_URL set.
+                        'meta migrate' reads DATABASE_URL by itself; verify reads it
+                        only with this flag.
   --shadow-db <url>     Postgres: a scratch database to apply the expected schema to, so CHECKs,
                         index expressions and defaults are compared in Postgres's own spelling.
                         Default: CREATE DATABASE on the --db server (dropped afterwards), else the

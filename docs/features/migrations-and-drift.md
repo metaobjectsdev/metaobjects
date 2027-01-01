@@ -1017,6 +1017,11 @@ ports reject `--db` (C#, Python, Rust and the Maven goal exit 2 or fail with a p
 TypeScript CLI); the live-DB-schema `metaobjects:verify` goal was removed along with the
 runtime auto-create validator.
 
+**The address from the environment.** `meta verify --db-from-env` runs the same check with the
+address in `DATABASE_URL`, so the password stays out of the process list. `meta migrate` reads
+`DATABASE_URL` by itself; `meta verify` reads it only with `--db-from-env`, so a verify that was
+not asked for a database does not check one just because the variable is set.
+
 ### `meta verify --db` — roles, grants, schema owners and `MAINTAIN`
 
 When the model describes its database (ADR-0070), `meta verify --db` on Postgres also compares the
