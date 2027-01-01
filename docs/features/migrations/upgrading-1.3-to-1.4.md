@@ -7,6 +7,7 @@ behavior you see, who it affects, and the fix.
 
 If your project is still on `1.0.x`–`1.2.x`, follow [upgrading-1.0-to-1.1.md](upgrading-1.0-to-1.1.md)
 and [owned-generators-1.2-to-1.3.md](owned-generators-1.2-to-1.3.md) first, then continue here.
+After this page, continue with [Upgrading from 1.4.0 to 1.4.1](upgrading-1.4.0-to-1.4.1.md).
 
 `1.4.0` moves `metamodelVersion` from `1.3` to `1.4`. Most new features are opt-in, but several
 loader checks, HTTP contracts, generated helper signatures, and migration rules changed. Read the
