@@ -24,6 +24,7 @@ import {
 } from "../column-mapper.js";
 import { tableNameFromEntity } from "../naming.js";
 import { dialectModule } from "../dialect-module.js";
+import { mapTypeExpression, recordNameShadowed } from "../record-shadow.js";
 import {
   namesRef, physicalNameExpr, sourceSchemaExpr, indexNameExpr, columnExpr,
 } from "../names.js";
@@ -983,9 +984,14 @@ function renderColumn(
       dollarTypeSegment = ref.array ? frag(".$type<", refSym, "[]>()") : frag(".$type<", refSym, ">()");
     } else {
       // field.map → Record<string, V>; V is a scalar or a hoisted value-object.
+      // A module for an object named `Record` carries a local `Record` that shadows
+      // the built-in utility (TS2315), so it emits the identical index signature.
+      const shadowed = recordNameShadowed(currentEntityName);
       dollarTypeSegment = "scalar" in ref.value
-        ? `.$type<Record<string, ${ref.value.scalar}>>()`
-        : frag(".$type<Record<string, ", voSym(ref.value.objectRef), ">>()");
+        ? `.$type<${mapTypeExpression(ref.value.scalar, shadowed)}>()`
+        : shadowed
+          ? frag(".$type<{ [key: string]: ", voSym(ref.value.objectRef), " }>()")
+          : frag(".$type<Record<string, ", voSym(ref.value.objectRef), ">>()");
     }
   }
 
