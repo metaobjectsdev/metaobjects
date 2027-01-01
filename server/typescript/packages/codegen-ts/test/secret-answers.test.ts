@@ -99,6 +99,31 @@ describe("a @secret inside a value object is refused where it would be sent", ()
   });
 });
 
+test("a declared operation answering a subtype is judged on that subtype's own row", async () => {
+  const source = { "source.rdb": { "@table": "people" } };
+  const root = await load(
+    value("Contact", secret("pin")),
+    {
+      "object.entity": {
+        name: "Person",
+        "@discriminator": "kind",
+        children: [
+          source,
+          { "field.long": { name: "id" } },
+          { "field.enum": { name: "kind", "@values": ["A", "B"] } },
+          { "identity.primary": { name: "pk", "@fields": ["id"] } },
+        ],
+      },
+    },
+    { "object.entity": { name: "A", extends: "Person", "@discriminatorValue": "A", children: [] } },
+    { "object.entity": { name: "B", extends: "Person", "@discriminatorValue": "B", children: [held("contact", "Contact")] } },
+    query("findA", "A"),
+  );
+  const filter = (o: { name: string }) => o.name === "A";
+  const files = await gen(root, entityFile(), contractTypes(), serviceFile({ filter }), serviceRoutesFile({ filter }));
+  expect(Object.keys(files).length).toBeGreaterThan(0);
+});
+
 describe("a declared operation's answer", () => {
   const account = entity("Account", text("name"), secret("apiKey"));
   for (const [generator, wired] of SERVICE_SENDERS) {

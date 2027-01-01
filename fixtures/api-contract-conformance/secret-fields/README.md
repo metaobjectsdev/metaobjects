@@ -40,7 +40,9 @@ The model is one `Account`:
   secret whichever subtype is addressed. The allowlists of the base and of every subtype are built
   without it, whichever subtype is declared first. `tph/` pins this: `approver` is a plain
   `@filterable`, `@sortable` column on `CouponAuth` and a `view.password` (the deprecated mark) on `PermitAuth`, and a
-  filter or sort naming it is a 400 on the base route and on both subtypes' routes.
+  filter or sort naming it is a 400 on the base route and on both subtypes' routes. A read
+  route never returns it either: the base's GET one and each subtype's GET one answer without
+  the marked key on any row, `null` or not (`read-omits-sibling-credential.yaml`).
 - **`@formExclude` alone does not hide a field.** It says how the field is written, and the
   field is still part of the resource.
 - The application still writes these fields through its own code (the generated queries, the
@@ -68,7 +70,8 @@ secret-fields/tph/                    # the TPH sibling-credential case (the tph
 ├── meta.json                         # Auth + Bridge/Coupon/Permit; `approver` plain on CouponAuth, credential on PermitAuth
 ├── seed.json                         # the tph/ corpus's three rows
 └── scenarios/
-    └── tph-sibling-credential.yaml   # filter or sort on approver is a 400 on the base, coupon and permit routes
+    ├── tph-sibling-credential.yaml   # filter or sort on approver is a 400 on the base, coupon and permit routes
+    └── read-omits-sibling-credential.yaml  # row+absent: approver is absent from the base GET one and every subtype GET one
 ```
 
 `tph/` runs through each port's TPH generated-lane harness (the same one as the `tph/` corpus, pointed at

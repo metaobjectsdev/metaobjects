@@ -23,7 +23,8 @@ import {
 //
 //   fixtures/jinja-render-conformance/<case>/  meta.json { format, note }, template.jinja,
 //     partials/<name>.jinja (as `partials/<name>`), payload.json, and expected.txt
-//     (byte-identical) or expected-error.txt (the exact error message).
+//     (byte-identical), expected-error.txt (the exact error message) or
+//     expected-error-contains.txt (the engine words the error: each line is in the message).
 //   fixtures/jinja-verify-conformance/<case>/  payload.json (the FIELD TREE), template.jinja,
 //     partials/, options.json { requiredSlots?, requiredTags?, provider? }, and
 //     expected-drift.json (a sorted multiset). An ERR_TEMPLATE_SYNTAX path is the engine's
@@ -76,6 +77,13 @@ describe("jinja-render-conformance corpus", () => {
         });
       if (existsSync(join(dir, "expected-error.txt"))) {
         expect(run).toThrow(read(dir, "expected-error.txt").replace(/\n$/, ""));
+        proveCase(`jinja-render-conformance/${name}`);
+        return;
+      }
+      if (existsSync(join(dir, "expected-error-contains.txt"))) {
+        for (const part of read(dir, "expected-error-contains.txt").trim().split("\n")) {
+          expect(run).toThrow(part);
+        }
         proveCase(`jinja-render-conformance/${name}`);
         return;
       }

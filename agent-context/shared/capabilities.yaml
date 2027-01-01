@@ -1853,6 +1853,7 @@ rows:
         state: partly
         why: 'The case with an entity that extends another in one table is not run in Rust yet.'
         without:
+          - 'api-contract-conformance/secret-fields/tph/scenarios/read-omits-sibling-credential'
           - 'api-contract-conformance/secret-fields/tph/scenarios/tph-sibling-credential'
     section: security
     evidence: [fixtures/api-contract-conformance]

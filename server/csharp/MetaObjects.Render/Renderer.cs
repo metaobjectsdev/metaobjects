@@ -254,7 +254,8 @@ public static class Renderer
     {
         if (ctx is System.Dynamic.IDynamicMetaObjectProvider)
         {
-            value = DynamicMember(ctx, key, false);
+            value = DynamicMember(ctx, key, false)
+                ?? (DeclaredMembers.Find(ctx.GetType(), key) is { } own ? DeclaredMembers.Read(own, ctx) : null);
             return true;
         }
         if (PayloadAccessors.TryLookup(ctx, key, out value)) return true;
@@ -313,9 +314,6 @@ public static class Renderer
         return sb.ToString();
     }
 
-    private static readonly RendererSettingsDefaults.ValueGetterDelegate ObjectMember =
-        RendererSettingsDefaults.DefaultValueGetters()[typeof(object)];
-
     private static object? DictionaryGetter(object value, string key, bool ignoreCase)
     {
         if (key.IndexOf(PathSeparator) >= 0) return null; // WholePathGetter resolves dotted paths
@@ -345,9 +343,11 @@ public static class Renderer
         return TryArrayIndex(key, list.Count, out int index) ? list[index] ?? ResolvedNull.Instance : null;
     }
 
+    // The getter the engine asks last, for a context of any type: what no more specific getter
+    // answered is read by the same walk, so the engine sees the fields of the data and nothing else.
     private static object? WholePathGetter(object value, string key, bool ignoreCase)
     {
-        if (key.IndexOf(PathSeparator) < 0) return ObjectMember(value, key, ignoreCase);
+        if (key.IndexOf(PathSeparator) < 0) return TryProperty(value, key, out object? field) ? field : null;
         if (!TryWalk(value, key.Split(PathSeparator), out object? found)) return null; // try the next context out
         return found ?? ResolvedNull.Instance;
     }

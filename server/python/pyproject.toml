@@ -65,7 +65,7 @@ mysql = ["PyMySQL>=1.1"]
 # Jinja templates (ADR-0061): the second template engine beside Mustache. Imported only when a
 # `.jinja` / `.j2` / `.jinja2` template is rendered or checked, so a Mustache-only project
 # installs nothing extra.
-jinja = ["jinja2>=3.1"]
+jinja = ["jinja2>=3.1.6"]
 # Pydantic 2.8 is the minimum for generated Python models (1.2.0). Generated code imports
 # pydantic; the core loader does not, so it stays out of the base dependencies. The `[email]`
 # extra carries email-validator: a field with @stringFormat email is typed pydantic EmailStr,
@@ -130,5 +130,5 @@ dev = [
     "mypy>=1.10",
     # The Jinja engine and its conformance corpora (fixtures/jinja-*-conformance/) run in the
     # default suite, so the optional `jinja` extra's dependency is in the dev group too.
-    "jinja2>=3.1",
+    "jinja2>=3.1.6",
 ]
