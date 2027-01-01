@@ -269,7 +269,7 @@ describe("pack boundary", () => {
       "client/web/packages/*/package.json; do", "client/web/packages/*/package.json packs/*/typescript/package.json; do"));
     const problems = scanReleaseTooling(root).join("\n");
     expect(problems).toContain("scripts/check-publish-intent.sh: fails once a pack package exists under packs/");
-  });
+  }, 60_000); // runs the release gates twice in subprocesses: over 5s on a loaded machine
 });
 
 describe("pack vocabulary", () => {
