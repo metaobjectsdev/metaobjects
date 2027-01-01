@@ -994,8 +994,16 @@ fn permission_check(
     let (row_arg, input_arg) = if row.is_some() || input.is_some() {
         b.line(format!(
             "let seen = ({}, {});",
-            if row.is_some() { "Some(&row_json)" } else { "None" },
-            if input.is_some() { "Some(&input_json)" } else { "None" },
+            if row.is_some() {
+                "Some(&row_json)"
+            } else {
+                "None"
+            },
+            if input.is_some() {
+                "Some(&input_json)"
+            } else {
+                "None"
+            },
         ));
         ("seen.0", "seen.1")
     } else {
@@ -1065,7 +1073,10 @@ fn make_move(n: &Names, e: &ServiceEntity, m: &ServiceMove, operation: &str) -> 
         ))
         .line("event.key = Some(meta_service::json(&id));")
         .line(format!("event.operation = Some({});", literal(operation)))
-        .line(format!("event.lifecycle = Some({});", literal(&m.model_field)))
+        .line(format!(
+            "event.lifecycle = Some({});",
+            literal(&m.model_field)
+        ))
         .line(format!("event.transition = Some({});", literal(&m.name)))
         .line(format!(
             "event.from = Some(meta_service::state_name(&current.{}));",

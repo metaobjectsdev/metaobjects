@@ -944,10 +944,7 @@ fn hand_written_code_reads_the_model_names() {
         }
     }
     assert_eq!(without_nulls(&seen), expected);
-    proof::prove(&format!(
-        "{OWN_PROOFS}#{}",
-        case["name"].as_str().unwrap()
-    ));
+    proof::prove(&format!("{OWN_PROOFS}#{}", case["name"].as_str().unwrap()));
 }
 
 /// The case of a kind that only one generator has.

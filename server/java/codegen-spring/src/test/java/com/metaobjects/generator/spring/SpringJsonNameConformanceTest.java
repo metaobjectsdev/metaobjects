@@ -644,7 +644,7 @@ public class SpringJsonNameConformanceTest extends SharedRegistryTestBase {
                 ] } },
                 { "api.operational": { "name": "ShapeApi", "children": [
                   { "operation.query": { "name": "featured", "@outputRef": "Shape", "@public": true, "children": [
-                    { "binding.rest": { "@method": "GET", "@path": "/featured" } }
+                    { "binding.rest": { "@method": "GET", "@path": "/featured/{id}" } }
                   ] } }
                 ] } }
               ] }
@@ -678,12 +678,14 @@ public class SpringJsonNameConformanceTest extends SharedRegistryTestBase {
 
             Class<?> serviceCls = cl.loadClass("acme.nosub.NosubService");
             Class<?> actorsCls = cl.loadClass("acme.nosub.Actors");
-            Object service = Proxy.newProxyInstance(cl, new Class<?>[] { serviceCls }, (p, m, a) -> row);
+            Class<?> bodiesCls = cl.loadClass("acme.nosub.NosubBodies");
+            Object bodies = Proxy.newProxyInstance(cl, new Class<?>[] { bodiesCls }, (p, m, a) -> row);
+            Object service = serviceCls.getConstructor(bodiesCls).newInstance(bodies);
             Object actors = Proxy.newProxyInstance(cl, new Class<?>[] { actorsCls }, (p, m, a) -> null);
             Class<?> routesCls = cl.loadClass("acme.nosub.NosubServiceRoutes");
             Object routes = routesCls.getConstructor(serviceCls, actorsCls, ObjectMapper.class, Validator.class)
                 .newInstance(service, actors, MAPPER, vf.getValidator());
-            assertEquals(expected, sent(answer(cl, routes, "featured", null)));
+            assertEquals(expected, sent(answer(cl, routes, "featured", 1L)));
         }
     }
 
