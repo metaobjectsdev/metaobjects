@@ -109,6 +109,7 @@ run_scripts() { # <release> <before or after> <what the server is left as when o
   while read -r unit script; do
     [ -n "$unit" ] || continue
     say "running $script, $2 the migration"
+    mkdir -p "$units"
     install -m 644 "$releases/$1/${RELEASE_DIR}/units/$unit@.service" "$units/"
     systemctl daemon-reload
     if ! systemctl start "$unit@$1.service" </dev/null; then

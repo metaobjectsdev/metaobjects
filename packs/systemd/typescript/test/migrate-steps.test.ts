@@ -203,6 +203,12 @@ describe("the host's half", () => {
     expect(s.ran()).toEqual(ORDER);
   });
 
+  onHost("a first release runs them on a host that has no directory for units yet", async () => {
+    const s = await site(SCRIPTS);
+    expect((await s.deploy("one", ["a"])).status).toBe(0);
+    expect(s.ran()).toEqual(ORDER);
+  });
+
   onHost("one before that fails stops the deployment, names itself, and leaves the database alone", async () => {
     const s = await site();
     await s.deploy("one", ["a"]);
