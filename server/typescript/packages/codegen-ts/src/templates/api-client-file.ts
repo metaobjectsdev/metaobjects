@@ -45,7 +45,7 @@ function literalPart(s: string): string {
 
 /** A command whose `@outputRef` is its target answers the target's row, as the routes map it to the wire. */
 function outputIsTargetRow(op: ServiceOperation): boolean {
-  return op.kind === "command" && op.target !== undefined && op.output === op.target.obj;
+  return op.kind === "command" && !op.many && op.target !== undefined && op.output === op.target.obj;
 }
 
 /** Whether the caller sends an input: the operation declares one, and it holds more than the key the path carries. */

@@ -35,7 +35,7 @@ export function apiClientFile(opts?: ApiClientFileOpts): Generator {
       const rc = ctx.renderContext;
       if (!rc) throw new Error("api-client: renderContext is required (provided by runGen)");
       const matches = (obj: MetaData): boolean => isMetaObject(obj) && ctx.matches(obj) && (ctx.selected?.(obj) ?? true);
-      return apiClientsOf(ctx.loadedRoot, { matches }).map((client) => renderApiClient(client, rc));
+      return apiClientsOf(ctx.loadedRoot, { matches, warn: (msg) => ctx.warn(msg) }).map((client) => renderApiClient(client, rc));
     },
   };
   if (opts?.filter) generator.filter = opts.filter;

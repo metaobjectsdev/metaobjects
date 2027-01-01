@@ -235,12 +235,15 @@ describe("contractTypes() over the fitness corpus", () => {
     });
   }
 
-  // Two objects differ from the entity file's read type, both by intent:
+  // Three objects differ from the entity file's read type, each by intent:
   //   - `Auth`, a TPH base: the entity file unions its subtypes' INPUT interfaces, while the contract
   //     unions their read rows — what the entity file's own `parseAuth` returns at runtime;
   //   - `Asset`: `payload` is a `field.string` whose `@dbColumnType: jsonb` is physical only
-  //     (ADR-0037 step 1), so Drizzle reads it as `unknown` and the contract keeps the declared string.
-  const DIFFERS = new Set(["Auth", "Asset"]);
+  //     (ADR-0037 step 1), so Drizzle reads it as `unknown` and the contract keeps the declared string;
+  //   - `TrackBooking`, a sourceless entity (identity, no source.rdb): the entity file writes its
+  //     value-object input interface (`id?`, `backupSlotNo?`), while the contract writes its read row
+  //     (`id` required, `backupSlotNo` nullable).
+  const DIFFERS = new Set(["Auth", "Asset", "TrackBooking"]);
 
   for (const dialect of ["postgres", "sqlite", "mysql"] as const) {
     test(`beside the entity generator (${dialect}): value modules collapse, and every read type matches the entity file's`, async () => {
@@ -275,5 +278,49 @@ describe("contractTypes() is silent without anything to describe", () => {
     }));
     const gen = await generate(await load(file), [contractTypes()]);
     expect(gen.files).toEqual({});
+  });
+});
+
+describe("contractTypes() for an entity with a key and no table", () => {
+  test("emits the sourceless entity contract, its reached value objects, and operation outputs, and compiles", async () => {
+    const dir = makeScratchDir("contract-types-sourceless-");
+    scratch.push(dir);
+    const file = join(dir, "meta.mail.json");
+    writeFileSync(file, JSON.stringify({
+      "metadata.root": {
+        package: "acme::mail",
+        children: [
+          { "object.value": { name: "EmailMeta", children: [{ "field.string": { name: "providerId" } }] } },
+          {
+            "object.entity": {
+              name: "Email",
+              children: [
+                { "field.string": { name: "id" } },
+                { "field.string": { name: "to", "@required": true } },
+                { "field.object": { name: "meta", "@objectRef": "EmailMeta" } },
+                { "identity.primary": { name: "pk", "@fields": ["id"] } },
+              ],
+            },
+          },
+          {
+            "api.operational": {
+              name: "MailApi",
+              children: [
+                { "operation.query": { name: "getEmail", "@outputRef": "Email", "@public": true } },
+              ],
+            },
+          },
+        ],
+      },
+    }));
+    const gen = await generate(await load(file), [contractTypes()]);
+    expect(Object.keys(gen.files).sort()).toEqual([
+      "acme/mail/Email.contract.ts",
+      "acme/mail/EmailMeta.ts",
+      "acme/mail/operations.contract.ts",
+      "errors.contract.ts",
+    ]);
+    expect(gen.files["acme/mail/operations.contract.ts"]).toContain("export type GetEmailOutput = Email;");
+    expect(compile(gen.out, Object.keys(gen.files))).toEqual([]);
   });
 });

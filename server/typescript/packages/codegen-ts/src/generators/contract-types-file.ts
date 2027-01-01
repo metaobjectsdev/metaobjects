@@ -8,9 +8,11 @@ import {
   contractTypesOf,
   contractValuePath,
   hasObjectContract,
+  noObjectContractReason,
 } from "../contract-walk.js";
 import { isProvidedValueObject, providedValueObjectImportSpecifierFromPath } from "../enum-import.js";
 import { DEFAULT_OUTPUT_LAYOUT } from "../import-path.js";
+import { toPascalCase } from "../naming.js";
 import { claimModuleNames } from "../naming/name-claims.js";
 import { renderValueObjectFile } from "../templates/value-object-file.js";
 import { createTakesNull } from "../templates/zod-validators.js";
@@ -76,8 +78,9 @@ export function contractTypes(opts?: ContractTypesFileOpts): Generator {
       for (const pkg of model.packages) {
         const path = contractOperationsPath(pkg.package);
         // A value's module, or an object's contract module; an object with no contract of its
-        // own (a report) is left out rather than imported from a file this run did not write.
-        const shape = (obj: MetaObject | undefined, name: string): ContractShapeRef | undefined => {
+        // own (an abstract entity, a keyless sourceless entity, or a report) is left out rather
+        // than imported from a file this run did not write, with a warning naming the operation.
+        const shape = (obj: MetaObject | undefined, name: string, opName?: string): ContractShapeRef | undefined => {
           if (obj === undefined) return undefined;
           if (obj.subType === OBJECT_SUBTYPE_VALUE) {
             if (isProvidedValueObject(obj)) {
@@ -85,7 +88,15 @@ export function contractTypes(opts?: ContractTypesFileOpts): Generator {
             }
             return { name, from: contractSpecifier(path, contractValuePath(layout, obj), rc.extStyle) };
           }
-          if (!hasObjectContract(obj)) return undefined;
+          if (!hasObjectContract(obj)) {
+            if (opName !== undefined) {
+              ctx.warn(
+                `contract-types: operation "${opName}" output "${obj.resolutionKey()}" has no contract module ` +
+                  `(${noObjectContractReason(obj)}), so ${toPascalCase(opName)}Output was omitted.`,
+              );
+            }
+            return undefined;
+          }
           return { name, from: contractSpecifier(path, contractObjectPath(layout, obj), rc.extStyle) };
         };
         const operations = pkg.operations.map((o) => {
@@ -96,7 +107,7 @@ export function contractTypes(opts?: ContractTypesFileOpts): Generator {
                 `${rc.valueObjectEmittedName(o.input)}${o.kind === "command" && createTakesNull(o.input) ? "InsertWithNullsSchema" : "InsertSchema"}`,
               )
             : undefined;
-          const output = o.output && shape(o.output, o.output.subType === OBJECT_SUBTYPE_VALUE ? rc.valueObjectEmittedName(o.output) : o.output.name);
+          const output = o.output && shape(o.output, o.output.subType === OBJECT_SUBTYPE_VALUE ? rc.valueObjectEmittedName(o.output) : o.output.name, o.name);
           return {
             name: o.name,
             kind: o.kind,

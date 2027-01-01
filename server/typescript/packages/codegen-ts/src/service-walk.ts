@@ -36,6 +36,7 @@ import {
   BINDING_ATTR_PATH,
   IDENTITY_ATTR_FIELDS,
   OBJECT_SUBTYPE_ENTITY,
+  OBJECT_SUBTYPE_VALUE,
   OPERATION_ATTR_ERRORS,
   OPERATION_ATTR_INPUT_REF,
   OPERATION_ATTR_MANY,
@@ -85,12 +86,12 @@ import {
 import { restPath } from "./templates/entity-ui-descriptor.js";
 import { packageToPath } from "./import-path.js";
 import { posix } from "node:path";
-import { contractSpecifier } from "./contract-walk.js";
+import { contractSpecifier, hasObjectContract, noObjectContractReason } from "./contract-walk.js";
 import { HTTP_RUNTIME_MODULES, HTTP_RUNTIME_PACKAGE, type HttpRuntimeModule } from "./owned-runtime.js";
 import type { ExtStyle, RenderContext } from "./render-context.js";
 import type { GenContext } from "./generator.js";
 import { effectivePackage } from "./docs-paths.js";
-import { generatableObjects, hasWritableRdbSource } from "./source-detect.js";
+import { generatableObjects, hasAnyRdbSource, hasWritableRdbSource } from "./source-detect.js";
 import { isAbstract } from "./instance-artifacts.js";
 import { isProjection, isWriteThrough } from "./projection/projection-detector.js";
 import { declaresTphDiscriminator, isTphSubtype, tphDiscriminatorBase, tphDiscriminatorPin, tphStorageObject } from "./tph.js";
@@ -98,7 +99,7 @@ import { isReport } from "./source-detect.js";
 import { hasCompositeKey, itemRouteField, servesReadApi } from "./api-surface.js";
 import { tphPlan } from "./templates/tph-discriminator.js";
 import { buildRelationMap, type RelationMap } from "./relation-resolver.js";
-import { pkInfoOf } from "./pk-resolver.js";
+import { getPkFields, pkInfoOf } from "./pk-resolver.js";
 import { isAppendOnlyObject, refusedVerb } from "./append-only.js";
 import { rulesNamesOf } from "./rules-walk.js";
 import { isSharedObject, rowCheckOn, stampsTenant, tenantModelOf, tenantOfModel, tenantScopedClassOf, type TenantModel } from "./service-tenancy.js";
@@ -734,16 +735,71 @@ export function apiVariableName(apiName: string, output: "address" | "credential
   return `${toSnakeCase(apiName).toUpperCase()}_${output.toUpperCase()}`;
 }
 
+export interface ApiClientWalkOpts extends ServiceWalkOpts {
+  /**
+   * Called for each operation of an `api.operational` that cannot be emitted in the client (other
+   * than one whose target entity `matches` excluded), so `api-client` never drops an operation or
+   * an API silently.
+   */
+  warn?: (msg: string) => void;
+}
+
+function clientOnlyTargetEntity(obj: MetaObject, keyField: string): ServiceEntity {
+  return {
+    obj,
+    keyField,
+    operations: serviceOperationNames(obj),
+    verbs: [],
+    kind: "entity",
+    storage: obj,
+    readView: false,
+    path: restPath(obj),
+    discriminator: undefined,
+    hierarchy: [obj],
+    relations: [],
+    lifecycles: [],
+    commands: [],
+    tenant: undefined,
+    appendOnly: isAppendOnlyObject(obj),
+    refusedVerbs: [],
+    refusedTransitions: [],
+  };
+}
+
+function unemittableClientTargetReason(target: MetaObject): string {
+  if (isAbstract(target)) return `target entity "${target.resolutionKey()}" is abstract and has no contract type`;
+  const pkFields = getPkFields(target);
+  if (pkFields.length > 1) {
+    return `target entity "${target.resolutionKey()}" has a composite primary key (${pkFields.join(", ")}), which api-client does not support`;
+  }
+  if (target.primaryIdentity() === undefined) {
+    return hasAnyRdbSource(target)
+      ? `target entity "${target.resolutionKey()}" has no primary identity`
+      : `target entity "${target.resolutionKey()}" has no primary identity and no relational source`;
+  }
+  if (serviceKeyField(target) === undefined) {
+    return `target entity "${target.resolutionKey()}" has no single-field primary key`;
+  }
+  return `target entity "${target.resolutionKey()}" has no contract type (${noObjectContractReason(target)})`;
+}
+
 /**
- * The API clients of `root`: one per `api.operational` with an operation the service routes serve,
- * in model order. Its operations are the service walk's records, narrowed to those this API
- * declares, so a client calls exactly the routes `service-routes` mounts.
+ * The API clients of `root`: one per `api.operational` with at least one emittable operation, in
+ * model order. Each operation covered by `serviceModelOf` uses the service walk's own record so
+ * method, path and key agree with `service-routes`; an operation whose target entity has a
+ * single-field primary key and a contract type without a relational table (such as a remote API
+ * resource) is emitted on the same terms. Any operation that still cannot get a client is reported
+ * through `opts.warn` naming the API, the operation and why.
  */
-export function apiClientsOf(root: MetaRoot, opts: ServiceWalkOpts = {}): ApiClientModel[] {
+export function apiClientsOf(root: MetaRoot, opts: ApiClientWalkOpts = {}): ApiClientModel[] {
+  const matches = opts.matches ?? (() => true);
+  const settings = rulesSettingsOfModel(root);
   const served = new Map<string, ServiceOperation>();
   for (const pkg of serviceModelOf(root, opts)) {
     for (const op of pkg.operations) served.set(serviceOperationKey(pkg.package, op.name), op);
   }
+  const clientTargets = new Map<MetaObject, ServiceEntity>();
+  const clientOps = new Map<string, ServiceOperation>();
   const granted = grantedApis(root);
   const out: ApiClientModel[] = [];
   for (const api of root.children()) {
@@ -754,9 +810,34 @@ export function apiClientsOf(root: MetaRoot, opts: ServiceWalkOpts = {}): ApiCli
     for (const node of api.children()) {
       if (node.type !== TYPE_OPERATION) continue;
       const key = serviceOperationKey(pkg, node.name);
-      const op = served.get(key);
       // One operation declared twice in one API merges: it is one method.
-      if (op === undefined || named.has(key)) continue;
+      if (named.has(key)) continue;
+      let op = served.get(key) ?? clientOps.get(key);
+      if (op === undefined) {
+        const targetNode = operationTarget(node);
+        if (targetNode === undefined || !isMetaObject(targetNode)) continue;
+        if (!matches(targetNode)) continue;
+        const keyField = serviceKeyField(targetNode);
+        if (!hasObjectContract(targetNode) || keyField === undefined) {
+          opts.warn?.(
+            `api-client: skipped operation "${node.name}" of API "${api.name}": ${unemittableClientTargetReason(targetNode)}.`,
+          );
+          continue;
+        }
+        let target = clientTargets.get(targetNode);
+        if (target === undefined) {
+          target = clientOnlyTargetEntity(targetNode, keyField);
+          clientTargets.set(targetNode, target);
+        }
+        op = operationOf(node, target, settings);
+        clientOps.set(key, op);
+      }
+      if (op.output !== undefined && op.output.subType !== OBJECT_SUBTYPE_VALUE && !hasObjectContract(op.output)) {
+        opts.warn?.(
+          `api-client: skipped operation "${node.name}" of API "${api.name}": output "${op.output.resolutionKey()}" has no contract type (${noObjectContractReason(op.output)}).`,
+        );
+        continue;
+      }
       named.add(key);
       operations.push(op);
     }
