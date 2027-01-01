@@ -67,8 +67,8 @@ export function renderObjectContract(obj: MetaObject, ctx: RenderContext): strin
     w.line(`export type ${name} = ${z}.infer<typeof ${name}Schema>;`);
   } else if (isSourcelessEntity(obj)) {
     // A sourceless entity (primary identity, no source.rdb): no SQL row shape, so emit the
-    // value-object interface (matching value-object-file.ts and plain-contracts.ts) plus its
-    // create and update schemas below.
+    // value-object interface (matching value-object-file.ts) plus its create and update
+    // schemas below.
     writeValueObjectInterface(w, obj, ctx);
   } else {
     const z = w.use("z", "zod");
