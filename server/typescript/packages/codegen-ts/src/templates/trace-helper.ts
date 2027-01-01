@@ -186,7 +186,8 @@ export function renderLlmCallSupport(): string {
 
       /**
        * Maps (model, usage) to a cost in integer USD minor units (cents), or null when unknown.
-       * No rate table ships: supply your own from your LLM library's usage and your rates.
+       * Prefer costMicros (USD millionths) so sub-cent calls are not rounded to 0; sum
+       * costMicros for spend totals. No rate table ships: supply your own from your rates.
        */
       export type CostFn = (model: string, usage: LlmUsage | undefined) => number | null;
 
@@ -203,7 +204,10 @@ export function renderLlmCallSupport(): string {
 
       export interface RunLlmCallDeps {
         client: LlmClient;
+        /** Legacy cost callback returning integer USD cents; omit when supplying costMicros. */
         cost?: CostFn;
+        /** Preferred cost callback returning integer USD millionths ($0.0015 = 1500). */
+        costMicros?: CostFn;
         clock?: Clock;
         ids?: IdGen;
       }
@@ -213,6 +217,12 @@ export function renderLlmCallSupport(): string {
         input: ${llmCallInput};
         /** The provider completion, or undefined when the client threw. */
         completion?: LlmCompletion;
+      }
+
+      /** Round a finite number to the nearest integer, half away from zero (no \`-0\`). */
+      function roundHalfAwayFromZero(n: number): number {
+        const r = n >= 0 ? Math.floor(n + 0.5) : -Math.floor(-n + 0.5);
+        return r === 0 ? 0 : r;
       }
 
       /**
@@ -260,9 +270,15 @@ export function renderLlmCallSupport(): string {
         if (completion?.usage?.inputTokens !== undefined) recInput.inputTokens = completion.usage.inputTokens;
         if (completion?.usage?.outputTokens !== undefined) recInput.outputTokens = completion.usage.outputTokens;
         if (completion?.finishReason !== undefined) recInput.finishReason = completion.finishReason;
-        if (completion !== undefined && deps.cost !== undefined) {
-          const c = deps.cost(completion.model ?? input.request.model, completion.usage);
-          if (c !== null) recInput.costMinor = c;
+        if (completion !== undefined) {
+          const model = completion.model ?? input.request.model;
+          const cm = deps.costMicros !== undefined ? deps.costMicros(model, completion.usage) : null;
+          if (cm !== null && Number.isFinite(cm)) {
+            recInput.costMicros = roundHalfAwayFromZero(cm);
+          } else if (deps.cost !== undefined) {
+            const c = deps.cost(model, completion.usage);
+            if (c !== null && Number.isFinite(c)) recInput.costMinor = roundHalfAwayFromZero(c);
+          }
         }
 
         return completion !== undefined ? { input: recInput, completion } : { input: recInput };
@@ -468,6 +484,7 @@ export function renderTraceHelper(entity: MetaObject, ctx: GenContext, outPath: 
           system?: string;
           params?: Record<string, unknown>;
           cost?: CostFn;
+          costMicros?: CostFn;
           clock?: Clock;
           ids?: IdGen;
           traceId?: string;
@@ -495,6 +512,7 @@ export function renderTraceHelper(entity: MetaObject, ctx: GenContext, outPath: 
           if (deps.sessionId !== undefined) runInput.sessionId = deps.sessionId;
           const runDeps: RunLlmCallDeps = { client: deps.client };
           if (deps.cost !== undefined) runDeps.cost = deps.cost;
+          if (deps.costMicros !== undefined) runDeps.costMicros = deps.costMicros;
           if (deps.clock !== undefined) runDeps.clock = deps.clock;
           if (deps.ids !== undefined) runDeps.ids = deps.ids;
           const { input: recInput, completion } = await runLlmCall(runInput, runDeps);

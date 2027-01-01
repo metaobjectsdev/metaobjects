@@ -3,7 +3,7 @@
 Independent pack changelog ([ADR-0069](../../spec/decisions/ADR-0069-independent-packs.md)).
 Pack releases are tagged `pack-files-v<version>`.
 
-## [Unreleased]
+## [0.1.1] (preview)
 
 - Added `databaseKeys` option to `recordCodecFile()`: `"include"` (default) keeps all primary
   identity fields in the codec; `"omit"` excludes primary key fields with `generation: increment`
@@ -14,6 +14,8 @@ Pack releases are tagged `pack-files-v<version>`.
   values out on decode, and omits them on encode. Works recursively in nested objects and lists.
   Fields with `@default` are unaffected.
   In this mode `rewrite<Name>` takes an optional field out of the record when its change is `null`.
+- The READMEs no longer carry comments inside their command blocks; the explanations moved into the
+  prose around them, and the development checks are listed as a numbered list before the block.
 
 ## [0.1.0] (preview)
 

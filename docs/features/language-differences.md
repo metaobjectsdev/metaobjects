@@ -388,7 +388,7 @@ table, with what to use instead.
 | <a id="model-scope"></a>Which objects a run generates (`scope`), and models that only answer references | Works | Works | Works | Works | Works | Works |
 | <a id="model-dependencies"></a>Using a model another repository published (`dependencies`) | Works | Works | Works | Works | Works | Works |
 | [Reading a published model from a package manager (`verify --deps`)](#dependency-packages) | Works | Missing | Missing | Missing | Missing | Missing |
-| [Ready-made models switched on by name (`libraries`)](#libraries) | Works | Works | Partly | Partly | Works | Works |
+| <a id="libraries"></a>Ready-made models switched on by name (`libraries`) | Works | Works | Works | Works | Works | Works |
 | [One layout for every model file (`fmt`)](#format-metadata) | Works | Works | Works | Works | Works | Missing |
 | [Rewriting a model that an older release accepted (`meta upgrade`)](#upgrade-metadata) | Works | Missing | Missing | Missing | Missing | Missing |
 | [Generating nothing when nothing changed, and saying what differs (`gen`, `verify --codegen`)](#skip-unchanged) | Works | Works | Works | Works | Partly | Partly |
@@ -418,8 +418,6 @@ table, with what to use instead.
   - Missing in Rust: The generated store names no column length. The setting is only read and checked. Run `npx meta migrate`, which writes the length.
 - <a id="dependency-packages"></a>**Reading a published model from a package manager (`verify --deps`)**
   - Missing in C#, Java, Kotlin, Python and Rust: Only the Node tool finds a dependency in a package manager. This tool compares one it can reach by `path`, and reports any other as `unresolved`. Run `npx meta deps sync` to write the snapshot, and `npx meta deps check` to compare it.
-- <a id="libraries"></a>**Ready-made models switched on by name (`libraries`)**
-  - Partly in Java and Kotlin: The Maven plugin does not read `libraries` in `.metaobjects/config.json`. List the library under `<loader><libraries>` in `pom.xml`.
 - <a id="format-metadata"></a>**One layout for every model file (`fmt`)**
   - Missing in Rust: There is no `fmt` command in the Rust tool. Run `npx meta fmt`.
 - <a id="upgrade-metadata"></a>**Rewriting a model that an older release accepted (`meta upgrade`)**
@@ -439,7 +437,7 @@ table, with what to use instead.
 | [The typed extract helper for a raw model reply](#template-extract) | Works | Works | Works | Works | Works | Partly |
 | [The generic Mustache walk-and-render generator](#template-primitive) | Works | Works | Works | Missing | Works | Missing |
 | [One aggregated prompt render module](#prompt-render-module) | Works | Missing | Missing | Missing | Missing | Missing |
-| [Typed LLM call trace helpers](#trace-helper) | Works | Missing | Works | Missing | Works | Missing |
+| [Typed LLM call trace helpers and cost recording](#trace-helper) | Works | Missing | Works | Missing | Works | Missing |
 | <a id="requirement-tests"></a>One generated test per requirement claim | Works | Works | Works | Works | Works | Works |
 | [Generated-code API reference](#sdk-api-docs) | Works | Works | Works | Works | Works | Missing |
 | [PlantUML, HTML, AI and JSON Schema references of the metamodel](#java-metamodel-docs) | Missing | Missing | Works | Missing | Missing | Missing |
@@ -464,8 +462,8 @@ table, with what to use instead.
   - Missing in Rust: There is no `template` generator in the Rust tool. Write a generator in Rust, or run this one with the TypeScript tool.
 - <a id="prompt-render-module"></a>**One aggregated prompt render module**
   - Missing in C#, Java, Kotlin, Python and Rust: No single module with every prompt is written. Use the render helper that `render-helper` writes for each prompt.
-- <a id="trace-helper"></a>**Typed LLM call trace helpers**
-  - Missing in C#, Kotlin and Rust: No function that records a model call is written. Write one small function that saves each call to your trace entity.
+- <a id="trace-helper"></a>**Typed LLM call trace helpers and cost recording**
+  - Missing in C#, Kotlin and Rust: No LLM call recorder or trace-helper function is written. Write one small function that saves each call to your trace entity (summing costMicros for spend totals).
 - <a id="sdk-api-docs"></a>**Generated-code API reference**
   - Missing in Rust: There is no `api-docs` generator in the Rust tool. Use `cargo doc` on the generated crates.
 - <a id="java-metamodel-docs"></a>**PlantUML, HTML, AI and JSON Schema references of the metamodel**

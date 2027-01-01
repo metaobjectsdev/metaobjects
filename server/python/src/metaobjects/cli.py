@@ -1660,11 +1660,15 @@ def _init_neutral_config() -> str:
 
 
 def _cmd_init(args: argparse.Namespace) -> int:
-    """Scaffold ``metaobjects.config.yaml``, the port-neutral ``.metaobjects/config.json`` and the
-    ``metaobjects/`` metadata directory.
+    """Scaffold ``metaobjects.config.yaml``, the port-neutral ``.metaobjects/config.json``, the
+    ``metaobjects/`` metadata directory and the agent-context files ``metaobjects agent-docs``
+    writes for this stack.
 
-    Never overwrites: a file that exists is reported and left alone. ``--with-docs`` adds a
-    ``docs`` target running ``api-docs``; without it no documentation generator is wired.
+    Never overwrites: a file that exists is reported and left alone (the agent files follow
+    ``agent-docs``' rules — an identical file is not rewritten, a hand-edited one gets the fresh
+    text beside it). ``--with-docs`` adds a ``docs`` target running ``api-docs``; without it no
+    documentation generator is wired. ``--no-wire-root`` skips the root AGENTS.md / CLAUDE.md
+    @import.
     """
     root = Path(args.root) if args.root else Path.cwd()
     config = _INIT_CONFIG + (_INIT_DOCS_CONFIG if args.with_docs else "")
@@ -1689,6 +1693,27 @@ def _cmd_init(args: argparse.Namespace) -> int:
         print(f"kept {rel} (already exists)")
     if args.with_docs and _CONFIG_NAME in kept:
         print("note: add the docs target yourself: `docs: {outDir: docs, generators: [api-docs]}`")
+    # The agent context: the same files `metaobjects agent-docs` writes for this stack
+    # (ADR-0033 — one assembler; never a second copy of that code here), the root
+    # AGENTS.md / CLAUDE.md @import the TypeScript `meta init` wires included. `--no-wire-root`
+    # is the same leave-it-out switch `meta init` and `metaobjects agent-docs` carry.
+    from metaobjects.agent_context.agent_docs import run_agent_docs
+    from metaobjects.agent_context.shipped import ShippedContextError
+
+    try:
+        agent_created, agent_notes = run_agent_docs(
+            servers=[], clients=[], out=root, wire_root=not args.no_wire_root,
+        )
+    except (ShippedContextError, ParseError) as err:
+        print(f"metaobjects init: agent context not written: {err}", file=sys.stderr)
+        return 2
+    if agent_created:
+        print(
+            f"wrote the MetaObjects agent context ({len(agent_created)} files): "
+            ".metaobjects/AGENTS.md + the metaobjects-* skills."
+        )
+    for note in agent_notes:
+        print(f"  {note}")
     print("next: describe your entities in metaobjects/, then run `metaobjects gen`.")
     return 0
 
@@ -4361,10 +4386,17 @@ def _build_parser() -> argparse.ArgumentParser:
 
     init_p = sub.add_parser(
         "init",
-        help="scaffold metaobjects.config.yaml and metaobjects/ (never overwrites a file)",
+        help=(
+            "scaffold metaobjects.config.yaml, metaobjects/ and the agent-context files "
+            "(never overwrites a file)"
+        ),
     )
     init_p.add_argument("--with-docs", action="store_true",
                         help="also wire the api-docs generator (a `docs` target)")
+    init_p.add_argument(
+        "--no-wire-root", action="store_true",
+        help="do not add the @import to the root AGENTS.md / CLAUDE.md",
+    )
     init_p.add_argument("--root", default=None, help="project root (default: cwd)")
     init_p.set_defaults(func=_cmd_init)
 

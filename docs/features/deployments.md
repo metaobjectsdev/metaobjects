@@ -289,11 +289,21 @@ PostgreSQL server that already runs on the host.
 }
 ```
 
-Railway builds the app from the GitHub repository. `"apps": { "acme::shop::Shop.web": { "source": "upload" } }`
-sends it from your machine instead; then keep these files in the repository's root and not in
-`deployment/`, because the upload starts there. With `generated` on the store
-`railway-sealed-variables`, the scripts make each database password on Railway and nobody has to keep
-one.
+Railway builds the app from the GitHub repository. To upload from your machine instead, use
+`"source": "upload"` and keep these files in the repository's root (not in `deployment/`), because the
+upload starts there. Without `hosts`, `deploy.sh` gives the app Railway's free address and prints it:
+
+```json
+  "environments": {
+    "Production": {
+      "settings": { "acme::shop::ShopSettings.logLevel": "info" },
+      "apps": { "acme::shop::Shop.web": { "source": "upload" } }
+    }
+  }
+```
+
+With `generated` on the store `railway-sealed-variables`, the scripts make each database password on
+Railway and nobody has to keep one.
 
 ### Cloudflare
 
@@ -467,7 +477,7 @@ Two stores may be two parts of one environment, also of one Infisical project: e
 |---|---|---|
 | Docker Compose | `docker` with Compose, `git`, `curl` | below |
 | systemd | `git`, `ssh`; a server with `sudo` without a password, or root | [below](#systemd-step-by-step) |
-| Railway | `railway` (logged in, with an SSH key registered), `git`, `jq`, `npm`, `curl` | `bash deploy/railway/shop/deploy.sh production --first` |
+| Railway | `railway` (logged in, with an SSH key registered), `git`, `jq`, `npm`, `curl`. Make the project first: `railway init --name shop` | `bash deploy/railway/shop/deploy.sh production --first` |
 | Cloudflare | `npx`, `git`, `jq`, `curl`; an API token that may deploy | `bash deploy/cloudflare/shop-web/deploy.sh production` |
 
 **Docker's `buildx` add-on** is needed by `build.sh` when your Dockerfile uses BuildKit features, such as
@@ -559,9 +569,14 @@ bash $D/web/control.sh status
 - **Later deployments** need `deploy.sh` alone. `bash $D/web/deploy.sh <commit or tag>` deploys that one.
 - **Tables**: name the command that makes them as the app's `migrate` in the settings
   (`"apps": { "acme::shop::Shop.web": { "migrate": "sh migrate.sh" } }`). `deploy.sh` then dumps the database and runs it
-  before each new release starts.
+  before each new release starts. `beforeMigrate` and `afterMigrate` name [scripts of your own](../../packs/systemd/README.md#scripts-around-the-database-change)
+  to run around it.
 - **A failed health check goes back by itself** to the release that ran before, and `deploy.sh` exits 1. The database is
   not changed back.
+- **Protections and limits** are settings of the app: `"lockdown": true` keeps it out of everything it was not given,
+  `"memoryMax": "512M"` limits its memory, and `loadCredentials` hands it private files. Others start it after the database, repeat a job at an interval or make
+  up a missed run. All are in the [pack's README](../../packs/systemd/README.md#private-files-protections-limits-and-timers), which also
+  says how to generate [only the units](../../packs/systemd/README.md#only-the-units) for an app you put on the server yourself.
 
 ## 7. Go back a version
 
@@ -594,7 +609,8 @@ version stays: run `rollback.sh` and name the release to go back to.
 
 ### When the update changed a table
 
-**Going back never changes the database.** The older release starts on the tables as the newer one left them. So:
+**Going back never changes the database.** The older release starts on the tables as the newer one left them. On systemd, two settings of the app make
+it [stop instead](../../packs/systemd/README.md#undo-looks-at-the-database) when the database has a change the older release does not know. So:
 
 1. **Add first, remove later.** Add a column or a table in one release. Rename or drop the old one only in a later
    release, once you will not go back past the one that stopped using it. The older release then still works.
@@ -615,10 +631,10 @@ release's migration fails on it the next time.
 | Cloudflare | yes, against stand-ins for Cloudflare | **yes**: apps of a downstream consumer run on it |
 | Docker Compose | yes, on a real Docker | **yes**: Miniflux (Go, PostgreSQL), updated and rolled back, on one machine |
 | systemd | yes, on a real systemd in a container | **yes**: Spring Petclinic (Java, PostgreSQL), updated and rolled back, on one Debian 13 server |
-| Railway | yes, against a stand-in for Railway | not yet |
+| Railway | yes, against a stand-in for Railway | **yes, in a trial**: Spring Petclinic (Java, PostgreSQL), updated and rolled back, in one project on Railway's free address |
 
 Try Railway on a test environment first, and read each plan before you confirm it. `rollback.sh` has been run
-against stand-ins only for Railway and Cloudflare. The labels are in [Stability labels](stability-labels.md).
+against stand-ins only for Cloudflare. The labels are in [Stability labels](stability-labels.md).
 
 ## Read on
 

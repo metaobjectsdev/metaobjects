@@ -113,7 +113,9 @@ class TestTheAiLibraryIsOptIn:
         assert entity is not None
         assert entity.super_data is not None
         assert entity.super_data.name == "LlmCallBase"
-        assert len(entity.fields()) == 18
+        field_names = {f.name for f in entity.fields()}
+        assert len(field_names) == 19
+        assert "costMicros" in field_names
 
     def test_an_unknown_package_contributes_nothing_rather_than_raising(self) -> None:
         """A consumer asking for a package this version does not ship should still be

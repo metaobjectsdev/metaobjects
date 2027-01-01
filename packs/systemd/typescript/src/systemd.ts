@@ -100,7 +100,9 @@ import {
   BUILD_INFO_FILE,
   LOOPBACK,
   MIGRATE_ENV_FILE,
+  LIST_MIGRATIONS_SECONDS,
   MIGRATE_NAMES_FILE,
+  MIGRATE_STEPS_FILE,
   MIN_KEEP_RELEASES,
   PAUSABLE_FILE,
   PAUSED_FILE,
@@ -117,6 +119,8 @@ import {
   TARGET_HOST,
   TARGET_INSTALL_ROOT,
   TARGET_SCOPE,
+  DEFAULT_RESTART_LOADING_SECONDS,
+  DEFAULT_RESTART_SECONDS,
   WRITE_JOB_UNITS,
   WRITE_TREE,
   type Scope,
@@ -124,6 +128,8 @@ import {
   type SystemdWriteMode,
 } from "./constants.js";
 import { onCalendar } from "./schedule.js";
+import { AFTER, APPLIED, BEFORE, KNOWN, listUnitName, migrateSteps, stepUnitName, stepsFile, stepsOnHost, type MigrateSteps, type Step } from "./migrate-steps.js";
+import { serviceSettings, type ServiceSettings } from "./service-settings.js";
 import { CONTROL_SH, DEPLOY_LAST, DEPLOY_MAIN, DEPLOY_SH, HOST_SH, ROLLBACK_SH } from "./scripts.js";
 import { assignment, execText, execWord, unitText } from "./unit.js";
 import { clusterOf, hostResources, resourceFacts, resourceFiles, type HostResource, type HostVolume } from "./resources.js";
@@ -257,6 +263,8 @@ interface App {
   readonly calendar?: readonly string[];
   readonly timeZone?: string;
   readonly migrate?: string;
+  /** What the settings run around it, and how a rollback sees whether the database has moved on. */
+  readonly steps: MigrateSteps;
   readonly user?: string;
   /** Where the settings name that account. */
   readonly userSetting: string;
@@ -269,6 +277,8 @@ interface App {
   readonly load?: LoadPlan;
   /** Non-secret `@phase: build` variables passed to `build.command` in `deploy.sh`. */
   readonly buildEnv: readonly { readonly name: string; readonly value: string }[];
+  /** What the settings add to its units. */
+  readonly service: ServiceSettings;
   /** The databases in the cluster on its host that a deployment backs up before it migrates, by their directories' names. */
   readonly backups: readonly HostResource[];
 }
@@ -333,6 +343,7 @@ function apps(
   { resources, volumes }: { readonly resources: readonly HostResource[]; readonly volumes: readonly HostVolume[] },
   problems: SystemdProblem[],
   facts: Facts,
+  unitsOnly: boolean,
   zoneinfo = ZONEINFO,
 ): App[] {
   const variables = new Map(contract.systems.flatMap((s) => s.apps.map((a) => [a.app, a.variables] as const)));
@@ -406,6 +417,7 @@ function apps(
       invalid(APP_SETTING_MIGRATE, "give the command that migrates the schema");
       continue;
     }
+    const steps = migrateSteps(setting, invalid);
     const user = setting(APP_SETTING_USER);
     if (user !== undefined && (typeof user !== "string" || !ACCOUNT_PATTERN.test(user))) {
       invalid(APP_SETTING_USER, "give the name of an account on the host");
@@ -444,6 +456,21 @@ function apps(
       problems.push(...e.problems.map((message) => ({ code: ERR_SYSTEMD_SETTING, message }) as const));
       continue;
     }
+    const service = serviceSettings({
+      setting,
+      invalid,
+      job,
+      scheduled: calendar !== undefined,
+      image,
+      scope: host.scope,
+      ...(user !== undefined ? { user } : {}),
+      restarts: runnable.some((p) => restartOf(job, p) !== undefined),
+      unitsOnly,
+      ...(load !== undefined ? { load } : {}),
+      installRoot: host.installRoot,
+      volumes: mounts.map((m) => m.volume.path),
+    });
+    const logins = fileLogins({ load, service });
     const fixed: ({ name: string; value: string } | { name: string; path: string })[] = [];
     const supplied: NameVariable[] = [];
     const buildEnv: { name: string; value: string }[] = [];
@@ -481,8 +508,9 @@ function apps(
     const usesDatabase = read.some((v) => v.output === OUTPUT_DATABASE);
     if (migrate === undefined && usesDatabase) fact(`has no ${APP_SETTING_MIGRATE} setting, so a deployment migrates nothing for it. Where it owns a schema, set environments.${environment.name}.apps.${nodeAddress(node)}.${APP_SETTING_MIGRATE} to the command that migrates it, or migrate by hand before deploying.`);
     if (supplied.length > 0) fact(`reads ${supplied.map((v) => v.name).join(", ")} from ${ENV_FILE} on the host, and nothing here writes that file. Write it by hand from the stores its README.md names, and again when a key changes.`);
-    if (load !== undefined && load.logins.length > 0) fact(`opens its key store when it starts with ${load.logins.map((l) => l.variable).join(", ")} from ${ENV_FILE} on the host, and nothing here writes that file. Write the login there by hand, and again when it changes.`);
+    if (logins.length > 0) fact(`opens its key store when it starts with ${logins.map((l) => l.variable).join(", ")} from ${ENV_FILE} on the host, and nothing here writes that file. Write the login there by hand, and again when it changes.`);
     for (const f of keyFiles(load)) fact(`reads its keys when it starts from ${f.path} on the host (store ${f.store}), and nothing here writes that file. Write it by hand.`);
+    for (const c of service.credentials) fact(`is handed ${c.path} on the host by systemd, as ${c.name}, and nothing here writes that file. Write it by hand, mode 600.`);
     if (node.attr(APP_ATTR_PUBLIC) === true) fact("is public, and nothing here gives it a public address or a certificate. Point a reverse proxy or a tunnel at its port by hand.");
     const routePaths = publicPaths(settings, environment, node);
     if (routePaths.length > 0) fact(`has route paths (${routePaths.join(", ")}) in the settings: nothing here runs a reverse proxy, so configure path routing on the proxy by hand.`);
@@ -504,11 +532,11 @@ function apps(
       if (triggers.length > 0) {
         fact(`declares ${triggers.join(", ")}: systemd cannot start a job from a queue message, event or new file. Run a consumer or watcher that starts ${name}.service (systemctl ${host.scope === "user" ? "--user " : ""}start ${name}.service), or use a long-running app.service.`);
       }
-      if (schedule === undefined && triggers.length === 0) {
+      if (schedule === undefined && triggers.length === 0 && service.repeat === undefined) {
         fact(`has no schedule, so nothing starts it. Run it by hand: systemctl ${host.scope === "user" ? "--user " : ""}start ${name}.service.`);
       }
     }
-    if (job && schedule === undefined && runnable[0]!.pausable === true) fact("is marked @pausable and has no schedule, so control.sh pause has nothing to hold: hold it by not starting it.");
+    if (job && schedule === undefined && service.repeat === undefined && runnable[0]!.pausable === true) fact("is marked @pausable and has no schedule, so control.sh pause has nothing to hold: hold it by not starting it.");
     const replicas = setting(APP_SETTING_REPLICAS);
     if (!job && typeof replicas === "number" && replicas > 1) fact(`has ${replicas} replicas in the settings: one unit runs one copy on the host's port. Run more on other targets.`);
     if (!image && setting(APP_SETTING_TAG) !== undefined) fact(`has a ${APP_SETTING_TAG} in the settings, which names an image's tag: its release takes its version from git instead.`);
@@ -528,6 +556,7 @@ function apps(
       units: runnable.map((p, i) => ({ name: i === 0 ? name : `${name}-${kebab(p.name)}`, process: p })),
       ...(calendar !== undefined ? { calendar: calendar.onCalendar, timeZone: zone } : {}),
       ...(migrate !== undefined ? { migrate } : {}),
+      steps,
       ...(user !== undefined && host.scope === "system" && !image ? { user } : {}),
       userSetting,
       keep,
@@ -536,6 +565,7 @@ function apps(
       supplied,
       ...(load !== undefined ? { load } : {}),
       buildEnv,
+      service,
       backups,
     });
     if (host.zones.length > 0) addFact(facts, group, `Target ${host.target} has zones (${host.zones.join(", ")}): these units run on its one host, and which zone that is in is not written.`);
@@ -627,8 +657,19 @@ function header(a: App, what: string, comment = "#"): string[] {
   ];
 }
 
+/** Whether a timer starts the app: a job with a `@schedule`, or one the settings repeat. */
+const timed = (a: App): boolean => a.calendar !== undefined || a.service.repeat !== undefined;
+
+/** The key stores' login variables that systemd hands over as files of their names (`loadCredentials`), and the others, which app.env holds. */
+const handedLogins = (a: App): string[] => (a.load?.logins ?? []).map((l) => l.variable).filter((v) => a.service.credentials.some((c) => c.name === v));
+const fileLogins = (a: { readonly load?: LoadPlan | undefined; readonly service: ServiceSettings }): LoadPlan["logins"] =>
+  (a.load?.logins ?? []).filter((l) => !a.service.credentials.some((c) => c.name === l.variable));
+
 /** Whether app.env has to be there: it holds a variable the host gives, or the login of a key store. */
-const needsEnvFile = (a: App): boolean => a.supplied.length > 0 || (a.load?.logins.length ?? 0) > 0;
+const needsEnvFile = (a: App): boolean => a.supplied.length > 0 || fileLogins(a).length > 0;
+
+/** The directory of a release, or the one the settings say the app is in. */
+const workDir = (a: App, release: string): string => (a.service.directory === undefined ? `${unitAppDir(a)}/${release}` : unitPath(a.service.directory));
 
 /** The key files systemd hands to the app, so that its account need not read them. A user's service manager may be too old for it, and an image's script runs as root. */
 const handedOver = (a: App): { readonly store: string; readonly path: string }[] => (a.on.scope === "system" && !("image" in a.build) ? keyFiles(a.load) : []);
@@ -636,18 +677,26 @@ const handedOver = (a: App): { readonly store: string; readonly path: string }[]
 /** The part of a `[Service]` block every unit of the app shares: who runs it, where, and with which variables. */
 function runIn(a: App, release: string, optionalReleaseEnv = false): string[] {
   const dir = unitAppDir(a);
+  const work = workDir(a, release);
   const docker = "image" in a.build; // the container runs the app; the unit runs the docker command
+  const { credentials, environmentFile, protections, readOnlySystem } = a.service;
   return [
     ...(a.on.scope === "user" || docker ? [] : [a.user !== undefined ? `User=${a.user}` : "DynamicUser=yes"]),
-    `WorkingDirectory=${dir}/${release}`,
-    `# Whoever operates the host writes ${ENV_FILE}: README.md lists every variable and where its value is kept.`,
-    `EnvironmentFile=${needsEnvFile(a) ? "" : "-"}${dir}/${ENV_FILE}`,
+    `WorkingDirectory=${work}`,
+    ...(environmentFile === undefined
+      ? [`# Whoever operates the host writes ${ENV_FILE}: README.md lists every variable and where its value is kept.`, `EnvironmentFile=${needsEnvFile(a) ? "" : "-"}${dir}/${ENV_FILE}`]
+      : ["# Whoever operates the host writes this file, and the app does not start without it.", `EnvironmentFile=${unitPath(environmentFile)}`]),
     ...handedOver(a).map((f) => `LoadCredential=${credentialName(f.store)}:${unitText(f.path)}`),
+    ...(credentials.length === 0 ? [] : ["# Private files: systemd reads them, and hands the app alone a copy of each in $CREDENTIALS_DIRECTORY."]),
+    ...credentials.map((c) => `LoadCredential=${c.name}:${unitPath(c.path)}`),
     `# What is deployed: project, version and commit. deploy.sh writes it into each release.`,
-    `EnvironmentFile=${optionalReleaseEnv ? "-" : ""}${dir}/${release}/${RELEASE_DIR}/${RELEASE_FILE}`,
+    `EnvironmentFile=${optionalReleaseEnv ? "-" : ""}${work}/${RELEASE_DIR}/${RELEASE_FILE}`,
     ...a.fixed.map((v) => `Environment=${"path" in v ? `"${v.name}=${v.path}"` : assignment(v.name, v.value)}`),
     // A user's service manager cannot set this up everywhere, so there the files' permissions decide.
     ...(a.on.scope === "user" || docker ? [] : a.mounts.filter((m) => m.readOnly).map((m) => `ReadOnlyPaths=${unitPath(m.volume.path)}`)),
+    ...(protections.length === 0 ? [] : ["# What the process may not do, from the settings."]),
+    ...protections,
+    ...(readOnlySystem ? a.mounts.filter((m) => !m.readOnly).map((m) => `ReadWritePaths=${unitPath(m.volume.path)}`) : []),
   ];
 }
 
@@ -665,7 +714,13 @@ const passed = (a: App): string[] => [...a.fixed.map((v) => v.name), ...a.suppli
  * What stands before a unit's own command, for an app that loads its keys: the start script of the same release.
  * For an image it runs on the host, around the docker client, so the image needs nothing and never sees the store's login.
  */
-const loader = (a: App, release: string): string => (a.load === undefined ? "" : `/bin/sh ${unitAppDir(a)}/${release}/${RELEASE_DIR}/${FILE_LOAD_KEYS} `);
+const loader = (a: App, release: string): string => (a.load === undefined ? "" : `${loginFiles(a)}/bin/sh ${workDir(a, release)}/${RELEASE_DIR}/${FILE_LOAD_KEYS} `);
+
+/** Tells the start script where systemd put the login it handed over. systemd fills in the directory when it starts the unit. */
+const loginFiles = (a: App): string => {
+  const names = handedLogins(a);
+  return names.length === 0 ? "" : `/usr/bin/env ${names.map((n) => `${n}_FILE=\${CREDENTIALS_DIRECTORY}/${n}`).join(" ")} `;
+};
 
 /** The `Exec*=` lines that run `command` (the image's own when absent) in a release. */
 function exec(a: App, release: string, container: string, command: string | undefined, environment: readonly string[] = passed(a).map((n) => `--env ${n}`)): string[] {
@@ -682,9 +737,16 @@ function description(a: App, what = ""): string {
   return `Description=${unitText(`${nodeAddress(a.node)}${what} (${a.environment.name})`)}`;
 }
 
+/** What systemd does when the process ends, or undefined when it does nothing: a oneshot that it restarted after success would never complete. */
+function restartOf(job: boolean, p: Process): string | undefined {
+  const restart = RESTARTS[p.restart ?? (job ? RESTART_NEVER : RESTART_ALWAYS)]!;
+  return restart === "no" || (job && restart === "always") ? undefined : restart;
+}
+
 function serviceUnit(a: App, unit: string, p: Process, optionalReleaseEnv = false): string {
   const job = a.node.subType === APP_SUBTYPE_JOB;
-  const restart = RESTARTS[p.restart ?? (job ? RESTART_NEVER : RESTART_ALWAYS)]!;
+  const restart = restartOf(job, p);
+  const { restartSeconds, restartLimit, startAfter, memory } = a.service;
   const network = a.on.scope === "system" ? ["Wants=network-online.target", "After=network-online.target"] : [];
   const lines = [
     ...header(a, `${unit}.service`),
@@ -692,17 +754,25 @@ function serviceUnit(a: App, unit: string, p: Process, optionalReleaseEnv = fals
     "[Unit]",
     description(a, a.units[0]!.name === unit ? "" : `, process ${p.name}`),
     ...network,
+    ...(startAfter.length === 0 ? [] : [`After=${startAfter.join(" ")}`]),
     ...needsVolumes(a),
+    ...(restart === undefined || restartLimit === undefined
+      ? []
+      : [`# After ${restartLimit.count} starts in ${restartLimit.seconds} seconds systemd gives up, until the next start by hand or deployment.`, `StartLimitIntervalSec=${restartLimit.seconds}`, `StartLimitBurst=${restartLimit.count}`]),
     "",
     "[Service]",
     `Type=${job ? "oneshot" : "exec"}`,
     ...runIn(a, "current", optionalReleaseEnv),
     ...exec(a, "current", unit, p.command),
-    // A oneshot that systemd restarted after success would never complete.
-    ...(restart === "no" || (job && restart === "always") ? [] : [
+    ...memory,
+    ...(restart === undefined ? [] : [
           `Restart=${restart}`,
           // systemd gives up after five starts in ten seconds, and a key store may come up later than this.
-          ...(a.load === undefined ? ["RestartSec=2"] : ["# Slow enough that systemd keeps trying while the key store is not there yet.", "RestartSec=5"]),
+          ...(restartSeconds !== undefined
+            ? [`RestartSec=${restartSeconds}`]
+            : a.load === undefined
+              ? [`RestartSec=${DEFAULT_RESTART_SECONDS}`]
+              : ["# Slow enough that systemd keeps trying while the key store is not there yet.", `RestartSec=${DEFAULT_RESTART_LOADING_SECONDS}`]),
         ]),
     // systemd reads 0 as no limit.
     ...(p.drainSeconds !== undefined ? [`TimeoutStopSec=${p.drainSeconds === 0 ? "1ms" : p.drainSeconds}`] : []),
@@ -712,6 +782,7 @@ function serviceUnit(a: App, unit: string, p: Process, optionalReleaseEnv = fals
 }
 
 function timerUnit(a: App): string {
+  const { repeat, catchUp } = a.service;
   const lines = [
     ...header(a, `${a.name}.timer`),
     "",
@@ -719,9 +790,19 @@ function timerUnit(a: App): string {
     description(a, ", schedule"),
     "",
     "[Timer]",
-    `# @schedule ${JSON.stringify(stringAttr(a.node, APP_ATTR_SCHEDULE))}, in ${a.timeZone!}.${a.calendar!.length > 1 ? " Cron runs when either day field matches, and so do two OnCalendar lines." : ""}`,
-    ...a.calendar!.map((c) => `OnCalendar=${c}`),
-    "# On the minute, as cron is: systemd's default may start it up to a minute late.",
+    ...(repeat !== undefined
+      ? [
+          "# The first run is so long after the timer starts, at a boot; each next one so long after the start of the last.",
+          `OnActiveSec=${repeat.firstAfter}`,
+          `OnUnitActiveSec=${repeat.every}`,
+          "# systemd's default may start it up to a minute late.",
+        ]
+      : [
+          `# @schedule ${JSON.stringify(stringAttr(a.node, APP_ATTR_SCHEDULE))}, in ${a.timeZone!}.${a.calendar!.length > 1 ? " Cron runs when either day field matches, and so do two OnCalendar lines." : ""}`,
+          ...a.calendar!.map((c) => `OnCalendar=${c}`),
+          ...(catchUp ? ["# A run missed while the host was off is made up when it is on again: once, however many were missed.", "Persistent=true"] : []),
+          "# On the minute, as cron is: systemd's default may start it up to a minute late.",
+        ]),
     "AccuracySec=1s",
     "",
     "[Install]",
@@ -730,28 +811,62 @@ function timerUnit(a: App): string {
   return `${lines.join("\n")}\n`;
 }
 
-function migrateUnit(a: App): string {
+/** A unit deploy.sh starts for one release, whose commit is its instance. `owner`: it also has what only the migration reads. */
+function onceUnit(a: App, unit: string, why: readonly string[], what: string, command: string, owner: boolean, output: readonly string[] = []): string {
+  const image = "image" in a.build;
   const lines = [
-    ...header(a, `${a.name}-migrate@.service`),
-    "# deploy.sh starts it with the new release's commit as its instance, before that release is current.",
+    ...header(a, `${unit}@.service`),
+    ...why,
     "",
     "[Unit]",
-    description(a, ", migration"),
+    description(a, what),
     ...(a.on.scope === "system" ? ["Wants=network-online.target", "After=network-online.target"] : []),
+    ...(a.service.startAfter.length === 0 ? [] : [`After=${a.service.startAfter.join(" ")}`]),
     ...needsVolumes(a),
     "",
     "[Service]",
     "Type=oneshot",
     ...runIn(a, "releases/%i"),
-    ...("image" in a.build
-      ? [`# Docker reads ${MIGRATE_ENV_FILE}, what only the migration reads (NAME=value, taken literally), after the names this release passes on, so it wins.`]
-      : ["# Optional: what only the migration reads, such as the password of the login that owns the schema.", `EnvironmentFile=-${unitAppDir(a)}/${MIGRATE_ENV_FILE}`]),
-    ...exec(a, "releases/%i", `${a.name}-migrate-%i`, a.migrate, [
-      `--env-file ${unitAppDir(a)}/releases/%i/${RELEASE_DIR}/${MIGRATE_NAMES_FILE}`,
-      `--env-file ${unitAppDir(a)}/${MIGRATE_ENV_FILE}`,
-    ]),
+    ...(!owner
+      ? []
+      : image
+        ? [`# Docker reads ${MIGRATE_ENV_FILE}, what only the migration reads (NAME=value, taken literally), after the names this release passes on, so it wins.`]
+        : ["# Optional: what only the migration reads, such as the password of the login that owns the schema.", `EnvironmentFile=-${unitAppDir(a)}/${MIGRATE_ENV_FILE}`]),
+    ...output,
+    ...exec(a, "releases/%i", `${unit}-%i`, command, owner
+      ? [`--env-file ${unitAppDir(a)}/releases/%i/${RELEASE_DIR}/${MIGRATE_NAMES_FILE}`, `--env-file ${unitAppDir(a)}/${MIGRATE_ENV_FILE}`]
+      : undefined),
   ];
   return `${lines.join("\n")}\n`;
+}
+
+function migrateUnit(a: App): string {
+  return onceUnit(a, `${a.name}-migrate`, ["# deploy.sh starts it with the new release's commit as its instance, before that release is current."], ", migration", a.migrate!, true);
+}
+
+/** One of the app's own scripts: it runs as the app does, with the same variables and keys. */
+function stepUnit(a: App, s: Step): string {
+  return onceUnit(a, stepUnitName(a.name, s), [`# deploy.sh starts it with the new release's commit as its instance, ${s.when} the migration.`], `, ${s.script} ${s.when} the migration`, `exec ./${s.script}`, false);
+}
+
+/** Lists the changes the database has, or the ones a release knows, into the release. */
+function listUnit(a: App, which: typeof APPLIED | typeof KNOWN, command: string): string {
+  const unit = listUnitName(a.name, which);
+  const text = onceUnit(
+    a,
+    unit,
+    [`# Lists the changes ${which === APPLIED ? "the database has" : "this release knows"}. deploy.sh${which === APPLIED ? " and rollback.sh start" : " starts"} it, to see whether an older release knows the database.`],
+    `, ${which} migrations`,
+    command,
+    true,
+    [`StandardOutput=file:${unitAppDir(a)}/releases/%i/${RELEASE_DIR}/migrations.${which}`, "StandardError=journal", `TimeoutStartSec=${LIST_MIGRATIONS_SECONDS}`],
+  );
+  // What docker itself prints is no name of a change.
+  return text.replaceAll(/=-\/usr\/bin\/env (docker rm --force \S+)$/gm, '=-/bin/sh -c "$1 >/dev/null"');
+}
+
+function migrateStepsFile(a: App): string {
+  return `${[...header(a, MIGRATE_STEPS_FILE), "# The app's own scripts around the migration, in order: when, the unit, the script.", ...stepsFile(a.name, a.steps)].join("\n")}\n`;
 }
 
 function migrateNames(a: App): string {
@@ -856,13 +971,13 @@ const ROLLBACK_USAGE = "bash rollback.sh [<version, commit or tag> | --list]";
 
 /** One line per process: what control.sh on this release acts on. */
 function processesFile(a: App): string {
-  const kind = a.node.subType !== APP_SUBTYPE_JOB ? "service" : a.calendar !== undefined ? "timer" : "job";
+  const kind = a.node.subType !== APP_SUBTYPE_JOB ? "service" : timed(a) ? "timer" : "job";
   const rows = a.units.map((u) => `${kind} ${u.name} ${u.process.drainSeconds ?? "-"} ${processName(a, u.process)}`);
   return `${[...header(a, PROCESSES_FILE), "# <service, timer or job> <unit, without its ending> <seconds it is given to finish, or -> <process>", ...rows].join("\n")}\n`;
 }
 
 /** The unit that starts a process, now and at a boot: a job's is its timer, and one with no schedule has none. */
-const starterUnit = (a: App, unit: string): string | undefined => (a.node.subType !== APP_SUBTYPE_JOB ? `${unit}.service` : a.calendar !== undefined ? `${unit}.timer` : undefined);
+const starterUnit = (a: App, unit: string): string | undefined => (a.node.subType !== APP_SUBTYPE_JOB ? `${unit}.service` : timed(a) ? `${unit}.timer` : undefined);
 
 /** The units a pause holds, for a release with a process marked `@pausable`. */
 function pausableFile(a: App): string {
@@ -872,9 +987,16 @@ function pausableFile(a: App): string {
 
 /** What a pause of this app does, for its README. */
 function pauseText(a: App, dir: string): string {
-  if (a.node.subType === APP_SUBTYPE_JOB && a.calendar === undefined) return "The job is marked `@pausable` and has no schedule, so `pause` has nothing to hold and exits 2.";
+  if (a.node.subType === APP_SUBTYPE_JOB && !timed(a)) return "The job is marked `@pausable` and has no schedule, so `pause` has nothing to hold and exits 2.";
   const kept = `The pause is the file \`${dir}/${PAUSED_FILE}\` on the host, so a deploy, a rollback and a reboot all keep it. \`start\` and \`restart\` leave what is held alone, and \`status\` shows it as \`paused\` and still exits 0.`;
-  if (a.calendar !== undefined) return `\`pause\` switches the schedule off and leaves a run in hand to finish. ${kept} \`resume\` switches it on again; a run missed during the pause is not made up, and \`resume\` prints the command that runs it once.`;
+  if (timed(a)) {
+    const missed = a.service.catchUp
+      ? "and a run missed during the pause is made up at once"
+      : a.service.repeat !== undefined
+        ? "and the next run is counted from the last one"
+        : "a run missed during the pause is not made up, and `resume` prints the command that runs it once";
+    return `\`pause\` switches the schedule off and leaves a run in hand to finish. ${kept} \`resume\` switches it on again${a.service.catchUp || a.service.repeat !== undefined ? ", " : "; "}${missed}.`;
+  }
   const held = a.units.filter((u) => u.process.pausable === true).map((u) => `\`${processName(a, u.process)}\``);
   const rest = a.units.filter((u) => u.process.pausable !== true).map((u) => `\`${processName(a, u.process)}\``);
   return `\`pause\` stops ${held.join(", ")} as \`stop\` does${rest.length > 0 ? ` and leaves ${rest.join(", ")} running` : ""}. ${kept} No health check asks a held process. \`resume\` starts it on the release that is current then, and exits 1 when it is not healthy. A queue is left alone: messages wait in it until its reader is back.`;
@@ -959,28 +1081,68 @@ function hostSh(a: App): string {
     "# The databases backed up before each migration, by the directories their provision.sh made beside this app's.",
     `BACKUPS=(${a.backups.map((r) => r.name).join(" ")})`,
     `ROLLBACK_NOTE=${shell(ROLLBACK_NOTE)}`,
-  ].join("\n") + `\n${loadedOnHost(a, healthInHome(a, HOST_SH))}`;
+  ].join("\n") + `\n${stepsOnHost(a.steps, serviceOnHost(a, loadedOnHost(a, healthInHome(a, HOST_SH))))}`;
+}
+
+/** `text` with `from` replaced. */
+function swap(text: string, from: string, to: string): string {
+  if (!text.includes(from)) throw new Error(`host.sh has no ${JSON.stringify(from)}`);
+  return text.replace(from, () => to);
+}
+
+const HEALTH_LINES = "User=* | DynamicUser=* | WorkingDirectory=* | EnvironmentFile=*";
+
+/** host.sh's body for what the settings add to the units: the private files systemd hands over are looked at before anything changes, and a job's next run is shown as its timer counts it. */
+function serviceOnHost(a: App, body: string): string {
+  const { credentials, repeat, catchUp } = a.service;
+  let text = body;
+  if (credentials.length > 0) {
+    const paths = credentials.map((c) => (c.path.startsWith("~") ? `"$HOME"${shell(c.path.slice(1))}` : shell(c.path)));
+    text = swap(
+      text,
+      "  local name absent=()\n",
+      [
+        "  local name absent=()",
+        "  local private",
+        `  local -a privates=(${paths.join(" ")})`,
+        '  for private in "${privates[@]}"; do',
+        '    [ -f "$private" ] || { say "$private does not exist, or $(id -un) cannot see it, and systemd hands it to the app: README.md names it" >&2; return 1; }',
+        '    case "$(stat -L -c %a "$private")" in *00) ;; *) say "others than its owner can read $private: chmod 600 it" >&2; return 1 ;; esac',
+        "  done",
+        "",
+      ].join("\n"),
+    );
+    if (!("image" in a.build) && a.load === undefined) text = swap(text, `${HEALTH_LINES})`, `${HEALTH_LINES} | LoadCredential=*)`);
+  }
+  if (repeat !== undefined) {
+    // The property for a timer that counts from its last run is a time since the boot; the list has the date.
+    text = swap(text, '$(when "$(prop "$base.timer" NextElapseUSecRealtime)")', '$(when "$(TZ=UTC systemctl list-timers --all --full --no-legend --no-pager "$base.timer")")');
+  }
+  if (repeat !== undefined || catchUp) {
+    text = swap(text, "A run missed during the pause is not made up. To run", catchUp ? "A run missed during the pause is made up now. To run" : "The next run is counted from the last one. To run");
+  }
+  return text;
 }
 
 /** host.sh's body for an app that loads its keys: what the start script needs is looked at before anything changes, and a health command gets the keys too. */
 function loadedOnHost(a: App, body: string): string {
   const { load } = a;
   if (load === undefined) return body;
-  const swap = (text: string, from: string, to: string): string => {
-    if (!text.includes(from)) throw new Error(`host.sh has no ${JSON.stringify(from)}`);
-    return text.replace(from, () => to);
-  };
   const names = load.keys.map((k) => k.name).join(" ");
   const env = `$dir/${ENV_FILE}`;
   const files = keyFiles(load);
+  const logins = fileLogins(a);
+  const handed = handedLogins(a);
   // With the variables, so that a rollback looks at them too before it changes anything.
   const refused = (when: string, message: string): string => `${when} || { say "${message}" >&2; return 1; }`;
   const opens = [
-    ...(load.logins.length === 0
+    ...(logins.length === 0
       ? []
       : [
           refused(`  [ -f "${env}" ]`, `${env} does not exist. On the host, make the directory (install -d $dir), then write that file, mode 600, with the key store's login README.md names`),
-          `  for name in ${load.logins.map((l) => l.variable).join(" ")}; do grep -Eq "^\${name}(_FILE)?=" "${env}" || absent+=("$name"); done`,
+          // shellcheck takes a loop over one word for a mistake.
+          ...(logins.length === 1 ? [`  local -a logins=(${logins[0]!.variable})`] : []),
+          `  for name in ${logins.length === 1 ? '"${logins[@]}"' : logins.map((l) => l.variable).join(" ")}; do grep -Eq "^\${name}(_FILE)?=" "${env}" || absent+=("$name"); done`,
           refused('  [ "${#absent[@]}" -eq 0 ]', `${env} does not set \${absent[*]}, which the app opens its key store with`),
         ]),
     ...(files.length === 0
@@ -1014,8 +1176,14 @@ function loadedOnHost(a: App, body: string): string {
   if ("image" in a.build || !healthChecks(a).some((h) => h.command !== undefined)) return checked;
   // The unit's keys are not in its file, so the health command gets them as the unit did, with time to ask.
   return [
-    ['User=* | DynamicUser=* | WorkingDirectory=* | EnvironmentFile=*)', 'User=* | DynamicUser=* | WorkingDirectory=* | EnvironmentFile=* | LoadCredential=*)'],
-    [`set -- /bin/sh -c 'exec "$@"' sh "$@"`, `set -- /bin/sh "$dir/current/${RELEASE_DIR}/${FILE_LOAD_KEYS}" "$@"`],
+    [`${HEALTH_LINES})`, `${HEALTH_LINES} | LoadCredential=*)`],
+    [
+      `set -- /bin/sh -c 'exec "$@"' sh "$@"`,
+      handed.length === 0
+        ? `set -- /bin/sh "$dir/current/${RELEASE_DIR}/${FILE_LOAD_KEYS}" "$@"`
+        : `# shellcheck disable=SC2016 # the shell in the unit fills it in
+  set -- /bin/sh -c 'exec /usr/bin/env ${handed.map((n) => `${n}_FILE="$CREDENTIALS_DIRECTORY/${n}"`).join(" ")} /bin/sh "$@"' sh "$dir/current/${RELEASE_DIR}/${FILE_LOAD_KEYS}" "$@"`,
+    ],
     ["--property=RuntimeMaxSec=5 ", "--property=RuntimeMaxSec=20 "],
   ].reduce((text, [from, to]) => swap(text, from!, to!), checked);
 }
@@ -1041,6 +1209,7 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
   const where = host === HOST_LOCAL ? "this machine" : `host \`${host}\``;
   const service = a.node.subType !== APP_SUBTYPE_JOB;
   const image = "image" in a.build ? a.build : undefined;
+  const ordered = (when: Step["when"]): string[] => a.steps.scripts.filter((s) => s.when === when).map((s) => `\`${s.script}\``);
   const steps = [
     image === undefined
       ? `Builds: exports the commit to an empty directory and runs \`${("command" in a.build ? a.build.command : "").replace(/\s*\n\s*/g, "; ")}\` there. Uncommitted changes are not in it.`
@@ -1048,16 +1217,17 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
     `Copies ${image === undefined ? "the built directory" : "the units and the release record"} to \`${dir}/releases/<commit>\`, a new directory. Nothing is ever copied into the running one.`,
     a.migrate === undefined
       ? `Migrates nothing: the settings give no \`${APP_SETTING_MIGRATE}\` command for this app.`
-      : `Migrates: ${a.backups.length > 0 ? `first dumps ${a.backups.map((r) => `database \`${r.script!.database}\` (\`${installRoot}/${r.name}/${BACKUP_SCRIPT}\`)`).join(" and ")}, then ` : ""}runs \`${a.migrate.replace(/\s*\n\s*/g, "; ")}\` in the new release. If it fails, the deployment stops and the running release is not touched.`,
+      : `Migrates: ${a.backups.length > 0 ? `first dumps ${a.backups.map((r) => `database \`${r.script!.database}\` (\`${installRoot}/${r.name}/${BACKUP_SCRIPT}\`)`).join(" and ")}, then ` : ""}${ordered(BEFORE).map((s) => `runs ${s}, then `).join("")}runs \`${a.migrate.replace(/\s*\n\s*/g, "; ")}\` in the new release${ordered(AFTER).map((s) => `, then runs ${s}`).join("")}. If it fails, the deployment stops and the running release is not touched.`,
     `Points \`${dir}/current\` at the new release and ${
       service
         ? "restarts the service. The old process stops before the new one starts, so the port is closed in between"
-        : a.calendar !== undefined
+        : timed(a)
           ? "restarts the timer. A run already started finishes in its own release"
           : "updates the unit, ready to run by hand"
     }.`,
     ...(service ? ["Checks health, as below."] : []),
     "Rolls back when a step from the swap on fails: the previous release's units and directory are current again, and deploy.sh exits with an error.",
+    ...(a.steps.lists === undefined ? [] : ["Goes back to no release that does not know every change the database has: then the failed one stays installed, and deploy.sh says what can be done."]),
     `After a deployment that succeeds, keeps ${a.keep} releases (the running one, the one it replaced and the newest others) and removes the rest.`,
     ...(send === undefined ? [] : [`Then it ${send.summary}. The snapshot is written from the checkout, so it is not sent when that is another commit or has uncommitted changes. This needs ${send.neededTools}.`]),
   ];
@@ -1084,6 +1254,7 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
     ...steps.map((s, i) => `${i + 1}. ${s}`),
     "",
     ...rollbackText(a),
+    ...scriptsReadme(a, user),
     "",
     "## Before the first deployment",
     "",
@@ -1120,9 +1291,10 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
               : storeText(generated, `secrets.targets.${target} or secrets.generated.${platform}`);
       lines.push(`| \`${v.name}\` | ${holds} | ${kept} |`);
     }
-    for (const l of a.load?.logins ?? []) lines.push(`| \`${l.variable}\` | the login of key store ${l.store} | the key store, which makes it |`);
+    for (const l of fileLogins(a)) lines.push(`| \`${l.variable}\` | the login of key store ${l.store} | the key store, which makes it |`);
   }
   if (a.load !== undefined) lines.push(...keysReadme(a, a.load));
+  lines.push(...serviceReadme(a));
   if (a.mounts.length > 0) lines.push(...volumesReadme(a));
   if (service) {
     lines.push("", "## Health", "", "| Unit | Healthy when | Within |", "|---|---|---|");
@@ -1135,12 +1307,15 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
             : `one process has stayed up for ${steadyOf(a)} seconds`;
       lines.push(`| \`${h.unit}\` | ${how} | ${h.seconds} s |`);
     }
-  } else if (a.calendar !== undefined) {
+  } else if (timed(a)) {
+    const { repeat, catchUp } = a.service;
     lines.push(
       "",
       "## Schedule",
       "",
-      `\`${stringAttr(a.node, APP_ATTR_SCHEDULE)}\` in ${a.timeZone!}, as \`${a.name}.timer\`. A run that is still going when the next is due is not started twice, and a run missed while the host was off is not made up.`,
+      repeat !== undefined
+        ? `Every ${repeat.every}, as \`${a.name}.timer\`, counted from the start of the last run; the first run is at most ${repeat.firstAfter} after a boot or a deployment. A run that is still going when the next is due is not started twice: the next one then starts when it ends.`
+        : `\`${stringAttr(a.node, APP_ATTR_SCHEDULE)}\` in ${a.timeZone!}, as \`${a.name}.timer\`. A run that is still going when the next is due is not started twice, and a run missed while the host was off is ${catchUp ? "made up when it is on again, once however many were missed" : "not made up"}.`,
     );
   }
   lines.push(
@@ -1160,7 +1335,7 @@ function readme(a: App, settings: Settings, send: SnapshotStep | undefined): str
     "",
     ...(service
       ? [`\`stop\` gives each process ${a.units.some((u) => u.process.drainSeconds !== undefined) ? "its `@drainSeconds`" : "systemd's own 90 seconds"} to finish what it has in hand, says how long it took, and ends it after that. ${STAYS_STOPPED}`]
-      : a.calendar !== undefined
+      : timed(a)
         ? [`\`stop\` stops the schedule and a run in hand, which gets ${a.units[0]!.process.drainSeconds === undefined ? "systemd's own 90 seconds" : "its `@drainSeconds`"} to finish. No run starts until \`start\` or the next deploy, also after a reboot. \`restart\` restarts the schedule and leaves a run in hand alone.`]
         : [`Nothing schedules this job, so \`start\` and \`restart\` are refused; \`stop\` ends a run in hand. Run it with \`${ctl}start ${a.name}.service\` on the host.`]),
     ...(pausable(a) ? ["", pauseText(a, dir)] : []),
@@ -1199,6 +1374,18 @@ function rollbackText(a: App): string[] {
       : []),
     "For one that is no longer kept, `bash deploy.sh <commit or tag>` builds it again; that runs its migration command too.",
     "",
+    ...(a.steps.lists === undefined
+      ? []
+      : [
+          "### When the database has moved on",
+          "",
+          "Going back stops, and changes nothing, when the database has a change the older release does not know. It names those changes and says what can be done instead. `deploy.sh` keeps to this too when a new release is not healthy: the failed release then stays installed and the app stays down. The last line `deploy.sh` prints says so and names the command to run next.",
+          "",
+          `Each deployment asks the new release which changes it knows: \`${a.steps.lists.known}\`. Going back asks the database which it has: \`${a.steps.lists.applied}\`. When either cannot be told, nothing goes back either.`,
+          "",
+          "An older release may still run on the database, as when the change only added a column. If you know that it does, `bash deploy.sh <commit or tag>` deploys it again and does not ask.",
+          "",
+        ]),
     "### When the newer release changed a table",
     "",
     `**${ROLLBACK_NOTE}** Nothing here runs a migration backwards.`,
@@ -1219,17 +1406,35 @@ function rollbackText(a: App): string[] {
   ];
 }
 
+/** The app's own scripts around its migration: the order, and what is left when one fails. Nothing when there are none. */
+function scriptsReadme(a: App, user: boolean): string[] {
+  if (a.steps.scripts.length === 0) return [];
+  return [
+    "",
+    "## Scripts around the migration",
+    "",
+    "| Order | Script | Runs |",
+    "|---|---|---|",
+    ...a.steps.scripts.map((s, i) => `| ${i + 1} | \`${s.script}\` | ${s.when} the migration |`),
+    "",
+    `Each is a file of ${"image" in a.build ? "the image, found from its working directory" : "the repository"} that may be run (\`git add --chmod=+x\`) and starts with its \`#!\` line. It runs in the new release, with the variables, keys and account the app starts with. Every deployment runs all of them, so each has to be safe to run again.`,
+    "",
+    `The first that fails stops the deployment, and the release that runs is not touched. **Before** the migration, the database is then as it was. **After** it, the database has been changed and the running release runs on it: mend the script and deploy again. \`deploy.sh\` names the script and prints nothing it wrote, since it has the app's keys; \`journalctl${user ? " --user" : ""} -u '${a.name}-*-migrate-*'\` on the host shows it.`,
+  ];
+}
+
 /** The README's section on the keys the app loads itself. */
 function keysReadme(a: App, load: LoadPlan): string[] {
   const image = "image" in a.build;
   const files = keyFiles(load);
   const env = `${a.on.installRoot}/${a.name}/${ENV_FILE}`;
+  const logins = fileLogins(a);
   return [
     "",
     "## Keys",
     "",
     ...loadReadme(load),
-    ...(load.logins.length > 0 ? ["", `The login of a key store is all \`${env}\` has to hold for these: ${load.logins.map((l) => `\`${l.variable}\``).join(", ")}, or each with \`_FILE\` behind its name and the path of a file that holds the value. Give the login the right to read this app's keys and no more. The app itself never sees it.`] : []),
+    ...(logins.length > 0 ? ["", `The login of a key store is all \`${env}\` has to hold for these: ${logins.map((l) => `\`${l.variable}\``).join(", ")}, or each with \`_FILE\` behind its name and the path of a file that holds the value. Give the login the right to read this app's keys and no more. The app itself never sees it.`] : []),
     ...files.flatMap((f) => [
       "",
       `Store ${f.store} is the file \`${f.path}\` on the host: one \`KEY=value\` a line, with the keys above. Keep it out of the repository, owned by ${a.on.scope === "user" ? "the account that deploys" : "root"}, mode 600; a file others can read is refused.${handedOver(a).length > 0 ? " systemd hands the app a copy in memory (`LoadCredential=`, systemd 247 or newer), so the app's account needs no right to the file." : ""} The app could read the whole file, so give apps that must not see each other's keys a file, and a store, each.`,
@@ -1239,6 +1444,33 @@ function keysReadme(a: App, load: LoadPlan): string[] {
       ? `The script runs on the host, around the docker client, so the image needs nothing for it. It needs \`awk\`${load.logins.length > 0 ? " and `curl`" : ""} on the host.`
       : `It needs \`awk\`${load.logins.length > 0 ? " and `curl`" : ""} on the host.${a.migrate !== undefined ? ` The migration loads the same keys, and they come before what \`${MIGRATE_ENV_FILE}\` sets: give a value only the migration reads a name of its own.` : ""}${healthChecks(a).some((h) => h.command !== undefined) ? " A health command loads them too, each time it runs." : ""}`,
   ];
+}
+
+/** What the settings add to the units, for whoever operates the host. Nothing when they add nothing. */
+function serviceReadme(a: App): string[] {
+  const { credentials, protections, memory, restartLimit, startAfter } = a.service;
+  const logins = handedLogins(a);
+  const lines: string[] = [];
+  if (credentials.length > 0) {
+    lines.push(
+      "",
+      "## Private files",
+      "",
+      "| File on the host | The app finds it as |",
+      "|---|---|",
+      ...credentials.map((c) => `| \`${c.path}\` | ${logins.includes(c.name) ? "nothing: the start script signs in to the key store with it" : `\`$CREDENTIALS_DIRECTORY/${c.name}\``} |`),
+      "",
+      `Write each by hand, ${a.on.scope === "user" ? "" : "owned by root, "}mode 600; the deployment stops when one is missing or others can read it. systemd hands the app a copy when it starts (\`LoadCredential=\`, systemd 247 or newer), so the app's account needs no right to the file, and a changed file reaches the app when it is started again.`,
+    );
+  }
+  const limits = [
+    ...(startAfter.length > 0 ? [`At a boot the app starts after ${startAfter.map((u) => `\`${u}\``).join(", ")}. That is the order alone: the app still runs when one of them is stopped or fails.`] : []),
+    ...(memory.length > 0 ? [`Memory: ${memory.map((m) => `\`${m}\``).join(", ")}. systemd ends a process of the app that needs more than \`MemoryMax\`, and slows the app down above \`MemoryHigh\`.`] : []),
+    ...(restartLimit !== undefined ? [`After ${restartLimit.count} starts in ${restartLimit.seconds} seconds systemd leaves a process that keeps failing stopped. \`bash control.sh start\` or the next deployment tries it again.`] : []),
+    ...(protections.length > 0 ? ["systemd limits what the app may do: the units say how, under `What the process may not do`. An app that fails with `Permission denied`, `Read-only file system` or `Operation not permitted` may need one of them changed in the settings (`protections`). `systemd-analyze security <unit>` rates what is left open."] : []),
+  ];
+  if (limits.length > 0) lines.push("", "## Limits", "", ...limits.map((l) => `- ${l}`));
+  return lines;
 }
 
 function volumesReadme(a: App): string[] {
@@ -1282,8 +1514,9 @@ export interface SystemdTreeOptions {
 /**
  * Every file of the systemd tree for `root` under `settings`: per app `deploy.sh`, `rollback.sh`, `control.sh`, `host.sh`,
  * `README.md` and `release/` (its units and health checks, which deploy.sh puts in each release);
- * per platform `unexpressed.md`; and the two stamp files. When `options.write` is `"job-units"`,
- * writes only each scheduled job's `.service` and `.timer` units (with an optional `release.env`).
+ * per platform `unexpressed.md`; and the two stamp files. When `options.write` is `"units"`,
+ * writes only each app's `.service` unit, and its `.timer` where a timer starts it (with an optional `release.env`);
+ * `"job-units"` writes only those of jobs a timer starts.
  * Empty when no target's platform names the systemd emitter.
  * Throws one {@link SystemdError} listing every problem: a target without its host, scope or
  * install root, a schedule systemd cannot run exactly, two apps that would share a unit.
@@ -1295,7 +1528,8 @@ export function systemdTree(
   project = ".",
   options: SystemdTreeOptions = {},
 ): HostFile[] {
-  const jobUnits = (options.write ?? WRITE_TREE) === WRITE_JOB_UNITS;
+  const unitsOnly = (options.write ?? WRITE_TREE) !== WRITE_TREE;
+  const written = (a: App): boolean => options.write !== WRITE_JOB_UNITS || timed(a);
   const problems: SystemdProblem[] = [];
   const facts: Facts = new Map();
   const on = hosts(settings, problems);
@@ -1308,16 +1542,16 @@ export function systemdTree(
   const contract = namesContract(root);
   const fact = (group: string, text: string): void => addFact(facts, group, text);
   const { resources, volumes } = hostResources(root, settings, estate, contract, on, groupOf, problems, fact);
-  const all = apps(settings, on, estate, contract, { resources, volumes }, problems, facts, options.zoneinfoDir ?? ZONEINFO);
+  const all = apps(settings, on, estate, contract, { resources, volumes }, problems, facts, unitsOnly, options.zoneinfoDir ?? ZONEINFO);
   setOwners(volumes, all, problems);
   for (const r of resources) r.logins = loginsOf(r, all);
   checkClashes(all, resources, problems);
-  if (jobUnits) {
+  if (unitsOnly) {
     for (const a of all) {
-      if (a.calendar !== undefined && "image" in a.build) {
+      if (written(a) && "image" in a.build) {
         problems.push({
           code: ERR_SYSTEMD_SETTING,
-          message: `app.job ${local(a.node)} in ${a.environment.name}: job-units needs an app with a build directory; an image is started by its release file`,
+          message: `app.${a.node.subType} ${local(a.node)} in ${a.environment.name}: ${options.write} needs an app with a build directory; an image is started by its release file`,
         });
       }
     }
@@ -1326,13 +1560,13 @@ export function systemdTree(
   if (first !== undefined) throw new SystemdError([first, ...rest]);
 
   const send = all.length === 0 ? undefined : snapshotStep(settings);
-  const files: HostFile[] = jobUnits || all.length === 0 ? [] : stampFiles(modelHash);
+  const files: HostFile[] = unitsOnly || all.length === 0 ? [] : stampFiles(modelHash);
   for (const a of all) {
     const put = (path: string, content: string): void => void files.push({ path: `${a.dir}/${path}`, content });
-    if (jobUnits) {
-      if (a.calendar === undefined) continue;
+    if (unitsOnly) {
+      if (!written(a)) continue;
       for (const u of a.units) put(`release/units/${u.name}.service`, serviceUnit(a, u.name, u.process, true));
-      put(`release/units/${a.name}.timer`, timerUnit(a));
+      if (timed(a)) put(`release/units/${a.name}.timer`, timerUnit(a));
       if (a.load !== undefined) put(`release/${FILE_LOAD_KEYS}`, loadScript(a.load, header(a, FILE_LOAD_KEYS)));
       continue;
     }
@@ -1346,11 +1580,14 @@ export function systemdTree(
     put(`release/${PROCESSES_FILE}`, processesFile(a));
     if (pausable(a)) put(`release/${PAUSABLE_FILE}`, pausableFile(a));
     for (const u of a.units) put(`release/units/${u.name}.service`, serviceUnit(a, u.name, u.process));
-    if (a.calendar !== undefined) put(`release/units/${a.name}.timer`, timerUnit(a));
+    if (timed(a)) put(`release/units/${a.name}.timer`, timerUnit(a));
     if (a.migrate !== undefined) put(`release/units/${a.name}-migrate@.service`, migrateUnit(a));
+    for (const s of a.steps.scripts) put(`release/units/${stepUnitName(a.name, s)}@.service`, stepUnit(a, s));
+    if (a.steps.scripts.length > 0) put(`release/${MIGRATE_STEPS_FILE}`, migrateStepsFile(a));
+    if (a.steps.lists !== undefined) for (const which of [APPLIED, KNOWN] as const) put(`release/units/${listUnitName(a.name, which)}@.service`, listUnit(a, which, a.steps.lists[which]));
     if (a.migrate !== undefined && "image" in a.build) put(`release/${MIGRATE_NAMES_FILE}`, migrateNames(a));
   }
-  if (!jobUnits) {
+  if (!unitsOnly) {
     for (const r of resources) {
       resourceFacts(r, settings, all.some((a) => a.mounts.some((m) => m.volume.made === r)), fact);
       files.push(...resourceFiles(r));

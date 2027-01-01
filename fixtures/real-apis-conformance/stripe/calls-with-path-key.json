@@ -1,0 +1,30 @@
+{
+ "metadata.root": {
+  "package": "vendor::stripe",
+  "children": [
+   {
+    "api.operational": {
+     "name": "Stripe",
+     "children": [
+      {
+       "operation.query": {
+        "name": "getPaymentIntentsIntent",
+        "@public": true,
+        "@inputRef": "GetPaymentIntentsIntentRequest",
+        "@outputRef": "PaymentIntent",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "GET",
+           "@path": "/v1/payment_intents/{intent}"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

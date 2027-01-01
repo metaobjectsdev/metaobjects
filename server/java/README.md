@@ -51,7 +51,7 @@ The `archetype` and `examples` directories were removed in 7.1.0 (they had been 
 <dependency>
     <groupId>com.metaobjects</groupId>
     <artifactId>metaobjects-metadata</artifactId>
-    <version>8.4.0</version>
+    <version>8.4.1</version>
 </dependency>
 ```
 
@@ -61,12 +61,12 @@ Spring REST stack (repository interface is consumer-implemented):
 <dependency>
     <groupId>com.metaobjects</groupId>
     <artifactId>metaobjects-codegen-spring</artifactId>
-    <version>8.4.0</version>
+    <version>8.4.1</version>
 </dependency>
 <dependency>
     <groupId>com.metaobjects</groupId>
     <artifactId>metaobjects-core-spring</artifactId>
-    <version>8.4.0</version>
+    <version>8.4.1</version>
 </dependency>
 ```
 
@@ -76,7 +76,7 @@ Maven plugin for `metaobjects:generate` / `metaobjects:verify` / `metaobjects:ed
 <plugin>
     <groupId>com.metaobjects</groupId>
     <artifactId>metaobjects-maven-plugin</artifactId>
-    <version>8.4.0</version>
+    <version>8.4.1</version>
     <executions>
         <execution>
             <goals><goal>generate</goal></goals>
@@ -102,12 +102,12 @@ Kotlin entry point — adds the Kotlin facade and the Kotlin codegen pipeline:
 <dependency>
     <groupId>com.metaobjects</groupId>
     <artifactId>metaobjects-metadata-ktx</artifactId>
-    <version>8.4.0</version>
+    <version>8.4.1</version>
 </dependency>
 <dependency>
     <groupId>com.metaobjects</groupId>
     <artifactId>metaobjects-codegen-kotlin</artifactId>
-    <version>8.4.0</version>
+    <version>8.4.1</version>
 </dependency>
 ```
 
@@ -137,8 +137,10 @@ mvn clean install
 mvn test
 ```
 
+Local `mvn install` builds write to `server/java/.m2/repository` (via `.mvn/maven.config`, using `~/.m2/repository` as a read-only tail), so a hand-run build never overwrites a published version in `~/.m2/repository`.
+
 The two integration-test modules sit OUTSIDE the reactor (they need Docker), so they are built by
-path, against locally-installed SNAPSHOT modules. `integration-tests` covers OMDB persistence and
+path, against locally-installed modules in `server/java/.m2/repository`. `integration-tests` covers OMDB persistence and
 api-contract; `integration-tests-kotlin` covers Exposed persistence-conformance on Testcontainers
 Postgres.
 

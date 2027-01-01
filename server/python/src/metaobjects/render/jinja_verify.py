@@ -214,7 +214,9 @@ def verify_jinja(
             if not isinstance(value_, _Typed):
                 return _OPAQUE
             path += seg_text(kind, seg)
-            if kind == "key":
+            if kind == "key" and value_.is_array and seg == "length":
+                value_ = _Typed(None, False, path)
+            elif kind == "key":
                 child = (
                     None
                     if value_.is_array
@@ -226,6 +228,9 @@ def verify_jinja(
                 value_ = _typed_of(child, path)
             elif value_.is_array:
                 value_ = _Typed(value_.fields, False, path)
+            elif kind == "index" and value_.fields is None:
+                report(ERR_VAR_NOT_ON_PAYLOAD, full_path)
+                return _OPAQUE
             elif kind == "dynamic" and value_.fields is not None:
                 report(ERR_TEMPLATE_NOT_STATIC, full_path)
                 return _OPAQUE
@@ -244,13 +249,16 @@ def verify_jinja(
             report(ERR_TEMPLATE_NOT_STATIC, f"{receiver.path}[*]")
             return
         attr = attr_node.value
-        current = receiver.fields
+        current = PayloadField("", receiver.fields)
         for seg in attr.split("."):
-            hit = next((f for f in current or [] if f.name == seg), None)
+            if current.is_array and seg == "length":
+                hit = PayloadField(seg)
+            else:
+                hit = next((f for f in current.fields or [] if f.name == seg), None)
             if hit is None:
                 report(ERR_VAR_NOT_ON_PAYLOAD, f"{receiver.path}.{attr}")
                 return
-            current = hit.fields
+            current = hit
 
     def eval_extra_args(node: Any, scope: _Scope) -> None:
         for extra in (getattr(node, "dyn_args", None), getattr(node, "dyn_kwargs", None)):
@@ -280,10 +288,7 @@ def verify_jinja(
 
     def eval_call(node: Any, scope: _Scope) -> Any:
         callee = node.node
-        if isinstance(callee, nodes.Getattr):
-            # A method call: the receiver is checked; the method belongs to the value.
-            eval_expr(callee.node, scope)
-        elif isinstance(callee, nodes.Name):
+        if isinstance(callee, nodes.Name):
             if lookup_name(callee.name, scope) is None:
                 report(ERR_VAR_NOT_ON_PAYLOAD, callee.name)
         else:

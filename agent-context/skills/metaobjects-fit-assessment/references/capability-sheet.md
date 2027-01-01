@@ -13,7 +13,7 @@
 Paths are relative to the MetaObjects repository on GitHub.
 
 <!-- shared:start release-line — generated from agent-context/servers (the newer of the CLI package version and the last published release); edit that, not this block -->
-Written for MetaObjects 1.4.0 / Maven 8.4.0.
+Written for MetaObjects 1.4.1 / Maven 8.4.1.
 <!-- shared:end release-line -->
 
 **Metadata only (the model declared beside the code; no generated code compiled or shipped)** —
@@ -262,7 +262,7 @@ run it, and the project writes it):
 | Prompt render, payload and the reply parser | yes | yes | yes | yes | yes | yes |
 | Document and email rendering | yes | yes | yes | yes | yes | yes |
 | Jinja template bodies | yes | — | — | — | yes | — |
-| Typed LLM call trace helpers | yes | — | yes | — | yes | — |
+| Typed LLM call trace helpers and cost recording | yes | — | yes | — | yes | — |
 | Business rules enforced in a generated service layer | yes | — | — | — | — | yes |
 | Declared commands and queries served by generated routes over a hand-written body | yes | yes | yes | yes | yes | yes |
 | A typed client of an API's declared operations | yes | — | — | — | — | — |

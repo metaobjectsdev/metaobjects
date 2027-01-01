@@ -19,12 +19,28 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { REPO_ROOT, packReleases, publishedPacks, readPack, siblingPacks } from "./lib/pack-package.mjs";
-import { packTagState } from "./lib/pack-versions.mjs";
+import { packTagState, parseSemver } from "./lib/pack-versions.mjs";
+
+/**
+ * True when moving from `from` to `to` falls outside `^from` (so a pack that stayed behind on
+ * `^from` would cause npm to install two copies).
+ * @param {string} from
+ * @param {string} to
+ */
+function breaksCaret(from, to) {
+  const [fMaj, fMin, fPat] = parseSemver(from);
+  const [tMaj, tMin, tPat] = parseSemver(to);
+  if (fMaj === 0 && fMin === 0) return tMaj !== 0 || tMin !== 0 || tPat !== fPat;
+  if (fMaj === 0) return tMaj !== 0 || tMin !== fMin;
+  return tMaj !== fMaj;
+}
 
 /**
  * What a run releases. A pack already tagged at its version is left alone; a pack behind its tag is
- * refused, and so is one released on top of a sibling, direct or through another pack, that changed
- * and was not bumped, because the released pack was tested with code its users would not get.
+ * refused, one released on top of a sibling, direct or through another pack, that changed and was
+ * not bumped is refused (because the released pack was tested with code its users would not get),
+ * and a breaking bump (outside `^lastVersion`, such as `0.1` to `0.2`) is refused when a pack that
+ * depends on it stays behind (because npm would install two copies).
  *
  * @param {{ name: string, version: string, lastVersion: string | null, cmp: number, changed: boolean, siblings: string[] }[]} packs in dependency order
  */
@@ -38,6 +54,14 @@ export function releasePlan(packs) {
   for (const p of release) {
     for (const s of stale.filter((q) => needs.get(p.name).has(q.name))) {
       refusals.push(`${p.name} depends on ${s.name}, which changed since ${s.lastVersion}: bump ${s.name} too`);
+    }
+  }
+  const releaseNames = new Set(release.map((p) => p.name));
+  const breaking = release.filter((p) => p.lastVersion !== null && breaksCaret(p.lastVersion, p.version));
+  for (const p of packs) {
+    if (releaseNames.has(p.name) || p.cmp < 0) continue;
+    for (const s of breaking.filter((q) => p.siblings.includes(q.name))) {
+      refusals.push(`${p.name} depends on ${s.name}, which moved from ${s.lastVersion} to ${s.version} (outside ^${s.lastVersion}): bump ${p.name} too`);
     }
   }
   return { release: release.map((p) => p.name), stale: stale.map((p) => p.name), refusals };

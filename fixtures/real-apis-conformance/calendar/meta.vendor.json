@@ -1,0 +1,1373 @@
+{
+ "metadata.root": {
+  "package": "vendor::calendar",
+  "children": [
+   {
+    "object.value": {
+     "name": "EventReminder",
+     "children": [
+      {
+       "field.string": {
+        "name": "method"
+       }
+      },
+      {
+       "field.int": {
+        "name": "minutes"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "Colors",
+     "children": [
+      {
+       "field.map": {
+        "name": "calendar",
+        "@objectRef": "ColorDefinition"
+       }
+      },
+      {
+       "field.map": {
+        "name": "event",
+        "@objectRef": "ColorDefinition"
+       }
+      },
+      {
+       "field.string": {
+        "name": "kind"
+       }
+      },
+      {
+       "field.string": {
+        "name": "updated"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ColorDefinition",
+     "children": [
+      {
+       "field.string": {
+        "name": "background"
+       }
+      },
+      {
+       "field.string": {
+        "name": "foreground"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EventsGetRequest",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "alwaysIncludeEmail"
+       }
+      },
+      {
+       "field.string": {
+        "name": "calendarId",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "eventId",
+        "@required": true
+       }
+      },
+      {
+       "field.int": {
+        "name": "maxAttendees"
+       }
+      },
+      {
+       "field.string": {
+        "name": "timeZone"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "Event",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "anyoneCanAddSelf"
+       }
+      },
+      {
+       "field.object": {
+        "name": "attachments",
+        "@objectRef": "EventAttachment",
+        "isArray": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "attendees",
+        "@objectRef": "EventAttendee",
+        "isArray": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "attendeesOmitted"
+       }
+      },
+      {
+       "field.object": {
+        "name": "birthdayProperties",
+        "@objectRef": "EventBirthdayProperties"
+       }
+      },
+      {
+       "field.string": {
+        "name": "colorId"
+       }
+      },
+      {
+       "field.object": {
+        "name": "conferenceData",
+        "@objectRef": "ConferenceData"
+       }
+      },
+      {
+       "field.string": {
+        "name": "created"
+       }
+      },
+      {
+       "field.object": {
+        "name": "creator",
+        "@objectRef": "EventCreator"
+       }
+      },
+      {
+       "field.string": {
+        "name": "description"
+       }
+      },
+      {
+       "field.object": {
+        "name": "end",
+        "@objectRef": "EventDateTime"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "endTimeUnspecified"
+       }
+      },
+      {
+       "field.string": {
+        "name": "etag"
+       }
+      },
+      {
+       "field.string": {
+        "name": "eventLabelId"
+       }
+      },
+      {
+       "field.string": {
+        "name": "eventType"
+       }
+      },
+      {
+       "field.object": {
+        "name": "extendedProperties",
+        "@objectRef": "EventExtendedProperties"
+       }
+      },
+      {
+       "field.object": {
+        "name": "focusTimeProperties",
+        "@objectRef": "EventFocusTimeProperties"
+       }
+      },
+      {
+       "field.object": {
+        "name": "gadget",
+        "@objectRef": "EventGadget"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "guestsCanInviteOthers"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "guestsCanModify"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "guestsCanSeeOtherGuests"
+       }
+      },
+      {
+       "field.string": {
+        "name": "hangoutLink"
+       }
+      },
+      {
+       "field.string": {
+        "name": "htmlLink"
+       }
+      },
+      {
+       "field.string": {
+        "name": "iCalUID"
+       }
+      },
+      {
+       "field.string": {
+        "name": "id"
+       }
+      },
+      {
+       "field.string": {
+        "name": "kind"
+       }
+      },
+      {
+       "field.string": {
+        "name": "location"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "locked"
+       }
+      },
+      {
+       "field.object": {
+        "name": "organizer",
+        "@objectRef": "EventOrganizer"
+       }
+      },
+      {
+       "field.object": {
+        "name": "originalStartTime",
+        "@objectRef": "EventDateTime"
+       }
+      },
+      {
+       "field.object": {
+        "name": "outOfOfficeProperties",
+        "@objectRef": "EventOutOfOfficeProperties"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "privateCopy"
+       }
+      },
+      {
+       "field.string": {
+        "name": "recurrence",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "recurringEventId"
+       }
+      },
+      {
+       "field.object": {
+        "name": "reminders",
+        "@objectRef": "EventReminders"
+       }
+      },
+      {
+       "field.int": {
+        "name": "sequence"
+       }
+      },
+      {
+       "field.object": {
+        "name": "source",
+        "@objectRef": "EventSource"
+       }
+      },
+      {
+       "field.object": {
+        "name": "start",
+        "@objectRef": "EventDateTime"
+       }
+      },
+      {
+       "field.string": {
+        "name": "status"
+       }
+      },
+      {
+       "field.string": {
+        "name": "summary"
+       }
+      },
+      {
+       "field.string": {
+        "name": "transparency"
+       }
+      },
+      {
+       "field.string": {
+        "name": "updated"
+       }
+      },
+      {
+       "field.string": {
+        "name": "visibility"
+       }
+      },
+      {
+       "field.object": {
+        "name": "workingLocationProperties",
+        "@objectRef": "EventWorkingLocationProperties"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EventAttachment",
+     "children": [
+      {
+       "field.string": {
+        "name": "fileId"
+       }
+      },
+      {
+       "field.string": {
+        "name": "fileUrl"
+       }
+      },
+      {
+       "field.string": {
+        "name": "iconLink"
+       }
+      },
+      {
+       "field.string": {
+        "name": "mimeType"
+       }
+      },
+      {
+       "field.string": {
+        "name": "title"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EventAttendee",
+     "children": [
+      {
+       "field.int": {
+        "name": "additionalGuests"
+       }
+      },
+      {
+       "field.string": {
+        "name": "asyncOperation"
+       }
+      },
+      {
+       "field.string": {
+        "name": "comment"
+       }
+      },
+      {
+       "field.string": {
+        "name": "displayName"
+       }
+      },
+      {
+       "field.string": {
+        "name": "email"
+       }
+      },
+      {
+       "field.string": {
+        "name": "id"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "optional"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "organizer"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "resource"
+       }
+      },
+      {
+       "field.string": {
+        "name": "responseStatus"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "self"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EventBirthdayProperties",
+     "children": [
+      {
+       "field.string": {
+        "name": "contact"
+       }
+      },
+      {
+       "field.string": {
+        "name": "customTypeName"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ConferenceData",
+     "children": [
+      {
+       "field.string": {
+        "name": "conferenceId"
+       }
+      },
+      {
+       "field.object": {
+        "name": "conferenceSolution",
+        "@objectRef": "ConferenceSolution"
+       }
+      },
+      {
+       "field.object": {
+        "name": "createRequest",
+        "@objectRef": "CreateConferenceRequest"
+       }
+      },
+      {
+       "field.object": {
+        "name": "entryPoints",
+        "@objectRef": "EntryPoint",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "notes"
+       }
+      },
+      {
+       "field.object": {
+        "name": "parameters",
+        "@objectRef": "ConferenceParameters"
+       }
+      },
+      {
+       "field.string": {
+        "name": "signature"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ConferenceSolution",
+     "children": [
+      {
+       "field.string": {
+        "name": "iconUri"
+       }
+      },
+      {
+       "field.object": {
+        "name": "key",
+        "@objectRef": "ConferenceSolutionKey"
+       }
+      },
+      {
+       "field.string": {
+        "name": "name"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ConferenceSolutionKey",
+     "children": [
+      {
+       "field.string": {
+        "name": "type"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CreateConferenceRequest",
+     "children": [
+      {
+       "field.object": {
+        "name": "conferenceSolutionKey",
+        "@objectRef": "ConferenceSolutionKey"
+       }
+      },
+      {
+       "field.string": {
+        "name": "requestId"
+       }
+      },
+      {
+       "field.object": {
+        "name": "status",
+        "@objectRef": "ConferenceRequestStatus"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ConferenceRequestStatus",
+     "children": [
+      {
+       "field.string": {
+        "name": "statusCode"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EntryPoint",
+     "children": [
+      {
+       "field.string": {
+        "name": "accessCode"
+       }
+      },
+      {
+       "field.string": {
+        "name": "entryPointFeatures",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "entryPointType"
+       }
+      },
+      {
+       "field.string": {
+        "name": "label"
+       }
+      },
+      {
+       "field.string": {
+        "name": "meetingCode"
+       }
+      },
+      {
+       "field.string": {
+        "name": "passcode"
+       }
+      },
+      {
+       "field.string": {
+        "name": "password"
+       }
+      },
+      {
+       "field.string": {
+        "name": "pin"
+       }
+      },
+      {
+       "field.string": {
+        "name": "regionCode"
+       }
+      },
+      {
+       "field.string": {
+        "name": "uri"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ConferenceParameters",
+     "children": [
+      {
+       "field.object": {
+        "name": "addOnParameters",
+        "@objectRef": "ConferenceParametersAddOnParameters"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ConferenceParametersAddOnParameters",
+     "children": [
+      {
+       "field.map": {
+        "name": "parameters",
+        "@valueType": "string"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EventCreator",
+     "children": [
+      {
+       "field.string": {
+        "name": "displayName"
+       }
+      },
+      {
+       "field.string": {
+        "name": "email"
+       }
+      },
+      {
+       "field.string": {
+        "name": "id"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "self"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EventDateTime",
+     "children": [
+      {
+       "field.string": {
+        "name": "date"
+       }
+      },
+      {
+       "field.string": {
+        "name": "dateTime"
+       }
+      },
+      {
+       "field.string": {
+        "name": "timeZone"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EventExtendedProperties",
+     "children": [
+      {
+       "field.map": {
+        "name": "private",
+        "@valueType": "string"
+       }
+      },
+      {
+       "field.map": {
+        "name": "shared",
+        "@valueType": "string"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EventFocusTimeProperties",
+     "children": [
+      {
+       "field.string": {
+        "name": "autoDeclineMode"
+       }
+      },
+      {
+       "field.string": {
+        "name": "chatStatus"
+       }
+      },
+      {
+       "field.string": {
+        "name": "declineMessage"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EventGadget",
+     "children": [
+      {
+       "field.string": {
+        "name": "display"
+       }
+      },
+      {
+       "field.int": {
+        "name": "height"
+       }
+      },
+      {
+       "field.string": {
+        "name": "iconLink"
+       }
+      },
+      {
+       "field.string": {
+        "name": "link"
+       }
+      },
+      {
+       "field.map": {
+        "name": "preferences",
+        "@valueType": "string"
+       }
+      },
+      {
+       "field.string": {
+        "name": "title"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type"
+       }
+      },
+      {
+       "field.int": {
+        "name": "width"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EventOrganizer",
+     "children": [
+      {
+       "field.string": {
+        "name": "displayName"
+       }
+      },
+      {
+       "field.string": {
+        "name": "email"
+       }
+      },
+      {
+       "field.string": {
+        "name": "id"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "self"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EventOutOfOfficeProperties",
+     "children": [
+      {
+       "field.string": {
+        "name": "autoDeclineMode"
+       }
+      },
+      {
+       "field.string": {
+        "name": "declineMessage"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EventReminders",
+     "children": [
+      {
+       "field.object": {
+        "name": "overrides",
+        "@objectRef": "EventReminder",
+        "isArray": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "useDefault"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EventSource",
+     "children": [
+      {
+       "field.string": {
+        "name": "title"
+       }
+      },
+      {
+       "field.string": {
+        "name": "url"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EventWorkingLocationProperties",
+     "children": [
+      {
+       "field.object": {
+        "name": "customLocation",
+        "@objectRef": "EventWorkingLocationPropertiesCustomLocation"
+       }
+      },
+      {
+       "field.string": {
+        "name": "homeOffice"
+       }
+      },
+      {
+       "field.object": {
+        "name": "officeLocation",
+        "@objectRef": "EventWorkingLocationPropertiesOfficeLocation"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EventWorkingLocationPropertiesCustomLocation",
+     "children": [
+      {
+       "field.string": {
+        "name": "label"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EventWorkingLocationPropertiesOfficeLocation",
+     "children": [
+      {
+       "field.string": {
+        "name": "buildingId"
+       }
+      },
+      {
+       "field.string": {
+        "name": "deskId"
+       }
+      },
+      {
+       "field.string": {
+        "name": "floorId"
+       }
+      },
+      {
+       "field.string": {
+        "name": "floorSectionId"
+       }
+      },
+      {
+       "field.string": {
+        "name": "label"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EventsInsertRequest",
+     "extends": "Event",
+     "children": [
+      {
+       "field.string": {
+        "name": "calendarId",
+        "@required": true
+       }
+      },
+      {
+       "field.int": {
+        "name": "conferenceDataVersion"
+       }
+      },
+      {
+       "field.int": {
+        "name": "eventLabelVersion"
+       }
+      },
+      {
+       "field.int": {
+        "name": "maxAttendees"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "sendNotifications"
+       }
+      },
+      {
+       "field.string": {
+        "name": "sendUpdates"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "supportsAttachments"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "Events",
+     "children": [
+      {
+       "field.string": {
+        "name": "accessRole"
+       }
+      },
+      {
+       "field.object": {
+        "name": "defaultReminders",
+        "@objectRef": "EventReminder",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "description"
+       }
+      },
+      {
+       "field.string": {
+        "name": "etag"
+       }
+      },
+      {
+       "field.object": {
+        "name": "items",
+        "@objectRef": "Event",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "kind"
+       }
+      },
+      {
+       "field.string": {
+        "name": "nextPageToken"
+       }
+      },
+      {
+       "field.string": {
+        "name": "nextSyncToken"
+       }
+      },
+      {
+       "field.string": {
+        "name": "summary"
+       }
+      },
+      {
+       "field.string": {
+        "name": "timeZone"
+       }
+      },
+      {
+       "field.string": {
+        "name": "updated"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EventsListRequest",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "alwaysIncludeEmail"
+       }
+      },
+      {
+       "field.string": {
+        "name": "calendarId",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "eventTypes",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "iCalUID"
+       }
+      },
+      {
+       "field.int": {
+        "name": "maxAttendees"
+       }
+      },
+      {
+       "field.int": {
+        "name": "maxResults"
+       }
+      },
+      {
+       "field.string": {
+        "name": "orderBy"
+       }
+      },
+      {
+       "field.string": {
+        "name": "pageToken"
+       }
+      },
+      {
+       "field.string": {
+        "name": "privateExtendedProperty",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "q"
+       }
+      },
+      {
+       "field.string": {
+        "name": "sharedExtendedProperty",
+        "isArray": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "showDeleted"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "showHiddenInvitations"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "singleEvents"
+       }
+      },
+      {
+       "field.string": {
+        "name": "syncToken"
+       }
+      },
+      {
+       "field.string": {
+        "name": "timeMax"
+       }
+      },
+      {
+       "field.string": {
+        "name": "timeMin"
+       }
+      },
+      {
+       "field.string": {
+        "name": "timeZone"
+       }
+      },
+      {
+       "field.string": {
+        "name": "updatedMin"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "FreeBusyRequest",
+     "children": [
+      {
+       "field.int": {
+        "name": "calendarExpansionMax"
+       }
+      },
+      {
+       "field.int": {
+        "name": "groupExpansionMax"
+       }
+      },
+      {
+       "field.object": {
+        "name": "items",
+        "@objectRef": "FreeBusyRequestItem",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "timeMax"
+       }
+      },
+      {
+       "field.string": {
+        "name": "timeMin"
+       }
+      },
+      {
+       "field.string": {
+        "name": "timeZone"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "FreeBusyRequestItem",
+     "children": [
+      {
+       "field.string": {
+        "name": "id"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "FreeBusyResponse",
+     "children": [
+      {
+       "field.map": {
+        "name": "calendars",
+        "@objectRef": "FreeBusyCalendar"
+       }
+      },
+      {
+       "field.map": {
+        "name": "groups",
+        "@objectRef": "FreeBusyGroup"
+       }
+      },
+      {
+       "field.string": {
+        "name": "kind"
+       }
+      },
+      {
+       "field.string": {
+        "name": "timeMax"
+       }
+      },
+      {
+       "field.string": {
+        "name": "timeMin"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "FreeBusyCalendar",
+     "children": [
+      {
+       "field.object": {
+        "name": "busy",
+        "@objectRef": "TimePeriod",
+        "isArray": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "errors",
+        "@objectRef": "Error",
+        "isArray": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TimePeriod",
+     "children": [
+      {
+       "field.string": {
+        "name": "end"
+       }
+      },
+      {
+       "field.string": {
+        "name": "start"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "Error",
+     "children": [
+      {
+       "field.string": {
+        "name": "domain"
+       }
+      },
+      {
+       "field.string": {
+        "name": "reason"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "FreeBusyGroup",
+     "children": [
+      {
+       "field.string": {
+        "name": "calendars",
+        "isArray": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "errors",
+        "@objectRef": "Error",
+        "isArray": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "api.operational": {
+     "name": "Calendar",
+     "children": [
+      {
+       "operation.query": {
+        "name": "colorsGet",
+        "@public": true,
+        "@outputRef": "Colors",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "GET",
+           "@path": "/calendar/v3/colors"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operation.command": {
+        "name": "freebusyQuery",
+        "@public": true,
+        "@inputRef": "FreeBusyRequest",
+        "@outputRef": "FreeBusyResponse",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "POST",
+           "@path": "/calendar/v3/freeBusy"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

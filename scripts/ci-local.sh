@@ -1191,7 +1191,7 @@ gate_conf_java() {
   tests+=",$t.generator.spring.ValidationConformanceTest,$t.generator.GeneratorRegistryConformanceTest"
   tests+=",$t.generator.spring.NoMagicPhysicalNamesTest,$t.generator.spring.CodegenCompileConformanceTest"
   tests+=",$t.generator.spring.IllegalRecordComponentNameTest,$t.generator.spring.SpringIllegalNameCompileRunTest"
-  tests+=",$t.mojo.EjectContractTest"
+  tests+=",$t.mojo.EjectContractTest,$t.generator.spring.SpringRealApisConformanceTest"
   ( cd server/java \
       && conf_metric java conformance mvn -pl metadata,render,codegen-base,codegen-spring,maven-plugin -am test -q \
            -Dsurefire.failIfNoSpecifiedTests=false -Dtest="$tests" )
@@ -1335,7 +1335,7 @@ gate_conf_kotlin() {
   local k=com.metaobjects.generator.kotlin
   ( cd server/java \
       && conf_metric kotlin conformance mvn -pl codegen-kotlin -am test -q -Dsurefire.failIfNoSpecifiedTests=false \
-           -Dtest="$k.ObjectModelConformanceTest,$k.OutputPromptConformanceTest,$k.ValidationConformanceTest,$k.GeneratorRegistryConformanceTest,$k.RegistryManifestConformanceTest,$k.NoMagicPhysicalNamesTest,$k.CodegenCompileConformanceTest,$k.EjectContractTest,$k.writer.KotlinWriterConformanceTest,$k.writer.layout.KotlinLayoutRatchetTest" )
+           -Dtest="$k.ObjectModelConformanceTest,$k.OutputPromptConformanceTest,$k.ValidationConformanceTest,$k.GeneratorRegistryConformanceTest,$k.RegistryManifestConformanceTest,$k.NoMagicPhysicalNamesTest,$k.CodegenCompileConformanceTest,$k.EjectContractTest,$k.writer.KotlinWriterConformanceTest,$k.writer.layout.KotlinLayoutRatchetTest,$k.KotlinRealApisConformanceTest" )
 }
 
 # ── conformance.yml — full reactor + drift/mutation gates ─────────────────────

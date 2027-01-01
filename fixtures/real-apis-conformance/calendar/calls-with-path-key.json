@@ -1,0 +1,62 @@
+{
+ "metadata.root": {
+  "package": "vendor::calendar",
+  "children": [
+   {
+    "api.operational": {
+     "name": "Calendar",
+     "children": [
+      {
+       "operation.query": {
+        "name": "eventsList",
+        "@public": true,
+        "@inputRef": "EventsListRequest",
+        "@outputRef": "Events",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "GET",
+           "@path": "/calendar/v3/calendars/{calendarId}/events"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operation.query": {
+        "name": "eventsGet",
+        "@public": true,
+        "@inputRef": "EventsGetRequest",
+        "@outputRef": "Event",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "GET",
+           "@path": "/calendar/v3/calendars/{calendarId}/events/{eventId}"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operation.command": {
+        "name": "eventsInsert",
+        "@public": true,
+        "@inputRef": "EventsInsertRequest",
+        "@outputRef": "Event",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "POST",
+           "@path": "/calendar/v3/calendars/{calendarId}/events"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

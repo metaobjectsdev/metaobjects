@@ -185,7 +185,9 @@ export function verifyJinja(
     for (const s of segments) {
       if (value.tag === "opaque") return OPAQUE;
       path += segmentText(s);
-      if (s.kind === "key") {
+      if (s.kind === "key" && value.isArray && s.key === "length") {
+        value = { tag: "typed", fields: undefined, isArray: false, path };
+      } else if (s.kind === "key") {
         const child = value.isArray ? undefined : value.fields?.find((f) => f.name === s.key);
         if (child === undefined) {
           report(ERR_VAR_NOT_ON_PAYLOAD, fullPath);
@@ -194,13 +196,15 @@ export function verifyJinja(
         value = typedOf(child, path);
       } else if (value.isArray) {
         value = { tag: "typed", fields: value.fields, isArray: false, path };
+      } else if (s.kind === "index" && value.fields === undefined) {
+        report(ERR_VAR_NOT_ON_PAYLOAD, fullPath);
+        return OPAQUE;
       } else if (s.kind === "dynamic" && value.fields !== undefined) {
         // A computed key on an object: which field it reads is decided at render time.
         report(ERR_TEMPLATE_NOT_STATIC, fullPath);
         return OPAQUE;
       } else {
-        // A literal index into an object, or any index into a string: an element or a
-        // character, carrying the same fields (none, for a string).
+        // A literal index into an object, or a computed key on a value that declares no fields.
         value = { tag: "typed", fields: value.fields, isArray: false, path };
       }
     }
@@ -219,14 +223,17 @@ export function verifyJinja(
       return;
     }
     const attr = attrNode["value"];
-    let current: PayloadField[] | undefined = receiver.fields;
+    let fields = receiver.fields;
+    let isArray = false;
     for (const seg of attr.split(".")) {
-      const hit = current?.find((f) => f.name === seg);
+      const hit: PayloadField | undefined =
+        isArray && seg === "length" ? { name: seg } : fields?.find((f) => f.name === seg);
       if (hit === undefined) {
         report(ERR_VAR_NOT_ON_PAYLOAD, `${receiver.path}.${attr}`);
         return;
       }
-      current = hit.fields;
+      fields = hit.fields;
+      isArray = hit.isArray === true;
     }
   }
 
@@ -269,11 +276,7 @@ export function verifyJinja(
 
   function evalCall(node: NjNode, scope: Scope): Value {
     const callee = node["name"] as NjNode;
-    if (callee.typename === "LookupVal") {
-      // A method call (`user.items()`, `name.upper()`): the receiver is a payload path
-      // and is checked; the method belongs to the value, not to the payload.
-      evalExpr(callee["target"] as NjNode, scope);
-    } else if (callee.typename === "Symbol") {
+    if (callee.typename === "Symbol") {
       const name = callee["value"] as string;
       if (lookupName(name, scope) === undefined) report(ERR_VAR_NOT_ON_PAYLOAD, name);
     } else {

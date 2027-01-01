@@ -297,6 +297,21 @@ class Java(Port):
         m = re.search(r"<version>([^<]+)</version>", (REPO / "server/java/pom.xml").read_text())
         return m.group(1)
 
+    def _maven_repo_args(self):
+        # Hand-run `mvn install` in server/java writes to server/java/.m2/repository
+        # (via server/java/.mvn/maven.config). Chain it ahead of ~/.m2/repository when it
+        # exists and the caller did not already choose a repository via MAVEN_ARGS.
+        if "-Dmaven.repo.local=" in os.environ.get("MAVEN_ARGS", ""):
+            return []
+        checkout_repo = REPO / "server/java/.m2/repository"
+        if not checkout_repo.is_dir():
+            return []
+        args = [f"-Dmaven.repo.local={checkout_repo}"]
+        shared_repo = Path.home() / ".m2/repository"
+        if shared_repo.is_dir() and shared_repo.resolve() != checkout_repo.resolve():
+            args.append(f"-Dmaven.repo.local.tail={shared_repo}")
+        return args
+
     def load(self, model, runs):
         if not have("mvn") or not have("java"):
             raise NotAvailable("mvn and java are not installed")
@@ -310,7 +325,7 @@ class Java(Port):
                 f'<groupId>com.metaobjects</groupId><artifactId>metaobjects-metadata</artifactId><version>{v}</version>'
                 '</dependency></dependencies></project>')
             try:
-                run(["mvn", "-o", "-q", "-B", "dependency:build-classpath", f"-Dmdep.outputFile={jl / 'cp.txt'}"], jl)
+                run(["mvn", "-o", "-q", "-B", *self._maven_repo_args(), "dependency:build-classpath", f"-Dmdep.outputFile={jl / 'cp.txt'}"], jl)
             except RuntimeError as e:
                 raise NotAvailable(f"metaobjects-metadata {v} is not in the local Maven repository (mvn install): {e}")
         cp = (jl / "cp.txt").read_text().strip()
@@ -337,7 +352,7 @@ class Java(Port):
             '</configuration></plugin></plugins></build></project>')
 
     def gen_command(self):
-        return ["mvn", "-o", "-q", "-B", "metaobjects:generate"]
+        return ["mvn", "-o", "-q", "-B", *self._maven_repo_args(), "metaobjects:generate"]
 
 
 class Kotlin(Java):

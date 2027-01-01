@@ -27,7 +27,7 @@ them. To change a deployment, change those and run `meta gen`, never the generat
 
 - `railway login`. Each script links `deploy/railway/signals/` to project signals itself; keep
   `.railway/node_modules/` and `.railway/config.json` there out of git.
-- The project and its environments (`production`, `staging`) exist: `railway environment new <name>` makes one.
+- The project (`railway init --name signals`) and its environments (`production`, `staging`) exist: `railway environment new <name>` makes one.
 - An SSH key registered with Railway (`railway ssh keys`): the databases are set up through `railway ssh`.
 - A `keys-axi` identity that may read the keys (`keys-axi` with no arguments shows it).
 - `jq`, `npm` and `curl` on the path.
@@ -52,13 +52,12 @@ them. To change a deployment, change those and run `meta gen`, never the generat
 
 `bash deploy/railway/signals/control.sh <environment> start|stop|restart|pause|resume|status|logs [<service>] [--follow]`. `status` and `logs`
 only read. It exits 0 when the services run and are healthy or the word worked, 1 when not, 2 for wrong use.
-Its commands follow Railway's documentation and have not been tried on Railway: after `stop` and `start`,
-look at `status`. A push to a connected branch deploys a stopped service again.
+After `stop` and `start`, look at `status`. `start` and `restart` bring back the release that last came up, never an older one. A push to a connected branch deploys a stopped service again.
 
 ## Go back a version
 
 `bash deploy/railway/signals/rollback.sh <environment> --service <service>` starts the release before the running one again and waits
-until it is healthy; one whose latest start failed is not chosen. `--list` shows the releases Railway lists; name one by its version, its commit or its id
+until it is healthy; one that was never healthy, or whose latest deployment failed, is not chosen. `--list` shows what there is to go back to; name one by its version, its commit or its id
 to go back to it. Railway keeps an old image for some hours or days, by your plan
 (https://docs.railway.com/pricing/plans#image-retention-policy). For an older release, check out its commit
 and run `deploy.sh`, or for an image set its tag and run `deploy.sh`.
@@ -74,7 +73,7 @@ only in a later release, once you will not go back past the one that stopped usi
 Before a migration that renames or drops something, take a backup of the database: in Railway, its volume's
 Backups tab, or `pg_dump`. If the older release cannot use the database any more, deploy the newer one again.
 Only if that does not help, restore the backup as well, which loses everything written since.
-This has not been tried on Railway itself.
+Rollback was run on Railway; the later changes were tested against stand-ins only.
 
 ## Rules
 

@@ -938,7 +938,9 @@ nothing.
 1. **Bump and merge.** For each pack that goes out: the version in `packs/<name>/pack.json` and in
    `packs/<name>/typescript/package.json`, and its section in `packs/<name>/CHANGELOG.md`. A pack
    that is released on top of a changed sibling needs that sibling bumped too; the plan refuses
-   otherwise. `node scripts/pack-release.mjs plan` shows what goes out, in order.
+   otherwise. A pack that moves outside its dependents' caret range (`0.1` to `0.2`, or `1.x` to `2.0`)
+   is refused while a pack that depends on it stays behind: that pack is bumped too, or npm would
+   install two copies. `node scripts/pack-release.mjs plan` shows what goes out, in order.
 2. **A name npm does not have yet: register it, once, at most two days before the publish.** The
    owner runs it with an interactive login and 2FA:
 
@@ -1235,7 +1237,7 @@ versioned on its own major line — npm major + 7, so `7.x` while npm was `0.x` 
    that happens to share the number.)
    Then assert the excluded modules are in sync: `scripts/check-pom-versions.sh`
    (also enforced on every push by `.githooks/pre-push` and by `scripts/ci-local.sh`).
-2. **Validate locally:** `cd server/java && mvn -q clean verify -DskipTests` (or with tests / `scripts/integration-test.sh java` if runtime changed). Use `verify`, not `install`: installing writes this unreleased version into the shared `~/.m2` ([RELEASING-java.md](RELEASING-java.md#3-local-smoke-build)).
+2. **Validate locally:** `cd server/java && mvn -q clean verify -DskipTests` (or with tests / `scripts/integration-test.sh java` if runtime changed). Use `verify`, not `install`: a reactor build needs no installed artifacts ([RELEASING-java.md](RELEASING-java.md#3-local-smoke-build)). A hand-run `install` in `server/java` lands in the checkout-private `server/java/.m2/repository`, not the shared `~/.m2`.
 3. **Deploy — ONE of two routes, never both** (a second deploy of a published version fails
    with `Component … already exists`): push a `java-v<maven-version>` tag, and
    `publish-java.yml` runs the deploy below in CI with the signing secrets (how `8.0.4`

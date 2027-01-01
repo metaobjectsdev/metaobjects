@@ -10,6 +10,449 @@ here.**
 
 ## [Unreleased]
 
+## [1.4.1] — 2027-01-01
+
+_npm `1.4.1` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates), PyPI `1.4.1`, NuGet `1.4.1`, Maven Central `8.4.1` and crates.io `1.4.1`. `metamodelVersion` stays `1.4`._
+
+### What is new
+
+- **Whole list and record pages from one setting (React).** `webScreens()` in `@metaobjectsdev/codegen-ts-tanstack` generates lists, forms, record pages, a drawer, tabs and page addresses. Your application supplies its look, its route names and its fetch call. The example `examples/lists-and-pages` shows all of it.
+- **Forms that help a person finish them (React).** A guided form has plain messages, a list of the fields that need a fix, a Cancel button, test ids and a mark on optional fields, drawn with your own parts. Forms made from the input of an operation can now edit, and they clear a field that the person empties.
+- **Models of outside APIs work in all six languages.** Field names such as `_links`, `from` and `class` load, generate and compile, and they keep their original names in JSON and in the database.
+- **Generated names for everything you declare.** The names files now hold the full name of every object, and of operations, permissions, errors, jobs and resources. Rename one in the model, and code that used the old name stops building. Rust has its first `names` generator.
+- **A template prints only fields of the data.** The rule is the same in all six languages, for Mustache and Jinja, and `verify` names each Jinja method call that is no longer accepted.
+- **The tools say when your language does not have a feature.** The message names the feature, says where it works and what to do instead. The new [language differences page](docs/features/language-differences.md) lists every gap.
+- **The cost of a small AI call is kept.** The `ai` library records the cost in millionths of a dollar (`costMicros`), so a call that costs less than a cent no longer counts as zero.
+- **Setup takes fewer steps.** The Maven plugin reads `libraries` from `.metaobjects/config.json`, `metaobjects init` writes the files for coding agents, `dotnet meta init` makes the `metaobjects/` folder, Hono 5 works, and `meta verify --db-from-env` takes the database address from `DATABASE_URL`.
+
+### Upgrading
+
+The steps in order, for all six languages: [Upgrading from 1.4.0 to 1.4.1](docs/features/migrations/upgrading-1.4.0-to-1.4.1.md).
+
+- **Templates print only fields of the data (`ERR_VAR_NOT_ON_PAYLOAD`):** replace a method call in a Jinja template with a filter, and pass the length of a text as a field — [Templates print only fields of the data](docs/features/migrations/upgrading-1.4.0-to-1.4.1.md#templates-print-only-fields-of-the-data).
+- **Metadata files without the `metadata` root (`ERR_ROOT_NOT_METADATA`):** add the root to the file; Python and Rust loaded such a file before — [Metadata files need the metadata root](docs/features/migrations/upgrading-1.4.0-to-1.4.1.md#metadata-files-need-the-metadata-root).
+- **The `ai` library has a new column, `cost_micros`:** run `meta migrate` before you record calls with the new version — [The AI library has a new cost column](docs/features/migrations/upgrading-1.4.0-to-1.4.1.md#the-ai-library-has-a-new-cost-column).
+- **APIs you only call get no server routes:** name the API in `@provides` if your application serves it — [An API you only call gets no server routes](docs/features/migrations/upgrading-1.4.0-to-1.4.1.md#an-api-you-only-call-gets-no-server-routes).
+- **New names files:** regenerate, and eject an owned copy of `names` or `rules-names` again — [More names files](docs/features/migrations/upgrading-1.4.0-to-1.4.1.md#more-names-files).
+- **Public types with new fields:** code that creates one of these values itself must add the field. Rust: `RulesNamesOperation.api`, `SystemJobSchedule.full_name` and `RulesCrate.resources`, and a new last argument of `crate_of`. TypeScript: `ObjectNames.fullName`, `DialectModule.extraConfigValue` and more. Java and C# only need a change where code takes `LlmCallInput` or `NamesGenerator.Member` apart by position; Kotlin and Python need none — [Public types with new fields](docs/features/migrations/upgrading-1.4.0-to-1.4.1.md#public-types-with-new-fields).
+- **Warnings for features your language does not have:** read the warning and remove the setting, or use what it proposes — [Warnings for features your language does not have](docs/features/migrations/upgrading-1.4.0-to-1.4.1.md#warnings-for-features-your-language-does-not-have).
+- **Column options of an entity with `@discriminator` (TypeScript):** regenerate, and eject an owned copy of `routes`, `routes-hono`, `service`, `service-routes` or `service-routes-hono` again — [Routes of an entity hierarchy take the options of every entity](docs/features/migrations/upgrading-1.4.0-to-1.4.1.md#routes-of-an-entity-hierarchy-take-the-options-of-every-entity).
+- **Operation inputs can hold `null` (TypeScript):** handle `null` for an optional field in the body of a command — [Optional fields of a command input can be null](docs/features/migrations/upgrading-1.4.0-to-1.4.1.md#optional-fields-of-a-command-input-can-be-null).
+- **`runValidators` refuses more wrong values (TypeScript):** correct the values, and update code that matches the old message text — [The row check refuses more wrong values](docs/features/migrations/upgrading-1.4.0-to-1.4.1.md#the-row-check-refuses-more-wrong-values).
+- **An owned copy of `requirement-tests` (TypeScript):** add `generator.handFilled = true;` — [An owned copy of requirement-tests](docs/features/migrations/upgrading-1.4.0-to-1.4.1.md#an-owned-copy-of-requirement-tests).
+- **Java and Kotlin read `libraries` from `.metaobjects/config.json` (`ERR_UNKNOWN_LIBRARY`):** check the list before you build — [Java and Kotlin: libraries from config.json](docs/features/migrations/upgrading-1.4.0-to-1.4.1.md#java-and-kotlin-libraries-from-configjson).
+- **C# `M2MResolver.RelateAsync` and `null` in Mustache templates:** pass the whole key as a dictionary, and check templates that relied on an outer field — [C#](docs/features/migrations/upgrading-1.4.0-to-1.4.1.md#c).
+- **Python extras and renamed fields:** install jinja2 3.1.6 or later and pydantic 2.11 or later, and use the new member names — [Python](docs/features/migrations/upgrading-1.4.0-to-1.4.1.md#python).
+- **Rust `field.float` digits:** regenerate, so a value is written as `0.7` — [Rust](docs/features/migrations/upgrading-1.4.0-to-1.4.1.md#rust).
+
+### All changes
+
+- **The guides for coding agents are corrected and cover how a screen reads its data.** The
+  `metaobjects-runtime-ui` skill has a new page on loading a screen with one read
+  (`references/screen-reads.md`). The statements about what each language can do are corrected in the
+  skills, and the command blocks paste into bash and zsh. Get the new guides with
+  `meta init --docs-only --refresh-docs`, or with the `agent-docs` command of your language.
+
+- **codegen-ts: `api-client` and `contract-types` emit for sourceless entities and warn on skipped
+  operations.** An operation whose target or `@outputRef` is a concrete `object.entity` with a
+  single-field primary key and no `source.rdb` now gets its contract module (`<Entity>.contract.ts`,
+  with its primary key fields required on the answer interface),
+  its operation output type in `operations.contract.ts`, and its client method in `<Api>Client.ts`.
+  When an operation still cannot get a client method or contract output type (such as a composite
+  primary key, no primary identity, or an abstract entity), `api-client` and `contract-types` now
+  emit a warning naming the API, operation, target or output, and reason instead of skipping it
+  silently. Generated-output change — regenerate to pick it up; three-way merge preserves hand
+  edits.
+
+- **All six languages: outside API field names load, generate, compile, and keep their original wire names.**
+  Real outside APIs (such as GitHub, OpenAI, Resend, Stripe, Slack, Gmail, and Google Calendar) use
+  field names with leading underscores (`_links`), fields named like their enclosing class
+  (`Item.item`, `Record.record`), and words reserved by one language or another (`from`, `async`,
+  `in`, `is`, `class`, `type`, `match`, `fn`, `object`, `val`, `default`, `package`):
+  - **Java and Kotlin loaders** now accept field, object, and attribute names with a leading
+    underscore (`_links`), matching the other loaders (`fixtures/conformance/field-leading-underscore/`).
+  - **Python codegen** escapes Python keywords (`from` → `from_`), leading-underscore names
+    (`_links` → `links_`, avoiding Pydantic v2 `PrivateAttr` loss), and Pydantic-reserved or
+    annotation-builtin names (`object` → `object_`, `model_config` → `model_config_`) using
+    `Field(alias=...)` and `ConfigDict(populate_by_name=True, serialize_by_alias=True)`.
+  - **C# codegen** escapes fields whose PascalCase name matches their enclosing class (`Item.item` →
+    `Item_`, preventing CS0542) with `[JsonPropertyName("...")]`, and `@`-escapes reserved words in
+    lowercase parameter and mirror-record positions.
+  - **Kotlin codegen** escapes `class` (`class_` with `@get:JsonProperty` / `@param:JsonProperty`,
+    avoiding the JVM `Object.getClass()` clash) and `_`, and backtick-escapes Kotlin hard keywords
+    across entities, Exposed tables, repositories, controllers, extractors, and report exports.
+  - **TypeScript and Rust codegen** escape reserved-word query/finder parameter names in TypeScript
+    (and avoid shadowing built-in `Record<K, V>` when an entity is named `Record`) and handle bare
+    `_` and sort-enum escaping in Rust.
+  - In every port, the metadata name, JSON wire name, and database column stay as written, two
+    fields that would collide on the same generated member or parameter name stop generation with a
+    clear error naming both fields, and existing models produce byte-identical output. Verified by
+    the shared six-language corpus `fixtures/api-field-names-conformance/`.
+
+- **codegen & ai library: skip routes for call-only APIs across all six ports, and add `costMicros` for sub-cent LLM costs.**
+  - Service and service-routes generators across TypeScript, Python, Java, Kotlin, C#, and Rust now skip generating server routes and service files for an `api.operational` that comes from an imported dependency or shipped library package, is not named in any own app's `@provides`, and is called by an own app via `grant.api` — printing one warning line naming the skipped API and why. Shared contract packages imported by a server and own APIs in models with `system.software` keep their routes unchanged. Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.
+  - Added nullable `costMicros` (`field.long`, integer USD millionths, `$0.0015 = 1500`) beside `costMinor` on `metaobjects::ai::LlmCallBase` so sub-cent LLM call costs are preserved instead of rounding to `0`. Sum `costMicros` for spend totals. The TypeScript, Python, and Java LLM call recorders derive `costMinor` from `costMicros` (integer half-away-from-zero) when only `costMicros` is supplied, keep `costMinor` with `costMicros = null` for legacy callers, and refuse conflicting values. C#, Kotlin, and Rust have no LLM call recorder yet (known gap).
+
+  Upgrading: applications using the `ai` library (`ai/db` or extending `metaobjects::ai::LlmCallBase`) need the one new nullable `cost_micros` column on their trace table; run `meta migrate` to generate the additive migration.
+
+- **csharp: `dotnet meta init` creates the `metaobjects/` folder, and `gen` names a missing one.**
+  A new C# project could run `dotnet meta init` and then `dotnet meta gen` only to be stopped by a
+  metadata folder nobody had made: the codegen project answered a bare `ERR_UNKNOWN` for an explicit
+  `<metadataDir>` that was not there, and the location ladder's message for the default folder did
+  not name the folder's full path. `init` now makes `metaobjects/` with an empty, loadable
+  `meta.app.json` to author into, as the other ports' init do. A project that declares its own
+  `sources` in `.metaobjects/config.json` gets no second folder, and a folder that is already there
+  is never touched, so a re-run of `init` changes nothing in it. A `gen` run whose metadata folder is
+  not there now names the folder's full path and how to make it, keeping the error code the run
+  already produced — no new code is invented.
+
+- **csharp: the runtime many-to-many resolver refuses one value for a key of several columns.**
+  `M2MResolver.RelateAsync` addressed the source record by its first key column alone, so a caller
+  that handed it a single value for a composite key was answered with every row sharing that column
+  — other records' rows — rather than an error. It now throws `InvalidOperationException` naming the
+  key columns and asking for the whole key as a dictionary of field to value. A key of one column is
+  unchanged, and a dictionary of the whole key resolves exactly as before.
+
+- **csharp: a present `null` inner field in a Mustache template now hides an outer field of the same name.**
+  In C# (`MetaObjects.Render`), a section or list item carrying a `null` field now renders empty for
+  `{{x}}` and falsy for `{{#x}}`/`{{^x}}` instead of falling through to the outer context's value,
+  matching TypeScript, Java, Kotlin, Python, and Rust while keeping fallthrough for absent keys and
+  dotted names whose first segment is `null`.
+
+- **codegen-ts: circular composite foreign keys compile cleanly across SQLite, Postgres, and MySQL.**
+  Generated Drizzle tables with a composite foreign key now annotate the extra-config callback return
+  type (`SQLiteTableExtraConfigValue[]`, `PgTableExtraConfigValue[]`, or
+  `MySqlTableExtraConfigValue[]`, imported as a type from the matching `drizzle-orm/*-core` module)
+  so TypeScript can resolve circular references between composite-keyed tables under `strict` and
+  `verbatimModuleSyntax`. Tables without a composite foreign key stay byte-for-byte unchanged.
+  Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.
+
+- **Every language has to answer for every feature.** The capability list
+  (`agent-context/shared/capabilities.yaml`) now names, per feature, the shared test cases that prove
+  it, and per language only the gaps, each with a reason. "Works" cannot be written: a language works
+  when its own test run passed every case. A pull request stops when a language has neither a passing
+  case nor a written gap, when a written gap is out of date, or when a new generator, setting,
+  command, model word or shared test folder is in no row. A final release needs one full run with that
+  comparison in it. No generated output and no package behaviour changes (ADR-0078).
+
+- **cli: filling in a generated requirement test no longer fails the hand-edit rule.**
+  `meta init` writes `verify.handEdits: "fail"` and points new projects at `requirementTests()`,
+  whose stubs tell you to write the test body inside them — so the first filled-in stub failed
+  `meta verify --codegen`, with a remedy that said to delete the file and re-run `meta gen`. The
+  generator now declares that its files are meant to be filled in by a person
+  (`Generator.handFilled`, set by `requirementTests()`), and the gate leaves such files out of the
+  list the hand-edit rule judges: the edit is the product's own instruction. The declaration is the
+  generator's, not a folder's — stubs may be pointed anywhere with `target` or `path`, and another
+  generator's file in the same folder still fails. A deleted requirement's stub, a missing stub,
+  and a stub out of date because the requirement changed are still reported, on a fresh clone
+  (committed hashes, gitignored snapshot bodies) as well.
+  A project that ejected `requirement-tests` under 1.4.0 owns a copy without the line that sets
+  this, and must add `generator.handFilled = true;` before the generator is returned.
+
+- **Generated forms compile with view groups and a component map, and have every part a form needs.**
+  `formFile({ componentMap })` wrote a syntax error in a model with view groups, and for the input
+  of an operation, so an app with its own parts could not use them. Those forms now compile, for
+  create, update and operation inputs. Generated-output change — regenerate to pick it up; three-way
+  merge preserves hand edits.
+  - `formFile({ guided })`: plain messages made from the model, a list of the fields that need a fix with a
+    link to each, a Cancel button (`onCancel`), an answer when nothing has changed, an edit that sends
+    only what changed, test ids (`testId`) and a mark on optional fields (`optionalMark`), all drawn with the
+    app's own parts. `<MetaForm>` takes the same props. Set them for the whole app in
+    `defineScreens({ form })` and replace any sentence in `words`.
+  - `formFile({ inputs })` makes a form for a value object that is the input of an operation the app declares
+    with a word of its own.
+  - A page that only shows a record no longer loads `react-hook-form` when its form is loaded on demand: first load
+    122 to 101 KB with Vite (gzipped), 132 to 111 KB with Bun. New entry `@metaobjectsdev/react/record`;
+    `splitFormLibrary: true` in `metaobjects.config.ts` makes generated files use it, which Bun needs.
+    `@metaobjectsdev/react` still exports everything.
+  - Angular (source only): `angularFormFile({ guided, inputs })` and `barrel({ inputs })`.
+
+  Upgrading: nothing to do. A form that parsed before keeps its exact text until you set an option. A form
+  with a component map that did not compile is written as a guided form; `guided: false` turns that off.
+
+- **cli: the `meta gen` hint before the first migration covers a database that already has tables.**
+  It named one command, with `--apply`, for every project. It now keeps that command for a new
+  database and names `meta migrate --from-db --db <url> --dialect <d> --dry-run` for an existing one,
+  which only shows the plan, and says that tables missing from the model show up as drops.
+
+- **runtime-ts: Hono 5 is accepted beside Hono 4.** The optional `hono` peer range is now
+  `>=4.0.0 <6.0.0`. With the old range, `npm i hono @hono/node-server @metaobjectsdev/runtime-ts …`
+  in a project that already had the CLI could run without end, because npm swapped Hono 5 and
+  Hono 4 for each other. `meta gen --list` and `meta eject` print the new range. An operation that
+  returns no value still answers an empty JSON body on Hono 5, where `c.json(undefined)` throws.
+
+- **codegen-ts: the Hono routes of a base entity take the column options of the whole hierarchy.** For an
+  entity with `@discriminator`, `<Entity>.routes.hono.ts` now passes the `hiddenColumns`, `decimalColumns`
+  and `writeDeniedColumns` of the base and every subtype, as the Fastify routes do. **Generated-output
+  change — regenerate to pick it up; three-way merge preserves hand edits.**
+
+- **cli: `verify --codegen` no longer reports a git-ignored documentation page as missing when the
+  docs folder sits inside another target's output directory.** The question "does the repository
+  ignore this page?" was asked only of the directory that IS a documentation target's `outDir`. A
+  documentation target whose `outDir` is nested inside a wider one — code into `generated/`, pages
+  into `generated/docs/` — was therefore compared as ordinary code, and on a machine that never
+  generated the pages every ignored one read as drift: a project reported hundreds of missing pages
+  and a deployment stopped. Each file is now compared once, by the innermost output
+  directory that holds it, so a nested documentation folder is exempted like any other. A page the repository commits is still
+  compared — git never reports a tracked path as ignored — so an out-of-date committed page is still
+  reported, and an ignored generated CODE file that is missing is still reported exactly as before.
+
+- **Forms made from operation input objects support edit mode and clear emptied optional fields, plus three web screen overrides.**
+  Generated React forms (`<Input>.form.tsx`) and runtime `<MetaForm>` built from an operation
+  input value object (`operation.command @inputRef` or `formFile({ inputs })`) previously ran in
+  create mode only, dropping emptied optional fields instead of sending `null`. They now enter edit
+  mode when given `defaultValues`, `mode="update"`, or `initialValues` on a `PATCH`/`PUT`
+  operation, send `null` for emptied optional fields while keeping untouched fields as before, and
+  keep create mode unchanged. Command input value modules (`<Input>.ts`) with optional fields now
+  also export `<Input>InsertWithNullsSchema`, which `operations.contract.ts` uses for
+  `operation.command` inputs so generated services accept and preserve `null`. Generated-output
+  change — regenerate to pick it up; three-way merge preserves hand edits. Files that change on
+  regeneration: `<Input>.form.tsx` for operation input objects, `<Input>.ts` for command input
+  objects with optional fields, `operations.contract.ts` for commands taking them, and the
+  `openapi` document and `contract-schema` `<Input>.create.schema.json`, where optional command
+  input fields become `["<type>", "null"]`.
+  - `@metaobjectsdev/tanstack`: `EntityListView`'s failed-state retry button now reads
+    `table.labels.tryAgain` or `screens.page.labels.tryAgain` (default `"Try again"`), and
+    `SimplePager` / `GridPager` Previous and Next buttons accept `attrs.pagerPrevious` and
+    `attrs.pagerNext`.
+  - `@metaobjectsdev/runtime-web`: `extractServerFormError` now checks
+    `<Entity>.<action>.validation` and `form.validation` in `words` before falling back to
+    `"Please fix the highlighted fields."`.
+
+- **java/kotlin: Maven plugin reads `libraries` from `.metaobjects/config.json`.**
+  `NeutralConfig` and `AbstractMetaDataMojo` now read the port-neutral `libraries` setting in
+  `.metaobjects/config.json` across every Maven goal (`generate`, `verify`, `fmt`, and sibling
+  goals), combining it with any `<loader><libraries>` entries in `pom.xml` without duplicates.
+  An unknown library name in either file stops the build with `ERR_UNKNOWN_LIBRARY`, naming the
+  unknown token, the file it came from, and the available library tokens.
+
+- **A tool tells you when your language does not have a feature.** Asking for a generator, a command,
+  a setting or a model word that works in another language but not in yours now gives a message in
+  every language. It names the feature and your language, says where it works and what to do instead,
+  and links to its row on the public page. Before, some of these were ignored without a word, for
+  example `"libraries"` in `.metaobjects/config.json` with the Maven plugin (ADR-0078).
+  - An unknown generator or command was already an error. The text is now specific.
+  - A setting or a model word that has no effect in your language gives a warning. The settings that
+    already stopped a build (`tenancy`, `api.rowCheck`) still stop it.
+
+- **The tables of features by language are generated.** The
+  [language differences page](docs/features/language-differences.md), the README table and the
+  conformance table are written from the capability list, Rust included. Every feature has a passing
+  shared test case or a written gap with a reason in all six languages. The hand-kept lists they
+  replace are removed.
+
+- **loader: clear error when a metadata file omits the top-level `metadata:` / `metadata.root`
+  wrapper (`ERR_ROOT_NOT_METADATA`), in all six languages.** A YAML or JSON metadata file whose
+  first key is a declaration such as `object.entity` without a surrounding `metadata:` /
+  `metadata.root` wrapper previously crashed TypeScript (`root.objects is not a function`) and C#
+  (`InvalidCastException`), failed with a misleading child-placement error in Java and Kotlin, and
+  loaded silently as a malformed root in Python and Rust. Every port's loader now refuses the file
+  with `ERR_ROOT_NOT_METADATA`, naming the file, the key it found first, and the smallest valid
+  opening (`metadata:` / `children:` for YAML, `metadata.root` / `children` for JSON). Valid files
+  starting with `metadata:` or `metadata.root` continue to load unchanged.
+
+- **The `names` generator writes every object's full name, for every object, in all six languages.**
+  Beside the short name (`Shipment`) each names file now has the full name
+  (`acme::shipping::Shipment`), which timers, logs and loader lookups take: `ShipmentNames.fullName`
+  and `Shipment.$fullName` in TypeScript, `ShipmentNames.FullName` in C#, `ShipmentNames.FULL_NAME` in
+  Java and Kotlin, `SHIPMENT_FULL_NAME` in Python. Rename the object in the model, and code that used
+  the constant stops building. Generated-output change — regenerate to pick it up; three-way merge
+  preserves hand edits.
+  - Value objects, and projections and reports with no source, get a names file too, holding their names and
+    field names and nothing about a table. In Java and C# a report served from a view gets one as
+    well. An abstract object gets one only when it has its own table or a stored object extends it.
+  - Rust gets its first `names` generator: a `<package>_names` crate with a module per object
+    (`acme_shipping_names::shipment::FULL_NAME`, `::TABLE`, `::field::TRACKING_NUMBER`,
+    `::column::TRACKING_NUMBER`). It is opt-in: add `"names"` to `metaobjects.config.json`.
+  - Java: a names class whose object extends one in another package now names its base class with the
+    package, so it compiles.
+
+  Upgrading: a project that already runs `names` sees new files on its next `gen`. A new file never
+  takes a name another object's file has; that object is skipped with a warning. An ejected copy of
+  the generator keeps its old output until you eject it again.
+
+- **Declared operations, permissions, errors, jobs and resources have generated names in all six
+  languages.** The `rules-names` generator is new in Java, Kotlin and Python, and every port's names
+  now cover the same model: rename an operation, a job or a resource, and code that used the old
+  constant stops building (in Python, importing). Generated-output change — regenerate to pick it up;
+  three-way merge preserves hand edits.
+  - Java and Kotlin: `ShippingOperations.PriceCheck.NAME` and `.PERMISSION`, `ShipmentRules`,
+    `RulePermissions` and `RuleErrorCodes`. Python: `SHIPPING_PRICE_CHECK_NAME`,
+    `SHIPPING_PRICE_CHECK_PERMISSION`, and the same lists. Opt-in, like the other generators: add
+    `rules-names` (`SpringRulesNamesGenerator`, `KotlinRulesNamesGenerator`) to your generator list.
+  - Every operation's API has its full name too (`acme::shipping::Shipping`).
+  - A scheduled job's entry gains its full name (`acme::shipping::Warehouse.nightlyExport`), and each
+    system gets a file with the name, kind and full name of its resources: databases, object stores,
+    queues, streams. They come from `rules-names` in TypeScript, C# and Rust, and from `names` in
+    Java, Kotlin and Python.
+
+  Upgrading: a project that already runs the generator sees the added names, and a new
+  `<System>Resources` file per system, on its next `gen`. A new file never takes a name another file
+  has; it is skipped with a warning. Two names that would become one constant stop `gen` with an
+  error naming both. An ejected copy of the generator keeps its old output until you eject it again.
+
+- **cli: `meta` commands can run at the same time in one project.** A command that started deleted
+  the temporary config copy of one already running, which then failed to load its config. A copy is
+  now removed only when the process that wrote it is gone, or, when that cannot be checked (another
+  container that shares the folder), when it is a day old.
+
+- **The guides for each language start with steps that run.** The guides for TypeScript, Python, C#,
+  Java, Kotlin and Rust have corrected quick starts, and the guide to writing your own generator is
+  corrected too. The 1.4.0 notes and the upgrade guide to 1.4 are corrected on append-only tables
+  and on finders for keys of several columns.
+
+- **codegen (Python, Java, Kotlin): the `@provided` value-object check reads the safe member
+  name.** A hand-written class for a `@provided` value object is now read under the same escaped
+  member name the generated models use (`from` → `from_` in Python, `notify` → `notify_` in Java,
+  `class` → `class_` in Kotlin), falling back to the declared name so a class written under it
+  keeps working; the Kotlin API-docs page prints the safe property name in the model and payload
+  field tables. Generated-output change — regenerate to pick it up; three-way merge preserves
+  hand edits.
+
+- **python: `metaobjects init` writes the agent-context files too, the way `meta init` does.**
+  A new Python project got no root `AGENTS.md`/`CLAUDE.md` and no skills, so an AI assistant
+  starting the project knew nothing of MetaObjects until its user found and ran
+  `metaobjects agent-docs`. Init now calls that same command's `run_agent_docs` for the Python
+  stack, or the stack an earlier run recorded: the always-on `.metaobjects/AGENTS.md`, the `metaobjects-*` skills, and the root
+  `AGENTS.md` / `CLAUDE.md` carrying the `@.metaobjects/AGENTS.md` import — a root file that
+  already exists keeps its words and gains the import once, never doubled. `--no-wire-root`,
+  the switch `meta init` and `metaobjects agent-docs` carry, skips the root wiring.
+
+- **All six languages: shared real-API conformance corpus (`fixtures/real-apis-conformance/`).**
+  Added seven openly licensed vendor API descriptions (Gmail, Google Calendar, Resend, OpenAI,
+  Slack, GitHub, and Stripe) at pinned revisions, each split into `meta.vendor.json` (shapes and
+  calls without path keys — loaded, generated, and compiled in TypeScript, Python, C#, Java,
+  Kotlin, and Rust) and `calls-with-path-key.json` (verified refused by name with
+  `ERR_BINDING_PATH_MISMATCH`), alongside `known-faults.json` tracking remaining generator faults
+  in TypeScript (map-only shapes), Python (self-referential and cyclic shapes) and Rust (an
+  unwrapped long type alias).
+
+- **An entity named `Record` generates TypeScript that compiles, and the Python `pydantic`
+  extra brings `email-validator`.**
+  - **TypeScript.** A local type named `Record` — declared by an entity file, or imported as
+    `type Record` by the queries and service modules — shadows TypeScript's built-in
+    `Record<K, V>` utility, and `tsc` failed the generated tree with TS2315 ("Type 'Record' is
+    not generic"). Modules for an object named `Record` now write the identical index signature
+    (`{ [key: string]: unknown }`) where they wrote `Record<string, unknown>`: a `field.map`
+    column's `.$type<>`, the queries update path, and the service layer's loose row shapes,
+    transition map and `Db` alias. Generated output for every other entity name is unchanged.
+  - **Python.** A generated field with `@stringFormat: email` is typed pydantic `EmailStr`,
+    which imports `email-validator` when the class is defined, and `pip install
+    "metaobjects[pydantic]"` did not bring it — the generated sign-in code failed at import.
+    The extra is now `pydantic[email]>=2.8`, so the documented install runs it out of the box.
+
+- **Runtime create forms save untouched required boolean fields as `false`.** In
+  `@metaobjectsdev/react` (`<MetaForm>`) and `@metaobjectsdev/angular` (`WholeFormController`),
+  required boolean inputs without a declared default now start at `false` in create mode so
+  submitting without toggling the checkbox sends `false` instead of failing required validation,
+  matching generated forms. Explicit defaults, caller `initialValues`, optional booleans, and edit
+  mode are unchanged.
+
+- **runtime-ts: the write row check refuses what the generated Zod schemas refuse.**
+  `runValidators` — the row check the ObjectManager runs on every write — let through three
+  wrong values the generated insert/update schemas refuse: a value that is not one of a
+  `field.enum`'s `@values` (an int-backed enum is checked by its member name, as the write
+  contract gives the codec the symbol; an enum array checks each element), a fraction, `NaN`
+  or `Infinity` in a `field.int` / `field.long` / `field.currency` given as a JavaScript
+  number, and a `field.timestamp` / `field.date` / `field.time` value that is not a real
+  date, time or timestamp — an Invalid Date, text outside the generated check's formats, or
+  anything that is neither text nor a `Date`. Every refusal names the field
+  (`'status' must be one of: DRAFT, PUBLISHED`), and the type messages now name it too
+  (`'count' must be a number`, previously `expected number`). Everything the generated check
+  accepts still passes: valid `Date` objects and every timestamp/date/time text form the
+  runtime itself produces. The generated schemas are unchanged.
+
+- **rust: `field.float` values serialize with their shortest decimal digits instead of their `f64`
+  widening.** Generated structs keep the `f32` type and annotate single, optional, list and map
+  `field.float` members with `#[serde(serialize_with = "meta_support::wire::float")]`, which parses
+  each `f32`'s shortest decimal text as `f64` before handing it to serde. A `0.7_f32` now reaches
+  prompts and the database as `0.7` rather than `0.699999988079071`, matching the other five ports,
+  without rounding or changing `field.double` or `field.decimal`.
+
+- **codegen-ts: the routes and services of a subtype take the column options of the whole hierarchy.** In a
+  single-table hierarchy a subtype's routes and services, and a many-to-many route that answers a subtype,
+  now use the options of every entity of the table, as the base entity's do. **Generated-output change —
+  regenerate to pick it up; three-way merge preserves hand edits.**
+
+- **A template name must be a field of the data.** This holds in all six languages, for Mustache and
+  for Jinja. A map offers its keys, and an object offers what its own classes declare; any other name
+  is absent, so printing it raises `ERR_VAR_NOT_ON_PAYLOAD` and a section over it is false. **Check
+  your Jinja templates:** a method call on a payload value, such as `{{ name.upper() }}` or
+  `user.items()`, is now refused by the render, and `verify` names it. Use a filter
+  (`{{ name | upper }}`) or put the value in the payload. A filter or test name must be a registered
+  one. A string has no fields: a template that used a string's length must pass the number as a
+  field. The Python `jinja` extra requires jinja2 3.1.6 or later. See
+  `docs/features/templates-and-payloads.md`.
+
+- **`GET /timers`: whole JSON answer (`application/vnd.metaobjects.timers+json`) in every port and single-request timers page.**
+  - Asking `GET /timers` for `Accept: application/vnd.metaobjects.timers+json` now answers `{ "startedAt", "copyId", "rows": [...] }` (`Content-Type: application/vnd.metaobjects.timers+json; charset=utf-8`), carrying the UTC process start time to the second (`YYYY-MM-DDTHH:MM:SSZ`), the process copy id, and the same timer rows (including `totalMs`) in TypeScript (`@metaobjectsdev/runtime-ts`), C# (`MetaObjects.AspNetCore`), Java and Kotlin (`metaobjects-metadata` / `metaobjects-core-spring`), Python (`metaobjects`), and Rust (`metaobjects`), verified across all ports by `fixtures/timers-endpoint-conformance/cases.json`. The default compact text answer and bare `application/json` row list stay byte-for-byte unchanged, so callers requesting `Accept: application/vnd.metaobjects.timers+json, text/plain;q=0.9` fall back cleanly on older servers.
+  - The TypeScript `/timers/page` now loads rows and process start time in one `application/vnd.metaobjects.timers+json` request instead of a second `text/plain` request.
+
+- **TypeScript codegen and cross-port `verify` output.**
+  - `service`, `service-routes`, and `service-routes-hono` now skip declared operations owned by a
+    library whose manifest declares a TypeScript runtime package (`runtime.typescript`), so opting
+    into `"timers"` no longer emits unused `metaobjects/timers/service/*` or
+    `metaobjects/timers/transport/*` files while `GET /timers` and `GET /timers/page` keep working
+    from `@metaobjectsdev/runtime-ts` and entity-backed libraries (`ai/db`, `audit/db`) keep their
+    generated services and transports. Generated-output change — regenerate to pick it up; three-way
+    merge preserves hand edits.
+  - `verify` in the Java/Kotlin Maven plugin (`mvn metaobjects:verify`), C# (`dotnet meta verify`),
+    and Rust (`cargo meta verify`) now rewrites the Node-only `meta upgrade --apply` hint on
+    `WARN_DEFAULT_IS_EXPRESSION` and `WARN_CREDENTIAL_BY_VIEW` to edit the model file and re-run
+    that tool's own verify command. The Rust loader's `ERR_INVALID_INDEX` message for an index that
+    declares both `@fields` and `@expr` no longer names `meta upgrade --apply`.
+
+- **codegen-ts: commands on write-through entities read back through the read view.** Generated
+  declared commands (`operation.command` answering their target entity) and derived transition
+  commands in `serviceFile()` now read the answered row back through the entity's replica view
+  inside the same write transaction (keeping the initial `loadForWrite` lock on the base table, and
+  falling back to the base table when the view excludes the row), matching `create` and `update`.
+  Generated Fastify and Hono service transports serialize those answers with `<entity>WriteToWire`.
+  Objects without a read view generate byte-for-byte unchanged output. Generated-output change —
+  regenerate to pick it up; three-way merge preserves hand edits.
+
+- **The command-line tools say when a stop looks like a fault in MetaObjects.** When `meta`,
+  `metaobjects`, `dotnet meta` or `cargo meta` stops on an error it did not expect, it adds one line
+  on stderr: "This looks like a fault in MetaObjects, not in your model. Your agent can prepare a
+  report for you to read. Nothing is sent without your yes." The line sends nothing, and it does not
+  appear for an error in the model, the settings, the command line or a generator you own. The
+  always-on agent guide holds the matching rule. The Maven plugin for Java and Kotlin does not print
+  the line.
+
+- **cli: `meta verify --db-from-env` — the database check takes its address from `DATABASE_URL`.**
+  `meta verify --db <url>` took the database address, with its password, only on the command line,
+  so the password showed in the process list. `--db-from-env` runs the schema-drift gate — and
+  feeds `--uuid-values` — from the address in `DATABASE_URL` instead, keeping the password out of
+  the process list. The flag is refused beside `--db` and with `--dialect d1`, and when
+  `DATABASE_URL` is unset or empty; no refusal prints the address. `meta migrate` already read
+  `DATABASE_URL` by itself, and `meta verify` reads it only with `--db-from-env`: a verify that
+  was not asked for a database still checks none when the variable is set.
+
+- **Web client: whole list and record pages, with a drawer, tabs and addresses, from one setting.**
+  An application supplies its look, its route names and its fetch call. The new
+  `examples/lists-and-pages` has a list page, record page, drawer, tabs and actions from about 65
+  lines of application. Guide: `docs/features/screens-pages.md`. All of it is opt-in, and no model
+  word is new.
+  - **Codegen.** `webScreens({ views: [...] })` in `@metaobjectsdev/codegen-ts-tanstack` is the grid,
+    hooks, record, form and page generators with one filter, target and look. The new `screens-pages`
+    generator (`screensPages()`) writes `<Entity>.pages.tsx`, `screens.table.ts` and
+    `screens.pages.tsx`; `meta eject screens-pages` copies it.
+  - **Pages.** `@metaobjectsdev/react` has `ListPage`, `RecordPage`, `RecordDrawer`, `FormPage`,
+    `ScreenRoutes` and `useOpenRecord`. `defineScreens({ page })` sets class names, test ids and
+    words for all of them. They work with the keyboard, a screen reader and a narrow window.
+  - **Paging.** A list that pages by cursor keeps the total the server sends and says "1–50 of 65"
+    with one read a page. `grid.total` asks for the total in the same request.
+  - **Address.** `hashAddress()` keeps the page address after the `#`. `addressState()` takes short
+    names, and a list now follows Back and Forward. `webOpen({ onlyPlaces: true })` offers no link to
+    a page the application does not have.
+  - **Fetching.** `routeFetcher()` and `flatListParams()` hand an application with its own API a list
+    request in parts, and refuse a condition no route takes instead of dropping it.
+  - **Table.** `grid.table` and the `table` prop take class names by part, cards on a narrow window,
+    filter chips and a simple pager. `useGridTable()` gives the same without the markup.
+    `relatedListHooks()` sets a generated list up under its parent record.
+  - **Angular (source-only).** `ListController` keeps a cursor list's total and range (`withTotal`),
+    follows the address, and respects `onlyPlaces`. The pages are React only.
+
 - **codegen-ts: one request reads a person's permissions once.** The policy `iamPolicyFile()` writes
   gains `policy.forRequest()`. It reads what the person holds in the current organisation in at most
   two database reads and answers every question of that request from it, also questions asked at the
@@ -19,6 +462,12 @@ here.**
   same answers as before, in at most two reads a question instead of three. Run `meta gen` to get it;
   an ejected copy of the generator keeps what it has. See `docs/features/libraries.md`, "`iam`: the
   generated policy".
+- **java/kotlin: local `mvn install` writes to a checkout-private Maven repository.**
+  `server/java/.mvn/maven.config` now points `maven.repo.local` at `server/java/.m2/repository`
+  (git-ignored) and keeps `~/.m2/repository` as a read-only `maven.repo.local.tail`, so hand-run
+  `mvn install` builds cannot overwrite published `com.metaobjects:*` artifacts in the shared
+  Maven folder while explicit `-Dmaven.repo.local=` and `MAVEN_ARGS` overrides still take
+  precedence.
 
 ## [1.4.0] — 2026-12-28
 
@@ -32,7 +481,7 @@ _npm `1.4.0` (full lockstep across all 13 `@metaobjectsdev/*` publish candidates
 - **Opt-in call timers in all six languages.** Setting `"timers": { "generate": true }` adds fixed-memory call timing to generated routes, services, and data access in TypeScript, Java (`ObjectManagerDB`), Kotlin (Exposed + `ObjectManagerDB`), and Rust (`meta_store`), to routes and services in C# (`AppDbContext.g.cs` emits no data-access timers), and to routes, services, and runtime `ObjectManager` in Python (which generates no data-access layer), with an authenticated `GET /timers` endpoint (`"libraries": ["timers"]` in `.metaobjects/config.json`, or `<loader><libraries>` in `pom.xml` for Java and Kotlin), manual `timed` helpers, and an optional self-contained `/timers/page` in TypeScript.
 - **Permission checks, tenancy, row-level policies, and security tests.** TypeScript adds `iamPolicyFile()` over the `iam` library, tenant scoping (`tenancy`), per-record policy checks (`api.rowCheck`), and expanded `securityTests()` coverage (other ports load `iam/db` without `iam-policy` and refuse `tenancy` and `api.rowCheck` cleanly). Across all six languages, `verify` runs systems security rules and blocks declared prompts from sending `@secret` fields to an LLM.
 - **Cross-port list queries, CSV export, and text sort case.** Multi-key sorting, `withMore` and keyset cursor (`withNext`/`after`) paging, escaped `like` filters, configurable `@textSortCase`, and request-key filters on single primary keys and back-references ship across all six languages (Python's router parses list-query parameters and its default repository seam raises `UnsupportedListQuery` until implemented; Java binds `ListQuery` for a consumer-implemented repository; C# sorts unmarked fields by default unless opted into `RoutesSort.Declared`). Entity and projection CSV export (`?format=csv`) ships in all six languages (TypeScript, C#, Java, Kotlin and Python with the `report-export` generator wired; Rust from `service-routes`).
-- **Append-only tables and the `audit` library.** Marking an entity `@appendOnly: true` omits update, delete, and transition paths across all six languages (answering `405` on refused verbs; TypeScript flat `routesFile()`/`routesFileHono()` refuse `@appendOnly` entities outright) and drops `UPDATE`, `DELETE`, and `TRUNCATE` database grants. In TypeScript, `"audit/db"` and `audit-events` record every write in the same transaction; the other five ports load `audit/db` tables without an `audit-events` generator.
+- **Append-only tables and the `audit` library.** Marking an entity `@appendOnly: true` omits update, delete, and transition paths across all six languages (answering `405` on refused verbs; TypeScript flat `routesFile()`/`routesFileHono()` refuse `@appendOnly` entities outright). The database rights the Node tool writes (`meta migrate` on PostgreSQL, and the compose, systemd and Railway deploy packs) leave out `UPDATE`, `DELETE`, and `TRUNCATE`. In TypeScript, `"audit/db"` and `audit-events` record every write in the same transaction; the other five ports load `audit/db` tables without an `audit-events` generator.
 - **Fixed rows, load-once rows, and data-preserving renames.** `meta migrate` and `meta verify --db` manage fixed rows and `once: true` seed rows from `rows/` files beside the model. `@renamedFrom` lets `meta migrate` rename tables, columns, and schemas without losing data.
 - **Multi-part (composite) keys across all six languages.** Composite primary keys and foreign keys join on every key column across relations, many-to-many traversals, Drizzle foreign keys, `origin.first` view tie-breakers, and reports, and typed lookup helpers take every key column (Kotlin's `KotlinExposedTableGenerator` skips composite-FK relationships; Python generates no ORM joins).
 - **New `node:sqlite` query helpers (TypeScript).** `nodeSqliteQueriesFile()` adds `count<Plural>`, `import<Entity>`, `upsert<Entity>By<Key>`, `find<Entity>By<Key>`, `onBadRow`, and an opt-in `allFields: true` server-side mode.
@@ -147,7 +596,7 @@ Full step-by-step guide for all six languages: [Upgrading from 1.3 to 1.4](docs/
   while keeping reads and inserts; refused HTTP verbs (`PATCH`, `PUT`, `DELETE`) answer
   `405 {"error": "method_not_allowed"}`. TypeScript's flat route generators (`routesFile()`,
   `routesFileHono()`) refuse an append-only object by name. Runtime `ObjectManager`s (TypeScript,
-  Java OMDB and XML, Python) refuse update and delete, filtered updates included, with a clear error. Generated database role rights
+  Java OMDB and XML, Python) refuse update and delete, filtered updates included, with a clear error. Database role rights the Node tool generates
   omit `UPDATE`, `DELETE` and `TRUNCATE` for append-only tables, and `meta verify --db` reports any
   role holding them. `meta verify` advises (`WARN_APPEND_ONLY_CASCADE_DELETE`, never a failure)
   when a delete rule would cascade-delete rows of an append-only object. The preview `appendOnly`

@@ -66,6 +66,66 @@ describe("callLlm", () => {
     expect(rec.rows[0]!.costMinor).toBe(75);
   });
 
+  test("when both costMicros and cost are supplied and disagree, costMicros wins, cost is not called, and the row persists", async () => {
+    const client: LlmClient = {
+      async complete(req) {
+        return {
+          body: JSON.stringify({ verdict: "ok" }),
+          model: req.model,
+          usage: { inputTokens: 100, outputTokens: 50 },
+        };
+      },
+    };
+    const rec = new Capture();
+    let legacyCalls = 0;
+    const res = await callLlm(
+      { callType: "X", request: { prompt: "p", model: "m" } },
+      {
+        client,
+        recorder: rec,
+        costMicros: () => 1500,
+        cost: () => {
+          legacyCalls++;
+          return 1;
+        },
+      },
+    );
+    expect(res.status).toBe("ok");
+    expect(legacyCalls).toBe(0);
+    expect(rec.rows.length).toBe(1);
+    expect(rec.rows[0]!.costMicros).toBe(1500);
+    expect(rec.rows[0]!.costMinor).toBe(0);
+  });
+
+  test("fractional costMicros is rounded half away from zero and persists without throwing", async () => {
+    const client: LlmClient = {
+      async complete(req) {
+        return {
+          body: JSON.stringify({ verdict: "ok" }),
+          model: req.model,
+          usage: { inputTokens: 100, outputTokens: 50 },
+        };
+      },
+    };
+    const rec = new Capture();
+    for (const [raw, expectedMicros, expectedMinor] of [
+      [1500.5, 1501, 0],
+      [4999.5, 5000, 1],
+      [-1500.5, -1501, 0],
+      [1500.4, 1500, 0],
+    ] as const) {
+      rec.rows = [];
+      const res = await callLlm(
+        { callType: "X", request: { prompt: "p", model: "m" } },
+        { client, recorder: rec, costMicros: () => raw },
+      );
+      expect(res.status).toBe("ok");
+      expect(rec.rows.length).toBe(1);
+      expect(rec.rows[0]!.costMicros).toBe(expectedMicros);
+      expect(rec.rows[0]!.costMinor).toBe(expectedMinor);
+    }
+  });
+
   test("no CostFn → costMinor is null (no built-in rate table)", async () => {
     const client: LlmClient = {
       async complete(req) {

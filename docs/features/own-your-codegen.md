@@ -459,8 +459,12 @@ This is the one statement of the hand-edit guard. The other docs point here.
 instead. Do not plan on editing a generated file: an edit is a second copy of a rule the model
 owns, and `verify --codegen` reports it. In TypeScript, `verify.handEdits` decides whether that
 fails: `"fail"` (what `meta init` writes) fails the run, while `"notice"` or no setting only reports
-it. A `*.names.ts` file always fails. In every other port any hand edit fails. The note at
-the top of each generated file says this for its own language, and an opt-in
+it. A `*.names.ts` file always fails. The one exception is a file its generator declares meant
+to be filled in by a person — a requirement-test stub, whose body you are told to write inside
+it. That edit is the product's own instruction, so the rule does not judge it; the declaration
+is the generator's, not the folder's, so another generator's file in the same folder still
+fails. In every other port any hand edit fails. The note at the top of each generated file
+says this for its own language, and an opt-in
 [end-of-turn check](end-of-turn-check.md) says it to a coding agent.
 
 `gen` still never destroys an edit it finds. What it does with one depends on what the

@@ -42,12 +42,13 @@ import { stripPackage } from "@metaobjectsdev/metadata";
 import { enumValues } from "@metaobjectsdev/codegen-ts/engine";
 import { sharedEnumZodConstName } from "./enums-file.js";
 import { writeDocsFor } from "./jsdoc.js";
-import { isTphReadNullTolerant } from "./zod-validators.js";
+import { isTphReadNullTolerant, primaryIdentityFieldNames } from "./zod-validators.js";
 import { sharedEnumForField } from "@metaobjectsdev/codegen-ts/engine";
 import { sharedEnumImportSpecifier, providedEnumImportSpecifier } from "@metaobjectsdev/codegen-ts/engine";
 import type { RenderContext } from "@metaobjectsdev/codegen-ts/engine";
 import { effectivePackage } from "@metaobjectsdev/codegen-ts/engine";
 import { entityTypeNames } from "./entity-type-names.js";
+import { mapTypeExpression, recordNameShadowed } from "./record-shadow.js";
 
 /**
  * Emit Drizzle's InferSelectModel / InferInsertModel aliases for an entity.
@@ -352,11 +353,11 @@ function valueObjectFieldType(w: TsWriter, entity: MetaObject, field: MetaField,
         ? valueObjectFieldImport(ctx, field, effectivePackage(entity), "", true)
         : undefined;
       const refName = refImp === undefined ? w.useType(stripPackage(ref), `./${stripPackage(ref)}.js`) : w.useImport(refImp);
-      return `Record<string, ${refName}>`;
+      return mapTypeExpression(refName, recordNameShadowed(ownerName));
     }
     const vt = field.attr(FIELD_ATTR_VALUE_TYPE);
     const scalar = mapValueTsType(vt);
-    return `Record<string, ${scalar}>`;
+    return mapTypeExpression(scalar, recordNameShadowed(ownerName));
   }
 
   // field.enum: use the same type-alias name as renderEnumTypeAliases emits.
@@ -413,16 +414,22 @@ export function renderValueObjectInterface(entity: MetaObject, ctx?: RenderConte
 }
 
 /** Write {@link renderValueObjectInterface}'s interface into `w`. */
-export function writeValueObjectInterface(w: TsWriter, entity: MetaObject, ctx?: RenderContext): void {
+export function writeValueObjectInterface(
+  w: TsWriter,
+  entity: MetaObject,
+  ctx?: RenderContext,
+  opts?: { readonly requirePrimaryKey?: boolean },
+): void {
   // ADR-0044/#228 — the declared interface name is this value object's EMITTED
   // name (bare when unique in the run, package-qualified on a cross-package
   // short-name collision). Byte-identical (bare) when there is no collision.
   const objName = ctx ? ctx.valueObjectEmittedName(entity) : entity.name;
+  const requiredKeys = opts?.requirePrimaryKey ? new Set(primaryIdentityFieldNames(entity)) : undefined;
   w.blank();
   writeDocsFor(w, entity);
   w.block(`export interface ${objName} {`, () => {
     for (const field of flatSurfaceFields(entity)) {
-      const required = field.attr(FIELD_ATTR_REQUIRED) === true;
+      const required = field.attr(FIELD_ATTR_REQUIRED) === true || (requiredKeys?.has(field.name) ?? false);
       const optional = required ? "" : "?";
       const undefinedArm = required ? "" : " | undefined";
       const tsType = valueObjectFieldType(w, entity, field, ctx);

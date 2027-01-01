@@ -5,7 +5,7 @@ how modeled objects serialize to and from local/record files (JSON, JSON Lines, 
 `key=value` settings files, and flat Markdown lists) and generating zero-dependency TypeScript codecs.
 
 - **Provider id:** `metaobjects-files` (`filesProvider` / `provider`)
-- **Stability:** `preview` (`0.1.0`)
+- **Stability:** `preview` (`0.1.1`)
 - **Core range:** `>=1.4.0 <2.0.0` (metamodel `>=1.3 <2`, zero core metamodel changes)
 
 ## Install
@@ -112,7 +112,7 @@ In order, these:
 3. run the pack's load conformance fixtures;
 4. check that `pack.json` agrees with `package.json`;
 5. check that core never depends on packs;
-6. install and test against the lowest published core (1.3.0).
+6. install and test against the lowest published core (1.4.0).
 
 ```bash
 bun scripts/pack-vocabulary.ts files --write

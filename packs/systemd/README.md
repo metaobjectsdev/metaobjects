@@ -8,7 +8,7 @@ target get a directory of their own with a `provision.sh` (plan row HS3): a data
 cluster already running on the host, a SQLite file, or a volume. TypeScript only
 (ADR-0069). It registers no vocabulary of its own.
 
-**Install.** `npm install --save-dev @metaobjectsdev/cli @metaobjectsdev/pack-delivery @metaobjectsdev/pack-systemd`. Generating needs
+**Install.** `npm install --save-dev @metaobjectsdev/cli @metaobjectsdev/pack-config @metaobjectsdev/pack-delivery @metaobjectsdev/pack-systemd`. Generating needs
 Node.js, whatever language your app is written in; what it writes does not. Start with
 [Generate a deployment](../../docs/features/deployments.md), a complete example.
 
@@ -39,11 +39,14 @@ export default defineConfig({ providers: [deliveryProvider, systemdProvider], ge
 | target `scope` | `system`: root installs the units. `user`: one account's own units, no root |
 | target `installRoot` | The directory each app's releases are kept under; `~/` is allowed with `user` |
 | app `migrate` | The command that migrates the schema, run in the new release before the swap. None: nothing is migrated, and an app that uses a database is listed as unexpressed |
+| app `beforeMigrate`, `afterMigrate` | Scripts of your repository that run before and after that command: [scripts around the database change](#scripts-around-the-database-change) |
+| app `appliedMigrations`, `knownMigrations` | Commands that list the database's changes, so that going back stops when the database has moved on; a failed start then leaves the app down, and the last line `deploy.sh` prints says so and names the command to run next: [undo looks at the database](#undo-looks-at-the-database) |
 | app `user` | The account a system unit runs as. None: `DynamicUser=`, an unprivileged account systemd makes. Not used for a `build.image`: its units only run the docker client, and the image sets the account |
 | app `keepReleases` | How many releases the host keeps: 5 unless set, 2 at least |
 | app `tag`, `digest` | The image's tag, or its exact digest (`sha256:…`), for a `build.image`. The digest wins |
 | app `requireReleaseTag`, `requireImageDigest` | Stricter rules for production: [what production refuses](../delivery/README.md#what-production-refuses) |
 | app `consumerGroup` | Overrides the derived `<system>.<app>` consumer group name |
+| app `loadCredentials`, `lockdown`, `protections`, `memoryMax` and ten more | What else its units say: [private files, protections, limits and timers](#private-files-protections-limits-and-timers) |
 
 `host`, `scope` and `installRoot` have no default: a target without one is refused
 (`ERR_SYSTEMD_SETTING`). `systemdFiles()` declares the settings keys this pack reads
@@ -98,7 +101,8 @@ deploy/<platform>/
         ├── processes                            each process with its unit and stop time, for control.sh
         ├── pausable                             the units control.sh pause holds, where a process is marked
         ├── migrate.names                        for a build.image that migrates: the variables Docker passes on
-        └── units/                               <system>-<environment>-<app>.service, .timer, -migrate@.service
+        ├── migrate.steps                        the app's own scripts around the migration, where the settings name some
+        └── units/                               <system>-<environment>-<app>.service, .timer, -migrate@.service, and one for each script
 └── <environment>/<system>/<target>/<resource>/
     ├── provision.sh                             run it where the repository is: bash provision.sh; running it again changes nothing
     ├── host.sh                                  its half on the host, sent over ssh
@@ -136,6 +140,7 @@ systemd reads `app.env` and, for a `build.command`, `migrate.env`; for a `build.
   any stop, whether by hand, at a restart or at a deployment.
 - **A rollback swaps code only.** The schema stays as the migration left it; `deploy.sh` and the
   generated README say so. Write migrations the previous release can run on ([Go back a version](#go-back-a-version)).
+  With two settings, going back [stops when the database has moved on](#undo-looks-at-the-database).
 - **Every release says what it is.** `release.env` holds the project, app, environment, version, git
   commit and repository, and each process has them in its environment. It also holds the deployment and when
   `deploy.sh` last deployed this release, which `control.sh status` prints. An image with no revision
@@ -184,23 +189,185 @@ release carries, and then becomes the app's own command
 - **A store that is not up yet is asked again** every 5 seconds, for as long as it takes. A process with no health check
   has to stay up for 15 seconds instead of 5 for a deployment to pass.
 
-## Only the timer and service
+## Private files, protections, limits and timers
 
-For a project that handles its own deployment and wants only the scheduled jobs' systemd units,
-pass `write: "job-units"`:
+A unit written by hand often says more than how to start the app: what the process may not touch, how much
+memory it gets, which private file it is handed. These settings of an app write the same lines, so nothing has to be
+added beside the generated files. Each is off until you set it, and an app that sets none gets the files it had.
 
-```ts
-export default defineConfig({ providers: [deliveryProvider, systemdProvider], generators: [systemdFiles({ write: "job-units" })] });
+```jsonc
+// .metaobjects/settings.json, under environments.Production.apps
+"lighthouse::Beacon.api": {
+  "user": "beacon",
+  "loadCredentials": "store.json:/etc/beacon/store.json",
+  "lockdown": true,
+  "protections": "StateDirectory=beacon; MemoryDenyWriteExecute=yes",
+  "memoryHigh": "400M",
+  "memoryMax": "512M",
+  "startAfter": "postgresql.service",
+  "restartSeconds": 5,
+  "restartLimitCount": 5,
+  "restartLimitSeconds": 300
+},
+"lighthouse::Beacon.tidy": { "user": "beacon", "catchUpMissed": true }
 ```
 
-This writes only `<app>.service` and `<app>.timer` under each scheduled job's `release/units/`
+| Setting | Means | In the unit |
+|---|---|---|
+| `loadCredentials` | Private files systemd hands to the app, each `<name>:<file on the host>`, with spaces between. Root owns the file, and the app reads a copy at `$CREDENTIALS_DIRECTORY/<name>`. `deploy.sh` stops when a file is missing or others can read it | `LoadCredential=` |
+| `lockdown` | `true`: the process may not write to the system, see home directories, other processes or devices, gain rights, or make unusual system calls. It may still use the network | 21 lines, listed below |
+| `protections` | Single protections, `<Directive>=<value>` with `;` between. One that `lockdown` writes too replaces that line | as given |
+| `memoryHigh`, `memoryMax` | Above the first the app is slowed down, above the second it is ended: `"512M"`, or a share of the host's memory such as `"25%"` | `MemoryHigh=`, `MemoryMax=` |
+| `startAfter` | Units of the same machine that start first at a boot, such as the database's. The order alone: the app also runs without them | `After=` |
+| `restartSeconds` | How long systemd waits before it starts an ended process again: 2 unless set, 5 with `loadKeys` | `RestartSec=` |
+| `restartLimitCount`, `restartLimitSeconds` | So many starts in so many seconds, and systemd leaves the process stopped. Set both | `StartLimitBurst=`, `StartLimitIntervalSec=` |
+| `repeatEvery` | For a job with no `@schedule`: it starts again so long after its last start, such as `"15min"` (`s`, `min`, `h` or `d`) | `OnUnitActiveSec=` |
+| `repeatFirstAfter` | The first run, so long after a boot; `repeatEvery` unless set | `OnActiveSec=` |
+| `catchUpMissed` | `true`, for a job with a `@schedule`: a run missed while the host was off is made up when it is on again, once | `Persistent=true` |
+| `workingDirectory`, `environmentFile` | Where the app is, and its file of variables, when your project puts it there itself. Only with [units alone](#only-the-units) | `WorkingDirectory=`, `EnvironmentFile=` |
+
+**A job's or service's own login to the key store** can be one of the private files. Name it as the login's variable, as in
+`"loadCredentials": "KEYS_VAULT_CLIENT_SECRET:/etc/beacon/login"` beside `"loadKeys": true`. The start script signs in with it,
+`app.env` need not hold it, and the app never sees it.
+
+**What `lockdown` writes**: `NoNewPrivileges=yes`, an empty `CapabilityBoundingSet=`, `ProtectSystem=strict`, `ProtectHome=yes`,
+`PrivateTmp=yes`, `PrivateDevices=yes`, `ProtectProc=invisible`, `ProtectHostname=`, `ProtectClock=`, `ProtectKernelTunables=`, `ProtectKernelModules=`,
+`ProtectKernelLogs=` and `ProtectControlGroups=yes`, `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK`, `RestrictNamespaces=`,
+`RestrictRealtime=`, `RestrictSUIDSGID=` and `LockPersonality=yes`, `SystemCallArchitectures=native`, `SystemCallFilter=@system-service` and
+`SystemCallErrorNumber=EPERM`.
+
+- The volumes the model lets the app write stay writable. For anything else it writes, add `StateDirectory=<name>` (`/var/lib/<name>`) or
+  `ReadWritePaths=<directory>` to `protections`.
+- `MemoryDenyWriteExecute=yes` is not in it, since Node.js and Java do not start with it. Add it for an app that can take it.
+- To loosen one line, give it in `protections`: `"ProtectHome=read-only"`.
+
+**What systemd would ignore or refuse is an error when you generate**, and names the setting: a directive this pack does not know, a
+value systemd does not take, a limit that could never be reached, a made-up run for a job with no schedule. Most
+protections do not work in a user's own units (`"scope": "user"`), nor does an order after the machine's units, so there they
+are errors too. Memory limits in a user's units need a host with cgroup v2 alone, as current distributions have. A `build.image` takes none of the
+protections, memory limits and private files: its unit only runs the docker client, and they would not reach the app.
+
+The units need systemd 247 or newer. On the host, `systemd-analyze security <unit>` rates what a unit leaves open.
+
+## Scripts around the database change
+
+Some apps need a step of their own around a migration: close the shop, drain a queue, fill a new column. Put each step in a
+script in your repository and name the scripts in the app's settings, in the order they run, with spaces between:
+
+```jsonc
+// .metaobjects/settings.json, under environments.Production.apps
+"lighthouse::Beacon.api": {
+  "user": "beacon",
+  "beforeMigrate": "ops/close.sh ops/drain.sh",
+  "migrate": "python3 dist/migrate.py",
+  "afterMigrate": "ops/open.sh",
+  "appliedMigrations": "python3 dist/migrate.py applied",
+  "knownMigrations": "ls migrations"
+}
+```
+
+`deploy.sh` then runs them in the new release, one after the other. This is from a run of it:
+
+```
+buoy-production-light: running app/ops/close.sh, before the migration
+buoy-production-light: running app/ops/drain.sh, before the migration
+buoy-production-light: migrating. A rollback swaps code only: the database schema stays as the migration left it.
+buoy-production-light: running app/ops/open.sh, after the migration
+buoy-production-light: starting release 1761105b91dd59a7c58702a3a0ed3ca42a789f9a
+buoy-production-light: release 1761105b91dd59a7c58702a3a0ed3ca42a789f9a is running
+```
+
+- **A script runs as the app does**: the same variables, keys, private files, protections and account. `migrate.env`, which only the migration reads,
+  is not given to it.
+- **It is a file that may be run**, with a `#!` line: `git add --chmod=+x ops/close.sh`. `deploy.sh` stops before anything when one is missing or
+  may not be run. For a `build.image` it is a file of the image, found from its working directory, and cannot be checked first.
+- **A setting names scripts, not commands.** What a script needs to know goes into the script.
+- **Every deployment runs all of them**, also one that changes nothing in the database. So each has to be safe to run again. Going back runs none.
+- **They need `deploy.sh`.** With [only the units](#only-the-units), nothing runs them.
+
+The first script that fails stops the deployment, and the running release is not touched:
+
+| What failed | The database | What to do |
+|---|---|---|
+| A script before | As it was, but for what the scripts did themselves | Mend it and deploy again |
+| The migration | As the failed migration left it | Mend it and deploy again |
+| A script after | **Changed.** The release that runs now runs on it | Mend it and deploy again, which runs every step again |
+
+The message says which script it was and which of these holds. This is one that failed after the migration:
+
+```
+buoy-production-light: app/ops/open.sh FAILED, so the deployment stopped. THE DATABASE HAS BEEN CHANGED: the migration ran, and it stays. The running release (1761105b91dd59a7c58702a3a0ed3ca42a789f9a) was not touched, and it now runs on the changed database. Mend the script and deploy again: that runs every step again. What the script wrote is on the host: journalctl -u buoy-production-light-after-migrate-1@1151afe964bc36f735fdb0c723f39d765b95f2d9.service
+```
+
+What a script wrote is never printed by `deploy.sh`, since the script has the app's keys. It is in the host's journal.
+
+## Undo looks at the database
+
+Going back swaps the code and leaves the database. With `appliedMigrations` and `knownMigrations` set (both, or neither), it first looks whether the older
+release knows every change the database has. Each is a command that prints the names of database changes, one a line:
+
+| Setting | Prints | Runs |
+|---|---|---|
+| `appliedMigrations` | The changes the database has, from the table your migration tool keeps | In the newest release, as the migration does, when you go back |
+| `knownMigrations` | The changes this release brings, such as the names of its files | In each new release, before its migration; the release keeps the list |
+
+Both have to spell a name the same way. `meta migrate` keeps its names in the table `_metaobjects_migrations`, and each is the name of a directory. After each
+migration `deploy.sh` compares the two, and prints a note when they do not fit.
+
+**When the database has moved on, nothing changes**, `rollback.sh` exits 1, and it says what is in the way:
+
+```
+buoy-production-light: NOT GOING BACK: the database has moved on. Release 1.0.0-6-gb3cabc8 (commit b3cabc894bc0) does not know these changes:
+  004_rope.sql
+What can be done instead:
+  - Deploy a newer release with the fault mended: bash deploy.sh <commit>
+  - Or stop the app, put back the backup from before these changes, and go back again. What was written since is lost.
+    README.md has the steps: Go back a version.
+  - Or, when you know that the older release runs on the database as it is: bash deploy.sh b3cabc894bc0
+    That is a new deployment, with its migration, and it does not ask this again.
+buoy-production-light: nothing was changed: release 1.0.0-8-ga207fd5 (commit a207fd5e2f49) is still the current one.
+```
+
+- **With no database change in between**, going back works as before.
+- **`deploy.sh` keeps to it too.** When a new release is not healthy and its migration changed the database, `deploy.sh` does not go back. The failed release
+  stays installed and **the app stays down**. The last line `deploy.sh` prints says so and names the command to run next: `bash deploy.sh`,
+  once you have mended the fault and committed. Leave the two settings out if an older release on a newer database is better for your app than that.
+- **When it cannot be told, nothing goes back**: the database does not answer, a command fails or takes over two minutes, or a release has no list.
+- **The release that ran before you set this** gets a list at the next deployment: what the database had just before that migration.
+
+## Only the units
+
+For a project that puts its apps on the host itself and wants systemd's files alone, pass `write: "units"`, or
+`write: "job-units"` for the jobs a timer starts and nothing else:
+
+```ts
+export default defineConfig({ providers: [deliveryProvider, systemdProvider], generators: [systemdFiles({ write: "units" })] });
+```
+
+An app in a directory of its own, with its own settings file, says so:
+
+```jsonc
+"lighthouse::Beacon.tidy": {
+  "user": "beacon",
+  "workingDirectory": "/srv/tidy",
+  "environmentFile": "/etc/beacon/tidy.env",
+  "loadKeys": true,
+  "loadCredentials": "KEYS_VAULT_CLIENT_SECRET:/etc/beacon/login",
+  "catchUpMissed": true
+}
+```
+
+The unit then runs in `/srv/tidy` and does not start without `/etc/beacon/tidy.env`. Put `load-keys.sh` at
+`/srv/tidy/.release/load-keys.sh`.
+
+This writes only `<app>.service`, and `<app>.timer` where a timer starts the app, under each app's `release/units/`
 directory and omits `deploy.sh`, `control.sh`, `host.sh`, `README.md`, resources, `stamp.sh` and
-`unexpressed.md`. Each service unit expects the deployed code at `<install root>/<app>/current`
+`unexpressed.md`. Each service unit expects the deployed code at `<install root>/<app>/current`, unless `workingDirectory` says where it is,
 and reads its environment from `<install root>/<app>/app.env` (required when the model gives the
 job variables from `app.env`, optional otherwise); `.release/release.env` is marked optional
-(`EnvironmentFile=-…`) so the unit starts without a `deploy.sh`-written release record. A
-scheduled job with `build.image` is refused (`ERR_SYSTEMD_SETTING`) in this mode because an image
-unit reads `RELEASE_IMAGE` from that release file. A job with `"loadKeys": true` also gets its `load-keys.sh`
+(`EnvironmentFile=-…`) so the unit starts without a `deploy.sh`-written release record. An
+app with `build.image` is refused (`ERR_SYSTEMD_SETTING`) in this mode because an image
+unit reads `RELEASE_IMAGE` from that release file. An app with `"loadKeys": true` also gets its `load-keys.sh`
 under `release/`, for your own deployment to put in the release's `.release/` directory.
 
 ## Start, stop and look
@@ -235,7 +402,7 @@ The words, answers and exit codes are the [compose pack's](../compose/README.md#
 - **`pause`** stops the processes marked [`@pausable`](../delivery/README.md) and the timers of marked jobs, and
   nothing else. A deploy, a rollback and a reboot keep the pause, until `resume` starts them on the current
   release. The pause is a file, `paused`, in the app's directory on the host. A job's run in hand is left to
-  finish, a run missed is not made up, and a queue is left alone. `start` and `restart` leave what is held alone.
+  finish, a run missed is not made up (unless `catchUpMissed` is set), and a queue is left alone. `start` and `restart` leave what is held alone.
   It exits 1 when a part did not stop and 2 when nothing is marked. A rollback to a release from before the
   mark, or to scripts from before this word, starts the part again.
 - **A scheduled job** (`app.job` with a `@schedule`): `stop` stops its timer and a run in hand, and no run
@@ -276,7 +443,7 @@ When a new release fails and the one it replaced was never checked, `deploy.sh` 
 
 It swaps to a release the host still keeps (`keepReleases`), so it builds, copies and migrates nothing, and waits for
 the health check `deploy.sh` uses. Exit 0 means that the older release runs and is healthy, 1 that it does not or that
-there is none, 2 wrong use. For a release the host no longer keeps, `bash deploy.sh <commit or tag>` builds and deploys
+there is none or that [the database has moved on](#undo-looks-at-the-database), 2 wrong use. For a release the host no longer keeps, `bash deploy.sh <commit or tag>` builds and deploys
 it again.
 
 **When an update changed a table.** A rollback changes code only: the database schema stays as the migration left it. So write each migration so that the
@@ -358,4 +525,8 @@ migration is dumped first. The
 container gets no privilege and no mount from the machine; it needs Docker's
 `writable-cgroups` option (Docker 28 or later). Three things are not run there: `DynamicUser=` and
 `ReadOnlyPaths=`, which need a privilege the container is not given (the test's reader is refused by the files' owner), and a real image, for which a script stands in for Docker.
+The settings of [private files, protections, limits and timers](#private-files-protections-limits-and-timers) run in a container of their own,
+which may make mounts since systemd sets a sandbox up with them: a locked-down service is compared with a unit written by hand, property by
+property, and a job in a directory of its own signs in to a made-up key store and makes up a missed run. The same service migrates a SQLite file, with
+scripts before and after it that work and that fail, and goes back with and without a database change in between.
 The generated `--env-file` arguments of an image's migration are tried on the machine's own Docker.

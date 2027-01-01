@@ -1,0 +1,5 @@
+[
+  { "code": "ERR_VAR_NOT_ON_PAYLOAD", "path": "name.length" },
+  { "code": "ERR_VAR_NOT_ON_PAYLOAD", "path": "name[0]" },
+  { "code": "ERR_VAR_NOT_ON_PAYLOAD", "path": "posts.title.length" }
+]

@@ -406,5 +406,6 @@ export function requirementTests(opts: RequirementTestsOpts = {}): Generator {
       ? { keep: true }
       : opts.forceOrphanDelete === true && { force: true }),
   };
+  generator.handFilled = true;
   return generator;
 }

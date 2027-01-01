@@ -50,6 +50,7 @@ export class LangfuseRecorder implements LlmRecorder {
         finishReason: call["finishReason"],
         latencyMs: call["latencyMs"],
         costMinor: call["costMinor"],
+        costMicros: call["costMicros"],
       },
     };
 

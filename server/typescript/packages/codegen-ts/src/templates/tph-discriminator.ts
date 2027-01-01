@@ -29,6 +29,7 @@ import {
   OBJECT_SUBTYPE_ENTITY,
 } from "@metaobjectsdev/metadata";
 import { flattenedMembersOf } from "../flattened.js";
+import { mapTypeExpression, recordNameShadowed } from "../record-shadow.js";
 
 interface SubtypeBinding {
   subtype: MetaObject;
@@ -115,6 +116,11 @@ export function isTphDiscriminatorBase(obj: MetaObject, root: MetaRoot): boolean
  *  (name-sorted) order. Returns `[]` when `base` is not a discriminator base. */
 export function tphConcreteSubtypes(base: MetaObject, root: MetaRoot): MetaObject[] {
   return tphPlan(base, root)?.subtypes.map((s) => s.entity) ?? [];
+}
+
+/** True when `obj`'s entity module declares or imports a `Record`: its own, or a single-table subtype's. */
+export function entityModuleShadowsRecord(obj: MetaObject, root: MetaRoot): boolean {
+  return [obj, ...tphConcreteSubtypes(obj, root)].some((o) => recordNameShadowed(o.name));
 }
 
 /**
@@ -406,7 +412,7 @@ export function writeTphDiscriminatorUnion(
         } else {
           const spreads = remapped.map(([f, k]) => `...(${JSON.stringify(k)} in r ? { ${f}: r.${k} } : {})`).join(", ");
           w.block(`case ${JSON.stringify(b.value)}: {`, () => {
-            w.line("const r = row as Record<string, unknown>;");
+            w.line(`const r = row as ${mapTypeExpression("unknown", entityModuleShadowsRecord(base, root))};`);
             w.line(`return ${schema}.parse({ ...r, ${spreads} });`);
           });
         }

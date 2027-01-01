@@ -224,9 +224,8 @@ makes that choice cheap:
    to model, opt in and adapt it: you inherit its entities, its requirements and the rulings
    recorded with them. The bare name is the core layer, which is sourceless and so adds no
    tables and no generated code; `<lib>/db` is the separate opt-in that proposes the schema.
-   Opt in with `"libraries": ["iam", "iam/db"]` in `.metaobjects/config.json` (on Java and
-   Kotlin, declare libraries under `<loader><libraries>` in `pom.xml` instead because the Maven
-   plugin ignores the `config.json` key; on C#, set an explicit namespace such as
+   Opt in with `"libraries": ["iam", "iam/db"]` in `.metaobjects/config.json` (Java and Kotlin
+   also accept `<loader><libraries>` in `pom.xml`; on C#, set an explicit namespace such as
    `csharp.namespace`). A library row
    carries `provides` and, under `--probe`, a `project` block: the layers selected, the tables
    and requirements they added, which of your entities `extends` into it, and any generator it
@@ -422,7 +421,9 @@ resolver is refused.
 
 Before the first `gen` on a new release, read the upgrade guide for every port the project
 uses (the `metaobjects-verify` skill, `references/upgrading.md`, says which): the build can
-stay green while the result is wrong. Moving from 1.3.x to 1.4.0 starts with
+stay green while the result is wrong. Moving from 1.4.0 to 1.4.1:
+https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/migrations/upgrading-1.4.0-to-1.4.1.md
+Moving from 1.3.x to 1.4.0 starts with
 https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/migrations/upgrading-1.3-to-1.4.md
 (composite keys, `@dbDefault`, strict list queries, dependency package ownership, and format 5
 snapshots); a project still on 1.0 starts with

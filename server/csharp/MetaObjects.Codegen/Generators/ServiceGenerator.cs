@@ -42,7 +42,7 @@ public class ServiceGenerator : IGenerator
 
     public virtual IEnumerable<EmittedFile> Generate(GenContext ctx)
     {
-        var packages = OperationWalk.ServicePackagesOf(ctx.Root);
+        var packages = OperationWalk.ServicePackagesOf(ctx.Root, ctx.Warn);
         var accepted = Include is null
             ? null
             : ctx.Root.Objects().Where(Include).Select(o => PackageBindingResolver.EffectivePackage(o) ?? "").ToHashSet(StringComparer.Ordinal);

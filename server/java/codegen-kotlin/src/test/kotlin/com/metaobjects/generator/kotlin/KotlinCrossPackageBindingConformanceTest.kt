@@ -204,13 +204,9 @@ class KotlinCrossPackageBindingConformanceTest {
             generateAll(load(), out, withControllers = false)
             val sources = Files.walk(out).use { s -> s.filter { Files.isRegularFile(it) }.sorted().toList() }
                 .map { SourceFile.kotlin(out.relativize(it).toString().replace('/', '_'), Files.readString(it)) }
-            val exposed = Path.of(System.getProperty("user.home"), ".m2", "repository",
-                "org/jetbrains/exposed/exposed-core/0.55.0/exposed-core-0.55.0.jar")
-            assertTrue(Files.exists(exposed), "expected jar on local m2: $exposed")
             val result = KotlinCompilation().apply {
                 this.sources = sources
-                inheritClassPath = true
-                classpaths = listOf(exposed.toFile())
+                inheritClassPath = true   // brings Exposed off the test classpath
                 messageOutputStream = System.out
             }.compile()
             assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode,

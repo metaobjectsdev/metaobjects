@@ -2,6 +2,25 @@
 
 This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
+## [Unreleased]
+
+- **New: scripts of your own around the database change.** The app's settings `beforeMigrate` and `afterMigrate` name scripts of your repository.
+  `deploy.sh` runs them in that order, with the app's own variables and keys. One that fails stops the deployment, and the message says which one it was
+  and whether the database has been changed. See [scripts around the database change](README.md#scripts-around-the-database-change).
+  A project that sets none of them gets the same files as before.
+- **New: going back stops when the database has moved on.** With `appliedMigrations` and `knownMigrations` set, `rollback.sh`, and `deploy.sh` after a failed
+  start, change nothing when the database has a change the older release does not know. They name it and say what can be done instead. After a failed start
+  the app then stays down, and the last line `deploy.sh` prints says so and names the command to run next.
+  See [undo looks at the database](README.md#undo-looks-at-the-database). A project that sets neither gets the same files as before.
+- **New: the units can say what until now took lines written by hand.** Settings of an app hand it private files (`loadCredentials`), lock it down
+  (`lockdown`, `protections`), limit its memory and its restarts (`memoryHigh`, `memoryMax`, `restartSeconds`, `restartLimitCount`, `restartLimitSeconds`),
+  start it after the machine's database (`startAfter`), repeat a job at an interval (`repeatEvery`, `repeatFirstAfter`) and make up a run missed while the
+  host was off (`catchUpMissed`). A value systemd would ignore or refuse is an error when you generate, and names the setting.
+  See [private files, protections, limits and timers](README.md#private-files-protections-limits-and-timers).
+  A project that sets none of them gets the same files as before.
+- **New: `systemdFiles({ write: "units" })`** writes the units of every app, services too, for a project that puts them on the host itself.
+  `workingDirectory` and `environmentFile` say where an app is that is not in a release directory of this pack's. See [only the units](README.md#only-the-units).
+
 ## [0.2.0]
 
 - **The pack is `stable`** ([Stability labels](../../docs/features/stability-labels.md)). Spring Petclinic was deployed with it, updated and rolled back.

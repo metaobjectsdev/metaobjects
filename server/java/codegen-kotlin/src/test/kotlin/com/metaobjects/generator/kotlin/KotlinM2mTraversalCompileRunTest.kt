@@ -174,8 +174,7 @@ class KotlinM2mTraversalCompileRunTest {
 
             val result = KotlinCompilation().apply {
                 this.sources = sources
-                inheritClassPath = true
-                classpaths = exposedClasspath()
+                inheritClassPath = true   // brings Exposed off the test classpath
                 messageOutputStream = System.out
             }.compile()
             assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode,
@@ -183,19 +182,6 @@ class KotlinM2mTraversalCompileRunTest {
         } finally {
             exposedDir.toFile().deleteRecursively()
         }
-    }
-
-    /** Resolve the exposed-core jar (+ its kotlinx coroutines/slf4j transitive needs) from ~/.m2. */
-    private fun exposedClasspath(): List<java.io.File> {
-        val m2 = Paths.get(System.getProperty("user.home"), ".m2", "repository")
-        val jars = mutableListOf<java.io.File>()
-        fun add(rel: String) {
-            val p = m2.resolve(rel)
-            assertTrue(Files.exists(p), "expected jar on local m2: $p (run a build that resolves exposed first)")
-            jars.add(p.toFile())
-        }
-        add("org/jetbrains/exposed/exposed-core/0.55.0/exposed-core-0.55.0.jar")
-        return jars
     }
 
     /** hetero: junction filtered to sourceField (postId) = id; related = targetField (tagId). */

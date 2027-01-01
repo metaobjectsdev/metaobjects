@@ -29,6 +29,7 @@ metadata:
           - field.int:      { name: inputTokens }
           - field.int:      { name: outputTokens }
           - field.currency: { name: costMinor, currency: USD }
+          - field.long:     { name: costMicros, description: "Call cost in USD millionths (1 USD = 1_000_000; $0.0015 = 1500). Sum costMicros for spend totals; costMinor holds rounded integer cents for legacy callers." }
           - field.int:      { name: latencyMs }
           - field.string:   { name: finishReason }
           - field.string:   { name: status }

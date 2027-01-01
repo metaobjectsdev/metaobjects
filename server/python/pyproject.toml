@@ -1,6 +1,6 @@
 [project]
 name = "metaobjects"
-version = "1.4.0"
+version = "1.4.1"
 description = "Cross-language metadata standard: declare typed entities once, generate idiomatic drift-checked code across languages — Python port."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -65,11 +65,13 @@ mysql = ["PyMySQL>=1.1"]
 # Jinja templates (ADR-0061): the second template engine beside Mustache. Imported only when a
 # `.jinja` / `.j2` / `.jinja2` template is rendered or checked, so a Mustache-only project
 # installs nothing extra.
-jinja = ["jinja2>=3.1"]
+jinja = ["jinja2>=3.1.6"]
 # Pydantic 2.11 is the minimum for generated Python models: a route chooses by call whether it
 # reads JSON names or model names (`by_alias` / `by_name`). Generated code imports
-# pydantic; the core loader does not, so it stays out of the base dependencies.
-pydantic = ["pydantic>=2.11"]
+# pydantic; the core loader does not, so it stays out of the base dependencies. The `[email]`
+# extra carries email-validator: a field with @stringFormat email is typed pydantic EmailStr,
+# which imports it when the class is defined, so the documented install has to bring it.
+pydantic = ["pydantic[email]>=2.11"]
 
 [[tool.mypy.overrides]]
 # PyMySQL ships no type information.
@@ -129,5 +131,5 @@ dev = [
     "mypy>=1.10",
     # The Jinja engine and its conformance corpora (fixtures/jinja-*-conformance/) run in the
     # default suite, so the optional `jinja` extra's dependency is in the dev group too.
-    "jinja2>=3.1",
+    "jinja2>=3.1.6",
 ]

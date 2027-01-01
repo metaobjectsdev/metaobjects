@@ -36,16 +36,25 @@ export type Scope = (typeof SCOPES)[number];
 /** The default time zone of a job's schedule when `@timeZone` is absent. */
 export const DEFAULT_TIME_ZONE = "UTC";
 
-/** What `systemdFiles()` writes: the whole host tree, or only scheduled jobs' `.service` and `.timer` units. */
+/** What `systemdFiles()` writes: the whole host tree, every app's `.service` and `.timer` units alone, or only those of scheduled jobs. */
 export const WRITE_TREE = "tree";
+export const WRITE_UNITS = "units";
 export const WRITE_JOB_UNITS = "job-units";
-export type SystemdWriteMode = typeof WRITE_TREE | typeof WRITE_JOB_UNITS;
+export type SystemdWriteMode = typeof WRITE_TREE | typeof WRITE_UNITS | typeof WRITE_JOB_UNITS;
 
 /** An app's settings this pack reads, beside the `tag` and `replicas` every platform shares. */
 export const APP_SETTING_TAG = "tag";
 export const APP_SETTING_REPLICAS = "replicas";
 /** The command that migrates the schema, run in the new release before the swap. */
 export const APP_SETTING_MIGRATE = "migrate";
+/** Scripts of the application's repository, in order with spaces between, run before and after that command (`migrate-steps.ts`). */
+export const APP_SETTING_BEFORE_MIGRATE = "beforeMigrate";
+export const APP_SETTING_AFTER_MIGRATE = "afterMigrate";
+/** Commands that print the names of database changes, one a line: what the database has, and what a release knows. */
+export const APP_SETTING_APPLIED_MIGRATIONS = "appliedMigrations";
+export const APP_SETTING_KNOWN_MIGRATIONS = "knownMigrations";
+/** How long either command may take, so that a key store or database that does not answer never holds up a rollback for good. */
+export const LIST_MIGRATIONS_SECONDS = 120;
 /** The account a system unit runs as; without it systemd makes an unprivileged one (`DynamicUser=`). An image's units take none. */
 export const APP_SETTING_USER = "user";
 /** How many releases the host keeps. */
@@ -53,6 +62,34 @@ export const APP_SETTING_KEEP_RELEASES = "keepReleases";
 export const DEFAULT_KEEP_RELEASES = 5;
 /** The running release and the one before it, so there is always one to return to by hand. */
 export const MIN_KEEP_RELEASES = 2;
+
+/** What the settings add to an app's units. Each is off unless it is set (`service-settings.ts`). */
+/** Private files systemd hands to the app: `<name>:<file>`, with spaces between. */
+export const APP_SETTING_LOAD_CREDENTIALS = "loadCredentials";
+/** A standard set of what the process may not do. */
+export const APP_SETTING_LOCKDOWN = "lockdown";
+/** Single protections, `<Directive>=<value>; ...`: added to `lockdown`, or in place of its own of that name. */
+export const APP_SETTING_PROTECTIONS = "protections";
+export const APP_SETTING_MEMORY_MAX = "memoryMax";
+export const APP_SETTING_MEMORY_HIGH = "memoryHigh";
+/** How long systemd waits before it starts a process again, and when it gives up. */
+export const APP_SETTING_RESTART_SECONDS = "restartSeconds";
+export const APP_SETTING_RESTART_LIMIT_COUNT = "restartLimitCount";
+export const APP_SETTING_RESTART_LIMIT_SECONDS = "restartLimitSeconds";
+/** Units of the same machine to start after, such as its database's. */
+export const APP_SETTING_START_AFTER = "startAfter";
+/** A job that repeats at an interval, counted from the start of its last run. */
+export const APP_SETTING_REPEAT_EVERY = "repeatEvery";
+export const APP_SETTING_REPEAT_FIRST_AFTER = "repeatFirstAfter";
+/** Makes up a scheduled run that was missed while the host was off. */
+export const APP_SETTING_CATCH_UP_MISSED = "catchUpMissed";
+/** An app that is not in a release directory: where it is, and the file its variables are in. */
+export const APP_SETTING_WORKING_DIRECTORY = "workingDirectory";
+export const APP_SETTING_ENVIRONMENT_FILE = "environmentFile";
+
+/** How long systemd waits before it starts a process again. Five starts in ten seconds are its own limit, so one that loads keys waits longer. */
+export const DEFAULT_RESTART_SECONDS = 2;
+export const DEFAULT_RESTART_LOADING_SECONDS = 5;
 
 /** How long a new release may take to pass its health check when `runtime.process @healthTimeoutSeconds` does not say. */
 export const DEFAULT_HEALTH_TIMEOUT_SECONDS = 60;
@@ -77,6 +114,13 @@ export const BUILD_INFO_FILE = "build-info.json";
 export { RELEASE_VARIABLES } from "@metaobjectsdev/pack-delivery";
 /** In each release of an image that migrates: the names Docker fills from the unit's environment. */
 export const MIGRATE_NAMES_FILE = "migrate.names";
+/** In each release whose settings name scripts around the migration: the order, the unit and the path of each. */
+export const MIGRATE_STEPS_FILE = "migrate.steps";
+/** In each release on the host: the database changes it knows, and the ones the database had when it was last asked. */
+export const KNOWN_MIGRATIONS_FILE = "migrations.known";
+export const APPLIED_MIGRATIONS_FILE = "migrations.applied";
+/** Beside them: what a release from before the settings knows could not be found out, and must not be guessed later. */
+export const UNKNOWN_MIGRATIONS_FILE = "migrations.unknown";
 /** In each release: the processes control.sh acts on, with their units and stop times. */
 export const PROCESSES_FILE = "processes";
 /** In a release that was healthy when it was last deployed: rollback.sh goes back to these. */
@@ -137,8 +181,26 @@ export const SYSTEMD_SETTINGS_KEYS: SettingsKeys = {
     APP_SETTING_TAG,
     APP_SETTING_REPLICAS,
     APP_SETTING_MIGRATE,
+    APP_SETTING_BEFORE_MIGRATE,
+    APP_SETTING_AFTER_MIGRATE,
+    APP_SETTING_APPLIED_MIGRATIONS,
+    APP_SETTING_KNOWN_MIGRATIONS,
     APP_SETTING_USER,
     APP_SETTING_KEEP_RELEASES,
+    APP_SETTING_LOAD_CREDENTIALS,
+    APP_SETTING_LOCKDOWN,
+    APP_SETTING_PROTECTIONS,
+    APP_SETTING_MEMORY_MAX,
+    APP_SETTING_MEMORY_HIGH,
+    APP_SETTING_RESTART_SECONDS,
+    APP_SETTING_RESTART_LIMIT_COUNT,
+    APP_SETTING_RESTART_LIMIT_SECONDS,
+    APP_SETTING_START_AFTER,
+    APP_SETTING_REPEAT_EVERY,
+    APP_SETTING_REPEAT_FIRST_AFTER,
+    APP_SETTING_CATCH_UP_MISSED,
+    APP_SETTING_WORKING_DIRECTORY,
+    APP_SETTING_ENVIRONMENT_FILE,
   ],
   resource: [
     ...(DELIVERY_SETTINGS_KEYS.resource ?? []),

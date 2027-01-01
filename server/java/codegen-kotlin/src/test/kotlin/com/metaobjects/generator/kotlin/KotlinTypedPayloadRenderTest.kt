@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /**
  * A Kotlin data class payload — the shape a generated value object takes — goes through the JVM
@@ -147,5 +149,15 @@ class KotlinTypedPayloadRenderTest {
             expected,
         )
         assertEquals(expected, render(template, order))
+    }
+
+    @Test
+    fun `a template name must be a field of the data`() {
+        for (name in listOf("class", "hashCode", "toString", "component1", "copy")) {
+            val e = assertFailsWith<com.metaobjects.render.RenderException> { render("{{$name}}", order) }
+            assertTrue(e.message!!.contains("ERR_VAR_NOT_ON_PAYLOAD ($name)"), e.message)
+            assertEquals("no", render("{{#$name}}yes{{/$name}}{{^$name}}no{{/$name}}", order))
+        }
+        assertEquals("a1", render("{{#p}}{{first}}{{second}}{{/p}}", mapOf("p" to ("a" to 1))))
     }
 }

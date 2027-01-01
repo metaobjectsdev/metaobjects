@@ -556,7 +556,13 @@ function parseNamedAllowToken(tok: string): AllowToken | undefined {
 export interface VerifyFlags {
   /** Directory (relative to cwd) holding provider-resolved template text. */
   prompts: string | undefined;
-  /** Live DB connection URL; when present, enables the schema-drift gate. */
+  /**
+   * Live DB connection URL; when present, enables the schema-drift gate. Supplied by
+   * `--db`, or — with `--db-from-env` — by the `DATABASE_URL` environment variable, so
+   * the address (with its password) stays out of the process list. Without
+   * `--db-from-env` the environment is never read: a `meta verify` that was not asked
+   * for a database does not check one just because `DATABASE_URL` is set.
+   */
   db: string | undefined;
   /** Postgres scratch database for the drift comparison (see `MigrateFlags.shadowDb`). */
   shadowDb?: string | undefined;
@@ -750,6 +756,7 @@ export interface VerifyFlags {
 export const VERIFY_OPTIONS = {
   prompts: { type: "string" },
   db: { type: "string" },
+  "db-from-env": { type: "boolean", default: false },
   "shadow-db": { type: "string" },
   dialect: { type: "string" },
   allow: { type: "string", multiple: true },
@@ -857,10 +864,39 @@ export function parseVerifyArgs(argv: string[]): VerifyFlags {
   const deps = !!values.deps;
   const replay = !!values.replay;
   const replaySnapshot = !!values["replay-snapshot"];
-  const uuidValues = !!values["uuid-values"];
-  if (uuidValues && values.db === undefined && dialect !== "d1") {
+  // The database address, resolved ONCE here, before anything reads it: `--db` when
+  // given, else `DATABASE_URL` when `--db-from-env` asks for it. The `--uuid-values`
+  // check below, `anyExplicit` and the `db` the command receives all use this one
+  // value, so a plain `meta verify` never checks a database just because
+  // `DATABASE_URL` is set. None of the refusals prints the address: a password in
+  // `DATABASE_URL` must not reach the output, the shell history or a CI log.
+  const explicitDb = values.db as string | undefined;
+  const dbFromEnv = !!values["db-from-env"];
+  if (dbFromEnv && explicitDb !== undefined) {
     throw new Error(
-      "--uuid-values reads a database: pass --db <url>, or --dialect d1 [--d1 <binding>] [--remote]. Run: meta verify --uuid-values --db <url>",
+      "--db and --db-from-env ask for the database address from two places; pass one of them. Run: meta verify --db <url> (or meta verify --db-from-env)",
+    );
+  }
+  if (dbFromEnv && dialect === "d1") {
+    throw new Error(
+      "--db-from-env does not apply to dialect 'd1' — wrangler.toml owns the connection. Run: meta verify --dialect d1 --d1 <binding>",
+    );
+  }
+  let db = explicitDb;
+  if (dbFromEnv) {
+    const envUrl = process.env.DATABASE_URL;
+    if (envUrl === undefined || envUrl === "") {
+      throw new Error(
+        "--db-from-env needs DATABASE_URL, which is unset or empty: set DATABASE_URL to the database address, or pass --db <url>. Run: meta verify --db-from-env",
+      );
+    }
+    db = envUrl;
+  }
+
+  const uuidValues = !!values["uuid-values"];
+  if (uuidValues && db === undefined && dialect !== "d1") {
+    throw new Error(
+      "--uuid-values reads a database: pass --db <url>, --db-from-env (DATABASE_URL), or --dialect d1 [--d1 <binding>] [--remote]. Run: meta verify --uuid-values --db <url>",
     );
   }
   // --db is itself an explicit subverb selector: passing a connection URL means
@@ -870,11 +906,11 @@ export function parseVerifyArgs(argv: string[]): VerifyFlags {
   // as the bare-verify default. --deps joins the same list for the same reason —
   // it must NOT also be part of that default (see the VerifyFlags doc on `deps`).
   const anyExplicit =
-    templates || codegen || docs || deps || values.db !== undefined || dialect === "d1" || replay || replaySnapshot;
+    templates || codegen || docs || deps || db !== undefined || dialect === "d1" || replay || replaySnapshot;
 
   return {
     prompts: values.prompts,
-    db: values.db as string | undefined,
+    db,
     ...(values["shadow-db"] !== undefined ? { shadowDb: values["shadow-db"] as string } : {}),
     dialect: dialect as Dialect | undefined,
     allow: allowTokens as AllowToken[],

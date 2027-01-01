@@ -1,6 +1,6 @@
 {
- "release": "1.4.0",
- "source": "metaobjects 1.4.0 from PyPI, listed by scripts/export-surface/record-published.mjs",
+ "release": "1.4.1",
+ "source": "metaobjects 1.4.1 from PyPI, listed by scripts/export-surface/record-published.mjs",
  "entries": {
   "metaobjects": [
    "DEFAULT_TIMERS_TOP",
@@ -226,6 +226,7 @@
    "REQUIRE_IMPLEMENTERS_ENV",
    "REQUIRE_VERIFIED_ENV",
    "TEMPLATE_SPEC_FILENAME",
+   "UNEXPECTED_FAULT_NOTICE",
    "UNKNOWN_ATTR_GEN_ADVICE",
    "VERSION_FLAGS",
    "WARN_ROUTES_UNGUARDED",
@@ -288,6 +289,11 @@
    "runtime_path",
    "runtime_status",
    "undo"
+  ],
+  "metaobjects.codegen.field_names": [
+   "check_field_collisions",
+   "is_aliased_field",
+   "python_field_name"
   ],
   "metaobjects.codegen.format": [
    "ruff_format"
@@ -400,7 +406,8 @@
    "declares_names_content",
    "names_artifact_super_of",
    "names_generator",
-   "render_names"
+   "render_names",
+   "render_names_only"
   ],
   "metaobjects.codegen.generators.output_parser_generator": [
    "OutputParserGenerator",
@@ -462,6 +469,10 @@
    "render_router",
    "reverse_fks_for",
    "router_generator"
+  ],
+  "metaobjects.codegen.generators.rules_names_generator": [
+   "RulesNamesGenerator",
+   "rules_names_generator"
   ],
   "metaobjects.codegen.generators.security_tests_generator": [
    "DEFAULT_API_PREFIX",
@@ -589,6 +600,7 @@
    "Operation",
    "OperationPackage",
    "OperationWalkError",
+   "call_only_apis_of",
    "collection_path",
    "covered",
    "crud_permissions_by_package",
@@ -677,6 +689,22 @@
   "metaobjects.codegen.route_surface": [
    "RouteSurface",
    "route_surface"
+  ],
+  "metaobjects.codegen.rule_names_walk": [
+   "ApiNames",
+   "EntityRules",
+   "LifecycleNames",
+   "Members",
+   "NamesModules",
+   "OperationNames",
+   "PackageNames",
+   "RuleNames",
+   "Transition",
+   "child_full_name",
+   "member",
+   "own_systems",
+   "prefix",
+   "rule_names_of"
   ],
   "metaobjects.codegen.runner": [
    "GeneratedSyntaxError",
@@ -1438,7 +1466,8 @@
    "OPERATION_SUBTYPE_QUERY",
    "PERMISSION_NAME_PATTERN",
    "RESERVED_ERROR_CODES",
-   "RESERVED_OPERATION_NAMES"
+   "RESERVED_OPERATION_NAMES",
+   "SHELL_ERROR_CODES"
   ],
   "metaobjects.meta.core.api.meta_api": [
    "MetaApi",
@@ -2391,6 +2420,14 @@
   "metaobjects.parser_yaml": [
    "parse_yaml"
   ],
+  "metaobjects.port_gaps": [
+   "command",
+   "generator",
+   "generator_or",
+   "setting_warnings",
+   "stop",
+   "word_warnings"
+  ],
   "metaobjects.provider": [
    "Provider",
    "compose_registry"
@@ -2571,6 +2608,10 @@
    "TEXT_KEY",
    "XmlForgivingReader",
    "mask_non_markup"
+  ],
+  "metaobjects.render.fields": [
+   "ABSENT",
+   "read_field"
   ],
   "metaobjects.render.filesystem_provider": [
    "FilesystemProvider"
@@ -2765,6 +2806,7 @@
    "ValidationFailure",
    "ValidationResult",
    "build_llm_call_row",
+   "cost_micros_to_minor",
    "persist_llm_call_row",
    "record_llm_call",
    "run_validators",
@@ -2799,6 +2841,7 @@
    "STATUS_ERROR",
    "STATUS_OK",
    "build_llm_call_row",
+   "cost_micros_to_minor",
    "persist_llm_call_row",
    "record_llm_call",
    "truncate_row"
@@ -3021,6 +3064,7 @@
    "DEFAULT_TIMERS_TOP",
    "KnownTimer",
    "ParsedTimerQuestion",
+   "TIMERS_ENVELOPE_CONTENT_TYPE",
    "TIMERS_JSON_CONTENT_TYPE",
    "TIMERS_READ_PERMISSION",
    "TIMERS_ROUTE_PATH",
@@ -3034,9 +3078,11 @@
    "TimersQueryOptions",
    "create_timers_guard",
    "evaluate_timers_request",
+   "format_timers_envelope",
    "format_timers_json",
    "format_timers_text",
    "mount_timers_route",
+   "negotiate_timers_format",
    "parse_timer_question",
    "parse_timer_question_from_query",
    "query_timers",

@@ -1,0 +1,6857 @@
+{
+ "metadata.root": {
+  "package": "vendor::stripe",
+  "children": [
+   {
+    "object.value": {
+     "name": "Address",
+     "children": [
+      {
+       "field.string": {
+        "name": "city"
+       }
+      },
+      {
+       "field.string": {
+        "name": "country"
+       }
+      },
+      {
+       "field.string": {
+        "name": "line1"
+       }
+      },
+      {
+       "field.string": {
+        "name": "line2"
+       }
+      },
+      {
+       "field.string": {
+        "name": "postal_code"
+       }
+      },
+      {
+       "field.string": {
+        "name": "state"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "BillingDetails",
+     "children": [
+      {
+       "field.object": {
+        "name": "address",
+        "@objectRef": "Address"
+       }
+      },
+      {
+       "field.string": {
+        "name": "email"
+       }
+      },
+      {
+       "field.string": {
+        "name": "name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "phone"
+       }
+      },
+      {
+       "field.string": {
+        "name": "tax_id"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodDetailsCardPresent",
+     "children": [
+      {
+       "field.long": {
+        "name": "amount_authorized"
+       }
+      },
+      {
+       "field.string": {
+        "name": "brand"
+       }
+      },
+      {
+       "field.string": {
+        "name": "brand_product"
+       }
+      },
+      {
+       "field.long": {
+        "name": "capture_before"
+       }
+      },
+      {
+       "field.string": {
+        "name": "cardholder_name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "country"
+       }
+      },
+      {
+       "field.string": {
+        "name": "description"
+       }
+      },
+      {
+       "field.string": {
+        "name": "emv_auth_data"
+       }
+      },
+      {
+       "field.long": {
+        "name": "exp_month",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "exp_year",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "fingerprint"
+       }
+      },
+      {
+       "field.string": {
+        "name": "funding"
+       }
+      },
+      {
+       "field.string": {
+        "name": "generated_card"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "incremental_authorization_supported",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "issuer"
+       }
+      },
+      {
+       "field.string": {
+        "name": "last4"
+       }
+      },
+      {
+       "field.string": {
+        "name": "location"
+       }
+      },
+      {
+       "field.string": {
+        "name": "network"
+       }
+      },
+      {
+       "field.string": {
+        "name": "network_transaction_id"
+       }
+      },
+      {
+       "field.object": {
+        "name": "offline",
+        "@objectRef": "PaymentMethodDetailsCardPresentOffline"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "overcapture_supported",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "preferred_locales",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "read_method"
+       }
+      },
+      {
+       "field.string": {
+        "name": "reader"
+       }
+      },
+      {
+       "field.object": {
+        "name": "receipt",
+        "@objectRef": "PaymentMethodDetailsCardPresentReceipt"
+       }
+      },
+      {
+       "field.object": {
+        "name": "wallet",
+        "@objectRef": "PaymentFlowsPrivatePaymentMethodsCardPresentCommonWallet"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodDetailsCardPresentOffline",
+     "children": [
+      {
+       "field.long": {
+        "name": "stored_at"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodDetailsCardPresentReceipt",
+     "children": [
+      {
+       "field.string": {
+        "name": "account_type"
+       }
+      },
+      {
+       "field.string": {
+        "name": "application_cryptogram"
+       }
+      },
+      {
+       "field.string": {
+        "name": "application_preferred_name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "authorization_code"
+       }
+      },
+      {
+       "field.string": {
+        "name": "authorization_response_code"
+       }
+      },
+      {
+       "field.string": {
+        "name": "cardholder_verification_method"
+       }
+      },
+      {
+       "field.string": {
+        "name": "dedicated_file_name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "terminal_verification_results"
+       }
+      },
+      {
+       "field.string": {
+        "name": "transaction_status_information"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsPrivatePaymentMethodsCardPresentCommonWallet",
+     "children": [
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsPaymentIntentPresentmentDetails",
+     "children": [
+      {
+       "field.long": {
+        "name": "presentment_amount",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "presentment_currency",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "RadarRadarOptions",
+     "children": [
+      {
+       "field.string": {
+        "name": "session"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "Shipping",
+     "children": [
+      {
+       "field.object": {
+        "name": "address",
+        "@objectRef": "Address"
+       }
+      },
+      {
+       "field.string": {
+        "name": "carrier"
+       }
+      },
+      {
+       "field.string": {
+        "name": "name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "phone"
+       }
+      },
+      {
+       "field.string": {
+        "name": "tracking_number"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "Price",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "active",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "billing_scheme",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "created",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "currency",
+        "@required": true
+       }
+      },
+      {
+       "field.map": {
+        "name": "currency_options",
+        "@objectRef": "CurrencyOption"
+       }
+      },
+      {
+       "field.object": {
+        "name": "custom_unit_amount",
+        "@objectRef": "CustomUnitAmount"
+       }
+      },
+      {
+       "field.string": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "livemode",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "lookup_key"
+       }
+      },
+      {
+       "field.map": {
+        "name": "metadata",
+        "@valueType": "string",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "nickname"
+       }
+      },
+      {
+       "field.string": {
+        "name": "object",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "product",
+        "@dbColumnType": "jsonb",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "recurring",
+        "@objectRef": "Recurring"
+       }
+      },
+      {
+       "field.string": {
+        "name": "tax_behavior"
+       }
+      },
+      {
+       "field.object": {
+        "name": "tiers",
+        "@objectRef": "PriceTier",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "tiers_mode"
+       }
+      },
+      {
+       "field.object": {
+        "name": "transform_quantity",
+        "@objectRef": "TransformQuantity"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "unit_amount"
+       }
+      },
+      {
+       "field.string": {
+        "name": "unit_amount_decimal"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CurrencyOption",
+     "children": [
+      {
+       "field.object": {
+        "name": "custom_unit_amount",
+        "@objectRef": "CustomUnitAmount"
+       }
+      },
+      {
+       "field.string": {
+        "name": "tax_behavior"
+       }
+      },
+      {
+       "field.object": {
+        "name": "tiers",
+        "@objectRef": "PriceTier",
+        "isArray": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "unit_amount"
+       }
+      },
+      {
+       "field.string": {
+        "name": "unit_amount_decimal"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CustomUnitAmount",
+     "children": [
+      {
+       "field.long": {
+        "name": "maximum"
+       }
+      },
+      {
+       "field.long": {
+        "name": "minimum"
+       }
+      },
+      {
+       "field.long": {
+        "name": "preset"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PriceTier",
+     "children": [
+      {
+       "field.long": {
+        "name": "flat_amount"
+       }
+      },
+      {
+       "field.string": {
+        "name": "flat_amount_decimal"
+       }
+      },
+      {
+       "field.long": {
+        "name": "unit_amount"
+       }
+      },
+      {
+       "field.string": {
+        "name": "unit_amount_decimal"
+       }
+      },
+      {
+       "field.long": {
+        "name": "up_to"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "Recurring",
+     "children": [
+      {
+       "field.string": {
+        "name": "interval",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "interval_count",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "meter"
+       }
+      },
+      {
+       "field.string": {
+        "name": "usage_type",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TransformQuantity",
+     "children": [
+      {
+       "field.long": {
+        "name": "divide_by",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "round",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodConfigBizPaymentMethodConfigurationDetails",
+     "children": [
+      {
+       "field.string": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "parent"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodAcssDebit",
+     "children": [
+      {
+       "field.string": {
+        "name": "bank_name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "fingerprint"
+       }
+      },
+      {
+       "field.string": {
+        "name": "institution_number"
+       }
+      },
+      {
+       "field.string": {
+        "name": "last4"
+       }
+      },
+      {
+       "field.string": {
+        "name": "transit_number"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodAuBecsDebit",
+     "children": [
+      {
+       "field.string": {
+        "name": "bsb_number"
+       }
+      },
+      {
+       "field.string": {
+        "name": "fingerprint"
+       }
+      },
+      {
+       "field.string": {
+        "name": "last4"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodBacsDebit",
+     "children": [
+      {
+       "field.string": {
+        "name": "fingerprint"
+       }
+      },
+      {
+       "field.string": {
+        "name": "last4"
+       }
+      },
+      {
+       "field.string": {
+        "name": "sort_code"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodBizum",
+     "children": [
+      {
+       "field.string": {
+        "name": "buyer_id"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodBlik",
+     "children": [
+      {
+       "field.string": {
+        "name": "buyer_id"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodBoleto",
+     "children": [
+      {
+       "field.string": {
+        "name": "tax_id",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodCardChecks",
+     "children": [
+      {
+       "field.string": {
+        "name": "address_line1_check"
+       }
+      },
+      {
+       "field.string": {
+        "name": "address_postal_code_check"
+       }
+      },
+      {
+       "field.string": {
+        "name": "cvc_check"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodCardGeneratedCard",
+     "children": [
+      {
+       "field.string": {
+        "name": "charge"
+       }
+      },
+      {
+       "field.object": {
+        "name": "payment_method_details",
+        "@objectRef": "CardGeneratedFromPaymentMethodDetails"
+       }
+      },
+      {
+       "field.string": {
+        "name": "setup_attempt",
+        "@dbColumnType": "jsonb"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CardGeneratedFromPaymentMethodDetails",
+     "children": [
+      {
+       "field.object": {
+        "name": "card_present",
+        "@objectRef": "PaymentMethodDetailsCardPresent"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "Networks",
+     "children": [
+      {
+       "field.string": {
+        "name": "available",
+        "isArray": true,
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "preferred"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ThreeDSecureUsage",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "supported",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodCardWalletMasterpass",
+     "children": [
+      {
+       "field.object": {
+        "name": "billing_address",
+        "@objectRef": "Address"
+       }
+      },
+      {
+       "field.string": {
+        "name": "email"
+       }
+      },
+      {
+       "field.string": {
+        "name": "name"
+       }
+      },
+      {
+       "field.object": {
+        "name": "shipping_address",
+        "@objectRef": "Address"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodCardWalletVisaCheckout",
+     "children": [
+      {
+       "field.object": {
+        "name": "billing_address",
+        "@objectRef": "Address"
+       }
+      },
+      {
+       "field.string": {
+        "name": "email"
+       }
+      },
+      {
+       "field.string": {
+        "name": "name"
+       }
+      },
+      {
+       "field.object": {
+        "name": "shipping_address",
+        "@objectRef": "Address"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodCardPresent",
+     "children": [
+      {
+       "field.string": {
+        "name": "brand"
+       }
+      },
+      {
+       "field.string": {
+        "name": "brand_product"
+       }
+      },
+      {
+       "field.string": {
+        "name": "cardholder_name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "country"
+       }
+      },
+      {
+       "field.string": {
+        "name": "description"
+       }
+      },
+      {
+       "field.long": {
+        "name": "exp_month",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "exp_year",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "fingerprint"
+       }
+      },
+      {
+       "field.string": {
+        "name": "funding"
+       }
+      },
+      {
+       "field.string": {
+        "name": "issuer"
+       }
+      },
+      {
+       "field.string": {
+        "name": "last4"
+       }
+      },
+      {
+       "field.object": {
+        "name": "networks",
+        "@objectRef": "PaymentMethodCardPresentNetworks"
+       }
+      },
+      {
+       "field.object": {
+        "name": "offline",
+        "@objectRef": "PaymentMethodDetailsCardPresentOffline"
+       }
+      },
+      {
+       "field.string": {
+        "name": "preferred_locales",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "read_method"
+       }
+      },
+      {
+       "field.object": {
+        "name": "wallet",
+        "@objectRef": "PaymentFlowsPrivatePaymentMethodsCardPresentCommonWallet"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodCardPresentNetworks",
+     "children": [
+      {
+       "field.string": {
+        "name": "available",
+        "isArray": true,
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "preferred"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodCashapp",
+     "children": [
+      {
+       "field.string": {
+        "name": "buyer_id"
+       }
+      },
+      {
+       "field.string": {
+        "name": "cashtag"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodEps",
+     "children": [
+      {
+       "field.string": {
+        "name": "bank"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodFpx",
+     "children": [
+      {
+       "field.string": {
+        "name": "bank",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodIdeal",
+     "children": [
+      {
+       "field.string": {
+        "name": "bank"
+       }
+      },
+      {
+       "field.string": {
+        "name": "bic"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodInteracPresent",
+     "children": [
+      {
+       "field.string": {
+        "name": "brand"
+       }
+      },
+      {
+       "field.string": {
+        "name": "cardholder_name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "country"
+       }
+      },
+      {
+       "field.string": {
+        "name": "description"
+       }
+      },
+      {
+       "field.long": {
+        "name": "exp_month",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "exp_year",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "fingerprint"
+       }
+      },
+      {
+       "field.string": {
+        "name": "funding"
+       }
+      },
+      {
+       "field.string": {
+        "name": "issuer"
+       }
+      },
+      {
+       "field.string": {
+        "name": "last4"
+       }
+      },
+      {
+       "field.object": {
+        "name": "networks",
+        "@objectRef": "PaymentMethodCardPresentNetworks"
+       }
+      },
+      {
+       "field.string": {
+        "name": "preferred_locales",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "read_method"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodKlarna",
+     "children": [
+      {
+       "field.object": {
+        "name": "dob",
+        "@objectRef": "PaymentFlowsPrivatePaymentMethodsKlarnaDob"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsPrivatePaymentMethodsKlarnaDob",
+     "children": [
+      {
+       "field.long": {
+        "name": "day"
+       }
+      },
+      {
+       "field.long": {
+        "name": "month"
+       }
+      },
+      {
+       "field.long": {
+        "name": "year"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodKrCard",
+     "children": [
+      {
+       "field.string": {
+        "name": "brand"
+       }
+      },
+      {
+       "field.string": {
+        "name": "last4"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodNaverPay",
+     "children": [
+      {
+       "field.string": {
+        "name": "buyer_id"
+       }
+      },
+      {
+       "field.string": {
+        "name": "funding",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodNzBankAccount",
+     "children": [
+      {
+       "field.string": {
+        "name": "account_holder_name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "bank_code",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "bank_name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "branch_code",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "last4",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "suffix"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodP24",
+     "children": [
+      {
+       "field.string": {
+        "name": "bank"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodPaypal",
+     "children": [
+      {
+       "field.string": {
+        "name": "country"
+       }
+      },
+      {
+       "field.string": {
+        "name": "payer_email"
+       }
+      },
+      {
+       "field.string": {
+        "name": "payer_id"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodPayto",
+     "children": [
+      {
+       "field.string": {
+        "name": "bsb_number"
+       }
+      },
+      {
+       "field.string": {
+        "name": "last4"
+       }
+      },
+      {
+       "field.string": {
+        "name": "pay_id"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodPix",
+     "children": [
+      {
+       "field.string": {
+        "name": "fingerprint"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodSepaDebit",
+     "children": [
+      {
+       "field.string": {
+        "name": "bank_code"
+       }
+      },
+      {
+       "field.string": {
+        "name": "branch_code"
+       }
+      },
+      {
+       "field.string": {
+        "name": "country"
+       }
+      },
+      {
+       "field.string": {
+        "name": "fingerprint"
+       }
+      },
+      {
+       "field.object": {
+        "name": "generated_from",
+        "@objectRef": "SepaDebitGeneratedFrom"
+       }
+      },
+      {
+       "field.string": {
+        "name": "last4"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "SepaDebitGeneratedFrom",
+     "children": [
+      {
+       "field.string": {
+        "name": "charge",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "setup_attempt",
+        "@dbColumnType": "jsonb"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodSofort",
+     "children": [
+      {
+       "field.string": {
+        "name": "country"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodUpi",
+     "children": [
+      {
+       "field.string": {
+        "name": "vpa"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodUsBankAccount",
+     "children": [
+      {
+       "field.string": {
+        "name": "account_holder_type"
+       }
+      },
+      {
+       "field.string": {
+        "name": "account_type"
+       }
+      },
+      {
+       "field.string": {
+        "name": "bank_name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "financial_connections_account"
+       }
+      },
+      {
+       "field.string": {
+        "name": "fingerprint"
+       }
+      },
+      {
+       "field.string": {
+        "name": "last4"
+       }
+      },
+      {
+       "field.object": {
+        "name": "networks",
+        "@objectRef": "UsBankAccountNetworks"
+       }
+      },
+      {
+       "field.string": {
+        "name": "routing_number"
+       }
+      },
+      {
+       "field.object": {
+        "name": "status_details",
+        "@objectRef": "PaymentMethodUsBankAccountStatusDetails"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "UsBankAccountNetworks",
+     "children": [
+      {
+       "field.string": {
+        "name": "preferred"
+       }
+      },
+      {
+       "field.string": {
+        "name": "supported",
+        "isArray": true,
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodUsBankAccountStatusDetails",
+     "children": [
+      {
+       "field.object": {
+        "name": "blocked",
+        "@objectRef": "PaymentMethodUsBankAccountBlocked"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodUsBankAccountBlocked",
+     "children": [
+      {
+       "field.string": {
+        "name": "network_code"
+       }
+      },
+      {
+       "field.string": {
+        "name": "reason"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "SmorResourceManagedPayments",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "enabled",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "FundingInstructionsBankTransferFinancialAddress",
+     "children": [
+      {
+       "field.object": {
+        "name": "aba",
+        "@objectRef": "FundingInstructionsBankTransferAbaRecord"
+       }
+      },
+      {
+       "field.object": {
+        "name": "iban",
+        "@objectRef": "FundingInstructionsBankTransferIbanRecord"
+       }
+      },
+      {
+       "field.object": {
+        "name": "sort_code",
+        "@objectRef": "FundingInstructionsBankTransferSortCodeRecord"
+       }
+      },
+      {
+       "field.object": {
+        "name": "spei",
+        "@objectRef": "FundingInstructionsBankTransferSpeiRecord"
+       }
+      },
+      {
+       "field.string": {
+        "name": "supported_networks",
+        "isArray": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "swift",
+        "@objectRef": "FundingInstructionsBankTransferSwiftRecord"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "zengin",
+        "@objectRef": "FundingInstructionsBankTransferZenginRecord"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "FundingInstructionsBankTransferAbaRecord",
+     "children": [
+      {
+       "field.object": {
+        "name": "account_holder_address",
+        "@objectRef": "Address",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "account_holder_name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "account_number",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "account_type",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "bank_address",
+        "@objectRef": "Address",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "bank_name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "routing_number",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "FundingInstructionsBankTransferIbanRecord",
+     "children": [
+      {
+       "field.object": {
+        "name": "account_holder_address",
+        "@objectRef": "Address",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "account_holder_name",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "bank_address",
+        "@objectRef": "Address",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "bic",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "country",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "iban",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "FundingInstructionsBankTransferSortCodeRecord",
+     "children": [
+      {
+       "field.object": {
+        "name": "account_holder_address",
+        "@objectRef": "Address",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "account_holder_name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "account_number",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "bank_address",
+        "@objectRef": "Address",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "sort_code",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "FundingInstructionsBankTransferSpeiRecord",
+     "children": [
+      {
+       "field.object": {
+        "name": "account_holder_address",
+        "@objectRef": "Address",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "account_holder_name",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "bank_address",
+        "@objectRef": "Address",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "bank_code",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "bank_name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "clabe",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "FundingInstructionsBankTransferSwiftRecord",
+     "children": [
+      {
+       "field.object": {
+        "name": "account_holder_address",
+        "@objectRef": "Address",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "account_holder_name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "account_number",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "account_type",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "bank_address",
+        "@objectRef": "Address",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "bank_name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "swift_code",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "FundingInstructionsBankTransferZenginRecord",
+     "children": [
+      {
+       "field.object": {
+        "name": "account_holder_address",
+        "@objectRef": "Address",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "account_holder_name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "account_number"
+       }
+      },
+      {
+       "field.string": {
+        "name": "account_type"
+       }
+      },
+      {
+       "field.object": {
+        "name": "bank_address",
+        "@objectRef": "Address",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "bank_code"
+       }
+      },
+      {
+       "field.string": {
+        "name": "bank_name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "branch_code"
+       }
+      },
+      {
+       "field.string": {
+        "name": "branch_name"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethod",
+     "children": [
+      {
+       "field.object": {
+        "name": "acss_debit",
+        "@objectRef": "PaymentMethodAcssDebit"
+       }
+      },
+      {
+       "field.string": {
+        "name": "affirm",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "afterpay_clearpay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "alipay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "allow_redisplay"
+       }
+      },
+      {
+       "field.string": {
+        "name": "alma",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "amazon_pay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "au_becs_debit",
+        "@objectRef": "PaymentMethodAuBecsDebit"
+       }
+      },
+      {
+       "field.object": {
+        "name": "bacs_debit",
+        "@objectRef": "PaymentMethodBacsDebit"
+       }
+      },
+      {
+       "field.string": {
+        "name": "bancontact",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "billie",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "billing_details",
+        "@objectRef": "BillingDetails",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "bizum",
+        "@objectRef": "PaymentMethodBizum"
+       }
+      },
+      {
+       "field.object": {
+        "name": "blik",
+        "@objectRef": "PaymentMethodBlik"
+       }
+      },
+      {
+       "field.object": {
+        "name": "boleto",
+        "@objectRef": "PaymentMethodBoleto"
+       }
+      },
+      {
+       "field.object": {
+        "name": "card",
+        "@objectRef": "PaymentMethodCard"
+       }
+      },
+      {
+       "field.object": {
+        "name": "card_present",
+        "@objectRef": "PaymentMethodCardPresent"
+       }
+      },
+      {
+       "field.object": {
+        "name": "cashapp",
+        "@objectRef": "PaymentMethodCashapp"
+       }
+      },
+      {
+       "field.long": {
+        "name": "created",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "crypto",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "custom",
+        "@objectRef": "PaymentMethodCustom"
+       }
+      },
+      {
+       "field.string": {
+        "name": "customer",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "customer_account"
+       }
+      },
+      {
+       "field.string": {
+        "name": "customer_balance",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "eps",
+        "@objectRef": "PaymentMethodEps"
+       }
+      },
+      {
+       "field.object": {
+        "name": "fpx",
+        "@objectRef": "PaymentMethodFpx"
+       }
+      },
+      {
+       "field.string": {
+        "name": "giropay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "grabpay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "ideal",
+        "@objectRef": "PaymentMethodIdeal"
+       }
+      },
+      {
+       "field.object": {
+        "name": "interac_present",
+        "@objectRef": "PaymentMethodInteracPresent"
+       }
+      },
+      {
+       "field.string": {
+        "name": "kakao_pay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "klarna",
+        "@objectRef": "PaymentMethodKlarna"
+       }
+      },
+      {
+       "field.string": {
+        "name": "konbini",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "kr_card",
+        "@objectRef": "PaymentMethodKrCard"
+       }
+      },
+      {
+       "field.object": {
+        "name": "link",
+        "@objectRef": "PaymentMethodLink"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "livemode",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "mb_way",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.map": {
+        "name": "metadata",
+        "@valueType": "string"
+       }
+      },
+      {
+       "field.string": {
+        "name": "mobilepay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "multibanco",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "naver_pay",
+        "@objectRef": "PaymentMethodNaverPay"
+       }
+      },
+      {
+       "field.object": {
+        "name": "nz_bank_account",
+        "@objectRef": "PaymentMethodNzBankAccount"
+       }
+      },
+      {
+       "field.string": {
+        "name": "object",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "oxxo",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "p24",
+        "@objectRef": "PaymentMethodP24"
+       }
+      },
+      {
+       "field.string": {
+        "name": "pay_by_bank",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "payco",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "paynow",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "paypal",
+        "@objectRef": "PaymentMethodPaypal"
+       }
+      },
+      {
+       "field.string": {
+        "name": "paypay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "payto",
+        "@objectRef": "PaymentMethodPayto"
+       }
+      },
+      {
+       "field.object": {
+        "name": "pix",
+        "@objectRef": "PaymentMethodPix"
+       }
+      },
+      {
+       "field.string": {
+        "name": "promptpay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "radar_options",
+        "@objectRef": "RadarRadarOptions"
+       }
+      },
+      {
+       "field.string": {
+        "name": "revolut_pay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "samsung_pay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "satispay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "scalapay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "sepa_debit",
+        "@objectRef": "PaymentMethodSepaDebit"
+       }
+      },
+      {
+       "field.string": {
+        "name": "sequra",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "sofort",
+        "@objectRef": "PaymentMethodSofort"
+       }
+      },
+      {
+       "field.string": {
+        "name": "sunbit",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "swish",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "twint",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "upi",
+        "@objectRef": "PaymentMethodUpi"
+       }
+      },
+      {
+       "field.object": {
+        "name": "us_bank_account",
+        "@objectRef": "PaymentMethodUsBankAccount"
+       }
+      },
+      {
+       "field.string": {
+        "name": "wechat_pay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "wero",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "zip",
+        "@dbColumnType": "jsonb"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodCard",
+     "children": [
+      {
+       "field.string": {
+        "name": "brand",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "checks",
+        "@objectRef": "PaymentMethodCardChecks"
+       }
+      },
+      {
+       "field.string": {
+        "name": "country"
+       }
+      },
+      {
+       "field.string": {
+        "name": "display_brand"
+       }
+      },
+      {
+       "field.long": {
+        "name": "exp_month",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "exp_year",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "fingerprint"
+       }
+      },
+      {
+       "field.string": {
+        "name": "funding",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "generated_from",
+        "@objectRef": "PaymentMethodCardGeneratedCard"
+       }
+      },
+      {
+       "field.string": {
+        "name": "last4",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "networks",
+        "@objectRef": "Networks"
+       }
+      },
+      {
+       "field.string": {
+        "name": "regulated_status"
+       }
+      },
+      {
+       "field.object": {
+        "name": "three_d_secure_usage",
+        "@objectRef": "ThreeDSecureUsage"
+       }
+      },
+      {
+       "field.object": {
+        "name": "wallet",
+        "@objectRef": "PaymentMethodCardWallet"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodCardWallet",
+     "children": [
+      {
+       "field.string": {
+        "name": "amex_express_checkout",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "apple_pay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "dynamic_last4"
+       }
+      },
+      {
+       "field.string": {
+        "name": "google_pay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "link",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "masterpass",
+        "@objectRef": "PaymentMethodCardWalletMasterpass"
+       }
+      },
+      {
+       "field.string": {
+        "name": "samsung_pay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "visa_checkout",
+        "@objectRef": "PaymentMethodCardWalletVisaCheckout"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodCustom",
+     "children": [
+      {
+       "field.string": {
+        "name": "display_name"
+       }
+      },
+      {
+       "field.object": {
+        "name": "logo",
+        "@objectRef": "CustomLogo"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CustomLogo",
+     "children": [
+      {
+       "field.string": {
+        "name": "content_type"
+       }
+      },
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentMethodLink",
+     "children": [
+      {
+       "field.string": {
+        "name": "email"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ApiErrors",
+     "children": [
+      {
+       "field.string": {
+        "name": "advice_code"
+       }
+      },
+      {
+       "field.string": {
+        "name": "charge"
+       }
+      },
+      {
+       "field.string": {
+        "name": "code"
+       }
+      },
+      {
+       "field.string": {
+        "name": "decline_code"
+       }
+      },
+      {
+       "field.string": {
+        "name": "doc_url"
+       }
+      },
+      {
+       "field.string": {
+        "name": "message"
+       }
+      },
+      {
+       "field.string": {
+        "name": "network_advice_code"
+       }
+      },
+      {
+       "field.string": {
+        "name": "network_decline_code"
+       }
+      },
+      {
+       "field.string": {
+        "name": "param"
+       }
+      },
+      {
+       "field.object": {
+        "name": "payment_intent",
+        "@objectRef": "PaymentIntent"
+       }
+      },
+      {
+       "field.object": {
+        "name": "payment_method",
+        "@objectRef": "PaymentMethod"
+       }
+      },
+      {
+       "field.string": {
+        "name": "payment_method_type"
+       }
+      },
+      {
+       "field.string": {
+        "name": "request_log_url"
+       }
+      },
+      {
+       "field.object": {
+        "name": "setup_intent",
+        "@objectRef": "SetupIntent"
+       }
+      },
+      {
+       "field.string": {
+        "name": "source",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntent",
+     "children": [
+      {
+       "field.string": {
+        "name": "allowed_payment_method_types",
+        "isArray": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "amount"
+       }
+      },
+      {
+       "field.long": {
+        "name": "amount_capturable"
+       }
+      },
+      {
+       "field.string": {
+        "name": "amount_details",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.long": {
+        "name": "amount_received"
+       }
+      },
+      {
+       "field.string": {
+        "name": "application",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.long": {
+        "name": "application_fee_amount"
+       }
+      },
+      {
+       "field.object": {
+        "name": "automatic_payment_methods",
+        "@objectRef": "PaymentFlowsAutomaticPaymentMethodsPaymentIntent"
+       }
+      },
+      {
+       "field.long": {
+        "name": "canceled_at"
+       }
+      },
+      {
+       "field.string": {
+        "name": "cancellation_reason"
+       }
+      },
+      {
+       "field.string": {
+        "name": "capture_method"
+       }
+      },
+      {
+       "field.string": {
+        "name": "client_secret"
+       }
+      },
+      {
+       "field.string": {
+        "name": "confirmation_method"
+       }
+      },
+      {
+       "field.long": {
+        "name": "created",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "currency"
+       }
+      },
+      {
+       "field.string": {
+        "name": "customer",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "customer_account"
+       }
+      },
+      {
+       "field.string": {
+        "name": "description"
+       }
+      },
+      {
+       "field.string": {
+        "name": "excluded_payment_method_types",
+        "isArray": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "hooks",
+        "@objectRef": "PaymentFlowsPaymentIntentAsyncWorkflows"
+       }
+      },
+      {
+       "field.string": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "last_payment_error",
+        "@objectRef": "ApiErrors"
+       }
+      },
+      {
+       "field.string": {
+        "name": "latest_charge",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "livemode",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "managed_payments",
+        "@objectRef": "SmorResourceManagedPayments"
+       }
+      },
+      {
+       "field.map": {
+        "name": "metadata",
+        "@valueType": "string"
+       }
+      },
+      {
+       "field.object": {
+        "name": "next_action",
+        "@objectRef": "PaymentIntentNextAction"
+       }
+      },
+      {
+       "field.string": {
+        "name": "object",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "on_behalf_of",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "payment_details",
+        "@objectRef": "PaymentFlowsPaymentDetails"
+       }
+      },
+      {
+       "field.string": {
+        "name": "payment_method",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "payment_method_configuration_details",
+        "@objectRef": "PaymentMethodConfigBizPaymentMethodConfigurationDetails"
+       }
+      },
+      {
+       "field.object": {
+        "name": "payment_method_options",
+        "@objectRef": "PaymentIntentPaymentMethodOptions"
+       }
+      },
+      {
+       "field.string": {
+        "name": "payment_method_types",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "payment_record",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "presentment_details",
+        "@objectRef": "PaymentFlowsPaymentIntentPresentmentDetails"
+       }
+      },
+      {
+       "field.object": {
+        "name": "processing",
+        "@objectRef": "PaymentIntentProcessing"
+       }
+      },
+      {
+       "field.string": {
+        "name": "receipt_email"
+       }
+      },
+      {
+       "field.string": {
+        "name": "review",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "setup_future_usage"
+       }
+      },
+      {
+       "field.object": {
+        "name": "shipping",
+        "@objectRef": "Shipping"
+       }
+      },
+      {
+       "field.string": {
+        "name": "statement_descriptor"
+       }
+      },
+      {
+       "field.string": {
+        "name": "statement_descriptor_suffix"
+       }
+      },
+      {
+       "field.string": {
+        "name": "status",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "transfer_data",
+        "@objectRef": "TransferData"
+       }
+      },
+      {
+       "field.string": {
+        "name": "transfer_group"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsAutomaticPaymentMethodsPaymentIntent",
+     "children": [
+      {
+       "field.string": {
+        "name": "allow_redirects"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "enabled",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsPaymentIntentAsyncWorkflows",
+     "children": [
+      {
+       "field.object": {
+        "name": "inputs",
+        "@objectRef": "PaymentFlowsPaymentIntentAsyncWorkflowsResourceInputs"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsPaymentIntentAsyncWorkflowsResourceInputs",
+     "children": [
+      {
+       "field.object": {
+        "name": "tax",
+        "@objectRef": "PaymentFlowsPaymentIntentAsyncWorkflowsResourceInputsResourceTax"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsPaymentIntentAsyncWorkflowsResourceInputsResourceTax",
+     "children": [
+      {
+       "field.string": {
+        "name": "calculation",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextAction",
+     "children": [
+      {
+       "field.object": {
+        "name": "alipay_handle_redirect",
+        "@objectRef": "PaymentIntentNextActionAlipayHandleRedirect"
+       }
+      },
+      {
+       "field.string": {
+        "name": "blik_authorize",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "boleto_display_details",
+        "@objectRef": "PaymentIntentNextActionBoleto"
+       }
+      },
+      {
+       "field.object": {
+        "name": "card_await_notification",
+        "@objectRef": "PaymentIntentNextActionCardAwaitNotification"
+       }
+      },
+      {
+       "field.object": {
+        "name": "cashapp_handle_redirect_or_display_qr_code",
+        "@objectRef": "PaymentIntentNextActionCashappHandleRedirectOrDisplayQrCode"
+       }
+      },
+      {
+       "field.object": {
+        "name": "display_bank_transfer_instructions",
+        "@objectRef": "PaymentIntentNextActionDisplayBankTransferInstructions"
+       }
+      },
+      {
+       "field.object": {
+        "name": "klarna_display_qr_code",
+        "@objectRef": "PaymentIntentNextActionKlarnaDisplayQrCode"
+       }
+      },
+      {
+       "field.object": {
+        "name": "konbini_display_details",
+        "@objectRef": "PaymentIntentNextActionKonbini"
+       }
+      },
+      {
+       "field.object": {
+        "name": "multibanco_display_details",
+        "@objectRef": "PaymentIntentNextActionDisplayMultibancoDetails"
+       }
+      },
+      {
+       "field.object": {
+        "name": "oxxo_display_details",
+        "@objectRef": "PaymentIntentNextActionDisplayOxxoDetails"
+       }
+      },
+      {
+       "field.object": {
+        "name": "paynow_display_qr_code",
+        "@objectRef": "PaymentIntentNextActionPaynowDisplayQrCode"
+       }
+      },
+      {
+       "field.object": {
+        "name": "pix_display_qr_code",
+        "@objectRef": "PaymentIntentNextActionPixDisplayQrCode"
+       }
+      },
+      {
+       "field.object": {
+        "name": "promptpay_display_qr_code",
+        "@objectRef": "PaymentIntentNextActionPromptpayDisplayQrCode"
+       }
+      },
+      {
+       "field.object": {
+        "name": "redirect_to_url",
+        "@objectRef": "PaymentIntentNextActionRedirectToUrl"
+       }
+      },
+      {
+       "field.object": {
+        "name": "swish_handle_redirect_or_display_qr_code",
+        "@objectRef": "PaymentIntentNextActionSwishHandleRedirectOrDisplayQrCode"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "upi_handle_redirect_or_display_qr_code",
+        "@objectRef": "PaymentIntentNextActionUpiHandleRedirectOrDisplayQrCode"
+       }
+      },
+      {
+       "field.string": {
+        "name": "use_stripe_sdk",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "verify_with_microdeposits",
+        "@objectRef": "PaymentIntentNextActionVerifyWithMicrodeposits"
+       }
+      },
+      {
+       "field.object": {
+        "name": "wechat_pay_display_qr_code",
+        "@objectRef": "PaymentIntentNextActionWechatPayDisplayQrCode"
+       }
+      },
+      {
+       "field.object": {
+        "name": "wechat_pay_redirect_to_android_app",
+        "@objectRef": "PaymentIntentNextActionWechatPayRedirectToAndroidApp"
+       }
+      },
+      {
+       "field.object": {
+        "name": "wechat_pay_redirect_to_ios_app",
+        "@objectRef": "PaymentIntentNextActionWechatPayRedirectToIosApp"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionAlipayHandleRedirect",
+     "children": [
+      {
+       "field.string": {
+        "name": "native_data"
+       }
+      },
+      {
+       "field.string": {
+        "name": "native_url"
+       }
+      },
+      {
+       "field.string": {
+        "name": "return_url"
+       }
+      },
+      {
+       "field.string": {
+        "name": "url"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionBoleto",
+     "children": [
+      {
+       "field.long": {
+        "name": "expires_at"
+       }
+      },
+      {
+       "field.string": {
+        "name": "hosted_voucher_url"
+       }
+      },
+      {
+       "field.string": {
+        "name": "number"
+       }
+      },
+      {
+       "field.string": {
+        "name": "pdf"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionCardAwaitNotification",
+     "children": [
+      {
+       "field.long": {
+        "name": "charge_attempt_at"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "customer_approval_required"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionCashappHandleRedirectOrDisplayQrCode",
+     "children": [
+      {
+       "field.string": {
+        "name": "hosted_instructions_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "mobile_auth_url",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "qr_code",
+        "@objectRef": "PaymentIntentNextActionCashappQrCode",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionCashappQrCode",
+     "children": [
+      {
+       "field.long": {
+        "name": "expires_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_url_png",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_url_svg",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionDisplayBankTransferInstructions",
+     "children": [
+      {
+       "field.long": {
+        "name": "amount_remaining"
+       }
+      },
+      {
+       "field.string": {
+        "name": "currency"
+       }
+      },
+      {
+       "field.object": {
+        "name": "financial_addresses",
+        "@objectRef": "FundingInstructionsBankTransferFinancialAddress",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "hosted_instructions_url"
+       }
+      },
+      {
+       "field.string": {
+        "name": "reference"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionKlarnaDisplayQrCode",
+     "children": [
+      {
+       "field.string": {
+        "name": "data",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "expires_at"
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_url_png",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_url_svg",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionKonbini",
+     "children": [
+      {
+       "field.long": {
+        "name": "expires_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "hosted_voucher_url"
+       }
+      },
+      {
+       "field.object": {
+        "name": "stores",
+        "@objectRef": "PaymentIntentNextActionKonbiniStores",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionKonbiniStores",
+     "children": [
+      {
+       "field.object": {
+        "name": "familymart",
+        "@objectRef": "PaymentIntentNextActionKonbiniFamilymart"
+       }
+      },
+      {
+       "field.object": {
+        "name": "lawson",
+        "@objectRef": "PaymentIntentNextActionKonbiniLawson"
+       }
+      },
+      {
+       "field.object": {
+        "name": "ministop",
+        "@objectRef": "PaymentIntentNextActionKonbiniMinistop"
+       }
+      },
+      {
+       "field.object": {
+        "name": "seicomart",
+        "@objectRef": "PaymentIntentNextActionKonbiniSeicomart"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionKonbiniFamilymart",
+     "children": [
+      {
+       "field.string": {
+        "name": "confirmation_number"
+       }
+      },
+      {
+       "field.string": {
+        "name": "payment_code",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionKonbiniLawson",
+     "children": [
+      {
+       "field.string": {
+        "name": "confirmation_number"
+       }
+      },
+      {
+       "field.string": {
+        "name": "payment_code",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionKonbiniMinistop",
+     "children": [
+      {
+       "field.string": {
+        "name": "confirmation_number"
+       }
+      },
+      {
+       "field.string": {
+        "name": "payment_code",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionKonbiniSeicomart",
+     "children": [
+      {
+       "field.string": {
+        "name": "confirmation_number"
+       }
+      },
+      {
+       "field.string": {
+        "name": "payment_code",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionDisplayMultibancoDetails",
+     "children": [
+      {
+       "field.string": {
+        "name": "entity"
+       }
+      },
+      {
+       "field.long": {
+        "name": "expires_at"
+       }
+      },
+      {
+       "field.string": {
+        "name": "hosted_voucher_url"
+       }
+      },
+      {
+       "field.string": {
+        "name": "reference"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionDisplayOxxoDetails",
+     "children": [
+      {
+       "field.long": {
+        "name": "expires_after"
+       }
+      },
+      {
+       "field.string": {
+        "name": "hosted_voucher_url"
+       }
+      },
+      {
+       "field.string": {
+        "name": "number"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionPaynowDisplayQrCode",
+     "children": [
+      {
+       "field.string": {
+        "name": "data",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "hosted_instructions_url"
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_url_png",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_url_svg",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionPixDisplayQrCode",
+     "children": [
+      {
+       "field.string": {
+        "name": "data",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "expires_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "hosted_instructions_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_url_png",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_url_svg",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionPromptpayDisplayQrCode",
+     "children": [
+      {
+       "field.string": {
+        "name": "data",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "hosted_instructions_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_url_png",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_url_svg",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionRedirectToUrl",
+     "children": [
+      {
+       "field.string": {
+        "name": "return_url"
+       }
+      },
+      {
+       "field.string": {
+        "name": "url"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionSwishHandleRedirectOrDisplayQrCode",
+     "children": [
+      {
+       "field.string": {
+        "name": "hosted_instructions_url",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "qr_code",
+        "@objectRef": "PaymentIntentNextActionSwishQrCode",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionSwishQrCode",
+     "children": [
+      {
+       "field.string": {
+        "name": "data",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "expires_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_url_png",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_url_svg",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionUpiHandleRedirectOrDisplayQrCode",
+     "children": [
+      {
+       "field.string": {
+        "name": "hosted_instructions_url",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "qr_code",
+        "@objectRef": "PaymentIntentNextActionUpiqrCode",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionUpiqrCode",
+     "children": [
+      {
+       "field.long": {
+        "name": "expires_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_url_png",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_url_svg",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionVerifyWithMicrodeposits",
+     "children": [
+      {
+       "field.long": {
+        "name": "arrival_date",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "hosted_verification_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "microdeposit_type"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionWechatPayDisplayQrCode",
+     "children": [
+      {
+       "field.string": {
+        "name": "data",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "hosted_instructions_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_data_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_url_png",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_url_svg",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionWechatPayRedirectToAndroidApp",
+     "children": [
+      {
+       "field.string": {
+        "name": "app_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "nonce_str",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "package",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "partner_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "prepay_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "sign",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "timestamp",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentNextActionWechatPayRedirectToIosApp",
+     "children": [
+      {
+       "field.string": {
+        "name": "native_url",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsPaymentDetails",
+     "children": [
+      {
+       "field.object": {
+        "name": "car_rental_data",
+        "@objectRef": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRental",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "customer_reference"
+       }
+      },
+      {
+       "field.object": {
+        "name": "lodging_data",
+        "@objectRef": "PaymentFlowsIndustryMetadataLodgingDataResourceLodging",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "order_reference"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRental",
+     "children": [
+      {
+       "field.object": {
+        "name": "affiliate",
+        "@objectRef": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryAffiliate"
+       }
+      },
+      {
+       "field.string": {
+        "name": "booking_number"
+       }
+      },
+      {
+       "field.string": {
+        "name": "carrier_name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "customer_service_phone_number"
+       }
+      },
+      {
+       "field.long": {
+        "name": "days_rented"
+       }
+      },
+      {
+       "field.object": {
+        "name": "distance",
+        "@objectRef": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryDistance"
+       }
+      },
+      {
+       "field.object": {
+        "name": "drivers",
+        "@objectRef": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryDriver",
+        "isArray": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "drop_off",
+        "@objectRef": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryLocation"
+       }
+      },
+      {
+       "field.object": {
+        "name": "insurances",
+        "@objectRef": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryInsurance",
+        "isArray": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "no_show_indicator"
+       }
+      },
+      {
+       "field.object": {
+        "name": "pickup",
+        "@objectRef": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryLocation"
+       }
+      },
+      {
+       "field.string": {
+        "name": "renter_name"
+       }
+      },
+      {
+       "field.object": {
+        "name": "total",
+        "@objectRef": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryTotal"
+       }
+      },
+      {
+       "field.object": {
+        "name": "vehicle",
+        "@objectRef": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryVehicle"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryAffiliate",
+     "children": [
+      {
+       "field.string": {
+        "name": "code"
+       }
+      },
+      {
+       "field.string": {
+        "name": "name"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryDistance",
+     "children": [
+      {
+       "field.long": {
+        "name": "amount"
+       }
+      },
+      {
+       "field.string": {
+        "name": "unit"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryDriver",
+     "children": [
+      {
+       "field.object": {
+        "name": "date_of_birth",
+        "@objectRef": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryDateOfBirth"
+       }
+      },
+      {
+       "field.string": {
+        "name": "driver_identification_number"
+       }
+      },
+      {
+       "field.string": {
+        "name": "driver_tax_number"
+       }
+      },
+      {
+       "field.string": {
+        "name": "name"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryDateOfBirth",
+     "children": [
+      {
+       "field.long": {
+        "name": "day"
+       }
+      },
+      {
+       "field.long": {
+        "name": "month"
+       }
+      },
+      {
+       "field.long": {
+        "name": "year"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryLocation",
+     "children": [
+      {
+       "field.object": {
+        "name": "address",
+        "@objectRef": "Address"
+       }
+      },
+      {
+       "field.string": {
+        "name": "location_name"
+       }
+      },
+      {
+       "field.long": {
+        "name": "time"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryInsurance",
+     "children": [
+      {
+       "field.long": {
+        "name": "amount"
+       }
+      },
+      {
+       "field.string": {
+        "name": "currency"
+       }
+      },
+      {
+       "field.string": {
+        "name": "insurance_company_name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "insurance_type"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryTotal",
+     "children": [
+      {
+       "field.long": {
+        "name": "amount"
+       }
+      },
+      {
+       "field.string": {
+        "name": "currency"
+       }
+      },
+      {
+       "field.object": {
+        "name": "discounts",
+        "@objectRef": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryDiscounts"
+       }
+      },
+      {
+       "field.object": {
+        "name": "extra_charges",
+        "@objectRef": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryExtraCharge",
+        "isArray": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "rate_per_unit"
+       }
+      },
+      {
+       "field.string": {
+        "name": "rate_unit"
+       }
+      },
+      {
+       "field.object": {
+        "name": "tax",
+        "@objectRef": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryTax"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryDiscounts",
+     "children": [
+      {
+       "field.string": {
+        "name": "corporate_client_code"
+       }
+      },
+      {
+       "field.string": {
+        "name": "coupon"
+       }
+      },
+      {
+       "field.long": {
+        "name": "maximum_free_miles_or_kilometers"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryExtraCharge",
+     "children": [
+      {
+       "field.long": {
+        "name": "amount"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryTax",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "tax_exempt_indicator"
+       }
+      },
+      {
+       "field.object": {
+        "name": "tax_items",
+        "@objectRef": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryTaxItem",
+        "isArray": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryTaxItem",
+     "children": [
+      {
+       "field.long": {
+        "name": "amount"
+       }
+      },
+      {
+       "field.long": {
+        "name": "rate"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataCarRentalDataResourceCarRentalSupplementaryVehicle",
+     "children": [
+      {
+       "field.string": {
+        "name": "make"
+       }
+      },
+      {
+       "field.string": {
+        "name": "model"
+       }
+      },
+      {
+       "field.long": {
+        "name": "odometer"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type"
+       }
+      },
+      {
+       "field.string": {
+        "name": "vehicle_class"
+       }
+      },
+      {
+       "field.string": {
+        "name": "vehicle_identification_number"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataLodgingDataResourceLodging",
+     "children": [
+      {
+       "field.object": {
+        "name": "accommodation",
+        "@objectRef": "PaymentFlowsIndustryMetadataLodgingDataResourceLodgingSupplementaryAccommodation"
+       }
+      },
+      {
+       "field.object": {
+        "name": "affiliate",
+        "@objectRef": "PaymentFlowsIndustryMetadataLodgingDataResourceLodgingSupplementaryAffiliate"
+       }
+      },
+      {
+       "field.string": {
+        "name": "booking_number"
+       }
+      },
+      {
+       "field.long": {
+        "name": "checkin_at"
+       }
+      },
+      {
+       "field.long": {
+        "name": "checkout_at"
+       }
+      },
+      {
+       "field.string": {
+        "name": "customer_service_phone_number"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "fire_safety_act_compliance_indicator"
+       }
+      },
+      {
+       "field.object": {
+        "name": "guests",
+        "@objectRef": "PaymentFlowsIndustryMetadataLodgingDataResourceLodgingSupplementaryGuest",
+        "isArray": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "host",
+        "@objectRef": "PaymentFlowsIndustryMetadataLodgingDataResourceLodgingSupplementaryHost"
+       }
+      },
+      {
+       "field.object": {
+        "name": "insurances",
+        "@objectRef": "PaymentFlowsIndustryMetadataLodgingDataResourceLodgingSupplementaryInsurance",
+        "isArray": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "no_show_indicator"
+       }
+      },
+      {
+       "field.string": {
+        "name": "renter_id_number"
+       }
+      },
+      {
+       "field.string": {
+        "name": "renter_name"
+       }
+      },
+      {
+       "field.object": {
+        "name": "total",
+        "@objectRef": "PaymentFlowsIndustryMetadataLodgingDataResourceLodgingSupplementaryTotal"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataLodgingDataResourceLodgingSupplementaryAccommodation",
+     "children": [
+      {
+       "field.string": {
+        "name": "accommodation_type"
+       }
+      },
+      {
+       "field.string": {
+        "name": "bed_type"
+       }
+      },
+      {
+       "field.long": {
+        "name": "daily_rate_amount"
+       }
+      },
+      {
+       "field.long": {
+        "name": "nights"
+       }
+      },
+      {
+       "field.long": {
+        "name": "number_of_rooms"
+       }
+      },
+      {
+       "field.string": {
+        "name": "rate_type"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "smoking_indicator"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataLodgingDataResourceLodgingSupplementaryAffiliate",
+     "children": [
+      {
+       "field.string": {
+        "name": "code"
+       }
+      },
+      {
+       "field.string": {
+        "name": "name"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataLodgingDataResourceLodgingSupplementaryGuest",
+     "children": [
+      {
+       "field.string": {
+        "name": "name"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataLodgingDataResourceLodgingSupplementaryHost",
+     "children": [
+      {
+       "field.object": {
+        "name": "address",
+        "@objectRef": "Address"
+       }
+      },
+      {
+       "field.string": {
+        "name": "country_of_domicile"
+       }
+      },
+      {
+       "field.string": {
+        "name": "host_reference"
+       }
+      },
+      {
+       "field.string": {
+        "name": "host_type"
+       }
+      },
+      {
+       "field.string": {
+        "name": "name"
+       }
+      },
+      {
+       "field.long": {
+        "name": "number_of_reservations"
+       }
+      },
+      {
+       "field.string": {
+        "name": "property_phone_number"
+       }
+      },
+      {
+       "field.long": {
+        "name": "registered_at"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataLodgingDataResourceLodgingSupplementaryInsurance",
+     "children": [
+      {
+       "field.long": {
+        "name": "amount"
+       }
+      },
+      {
+       "field.string": {
+        "name": "currency"
+       }
+      },
+      {
+       "field.string": {
+        "name": "insurance_company_name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "insurance_type"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataLodgingDataResourceLodgingSupplementaryTotal",
+     "children": [
+      {
+       "field.long": {
+        "name": "amount"
+       }
+      },
+      {
+       "field.long": {
+        "name": "cash_advances"
+       }
+      },
+      {
+       "field.string": {
+        "name": "currency"
+       }
+      },
+      {
+       "field.object": {
+        "name": "discounts",
+        "@objectRef": "PaymentFlowsIndustryMetadataLodgingDataResourceLodgingSupplementaryDiscount"
+       }
+      },
+      {
+       "field.object": {
+        "name": "extra_charges",
+        "@objectRef": "PaymentFlowsIndustryMetadataLodgingDataResourceLodgingSupplementaryExtraCharge",
+        "isArray": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "prepaid_amount"
+       }
+      },
+      {
+       "field.object": {
+        "name": "tax",
+        "@objectRef": "PaymentFlowsIndustryMetadataLodgingDataResourceLodgingSupplementaryTax"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataLodgingDataResourceLodgingSupplementaryDiscount",
+     "children": [
+      {
+       "field.string": {
+        "name": "corporate_client_code"
+       }
+      },
+      {
+       "field.string": {
+        "name": "coupon"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataLodgingDataResourceLodgingSupplementaryExtraCharge",
+     "children": [
+      {
+       "field.long": {
+        "name": "amount"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataLodgingDataResourceLodgingSupplementaryTax",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "tax_exempt_indicator"
+       }
+      },
+      {
+       "field.object": {
+        "name": "tax_items",
+        "@objectRef": "PaymentFlowsIndustryMetadataLodgingDataResourceLodgingSupplementaryTaxItem",
+        "isArray": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsIndustryMetadataLodgingDataResourceLodgingSupplementaryTaxItem",
+     "children": [
+      {
+       "field.long": {
+        "name": "amount"
+       }
+      },
+      {
+       "field.long": {
+        "name": "rate"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentPaymentMethodOptions",
+     "children": [
+      {
+       "field.string": {
+        "name": "acss_debit",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "affirm",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "afterpay_clearpay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "alipay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "alma",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "amazon_pay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "au_becs_debit",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "bacs_debit",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "bancontact",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "billie",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "bizum",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "blik",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "boleto",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "card",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "card_present",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "cashapp",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "crypto",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "customer_balance",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "eps",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "fpx",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "giropay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "grabpay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "ideal",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "interac_present",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "kakao_pay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "klarna",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "konbini",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "kr_card",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "link",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "mb_way",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "mobilepay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "multibanco",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "naver_pay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "nz_bank_account",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "oxxo",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "p24",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "pay_by_bank",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "payco",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "paynow",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "paypal",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "paypay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "payto",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "pix",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "promptpay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "revolut_pay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "samsung_pay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "satispay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "scalapay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "sepa_debit",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "sequra",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "sofort",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "sunbit",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "swish",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "twint",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "upi",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "us_bank_account",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "wechat_pay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "wero",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "zip",
+        "@dbColumnType": "jsonb"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentProcessing",
+     "children": [
+      {
+       "field.object": {
+        "name": "card",
+        "@objectRef": "PaymentIntentCardProcessing"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentCardProcessing",
+     "children": [
+      {
+       "field.object": {
+        "name": "customer_notification",
+        "@objectRef": "PaymentIntentProcessingCustomerNotification"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentIntentProcessingCustomerNotification",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "approval_requested"
+       }
+      },
+      {
+       "field.long": {
+        "name": "completes_at"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TransferData",
+     "children": [
+      {
+       "field.long": {
+        "name": "amount"
+       }
+      },
+      {
+       "field.string": {
+        "name": "description"
+       }
+      },
+      {
+       "field.string": {
+        "name": "destination",
+        "@dbColumnType": "jsonb",
+        "@required": true
+       }
+      },
+      {
+       "field.map": {
+        "name": "metadata",
+        "@valueType": "string"
+       }
+      },
+      {
+       "field.object": {
+        "name": "payment_data",
+        "@objectRef": "PaymentData"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentData",
+     "children": [
+      {
+       "field.string": {
+        "name": "description"
+       }
+      },
+      {
+       "field.map": {
+        "name": "metadata",
+        "@valueType": "string"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "SetupIntent",
+     "children": [
+      {
+       "field.string": {
+        "name": "allowed_payment_method_types",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "application",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "attach_to_self"
+       }
+      },
+      {
+       "field.object": {
+        "name": "automatic_payment_methods",
+        "@objectRef": "PaymentFlowsAutomaticPaymentMethodsSetupIntent"
+       }
+      },
+      {
+       "field.string": {
+        "name": "cancellation_reason"
+       }
+      },
+      {
+       "field.string": {
+        "name": "client_secret"
+       }
+      },
+      {
+       "field.long": {
+        "name": "created",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "customer",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "customer_account"
+       }
+      },
+      {
+       "field.string": {
+        "name": "description"
+       }
+      },
+      {
+       "field.string": {
+        "name": "excluded_payment_method_types",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "flow_directions",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "last_setup_error",
+        "@objectRef": "ApiErrors"
+       }
+      },
+      {
+       "field.string": {
+        "name": "latest_attempt",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "livemode",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "managed_payments",
+        "@objectRef": "SmorResourceManagedPayments"
+       }
+      },
+      {
+       "field.string": {
+        "name": "mandate",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.map": {
+        "name": "metadata",
+        "@valueType": "string"
+       }
+      },
+      {
+       "field.object": {
+        "name": "next_action",
+        "@objectRef": "SetupIntentNextAction"
+       }
+      },
+      {
+       "field.string": {
+        "name": "object",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "on_behalf_of",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "payment_method",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "payment_method_configuration_details",
+        "@objectRef": "PaymentMethodConfigBizPaymentMethodConfigurationDetails"
+       }
+      },
+      {
+       "field.object": {
+        "name": "payment_method_options",
+        "@objectRef": "SetupIntentPaymentMethodOptions"
+       }
+      },
+      {
+       "field.string": {
+        "name": "payment_method_types",
+        "isArray": true,
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "single_use_mandate",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "status",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "usage",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PaymentFlowsAutomaticPaymentMethodsSetupIntent",
+     "children": [
+      {
+       "field.string": {
+        "name": "allow_redirects"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "enabled"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "SetupIntentNextAction",
+     "children": [
+      {
+       "field.string": {
+        "name": "blik_authorize",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "cashapp_handle_redirect_or_display_qr_code",
+        "@objectRef": "PaymentIntentNextActionCashappHandleRedirectOrDisplayQrCode"
+       }
+      },
+      {
+       "field.object": {
+        "name": "pix_display_qr_code",
+        "@objectRef": "SetupIntentNextActionPixDisplayQrCode"
+       }
+      },
+      {
+       "field.object": {
+        "name": "redirect_to_url",
+        "@objectRef": "SetupIntentNextActionRedirectToUrl"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "upi_handle_redirect_or_display_qr_code",
+        "@objectRef": "PaymentIntentNextActionUpiHandleRedirectOrDisplayQrCode"
+       }
+      },
+      {
+       "field.string": {
+        "name": "use_stripe_sdk",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "verify_with_microdeposits",
+        "@objectRef": "SetupIntentNextActionVerifyWithMicrodeposits"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "SetupIntentNextActionPixDisplayQrCode",
+     "children": [
+      {
+       "field.string": {
+        "name": "data",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "expires_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "hosted_instructions_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_url_png",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_url_svg",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "SetupIntentNextActionRedirectToUrl",
+     "children": [
+      {
+       "field.string": {
+        "name": "return_url"
+       }
+      },
+      {
+       "field.string": {
+        "name": "url"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "SetupIntentNextActionVerifyWithMicrodeposits",
+     "children": [
+      {
+       "field.long": {
+        "name": "arrival_date",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "hosted_verification_url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "microdeposit_type"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "SetupIntentPaymentMethodOptions",
+     "children": [
+      {
+       "field.string": {
+        "name": "acss_debit",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "amazon_pay",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "bacs_debit",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "bizum",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "blik",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "card",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "card_present",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "klarna",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "link",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "paypal",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "payto",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "pix",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "sepa_debit",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "upi",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "us_bank_account",
+        "@dbColumnType": "jsonb"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "GetPaymentIntentsIntentRequest",
+     "children": [
+      {
+       "field.string": {
+        "name": "client_secret"
+       }
+      },
+      {
+       "field.string": {
+        "name": "expand",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "intent",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "GetPricesRequest",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "active"
+       }
+      },
+      {
+       "field.string": {
+        "name": "created",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "currency"
+       }
+      },
+      {
+       "field.string": {
+        "name": "ending_before"
+       }
+      },
+      {
+       "field.string": {
+        "name": "expand",
+        "isArray": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "limit"
+       }
+      },
+      {
+       "field.string": {
+        "name": "lookup_keys",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "product"
+       }
+      },
+      {
+       "field.object": {
+        "name": "recurring",
+        "@objectRef": "GetPricesRequestRecurring"
+       }
+      },
+      {
+       "field.string": {
+        "name": "starting_after"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "GetPricesRequestRecurring",
+     "children": [
+      {
+       "field.string": {
+        "name": "interval"
+       }
+      },
+      {
+       "field.string": {
+        "name": "meter"
+       }
+      },
+      {
+       "field.string": {
+        "name": "usage_type"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "GetPricesAnswer",
+     "children": [
+      {
+       "field.object": {
+        "name": "data",
+        "@objectRef": "Price",
+        "isArray": true,
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "has_more",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "object",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "GetTaxRegistrationsRequest",
+     "children": [
+      {
+       "field.string": {
+        "name": "ending_before"
+       }
+      },
+      {
+       "field.string": {
+        "name": "expand",
+        "isArray": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "limit"
+       }
+      },
+      {
+       "field.string": {
+        "name": "starting_after"
+       }
+      },
+      {
+       "field.string": {
+        "name": "status"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "GetTaxRegistrationsAnswer",
+     "children": [
+      {
+       "field.object": {
+        "name": "data",
+        "@objectRef": "TaxRegistration",
+        "isArray": true,
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "has_more",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "object",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxRegistration",
+     "children": [
+      {
+       "field.long": {
+        "name": "active_from",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "country",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "country_options",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptions",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "created",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "expires_at"
+       }
+      },
+      {
+       "field.string": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "livemode",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "object",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "status",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptions",
+     "children": [
+      {
+       "field.object": {
+        "name": "ae",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefaultInboundGoods"
+       }
+      },
+      {
+       "field.object": {
+        "name": "al",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      },
+      {
+       "field.object": {
+        "name": "am",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "ao",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      },
+      {
+       "field.object": {
+        "name": "at",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "au",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefaultInboundGoods"
+       }
+      },
+      {
+       "field.object": {
+        "name": "aw",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      },
+      {
+       "field.object": {
+        "name": "az",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "ba",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      },
+      {
+       "field.object": {
+        "name": "bb",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      },
+      {
+       "field.object": {
+        "name": "bd",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      },
+      {
+       "field.object": {
+        "name": "be",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "bf",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      },
+      {
+       "field.object": {
+        "name": "bg",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "bh",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      },
+      {
+       "field.object": {
+        "name": "bj",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "bs",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      },
+      {
+       "field.object": {
+        "name": "bw",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "by",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "ca",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsCanada"
+       }
+      },
+      {
+       "field.object": {
+        "name": "cd",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      },
+      {
+       "field.object": {
+        "name": "ch",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefaultInboundGoods"
+       }
+      },
+      {
+       "field.object": {
+        "name": "ci",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "cl",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "cm",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "co",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "cr",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "cv",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "cy",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "cz",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "de",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "dk",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "ec",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "ee",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "eg",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "es",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSpain"
+       }
+      },
+      {
+       "field.object": {
+        "name": "et",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      },
+      {
+       "field.object": {
+        "name": "fi",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "fr",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "gb",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefaultInboundGoods"
+       }
+      },
+      {
+       "field.object": {
+        "name": "ge",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "gh",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "gn",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      },
+      {
+       "field.object": {
+        "name": "gr",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "hr",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "hu",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "id",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "ie",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "in",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "is",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      },
+      {
+       "field.object": {
+        "name": "it",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "jp",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefaultInboundGoods"
+       }
+      },
+      {
+       "field.object": {
+        "name": "ke",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "kg",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "kh",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "kr",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "kz",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "la",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "lk",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "lt",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "lu",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "lv",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "ma",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "md",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "me",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      },
+      {
+       "field.object": {
+        "name": "mk",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      },
+      {
+       "field.object": {
+        "name": "mr",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      },
+      {
+       "field.object": {
+        "name": "mt",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "mu",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "mx",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "my",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "ng",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "nl",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "no",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefaultInboundGoods"
+       }
+      },
+      {
+       "field.object": {
+        "name": "np",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "nz",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefaultInboundGoods"
+       }
+      },
+      {
+       "field.object": {
+        "name": "om",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      },
+      {
+       "field.object": {
+        "name": "pe",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "ph",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "pl",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "pt",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "ro",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "rs",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      },
+      {
+       "field.object": {
+        "name": "ru",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "sa",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "se",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "sg",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefaultInboundGoods"
+       }
+      },
+      {
+       "field.object": {
+        "name": "si",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "sk",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEurope"
+       }
+      },
+      {
+       "field.object": {
+        "name": "sn",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "sr",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      },
+      {
+       "field.object": {
+        "name": "th",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsThailand"
+       }
+      },
+      {
+       "field.object": {
+        "name": "tj",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "tr",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "tw",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "tz",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "ua",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "ug",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "us",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsUnitedStates"
+       }
+      },
+      {
+       "field.object": {
+        "name": "uy",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      },
+      {
+       "field.object": {
+        "name": "uz",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "vn",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "za",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      },
+      {
+       "field.object": {
+        "name": "zm",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsSimplified"
+       }
+      },
+      {
+       "field.object": {
+        "name": "zw",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefault"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsDefaultInboundGoods",
+     "children": [
+      {
+       "field.object": {
+        "name": "standard",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsDefaultStandard"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsDefaultStandard",
+     "children": [
+      {
+       "field.string": {
+        "name": "place_of_supply_scheme",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsDefault",
+     "children": [
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsSimplified",
+     "children": [
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsEurope",
+     "children": [
+      {
+       "field.object": {
+        "name": "standard",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEuStandard"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsEuStandard",
+     "children": [
+      {
+       "field.string": {
+        "name": "place_of_supply_scheme",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsCanada",
+     "children": [
+      {
+       "field.object": {
+        "name": "province_standard",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsCaProvinceStandard"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsCaProvinceStandard",
+     "children": [
+      {
+       "field.string": {
+        "name": "province",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsSpain",
+     "children": [
+      {
+       "field.object": {
+        "name": "igic",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsIgic"
+       }
+      },
+      {
+       "field.object": {
+        "name": "standard",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsEuStandard"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsIgic",
+     "children": [
+      {
+       "field.string": {
+        "name": "place_of_supply_scheme",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsThailand",
+     "children": [
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsUnitedStates",
+     "children": [
+      {
+       "field.object": {
+        "name": "admissions_tax",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsUsAdmissionsTax"
+       }
+      },
+      {
+       "field.object": {
+        "name": "attendance_tax",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsUsAttendanceTax"
+       }
+      },
+      {
+       "field.object": {
+        "name": "entertainment_tax",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsUsEntertainmentTax"
+       }
+      },
+      {
+       "field.object": {
+        "name": "gross_receipts_tax",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsUsGrossReceiptsTax"
+       }
+      },
+      {
+       "field.object": {
+        "name": "hospitality_tax",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsUsHospitalityTax"
+       }
+      },
+      {
+       "field.object": {
+        "name": "local_amusement_tax",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsUsLocalAmusementTax"
+       }
+      },
+      {
+       "field.object": {
+        "name": "local_lease_tax",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsUsLocalLeaseTax"
+       }
+      },
+      {
+       "field.object": {
+        "name": "luxury_tax",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsUsLuxuryTax"
+       }
+      },
+      {
+       "field.object": {
+        "name": "mass_transit_parking_tax",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsUsMassTransitParkingTax"
+       }
+      },
+      {
+       "field.object": {
+        "name": "parking_tax",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsUsParkingTax"
+       }
+      },
+      {
+       "field.object": {
+        "name": "resort_tax",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsUsResortTax"
+       }
+      },
+      {
+       "field.string": {
+        "name": "state",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "state_sales_tax",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsUsStateSalesTax"
+       }
+      },
+      {
+       "field.object": {
+        "name": "tourism_tax",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsUsTourismTax"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "utility_users_tax",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsUsUtilityUsersTax"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsUsAdmissionsTax",
+     "children": [
+      {
+       "field.string": {
+        "name": "jurisdiction",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsUsAttendanceTax",
+     "children": [
+      {
+       "field.string": {
+        "name": "jurisdiction",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsUsEntertainmentTax",
+     "children": [
+      {
+       "field.string": {
+        "name": "jurisdiction",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsUsGrossReceiptsTax",
+     "children": [
+      {
+       "field.string": {
+        "name": "jurisdiction",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsUsHospitalityTax",
+     "children": [
+      {
+       "field.string": {
+        "name": "jurisdiction",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsUsLocalAmusementTax",
+     "children": [
+      {
+       "field.string": {
+        "name": "jurisdiction",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsUsLocalLeaseTax",
+     "children": [
+      {
+       "field.string": {
+        "name": "jurisdiction",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsUsLuxuryTax",
+     "children": [
+      {
+       "field.string": {
+        "name": "jurisdiction",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsUsMassTransitParkingTax",
+     "children": [
+      {
+       "field.string": {
+        "name": "jurisdiction",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsUsParkingTax",
+     "children": [
+      {
+       "field.string": {
+        "name": "jurisdiction",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsUsResortTax",
+     "children": [
+      {
+       "field.string": {
+        "name": "jurisdiction",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsUsStateSalesTax",
+     "children": [
+      {
+       "field.object": {
+        "name": "elections",
+        "@objectRef": "TaxProductRegistrationsResourceCountryOptionsUsStateSalesTaxElection",
+        "isArray": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsUsStateSalesTaxElection",
+     "children": [
+      {
+       "field.string": {
+        "name": "jurisdiction"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsUsTourismTax",
+     "children": [
+      {
+       "field.string": {
+        "name": "jurisdiction",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TaxProductRegistrationsResourceCountryOptionsUsUtilityUsersTax",
+     "children": [
+      {
+       "field.string": {
+        "name": "jurisdiction",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "api.operational": {
+     "name": "Stripe",
+     "children": [
+      {
+       "operation.query": {
+        "name": "getPrices",
+        "@public": true,
+        "@inputRef": "GetPricesRequest",
+        "@outputRef": "GetPricesAnswer",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "GET",
+           "@path": "/v1/prices"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operation.query": {
+        "name": "getTaxRegistrations",
+        "@public": true,
+        "@inputRef": "GetTaxRegistrationsRequest",
+        "@outputRef": "GetTaxRegistrationsAnswer",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "GET",
+           "@path": "/v1/tax/registrations"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

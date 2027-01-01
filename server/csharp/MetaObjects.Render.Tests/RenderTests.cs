@@ -194,4 +194,32 @@ public class RenderTests
     public void A_dotted_name_through_a_dynamic_object_reads_its_member() =>
         Assert.Equal("42", Render("text", Obj(("obj", Obj(("dyn", new Dynamic())))), P(),
             template: "{{obj.dyn.x}}"));
+
+    [Fact]
+    public void A_null_inner_field_on_a_typed_object_hides_the_outer_value()
+    {
+        var payload = new
+        {
+            title = "Outer",
+            owner = new { name = "OuterOwner" },
+            items = new object[]
+            {
+                new { label = "null-inner", title = (string?)null, owner = (object?)null },
+                new { label = "absent-inner" },
+            },
+        };
+        var actual = Render("text", payload, P(),
+            template: "{{#items}}{{label}}:[{{title}}][{{#title}}y{{/title}}][{{^title}}n{{/title}}][{{owner.name}}];{{/items}}");
+        Assert.Equal("null-inner:[][][n][OuterOwner];absent-inner:[Outer][y][][OuterOwner];", actual);
+    }
+
+    [Fact]
+    public void A_null_element_in_a_list_hides_an_outer_key_of_the_same_index()
+    {
+        var payload = Obj(
+            ("0", "Outer"),
+            ("lists", new List<object> { new List<object?> { null } }));
+        Assert.Equal("[][][n]", Render("text", payload, P(),
+            template: "{{#lists}}[{{0}}][{{#0}}y{{/0}}][{{^0}}n{{/0}}]{{/lists}}"));
+    }
 }

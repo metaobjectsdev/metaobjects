@@ -210,10 +210,9 @@ public final class PayloadAccessors {
 
     private static final Object MISSING = new Object();
 
-    // The engine's own member lookup, so a typed object resolves exactly the names it always
-    // did: a method by its exact name, getX / isX, and a non-private field.
-    private static final com.github.mustachejava.reflect.ReflectionObjectHandler NATIVE =
-        new com.github.mustachejava.reflect.ReflectionObjectHandler();
+    // The engine's own member lookup over the names the object's classes declare: a method by its
+    // exact name, getX / isX, and a non-private field.
+    private static final FieldObjectHandler NATIVE = new FieldObjectHandler();
 
     // One resolved lookup per (class, name). Class shapes are immutable, so no eviction.
     private static final java.util.concurrent.ConcurrentHashMap<Class<?>,

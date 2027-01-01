@@ -198,18 +198,19 @@ the recommended tier, and `meta init` picks up from there.
   and [`examples/dynamic-grid/`](examples/dynamic-grid/) (TypeScript).
 - Want the cross-language contract? → [`fixtures/`](fixtures/) (the conformance corpora are the oracle).
 - Upgrading from 1.0.x to 1.1? → [`docs/features/migrations/upgrading-1.0-to-1.1.md`](docs/features/migrations/upgrading-1.0-to-1.1.md).
+- Upgrading from 1.4.0 to 1.4.1? → [`docs/features/migrations/upgrading-1.4.0-to-1.4.1.md`](docs/features/migrations/upgrading-1.4.0-to-1.4.1.md).
 - Upgrading from 1.3.x to 1.4? → [`docs/features/migrations/upgrading-1.3-to-1.4.md`](docs/features/migrations/upgrading-1.3-to-1.4.md).
 
 ## Languages
 
 | Language | Status | Quickstart | Source |
 |---|---|---|---|
-| TypeScript | **npm `1.4.0`** — the `@metaobjectsdev/*` packages | [`docs/ports/typescript.md`](docs/ports/typescript.md) | [`server/typescript/`](server/typescript/) · [`client/web/`](client/web/) |
-| Java | **Maven Central `8.4.0`** (`com.metaobjects:*` — the JVM major is npm major + 7) — loader + OMDB + render + Maven plugin all shipped; full conformance green | [`docs/ports/java.md`](docs/ports/java.md) | [`server/java/`](server/java/) |
-| Kotlin | **Maven Central `8.4.0`** — codegen tier on top of Java: 26 generators (entity, Exposed table, names, relations, repository, output-parser, output-prompt, render-helper, extractor, filter-allowlist, validator, Spring config, storedProc, Spring controller, requirement-tests, api-docs, report-export); 24 / 24 persistence-conformance | [`docs/ports/kotlin.md`](docs/ports/kotlin.md) | [`server/java/codegen-kotlin/`](server/java/codegen-kotlin/) · [`server/java/metadata-ktx/`](server/java/metadata-ktx/) |
-| C# | **NuGet `1.4.0`** — loader + conformance + EF Core codegen + render engine + `dotnet meta` CLI all shipped | [`docs/ports/csharp.md`](docs/ports/csharp.md) | [`server/csharp/`](server/csharp/) |
-| Python | **PyPI `1.4.0`** — loader + conformance + render + entity-model codegen + ObjectManager runtime shipped; schema migrations in your own tool or the Node `meta migrate` reference helper (ADR-0015) | [`docs/ports/python.md`](docs/ports/python.md) | [`server/python/`](server/python/) |
-| Rust | **crates.io `1.4.0`** (`cargo install metaobjects-cli`; `metaobjects`, `metaobjects-render`, `metaobjects-codegen`, `metaobjects-cli`) — loader (JSON + YAML), project and source resolution, naming and all 41 validation passes; every metamodel conformance case; prompt render and the reply parser (`metaobjects-render`); `cargo meta init` / `gen` / `verify` / `eject` with generators: the model crate through the sqlx store, the service and its opt-in axum routes (`service-routes`) to a typed client and its commands (ADR-0065). Schema migrations stay with the Node `meta` tool | [`docs/ports/rust.md`](docs/ports/rust.md) | [`server/rust/`](server/rust/) |
+| TypeScript | **npm `1.4.1`** — the `@metaobjectsdev/*` packages | [`docs/ports/typescript.md`](docs/ports/typescript.md) | [`server/typescript/`](server/typescript/) · [`client/web/`](client/web/) |
+| Java | **Maven Central `8.4.1`** (`com.metaobjects:*` — the JVM major is npm major + 7) — loader + OMDB + render + Maven plugin all shipped; full conformance green | [`docs/ports/java.md`](docs/ports/java.md) | [`server/java/`](server/java/) |
+| Kotlin | **Maven Central `8.4.1`** — codegen tier on top of Java: 26 generators (entity, Exposed table, names, relations, repository, output-parser, output-prompt, render-helper, extractor, filter-allowlist, validator, Spring config, storedProc, Spring controller, requirement-tests, api-docs, report-export); 24 / 24 persistence-conformance | [`docs/ports/kotlin.md`](docs/ports/kotlin.md) | [`server/java/codegen-kotlin/`](server/java/codegen-kotlin/) · [`server/java/metadata-ktx/`](server/java/metadata-ktx/) |
+| C# | **NuGet `1.4.1`** — loader + conformance + EF Core codegen + render engine + `dotnet meta` CLI all shipped | [`docs/ports/csharp.md`](docs/ports/csharp.md) | [`server/csharp/`](server/csharp/) |
+| Python | **PyPI `1.4.1`** — loader + conformance + render + entity-model codegen + ObjectManager runtime shipped; schema migrations in your own tool or the Node `meta migrate` reference helper (ADR-0015) | [`docs/ports/python.md`](docs/ports/python.md) | [`server/python/`](server/python/) |
+| Rust | **crates.io `1.4.1`** (`cargo install metaobjects-cli`; `metaobjects`, `metaobjects-render`, `metaobjects-codegen`, `metaobjects-cli`) — loader (JSON + YAML), project and source resolution, naming and all 41 validation passes; every metamodel conformance case; prompt render and the reply parser (`metaobjects-render`); `cargo meta init` / `gen` / `verify` / `eject` with generators: the model crate through the sqlx store, the service and its opt-in axum routes (`service-routes`) to a typed client and its commands (ADR-0065). Schema migrations stay with the Node `meta` tool | [`docs/ports/rust.md`](docs/ports/rust.md) | [`server/rust/`](server/rust/) |
 
 ## Capability matrix
 
@@ -235,7 +236,7 @@ the recommended tier, and `meta init` picks up from there.
 | [The requirement gate in `verify`](docs/features/language-differences.md#requirement-gate) | Works | Works | Works | Works | Works | Works |
 | [Generating nothing when nothing changed, and saying what differs (`gen`, `verify --codegen`)](docs/features/language-differences.md#skip-unchanged) | Works | Works | Works | Works | Partly | Partly |
 | [Schema migrations and live-database drift (`meta migrate`, `verify --db`)](docs/features/language-differences.md#schema-migrate) | Works | Missing | Missing | Missing | Missing | Missing |
-| [Ready-made models switched on by name (`libraries`)](docs/features/language-differences.md#libraries) | Works | Works | Partly | Partly | Works | Works |
+| [Ready-made models switched on by name (`libraries`)](docs/features/language-differences.md#libraries) | Works | Works | Works | Works | Works | Works |
 | [Using a model another repository published (`dependencies`)](docs/features/language-differences.md#model-dependencies) | Works | Works | Works | Works | Works | Works |
 | [Copying a shipped generator into the project, or starting a new one (`eject`, `generator`)](docs/features/language-differences.md#own-a-generator) | Works | Partly | Partly | Partly | Works | Partly |
 | [Web forms, grids and data hooks](docs/features/language-differences.md#web-forms-grids-hooks) | Works | Missing | Missing | Missing | Missing | Missing |

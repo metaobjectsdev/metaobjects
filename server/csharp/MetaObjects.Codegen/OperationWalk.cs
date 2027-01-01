@@ -23,6 +23,7 @@ using System.Text.RegularExpressions;
 using MetaObjects.Codegen.Generators;
 using static MetaObjects.Core.Relationship.RelationshipConstants;
 using MetaObjects.Core.Object;
+using MetaObjects.Core.Systems;
 using MetaObjects.Core.Transition;
 using MetaObjects.Meta;
 using static MetaObjects.Core.Api.ApiConstants;
@@ -122,23 +123,46 @@ public static class OperationWalk
     public static IReadOnlyList<MetaData> ModelOperations(MetaRoot root) =>
         root.Children()
             .Where(api => api.Type == TYPE_API && api.SubType == API_SUBTYPE_OPERATIONAL
-                && (root.ImportScope?.InScope(api.ResolutionKey()) ?? true))
+                && !root.IsReference(api))
             .SelectMany(api => api.Children())
             .Where(op => op.Type == TYPE_OPERATION && op.SubType is OPERATION_SUBTYPE_COMMAND or OPERATION_SUBTYPE_QUERY)
             .ToList();
+
+    /// <summary>
+    /// Every <c>api.operational</c> in <paramref name="root"/> that this project only calls, never serves:
+    /// (1) declared in an imported dependency or a shipped library package,
+    /// (2) no app in own sources names it in <c>@provides</c>, AND
+    /// (3) at least one app in own sources runs as a role holding <c>grant.api</c> on it
+    /// (directly or through <c>@memberOf</c> groups).
+    /// </summary>
+    public static IReadOnlyList<MetaData> CallOnlyApisOf(MetaRoot root) =>
+        SystemsRules.CallOnlyApisOf(root);
 
     /// <summary>
     /// The packages with a covered operation, sorted by package. Throws <see cref="InvalidOperationException"/>
     /// for an operation the C# shells cannot serve faithfully (see the file header), for a name that does not
     /// make a usable C# member, and for two routes on one method and path.
     /// </summary>
-    public static IReadOnlyList<OperationPackage> PackagesOf(MetaRoot root)
+    public static IReadOnlyList<OperationPackage> PackagesOf(MetaRoot root, Action<string>? warn = null)
     {
         var byPackage = new SortedDictionary<string, (MetaData Api, List<DeclaredOperation> Ops)>(StringComparer.Ordinal);
         var seen = new HashSet<(string, string)>();
         var requireNames = root.Rules.PermissionNames == "require";
+        var callOnly = new HashSet<MetaData>(CallOnlyApisOf(root), ReferenceEqualityComparer.Instance);
+        var warnedApis = new HashSet<MetaData>(ReferenceEqualityComparer.Instance);
         foreach (var op in ModelOperations(root))
         {
+            var api = op.Parent;
+            if (api is not null && callOnly.Contains(api))
+            {
+                if (warn is not null && warnedApis.Add(api))
+                {
+                    warn($"Skipping routes and service for call-only API \"{api.ResolutionKey()}\": " +
+                         "declared in an imported or library package, called via grant.api, " +
+                         "and not in any own app's @provides.");
+                }
+                continue;
+            }
             // As in TypeScript: an operation on an object the routes do not serve by a single key (a composite
             // key, a read-only or sourceless object, a declared @objectRef that is no entity) has no shell either.
             var targetNode = TargetNode(op);
@@ -174,9 +198,9 @@ public static class OperationWalk
     /// <c>I&lt;Stem&gt;Policy&lt;TActor&gt;</c> and <c>Permissions</c> are emitted even with no declared
     /// operation (ADR-0066 Amendment 1).
     /// </summary>
-    public static IReadOnlyList<OperationPackage> ServicePackagesOf(MetaRoot root)
+    public static IReadOnlyList<OperationPackage> ServicePackagesOf(MetaRoot root, Action<string>? warn = null)
     {
-        var opPackages = PackagesOf(root);
+        var opPackages = PackagesOf(root, warn);
         if (!root.Api.IsGuarded) return opPackages;
 
         var crudByPkg = new SortedDictionary<string, (MetaData Anchor, List<string> Perms)>(StringComparer.Ordinal);

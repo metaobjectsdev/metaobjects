@@ -2,11 +2,14 @@ package com.metaobjects.generator;
 
 import com.metaobjects.generator.util.GeneratedFileWriter;
 import com.metaobjects.loader.MetaDataLoader;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -42,6 +45,25 @@ import java.util.List;
  * green build).
  */
 public abstract class FileEmittingGenerator extends GeneratorBase {
+
+    private static final Logger log = LoggerFactory.getLogger(FileEmittingGenerator.class);
+    private final List<String> warnings = new ArrayList<>();
+
+    /** Record and log a non-fatal generation warning. */
+    protected void warn(String message) {
+        warnings.add(message);
+        log.warn("{}", message);
+    }
+
+    /** Clear warnings from any previous run of this generator instance. */
+    protected void clearWarnings() {
+        warnings.clear();
+    }
+
+    /** Warnings recorded during the most recent {@link #execute} / {@link #generate} run. */
+    public List<String> getWarnings() {
+        return List.copyOf(warnings);
+    }
 
     /** One output file: {@code path} relative to {@code outputDir}, and its final contents. */
     public record EmittedFile(String path, String content) {}

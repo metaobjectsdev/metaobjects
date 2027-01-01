@@ -282,8 +282,8 @@ public class LlmTraceHelperGenerator extends MultiFileDirectGeneratorBase<MetaOb
                 input.spanId(), input.traceId(), input.parentSpanId(), input.sessionId(),
                 input.callType(), input.system(), input.startedAt(), input.llmRequest(),
                 input.llmResponseText(), input.requestModel(), input.responseModel(),
-                input.inputTokens(), input.outputTokens(), input.costMinor(), input.latencyMs(),
-                input.finishReason(), status, errorDetail);
+                input.inputTokens(), input.outputTokens(), input.costMinor(), input.costMicros(),
+                input.latencyMs(), input.finishReason(), status, errorDetail);
                 """));
             // Build base row + set typed voRequest/voResponse via the field SPI.
             w.line(VALUE_OBJECT_FQN + " row = " + ROW_BUILDER_FQN + ".buildLlmCallRow(traceMo, effective);");

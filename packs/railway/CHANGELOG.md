@@ -5,8 +5,14 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 ## [0.2.0] (preview)
 
 - **New: `rollback.sh`.** `bash rollback.sh <environment> [<version, commit or id> | --list] [--service <service>]` uses Railway's own rollback,
-  which starts the older image with the variables it had. With no name it takes the release before the running one whose latest
-  start did not fail. It has not yet been run on Railway.
+  which starts the older image with the variables it had. With no name it takes the release before the running one that was
+  healthy and whose latest deployment did not fail; `--list` offers only releases that were healthy (running, sleeping, or removed without `meta.failedReason`).
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+- **Fixed: `deploy.sh --first` with a `region` and apply errors.** When Railway creates a new database in its default region first and fails the multi-region apply, `deploy.sh --first` moves only databases it just created in that run (never an existing database) and prints Railway's own `environmentPatches` error on a failed apply. Tested against stand-ins; not yet re-run on Railway.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+- **Fixed: `control.sh start` after `stop` and `control.sh restart` hang.** `start` and `restart` bring back the release that last came up, never an older one: after `stop`, `start` uses `deploymentRollback` on the newest healthy release instead of `railway redeploy` (which finds no deployment after `railway down`); a crashed or sleeping release is redeployed itself (`railway redeploy` when newest, or `deploymentRedeploy` by id when a newer failed deployment sits ahead of it); `restart` puts a time limit (`RESTART_TIMEOUT`, default 30 s) on `railway restart` (or calls `deploymentRestart` by id when a newer failed deployment sits ahead of the running one) and then checks the health page and prints what it found. Tested against stand-ins; not yet re-run on Railway.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+- **Fixed: `provision.sh` prints the last `railway ssh` error** when waiting for a database connection times out.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 - **A public service with no host name in the settings gets Railway's own free address.** `deploy.sh` asks for it, prints it and
   checks the health page there; `doctor.sh` and `control.sh status` do too. The plan does not call it a difference.
@@ -16,6 +22,9 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   set on Railway, and names it. See [an app that gets its own keys](../../docs/features/deployments.md#an-app-that-gets-its-own-keys).
   A project that does not set it gets the same files as before.
 - **New: the scripts can read keys from a private file**, with `"reader": "file"` on an `env-file` store.
+- **Fixed: `sync-secrets.sh <environment> --dry-run` says what the real run does.** It now reads the private file as the real run does, and says which keys
+  would be copied, which optional ones are not set and skipped, and at which missing one the run would stop. Before, it said of a key that was not set that it would be copied.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 
 ## [0.1.0] (preview)
 

@@ -28,7 +28,7 @@ the [compatibility policy](../compatibility-policy.md), which stands as written.
 | Systems vocabulary: `organization.*`, `system.*`, `app.*`, `build.*`, `resource.*`, `role.*`, `grant.*`, `credential.*`, `source.document`, `source.search`, `api.eventing`, `api.batch`, and the `credentials` setting | experimental | [Compatibility policy](../compatibility-policy.md), ADR-0070 |
 | Deployment on Cloudflare (`@metaobjectsdev/pack-cloudflare`) | stable; apps of a downstream consumer run on it | [Generate a deployment](deployments.md) |
 | Deployment with Docker Compose and systemd (`pack-compose`, `pack-systemd`) | stable; a real app was deployed, updated and rolled back with the published packages | [Generate a deployment](deployments.md#what-has-been-proven) |
-| Deployment on Railway (`pack-railway`) | preview; generated and checked, not yet run on Railway | [Generate a deployment](deployments.md#what-has-been-proven) |
+| Deployment on Railway (`pack-railway`) | preview; a real app was deployed, updated and rolled back on Railway with packs built from the main branch | [Generate a deployment](deployments.md#what-has-been-proven) |
 | Terraform for AWS (`pack-terraform-aws`) | preview; checked by Terraform with a mocked AWS, never run on a real account, not on npm yet | [its README](../../packs/terraform-aws/README.md), ADR-0077 |
 | Packs `@metaobjectsdev/pack-delivery` and `pack-config` | stable, each with its own version; every deployment pack uses them | [`packs/`](../../packs/README.md), ADR-0069 |
 | Pack `@metaobjectsdev/pack-files` | preview, with its own version | [`packs/`](../../packs/README.md), ADR-0069 |

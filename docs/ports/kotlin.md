@@ -44,7 +44,7 @@ Create `pom.xml`:
   <artifactId>kotlin-blog-demo</artifactId>
   <version>1.0.0</version>
   <properties>
-    <metaobjects.version>8.4.0</metaobjects.version>
+    <metaobjects.version>8.4.1</metaobjects.version>
     <kotlin.version>2.0.21</kotlin.version>
     <spring-boot.version>3.3.5</spring-boot.version>
     <exposed.version>0.55.0</exposed.version>
@@ -319,7 +319,7 @@ your own `<groupId>`, `<artifactId>` and `<version>`:
 ```xml
 <!-- pom.xml -->
 <properties>
-  <metaobjects.version>8.4.0</metaobjects.version>
+  <metaobjects.version>8.4.1</metaobjects.version>
   <kotlin.version>2.0.21</kotlin.version>
   <spring-boot.version>3.3.5</spring-boot.version>
   <exposed.version>0.55.0</exposed.version>
@@ -1082,8 +1082,8 @@ Pass the full model name (`package::Entity`) so the row matches generated rows.
 
 ### Reading timings: the `timers` library
 
-Declare `timers` under `<loader><libraries>` in `pom.xml` (the Maven plugin ignores `"libraries"`
-in `.metaobjects/config.json`) to add the `metaobjects::timers`
+Add `"libraries": ["timers"]` in `.metaobjects/config.json` (or declare `timers` under
+`<loader><libraries>` in `pom.xml`) to add the `metaobjects::timers`
 read surface (`TimerQuestion`, `TimerRow`, and `GET /timers` on `api.operational` `Timers` with
 permission `timers.read`). It declares no tables and no new metadata words, and is independent of
 `"timers": { "generate": true }` — it works with hand-written `CallTimers.timed(...)` calls alone.

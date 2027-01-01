@@ -69,6 +69,7 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
 
     @Override
     protected List<EmittedFile> generate(MetaDataLoader loader) {
+        clearWarnings();
         TenancyRefusal.refuseDataAccess(this, loader);
         String runtime = getArg(ARG_RUNTIME_PACKAGE, RUNTIME_PACKAGE);
         fr019Config = Fr019SharedEnum.ProvidedEnumConfig.of(
@@ -76,7 +77,7 @@ public class SpringServiceGenerator extends FileEmittingGenerator {
         timersOn = TimersSettings.of(loader.getRoot()).generate();
         boolean guardRequired = ApiSettings.of(loader.getRoot()).isGuardRequired();
         Map<String, OperationWalk.Package> opPackages = new TreeMap<>();
-        for (OperationWalk.Package pkg : OperationWalk.packagesOf(loader.getRoot())) {
+        for (OperationWalk.Package pkg : OperationWalk.packagesOf(loader.getRoot(), this::warn)) {
             opPackages.put(pkg.pkg(), pkg);
         }
         Map<String, Set<String>> crudByPackage = guardRequired
