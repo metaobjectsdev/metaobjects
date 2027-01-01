@@ -44,7 +44,7 @@ by exactly one release.
       the cut lands. `agent-context/skills/metaobjects-authoring/SKILL.md` carries one today for
       the Kotlin builder (#365) — flip it to the shipped version and regenerate
       `fixtures/agent-context-conformance/` in the same commit.
-- [ ] `.github/workflows/publish-*.yml` — **no version edits by design.** All four
+- [ ] `.github/workflows/publish-*.yml` — **no version edits by design.** All five
       publish workflows read the version from the committed manifest
       (`package.json` / pom / `Directory.Build.props` / `pyproject.toml`), so none
       hardcodes one. Re-check only if someone adds a version string back; the
@@ -124,11 +124,13 @@ not an edit. Confirm rather than change:
       release had made false. Read this release's user-visible `CHANGELOG.md` entries
       against `www/index.html` — "What fails the build", "Who it's for", "Using it with
       the ORM you have" — and the help-section gaps list. A stale claim becomes a PR on
-      the site repo, which merges only on a maintainer's word, because a merge redeploys.
+      the site repo. A merge redeploys, so it needs the owner's word: open the PR before the
+      publish and name it when you ask for the yes, so that the one yes covers both.
 - [ ] Preview exactly what a deploy would render, without touching the site checkout:
       `bun run site:preview --site <site-repo>/www --strict`.
 - Deploys automatically via `.github/workflows/deploy.yml` on push to the default branch.
-  **A push IS a deploy** — there is no staging.
+  **A push IS a deploy** — there is no staging. A release starts the same workflow by itself
+  (`scripts/publish-release.mjs`), after the `v` tag.
 
 ### `metaobjectsdev/metaobjects.com` → **metaobjects.com** (Eleventy → Cloudflare Pages)
 

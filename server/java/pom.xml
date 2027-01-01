@@ -525,8 +525,8 @@
             <configuration>
               <publishingServerId>central</publishingServerId>
               <!-- Owner decision 2026-12-23: no auto-publish. A deploy UPLOADS the signed bundle
-                   and waits until Central has VALIDATED it, then stops: the owner presses
-                   Publish on the deployment in the Central Portal (docs/RELEASING.md, Maven).
+                   and waits until Central has VALIDATED it, then stops. On the owner's
+                   yes, scripts/publish-release.mjs publishes the deployment (docs/RELEASING.md).
                    `waitUntil: published` requires autoPublish, so it moves to `validated`. -->
               <autoPublish>false</autoPublish>
               <waitUntil>validated</waitUntil>

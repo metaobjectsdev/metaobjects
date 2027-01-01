@@ -21,6 +21,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { YES_FLAG } from "./lib/owner-yes.mjs";
 import { publishSet } from "./publish-set.mjs";
 
 const REPO = fileURLToPath(new URL("..", import.meta.url));
@@ -287,7 +288,7 @@ export async function stage(dir, opts = {}) {
   }
   if (actionable > 0) {
     console.log(`\nOne command per package — there is no batch approve; each \`npm stage approve\` prompts for 2FA.`);
-    console.log(`After every package is approved and live:  bun run release ${version} --finalize`);
+    console.log(`After every package is approved and live:  bun run release ${version} --finalize ${YES_FLAG} ${version}`);
   }
   return plan;
 }

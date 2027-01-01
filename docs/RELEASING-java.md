@@ -7,8 +7,8 @@ reactor at `server/java/`, 2026-05-27)._
 
 [`docs/RELEASING.md`](RELEASING.md) is TS / npm — different tooling, auth,
 and gotchas. Each language ecosystem gets its own guide per the policy
-documented there. Java tags are independent from TS (`v7.0.0` for Java; TS
-is on a separate `0.x` track).
+documented there. A Java release is tagged `java-v<maven-version>`, by the
+release command.
 
 **After any release, walk [`RELEASING-docs-checklist.md`](RELEASING-docs-checklist.md)** —
 it lists every doc + website (this repo, metaobjects.dev, metaobjects.com) whose version
@@ -128,8 +128,7 @@ The reactor's `release` profile uses:
 Confirm `main` is at the tip you want to release from, and run the full
 reactor test suite — it should be green. (The `provider-extension-*`
 conformance failures that the 7.0.0 release worked around with
-`-DskipTests` were fixed during 7.1.0 prep; the deploy now runs the full
-test gate — see step 5.)
+`-DskipTests` were fixed during 7.1.0 prep.)
 
 ### 2. Bump versions across the tree
 
@@ -179,28 +178,28 @@ All 13 publishable modules should reach SUCCESS with the full test suite green. 
 `install` to the checkout-private `server/java/.m2/repository`, so it no longer reaches the shared
 `~/.m2`; an explicit `-Dmaven.repo.local=` still overrides that.
 
-### 4. Tag the release
+### 4. Publish the release
+
+On the owner's yes ([RELEASING.md](RELEASING.md#the-owners-yes)), run the release command. For
+Maven Central alone:
 
 ```bash
-git tag -a v7.X.Y -m "metaobjects Java 7.X.Y — <one-line summary>"
-git push origin v7.X.Y
+node scripts/publish-release.mjs <npm-version> --owner-yes <npm-version> --only maven
 ```
 
-### 5. Deploy to Central Portal
+It starts `publish-java.yml`, which does the upload, publishes that run's deployment and pushes
+`java-v7.X.Y`. Do not tag by hand. A local `mvn deploy` is not part of a release: the command
+publishes only the deployment its workflow run names, so a local upload stays unpublished at
+Central.
 
-```bash
-cd server/java
-mvn clean deploy -P release -DperformRelease=true
-```
+### 5. What the workflow deploys
 
-The deploy runs the full reactor test suite — no `-DskipTests`. (The
-provider-extension failures the 7.0.0 release skipped tests to avoid were
-fixed in 7.1.0 prep.) A test failure aborts the build before any artifact
-is published, which is the safe failure mode.
+`publish-java.yml` runs `mvn -B -Prelease deploy -DskipTests`. The tests are not run again: the
+workflow first checks that they are green for this commit (`scripts/check-release-ci.mjs`).
 
-What the command does:
+What the deploy does:
 
-- Activates the `release` profile (triggered by `-DperformRelease=true`).
+- Activates the `release` profile (`-Prelease`).
 - Includes all 13 reactor modules (no `-pl` exclusions needed since
   archetype/examples are out of `<modules>`).
 - Generates javadoc + sources jars for each module. **Kotlin modules use
@@ -214,14 +213,13 @@ What the command does:
   **not live yet**.
 
 Wall time: typically 1–3 min for the build + a few minutes waiting on Central's
-validation. **Once `BUILD SUCCESS` prints, the bundle is uploaded and validated —
-NOT live.** The owner presses **Publish** on the deployment in the Sonatype Central
-Portal (`https://central.sonatype.com/`); only then are the artifacts live
-and irreversible. `scripts/finish-release.mjs` runs after that.
+validation. **A successful run means the bundle is uploaded and validated —
+NOT live.** `scripts/publish-release.mjs` then publishes the deployment; only then
+are the artifacts live and irreversible.
 
 ### 6. Verify on Central
 
-After the owner has pressed Publish on the validated deployment:
+`scripts/publish-release.mjs` waits for this by itself. To look by hand:
 
 ```bash
 curl -s https://repo.maven.apache.org/maven2/com/metaobjects/metaobjects-metadata/maven-metadata.xml \
@@ -276,20 +274,18 @@ deploy from the consolidated reactor:
 - **`-DskipTests` is no longer needed (fixed in 7.1.0).** The
   `provider-extension-*` conformance failures the 7.0.0 release skipped
   tests to avoid were greened during 7.1.0 prep, and the 7.1.0 deploy ran
-  the full reactor test suite clean. Releases now run the full test gate
-  at deploy time.
+  the full reactor test suite clean.
 
 - **`autoPublish: false` is the standing configuration now** (owner decision 2026-12-23).
-  `mvn deploy` uploads the signed bundle and stops at validated; going live is the owner
-  pressing Publish on the deployment in the Central Portal — a review window before the
-  irreversible step. (History: while `autoPublish: true` was in place, artifacts went LIVE
+  `mvn deploy` uploads the signed bundle and stops at validated; `scripts/publish-release.mjs` publishes the deployment on the owner's yes, so
+  the workflow alone can never make anything public. (History: while `autoPublish: true` was in place, artifacts went LIVE
   right after `BUILD SUCCESS` and could not be deleted; the old "temporarily flip
   `autoPublish` to `false` for a review window" recipe in this file is what became the
   permanent configuration.)
 
 - **Central reads from `repo.maven.apache.org` shortly after publish.** The plugin now waits
   only for `validated`, so the post-deploy `curl` verification (step 6) can answer 404 for a
-  few minutes AFTER the owner pressed Publish — wait, then verify. (With the old
+  few minutes after the deployment is published — wait, then verify. (With the old
   `waitUntil: published` the plugin blocked until the artifacts were visible there, so the
   curl returned 200 immediately.) If you skip `waitUntil`, you'd need to wait a few minutes
   before verifying.

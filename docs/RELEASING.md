@@ -1,35 +1,19 @@
 # Releasing MetaObjects
 
-> **Who runs releases: the owner approves the release; the workflows publish with no stored npm token.**
-> npm is ending direct publishing with tokens that bypass 2FA (target January 2027, per its
-> [2026-07-31 changelog](https://github.blog/changelog/2026-07-31-restricting-npm-bypass-2fa-granular-access-tokens/)).
-> Locations:
+> **Who runs releases: the owner gives one yes to a named version; an agent does everything else.**
+> After the yes, one command publishes to every registry, tags, writes the GitHub release and
+> deploys the website. See [The owner's yes](#the-owners-yes). Where each registry is published from:
 > - **npm** → `.github/workflows/publish-npm.yml` with npm trusted publishing (no stored token,
->   provenance on every package). `bun run release <version>` bumps, checks, commits and pushes,
->   then STOPS and prints the manual start commands for `publish-npm.yml` on that commit: first
->   with `-f dry_run=true`, then with `-f dry_run=false`. The workflow has no tag trigger, so
->   pushing a tag publishes nothing. `bun run release <version> --finalize` is the separate
->   second command once npm is live: it checks the set is live, publishes the Rust crates, and
->   smoke-tests. Fallback when the workflow cannot run: `bun run release <version> --stage`
->   packs with bun and uploads with `npm stage publish`, then the owner approves each staged
->   package with `npm stage approve <stage-id>` (2FA, one per package, in dependency order).
->   Never use both routes for the same version.
-> - **PyPI** → the `publish-python.yml` workflow with OIDC trusted publishing (no stored token
->   in the publish path; the protected `pypi` environment puts the upload behind an owner
->   approval in the Actions UI). Push a `python-v<version>` tag. Do not also `uv publish` by
->   hand — see the PyPI procedure.
-> - **Maven Central** → a deploy (push a `java-v<maven-version>` tag, `publish-java.yml` signs
->   and deploys from repo secrets; or locally `~/.m2/settings.xml` (server ids `central` +
->   `gpg-credentials`) + the local GPG signing key and `mvn -Prelease deploy` from
->   `server/java`) UPLOADS the signed bundle and STOPS at validated: `autoPublish` is `false`
->   and `waitUntil` is `validated`, so the owner presses **Publish** on the deployment in the
->   Sonatype Central Portal before anything is live. `finish-release` runs after that.
->   One route per version, never both.
-> - **NuGet** → keyless OIDC via the `publish-csharp.yml` workflow: `gh workflow run
->   publish-csharp.yml` (or push a `csharp-v<version>` tag).
-> - **crates.io** → `bun run release <version> --finalize` publishes the four Rust crates after
->   the npm packages are approved and live, with the token `cargo login` stores. See
+>   provenance on every package).
+> - **crates.io** → `cargo publish` on this computer, with a token from the owner's key store. See
 >   [Releasing the Rust crates to crates.io](#releasing-the-rust-crates-to-cratesio).
+> - **PyPI** → `.github/workflows/publish-python.yml` with OIDC trusted publishing, in the protected
+>   `pypi` environment.
+> - **NuGet** → `.github/workflows/publish-csharp.yml` with keyless OIDC.
+> - **Maven Central** → `.github/workflows/publish-java.yml` signs and uploads, and stops when
+>   Central has validated the upload. The release command then publishes that deployment.
+>
+> No tag publishes anything, and no workflow publishes without the owner's yes.
 >
 > Run network commands via the sandbox-disabled shell. **Publish what changed; converge the
 > number when you do (standing policy since 0.24.5, replacing the version-parity rule of
@@ -44,6 +28,64 @@
 > `expected-registry.json` / `metamodelVersion` **forces all five**, because that is the
 > cross-port contract — whatever the release's level, so a vocabulary-adding PATCH publishes
 > all five too (ADR-0035 Amendment 5). The rest of this doc is the per-registry procedure.
+
+## The owner's yes
+
+A release needs one thing from the owner: a yes that names the exact version. Only the owner gives
+it. The agent that runs the release passes it on and never makes one up. A yes to `1.5.0` covers
+`1.5.0` in every registry the release goes to (Maven Central's `8.5.0` and PyPI's spelling of a
+candidate included) and nothing else. The owner may give it before the work starts or when
+everything is ready; it is given once.
+
+**Before the publish** (nothing here is public in a registry):
+
+1. Step 0 below, then `bun run release <version>`: it bumps npm and the crates, builds, checks,
+   commits and pushes, and stops.
+2. Commit and push the rest: the PyPI, NuGet and Maven Central versions, `bun run site:payload`, the
+   llms files and the guides ([checklist](RELEASING-docs-checklist.md) §A).
+3. Ask every gate: `bun scripts/finish-release.mjs <version> --check`. Add `--sat-out pypi,nuget`
+   for the registries that stay behind.
+
+**The publish**, one command:
+
+```bash
+node scripts/publish-release.mjs <version> --owner-yes <version>     # IRREVERSIBLE; same --sat-out as above
+```
+
+It checks the yes before anything else, runs the gates again, and then, in this order:
+
+| Step | What it does |
+|---|---|
+| npm | starts `publish-npm.yml` as a rehearsal, then for real, and waits until every package is live |
+| crates.io | `release.mjs --finalize`: publishes the crates that are part of the cut, and tests a clean install from npm |
+| PyPI, NuGet | starts each workflow, approves the `pypi` environment, and waits until the version is live |
+| Maven Central | starts `publish-java.yml`, publishes the deployment Central validated, and waits until every artifact is live. It stops with Central's own message if validation failed |
+| tags | `rust-v`, `python-v`, `csharp-v` and `java-v` as each registry is live, and `v<version>` last (golden rule 7) |
+| GitHub release, website | the release with this version's CHANGELOG section, then the site's deploy workflow |
+| check | `release-verify.mjs` reads every registry once more |
+
+Merge nothing to the branch until it is done. If it stops, correct what it names and run the same
+command again: it asks each registry what is live and goes on from there. One registry that ships
+alone: add `--only pypi`, `--only nuget` or `--only maven`. Packs: [Releasing a pack](#releasing-a-pack).
+
+**What holds the rule.** Each workflow and script that makes something public checks the yes itself
+(`scripts/lib/owner-yes.mjs`), so starting one of them directly needs it too, and a missing or wrong
+one stops it before it sends anything. `scripts/publish-release.test.ts` rehearses the whole path,
+with and without the yes, against made-up registries.
+
+**The logins it uses** are the ones this computer already has: `gh auth login` (it must be the
+required reviewer of the `pypi` environment), the `central` server in `~/.m2/settings.xml`, which
+the script reads when it needs it and never prints or copies, and a crates.io token. cargo takes that
+token from `cargo login` or from `CARGO_REGISTRY_TOKEN`. It is in the owner's key store under the
+name `CRATES_IO_TOKEN`; when `cargo login` stored nothing, the agent runs the command through the
+key store, so that the token is only in the environment of that one command:
+
+```bash
+<key store's run command> -- sh -c 'CARGO_REGISTRY_TOKEN="$CRATES_IO_TOKEN" exec node scripts/publish-release.mjs <version> --owner-yes <version>'
+```
+
+Nobody has to log in again for it. `node scripts/release-verify.mjs --preflight`, run the same way,
+says whether all three are there.
 
 ## Step 0 (all registries): scan for unmerged work before you cut
 
@@ -101,7 +143,7 @@ gh workflow run local-ci.yml --ref <branch> -f tier=full
 ```
 
 **The publish workflows make the same check** before they build anything
-(`scripts/check-release-ci.mjs`), on a tag push and on a manual run. `local-ci` must be green on the
+(`scripts/check-release-ci.mjs`). `local-ci` must be green on the
 commit being published. The version commits a release adds have no finished run of their own, so a
 green parent also counts, for up to three commits, when every commit after it changes only:
 
@@ -109,9 +151,7 @@ green parent also counts, for up to three commits, when every commit after it ch
 - `CHANGELOG.md`, `changelog.d/` and `examples/showcase/site-payload.json`
 
 Any other change, a merge commit, or a failed run on the commit itself is refused. Then dispatch a
-full run on that commit as above, wait for it to pass, and re-run the publish workflow. A publish you
-type by hand (`uv publish`, `mvn deploy`) skips this check, so run
-`node scripts/check-release-ci.mjs` yourself first.
+full run on that commit as above, wait for it to pass, and run the publish command again.
 
 **The eject pending list (1.1.0).** 1.1.0 does not ship while
 `fixtures/generator-registry-conformance/registry.json` has an entry in `eject.pending`
@@ -119,14 +159,6 @@ type by hand (`uv publish`, `mvn deploy`) skips this check, so run
 its preflight), `scripts/finish-release.mjs` (gate 0, before the tag) and the four publish
 workflows (the step after checkout) refuse a version with no prerelease suffix while the list
 holds an entry. A release candidate (`1.1.0-rc.3`, or `1.1.0rc3` on PyPI) is allowed.
-
-A publish you type by hand passes through none of those, so run the gate yourself as the
-command before it. This document has it before both: the PyPI fallback `uv publish` and the local
-`mvn -Prelease deploy`. It exits non-zero on a refusal:
-
-```
-node scripts/eject-release-gate.mjs <version>    # the version that registry is about to receive
-```
 
 To clear it for a final release: close the gaps and delete their entries. There is no other
 step. Each port's eject-contract test fails on a gap that is not listed, so an entry cannot be
@@ -144,12 +176,6 @@ because a lane did not run, dispatch a full run and wait for it to pass:
 gh workflow run local-ci.yml --ref <branch> -f tier=full
 ```
 
-Before a publish you type by hand, run it yourself, beside the eject gate:
-
-```
-node scripts/answers-release-gate.mjs <version>
-```
-
 **Why this is step 0 and not a nicety:** `0.21.1` shipped *without* a `timestampMode` fix that was
 already written and sitting on an unmerged branch. Because versions are immutable on all five
 registries, the only correction was a full coordinated `0.21.2` within the hour — four publishes, an
@@ -161,7 +187,7 @@ existed. The single shared patch number makes an omission cost four publishes, n
 How to publish the `@metaobjectsdev/*` TypeScript packages. Read the **Golden rules** first —
 each one cost a broken/burned release to learn.
 
-> **After any release, walk [`RELEASING-docs-checklist.md`](RELEASING-docs-checklist.md)** —
+> **With every release, before the publish, walk [`RELEASING-docs-checklist.md`](RELEASING-docs-checklist.md)** —
 > it lists every doc + website (this repo, metaobjects.dev, metaobjects.com) whose version
 > references must be refreshed. A version bump is not done until that list is walked.
 
@@ -225,18 +251,13 @@ Amendment 2). Its last published version is 1.2.3, and it stays on the registry.
    package directory ships the literal string `"workspace:*"` and breaks every consumer. Both
    `.github/workflows/publish-npm.yml` and `scripts/release.mjs --stage` pack with bun and hand
    npm the finished files (`scripts/npm-tarballs.mjs`), because only bun resolves `workspace:*`.
-   Publishing runs through trusted publishing in `publish-npm.yml` (default) or `npm stage publish`
-   (`--stage` fallback), never a direct local `npm publish` / `bun publish` with a bypass-2FA token.
+   Publishing runs through trusted publishing in `publish-npm.yml`, never a direct local
+   `npm publish` / `bun publish` with a bypass-2FA token.
 
-1b. **Fallback staging is not publishing; the owner's approval is.** Under `--stage`,
-   `npm stage publish` uploads a package
-   to the registry in a state that is NOT available for public access, and never prompts for 2FA
-   (that is the point). Nothing is installable until the owner runs `npm stage approve <stage-id>`
-   — one command per staged id, each prompting for 2FA; there is no batch approve (verified against
-   the npm 11.21.3 CLI: `approve` takes exactly one `<stage-id>`). A staged package that must not
-   go out is withdrawn with `npm stage reject <stage-id>`, also 2FA-gated. `scripts/release.mjs`
-   never runs approve or reject; it prints the staged ids and the approve commands and stops. See
-   [Prerequisites](#prerequisites) and [Procedure §3](#3-promote-to-latest).
+1b. **Staging (`release.mjs --stage`) is an emergency route, not part of a release.** It exists for
+   the day `publish-npm.yml` cannot run. npm makes the owner approve every staged package with 2FA,
+   one at a time, and no script can do that, so it breaks the rule of one yes. Ask the owner before
+   using it, and never use it for a version the workflow has started to publish.
 
 2. **After ANY version bump, move the versions in the lockfile too:
    `node scripts/lock-versions.mjs && bun install --frozen-lockfile`.** bun
@@ -293,14 +314,13 @@ Amendment 2). Its last published version is 1.2.3, and it stays on the registry.
    displayed a coordinate yet.
 
    So `release.mjs` pushes the branch it runs on (`main`, or a `release/<major>.<minor>`
-   maintenance branch — see the maintenance-branch section below) and **stops**. After the
-   ports are bumped, committed,
-   pushed and tagged (`python-v*`, `csharp-v*`, `java-v<npm major + 7>.*` — `java-v8.*` at the
-   1.0 cut, NOT `java-v7.*`), run:
+   maintenance branch — see the maintenance-branch section below) and **stops**. The ports are
+   then bumped, committed and pushed, and `publish-release.mjs` makes the tag when every
+   registry is live, by running:
 
    ```bash
-   bun scripts/finish-release.mjs <version>            # gates, then tags and pushes
-   bun scripts/finish-release.mjs <version> --check    # gates only
+   bun scripts/finish-release.mjs <version> --owner-yes <version>    # gates, then tags and pushes
+   bun scripts/finish-release.mjs <version> --check                  # gates only
    ```
 
    It refuses to tag a tree that does not state the release: a dirty or unpushed tree, a
@@ -319,9 +339,8 @@ Amendment 2). Its last published version is 1.2.3, and it stays on the registry.
    releases the build files on main may be older than the guides, because the guides name the
    version people can install today while the manifests wait for the next release cut.
 
-   **The tag does not trigger the site.** After `finish-release` has pushed the tag, dispatch
-   the website repository's **Deploy to GitHub Pages** workflow by hand (the previous releases
-   did the same); until you do, the site keeps stating the previous release.
+   **The tag does not trigger the site.** `publish-release.mjs` starts the website repository's
+   **Deploy to GitHub Pages** workflow after the tag and waits for it.
 
    A registry that genuinely **sat out** the release under publish-what-changed is declared
    (`--sat-out pypi,nuget`) rather than guessed — guessing "sat out" ships the stale number,
@@ -547,9 +566,8 @@ files before it promotes that section. To write a release section by hand ahead 
   plus the pack workspaces under `packs/*/typescript` (ADR-0069), which
   [release on their own](#releasing-a-pack) — no core release publishes anything from either). This is what makes `workspace:*`
   resolve uniformly at publish time — don't move it.
-- **npm trusted publishing (default route, `publish-npm.yml`).** `publish-npm.yml` has no
-  tag trigger; it is started manually on the pushed release commit (`dry_run=true`, then
-  `dry_run=false`). It checks GitHub's identity token for that workflow file instead of a stored
+- **npm trusted publishing (`publish-npm.yml`).** `publish-release.mjs` starts it on the pushed
+  release commit. npm checks GitHub's identity token for that workflow file instead of a stored
   token, and adds provenance. No local npm login is needed for `bun run release <version>`. The
   one-time registration needs an owner of the `metaobjectsdev` org, with an interactive login and
   2FA:
@@ -567,10 +585,9 @@ files before it promotes that section. To write a release section by hand ahead 
   - Renaming `publish-npm.yml` or the repository breaks publishing until every package is
     registered again. The workflow must run on a GitHub-hosted runner.
   - A trusted publisher can only be registered on a package that EXISTS, so the workflow cannot
-    publish a brand-new name — stage it (`--stage`, which creates new packages) or publish it
-    once from an interactive `npm login`. The script does the first of these itself: it stages an
-    empty `0.0.1` of a name npm does not have, and registers it.
-- **An npm with `npm stage`, and a login — only for the `--stage` fallback.** When `--stage` is
+    publish a brand-new name. The script creates it: it stages an empty `0.0.1` of a name npm does
+    not have, and registers it. This is one-time owner setup for a new name, done before the yes.
+- **An npm with `npm stage`, and a login — only for the emergency route (`--stage`).** When `--stage` is
   passed, `scripts/release.mjs` probes for the command (`npm stage --help`) and checks `npm whoami`
   in its preflight, before the version bump is committed. **Any token type stages** — a Granular
   token with or without bypass, a session token — because `npm stage publish` never prompts for
@@ -582,13 +599,9 @@ files before it promotes that section. To write a release section by hand ahead 
   reports (the scripts treat anything but an explicit `rejected` as occupying the version — the
   safe direction, since re-staging an occupied version fails loudly at the registry).
 
-- **`NPM_TOKEN`** (Infisical `deploy`/`dev`, and the repository secret) is **used by nothing in
-  this repo anymore**: the staging route needs no token, the dist-tag script authenticates as the
-  logged-in owner, and `--npm-token` is gone. npm removes direct publishing from bypass-2FA tokens
-  around January 2027
-  ([changelog](https://github.blog/changelog/2026-07-31-restricting-npm-bypass-2fa-granular-access-tokens/)),
-  so the owner may delete the secret (and any `~/.npmrc` token entry) when convenient; until then
-  it is inert.
+- **No npm token.** The repository secret `NPM_TOKEN` is used by nothing here, and the owner may
+  delete it. npm removes direct publishing from bypass-2FA tokens around January 2027
+  ([changelog](https://github.blog/changelog/2026-07-31-restricting-npm-bypass-2fa-granular-access-tokens/)).
 
   > **Do NOT try to prove any credential with a write against a published package.** The
   > obvious probe — `npm dist-tag add … auth-probe` then `rm` — is **not reversible**: since
@@ -598,16 +611,8 @@ files before it promotes that section. To write a release section by hand ahead 
   > public package needing an interactive-2FA session to clear. It was tried on the 0.24.0
   > cut; don't repeat it.
   >
-  > Verify what can be verified read-only, and let the first staged package be the rest:
-  > ```bash
-  > node scripts/release-verify.mjs --preflight       # auth + scope, no writes
-  > ```
-  > `whoami` and `access list` are both READS, so neither proves write capability — the
-  > preflight says so rather than implying otherwise. **The tier-0 stage is the real
-  > probe**: `metadata` stages first, so a wrong credential fails there, before anything
-  > depends on it. `scripts/release.mjs` also runs `npm whoami` in phase 0, so a dead
-  > session is caught BEFORE the version bump is committed rather than after other
-  > registries have shipped irreversibly.
+  > Verify read-only instead: `node scripts/release-verify.mjs --preflight`. The rehearsal run of
+  > `publish-npm.yml` is the check before the real one.
 - Packing does **not** apply `publishConfig` field overrides (bin/main/exports) — bun's pack/publish
   honors only `access`/`tag` (oven-sh/bun#19205). So fields like `bin` must be correct at the top
   level, not swapped via `publishConfig`. The staged tarball is what `bun pm pack` produced, so a
@@ -664,8 +669,11 @@ An npm candidate is made by the publish workflow, from a commit on `main` as it 
 
 ```bash
 gh workflow run publish-npm.yml --ref main -f candidate=<version>-rc.N -f dry_run=true    # read the log
-gh workflow run publish-npm.yml --ref main -f candidate=<version>-rc.N -f dry_run=false   # IRREVERSIBLE
+gh workflow run publish-npm.yml --ref main -f candidate=<version>-rc.N -f dry_run=false \
+  -f owner_yes=<version>-rc.N                                                             # IRREVERSIBLE
 ```
+
+A candidate needs the owner's yes to its own number, as any version does.
 
 The pack job writes the version into its own copy of the lockstep packages
 (`scripts/npm-candidate.mjs`), then builds, checks and packs them. Nothing is committed or pushed.
@@ -675,13 +683,20 @@ package, and the real run needs `local-ci` green on the commit. Every package go
 **"Re-run failed jobs"**.
 
 `rc` and `next` differ because `rc` holds a candidate made from an uncommitted version, while
-`next` moves only with a version this repository commits (`bun run release <version>-rc.N`, which
-still works, with `--finalize` once it is live).
+`next` moves only with a candidate this repository commits (`bun run release <version>-rc.N`, which
+still works and prints its next commands).
 
-Note: after approving a **first-ever** publish of a brand-new package name, check
-`npm dist-tag ls <pkg>` — historically the first publish of a new name moved `latest` even when
-`--tag=next` was asked for; if it did, repoint `latest` at the previous stable after the smoke
-test (`node scripts/npm-dist-tag.mjs add <previous-version> latest`, §4).
+#### The `next` tag
+
+`next` names the last committed candidate and is not maintained between candidates. A release does
+not move it, and nobody is asked to: it may point at an old version, and nothing of ours reads it.
+Install `latest`, or `rc` for a candidate.
+
+It is left alone because npm gives no route to move it without the owner today. `npm dist-tag` from
+this computer asks for a one-time code from the owner's browser. npm lets a trusted-publishing
+workflow change dist-tags only where the package's trusted publisher has **Allow npm dist-tag**
+turned on, which is off by default and which only the owner can set, once per package
+([npm's documentation](https://docs.npmjs.com/trusted-publishers)).
 
 ### 2. Smoke-test the RC (rule 4)
 ```bash
@@ -746,17 +761,14 @@ are its check.
 
 ### 3. Promote to `latest`
 
-**Before you stage: run the FULL local CI on the release commit and confirm it is
+**Before the yes is used: run the FULL local CI on the release commit and confirm it is
 green.** Its `ts-slow` section carries the real-Postgres migrate gate. `scripts/release.mjs`
 also enforces a green `local-ci` on `HEAD` in Phase 0 (see "Green `local-ci` on `HEAD`" above).
-Approval is irreversible on all five registries, and the `v*` tag is pushed only at the very end,
-so even though Actions is on (since 2026-09-20), a tag-triggered `integration-tests` run could
-never be the pre-publish gate. This is the last gate that can precede the irreversible step,
-and it is the only one that runs before it, so the flagless script (all six ports, the
-reactor, the docker matrix) is what you run, not `--quick`. Run it on the commit you
-release from, after every fix for this release has merged. Only version commits may follow it: the
-npm release commit, then the PyPI/NuGet/Maven version commit that carries the `python-v`,
-`csharp-v` and `java-v` tags. The publish workflows refuse anything else.
+Publishing is irreversible on all five registries, and the `v*` tag is pushed only at the very end,
+so a tag-triggered `integration-tests` run can never be the pre-publish gate. Run the flagless
+script (all six ports, the reactor, the docker matrix), not `--quick`, on the commit you release
+from, after every fix for this release has merged. Only version commits may follow it: the npm
+release commit, then the PyPI/NuGet/Maven version commit. The publish workflows refuse anything else.
 
 ```bash
 scripts/ci-local.sh --strict-toolchains        # must end "LOCAL CI PASSED"
@@ -767,75 +779,27 @@ bun run release <version>
 ```
 
 It bumps the set, keeps the tested lock, builds, checks the packed files, asks for confirmation,
-commits, pushes the branch, and STOPS — **nothing is on npm yet.** It prints the manual start
-commands for `.github/workflows/publish-npm.yml` naming that exact commit:
+commits, pushes the branch, and STOPS — **nothing is on npm yet.** It prints what comes next:
+commit the other ports' versions, run `finish-release.mjs <version> --check`, and then the one
+publishing command of [The owner's yes](#the-owners-yes). If npm stops part way, run that command
+again: packages already on npm are skipped.
 
-1. Rehearse (`gh workflow run publish-npm.yml --ref <branch> -f dry_run=true`) and read the log.
-2. Publish (`gh workflow run publish-npm.yml --ref <branch> -f dry_run=false`, IRREVERSIBLE).
-   Merge nothing to `<branch>` until npm is live. If publishing stops part way, use GitHub's
-   **"Re-run failed jobs"**: it uploads the same packed files and skips packages already on npm.
-   Never use `--stage` for a version the workflow has started to publish.
-
-```bash
-bun run release <version> --finalize    # the SECOND command, once npm is live
-```
-
-`--finalize` is the only step that needs the packages to be public: it first checks every package
-in the set is **live** at the version (naming any that is missing and stopping), then publishes
-the Rust crates if this cut has them, then smoke-tests a clean external install. The `v<version>`
-tag is not cut here (golden rule 7).
-
-**Fallback when `publish-npm.yml` cannot run:** `bun run release <version> --stage` commits,
-pushes, and stages every package in tier order with `npm stage publish`, then stops and prints
-each `npm stage approve <stage-id>` command (2FA, one per package — no batch approve; reject
-with `npm stage reject <stage-id>`). If staging stops part way, re-run `bun run release <version>
---stage` (it skips what is already staged or live; `npm stage list` shows what awaits approval).
-Never dispatch `publish-npm.yml` for a version that `--stage` has already started.
-
-**The `v<version>` tag is cut LAST, by `scripts/finish-release.mjs`** — after PyPI, NuGet
-and Maven have been bumped, committed and published. See golden rule 7.
-
-**After the version propagation, check the site's prose.** The site injects version
+**Before you ask for the yes, check the site's prose.** The site injects version
 numbers but not claims; walk the "Diff the CHANGELOG against the homepage's prose claims"
 item in [`RELEASING-docs-checklist.md`](RELEASING-docs-checklist.md) §B.
 
-### 4. Cleanup
-```bash
-# deprecate any broken/superseded RCs
-npm deprecate '@metaobjectsdev/<pkg>@<bad-version>' "superseded; use <version>"
-```
+### 4. Old candidates and tags
 
-**Retire the RC's `next` tag by REPOINTING it, not by deleting it.** `npm dist-tag rm`
-returned `403 Forbidden - DELETE …/dist-tags/next` for every token this project held: the
-maintainer's local granular token AND the CI `NPM_TOKEN` that used to publish the set, with `--otp`
-making no difference to either — so the registry was not asking for a second factor. It is npm's
-2026-07-31 restriction: a bypass-2FA token may still publish but may not change package access,
-and deleting a dist-tag is package access. Measured across all 14 packages on 2026-09-10.
-
-`dist-tag add` is not restricted, so point `next` at the version you just promoted. That removes
-the prerelease install path, which is the actual harm; the tag continuing to exist alongside an
-identical `latest` is cosmetic.
-
-Use the local script, which does the whole set at once from your own npm login (the set and its
-order come from `scripts/publish-set.mjs`, never a list maintained in the script):
-
-```bash
-node scripts/npm-dist-tag.mjs ls                      # report only — the default, no writes
-node scripts/npm-dist-tag.mjs add <version> next      # repoint `next` at the version just promoted
-node scripts/npm-dist-tag.mjs rm <tag>                # remove `tag` — may still 403 (see above)
-```
-
-This replaces the deleted `npm-dist-tag.yml` workflow: with staged publishing no token is needed
-to publish, and a dist-tag write should carry the owner's own 2FA session, not a stored secret.
-If `rm` is refused, repoint with `add` — the remedy that works.
-
-Then verify: `npm dist-tag ls @metaobjectsdev/<pkg>` — authoritative, where `npm view` is
-CDN-cached and lags right after publish.
+Nothing to do. A release leaves old candidates and the `next` tag as they are: see
+[The `next` tag](#the-next-tag). `node scripts/npm-dist-tag.mjs ls` shows every dist-tag and writes
+nothing. A candidate that is broken enough to warn about can be deprecated
+(`npm deprecate '@metaobjectsdev/<pkg>@<version>' "<reason>"`). npm asks the owner for a one-time
+code for that, so it is the owner's choice and never part of a release.
 
 ### 5. Record the export-surface baseline
 
-Once the release is on every registry it went to, record what they published as the baseline the
-next release's public names are compared with, and commit it:
+Once the release is on every registry it went to, the agent that runs it records what they published as the baseline the
+next release's public names are compared with, and commits it:
 
 ```bash
 node scripts/export-surface/record-published.mjs <version>
@@ -866,8 +830,8 @@ accept `release/<major>.<minor>` as well as `main` (the rule is
   cutting; the Phase 0 gate refuses until that run succeeds (see "Green `local-ci` on `HEAD`" above).
 
 Every other gate is unchanged. Bump the PyPI/NuGet/Maven manifests, run `bun run site:payload`,
-commit and push on the maintenance branch, and push the `python-v*` / `csharp-v*` / `java-v*`
-tags from it, exactly as on `main`.
+commit and push on the maintenance branch, and run the publish command from it, exactly as on
+`main`. A line cut before 1.5 keeps its own older scripts and guide.
 
 **The site follows the newest tag.** The website deploys from the newest `vN.N.N` release tag
 (rule 7), wherever it was cut. A patch tag on a maintenance branch therefore becomes what
@@ -932,8 +896,8 @@ publishes it. Test builds go to the private registry first
 
 ### Releasing a pack
 
-npm only, by `publish-packs.yml` (trusted publishing, no stored token). Pushing a tag publishes
-nothing.
+npm only, by `publish-packs.yml` (trusted publishing, no stored token). Steps 1 and 2 come before
+the yes.
 
 1. **Bump and merge.** For each pack that goes out: the version in `packs/<name>/pack.json` and in
    `packs/<name>/typescript/package.json`, and its section in `packs/<name>/CHANGELOG.md`. A pack
@@ -953,19 +917,18 @@ nothing.
    `0.0.1` of each new name, which nobody can install. **Never approve that staged version.** A name
    registered earlier keeps its registration, and the script names it under `NOT registered`, because
    npm takes one per package.
-3. **Dry run on the merged commit.** Actions → `publish-packs` → Run workflow, with `dry_run`
-   ticked, or `gh workflow run publish-packs.yml -f dry_run=true`. It builds and packs, installs the
-   result beside the lowest core release the packs accept, generates and verifies each worked
-   example, and rehearses the upload.
-4. **Publish.** The same with `dry_run` unticked (`-f dry_run=false`). It refuses a commit whose
-   `local-ci` run is not green. A run that stops half-way can be started again: a version npm already
-   has is skipped.
-5. **Look, then tag.** `npm view @metaobjectsdev/pack-<name> dist-tags` must say `latest` is the new
-   version. `bun scripts/pack-core-floor-test.mjs --all --registry https://registry.npmjs.org`
-   installs what npm serves and generates with it. Then `node scripts/pack-release.mjs tag` prints the
-   tag command of each live version; push those tags.
+3. **Publish**, on the owner's yes to exactly these packs and versions:
 
-**If npm refuses to register a publisher for a name that has only a staged version**, publish that
+   ```bash
+   node scripts/publish-release.mjs files@0.2.0,setup@0.3.1 --owner-yes files@0.2.0,setup@0.3.1
+   ```
+
+   It refuses a list that is not what `plan` shows. It runs `publish-packs.yml` as a rehearsal
+   (builds and packs, installs the result beside the lowest core release the packs accept, generates
+   and verifies each worked example), then for real, waits until npm serves every pack, and pushes
+   the `pack-<name>-v<version>` tags. Started again after a stop, it goes on from there.
+
+**If npm refuses to register a publisher for a name that has only a staged version**, the owner publishes that
 name once by hand: `node scripts/pack-release.mjs pack <dir>` on the merged commit, then
 `npm publish <dir>/<file>.tgz --access public` from an interactive login, in the order
 `<dir>/packages.json` lists them; then run the script of step 2. Such a version carries no
@@ -998,14 +961,13 @@ per-package `PackageId`/`Title`/`Description` live in each `.csproj`. Test/integ
 ## How we publish: Trusted Publishing (OIDC)
 
 The workflow [`.github/workflows/publish-csharp.yml`](../.github/workflows/publish-csharp.yml) packs
-the four projects, exchanges a GitHub OIDC token for a short-lived (~1 hour) nuget.org key via
+the five projects, exchanges a GitHub OIDC token for a short-lived (~1 hour) nuget.org key via
 `NuGet/login@v1`, then `dotnet nuget push`es.
 
 **A NuGet publish fundamentally needs Actions for its OIDC exchange — there is no local
 stand-in.** That is why Actions was re-enabled on 2026-09-20 after four days off: with it
-disabled, NuGet simply cannot be published. Trigger it manually
-(**Actions → publish-csharp → Run workflow**, with an optional version override) or by
-pushing a `csharp-v*` tag once it fires again.
+disabled, NuGet simply cannot be published. `publish-release.mjs` starts it. Started by itself, it
+needs the owner's yes as an input, and takes an optional version override.
 
 ### One-time nuget.org setup
 
@@ -1050,7 +1012,7 @@ lock the repo/owner IDs against resurrection attacks.)
 
 1. **Pick the publish commit on the branch the release is cut from** (`main`, or the
    `release/<major>.<minor>` maintenance branch for a patch — the workflow publishes the
-   COMMITTED `<Version>`, so the tag must name that branch's tree). Ensure
+   COMMITTED `<Version>`). Ensure
    the packaging config + `publish-csharp.yml` are on it. Set `<Version>` in `Directory.Build.props`.
 2. **Validate locally** (catches immutable-version mistakes before they're permanent):
    ```bash
@@ -1069,35 +1031,34 @@ lock the repo/owner IDs against resurrection attacks.)
    dotnet tool install --global --add-source /tmp/mo-nupkg MetaObjects.Cli && dotnet meta --help
    ```
 3. **Run persistence conformance** if the runtime/codegen changed: `scripts/integration-test.sh csharp`.
-4. **Publish:** GitHub → **Actions → publish-csharp → Run workflow** (or push a `csharp-v<version>` tag).
-   This is the one registry that CANNOT be published locally — see "How we publish" above.
-5. **Verify** on nuget.org: all five packages listed (`MetaObjects.AspNetCore` is a new package id from 1.3.0: check its first push landed) and **owned by the `metaobjects` org**
-   (indexing/validation takes a few minutes).
+4. **Publish** with the release, on [the owner's yes](#the-owners-yes). NuGet alone:
+   `node scripts/publish-release.mjs <version> --owner-yes <version> --only nuget`. It waits until
+   nuget.org serves all five packages, and pushes `csharp-v<version>`.
 
 # Releasing the Python package to PyPI
 
-How to publish the **`metaobjects`** Python package to PyPI: push a `python-v<version>` tag and
-the workflow publishes it with **OIDC trusted publishing** — no API token in the publish path,
-and the protected `pypi` environment puts the upload behind an owner approval in the Actions UI.
-PyPI publishing here runs only through that workflow — there is no local stand-in. Note
-`publish-python.yml` takes no version override, so it publishes the COMMITTED version: in the RC
-dance, do not fire it for a pre-release you have not committed.
+How to publish the **`metaobjects`** Python package to PyPI: the workflow publishes it with **OIDC
+trusted publishing**, with no API token. PyPI publishing runs only through that workflow. Note
+`publish-python.yml` takes no version override, so it publishes the COMMITTED version: do not start
+it for a pre-release you have not committed.
 
 ## What gets published
 
 One package, `metaobjects` (version in [`server/python/pyproject.toml`](../server/python/pyproject.toml)),
 as an **sdist + a universal `py3-none-any` wheel** (pure Python).
 
-## How we publish: a tag-triggered workflow (OIDC trusted publishing)
+## How we publish: a workflow (OIDC trusted publishing)
 
 The workflow [`.github/workflows/publish-python.yml`](../.github/workflows/publish-python.yml)
 builds with `uv` in a `build` job and publishes via `pypa/gh-action-pypi-publish` in a separate
 `publish` job — the only job with `id-token: write` and `environment: pypi`, so the job that
 builds cannot publish. PyPI verifies the OIDC token the job mints against the registered
 publisher; no `password:` is set (an explicit password is what DISABLES trusted publishing — the
-action logs "an explicit password was also set, disabling Trusted Publishing" when one is). Trigger
-it with a `python-v*` tag or manually (**Actions → publish-python → Run workflow**). With a
-required reviewer on the `pypi` environment, the upload waits for the owner in the Actions UI.
+action logs "an explicit password was also set, disabling Trusted Publishing" when one is).
+
+The `pypi` environment has a required reviewer, so the upload waits for an approval.
+`publish-release.mjs` gives it with this computer's GitHub login, on the owner's yes; nobody opens
+the Actions page. The reviewer stays set, because it still stops a run that somebody else starts.
 
 ### Owner setup — one-time, BEFORE the first OIDC run
 
@@ -1123,9 +1084,7 @@ required reviewer on the `pypi` environment, the upload waits for the owner in t
 (The initial `0.9.0` was published from a local `uv publish`; `1.0.1` and `1.0.4` shipped through
 the token route, [#36](https://github.com/metaobjectsdev/metaobjects/issues/36).)
 
-**Keep the `PYPI_API_TOKEN` repo secret until the first OIDC publish has worked.** The workflow
-no longer reads it; it stays as the credential for the documented local fallback below. Once one
-OIDC publish has succeeded, the owner may delete the secret (and the Infisical copy).
+The repository secret `PYPI_API_TOKEN` is read by nothing, and the owner may delete it.
 
 ## Gotchas (the non-obvious ones)
 
@@ -1148,15 +1107,9 @@ OIDC publish has succeeded, the owner may delete the secret (and the Infisical c
    rm -rf dist && uv build --out-dir dist        # must produce BOTH .tar.gz and .whl
    uvx twine check dist/*                         # metadata + README render
    ```
-3. **Publish — push the tag:** `git tag -a python-v<version> -m "…" && git push origin
-   python-v<version>`. **Do not ALSO publish by hand.** The `1.0.3` cut ran a local
-   `uv publish` and then pushed the tag, so the workflow went red with `400 File already
-   exists` on a release that had shipped — a red run that reads exactly like a failed publish.
-   The local route is the fallback only when the workflow cannot run. Run
-   `node scripts/eject-release-gate.mjs <version>` from the repository root first (it must exit
-   0; the workflow runs the same gate), then `node scripts/check-release-ci.mjs` and
-   `node scripts/answers-release-gate.mjs <version>`, then `UV_PUBLISH_TOKEN=<a PyPI API token> uv publish
-   dist/*` from `server/python`, and then do not push a `python-v*` tag for that version.
+3. **Publish** with the release, on [the owner's yes](#the-owners-yes). PyPI alone:
+   `node scripts/publish-release.mjs <version> --owner-yes <version> --only pypi`. It waits until
+   PyPI serves the version, and pushes `python-v<version>`.
 4. **Verify:** `curl -s https://pypi.org/pypi/metaobjects/json | python3 -c "import sys,json;print(json.load(sys.stdin)['info']['version'])"`.
 
 # Releasing the Rust crates to crates.io
@@ -1173,8 +1126,7 @@ Amendment 3) ship to crates.io on the shared `<M>.<m>.<p>` line, from one worksp
 | `metaobjects-cli` | the `cargo-meta` binary (`cargo meta`) |
 
 **`scripts/release.mjs --finalize` publishes them; there is no separate procedure.** The crates
-publish in the `--finalize` step — the second command, run after the owner approved the staged npm
-packages and they are live — not in the staging command. The rules it applies
+publish in the `--finalize` step, which `publish-release.mjs` runs when the npm packages are live. The rules it applies
 live in [`scripts/lib/rust-release.mjs`](../scripts/lib/rust-release.mjs) and are tested by
 `scripts/test-rust-release.mjs` (the `gates` lane runs it):
 
@@ -1194,18 +1146,16 @@ live in [`scripts/lib/rust-release.mjs`](../scripts/lib/rust-release.mjs) and ar
    with our own crates unpacked fresh and their stale builds cleared, so each crate packages and
    builds against its siblings' tarballs and a crate that builds only from a path in the checkout
    fails before the confirm.
-5. **Publish**, in `--finalize` after npm is live and approved: `cargo publish -p <crate>` in dependency order (`metaobjects`,
+5. **Publish**, in `--finalize` after npm is live: `cargo publish -p <crate>` in dependency order (`metaobjects`,
    `metaobjects-render`, `metaobjects-codegen`, `metaobjects-cli`). cargo waits for each crate
    to reach the index before it returns, so the next one resolves it.
-6. **Tag** `rust-v<version>` with the other ports' tags, before `finish-release.mjs`. The next
-   cut compares against it.
+6. **Tag** `rust-v<version>`, made by `publish-release.mjs`. The next cut compares against it.
 
 The generated prompt crates name `metaobjects-render` by this release's major and minor
 (`metaobjects_render::REQUIREMENT`), so code generated by 1.3.x needs a 1.3 or later render
 crate and never resolves to an older one.
 
-**Nothing is published without the owner's go.** That holds for crates.io as for every
-registry. A crate name is reserved only by publishing it, and the CLI's package name is
+A crate name is reserved only by publishing it, and the CLI's package name is
 `metaobjects-cli` because `cargo-meta` is held by an unrelated crate.
 
 # Releasing the Java/Kotlin modules to Maven Central
@@ -1238,29 +1188,21 @@ versioned on its own major line — npm major + 7, so `7.x` while npm was `0.x` 
    Then assert the excluded modules are in sync: `scripts/check-pom-versions.sh`
    (also enforced on every push by `.githooks/pre-push` and by `scripts/ci-local.sh`).
 2. **Validate locally:** `cd server/java && mvn -q clean verify -DskipTests` (or with tests / `scripts/integration-test.sh java` if runtime changed). Use `verify`, not `install`: a reactor build needs no installed artifacts ([RELEASING-java.md](RELEASING-java.md#3-local-smoke-build)). A hand-run `install` in `server/java` lands in the checkout-private `server/java/.m2/repository`, not the shared `~/.m2`.
-3. **Deploy — ONE of two routes, never both** (a second deploy of a published version fails
-   with `Component … already exists`): push a `java-v<maven-version>` tag, and
-   `publish-java.yml` runs the deploy below in CI with the signing secrets (how `8.0.4`
-   shipped; it takes no version override, so it deploys the COMMITTED version — do not fire
-   it for an uncommitted pre-release); or run
-   `node scripts/eject-release-gate.mjs <maven-version>` from the repository root (it must exit
-   0; the workflow runs the same gate), `node scripts/check-release-ci.mjs` and
-   `node scripts/answers-release-gate.mjs <maven-version>`, and then `mvn -Prelease deploy` from `server/java`.
-   The `central-publishing-maven-plugin`
-   (`<publishingServerId>central</publishingServerId>`, `<autoPublish>false</autoPublish>`,
-   `<waitUntil>validated</waitUntil>`) uploads the signed bundle and waits until Central has
-   **validated** it — then STOPS. **The artifacts are NOT live yet.** Auth + the GPG
-   passphrase come from `~/.m2/settings.xml` (server ids `central` + `gpg-credentials`); the GPG
-   secret key must be present (`gpg --list-secret-keys`). The release profile activates GPG signing
-   + the javadoc/sources jars Central requires.
+3. **Publish** with the release, on [the owner's yes](#the-owners-yes). Maven Central alone:
+   `node scripts/publish-release.mjs <npm-version> --owner-yes <npm-version> --only maven`.
 
-   **The owner presses Publish.** In the Sonatype Central Portal
-   (`https://central.sonatype.com/` → the deployment for this version) the owner reviews the
-   validated bundle and presses **Publish**; only then do the modules go live on Central. This is
-   the deliberate review window that `autoPublish: false` buys (owner decision 2026-12-23). Do not
-   run `scripts/finish-release.mjs` until after that — it gates the `v<version>` tag on the
-   coordinates actually shipped, and Maven is one of them.
-4. **Verify:** after the owner publishes, the modules appear at `https://central.sonatype.com/` / `https://repo1.maven.org/maven2/com/metaobjects/` (indexing takes minutes).
+   It has two halves, so that no workflow can make anything public by itself:
+   - `publish-java.yml` signs the bundle and uploads it. The `central-publishing-maven-plugin`
+     (`<autoPublish>false</autoPublish>`, `<waitUntil>validated</waitUntil>`) waits until Central has
+     **validated** it, then stops. **Nothing is live yet.**
+   - `publish-release.mjs` reads the deployment's id from that run's log, asks Central for its
+     state, publishes it through Central's publisher API, and waits until all 14 artifacts answer on
+     Maven Central. If Central rejected the upload, it stops and prints Central's reasons, and
+     nothing is public. It signs in with the `central` server of `~/.m2/settings.xml`.
+
+   It pushes `java-v<maven-version>` when they are live.
+4. **Verify:** `node scripts/release-verify.mjs <npm-version>` asks for every artifact; the release
+   command runs it at its end.
 
 > Gotchas: Maven Central versions are immutable (like the others); `groupId` ownership is already
 > verified for `com.metaobjects`; a missing GPG key or expired Central token fails the deploy with
@@ -1268,8 +1210,7 @@ versioned on its own major line — npm major + 7, so `7.x` while npm was `0.x` 
 >
 > **`central-publishing-maven-plugin 0.6.0` crashes COSMETICALLY** (`UnrecognizedPropertyException:
 > "warnings"` while parsing Sonatype's response) — `mvn` exits non-zero, but the bundle DID upload.
-> (That incident predates `autoPublish: false`, so the modules also went live on its own; today a
-> deploy that reaches validation still needs the owner to press Publish.) Do **not** blindly re-run
+> (That incident predates `autoPublish: false`, so the modules also went live on their own.) Do **not** blindly re-run
 > (versions are immutable) — first VERIFY:
 > ```bash
 > for m in metadata om omdb-ktx render codegen-spring spring-boot-starter; do

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Verify a coordinated release across ALL FOUR registries — and check that publishing is
+// Verify a coordinated release across its registries — and check that publishing is
 // possible BEFORE anything irreversible happens.
 //
 //   node scripts/release-verify.mjs --preflight        # can we publish at all?
@@ -22,8 +22,12 @@ import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { homedir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { mavenVersion } from "./maven-coordinate.mjs";
 import { publishSet } from "./publish-set.mjs";
+import { centralLogin } from "./lib/maven-central.mjs";
+import { hasCargoToken } from "./lib/rust-release.mjs";
+import { NUGET_PACKAGES, mavenArtifacts, mavenUrl, nugetUrl, pypiUrl } from "./lib/registries.mjs";
 
 const args = process.argv.slice(2);
 const VERSION = args.find((a) => /^\d+\.\d+\.\d+(-rc\.\d+)?$/.test(a));
@@ -59,11 +63,11 @@ const EXPECTED_TAG = IS_RC ? "next" : "latest";
 // ── which registries this cut actually published ───────────────────────────────────────
 // Since 0.24.5 a registry publishes ONLY when it has a changed product file, and adopts the
 // then-current shared `minor.patch` when it does (docs/RELEASING.md). So "PyPI does not have
-// 0.24.7" is the CORRECT state for a cut PyPI sat out — verifying all four unconditionally
+// 0.24.7" is the CORRECT state for a cut PyPI sat out — verifying all of them unconditionally
 // would report a red ✗ for a port behaving exactly as the rule requires, and a gate that
 // fails on correct behaviour is one people learn to run with their eyes closed.
 //
-// Default stays ALL FOUR: a coordinated cut (any `expected-registry.json` / metamodelVersion
+// Default stays ALL OF THEM: a coordinated cut (any `expected-registry.json` / metamodelVersion
 // move) publishes everywhere, and defaulting to "everything" means forgetting the flag
 // over-checks rather than under-checks. Under-checking is the silent half.
 const ALL_REGISTRIES = ["npm", "pypi", "nuget", "maven"];
@@ -82,9 +86,7 @@ if (unknownRegistries.length) {
 // The npm set is the one the release published, read from scripts/publish-set.mjs, never a
 // third list kept here: this one had to be edited by hand when ai-runtime left the set.
 const NPM_PKGS = publishSet().set.map((p) => p.short);
-const NUGET_PKGS = ["metaobjects", "metaobjects.render", "metaobjects.codegen", "metaobjects.cli"];
-const MVN_MODULES = ["metadata", "om", "omdb", "render", "codegen-spring", "codegen-kotlin",
-  "metadata-ktx", "maven-plugin", "spring-boot-starter"];
+const MVN_ARTIFACTS = mavenArtifacts(fileURLToPath(new URL("..", import.meta.url)));
 
 let failures = 0;
 const g = (m) => console.log(`  \x1b[32m✓\x1b[0m ${m}`);
@@ -94,29 +96,16 @@ const out = (c) => execSync(c, { encoding: "utf8" }).trim();
 const head = async (url) => (await fetch(url, { method: "HEAD" })).status;
 
 // ── preflight: can we publish, and is the credential alive? ─────────────────────────
-// Read-only by design. The npm route is staged publishing: `npm stage publish` needs a login
-// with write access but never 2FA (the owner's approval supplies it), so there is no token
-// TYPE to prove anymore — a wrong credential fails at the first staged package, and the
-// tier-0 stage (metadata) is the real probe. Never probe with a write against a published
-// package.
-async function preflight() {
+// The logins scripts/publish-release.mjs uses, read-only. npm, PyPI and NuGet need none of ours:
+// their workflows publish with GitHub's identity. Never probe a credential with a write against a
+// published package.
+function preflight() {
   console.log("\n── preflight ──\n");
-  try { g(`npm auth: ${out("npm whoami")}`); }
-  catch {
-    r("npm is NOT logged in (`npm whoami` failed)");
-    console.log("      Run `npm login` — staging uploads need a login with write access to");
-    console.log("      @metaobjectsdev, even though they never prompt for 2FA.");
-    return;
-  }
-  try {
-    const n = out("npm access list packages @metaobjectsdev").split("\n").filter(Boolean).length;
-    g(`npm scope access: ${n} packages visible`);
-  } catch { w("could not list scope access (the session may lack the read grant)"); }
-  w("write capability cannot be proven without a write. Do NOT probe with `npm dist-tag add` on a");
-  w("published package — a bypass-2FA token can add a tag and CANNOT delete it (403 since");
-  w("2026-07-31). The tier-0 stage is the real probe: `metadata` stages first, so a wrong");
-  w("credential fails there, before anything depends on it, and `release.mjs` stages in tier");
-  w("order for exactly that reason.");
+  try { execSync("gh auth status", { stdio: "ignore" }); g("GitHub: logged in"); }
+  catch { r("GitHub: not logged in — run `gh auth login`"); }
+  if (hasCargoToken()) g("crates.io: a token is stored"); else r("crates.io: no token — pass it as CARGO_REGISTRY_TOKEN (docs/RELEASING.md, \"The owner's yes\")");
+  try { centralLogin(); g("Maven Central: a login is stored"); }
+  catch (e) { r(`Maven Central: ${e.message}`); }
 }
 
 // ── per-registry verification (all read-only) ──────────────────────────────────────────
@@ -139,28 +128,23 @@ async function verifyNpm() {
     ? g(`cli ${EXPECTED_TAG} = ${VERSION}`)
     : r(`cli ${EXPECTED_TAG} = ${tags[EXPECTED_TAG] ?? "(unset)"}`);
   if (IS_RC && tags.latest === VERSION) r(`cli latest = ${VERSION} — an RC must not be latest`);
-  // Stray tags are release residue: a stale `next` from an RC line, or a leftover probe.
-  // Reported, never changed here. Deletion is not available to us at all: `dist-tag rm` 403s
-  // for the local token AND the CI publish token (npm's bypass-2FA package-access rule), so
-  // the remedy is to REPOINT the tag at the current release, which `dist-tag add` still does.
-  // `latest` is never residue — during an RC cut it correctly still points at the previous
-  // STABLE release, so flagging it would report the normal state of every RC as a problem.
-  const expected = new Set([EXPECTED_TAG, "latest"]);
+  // `next` and `rc` stay on the last candidate that used them, and nobody moves them between
+  // candidates (docs/RELEASING.md, "The `next` tag"). Any other tag is a leftover: reported only.
+  const expected = new Set(["latest", "next", "rc"]);
   const stray = Object.keys(tags).filter((t) => !expected.has(t));
-  if (stray.length) w(`extra dist-tags on cli: ${stray.map((t) => `${t}=${tags[t]}`).join(", ")}`
-    + "  → repoint via `node scripts/npm-dist-tag.mjs add <version> <tag>`; `rm` may 403 for token credentials");
+  if (stray.length) w(`extra dist-tags on cli: ${stray.map((t) => `${t}=${tags[t]}`).join(", ")}`);
 }
 
 async function verifyPypi() {
   console.log(`\n── PyPI @ ${PYPI_VERSION} ──\n`);
-  const s = await head(`https://pypi.org/pypi/metaobjects/${PYPI_VERSION}/json`);
+  const s = await head(pypiUrl(PYPI_VERSION));
   s === 200 ? g(`metaobjects ${PYPI_VERSION}`) : r(`metaobjects ${PYPI_VERSION} → HTTP ${s}`);
 }
 
 async function verifyNuget() {
   console.log(`\n── NuGet @ ${VERSION} ──\n`);
-  for (const p of NUGET_PKGS) {
-    const s = await head(`https://api.nuget.org/v3-flatcontainer/${p}/${VERSION}/${p}.${VERSION}.nupkg`);
+  for (const p of NUGET_PACKAGES) {
+    const s = await head(nugetUrl(p, VERSION));
     // nuget.org validation/indexing lags the push by minutes — a 404 shortly after a
     // publish is not yet a failure, so it warns rather than fails.
     s === 200 ? g(p) : w(`${p} → HTTP ${s} (indexing can lag ~10-30min after push)`);
@@ -169,10 +153,9 @@ async function verifyNuget() {
 
 async function verifyMaven() {
   console.log(`\n── Maven Central @ ${MVN} ──\n`);
-  for (const m of MVN_MODULES) {
-    const s = await head(
-      `https://repo1.maven.org/maven2/com/metaobjects/metaobjects-${m}/${MVN}/metaobjects-${m}-${MVN}.pom`);
-    s === 200 ? g(`metaobjects-${m}`) : r(`metaobjects-${m} → HTTP ${s}`);
+  for (const a of MVN_ARTIFACTS) {
+    const s = await head(mavenUrl(a, MVN));
+    s === 200 ? g(a) : r(`${a} → HTTP ${s}`);
   }
 }
 

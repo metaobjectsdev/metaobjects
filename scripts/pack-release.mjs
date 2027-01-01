@@ -4,16 +4,16 @@
  * and this never touches a core package: it reads `packs/` only.
  *
  *   node scripts/pack-release.mjs plan         # which packs go out, in order, and which do not
+ *   node scripts/pack-release.mjs yes <list>   # does the owner's yes name exactly that plan?
  *   node scripts/pack-release.mjs pack <dir>   # build and pack those, and write <dir>/packages.json
  *   node scripts/pack-release.mjs names        # every published pack's npm name, in order
- *   node scripts/pack-release.mjs tag          # after the publish: print the tag of each live version
  *
  * `node scripts/npm-tarballs.mjs publish <dir>` uploads what `pack` made. `.github/workflows/
  * publish-packs.yml` runs both. A pack goes out when `pack.json` says `publish: true` and its
  * version is newer than its last `pack-<name>-v<X.Y.Z>` tag, so each pack keeps its own line and a
- * run releases only what was bumped. `tag` pushes nothing.
+ * run releases only what was bumped. `node scripts/publish-release.mjs <list> --owner-yes <list>`
+ * starts that workflow on the owner's yes, waits for npm and pushes the tags.
  */
-import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -98,28 +98,22 @@ async function pack(outDir) {
   }
 }
 
-async function tag() {
-  const sha = execFileSync("git", ["-C", REPO_ROOT, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-  const tags = [];
-  for (const name of plan()) {
-    const { manifest, pkg } = readPack(name);
-    const res = await fetch(`https://registry.npmjs.org/${pkg.name.replace("/", "%2f")}/${manifest.version}`, { signal: AbortSignal.timeout(15_000) });
-    if (res.status !== 200) throw new Error(`${pkg.name}@${manifest.version} is not on npm (HTTP ${res.status}), so it gets no tag`);
-    tags.push(`pack-${name}-v${manifest.version}`);
-  }
-  console.log(`\nAll of them are on npm. HEAD is ${sha}; it must be the commit the publish run shows.`);
-  for (const t of tags) console.log(`git tag ${t} ${sha}`);
-  console.log(`git push origin ${tags.join(" ")}`);
+/** Refuse unless `yes` lists exactly the packs the plan releases. @param {string} yes `files@0.2.0,setup@0.3.1` */
+function requireYes(yes) {
+  const sorted = (/** @type {string[]} */ list) => [...list].sort().join(",");
+  const planned = sorted(plan().map((name) => `${name}@${readPack(name).manifest.version}`));
+  if (sorted(yes.split(",")) === planned) return console.log(`✓ the owner's yes names ${planned}, what this releases`);
+  throw new Error(`this would release ${planned}, but ${yes ? `the owner's yes names ${yes}` : "it has no yes from the owner"}. Nothing was published.`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const [mode, dir] = process.argv.slice(2);
   try {
     if (mode === "plan" && dir === undefined) plan();
+    else if (mode === "yes") requireYes(dir ?? "");
     else if (mode === "pack" && dir !== undefined) await pack(resolve(dir));
     else if (mode === "names" && dir === undefined) for (const n of publishedPacks()) console.log(readPack(n).pkg.name);
-    else if (mode === "tag" && dir === undefined) await tag();
-    else throw new Error("usage: pack-release.mjs plan | pack <dir> | names | tag");
+    else throw new Error("usage: pack-release.mjs plan | yes <list> | pack <dir> | names");
   } catch (e) {
     console.error(`✗ ${e instanceof Error ? e.message : String(e)}`);
     process.exit(1);

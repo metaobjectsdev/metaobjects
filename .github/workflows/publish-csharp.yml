@@ -1,6 +1,6 @@
 name: publish-csharp
 
-# Publishes the four C# packages to nuget.org via Trusted Publishing (OIDC) —
+# Publishes the five C# packages to nuget.org via Trusted Publishing (OIDC) —
 # no long-lived API key. nuget.org mints a short-lived (1 hour) key at run time
 # after validating GitHub's OIDC token against the trusted-publishing policy
 # configured under the `metaobjects` org. See docs/RELEASING.md.
@@ -15,7 +15,8 @@ name: publish-csharp
 #   Environment:      (leave empty unless you uncomment `environment:` below)
 # And add a repo secret NUGET_USER = your nuget.org *username* (profile name, NOT email).
 #
-# Triggers: manual (workflow_dispatch) for controlled launch, or a csharp-v* tag.
+# Trigger: workflow_dispatch only, started by `scripts/publish-release.mjs` on the owner's yes.
+# Pushing a `csharp-v*` tag publishes nothing; the tag marks what was published.
 
 on:
   workflow_dispatch:
@@ -24,9 +25,10 @@ on:
         description: "Override package version (blank = use the version committed in server/csharp/Directory.Build.props)"
         required: false
         default: ""
-  push:
-    tags:
-      - 'csharp-v*'
+      owner_yes:
+        description: "The owner's yes: the release version it names, as npm spells it (1.5.0, also for Java's 8.5.0)"
+        type: string
+        required: true
 
 jobs:
   publish:
@@ -43,6 +45,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 10   # the check below compares the version commits with their parents
+
+      # Nothing goes public without the owner's yes to exactly this version
+      # (docs/RELEASING.md, "The owner's yes").
+      - name: The owner's yes names this version
+        env:
+          OWNER_YES: ${{ inputs.owner_yes }}
+          VERSION_INPUT: ${{ github.event.inputs.version }}
+        run: node scripts/check-owner-yes.mjs csharp "$VERSION_INPUT"
 
       # The tag must name the version the manifest commits: these workflows publish the
       # manifest's version whatever tag started them (scripts/check-release-tag.mjs).
