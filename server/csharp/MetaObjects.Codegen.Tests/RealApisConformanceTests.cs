@@ -1,6 +1,6 @@
 // RealApisConformanceTests — C# lane of fixtures/real-apis-conformance:
 // loads the seven published vendor API models, generates (Names, Entity, DbContext,
-// FilterAllowlist), compiles with Roslyn, and verifies that adding calls-with-path-key.json
+// FilterAllowlist, RulesNames, ContractTypes, Service, ServiceRoutes), compiles with Roslyn, and verifies that adding calls-with-path-key.json
 // refuses exactly those calls by name with ERR_BINDING_PATH_MISMATCH.
 
 using System.Text.Json;
@@ -86,7 +86,8 @@ public class RealApisConformanceTests
         var loaded = new MetaDataLoader().Load([new InMemoryStringSource(File.ReadAllText(modelPath), id: "meta.vendor.json")]);
         Assert.Empty(loaded.Errors.Select(e => $"{e.Code}: {e.Message}"));
 
-        var config = new GenConfig { OutDir = "/unused", OutputLayout = OutputLayout.Package };
+        var config = PackageBindingResolver.WithDerivedHome(
+            new GenConfig { OutDir = "/unused", OutputLayout = OutputLayout.Package }, loaded.Root);
         var ctx = new GenContext
         {
             Entities = loaded.Root.Objects().Where(o => !o.IsReport()).ToList(),
@@ -102,6 +103,10 @@ public class RealApisConformanceTests
             files.AddRange(new EntityGenerator().Generate(ctx));
             files.AddRange(new DbContextGenerator().Generate(ctx));
             files.AddRange(new FilterAllowlistGenerator().Generate(ctx));
+            files.AddRange(new RulesNamesGenerator().Generate(ctx));
+            files.AddRange(new ContractTypesGenerator().Generate(ctx));
+            files.AddRange(new ServiceGenerator().Generate(ctx));
+            files.AddRange(new ServiceRoutesGenerator().Generate(ctx));
         }
         catch (Exception ex)
         {

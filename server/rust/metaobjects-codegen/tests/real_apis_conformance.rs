@@ -1,5 +1,6 @@
 //! Rust lane of `fixtures/real-apis-conformance`: loads the seven published
-//! vendor API models, generates (`entity` + `names`), runs `rustfmt --check`
+//! vendor API models, generates (`entity`, `names`, `rules-names`, `contract-types`,
+//! `repository`, `service`, `service-routes`), runs `rustfmt --check`
 //! and `cargo check`, and verifies that adding `calls-with-path-key.json`
 //! refuses exactly those calls by name with `ERR_BINDING_PATH_MISMATCH`.
 
@@ -14,7 +15,10 @@ use metaobjects::providers::core_providers;
 use metaobjects::registry::TypeRegistry;
 use metaobjects_codegen::engine::{RunOptions, run};
 use metaobjects_codegen::generator::Generator;
-use metaobjects_codegen::{EntityGenerator, ObjectNamesGenerator};
+use metaobjects_codegen::{
+    ContractTypesGenerator, EntityGenerator, ObjectNamesGenerator, RepositoryGenerator,
+    RulesNamesGenerator, ServiceGenerator, ServiceRoutesGenerator,
+};
 use serde_json::Value;
 
 const APIS: &[&str] = &[
@@ -23,7 +27,7 @@ const APIS: &[&str] = &[
 
 const LIST: (&str, &str) = (
     "metaobjects.config.json",
-    r#"{ "generators": ["entity", "names"] }"#,
+    r#"{ "generators": ["entity", "names", "rules-names", "contract-types", "repository", "service", "service-routes"] }"#,
 );
 
 fn corpus_dir() -> PathBuf {
@@ -176,8 +180,15 @@ fn vendor_models_load_generate_and_compile() {
 
         let mut opts = RunOptions::new(p.path());
         opts.out_dir = PathBuf::from("generated");
-        let generators: Vec<Box<dyn Generator>> =
-            vec![Box::new(EntityGenerator), Box::new(ObjectNamesGenerator)];
+        let generators: Vec<Box<dyn Generator>> = vec![
+            Box::new(EntityGenerator),
+            Box::new(ObjectNamesGenerator),
+            Box::new(RulesNamesGenerator),
+            Box::new(ContractTypesGenerator),
+            Box::new(RepositoryGenerator),
+            Box::new(ServiceGenerator),
+            Box::new(ServiceRoutesGenerator),
+        ];
 
         let mut found = Vec::new();
         match run(&opts, &generators) {

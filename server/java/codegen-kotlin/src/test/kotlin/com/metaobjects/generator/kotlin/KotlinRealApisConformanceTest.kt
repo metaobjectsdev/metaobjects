@@ -19,8 +19,8 @@ import kotlin.test.assertTrue
 
 /**
  * Kotlin lane of `fixtures/real-apis-conformance`: loads the seven published
- * vendor API models, generates (Names, Entity, ExposedTable, Repository), compiles
- * via `KotlinCompilation`, and verifies that adding `calls-with-path-key.json`
+ * vendor API models, generates (Names, Entity, ExposedTable, Repository, RulesNames,
+ * Service, ServiceRoutes), compiles via `KotlinCompilation`, and verifies that adding `calls-with-path-key.json`
  * refuses exactly those calls by name with `ERR_BINDING_PATH_MISMATCH`.
  */
 @OptIn(org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class)
@@ -106,6 +106,9 @@ class KotlinRealApisConformanceTest {
                     KotlinEntityGenerator().apply { setArgs(args); execute(loader) }
                     KotlinExposedTableGenerator().apply { setArgs(args); execute(loader) }
                     KotlinRepositoryGenerator().apply { setArgs(args); execute(loader) }
+                    KotlinRulesNamesGenerator().apply { setArgs(args); execute(loader) }
+                    KotlinServiceGenerator().apply { setArgs(args); execute(loader) }
+                    KotlinServiceRoutesGenerator().apply { setArgs(args); execute(loader) }
                 } catch (ex: Exception) {
                     found.add("${ex.javaClass.simpleName}: ${ex.message}")
                 }

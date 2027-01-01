@@ -1,5 +1,6 @@
 """Python lane of ``fixtures/real-apis-conformance``: loads the seven published
-vendor API models, generates (entity models, names), checks every emitted file
+vendor API models, generates (entity models, names, rules names, service, service
+routes), checks every emitted file
 with ruff (F821 / syntax) and imports every generated module, and checks that
 adding ``calls-with-path-key.json`` refuses exactly those calls by name with
 ``ERR_BINDING_PATH_MISMATCH``."""
@@ -19,6 +20,9 @@ from metaobjects import load_uris
 from metaobjects.codegen.config import GenConfig
 from metaobjects.codegen.generators.entity_model import entity_model
 from metaobjects.codegen.generators.names_generator import names_generator
+from metaobjects.codegen.generators.rules_names_generator import rules_names_generator
+from metaobjects.codegen.generators.service_generator import service_generator
+from metaobjects.codegen.generators.service_routes_generator import service_routes_generator
 from metaobjects.codegen.runner import run_gen
 
 CORPUS = Path(__file__).parents[4] / "fixtures" / "real-apis-conformance"
@@ -84,7 +88,13 @@ def test_vendor_model_loads_generates_and_compiles(api: str, tmp_path: Path) -> 
         run_gen(
             GenConfig(out_dir=str(out), output_layout="package"),
             loaded.root,
-            generators=[entity_model(), names_generator()],
+            generators=[
+                entity_model(),
+                names_generator(),
+                rules_names_generator(),
+                service_generator(),
+                service_routes_generator(),
+            ],
         )
     except Exception as exc:
         found.append(_normalize_error(f"{type(exc).__name__}: {exc}", out))

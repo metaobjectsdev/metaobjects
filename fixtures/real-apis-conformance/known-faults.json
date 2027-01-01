@@ -66,6 +66,12 @@
    "language": "python",
    "error": "import vendor.stripe.SetupIntent: ImportError: cannot import name 'ApiErrors' from partially initialized module 'vendor.stripe.ApiErrors' (most likely due to a circular import)",
    "note": "A circle of shapes (SetupIntent -> ApiErrors -> PaymentIntent -> ApiErrors) emits eager top-level imports, so importing fails with a circular import."
+  },
+  {
+   "api": "github",
+   "language": "rust",
+   "error": "rustfmt: vendor_github_contract is not formatted",
+   "note": "A long operation name makes the contract crate's error type alias longer than rustfmt allows on one line, and the generator does not wrap it."
   }
  ]
 }

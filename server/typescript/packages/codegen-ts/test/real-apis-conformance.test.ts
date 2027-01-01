@@ -3,7 +3,9 @@ import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 
 import { join, resolve } from "node:path";
 import ts from "typescript";
 import { InMemoryStringSource, MetaDataLoader } from "@metaobjectsdev/metadata";
-import { apiClientFile, contractTypes, plainContracts } from "../src/generators/index.js";
+import {
+  apiClientFile, contractTypes, plainContracts, rulesNamesFile, serviceFile, serviceRoutesFile,
+} from "../src/generators/index.js";
 import { defineConfig, runGen } from "../src/index.js";
 import { removeTree } from "../src/scratch-dir.js";
 import { COMPILE_TEST_TIMEOUT_MS } from "./compile-timeout.js";
@@ -32,6 +34,13 @@ setDefaultTimeout(COMPILE_TEST_TIMEOUT_MS);
 
 const CORPUS = resolve(import.meta.dir, "../../../../../fixtures/real-apis-conformance");
 const APIS = ["gmail", "calendar", "resend", "openai", "slack", "github", "stripe"] as const;
+
+// One copy of zod and fastify in the program, the one @metaobjectsdev/runtime-ts is typed against.
+const RUNTIME_TS_NM = resolve(import.meta.dir, "..", "node_modules", "@metaobjectsdev", "runtime-ts", "node_modules");
+const UNIFIED_PATHS: Record<string, string[]> = {
+  zod: [join(RUNTIME_TS_NM, "zod")],
+  fastify: [join(RUNTIME_TS_NM, "fastify")],
+};
 
 interface Fault { api: string; language: string; error: string; note: string }
 
@@ -94,7 +103,10 @@ describe("real-apis-conformance (TypeScript)", () => {
           config: defineConfig({
             outDir: dir, extStyle: "js", dialect: "postgres", outputLayout: "package",
             apiPrefix: "/api",
-            generators: [contractTypes(), apiClientFile(), plainContracts()],
+            generators: [
+              contractTypes(), apiClientFile(), plainContracts(),
+              rulesNamesFile(), serviceFile(), serviceRoutesFile(),
+            ],
           }),
           metadata: loaded.root,
           projectRoot: dir,
@@ -104,6 +116,7 @@ describe("real-apis-conformance (TypeScript)", () => {
         const program = ts.createProgram(files, {
           strict: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,
           moduleResolution: ts.ModuleResolutionKind.Bundler, skipLibCheck: true, noEmit: true,
+          baseUrl: resolve(import.meta.dir, ".."), paths: UNIFIED_PATHS,
         });
         const found = ts.getPreEmitDiagnostics(program)
           .map((d) => `TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`)

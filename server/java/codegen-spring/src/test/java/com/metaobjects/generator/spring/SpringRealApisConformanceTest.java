@@ -38,7 +38,8 @@ import static org.junit.Assert.assertTrue;
 
 /**
  * Java lane of {@code fixtures/real-apis-conformance}: loads the seven published
- * vendor API models, generates (ValueObject, Dto, Names), compiles with {@code javac},
+ * vendor API models, generates (ValueObject, Dto, Names, RulesNames, Service, ServiceRoutes),
+ * compiles with {@code javac},
  * and verifies that adding {@code calls-with-path-key.json} refuses exactly those calls
  * by name with {@code ERR_BINDING_PATH_MISMATCH}.
  */
@@ -152,6 +153,18 @@ public class SpringRealApisConformanceTest extends SharedRegistryTestBase {
                 SpringNamesGenerator namesGen = new SpringNamesGenerator();
                 namesGen.setArgs(Map.of("outputDir", srcDir.toString()));
                 namesGen.execute(loader);
+
+                SpringRulesNamesGenerator rulesNamesGen = new SpringRulesNamesGenerator();
+                rulesNamesGen.setArgs(Map.of("outputDir", srcDir.toString()));
+                rulesNamesGen.execute(loader);
+
+                SpringServiceGenerator serviceGen = new SpringServiceGenerator();
+                serviceGen.setArgs(Map.of("outputDir", srcDir.toString()));
+                serviceGen.execute(loader);
+
+                SpringServiceRoutesGenerator routesGen = new SpringServiceRoutesGenerator();
+                routesGen.setArgs(Map.of("outputDir", srcDir.toString()));
+                routesGen.execute(loader);
             } catch (Exception ex) {
                 found.add(ex.getClass().getSimpleName() + ": " + ex.getMessage());
             }
