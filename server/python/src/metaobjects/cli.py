@@ -1702,7 +1702,7 @@ def _cmd_init(args: argparse.Namespace) -> int:
 
     try:
         agent_created, agent_notes = run_agent_docs(
-            servers=["python"], clients=[], out=root, wire_root=not args.no_wire_root,
+            servers=[], clients=[], out=root, wire_root=not args.no_wire_root,
         )
     except (ShippedContextError, ParseError) as err:
         print(f"metaobjects init: agent context not written: {err}", file=sys.stderr)

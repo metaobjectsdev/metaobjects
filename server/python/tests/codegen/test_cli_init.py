@@ -144,3 +144,16 @@ def test_init_keeps_an_existing_root_agents_md_and_wires_the_import(tmp_path: Pa
     # A root AGENTS.md already exists: no further root file is created (as `meta init` does).
     assert not (tmp_path / "CLAUDE.md").exists()
     assert (tmp_path / ".metaobjects" / "AGENTS.md").is_file()
+
+
+def test_init_keeps_the_stack_an_earlier_agent_docs_run_recorded(tmp_path: Path) -> None:
+    # Oracle: init never destroys what a project already has, and `agent-docs` with no stack
+    # flags keeps the recorded stack.
+    assert main(["agent-docs", "--server", "java", "--client", "react", "--out", str(tmp_path)]) == 0
+    manifest = tmp_path / ".metaobjects" / ".agent-context.json"
+    skills = tmp_path / ".claude" / "skills"
+    recorded = json.loads(manifest.read_text(encoding="utf-8"))
+    files = sorted(p for p in skills.rglob("*") if p.is_file())
+    assert main(["init", "--root", str(tmp_path)]) == 0
+    assert json.loads(manifest.read_text(encoding="utf-8")) == recorded
+    assert sorted(p for p in skills.rglob("*") if p.is_file()) == files
