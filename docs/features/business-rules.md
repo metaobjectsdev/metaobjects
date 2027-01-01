@@ -462,8 +462,9 @@ writes `<Name>.ts`, it writes:
   relational source (a keyed sourceless entity, such as a remote API resource): the read schema and type (`<Entity>Schema`,
   `<Entity>`, a row as the store returns it), the create and update schemas with their validation
   (`<Entity>InsertSchema`, `<Entity>UpdateSchema`) and the typed `<Entity>Create` and
-  `<Entity>Patch`. A TPH subtype's read schema pins its discriminator, and a TPH base's read type
-  is the union of its subtypes';
+  `<Entity>Patch`. A keyed sourceless entity has no store row, so in place of the read schema and
+  type it gets the interface `<Entity>` (no `<Entity>Schema`). A TPH subtype's read schema pins its
+  discriminator, and a TPH base's read type is the union of its subtypes';
 - `<Projection>.contract.ts` for each projection: its read schema and type, and nothing a caller
   sends;
 - the value module of each value object those shapes or an operation reach, byte for byte the

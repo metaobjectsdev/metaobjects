@@ -1,7 +1,7 @@
 // The contract types layer (ADR-0067 §1, layer 1): the shapes a caller and a service exchange,
 // with no persistence mapping in them. Three kinds of module:
 //
-//   - `<Object>.contract.ts` — an entity's read shape (interface), its create and update schemas
+//   - `<Object>.contract.ts` — an entity's read shape, its create and update schemas
 //     with their validation, and the typed create and patch inputs; a projection's read shape;
 //   - `errors.contract.ts` — the wire error bodies of the REST contract and the enforcing shell;
 //   - `<pkg>/operations.contract.ts` — each declared operation's input, output and errors.
@@ -38,6 +38,7 @@ const union = (values: readonly string[]): string => values.map(str).join(" | ")
  * The text of `<Object>.contract.ts`. An entity gets its three shapes: the read schema and type (a
  * row as the store returns it: the key and every NOT NULL column present, a nullable one `null`),
  * the create and update schemas with their validation, and the typed create and patch inputs. A
+ * keyed sourceless entity's read shape is the value-object interface, with no read schema. A
  * projection gets its read schema and type. Every section is one the entity file already renders,
  * printed the way the entity file is printed, so a field reads and validates the same in both.
  */

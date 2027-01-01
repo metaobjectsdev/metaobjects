@@ -1280,7 +1280,8 @@ checks. See [Business rules](../features/business-rules.md#the-names-layer-types
 ### `*.contract.ts` — the contract types, with no persistence mapping
 
 `contractTypes()` (stable name `contract-types`) is the second rules layer of ADR-0067. It writes
-`<Entity>.contract.ts` (read, create and update shapes, as Zod schemas and their types),
+`<Entity>.contract.ts` (read, create and update shapes, as Zod schemas and their types; a keyed
+sourceless entity's read shape is an interface with no schema),
 `<Projection>.contract.ts` (the read shape), the value modules they reach (the entity generator's,
 byte for byte), `<pkg path>/operations.contract.ts` per package that declares operations (each
 operation's input, output and errors) and `errors.contract.ts` (the wire error bodies). Every module
@@ -1291,7 +1292,7 @@ and give it its own `target` to put the layer in a package the transport and cli
 ### `*.plain.ts` — contracts that need no package at run time (preview)
 
 `plainContracts()` (stable name `plain-contracts`) writes interfaces and `parse<Name>()` validators for
-the same objects, plus sourceless entities and discriminator bases, for a package that may not ship
+the same objects, plus sourceless entities with no primary identity and discriminator bases, for a package that may not ship
 `zod` or any other added dependency. The rules are the Zod contracts' rules. It is not scaffolded; add
 it to `generators` or `meta eject plain-contracts`. See
 [Business rules](../features/business-rules.md#contracts-with-no-run-time-dependency-typescript).

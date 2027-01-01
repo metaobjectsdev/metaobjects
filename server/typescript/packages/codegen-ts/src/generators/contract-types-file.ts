@@ -31,7 +31,7 @@ import {
  *
  * Writes, beside where the entity generator writes `<Name>.ts`:
  *   - `<Entity>.contract.ts` — the read schema and type, the create and update schemas, the typed
- *     create and patch inputs;
+ *     create and patch inputs (a keyed sourceless entity: an interface, no read schema);
  *   - `<Projection>.contract.ts` — the read schema and type;
  *   - `<Value>.ts` for each value object the contract reaches — the entity generator's value
  *     module byte for byte, so when both run the two emissions collapse into one file;

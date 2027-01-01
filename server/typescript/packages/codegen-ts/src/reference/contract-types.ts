@@ -14,7 +14,7 @@
 // emits:         <Entity>.contract.ts (read, create and update shapes), <Projection>.contract.ts
 //                (read shape), the value modules they reach, enums.ts, errors.contract.ts at the
 //                target root, and <pkg path>/operations.contract.ts per package that declares
-//                operations. A model with no store-backed entity, projection or operation gets
+//                operations. A model with no store-backed or keyed entity, projection or operation gets
 //                no file.
 // customize:     swap the renderers; route the layer to its own package with `target`.
 // composes-with: entity.ts (its value modules and enums.ts are byte-identical, so the two collapse
