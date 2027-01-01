@@ -24,6 +24,7 @@ import {
 } from "@metaobjectsdev/codegen-ts/engine";
 import { tableNameFromEntity } from "@metaobjectsdev/codegen-ts/engine";
 import { dialectModule } from "@metaobjectsdev/codegen-ts/engine";
+import { mapTypeExpression } from "./record-shadow.js";
 import {
   namesRef, physicalNameExpr, sourceSchemaExpr, indexNameExpr, columnExpr,
 } from "@metaobjectsdev/codegen-ts/engine";
@@ -35,7 +36,7 @@ import { writeDurationCustomType } from "./duration-wire-helper.js";
 import { writeRelationsBlock } from "./relations-block.js";
 import { arr, TsWriter } from "@metaobjectsdev/codegen-ts/engine";
 import { writeDocsFor } from "./jsdoc.js";
-import { tphColumnPlan, tphConcreteSubtypes, tphPlan, type TphColumnPlan } from "./tph-discriminator.js";
+import { entityModuleShadowsRecord, tphColumnPlan, tphConcreteSubtypes, tphPlan, type TphColumnPlan } from "./tph-discriminator.js";
 import { tphStorageObject } from "@metaobjectsdev/codegen-ts/engine";
 import { flattenedMembersOf } from "@metaobjectsdev/codegen-ts/engine";
 import { effectivePackage } from "@metaobjectsdev/codegen-ts/engine";
@@ -186,6 +187,7 @@ export function writeDrizzleSchema(
     ...(typeof seqName === "string" ? { name: seqName } : {}),
   };
 
+  const recordShadowed = entityModuleShadowsRecord(obj, ctx.loadedRoot);
   const tphCols = tphColumnPlan(obj, ctx.loadedRoot, ctx.columnNamingStrategy);
   const { singleFks: fkMap, compositeFks } = buildFkMapForEntity(obj, ctx, tphCols);
 
@@ -291,7 +293,7 @@ export function writeDrizzleSchema(
       const dbExpr: Frag = names !== undefined && named !== undefined
         ? frag(names.symbol, ".fields.", owner.name, ".members.", m.member.name, ".column")
         : frag(JSON.stringify(m.column));
-      const column = renderColumn(spec, dbExpr, m.member, ctx, false, undefined, undefined, isComposite, pkg, obj.name, false, m.key);
+      const column = renderColumn(spec, dbExpr, m.member, ctx, false, undefined, undefined, isComposite, pkg, obj.name, false, m.key, undefined, recordShadowed);
       columnWriters.push((w) => writeColumn(w, column));
     }
   };
@@ -318,7 +320,7 @@ export function writeDrizzleSchema(
       enumIntTypes.set(spec.enumIntCustomType.fnConstName, spec.enumIntCustomType);
     }
     if (spec.durationCustomType !== undefined) usesDurationCodec = true;
-    const column = renderColumn(spec, columnNameExpr(child, spec.dbName), child, ctx, isPk, pkGeneration, fkInfo, isComposite, pkg, obj.name, false, child.name, pkSequence);
+    const column = renderColumn(spec, columnNameExpr(child, spec.dbName), child, ctx, isPk, pkGeneration, fkInfo, isComposite, pkg, obj.name, false, child.name, pkSequence, recordShadowed);
     columnWriters.push((w) => writeColumn(w, column, child));
     if (spec.checkConstraint !== undefined) checkConstraints.push(checkEntry(child, spec));
   }
@@ -340,7 +342,7 @@ export function writeDrizzleSchema(
     }
     if (spec.durationCustomType !== undefined) usesDurationCodec = true;
     const column = renderColumn(
-      spec, columnNameExpr(child, spec.dbName, subtypes[0]), child, ctx, false, undefined, fkMap.get(key), isComposite, pkg, obj.name, true, key,
+      spec, columnNameExpr(child, spec.dbName, subtypes[0]), child, ctx, false, undefined, fkMap.get(key), isComposite, pkg, obj.name, true, key, undefined, recordShadowed,
     );
     columnWriters.push((w) => writeColumn(w, column, child));
     // Enum CHECK constraints stay valid under TPH: `NULL IN (...)` is NULL
@@ -552,7 +554,7 @@ export function writeDrizzleSchema(
   }
   if (usesDurationCodec) writeDurationCustomType(w, dialect, importModule);
   for (const t of [...enumIntTypes.values()].sort((a, b) => a.fnConstName.localeCompare(b.fnConstName))) {
-    writeEnumIntCustomType(w, t, importModule);
+    writeEnumIntCustomType(w, t, importModule, recordShadowed);
   }
 
   w.blank();
@@ -774,6 +776,7 @@ function renderColumn(
   keyName: string = field.name,
   // An increment key's declared `@sequenceStart` / `@sequenceName` (#544); absent, none.
   pkSequence: { start?: number | undefined; name?: string | undefined } = {},
+  recordShadowed: boolean = false,
 ): ColumnEntry {
   // An int-backed field.enum's column function is a LOCAL generated const (the
   // customType helper emitted into this same file), so it must not be imported
@@ -983,9 +986,13 @@ function renderColumn(
       dollarTypeSegment = ref.array ? frag(".$type<", refSym, "[]>()") : frag(".$type<", refSym, ">()");
     } else {
       // field.map → Record<string, V>; V is a scalar or a hoisted value-object.
+      // A module for an object named `Record` carries a local `Record` that shadows
+      // the built-in utility (TS2315), so it emits the identical index signature.
       dollarTypeSegment = "scalar" in ref.value
-        ? `.$type<Record<string, ${ref.value.scalar}>>()`
-        : frag(".$type<Record<string, ", voSym(ref.value.objectRef), ">>()");
+        ? `.$type<${mapTypeExpression(ref.value.scalar, recordShadowed)}>()`
+        : recordShadowed
+          ? frag(".$type<{ [key: string]: ", voSym(ref.value.objectRef), " }>()")
+          : frag(".$type<Record<string, ", voSym(ref.value.objectRef), ">>()");
     }
   }
 

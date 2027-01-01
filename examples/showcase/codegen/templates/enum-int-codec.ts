@@ -21,6 +21,7 @@
 import type { Frag } from "@metaobjectsdev/codegen-ts/engine";
 import type { EnumIntCustomType } from "@metaobjectsdev/codegen-ts/engine";
 import { TsWriter } from "@metaobjectsdev/codegen-ts/engine";
+import { mapTypeExpression } from "./record-shadow.js";
 
 /**
  * Render an int-backed `field.enum`'s Drizzle `customType` helper plus its two
@@ -48,12 +49,12 @@ export function renderEnumIntCustomType(t: EnumIntCustomType, importModule: stri
 }
 
 /** Write the codec of {@link renderEnumIntCustomType} into `w`. */
-export function writeEnumIntCustomType(w: TsWriter, t: EnumIntCustomType, importModule: string): void {
+export function writeEnumIntCustomType(w: TsWriter, t: EnumIntCustomType, importModule: string, recordShadowed = false): void {
   const customTypeSym = w.use("customType", importModule);
   const union = t.members.map((m) => JSON.stringify(m)).join(" | ");
   w.blank();
   if (t.storedByMember !== undefined) {
-    writeStoredStringCodec(w, t, t.storedByMember, customTypeSym, union);
+    writeStoredStringCodec(w, t, t.storedByMember, customTypeSym, union, recordShadowed);
     return;
   }
   const toEntries = t.members
@@ -62,8 +63,8 @@ export function writeEnumIntCustomType(w: TsWriter, t: EnumIntCustomType, import
   const fromEntries = t.members
     .map((m) => `${t.intByMember[m]}: ${JSON.stringify(m)}`)
     .join(", ");
-  w.line(`const ${t.toIntConstName} = { ${toEntries} } as const satisfies Record<${union}, number>;`);
-  w.line(`const ${t.fromIntConstName}: Record<number, ${union}> = { ${fromEntries} };`);
+  w.line(`const ${t.toIntConstName} = { ${toEntries} } as const satisfies ${mapTypeExpression("number", recordShadowed, union)};`);
+  w.line(`const ${t.fromIntConstName}: ${mapTypeExpression(union, recordShadowed, "number")} = { ${fromEntries} };`);
   if (t.array === "native") {
     writeNativeArrayElementCodec(w, t, customTypeSym, union);
     return;
@@ -172,11 +173,11 @@ const ${t.fnConstName} = ${customTypeSym}<{ data: (${union})[]; driverData: stri
  * the int codec's does, and an unmapped member throws on write (rc.21 ruling: no CHECK need stand
  * behind it under @dbCheck: false).
  */
-function writeStoredStringCodec(w: TsWriter, t: EnumIntCustomType, stored: Record<string, string>, customTypeSym: string, union: string): void {
+function writeStoredStringCodec(w: TsWriter, t: EnumIntCustomType, stored: Record<string, string>, customTypeSym: string, union: string, recordShadowed: boolean): void {
   const toEntries = t.members.map((m) => `${JSON.stringify(m)}: ${JSON.stringify(stored[m])}`).join(", ");
   const fromEntries = t.members.map((m) => `${JSON.stringify(stored[m])}: ${JSON.stringify(m)}`).join(", ");
-  w.line(`const ${t.toIntConstName} = { ${toEntries} } as const satisfies Record<${union}, string>;`);
-  w.line(`const ${t.fromIntConstName}: Record<string, ${union}> = { ${fromEntries} };`);
+  w.line(`const ${t.toIntConstName} = { ${toEntries} } as const satisfies ${mapTypeExpression("string", recordShadowed, union)};`);
+  w.line(`const ${t.fromIntConstName}: ${mapTypeExpression(union, recordShadowed)} = { ${fromEntries} };`);
   w.text(`
 const ${t.fnConstName} = ${customTypeSym}<{ data: ${union}; driverData: string }>({
   dataType: () => ${JSON.stringify(t.dataType)},

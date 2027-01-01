@@ -19,6 +19,7 @@ import type { RenderContext } from "@metaobjectsdev/codegen-ts/engine";
 import { isProvidedValueObject } from "@metaobjectsdev/codegen-ts/engine";
 import { mapColumnType, DURATION_COLUMN_FN, type EnumIntCustomType } from "@metaobjectsdev/codegen-ts/engine";
 import { writeEnumIntCustomType } from "./enum-int-codec.js";
+import { mapTypeExpression } from "./record-shadow.js";
 import { writeDurationCustomType } from "./duration-wire-helper.js";
 import { zodTypeFor } from "./field-meta.js";
 import { inlineObjectLiteral } from "./drizzle-schema.js";
@@ -55,6 +56,8 @@ export interface ViewDeclOpts {
    * UpdateSchema, all of which already treat the PK as non-null.
    */
   readonly pkFieldNames: ReadonlySet<string>;
+  /** True when the module this view lands in declares or imports a `Record`. */
+  readonly recordShadowed?: boolean | undefined;
   /**
    * §A6 — the resolved names artifact supplying this declaration's COLUMN constants,
    * plus the symbol reference (the imported `<Object>Names`), when the
@@ -146,9 +149,12 @@ function viewColumnLine(
     dollarType = frag(".$type<", voTypeSym, dtr.array ? "[]>()" : ">()");
   } else if (dtr?.kind === "map") {
     if ("scalar" in dtr.value) {
-      dollarType = `.$type<Record<string, ${dtr.value.scalar}>>()`;
+      dollarType = `.$type<${mapTypeExpression(dtr.value.scalar, opts.recordShadowed === true)}>()`;
     } else {
-      dollarType = frag(".$type<Record<string, ", opts.voRef(f, "", true), ">>()");
+      const voTypeSym = opts.voRef(f, "", true);
+      dollarType = opts.recordShadowed === true
+        ? frag(".$type<{ [key: string]: ", voTypeSym, " }>()")
+        : frag(".$type<Record<string, ", voTypeSym, ">>()");
     }
   }
   // A6 — reference the constant whenever the artifact is in the run AND carries this
@@ -217,7 +223,7 @@ export function writeExistingViewDecl(
   for (const t of [...enumIntTypes.values()]
     .filter((t) => alreadyDeclared === undefined || !alreadyDeclared.has(t.fnConstName))
     .sort((a, b) => a.fnConstName.localeCompare(b.fnConstName))) {
-    writeEnumIntCustomType(w, t, viewModule);
+    writeEnumIntCustomType(w, t, viewModule, opts.recordShadowed);
   }
 
   w.blank();

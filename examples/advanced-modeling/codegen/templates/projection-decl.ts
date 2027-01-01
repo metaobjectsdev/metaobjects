@@ -28,6 +28,7 @@ import { writeFilterType } from "./filter-type.js";
 import { buildUiFieldDescriptor, buildUiGroupDescriptors, resourcePath } from "@metaobjectsdev/codegen-ts/engine";
 import { writeGroupsMember, writeGroupTypes } from "./entity-constants.js";
 import { writeExistingViewDecl, writeViewReadZodObject } from "./view-decl.js";
+import { recordNameShadowed } from "./record-shadow.js";
 import { primaryIdentityFieldNames } from "./zod-validators.js";
 import { effectivePackage } from "@metaobjectsdev/codegen-ts/engine";
 
@@ -206,6 +207,7 @@ export function writeProjectionDecl(
   if (includeViewDecl) {
     writeExistingViewDecl(w, allFields, physicalNameExpr(names, viewName, projection), `${camelName}View`, {
       dialect, columnNamingStrategy, timestampMode, voRef, pkFieldNames, names,
+      recordShadowed: recordNameShadowed(projName),
       // A projection's own artifact names its own view, so the constant IS this view's
       // schema — unlike the write-through replica case in entity-file.ts.
       schema: projectionSchema === undefined ? undefined
