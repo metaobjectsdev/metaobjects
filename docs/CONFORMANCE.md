@@ -175,7 +175,7 @@ and a few fixtures only support another.
   `template-codegen-conformance/spec` with Java's template generator, while the table says "none" because Kotlin has no
   template generator of its own.
 - **`api-contract-conformance/`** has two lanes: a hand-written reference server and the generated routes. Rust
-  has the generated lane only, on SQLite, with `m2m`, `tph` and `report` on Postgres. `text-sort-case` runs on Postgres in every language, and in TypeScript
+  has the generated lane only, on SQLite, with `m2m`, `tph`, `secret-fields/tph` and `report` on Postgres. `text-sort-case` runs on Postgres in every language, and in TypeScript
   on SQLite and MySQL 8.4 too.
 - **`persistence-conformance/`** runs on Postgres. In TypeScript the `report-*`, decimal and duration cases also
   run on SQLite, MySQL and D1.
