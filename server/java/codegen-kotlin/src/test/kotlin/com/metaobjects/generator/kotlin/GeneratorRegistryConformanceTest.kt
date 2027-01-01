@@ -160,6 +160,21 @@ class GeneratorRegistryConformanceTest {
         )
     }
 
+    /** Each generator names the JSON-name case that drives its output, or says why it has none (`@jsonName`). */
+    @Test
+    fun `every kotlin entry names its JSON door`() {
+        val mapper = ObjectMapper()
+        val cases = mapper.readTree(Files.readString(
+            manifestPath.resolveSibling("../json-name-conformance/doors/cases.json").normalize()))
+            .get("cases").map { it.get("name").asText() }.toSet()
+        val generators = mapper.readTree(Files.readString(manifestPath)).get("generators")
+        val bad = loadManifest().filter { port in it.ports }.map { it.name }.filterNot {
+            val door = generators.get(it).path("jsonDoor")
+            if (door.isObject) door.path("none").asText("").isNotBlank() else door.asText("") in cases
+        }
+        assertEquals(emptyList(), bad, "no case, and no reason for having none")
+    }
+
     /** Sanity: every registered factory constructs a generator without throwing (powers `--list`). */
     @Test
     fun `every registered factory constructs without throwing`() {

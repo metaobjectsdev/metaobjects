@@ -370,10 +370,10 @@ class KotlinJsonNameConformanceTest {
             assertEquals(400, grpPatchBad.statusCode.value())
             assertTrue(listOf("display_name") in issuePaths(grpPatchBad.body), "update view validator must report [\"display_name\"]: ${issuePaths(grpPatchBad.body)}")
 
-            // 5. TPH AssetController (#13-#16): wire names in create, PATCH, identity & nonNull lists.
+            // 5. TPH AssetController (#13-#16): JSON names in create and PATCH bodies, model names in the lists the code reads.
             val assetCtrlSrc = byName["AssetController.kt"] ?: error("missing AssetController.kt")
-            assertTrue(assetCtrlSrc.contains("AssetIdentityFields: List<String> = listOf(\"asset_id\")"), "AssetIdentityFields must use asset_id:\n$assetCtrlSrc")
-            assertTrue(assetCtrlSrc.contains("AssetNonNullFields: Set<String> = setOf(\"asset_id\", \"created_at\")"), "AssetNonNullFields must use wire names:\n$assetCtrlSrc")
+            assertTrue(assetCtrlSrc.contains("AssetIdentityFields: List<String> = listOf(\"id\")"), "AssetIdentityFields holds model names:\n$assetCtrlSrc")
+            assertTrue(assetCtrlSrc.contains("AssetNonNullFields: Set<String> = setOf(\"id\", \"createdAt\")"), "AssetNonNullFields holds model names:\n$assetCtrlSrc")
             assertTrue(assetCtrlSrc.contains("body.has(\"bridge_span\")"), "BridgeAsset PATCH must check body.has(\"bridge_span\")")
             val assetCtrlClass = cl.loadClass("acme.jsonnamefull.AssetController")
             val assetCtrl = assetCtrlClass.getConstructor(ObjectMapper::class.java, jakarta.validation.Validator::class.java)
@@ -383,16 +383,24 @@ class KotlinJsonNameConformanceTest {
             assertEquals(400, assetPatchNull.statusCode.value())
             assertTrue(listOf("bridge_span") in issuePaths(assetPatchNull.body), "TPH PATCH null must report [\"bridge_span\"]")
 
-            // The base's union DTO carries every subtype's keys under their JSON names.
+            // Each subtype's JSON type carries its own JSON names; inside, the row is the one union type.
             val tph = cases.get("tph")
-            val assetJson = (tph.get("bridgeCreate").deepCopy<ObjectNode>())
-                .put("span", tph.get("tunnelCreate").get("span").asInt())
-                .put("asset_id", 1)
-                .put(tph.get("discriminatorJsonName").asText(), "Bridge")
-            val asset = mapper.treeToValue(assetJson, cl.loadClass("acme.jsonnamefull.Asset"))
-            val assetKeys = mapper.readTree(mapper.writeValueAsString(asset)).fieldNames().asSequence().toSet()
-            val subtypeKeys = listOf("expectedBridgeKeys", "expectedTunnelKeys").flatMap { case -> tph.get(case).map { it.asText() } }.toSet()
-            assertEquals(subtypeKeys, assetKeys, "each subtype's span answers under its own JSON name")
+            val assetClass = cl.loadClass("acme.jsonnamefull.Asset")
+            val assetWire = cl.loadClass("acme.jsonnamefull.AssetWire")
+            val assetWireObj = assetWire.getField("INSTANCE").get(null)
+            for ((kind, create, expected) in listOf(
+                Triple("Bridge", "bridgeCreate", "expectedBridgeKeys"),
+                Triple("Tunnel", "tunnelCreate", "expectedTunnelKeys"),
+            )) {
+                val sent = tph.get(create).deepCopy<ObjectNode>()
+                    .put("asset_id", 1)
+                    .put(tph.get("discriminatorJsonName").asText(), kind)
+                val typed = mapper.treeToValue(sent, cl.loadClass("acme.jsonnamefull.AssetWire\$${kind}Json"))
+                val row = typed.javaClass.getMethod("toAsset").invoke(typed)
+                val reply = mapper.valueToTree<ObjectNode>(assetWire.getMethod("of", assetClass).invoke(assetWireObj, row))
+                assertEquals(tph.get(expected).map { it.asText() }.toSet(), reply.fieldNames().asSequence().toSet(), "$kind answers its own JSON names")
+                for ((key, value) in sent.fields()) assertEquals(value.asText(), reply.get(key).asText(), "$kind: $key survives the way in and out")
+            }
 
             // 6. Keyed service routes (#24, #25): injects borrowed key under "record_id" & readInput resolves @jsonName without 500.
             val svcRoutesSrc = byName["JsonnamefullServiceRoutes.kt"] ?: error("missing JsonnamefullServiceRoutes.kt")

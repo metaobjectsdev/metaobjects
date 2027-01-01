@@ -14,11 +14,19 @@ object KotlinListQueryEmitter {
 
     const val FILE_NAME: String = "ListQuery"
 
-    fun write(pkg: String, outRoot: Path, withTextSortCase: Boolean = false) {
-        GeneratedFileWriter.write(outRoot.resolve(pkg.replace('.', '/')).resolve("$FILE_NAME.kt"), render(pkg, withTextSortCase))
+    fun write(pkg: String, outRoot: Path, withTextSortCase: Boolean = false, withModelNames: Boolean = false) {
+        GeneratedFileWriter.write(
+            outRoot.resolve(pkg.replace('.', '/')).resolve("$FILE_NAME.kt"),
+            render(pkg, withTextSortCase, withModelNames),
+        )
     }
 
-    fun render(pkg: String, withTextSortCase: Boolean = false): String {
+    /**
+     * @param withModelNames a field of this package has another name in the JSON (`@jsonName`): the
+     *        rules then carry the model name, and the parser answers by it. A refusal still names
+     *        the word that was sent.
+     */
+    fun render(pkg: String, withTextSortCase: Boolean = false, withModelNames: Boolean = false): String {
         val w = KotlinWriter().packageName(pkg)
         w.use("java.math.BigDecimal")
         w.use("java.time.Instant")
@@ -33,11 +41,18 @@ object KotlinListQueryEmitter {
         } else {
             "data class ListSort(val field: String, val order: String)"
         }
+        val modelNameParam = if (withModelNames) ", val modelName: String? = null" else ""
         val listSortRuleDecl = if (withTextSortCase) {
-            "data class ListSortRule(val defaultOrder: String? = null, val textSortCases: Set<String> = emptySet())"
+            "data class ListSortRule(val defaultOrder: String? = null, val textSortCases: Set<String> = emptySet()$modelNameParam)"
         } else {
-            "data class ListSortRule(val defaultOrder: String? = null)"
+            "data class ListSortRule(val defaultOrder: String? = null$modelNameParam)"
         }
+        val elsewhereArg = if (withModelNames) ", elsewhere" else ""
+        val elsewhereDecl = if (withModelNames) ", elsewhere: Map<String, String>" else ""
+        val elsewhereMessage = if (withModelNames) ", *message(elsewhere[key])" else ""
+        val sortMessage = if (withModelNames) ", *message(elsewhere[field])" else ""
+        val searchFields = if (withModelNames) "map { (word, rule) -> rule.modelName ?: word }" else "keys.toList()"
+        val leafField = if (withModelNames) "rule.modelName ?: field" else "field"
         w.text(
             """
         /** GENERATED — a parsed filter: a neutral tree of leaves joined by and / or. */
@@ -86,6 +101,16 @@ object KotlinListQueryEmitter {
             val int32: Boolean = false,
             val enumValues: List<String>? = null,
             val leadingWildcard: Boolean = false,
+            """
+        )
+        if (withModelNames) {
+            w.indented {
+                w.line("/** The field's name in the model, where the query word is another one. */")
+                w.line("val modelName: String? = null,")
+            }
+        }
+        w.text(
+            """
         )
 
         $listSortRuleDecl
@@ -127,13 +152,23 @@ object KotlinListQueryEmitter {
                 sortRules: Map<String, ListSortRule>,
                 fieldNames: Set<String> = emptySet(),
                 reserved: Set<String> = emptySet(),
+                """
+            )
+            if (withModelNames) {
+                w.indented {
+                    w.line("/** A word that means different fields in the subtypes of this list, and what to send instead. */")
+                    w.line("elsewhere: Map<String, String> = emptyMap(),")
+                }
+            }
+            w.text(
+                """
             ): ListQueryResult = try {
                 val q = QueryNode.parse(rawQuery)
                 rejectBareFields(q, rules, fieldNames, reserved)
                 val limit = pageBound(q, "limit")
                 val offset = pageBound(q, "offset")
-                val filter = (q.children["filter"])?.takeIf { it.isMap }?.let { parseNode(it, rules, 0) }
-                val sorts = q.children["sort"]?.scalar?.let { parseSorts(it, sortRules) } ?: emptyList()
+                val filter = (q.children["filter"])?.takeIf { it.isMap }?.let { parseNode(it, rules, 0$elsewhereArg) }
+                val sorts = q.children["sort"]?.scalar?.let { parseSorts(it, sortRules$elsewhereArg) } ?: emptyList()
                 val withMore = flag(q, "withMore")
                 val withNext = flag(q, "withNext")
                 val after = parseAfter(q, offset)
@@ -141,7 +176,7 @@ object KotlinListQueryEmitter {
                     refuse("pagination.invalid_value", "param" to "limit", "value" to "0", "expected" to LIMIT_WITH_NEXT_EXPECTED)
                 }
                 val term = q.children["search"]?.scalar.orEmpty()
-                val searchFields = rules.filterValues { it.kind == ListValueKind.STRING && it.format == null && "like" in it.ops }.keys.toList()
+                val searchFields = rules.filterValues { it.kind == ListValueKind.STRING && it.format == null && "like" in it.ops }.$searchFields
                 val search = if (term.isEmpty() || searchFields.isEmpty()) null else ListSearch(term, searchFields)
                 ListQueryResult(ListQuery(filter, search, sorts, limit, offset, withMore, withNext, after), null)
             } catch (r: Refusal) {
@@ -207,7 +242,7 @@ object KotlinListQueryEmitter {
                 refuse("pagination.invalid_value", "param" to param, "value" to text, "expected" to PAGINATION_EXPECTED)
             }
 
-            private fun parseNode(node: QueryNode, rules: Map<String, ListFilterRule>, depth: Int): FilterNode? {
+            private fun parseNode(node: QueryNode, rules: Map<String, ListFilterRule>, depth: Int$elsewhereDecl): FilterNode? {
                 if (depth > MAX_NESTING) refuse("filter.nesting_too_deep", "limit" to MAX_NESTING)
                 val parts = mutableListOf<FilterNode>()
                 for ((key, value) in node.entries()) {
@@ -215,13 +250,13 @@ object KotlinListQueryEmitter {
                         if (!value.isMap) refuse("invalid_filter_value", "field" to key)
                         val subs = value.entries().mapNotNull { (_, branch) ->
                             if (!branch.isMap) refuse("invalid_filter_value", "field" to key)
-                            parseNode(branch, rules, depth + 1)
+                            parseNode(branch, rules, depth + 1$elsewhereArg)
                         }
                         if (subs.size == 1) parts.add(subs[0])
                         else if (subs.size > 1) parts.add(if (key == "or") FilterOr(subs) else FilterAnd(subs))
                         continue
                     }
-                    val rule = rules[key] ?: refuse("invalid_filter_field", "field" to key, "allowed" to rules.keys.toList())
+                    val rule = rules[key] ?: refuse("invalid_filter_field", "field" to key, "allowed" to rules.keys.toList()$elsewhereMessage)
                     if (value.isMap) {
                         for ((op, operand) in value.entries()) parts.add(leaf(key, rule, op, operand.text()))
                     } else {
@@ -237,14 +272,14 @@ object KotlinListQueryEmitter {
                     "in" -> {
                         val list = operand.split(',').map { value(it.trim(), rule, field, op) }
                         if (list.size > MAX_IN_LIST) refuse("filter.in_too_large", "field" to field, "limit" to MAX_IN_LIST)
-                        FilterLeaf(field, op, list)
+                        FilterLeaf($leafField, op, list)
                     }
                     "like" -> {
                         if (operand.startsWith("%") && !rule.leadingWildcard) refuse("filter.leading_wildcard_disallowed", "field" to field)
-                        FilterLeaf(field, op, operand)
+                        FilterLeaf($leafField, op, operand)
                     }
-                    "isNull" -> FilterLeaf(field, op, asBoolean(operand, field, op))
-                    else -> FilterLeaf(field, op, value(operand, rule, field, op))
+                    "isNull" -> FilterLeaf($leafField, op, asBoolean(operand, field, op))
+                    else -> FilterLeaf($leafField, op, value(operand, rule, field, op))
                 }
             }
 
@@ -293,7 +328,16 @@ object KotlinListQueryEmitter {
                 """
             )
             w.blank()
-            w.block("private fun parseSorts(spec: String, sortRules: Map<String, ListSortRule>): List<ListSort> {") {
+            if (withModelNames) {
+                w.text(
+                    """
+                private fun message(text: String?): Array<Pair<String, Any>> =
+                    if (text == null) emptyArray() else arrayOf("message" to text)
+                    """
+                )
+                w.blank()
+            }
+            w.block("private fun parseSorts(spec: String, sortRules: Map<String, ListSortRule>$elsewhereDecl): List<ListSort> {") {
                 w.text(
                     """
                 val parts = spec.split(',')
@@ -312,7 +356,7 @@ object KotlinListQueryEmitter {
                         val field = segs[0]
                         val rule = sortRules[field]
                         if (rule == null || segs.size > 3) {
-                            refuse("invalid_sort", "field" to field, "expected" to SORT_EXPECTED, "allowed" to sortRules.keys.toList())
+                            refuse("invalid_sort", "field" to field, "expected" to SORT_EXPECTED, "allowed" to sortRules.keys.toList()$sortMessage)
                         }
                         val order = if (segs.size >= 2) segs[1].lowercase() else rule.defaultOrder ?: "asc"
                         if (order != "asc" && order != "desc") {
@@ -328,7 +372,7 @@ object KotlinListQueryEmitter {
                         if (!seen.add(field)) {
                             refuse("invalid_sort", "field" to field, "expected" to "each field at most once", "allowed" to sortRules.keys.toList())
                         }
-                        out.add(ListSort(field, order, textCase))
+                        out.add(ListSort($leafField, order, textCase))
                             """
                         )
                     } else {
@@ -338,12 +382,12 @@ object KotlinListQueryEmitter {
                         val rule = sortRules[field]
                         val order = if (':' in part) part.substringAfter(':').lowercase() else rule?.defaultOrder ?: "asc"
                         if (rule == null || (order != "asc" && order != "desc")) {
-                            refuse("invalid_sort", "field" to field, "expected" to SORT_EXPECTED, "allowed" to sortRules.keys.toList())
+                            refuse("invalid_sort", "field" to field, "expected" to SORT_EXPECTED, "allowed" to sortRules.keys.toList()$sortMessage)
                         }
                         if (!seen.add(field)) {
                             refuse("invalid_sort", "field" to field, "expected" to "each field at most once", "allowed" to sortRules.keys.toList())
                         }
-                        out.add(ListSort(field, order))
+                        out.add(ListSort($leafField, order))
                             """
                         )
                     }

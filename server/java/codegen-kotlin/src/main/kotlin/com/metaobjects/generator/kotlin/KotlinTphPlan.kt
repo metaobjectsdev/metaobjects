@@ -4,6 +4,7 @@ import com.metaobjects.field.MapField
 import com.metaobjects.field.MetaField
 import com.metaobjects.field.ObjectField
 import com.metaobjects.identity.MetaIdentity
+import com.metaobjects.generator.util.RestSurfaceGate
 import com.metaobjects.loader.MetaDataLoader
 import com.metaobjects.`object`.MetaObject
 import com.metaobjects.source.SharedTable
@@ -227,6 +228,18 @@ object KotlinTphPlan {
     fun hierarchyCredentialNames(base: MetaObject, loader: MetaDataLoader): Set<String> =
         (base.metaFields + everySubtypeField(base, loader))
             .filter { KotlinGenUtil.isCredentialField(it) }.map { it.name }.toSet()
+
+    /**
+     * The object holding the JSON type of each subtype of [base], when a field of the hierarchy has
+     * another name in the JSON (`@jsonName`): `AssetWire` for `Asset`. Null for every other object.
+     * The union data class then has no JSON names of its own, since two subtypes may give one
+     * column two names, so it never meets the serializer.
+     */
+    fun wireObjectName(base: MetaObject, loader: MetaDataLoader): String? =
+        if (RestSurfaceGate.hierarchyRenames(base, loader)) "${PackageMapping.splitFqn(base.name).second}Wire" else null
+
+    /** The JSON type of subtype [st] inside [wireObjectName]. */
+    fun wireClassName(st: Subtype): String = st.value + "Json"
 
     /** [collectSubtypeFields] from an already-resolved [Plan] (the generators that hold one). */
     fun collectSubtypeFields(base: MetaObject, plan: Plan): List<MetaField<*>> {

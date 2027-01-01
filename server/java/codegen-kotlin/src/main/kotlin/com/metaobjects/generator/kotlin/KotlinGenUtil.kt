@@ -1,6 +1,7 @@
 package com.metaobjects.generator.kotlin
 
 import com.metaobjects.generator.EmitsPhysicalNameConstants
+import com.metaobjects.generator.kotlin.writer.KotlinWriter
 import com.metaobjects.generator.util.RestSurfaceGate
 import com.metaobjects.MetaData
 import com.metaobjects.field.DateField
@@ -1134,12 +1135,9 @@ public object KotlinGenUtil {
         val casesArg = if (entityTextCases.isNotEmpty() && RestSurfaceGate.isTextSortField(field)) {
             "textSortCases = setOf(${entityTextCases.joinToString(", ") { "\"$it\"" }})"
         } else null
-        return when {
-            order == null && casesArg == null -> "ListSortRule()"
-            casesArg == null -> "ListSortRule(\"$order\")"
-            order == null -> "ListSortRule($casesArg)"
-            else -> "ListSortRule(\"$order\", $casesArg)"
-        }
+        // `@jsonName`: the parser answers by the model name.
+        val modelName = if (KotlinNaming.fieldNamesOf(field).json != field.name) "modelName = ${KotlinWriter.str(field.name)}" else null
+        return "ListSortRule(${listOfNotNull(order?.let { "\"$it\"" }, casesArg, modelName).joinToString(", ")})"
     }
 
     private fun boolAttr(field: MetaField<*>, attr: String): Boolean? {

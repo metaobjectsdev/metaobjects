@@ -214,9 +214,17 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
      * The credentials an operation's answer leaves out: the ones its output's own CRUD routes leave
      * out. None of a value object's, which is sent whole.
      */
-    private fun hiddenOf(op: Operation): Collection<String> =
+    private fun credentialsOf(op: Operation): Collection<String> =
         if (op.answersNothing() || op.output().subType == MetaObject.SUBTYPE_VALUE) emptyList()
         else KotlinTphPlan.hierarchyCredentialNames(op.output(), op.output().loader)
+
+    /** [credentialsOf] that a route removes itself: none where [wireObjectOf] has no member for them. */
+    private fun hiddenOf(op: Operation): Collection<String> = if (wireObjectOf(op) != null) emptyList() else credentialsOf(op)
+
+    /** The object that turns a row of this operation into the JSON type of its own subtype; null for most operations. */
+    private fun wireObjectOf(op: Operation): String? = op.output()?.let { output ->
+        KotlinTphPlan.wireObjectName(output, output.loader)?.let { KotlinNaming.strictRef(output).substringBeforeLast('.', "").let { pkg -> if (pkg.isEmpty()) it else "$pkg.$it" } }
+    }
 
     /** The objects an operation's rows are: its output, and a TPH base's subtypes. */
     private fun rowsOf(op: Operation): List<MetaObject> =
@@ -290,10 +298,13 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
             w.line("return ResponseEntity.noContent().build()")
         } else {
             val hidden = hiddenOf(op)
-            SentSecrets.refuse("operation \"${op.name()}\"", rowsOf(op), hidden) { true }
+            SentSecrets.refuse("operation \"${op.name()}\"", rowsOf(op), credentialsOf(op)) { true }
+            val wireObj = wireObjectOf(op)
             val names = hidden.joinToString(", ") { KotlinWriter.str(KotlinNaming.propertyName(it)) }
             w.line(
                 when {
+                    wireObj != null && op.many() -> "return ResponseEntity.ok($call.map { $wireObj.of(it) })"
+                    wireObj != null -> "return ResponseEntity.ok($wireObj.of($call))"
                     hidden.isEmpty() -> "return ResponseEntity.ok($call)"
                     op.many() -> "return ResponseEntity.ok($call.map { stripCredentials(objectMapper, it, $names) })"
                     else -> "return ResponseEntity.ok(stripCredentials(objectMapper, $call, $names))"

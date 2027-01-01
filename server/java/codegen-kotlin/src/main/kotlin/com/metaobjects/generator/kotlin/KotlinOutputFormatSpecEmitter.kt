@@ -5,6 +5,7 @@ package com.metaobjects.generator.kotlin
 // by name — a bare same-package reference would not resolve from the copy.
 import com.metaobjects.generator.kotlin.FindInbound
 import com.metaobjects.generator.kotlin.KotlinExtractSchemaEmitter
+import com.metaobjects.generator.kotlin.KotlinNaming
 
 import com.metaobjects.field.EnumField
 import com.metaobjects.field.MetaField

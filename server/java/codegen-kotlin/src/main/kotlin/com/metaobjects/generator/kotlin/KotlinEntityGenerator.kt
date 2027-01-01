@@ -461,6 +461,9 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
             params += PropertyParam(field.name, propType, default, annotations)
         }
 
+        // A hierarchy that gives a field another name in the JSON: two subtypes may give one column two
+        // names, so the union has none, and each subtype's own JSON type carries them (emitTphWire).
+        val wireObj = KotlinTphPlan.wireObjectName(obj, loader)
         // FR-017 TPH: a discriminator base's data class carries the UNION of subtype columns (each
         // NULLABLE, no validation) so one wire shape backs the polymorphic + per-subtype endpoints.
         // collectSubtypeFields is empty for a non-TPH entity (the loop is then a no-op).
@@ -475,6 +478,10 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
             annotations += decimalWireAnnotations(field, pkg)
             annotations += durationWireAnnotations(field, pkg)
             params += PropertyParam(field.name, propType, "null", annotations)
+        }
+        if (wireObj != null) {
+            params.replaceAll { PropertyParam(it.name, it.type, it.default, emptyList()) }
+            emitTphWire(obj, wireObj, outRoot, loader)
         }
 
         KotlinNaming.checkPropertyCollisions(obj.name, params.map { it.name })
@@ -601,6 +608,75 @@ open class KotlinEntityGenerator : MultiFileDirectGeneratorBase<MetaObject>() {
         )
         writeConstructor(w, "data class $self(", params, hasBody = false)
         GeneratedFileWriter.write(outputFile(outRoot, pkg, className), w.toString())
+    }
+
+    /**
+     * Emit [wireObj], the JSON types of the TPH base [base] whose hierarchy gives a field another
+     * name in the JSON (`@jsonName`): one data class per subtype with that subtype's own fields and
+     * names, and one with the base's fields alone for a row of no known subtype. A create body binds
+     * to its subtype's class and becomes the union by model name; a row becomes the class of its own
+     * subtype by model name. A credential is in neither.
+     */
+    private fun emitTphWire(base: MetaObject, wireObj: String, outRoot: Path, loader: MetaDataLoader) {
+        val plan = KotlinTphPlan.planFor(base, loader) ?: return
+        val (pkg, shortName) = PackageMapping.splitFqn(base.name)
+        val hidden = KotlinTphPlan.hierarchyCredentialNames(base, loader)
+        fun shown(of: MetaObject): List<MetaField<*>> = of.metaFields.filter { it.name !in hidden }
+        val w = KotlinWriter().packageName(pkg)
+        val self = reserveOwnName(w, pkg, wireObj)
+        val union = w.use(if (pkg.isEmpty()) shortName else "$pkg.$shortName")
+        val discriminator = base.metaFields.first { it.name == plan.discriminatorField }
+        val discType = resolvePropertyType(discriminator, base, loader)
+        var plain = "PlainJson"
+        while (plan.subtypes.any { KotlinTphPlan.wireClassName(it) == plain }) plain += "_"
+
+        fun jsonType(name: String, fields: List<MetaField<*>>, binds: Boolean) {
+            val params = fields.map { field ->
+                val annotations = mutableListOf<AnnotationUse>()
+                if (KotlinNaming.needsJsonProperty(field)) {
+                    val wireName = KotlinNaming.fieldNamesOf(field).jsonLit
+                    annotations += AnnotationUse(JSON_PROPERTY, SITE_PARAM, listOf(wireName))
+                    annotations += AnnotationUse(JSON_PROPERTY, SITE_GET, listOf(wireName))
+                }
+                annotations += decimalWireAnnotations(field, pkg)
+                annotations += durationWireAnnotations(field, pkg)
+                PropertyParam(field.name, resolvePropertyType(field, base, loader).copy(nullable = true), "null", annotations)
+            }
+            w.line("@", w.use(JSON_IGNORE_PROPERTIES.canonicalName), "(ignoreUnknown = true)")
+            writeConstructor(w, "data class $name(", params, hasBody = binds)
+            if (!binds) return
+            w.line("fun to$shortName(): $union = $union(")
+            w.indented { for (f in fields) KotlinNaming.propertyIdent(f.name).let { w.line("$it = $it,") } }
+            w.line(")")
+            w.close("}")
+        }
+
+        w.doc(
+            GENERATED_DOC,
+            "The JSON types of $shortName: one per subtype, each with its own field names.",
+            "Inside, code uses the union $shortName and its model names.",
+        )
+        w.block("object $self {") {
+            for (st in plan.subtypes) {
+                jsonType(KotlinTphPlan.wireClassName(st), shown(st.entity), binds = true)
+                w.blank()
+            }
+            jsonType(plain, shown(base), binds = false)
+            w.blank()
+            w.line("/** The JSON value of [row], in the names of its own subtype and without credentials. */")
+            w.block("fun of(row: $union): Any = when (row.${KotlinNaming.propertyIdent(discriminator.name)}) {") {
+                for (st in plan.subtypes) {
+                    val value = if (discriminator is EnumField) "${discType.write(w)}.${st.value}" else KotlinWriter.str(st.value)
+                    w.open("$value -> ${KotlinTphPlan.wireClassName(st)}(")
+                    for (f in shown(st.entity)) KotlinNaming.propertyIdent(f.name).let { w.line("$it = row.$it,") }
+                    w.close(")")
+                }
+                w.open("else -> $plain(")
+                for (f in shown(base)) KotlinNaming.propertyIdent(f.name).let { w.line("$it = row.$it,") }
+                w.close(")")
+            }
+        }
+        GeneratedFileWriter.write(outputFile(outRoot, pkg, wireObj), w.toString())
     }
 
     /**

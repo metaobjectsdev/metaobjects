@@ -93,6 +93,8 @@ object KotlinM2mSupport {
         val junctionPackage: String = "",
         /** #484: target fields that are credentials, never returned (their keys are omitted from the serialized row). */
         val targetCredentialFields: Set<String> = emptySet(),
+        /** The object that turns a target row into the JSON type of its own subtype; null for most targets. */
+        val targetWireObj: String? = null,
         /** ADR-0066 Amendment 1: derived permission asked by traversal routes (`<targetPkg>.<Target>.list`). */
         val targetListPermission: String = "",
         /** The object the query helper extends when it is not `<Source>Table`: an extended object's own view. */
@@ -119,6 +121,7 @@ object KotlinM2mSupport {
             add(nav.targetPackage, nav.targetTableObj)
             if (junction) add(nav.junctionPackage, nav.junctionTableObj)
             if (dataClass && nav.targetPackage.isEmpty()) add(nav.targetPackage, nav.targetType)
+            if (dataClass && nav.targetPackage.isEmpty() && nav.targetWireObj != null) add(nav.targetPackage, nav.targetWireObj)
         }
         return out
     }
@@ -166,6 +169,7 @@ object KotlinM2mSupport {
             // (`AuthTable` / `Auth`). Redirect the target's PHYSICAL identity to that storage
             // object; `targetShortName` above keeps naming the DECLARED target for diagnostics.
             val target = KotlinTphPlan.storageObjectOf(declaredTarget)
+            val wireObj = KotlinTphPlan.wireObjectName(target, loader)
             val junctionShort = PackageMapping.splitFqn(junction.name).second
             val (junctionPkg, junctionTable) = KotlinNaming.writeTableObject(junction)
             val (targetPkg, targetShort) = PackageMapping.splitFqn(target.name)
@@ -232,8 +236,11 @@ object KotlinM2mSupport {
                     targetDiscriminator = targetDiscriminator,
                     symmetric = rel.isSymmetric,
                     junctionPackage = junctionPkg,
-                    targetCredentialFields = (target.metaFields + KotlinTphPlan.everySubtypeField(target, loader))
-                        .filter { KotlinGenUtil.isCredentialField(it) }.map { it.name }.toSet(),
+                    // The JSON type of a subtype has no credential to remove.
+                    targetCredentialFields = if (wireObj != null) emptySet() else
+                        (target.metaFields + KotlinTphPlan.everySubtypeField(target, loader))
+                            .filter { KotlinGenUtil.isCredentialField(it) }.map { it.name }.toSet(),
+                    targetWireObj = wireObj,
                     targetListPermission = CrudPermissions.permission(declaredTarget, CrudPermissions.VERB_LIST),
                     sourceObj = extendedView,
                     sourceKeyPairs = sourceKeyPairs,

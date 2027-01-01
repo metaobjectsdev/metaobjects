@@ -84,6 +84,7 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
         val outRoot = Paths.get(outDir.absolutePath)
         val emitted = mutableListOf<MetaObject>()
         val textSortCasePackages = mutableSetOf<String>()
+        val modelNamePackages = mutableSetOf<String>()
         for (declared in loader.metaObjects) {
             if (!isSelected(declared)) continue
             // FR-044: a served report filters on its DERIVED fields, so its allowlist is built
@@ -99,20 +100,32 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
             if (RestSurfaceGate.declaredEntityTextSortCases(entity).isNotEmpty()) {
                 textSortCasePackages.add(PackageMapping.splitFqn(entity.name).first)
             }
+            if (RestSurfaceGate.renames(entity) || RestSurfaceGate.hierarchyRenames(entity, loader)) {
+                modelNamePackages.add(PackageMapping.splitFqn(entity.name).first)
+            }
         }
         val writtenPackages = mutableSetOf<String>()
         for (entity in emitted) {
             val pkg = PackageMapping.splitFqn(entity.name).first
-            emit(entity, outRoot, loader, pkg in textSortCasePackages)
+            emit(entity, outRoot, loader, pkg in textSortCasePackages, pkg in modelNamePackages)
             writtenPackages.add(pkg)
         }
     }
 
     protected open fun emit(entity: MetaObject, outRoot: Path, loader: MetaDataLoader) {
-        emit(entity, outRoot, loader, RestSurfaceGate.declaredEntityTextSortCases(entity).isNotEmpty())
+        emit(
+            entity, outRoot, loader, RestSurfaceGate.declaredEntityTextSortCases(entity).isNotEmpty(),
+            RestSurfaceGate.renames(entity) || RestSurfaceGate.hierarchyRenames(entity, loader),
+        )
     }
 
-    protected open fun emit(entity: MetaObject, outRoot: Path, loader: MetaDataLoader, packageHasTextSortCase: Boolean) {
+    /**
+     * @param packageHasModelNames a model of this package has a field with another name in the JSON
+     *        (`@jsonName`), so the package's parser changes each query word to the model name.
+     */
+    protected open fun emit(
+        entity: MetaObject, outRoot: Path, loader: MetaDataLoader, packageHasTextSortCase: Boolean, packageHasModelNames: Boolean,
+    ) {
         val (pkg, shortName) = PackageMapping.splitFqn(entity.name)
         val className = KotlinNaming.filterAllowlistName(shortName)
 
@@ -131,15 +144,23 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
         // each route's own, so a subtype route that differs from the base gets its own RULES.
         val tphBase = KotlinTphPlan.isTphBase(entity, loader)
         // ADR-0039: resolving field lists (a field may be inherited via extends).
+        // A subtype may give a field its own JSON name: the base list then knows every word that means
+        // one field in the whole hierarchy, and refuses the others with the route to ask instead.
+        val ownWords = tphBase && RestSurfaceGate.hierarchyRenames(entity, loader)
+        val unclear = if (ownWords) RestSurfaceGate.unclearWords(entity, loader) else emptyMap()
         val fields: List<MetaField<*>> =
-            if (tphBase) entity.metaFields + KotlinTphPlan.collectSubtypeFields(entity, loader)
+            if (ownWords) (entity.metaFields + KotlinTphPlan.everySubtypeField(entity, loader))
+                .distinctBy { it.name to KotlinNaming.fieldNamesOf(it).json }
+                .filterNot { KotlinNaming.fieldNamesOf(it).json in unclear }
+            else if (tphBase) entity.metaFields + KotlinTphPlan.collectSubtypeFields(entity, loader)
             else entity.metaFields.toList()
         val credentials: Set<String> = when {
             tphBase -> KotlinTphPlan.hierarchyCredentialNames(entity, loader)
             else -> fields.filter { KotlinGenUtil.isCredentialField(it) }.map { it.name }.toSet() +
                 if (com.metaobjects.generator.util.GeneratorUtil.isReport(entity)) KotlinGenUtil.reportCredentialNames(entity) else emptyList()
         }
-        val credJsonNames: Set<String> = fields.filter { it.name in credentials }.map { KotlinNaming.fieldNamesOf(it).json }.toSet()
+        fun sentNames(of: List<MetaField<*>>): List<String> =
+            of.filterNot { it.name in credentials }.map { KotlinNaming.fieldNamesOf(it).json }.distinct()
         fun routeOps(route: MetaObject): Map<String, Set<String>> {
             val requestKeys = RestSurfaceGate.requestKeyFieldNames(route, loader)
             return if (tphBase) computeFilterableOps(fields, credentials, requestKeys)
@@ -147,10 +168,17 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
         }
         val opsByField = routeOps(entity)
         val routeOpsBySuffix = linkedMapOf<String, Map<String, Set<String>>>()
+        val subtypeWords = linkedMapOf<String, RouteWords>()
         if (tphBase) {
             KotlinTphPlan.planFor(entity, loader)?.subtypes?.forEach { st ->
                 val suffix = RestSurfaceGate.routeRulesSuffix(entity, st.entity, st.value, loader)
-                if (suffix.isNotEmpty()) routeOpsBySuffix[suffix] = routeOps(st.entity)
+                if (ownWords) {
+                    val own = st.entity.metaFields.toList()
+                    subtypeWords[suffix] = RouteWords(
+                        computeFilterableOps(own, credentials, RestSurfaceGate.requestKeyFieldNames(st.entity, loader)),
+                        own, KotlinGenUtil.sortableFields(st.entity, credentials), sentNames(own),
+                    )
+                } else if (suffix.isNotEmpty()) routeOpsBySuffix[suffix] = routeOps(st.entity)
             }
         }
 
@@ -160,14 +188,26 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
             outFile,
             render(
                 pkg, shortName, className, opsByField, fields,
-                KotlinGenUtil.sortableFields(entity, credentials),
-                fields.map { KotlinNaming.fieldNamesOf(it).json }.distinct().filterNot { it in credJsonNames },
+                KotlinGenUtil.sortableFields(entity, credentials).filterNot { KotlinNaming.fieldNamesOf(it).json in unclear },
+                sentNames(fields),
                 entityTextCases,
                 routeOpsBySuffix,
+                subtypeWords,
+                unclear.mapValues { (word, values) ->
+                    RestSurfaceGate.unclearWordMessage(word, KotlinNaming.controllerPath(entity), values)
+                },
             ),
         )
-        KotlinListQueryEmitter.write(pkg, outRoot, packageHasTextSortCase)
+        KotlinListQueryEmitter.write(pkg, outRoot, packageHasTextSortCase, packageHasModelNames)
     }
+
+    /** What one subtype route accepts, in the subtype's own JSON names. */
+    protected class RouteWords(
+        val opsByField: Map<String, Set<String>>,
+        val fields: List<MetaField<*>>,
+        val sortFields: List<MetaField<*>>,
+        val fieldNames: List<String>,
+    )
 
     /**
      * The allowlist file: the package line, its KDoc and the `object` holding the constants the
@@ -184,6 +224,8 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
         fieldNames: List<String>,
         entityTextCases: List<String> = emptyList(),
         routeOpsBySuffix: Map<String, Map<String, Set<String>>> = emptyMap(),
+        subtypeWords: Map<String, RouteWords> = emptyMap(),
+        elsewhere: Map<String, String> = emptyMap(),
     ): String {
         val w = KotlinWriter().packageName(pkg)
         w.doc(
@@ -203,24 +245,48 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
             )
             w.blank()
             for ((suffix, ops) in mapOf("" to opsByField) + routeOpsBySuffix) {
-                w.line(
-                    "val RULES$suffix: Map<String, ListFilterRule> = ",
-                    map(ops.map { (name, fieldOps) ->
-                        listOf(KotlinWriter.str(name), " to ", rule(fields.first { KotlinNaming.fieldNamesOf(it).json == name }, fieldOps))
-                    }),
-                )
+                rules(w, suffix, ops, fields)
                 w.blank()
             }
-            w.line(
-                "val SORT: Map<String, ListSortRule> = ",
-                map(sortFields.map { f ->
-                    listOf(KotlinNaming.fieldNamesOf(f).jsonLit, " to ", KotlinGenUtil.sortRuleExpr(f, entityTextCases))
-                }),
-            )
+            sort(w, "", sortFields, entityTextCases)
             w.blank()
             w.line("val FIELD_NAMES: Set<String> = ", set(fieldNames))
+            for ((suffix, words) in subtypeWords) {
+                w.blank()
+                rules(w, suffix, words.opsByField, words.fields)
+                w.blank()
+                sort(w, suffix, words.sortFields, entityTextCases)
+                w.blank()
+                w.line("val FIELD_NAMES$suffix: Set<String> = ", set(words.fieldNames))
+            }
+            if (elsewhere.isNotEmpty()) {
+                w.blank()
+                w.line("/** Words the base list refuses, because each subtype means another field by them. */")
+                w.line(
+                    "val ELSEWHERE: Map<String, String> = ",
+                    map(elsewhere.map { (word, message) -> listOf(KotlinWriter.str(word), " to ", KotlinWriter.str(message)) }),
+                )
+            }
         }
         return w.toString()
+    }
+
+    private fun rules(w: KotlinWriter, suffix: String, ops: Map<String, Set<String>>, fields: List<MetaField<*>>) {
+        w.line(
+            "val RULES$suffix: Map<String, ListFilterRule> = ",
+            map(ops.map { (name, fieldOps) ->
+                listOf(KotlinWriter.str(name), " to ", rule(fields.first { KotlinNaming.fieldNamesOf(it).json == name }, fieldOps))
+            }),
+        )
+    }
+
+    private fun sort(w: KotlinWriter, suffix: String, fields: List<MetaField<*>>, entityTextCases: List<String>) {
+        w.line(
+            "val SORT$suffix: Map<String, ListSortRule> = ",
+            map(fields.map { f ->
+                listOf(KotlinNaming.fieldNamesOf(f).jsonLit, " to ", KotlinGenUtil.sortRuleExpr(f, entityTextCases))
+            }),
+        )
     }
 
     private fun set(names: Collection<String>): Any =
@@ -260,6 +326,7 @@ open class KotlinFilterAllowlistGenerator : MultiFileDirectGeneratorBase<MetaObj
                 }
             }
         }
+        if (KotlinNaming.fieldNamesOf(field).json != field.name) args += "modelName = ${KotlinWriter.str(field.name)}"
         return "ListFilterRule(${args.joinToString(", ")})"
     }
 
