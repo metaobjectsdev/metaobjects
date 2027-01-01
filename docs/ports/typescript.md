@@ -337,7 +337,9 @@ models](../features/adopting-existing-models.md) generates beside them and prove
 before you switch a call site.
 
 A model of only value objects and sourceless projections needs no `dialect`. A sourceless
-object generates its type and nothing else: no table, no migration, no routes. See
+object generates its type and nothing else: no table, no migration, no routes. A sourceless entity
+with a primary identity also gets its contract module, and the API client calls it when an operation
+targets it. See
 [Own your codegen](../features/own-your-codegen.md) for ejecting a generator, and the
 [fit assessment](https://metaobjects.dev/assess.md) for deciding which pieces to adopt.
 [A small app with no database](../recipes/small-app-file-store.md) shows the whole of it
