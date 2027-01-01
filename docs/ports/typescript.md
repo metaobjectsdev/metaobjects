@@ -1292,7 +1292,7 @@ and give it its own `target` to put the layer in a package the transport and cli
 ### `*.plain.ts` — contracts that need no package at run time (preview)
 
 `plainContracts()` (stable name `plain-contracts`) writes interfaces and `parse<Name>()` validators for
-the same objects, plus sourceless entities with no primary identity and discriminator bases, for a package that may not ship
+the same objects, plus sourceless entities and discriminator bases, for a package that may not ship
 `zod` or any other added dependency. The rules are the Zod contracts' rules. It is not scaffolded; add
 it to `generators` or `meta eject plain-contracts`. See
 [Business rules](../features/business-rules.md#contracts-with-no-run-time-dependency-typescript).
