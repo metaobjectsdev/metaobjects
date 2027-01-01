@@ -1423,13 +1423,9 @@ rows:
       - persistence-conformance/queries/report-*.yaml
       - persistence-conformance/report-shapes.json
       - api-contract-conformance/report/scenarios/*
-    quiet: 'The code is written. Only a shared test case is not run.'
+      # These cases belong to `report-export`.
+      - "!api-contract-conformance/report/scenarios/export-*.yaml"
     gaps:
-      rust:
-        state: partly
-        why: 'The generated routes exist. The shared API cases are not run in Rust yet.'
-        without:
-          - 'api-contract-conformance/*'
       kotlin:
         through: java
         cases: ['persistence-conformance/report-shapes']
@@ -1443,16 +1439,21 @@ rows:
       restated in several dashboards. A report with a read-only `source.rdb @kind: view` is
       lowered to a SQL view by `meta migrate` and served as one read-only list route (rows past a
       10,000 cap answer `report_too_large`); the web client gets a list hook, never a grid or form.
-      Rust serves it from `service-routes`, paged like an entity list; the shared API tests do not
-      cover that route yet.
+      Rust serves it from `service-routes`.
   - id: report-export
     capability: CSV, JSON and XML report export
     requirements: [objectReport]
     proof: [api-contract-conformance/report/scenarios/export-*.yaml]
     gaps:
       rust:
-        state: missing
-        why: 'No export module is written. The list route of a report answers CSV with `?format=csv`.'
+        state: partly
+        why: 'The list route of a report answers CSV with `?format=csv`. It does not answer JSON or XML.'
+        without:
+          - api-contract-conformance/report/scenarios/export-invalid-format
+          - api-contract-conformance/report/scenarios/export-json
+          - api-contract-conformance/report/scenarios/export-too-large
+          - api-contract-conformance/report/scenarios/export-with-count
+          - api-contract-conformance/report/scenarios/export-xml
         instead: 'Ask the list route for CSV, and write a JSON or XML export by hand.'
     section: reporting
     types: [object.report]

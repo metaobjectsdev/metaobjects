@@ -102,7 +102,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | `agent-context-conformance/` | all 6 | all 6 | all 6 | all 6 | all 6 | all 6 |
 | `agent-pages-pointer/` | all 3 | all 3 | all 3 | all 3 | all 3 | all 3 |
 | `ai-cost-conformance/` | all 1 | none | all 1 | none | all 1 | none |
-| `api-contract-conformance/` | all 314 | 251 of 314 | 249 of 314 | 251 of 314 | 248 of 314 | 166 of 314 |
+| `api-contract-conformance/` | all 314 | 251 of 314 | 249 of 314 | 251 of 314 | 248 of 314 | 198 of 314 |
 | `api-field-names-conformance/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
 | `call-only-api-conformance/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
 | `check-constraint-conformance/` | all 5 | all 5 | none | none | none | none |

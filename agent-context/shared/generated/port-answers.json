@@ -2357,12 +2357,6 @@
     "api-contract-conformance/report/scenarios/bad-page-bound",
     "api-contract-conformance/report/scenarios/cap-all-rows",
     "api-contract-conformance/report/scenarios/cap-refused",
-    "api-contract-conformance/report/scenarios/export-csv",
-    "api-contract-conformance/report/scenarios/export-invalid-format",
-    "api-contract-conformance/report/scenarios/export-json",
-    "api-contract-conformance/report/scenarios/export-too-large",
-    "api-contract-conformance/report/scenarios/export-with-count",
-    "api-contract-conformance/report/scenarios/export-xml",
     "api-contract-conformance/report/scenarios/filter-array-and-map-dimension",
     "api-contract-conformance/report/scenarios/filter-boolean-dimension",
     "api-contract-conformance/report/scenarios/filter-invalid-field",
@@ -2418,56 +2412,16 @@
     "persistence-conformance/report-shapes"
    ],
    "gaps": {
-    "rust": {
-     "state": "partly",
-     "why": "The generated routes exist. The shared API cases are not run in Rust yet.",
-     "without": [
-      "api-contract-conformance/report/scenarios/bad-page-bound",
-      "api-contract-conformance/report/scenarios/cap-all-rows",
-      "api-contract-conformance/report/scenarios/cap-refused",
-      "api-contract-conformance/report/scenarios/export-csv",
-      "api-contract-conformance/report/scenarios/export-invalid-format",
-      "api-contract-conformance/report/scenarios/export-json",
-      "api-contract-conformance/report/scenarios/export-too-large",
-      "api-contract-conformance/report/scenarios/export-with-count",
-      "api-contract-conformance/report/scenarios/export-xml",
-      "api-contract-conformance/report/scenarios/filter-array-and-map-dimension",
-      "api-contract-conformance/report/scenarios/filter-boolean-dimension",
-      "api-contract-conformance/report/scenarios/filter-invalid-field",
-      "api-contract-conformance/report/scenarios/filter-invalid-op",
-      "api-contract-conformance/report/scenarios/filter-on-boolean-measure",
-      "api-contract-conformance/report/scenarios/filter-on-defaulted-measure",
-      "api-contract-conformance/report/scenarios/filter-on-dimension",
-      "api-contract-conformance/report/scenarios/filter-on-filtered-measure",
-      "api-contract-conformance/report/scenarios/filter-on-measure",
-      "api-contract-conformance/report/scenarios/filter-on-string-dimension",
-      "api-contract-conformance/report/scenarios/filter-uuid-dimension",
-      "api-contract-conformance/report/scenarios/list",
-      "api-contract-conformance/report/scenarios/list-boolean-measure",
-      "api-contract-conformance/report/scenarios/list-multi-hop",
-      "api-contract-conformance/report/scenarios/list-spine",
-      "api-contract-conformance/report/scenarios/list-time-grain",
-      "api-contract-conformance/report/scenarios/list-totals",
-      "api-contract-conformance/report/scenarios/list-two-grains",
-      "api-contract-conformance/report/scenarios/no-item-route",
-      "api-contract-conformance/report/scenarios/pagination",
-      "api-contract-conformance/report/scenarios/sort-array-and-map-dimension",
-      "api-contract-conformance/report/scenarios/sort-desc-on-measure",
-      "api-contract-conformance/report/scenarios/sort-enum-dimension",
-      "api-contract-conformance/report/scenarios/sort-invalid",
-      "api-contract-conformance/report/scenarios/sort-null-ordering",
-      "api-contract-conformance/report/scenarios/sort-on-boolean-measure",
-      "api-contract-conformance/report/scenarios/sort-on-defaulted-measure",
-      "api-contract-conformance/report/scenarios/write-verbs-405"
-     ]
-    },
     "kotlin": {
      "through": "java",
      "cases": [
       "persistence-conformance/report-shapes"
      ]
     }
-   }
+   },
+   "asks": [
+    "rust"
+   ]
   },
   {
    "id": "report-export",
@@ -2482,8 +2436,15 @@
    ],
    "gaps": {
     "rust": {
-     "state": "missing",
-     "why": "No export module is written. The list route of a report answers CSV with `?format=csv`.",
+     "state": "partly",
+     "why": "The list route of a report answers CSV with `?format=csv`. It does not answer JSON or XML.",
+     "without": [
+      "api-contract-conformance/report/scenarios/export-invalid-format",
+      "api-contract-conformance/report/scenarios/export-json",
+      "api-contract-conformance/report/scenarios/export-too-large",
+      "api-contract-conformance/report/scenarios/export-with-count",
+      "api-contract-conformance/report/scenarios/export-xml"
+     ],
      "instead": "Ask the list route for CSV, and write a JSON or XML export by hand."
     }
    },

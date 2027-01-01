@@ -552,11 +552,12 @@ pub fn struct_item(
                 }
                 Access::Opt => {
                     // A request body leaves out what the caller did not set: a `null` there
-                    // would be a value. A row follows the project's `wire.nullMembers`, and
-                    // a credential is never part of one.
+                    // would be a value. A value object follows the project's
+                    // `wire.nullMembers`; a row's own null is always written (ADR-0019), and a
+                    // credential is never part of a row.
                     if shape == Shape::Create
                         || f.credential
-                        || plan.null_members == NullMembers::Omit
+                        || (s.is_value && plan.null_members == NullMembers::Omit)
                     {
                         if f.credential && shape == Shape::Read {
                             attrs.push("default".to_string());

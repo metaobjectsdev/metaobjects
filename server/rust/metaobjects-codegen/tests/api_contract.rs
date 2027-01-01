@@ -1,8 +1,10 @@
 //! The shared REST contract (`fixtures/api-contract-conformance/`) over HTTP, through the
 //! generated transport: each sub-corpus is generated with the shipped generators, its
-//! `service-routes` router is served by a probe on SQLite (the corpus's seed applied fresh for
-//! every scenario), and every scenario's requests are sent to it and checked against what the
-//! scenario expects.
+//! `service-routes` router is served by a probe (the corpus's seed applied fresh for every
+//! scenario), and every scenario's requests are sent to it and checked against what the scenario
+//! expects. [`corpora`] are served on SQLite in memory; [`postgres_corpora`] on a throwaway
+//! Postgres ([`common::postgres`]). Without docker that second test says so and passes, and the
+//! last job of a pull request reports its scenarios as not run.
 //!
 //! Which sub-corpora this lane does not run, and why, is in `agent-context/shared/capabilities.yaml`
 //! under each feature's `gaps`. The last job of a pull request compares that list with the proof lines
@@ -39,7 +41,7 @@ struct Corpus {
     config: Option<&'static str>,
     /// The scenarios' directory, relative to the corpus root.
     scenarios: &'static str,
-    /// The SQLite tables (and views) the model's sources name.
+    /// The tables (and views) the model's sources name, in the SQL of the database it is served on.
     schema: &'static str,
     /// The probe's `corpus` module: `TABLES` (each seed key and the store's table) and `app`.
     module: &'static str,
@@ -62,7 +64,7 @@ const CORE_SCHEMA: &str = r#"CREATE TABLE "authors" (
 const CORE_MODULE: &str = r#"
 pub const TABLES: &[(&str, &meta_store::Table)] = &[("rows", &acme_blog_store::author::TABLE)];
 
-pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+pub fn app(pool: crate::Pool) -> axum::Router {
     acme_blog_http::router(acme_blog_service::BlogService::<_, ()>::new(pool), ())
 }
 "#;
@@ -86,7 +88,7 @@ pub const TABLES: &[(&str, &meta_store::Table)] = &[
     ("orders", &acme_orders_store::order::TABLE),
 ];
 
-pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+pub fn app(pool: crate::Pool) -> axum::Router {
     acme_orders_http::router(acme_orders_service::OrdersService::<_, ()>::new(pool), ())
 }
 "#;
@@ -145,7 +147,7 @@ pub const TABLES: &[(&str, &meta_store::Table)] = &[
     ("plain_notes", &acme_groups_store::plain_note::TABLE),
 ];
 
-pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+pub fn app(pool: crate::Pool) -> axum::Router {
     acme_groups_http::router(acme_groups_service::GroupsService::<_, ()>::new(pool), ())
 }
 "#;
@@ -192,7 +194,7 @@ pub const TABLES: &[(&str, &meta_store::Table)] = &[
     ("auths", &acme_keys_store::auth::TABLE),
 ];
 
-pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+pub fn app(pool: crate::Pool) -> axum::Router {
     acme_keys_http::router(acme_keys_service::KeysService::<_, ()>::new(pool), ())
 }
 "#;
@@ -209,7 +211,7 @@ const SECRET_SCHEMA: &str = r#"CREATE TABLE "accounts" (
 const SECRET_MODULE: &str = r#"
 pub const TABLES: &[(&str, &meta_store::Table)] = &[("rows", &acme_secrets_store::account::TABLE)];
 
-pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+pub fn app(pool: crate::Pool) -> axum::Router {
     acme_secrets_http::router(acme_secrets_service::SecretsService::<_, ()>::new(pool), ())
 }
 "#;
@@ -228,7 +230,7 @@ const LIST_QUERY_SCHEMA: &str = r#"CREATE TABLE "parts" (
 const LIST_QUERY_MODULE: &str = r#"
 pub const TABLES: &[(&str, &meta_store::Table)] = &[("rows", &acme_stockroom_store::part::TABLE)];
 
-pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+pub fn app(pool: crate::Pool) -> axum::Router {
     acme_stockroom_http::router_with_export_max_rows(
         acme_stockroom_service::StockroomService::<_, ()>::new(pool),
         (),
@@ -275,7 +277,7 @@ pub const TABLES: &[(&str, &meta_store::Table)] = &[
     ("labels", &acme_produce_store::label::TABLE),
 ];
 
-pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+pub fn app(pool: crate::Pool) -> axum::Router {
     acme_produce_http::router(acme_produce_service::ProduceService::<_, ()>::new(pool), ())
 }
 "#;
@@ -301,7 +303,7 @@ pub const TABLES: &[(&str, &meta_store::Table)] = &[
     ("levels", &acme_keys_store::level::TABLE),
 ];
 
-pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+pub fn app(pool: crate::Pool) -> axum::Router {
     acme_keys_http::router(acme_keys_service::KeysService::<_, ()>::new(pool), ())
 }
 "#;
@@ -340,7 +342,7 @@ fn read_actor(h: &axum::http::HeaderMap) -> Option<Actor> {
     Some(actor(&name, &grants))
 }
 
-pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+pub fn app(pool: crate::Pool) -> axum::Router {
     let service =
         PurchasingService::new(pool, Grants, Bodies).with_hooks(Hooks).with_events(Audit);
     acme_purchasing_http::router(service, meta_http::ActorFn(read_actor))
@@ -433,7 +435,7 @@ impl acme_catalog_service::CatalogPolicy<Actor, sqlx::SqliteConnection> for Gran
     }
 }
 
-pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+pub fn app(pool: crate::Pool) -> axum::Router {
     let service = acme_catalog_service::CatalogService::new(pool, Grants);
     acme_catalog_http::router(service, meta_http::ActorFn(read_actor))
 }
@@ -470,7 +472,7 @@ pub const TABLES: &[(&str, &meta_store::Table)] = &[
     ("notes", &acme_audit_store::note::TABLE),
 ];
 
-pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+pub fn app(pool: crate::Pool) -> axum::Router {
     acme_audit_http::router(acme_audit_service::AuditService::<_, ()>::new(pool), ())
 }
 "#;
@@ -626,11 +628,81 @@ impl NotesBodies<Actor, SqliteConnection> for Bodies {
         Ok(acme_notes_store::note::list(cx.conn, query).await.unwrap())
     }
 }
-pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+pub fn app(pool: crate::Pool) -> axum::Router {
     acme_notes_http::router(NotesService::new(pool, Grants, Bodies), meta_http::ActorFn(read_actor))
 }
 "#;
 
+/// The cap every port wires for this corpus, on a list and on an export: 60 rows.
+const REPORT_MODULE: &str = r#"
+pub const TABLES: &[(&str, &meta_store::Table)] = &[
+    ("invoices", &acme_sales_store::invoice::TABLE),
+    ("categories", &acme_sales_store::category::TABLE),
+    ("products", &acme_sales_store::product::TABLE),
+    ("sales", &acme_sales_store::sale::TABLE),
+    ("tickets", &acme_sales_store::ticket::TABLE),
+    ("readings", &acme_sales_store::reading::TABLE),
+    ("export_cells", &acme_sales_store::export_line::TABLE),
+];
+
+pub fn app(pool: crate::Pool) -> axum::Router {
+    acme_sales_http::router_with_max_rows(
+        acme_sales_service::SalesService::<_, ()>::new(pool),
+        (),
+        60,
+        60,
+    )
+}
+"#;
+
+/// Every text column under a collation that is not `C`.
+const TEXT_SORT_CASE_ICU_SCHEMA: &str = r#"CREATE TABLE "items" (
+    "id" BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    "name" VARCHAR(100) COLLATE "en-x-icu" NOT NULL,
+    "aisle" VARCHAR(40) COLLATE "en-x-icu" NOT NULL,
+    "rank" INTEGER NOT NULL,
+    "note" VARCHAR(100) COLLATE "en-x-icu",
+    "memo" VARCHAR(100) COLLATE "en-x-icu",
+    "grade" TEXT COLLATE "en-x-icu" NOT NULL,
+    "tier" INTEGER NOT NULL
+);
+CREATE TABLE "labels" (
+    "id" BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    "name" VARCHAR(100) COLLATE "en-x-icu" NOT NULL
+);
+"#;
+
+/// The corpora a real Postgres serves.
+fn postgres_corpora() -> Vec<Corpus> {
+    vec![
+        Corpus {
+            tag: "report",
+            dir: "report",
+            config: Some(ROOT_CONFIG),
+            scenarios: "report/scenarios",
+            schema: include_str!(
+                "../../../../fixtures/api-contract-conformance/report/schema.postgres.sql"
+            ),
+            module: REPORT_MODULE,
+            crates: &["acme_sales_store", "acme_sales_service", "acme_sales_http"],
+        },
+        Corpus {
+            tag: "text-sort-case-icu",
+            dir: "text-sort-case",
+            config: Some(ROOT_CONFIG),
+            scenarios: "text-sort-case/scenarios",
+            schema: TEXT_SORT_CASE_ICU_SCHEMA,
+            module: TEXT_SORT_CASE_MODULE,
+            crates: &[
+                "acme_produce_store",
+                "acme_produce_service",
+                "acme_produce_http",
+            ],
+        },
+    ]
+}
+
+/// The corpora SQLite serves in memory.
 fn corpora() -> Vec<Corpus> {
     let rules = |tag, config, scenarios| Corpus {
         tag,
@@ -826,6 +898,7 @@ fn corpora() -> Vec<Corpus> {
 /// the corpus's router under `/api`, on a port it prints.
 const PROBE_MAIN: &str = r#"
 mod corpus;
+pub type Pool = SqlitePool;
 
 use serde_json::Value;
 use sqlx::sqlite::{SqlitePool, SqlitePoolOptions};
@@ -938,7 +1011,111 @@ async fn main() {
 }
 "#;
 
-fn probe_dependencies(c: &Corpus) -> String {
+/// [`PROBE_MAIN`] on the Postgres database `PROBE_PG_URL` names: its `public` schema is made
+/// afresh, so one server answers every scenario from the corpus's own seed. A seed row is read by
+/// `jsonb_populate_record`, which gives each value its column's own type.
+const PG_PROBE_MAIN: &str = r#"
+mod corpus;
+pub type Pool = sqlx::PgPool;
+
+use serde_json::{Map, Value};
+
+async fn seed(pool: &Pool) {
+    let seed: Value = serde_json::from_str(include_str!("../seed.json")).unwrap();
+    for (key, table) in corpus::TABLES {
+        let Some(rows) = seed[*key].as_array() else { continue };
+        for row in rows {
+            let mut stored = Map::new();
+            for (field, value) in row.as_object().unwrap() {
+                let column = table.columns.iter().find(|c| c.field == field);
+                let value = match (column.map(|c| c.kind), value) {
+                    (Some(meta_store::Kind::IntEnum(members)), Value::String(s)) => {
+                        Value::from(members.iter().find(|m| m.0 == s).unwrap().1)
+                    }
+                    _ => value.clone(),
+                };
+                stored.insert(column.map_or(field.as_str(), |c| c.column).to_string(), value);
+            }
+            let names: Vec<String> = stored.keys().map(|c| format!("\"{c}\"")).collect();
+            let (name, names) = (table.name, names.join(", "));
+            let sql = format!(
+                "INSERT INTO \"{name}\" ({names}) \
+                 SELECT {names} FROM jsonb_populate_record(NULL::\"{name}\", $1)"
+            );
+            sqlx::query(&sql).bind(Value::Object(stored)).execute(pool).await.unwrap();
+        }
+        if table.columns.iter().any(|c| c.column == "id") {
+            // A seeded key does not move the column's own counter.
+            let sql = format!(
+                "SELECT setval(s, (SELECT max(\"id\") FROM \"{0}\")) \
+                 FROM pg_get_serial_sequence('\"{0}\"', 'id') s WHERE s IS NOT NULL",
+                table.name
+            );
+            sqlx::query(&sql).execute(pool).await.unwrap();
+        }
+    }
+}
+
+/// `count` more tags, `bulk-1` and up, all on one post.
+async fn extra_post_tags(pool: &Pool, post: i64, count: i64) {
+    for sql in [
+        "INSERT INTO posts (id, title) SELECT $1, 'Bulk post' WHERE $2 > 0 ON CONFLICT DO NOTHING",
+        "INSERT INTO tags (id, name) SELECT 1000 + i, 'bulk-' || i FROM generate_series(1, $2) i \
+         WHERE $1 > 0",
+        "INSERT INTO post_tags (\"postId\", \"tagId\") SELECT $1, 1000 + i FROM generate_series(1, $2) i",
+    ] {
+        sqlx::query(sql).bind(post).bind(count).execute(pool).await.unwrap();
+    }
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
+    let url = std::env::var("PROBE_PG_URL").unwrap();
+    let pool = sqlx::postgres::PgPoolOptions::new().max_connections(4).connect(&url).await.unwrap();
+    sqlx::raw_sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public;").execute(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("../schema.sql")).execute(&pool).await.unwrap();
+    if std::env::var_os("PROBE_EMPTY").is_none() {
+        seed(&pool).await;
+    }
+    if let Ok(spec) = std::env::var("PROBE_EXTRA_POST_TAGS") {
+        let (post, count) = spec.split_once(':').unwrap();
+        extra_post_tags(&pool, post.parse().unwrap(), count.parse().unwrap()).await;
+    }
+    let app = axum::Router::new().nest("/api", corpus::app(pool));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    println!("{}", listener.local_addr().unwrap());
+    use std::io::Write;
+    std::io::stdout().flush().unwrap();
+    axum::serve(listener, app).await.unwrap();
+}
+"#;
+
+/// Where a corpus is served.
+#[derive(Clone, Copy)]
+enum Engine<'a> {
+    Sqlite,
+    /// The database at this URL, which the run owns.
+    Postgres(&'a str),
+}
+
+impl Engine<'_> {
+    fn probe_main(self) -> &'static str {
+        match self {
+            Engine::Sqlite => PROBE_MAIN,
+            Engine::Postgres(_) => PG_PROBE_MAIN,
+        }
+    }
+
+    /// The `sqlx` features the probe needs.
+    fn sqlx_features(self) -> &'static str {
+        match self {
+            Engine::Sqlite => "\"sqlite\"",
+            Engine::Postgres(_) => "\"postgres\", \"json\"",
+        }
+    }
+}
+
+fn probe_dependencies(c: &Corpus, engine: Engine) -> String {
     let mut deps: Vec<String> = c
         .crates
         .iter()
@@ -950,10 +1127,10 @@ fn probe_dependencies(c: &Corpus) -> String {
             .to_string(),
     );
     deps.push("serde = \"1\"\nserde_json = \"1\"\n".to_string());
-    deps.push(
-        "sqlx = { version = \"0.8\", default-features = false, features = [\"sqlite\", \"runtime-tokio\"] }\n"
-            .to_string(),
-    );
+    deps.push(format!(
+        "sqlx = {{ version = \"0.8\", default-features = false, features = [{}, \"runtime-tokio\"] }}\n",
+        engine.sqlx_features()
+    ));
     deps.push(
         "tokio = { version = \"1\", features = [\"rt\", \"macros\", \"net\"] }\n".to_string(),
     );
@@ -1007,9 +1184,17 @@ struct Server {
 }
 
 impl Server {
-    fn start(binary: &Path, empty: bool, extra_post_tags: Option<(i64, i64)>) -> Server {
+    fn start(
+        binary: &Path,
+        engine: Engine,
+        empty: bool,
+        extra_post_tags: Option<(i64, i64)>,
+    ) -> Server {
         let mut cmd = Command::new(binary);
         cmd.stdout(Stdio::piped()).stderr(Stdio::inherit());
+        if let Engine::Postgres(url) = engine {
+            cmd.env("PROBE_PG_URL", url);
+        }
         if empty {
             cmd.env("PROBE_EMPTY", "1");
         }
@@ -1309,12 +1494,12 @@ fn check(
     faults
 }
 
-fn run_scenario(binary: &Path, name: &str, doc: &Value) -> Vec<String> {
+fn run_scenario(binary: &Path, engine: Engine, name: &str, doc: &Value) -> Vec<String> {
     let empty = doc["setup"]["truncate"] == Value::Bool(true);
     let extra = doc["setup"]["extraPostTags"]
         .as_object()
         .map(|m| (m["postId"].as_i64().unwrap(), m["count"].as_i64().unwrap()));
-    let server = Server::start(binary, empty, extra);
+    let server = Server::start(binary, engine, empty, extra);
     let mut faults = Vec::new();
     let mut vars: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     for r in doc["requests"].as_array().unwrap() {
@@ -1361,7 +1546,7 @@ fn run_scenario(binary: &Path, name: &str, doc: &Value) -> Vec<String> {
     faults
 }
 
-fn run_corpus(c: &Corpus) {
+fn run_corpus(c: &Corpus, engine: Engine) {
     let root = corpus_dir();
     let dir = root.join(c.dir);
     let mut files = vec![(
@@ -1385,11 +1570,11 @@ fn run_corpus(c: &Corpus) {
         .collect();
     let project = Scratch::project(&format!("api-{}", c.tag), &files);
     generate_all(&project, &[]);
-    let deps = probe_dependencies(c);
+    let deps = probe_dependencies(c, engine);
     let ws = generated_workspace(
         &format!("api-{}-ws", c.tag),
         &project,
-        Some((&deps, PROBE_MAIN)),
+        Some((&deps, engine.probe_main())),
     );
     // Each corpus's probe is its own package, so their binaries never overwrite each other.
     let package = format!("probe_{}", c.tag.replace('-', "_"));
@@ -1433,7 +1618,7 @@ fn run_corpus(c: &Corpus) {
     let mut requests = 0;
     for (name, doc) in &list {
         requests += doc["requests"].as_array().map_or(0, Vec::len);
-        let failed = run_scenario(&binary, name, doc);
+        let failed = run_scenario(&binary, engine, name, doc);
         if failed.is_empty() {
             proof::prove(&format!("api-contract-conformance/{}/{name}", c.scenarios));
         }
@@ -1454,7 +1639,18 @@ fn run_corpus(c: &Corpus) {
 #[test]
 fn the_generated_transport_answers_the_shared_rest_contract() {
     for c in corpora() {
-        run_corpus(&c);
+        run_corpus(&c, Engine::Sqlite);
+    }
+}
+
+#[test]
+fn the_generated_transport_answers_the_shared_rest_contract_on_postgres() {
+    let Some(pg) = common::postgres::start_postgres() else {
+        eprintln!("docker is not available: the Postgres REST corpora did not run");
+        return;
+    };
+    for c in postgres_corpora() {
+        run_corpus(&c, Engine::Postgres(&pg.url));
     }
 }
 
@@ -1520,7 +1716,7 @@ fn runtime_screen_against_live_generated_server() {
         ],
     );
     generate_all(&project, &[]);
-    let deps = probe_dependencies(&c);
+    let deps = probe_dependencies(&c, Engine::Sqlite);
     let ws = generated_workspace(
         "api-core-runtime-screen-ws",
         &project,
@@ -1574,134 +1770,6 @@ fn runtime_screen_against_live_generated_server() {
     assert!(
         stdout.contains("[runtime-screen] backend=rust "),
         "missing proof summary line:\n{stdout}"
-    );
-}
-
-#[test]
-fn the_generated_transport_answers_the_m2m_limit_and_traversal_scenarios() {
-    let root = corpus_dir();
-    let dir = root.join("m2m");
-    let mut meta: Value =
-        serde_json::from_str(&std::fs::read_to_string(dir.join("meta.json")).unwrap()).unwrap();
-    // Keep the non-TPH entities of the shared m2m corpus (the TPH cases are a listed gap).
-    const TPH_ONLY: &[&str] = &[
-        "Account",
-        "ScopedAccount",
-        "MemberAccount",
-        "GuestAccount",
-        "AccountTag",
-        "ScopedAccountTag",
-        "MemberAccountTag",
-        "PostReviewer",
-    ];
-    let children = meta["metadata.root"]["children"].as_array_mut().unwrap();
-    children.retain(|entry| {
-        let Some(name) = entry["object.entity"]["name"].as_str() else {
-            return true;
-        };
-        !TPH_ONLY.contains(&name)
-    });
-    for entry in children.iter_mut() {
-        if entry["object.entity"]["name"].as_str() == Some("Post")
-            && let Some(post_children) = entry["object.entity"]["children"].as_array_mut()
-        {
-            post_children
-                .retain(|c| c["relationship.association"]["name"].as_str() != Some("reviewers"));
-        }
-    }
-    let meta_text = serde_json::to_string_pretty(&meta).unwrap();
-    let config_text = std::fs::read_to_string(root.join(ROOT_CONFIG)).unwrap();
-    let gen_list = common::crate_generator_list();
-    let project = Scratch::project(
-        "api-m2m-non-tph",
-        &[
-            ("metaobjects/meta.json", &meta_text),
-            (ROOT_CONFIG, &config_text),
-            (GENERATOR_LIST_FILE, &gen_list),
-        ],
-    );
-    generate_all(&project, &[]);
-    let c = Corpus {
-        tag: "m2m-non-tph",
-        dir: "m2m",
-        config: Some(ROOT_CONFIG),
-        scenarios: "m2m/scenarios",
-        schema: r#"CREATE TABLE "posts" ("id" INTEGER PRIMARY KEY NOT NULL, "title" TEXT NOT NULL);
-CREATE TABLE "tags" ("id" INTEGER PRIMARY KEY NOT NULL, "name" TEXT NOT NULL);
-CREATE TABLE "post_tags" ("postId" INTEGER NOT NULL, "tagId" INTEGER NOT NULL, PRIMARY KEY ("postId", "tagId"));
-CREATE TABLE "people" ("id" INTEGER PRIMARY KEY NOT NULL, "name" TEXT NOT NULL);
-CREATE TABLE "follows" ("followerId" INTEGER NOT NULL, "followeeId" INTEGER NOT NULL, PRIMARY KEY ("followerId", "followeeId"));
-CREATE TABLE "friendships" ("personAId" INTEGER NOT NULL, "personBId" INTEGER NOT NULL, PRIMARY KEY ("personAId", "personBId"));
-CREATE TABLE "blog_categories" ("id" INTEGER PRIMARY KEY NOT NULL, "name" TEXT NOT NULL);
-"#,
-        module: r#"
-pub const TABLES: &[(&str, &meta_store::Table)] = &[
-    ("posts", &acme_social_store::post::TABLE),
-    ("tags", &acme_social_store::tag::TABLE),
-    ("post_tags", &acme_social_store::post_tag::TABLE),
-    ("people", &acme_social_store::person::TABLE),
-    ("follows", &acme_social_store::follow::TABLE),
-    ("friendships", &acme_social_store::friendship::TABLE),
-    ("blog_categories", &acme_social_store::post_category::TABLE),
-];
-
-pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
-    acme_social_http::router(acme_social_service::SocialService::<_, ()>::new(pool), ())
-}
-"#,
-        crates: &[
-            "acme_social_store",
-            "acme_social_service",
-            "acme_social_http",
-        ],
-    };
-    let deps = probe_dependencies(&c);
-    let ws = generated_workspace("api-m2m-non-tph-ws", &project, Some((&deps, PROBE_MAIN)));
-    let package = "probe_m2m_non_tph";
-    ws.write(
-        "probe/Cargo.toml",
-        &format!(
-            "[package]\nname = \"{package}\"\nversion = \"0.0.0\"\nedition = \"2021\"\npublish = false\n\n[dependencies]\n{deps}"
-        ),
-    );
-    ws.write(
-        "probe/src/corpus.rs",
-        &format!("#![allow(dead_code, unused_imports)]\n{}", c.module),
-    );
-    ws.write("probe/schema.sql", c.schema);
-    ws.write(
-        "probe/seed.json",
-        &std::fs::read_to_string(dir.join("seed.json")).unwrap(),
-    );
-    assert_builds(&ws, "the m2m non-tph corpus");
-    let built = cargo(ws.path(), &["build", "-q", "-p", package]);
-    assert!(
-        built.status.success(),
-        "{}",
-        String::from_utf8_lossy(&built.stderr)
-    );
-    assert_pinned(&ws);
-    let binary = target_dir().join("debug").join(package);
-    let mut faults = Vec::new();
-    let list: Vec<_> = scenarios(&root.join(c.scenarios))
-        .into_iter()
-        .filter(|(name, _)| !name.starts_with("tph-"))
-        .collect();
-    assert!(!list.is_empty(), "m2m has no non-tph scenarios");
-    let mut requests = 0;
-    for (name, doc) in &list {
-        requests += doc["requests"].as_array().map_or(0, Vec::len);
-        let failed = run_scenario(&binary, name, doc);
-        if failed.is_empty() {
-            proof::prove(&format!("api-contract-conformance/m2m/scenarios/{name}"));
-        }
-        faults.extend(failed);
-    }
-    eprintln!("m2m-non-tph: {} scenarios, {requests} requests", list.len());
-    assert!(
-        faults.is_empty(),
-        "m2m-non-tph corpus:\n{}",
-        faults.join("\n")
     );
 }
 
@@ -1785,7 +1853,7 @@ pub const TABLES: &[(&str, &meta_store::Table)] = &[
     ("line_items", &acme_catalog_store::line_item::TABLE),
 ];
 
-pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
+pub fn app(pool: crate::Pool) -> axum::Router {
     acme_catalog_http::router_with_export_max_rows(
         acme_catalog_service::CatalogService::<_, ()>::new(pool),
         (),
@@ -1799,7 +1867,7 @@ pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
             "acme_catalog_http",
         ],
     };
-    let deps = probe_dependencies(&c);
+    let deps = probe_dependencies(&c, Engine::Sqlite);
     let ws = generated_workspace("api-list-14-edge-ws", &project, Some((&deps, PROBE_MAIN)));
     let package = "probe_list_14_edge";
     ws.write(
@@ -1927,264 +1995,10 @@ pub fn app(pool: sqlx::SqlitePool) -> axum::Router {
             }
         ]
     });
-    let faults = run_scenario(&binary, "rust-list-14-edge", &scenario);
+    let faults = run_scenario(&binary, Engine::Sqlite, "rust-list-14-edge", &scenario);
     assert!(
         faults.is_empty(),
         "rust-list-14-edge:\n{}",
-        faults.join("\n")
-    );
-}
-
-#[test]
-fn text_sort_case_on_postgres_with_non_c_collation() {
-    let docker = |args: &[&str]| -> Option<String> {
-        let out = Command::new("docker").args(args).output().ok()?;
-        out.status
-            .success()
-            .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
-    };
-    if docker(&["info", "--format", "{{.ServerVersion}}"]).is_none() {
-        eprintln!("docker unavailable; skipping Rust Postgres text-sort-case test");
-        return;
-    }
-    let image = std::env::var("MO_RUST_PG_IMAGE").unwrap_or_else(|_| "postgres:18-alpine".into());
-    let id = docker(&[
-        "run",
-        "-d",
-        "--rm",
-        "--label",
-        "dev.metaobjects.rust-text-sort-case=1",
-        "--tmpfs",
-        "/var/lib/postgresql:rw,size=1g",
-        "-e",
-        "POSTGRES_PASSWORD=test",
-        "-p",
-        "127.0.0.1::5432",
-        &image,
-        "-c",
-        "fsync=off",
-        "-c",
-        "synchronous_commit=off",
-        "-c",
-        "full_page_writes=off",
-    ])
-    .expect("docker started postgres");
-    struct Guard(String);
-    impl Drop for Guard {
-        fn drop(&mut self) {
-            let _ = Command::new("docker")
-                .args(["rm", "-f", "-v", &self.0])
-                .output();
-        }
-    }
-    let _guard = Guard(id.clone());
-    let port = docker(&["port", &id, "5432/tcp"])
-        .expect("published port")
-        .lines()
-        .next()
-        .unwrap()
-        .rsplit(':')
-        .next()
-        .unwrap()
-        .to_string();
-    let started = std::time::Instant::now();
-    while docker(&[
-        "exec",
-        &id,
-        "pg_isready",
-        "-q",
-        "-h",
-        "127.0.0.1",
-        "-U",
-        "postgres",
-    ])
-    .is_none()
-    {
-        assert!(
-            started.elapsed() < std::time::Duration::from_secs(90),
-            "Postgres did not come up"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(250));
-    }
-    let pg_url = format!("postgres://postgres:test@127.0.0.1:{port}/postgres");
-
-    let root = corpus_dir();
-    let dir = root.join("text-sort-case");
-    let meta = std::fs::read_to_string(dir.join("meta.json")).unwrap();
-    let cfg = std::fs::read_to_string(root.join(ROOT_CONFIG)).unwrap();
-    let gen_list = common::crate_generator_list();
-    let project = Scratch::project(
-        "api-text-sort-case-pg",
-        &[
-            ("metaobjects/meta.json", meta.as_str()),
-            (ROOT_CONFIG, cfg.as_str()),
-            (GENERATOR_LIST_FILE, gen_list.as_str()),
-        ],
-    );
-    generate_all(&project, &[]);
-
-    let pg_main = r##"
-use serde_json::Value;
-use sqlx::postgres::PgPoolOptions;
-
-const PG_SCHEMA: &str = r#"
-DROP TABLE IF EXISTS "items";
-DROP TABLE IF EXISTS "labels";
-CREATE TABLE "items" (
-    "id" BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-    "name" VARCHAR(100) COLLATE "en-x-icu" NOT NULL,
-    "aisle" VARCHAR(40) COLLATE "en-x-icu" NOT NULL,
-    "rank" INTEGER NOT NULL,
-    "note" VARCHAR(100) COLLATE "en-x-icu",
-    "memo" VARCHAR(100) COLLATE "en-x-icu",
-    "grade" TEXT COLLATE "en-x-icu" NOT NULL,
-    "tier" INTEGER NOT NULL
-);
-CREATE TABLE "labels" (
-    "id" BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-    "name" VARCHAR(100) COLLATE "en-x-icu" NOT NULL
-);
-"#;
-
-#[tokio::main(flavor = "current_thread")]
-async fn main() {
-    let url = std::env::var("PG_URL").unwrap();
-    let pool = PgPoolOptions::new().max_connections(4).connect(&url).await.unwrap();
-    sqlx::raw_sql(PG_SCHEMA).execute(&pool).await.unwrap();
-    let seed: Value = serde_json::from_str(include_str!("../seed.json")).unwrap();
-    for row in seed["items"].as_array().unwrap() {
-        let tier = if row["tier"].as_str().unwrap() == "high" { 2i32 } else { 1i32 };
-        sqlx::query(
-            r#"INSERT INTO "items" ("id","name","aisle","rank","note","grade","tier") VALUES ($1,$2,$3,$4,$5,$6,$7)"#,
-        )
-        .bind(row["id"].as_i64().unwrap())
-        .bind(row["name"].as_str().unwrap())
-        .bind(row["aisle"].as_str().unwrap())
-        .bind(row["rank"].as_i64().unwrap() as i32)
-        .bind(row["note"].as_str())
-        .bind(row["grade"].as_str().unwrap())
-        .bind(tier)
-        .execute(&pool)
-        .await
-        .unwrap();
-    }
-    for row in seed["labels"].as_array().unwrap() {
-        sqlx::query(r#"INSERT INTO "labels" ("id","name") VALUES ($1,$2)"#)
-            .bind(row["id"].as_i64().unwrap())
-            .bind(row["name"].as_str().unwrap())
-            .execute(&pool)
-            .await
-            .unwrap();
-    }
-    let app = axum::Router::new().nest(
-        "/api",
-        acme_produce_http::router(acme_produce_service::ProduceService::<_, ()>::new(pool), ()),
-    );
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    println!("{}", listener.local_addr().unwrap());
-    use std::io::Write;
-    std::io::stdout().flush().unwrap();
-    axum::serve(listener, app).await.unwrap();
-}
-"##;
-
-    let deps = [
-        "acme_produce_store = { path = \"../out/acme_produce_store\" }\n",
-        "acme_produce_service = { path = \"../out/acme_produce_service\" }\n",
-        "acme_produce_http = { path = \"../out/acme_produce_http\" }\n",
-        "meta_http = { path = \"../out/meta_http\" }\n",
-        "meta_store = { path = \"../out/meta_store\" }\n",
-        "axum = { version = \"0.8\", default-features = false, features = [\"http1\", \"tokio\"] }\n",
-        "serde = \"1\"\nserde_json = \"1\"\n",
-        "sqlx = { version = \"0.8\", default-features = false, features = [\"postgres\", \"runtime-tokio\"] }\n",
-        "tokio = { version = \"1\", features = [\"rt\", \"macros\", \"net\"] }\n",
-    ]
-    .concat();
-    let ws = generated_workspace("api-text-sort-case-pg-ws", &project, Some((&deps, pg_main)));
-    let package = "probe_text_sort_case_pg";
-    ws.write(
-        "probe/Cargo.toml",
-        &format!(
-            "[package]\nname = \"{package}\"\nversion = \"0.0.0\"\nedition = \"2021\"\npublish = false\n\n[dependencies]\n{deps}"
-        ),
-    );
-    ws.write(
-        "probe/seed.json",
-        &std::fs::read_to_string(dir.join("seed.json")).unwrap(),
-    );
-    assert_builds(&ws, "text-sort-case-pg");
-    let built = cargo(ws.path(), &["build", "-q", "-p", package]);
-    assert!(
-        built.status.success(),
-        "{}",
-        String::from_utf8_lossy(&built.stderr)
-    );
-    let binary = target_dir().join("debug").join(package);
-
-    let mut child = Command::new(&binary)
-        .env("PG_URL", &pg_url)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
-        .spawn()
-        .expect("spawn pg probe");
-    let mut addr = String::new();
-    BufReader::new(child.stdout.take().unwrap())
-        .read_line(&mut addr)
-        .unwrap();
-    let addr = addr.trim().to_string();
-    assert!(!addr.is_empty(), "pg probe exited without printing a port");
-
-    let mut faults = Vec::new();
-    for (name, doc) in scenarios(&root.join("text-sort-case/scenarios")) {
-        let mut vars: std::collections::HashMap<String, String> = std::collections::HashMap::new();
-        for r in doc["requests"].as_array().unwrap() {
-            let id = r["id"].as_str().unwrap_or("?");
-            let method = r["method"].as_str().unwrap();
-            let mut path = r["path"].as_str().unwrap().to_string();
-            for (k, v) in &vars {
-                path = path.replace(&format!("{{{{{k}}}}}"), v);
-            }
-            let headers: Vec<(String, String)> = r["headers"]
-                .as_object()
-                .map(|h| {
-                    h.iter()
-                        .map(|(k, v)| {
-                            (
-                                k.clone(),
-                                v.as_str().map_or_else(|| v.to_string(), str::to_string),
-                            )
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            let body = match (r.get("rawBody"), r.get("body")) {
-                (Some(raw), _) => Some(raw.as_str().unwrap().to_string()),
-                (None, Some(b)) => Some(b.to_string()),
-                _ => None,
-            };
-            let (status, resp_headers, text) =
-                send(&addr, method, &path, &headers, body.as_deref());
-            for f in check(status, &resp_headers, &text, &r["expect"]) {
-                faults.push(format!(
-                    "postgres(en-x-icu) {name} {id} {method} {path}: {f}"
-                ));
-            }
-            if let Some(cap) = r.get("capture").and_then(Value::as_object)
-                && let Ok(parsed) = serde_json::from_str::<Value>(&text)
-            {
-                for (field, var_name) in cap {
-                    if let (Some(val), Some(var)) = (parsed[field].as_str(), var_name.as_str()) {
-                        vars.insert(var.to_string(), val.to_string());
-                    }
-                }
-            }
-        }
-    }
-    let _ = child.kill();
-    let _ = child.wait();
-    assert!(
-        faults.is_empty(),
-        "text-sort-case on Postgres (en-x-icu):\n{}",
         faults.join("\n")
     );
 }

@@ -18,7 +18,7 @@ use axum::routing::get;
 use meta_http::ActorSource;
 use shop_service::ShopService;
 
-/// The service, actor source, and CSV export row cap every route shares.
+/// The service, actor source, and row caps every route shares.
 struct App<S, X> {
     service: S,
     actor: X,

@@ -35,6 +35,7 @@ const SORT_REPEATED_EXPECTED: &str = "each field at most once";
 const PAGINATION_EXPECTED: &str = "a non-negative integer (0 or more)";
 const AFTER_EXPECTED: &str = "a marker from this list's `next`, sent with the same sort";
 const MARKER_LIMIT_EXPECTED: &str = "an integer of 1 or more when paging with withNext or after";
+const REPORT_LIMIT_EXPECTED: &str = "an integer of 1 or more on a report";
 const INTEGER_EXPECTED: &str = "integer (a whole number)";
 const PLUS_OFFSET_HINT: &str = "a \"+\" in a query string decodes to a space: URL-encode the offset's \"+\" as %2B, or use Z for UTC";
 /// The largest page bound the TypeScript routes accept (`Number.isSafeInteger`).
@@ -325,6 +326,18 @@ fn reject_bare_fields(q: &Params, spec: &ListSpec, export: bool) -> Result<(), R
         }
     }
     Ok(())
+}
+
+/// The 400 for `limit=0` on a report, whose page holds at least one row.
+pub fn empty_page_refusal() -> Refusal {
+    Refusal::new(
+        "pagination.invalid_value",
+        vec![
+            ("param", Value::from("limit")),
+            ("value", Value::from("0")),
+            ("expected", Value::from(REPORT_LIMIT_EXPECTED)),
+        ],
+    )
 }
 
 fn page_bound(q: &Params, param: &'static str) -> Result<Option<u64>, Refusal> {

@@ -53,7 +53,7 @@ use metaobjects_codegen::writer::{
 };
 
 /// Bump when the emitted text changes shape, so a stored skip key never survives it.
-const FORMAT: u32 = 3;
+const FORMAT: u32 = 4;
 
 /// The line every generated Rust file starts with.
 pub const BANNER: &str = concat!(

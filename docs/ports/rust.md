@@ -411,8 +411,9 @@ the stack. Each match has a step budget that grows with the text, and a patholog
 spends it reports its own violation, `'field' pattern could not be evaluated within limits`, never
 the ordinary mismatch.
 
-The project's `wire.nullMembers` setting is honored: `omit` leaves a `None` member out of the JSON,
-and the default writes `null`, which is what `serde` does on its own
+The project's `wire.nullMembers` setting is honored: `omit` leaves a `None` member of an
+`object.value` out of the JSON, and the default writes `null`, which is what `serde` does on its own. An
+entity, projection or report row always writes its own null fields
 ([ADR-0019 Amendment 2](../../spec/decisions/ADR-0019-runtime-return-type-contract.md)). Request bodies
 (`<Name>Create`, `<Name>Patch`) always leave an unset member out.
 
@@ -489,8 +490,8 @@ The transport is `reqwest` with its default features plus `json` and `query`, wr
 which it owns.
 
 Not generated yet: clients (and commands) for `object.projection` and `object.report` routes.
-`service-routes` serves both (a report list pages like an entity list), but the client does not
-cover them.
+`service-routes` serves both, but the client does not cover them. A report list answers every row up
+to 10,000, a cap `router_with_max_rows` sets ([how a report is served](../features/reporting.md#how-a-report-is-served)).
 
 ### `commands`: command-line commands over the client
 

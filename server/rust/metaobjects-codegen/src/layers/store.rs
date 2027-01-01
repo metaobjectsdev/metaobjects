@@ -123,6 +123,8 @@ pub struct StoredEntity {
     /// The key's member on the row type, with `key`.
     pub key_ident: Option<String>,
     pub read_only: bool,
+    /// An `object.report`: its list answers every row up to a cap, not a page.
+    pub is_report: bool,
     pub append_only: bool,
     pub discriminator: Option<(String, String)>,
     pub lifecycles: Vec<LifecyclePlan>,
@@ -409,6 +411,7 @@ fn stored_entity(
         key_field,
         identity,
         read_only: route.read_only,
+        is_report: s.is_report,
         append_only: route.append_only,
         discriminator: discriminator(tree, s.node),
         lifecycles: cycles,

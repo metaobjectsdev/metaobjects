@@ -2,6 +2,8 @@
 //! golden and compile tests both use.
 #![allow(dead_code)]
 
+pub mod postgres;
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;

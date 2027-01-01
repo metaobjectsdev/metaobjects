@@ -54,7 +54,7 @@ use metaobjects_codegen::writer::{
 };
 
 /// Bump when the emitted text changes shape, so a stored skip key never survives it.
-const FORMAT: u32 = 5;
+const FORMAT: u32 = 6;
 
 /// The line every generated Rust file starts with.
 pub const BANNER: &str = concat!(
@@ -929,6 +929,10 @@ pub fn lib_file(r: &RoutesPackage) -> String {
     } else {
         format!("the MetaObjects package `{}`", s.package)
     };
+    let reports = r
+        .entities
+        .iter()
+        .any(|e| s.entities[e.index].store.is_report);
     let mut items = Vec::new();
     let mut head = CodeWriter::new();
     head.line(format!(
@@ -960,24 +964,38 @@ pub fn lib_file(r: &RoutesPackage) -> String {
 
     items.push(
         item(|w| {
-            w.line("/// The service, actor source, and CSV export row cap every route shares.");
+            w.line("/// The service, actor source, and row caps every route shares.");
             w.block("struct App<S, X> {", |w| {
                 w.line("service: S,");
                 w.line("actor: X,");
                 w.line("export_max_rows: u64,");
+                if reports {
+                    w.line("report_max_rows: u64,");
+                }
             });
         })
         .expect("balanced"),
     );
 
     let mut body = CodeWriter::new();
-    body.line("let app = Arc::new(App { service, actor, export_max_rows });");
+    body.line(format!(
+        "let app = Arc::new(App {{ service, actor, export_max_rows{} }});",
+        if reports { ", report_max_rows" } else { "" }
+    ));
     for e in &r.entities {
         let se = &s.entities[e.index];
         let hide = secret_arg(&e.secret);
         let st = &se.store;
         let m = &st.module;
         let keyed = st.key.is_some();
+        let listed = format!(
+            "meta_http::list_with_export(raw.as_deref(), &{m}::LIST, Some(a.export_max_rows))?"
+        );
+        let read_list = if st.is_report {
+            format!("let l = meta_http::report({listed}, a.report_max_rows)?;")
+        } else {
+            format!("let l = {listed};")
+        };
         let timer = |kind| s.timers_on.then_some((st.model_name.as_str(), kind));
         if s.guarded {
             handler(
@@ -985,9 +1003,7 @@ pub fn lib_file(r: &RoutesPackage) -> String {
                 &format!("list_{m}"),
                 &[ARG_RAW, ARG_HEADERS],
                 &[
-                    format!(
-                        "let l = meta_http::list_with_export(raw.as_deref(), &{m}::LIST, Some(a.export_max_rows))?;"
-                    ),
+                    read_list.clone(),
                     "let actor = a.actor.actor(&headers);".to_string(),
                     format!(
                         "let out = a.service.list_{m}_page(actor.as_ref(), &l.query, &l.opts).await;"
@@ -1004,9 +1020,7 @@ pub fn lib_file(r: &RoutesPackage) -> String {
                 &format!("list_{m}"),
                 &[ARG_RAW],
                 &[
-                    format!(
-                        "let l = meta_http::list_with_export(raw.as_deref(), &{m}::LIST, Some(a.export_max_rows))?;"
-                    ),
+                    read_list.clone(),
                     format!(
                         "meta_http::page_with_export(a.service.list_{m}_page(&l.query, &l.opts).await, {hide}, l.export_csv.then_some(&{m}::EXPORT))"
                     ),
@@ -1223,12 +1237,42 @@ pub fn lib_file(r: &RoutesPackage) -> String {
         })
         .expect("balanced"),
     );
+    if reports {
+        items.push(
+            item(|w| {
+                w.line("/// Like [`router`], setting the maximum number of rows `?format=csv` may export.");
+                w.where_block(
+                    format!(
+                        "pub fn router_with_export_max_rows<{generics}, X>(service: {svc}<{generics}>, actor: X, export_max_rows: u64) -> Router"
+                    ),
+                    &bounds(s),
+                    |w| {
+                        w.line("router_with_max_rows(service, actor, export_max_rows, meta_http::DEFAULT_REPORT_MAX_ROWS)");
+                    },
+                );
+            })
+            .expect("balanced"),
+        );
+    }
+    let (doc, name, caps) = if reports {
+        (
+            "/// Like [`router`], setting the maximum number of rows `?format=csv` may export and a report's list may answer.",
+            "router_with_max_rows",
+            "export_max_rows: u64, report_max_rows: u64",
+        )
+    } else {
+        (
+            "/// Like [`router`], setting the maximum number of rows `?format=csv` may export.",
+            "router_with_export_max_rows",
+            "export_max_rows: u64",
+        )
+    };
     items.push(
         item(|w| {
-            w.line("/// Like [`router`], setting the maximum number of rows `?format=csv` may export.");
+            w.line(doc);
             w.where_block(
                 format!(
-                    "pub fn router_with_export_max_rows<{generics}, X>(service: {svc}<{generics}>, actor: X, export_max_rows: u64) -> Router"
+                    "pub fn {name}<{generics}, X>(service: {svc}<{generics}>, actor: X, {caps}) -> Router"
                 ),
                 &bounds(s),
                 |w| {

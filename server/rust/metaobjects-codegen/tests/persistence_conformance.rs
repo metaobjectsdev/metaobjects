@@ -23,7 +23,6 @@ mod common;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{Duration, Instant};
 
 use saphyr::{LoadableYamlNode, Scalar, Yaml};
 use serde_json::{Map, Value, json};
@@ -36,92 +35,6 @@ const CORPUS: &str = "../../../fixtures/persistence-conformance";
 
 fn corpus() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(CORPUS)
-}
-
-// ---- the throwaway Postgres ----------------------------------------------------------
-
-/// A Postgres container, removed on drop.
-struct Postgres {
-    id: String,
-    url: String,
-}
-
-impl Drop for Postgres {
-    fn drop(&mut self) {
-        let _ = Command::new("docker")
-            .args(["rm", "-f", "-v", &self.id])
-            .output();
-    }
-}
-
-fn docker(args: &[&str]) -> Option<String> {
-    let out = Command::new("docker").args(args).output().ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
-}
-
-/// The image `MO_RUST_PG_IMAGE` names, by default `postgres:18-alpine`, whose data directory is
-/// under `/var/lib/postgresql`: that is where the tmpfs goes.
-fn start_postgres() -> Option<Postgres> {
-    docker(&["info", "--format", "{{.ServerVersion}}"])?;
-    let image = std::env::var("MO_RUST_PG_IMAGE").unwrap_or_else(|_| "postgres:18-alpine".into());
-    let id = docker(&[
-        "run",
-        "-d",
-        "--rm",
-        "--label",
-        "dev.metaobjects.rust-persistence-conformance=1",
-        "--tmpfs",
-        "/var/lib/postgresql:rw,size=2g",
-        "-e",
-        "POSTGRES_PASSWORD=test",
-        "-p",
-        "127.0.0.1::5432",
-        &image,
-        "-c",
-        "fsync=off",
-        "-c",
-        "synchronous_commit=off",
-        "-c",
-        "full_page_writes=off",
-    ])
-    .unwrap_or_else(|| panic!("docker could not start {image}"));
-    let mut pg = Postgres {
-        id,
-        url: String::new(),
-    };
-    let port = docker(&["port", &pg.id, "5432/tcp"]).expect("the published port");
-    let port = port
-        .lines()
-        .next()
-        .unwrap()
-        .rsplit(':')
-        .next()
-        .unwrap()
-        .to_string();
-    let started = Instant::now();
-    // Over TCP: the image's first, init-time server listens on the socket only.
-    while docker(&[
-        "exec",
-        &pg.id,
-        "pg_isready",
-        "-q",
-        "-h",
-        "127.0.0.1",
-        "-U",
-        "postgres",
-    ])
-    .is_none()
-    {
-        assert!(
-            started.elapsed() < Duration::from_secs(90),
-            "Postgres did not come up"
-        );
-        std::thread::sleep(Duration::from_millis(250));
-    }
-    pg.url = format!("postgres://postgres:test@127.0.0.1:{port}");
-    Some(pg)
 }
 
 // ---- the scenarios -------------------------------------------------------------------
@@ -553,7 +466,7 @@ fn entity_arms(store: &Path) -> (String, String) {
 
 #[test]
 fn the_persistence_corpus_reads_and_writes_through_the_generated_store_on_postgres() {
-    let Some(pg) = start_postgres() else {
+    let Some(pg) = common::postgres::start_postgres() else {
         println!("docker is not available: the persistence corpus is not run on Postgres");
         return;
     };

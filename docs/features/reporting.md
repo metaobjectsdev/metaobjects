@@ -10,9 +10,7 @@ Python, Kotlin through Java, Rust). Arrived with **metamodel 1.1** (FR-044).
 is **lowered to a SQL view**: `meta migrate` creates it (Postgres, SQLite and D1; MySQL SQL
 comes from `buildReportViews`, see [MySQL](#mysql)), every port reads it through its own
 runtime, and every port's generators **serve it over REST**: one read-only list route, with
-the standard filter, sort and paging on the derived fields. (The Rust `service-routes` list
-pages like an entity list, without the report row cap, and the shared report API tests are not
-run on it yet; see [What differs by language](language-differences.md#what-works-in-which-language).)
+the standard filter, sort and paging on the derived fields.
 [What a report lowers to](#what-a-report-lowers-to) is the column contract and
 [How a report is served](#how-a-report-is-served) is the REST one. A report with no `source.*`
 stays inert: it is a checked statement of intent. No generator, migration or runtime acts on
@@ -651,11 +649,11 @@ The route lists the compiled view. No request parameter picks dimensions, measur
 grain.
 
 **Paging and the row cap.** A report is a whole answer, so its list route has no page default.
-With no `limit` it returns **every row**, in all five ports, up to one cap: **10,000 rows**. One
+With no `limit` it returns **every row**, in all six ports, up to one cap: **10,000 rows**. One
 row past the cap, or an explicit `limit` above it, is refused before any body is written with
 `400 { "error": "report_too_large", "maxRows": N }`; the route never truncates silently. Narrow
-the report with a filter, or page it with `limit` and `offset`. The cap is a generator option, the
-same default everywhere, set where each port sets its other generator options:
+the report with a filter, or page it with `limit` and `offset`. The default is the same everywhere.
+The cap is a generator option, and in Rust an argument of the generated router:
 
 | Port | Set the cap |
 |---|---|
@@ -663,6 +661,7 @@ same default everywhere, set where each port sets its other generator options:
 | C# | `new RoutesGenerator { ReportMaxRows = 500 }` |
 | Java, Kotlin | the `reportMaxRows` generator arg (`<reportMaxRows>500</reportMaxRows>` in the plugin's `<args>`) |
 | Python | `RouterGenerator(report_max_rows=500)`, or `options: {reportMaxRows: 500}` on the `routes` entry in `metaobjects.config.yaml` |
+| Rust | the last argument of the generated `router_with_max_rows(service, actor, export_max_rows, report_max_rows)` |
 
 A page bound that is not usable is refused, never ignored: `limit` below 1, a negative `offset` or
 a value that is not an integer answers `400 { "error": "pagination.invalid_value", "param": ... }`,

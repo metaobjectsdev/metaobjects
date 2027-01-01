@@ -588,6 +588,8 @@ pub struct StructPlan {
     /// An `object.report`: its fields are derived from its dimensions and measures (FR-044
     /// Table B), and each is the view's column of its own name.
     pub is_report: bool,
+    /// An `object.value`: the one shape whose null members `wire.nullMembers` may leave out.
+    pub is_value: bool,
     pub fields: Vec<FieldPlan>,
     pub enums: Vec<EnumPlan>,
     /// Rules across the members of the create body, each already lowered.
@@ -1365,6 +1367,7 @@ impl Plan {
                 is_entity: n.sub_type == OBJECT_ENTITY,
                 served_read,
                 is_report: n.sub_type == OBJECT_REPORT,
+                is_value: n.sub_type == OBJECT_VALUE,
                 fields: Vec::new(),
                 enums: Vec::new(),
                 cross: Vec::new(),
@@ -1417,6 +1420,7 @@ impl Plan {
                         is_entity: false,
                         served_read: false,
                         is_report: false,
+                        is_value: true,
                         fields: Vec::new(),
                         enums: Vec::new(),
                         cross: Vec::new(),

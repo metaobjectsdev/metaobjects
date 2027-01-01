@@ -274,14 +274,12 @@ table, with what to use instead.
 
 | Feature | TypeScript | C# | Java | Kotlin | Python | Rust |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Declared reports served as read-only list routes](#reports) | Works | Works | Works | Works | Works | Partly |
-| [CSV, JSON and XML report export](#report-export) | Works | Works | Works | Works | Works | Missing |
+| <a id="reports"></a>Declared reports served as read-only list routes | Works | Works | Works | Works | Works | Works |
+| [CSV, JSON and XML report export](#report-export) | Works | Works | Works | Works | Works | Partly |
 | [Cube data model export](#cube-model) | Works | Missing | Missing | Missing | Missing | Missing |
 
-- <a id="reports"></a>**Declared reports served as read-only list routes**
-  - Partly in Rust: The generated routes exist. The shared API cases are not run in Rust yet.
 - <a id="report-export"></a>**CSV, JSON and XML report export**
-  - Missing in Rust: No export module is written. The list route of a report answers CSV with `?format=csv`. Ask the list route for CSV, and write a JSON or XML export by hand.
+  - Partly in Rust: The list route of a report answers CSV with `?format=csv`. It does not answer JSON or XML. Ask the list route for CSV, and write a JSON or XML export by hand.
 - <a id="cube-model"></a>**Cube data model export**
   - Missing in C#, Java, Kotlin, Python and Rust: Only the TypeScript tool writes Cube models. Run `npx meta gen` for this generator. It reads the same model.
 
