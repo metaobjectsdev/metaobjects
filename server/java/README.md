@@ -137,8 +137,10 @@ mvn clean install
 mvn test
 ```
 
+Local `mvn install` builds write to `server/java/.m2/repository` (via `.mvn/maven.config`, using `~/.m2/repository` as a read-only tail), so a hand-run build never overwrites a published version in `~/.m2/repository`.
+
 The two integration-test modules sit OUTSIDE the reactor (they need Docker), so they are built by
-path, against locally-installed SNAPSHOT modules. `integration-tests` covers OMDB persistence and
+path, against locally-installed modules in `server/java/.m2/repository`. `integration-tests` covers OMDB persistence and
 api-contract; `integration-tests-kotlin` covers Exposed persistence-conformance on Testcontainers
 Postgres.
 

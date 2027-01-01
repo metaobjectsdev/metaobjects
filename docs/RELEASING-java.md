@@ -175,8 +175,9 @@ cd server/java && mvn clean verify
 ```
 
 All 13 publishable modules should reach SUCCESS with the full test suite green. Use `verify`, not
-`install`: a reactor build needs no installed artifacts, and installing writes this version into the
-shared `~/.m2`, where every other checkout building the same number then resolves it.
+`install`: a reactor build needs no installed artifacts. `.mvn/maven.config` redirects a local
+`install` to the checkout-private `server/java/.m2/repository`, so it no longer reaches the shared
+`~/.m2`; an explicit `-Dmaven.repo.local=` still overrides that.
 
 ### 4. Tag the release
 

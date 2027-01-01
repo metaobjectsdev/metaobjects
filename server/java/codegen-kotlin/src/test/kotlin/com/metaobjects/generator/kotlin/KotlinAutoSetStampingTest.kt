@@ -4,7 +4,6 @@ import com.metaobjects.metadata.ktx.loadString
 import com.tschuchort.compiletesting.KotlinCompilation
 import com.tschuchort.compiletesting.SourceFile
 import java.nio.file.Files
-import java.nio.file.Paths
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
 import kotlin.test.Test
@@ -374,27 +373,13 @@ class KotlinAutoSetStampingTest {
 
             val result = KotlinCompilation().apply {
                 this.sources = sources
-                inheritClassPath = true
-                classpaths = exposedClasspath()
+                inheritClassPath = true   // brings Exposed + exposed-java-time off the test classpath
                 messageOutputStream = System.out
             }.compile()
             assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode,
                 "generated @autoSet repository (+ entity/table) failed to compile:\n${result.messages}")
         } finally {
             outDir.toFile().deleteRecursively()
-        }
-    }
-
-    /** Resolve exposed-core + exposed-java-time jars from the local m2 repo (populated by the build). */
-    private fun exposedClasspath(): List<java.io.File> {
-        val m2 = Paths.get(System.getProperty("user.home"), ".m2", "repository")
-        return listOf(
-            "org/jetbrains/exposed/exposed-core/0.55.0/exposed-core-0.55.0.jar",
-            "org/jetbrains/exposed/exposed-java-time/0.55.0/exposed-java-time-0.55.0.jar",
-        ).map { rel ->
-            val p = m2.resolve(rel)
-            assertTrue(Files.exists(p), "expected jar on local m2: $p (run a build that resolves exposed first)")
-            p.toFile()
         }
     }
 }
