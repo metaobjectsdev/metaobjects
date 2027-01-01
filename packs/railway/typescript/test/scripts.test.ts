@@ -27,27 +27,91 @@ esac
 printf 'railway' >> "$LOG"; printf ' %s' "$@" >> "$LOG"; printf '\\n' >> "$LOG"
 if [ -n "$stdin" ]; then printf '%s\\n' "$stdin" >> "$STDIN_LOG"; fi
 case "$1 $2" in
-  "config plan") if [ "\${3:-}" = --detailed-exit-code ]; then exit "\${PLAN_EXIT:-0}"; fi ;;
+  "config plan")
+    if [ "\${3:-}" = --detailed-exit-code ]; then exit "\${PLAN_EXIT:-0}"; fi
+    n=0; [ ! -e "$STATE/plan_calls" ] || n=$(cat "$STATE/plan_calls")
+    n=$((n + 1)); printf '%s' "$n" > "$STATE/plan_calls"
+    if [ "$n" = 1 ] && [ -n "\${PLAN_1:-}" ]; then printf '%s\\n' "$PLAN_1"
+    elif [ "$n" -ge 2 ] && [ -n "\${PLAN_2:-}" ]; then printf '%s\\n' "$PLAN_2"
+    fi ;;
+  "config apply")
+    if [ -n "\${APPLY_FAIL:-}" ]; then echo "Error Apply finished with status failed" >&2; exit 1; fi
+    if [ -n "\${APPLY_FAIL_FIRST:-}" ]; then
+      case " $* " in *" --confirm-destructive "*) ;; *) echo "Error Apply finished with status failed" >&2; exit 1 ;; esac
+    fi ;;
+  "status --json")
+    printf '{"id":"proj-1","name":"signals","environments":{"edges":[{"node":{"id":"env-prod","name":"production"}},{"node":{"id":"env-stag","name":"staging"}}]}}' ;;
   "deployment list")
     if [ -e "$STATE/$4.json" ]; then cat "$STATE/$4.json"; exit 0; fi
     status=SUCCESS
     [ ! -e "$STATE/$4" ] || status=$(cat "$STATE/$4")
-    if [ "$status" = NONE ]; then printf '[]'; else printf '[{"status":"%s"}]' "$status"; fi ;;
-  "down --service") printf REMOVED > "$STATE/$3" ;;
-  "redeploy --service") printf SUCCESS > "$STATE/$3" ;;
+    if [ "$status" = NONE ]; then printf '[]'; else printf '[{"id":"%s-1","status":"%s","createdAt":"2026-01-01T00:00:00Z","meta":{}}]' "$4" "$status"; fi ;;
+  "down --service")
+    if [ -e "$STATE/$3.json" ]; then
+      jq 'map(if .status == "SUCCESS" then .status = "REMOVED" else . end)' "$STATE/$3.json" > "$STATE/$3.json.new" && mv "$STATE/$3.json.new" "$STATE/$3.json"
+    else
+      printf REMOVED > "$STATE/$3"
+    fi ;;
+  "redeploy --service")
+    if [ -e "$STATE/$3.json" ]; then
+      if ! jq -e 'any(.[]; .status != "REMOVED")' "$STATE/$3.json" >/dev/null; then
+        echo "No deployment found for service" >&2; exit 1
+      fi
+      jq --arg status "\${ROLLED:-SUCCESS}" '
+        (sort_by(.createdAt) | reverse) as $all
+        | [first($all[] | select(.status != "REMOVED")) | . + {id: (.id + "-again"), status: $status, createdAt: "2026-02-\\(($all | length) + 10)T00:00:00Z"}] + $all' "$STATE/$3.json" > "$STATE/$3.json.new" && mv "$STATE/$3.json.new" "$STATE/$3.json"
+    elif [ -e "$STATE/$3" ] && { [ "$(cat "$STATE/$3")" = REMOVED ] || [ "$(cat "$STATE/$3")" = NONE ]; }; then
+      echo "No deployment found for service" >&2; exit 1
+    else
+      printf SUCCESS > "$STATE/$3"
+    fi ;;
+  "restart --service")
+    if [ -n "\${RESTART_HANG:-}" ]; then exec /bin/sleep 30; fi
+    if [ -n "\${RESTART_FAIL:-}" ]; then echo "Restart failed" >&2; exit 1; fi ;;
   "domain list") printf '{"domains":['; [ ! -e "$STATE/$4.domain" ] || printf '{"id":"1","type":"service","domain":"%s"}' "$(cat "$STATE/$4.domain")"; printf ']}' ;;
   "domain --service") printf '%s-staging.up.railway.app' "$3" > "$STATE/$3.domain" ;;
   "api query"*)
-    if grep -qx "\${4#id=}" "$STATE/gone" 2>/dev/null; then printf '{"data":{"deployment":{"canRollback":false}}}'; else printf '{"data":{"deployment":{"canRollback":true}}}'; fi ;;
+    case "$2" in
+      *environmentPatches*)
+        if [ -n "\${PATCH_ERROR:-}" ]; then
+          jq -n --arg err "$PATCH_ERROR" '{data:{environmentPatches:{edges:[{node:{createdAt:"2026-12-31T15:08:37Z",status:"COMMITTED",message:"Deploy PostgreSQL",lastAppliedError:null}},{node:{createdAt:"2026-12-31T15:08:36Z",status:"FAILED",message:"Apply Railway configuration",lastAppliedError:$err}}]}}}'
+        else
+          printf '{"data":{"environmentPatches":{"edges":[]}}}'
+        fi ;;
+      *)
+        if grep -qx "\${4#id=}" "$STATE/gone" 2>/dev/null; then printf '{"data":{"deployment":{"canRollback":false}}}'; else printf '{"data":{"deployment":{"canRollback":true}}}'; fi ;;
+    esac ;;
   "api mutation"*)
-    if [ -n "\${REFUSED:-}" ]; then printf '{"data":{"deploymentRollback":false}}'; exit 0; fi
-    for f in "$STATE"/*.json; do
-      jq --arg id "\${4#id=}" --arg status "\${ROLLED:-SUCCESS}" '
-        if any(.[]; .id == $id) then
-          [first(.[] | select(.id == $id)) + {id: ($id + "-again"), status: $status, createdAt: "2026-02-\\(length + 10)T00:00:00Z"}] + map(if .status == "SUCCESS" then .status = "REMOVED" else . end)
-        else . end' "$f" > "$f.new" && mv "$f.new" "$f"
-    done
-    printf '{"data":{"deploymentRollback":true}}' ;;
+    id="\${4#id=}"
+    case "$2" in
+      *deploymentRestart*)
+        if [ -n "\${RESTART_FAIL:-}" ]; then printf '{"data":{"deploymentRestart":false}}'; else printf '{"data":{"deploymentRestart":true}}'; fi ;;
+      *deploymentRedeploy*)
+        if [ -n "\${REFUSED:-}" ]; then printf '{"data":{"deploymentRedeploy":null}}'; exit 0; fi
+        for f in "$STATE"/*.json; do
+          [ -e "$f" ] || continue
+          if jq -e --arg id "$id" 'any(.[]; .id == $id)' "$f" >/dev/null; then
+            jq --arg id "$id" --arg status "\${ROLLED:-SUCCESS}" '
+              [first(.[] | select(.id == $id)) + {id: ($id + "-again"), status: $status, createdAt: "2026-02-\\(length + 10)T00:00:00Z"}] + map(if .status == "SUCCESS" then .status = "REMOVED" else . end)' "$f" > "$f.new" && mv "$f.new" "$f"
+          fi
+        done
+        printf '{"data":{"deploymentRedeploy":{"id":"%s-again","status":"%s"}}}' "$id" "\${ROLLED:-SUCCESS}" ;;
+      *)
+        if [ -n "\${REFUSED:-}" ]; then printf '{"data":{"deploymentRollback":false}}'; exit 0; fi
+        matched=0
+        for f in "$STATE"/*.json; do
+          [ -e "$f" ] || continue
+          if jq -e --arg id "$id" 'any(.[]; .id == $id)' "$f" >/dev/null; then
+            jq --arg id "$id" --arg status "\${ROLLED:-SUCCESS}" '
+              [first(.[] | select(.id == $id)) + {id: ($id + "-again"), status: $status, createdAt: "2026-02-\\(length + 10)T00:00:00Z"}] + map(if .status == "SUCCESS" then .status = "REMOVED" else . end)' "$f" > "$f.new" && mv "$f.new" "$f"
+            matched=1
+          fi
+        done
+        if [ "$matched" = 0 ] && [ -e "$STATE/\${id%-1}" ]; then printf '%s' "\${ROLLED:-SUCCESS}" > "$STATE/\${id%-1}"; fi
+        printf '{"data":{"deploymentRollback":true}}' ;;
+    esac ;;
+  "ssh --service")
+    if [ -n "\${SSH_FAIL:-}" ]; then echo "$SSH_FAIL" >&2; exit 1; fi ;;
   "variable list") printf '%s' "\${VARIABLES:-{\\}}" ;;
 esac
 `;
@@ -97,13 +161,14 @@ interface Run {
   readonly piped: string;
 }
 
-function run(project: string, script: string, args: readonly string[], env: Readonly<Record<string, string>> = {}): Run {
+function run(project: string, script: string, args: readonly string[], env: Readonly<Record<string, string>> = {}, timeout?: number): Run {
   const log = join(dir, "log");
   const stdinLog = join(dir, "stdin");
   for (const f of [log, stdinLog]) rmSync(f, { force: true });
   const r = spawnSync("bash", [join(dir, project, script), ...args], {
     encoding: "utf8",
     input: "",
+    ...(timeout !== undefined ? { timeout } : {}),
     env: { PATH: `${join(dir, "bin")}:${process.env["PATH"]}`, HOME: dir, LOG: log, STDIN_LOG: stdinLog, STATE: join(dir, "state"), SECRET, ...RELEASE, ...env },
   });
   const read = (f: string): string => (existsSync(f) ? readFileSync(f, "utf8") : "");
@@ -188,6 +253,13 @@ describe("provision.sh", () => {
     expect(r.status).not.toBe(0);
     expect(r.piped).not.toContain("ALTER ROLE signals_yard PASSWORD");
   });
+
+  test("prints the last railway ssh error when waiting for the database times out", () => {
+    const r = run(WAYFINDER, "provision.sh", ["production"], { PROVISION_WAIT: "0", SSH_FAIL: "Permission denied (publickey)." });
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("took no connection over railway ssh within 0 seconds");
+    expect(r.output).toContain("Permission denied (publickey).");
+  });
 });
 
 describe("deploy.sh", () => {
@@ -256,6 +328,80 @@ describe("deploy.sh", () => {
       // The upload deployed it: --redeploy deploys the others again, and never it.
       expect(r.calls.filter((c) => c.startsWith("railway redeploy"))).toEqual(args.length === 1 ? [] : ["railway redeploy --service tolls-gate --yes", "railway redeploy --service tolls-ledger --yes"]);
     }
+  });
+
+  test("--first with a region moves a newly created empty database, never an existing one, and prints Railway's apply reason", () => {
+    const resetPlan = (): void => rmSync(join(dir, "state", "plan_calls"), { force: true });
+    const fullVault = JSON.stringify({
+      secrets: ["SIGNALS_CONSOLE_DB_PASSWORD", "CONSOLE_SESSION_SECRET", "SIGNALS_CONSOLE_YARD_API_CREDENTIAL", "SIGNALS_YARD_DB_PASSWORD", "SIGNALS_YARD_MOVES_PASSWORD", "SIGNALS_REPORTS_DB_PASSWORD", "TIMETABLE_API_KEY"].map((name) => ({ name })),
+    });
+    const fullVars = JSON.stringify(Object.fromEntries(["DB_PASSWORD", "SESSION_SECRET", "TIMES_API_CREDENTIAL", "YARD_API_CREDENTIAL", "MOVES_HOST", "MOVES_PASSWORD", "MOVES_PORT"].map((n) => [n, SECRET])));
+    const reason = "Services with volumes cannot be deployed to multiple regions.";
+    const createPlan = [
+      "Plan: 2 to add, 1 to change, 0 to destroy",
+      "  + Create database signals-db",
+      "  ~ Set signals-db source during creation",
+      "  + Create service console",
+    ].join("\n");
+    const movePlan = [
+      "Plan: 0 to add, 1 to change, 0 to destroy",
+      "  ~ Move database signals-db to europe-west4-drams3a",
+      "",
+      "! 1 destructive change(s) will remove Railway resources or variables.",
+    ].join("\n");
+
+    // 1. Brand-new database created by this --first run: moves empty DB and reaches a running app.
+    resetPlan();
+    const ok = run(SIGNALS, "deploy.sh", ["production", "--first", "--yes"], {
+      VAULT: fullVault,
+      VARIABLES: fullVars,
+      PLAN_1: createPlan,
+      PLAN_2: movePlan,
+      APPLY_FAIL_FIRST: "1",
+      PATCH_ERROR: reason,
+    });
+    expect(ok.status).toBe(0);
+    expect(ok.calls).toContain("railway config apply --yes --confirm-destructive");
+    expect(ok.calls.indexOf("railway config apply --yes --confirm-destructive")).toBeGreaterThan(ok.calls.indexOf("railway config apply --yes"));
+    expect(ok.calls).toContain("curl -fsS -o /dev/null --max-time 10 https://signals.switchyard.example/health");
+
+    // 2. Existing database (not created in plan 1): must never move or offer to move it, and must print Railway's reason.
+    for (const args of [["production", "--first", "--yes"], ["production", "--first"]]) {
+      resetPlan();
+      const existing = run(SIGNALS, "deploy.sh", args, {
+        VAULT,
+        PLAN_1: movePlan,
+        PLAN_2: movePlan,
+        APPLY_FAIL_FIRST: "1",
+        PATCH_ERROR: reason,
+      });
+      expect(existing.status).toBe(1);
+      expect(existing.calls.some((c) => c.includes("--confirm-destructive"))).toBe(false);
+      expect(existing.output).toContain(reason);
+    }
+
+    // 3. Mixed: one new database + one existing database to move -> must refuse to move.
+    resetPlan();
+    const mixed = run(SIGNALS, "deploy.sh", ["production", "--first", "--yes"], {
+      VAULT,
+      PLAN_1: "Plan: 1 to add, 0 to change, 0 to destroy\n  + Create database signals-cache",
+      PLAN_2: "Plan: 0 to add, 2 to change, 0 to destroy\n  ~ Move database signals-db to europe-west4-drams3a\n  ~ Move database signals-cache to europe-west4-drams3a",
+      APPLY_FAIL_FIRST: "1",
+      PATCH_ERROR: reason,
+    });
+    expect(mixed.status).toBe(1);
+    expect(mixed.calls.some((c) => c.includes("--confirm-destructive"))).toBe(false);
+    expect(mixed.output).toContain(reason);
+
+    // 4. Normal deploy apply failure prints Railway's own reason.
+    resetPlan();
+    const failed = run(SIGNALS, "deploy.sh", ["production", "--yes"], {
+      VAULT,
+      APPLY_FAIL: "1",
+      PATCH_ERROR: "Invalid service configuration.",
+    });
+    expect(failed.status).toBe(1);
+    expect(failed.output).toContain("Invalid service configuration.");
   });
 });
 
@@ -413,7 +559,13 @@ describe("control.sh", () => {
     expect(again.output).toContain("it was not running");
     const start = control(["production", "start", "signals-yard"]);
     expect(start.status).toBe(0);
-    expect(start.calls).toEqual([LINK, list("signals-yard"), "railway redeploy --service signals-yard --yes", list("signals-yard")]);
+    expect(start.calls).toEqual([
+      LINK,
+      list("signals-yard"),
+      "railway api query deployment($id: String!) { deployment(id: $id) { canRollback } } --raw-var id=signals-yard-1",
+      "railway api mutation deploymentRollback($id: String!) { deploymentRollback(id: $id) } --raw-var id=signals-yard-1",
+      list("signals-yard"),
+    ]);
   });
 
   test("restart restarts each service that runs and leaves a scheduled job alone; start does nothing to one that runs", () => {
@@ -438,12 +590,114 @@ describe("control.sh", () => {
     expect(control(["production", "logs", "console"]).calls).toEqual([LINK, "railway logs --service console --environment production --lines 200"]);
     expect(control(["production", "logs", "console", "--follow"]).calls).toEqual([LINK, "railway logs --service console --environment production"]);
   });
+
+  test("start after stop starts the newest healthy release through deploymentRollback, skipping failed ones", () => {
+    const c1 = "a".repeat(40), c2 = "b".repeat(40), c3 = "c".repeat(40);
+    const writeHistory = (rows: readonly Record<string, unknown>[]): void => writeFileSync(join(dir, "state", "console.json"), JSON.stringify(rows));
+
+    // 1. Good v1, good v2 (running), then stop, then start -> rolls back to v2 and ends healthy.
+    writeHistory([
+      { id: "dep-2", status: "SUCCESS", createdAt: "2026-01-02T00:00:00Z", meta: { cliMessage: `1.2.0, commit ${c2}` } },
+      { id: "dep-1", status: "REMOVED", createdAt: "2026-01-01T00:00:00Z", meta: { cliMessage: `1.1.0, commit ${c1}` } },
+    ]);
+    expect(control(["production", "stop", "console"]).status).toBe(0);
+    const started = control(["production", "start", "console"]);
+    expect(started.status).toBe(0);
+    expect(started.output).toMatch(/console +running +health ok/);
+    expect(started.calls.some((c) => c.includes("deploymentRollback") && c.includes("id=dep-2"))).toBe(true);
+    expect(started.calls.some((c) => c.startsWith("railway redeploy"))).toBe(false);
+
+    // 2. Good v1, failed v3 (REMOVED with meta.failedReason) while stopped -> start skips v3 and starts v1.
+    writeHistory([
+      { id: "dep-3", status: "REMOVED", createdAt: "2026-01-03T00:00:00Z", meta: { cliMessage: `1.3.0, commit ${c3}`, failedReason: "The deploy failed to start." } },
+      { id: "dep-1", status: "REMOVED", createdAt: "2026-01-01T00:00:00Z", meta: { cliMessage: `1.1.0, commit ${c1}` } },
+    ]);
+    const skipped = control(["production", "start", "console"]);
+    expect(skipped.status).toBe(0);
+    expect(skipped.calls.some((c) => c.includes("deploymentRollback") && c.includes("id=dep-1"))).toBe(true);
+
+    // 3. Only failed deployments (never came up) -> starts newest again and says no release was healthy yet.
+    writeHistory([
+      { id: "dep-3", status: "REMOVED", createdAt: "2026-01-03T00:00:00Z", meta: { cliMessage: `1.3.0, commit ${c3}`, failedReason: "The deploy failed to start." } },
+    ]);
+    const none = control(["production", "start", "console"]);
+    expect(none.status).toBe(0);
+    expect(none.output).toContain("no release was healthy yet");
+    expect(none.calls.some((c) => c.includes("deploymentRedeploy") && c.includes("id=dep-3"))).toBe(true);
+
+    // 4. Newest healthy release's image no longer kept by Railway -> clear message, exit 1.
+    writeHistory([
+      { id: "dep-1", status: "REMOVED", createdAt: "2026-01-01T00:00:00Z", meta: { cliMessage: `1.1.0, commit ${c1}` } },
+    ]);
+    writeFileSync(join(dir, "state", "gone"), "dep-1\n");
+    const gone = control(["production", "start", "console"]);
+    expect(gone.status).toBe(1);
+    expect(gone.output).toContain("no longer keeps the image");
+  });
+  test("a crashed release is deployed again, never an older one, and one that does not come up names rollback.sh", () => {
+    const at = (n: number, status: string, meta: Record<string, unknown> = {}): Record<string, unknown> => ({ id: `dep-${n}`, status, createdAt: `2026-01-0${n}T00:00:00Z`, meta: { cliMessage: `1.${n}.0, commit ${String(n).repeat(40)}`, ...meta } });
+    const write = (rows: readonly Record<string, unknown>[]): void => writeFileSync(join(dir, "state", "console.json"), JSON.stringify(rows));
+    const acted = (r: Run): string[] => r.calls.filter((c) => c.startsWith("railway redeploy") || c.includes("mutation"));
+
+    for (const verb of ["restart", "start"]) {
+      write([at(3, "CRASHED"), at(1, "REMOVED")]);
+      const r = control(["production", verb, "console"]);
+      expect({ status: r.status, acted: acted(r) }).toEqual({ status: 0, acted: ["railway redeploy --service console --yes"] });
+      expect(r.output).toMatch(/console +running +health ok, started 1\.3\.0 \(commit 333333333333\)/);
+    }
+
+    write([at(3, "CRASHED"), at(1, "REMOVED")]);
+    const fast = join(dir, "fast-crash");
+    cpSync(join(dir, SIGNALS), fast, { recursive: true });
+    writeFileSync(join(fast, "control.sh"), readFileSync(join(fast, "control.sh"), "utf8").replace("has console service 120 ", "has console service 1 "));
+    const down = run("fast-crash", "control.sh", ["production", "start", "console"], { ROLLED: "CRASHED" }, 5000);
+    expect({ status: down.status, acted: acted(down) }).toEqual({ status: 1, acted: ["railway redeploy --service console --yes"] });
+    expect(down.output).toContain("1.3.0 (commit 333333333333) did not come up: bash rollback.sh production --list --service console");
+  }, 15_000);
+
+  test("after stop, a release whose first deployment failed and whose redeploy served is started", () => {
+    const commit = "d".repeat(40);
+    writeFileSync(join(dir, "state", "console.json"), JSON.stringify([
+      { id: "dep-2", status: "REMOVED", createdAt: "2026-01-02T00:00:00Z", meta: { cliMessage: `1.2.0, commit ${commit}` } },
+      { id: "dep-1", status: "REMOVED", createdAt: "2026-01-01T00:00:00Z", meta: { cliMessage: `1.2.0, commit ${commit}`, failedReason: "The deploy failed to start." } },
+    ]));
+    const r = control(["production", "start", "console"]);
+    expect(r.status).toBe(0);
+    expect(r.calls.some((c) => c.includes("mutation") && c.endsWith("id=dep-2"))).toBe(true);
+    expect(r.output).toContain("started 1.2.0 (commit dddddddddddd)");
+  });
+
+  test("restart imposes a time limit on a hanging railway restart, then checks the health page and reports what it found", () => {
+    // 1. railway restart hangs, health page answers -> returns promptly, checks health, exits 0.
+    const ok = run(SIGNALS, "control.sh", ["production", "restart", "console"], { RESTART_HANG: "1", RESTART_TIMEOUT: "1" }, 5000);
+    expect(ok.status).toBe(0);
+    expect(ok.output).toContain("did not return within 1 s");
+    expect(ok.output).toMatch(/console +running +health ok/);
+    expect(ok.calls).toContain("curl -fsS -o /dev/null --max-time 10 https://signals.switchyard.example/health");
+
+    // 2. railway restart hangs, health page does NOT answer -> returns promptly after health limit, reports failure, exits 1.
+    const fast = join(dir, "fast-control");
+    cpSync(join(dir, SIGNALS), fast, { recursive: true });
+    writeFileSync(join(fast, "control.sh"), readFileSync(join(fast, "control.sh"), "utf8").replace("has console service 120 ", "has console service 1 "));
+    const down = run("fast-control", "control.sh", ["production", "restart", "console"], { RESTART_HANG: "1", RESTART_TIMEOUT: "1", CURL_EXIT: "22" }, 5000);
+    expect(down.status).toBe(1);
+    expect(down.output).toContain("did not return within 1 s");
+    expect(down.output).toContain("https://signals.switchyard.example/health does not answer 2xx");
+
+    // 3. railway restart refuses immediately -> reports refusal, exits 1.
+    const refused = run(SIGNALS, "control.sh", ["production", "restart", "console"], { RESTART_FAIL: "1", RESTART_TIMEOUT: "5" }, 5000);
+    expect(refused.status).toBe(1);
+    expect(refused.output).toContain("Railway did not restart console-1");
+  }, 15_000);
 });
 
 describe("a public service the settings give no host name has Railway's free address", () => {
   const domain = join("state", "console.domain");
   const health = "curl -fsS -o /dev/null --max-time 10 https://console-staging.up.railway.app/health";
-  beforeEach(() => rmSync(join(dir, domain), { force: true }));
+  beforeEach(() => {
+    rmSync(join(dir, "state"), { recursive: true });
+    mkdirSync(join(dir, "state"));
+  });
 
   test("deploy.sh asks for it once, after the apply, and checks the health there", () => {
     const first = run(SIGNALS, "deploy.sh", ["staging", "--redeploy", "--yes"], { VAULT: JSON.stringify({ secrets: [] }) });
@@ -578,5 +832,197 @@ describe("rollback.sh", () => {
       "tolls-kiosk: 1.2.0 (commit bbbbbbbbbbbb), deployed 2026-01-02T00:00:00Z, id-2",
       "tolls-kiosk: 1.1.0 (commit aaaaaaaaaaaa), deployed 2026-01-01T00:00:00Z, id-1, no longer kept by Railway",
     ]);
+  });
+
+  test("skips a release that was never healthy, also after a rollback to it, in rollback and --list", () => {
+    const failedMeta = (n: number, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+      reason: "deploy",
+      cliMessage: `1.${n}.0, commit ${COMMITS[n - 1]!}`,
+      failedReason: "The deploy failed to start. Check the deploy logs.",
+      ...extra,
+    });
+    // Good 1, failed 2 (marked REMOVED once good 3 took over, with meta.failedReason), good 3:
+    // going back must land on 1, and --list must not offer 2 as good.
+    lists("tolls-kiosk", [
+      upload(3, "SUCCESS"),
+      { id: "id-2", status: "REMOVED", createdAt: "2026-01-02T00:00:00Z", meta: failedMeta(2) },
+      upload(1, "REMOVED"),
+    ]);
+    const list1 = back(["--list", ...KIOSK]);
+    expect(list1.status).toBe(0);
+    expect(list1.output).not.toContain("1.2.0");
+    expect(list1.output).toContain("1.3.0");
+    expect(list1.output).toContain("1.1.0");
+    const r1 = back(KIOSK);
+    expect({ status: r1.status, to: wentTo(r1) }).toEqual({ status: 0, to: ["id-1"] });
+
+    // A rollback to the failed release copies the note, so it does not make the release healthy.
+    lists("tolls-kiosk", [
+      { id: "id-4", status: "SUCCESS", createdAt: "2026-01-04T00:00:00Z", meta: { reason: "deploy", cliMessage: `1.3.0, commit ${COMMITS[2]!}` } },
+      { id: "id-3", status: "REMOVED", createdAt: "2026-01-03T00:00:00Z", meta: failedMeta(2, { reason: "rollback" }) },
+      { id: "id-2", status: "REMOVED", createdAt: "2026-01-02T00:00:00Z", meta: failedMeta(2) },
+      upload(1, "REMOVED"),
+    ]);
+    const list2 = back(["--list", ...KIOSK]);
+    expect(list2.status).toBe(0);
+    expect(list2.output).not.toContain("1.2.0");
+    const r2 = back(KIOSK);
+    expect({ status: r2.status, to: wentTo(r2) }).toEqual({ status: 0, to: ["id-1"] });
+  });
+
+  test("a release whose first deployment failed and whose redeploy served can be gone back to", () => {
+    lists("tolls-kiosk", [
+      upload(3, "SUCCESS"),
+      { ...upload(2, "REMOVED"), id: "id-2-again", createdAt: "2026-01-02T01:00:00Z" },
+      { ...upload(2, "REMOVED"), meta: { ...upload(2, "REMOVED").meta, failedReason: "The deploy failed to start." } },
+      upload(1, "REMOVED"),
+    ]);
+    expect(back(["--list", ...KIOSK]).output).toContain("id-2-again");
+    expect(wentTo(back(KIOSK))).toEqual(["id-2-again"]);
+  });
+
+  test("naming the crashed running release says that it is in place, and changes nothing", () => {
+    lists("tolls-kiosk", [upload(3, "CRASHED"), upload(2, "REMOVED")]);
+    expect(back(["--list", ...KIOSK]).output).toContain("id-3, running");
+    for (const wanted of ["1.3.0", "id-3", COMMITS[2].slice(0, 7)]) {
+      const r = back([wanted, ...KIOSK]);
+      expect({ status: r.status, to: wentTo(r) }).toEqual({ status: 0, to: [] });
+      expect(r.output).toContain("1.3.0 (commit cccccccccccc) is the release in place: nothing was changed. bash control.sh production restart tolls-kiosk starts it again.");
+    }
+  });
+
+  test("never goes back to a crashed deployment, and does not list one as a release to go to", () => {
+    lists("tolls-kiosk", [upload(3, "SUCCESS"), upload(2, "CRASHED"), upload(1, "REMOVED")]);
+    const listed = back(["--list", ...KIOSK]);
+    expect(listed.status).toBe(0);
+    expect(listed.output).not.toContain("1.2.0");
+    const r = back(KIOSK);
+    expect({ status: r.status, to: wentTo(r) }).toEqual({ status: 0, to: ["id-1"] });
+  });
+
+  test("the ten release-in-place cases hold identically for control.sh start/restart and rollback.sh", () => {
+    const row = (day: number, rel: number, status: string, failed = false): Listed => ({
+      id: `id-${day}`,
+      status,
+      createdAt: `2026-01-0${day}T00:00:00Z`,
+      meta: {
+        reason: "deploy",
+        cliMessage: `1.${rel}.0, commit ${COMMITS[rel - 1]!}`,
+        ...(failed ? { failedReason: "The deploy failed to start." } : {}),
+      },
+    });
+    const setKiosk = (rows: readonly Listed[]): void => lists("tolls-kiosk", rows);
+    const ctl = (verb: "start" | "restart", env: Readonly<Record<string, string>> = {}): Run => run(TOLLS, "control.sh", ["production", verb, "tolls-kiosk"], env);
+    const actions = (r: Run): string[] => r.calls.filter((c) => c.startsWith("railway restart") || c.startsWith("railway redeploy") || c.includes("mutation"));
+
+    // 1. v1 SUCCESS: restart restarts v1; rollback says no earlier one.
+    setKiosk([row(1, 1, "SUCCESS")]);
+    const c1 = ctl("restart");
+    expect({ status: c1.status, act: actions(c1) }).toEqual({ status: 0, act: ["railway restart --service tolls-kiosk --yes"] });
+    expect(c1.output).toContain("started 1.1.0 (commit aaaaaaaaaaaa)");
+    setKiosk([row(1, 1, "SUCCESS")]);
+    expect({ status: back(KIOSK).status, to: wentTo(back(KIOSK)) }).toEqual({ status: 1, to: [] });
+
+    // 2. v2 FAILED, v1 SUCCESS: restart restarts v1 by id (not plain railway restart); rollback says no earlier one.
+    setKiosk([row(2, 2, "FAILED", true), row(1, 1, "SUCCESS")]);
+    const c2 = ctl("restart");
+    expect({ status: c2.status, act: actions(c2) }).toEqual({
+      status: 0,
+      act: ["railway api mutation deploymentRestart($id: String!) { deploymentRestart(id: $id) } --raw-var id=id-1"],
+    });
+    expect(c2.output).toContain("started 1.1.0 (commit aaaaaaaaaaaa)");
+    setKiosk([row(2, 2, "FAILED", true), row(1, 1, "SUCCESS")]);
+    expect({ status: back(KIOSK).status, to: wentTo(back(KIOSK)) }).toEqual({ status: 1, to: [] });
+
+    // 3. v2 FAILED, v1 REMOVED clean (stopped): start/restart brings back v1 via rollback (never redeploy of v2); rollback says no earlier one.
+    for (const verb of ["start", "restart"] as const) {
+      setKiosk([row(2, 2, "FAILED", true), row(1, 1, "REMOVED")]);
+      const c3 = ctl(verb);
+      expect({ status: c3.status, act: actions(c3) }).toEqual({
+        status: 0,
+        act: ["railway api mutation deploymentRollback($id: String!) { deploymentRollback(id: $id) } --raw-var id=id-1"],
+      });
+      expect(c3.output).toContain("started 1.1.0 (commit aaaaaaaaaaaa)");
+    }
+    setKiosk([row(2, 2, "FAILED", true), row(1, 1, "REMOVED")]);
+    expect({ status: back(KIOSK).status, to: wentTo(back(KIOSK)) }).toEqual({ status: 1, to: [] });
+
+    // 4. v2 CRASHED, v1 REMOVED clean: start/restart redeploys v2; rollback goes back to v1.
+    for (const verb of ["start", "restart"] as const) {
+      setKiosk([row(2, 2, "CRASHED"), row(1, 1, "REMOVED")]);
+      const c4 = ctl(verb);
+      expect({ status: c4.status, act: actions(c4) }).toEqual({ status: 0, act: ["railway redeploy --service tolls-kiosk --yes"] });
+      expect(c4.output).toContain("started 1.2.0 (commit bbbbbbbbbbbb)");
+    }
+    setKiosk([row(2, 2, "CRASHED"), row(1, 1, "REMOVED")]);
+    expect(wentTo(back(KIOSK))).toEqual(["id-1"]);
+
+    // 5. v3 FAILED, v2 CRASHED, v1 REMOVED clean: start/restart redeploys v2 by id (never plain railway redeploy); rollback goes back to v1, and naming v2 says it is in place.
+    for (const verb of ["start", "restart"] as const) {
+      setKiosk([row(3, 3, "FAILED", true), row(2, 2, "CRASHED"), row(1, 1, "REMOVED")]);
+      const c5 = ctl(verb);
+      expect({ status: c5.status, act: actions(c5) }).toEqual({
+        status: 0,
+        act: ["railway api mutation deploymentRedeploy($id: String!) { deploymentRedeploy(id: $id) { id status } } --raw-var id=id-2"],
+      });
+      expect(c5.output).toContain("started 1.2.0 (commit bbbbbbbbbbbb)");
+    }
+    setKiosk([row(3, 3, "FAILED", true), row(2, 2, "CRASHED"), row(1, 1, "REMOVED")]);
+    expect(wentTo(back(KIOSK))).toEqual(["id-1"]);
+    setKiosk([row(3, 3, "FAILED", true), row(2, 2, "CRASHED"), row(1, 1, "REMOVED")]);
+    expect(back(["1.2.0", ...KIOSK]).output).toContain("1.2.0 (commit bbbbbbbbbbbb) is the release in place");
+
+    // 6. v2 FAILED, v1 SLEEPING: start/restart redeploys v1 by id; rollback says no earlier one.
+    for (const verb of ["start", "restart"] as const) {
+      setKiosk([row(2, 2, "FAILED", true), row(1, 1, "SLEEPING")]);
+      const c6 = ctl(verb);
+      expect({ status: c6.status, act: actions(c6) }).toEqual({
+        status: 0,
+        act: ["railway api mutation deploymentRedeploy($id: String!) { deploymentRedeploy(id: $id) { id status } } --raw-var id=id-1"],
+      });
+      expect(c6.output).toContain("started 1.1.0 (commit aaaaaaaaaaaa)");
+    }
+    setKiosk([row(2, 2, "FAILED", true), row(1, 1, "SLEEPING")]);
+    expect({ status: back(KIOSK).status, to: wentTo(back(KIOSK)) }).toEqual({ status: 1, to: [] });
+
+    // 7. v3 SUCCESS, v2 REMOVED with the note, v1 REMOVED clean: restart restarts v3; rollback goes back to v1.
+    setKiosk([row(3, 3, "SUCCESS"), row(2, 2, "REMOVED", true), row(1, 1, "REMOVED")]);
+    const c7 = ctl("restart");
+    expect({ status: c7.status, act: actions(c7) }).toEqual({ status: 0, act: ["railway restart --service tolls-kiosk --yes"] });
+    expect(c7.output).toContain("started 1.3.0 (commit cccccccccccc)");
+    setKiosk([row(3, 3, "SUCCESS"), row(2, 2, "REMOVED", true), row(1, 1, "REMOVED")]);
+    expect(wentTo(back(KIOSK))).toEqual(["id-1"]);
+
+    // 8. v3 REMOVED clean (stopped), v2 REMOVED with the note, v1 REMOVED clean: start/restart starts v3; rollback without name says no earlier one (as today).
+    for (const verb of ["start", "restart"] as const) {
+      setKiosk([row(3, 3, "REMOVED"), row(2, 2, "REMOVED", true), row(1, 1, "REMOVED")]);
+      const c8 = ctl(verb);
+      expect({ status: c8.status, act: actions(c8) }).toEqual({
+        status: 0,
+        act: ["railway api mutation deploymentRollback($id: String!) { deploymentRollback(id: $id) } --raw-var id=id-3"],
+      });
+      expect(c8.output).toContain("started 1.3.0 (commit cccccccccccc)");
+    }
+    setKiosk([row(3, 3, "REMOVED"), row(2, 2, "REMOVED", true), row(1, 1, "REMOVED")]);
+    expect({ status: back(KIOSK).status, to: wentTo(back(KIOSK)) }).toEqual({ status: 1, to: [] });
+
+    // 9. c1 SUCCESS (redeploy), c1 REMOVED with the note: restart restarts c1; rollback says no earlier one.
+    setKiosk([row(2, 1, "SUCCESS"), row(1, 1, "REMOVED", true)]);
+    const c9 = ctl("restart");
+    expect({ status: c9.status, act: actions(c9) }).toEqual({ status: 0, act: ["railway restart --service tolls-kiosk --yes"] });
+    expect(c9.output).toContain("started 1.1.0 (commit aaaaaaaaaaaa)");
+    setKiosk([row(2, 1, "SUCCESS"), row(1, 1, "REMOVED", true)]);
+    expect({ status: back(KIOSK).status, to: wentTo(back(KIOSK)) }).toEqual({ status: 1, to: [] });
+
+    // 10. v1 FAILED only: start/restart starts newest again and says no release was healthy yet; rollback says no earlier one.
+    for (const verb of ["start", "restart"] as const) {
+      setKiosk([row(1, 1, "FAILED", true)]);
+      const c10 = ctl(verb);
+      expect({ status: c10.status, act: actions(c10) }).toEqual({ status: 0, act: ["railway redeploy --service tolls-kiosk --yes"] });
+      expect(c10.output).toContain("no release was healthy yet");
+      expect(c10.output).toContain("started 1.1.0 (commit aaaaaaaaaaaa)");
+    }
+    setKiosk([row(1, 1, "FAILED", true)]);
+    expect({ status: back(KIOSK).status, to: wentTo(back(KIOSK)) }).toEqual({ status: 1, to: [] });
   });
 });

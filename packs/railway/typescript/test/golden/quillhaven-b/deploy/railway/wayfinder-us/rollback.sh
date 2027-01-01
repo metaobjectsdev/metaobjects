@@ -4,10 +4,9 @@
 #
 # Goes back to an earlier release of one service: Railway starts the image it kept of it, with the
 # variables it had then, and builds nothing. With no version it takes the release before the running
-# one whose latest start did not fail; `--list` shows them. A project with several services needs --service. Exit 0: the older release
+# one that was healthy and whose latest deployment did not fail; `--list` shows them. A project with several services needs --service. Exit 0: the older release
 # runs and is healthy. 1: it does not, or there is none. 2: wrong use.
 # A rollback swaps code only: the database schema stays as the migration left it.
-# It follows Railway's documentation and its public API, and has not been tried on Railway.
 #
 # Needs: railway (logged in), jq, curl.
 #
@@ -63,19 +62,55 @@ if [ "$LIST" = 0 ] && [ "${#chosen[@]}" -gt 1 ]; then
 fi
 link "$ENVIRONMENT" || { echo "rollback: cannot link environment $ENVIRONMENT of Railway project $PROJECT" >&2; exit 1; }
 
-# deployments <service>: id, status, time, release, version and commit of each, newest first. The release of
-# an upload is in the message deploy.sh gave it; of a repository its commit; of an image the image.
-deployments() {
-  railway deployment list --service "$1" --environment "$ENVIRONMENT" --limit 50 --json | jq -r '
-    sort_by(.createdAt) | reverse | .[]
-    | ([.meta // {} | .. | strings | capture("^(?<version>[^\\s]+), commit (?<commit>[0-9a-f]{40,64})$")][0]) as $ours
-    | ($ours.commit // .meta.commitHash? // "") as $commit
-    | [.id, .status, .createdAt, (if $commit != "" then $commit else .meta.image? // .id end), ($ours.version // .meta.image? // "-"), (if $commit != "" then $commit else "-" end)] | @tsv'
+# judged: Railway's list of a service's deployments, on stdin, as one line each, newest first: id, status,
+# time, release, version, commit, healthy, pick and came_up.
+# The release of an upload is in the message deploy.sh gave it; of a repository its commit; of an image the image.
+# healthy: it runs or sleeps, or was removed without meta.failedReason. pick: healthy, and the latest
+# deployment of its release did not fail, so a script may choose it by itself. came_up: it came up
+# (SUCCESS, SLEEPING, CRASHED, or REMOVED/REMOVING without meta.failedReason).
+judged() {
+  jq -r '
+    sort_by(.createdAt? // "") | reverse
+    | map(
+        ([.meta // {} | .. | strings | capture("^(?<version>[^\\s]+), commit (?<commit>[0-9a-f]{40,64})$")][0]) as $ours
+        | ($ours.commit // .meta.commitHash? // "") as $commit
+        | ((.meta.failedReason? // "") != "") as $noted
+        | {
+            id,
+            status,
+            at: .createdAt,
+            release: (if $commit != "" then $commit else .meta.image? // .id end),
+            version: ($ours.version // .meta.image? // "-"),
+            commit: (if $commit != "" then $commit else "-" end),
+            failed: (.status == "FAILED" or $noted),
+            healthy: (.status == "SUCCESS" or .status == "SLEEPING" or ((.status == "REMOVED" or .status == "REMOVING") and ($noted | not))),
+            came_up: (.status == "SUCCESS" or .status == "SLEEPING" or .status == "CRASHED" or ((.status == "REMOVED" or .status == "REMOVING") and ($noted | not)))
+          }
+      ) as $all
+    | (reduce $all[] as $d ({}; if has($d.release) then . else .[$d.release] = $d.failed end)) as $latestFailed
+    | $all[]
+    | [.id, .status, .at, .release, .version, .commit, (if .healthy then "1" else "0" end), (if .healthy and ($latestFailed[.release] | not) then "1" else "0" end), (if .came_up then "1" else "0" end)] | @tsv'
+}
+# in_place <releases>: prints id, status, release, version, commit and first (1 if newest row) of the newest deployment that came up.
+in_place() {
+  local row_num=0 first=0 id status _ release version commit _ _ came_up
+  while IFS=$'\t' read -r id status _ release version commit _ _ came_up; do
+    [ -n "$id" ] || continue
+    row_num=$((row_num + 1))
+    if [ "$came_up" = 1 ]; then
+      if [ "$row_num" = 1 ]; then first=1; fi
+      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$status" "$release" "$version" "$commit" "$first"
+      return 0
+    fi
+  done <<<"$1"
+  return 1
 }
 # Names the release of the row read last
 title() {
   if [ "$commit" = - ]; then echo "$release"; elif [ "$version" = - ]; then echo "commit ${commit:0:12}"; else echo "$version (commit ${commit:0:12})"; fi
 }
+# deployments <service>: its releases, newest first
+deployments() { railway deployment list --service "$1" --environment "$ENVIRONMENT" --limit 50 --json | judged; }
 # can_go_back <id>: Railway still has the deployment's image
 can_go_back() {
   # shellcheck disable=SC2016 # $id is GraphQL's own
@@ -84,17 +119,26 @@ can_go_back() {
 
 if [ "$LIST" = 1 ]; then
   for i in "${chosen[@]}"; do
-    name="${NAMES[$i]}" running="" listed=""
+    name="${NAMES[$i]}" running="" running_id="" listed=""
     all="$(deployments "$name")" || { echo "$name: Railway did not list its deployments" >&2; exit 1; }
-    while IFS=$'\t' read -r id status at release version commit; do
+    if place="$(in_place "$all")"; then
+      IFS=$'\t' read -r place_id place_status place_release _ <<<"$place"
+      if [ "$place_status" != REMOVED ] && [ "$place_status" != REMOVING ]; then
+        running="$place_release" running_id="$place_id"
+      fi
+    fi
+    while IFS=$'\t' read -r id status at release version commit healthy _ _; do
       case "$status" in SUCCESS | SLEEPING | CRASHED | REMOVED | REMOVING) ;; *) continue ;; esac
-      listed=1
-      if [ -z "$running" ] && [ "$status" != REMOVED ] && [ "$status" != REMOVING ]; then
-        running="$id"
+      if [ "$id" = "$running_id" ]; then
+        listed=1
         echo "$name: $(title), deployed $at, $id, running"
+      elif [ "$healthy" != 1 ] || [ "$release" = "$running" ]; then
+        continue
       elif can_go_back "$id" </dev/null; then
+        listed=1
         echo "$name: $(title), deployed $at, $id"
       else
+        listed=1
         echo "$name: $(title), deployed $at, $id, no longer kept by Railway"
       fi
     done <<<"$all"
@@ -105,28 +149,32 @@ fi
 
 name="${NAMES[${chosen[0]}]}" kind="${KINDS[${chosen[0]}]}" limit="${LIMITS[${chosen[0]}]}" pages="${PAGES[${chosen[0]}]}"
 all="$(deployments "$name")" || { echo "$name: Railway did not list its deployments" >&2; exit 1; }
-seen="" now="" now_id="" ids=() rows=() last=0 healthy=$'\n' unhealthy=$'\n'
-while IFS=$'\t' read -r id status at release version commit; do
+now="" now_id=""
+if place="$(in_place "$all")"; then
+  IFS=$'\t' read -r place_id place_status place_release _ <<<"$place"
+  if [ "$place_status" != REMOVED ] && [ "$place_status" != REMOVING ]; then
+    now="$place_release" now_id="$place_id"
+  fi
+fi
+seen="" ids=() rows=() last=0
+while IFS=$'\t' read -r id status at release version commit healthy pick _; do
   [ -n "$id" ] || continue
   [ -n "$seen" ] || seen="$id"
   case "$status" in
     INITIALIZING | WAITING | QUEUED | BUILDING | DEPLOYING) echo "$name: a deployment is on its way ($status): go back once it has ended. Nothing was changed." >&2; exit 1 ;;
-    SUCCESS | SLEEPING | CRASHED) if [ -z "$now" ]; then now="$release" now_id="$id"; fi; healthy+="$release"$'\n' ;;
-    REMOVED | REMOVING) healthy+="$release"$'\n' ;;
-    # A release whose latest start failed is not chosen by itself.
-    FAILED) [[ "$healthy" == *$'\n'"$release"$'\n'* ]] || unhealthy+="$release"$'\n'; continue ;;
-    *) continue ;; # it never ran
   esac
+  # What was never healthy is nothing to go back to; what runs now is listed so that it can be named.
+  [ "$healthy" = 1 ] || [ "$id" = "$now_id" ] || continue
   ids+=("$id")
-  rows+=("$release"$'\t'"$version"$'\t'"$commit")
+  rows+=("$release"$'\t'"$version"$'\t'"$commit"$'\t'"$pick")
   # A rollback is a deployment too: what ran before a release is what is older than its first deployment.
   if [ "$release" = "$now" ]; then last="${#ids[@]}"; fi
 done <<<"$all"
 goal=""
 for i in "${!ids[@]}"; do
-  IFS=$'\t' read -r release version commit <<<"${rows[$i]}"
+  IFS=$'\t' read -r release version commit pick <<<"${rows[$i]}"
   if [ -z "$WANTED" ]; then
-    if [ -n "$now" ] && [ "$i" -ge "$last" ] && [[ "$unhealthy" != *$'\n'"$release"$'\n'* ]]; then goal="${ids[$i]}"; fi
+    if [ -n "$now" ] && [ "$i" -ge "$last" ] && [ "$pick" = 1 ]; then goal="${ids[$i]}"; fi
   elif [ "$WANTED" = "${ids[$i]}" ] || [ "$WANTED" = "$version" ] || [ "$WANTED" = "$release" ]; then
     goal="${ids[$i]}"
   elif [ "${#WANTED}" -ge 7 ] && [[ "$commit" == "$WANTED"* ]]; then
@@ -138,7 +186,7 @@ if [ -z "$goal" ]; then
   echo "$name: ${WANTED:+$WANTED is not among the releases Railway lists. }No ${WANTED:+such }earlier release was found, so nothing was changed. The listed ones: bash $0 $ENVIRONMENT --list. For an older one, check out its commit and run deploy.sh." >&2
   exit 1
 fi
-if [ "$goal" = "$now_id" ]; then echo "$name: $(title) is what runs already: nothing was changed"; exit 0; fi
+if [ "$release" = "$now" ]; then echo "$name: $(title) is the release in place: nothing was changed. bash control.sh $ENVIRONMENT restart $name starts it again."; exit 0; fi
 if ! can_go_back "$goal"; then
   echo "$name: Railway no longer keeps the image of $(title), so nothing was changed. Check out its commit and run deploy.sh, or for an image set its tag and run deploy.sh." >&2
   exit 1

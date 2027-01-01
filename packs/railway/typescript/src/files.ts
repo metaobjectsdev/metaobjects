@@ -26,7 +26,7 @@ import {
 } from "./constants.js";
 import { cmp, local, placesRead, railwayProjects, RELEASE_VARIABLES, shellWord as sh, skillName, type Project, type RailwayEnvironment, type Service } from "./plan.js";
 import { renderRailwayTs } from "./railway-ts.js";
-import { ROLLBACK_ARGS, ROLLBACK_FLAGS_SH, rollbackBody, UNDER_WAY } from "./rollback.js";
+import { RELEASES_SH, ROLLBACK_ARGS, ROLLBACK_FLAGS_SH, rollbackBody, UNDER_WAY } from "./rollback.js";
 
 /** One file, its path relative to the generator's output directory. */
 export interface RailwayFile {
@@ -189,9 +189,10 @@ function provisionSh(project: Project, dir: string): string {
     "",
     "# ready <database service> <environment>: waits until the database takes a connection",
     "ready() {",
-    "  local deadline=$((SECONDS + 300))",
-    `  until echo 'SELECT 1;' | sql "$1" "$2" >/dev/null 2>&1; do`,
-    '    [ "$SECONDS" -lt "$deadline" ] || { echo "provision: $1 took no connection over railway ssh within 300 seconds" >&2; return 1; }',
+    '  local wait="${PROVISION_WAIT:-300}" err=""',
+    "  local deadline=$((SECONDS + wait))",
+    `  until err=$(echo 'SELECT 1;' | sql "$1" "$2" 2>&1); do`,
+    '    [ "$SECONDS" -lt "$deadline" ] || { echo "provision: $1 took no connection over railway ssh within $wait seconds${err:+: $err}" >&2; return 1; }',
     "    sleep 5",
     "  done",
     "}",
@@ -467,6 +468,7 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
   const sync = copies(project);
   const provision = provisions(project);
   const upload = uploads(project);
+  const movesEmpty = project.environments.some((e) => e.region !== undefined && e.databases.length > 0);
   const waitFor = (x: Service, page: string): string => (x.freeAddress ? `"$(page ${sh(x.name)} ${sh(page)})"` : sh(page));
   const checks = (env: RailwayEnvironment): string => {
     const ref = envRef(env.node);
@@ -493,7 +495,9 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
         `the services${provision ? " and databases" : ""}, then ${first.length === 1 ? first[0] : `${first.slice(0, -1).join(", ")} and ${first[first.length - 1]}`}.`,
         "A push to a service's GitHub branch also deploys it on Railway; this script is for settings and",
         "keys, for a new image tag, and for a deploy that cannot wait for a push. --yes applies without the",
-        "prompt (never a destructive change: Railway refuses one without --confirm-destructive).",
+        movesEmpty
+          ? "prompt (never a destructive change, except moving a newly created empty database to its region on --first)."
+          : "prompt (never a destructive change: Railway refuses one without --confirm-destructive).",
         ...(upload ? ["A service whose source is an upload is deployed by this script alone, at every run."] : []),
         "",
         `Needs: railway (logged in), ${readerTool(project)}git, jq, npm, curl${send === undefined ? "" : `; ${send.needs}`}.`,
@@ -551,13 +555,72 @@ function deploySh(project: Project, dir: string, send: SnapshotStep | undefined,
         ]
       : []),
     "",
+    "# apply_reason <environment>: Railway's own error from the newest failed environment patch, if any",
+    "apply_reason() {",
+    "  local env_id reason",
+    `  env_id="$(railway status --json 2>/dev/null | jq -r --arg env "$1" '[.environments.edges[]?.node | select(.name == $env) | .id][0] // .environment?.id // .environmentId // empty' 2>/dev/null)" || return 0`,
+    '  [ -n "$env_id" ] || return 0',
+    "  # shellcheck disable=SC2016 # $id is GraphQL's own",
+    `  reason="$(railway api 'query($id: String!) { environmentPatches(environmentId: $id, first: 10) { edges { node { createdAt status message lastAppliedError } } } }' --raw-var "id=$env_id" 2>/dev/null | jq -r '[.data.environmentPatches.edges[]?.node | select(.status == "FAILED" and (.lastAppliedError // "") != "")] | sort_by(.createdAt) | reverse | .[0].lastAppliedError // empty' 2>/dev/null)" || return 0`,
+    '  [ -z "$reason" ] || echo "deploy: Railway\'s reason: $reason" >&2',
+    "}",
+    ...(movesEmpty
+      ? [
+          "",
+          "# empty_moves <plan1> <plan2>: succeeds when plan2 destroys nothing and only moves databases plan1 creates",
+          "empty_moves() {",
+          "  local created=$'\\n' moved=0 line db",
+          "  while IFS= read -r line; do",
+          '    if [[ "$line" =~ ^[[:space:]]*\\+[[:space:]]+Create[[:space:]]+database[[:space:]]+([^[:space:]]+)[[:space:]]*$ ]]; then',
+          '      created+="${BASH_REMATCH[1]}"$\'\\n\'',
+          "    fi",
+          '  done <<<"$1"',
+          '  [ "$created" != $\'\\n\' ] || return 1',
+          '  grep -qE \'^Plan:.*, 0 to destroy[[:space:]]*$\' <<<"$2" || return 1',
+          "  while IFS= read -r line; do",
+          '    if [[ "$line" =~ ^[[:space:]]*~[[:space:]]+Move[[:space:]]+database[[:space:]]+([^[:space:]]+)[[:space:]]+to[[:space:]]+ ]]; then',
+          '      db="${BASH_REMATCH[1]}"',
+          '      [[ "$created" == *$\'\\n\'"$db"$\'\\n\'* ]] || return 1',
+          "      moved=1",
+          '    elif [[ "$line" =~ ^[[:space:]]*[~-][[:space:]] ]]; then',
+          "      return 1",
+          "    fi",
+          '  done <<<"$2"',
+          '  [ "$moved" = 1 ]',
+          "}",
+        ]
+      : []),
+    "",
     "# settle <environment>: plans and applies the file",
     "settle() {",
-    '  link "$1"',
-    "  ensure_sdk",
-    "  railway config plan",
-    "  # shellcheck disable=SC2086 # YES is empty or one word",
-    "  railway config apply $YES",
+    ...(movesEmpty
+      ? [
+          "  local plan1 plan2 rc=0",
+          '  link "$1"',
+          "  ensure_sdk",
+          '  plan1="$(railway config plan)"',
+          '  [ -z "$plan1" ] || printf \'%s\\n\' "$plan1"',
+          "  # shellcheck disable=SC2086 # YES is empty or one word",
+          "  if railway config apply $YES; then return 0; else rc=$?; fi",
+          '  if [ "$FIRST" = 1 ] && plan2="$(railway config plan)" && empty_moves "$plan1" "$plan2"; then',
+          '    printf \'%s\\n\' "$plan2"',
+          '    echo "deploy: moving newly created empty database to its region"',
+          "    # shellcheck disable=SC2086 # YES is empty or one word",
+          "    if railway config apply $YES --confirm-destructive; then return 0; else rc=$?; fi",
+          "  fi",
+          '  apply_reason "$1"',
+          '  return "$rc"',
+        ]
+      : [
+          "  local rc=0",
+          '  link "$1"',
+          "  ensure_sdk",
+          "  railway config plan",
+          "  # shellcheck disable=SC2086 # YES is empty or one word",
+          "  if railway config apply $YES; then return 0; else rc=$?; fi",
+          '  apply_reason "$1"',
+          '  return "$rc"',
+        ]),
     "}",
     "",
     ...(send === undefined ? [] : [...send.definition, ""]),
@@ -621,9 +684,36 @@ fi
 link "$ENVIRONMENT" || { echo "control: cannot link environment $ENVIRONMENT of Railway project $PROJECT" >&2; exit 1; }
 [ "$verb" = logs ] || printf '%s on Railway, %s\n' "$PROJECT" "$ENVIRONMENT"
 
+# deployments_json <service>: Railway's deployment list as JSON
+deployments_json() { railway deployment list --service "$1" --environment "$ENVIRONMENT" --limit 20 --json; }
 # deployments <service>: the status of each on Railway, newest first
-deployments() { railway deployment list --service "$1" --environment "$ENVIRONMENT" --limit 20 --json | jq -r '.[].status'; }
+deployments() { deployments_json "$1" | jq -r 'sort_by(.createdAt? // "") | reverse | .[].status'; }
 serves() { grep -qx SUCCESS <<<"$1"; }
+# can_go_back <id>: Railway still has the deployment's image
+can_go_back() {
+  # shellcheck disable=SC2016 # $id is GraphQL's own
+  railway api 'query deployment($id: String!) { deployment(id: $id) { canRollback } }' --raw-var "id=$1" | jq -e '.data.deployment.canRollback == true' >/dev/null
+}
+${RELEASES_SH}
+RESTART_TIMEOUT="~{RESTART_TIMEOUT:-30}"
+# run_limited <seconds> <command...>: runs a command with a time limit; exits 124 if it did not return
+run_limited() {
+  local limit=$1 pid watcher rc=0
+  shift
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "$limit" "$@"
+    return
+  fi
+  "$@" &
+  pid=$!
+  ( sleep "$limit" && kill "$pid" ) </dev/null >/dev/null 2>&1 &
+  watcher=$!
+  wait "$pid" 2>/dev/null || rc=$?
+  kill "$watcher" 2>/dev/null || true
+  wait "$watcher" 2>/dev/null || true
+  if [ "$rc" = 143 ]; then return 124; fi
+  return "$rc"
+}
 
 # Prints one service as it is. Succeeds when it is deployed and each of its pages answers.
 report() { # <its place in NAMES>
@@ -682,23 +772,78 @@ case "$verb" in
     ;;
   start | restart)
     for i in "~{chosen[@]}"; do
-      name="~{NAMES[$i]}"
-      all="$(deployments "$name")" || { row "$name" unknown "Railway did not list its deployments"; code=1; continue; }
-      if [ -z "$all" ]; then
+      name="~{NAMES[$i]}" how="" started="" note="" up=1
+      json="$(deployments_json "$name")" || { row "$name" unknown "Railway did not list its deployments"; code=1; continue; }
+      releases="$(judged <<<"$json")" || { row "$name" unknown "Railway did not list its deployments"; code=1; continue; }
+      if [ -z "$releases" ]; then
         row "$name" stopped "it has no deployment: run deploy.sh"
         code=1
         continue
-      elif ! serves "$all"; then
-        railway redeploy --service "$name" --yes >/dev/null || { row "$name" stopped "Railway did not start it"; code=1; continue; }
-      elif [ "$verb" = restart ] && [ "~{KINDS[$i]}" = service ]; then
-        railway restart --service "$name" --yes >/dev/null || { row "$name" running "Railway did not restart it"; code=1; continue; }
+      fi
+      IFS=$'\t' read -r top_id top_status _ top_release top_version top_commit _ _ _ <<<"$releases"
+      case "$top_status" in
+        ${UNDER_WAY}) row "$name" starting "a deployment is on its way ($top_status): try again once it has ended"; code=1; continue ;;
+      esac
+      if place="$(in_place "$releases")"; then
+        IFS=$'\t' read -r place_id place_status release version commit place_first <<<"$place"
+        case "$place_status" in
+          SUCCESS)
+            if [ "$verb" = restart ] && [ "~{KINDS[$i]}" = service ]; then
+              started="$(title)"
+              if [ "$place_first" = 1 ]; then
+                rc=0
+                run_limited "$RESTART_TIMEOUT" railway restart --service "$name" --yes >/dev/null || rc=$?
+                if [ "$rc" = 124 ]; then
+                  echo "control: railway restart for $name did not return within $RESTART_TIMEOUT s; checking health" >&2
+                elif [ "$rc" != 0 ]; then
+                  row "$name" running "Railway did not restart $started"
+                  code=1
+                  continue
+                fi
+              else
+                # shellcheck disable=SC2016 # $id is GraphQL's own
+                railway api 'mutation deploymentRestart($id: String!) { deploymentRestart(id: $id) }' --raw-var "id=$place_id" | jq -e '.data.deploymentRestart == true' >/dev/null || { row "$name" running "Railway did not restart $started"; code=1; continue; }
+              fi
+            fi
+            ;;
+          CRASHED | SLEEPING)
+            how=redeploy started="$(title)"
+            if [ "$place_first" = 1 ]; then
+              railway redeploy --service "$name" --yes >/dev/null || { row "$name" stopped "Railway did not start $started again: bash rollback.sh $ENVIRONMENT --list --service $name names what to go back to"; code=1; continue; }
+            else
+              # shellcheck disable=SC2016 # $id is GraphQL's own
+              railway api 'mutation deploymentRedeploy($id: String!) { deploymentRedeploy(id: $id) { id status } }' --raw-var "id=$place_id" | jq -e '.data.deploymentRedeploy.id' >/dev/null || { row "$name" stopped "Railway did not start $started again: bash rollback.sh $ENVIRONMENT --list --service $name names what to go back to"; code=1; continue; }
+            fi
+            ;;
+          REMOVED | REMOVING)
+            how=rollback started="$(title)"
+            if ! can_go_back "$place_id"; then
+              row "$name" stopped "Railway no longer keeps the image of $started: run deploy.sh"
+              code=1
+              continue
+            fi
+            # shellcheck disable=SC2016 # $id is GraphQL's own
+            railway api 'mutation deploymentRollback($id: String!) { deploymentRollback(id: $id) }' --raw-var "id=$place_id" | jq -e '.data.deploymentRollback == true' >/dev/null || { row "$name" stopped "Railway did not start $started"; code=1; continue; }
+            ;;
+        esac
+      else
+        release="$top_release" version="$top_version" commit="$top_commit"
+        how=redeploy started="$(title)" note=" (no release was healthy yet)"
+        echo "control: $name: no release was healthy yet; starting $started again" >&2
+        if [ "$top_status" = REMOVED ] || [ "$top_status" = REMOVING ]; then
+          # shellcheck disable=SC2016 # $id is GraphQL's own
+          railway api 'mutation deploymentRedeploy($id: String!) { deploymentRedeploy(id: $id) { id status } }' --raw-var "id=$top_id" | jq -e '.data.deploymentRedeploy.id' >/dev/null || { row "$name" stopped "Railway did not start $started again (no release was healthy yet): run deploy.sh"; code=1; continue; }
+        else
+          railway redeploy --service "$name" --yes >/dev/null || { row "$name" stopped "Railway did not start $started again (no release was healthy yet): run deploy.sh"; code=1; continue; }
+        fi
       fi
       deadline=$((SECONDS + ~{LIMITS[$i]}))
       until line="$(report "$i")"; do
-        [ "$SECONDS" -lt "$deadline" ] || { code=1; break; }
+        [ "$SECONDS" -lt "$deadline" ] || { code=1 up=0; break; }
         sleep 5
       done
-      printf '%s\n' "$line"
+      printf '%s%s%s\n' "$line" "~{started:+, started $started}" "$note"
+      if [ "$up" = 0 ] && [ "$how" = redeploy ]; then echo "control: $name: $started did not come up: bash rollback.sh $ENVIRONMENT --list --service $name names what to go back to" >&2; fi
     done
     ;;
 esac
@@ -722,7 +867,7 @@ function controlSh(project: Project, dir: string): string {
       [
         "Runs what deploy.sh deployed, through Railway's own commands. `status` and `logs` only read; --follow",
         "goes with `logs`. Exit 0: running and healthy, or the word worked. 1: not. 2: wrong use, or Railway",
-        "cannot do it. These commands follow Railway's documentation and have not been tried on Railway.",
+        "cannot do it.",
         "",
         "Needs: railway (logged in), jq, curl.",
       ],
@@ -758,10 +903,9 @@ function rollbackSh(project: Project, dir: string): string {
       [
         "Goes back to an earlier release of one service: Railway starts the image it kept of it, with the",
         "variables it had then, and builds nothing. With no version it takes the release before the running",
-        "one whose latest start did not fail; `--list` shows them. A project with several services needs --service. Exit 0: the older release",
+        "one that was healthy and whose latest deployment did not fail; `--list` shows them. A project with several services needs --service. Exit 0: the older release",
         "runs and is healthy. 1: it does not, or there is none. 2: wrong use.",
         ROLLBACK_NOTE,
-        "It follows Railway's documentation and its public API, and has not been tried on Railway.",
         "",
         "Needs: railway (logged in), jq, curl.",
       ],
@@ -817,7 +961,7 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
     "",
     `- \`railway login\`. Each script links \`${dir}/\` to project ${project.name} itself; keep`,
     "  `.railway/node_modules/` and `.railway/config.json` there out of git.",
-    `- The project and its environments (${envs.map(md).join(", ")}) exist: \`railway environment new <name>\` makes one.`,
+    `- The project (\`railway init --name ${project.name}\`) and its environments (${envs.map(md).join(", ")}) exist: \`railway environment new <name>\` makes one.`,
     ...(provision ? ["- An SSH key registered with Railway (`railway ssh keys`): the databases are set up through `railway ssh`."] : []),
     ...(reader(project) === READER_KEYS_AXI ? ["- A `keys-axi` identity that may read the keys (`keys-axi` with no arguments shows it)."] : []),
     ...(reader(project) === READER_ENVIRONMENT
@@ -849,8 +993,7 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
           "",
           `\`${script(FILE_CONTROL)} <environment> start|stop|restart|pause|resume|status|logs [<service>] [--follow]\`. \`status\` and \`logs\``,
           "only read. It exits 0 when the services run and are healthy or the word worked, 1 when not, 2 for wrong use.",
-          "Its commands follow Railway's documentation and have not been tried on Railway: after `stop` and `start`,",
-          "look at `status`. A push to a connected branch deploys a stopped service again.",
+          "After `stop` and `start`, look at `status`. `start` and `restart` bring back the release that last came up, never an older one. A push to a connected branch deploys a stopped service again.",
           "",
         ]),
     ...(names.length === 0
@@ -859,7 +1002,7 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
           `## ${ROLLBACK_SECTION}`,
           "",
           `\`${script(FILE_ROLLBACK)} <environment>${names.length === 1 ? "" : " --service <service>"}\` starts the release before the running one again and waits`,
-          "until it is healthy; one whose latest start failed is not chosen. `--list` shows the releases Railway lists; name one by its version, its commit or its id",
+          "until it is healthy; one that was never healthy, or whose latest deployment failed, is not chosen. `--list` shows what there is to go back to; name one by its version, its commit or its id",
           "to go back to it. Railway keeps an old image for some hours or days, by your plan",
           "(https://docs.railway.com/pricing/plans#image-retention-policy). For an older release, check out its commit",
           `and run \`${FILE_DEPLOY}\`, or for an image set its tag and run \`${FILE_DEPLOY}\`.`,
@@ -879,7 +1022,7 @@ function skillMd(project: Project, dir: string, send: SnapshotStep | undefined):
                 "Only if that does not help, restore the backup as well, which loses everything written since.",
               ]
             : ["If the older release cannot use the database any more, deploy the newer one again."]),
-          "This has not been tried on Railway itself.",
+          "Rollback was run on Railway; the later changes were tested against stand-ins only.",
           "",
         ]),
     "## Rules",

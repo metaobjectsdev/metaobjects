@@ -35,9 +35,10 @@ sql() { railway ssh --service "$1" --environment "$2" -- psql -X -q -v ON_ERROR_
 
 # ready <database service> <environment>: waits until the database takes a connection
 ready() {
-  local deadline=$((SECONDS + 300))
-  until echo 'SELECT 1;' | sql "$1" "$2" >/dev/null 2>&1; do
-    [ "$SECONDS" -lt "$deadline" ] || { echo "provision: $1 took no connection over railway ssh within 300 seconds" >&2; return 1; }
+  local wait="${PROVISION_WAIT:-300}" err=""
+  local deadline=$((SECONDS + wait))
+  until err=$(echo 'SELECT 1;' | sql "$1" "$2" 2>&1); do
+    [ "$SECONDS" -lt "$deadline" ] || { echo "provision: $1 took no connection over railway ssh within $wait seconds${err:+: $err}" >&2; return 1; }
     sleep 5
   done
 }
