@@ -135,7 +135,8 @@ path. A present null still prints empty, and a section over an absent name still
 
 A name resolves only to a field of the data given to the render, in both engines and in every port.
 A map offers its keys and an object offers what its own classes declare. A value of the language
-itself (a string, a number, a date) has no fields; a list has its items and its `length`. Any other
+itself (a string, a number, a date) has no fields, so a string has no `length` and no index; a list
+has its items and its `length`. Any other
 name is absent, with the answer Amendment 1 gives. This replaces the earlier rule that the checker
 accepts a method call on a payload value: `name.upper()` is refused by the render and reported by
 `verify`, and a filter (`name | upper`) does the same work. A filter

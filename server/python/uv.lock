@@ -465,7 +465,7 @@ dev = [
 requires-dist = [
     { name = "fastapi", marker = "extra == 'integration'", specifier = ">=0.110" },
     { name = "httpx", marker = "extra == 'integration'", specifier = ">=0.27" },
-    { name = "jinja2", marker = "extra == 'jinja'", specifier = ">=3.1" },
+    { name = "jinja2", marker = "extra == 'jinja'", specifier = ">=3.1.6" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
     { name = "pg8000", marker = "extra == 'integration'", specifier = ">=1.31" },
     { name = "pydantic", marker = "extra == 'dev'", specifier = ">=2.8" },
@@ -481,7 +481,7 @@ provides-extras = ["dev", "integration", "mysql", "jinja", "pydantic"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "jinja2", specifier = ">=3.1" },
+    { name = "jinja2", specifier = ">=3.1.6" },
     { name = "mypy", specifier = ">=1.10" },
     { name = "pydantic", specifier = ">=2.8" },
     { name = "pytest", specifier = ">=9.0.3" },

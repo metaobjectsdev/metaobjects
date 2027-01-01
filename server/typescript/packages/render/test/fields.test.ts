@@ -40,12 +40,19 @@ describe("a template name must be a field of the data", () => {
     }
   });
 
-  test("a string, a list and a date have no fields of their own but a length", () => {
-    expect(jinja("{{ s.length }} {{ l.length }} {{ l[1] }}", { s: "abc", l: [1, 2] })).toBe("3 2 2");
-    for (const path of ["s.trim", "l.join", "d.getTime"]) {
+  test("a string has no fields; a list has its items and length", () => {
+    expect(jinja("{{ l.length }} {{ l[1] }} {{ s | length }}", { s: "abc", l: [1, 2] })).toBe("2 2 3");
+    for (const path of ["s.length", "s[0]", "s.trim", "l.join", "d.getTime"]) {
       expect(() => jinja(`{{ ${path} }}`, { s: "abc", l: [1, 2], d: new Date(0) })).toThrow(
         "ERR_VAR_NOT_ON_PAYLOAD",
       );
+    }
+  });
+
+  test("a section over a string leaves `length` to the outer context", () => {
+    expect(mustache("{{#s}}{{length}}{{/s}}", { s: "abc", length: "outer" })).toBe("outer");
+    for (const name of ["s.length", "s.0"]) {
+      expect(() => mustache(`{{${name}}}`, { s: "abc" })).toThrow(`ERR_VAR_NOT_ON_PAYLOAD (${name})`);
     }
   });
 
@@ -54,6 +61,11 @@ describe("a template name must be a field of the data", () => {
     expect(jinja('{{ items | join("-", "n") }} {{ items | sum("n") }}', { items })).toBe("1-2 3");
     expect(jinja('{{ items | selectattr("toString") | length }}', { items })).toBe("0");
     expect(jinja('{{ items | rejectattr("toString") | length }}', { items })).toBe("2");
+    expect(jinja('{{ items | sort(true, false, "n") | join("-", "n") }}', { items })).toBe("2-1");
+    expect(jinja('{% for n, g in items | groupby("n") %}{{ n }}{% endfor %}', { items })).toBe("12");
+    for (const filter of ['sort(false, false, "length")', 'groupby("length")']) {
+      expect(() => jinja(`{{ l | ${filter} }}`, { l: ["bb", "a"] })).toThrow("resolved to undefined");
+    }
   });
 
   test("a filter or test name must be a registered one", () => {

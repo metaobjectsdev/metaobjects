@@ -38,6 +38,7 @@ interface NunjucksInternals {
   parser: { parse(src: string): NjNode };
   lib: {
     escape(value: string): string;
+    getAttrGetter(attribute: unknown): (item: unknown) => unknown;
     extend(target: object, source: object): object;
   };
   compiler: { Compiler: { prototype: CaptureCompiler } };
@@ -187,6 +188,18 @@ function readAttributesAsFields(env: nunjucks.Environment): void {
   env.addFilter("rejectattr", (items: unknown[], attr: string) =>
     items.filter((item) => !readField(item, attr)),
   );
+  // `groupby` takes a getter in place of a name; `sort` asks `lib.getAttrGetter` for one.
+  const groupby = env.getFilter("groupby");
+  env.addFilter("groupby", function (this: unknown, items: unknown, attr: unknown) {
+    return groupby.call(this, items, attributeGetter(attr));
+  });
+}
+
+/** A dotted attribute name, each part read as a field. It prints as the name, as an error quotes it. */
+function attributeGetter(attribute: unknown): (item: unknown) => unknown {
+  const name = String(attribute);
+  const parts = name.split(".");
+  return Object.assign((item: unknown) => parts.reduce<unknown>(readField, item), { toString: () => name });
 }
 
 /** `value.key` and `value[key]`: a field of the value, a method bound to it. */
@@ -243,6 +256,7 @@ export function renderJinjaText(
   const prevEscape = internals.lib.escape;
   const prevCapture = compiler.compileCapture;
   const prevExtend = internals.lib.extend;
+  const prevAttrGetter = internals.lib.getAttrGetter;
   const { ensureDefined, memberLookup, contextOrFrameLookup, inOperator } = internals.runtime;
   Object.assign(internals.runtime, {
     ensureDefined: ensureDefinedOnly,
@@ -254,6 +268,7 @@ export function renderJinjaText(
         : inOperator(key, value),
   });
   internals.lib.extend = copyFields;
+  internals.lib.getAttrGetter = attributeGetter;
   internals.lib.escape = (v: unknown) => escaper(typeof v === "string" ? v : String(v));
   compiler.compileCapture = safeCapture(prevCapture);
   try {
@@ -262,6 +277,7 @@ export function renderJinjaText(
     internals.lib.escape = prevEscape;
     compiler.compileCapture = prevCapture;
     internals.lib.extend = prevExtend;
+    internals.lib.getAttrGetter = prevAttrGetter;
     Object.assign(internals.runtime, { ensureDefined, memberLookup, contextOrFrameLookup, inOperator });
   }
 }

@@ -4,7 +4,8 @@
 //   - a plain object or a list offers its own properties (a list its indexes and `length`);
 //   - an instance of an application class also offers what its classes declare: properties,
 //     getters and methods;
-//   - what the language gives every object, list, string, number or date is not a field.
+//   - a string, number or boolean has no fields;
+//   - what the language gives every object, list or date is not a field.
 
 /** Views that answer `in` by this rule themselves (see `typedView` in payload-accessors.ts). */
 const views = new WeakSet<object>();
@@ -42,7 +43,7 @@ function isClassLink(proto: object, key: PropertyKey): boolean {
 export function hasField(value: unknown, key: PropertyKey): boolean {
   if (value === null || value === undefined) return false;
   if (typeof value === "function") return Object.prototype.propertyIsEnumerable.call(value, key);
-  if (typeof value !== "object") return Object.hasOwn(Object(value) as object, key);
+  if (typeof value !== "object") return false;
   if (views.has(value)) return key in value;
   if (Object.hasOwn(value, key)) return true;
   let proto = Object.getPrototypeOf(value) as object | null;

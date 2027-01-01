@@ -873,7 +873,7 @@ for payload typing per #270)
 - [`fixtures/render-conformance/render-error-missing-variable/`](../../fixtures/render-conformance/render-error-missing-variable/) — a `{{name}}` the payload lacks raises `ERR_VAR_NOT_ON_PAYLOAD` (`expected-error.txt`, in place of `expected.txt`)
 - [`fixtures/render-conformance/render-error-missing-dotted-path/`](../../fixtures/render-conformance/render-error-missing-dotted-path/) — a dotted path whose leaf the payload lacks raises the same error
 - [`fixtures/render-conformance/render-name-not-a-field-section/`](../../fixtures/render-conformance/render-name-not-a-field-section/), [`render-name-not-a-field-parent-context/`](../../fixtures/render-conformance/render-name-not-a-field-parent-context/), [`render-name-is-a-field/`](../../fixtures/render-conformance/render-name-is-a-field/) — a template name must be a field of the data: a section over any other name is falsy, an outer context that has the name answers it, and a field renders whatever it is called
-- `fixtures/render-conformance/render-error-name-not-a-field-*/` — thirteen names that are not a field of the data (a variable, a dotted path, a list, a string, a partial) raise `ERR_VAR_NOT_ON_PAYLOAD`
+- `fixtures/render-conformance/render-error-name-not-a-field-*/` — fifteen names that are not a field of the data (a variable, a dotted path, a list, a string, a partial) raise `ERR_VAR_NOT_ON_PAYLOAD`
 - [`fixtures/render-conformance/render-parent-context-fallthrough/`](../../fixtures/render-conformance/render-parent-context-fallthrough/) — a key missing in the current section falls through to the parent context
 - [`fixtures/render-conformance/render-null-shadows-parent/`](../../fixtures/render-conformance/render-null-shadows-parent/) — a key present with `null` in the current section hides an outer key of the same name for `{{x}}`, `{{#x}}` and `{{^x}}`, while an absent key still falls through; a dotted name whose leaf is `null` hides the outer value, and one whose first segment is `null` falls through
 - [`fixtures/render-conformance/render-empty-array-falsiness/`](../../fixtures/render-conformance/render-empty-array-falsiness/) — `{{#xs}}…{{/xs}}` over an empty array renders nothing (vs. iterates)
@@ -902,8 +902,8 @@ the ledger.
 
 **Jinja bodies (Python and TypeScript, ADR-0061)**
 
-- [`fixtures/jinja-render-conformance/`](../../fixtures/jinja-render-conformance/) — 33 cases: variables, loops, conditionals, `set` and macros, `include` and `import`, filters, html and json escaping (with and without `| escape`), whitespace control, `raw` and comments, plus an include cycle, an unresolved include, a missing variable, names that are not a field of the data, and filter and test names that are not registered. Byte-identical output from jinja2 and nunjucks.
-- [`fixtures/jinja-verify-conformance/`](../../fixtures/jinja-verify-conformance/) — 31 cases: the payload check over the parsed template (paths, loop targets, locals, filters, includes, imports, `extends` blocks, `ERR_TEMPLATE_NOT_STATIC`, `ERR_TEMPLATE_SYNTAX`, required slots and tags).
+- [`fixtures/jinja-render-conformance/`](../../fixtures/jinja-render-conformance/) — 36 cases: variables, loops, conditionals, `set` and macros, `include` and `import`, filters, html and json escaping (with and without `| escape`), whitespace control, `raw` and comments, plus an include cycle, an unresolved include, a missing variable, names that are not a field of the data, and filter and test names that are not registered. Byte-identical output from jinja2 and nunjucks.
+- [`fixtures/jinja-verify-conformance/`](../../fixtures/jinja-verify-conformance/) — 32 cases: the payload check over the parsed template (paths, loop targets, locals, filters, includes, imports, `extends` blocks, `ERR_TEMPLATE_NOT_STATIC`, `ERR_TEMPLATE_SYNTAX`, required slots and tags).
 
 ## See also
 

@@ -1,11 +1,13 @@
 """A template name must be a field of the data. The Jinja path reads every member of the
 payload through :func:`read_field`, so the rule is in this one place:
 
-* a mapping offers its keys, and any container what it answers for a subscript;
+* a mapping offers its keys, a list its indexes and ``length``, and any other container what
+  it answers for a subscript;
+* a string has no fields;
 * an application object also offers its own attributes and what its classes declare:
   properties, fields and methods;
-* what the language gives every object, string, list, number or date is not a field, nor is
-  what the base class of a generated payload model adds.
+* what the language gives every object, list, number or date is not a field, nor is a name
+  that starts with ``_`` on a class, or what the base class of a generated payload model adds.
 
 The Mustache path reads mappings and lists only (``renderer._property``), so it needs none of
 this.
@@ -27,10 +29,6 @@ ABSENT: Any = object()
 _LIBRARIES = frozenset({"pydantic", "markupsafe"})
 
 
-def _is_dunder(name: str) -> bool:
-    return name.startswith("__") and name.endswith("__")
-
-
 @lru_cache(maxsize=1024)
 def _is_application_class(cls: type) -> bool:
     root = cls.__module__.partition(".")[0]
@@ -41,9 +39,11 @@ def _declares(value: Any, name: str) -> bool:
     """Whether *name* is the object's own attribute or one its application classes declare."""
     if not isinstance(value, type) and name in getattr(value, "__dict__", ()):
         return True
-    if _is_dunder(name):
+    if name.startswith("_"):
         return False
     lineage = value.__mro__ if isinstance(value, type) else type(value).__mro__
+    if any(name in vars(c) for c in lineage if c.__module__.partition(".")[0] == "pydantic"):
+        return False
     classes = [c for c in lineage if _is_application_class(c)]
     if any(name in vars(c) for c in classes):
         return True
@@ -54,6 +54,9 @@ def _declares(value: Any, name: str) -> bool:
 
 
 def _attribute(value: Any, name: str) -> Any:
+    extra = getattr(value, "__pydantic_extra__", None)
+    if isinstance(extra, dict) and name in extra:
+        return extra[name]
     return getattr(value, name, ABSENT) if _declares(value, name) else ABSENT
 
 
@@ -69,6 +72,10 @@ def _item(value: Any, key: Any) -> Any:
 def read_field(value: Any, key: Any, *, item_first: bool) -> Any:
     """The value of ``value.key`` (*item_first* false) or ``value[key]`` (true), or
     :data:`ABSENT` when *key* is no field of *value*."""
+    if isinstance(value, str):
+        return ABSENT
+    if isinstance(value, list) and key == "length":
+        return len(value)
     if not isinstance(key, str):
         return _item(value, key)
     first, second = (_item, _attribute) if item_first else (_attribute, _item)

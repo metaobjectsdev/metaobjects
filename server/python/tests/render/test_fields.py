@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from metaobjects.render import InMemoryProvider
 from metaobjects.render.renderer import RenderRequest, render
@@ -45,6 +45,11 @@ class Model(BaseModel):
     name: str
 
 
+class Open(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    name: str
+
+
 class Colour(enum.Enum):
     RED = "r"
 
@@ -72,10 +77,14 @@ def test_an_object_offers_what_its_classes_declare() -> None:
         (Person("Ada"), "__dict__"),
         (Dynamic(), "__class__"),
         (Model(name="a"), "model_dump"),
+        (Model(name="a"), "model_config"),
+        (Open(name="a"), "model_config"),
+        (Point(1, 2), "_asdict"),
         (Point(1, 2), "count"),
         (Colour.RED, "__members__"),
         (datetime.date(2026, 1, 2), "year"),
         ("text", "upper"),
+        ("text", "length"),
         ([1], "append"),
         ({"a": 1}, "items"),
     ],
@@ -85,6 +94,17 @@ def test_a_name_the_value_does_not_declare_is_absent(value: Any, name: str) -> N
         with pytest.raises(Exception, match="ERR_VAR_NOT_ON_PAYLOAD"):
             _jinja(template, v=value)
     assert _jinja(f"{{% if v.{name} %}}yes{{% else %}}no{{% endif %}}", v=value) == "no"
+
+
+def test_the_extra_fields_of_a_model_are_data() -> None:
+    item = Open(name="a", extra_field="b", copy="c")
+    assert _jinja("{{ v.item.extra_field }}{{ v.item['extra_field'] }}{{ v.item.copy }}", v={"item": item}) == "bbc"
+
+
+def test_a_string_has_no_indexes_and_a_list_has_a_length() -> None:
+    with pytest.raises(Exception, match="ERR_VAR_NOT_ON_PAYLOAD"):
+        _jinja("{{ s[0] }}", s="abc")
+    assert _jinja("{{ l.length }} {{ l['length'] }} {{ l[1] }} {{ s | length }}", l=[1, 2], s="abc") == "2 2 2 3"
 
 
 def test_an_absent_name_has_no_names_either() -> None:

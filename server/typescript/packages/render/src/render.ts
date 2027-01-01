@@ -148,8 +148,7 @@ interface ContextInternals {
 
 /**
  * mustache.js' own lookup, with each name read as a field of the data (fields.ts). The whole
- * dotted path is tried against each context, innermost outward. A one-part name is looked up on
- * objects only, so a section over a string does not hide an outer field called `length`.
+ * dotted path is tried against each context, innermost outward.
  */
 function lookupField(this: MustacheContext, name: string): unknown {
   let value: unknown;
@@ -159,7 +158,6 @@ function lookupField(this: MustacheContext, name: string): unknown {
     const path = name.indexOf(".") > 0 ? name.split(".") : [name];
     const last = path.pop() as string;
     for (let context: MustacheContext | undefined = this; context; context = context.parent) {
-      if (path.length === 0 && typeof context.view !== "object") continue;
       const owner = path.reduce<unknown>(readField, context.view);
       if (!hasField(owner, last)) continue;
       value = readField(owner, last);

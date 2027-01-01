@@ -214,7 +214,9 @@ def verify_jinja(
             if not isinstance(value_, _Typed):
                 return _OPAQUE
             path += seg_text(kind, seg)
-            if kind == "key":
+            if kind == "key" and value_.is_array and seg == "length":
+                value_ = _Typed(None, False, path)
+            elif kind == "key":
                 child = (
                     None
                     if value_.is_array
@@ -226,6 +228,9 @@ def verify_jinja(
                 value_ = _typed_of(child, path)
             elif value_.is_array:
                 value_ = _Typed(value_.fields, False, path)
+            elif kind == "index" and value_.fields is None:
+                report(ERR_VAR_NOT_ON_PAYLOAD, full_path)
+                return _OPAQUE
             elif kind == "dynamic" and value_.fields is not None:
                 report(ERR_TEMPLATE_NOT_STATIC, full_path)
                 return _OPAQUE

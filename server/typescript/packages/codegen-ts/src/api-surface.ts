@@ -284,7 +284,7 @@ export function refuseSecretOutput(operation: string, output: MetaObject, root: 
   const subject = `operation "${operation}"`;
   if (output.subType === OBJECT_SUBTYPE_VALUE) return refuseSentSecrets(subject, [output]);
   const hierarchy = tphHierarchy(output, root);
-  refuseSentSecrets(subject, hierarchy, hierarchy);
+  refuseSentSecrets(subject, hierarchy[0] === output ? hierarchy : [output], hierarchy);
 }
 
 function refuseSecretMembers(
