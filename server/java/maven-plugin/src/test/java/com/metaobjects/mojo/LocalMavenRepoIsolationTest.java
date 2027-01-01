@@ -239,21 +239,15 @@ public class LocalMavenRepoIsolationTest {
 
         // 3. Hosted CI contract: MAVEN_ARGS sets -Dmaven.repo.local=$HOME/.m2/repository (same as tail)
         // so actions/setup-java cache: maven continues to populate ~/.m2/repository.
-        Path ciHome = prepareStandInHome("hosted-ci");
+        Path ciHome = prepareStandInHome("hosted-ci", cliRepo);
         Path ciRepo = ciHome.resolve(".m2/repository");
-        List<String> ciArgs = new ArrayList<>(Arrays.asList(
-                "-N", "-B", "-Djacoco.skip=true",
-                "-Duser.home=" + ciHome));
-        // Offline when plugins are already linked in the cache so nothing writes through third-party symlinks.
-        if (Files.isDirectory(ciRepo.resolve("org/apache/maven/plugins/maven-install-plugin"))) {
-            ciArgs.add("-o");
-        }
-        ciArgs.add("install");
         CommandResult ciRes = runMaven(
                 serverJavaDir,
                 ciHome,
                 "-Dmaven.repo.local=" + ciRepo,
-                ciArgs.toArray(new String[0]));
+                "-N", "-B", "-o", "-Djacoco.skip=true",
+                "-Duser.home=" + ciHome,
+                "install");
         assertEquals("hosted CI MAVEN_ARGS install failed:\n" + ciRes.output, 0, ciRes.exitCode);
         assertTrue("hosted CI cache repo did not receive installed POM",
                 Files.isRegularFile(parentPomPath(ciRepo)));
@@ -277,10 +271,11 @@ public class LocalMavenRepoIsolationTest {
      * the existing Maven cache(s) while keeping `com/metaobjects` completely isolated as a real
      * directory under scratch space. Never writes to the real `~/.m2/repository`.
      */
-    private Path prepareStandInHome(String label) throws IOException {
+    private Path prepareStandInHome(String label, Path... extraCaches) throws IOException {
         Path home = Files.createDirectories(scratchRoot.resolve("home-" + label));
         Path repo = Files.createDirectories(home.resolve(".m2/repository"));
         List<Path> caches = discoverReadOnlyCaches();
+        caches.addAll(Arrays.asList(extraCaches));
         mergeThirdPartyCaches(caches, repo, "");
         return home;
     }
