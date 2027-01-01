@@ -938,7 +938,9 @@ nothing.
 1. **Bump and merge.** For each pack that goes out: the version in `packs/<name>/pack.json` and in
    `packs/<name>/typescript/package.json`, and its section in `packs/<name>/CHANGELOG.md`. A pack
    that is released on top of a changed sibling needs that sibling bumped too; the plan refuses
-   otherwise. `node scripts/pack-release.mjs plan` shows what goes out, in order.
+   otherwise. A pack that moves outside its dependents' caret range (`0.1` to `0.2`, or `1.x` to `2.0`)
+   is refused while a pack that depends on it stays behind: that pack is bumped too, or npm would
+   install two copies. `node scripts/pack-release.mjs plan` shows what goes out, in order.
 2. **A name npm does not have yet: register it, once, at most two days before the publish.** The
    owner runs it with an interactive login and 2FA:
 
