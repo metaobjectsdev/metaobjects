@@ -64,10 +64,11 @@ fi
 link "$ENVIRONMENT" || { echo "rollback: cannot link environment $ENVIRONMENT of Railway project $PROJECT" >&2; exit 1; }
 
 # judged: Railway's list of a service's deployments, on stdin, as one line each, newest first: id, status,
-# time, release, version, commit, healthy and pick.
+# time, release, version, commit, healthy, pick and came_up.
 # The release of an upload is in the message deploy.sh gave it; of a repository its commit; of an image the image.
 # healthy: it runs or sleeps, or was removed without meta.failedReason. pick: healthy, and the latest
-# deployment of its release did not fail, so a script may choose it by itself.
+# deployment of its release did not fail, so a script may choose it by itself. came_up: it came up
+# (SUCCESS, SLEEPING, CRASHED, or REMOVED/REMOVING without meta.failedReason).
 judged() {
   jq -r '
     sort_by(.createdAt? // "") | reverse
@@ -83,12 +84,27 @@ judged() {
             version: ($ours.version // .meta.image? // "-"),
             commit: (if $commit != "" then $commit else "-" end),
             failed: (.status == "FAILED" or $noted),
-            healthy: (.status == "SUCCESS" or .status == "SLEEPING" or ((.status == "REMOVED" or .status == "REMOVING") and ($noted | not)))
+            healthy: (.status == "SUCCESS" or .status == "SLEEPING" or ((.status == "REMOVED" or .status == "REMOVING") and ($noted | not))),
+            came_up: (.status == "SUCCESS" or .status == "SLEEPING" or .status == "CRASHED" or ((.status == "REMOVED" or .status == "REMOVING") and ($noted | not)))
           }
       ) as $all
     | (reduce $all[] as $d ({}; if has($d.release) then . else .[$d.release] = $d.failed end)) as $latestFailed
     | $all[]
-    | [.id, .status, .at, .release, .version, .commit, (if .healthy then "1" else "0" end), (if .healthy and ($latestFailed[.release] | not) then "1" else "0" end)] | @tsv'
+    | [.id, .status, .at, .release, .version, .commit, (if .healthy then "1" else "0" end), (if .healthy and ($latestFailed[.release] | not) then "1" else "0" end), (if .came_up then "1" else "0" end)] | @tsv'
+}
+# in_place <releases>: prints id, status, release, version, commit and first (1 if newest row) of the newest deployment that came up.
+in_place() {
+  local row_num=0 first=0 id status _ release version commit _ _ came_up
+  while IFS=$'\t' read -r id status _ release version commit _ _ came_up; do
+    [ -n "$id" ] || continue
+    row_num=$((row_num + 1))
+    if [ "$came_up" = 1 ]; then
+      if [ "$row_num" = 1 ]; then first=1; fi
+      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$status" "$release" "$version" "$commit" "$first"
+      return 0
+    fi
+  done <<<"$1"
+  return 1
 }
 # Names the release of the row read last
 title() {
@@ -104,12 +120,17 @@ can_go_back() {
 
 if [ "$LIST" = 1 ]; then
   for i in "${chosen[@]}"; do
-    name="${NAMES[$i]}" running="" listed=""
+    name="${NAMES[$i]}" running="" running_id="" listed=""
     all="$(deployments "$name")" || { echo "$name: Railway did not list its deployments" >&2; exit 1; }
-    while IFS=$'\t' read -r id status at release version commit healthy _; do
+    if place="$(in_place "$all")"; then
+      IFS=$'\t' read -r place_id place_status place_release _ <<<"$place"
+      if [ "$place_status" != REMOVED ] && [ "$place_status" != REMOVING ]; then
+        running="$place_release" running_id="$place_id"
+      fi
+    fi
+    while IFS=$'\t' read -r id status at release version commit healthy _ _; do
       case "$status" in SUCCESS | SLEEPING | CRASHED | REMOVED | REMOVING) ;; *) continue ;; esac
-      if [ -z "$running" ] && [ "$status" != REMOVED ] && [ "$status" != REMOVING ]; then
-        running="$release"
+      if [ "$id" = "$running_id" ]; then
         listed=1
         echo "$name: $(title), deployed $at, $id, running"
       elif [ "$healthy" != 1 ] || [ "$release" = "$running" ]; then
@@ -129,13 +150,19 @@ fi
 
 name="${NAMES[${chosen[0]}]}" kind="${KINDS[${chosen[0]}]}" limit="${LIMITS[${chosen[0]}]}" pages="${PAGES[${chosen[0]}]}"
 all="$(deployments "$name")" || { echo "$name: Railway did not list its deployments" >&2; exit 1; }
-seen="" now="" now_id="" ids=() rows=() last=0
-while IFS=$'\t' read -r id status at release version commit healthy pick; do
+now="" now_id=""
+if place="$(in_place "$all")"; then
+  IFS=$'\t' read -r place_id place_status place_release _ <<<"$place"
+  if [ "$place_status" != REMOVED ] && [ "$place_status" != REMOVING ]; then
+    now="$place_release" now_id="$place_id"
+  fi
+fi
+seen="" ids=() rows=() last=0
+while IFS=$'\t' read -r id status at release version commit healthy pick _; do
   [ -n "$id" ] || continue
   [ -n "$seen" ] || seen="$id"
   case "$status" in
     INITIALIZING | WAITING | QUEUED | BUILDING | DEPLOYING) echo "$name: a deployment is on its way ($status): go back once it has ended. Nothing was changed." >&2; exit 1 ;;
-    SUCCESS | SLEEPING | CRASHED) if [ -z "$now" ]; then now="$release" now_id="$id"; fi ;;
   esac
   # What was never healthy is nothing to go back to; what runs now is listed so that it can be named.
   [ "$healthy" = 1 ] || [ "$id" = "$now_id" ] || continue

@@ -102,10 +102,11 @@ can_go_back() {
   railway api 'query deployment($id: String!) { deployment(id: $id) { canRollback } }' --raw-var "id=$1" | jq -e '.data.deployment.canRollback == true' >/dev/null
 }
 # judged: Railway's list of a service's deployments, on stdin, as one line each, newest first: id, status,
-# time, release, version, commit, healthy and pick.
+# time, release, version, commit, healthy, pick and came_up.
 # The release of an upload is in the message deploy.sh gave it; of a repository its commit; of an image the image.
 # healthy: it runs or sleeps, or was removed without meta.failedReason. pick: healthy, and the latest
-# deployment of its release did not fail, so a script may choose it by itself.
+# deployment of its release did not fail, so a script may choose it by itself. came_up: it came up
+# (SUCCESS, SLEEPING, CRASHED, or REMOVED/REMOVING without meta.failedReason).
 judged() {
   jq -r '
     sort_by(.createdAt? // "") | reverse
@@ -121,30 +122,31 @@ judged() {
             version: ($ours.version // .meta.image? // "-"),
             commit: (if $commit != "" then $commit else "-" end),
             failed: (.status == "FAILED" or $noted),
-            healthy: (.status == "SUCCESS" or .status == "SLEEPING" or ((.status == "REMOVED" or .status == "REMOVING") and ($noted | not)))
+            healthy: (.status == "SUCCESS" or .status == "SLEEPING" or ((.status == "REMOVED" or .status == "REMOVING") and ($noted | not))),
+            came_up: (.status == "SUCCESS" or .status == "SLEEPING" or .status == "CRASHED" or ((.status == "REMOVED" or .status == "REMOVING") and ($noted | not)))
           }
       ) as $all
     | (reduce $all[] as $d ({}; if has($d.release) then . else .[$d.release] = $d.failed end)) as $latestFailed
     | $all[]
-    | [.id, .status, .at, .release, .version, .commit, (if .healthy then "1" else "0" end), (if .healthy and ($latestFailed[.release] | not) then "1" else "0" end)] | @tsv'
+    | [.id, .status, .at, .release, .version, .commit, (if .healthy then "1" else "0" end), (if .healthy and ($latestFailed[.release] | not) then "1" else "0" end), (if .came_up then "1" else "0" end)] | @tsv'
+}
+# in_place <releases>: prints id, status, release, version, commit and first (1 if newest row) of the newest deployment that came up.
+in_place() {
+  local row_num=0 first=0 id status _ release version commit _ _ came_up
+  while IFS=$'\t' read -r id status _ release version commit _ _ came_up; do
+    [ -n "$id" ] || continue
+    row_num=$((row_num + 1))
+    if [ "$came_up" = 1 ]; then
+      if [ "$row_num" = 1 ]; then first=1; fi
+      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$status" "$release" "$version" "$commit" "$first"
+      return 0
+    fi
+  done <<<"$1"
+  return 1
 }
 # Names the release of the row read last
 title() {
   if [ "$commit" = - ]; then echo "$release"; elif [ "$version" = - ]; then echo "commit ${commit:0:12}"; else echo "$version (commit ${commit:0:12})"; fi
-}
-# to_start <releases>: when nothing serves, sets how, goal and the release to start. One that crashed or
-# failed is deployed again; after "stop" it is the newest release that was healthy.
-to_start() {
-  local status pick
-  while IFS=$'\t' read -r goal status _ release version commit _ pick; do
-    case "$status" in
-      CRASHED | FAILED) how=redeploy; return ;;
-      SLEEPING) break ;;
-    esac
-  done <<<"$1"
-  while IFS=$'\t' read -r goal status _ release version commit _ pick; do
-    if [ "$pick" = 1 ]; then how=rollback; return; fi
-  done <<<"$1"
 }
 RESTART_TIMEOUT="${RESTART_TIMEOUT:-30}"
 # run_limited <seconds> <command...>: runs a command with a time limit; exits 124 if it did not return
@@ -224,47 +226,69 @@ case "$verb" in
     ;;
   start | restart)
     for i in "${chosen[@]}"; do
-      name="${NAMES[$i]}" how="" started="" up=1
+      name="${NAMES[$i]}" how="" started="" note="" up=1
       json="$(deployments_json "$name")" || { row "$name" unknown "Railway did not list its deployments"; code=1; continue; }
-      all="$(jq -r 'sort_by(.createdAt? // "") | reverse | .[].status' <<<"$json")" || { row "$name" unknown "Railway did not list its deployments"; code=1; continue; }
-      if [ -z "$all" ]; then
+      releases="$(judged <<<"$json")" || { row "$name" unknown "Railway did not list its deployments"; code=1; continue; }
+      if [ -z "$releases" ]; then
         row "$name" stopped "it has no deployment: run deploy.sh"
         code=1
         continue
-      elif ! serves "$all"; then
-        case "${all%%$'\n'*}" in
-          INITIALIZING | WAITING | QUEUED | BUILDING | DEPLOYING) ;;
-          *)
-            releases="$(judged <<<"$json")" || { row "$name" unknown "Railway did not list its deployments"; code=1; continue; }
-            to_start "$releases"
-            if [ -z "$how" ]; then
-              row "$name" stopped "no healthy release to start: run deploy.sh"
+      fi
+      IFS=$'\t' read -r top_id top_status _ top_release top_version top_commit _ _ _ <<<"$releases"
+      case "$top_status" in
+        INITIALIZING | WAITING | QUEUED | BUILDING | DEPLOYING) row "$name" starting "a deployment is on its way ($top_status): try again once it has ended"; code=1; continue ;;
+      esac
+      if place="$(in_place "$releases")"; then
+        IFS=$'\t' read -r place_id place_status release version commit place_first <<<"$place"
+        case "$place_status" in
+          SUCCESS)
+            if [ "$verb" = restart ] && [ "${KINDS[$i]}" = service ]; then
+              started="$(title)"
+              if [ "$place_first" = 1 ]; then
+                rc=0
+                run_limited "$RESTART_TIMEOUT" railway restart --service "$name" --yes >/dev/null || rc=$?
+                if [ "$rc" = 124 ]; then
+                  echo "control: railway restart for $name did not return within $RESTART_TIMEOUT s; checking health" >&2
+                elif [ "$rc" != 0 ]; then
+                  row "$name" running "Railway did not restart $started"
+                  code=1
+                  continue
+                fi
+              else
+                # shellcheck disable=SC2016 # $id is GraphQL's own
+                railway api 'mutation deploymentRestart($id: String!) { deploymentRestart(id: $id) }' --raw-var "id=$place_id" | jq -e '.data.deploymentRestart == true' >/dev/null || { row "$name" running "Railway did not restart $started"; code=1; continue; }
+              fi
+            fi
+            ;;
+          CRASHED | SLEEPING)
+            how=redeploy started="$(title)"
+            if [ "$place_first" = 1 ]; then
+              railway redeploy --service "$name" --yes >/dev/null || { row "$name" stopped "Railway did not start $started again: bash rollback.sh $ENVIRONMENT --list --service $name names what to go back to"; code=1; continue; }
+            else
+              # shellcheck disable=SC2016 # $id is GraphQL's own
+              railway api 'mutation deploymentRedeploy($id: String!) { deploymentRedeploy(id: $id) { id status } }' --raw-var "id=$place_id" | jq -e '.data.deploymentRedeploy.id' >/dev/null || { row "$name" stopped "Railway did not start $started again: bash rollback.sh $ENVIRONMENT --list --service $name names what to go back to"; code=1; continue; }
+            fi
+            ;;
+          REMOVED | REMOVING)
+            how=rollback started="$(title)"
+            if ! can_go_back "$place_id"; then
+              row "$name" stopped "Railway no longer keeps the image of $started: run deploy.sh"
               code=1
               continue
             fi
-            started="$(title)"
-            if [ "$how" = redeploy ]; then
-              railway redeploy --service "$name" --yes >/dev/null || { row "$name" stopped "Railway did not start $started again: bash rollback.sh $ENVIRONMENT --list --service $name names what to go back to"; code=1; continue; }
-            else
-              if ! can_go_back "$goal"; then
-                row "$name" stopped "Railway no longer keeps the image of its newest healthy release, $started: run deploy.sh"
-                code=1
-                continue
-              fi
-              # shellcheck disable=SC2016 # $id is GraphQL's own
-              railway api 'mutation deploymentRollback($id: String!) { deploymentRollback(id: $id) }' --raw-var "id=$goal" | jq -e '.data.deploymentRollback == true' >/dev/null || { row "$name" stopped "Railway did not start $started"; code=1; continue; }
-            fi
+            # shellcheck disable=SC2016 # $id is GraphQL's own
+            railway api 'mutation deploymentRollback($id: String!) { deploymentRollback(id: $id) }' --raw-var "id=$place_id" | jq -e '.data.deploymentRollback == true' >/dev/null || { row "$name" stopped "Railway did not start $started"; code=1; continue; }
             ;;
         esac
-      elif [ "$verb" = restart ] && [ "${KINDS[$i]}" = service ]; then
-        rc=0
-        run_limited "$RESTART_TIMEOUT" railway restart --service "$name" --yes >/dev/null || rc=$?
-        if [ "$rc" = 124 ]; then
-          echo "control: railway restart for $name did not return within $RESTART_TIMEOUT s; checking health" >&2
-        elif [ "$rc" != 0 ]; then
-          row "$name" running "Railway did not restart it"
-          code=1
-          continue
+      else
+        release="$top_release" version="$top_version" commit="$top_commit"
+        how=redeploy started="$(title)" note=" (no release was healthy yet)"
+        echo "control: $name: no release was healthy yet; starting $started again" >&2
+        if [ "$top_status" = REMOVED ] || [ "$top_status" = REMOVING ]; then
+          # shellcheck disable=SC2016 # $id is GraphQL's own
+          railway api 'mutation deploymentRedeploy($id: String!) { deploymentRedeploy(id: $id) { id status } }' --raw-var "id=$top_id" | jq -e '.data.deploymentRedeploy.id' >/dev/null || { row "$name" stopped "Railway did not start $started again (no release was healthy yet): run deploy.sh"; code=1; continue; }
+        else
+          railway redeploy --service "$name" --yes >/dev/null || { row "$name" stopped "Railway did not start $started again (no release was healthy yet): run deploy.sh"; code=1; continue; }
         fi
       fi
       deadline=$((SECONDS + ${LIMITS[$i]}))
@@ -272,7 +296,7 @@ case "$verb" in
         [ "$SECONDS" -lt "$deadline" ] || { code=1 up=0; break; }
         sleep 5
       done
-      printf '%s%s\n' "$line" "${started:+, started $started}"
+      printf '%s%s%s\n' "$line" "${started:+, started $started}" "$note"
       if [ "$up" = 0 ] && [ "$how" = redeploy ]; then echo "control: $name: $started did not come up: bash rollback.sh $ENVIRONMENT --list --service $name names what to go back to" >&2; fi
     done
     ;;
