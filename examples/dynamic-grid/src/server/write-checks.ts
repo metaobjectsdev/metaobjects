@@ -1,17 +1,16 @@
 /**
- * Three checks on a write body that the generated Zod schemas make and ObjectManager's
- * `runValidators` does not: an enum value must be a declared member, a date must be a real
- * calendar date, and a value object may carry only the members its definition declares.
+ * One check on a write body that ObjectManager's `runValidators` does not make: a value
+ * object may carry only the members its definition declares. Without it an undeclared
+ * member fails nowhere at all — it is written into the JSON column — so this walks the
+ * body against the loaded metadata, like everything else here.
  *
- * Without these the first two still fail, but late and vaguely: the database's CHECK
- * constraint refuses the enum (`constraint_violation`), and a malformed date is stored as
- * text. The third does not fail at all: an undeclared member is written into the JSON
- * column. All three are read from the loaded metadata, like everything else here.
+ * The enum-membership and real-calendar-date checks this file used to carry are now made
+ * by `runValidators`, at the top level and inside every value object it recurses into —
+ * the generated Zod schemas make them there too. Keeping them here as well would report
+ * one mistake twice.
  */
 import {
   FIELD_ATTR_OBJECT_REF,
-  FIELD_SUBTYPE_DATE,
-  FIELD_SUBTYPE_ENUM,
   FIELD_SUBTYPE_OBJECT,
   isMetaObject,
   OBJECT_SUBTYPE_VALUE,
@@ -19,7 +18,7 @@ import {
   type MetaField,
   type MetaObject,
 } from "@metaobjectsdev/metadata";
-import { enumMembers, isRecord, readDate } from "./list-query";
+import { isRecord } from "./list-query";
 
 /** One problem with a write, in the shape the `validation` 400 lists them. */
 export interface WriteIssue {
@@ -28,8 +27,6 @@ export interface WriteIssue {
   readonly message: string;
 }
 
-const CODE_ENUM = "enum";
-const CODE_DATE = "date";
 const CODE_UNKNOWN_MEMBER = "unknown_member";
 
 /** The value object a `field.object` holds, when its `@objectRef` names one. */
@@ -53,13 +50,9 @@ export function declaredValueIssues(
     if (field === undefined) {
       // The top level was already checked against the entity; this is a value object's member.
       issues.push({ path, code: CODE_UNKNOWN_MEMBER, message: `${object.name} has no member '${name}'.` });
-      continue;
-    }
-    if (field.subType === FIELD_SUBTYPE_ENUM && !enumMembers(field).includes(String(value))) {
-      issues.push({ path, code: CODE_ENUM, message: `'${name}' must be one of ${enumMembers(field).join(", ")}.` });
-    } else if (field.subType === FIELD_SUBTYPE_DATE && (typeof value !== "string" || readDate(value) === undefined)) {
-      issues.push({ path, code: CODE_DATE, message: `'${name}' must be a date (YYYY-MM-DD).` });
     } else if (isRecord(value)) {
+      // runValidators covers the members a value object declares (required, type, enum,
+      // date); only an undeclared member is this file's to find, at every depth.
       const valueObject = valueObjectOf(field);
       if (valueObject !== undefined) issues.push(...declaredValueIssues(valueObject, value, path));
     }

@@ -289,6 +289,7 @@ public sealed class GenSkipConformanceTests : IDisposable
             Assert.True(forced.Exit == 0, forced.Out + forced.Err);
             Assert.Equal(before, Snapshot(OutDir, P(".metaobjects/.gen-state/.hashes")));
         }
+        Proof.Case($"codegen-skip-conformance/cases#{id}");
     }
 
     [Fact]

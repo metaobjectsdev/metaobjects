@@ -4,6 +4,9 @@
 //! exposes no route table at runtime, so Rust omits the final `route_inventory` case and asserts
 //! `guarded`, `maxLimit`, `routes`, and all preceding `cases` match `expected.json` identically.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 mod common;
 
 use std::path::{Path, PathBuf};
@@ -98,11 +101,16 @@ fn security_tests_conformance_corpus_matches_reference() {
         let expected_text = std::fs::read_to_string(case_dir.join("expected.json")).unwrap();
         let mut expected: Value = serde_json::from_str(&expected_text)
             .unwrap_or_else(|e| panic!("{name}: parse expected.json: {e}"));
+        let pinned = expected["cases"].as_array().map(Vec::len);
         // Rust omits the final `route_inventory` case because axum exposes no route table.
         if let Some(arr) = expected.get_mut("cases").and_then(Value::as_array_mut) {
             arr.retain(|c| c.get("case").and_then(Value::as_str) != Some("route_inventory"));
         }
 
         assert_eq!(actual, expected, "conformance mismatch on case `{name}`");
+        // A case the line above dropped something from is only partly asserted.
+        if expected["cases"].as_array().map(Vec::len) == pinned {
+            proof::prove(&format!("security-tests-conformance/{name}"));
+        }
     }
 }

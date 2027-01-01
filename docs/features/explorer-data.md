@@ -31,7 +31,7 @@ links, on every attribute the loader resolves as a reference, with no change to 
 
 ### `meta export --effective`
 
-```
+```bash
 meta export --effective [--out <file>]
 ```
 

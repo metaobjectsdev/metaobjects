@@ -41,6 +41,7 @@ from metaobjects.meta.persistence.source.source_constants import (
 )
 from metaobjects.serializer_json import canonical_serialize
 from metaobjects.shared.base_types import TYPE_OBJECT, TYPE_SOURCE
+from tests.proof import prove_together
 
 
 # ---------------------------------------------------------------------------
@@ -183,6 +184,10 @@ _NAMING_CONFORMANCE_FIXTURE = (
 _naming_conformance_cases = json.loads(_NAMING_CONFORMANCE_FIXTURE.read_text())["cases"]
 
 
+# the shared plural file, read by three modules: 8 + 8 + 1 + 4 + 1 tests
+_plurals_passed = prove_together("naming-conformance/already-plural-pluralize", 22)
+
+
 @pytest.mark.parametrize(
     "case", _naming_conformance_cases, ids=[c["name"] for c in _naming_conformance_cases]
 )
@@ -191,6 +196,7 @@ def test_naming_conformance_legacy_plurals_match(case: dict) -> None:
     # Every fixture case is a single PascalCase word, so lowercasing is
     # byte-equivalent to the snake_case step physical_name applies first.
     assert _first_source(root).physical_name() == case["legacyPlural"].lower()
+    _plurals_passed()
 
 
 # ---------------------------------------------------------------------------

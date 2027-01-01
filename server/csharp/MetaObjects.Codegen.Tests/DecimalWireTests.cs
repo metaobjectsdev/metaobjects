@@ -24,6 +24,14 @@ public class DecimalWireTests
         JsonDocument.Parse(File.ReadAllText(Path.Combine(
             CorpusPaths.RepoRoot(), "fixtures", "decimal-wire", "vectors.json"))).RootElement;
 
+    private static Action Section_(string key, int theories) =>
+        Proof.Together($"decimal-wire/vectors#{key}", theories * Vectors().GetProperty(key).GetArrayLength());
+
+    private static readonly Action FormatProven = Section_("format", 2);
+    private static readonly Action ParseProven = Section_("parse", 1);
+    private static readonly Action OperandProven = Section_("filterOperand", 1);
+    private static readonly Action Double15Proven = Section_("double15", 1);
+
     private static decimal Exact(string s) =>
         decimal.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture);
 
@@ -56,6 +64,7 @@ public class DecimalWireTests
     {
         var v = JsonDocument.Parse(vector).RootElement;
         Assert.Equal(v.GetProperty("out").GetString(), DecimalWire.Format(Exact(v.GetProperty("in").GetString()!)));
+        FormatProven();
     }
 
     [Theory, MemberData(nameof(FormatVectors))]
@@ -67,6 +76,7 @@ public class DecimalWireTests
         var host = new JsonSerializerOptions { NumberHandling = JsonNumberHandling.AllowReadingFromString };
         var json = JsonSerializer.Serialize(new Holder { Amount = Exact(v.GetProperty("in").GetString()!), Maybe = null }, host);
         Assert.Equal($"{{\"Amount\":\"{want}\",\"Maybe\":null,\"Many\":[]}}", json);
+        FormatProven();
     }
 
     [Theory, MemberData(nameof(ParseVectors))]
@@ -79,6 +89,7 @@ public class DecimalWireTests
         {
             // The generated routes turn this exception into 400 {"error":"validation"}.
             Assert.ThrowsAny<JsonException>(() => JsonSerializer.Deserialize<Holder>(body));
+            ParseProven();
             return;
         }
         var parsed = JsonSerializer.Deserialize<Holder>(body)!;
@@ -89,6 +100,7 @@ public class DecimalWireTests
             Assert.Equal(Exact(value.GetString()!), parsed.Maybe);
             Assert.Equal(Exact(value.GetString()!), parsed.Amount);
         }
+        ParseProven();
     }
 
     [Theory, MemberData(nameof(OperandVectors))]
@@ -96,9 +108,10 @@ public class DecimalWireTests
     {
         var v = JsonDocument.Parse(vector).RootElement;
         var ok = DecimalWire.TryParse(v.GetProperty("text").GetString(), out var got);
-        if (v.TryGetProperty("error", out var err) && err.GetBoolean()) { Assert.False(ok); return; }
+        if (v.TryGetProperty("error", out var err) && err.GetBoolean()) { Assert.False(ok); OperandProven(); return; }
         Assert.True(ok);
         Assert.Equal(Exact(v.GetProperty("value").GetString()!), got);
+        OperandProven();
     }
 
     [Theory, MemberData(nameof(Double15Vectors))]
@@ -107,6 +120,7 @@ public class DecimalWireTests
         var v = JsonDocument.Parse(vector).RootElement;
         var d = double.Parse(v.GetProperty("double").GetString()!, NumberStyles.Float, CultureInfo.InvariantCulture);
         Assert.Equal(v.GetProperty("out").GetString(), DecimalWire.FormatDouble15(d));
+        Double15Proven();
     }
 
     [Theory]

@@ -55,7 +55,7 @@ public sealed class TenancyRefusalTests : IDisposable
     {
         var outcome = Gen("entity", generator);
         Assert.False(outcome.Ok);
-        Assert.Contains(outcome.LoadErrors, e => e.Contains("`tenancy` is set in .metaobjects/config.json", StringComparison.Ordinal));
+        Assert.Contains(outcome.LoadErrors, e => e.Contains("the setting \"tenancy\" in .metaobjects/config.json is not available in C#", StringComparison.Ordinal));
         Assert.False(Directory.Exists(OutDir) && Directory.EnumerateFiles(OutDir, "*", SearchOption.AllDirectories).Any());
     }
 
@@ -88,7 +88,7 @@ public sealed class TenancyRefusalTests : IDisposable
         Configure("\"api\": { \"guard\": \"required\", \"rowCheck\": \"on\" }");
         var outcome = Gen("entity", generator);
         Assert.False(outcome.Ok);
-        Assert.Contains(outcome.LoadErrors, e => e.Contains("`api.rowCheck` is on in .metaobjects/config.json", StringComparison.Ordinal));
+        Assert.Contains(outcome.LoadErrors, e => e.Contains("the setting \"api.rowCheck\" in .metaobjects/config.json is not available in C#", StringComparison.Ordinal));
         Assert.True(Gen("entity").Ok);
     }
 

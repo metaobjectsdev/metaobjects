@@ -1,5 +1,6 @@
 // deploy.sh and rollback.sh of a golden project run for real over several releases, with a stand-in for
-// docker first on PATH that keeps volumes in a directory and fails to start the images it is told to.
+// docker first on PATH that keeps volumes in a directory, fails to start the images it is told to, and as
+// Compose does stops before it starts anything when a variable is unset or an image cannot be fetched.
 import { afterAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -11,10 +12,25 @@ const PROJECT = "deploy/docker/production/tides/harbour-01";
 const NAME = "tides-production-harbour-01";
 const DOCKER = `#!/usr/bin/env bash
 case "$*" in
+  "compose config --no-interpolate"*) ;;
+  "compose "*" up "* | "compose up "* | "compose "*" config --quiet" | "compose config --quiet" | "compose "*" pull "*)
+    file=compose.yaml
+    [ "$2" != --project-directory ] || file="$5"
+    for v in $(grep -o '\${[A-Z_]*:?' "$file" | tr -d '\${:?' | sort -u); do
+      [ -n "\${!v:-}" ] || { echo "required variable $v is missing a value" >&2; exit 15; }
+    done
+    case "$*" in *" config "*) exit 0 ;; esac
+    case " $GONE " in *" \${TIDES_WEB_IMAGE##*:} "*) echo "web cannot be fetched" >&2; exit 18 ;; esac
+    case "$*" in *" pull "*) exit 0 ;; esac ;;
+esac
+case "$*" in
   "volume create "*)
     shift 2; labels=()
     while [ "$1" = --label ]; do labels+=("$2"); shift 2; done
     printf '%s\\n' "\${labels[@]}" > "$STUB/volumes/$1" ;;
+  "volume ls "*"--filter name="*) (cd "$STUB/volumes" && ls | grep -Fx -- "\${!##name=}") || true ;;
+  "volume inspect "*.paused*) sed -n 's/^dev.metaobjects.paused=//p' "$STUB/volumes/\${!#}" ;;
+  "volume inspect "*.held*) sed -n 's/^dev.metaobjects.held=//p' "$STUB/volumes/\${!#}" ;;
   "volume ls "*"--filter label="*) filter="\${!#}"; (cd "$STUB/volumes" && grep -lxF -- "\${filter#label=}" * 2>/dev/null) || true ;;
   "volume inspect "*.kept*) sed -n 's/^dev.metaobjects.kept=//p' "$STUB/volumes/\${!#}" ;;
   "volume inspect "*.runs*) sed -n 's/^dev.metaobjects.runs=//p' "$STUB/volumes/\${!#}" ;;
@@ -66,12 +82,12 @@ function site() {
   git("init", "-q");
   const passwords = Object.fromEntries([...readFileSync(join(project, "provision.sh"), "utf8").matchAll(/\$\{(\w+):\?/g)].map((m) => [m[1]!, "a password"]));
   let tag = "2.1.0";
-  const run = (script: string, args: readonly string[] = [], bad = "", cut = "") => {
+  const run = (script: string, args: readonly string[] = [], bad = "", cut = "", more: Readonly<Record<string, string | undefined>> = {}) => {
     writeFileSync(join(stub, "log"), "");
     const r = spawnSync("bash", [join(project, script), ...args], {
       cwd: dir,
       encoding: "utf8",
-      env: { PATH: `${join(stub, "bin")}:${process.env.PATH ?? ""}`, HOME: dir, STUB: stub, BAD: bad, CUT: cut, ...passwords },
+      env: { PATH: `${join(stub, "bin")}:${process.env.PATH ?? ""}`, HOME: dir, STUB: stub, BAD: bad, CUT: cut, GONE: "", ...passwords, ...more },
     });
     return { status: r.status, out: r.stdout, err: r.stderr, log: readFileSync(join(stub, "log"), "utf8").trim().split("\n") };
   };
@@ -79,6 +95,10 @@ function site() {
     run,
     git,
     others: (text: string) => writeFileSync(join(stub, "others"), text),
+    /** What control.sh pause leaves behind: the services it holds, or with none its end. */
+    pause: (held: string) =>
+      held === "" ? rmSync(join(stub, "volumes", `${NAME}-paused`)) : writeFileSync(join(stub, "volumes", `${NAME}-paused`), `dev.metaobjects.paused=2026-01-01T00:00:00Z ops\ndev.metaobjects.held=${held}\n`),
+    password: Object.keys(passwords).find((v) => v.includes("WEB"))!,
     kept: () => readdirSync(join(stub, "volumes")).sort(),
     volume: (name: string) => readFileSync(join(stub, "volumes", name), "utf8"),
     /** Generates, commits and deploys the release whose apps have `to` as their tag. */
@@ -220,3 +240,90 @@ test("a service only the failed release has is removed", () => {
   const r = s.release("2.2.0", "2.2.0");
   expect(r.log.filter((l) => /^(stop|rm) /.test(l)).map((l) => l.split(" web=")[0])).toEqual(["stop bbb", "rm bbb"]);
 });
+
+test("a try that stops before anything started changes nothing, and the next one starts the right release", () => {
+  const s = site();
+  for (const v of ["2.1.0", "2.2.0", "2.3.0"]) s.release(v);
+  s.others("aaa web\nbbb feed\n");
+  const before = s.kept();
+  for (const [why, more] of [["is missing a value", { [s.password]: undefined }], ["cannot be fetched", { GONE: "2.2.0" }]] as const) {
+    for (const args of [[], ["2.2.0"]]) {
+      const stopped = s.run("rollback.sh", args, "", "", more);
+      expect([stopped.status, stopped.log]).toEqual([1, [""]]);
+      expect(stopped.err).toContain(why);
+      expect(stopped.err).toContain("nothing was changed");
+      expect(stopped.err).not.toContain("is not healthy");
+      expect(s.kept()).toEqual(before);
+    }
+  }
+  expect(wentTo(s.run("rollback.sh"))).toBe("2.2.0");
+}, 20_000);
+
+test("a deploy that stops before anything started leaves the release that runs good", () => {
+  const s = site();
+  s.release("2.1.0");
+  s.release("2.2.0");
+  const before = s.kept();
+  // provision.sh asks for the passwords first: without it the apps' own check is what stops.
+  const stopped = s.run("deploy.sh", [], "", "", { [s.password]: undefined });
+  expect(stopped.status).not.toBe(0);
+  expect(s.kept()).toEqual(before);
+  s.release("2.3.0", "2.3.0");
+  expect(wentTo(s.run("rollback.sh", ["--list"]))).toBeUndefined();
+  expect(s.run("rollback.sh", ["--list"]).out).toMatch(/^2\.2\.0 .*, running$/m);
+}, 20_000);
+
+test("a way back that is cut off after it changed something does not leave its release good", () => {
+  const s = site();
+  for (const v of ["2.1.0", "2.2.0", "2.3.0"]) s.release(v);
+  expect(s.run("rollback.sh", [], "", "2.2.0").status).not.toBe(0);
+  expect(wentTo(s.run("rollback.sh"))).toBe("2.1.0");
+}, 20_000);
+
+test("a release deployed during a pause is not gone back to, until a deploy has checked it", () => {
+  const s = site();
+  s.release("2.1.0");
+  s.pause("web");
+  const unchecked = s.release("2.2.0", "2.2.0");
+  expect(unchecked.status).toBe(0);
+  expect(unchecked.out).toContain("2.2.0");
+  expect(unchecked.out).toContain("a pause holds web, so it was not checked");
+  expect(s.kept()).toHaveLength(2);
+  s.pause("");
+  expect(wentTo(s.release("2.3.0", "2.2.0 2.3.0"))).toBe("2.1.0");
+
+  // Resumed and deployed once more, it is good.
+  s.pause("web");
+  s.release("2.4.0");
+  s.pause("");
+  expect(s.run("deploy.sh").status).toBe(0);
+  expect(wentTo(s.release("2.5.0", "2.5.0"))).toBe("2.4.0");
+}, 20_000);
+
+test("a held service nothing checks does not keep a release from being good", () => {
+  const s = site();
+  s.pause("something-else");
+  s.release("2.1.0");
+  expect(wentTo(s.release("2.2.0", "2.2.0"))).toBe("2.1.0");
+}, 20_000);
+
+test("going back or deploying again during a pause keeps the mark a release had, and gives none", () => {
+  const s = site();
+  s.release("2.1.0");
+  s.release("2.2.0");
+  s.pause("web");
+  const back = s.run("rollback.sh");
+  expect([back.status, wentTo(back)]).toEqual([0, "2.1.0"]);
+  expect(back.out).not.toContain("passed its health checks");
+  // The good one deployed again is still good; the one the rollback left is still left.
+  const again = (tag: string): string => {
+    s.git("checkout", "-q", tag);
+    const r = s.run("deploy.sh");
+    expect(r.status).toBe(0);
+    return r.out;
+  };
+  expect(again("v2.1.0")).not.toContain("not kept as good");
+  expect(again("v2.2.0")).toContain("not kept as good");
+  s.pause("");
+  expect(wentTo(s.release("2.3.0", "2.3.0"))).toBe("2.1.0");
+}, 20_000);

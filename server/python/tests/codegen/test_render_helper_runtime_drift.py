@@ -17,9 +17,13 @@ from metaobjects.codegen.generators.render_helper_generator import RenderHelperG
 from importlib import import_module
 
 from tests.codegen.test_render_helper_conformance import CORPUS, _ctx, _load_root, _materialize_and_import, _models
+from tests.proof import prove_together
 
 CLEAN = str(CORPUS / "templates")
 DRIFTED = str(CORPUS / "runtime-drift" / "templates")
+
+
+_passed = prove_together("template-output-render-conformance/runtime-drift", 5)
 
 
 @pytest.mark.parametrize(
@@ -40,6 +44,7 @@ def test_helper_raises_on_variable_not_on_payload(tmp_path, module, fn) -> None:
     assert render({"name": "Ada"}, FilesystemProvider(CLEAN)) == "Hello Ada"
     with pytest.raises(RenderError, match=r"ERR_VAR_NOT_ON_PAYLOAD \(nmae\)"):
         render({"name": "Ada"}, FilesystemProvider(DRIFTED))
+    _passed()
 
 
 @pytest.mark.parametrize("part", ["subject", "html", "text"])
@@ -56,3 +61,4 @@ def test_email_helper_raises_on_variable_not_on_payload(tmp_path, part) -> None:
     assert (doc.subject, doc.html_body, doc.text_body) == ("Welcome Ada", "<p>Hi Ada</p>", "Hi Ada")
     with pytest.raises(RenderError, match=r"ERR_VAR_NOT_ON_PAYLOAD \(nmae\)"):
         render({"name": "Ada"}, FilesystemProvider(str(CORPUS / "runtime-drift" / f"email-{part}")))
+    _passed()

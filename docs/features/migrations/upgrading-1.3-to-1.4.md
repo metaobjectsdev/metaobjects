@@ -249,6 +249,12 @@ generated `requirements/conftest.py`.
   the six languages. Collection `GET` (and `POST` for writable entities) stay mounted.
 - TypeScript typed lookup and mutation helpers now fail to compile when called with one key part
   instead of every key part.
+- TypeScript, C# and Python no longer generate the finders `find<Plural>By<Column>` and
+  `find<Plural>By<Column>In` (`find_<plural>_by_<column>` and `…_in` in Python) for an
+  `identity.reference` of two or more columns. They took the first column only, so they could
+  return rows of another parent. The compiler reports a removed finder in TypeScript and C#. In Python
+  the method is gone from the generated repository `Protocol`, so only a type checker reports a call
+  to it. Java and Kotlin never generated them.
 - TypeScript `ObjectManager.findById` throws `MetadataError` and Python `ObjectManager.find_by_id`,
   `update`, and `delete` raise `ValueError` on composite-key entities.
 - React and Angular whole forms for a composite-key entity reject `mode`, `id`, and `defaultValues`
@@ -256,7 +262,7 @@ generated `requirements/conftest.py`.
   code generation with an error naming the form, entry, target, and key columns.
 
 **Who it concerns:** Any project with an entity or projection whose `identity.primary` lists two or
-more columns, or an `identity.reference` referencing a composite key.
+more columns, or an `identity.reference` of two or more columns.
 
 **Fix:**
 
@@ -270,6 +276,8 @@ more columns, or an `identity.reference` referencing a composite key.
   - `delete<Entity>ById(db, k1, k2)` (moves from 2 arguments to 3)
   - With `tenancy`, the tenant argument still comes first, so `find<Entity>ById(db, tenantId, k1, k2)`
     moves from 3 arguments to 4.
+- **Finders by a composite reference (TypeScript, C# and Python):** Write the query yourself and filter
+  on every column of the reference.
 - **TypeScript and Python `ObjectManager`:** Use `ObjectManager.load("<Entity>:k1,k2")` or
   `findFirst` in TypeScript, and filtered `find_many` / `update_many` / `delete_many` in Python.
 - **React and Angular forms:** Whole forms for composite-key entities now only create. Remove
@@ -620,7 +628,7 @@ Call timers are **off by default**: leaving them off keeps generated code byte-i
    routes, declared services, and supported data-access layers (plus `iamPolicyFile()`'s
    `allows(...)` in TypeScript) then record calls, failures, and percentiles in fixed memory.
 3. To serve `GET /timers`, add `"libraries": ["timers"]` to `.metaobjects/config.json` (Java and
-   Kotlin: declare `timers` under `<loader><libraries>` in `pom.xml` instead) and mount
+   Kotlin on 1.4.0: declare `timers` under `<loader><libraries>` in `pom.xml` instead) and mount
    your port's timers endpoint, passing the environment variable name holding the secret key (when
    unset or empty, the route is not mounted):
    - **TypeScript:** `mountTimersRoute` (`@metaobjectsdev/runtime-ts/fastify`) or

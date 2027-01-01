@@ -132,6 +132,7 @@ public class TemplateGeneratorConformanceTests
             var actual = files.First(f => f.Path == w.OutputPath).Content;
             Assert.Equal(expected, actual);
         }
+        Proof.File(fixtureDir);
     }
 
     private static object? JsonElementToObject(JsonElement el)

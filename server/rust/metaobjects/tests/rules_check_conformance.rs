@@ -4,6 +4,9 @@
 //! with `expected.json`. Diagnostics compare as an unordered set of exact
 //! (severity, code, path, message) records, as the other ports' runners do.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -119,6 +122,7 @@ fn every_rules_check_case_reports_what_the_corpus_expects() {
                 .unwrap();
         let actual = as_json(&run(case));
         let name = case.file_name().unwrap().to_string_lossy();
+        let before = failures.len();
         if sorted(&actual["diagnostics"]) != sorted(&expected["diagnostics"]) {
             failures.push(format!(
                 "{name}: diagnostics differ\n  expected: {:#?}\n  actual:   {:#?}",
@@ -132,6 +136,9 @@ fn every_rules_check_case_reports_what_the_corpus_expects() {
                 "{name}: summary differs: expected {expected_summary}, actual {}",
                 actual["summary"]
             ));
+        }
+        if failures.len() == before {
+            proof::prove(&format!("rules-check-conformance/{name}"));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

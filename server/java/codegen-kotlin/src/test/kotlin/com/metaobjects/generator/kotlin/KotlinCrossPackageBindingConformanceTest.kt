@@ -23,6 +23,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
+
+private val bindingProof = Proof.proveTogether("codegen-conformance/cross-package-binding", 5)
 
 /**
  * Cross-port conformance (Kotlin) for ADR-0059 Decision 7: codegen binds the target a reference
@@ -75,6 +78,7 @@ class KotlinCrossPackageBindingConformanceTest {
             checked++
         }
         assertEquals(6, checked)
+        bindingProof.run()
     }
 
     @Test
@@ -120,6 +124,7 @@ class KotlinCrossPackageBindingConformanceTest {
             checked++
         }
         assertEquals(4, checked)
+        bindingProof.run()
     }
 
     @Test
@@ -134,6 +139,7 @@ class KotlinCrossPackageBindingConformanceTest {
         assertSame(label, References.refTarget(labelsRel, MetaRelationship.ATTR_OBJECT_REF))
         assertSame(customer, References.lookupCanonical(loader.root,
             customerRel.getMetaAttr(MetaRelationship.ATTR_OBJECT_REF).valueAsString))
+        bindingProof.run()
     }
 
     private fun generateAll(loader: MetaDataLoader, out: Path, withControllers: Boolean): Map<String, String> {
@@ -187,6 +193,7 @@ class KotlinCrossPackageBindingConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        bindingProof.run()
     }
 
     @OptIn(org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class)
@@ -211,5 +218,6 @@ class KotlinCrossPackageBindingConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        bindingProof.run()
     }
 }

@@ -22,6 +22,8 @@ import {
   deleteByIdFnName,
   reverseFinderFnName,
   reverseFinderInFnName,
+  checkParamCollisions,
+  safeParamName,
   singleRowVarName,
 } from "@metaobjectsdev/codegen-ts/engine";
 import { str, TsWriter } from "@metaobjectsdev/codegen-ts/engine";
@@ -55,18 +57,23 @@ export function writeQueryBlock(
 
 export interface PkPart {
   readonly fieldName: string;
+  readonly paramName: string;
   readonly tsType: string;
 }
+
+const QUERY_PARAM_LOCALS: ReadonlySet<string> = new Set(["db", "patch", "data", "opts"]);
 
 /** Primary-key parts of `entity` in declared order (falls back to `getPkInfo` for single/implicit PK). */
 export function pkPartsOf(entity: MetaObject, ctx: RenderContext): readonly PkPart[] {
   const fields = getPkFields(entity);
   if (fields.length <= 1) {
     const { fieldName, tsType } = getPkInfo(entity, ctx);
-    return [{ fieldName, tsType }];
+    return [{ fieldName, paramName: safeParamName(fieldName, QUERY_PARAM_LOCALS), tsType }];
   }
+  const params = checkParamCollisions(entity.name, fields, QUERY_PARAM_LOCALS);
   return fields.map((fieldName) => ({
     fieldName,
+    paramName: params.get(fieldName)!,
     tsType: subTypeToTsType(entity.findField(fieldName)?.subType ?? "long"),
   }));
 }
@@ -74,9 +81,9 @@ export function pkPartsOf(entity: MetaObject, ctx: RenderContext): readonly PkPa
 /** `eq(v.k, k)` for a single key, or `and(eq(v.k1, k1), eq(v.k2, k2))` for a composite key. */
 export function pkWhereExpr(w: TsWriter, varName: string, parts: readonly PkPart[]): string {
   const eq = w.use("eq", "drizzle-orm");
-  if (parts.length <= 1) return `${eq}(${varName}.${parts[0]!.fieldName}, ${parts[0]!.fieldName})`;
+  if (parts.length <= 1) return `${eq}(${varName}.${parts[0]!.fieldName}, ${parts[0]!.paramName})`;
   const and = w.use("and", "drizzle-orm");
-  return `${and}(${parts.map((p) => `${eq}(${varName}.${p.fieldName}, ${p.fieldName})`).join(", ")})`;
+  return `${and}(${parts.map((p) => `${eq}(${varName}.${p.fieldName}, ${p.paramName})`).join(", ")})`;
 }
 
 // #214 — a write-through entity read-view routes READS to its replica view; the read
@@ -88,8 +95,8 @@ export function writeFindByIdFn(w: TsWriter, entity: MetaObject, ctx: RenderCont
   const entityName = entity.name;
   const singularVar = singleRowVarName(entityName, varName);
   const parts = pkPartsOf(entity, ctx);
-  const pkParams = parts.map((p) => `${p.fieldName}: ${p.tsType}`).join(", ");
-  const tenant = finderTenant(w, entity, ctx, ...parts.map((p) => p.fieldName));
+  const pkParams = parts.map((p) => `${p.paramName}: ${p.tsType}`).join(", ");
+  const tenant = finderTenant(w, entity, ctx, ...parts.map((p) => p.paramName));
   writeQueryBlock(w, ctx, entity, "findById", `export async function ${findByIdFnName(entityName)}(db: Db, ${tenant.param}${pkParams}): Promise<${entityName} | null> {`, () => {
     w.line(`const [${singularVar}] = await db.select().from(${varName}).where(${tenant.and(pkWhereExpr(w, varName, parts), varName, "read")}).limit(1);`);
     w.line(`return ${singularVar} ?? null;`);
@@ -220,8 +227,8 @@ export function writeUpdateFn(w: TsWriter, entity: MetaObject, ctx: RenderContex
   const entityName = entity.name;
   const singularVar = singleRowVarName(entityName, varName);
   const parts = pkPartsOf(entity, ctx);
-  const pkNames = parts.map((p) => p.fieldName);
-  const pkParams = parts.map((p) => `${p.fieldName}: ${p.tsType}`).join(", ");
+  const pkNames = parts.map((p) => p.paramName);
+  const pkParams = parts.map((p) => `${p.paramName}: ${p.tsType}`).join(", ");
   const pkArgs = pkNames.join(", ");
   const findByIdFn = findByIdFnName(entityName);
   // PATCH contract (FR-035): validate the caller's assignments against the
@@ -266,8 +273,8 @@ export function writeDeleteByIdFn(w: TsWriter, entity: MetaObject, ctx: RenderCo
   const varName = ctx.collectionName(entity);
   const entityName = entity.name;
   const parts = pkPartsOf(entity, ctx);
-  const pkNames = parts.map((p) => p.fieldName);
-  const pkParams = parts.map((p) => `${p.fieldName}: ${p.tsType}`).join(", ");
+  const pkNames = parts.map((p) => p.paramName);
+  const pkParams = parts.map((p) => `${p.paramName}: ${p.tsType}`).join(", ");
   const pkArgs = pkNames.join(", ");
   const tenant = finderTenant(w, entity, ctx, ...pkNames);
   const where = `.where(${tenant.and(pkWhereExpr(w, varName, parts), varName, "write")})`;
@@ -335,7 +342,9 @@ export function writeReverseFinderFns(w: TsWriter, entity: MetaObject, fk: Rever
   // The owner's finder would be the list of the one tenant a caller may name, and its batched
   // sibling a read across tenants (ADR-0072): neither is written.
   if (isTenantOwnerField(entity, fk.fkField, ctx)) return;
-  const tenant = finderTenant(w, entity, ctx, fk.fkField, `${fk.fkField}s`);
+  const param = safeParamName(fk.fkField, QUERY_PARAM_LOCALS);
+  const pluralParam = safeParamName(`${fk.fkField}s`, QUERY_PARAM_LOCALS);
+  const tenant = finderTenant(w, entity, ctx, param, pluralParam);
   // The Drizzle table object is keyed by the LOGICAL field name (the DB column
   // name is the argument to integer()/text()), so column access uses fk.fkField.
   // The FK value type is the target entity's PK type (the FK references it). Fall
@@ -347,12 +356,12 @@ export function writeReverseFinderFns(w: TsWriter, entity: MetaObject, fk: Rever
   const inArray = w.use("inArray", "drizzle-orm");
   const col = `${varName}.${fk.fkField}`;
   const finderOp = `findBy${fk.fkField.charAt(0).toUpperCase()}${fk.fkField.slice(1)}`;
-  writeQueryBlock(w, ctx, entity, finderOp, `export async function ${reverseFinderFnName(entity, fk.fkField)}(db: Db, ${tenant.param}${fk.fkField}: ${valueType}): Promise<${entityName}[]> {`, () => {
-    w.line(`return db.select().from(${varName}).where(${tenant.and(`${eq}(${col}, ${fk.fkField})`, varName, "read")});`);
+  writeQueryBlock(w, ctx, entity, finderOp, `export async function ${reverseFinderFnName(entity, fk.fkField)}(db: Db, ${tenant.param}${param}: ${valueType}): Promise<${entityName}[]> {`, () => {
+    w.line(`return db.select().from(${varName}).where(${tenant.and(`${eq}(${col}, ${param})`, varName, "read")});`);
   });
   w.blank();
-  writeQueryBlock(w, ctx, entity, `${finderOp}In`, `export async function ${reverseFinderInFnName(entity, fk.fkField)}(db: Db, ${tenant.param}${fk.fkField}s: ${valueType}[]): Promise<${entityName}[]> {`, () => {
-    writeIf(w, `${fk.fkField}s.length === 0`, "return [];");
-    w.line(`return db.select().from(${varName}).where(${tenant.and(`${inArray}(${col}, ${fk.fkField}s)`, varName, "read")});`);
+  writeQueryBlock(w, ctx, entity, `${finderOp}In`, `export async function ${reverseFinderInFnName(entity, fk.fkField)}(db: Db, ${tenant.param}${pluralParam}: ${valueType}[]): Promise<${entityName}[]> {`, () => {
+    writeIf(w, `${pluralParam}.length === 0`, "return [];");
+    w.line(`return db.select().from(${varName}).where(${tenant.and(`${inArray}(${col}, ${pluralParam})`, varName, "read")});`);
   });
 }

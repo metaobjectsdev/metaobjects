@@ -22,6 +22,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
+
+private val objectModelProof = Proof.proveTogether("object-model-conformance/meta", 7)
 
 /**
  * Kotlin conformance runner for the shared `fixtures/object-model-conformance/` corpus.
@@ -107,6 +110,7 @@ class ObjectModelConformanceTest {
             person, (p as MetaObjectAware).metaData,
             "instance back-reference must be the Person MetaObject",
         )
+        objectModelProof.run()
     }
 
     // -----------------------------------------------------------------------
@@ -124,6 +128,7 @@ class ObjectModelConformanceTest {
 
         assertEquals("Ada", person.getMetaField("name").getString(p))
         assertEquals(36, person.getMetaField("age").getInt(p))
+        objectModelProof.run()
     }
 
     // -----------------------------------------------------------------------
@@ -154,6 +159,7 @@ class ObjectModelConformanceTest {
             address, (got as MetaObjectAware).metaData,
             "nested instance back-reference must be the Address MetaObject",
         )
+        objectModelProof.run()
     }
 
     // -----------------------------------------------------------------------
@@ -190,6 +196,7 @@ class ObjectModelConformanceTest {
             tag, (got[1] as MetaObjectAware).metaData,
             "element 1 back-reference must be the Tag MetaObject",
         )
+        objectModelProof.run()
     }
 
     // -----------------------------------------------------------------------
@@ -209,6 +216,7 @@ class ObjectModelConformanceTest {
         p.allowExtensions(true)
         p.put("nickname", "Ace")
         assertEquals("Ace", p.get("nickname"))
+        objectModelProof.run()
     }
 
     // -----------------------------------------------------------------------
@@ -271,6 +279,7 @@ class ObjectModelConformanceTest {
         assertEquals(2, gotTags.size)
         assertEquals("a", tag.getMetaField("label").getString(gotTags[0]))
         assertEquals("b", tag.getMetaField("label").getString(gotTags[1]))
+        objectModelProof.run()
     }
 
     // -----------------------------------------------------------------------
@@ -289,6 +298,7 @@ class ObjectModelConformanceTest {
             addr is ValueObject,
             "with no binding, Address must fall back to ValueObject, was ${addr.javaClass.name}",
         )
+        objectModelProof.run()
     }
 
     // -----------------------------------------------------------------------

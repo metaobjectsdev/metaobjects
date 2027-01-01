@@ -1268,7 +1268,7 @@ public abstract class MetaObject extends MetaData {
                 "object",                   // Target type
                 "*",                        // Any subtype
                 "*",                        // Any object name
-                "^[a-zA-Z][a-zA-Z0-9_]*$",  // Identifier pattern
+                "^[a-zA-Z_][a-zA-Z0-9_]*$", // Identifier pattern
                 false                       // Don't allow null (required)
             ));
             if (log != null) {

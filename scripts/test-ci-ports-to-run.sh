@@ -72,7 +72,7 @@ check "java-slow=skipped" "$(fold 'java-slow=skipped')" "a lane nobody selected 
 WF=.github/workflows/local-ci.yml
 mapped_missing=""
 for job in $(awk '/^jobs:$/{j=1;next} j && /^  [a-z][a-z0-9-]*:$/ { gsub(/[ :]/,""); print }' "$WF"); do
-  case "$job" in detect|gates|notify) continue ;; esac
+  case "$job" in detect|gates|answers|notify) continue ;; esac
   [ -n "$(lane_port "$job")" ] || mapped_missing="$mapped_missing $job"
 done
 check "" "${mapped_missing# }" "every port-testing job in $WF is mapped by lane_port"

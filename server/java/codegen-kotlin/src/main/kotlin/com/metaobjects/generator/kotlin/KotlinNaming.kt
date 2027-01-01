@@ -79,10 +79,54 @@ object KotlinNaming {
     val RESERVED_TABLE_MEMBERS_EXPOSED_1X: Set<String> = setOf("options", "storageParameters")
 
     /**
+     * Unescaped Kotlin property name for a metadata field. Two kinds of name cannot be a
+     * Kotlin/JVM property even in backticks and are renamed:
+     * - `class` becomes `class_`: Kotlin synthesizes `getClass()`, which clashes with
+     *   `java.lang.Object.getClass()`.
+     * - `_`, `__`, ... become `field_`: every all-underscore identifier is reserved in Kotlin.
+     *
+     * Any other name is returned unchanged. A renamed property is paired with `@get:JsonProperty` /
+     * `@param:JsonProperty` on the data class so the JSON wire name stays [fieldName].
+     */
+    fun propertyName(fieldName: String): String = when {
+        fieldName == "class" -> "class_"
+        fieldName.isNotEmpty() && fieldName.all { it == '_' } -> "field_"
+        else -> fieldName
+    }
+
+    /** Whether [fieldName] was renamed by [propertyName] (and therefore needs `@JsonProperty`). */
+    fun isRenamedProperty(fieldName: String): Boolean = propertyName(fieldName) != fieldName
+
+    /**
+     * Kotlin source identifier for a metadata field: [propertyName] with Kotlin hard keywords
+     * backtick-escaped via [KotlinWriter.escapeName].
+     */
+    fun propertyIdent(fieldName: String): String = KotlinWriter.escapeName(propertyName(fieldName))
+
+    /**
+     * Refuse an object whose fields map to the same generated Kotlin property name
+     * (for example declaring both `class` and `class_`, which both map to `class_`).
+     */
+    fun checkPropertyCollisions(ownerName: String, fieldNames: Iterable<String>) {
+        val seen = LinkedHashMap<String, String>()
+        for (field in fieldNames) {
+            val prop = propertyName(field)
+            val prior = seen.putIfAbsent(prop, field)
+            if (prior != null && prior != field) {
+                throw GeneratorException(
+                    "$ownerName: fields \"$prior\" and \"$field\" both map to generated Kotlin member \"$prop\". " +
+                        "Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out."
+                )
+            }
+        }
+    }
+
+    /**
      * [KotlinExposedTableGenerator]: the Kotlin property name for a column. Identity for a
      * normal field; a field whose camelCase name collides with an Exposed `Table`/`ColumnSet`
      * member ([RESERVED_TABLE_MEMBERS], plus [RESERVED_TABLE_MEMBERS_EXPOSED_1X] when
-     * [exposedApi] is 1.x) gets a `Column` suffix (e.g. `source` → `sourceColumn`).
+     * [exposedApi] is 1.x) gets a `Column` suffix (e.g. `source` → `sourceColumn`), a JVM-illegal
+     * name is renamed as by [propertyName], and Kotlin hard keywords are backtick-escaped.
      * The PHYSICAL column name is unaffected — only the Kotlin val identifier changes — so the
      * persisted schema is unchanged.
      *
@@ -92,7 +136,26 @@ object KotlinNaming {
     fun safeColumnProperty(name: String, exposedApi: ExposedApi = ExposedApi.V0): String {
         val reserved = name in RESERVED_TABLE_MEMBERS ||
             (exposedApi == ExposedApi.V1 && name in RESERVED_TABLE_MEMBERS_EXPOSED_1X)
-        return if (reserved) name + "Column" else name
+        if (reserved) return name + "Column"
+        return propertyIdent(name)
+    }
+
+    /**
+     * Refuse an object whose Exposed column properties collide after [safeColumnProperty]
+     * escaping (for example `class` + `class_` or `source` + `sourceColumn`).
+     */
+    fun checkColumnPropertyCollisions(ownerName: String, fieldNames: Iterable<String>, exposedApi: ExposedApi = ExposedApi.V0) {
+        val seen = LinkedHashMap<String, String>()
+        for (field in fieldNames) {
+            val prop = safeColumnProperty(field, exposedApi).removeSurrounding("`")
+            val prior = seen.putIfAbsent(prop, field)
+            if (prior != null && prior != field) {
+                throw GeneratorException(
+                    "$ownerName: fields \"$prior\" and \"$field\" both map to generated Exposed column property \"$prop\". " +
+                        "Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out."
+                )
+            }
+        }
     }
 
     /**

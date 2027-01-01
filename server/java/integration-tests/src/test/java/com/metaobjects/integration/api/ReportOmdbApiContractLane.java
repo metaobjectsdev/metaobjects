@@ -1,5 +1,6 @@
 package com.metaobjects.integration.api;
 
+import com.metaobjects.testsupport.Proof;
 import com.metaobjects.integration.JdbcTarget;
 import com.metaobjects.integration.QueryScenarioRunner;
 import com.metaobjects.integration.ScenarioEngine;
@@ -131,6 +132,7 @@ abstract class ReportOmdbApiContractLane {
                 ApiContractAssertions.assertResponse(scenario.name(), req, res.status(), parsed,
                     res.body(), res.headers());
             }
+            Proof.proveFile(Path.of(scenario.sourcePath()));
         });
     }
 

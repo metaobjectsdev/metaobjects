@@ -51,6 +51,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -326,6 +327,7 @@ public class SystemsRulesConformanceTest {
             assertTrue(name + ": expected no error, got " + got, got.stream().noneMatch(r -> r.startsWith("error | ")));
             assertEquals(name, expectedBaseFindings(name), got);
             assertEquals(name + " (rules gate)", List.of(), rulesFindings(root, REPOS.resolve(name)));
+            Proof.proveCase("systems-conformance/quillhaven/repos/" + name);
             return;
         }
         JsonObject c = caseNamed(name);
@@ -349,5 +351,6 @@ public class SystemsRulesConformanceTest {
                 e.has("path") ? e.get("path").getAsString() : ""));
         }
         assertEquals(name, wanted, got);
+        Proof.proveCase("systems-conformance/quillhaven/cases#" + name);
     }
 }

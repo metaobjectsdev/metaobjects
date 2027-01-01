@@ -46,6 +46,7 @@
   "codegen-ts/src/naming.ts": [
     "CollectionNameOptions",
     "TS_RESERVED_WORDS",
+    "checkParamCollisions",
     "collectionPascal",
     "columnNameFromField",
     "createFnName",
@@ -59,6 +60,7 @@
     "reverseFinderFnName",
     "reverseFinderInFnName",
     "routesHandlerName",
+    "safeParamName",
     "singleRowVarName",
     "tableNameFromEntity",
     "templateSymbolBase",

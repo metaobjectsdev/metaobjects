@@ -13,11 +13,15 @@ on the CI side — same command, same exit codes, same drift report.
 
 ## TL;DR
 
-```bash
-# Whatever hook manager you use, the command is:
-npx --no-install meta verify
+Whatever hook manager you use, the command is:
 
-# Or with a custom templates directory (when templates don't live under ./prompts):
+```bash
+npx --no-install meta verify
+```
+
+Or with a custom templates directory (when templates don't live under `./prompts`):
+
+```bash
 npx --no-install meta verify --prompts data/templates
 ```
 

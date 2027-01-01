@@ -46,6 +46,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
@@ -135,11 +136,15 @@ public class ReferenceSourceConformanceTest extends SharedRegistryTestBase {
                 loader.load(sources);
             } catch (MetaDataException e) {
                 assertRefusal(e);
+                Proof.proveCase("reference-source-conformance/cases#" + testCase.name());
                 return;
             }
             if (testCase.expectLoadError() != null) {
                 for (MetaDataException e : loader.getErrors()) {
-                    if (e.getCode().filter(c -> c.name().equals(testCase.expectLoadError())).isPresent()) return;
+                    if (e.getCode().filter(c -> c.name().equals(testCase.expectLoadError())).isPresent()) {
+                        Proof.proveCase("reference-source-conformance/cases#" + testCase.name());
+                        return;
+                    }
                 }
                 fail("expected " + testCase.expectLoadError() + " for case " + testCase.name()
                         + ", got errors " + loader.getErrors());
@@ -153,6 +158,7 @@ public class ReferenceSourceConformanceTest extends SharedRegistryTestBase {
                 if (loader.getRoot().getReferenceNodes().contains(o.getName())) got.add(o.getName());
             }
             assertEquals(testCase.expectReference(), got);
+            Proof.proveCase("reference-source-conformance/cases#" + testCase.name());
         } finally {
             deleteRecursive(root);
         }

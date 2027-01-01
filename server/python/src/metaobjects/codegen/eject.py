@@ -44,6 +44,7 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
+from metaobjects import port_gaps
 from metaobjects.codegen.generator import Generator
 from metaobjects.codegen.generator_registry import (
     GENERATOR_REGISTRY,
@@ -127,10 +128,11 @@ def eject(names: list[str], root: Path, *, force: bool = False) -> EjectResult:
     known = {e.name: e for e in ejectable()}
     unknown = [n for n in names if n not in known]
     if unknown:
-        return EjectResult(2, [], [
+        return EjectResult(2, [], [port_gaps.generator_or(
+            unknown,
             f"unknown or non-ejectable generator(s): {', '.join(unknown)}; "
             f"ejectable: {', '.join(sorted(known))}",
-        ])
+        )])
     existing = [n for n in names if owned_path(root, n).exists()]
     if existing and not force:
         return EjectResult(1, [], [
@@ -205,10 +207,11 @@ def undo(names: list[str], root: Path, *, force: bool = False) -> EjectResult:
     known = {e.name: e for e in ejectable()}
     unknown = [n for n in names if n not in known]
     if unknown:
-        return EjectResult(2, [], [
+        return EjectResult(2, [], [port_gaps.generator_or(
+            unknown,
             f"unknown or non-ejectable generator(s): {', '.join(unknown)}; "
             f"ejectable: {', '.join(sorted(known))}",
-        ])
+        )])
     not_owned = [n for n in names if not owned_path(root, n).exists()]
     if not_owned:
         return EjectResult(2, [], [f"not an owned copy (nothing at {OWNED_DIR.as_posix()}): "

@@ -22,6 +22,7 @@ from metaobjects.registry_manifest import (
     classify_type_subtype,
     emit_registry_manifest,
 )
+from tests.proof import prove_case
 
 
 def _registry_conformance_canonical() -> Path:
@@ -53,6 +54,7 @@ def test_python_registry_matches_canonical() -> None:
         "Fix the Python registration to match the cross-port contract "
         "(canonical/TS is the source of truth), or escalate if TS is wrong."
     )
+    prove_case("registry-conformance/expected-registry")
 
 
 # Wave 3b — the in/out boundary is an EXPLICIT classification (a reason category

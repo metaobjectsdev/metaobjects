@@ -2,6 +2,9 @@
 //! every `(fqn, scope)` pair matches as in every other port. The dependency resolver reads
 //! `migrate.scope` through this matcher.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::path::PathBuf;
 
 use metaobjects::scope::{compile_scope, matches_scope};
@@ -28,12 +31,16 @@ fn every_scope_case_matches_as_in_every_port() {
         let exclude = patterns(&case["scope"], "exclude");
         let scope = compile_scope(include.as_deref(), exclude.as_deref())
             .unwrap_or_else(|e| panic!("{name}: {e}"));
+        let before = failures.len();
         for e in case["expect"].as_array().unwrap() {
             let fqn = e["fqn"].as_str().unwrap();
             let expected = e["matches"].as_bool().unwrap();
             if matches_scope(fqn, &scope) != expected {
                 failures.push(format!("{name}: {fqn} should match: {expected}"));
             }
+        }
+        if failures.len() == before {
+            proof::prove(&format!("scope-conformance/cases#{name}"));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

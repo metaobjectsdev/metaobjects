@@ -1,6 +1,9 @@
 //! The shared corpus `fixtures/shared-table-conformance/`: when an entity that extends a stored
 //! entity keeps its rows in the base's table.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::path::PathBuf;
 
 use metaobjects::loader::Loader;
@@ -42,5 +45,6 @@ fn the_extension_shares_the_table_when_the_corpus_says_so() {
             .map(|o| loaded.tree.node(o).name.as_str());
         let want = case["shares"].as_bool().unwrap().then_some("Order");
         assert_eq!(owner, want, "{name}");
+        proof::prove(&format!("shared-table-conformance/cases#{name}"));
     }
 }

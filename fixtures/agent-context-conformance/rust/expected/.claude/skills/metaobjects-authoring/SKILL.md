@@ -32,8 +32,8 @@ emits code in each language from it, and the drift gates check everything agains
 - **A relationship's subtype sets the default delete action, and the FK-owning (child) side
   governs.** Modeling every link as `composition` arms cascades nobody asked for.
 - **Records that may only be added take `@appendOnly: true`** on `object.entity` (inherited via
-  `extends`): generated code has no update, delete or transition (HTTP answers `405`), runtime
-  `ObjectManager`s refuse them, and database rights leave out `UPDATE`, `DELETE`, `TRUNCATE`.
+  `extends`): no generated update, delete or transition (HTTP answers `405`), runtime `ObjectManager`s
+  refuse them, and the database rights the Node tool writes leave out `UPDATE`, `DELETE`, `TRUNCATE`.
 - **In YAML, quote any scalar that looks like a boolean, number, date or null.**
 
 Metadata lives in files under the project's metadata directory (`metaobjects/` unless the
@@ -412,7 +412,7 @@ no Drizzle `many()` member; reverse navigation is the generated finder
 **Many-to-many and self-joins** use `@through` a junction entity whose two
 `identity.reference` children supply the FK sides; see `references/relationships.md`.
 Reverse finders (`find<Source>By<FkField>` and the batched `…In`) are **generated** for every
-FK, so never hand-write a `WHERE fk = ?` helper.
+single-column FK, so never hand-write a `WHERE fk = ?` helper.
 
 **Adopting an existing database: pin both actions.** `@onDelete` defaults per subtype
 (above) and `@onUpdate` defaults to `cascade`, but a plain SQL foreign key is `NO ACTION` on

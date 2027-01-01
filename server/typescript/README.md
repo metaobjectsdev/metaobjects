@@ -22,20 +22,26 @@ TypeScript implementation of the MetaObjects standard.
 
 Bun workspace — the workspace root is the **repository root** (run `bun install` there, not here).
 
+Run `bun install` once, at the repo root. `bun test` runs the server suite from this directory;
+`bun run typecheck` checks core's workspace from the repo root.
+
 ```bash
-bun install                          # once, at the repo root
-bun test                             # the server suite (from this directory)
-bun run typecheck                    # core's workspace (from the repo root)
+bun install
+bun test
+bun run typecheck
 ```
 
 ## CLI
 
 The CLI binary is `meta`:
 
+`meta init` scaffolds a new project, `meta gen` generates code from metadata, and `meta migrate`
+handles database migrations:
+
 ```bash
-meta init           # scaffold a new project
-meta gen            # generate code from metadata
-meta migrate        # database migrations
+meta init
+meta gen
+meta migrate
 ```
 
 ## Releasing

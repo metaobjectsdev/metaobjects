@@ -5,6 +5,7 @@
 // requirement gate lives in this package.
 
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { copyFile, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -83,6 +84,7 @@ describe("dependency conformance: the ledger arm", () => {
       const listed = requirementRows(loaded, collection.inLedger).map((r) => r.path);
       const pathOf = (key: string): string => key.split("::").at(-1) ?? key;
       expect(listed.sort()).toEqual(expected.map(pathOf).sort());
+      proveCase(`dependency-conformance/cases#${c.name}`);
     });
   }
 });

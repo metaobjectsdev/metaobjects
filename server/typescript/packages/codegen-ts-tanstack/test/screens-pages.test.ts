@@ -12,6 +12,7 @@ import {
   cleanup, compile, fireEvent, formFile, makeModuleEvaluator, QueryClient, QueryClientProvider, React,
   reactRuntime, recordFile, render, runtimeWeb, scratchDir, waitFor,
 } from "./support/generated-app.js";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 setDefaultTimeout(60_000);
 afterEach(() => { cleanup(); });
@@ -112,6 +113,7 @@ describe("screensPages()", () => {
       const dir = await generate([...base(), screensPages()], MODEL, layout);
       expect(compile(dir, filesOf(dir))).toEqual([]);
     }
+    proveCase("own/screens-pages");
   });
 
   test("the slots are typed: a wrong tab column or an unknown list is refused", async () => {

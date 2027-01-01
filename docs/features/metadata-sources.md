@@ -93,10 +93,10 @@ reads what it runs:
   writes it) — decides whether the agent files and the model-only schema page
   carry the reference migration helper's steps or the project's own tool
   ([Python port](../ports/python.md)).
-- **Java and Kotlin** read the same list minus `libraries` — the Maven plugin's
-  `<loader><libraries>` names those instead — and read the TypeScript-owned
-  `migrate.dialect`/`conventions`/`foreignKeyIndexes` leniently, without
-  consuming them (`meta migrate` owns and validates those keys).
+- **Java and Kotlin** read the same list (including `libraries`, combined with
+  any `<loader><libraries>` in `pom.xml` without duplicates) and read the
+  TypeScript-owned `migrate.dialect`/`conventions`/`foreignKeyIndexes` leniently,
+  without consuming them (`meta migrate` owns and validates those keys).
 - **C#** reads the shared list plus `libraries`, those `migrate` settings, and a
   C#-scoped `csharp` block (`outDir`, `namespace`, providers). It names an
   unknown top-level key on standard error, once per key, and still ignores it
@@ -280,10 +280,12 @@ exists either.
 never the metadata directory itself; where the metadata lives is `sources`' answer, and
 pointing a command at `metaobjects/` asks it to find a `metaobjects/metaobjects/`.
 
+`meta gen` from the project root is the normal form; `--cwd ./apps/api` is also fine — a
+project root elsewhere. Do not point it at the metadata folder (`meta gen --cwd metaobjects`).
+
 ```bash
-meta gen                         # ✅ from the project root — the normal form
-meta gen --cwd ./apps/api        # ✅ a project root elsewhere
-meta gen --cwd metaobjects       # ❌ that is the metadata directory
+meta gen
+meta gen --cwd ./apps/api
 ```
 
 Pointed at a metadata directory, `ERR_COLLECTION_NOT_FOUND` now says so and names the

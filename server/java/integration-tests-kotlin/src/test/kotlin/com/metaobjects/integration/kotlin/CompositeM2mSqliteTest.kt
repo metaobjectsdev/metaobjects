@@ -34,6 +34,7 @@ import java.nio.file.Path
 import java.sql.DriverManager
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
+import com.metaobjects.testsupport.Proof
 
 /**
  * Shared composite-key M:N fixture (`fixtures/persistence-conformance/composite-m2m/`)
@@ -242,6 +243,7 @@ class CompositeM2mSqliteTest {
             Files.deleteIfExists(dbFile)
             outDir.toFile().deleteRecursively()
         }
+        Proof.proveCase("persistence-conformance/composite-m2m")
     }
 
     @Test

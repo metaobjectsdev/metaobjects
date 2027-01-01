@@ -189,7 +189,7 @@ public class ExtractorGenerator : IGenerator
     private static string StrictArg(MetaObject owner, MetaField field, GenContext ctx)
     {
         var Fx = CSharpNaming.FrameworkPrefix(ctx.Config);
-        string m = $"m.{field.Name}";
+        string m = $"m.{CSharpNaming.EscapeIdentifier(field.Name)}";
         bool required = CSharpNaming.IsRequired(owner, field);
 
         if (ExtractDelegateEmitter.IsObjectField(field))

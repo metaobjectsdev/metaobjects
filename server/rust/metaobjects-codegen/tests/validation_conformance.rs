@@ -9,6 +9,9 @@
 //! The probe is built and run by the real compiler against the real generated crates, so the
 //! verdicts are those of the code an adopter gets.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 mod common;
 
 use common::{
@@ -120,4 +123,11 @@ fn the_generated_validation_gives_the_corpus_verdict_for_every_case() {
         Some(format!("ran {expected}").as_str()),
         "{out}"
     );
+    for (corpus, text) in [("cases", FIELD_CASES), ("cross-field-cases", CROSS_CASES)] {
+        let file: serde_json::Value = serde_json::from_str(text).unwrap();
+        for case in file["cases"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            proof::prove(&format!("validation-conformance/{corpus}#{name}"));
+        }
+    }
 }

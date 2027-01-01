@@ -27,6 +27,7 @@ import { entityFile, queriesFile, routesFile } from "@metaobjectsdev/codegen-ts/
 import { loadMetadataFile } from "../src/load-metadata.ts";
 import { OUTPUT_LAYOUTS, indexEmitted } from "../src/output-layout.ts";
 import { startMysql, type MysqlContainerHandle } from "../src/mysql-container.ts";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 const MODEL = {
   "metadata.root": {
@@ -166,6 +167,7 @@ for (const layout of OUTPUT_LAYOUTS) describe(`generated TypeScript tier on MySQ
       const got = await fastify.inject({ method: "GET", url: `/api/authors/${body.id}` });
       expect(got.statusCode).toBe(200);
       expect(got.json()).toEqual(body);
+      proveCase("own/mysql-codegen");
     });
 
     test("like is case-SENSITIVE, ?search is not, and the reserved-word column filters and sorts", async () => {

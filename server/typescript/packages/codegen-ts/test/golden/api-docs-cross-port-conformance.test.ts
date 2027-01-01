@@ -20,6 +20,7 @@
 // will also assert against, so its values are the real, math-correct paths/hrefs.
 
 import { describe, expect, it } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, posix as posixPath } from "node:path";
 import { InMemoryStringSource, MetaDataLoader } from "@metaobjectsdev/metadata";
@@ -299,6 +300,8 @@ if (process.env.UPDATE_CONTRACT === "1") {
 const manifest = JSON.parse(readFileSync(manifestPath, "utf-8")) as Manifest;
 
 describe("api-docs cross-port layout contract (TS oracle)", () => {
+	const prove = proveTogether("conformance/api-docs-cross-port", 2 + manifest.units.length);
+
 	it("manifest declares package layout + all five api subDirs", () => {
 		expect(manifest.layout).toBe(LAYOUT);
 		expect(manifest.apiTsSubDir).toBe(API_TS_SUBDIR);
@@ -307,11 +310,13 @@ describe("api-docs cross-port layout contract (TS oracle)", () => {
 		expect(manifest.apiPythonSubDir).toBe(API_PYTHON_SUBDIR);
 		expect(manifest.apiKotlinSubDir).toBe(API_KOTLIN_SUBDIR);
 		expect(manifest.units.length).toBeGreaterThan(0);
+		prove();
 	});
 
 	it("the live TS emit matches the committed contract", async () => {
 		const live = await buildManifest();
 		expect(live.units).toEqual(manifest.units);
+		prove();
 	});
 
 	// Per-unit assertions against the COMMITTED manifest (the contract).
@@ -353,6 +358,7 @@ describe("api-docs cross-port layout contract (TS oracle)", () => {
 					resolveHref(unit.apiJavaPath, unit.apiJavaToModel),
 					`${unit.node} api/java→model resolves to modelPath`,
 				).toBe(unit.modelPath);
+				prove();
 			});
 		}
 	});

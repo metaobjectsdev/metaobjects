@@ -4,6 +4,7 @@
 // down to the message text. `expected.json` is written from this implementation by
 // `scripts/write-requirement-corpus-expected.ts renames` and reviewed by hand.
 import { describe, test, expect } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -96,6 +97,7 @@ describe("renamed-from-check conformance corpus", () => {
       expect(errors.map(String)).toEqual([]);
       root.apiGuard = apiGuardFromConfig(config);
       expect(multiset(checkRenames(root, rulesSettingsOf(config)))).toEqual(multiset(expected.diagnostics));
+      proveCase(`renamed-from-check-conformance/${name}`);
     });
   }
 });

@@ -72,7 +72,7 @@ function walk(abs: string): string[] {
 
 function isDerivedPath(rel: string): boolean {
   return (
-    rel === "agent-context/shared/generated/capabilities.json" ||
+    rel.startsWith(`agent-context/${SHARED_DIR}/generated/`) ||
     SHIPPED_TREES.some((dir) => rel === dir || rel.startsWith(`${dir}/`))
   );
 }

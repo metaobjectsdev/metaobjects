@@ -23,6 +23,7 @@ import org.junit.jupiter.params.provider.MethodSource
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.stream.Stream
+import com.metaobjects.testsupport.Proof
 
 /**
  * ADR-0019 Amendment 1 (W1 to W4): the Kotlin GENERATED-controller lane for the `decimal/` api-contract
@@ -61,6 +62,7 @@ internal class DecimalGeneratedApiContractConformanceTest {
                 val parsed = HARNESS.parseBody(res.body)
                 ApiContractAssertions.assertResponse(scenario.name, req, res.status, parsed)
             }
+            Proof.proveFile(Path.of(scenario.sourcePath))
         }
     }
 

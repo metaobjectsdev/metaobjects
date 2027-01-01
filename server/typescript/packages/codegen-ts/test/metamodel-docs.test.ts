@@ -7,6 +7,7 @@
 // provider tag, the child rules) so a regenerated corpus cannot quietly lose it.
 
 import { test, expect } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { metamodelDocsFile } from "../src/generators/metamodel-docs-file.js";
@@ -48,6 +49,7 @@ test("the pages match fixtures/metamodel-docs/expected byte for byte", async () 
       );
     }
   }
+  proveCase("metamodel-docs/expected");
 });
 
 test("emits INDEX.md, providers.md and one page per type family", async () => {

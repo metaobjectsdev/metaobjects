@@ -19,6 +19,9 @@ namespace MetaObjects.Codegen.Tests;
 
 public class AbstractConformanceTests
 {
+    private static readonly Action Proven =
+        Proof.Together("codegen-conformance/abstract", 5);
+
     // Walk upward from the test assembly to the repo root (contains a fixtures/ dir).
     private static string LocateRepoRoot()
     {
@@ -63,6 +66,7 @@ public class AbstractConformanceTests
         Assert.DoesNotContain("DbSet<AbstractRecord>", ctx.Content);
         Assert.DoesNotContain("DbSet<BaseShape>", ctx.Content);
         Assert.Contains("DbSet<Widget>", ctx.Content);
+        Proven();
     }
 
     // ---- Routes: no route file for abstract entities, file for the concrete one ----
@@ -76,6 +80,7 @@ public class AbstractConformanceTests
         Assert.DoesNotContain("AbstractRecordRoutes.g.cs", paths);
         Assert.DoesNotContain("BaseShapeRoutes.g.cs", paths);
         Assert.Contains("WidgetRoutes.g.cs", paths);
+        Proven();
     }
 
     // ---- FilterAllowlist: no allowlist for abstract entities, file for the concrete one ----
@@ -89,6 +94,7 @@ public class AbstractConformanceTests
         Assert.DoesNotContain("AbstractRecordFilterAllowlist.g.cs", paths);
         Assert.DoesNotContain("BaseShapeFilterAllowlist.g.cs", paths);
         Assert.Contains("WidgetFilterAllowlist.g.cs", paths);
+        Proven();
     }
 
     // (Schema DDL is now owned by the TypeScript toolchain — the C# port emits no
@@ -106,6 +112,7 @@ public class AbstractConformanceTests
         Assert.DoesNotContain("AbstractRecord.g.cs", paths);
         Assert.DoesNotContain("BaseShape.g.cs", paths);
         Assert.Contains("Widget.g.cs", paths);
+        Proven();
     }
 
     [Fact]
@@ -122,5 +129,6 @@ public class AbstractConformanceTests
 
         Assert.Contains(files, f => f.Path == "BaseShape.g.cs");
         Assert.Contains(files, f => f.Path == "Widget.g.cs");
+        Proven();
     }
 }

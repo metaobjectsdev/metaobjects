@@ -90,6 +90,7 @@ public class RenderConformanceTests
                 Format = format,
             }));
             Assert.Contains(File.ReadAllText(errorFile).Trim(), ex.Message);
+            Proof.File(dir);
             return;
         }
         var expected = File.ReadAllText(Path.Combine(dir, "expected.txt"));
@@ -119,5 +120,6 @@ public class RenderConformanceTests
             Format = format,
         });
         Assert.Equal(actual, again);
+        Proof.File(dir);
     }
 }

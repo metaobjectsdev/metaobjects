@@ -6,6 +6,9 @@
 //! report, and two objects with one short name in two packages. The oracle is the Rust compiler
 //! and what a program built on the generated crates prints.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 mod common;
 
 use std::collections::BTreeMap;
@@ -170,6 +173,7 @@ fn every_object_has_its_names_and_a_rename_breaks_code_that_used_the_old_ones() 
             "{err}"
         );
     }
+    proof::prove("full-name-conformance/expected");
 }
 
 /// Selecting one object writes the bytes a whole run writes for its package, and no other crate.

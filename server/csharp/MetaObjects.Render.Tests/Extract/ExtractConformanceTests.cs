@@ -145,6 +145,7 @@ public class ExtractConformanceTests
             var actualKeys = new HashSet<string>(actualLeaves.Keys, StringComparer.Ordinal);
             Assert.Equal(expectedKeys, actualKeys);
         }
+        Proof.File(caseDir);
     }
 
     /// <summary>

@@ -55,6 +55,7 @@ import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
@@ -236,6 +237,7 @@ public class ModelRulesConformanceTest {
             assertEquals(name, new ModelRulesCheck.Summary(s.get("rules").getAsInt(), s.get("providers").getAsInt()),
                 result.summary());
         }
+        Proof.proveFile(dir);
     }
 
     // ---- beyond the corpus -------------------------------------------------------------------------

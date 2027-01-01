@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient
 
 from . import api_contract_assertions
 from .generated_api_settings_app import build_api_settings_app
+from tests.proof import prove_scenario
 
 
 def _find_corpus_root() -> Path:
@@ -68,3 +69,4 @@ def test_api_settings_scenario(scenario_name: str, scenario: dict[str, Any]) -> 
             status=response.status_code,
             body=_parse(response.text),
         )
+    prove_scenario(scenario_name, _CORPUS / "scenarios")

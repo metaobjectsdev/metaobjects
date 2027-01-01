@@ -2,6 +2,7 @@ package com.metaobjects.generator.spring;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.metaobjects.loader.MetaDataLoader;
+import com.metaobjects.testsupport.Proof;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import org.junit.Rule;
@@ -102,6 +103,7 @@ public class GeneratedTphCrossFieldCompileRunTest {
             assertEquals(400, post(controller, dtoClass, "createDeath", "{}"));
             assertEquals(201, post(controller, dtoClass, "createDeath", "{\"subject\":\"s\"}"));
         }
+        Proof.proveCase("own/string-discriminator");
     }
 
     private static int post(Object controller, Class<?> dtoClass, String handler, String json) throws Exception {

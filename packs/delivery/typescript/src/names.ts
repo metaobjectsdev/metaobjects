@@ -128,6 +128,13 @@ export function variableSetting(v: NameVariable): AppSetting | undefined {
   return settingOf.get(v);
 }
 
+/** `to`, known to come from the setting `from` came from: for a variable resolved for one environment. */
+export function sameSetting(from: NameVariable, to: NameVariable): NameVariable {
+  const s = settingOf.get(from);
+  if (s !== undefined) settingOf.set(to, s);
+  return to;
+}
+
 export interface NameRole {
   readonly role: string;
   /** service, user, group or token. */

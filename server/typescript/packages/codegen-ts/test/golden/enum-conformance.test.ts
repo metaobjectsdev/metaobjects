@@ -7,6 +7,7 @@
 //     shared `enums.ts` module and referenced by the entity (no inline redeclaration).
 
 import { describe, test, expect } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { runGen, defineConfig } from "../../src/index.js";
@@ -60,6 +61,7 @@ async function gen(root: MetaRoot): Promise<Record<string, string>> {
 }
 
 describe("enum codegen-conformance (TS)", () => {
+  const proved = proveTogether("codegen-conformance/enum", 2);
   test("inline enum field emits an <Entity><Field> union + inline z.enum + DB CHECK", async () => {
     const files = await gen(await loadSharedFixture());
     const t = files["Ticket.ts"]!;
@@ -69,6 +71,7 @@ describe("enum codegen-conformance (TS)", () => {
     // TS owns the schema → enum CHECK constraint on the column.
     expect(t).toContain("status IN ('OPEN', 'PENDING', 'CLOSED')");
     expect(t).toContain("priority IN ('LOW', 'MEDIUM', 'HIGH')");
+    proved();
   });
 
   test("extends an abstract root enum → materialized once in shared enums.ts, referenced by the entity", async () => {
@@ -83,5 +86,6 @@ describe("enum codegen-conformance (TS)", () => {
     expect(t).toContain('from "./enums"');
     expect(t).toContain("PriorityEnum");
     expect(t).not.toContain('export type Priority =');
+    proved();
   });
 });

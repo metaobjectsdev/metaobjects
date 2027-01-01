@@ -66,10 +66,11 @@ import json
 import os
 import re
 import sys
+import traceback
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from metaobjects import MetaDataLoader
+from metaobjects import MetaDataLoader, port_gaps
 from metaobjects.errors import ErrorCode, MetaError, ParseError
 from metaobjects.config.dependencies import (
     Collection,
@@ -947,7 +948,7 @@ def _resolve_generators(
             continue
         if entry is None:
             known = ", ".join(sorted(GENERATOR_REGISTRY))
-            errors.append(f"unknown generator {n!r}; known: {known}")
+            errors.append(port_gaps.generator_or([n], f"unknown generator {n!r}; known: {known}"))
             continue
         kwargs, option_errors = resolve_options(n, entry.options, raw_options)
         if option_errors:
@@ -1659,11 +1660,15 @@ def _init_neutral_config() -> str:
 
 
 def _cmd_init(args: argparse.Namespace) -> int:
-    """Scaffold ``metaobjects.config.yaml``, the port-neutral ``.metaobjects/config.json`` and the
-    ``metaobjects/`` metadata directory.
+    """Scaffold ``metaobjects.config.yaml``, the port-neutral ``.metaobjects/config.json``, the
+    ``metaobjects/`` metadata directory and the agent-context files ``metaobjects agent-docs``
+    writes for this stack.
 
-    Never overwrites: a file that exists is reported and left alone. ``--with-docs`` adds a
-    ``docs`` target running ``api-docs``; without it no documentation generator is wired.
+    Never overwrites: a file that exists is reported and left alone (the agent files follow
+    ``agent-docs``' rules — an identical file is not rewritten, a hand-edited one gets the fresh
+    text beside it). ``--with-docs`` adds a ``docs`` target running ``api-docs``; without it no
+    documentation generator is wired. ``--no-wire-root`` skips the root AGENTS.md / CLAUDE.md
+    @import.
     """
     root = Path(args.root) if args.root else Path.cwd()
     config = _INIT_CONFIG + (_INIT_DOCS_CONFIG if args.with_docs else "")
@@ -1688,6 +1693,27 @@ def _cmd_init(args: argparse.Namespace) -> int:
         print(f"kept {rel} (already exists)")
     if args.with_docs and _CONFIG_NAME in kept:
         print("note: add the docs target yourself: `docs: {outDir: docs, generators: [api-docs]}`")
+    # The agent context: the same files `metaobjects agent-docs` writes for this stack
+    # (ADR-0033 — one assembler; never a second copy of that code here), the root
+    # AGENTS.md / CLAUDE.md @import the TypeScript `meta init` wires included. `--no-wire-root`
+    # is the same leave-it-out switch `meta init` and `metaobjects agent-docs` carry.
+    from metaobjects.agent_context.agent_docs import run_agent_docs
+    from metaobjects.agent_context.shipped import ShippedContextError
+
+    try:
+        agent_created, agent_notes = run_agent_docs(
+            servers=[], clients=[], out=root, wire_root=not args.no_wire_root,
+        )
+    except (ShippedContextError, ParseError) as err:
+        print(f"metaobjects init: agent context not written: {err}", file=sys.stderr)
+        return 2
+    if agent_created:
+        print(
+            f"wrote the MetaObjects agent context ({len(agent_created)} files): "
+            ".metaobjects/AGENTS.md + the metaobjects-* skills."
+        )
+    for note in agent_notes:
+        print(f"  {note}")
     print("next: describe your entities in metaobjects/, then run `metaobjects gen`.")
     return 0
 
@@ -2337,6 +2363,11 @@ def _cmd_gen_config_run(args: argparse.Namespace, state: _SkipState) -> int:
             print(_strict_load_hint(strict_flag="--strict"), file=sys.stderr)
         return 1
     _print_unknown_attr_warnings(unknown_attrs)
+    for warning in (
+        *port_gaps.setting_warnings(project_root_for(config.metadata_dir())),
+        *port_gaps.word_warnings(root, collection.in_scope),
+    ):
+        print(f"warning: {warning}", file=sys.stderr)
     _print_identical_owned_notice(config.config_dir)
 
     template_root, templates_refusal = _template_root_for_config(args, config)
@@ -4355,10 +4386,17 @@ def _build_parser() -> argparse.ArgumentParser:
 
     init_p = sub.add_parser(
         "init",
-        help="scaffold metaobjects.config.yaml and metaobjects/ (never overwrites a file)",
+        help=(
+            "scaffold metaobjects.config.yaml, metaobjects/ and the agent-context files "
+            "(never overwrites a file)"
+        ),
     )
     init_p.add_argument("--with-docs", action="store_true",
                         help="also wire the api-docs generator (a `docs` target)")
+    init_p.add_argument(
+        "--no-wire-root", action="store_true",
+        help="do not add the @import to the root AGENTS.md / CLAUDE.md",
+    )
     init_p.add_argument("--root", default=None, help="project root (default: cwd)")
     init_p.set_defaults(func=_cmd_init)
 
@@ -4428,6 +4466,13 @@ def _build_parser() -> argparse.ArgumentParser:
 # The three spellings that print the bare version — the same set every port's CLI answers.
 VERSION_FLAGS = ("--version", "-v", "-V")
 
+# Printed on stderr only when the CLI stops on an error it did not expect — never on a
+# mistake in the user's own model, a missing setting, or a usage error.
+UNEXPECTED_FAULT_NOTICE = (
+    "This looks like a fault in MetaObjects, not in your model. "
+    "Your agent can prepare a report for you to read. Nothing is sent without your yes."
+)
+
 
 def _refuse_extras(parser: argparse.ArgumentParser, command: str, extras: list[str]) -> int:
     """Refuse what a subcommand did not consume, naming the subcommand and its flags.
@@ -4473,11 +4518,21 @@ def main(argv: list[str] | None = None) -> int:
     if raw and raw[0] == "docs":
         print(DOCS_COMMAND_REMOVED, file=sys.stderr)
         return 2
+    if raw and (elsewhere := port_gaps.command(raw[0])) is not None:
+        print(elsewhere, file=sys.stderr)
+        return 2
     parser = _build_parser()
     args, extras = parser.parse_known_args(raw)
     if extras:
         return _refuse_extras(parser, args.command, extras)
-    return int(args.func(args))
+    try:
+        return int(args.func(args))
+    except (ParseError, ConfigError, OSError, RequirementResultsError):
+        raise
+    except Exception:
+        traceback.print_exc(file=sys.stderr)
+        print(UNEXPECTED_FAULT_NOTICE, file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":  # pragma: no cover

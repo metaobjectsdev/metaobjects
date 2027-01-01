@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -105,6 +106,7 @@ public class SpringAppendOnlyTest extends SharedRegistryTestBase {
                 "acme::ledger.Note.list", "acme::ledger.Note.get", "acme::ledger.Note.create",
                 "acme::ledger.Note.update", "acme::ledger.Note.delete"),
             CrudPermissions.permissionsByPackage(withWord).get("acme::ledger"));
+        Proof.proveCase("codegen-noop/append-only");
     }
 
     @Test

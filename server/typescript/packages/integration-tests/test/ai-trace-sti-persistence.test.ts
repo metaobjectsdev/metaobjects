@@ -28,6 +28,7 @@ import { kyselyDriver } from "@metaobjectsdev/runtime-ts/drivers";
 import { pgPoolCloser } from "../src/pg-pool-close.ts";
 import { startPostgres } from "../src/postgres-container.ts";
 import { executeSql } from "../src/postgres-sql.ts";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 /** The project setting `"naming": { "columns": "literal" }` (ADR-0058), set where the
  *  project-aware load sets it: on the loaded root. */
@@ -76,6 +77,7 @@ const META = JSON.stringify({
             { "field.int": { name: "inputTokens" } },
             { "field.int": { name: "outputTokens" } },
             { "field.currency": { name: "costMinor", "@currency": "USD" } },
+            { "field.long": { name: "costMicros" } },
             { "field.int": { name: "latencyMs" } },
             { "field.string": { name: "finishReason" } },
             { "field.string": { name: "status" } },
@@ -182,5 +184,6 @@ describe("ai-trace #1c — shared-table persistence (real Postgres)", () => {
       if (closeKysely !== null) await closeKysely();
       await pgc.stop();
     }
+    proveCase("own/string-discriminator");
   }, { timeout: 60_000 });
 });

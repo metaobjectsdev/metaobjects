@@ -142,6 +142,8 @@
     "scripts/check-migration-guides-vs-registry.mjs",
     "scripts/maven-coordinate.mjs",
     "scripts/eject-release-gate.mjs",
+    "scripts/answers-release-gate.mjs",
+    "scripts/port-answers.mjs",
     "scripts/lib/changelog-promote.mjs",
     "scripts/lib/changelog-fragments.mjs",
     "scripts/lib/release-branch.mjs",

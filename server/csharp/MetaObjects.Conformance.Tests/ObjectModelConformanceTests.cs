@@ -29,6 +29,8 @@ public class ObjectModelConformanceTests
         System.IO.Path.GetFullPath(
             System.IO.Path.Combine(CorpusRoot.Path, "..", "object-model-conformance"));
 
+    private static readonly Action Proven = Proof.Together("object-model-conformance/meta", 7);
+
     private static MetaRoot LoadRoot()
     {
         var result = MetaDataLoader.FromDirectory(ObjectModelCorpusDir);
@@ -59,6 +61,7 @@ public class ObjectModelConformanceTests
 
         var vo = Assert.IsType<ValueObject>(instance);
         Assert.Same(person, vo.GetMetaData());
+        Proven();
     }
 
     // -------------------------------------------------------------------------
@@ -77,6 +80,7 @@ public class ObjectModelConformanceTests
 
         Assert.Equal("Ada", person.GetField("name")!.GetValue(instance));
         Assert.Equal(36, person.GetField("age")!.GetValue(instance));
+        Proven();
     }
 
     // -------------------------------------------------------------------------
@@ -104,6 +108,7 @@ public class ObjectModelConformanceTests
         Assert.Equal("1 Main", address.GetField("street")!.GetValue(gotAddress));
         Assert.Equal("Anytown", address.GetField("city")!.GetValue(gotAddress));
         Assert.Same(address, gotAddress.GetMetaData());
+        Proven();
     }
 
     // -------------------------------------------------------------------------
@@ -139,6 +144,7 @@ public class ObjectModelConformanceTests
         Assert.Equal("b", tag.GetField("label")!.GetValue(second));
         Assert.Same(tag, first.GetMetaData());
         Assert.Same(tag, second.GetMetaData());
+        Proven();
     }
 
     // -------------------------------------------------------------------------
@@ -157,6 +163,7 @@ public class ObjectModelConformanceTests
         instance.Set("nickname", "Countess");
 
         Assert.Equal("Countess", instance.Get("nickname"));
+        Proven();
     }
 
     // -------------------------------------------------------------------------
@@ -200,6 +207,7 @@ public class ObjectModelConformanceTests
         var gotTags = Assert.IsType<List<object>>(person.GetField("tags")!.GetValue(personObj));
         Assert.Single(gotTags);
         Assert.Equal("a", tag.GetField("label")!.GetValue(Assert.IsType<ValueObject>(gotTags[0])));
+        Proven();
     }
 
     // -------------------------------------------------------------------------
@@ -218,6 +226,7 @@ public class ObjectModelConformanceTests
 
         var vo = Assert.IsType<ValueObject>(instance);
         Assert.Same(address, vo.GetMetaData());
+        Proven();
     }
 
     // -------------------------------------------------------------------------

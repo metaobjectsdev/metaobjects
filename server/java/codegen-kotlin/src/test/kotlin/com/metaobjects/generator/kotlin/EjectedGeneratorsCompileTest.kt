@@ -1,5 +1,6 @@
 package com.metaobjects.generator.kotlin
 
+import com.metaobjects.testsupport.Proof
 import com.tschuchort.compiletesting.KotlinCompilation
 import com.tschuchort.compiletesting.SourceFile
 import java.nio.file.Files
@@ -66,5 +67,6 @@ class EjectedGeneratorsCompileTest {
 
         assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode,
             "ejected+package-renamed generators failed to compile:\n${result.messages}")
+        Proof.proveCase("own/eject")
     }
 }

@@ -13,6 +13,7 @@ import pytest
 
 from metaobjects.config.neutral_config import read_neutral_config
 from metaobjects.errors import ErrorCode, ParseError
+from tests.proof import prove_case
 
 REPO = Path(__file__).parents[4]
 _SPEC = json.loads((REPO / "fixtures" / "wire-conformance" / "config-blocks.json").read_text())
@@ -38,6 +39,7 @@ def test_wire_block_resolves(case: dict[str, object], tmp_path: Path) -> None:
     assert cfg.wire.decimals == case["decimals"]
     assert cfg.wire.null_members == case["nullMembers"]
     assert cfg.wire.durations == case["durations"]
+    prove_case(f"wire-conformance/config-blocks#{case['name']}")
 
 
 @pytest.mark.parametrize("case", _INVALID, ids=lambda c: c["name"])

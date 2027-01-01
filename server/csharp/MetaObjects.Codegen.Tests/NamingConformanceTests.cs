@@ -137,6 +137,12 @@ public class NamingConformanceTests
         return result.Root;
     }
 
+    // A valid case is proven when both theories below passed for it.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Action> ValidProven = new();
+
+    private static void ProveValid(string name) =>
+        ValidProven.GetOrAdd(name, n => Proof.Together($"naming-conformance/physical-names/cases#{n}", 2))();
+
     [Theory]
     [MemberData(nameof(ValidCaseNames))]
     public void Resolves_every_table_and_column_name(string name)
@@ -175,6 +181,7 @@ public class NamingConformanceTests
             Assert.NotNull(member);
             Assert.Equal(expectedColumn, PhysicalNaming.ResolveFlattenedColumnName(field!, member!, naming.Columns));
         }
+        ProveValid(name);
     }
 
     /// <summary>
@@ -204,6 +211,7 @@ public class NamingConformanceTests
             Assert.NotNull(field.Members);
             Assert.Equal(expectedColumn, field.Members![parts[2]].Column);
         }
+        ProveValid(name);
     }
 
     [Theory]

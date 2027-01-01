@@ -1,6 +1,7 @@
 package com.metaobjects.generator.kotlin
 
 import com.metaobjects.metadata.ktx.loadString
+import com.metaobjects.testsupport.Proof
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertFalse
@@ -294,6 +295,7 @@ class KotlinExposedTableGeneratorTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        Proof.proveCase("own/flattened-columns")
     }
 
     // @flattenedColumnPrefix replaces the default `<parent column>_` prefix, verbatim — "" keeps the

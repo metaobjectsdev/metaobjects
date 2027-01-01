@@ -33,6 +33,7 @@ use std::path::{Path, PathBuf};
 use metaobjects_codegen::engine::{
     OWNED_GENERATORS_DIR, OWNED_MAIN, OWNED_MANIFEST, OWNED_PROVIDERS,
 };
+use metaobjects_codegen::port_gaps;
 use metaobjects_codegen::writer::{CodeWriter, Manifest, toml_string};
 
 /// A shipped generator `eject` can hand over.
@@ -512,11 +513,13 @@ fn resolve(names: &[String]) -> Result<Vec<&'static Reference>, EjectError> {
         .filter(|n| reference(n).is_none())
         .collect();
     if !unknown.is_empty() {
-        return Err(EjectError::Usage(format!(
-            "unknown or non-ejectable generator(s): {}; ejectable: {}",
-            unknown.join(", "),
-            names_list()
-        )));
+        return Err(EjectError::Usage(port_gaps::generator_or(&unknown, || {
+            format!(
+                "unknown or non-ejectable generator(s): {}; ejectable: {}",
+                unknown.join(", "),
+                names_list()
+            )
+        })));
     }
     let mut out: Vec<&'static Reference> = Vec::new();
     for r in names.iter().filter_map(|n| reference(n)) {

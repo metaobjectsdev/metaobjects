@@ -8,6 +8,9 @@
 //! mismatch here is a bug in THIS port's hook, never in the fixture, and a committed
 //! `expected.json` is never edited to make this port pass.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -234,6 +237,10 @@ fn model_rules_conformance() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    for case in &cases {
+        let name = case.file_name().unwrap().to_string_lossy();
+        proof::prove(&format!("model-rules-conformance/{name}"));
+    }
 }
 
 #[test]

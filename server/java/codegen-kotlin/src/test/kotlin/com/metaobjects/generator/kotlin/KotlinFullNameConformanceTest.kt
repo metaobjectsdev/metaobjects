@@ -15,6 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
 
 /**
  * Kotlin lane of `fixtures/full-name-conformance`: every object's generated names object carries
@@ -96,6 +97,7 @@ class KotlinFullNameConformanceTest {
                     all.any { (k, v) -> k.startsWith("SOURCE_PRIMARY_") && v == o.get("physical").asText() }, fullName)
             }
         }
+        Proof.proveCase("full-name-conformance/expected")
     }
 
     @Test

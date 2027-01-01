@@ -4,6 +4,9 @@
 //! fixture's model by `service_routes::list_spec`, the derivation the generated entity spec is
 //! written from, so a derivation that drifts fails here.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 mod common;
 
 use std::path::Path;
@@ -185,8 +188,12 @@ fn every_shared_list_query_case_parses_as_pinned() {
     }
     assert!(
         faults.is_empty(),
-        "{} of 95 cases:\n{}",
+        "{} of the cases:\n{}",
         faults.len(),
         faults.join("\n")
     );
+    for c in cases {
+        let name = c["name"].as_str().unwrap();
+        proof::prove(&format!("list-query-conformance/cases#{name}"));
+    }
 }

@@ -16,6 +16,7 @@ from metaobjects.meta.persistence.db.default_expression import (
     plain_default,
 )
 from metaobjects.model_rules import EMPTY_MODEL_RULE_CONTEXT, check_model_rules
+from tests.proof import prove_together
 
 CORPUS = next(
     p / "fixtures" / "default-expression-conformance"
@@ -31,8 +32,12 @@ def _load() -> MetaData:
     return result.root
 
 
+_passed = prove_together("default-expression-conformance/expected", 4)
+
+
 def test_the_spellings_are_the_shared_list() -> None:
     assert list(DATABASE_DEFAULT_SPELLINGS) == EXPECTED["spellings"]
+    _passed()
 
 
 def test_every_field_answers_as_the_corpus_says() -> None:
@@ -46,6 +51,7 @@ def test_every_field_answers_as_the_corpus_says() -> None:
             "plain": plain_default(f),
             "startingValue": has_starting_value(f),
         } == want
+    _passed()
 
 
 def test_verify_advises_on_each_old_spelling_once() -> None:
@@ -54,6 +60,7 @@ def test_verify_advises_on_each_old_spelling_once() -> None:
     assert [f.message for f in found] == [a["message"] for a in EXPECTED["advisories"]]
     reported = [d for d in check_model_rules(root).diagnostics if d.code == EXPECTED["advisoryCode"]]
     assert [d.message for d in reported] == [f.message for f in found]
+    _passed()
 
 
 def test_the_generated_model_keeps_plain_text_and_leaves_expressions_to_the_database() -> None:
@@ -64,3 +71,4 @@ def test_the_generated_model_keeps_plain_text_and_leaves_expressions_to_the_data
     # @default on withPrecision is plain text; the @dbDefault with the same text is not written.
     assert lines and all("withPrecision" in line and '"CURRENT_TIMESTAMP(3)"' in line for line in lines)
     assert "gen_random_uuid" not in out
+    _passed()

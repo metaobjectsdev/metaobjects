@@ -479,7 +479,7 @@ public class AttributeConstraintBuilder {
                 constraintId, description,
                 (metadata) -> typeBuilder.parent.getType().equals(metadata.getType()) &&
                              typeBuilder.parent.getSubType().equals(metadata.getSubType()),
-                (metadata, value) -> value == null || value.toString().matches("^[a-zA-Z][a-zA-Z0-9_]*$"),
+                (metadata, value) -> value == null || value.toString().matches("^[a-zA-Z_][a-zA-Z0-9_]*$"),
                 "Regex constraint validation"
             );
 

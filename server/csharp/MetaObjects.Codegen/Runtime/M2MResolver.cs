@@ -63,7 +63,10 @@ public static class M2MResolver
     /// <param name="conn">an open ADO.NET connection (the consumer's, e.g. Npgsql).</param>
     /// <param name="root">the loaded model root (to find junction + target entities).</param>
     /// <param name="entityName">the source entity declaring the relationship.</param>
-    /// <param name="sourceId">the source record key (a scalar; coerced to the PK's native type).</param>
+    /// <param name="sourceId">the source record key. A scalar names a key the junction
+    /// addresses on ONE column and is coerced to that column's native type; a key addressed on
+    /// more than one column must be passed as a dictionary of field -> value, because one value
+    /// can only ever bind to the first column. A scalar for such a key is refused.</param>
     /// <param name="relationName">the M:N relationship name on the source entity.</param>
     public static Task<IReadOnlyList<IReadOnlyDictionary<string, object?>>> RelateAsync(
         DbConnection conn, MetaRoot root, string entityName, object? sourceId, string relationName) =>
@@ -102,6 +105,15 @@ public static class M2MResolver
             ?? [new ReferenceKeyPair(refs.Source.Fields[0], PrimaryKeyField(source))];
         var targetPairs = MetaReferenceIdentity.CompositeKeyPairs(junction, refs.Target)
             ?? [new ReferenceKeyPair(refs.Target.Fields[0], PrimaryKeyField(target))];
+
+        // One value binds to ONE column, so against a source the junction addresses on several
+        // it would match every row sharing that first column — other records' rows. Refuse it:
+        // the whole key is the only argument that addresses one record.
+        if (sourcePairs.Count > 1 && sourceId is not IReadOnlyDictionary<string, object?>)
+            throw new InvalidOperationException(
+                $"relate: '{entityName}.{relationName}' matches the source on {sourcePairs.Count} key columns " +
+                $"({string.Join(", ", sourcePairs.Select(p => p.TargetField))}); one value names only the first " +
+                "and would return other records' rows. Pass the whole key as a dictionary of field -> value.");
 
         var junctionTable = TableOf(junction);
         var targetTable = TableOf(target);

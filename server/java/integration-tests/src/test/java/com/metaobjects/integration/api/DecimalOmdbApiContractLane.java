@@ -1,5 +1,7 @@
 package com.metaobjects.integration.api;
 
+import com.metaobjects.testsupport.Proof;
+import java.nio.file.Path;
 import com.metaobjects.integration.JdbcTarget;
 import com.metaobjects.integration.QueryScenarioRunner;
 import com.metaobjects.integration.ScenarioEngine;
@@ -111,6 +113,7 @@ abstract class DecimalOmdbApiContractLane {
                 Object parsed = harness.parseBody(res.body());
                 ApiContractAssertions.assertResponse(scenario.name(), req, res.status(), parsed);
             }
+            Proof.proveFile(Path.of(scenario.sourcePath()));
         });
     }
 

@@ -27,6 +27,7 @@ import java.nio.file.Path
 import java.sql.DriverManager
 import java.util.stream.Stream
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
 
 /**
  * `fixtures/api-contract-conformance/list-query/` against the GENERATED controller of its one
@@ -55,7 +56,9 @@ internal class ListQueryApiContractConformanceTest {
                     }
                 }
             }
+            Proof.proveFile(Path.of(scenario.sourcePath))
         }
+        Proof.proveCase("own/list-query-generated")
     }
 
     @Test

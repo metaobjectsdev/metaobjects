@@ -4,6 +4,9 @@
 //! The model and the expected names are `fixtures/rules-names-conformance/`, which every port
 //! reads. The oracle is the Rust compiler and what a program built on the generated crates prints.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 mod common;
 
 use std::collections::BTreeMap;
@@ -217,6 +220,7 @@ fn every_name_is_generated_and_a_rename_breaks_code_that_used_the_old_ones() {
     for old in ["PriceCheck", "DROPS_FULL_NAME", "NIGHTLY_EXPORT_FULL_NAME"] {
         assert!(err.contains(old), "{old}: {err}");
     }
+    proof::prove("rules-names-conformance/expected");
 }
 
 /// Two names that become one constant are refused by name, before a file is written.

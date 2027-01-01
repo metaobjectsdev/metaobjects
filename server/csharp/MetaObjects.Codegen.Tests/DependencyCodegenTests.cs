@@ -248,6 +248,7 @@ public sealed class DependencyCodegenTests : IDisposable
             DbContextCompileTests.BuildReferences(),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         Assert.Empty(comp.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()));
+        Proof.Case($"dependency-conformance/cases#{name}");
     }
 
     [Fact]
@@ -260,5 +261,6 @@ public sealed class DependencyCodegenTests : IDisposable
         Assert.True(ex is not null, "generation should stop, but wrote " + (Directory.Exists(OutDir) ? string.Join(", ", Directory.EnumerateFiles(OutDir).Select(Path.GetFileName)) : "nothing"));
         foreach (var part in want.EnumerateObject())
             Assert.Contains(part.Value.GetString()!, ex!.Message);
+        Proof.Case("dependency-conformance/cases#a-reached-dependency-value-object-that-scope-excludes-stops-generation");
     }
 }

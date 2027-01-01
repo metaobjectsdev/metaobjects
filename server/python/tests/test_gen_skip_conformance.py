@@ -18,6 +18,7 @@ import pytest
 from metaobjects import cli
 from metaobjects.codegen import skip
 from metaobjects.cli import main
+from tests.proof import prove_case
 
 CASES = json.loads(
     (Path(__file__).parents[3] / "fixtures" / "codegen-skip-conformance" / "cases.json").read_text()
@@ -367,6 +368,8 @@ def test_case(case: dict[str, str], tmp_path: Path, monkeypatch, capsys) -> None
         assert list((project.state / ".hashes").glob("*.json")), "and leaves per-package files"
     if case["id"] == DOCS_CASE:
         _assert_forced_rerun_writes_nothing(project, h)
+    if case["id"] not in PYTHON_REFUSES_HAND_EDIT:
+        prove_case(f"codegen-skip-conformance/cases#{case['id']}")
 
 
 def _snapshot(*dirs: Path) -> list[tuple[str, bytes, int]]:

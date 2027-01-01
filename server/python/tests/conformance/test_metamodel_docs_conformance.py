@@ -20,6 +20,7 @@ from metaobjects.core_types import core_providers
 from metaobjects.provider import compose_registry
 from metaobjects.registry_manifest import build_registry_manifest
 from metaobjects.render.doc_pages import BUNDLED_TEMPLATES_DIR, doc_provider, render_doc_page
+from tests.proof import prove_together
 
 
 def _corpus() -> Path:
@@ -46,8 +47,12 @@ def _ctx() -> GenContext:
     return GenContext(entities=[], loaded_root=None, matches=lambda _o: True, config=GenConfig(out_dir="."), warn=lambda _m: None)
 
 
+_passed = prove_together("metamodel-docs/expected", 2 * len(EXPECTED_PAGES) + 2)
+
+
 def test_the_page_set_is_the_expected_set() -> None:
     assert sorted(p.path for p in _pages()) == EXPECTED_PAGES
+    _passed()
 
 
 @pytest.mark.parametrize("path", EXPECTED_PAGES)
@@ -55,6 +60,7 @@ def test_page_data_equals_the_pinned_data(path: str) -> None:
     page = next(p for p in _pages() if p.path == path)
     pinned = json.loads((DATA / (path + ".json")).read_text(encoding="utf-8"))
     assert page.data == pinned
+    _passed()
 
 
 @pytest.mark.parametrize("path", EXPECTED_PAGES)
@@ -62,6 +68,7 @@ def test_rendered_page_equals_the_expected_bytes(path: str) -> None:
     page = next(p for p in _pages() if p.path == path)
     rendered = render_doc_page(page.template, page.data, doc_provider(), path)
     assert rendered == (EXPECTED / path).read_text(encoding="utf-8")
+    _passed()
 
 
 def test_the_generator_writes_every_page_under_metamodel() -> None:
@@ -69,6 +76,7 @@ def test_the_generator_writes_every_page_under_metamodel() -> None:
     assert {f.path: f.content for f in files} == {
         f"metamodel/{p}": (EXPECTED / p).read_text(encoding="utf-8") for p in EXPECTED_PAGES
     }
+    _passed()
 
 
 def test_the_sub_dir_option_moves_the_pages() -> None:

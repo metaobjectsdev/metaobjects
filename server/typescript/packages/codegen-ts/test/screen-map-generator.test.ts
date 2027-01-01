@@ -2,6 +2,7 @@
 // `agent/screens.md`, and the invented sample apps (`examples/dynamic-grid`,
 // `examples/advanced-modeling`).
 import { afterEach, describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
@@ -121,6 +122,7 @@ describe("screenMapFile() — SVG screen map generator", () => {
     expect(statSync(svgPath).mtimeMs).toBe(mtimeBefore);
     expect(first.files.length).toBe(1);
     expect(second.files[0]?.status).toBe("unchanged");
+    proveCase("screen-map-conformance/expected");
   });
 
   test("emits nothing when the model has no drawn objects and no written places", async () => {

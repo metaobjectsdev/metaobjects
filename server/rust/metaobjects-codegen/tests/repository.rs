@@ -11,6 +11,8 @@
 //! the corpus and the SQL semantics say comes back, not the generator's text.
 
 mod common;
+#[path = "../../test-support/proof.rs"]
+mod proof;
 
 use common::{
     Scratch, assert_builds, assert_formatted, assert_pinned, generate_all, generated_workspace,
@@ -330,4 +332,223 @@ fn the_guarded_update_moves_a_row_only_from_the_states_its_transition_leaves() {
         out,
         "created Some(Draft)\nsubmit true\nsubmit-again false\napprove true\nmissing false\nnow Some(Approved)\n"
     );
+}
+
+const TICKETS: &str = r#"{ "metadata.root": { "package": "desk", "children": [
+  { "object.entity": { "name": "Ticket", "@discriminator": "kind", "children": [
+    { "source.rdb": { "@table": "tickets" } },
+    { "field.long": { "name": "id" } },
+    { "field.string": { "name": "kind", "@required": true } },
+    { "field.string": { "name": "title" } },
+    { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+  ] } },
+  { "object.entity": { "name": "BugTicket", "extends": "Ticket", "@discriminatorValue": "bug" } },
+  { "object.entity": { "name": "TaskTicket", "extends": "Ticket", "@discriminatorValue": "task" } }
+] } }"#;
+
+const TICKETS_DEPENDENCIES: &str = "desk = { path = \"../out/desk\" }\n\
+    desk_store = { path = \"../out/desk_store\" }\n\
+    serde_json = \"1\"\n\
+    sqlx = { version = \"0.8\", default-features = false, features = [\"sqlite\", \"runtime-tokio\"] }\n\
+    tokio = { version = \"1\", features = [\"rt\", \"macros\"] }\n";
+
+const TICKETS_MAIN: &str = r##"
+use desk_store::{bug_ticket, task_ticket};
+use sqlx::Connection;
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
+    let mut c = sqlx::SqliteConnection::connect("sqlite::memory:").await.unwrap();
+    sqlx::raw_sql(r#"CREATE TABLE "tickets" ("id" INTEGER PRIMARY KEY NOT NULL, "kind" TEXT NOT NULL, "title" TEXT);"#)
+        .execute(&mut c)
+        .await
+        .unwrap();
+    let body = serde_json::json!({ "title": "Broken" });
+    bug_ticket::create(&mut c, &serde_json::from_value(body).unwrap()).await.unwrap();
+    let kind: String = sqlx::query_scalar(r#"SELECT "kind" FROM "tickets""#).fetch_one(&mut c).await.unwrap();
+    println!("kind {kind}");
+    println!("bugs {}", bug_ticket::count(&mut c, None).await.unwrap());
+    println!("tasks {}", task_ticket::count(&mut c, None).await.unwrap());
+}
+"##;
+
+#[test]
+fn a_text_field_tells_the_kinds_in_one_table_apart() {
+    let p = Scratch::project(
+        "repository-text-kind",
+        &[("metaobjects/meta.desk.json", TICKETS)],
+    );
+    generate_all(&p, &[]);
+    let ws = generated_workspace(
+        "repository-text-kind-ws",
+        &p,
+        Some((TICKETS_DEPENDENCIES, TICKETS_MAIN)),
+    );
+    assert_builds(&ws, "a hierarchy told apart by a text field");
+    // A create through the subtype stores its kind, and each subtype sees only its own rows.
+    assert_eq!(run_probe(&ws), "kind bug\nbugs 1\ntasks 0\n");
+    proof::prove("own/string-discriminator");
+}
+
+const FLOAT_MODEL: &str = r#"{ "metadata.root": { "package": "metrics", "children": [
+  { "object.entity": { "name": "Reading", "children": [
+    { "source.rdb": { "@table": "readings" } },
+    { "field.long": { "name": "id" } },
+    { "field.float": { "name": "single", "@required": true } },
+    { "field.float": { "name": "optional" } },
+    { "field.float": { "name": "samples", "isArray": true, "@required": true } },
+    { "field.map": { "name": "weights", "@valueType": "float", "@required": true } },
+    { "field.double": { "name": "precise", "@required": true } },
+    { "field.decimal": { "name": "exact", "@required": true } },
+    { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+  ] } }
+] } }"#;
+
+const FLOAT_DEPENDENCIES: &str = "metrics = { path = \"../out/metrics\" }\n\
+    metrics_store = { path = \"../out/metrics_store\" }\n\
+    meta_support = { path = \"../out/meta_support\" }\n\
+    serde_json = \"1\"\n\
+    sqlx = { version = \"0.8\", default-features = false, features = [\"sqlite\", \"runtime-tokio\"] }\n\
+    tokio = { version = \"1\", features = [\"rt\", \"macros\"] }\n";
+
+const FLOAT_MAIN: &str = r##"
+use std::collections::BTreeMap;
+use metrics::{ReadingCreate, ReadingPatch};
+use metrics_store::reading;
+use meta_support::wire::Decimal;
+use sqlx::Connection;
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
+    let mut c = sqlx::SqliteConnection::connect("sqlite::memory:").await.unwrap();
+    sqlx::raw_sql(
+        r#"CREATE TABLE "readings" (
+            "id" INTEGER PRIMARY KEY NOT NULL,
+            "single" REAL NOT NULL,
+            "optional" REAL,
+            "samples" TEXT NOT NULL,
+            "weights" TEXT NOT NULL,
+            "precise" REAL NOT NULL,
+            "exact" TEXT NOT NULL
+        );"#,
+    )
+    .execute(&mut c)
+    .await
+    .unwrap();
+
+    let body = ReadingCreate {
+        single: 0.7_f32,
+        optional: Some(0.3_f32),
+        samples: vec![0.7_f32, 0.1_f32],
+        weights: BTreeMap::from([("a".into(), 0.7_f32), ("b".into(), 0.3_f32)]),
+        precise: 0.1234567890123456_f64,
+        exact: Decimal::parse("0.70").unwrap(),
+    };
+    let created = reading::create(&mut c, &body).await.unwrap();
+    let read = reading::get(&mut c, created.id).await.unwrap().unwrap();
+    assert_eq!(read, created);
+
+    // Check what SQLite itself stored (REAL is 64-bit there, so a raw f32->f64 widening would
+    // leave 0.699999988079071 in the column).
+    let (s, o, samples, weights): (f64, Option<f64>, String, String) = sqlx::query_as(
+        r#"SELECT "single", "optional", "samples", "weights" FROM "readings" WHERE "id" = 1"#,
+    )
+    .fetch_one(&mut c)
+    .await
+    .unwrap();
+    println!("stored {s} {o:?} {samples} {weights}");
+    println!("read {}", serde_json::to_value(&read).unwrap());
+
+    // Patching an optional float updates it cleanly and can clear it to NULL.
+    let patch = ReadingPatch {
+        optional: Some(Some(0.7_f32)),
+        samples: Some(vec![0.3_f32, 0.7_f32]),
+        ..ReadingPatch::default()
+    };
+    let patched = reading::update(&mut c, created.id, &patch).await.unwrap().unwrap();
+    let (o2, samples2): (Option<f64>, String) = sqlx::query_as(
+        r#"SELECT "optional", "samples" FROM "readings" WHERE "id" = 1"#,
+    )
+    .fetch_one(&mut c)
+    .await
+    .unwrap();
+    println!("patched {o2:?} {samples2} {}", serde_json::to_value(&patched).unwrap());
+
+    let clear = ReadingPatch { optional: Some(None), ..ReadingPatch::default() };
+    let cleared = reading::update(&mut c, created.id, &clear).await.unwrap().unwrap();
+    println!("cleared {:?}", cleared.optional);
+}
+"##;
+
+#[test]
+fn a_float_field_stores_and_reads_back_its_own_digits() {
+    let p = Scratch::project(
+        "repository-float-digits",
+        &[("metaobjects/meta.metrics.json", FLOAT_MODEL)],
+    );
+    generate_all(&p, &[]);
+    // Generated code keeps `f32` and attaches `serialize_with` only to float fields.
+    let src = p.read("generated/metrics/src/reading.rs");
+    assert!(src.contains("pub single: f32,"), "{src}");
+    assert!(src.contains("pub optional: Option<f32>,"), "{src}");
+    assert!(src.contains("pub samples: Vec<f32>,"), "{src}");
+    assert!(
+        src.contains("pub weights: std::collections::BTreeMap<String, f32>,"),
+        "{src}"
+    );
+    assert!(src.contains("pub precise: f64,"), "{src}");
+    assert!(
+        src.contains("pub exact: meta_support::wire::Decimal,"),
+        "{src}"
+    );
+    // Double and decimal lines must not carry `meta_support::wire::float`.
+    let src_lines: Vec<&str> = src.lines().collect();
+    for field in ["pub precise:", "pub exact:"] {
+        for (i, line) in src_lines.iter().enumerate() {
+            if line.trim_start().starts_with(field) {
+                let prev = i.checked_sub(1).map(|p| src_lines[p]).unwrap_or("");
+                assert!(
+                    !prev.contains("meta_support::wire::float"),
+                    "unexpected float serializer before {field}: {prev}"
+                );
+            }
+        }
+    }
+
+    let ws = generated_workspace(
+        "repository-float-digits-ws",
+        &p,
+        Some((FLOAT_DEPENDENCIES, FLOAT_MAIN)),
+    );
+    assert_formatted(&ws);
+    assert_builds(&ws, "the float metrics store crate");
+    let out = run_probe(&ws);
+    let mut lines = std::collections::BTreeMap::new();
+    for line in out.lines() {
+        let (k, v) = line.split_once(' ').unwrap();
+        lines.insert(k.to_string(), v.to_string());
+    }
+    assert_eq!(
+        lines["stored"],
+        r#"0.7 Some(0.3) [0.7,0.1] {"a":0.7,"b":0.3}"#
+    );
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&lines["read"]).unwrap(),
+        serde_json::json!({
+            "id": 1,
+            "single": 0.7,
+            "optional": 0.3,
+            "samples": [0.7, 0.1],
+            "weights": { "a": 0.7, "b": 0.3 },
+            "precise": 0.1234567890123456_f64,
+            "exact": "0.7"
+        })
+    );
+    let (patched_prefix, patched_json) = lines["patched"].split_once(" {").unwrap();
+    assert_eq!(patched_prefix, "Some(0.7) [0.3,0.7]");
+    let patched_val: serde_json::Value =
+        serde_json::from_str(&format!("{{{patched_json}")).unwrap();
+    assert_eq!(patched_val["optional"], serde_json::json!(0.7));
+    assert_eq!(patched_val["samples"], serde_json::json!([0.3, 0.7]));
+    assert_eq!(lines["cleared"], "None");
 }

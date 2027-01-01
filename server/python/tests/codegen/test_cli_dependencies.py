@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 
 from metaobjects.cli import main
+from tests.proof import prove_case, prove_together
 
 _CORPUS_ARTIFACT = (
     Path(__file__).resolve().parents[4]
@@ -233,14 +234,18 @@ def _short(fqn: str) -> str:
     return fqn.rsplit("::", 1)[-1]
 
 
-@pytest.mark.parametrize("layout", ["flat", "package"])
-@pytest.mark.parametrize(
-    "case_name",
-    [
+_LAYOUTS = ["flat", "package"]
+_GENERATED = {
+    name: prove_together(f"dependency-conformance/cases#{name}", len(_LAYOUTS))
+    for name in (
         "a-dependency-value-object-an-own-entity-reaches-is-generated",
         "a-scope-include-naming-the-package-still-generates-all-of-it",
-    ],
-)
+    )
+}
+
+
+@pytest.mark.parametrize("layout", _LAYOUTS)
+@pytest.mark.parametrize("case_name", list(_GENERATED))
 def test_reached_dependency_value_object_generates_and_imports(
     tmp_path: Path, layout: str, case_name: str
 ) -> None:
@@ -290,6 +295,7 @@ def test_reached_dependency_value_object_generates_and_imports(
         text=True,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
+    _GENERATED[case_name]()
 
 
 def test_reached_dependency_value_object_excluded_by_scope_stops_generation(
@@ -304,3 +310,4 @@ def test_reached_dependency_value_object_excluded_by_scope_stops_generation(
         assert part in err, f"expected {part!r} in stderr:\n{err}"
     out_dir = tmp_path / "gen"
     assert not out_dir.exists() or not list(out_dir.rglob("*.py"))
+    prove_case(f"dependency-conformance/cases#{case['name']}")

@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import java.nio.file.Path
+import com.metaobjects.testsupport.Proof
 
 class PlacesKtxTest {
 
@@ -59,5 +60,6 @@ class PlacesKtxTest {
         assertEquals(expectedPlaces, actual.places())
         assertEquals(expectedArrows, actual.arrows())
         assertEquals(actual, loader.root.screenMap())
+        Proof.proveCase("screen-map-conformance/expected")
     }
 }

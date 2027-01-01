@@ -193,7 +193,7 @@ open class KotlinReportExportGenerator : MultiFileDirectGeneratorBase<MetaObject
             )
             w.line(
                 "fun cells(row: $shortName): List<$x.Cell> = ",
-                KotlinWriter.call("listOf", *fields.map { f -> "$x.${cellFactory(f)}(row.${f.name})" }.toTypedArray()),
+                KotlinWriter.call("listOf", *fields.map { f -> "$x.${cellFactory(f)}(row.${KotlinNaming.propertyIdent(f.name)})" }.toTypedArray()),
             )
             w.blank()
             w.doc("The rows as RFC 4180 CSV bytes (UTF-8).")
@@ -260,7 +260,7 @@ open class KotlinReportExportGenerator : MultiFileDirectGeneratorBase<MetaObject
             w.doc("One row's cells in wire form.")
             w.line(
                 "fun cells(row: $rowType): List<$x.Cell> = ",
-                KotlinWriter.call("listOf", *fields.map { f -> "$x.${cellFactory(f)}(row.${f.name})" }.toTypedArray()),
+                KotlinWriter.call("listOf", *fields.map { f -> "$x.${cellFactory(f)}(row.${KotlinNaming.propertyIdent(f.name)})" }.toTypedArray()),
             )
             w.blank()
             w.doc("The rows as RFC 4180 CSV bytes (UTF-8).")

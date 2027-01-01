@@ -150,5 +150,6 @@ public class RulesCheckConformanceTests
         Assert.Equal(wanted, actual);
 
         Assert.Equal(CanonicalJson(doc.RootElement.GetProperty("summary")), SummaryJson(result.Summary));
+        Proof.File(caseDir);
     }
 }

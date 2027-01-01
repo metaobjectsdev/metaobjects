@@ -9,6 +9,7 @@ from metaobjects.runtime.object_manager_db import ObjectManagerDb
 
 from .mysql_container import MySqlInfo
 from .mysql_container import connect as mysql_connect
+from tests.proof import prove_case
 
 _MODEL = """
 { "metadata.root": { "package": "likelive", "children": [
@@ -31,3 +32,4 @@ def test_like_underscore_matches_one_multi_byte_character(mysql_empty: MySqlInfo
         cur.close()
         om = ObjectManagerDb(load_string(_MODEL).root, MySqlDriver(conn))
         assert [r["label"] for r in om.find_many("Tag", {"label": {"like": "n_"}})] == ["né"]
+    prove_case("own/mysql-runtime")

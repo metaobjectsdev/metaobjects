@@ -24,6 +24,7 @@ import { makeScratchDir, removeTree } from "../src/scratch-dir.js";
 import { fieldBounds } from "../src/templates/zod-validators.js";
 import { COMPILE_TEST_TIMEOUT_MS } from "./compile-timeout.js";
 import { ajvOver } from "./contract/contract-validators.js";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 setDefaultTimeout(COMPILE_TEST_TIMEOUT_MS);
 
@@ -379,6 +380,7 @@ describe("what is written", () => {
       const date = await generate(await load(model), [plainContracts()], { layout, timestampMode: "date" });
       expect(compile(date.out, Object.keys(date.files))).toEqual([]);
     }
+    proveCase("own/plain-contracts");
   });
 
   test("every import is of a generated file", () => {

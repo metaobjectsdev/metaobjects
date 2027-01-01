@@ -14,6 +14,7 @@ import pytest
 
 from metaobjects.errors import ErrorCode, ParseError
 from metaobjects.scope import compile_scope, matches_scope
+from tests.proof import prove_case
 
 _CORPUS = (
     Path(__file__).resolve().parents[4]
@@ -48,6 +49,7 @@ def test_scope_conformance_case(case: dict) -> None:
         with pytest.raises(ParseError) as excinfo:
             compile_scope(include, exclude)
         assert excinfo.value.code == ErrorCode.ERR_SCOPE_PATTERN_INVALID
+        prove_case(f"scope-conformance/cases#{case['name']}")
         return
 
     compiled = compile_scope(include, exclude)
@@ -57,6 +59,7 @@ def test_scope_conformance_case(case: dict) -> None:
             f"case {case['name']!r}: matches_scope({fqn!r}, ...) expected "
             f"{entry['matches']!r}"
         )
+    prove_case(f"scope-conformance/cases#{case['name']}")
 
 
 def test_scope_pattern_does_not_match_a_trailing_newline() -> None:

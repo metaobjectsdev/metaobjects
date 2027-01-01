@@ -2,6 +2,7 @@
 // TypeScript reference: what `meta verify --templates` reports about each prompt's
 // `@responseRef`. Every port that ships a template gate runs this same file.
 import { afterAll, describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -44,6 +45,7 @@ describe("response-verify-conformance", () => {
         .filter((t) => t.type === TYPE_TEMPLATE)
         .flatMap((t) => responseFindings(t).map((f) => ({ template: t.name, ...f })));
       expect(got.sort(order)).toEqual([...c.expect].sort(order));
+      proveCase(`response-verify-conformance/cases#${c.name}`);
     });
   }
 });

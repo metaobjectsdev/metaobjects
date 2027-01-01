@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -49,6 +50,8 @@ import static org.junit.Assert.assertTrue;
  * other ports' copies of this test.
  */
 public class RulesInertTest extends SharedRegistryTestBase {
+    private static final Runnable PROOF = Proof.proveTogether("codegen-noop/rules", 10);
+
 
     @Rule
     public TemporaryFolder tempFolder = new TemporaryFolder();
@@ -136,6 +139,7 @@ public class RulesInertTest extends SharedRegistryTestBase {
         for (MetaData child : load("without").getRoot().getChildren(MetaData.class, true)) {
             assertFalse("without-model declares an api", "api".equals(child.getType()));
         }
+        PROOF.run();
     }
 
     @Test
@@ -154,6 +158,7 @@ public class RulesInertTest extends SharedRegistryTestBase {
             }
         }
         assertTrue(String.join("\n", leaks), leaks.isEmpty());
+        PROOF.run();
     }
 
     @Test
@@ -162,6 +167,7 @@ public class RulesInertTest extends SharedRegistryTestBase {
         GeneratorInfo info = GeneratorRegistry.list().get(DocsSiteInert.GENERATOR);
         List<String> problems = DocsSiteInert.check(emit("without", List.of(info)), emit("with", List.of(info)), Set.of("api", "transition"));
         assertTrue(String.join("\n", problems), problems.isEmpty());
+        PROOF.run();
     }
 
     @Test
@@ -176,6 +182,7 @@ public class RulesInertTest extends SharedRegistryTestBase {
             assertTrue(tier + ": only " + expected.size() + " files - the suite barely ran", expected.size() >= 3);
             assertSame(tier.toString(), expected, emit("with", suite));
         }
+        PROOF.run();
     }
 
     /** The api docs surface: every unit page, the index and the agent page. */
@@ -197,6 +204,7 @@ public class RulesInertTest extends SharedRegistryTestBase {
         Map<String, String> expected = apiDocs("without");
         assertTrue("only " + expected.size() + " pages - the docs barely ran", expected.size() >= 3);
         assertSame("api docs", expected, apiDocs("with"));
+        PROOF.run();
     }
 
     // 1.4.0: an api.eventing and an api.batch are not commands or queries, and nothing is generated from them.
@@ -208,6 +216,7 @@ public class RulesInertTest extends SharedRegistryTestBase {
             if ("api".equals(child.getType())) subTypes.add(child.getSubType());
         }
         assertEquals(List.of("operational", "eventing", "batch"), subTypes);
+        PROOF.run();
     }
 
     @Test
@@ -225,6 +234,7 @@ public class RulesInertTest extends SharedRegistryTestBase {
             }
         }
         assertTrue(String.join("\n", leaks), leaks.isEmpty());
+        PROOF.run();
     }
 
     @Test
@@ -232,6 +242,7 @@ public class RulesInertTest extends SharedRegistryTestBase {
         GeneratorInfo info = GeneratorRegistry.list().get(DocsSiteInert.GENERATOR);
         List<String> problems = DocsSiteInert.check(emit("with", List.of(info)), emit("with-delivery", List.of(info)), Set.of("api"));
         assertTrue(String.join("\n", problems), problems.isEmpty());
+        PROOF.run();
     }
 
     @Test
@@ -245,10 +256,12 @@ public class RulesInertTest extends SharedRegistryTestBase {
             assertFalse(tier + " threw: " + expected.get(THREW), expected.containsKey(THREW));
             assertSame(tier.toString(), expected, emit("with-delivery", suite));
         }
+        PROOF.run();
     }
 
     @Test
     public void theApiReferenceIsIdenticalWithTheDeliveryApis() throws Exception {
         assertSame("api docs", apiDocs("with"), apiDocs("with-delivery"));
+        PROOF.run();
     }
 }

@@ -7,6 +7,7 @@
 // per scenario.
 
 import { describe, expect, test } from "bun:test";
+import { proveFile } from "@metaobjectsdev/conformance/proof";
 import { API_LANES, laneLabel } from "../src/api-lane.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -105,6 +106,7 @@ for (const lane of API_LANES) for (const layout of OUTPUT_LAYOUTS) describe(`api
           }
           assertResponse(scenario.name, req, res.status, body);
         }
+        proveFile(scenario.sourcePath);
       } finally {
         if (server) await server.close();
         await pg.stop();
@@ -136,6 +138,7 @@ async function runScenario(scenario: ApiScenario, server: GeneratedSecretFieldsS
     assertResponse(scenario.name, req, res.status, body);
     contractCheck(req, res.status, bodyText);
   }
+  proveFile(scenario.sourcePath);
 }
 
 /** A credential is never read over HTTP, so prove the write was ignored on the stored rows. */

@@ -4,6 +4,9 @@
 //! Runs every case strictly and checks `identities` and `witnessKeyCollisions` against
 //! `expected.json`.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -151,5 +154,6 @@ fn all_requirement_test_identity_conformance_cases_match() {
             expected["collisions"],
             "{name}: collisions mismatch"
         );
+        proof::prove(&format!("requirement-test-identity-conformance/{name}"));
     }
 }

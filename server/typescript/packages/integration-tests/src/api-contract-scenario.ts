@@ -8,6 +8,7 @@
 // expectations.
 
 import { readFileSync, readdirSync } from "node:fs";
+import { proveFile } from "@metaobjectsdev/conformance/proof";
 import { join } from "node:path";
 import { load as yamlLoad } from "js-yaml";
 import { xmlInfosetEqual } from "./xml-infoset.ts";
@@ -175,6 +176,7 @@ export async function runScenario(
       }
     }
   }
+  proveFile(scenario.sourcePath);
 }
 
 /**

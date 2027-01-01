@@ -43,6 +43,7 @@
 // the served report's list hook. Everything else is byte-identical.
 
 import { describe, test, expect, beforeAll } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { mkdtempSync, mkdirSync, copyFileSync, rmSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
@@ -283,11 +284,18 @@ function expectOpenApiAddsOnlyTheServedReport(before: string, after: string): vo
   for (const name of SOURCELESS_REPORTS) expect(after).not.toContain(name);
 }
 
+/** One shared case that every test of this file asserts: one per code generator, and 22 more. */
+const proved = proveTogether(
+  "codegen-noop/reporting",
+  Object.values(composeCatalog()).filter((e) => e.layer !== "docs").length + 22,
+);
+
 describe("FR-044 a sourceless report is inert; a served report emits exactly its read-only files", () => {
   test("the with-model really carries the vocabulary (else every check below is vacuous)", () => {
     const reports = withReporting.objects().filter((o) => o.subType === OBJECT_SUBTYPE_REPORT);
     expect(reports.map((o) => o.name).sort()).toEqual(["DailyRevenue", "ProgramCatalogue", "ProgramEngagement", "StoreTotals"]);
     expect(withoutReporting.objects().some((o) => o.subType === OBJECT_SUBTYPE_REPORT)).toBe(false);
+    proved();
   });
 
   const catalog = composeCatalog();
@@ -298,6 +306,7 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
     for (const name of [...Object.keys(ADDED_FOR_WITH), "barrel", ...UI_TIER]) {
       expect(Object.keys(catalog)).toContain(name);
     }
+    proved();
   });
 
   // The documentation generators document every report, served or not, so they do not add
@@ -312,6 +321,7 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
       if ("<threw>" in expected) {
         // Cannot run from a bare model (pinned by name below): the same throw both ways.
         expect(actual).toEqual(expected);
+        proved();
         return;
       }
       expectOnlyAdds(expected, actual, ADDED_FOR_WITH[name] ?? ADDED_ON_SQLITE[name] ?? [], [OPENAPI_DOC, SECURITY_SUITE, SCHEMA_MODULE, ...(SERVICE_GROWS[name] ?? [])]);
@@ -347,6 +357,7 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
       } else if (BARREL in expected) {
         expect(actual[BARREL]).toBe(expected[BARREL]!);
       }
+      proved();
     });
   }
 
@@ -363,6 +374,7 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
         expect(Object.keys(actual).some((p) => p.includes("Program"))).toBe(true);
       }
       expect(Object.keys(actual).filter((p) => p.includes("StoreTotals"))).toEqual([]);
+      proved();
     });
   }
 
@@ -371,6 +383,7 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
 
     test("a model without the vocabulary gets no file, and no error", async () => {
       expect(await emit(withoutReporting, [cubeModel()])).toEqual({});
+      proved();
     });
 
     test("the model with it gets exactly the cubes Table A names, nothing from the reports' own names", async () => {
@@ -379,12 +392,14 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
       for (const name of SOURCELESS_REPORTS) {
         expect(Object.values(actual).filter((text) => text.includes(name))).toEqual([]);
       }
+      proved();
     });
 
     test("the served report is a rollup on its @from cube; the sourceless reports are not", async () => {
       const purchase = (await emit(withReporting, [cubeModel()]))[`${OUT}/model/cubes/Purchase.yml`]!;
       expect(purchase).toContain("pre_aggregations:\n      - name: StoreTotals\n        type: rollup");
       expect(purchase.match(/type: rollup/g)).toHaveLength(1);
+      proved();
     });
 
     test("the join-target cube holds only the key and the members a @via reads, and is not public", async () => {
@@ -392,6 +407,7 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
       expect(program).toContain("public: false");
       expect(program.match(/^      - name: /gm)).toHaveLength(3); // id, title, createdAt
       expect(program).not.toContain("measures:");
+      proved();
     });
 
     test("the defaulted ratio is written with its @default, whichever report lists it", async () => {
@@ -403,12 +419,14 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
           "        sql: 'COALESCE(CAST({daysEngaged} AS NUMERIC) / NULLIF({starters}, 0), 0)'\n" +
           "        type: number\n",
       );
+      proved();
     });
 
     test("a report leaves one trace: the name of the served report, once, in its @from cube", async () => {
       const actual = await emit(withReporting, [cubeModel()]);
       const traces = Object.entries(actual).map(([path, text]) => [path, text.split("StoreTotals").length - 1] as const);
       expect(traces.filter(([, n]) => n > 0)).toEqual([[`${OUT}/model/cubes/Purchase.yml`, 1]]);
+      proved();
     });
   });
 
@@ -421,6 +439,7 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
     const without = await emit(withoutReporting, [prismaSchemaFile({ filter: onlySourceless })]);
     const withSourceless = await emit(withReporting, [prismaSchemaFile({ filter: onlySourceless })]);
     expect(withSourceless).toEqual(without);
+    proved();
   });
 
   test("exactly these generators cannot run from a bare model — the list may only shrink", async () => {
@@ -433,6 +452,7 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
     }
     // audit-events: the `audit` library's table and the services it hooks are in neither model.
     expect(threw.sort()).toEqual(["audit-events", "shared-model"]);
+    proved();
   });
 
   test("every runnable generator in ONE run adds exactly the Table E list (barrels see the whole suite)", async () => {
@@ -473,6 +493,7 @@ describe("FR-044 a sourceless report is inert; a served report emits exactly its
     // In the full suite the barrel re-exports the report's modules.
     expect(actual[BARREL]).toContain("StoreTotals");
     expect(expected[BARREL]).not.toContain("StoreTotals");
+    proved();
   });
 });
 
@@ -503,6 +524,7 @@ describe("FR-044 a selection of only reports", () => {
     const result = await run([...SOURCELESS_REPORTS], allGenerators().filter((g) => g.name !== "names"));
     expect(result.files).toEqual([]);
     expect(result.warnings.some((w) => w.startsWith("No entities to generate") && w.includes("object.report"))).toBe(true);
+    proved();
   });
 
   test("only sourceless reports, with the names generator: their names files, beside the whole-model files", async () => {
@@ -513,6 +535,7 @@ describe("FR-044 a selection of only reports", () => {
     // No file of an object the run did not name.
     expect(names.filter((n) => /Program\b|Purchase|StoreTotals|WorkoutEvent/.test(n))).toEqual([]);
     expect(result.warnings.some((w) => w.startsWith("No entities to generate"))).toBe(false);
+    proved();
   });
 
   test("a served report among them generates, and only for itself", async () => {
@@ -528,6 +551,7 @@ describe("FR-044 a selection of only reports", () => {
     // A report is never an entity of its own to cube: its rollup rides with its @from cube,
     // and a selection that names no entity with the vocabulary writes no cube file.
     expect(names.filter((n) => n.endsWith(".yml"))).toEqual([]);
+    proved();
   });
 
   test("a selection that matches an entity with the vocabulary writes that cube and the cubes it reaches", async () => {
@@ -535,6 +559,7 @@ describe("FR-044 a selection of only reports", () => {
     const cubes = result.files.map((f) => f.path.split(sep).join("/")).filter((p) => p.endsWith(".yml"));
     // Purchase's own, and Program's (a @via on Purchase adds members to it); not WorkoutEvent's.
     expect(cubes.map((p) => p.slice(p.lastIndexOf("/") + 1)).sort()).toEqual(["Program.yml", "Purchase.yml"]);
+    proved();
   });
 });
 
@@ -563,6 +588,7 @@ describe("FR-044 a sourceless report is inert in migrate; a view-backed report p
       fromEmptyWithout.changes.filter((c) => c.kind !== "create-view"),
     );
     expect(fromEmptyWith.changes.filter((c) => c.kind === "create-view")).toHaveLength(1);
+    proved();
   });
 });
 
@@ -619,6 +645,7 @@ export default defineConfig({
     const expected = await docsOutput("without");
     const actual = await docsOutput("with");
     expect(actual).toEqual(expected);
+    proved();
   });
 
   /** The GenContext `meta gen` builds, with a full generator suite wired: the Hono
@@ -683,6 +710,7 @@ export default defineConfig({
       }
       expect({ path, content: after }).toEqual({ path, content: before });
     }
+    proved();
   });
 
   test("the agent surface differs only by the schema page's v_store_totals view, with the UI tier wired", async () => {
@@ -738,5 +766,6 @@ export default defineConfig({
     expect(section).toContain("no form, grid or detail view");
     expect(uiActual.replace(`\n## ${section}`, "").replace(/\n+$/, "\n")).toBe(expected[uiPage]!);
     for (const name of SOURCELESS_REPORTS) expect(uiActual).not.toContain(name);
+    proved();
   });
 });

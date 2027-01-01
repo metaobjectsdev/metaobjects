@@ -8,6 +8,7 @@ import java.nio.file.Path
 import kotlin.io.path.readText
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
 
 /**
  * Cross-port inheritance conformance (Kotlin). Loads the shared fixture
@@ -51,5 +52,6 @@ class KotlinInheritanceConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        Proof.proveCase("codegen-conformance/inheritance")
     }
 }

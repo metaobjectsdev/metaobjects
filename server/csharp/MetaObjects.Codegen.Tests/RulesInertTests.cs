@@ -18,6 +18,12 @@ namespace MetaObjects.Codegen.Tests;
 
 public class RulesInertTests
 {
+    // Lazy: the row counts read statics declared further down.
+    private static readonly Lazy<Action> ProvenOnce = new(() =>
+        Proof.Together("codegen-noop/rules", 6 + ((System.Collections.IEnumerable)GeneratorNames()).Cast<object>().Count() + ((System.Collections.IEnumerable)DeliveryGeneratorNames()).Cast<object>().Count()));
+
+    private static void Proven() => ProvenOnce.Value();
+
     private static string Model(string variant) =>
         Path.Combine(CorpusPaths.RepoRoot(), "fixtures", "codegen-noop", "rules", variant, "meta.purchasing.json");
 
@@ -114,6 +120,7 @@ public class RulesInertTests
         Assert.Equal(1, Count(with, TYPE_BINDING));
         foreach (var type in new[] { TYPE_TRANSITION, TYPE_API, TYPE_OPERATION, TYPE_BINDING })
             Assert.Equal(0, Count(without, type));
+        Proven();
     }
 
     [Theory]
@@ -122,6 +129,7 @@ public class RulesInertTests
     {
         var entry = GeneratorRegistry.Entries[name];
         AssertSame(Emit(Load("without"), [Build(entry)]), Emit(Load("with"), [Build(entry)]), name);
+        Proven();
     }
 
     [Fact]
@@ -135,6 +143,7 @@ public class RulesInertTests
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
         Assert.Equal(new List<string> { SharedModelTestSupport.Name }, threw);
+        Proven();
     }
 
     [Fact]
@@ -149,6 +158,7 @@ public class RulesInertTests
         Assert.False(actual.ContainsKey("<threw>"), actual.GetValueOrDefault("<threw>"));
         Assert.True(expected.Count > 10, $"only {expected.Count} files — the suite barely ran");
         AssertSame(expected, actual, "one run");
+        Proven();
     }
 
     [Fact]
@@ -159,6 +169,7 @@ public class RulesInertTests
         Assert.Contains("api-docs", GeneratorRegistry.Entries.Keys);
         var files = Emit(Load("with"), [Build(GeneratorRegistry.Entries["api-docs"])]);
         Assert.Contains(files.Keys, k => k.StartsWith("api/", StringComparison.Ordinal));
+        Proven();
     }
 
     // 1.4.0 — api.eventing and api.batch (operation.event / .export / .import, binding.messaging / .file) are
@@ -182,6 +193,7 @@ public class RulesInertTests
         var kinds = Load("with-delivery").Root().Children()
             .Where(c => c.Type == TYPE_API).Select(c => c.SubType).OrderBy(k => k, StringComparer.Ordinal).ToList();
         Assert.Equal(new List<string> { "batch", "eventing", "operational" }, kinds);
+        Proven();
     }
 
     [Theory]
@@ -190,6 +202,7 @@ public class RulesInertTests
     {
         var entry = GeneratorRegistry.Entries[name];
         AssertSame(Emit(Load("with"), [Build(entry)]), Emit(Load("with-delivery"), [Build(entry)]), name);
+        Proven();
     }
 
     [Fact]
@@ -205,5 +218,6 @@ public class RulesInertTests
         Assert.False(actual.ContainsKey("<threw>"), actual.GetValueOrDefault("<threw>"));
         Assert.True(expected.Count > 10, $"only {expected.Count} files — the suite barely ran");
         AssertSame(expected, actual, "one run");
+        Proven();
     }
 }

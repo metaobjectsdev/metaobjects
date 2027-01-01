@@ -17,6 +17,7 @@ import com.metaobjects.loader.LoaderOptions;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.generator.util.HashManifest;
 import com.metaobjects.generator.util.OrphanSweep;
+import com.metaobjects.generator.util.PortGaps;
 import org.apache.maven.model.Plugin;
 import org.apache.maven.model.PluginExecution;
 import org.apache.maven.execution.MavenSession;
@@ -502,6 +503,7 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
         resolveProviders(projectClassLoader);
 
         MetaDataLoader loader = createLoader(projectClassLoader);
+        warnAboutMissingFeatures( loader, projectClassLoader );
 
         // ADR-0064: the metadata is loaded (the model key is made of it), and nothing has
         // rendered yet: decide from the model and the generator identity whether this run can
@@ -518,6 +520,29 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
         executeGenerators( loader, generatorImpls );
 
         finishWholeRun();
+    }
+
+    /**
+     * ADR-0078: warn about each setting and each word of the model that asks for something the
+     * generated language does not have. A project with a Kotlin generator generates Kotlin.
+     */
+    private void warnAboutMissingFeatures( MetaDataLoader loader, ClassLoader projectClassLoader ) {
+        if ( getGenerators() == null || getGenerators().isEmpty() ) return;
+        PortGaps gaps = PortGaps.JAVA;
+        for ( GeneratorParam g : getGenerators() ) {
+            try {
+                if ( PortGaps.of(projectClassLoader.loadClass(g.getClassname())) == PortGaps.KOTLIN ) {
+                    gaps = PortGaps.KOTLIN;
+                }
+            } catch ( ClassNotFoundException | LinkageError e ) {
+                // buildGenerators reports a generator that cannot be loaded.
+            }
+        }
+        Path project = resolveProjectConfigDir( getSourceDir() )
+                .orElse( getProjectBaseDir().toPath() );
+        Map<String, String> settings = gaps.settingWarnings( project );
+        settings.values().forEach( getLog()::warn );
+        gaps.wordWarnings( loader ).forEach( getLog()::warn );
     }
 
     // ---------------------------------------------------------------------------------
@@ -1122,51 +1147,30 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
             sourceDir = null;
         }
 
-        // An unknown <library> name is a HARD failure naming the ones this version ships,
-        // not a silent skip. `LibrarySources` skips deliberately for a programmatic caller
-        // — asking for a package a given version does not ship should not stop that caller
-        // loading its own metadata — but a name typed into a pom is a mistake worth failing
-        // on: skipped, it resurfaces later as ERR_UNRESOLVED_SUPER pointing at the module's
-        // OWN metadata, which is the wrong place to send someone looking. Same line the TS
-        // and Python config readers draw, in the same place.
-        List<String> libraries = loaderConfig.getLibraries();
-        if (libraries != null && !libraries.isEmpty()) {
-            // knownTokens(), NOT knownPackages(): a selection is layer-granular
-            // ("iam/db"), and knownPackages() answers with the LIBRARY names ([ai, iam]).
-            // Validating against the latter rejected the very selection the TS and Python
-            // configs carry, and printed a list the user could not act on. knownTokens()
-            // is the set a selection is actually drawn from — its javadoc has said "what a
-            // config error prints" since layers landed; this is the caller it never had.
-            List<String> available = com.metaobjects.library.LibrarySources.knownTokens();
-            List<String> unknown = new ArrayList<>();
-            for (String lib : libraries) {
-                if (!available.contains(lib)) unknown.add(lib);
-            }
-            if (!unknown.isEmpty()) {
-                // A MetaDataException, matching `failOnLoaderErrors` just below: this method
-                // is not declared to throw the checked Maven type, and both failures are the
-                // same kind of thing — the model this goal was asked to load cannot be.
-                throw new MetaDataException(
-                    "<loader><libraries> names unknown package(s) " + unknown
-                        + "; available: " + available);
-            }
-        }
+        // Read the project's .metaobjects/config.json once: libraries, dependencies, physical
+        // naming (ADR-0058), wire form (ADR-0019 Amendment 2), enum defaults, and api/rules/migrate
+        // blocks all flow from this single resolution point for every Maven goal.
+        java.util.Optional<Path> configDir = resolveProjectConfigDir(srcDir);
+        java.util.Optional<com.metaobjects.config.NeutralConfig> projectConfig =
+                configDir.flatMap(com.metaobjects.config.NeutralConfig::read);
+
+        // Combine <loader><libraries> from pom.xml and `libraries` from .metaobjects/config.json,
+        // each token once. Unknown tokens from either file fail with ERR_UNKNOWN_LIBRARY naming
+        // the file, the unknown token(s), and LibrarySources.knownTokens().
+        List<String> libraries = resolveLibraries(projectConfig);
 
         // FR-023: the project's metadata dependencies. Read at EVERY rung of the ladder above
         // (the pom's <sourceDir>/<sources> only changes where the project's own FILES come from),
         // from the directory holding its `.metaobjects/` folder; the committed snapshot loads first.
         com.metaobjects.config.DependencySet dependencies = com.metaobjects.config.DependencySet.resolve(
-                resolveProjectConfigDir(srcDir).orElse(getProjectBaseDir().toPath().toAbsolutePath().normalize()));
+                configDir.orElse(getProjectBaseDir().toPath().toAbsolutePath().normalize()));
 
         MavenLoaderConfiguration.configure(configurable, sourceDir, projectClassLoader,
                                          sources, referenceSources, libraries, dependencies, loaderArgs(strict));
 
         MetaDataLoader loader = configurable.getLoader();
 
-        // The project's config file, read once: physical naming (ADR-0058), the wire form
-        // (ADR-0019 Amendment 2), the enum defaults and the api/rules/migrate blocks, set on the
-        // loaded root so every resolver downstream of this load reads the one setting.
-        com.metaobjects.config.ProjectSettings.apply(loader.getRoot(), resolveProjectConfig(srcDir));
+        com.metaobjects.config.ProjectSettings.apply(loader.getRoot(), projectConfig);
 
         getLog().info("MetaData Mojo > Create Loader: " + loader.toString());
 
@@ -1177,6 +1181,31 @@ public abstract class AbstractMetaDataMojo extends AbstractMojo
         failOnLoaderErrors(loader);
 
         return loader;
+    }
+
+    /**
+     * Resolve the module's library tokens from both {@code <loader><libraries>} in {@code pom.xml}
+     * and {@code libraries} in {@code .metaobjects/config.json}, validating each and returning the
+     * deduplicated union (each library once). Returns an empty list when neither is set.
+     */
+    protected List<String> resolveLibraries(java.util.Optional<com.metaobjects.config.NeutralConfig> projectConfig) {
+        List<String> pomLibraries = loaderConfig.getLibraries();
+        if (pomLibraries != null && !pomLibraries.isEmpty()) {
+            String pomOrigin = (project != null && project.getFile() != null)
+                    ? project.getFile() + " (<loader><libraries>)"
+                    : "<loader><libraries> in pom.xml";
+            com.metaobjects.library.LibrarySources.validateTokens(pomLibraries, pomOrigin);
+        }
+        List<String> configLibraries = projectConfig
+                .map(com.metaobjects.config.NeutralConfig::getLibraries)
+                .orElse(List.of());
+        if ((pomLibraries == null || pomLibraries.isEmpty()) && configLibraries.isEmpty()) {
+            return List.of();
+        }
+        LinkedHashSet<String> merged = new LinkedHashSet<>();
+        if (pomLibraries != null) merged.addAll(pomLibraries);
+        merged.addAll(configLibraries);
+        return new ArrayList<>(merged);
     }
 
     /**

@@ -30,6 +30,8 @@ public class DefaultExpressionConformanceTests
     private static readonly JsonElement Expected =
         JsonDocument.Parse(File.ReadAllText(Path.Combine(CorpusDir, "expected.json"))).RootElement;
 
+    private static readonly Action Proven = Proof.Together("default-expression-conformance/expected", 4);
+
     private static MetaRoot Load()
     {
         var result = new MetaDataLoader().Load(
@@ -41,8 +43,11 @@ public class DefaultExpressionConformanceTests
     private static MetaObject Sample(MetaRoot root) => root.Objects().Single(o => o.Name == "Sample");
 
     [Fact]
-    public void The_list_is_the_shared_one() =>
+    public void The_list_is_the_shared_one()
+    {
         Assert.Equal(Expected.GetProperty("spellings").EnumerateArray().Select(e => e.GetString()!), DatabaseDefault.Spellings);
+        Proven();
+    }
 
     [Fact]
     public void Every_field_reads_as_the_corpus_says()
@@ -57,6 +62,7 @@ public class DefaultExpressionConformanceTests
             Assert.Equal((name, plain.ValueKind == JsonValueKind.Null ? null : plain.ToString()), (name, DatabaseDefault.Plain(field)?.ToString()));
             Assert.Equal((name, row.GetProperty("startingValue").GetBoolean()), (name, DatabaseDefault.HasStartingValue(field)));
         }
+        Proven();
     }
 
     [Fact]
@@ -67,6 +73,7 @@ public class DefaultExpressionConformanceTests
         Assert.Null(Start("nowCall"));
         Assert.Null(Start("randomUuid"));
         Assert.Equal("Untitled()", Start("titleLooksLikeACall"));
+        Proven();
     }
 
     [Fact]
@@ -79,5 +86,6 @@ public class DefaultExpressionConformanceTests
         Assert.Equal(
             Expected.GetProperty("advisories").EnumerateArray().Select(a => a.GetProperty("message").GetString()!),
             findings.Select(f => f.Message));
+        Proven();
     }
 }

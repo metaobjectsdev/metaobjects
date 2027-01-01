@@ -22,6 +22,7 @@ from . import api_contract_assertions
 from .generated_report_app import LaneModel, build_generated_report_app
 from .mysql_container import MySqlInfo
 from .report_lane import ENGINES, ReportLane, open_lane
+from tests.proof import prove_scenario
 
 _CORPUS = next(
     p / "fixtures" / "api-contract-conformance" / "duration"
@@ -91,3 +92,4 @@ def test_duration_scenario(lane: _Lane, name: str, scenario: dict[str, Any]) -> 
             status=response.status_code,
             body=parsed,
         )
+    prove_scenario(name, _CORPUS / "scenarios")

@@ -68,12 +68,14 @@ public class ReferenceSourceConformanceTests
             if (c.ExpectLoadError is not null)
             {
                 Assert.Contains(load.Errors, e => e.Code.ToString() == c.ExpectLoadError);
+                Proof.Case($"reference-source-conformance/cases#{name}");
                 return;
             }
             Assert.Empty(load.Errors);
             // EXHAUSTIVE over the loaded top-level objects: the reference predicate is true for exactly these.
             var got = load.Root.Objects().Where(o => load.Root.IsReference(o)).Select(o => o.ResolutionKey()).OrderBy(x => x, StringComparer.Ordinal).ToList();
             Assert.Equal(c.ExpectReference!.OrderBy(x => x, StringComparer.Ordinal).ToList(), got);
+            Proof.Case($"reference-source-conformance/cases#{name}");
         }
         finally
         {

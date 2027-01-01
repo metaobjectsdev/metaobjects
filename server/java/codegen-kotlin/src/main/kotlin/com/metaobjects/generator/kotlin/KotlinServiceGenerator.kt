@@ -58,11 +58,12 @@ open class KotlinServiceGenerator : FileEmittingGenerator() {
     protected var timersOn: Boolean = false
 
     override fun generate(loader: MetaDataLoader): List<EmittedFile> {
+        clearWarnings()
         TenancyRefusal.refuseDataAccess(this, loader)
         timersOn = TimersSettings.of(loader.root).generate()
         val guardRequired = ApiSettings.of(loader.root).isGuardRequired
         val opPackages = TreeMap<String, OperationWalk.Package>()
-        for (pkg in OperationWalk.packagesOf(loader.root)) {
+        for (pkg in OperationWalk.packagesOf(loader.root, this::warn)) {
             opPackages[pkg.pkg()] = pkg
         }
         val crudByPackage: Map<String, Set<String>> = if (guardRequired) {

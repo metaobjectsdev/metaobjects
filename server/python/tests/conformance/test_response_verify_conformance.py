@@ -16,6 +16,7 @@ from metaobjects.cli import main
 from metaobjects import MetaDataLoader
 from metaobjects.response_verify import response_findings
 from metaobjects.shared.base_types import TYPE_TEMPLATE
+from tests.proof import prove_case
 
 _CORPUS = (
     Path(__file__).resolve().parents[4]
@@ -56,6 +57,7 @@ def test_response_verify_conformance(case: dict, tmp_path: Path) -> None:
         for f in response_findings(root, t)
     ]
     assert sorted(got, key=_key) == sorted(case["expect"], key=_key)
+    prove_case(f"response-verify-conformance/cases#{case['name']}")
 
 
 def _gate(case_name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> tuple[int, str]:

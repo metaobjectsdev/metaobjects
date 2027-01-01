@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { validateCommand } from "../src/commands/validate.js";
 import { parseValidateArgs } from "../src/lib/args.js";
 import { JsonPositions } from "../src/lib/json-positions.js";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 // Inside the package, so a project's config resolves the workspace's own packages (see init.test.ts).
 const TMP_ROOT = join(import.meta.dirname, "fixtures", "__tmp__");
@@ -76,6 +77,7 @@ describe("one document", () => {
     expect(lines[0]).toMatch(/^in\.json:2: title: .+/);
     expect(lines[1]).toMatch(/^in\.json:3: state: .+/);
     expect(lines[2]).toMatch(/^in\.json:6: lines\[1\]\.count: .+/);
+    proveCase("own/validate-document");
   });
 
   test("text that is not JSON exits 1 with the line it stops at", async () => {

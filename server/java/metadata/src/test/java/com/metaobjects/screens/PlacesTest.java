@@ -22,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -88,6 +89,7 @@ public class PlacesTest {
         ScreenMap actual = ScreenMaps.screenMap(loader.getRoot());
         assertEquals(expectedPlaces, actual.places());
         assertEquals(expectedArrows, actual.arrows());
+        Proof.proveCase("screen-map-conformance/expected");
     }
 
     @Test

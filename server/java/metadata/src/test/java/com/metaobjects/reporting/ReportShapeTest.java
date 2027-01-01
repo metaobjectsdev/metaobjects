@@ -34,6 +34,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.stream.Collectors;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -144,6 +145,7 @@ public class ReportShapeTest extends SharedRegistryTestBase {
     public void canonicalShapesByteMatchTheCommittedArtifact() throws IOException {
         String expected = Files.readString(corpusDir().resolve("report-shapes.json"), StandardCharsets.UTF_8);
         assertEquals(expected, shapesJson(canonical));
+        Proof.proveCase("persistence-conformance/report-shapes");
     }
 
     // ---------------------------------------------------------------------------

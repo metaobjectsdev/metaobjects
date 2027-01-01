@@ -11,6 +11,7 @@
 // assertion runner, so a contract drift in either surfaces here.
 
 import { describe, test } from "bun:test";
+import { proveFile } from "@metaobjectsdev/conformance/proof";
 import { API_LANES, laneLabel } from "../src/api-lane.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -83,4 +84,5 @@ async function runScenario(scenario: ApiScenario, server: Lane, check?: Contract
     assertResponse(scenario.name, req, res.status, body);
     check?.(req, res.status, bodyText);
   }
+  proveFile(scenario.sourcePath);
 }

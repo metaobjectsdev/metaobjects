@@ -1,0 +1,53 @@
+{
+  "metadata.root": {
+    "package": "acme::app",
+    "children": [
+      {
+        "object.value": {
+          "name": "Pong",
+          "children": [
+            { "field.string": { "name": "at", "@required": true } }
+          ]
+        }
+      },
+      {
+        "api.operational": {
+          "name": "OwnApi",
+          "children": [
+            {
+              "operation.query": {
+                "name": "ping",
+                "@outputRef": "Pong",
+                "@public": true,
+                "children": [
+                  { "binding.rest": { "name": "http", "@method": "GET", "@path": "/ping" } }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "system.software": {
+          "name": "MyApp",
+          "children": [
+            {
+              "role.service": {
+                "name": "webRole",
+                "children": [
+                  { "grant.api": { "name": "callOwn", "@api": "OwnApi" } }
+                ]
+              }
+            },
+            {
+              "app.service": {
+                "name": "web",
+                "@runsAs": "webRole"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -34,6 +34,7 @@ from metaobjects.requirement_check import (
 )
 from metaobjects.requirement_results import read_junit_results
 from metaobjects.shared.base_types import TYPE_METADATA, TYPE_REQUIREMENT
+from tests.proof import prove_case
 
 
 class _EstateLinksProvider(Provider):
@@ -276,3 +277,4 @@ def test_fixture(name: str, tmp_path: Path) -> None:
     assert actual == wanted
 
     assert _summary_dict(summarise_requirements(result.root, scan)) == expected["summary"]
+    prove_case(f"requirement-check-conformance/{name}")

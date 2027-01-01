@@ -1,0 +1,28 @@
+{
+  "metadata.root": {
+    "package": "acme::app",
+    "children": [
+      {
+        "system.software": {
+          "name": "MyApp",
+          "children": [
+            {
+              "role.service": {
+                "name": "webRole",
+                "children": [
+                  { "grant.api": { "name": "callVendor", "@api": "vendor::chat::VendorChatApi" } }
+                ]
+              }
+            },
+            {
+              "app.service": {
+                "name": "web",
+                "@runsAs": "webRole"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

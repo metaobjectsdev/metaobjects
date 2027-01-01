@@ -6,6 +6,7 @@
 // config is read by the real project-config reader.
 
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
@@ -93,9 +94,12 @@ describe("ADR-0073 a project that does not switch the row check on is unchanged"
   test("only the `with` project carries the setting (else every check below is vacuous)", () => {
     expect([without.apiGuard, withSetting.apiGuard]).toEqual(["required", "required"]);
     expect([without.apiRowCheck, explicitOff.apiRowCheck, withSetting.apiRowCheck]).toEqual([undefined, "off", "on"]);
+    proved();
   });
 
-  for (const [name, entry] of Object.entries(composeCatalog())) {
+  const generators = Object.entries(composeCatalog());
+  const proved = proveTogether("codegen-noop/row-check", generators.length + 1);
+  for (const [name, entry] of generators) {
     test(`generator "${name}"`, async () => {
       const absent = await emit(without, entry.factory());
       const off = await emit(explicitOff, entry.factory());
@@ -107,16 +111,19 @@ describe("ADR-0073 a project that does not switch the row check on is unchanged"
       if (REFUSED.has(name)) {
         expect("files" in absent).toBe(true);
         expect("refused" in on ? on.refused : "it wrote files").toContain("api.rowCheck");
+        proved();
         return;
       }
       if (!("files" in absent) || !("files" in on)) {
         // It refuses this model for a reason of its own, the same one either way.
         expect(on).toEqual(absent);
+        proved();
         return;
       }
       const every = [...new Set([...Object.keys(absent.files), ...Object.keys(on.files)])].sort();
       const moved = every.filter((p) => absent.files[p] !== on.files[p]);
       expect(moved).toEqual([...(MOVED[name] ?? [])]);
+      proved();
     });
   }
 });

@@ -69,20 +69,25 @@ held_units() { # <release>
 
 is_held() { grep -Fxq -e "$1" <<<"$2"; } # <unit> <the held units>
 
+# Whether app.env sets every variable the app cannot start without.
+has_variables() {
+  local name absent=()
+  [ "${#REQUIRED[@]}" -gt 0 ] || return 0
+  [ -f "$dir/app.env" ] || { say "$dir/app.env does not exist. On the host, make the directory (install -d $dir), then write that file, mode 600, with the variables README.md lists" >&2; return 1; }
+  for name in "${REQUIRED[@]}"; do grep -q "^$name=" "$dir/app.env" || absent+=("$name"); done
+  [ "${#absent[@]}" -eq 0 ] || { say "$dir/app.env does not set ${absent[*]}" >&2; return 1; }
+}
+
 # Everything that can be known to be missing before a build starts.
 check() {
-  local tool name file mode absent=()
+  local tool name file mode
   for tool in "${TOOLS[@]}"; do command -v "$tool" >/dev/null || stop "the host has no $tool"; done
   if [ "$SCOPE" = user ]; then
     systemctl show-environment >/dev/null 2>&1 || stop "the account's service manager is not running: log in, or run loginctl enable-linger $(id -un)"
     [ -e "/var/lib/systemd/linger/$(id -un)" ] || say "note: these units stop when $(id -un) logs out; loginctl enable-linger $(id -un) keeps them" >&2
   fi
   [ -z "$RUN_AS" ] || id "$RUN_AS" >/dev/null 2>&1 || stop "the host has no account $RUN_AS"
-  if [ "${#REQUIRED[@]}" -gt 0 ]; then
-    [ -f "$dir/app.env" ] || stop "$dir/app.env does not exist. On the host, make the directory (install -d $dir), then write that file, mode 600, with the variables README.md lists"
-    for name in "${REQUIRED[@]}"; do grep -q "^$name=" "$dir/app.env" || absent+=("$name"); done
-    [ "${#absent[@]}" -eq 0 ] || stop "$dir/app.env does not set ${absent[*]}"
-  fi
+  has_variables || exit 1
   for name in "${BACKUPS[@]}"; do
     [ -f "${dir%/*}/$name/backup.sh" ] || stop "${dir%/*}/$name/backup.sh does not exist: run the provision.sh of database $name first"
   done
@@ -97,15 +102,26 @@ check() {
 }
 
 # Installs a release's units, points current at it and starts it; removes the units only the other release has.
+# What can be known to be missing is looked at first: until "touched" is set, no unit and no mark has changed.
+touched="" leaving=""
 start_release() { # <release> <the release it replaces, or nothing>
-  local from="$releases/$1/.release/units" other="$releases/$2/.release/units" unit name held left=()
-  held="$(held_units "$1")"
+  local from="$releases/$1/.release/units" other="$releases/$2/.release/units" unit name held image left=()
+  touched=""
+  held="$(held_units "$1")" || return 1
+  [ -d "$from" ] && [ -r "$releases/$1/.release/health" ] || { say "$releases/$1 is not a whole release" >&2; return 1; }
+  mkdir -p "$units" || return 1
+  has_variables || return 1
+  image="$(record_of "$1" RELEASE_IMAGE)"
+  [ -z "$image" ] || docker image inspect "$image" >/dev/null 2>&1 || docker pull --quiet "$image" >/dev/null ||
+    { say "the image $image is not on the host and cannot be fetched" >&2; return 1; }
+  remember "$1"
+  touched=1
   # It is good again only when it has passed its health checks.
   rm -f "$releases/$1/.release/passed" || return 1
   leave "$1" || return 1
+  [ -z "$leaving" ] || leave "$leaving" || return 1
   started_at="$(date +%s)"
   touch "$releases/$1/.release" || return 1
-  mkdir -p "$units" || return 1
   for unit in "$from"/*; do install -m 644 "$unit" "$units/" || return 1; done
   if [ -n "$2" ]; then
     for unit in "$other"/*; do
@@ -198,12 +214,14 @@ wait_for() { # <unit> <seconds> <url, cmd ..., or ->
   done
 }
 
+unchecked="" # the units with a check that a pause held back from it
 healthy() { # <release>
   local unit timeout url held
+  unchecked=""
   held="$(held_units "$1")"
   while read -r unit timeout url; do
     case "$unit" in "#"*) continue ;; esac
-    if is_held "$unit" "$held"; then continue; fi
+    if is_held "$unit" "$held"; then unchecked="$unchecked${unchecked:+ }$unit"; continue; fi
     wait_for "$unit" "$timeout" "$url" || return 1
   done < "$releases/$1/.release/health"
 }
@@ -241,7 +259,30 @@ good() { [ -f "$releases/$1/.release/passed" ] && [ ! -f "$releases/$1/.release/
 leave() { [ ! -d "$releases/$1/.release" ] || touch "$releases/$1/.release/left"; } # <release>
 # A release deployed before there was a rollback.sh has neither file: the running one and the one it replaced passed.
 adopt() { [ -z "$1" ] || [ ! -d "$releases/$1/.release" ] || [ -f "$releases/$1/.release/left" ] || passed "$1"; } # <release>
-start_healthy() { start_release "$1" "$2" && healthy "$1" && passed "$1"; } # <release> <the release it replaces, or nothing>
+# What a release was before a start or a new copy of it took its marks: good, left (it passed, and a rollback left it), or nothing.
+declare -A marks=()
+remember() { # <release>
+  [ -z "${marks[$1]+set}" ] || return 0
+  marks[$1]=""
+  if good "$1"; then marks[$1]=good; elif [ -f "$releases/$1/.release/passed" ]; then marks[$1]=left; fi
+}
+restore() { # <release>
+  case "${marks[$1]}" in
+    good) passed "$1" ;;
+    left) touch "$releases/$1/.release/passed" && leave "$1" ;;
+  esac
+}
+# A release that a pause held back from a check is as good as it was before: only its checks make it good.
+start_healthy() { # <release> <the release it replaces, or nothing>
+  start_release "$1" "$2" && healthy "$1" || return 1
+  if [ -z "$unchecked" ]; then passed "$1"; else restore "$1"; fi
+}
+# How a release that start_healthy started runs.
+runs() { # <release>
+  if [ -z "$unchecked" ]; then printf 'and passed its health checks.'; return; fi
+  printf 'but a pause holds %s, so it was not checked.' "$unchecked"
+  good "$1" || printf ' It is not kept as good, so nothing goes back to it by itself: after bash control.sh resume, deploy it once more.'
+}
 
 # One a line, the last deployed first: when, and its directory's name.
 kept_releases() {
@@ -255,6 +296,15 @@ kept_releases() {
     at="$(record_of "$sha" RELEASE_DEPLOYED)"
     printf '%s %s\n' "${at:--}" "$sha"
   done | sort -r
+}
+
+newest_good() { # <a release it is not, or nothing>
+  local at sha
+  while read -r at sha; do
+    if [ -z "$sha" ] || [ "$sha" = "$1" ] || ! good "$sha"; then continue; fi
+    printf '%s' "$sha"
+    return
+  done <<<"$(kept_releases)"
 }
 
 kept() {
@@ -301,9 +351,10 @@ rollback() { # <commit, version or image tag, or nothing for the newest good rel
   if [ "$goal" = "$current" ]; then
     say "$(title "$goal") is the current release: starting it again"
     if start_healthy "$goal" ""; then
-      say "release $(title "$goal") is running and passed its health checks."
+      say "release $(title "$goal") is running $(runs "$goal")"
       return 0
     fi
+    [ -n "$touched" ] || stop "release $(title "$goal") cannot be started again, for the reason above, so nothing was changed."
     explain "$goal"
     stop "release $(title "$goal") was started again and is not healthy. $(older_note "$goal")"
   fi
@@ -311,14 +362,15 @@ rollback() { # <commit, version or image tag, or nothing for the newest good rel
   # What this goes away from is not chosen by itself again: the running release, and the newer ones once the way back is healthy.
   local before=""
   [ ! -f "$releases/$current/.release/passed" ] || before=" To start the one that ran before: bash rollback.sh ${current:0:12}"
-  leave "$current"
+  leaving="$current"
   if ! start_healthy "$goal" "$current"; then
+    [ -n "$touched" ] || stop "THE ROLLBACK STOPPED before it started anything: release $(title "$goal") cannot be started, for the reason above, so nothing was changed: try again when that is put right."
     explain "$goal"
     stop "THE ROLLBACK FAILED: release $(title "$goal") is installed and is not healthy. $(older_note "$goal")$before"
   fi
   for sha in ${newer[@]+"${newer[@]}"}; do leave "$sha"; done
   if [ -n "$next" ]; then ln -sfn "releases/$next" "$dir/previous"; else rm -f "$dir/previous"; fi
-  say "rolled back: release $(title "$goal") is running and passed its health checks. $(older_note "$goal")"
+  say "rolled back: release $(title "$goal") is running $(runs "$goal") $(older_note "$goal")"
 }
 
 # Keeps $KEEP releases: the running one, the one it replaced, and the newest of the others.
@@ -344,7 +396,7 @@ prune() {
 }
 
 activate() { # <release> <where its files were copied, or -, when it is the running one>
-  local sha="$1" staging="$2" previous migration="$NAME-migrate@.service" unit name
+  local sha="$1" staging="$2" previous goal next migration="$NAME-migrate@.service" unit name
   exec 9> "$dir/.lock"
   flock -n 9 || stop "another deployment of this app, or its control.sh, is at work"
   previous="$(release_at current)"
@@ -354,6 +406,9 @@ activate() { # <release> <where its files were copied, or -, when it is the runn
       rm -rf "$staging" # another deployment got here first; never write into the running release
     else
       if [ "$SCOPE" = system ]; then chmod -R a+rX,go-w "$staging"; fi
+      remember "$sha"
+      [ -z "${marks[$sha]}" ] || [ "$(record_of "$sha" RELEASE_IMAGE)" = "$(record_of "${staging##*/}" RELEASE_IMAGE)" ] || marks[$sha]=""
+      touch "$staging/.release/left"
       rm -rf "${releases:?}/$sha"
       mv -T "$staging" "$releases/$sha"
     fi
@@ -381,13 +436,14 @@ activate() { # <release> <where its files were copied, or -, when it is the runn
   printf 'RELEASE_DEPLOYED=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$releases/$sha/.release/release.env"
   say "starting release $sha"
   local was_good=""
-  if [ -n "$previous" ] && [ -f "$releases/$previous/.release/passed" ]; then was_good=1; fi
+  if [ -n "$previous" ] && good "$previous"; then was_good=1; fi
   if start_healthy "$sha" "$([ "$sha" = "$previous" ] || printf '%s' "$previous")"; then
     [ -z "$was_good" ] || [ "$sha" = "$previous" ] || ln -sfn "releases/$previous" "$dir/previous"
     prune
-    say "release $sha is running"
+    say "release $sha is running$([ -z "$unchecked" ] || printf ', %s' "$(runs "$sha")")"
     return 0
   fi
+  [ -n "$touched" ] || stop "release $sha cannot be started, for the reason above. The running release (${previous:-none}) was not touched."
   explain "$sha"
   if [ -z "$previous" ]; then
     for unit in "$releases/$sha/.release/units"/*; do
@@ -399,13 +455,22 @@ activate() { # <release> <where its files were copied, or -, when it is the runn
     rm -f "$dir/current"
     stop "release $sha failed and was stopped. It was the first, so there is nothing to roll back to."
   fi
-  [ "$sha" != "$previous" ] || stop "release $sha failed. It was already the running release, so there is nothing to roll back to: deploy another commit."
-  say "release $sha failed: rolling back to $previous. $ROLLBACK_NOTE" >&2
-  if start_healthy "$previous" "$sha"; then
-    stop "rolled back: release $previous is running again. The failed release is kept in $releases/$sha. $(older_note "$previous")"
+  [ "$sha" != "$previous" ] || [ -z "$was_good" ] || stop "release $sha failed. It was already the running release, so there is nothing to roll back to: deploy another commit."
+  # The one it replaced may never have passed: deployed during a pause, it was not checked.
+  goal="$previous"
+  [ -n "$was_good" ] || goal="$(newest_good "")"
+  [ -n "$goal" ] || stop "release $sha failed. No earlier release that passed its health checks is kept, so there is nothing to go back to. What was started stays."
+  say "release $sha failed: rolling back to $goal. $ROLLBACK_NOTE" >&2
+  if start_healthy "$goal" "$sha"; then
+    if [ "$goal" != "$previous" ]; then
+      next="$(newest_good "$goal")"
+      if [ -n "$next" ]; then ln -sfn "releases/$next" "$dir/previous"; else rm -f "$dir/previous"; fi
+    fi
+    stop "rolled back: release $goal is running again$([ -z "$unchecked" ] && printf . || printf ', %s' "$(runs "$goal")") The failed release is kept in $releases/$sha. $(older_note "$goal")"
   fi
-  explain "$previous"
-  stop "THE ROLLBACK FAILED TOO: release $previous is installed and is not healthy. $(older_note "$previous")"
+  [ -n "$touched" ] || stop "THE ROLLBACK STOPPED TOO: release $goal cannot be started, for the reason above. What was started of $sha stays."
+  explain "$goal"
+  stop "THE ROLLBACK FAILED TOO: release $goal is installed and is not healthy. $(older_note "$goal")"
 }
 
 # ---- What control.sh asks for ----

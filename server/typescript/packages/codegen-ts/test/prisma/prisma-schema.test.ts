@@ -24,6 +24,7 @@ import {
   PrismaSchemaError,
 } from "../../src/prisma/prisma-errors.js";
 import { makeScratchDir, removeTree } from "../../src/scratch-dir.js";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 const UPDATE = process.env.UPDATE_GOLDEN === "1";
 const SHOP = join(import.meta.dir, "fixtures", "shop", "metaobjects", "meta.shop.json");
@@ -117,6 +118,7 @@ describe("prisma-schema — what the schema says", () => {
     const displayName = customer.fields.find((f) => f.name === "displayName")!;
     expect(displayName.attributes).toContain('@map("display_name")');
     expect(displayName.optional).toBe(true);
+    proveCase("own/prisma-schema");
   });
 
   test("an enum is a String with its membership in the checks file, never a Prisma enum", async () => {

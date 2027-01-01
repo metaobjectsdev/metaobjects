@@ -24,6 +24,7 @@ public sealed class ApiContractSecretFieldsConformanceTest
         await server.ApplySeedAsync();
         await RunAsync(scenario, server.BaseUrl);
         await AssertStoredSecretsUntouchedAsync(pg.ConnectionString);
+        Proof.File(scenarioPath);
     }
 
     // Behavioural proof of write-denial, read straight from the database (not through the API):

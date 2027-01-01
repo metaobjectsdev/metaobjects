@@ -7,6 +7,11 @@ This pack's own changelog (ADR-0069). Its versions are its own; they never move 
 
 - **The pack is `stable`** ([Stability labels](../../docs/features/stability-labels.md)). Nothing else changes: no vocabulary, no generated output.
 - The version moves with the other deployment packs, which require `>=0.2.0 <0.3.0`.
+- **New: a start script that gets an app's own keys.** `renderStartScript()` writes `load-keys.sh` for a platform pack: it asks
+  Infisical or a private file for the app's keys, stops the start when the store is silent or a required key is missing, and becomes the app's
+  command. `checkedCommand()` writes the check for a platform that holds the keys itself. See [an app that gets its own keys](../../docs/features/deployments.md#an-app-that-gets-its-own-keys).
+- **Two `infisical` stores may use the same environment name in two projects.** Only two stores that are one place, the same project and environment, are refused.
+  `.keys-axi.toml` has one table for each name: the default store's, else the first, with a comment that names the other.
 
 ## [0.1.0] (preview)
 

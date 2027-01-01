@@ -1,5 +1,6 @@
 package com.metaobjects.integration.api;
 
+import com.metaobjects.testsupport.Proof;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.metaobjects.generator.spring.SpringControllerGenerator;
 import com.metaobjects.generator.spring.SpringDtoGenerator;
@@ -379,6 +380,7 @@ final class RequestKeyFiltersGeneratedApiContractConformanceTest {
                 Object parsed = TomcatHost.parseBody(MAPPER, res.body());
                 ApiContractAssertions.assertResponse(scenario.name(), req, res.status(), parsed);
             }
+            Proof.proveFile(Path.of(scenario.sourcePath()));
         });
     }
 }

@@ -15,6 +15,7 @@
   <description>Idiomatic Kotlin facade over the Java ObjectManagerDB engine.</description>
 
   <properties>
+    <mo.proof.language>kotlin</mo.proof.language>
     <kotlin.version>2.0.21</kotlin.version>
     <maven.compiler.release>21</maven.compiler.release>
   </properties>

@@ -65,5 +65,6 @@ public class InheritanceConformanceTests
 
         // The inherited required + max-length constraints flatten too.
         Assert.Contains("[MaxLength(80)]", product.Content);
+        Proof.Case("codegen-conformance/inheritance");
     }
 }

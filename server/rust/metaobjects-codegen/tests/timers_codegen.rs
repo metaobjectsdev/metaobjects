@@ -7,6 +7,8 @@
 //! - Ejected copies of `repository`, `service`, and `service-routes` still compile.
 
 mod common;
+#[path = "../../test-support/proof.rs"]
+mod proof;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -269,6 +271,7 @@ fn timers_enabled_wires_routes_services_and_stores_with_single_layer_timing() {
     assert_formatted(&ws);
     assert_builds(&ws, "timers-on");
     let _ = run_probe(&ws);
+    proof::prove("own/timers-data-access");
 }
 
 #[test]

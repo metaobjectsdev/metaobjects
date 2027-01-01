@@ -97,6 +97,7 @@ public sealed class DocsPageConformanceTests
         Assert.Equal(expectedPages.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList(), written.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList());
         foreach (var (path, content) in expectedPages)
             Assert.True(content == written[path], $"bytes differ for {path}");
+        Proof.File(caseDir);
     }
 
     // SubDir names the directory the agent pages land in, in place of agent/, as TypeScript's

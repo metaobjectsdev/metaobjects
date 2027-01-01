@@ -124,6 +124,7 @@ public sealed class DocsViewConformanceTests
             File.WriteAllText(Path.Combine(scratch, name + ".json"), actual);
         Assert.True(expected == actual,
             $"{name}: docs view differs from expected.json (set DOCS_VIEW_ACTUAL_DIR to write what this port builds)");
+        Proof.File(dir);
     }
 
     [Fact]

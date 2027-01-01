@@ -31,6 +31,7 @@ import { isTphReadNullTolerant } from "../src/templates/zod-validators.js";
 import { flatSurfaceFields } from "../src/flattened.js";
 import { renderAgentUiPage } from "../src/generators/agent-ui-page.js";
 import { removeTree } from "../src/scratch-dir.js";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 const META = JSON.stringify({
   "metadata.root": { package: "acme", children: [
@@ -98,6 +99,7 @@ describe("flattened storage: generated Drizzle columns match migrate's expected 
       // The issue's defect: a single jsonb column named for the field.
       expect(table).not.toContain('"ship_to"');
       expect(table).not.toMatch(/jsonb\(/);
+      proveCase("own/flattened-columns");
     });
   }
 });

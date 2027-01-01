@@ -24,6 +24,7 @@ from metaobjects.shared_model import (
     build_shared_model,
     render_shared_model_files,
 )
+from tests.proof import prove_case
 
 _CORPUS_DIR = Path(__file__).resolve().parents[4] / "fixtures" / "shared-model-conformance"
 _CASES = json.loads((_CORPUS_DIR / "cases.json").read_text())["cases"]
@@ -79,6 +80,7 @@ def test_published_artifact_and_manifest_bytes(case: dict) -> None:
     assert files.manifest[1] == expected_manifest
     manifest = json.loads(files.manifest[1])
     assert manifest["integrity"] == "sha256-" + hashlib.sha256(files.artifact[1].encode()).hexdigest()
+    prove_case(f"shared-model-conformance/cases#{case['name']}")
 
 
 @pytest.mark.parametrize("case", _REFUSED, ids=[c["name"] for c in _REFUSED])
@@ -91,3 +93,4 @@ def test_refusals(case: dict) -> None:
         assert [
             {"referrer": r, "target": t} for r, t in raised.value.pairs
         ] == expected["pairs"]
+    prove_case(f"shared-model-conformance/cases#{case['name']}")

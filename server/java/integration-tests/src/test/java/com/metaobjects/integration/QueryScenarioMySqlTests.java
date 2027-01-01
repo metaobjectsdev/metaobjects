@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assumptions.abort;
@@ -66,5 +67,6 @@ final class QueryScenarioMySqlTests {
         String deferralReason = Scenarios.DEFERRED.get(name);
         if (deferralReason != null) abort(deferralReason);
         assertDoesNotThrow(() -> QueryScenarioRunner.run(scenario, mysql, CORPUS.resolve("canonical"), ScenarioEngine.MYSQL));
+        Proof.proveFile(Path.of(scenario.sourcePath()));
     }
 }

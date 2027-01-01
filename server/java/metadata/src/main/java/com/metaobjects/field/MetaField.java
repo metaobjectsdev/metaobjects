@@ -1333,7 +1333,7 @@ public abstract class MetaField<T> extends MetaData  implements DataTypeAware<T>
                 "field",                    // Target type
                 "*",                        // Any subtype
                 "*",                        // Any field name
-                "^[a-zA-Z][a-zA-Z0-9_]*$",  // Identifier pattern
+                "^[a-zA-Z_][a-zA-Z0-9_]*$", // Identifier pattern
                 false                       // Don't allow null (required)
             ));
             log.debug("Registered cross-cutting field constraints using consolidated registry");

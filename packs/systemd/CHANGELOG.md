@@ -2,6 +2,17 @@
 
 This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
 
+## [Unreleased]
+
+- **New: scripts of your own around the database change.** The app's settings `beforeMigrate` and `afterMigrate` name scripts of your repository.
+  `deploy.sh` runs them in that order, with the app's own variables and keys. One that fails stops the deployment, and the message says which one it was
+  and whether the database has been changed. See [scripts around the database change](README.md#scripts-around-the-database-change).
+  A project that sets none of them gets the same files as before.
+- **New: going back stops when the database has moved on.** With `appliedMigrations` and `knownMigrations` set, `rollback.sh`, and `deploy.sh` after a failed
+  start, change nothing when the database has a change the older release does not know. They name it and say what can be done instead. After a failed start
+  the app then stays down, and the last line `deploy.sh` prints says so and names the command to run next.
+  See [undo looks at the database](README.md#undo-looks-at-the-database). A project that sets neither gets the same files as before.
+
 ## [0.2.0]
 
 - **The pack is `stable`** ([Stability labels](../../docs/features/stability-labels.md)). Spring Petclinic was deployed with it, updated and rolled back.
@@ -9,12 +20,35 @@ This pack's own changelog (ADR-0069). The root `CHANGELOG.md` records core only.
   it starts the newest release that passed its health checks, does not run now and that no rollback has left. It builds,
   copies and migrates nothing. The app's `README.md` says how to go back when the newer release changed a table.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+- **Going back only starts a release that was checked.** A release first deployed while `control.sh pause` holds a process with a check is not
+  kept as good, and `deploy.sh` says so: deploy it once more after `resume`. A release that was good before the pause stays good.
+  A release copied to the host again is not good until it has started: one whose backup or migration fails is never gone back to,
+  and one deployed again during a pause with another image was never checked.
+  When the release that a failed one replaced was never checked, `deploy.sh` goes back to the newest good one.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+- **A try to go back that stops before it starts anything changes nothing.** `rollback.sh` and `deploy.sh`'s own way back first
+  look for the variables in `app.env`, the release's image (fetched only when the host does not have it), the held units and the
+  release and units folders. When one is missing, no unit, mark or link changes, and the next try picks the right release.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
+- **Every command block in the READMEs pastes whole into bash and zsh**: what stood behind a command stands above the block.
+  **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 - **The first deployment says to make the app's directory.** The README has the command to run before `app.env` is written, and
   `deploy.sh` names it when the file is missing.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 - **A failed health check no longer fills the output** with the same log line many times.
   **Generated-output change — regenerate to pick it up; three-way merge preserves hand edits.**
 - **Requires `pack-delivery` 0.2** (`>=0.2.0 <0.3.0`). Upgrade the packs you use together.
+- **New: a service can get its app's own keys when it starts.** Set `"loadKeys": true` on the app: `app.env` then holds the login of
+  the key store and none of the app's keys, and a private file is handed over by systemd. See [an app that gets its own keys](../../docs/features/deployments.md#an-app-that-gets-its-own-keys).
+  A project that does not set it gets the same files as before.
+- **New: the units can say what until now took lines written by hand.** Settings of an app hand it private files (`loadCredentials`), lock it down
+  (`lockdown`, `protections`), limit its memory and its restarts (`memoryHigh`, `memoryMax`, `restartSeconds`, `restartLimitCount`, `restartLimitSeconds`),
+  start it after the machine's database (`startAfter`), repeat a job at an interval (`repeatEvery`, `repeatFirstAfter`) and make up a run missed while the
+  host was off (`catchUpMissed`). A value systemd would ignore or refuse is an error when you generate, and names the setting.
+  See [private files, protections, limits and timers](README.md#private-files-protections-limits-and-timers).
+  A project that sets none of them gets the same files as before.
+- **New: `systemdFiles({ write: "units" })`** writes the units of every app, services too, for a project that puts them on the host itself.
+  `workingDirectory` and `environmentFile` say where an app is that is not in a release directory of this pack's. See [only the units](README.md#only-the-units).
 
 ## [0.1.0] (preview)
 

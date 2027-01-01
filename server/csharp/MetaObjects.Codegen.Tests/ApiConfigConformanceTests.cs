@@ -59,6 +59,7 @@ public class ApiConfigConformanceTests
                 api.Pagination);
         var mode = c.GetProperty("unknownFields").GetString() == "drop" ? UnknownFieldsMode.Drop : UnknownFieldsMode.Reject;
         Assert.Equal(mode, api.UnknownFields);
+        Proof.Case($"api-contract-conformance/api-settings/config-blocks#{name}");
     }
 
     [Theory]

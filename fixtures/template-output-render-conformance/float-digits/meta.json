@@ -1,0 +1,23 @@
+{
+  "metadata.root": {
+    "package": "acme::ai",
+    "children": [
+      {
+        "object.value": {
+          "name": "Score",
+          "children": [
+            { "field.float": { "name": "value", "@required": true } }
+          ]
+        }
+      },
+      {
+        "template.prompt": {
+          "name": "ScorePrompt",
+          "@payloadRef": "Score",
+          "@textRef": "prompts/score",
+          "@format": "text"
+        }
+      }
+    ]
+  }
+}

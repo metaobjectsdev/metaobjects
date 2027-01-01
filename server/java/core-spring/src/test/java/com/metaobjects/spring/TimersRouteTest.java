@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -134,6 +135,7 @@ public class TimersRouteTest {
                 assertEquals(name + " 404 body parity",
                     unknown.getResponse().getContentAsString(StandardCharsets.UTF_8),
                     res.getResponse().getContentAsString(StandardCharsets.UTF_8));
+                Proof.proveCase("timers-endpoint-conformance/cases#" + name);
                 continue;
             }
 
@@ -162,6 +164,7 @@ public class TimersRouteTest {
             if (expect.has("error")) {
                 assertEquals(name + " error", expect.getAsJsonObject("error"), JsonParser.parseString(body).getAsJsonObject());
             }
+            Proof.proveCase("timers-endpoint-conformance/cases#" + name);
         }
     }
 

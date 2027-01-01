@@ -37,6 +37,7 @@ from metaobjects.render import (
     verify,
 )
 from metaobjects.render.renderer import RenderError, RenderRequest, render
+from tests.proof import prove_case
 
 _VERIFY_CODES = frozenset(
     {
@@ -102,6 +103,7 @@ def test_jinja_render(fixture_dir: Path) -> None:
         with pytest.raises(RenderError) as info:
             render(request)
         assert str(info.value) == error_path.read_text(encoding="utf-8").rstrip("\n")
+        prove_case(f"jinja-render-conformance/{fixture_dir.name}")
         return
     contains_path = fixture_dir / "expected-error-contains.txt"
     if contains_path.exists():
@@ -109,11 +111,13 @@ def test_jinja_render(fixture_dir: Path) -> None:
             render(request)
         for part in contains_path.read_text(encoding="utf-8").splitlines():
             assert part in str(info.value)
+        prove_case(f"jinja-render-conformance/{fixture_dir.name}")
         return
     expected = (fixture_dir / "expected.txt").read_text(encoding="utf-8")
     actual = render(request)
     assert actual == expected
     assert render(request) == actual  # determinism
+    prove_case(f"jinja-render-conformance/{fixture_dir.name}")
 
 
 def _normalized(findings: list[tuple[str, str]]) -> list[tuple[str, str]]:
@@ -141,3 +145,4 @@ def test_jinja_verify(fixture_dir: Path) -> None:
     assert _normalized([(e.code, e.path) for e in actual]) == _normalized(
         [(e["code"], e["path"]) for e in expected]
     )
+    prove_case(f"jinja-verify-conformance/{fixture_dir.name}")

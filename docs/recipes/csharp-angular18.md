@@ -252,14 +252,18 @@ or CLI flags). Emits:
 
 ## 6. Run commands
 
+Terminal 1 — backend (port 5000):
+
 ```bash
-# Terminal 1 — backend (port 5000)
 cd backend
 dotnet run
+```
 
-# Terminal 2 — frontend (port 4200)
+Terminal 2 — frontend (port 4200); `npm start` is equivalent to `ng serve --port 4200`:
+
+```bash
 cd frontend
-npm start   # equivalent to: ng serve --port 4200
+npm start
 ```
 
 Or chain them in a script (root `package.json` or a justfile):
@@ -275,13 +279,15 @@ Or chain them in a script (root `package.json` or a justfile):
 }
 ```
 
-For codegen on metadata change:
+For codegen on metadata change. The C# half (one-shot):
 
 ```bash
-# C# half (one-shot)
 cd backend && dotnet run --project ../tools/MetaObjects.Cli -- gen
+```
 
-# TS / Angular half (one-shot; re-run on metadata change)
+The TS / Angular half (one-shot; re-run on metadata change):
+
+```bash
 cd frontend && npx meta gen
 ```
 

@@ -88,6 +88,7 @@ public static class CodegenRunner
         TenancyRefusal.RefuseDataAccess(root, generators);
         config = PackageBindingResolver.WithDerivedHome(config, root);
         var warnings = new List<string>();
+        if (capture is null && config.ProjectRoot is not null) warnings.AddRange(PortGaps.SettingWarnings(config.ProjectRoot));
         // The files this run generates, keyed as the manifest keys them: what a generator reading the
         // run's output (the docs site) lists. A capture run keys each file by the real directory it
         // stands in for, so the drift gate renders what gen writes. Files this run does not render

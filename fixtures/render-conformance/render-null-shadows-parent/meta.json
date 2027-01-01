@@ -1,0 +1,4 @@
+{
+  "format": "text",
+  "note": "an inner field present with null hides an outer field of the same name for values, sections, and inverted sections; an absent inner field still falls through to the outer context; a dotted name whose first segment is null inside falls through as render-shadowed-dotted-prefix specifies, while a dotted name whose leaf is null inside hides the outer value"
+}

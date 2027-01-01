@@ -27,7 +27,7 @@
  * ── What it refuses ──────────────────────────────────────────────────────────
  *
  * Every check here is a way the tag could name a tree that lies about the release.
- * None of them reaches the network: what a registry actually holds is verified by
+ * None of them asks a registry: what one actually holds is verified by
  * `scripts/release-verify.mjs`, which is a different question (did it publish?) from
  * this one (does the tagged tree SAY what published?).
  */
@@ -37,6 +37,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mavenVersion } from "./maven-coordinate.mjs";
 import { ejectReleaseRefusalAt } from "./eject-release-gate.mjs";
+import { answersReleaseRefusalHere } from "./answers-release-gate.mjs";
 import { releaseBranchRefusal, newestNpmReleaseTag } from "./lib/release-branch.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -105,6 +106,14 @@ if (out("git rev-parse HEAD") !== out(`git rev-parse --verify --quiet origin/${b
   die(`HEAD is not origin/${branch} — push first; the deploy clones the REMOTE tag`);
 }
 ok(`on ${branch}, clean, synced with origin`);
+
+// ── 1b. every language has an answer for every feature ──────────────────────
+// One passing run compared all six languages with the one list of what each can do (ADR-0078),
+// on this commit or on the one its version commits follow. It asks GitHub, so it comes after
+// the checks that are free.
+const answersRefusal = answersReleaseRefusalHere(VERSION);
+if (answersRefusal !== null) die(answersRefusal);
+ok("answers: a full run compared all six languages");
 
 // ── 2. the tag is free ───────────────────────────────────────────────────────
 // Never move a tag. A moved tag silently changes what the website deploys, and any

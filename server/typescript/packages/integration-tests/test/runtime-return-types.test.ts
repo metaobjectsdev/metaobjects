@@ -40,6 +40,7 @@ import { pristineDefaultTypes } from "../src/pg-pristine-default-types.ts";
 import { pgPoolCloser } from "../src/pg-pool-close.ts";
 import { executeSql } from "../src/postgres-sql.ts";
 import { startPostgres } from "../src/postgres-container.ts";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 /** The project setting `"naming": { "columns": "literal" }` (ADR-0058), set where the
  *  project-aware load sets it: on the loaded root. */
@@ -123,5 +124,6 @@ describe("SP-D Unit 4 — runtime returns native types, not wire-strings", () =>
     } finally {
       await pg.stop();
     }
+    proveCase("own/object-manager");
   }, { timeout: 60_000 });
 });

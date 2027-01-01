@@ -14,6 +14,9 @@ import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
+
+private val xpkgRefsProof = Proof.proveTogether("codegen-conformance/xpkg-value-object-refs", 3)
 
 /**
  * fixtures/codegen-conformance/xpkg-value-object-refs/ (Kotlin lane). One generated file meets two
@@ -101,6 +104,7 @@ class XpkgValueObjectRefsConformanceTest {
     @Test
     fun `the packages stay apart and the two Notes are not a collision`() {
         OutputPackageCollisions.assertDistinct(loadDirectory("xpkg-vo-refs", fixtureInput()).metaObjects.toList())
+        xpkgRefsProof.run()
     }
 
     @Test
@@ -121,6 +125,7 @@ class XpkgValueObjectRefsConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        xpkgRefsProof.run()
     }
 
     @Test
@@ -134,5 +139,6 @@ class XpkgValueObjectRefsConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        xpkgRefsProof.run()
     }
 }

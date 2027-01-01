@@ -15,7 +15,7 @@ import {
 } from "@metaobjectsdev/metadata";
 import { resolveSnapshotStore, type Settings } from "@metaobjectsdev/sdk";
 import { relative, resolve, sep } from "node:path";
-import { READER_KEYS_AXI, readableKey, secretPlace, type SecretPlace } from "./secret-reader.js";
+import { READER_KEYS_AXI, fileKeyOf, fileKeysReadme, readableKey, secretPlace, type SecretPlace } from "./secret-reader.js";
 import { ownerOf } from "./stamp.js";
 
 /** How long one try to send may take, in seconds. */
@@ -72,11 +72,12 @@ export function snapshotStep(settings: Settings): SnapshotStep | undefined {
     throw new SnapshotServerError(`snapshotServer.key is "${server.key}": give the name the token is kept under, one a shell can read (letters, digits and _) and the scripts do not use themselves`);
   }
   const keysAxi = place.reader === READER_KEYS_AXI;
+  const file = fileKeysReadme([place])[0];
   return {
     address,
     summary: `sends the metadata snapshot to ${address} (a failure here is a warning, never a failed deployment)`,
-    needs: keysAxi ? "to send the snapshot, meta, keys-axi and curl" : `to send the snapshot, meta, curl and ${server.key} in the environment`,
-    neededTools: `\`meta\` (from the project's \`node_modules\` or the path), ${keysAxi ? "`keys-axi` with an identity that may read the token, and `curl`" : `\`curl\`, and the server's token in the environment variable \`${server.key}\``}`,
+    needs: keysAxi ? "to send the snapshot, meta, keys-axi and curl" : `to send the snapshot, meta, curl and ${server.key} in ${file === undefined ? "the environment" : `the private file of store ${place.store}`}`,
+    neededTools: `\`meta\` (from the project's \`node_modules\` or the path), ${keysAxi ? "`keys-axi` with an identity that may read the token, and `curl`" : file !== undefined ? `\`curl\`, and the server's token, ${file}` : `\`curl\`, and the server's token in the environment variable \`${server.key}\``}`,
     definition: definition(address, loopback, place),
     calls: ({ root, deployed, environment, commit, version, refusal }) =>
       [...new Set(deployed.map(topLevelNodeOf))].filter((n) => n.type === TYPE_SYSTEM).map((system) => `send_snapshot ${[root, word(system.name), word(ownerOf(system)?.name ?? ""), word(environment.resolutionKey()), commit, version, ...(refusal === undefined ? [] : [refusal])].join(" ")} || true`),
@@ -161,7 +162,7 @@ send_snapshot() (
     dir="$(dirname "$dir")"
   done
   [ -n "$meta" ] || meta="$(command -v meta)" || not_sent "the meta command is not installed"
-  command -v curl >/dev/null || not_sent "curl is not installed"${keysAxi?.found ?? ""}
+  command -v curl >/dev/null || not_sent "curl is not installed"${keysAxi?.found ?? fileKeyOf(place, "not_sent").map((l) => `\n${l === "" ? "" : `  ${l}`}`).join("")}
   work="$(mktemp -d)" || not_sent "no temporary directory could be made"
   trap 'rm -rf "$work"' EXIT
 
@@ -185,7 +186,7 @@ send_snapshot() (
     token="\${!1}"
     unset "$1"
     case "$token" in
-      "") echo "snapshot: its token ${keysAxi === undefined ? `${key} is not set in the environment` : "is empty or is not in the store"}"; exit ;;
+      "") echo "snapshot: its token ${keysAxi === undefined ? `${key} is not ${place.reader !== READER_KEYS_AXI && place.file !== undefined ? "in the private file of its store" : "set in the environment"}` : "is empty or is not in the store"}"; exit ;;
       *[!A-Za-z0-9._~+/=-]*) echo "snapshot: its token holds a character a bearer token cannot have"; exit ;;
     esac
     for try in ${Array.from({ length: SNAPSHOT_RETRIES + 1 }, (_, i) => i).join(" ")}; do

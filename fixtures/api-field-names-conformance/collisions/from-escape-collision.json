@@ -1,0 +1,16 @@
+{
+  "metadata.root": {
+    "package": "acme::collision",
+    "children": [
+      {
+        "object.value": {
+          "name": "PythonKeywordCollision",
+          "children": [
+            { "field.string": { "name": "from" } },
+            { "field.string": { "name": "from_" } }
+          ]
+        }
+      }
+    ]
+  }
+}

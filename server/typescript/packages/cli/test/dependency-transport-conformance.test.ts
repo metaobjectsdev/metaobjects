@@ -8,6 +8,7 @@
 // this runner executes the transport arm; every port then loads the snapshot
 // (the `cases.json` arm, which carries npm and python cases too).
 import { afterAll, describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { spawnSync } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -124,12 +125,14 @@ describe("dependency conformance — the transport arm", () => {
         await expect(planSync(configDir, cfg.dependencies, undefined, [], env)).rejects.toMatchObject({
           code: c.expectError,
         });
+        proveCase(`dependency-conformance/transport-cases#${c.name}`);
         return;
       }
       const plan = await planSync(configDir, cfg.dependencies, undefined, [], env);
       await applySync(configDir, plan, { dryRun: false });
       const written = JSON.parse(await readFile(join(configDir, DEFAULT_METAOBJECTS_DIR, LOCK_FILE), "utf8"));
       expect(written).toEqual(c.expectLock);
+      proveCase(`dependency-conformance/transport-cases#${c.name}`);
     });
   }
 });

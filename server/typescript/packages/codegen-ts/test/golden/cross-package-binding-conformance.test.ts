@@ -9,6 +9,7 @@
 // before the root `Customer`), so a short-name lookup or a re-resolve in `acme` binds it.
 
 import { describe, test, expect } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join, dirname, relative } from "node:path";
 import {
@@ -86,6 +87,7 @@ function tableOf(obj: MetaObject): string | undefined {
 }
 
 describe("cross-package binding conformance (TS)", () => {
+  const proved = proveTogether("codegen-conformance/cross-package-binding", 3);
   test("every identity.reference binds the object the decision table names", async () => {
     const root = await loadFixture();
     for (const [key, expected] of Object.entries(table.references)) {
@@ -94,6 +96,7 @@ describe("cross-package binding conformance (TS)", () => {
       expect(ref, key).toBeDefined();
       expect(refTarget(ref!, IDENTITY_REFERENCE_ATTR_REFERENCES)?.resolutionKey(), key).toBe(expected);
     }
+    proved();
   });
 
   test("the relation map binds every relationship's target, junction, tables and join fields", async () => {
@@ -116,6 +119,7 @@ describe("cross-package binding conformance (TS)", () => {
         expect(entry!.targetJoinField, key).toBe(row.targetJoinField);
       }
     }
+    proved();
   });
 
   test("generated modules import the bound target's module, never the wrong same-named one", async () => {
@@ -165,5 +169,6 @@ describe("cross-package binding conformance (TS)", () => {
     const order = files[join("acme", "Order.ts")]!;
     expect(order).toContain('from "../Customer"');
     expect(order).not.toContain('from "./Customer"');
+    proved();
   });
 });

@@ -4,6 +4,7 @@
 // The fixture is fixtures/codegen-noop/append-only/ (`without/meta.ledger.json` vs `with/meta.ledger.json`).
 
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
@@ -94,9 +95,12 @@ describe("ADR-0074 @appendOnly on object.entity", () => {
     expect(isAppendOnly(without.findObject("acme::ledger::Entry")!, without)).toBe(false);
     expect(isAppendOnly(withWord.findObject("acme::ledger::Entry")!, withWord)).toBe(true);
     expect(isAppendOnly(withWord.findObject("acme::ledger::Note")!, withWord)).toBe(false);
+    proved();
   });
 
-  for (const [name, entry] of Object.entries(composeCatalog())) {
+  const generators = Object.entries(composeCatalog());
+  const proved = proveTogether("codegen-noop/append-only", generators.length + 2);
+  for (const [name, entry] of generators) {
     test(`generator "${name}"`, async () => {
       const off = await emit(without, entry.factory());
       const on = await emit(withWord, entry.factory());
@@ -104,11 +108,13 @@ describe("ADR-0074 @appendOnly on object.entity", () => {
       if (REFUSED.has(name)) {
         expect("files" in off).toBe(true);
         expect("refused" in on ? on.refused : "it wrote files").toContain("@appendOnly");
+        proved();
         return;
       }
       if (!("files" in off) || !("files" in on)) {
         // It refuses this model for a reason of its own, the same one either way.
         expect(on).toEqual(off);
+        proved();
         return;
       }
       const every = [...new Set([...Object.keys(off.files), ...Object.keys(on.files)])].sort();
@@ -121,10 +127,12 @@ describe("ADR-0074 @appendOnly on object.entity", () => {
         const text = source.replace(/\/\*\*[\s\S]*?\*\//g, "");
         expect({ path, write: WRITES.exec(`${path}\n${text}`)?.[0] }).toEqual({ path, write: undefined });
       }
+      proved();
     });
   }
 
   test("migrate's expected schema is the same with and without it", () => {
     expect(buildExpectedSchema(withWord, { dialect: "postgres" })).toEqual(buildExpectedSchema(without, { dialect: "postgres" }));
+    proved();
   });
 });

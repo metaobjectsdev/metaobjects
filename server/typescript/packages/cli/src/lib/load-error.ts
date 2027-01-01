@@ -1,4 +1,5 @@
 import type { LoaderError } from "@metaobjectsdev/metadata";
+import { isUnexpectedRuntimeFault, UNEXPECTED_FAULT_NOTICE } from "./unexpected-fault.js";
 
 /** Standard prefix for metadata load failures, shared across CLI commands. */
 export const FAILED_TO_LOAD_METADATA = "failed to load metadata";
@@ -89,4 +90,5 @@ export function reportLoadError(
   const report = describeLoadError(err);
   log.error(`${prefix}: ${report.text}`);
   for (const s of report.suggestions ?? []) log.error(`  ${s}`);
+  if (isUnexpectedRuntimeFault(err)) log.error(UNEXPECTED_FAULT_NOTICE);
 }

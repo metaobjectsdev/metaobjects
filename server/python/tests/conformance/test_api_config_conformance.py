@@ -14,6 +14,7 @@ import pytest
 from metaobjects.api_settings import ApiPagination
 from metaobjects.config.neutral_config import read_neutral_config
 from metaobjects.errors import ParseError
+from tests.proof import prove_case
 
 REPO = Path(__file__).parents[4]
 _SPEC = json.loads(
@@ -47,6 +48,7 @@ def test_a_valid_block_resolves_to_the_corpus_values(tmp_path: Path, case: dict[
             default_limit=want["defaultLimit"], max_limit=want["maxLimit"]
         )
     assert cfg.api.unknown_fields == case["unknownFields"]
+    prove_case(f"api-contract-conformance/api-settings/config-blocks#{case['name']}")
 
 
 @pytest.mark.parametrize("case", _INVALID, ids=[str(c["name"]) for c in _INVALID])

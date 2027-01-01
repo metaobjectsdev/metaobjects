@@ -56,5 +56,6 @@ public class FmtConformanceTests
             Assert.False(result.Ok);
             Assert.Equal(reason == "overlay", result.Overlay);
         }
+        Proof.File(dir);
     }
 }

@@ -3,6 +3,9 @@
 //! named test `providers`, optional), runs the check and compares the diagnostics as a
 //! multiset with `expected.json`.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -174,4 +177,7 @@ fn every_renamed_from_check_case_reports_what_the_corpus_expects() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    for name in &cases {
+        proof::prove(&format!("renamed-from-check-conformance/{name}"));
+    }
 }

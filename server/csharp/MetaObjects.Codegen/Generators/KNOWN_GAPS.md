@@ -4,6 +4,10 @@ Tracks where `RoutesGenerator.cs` does not yet match
 [`docs/features/api-contract.md`](../../../../docs/features/api-contract.md).
 Update when a gap closes or a new one surfaces.
 
+Which feature works in C#, with the reason for every gap, is in
+[What differs by language](https://github.com/metaobjectsdev/metaobjects/blob/main/docs/features/language-differences.md).
+This file keeps the design notes behind some of those gaps.
+
 ## Conformed today (Tier 1)
 
 - `GET /api/<entity>` list, `GET /:id`, `POST`, `PATCH /:id`, `PUT /:id`, `DELETE /:id` mount under `apiPrefix` (default `/api`); entity segment is lowercased + pluralized.

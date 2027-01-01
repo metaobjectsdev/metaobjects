@@ -24,6 +24,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
+
+private val sharedEnumProof = Proof.proveTogether("codegen-conformance/shared-provided-enum", 8)
+
+private val providedVoProof = Proof.proveTogether("codegen-conformance/provided-value-object", 4)
 
 /**
  * Cross-port FR-019 conformance (Kotlin). Loads the shared fixture
@@ -78,6 +83,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        sharedEnumProof.run()
     }
 
     @Test
@@ -92,6 +98,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        sharedEnumProof.run()
     }
 
     /**
@@ -126,6 +133,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        sharedEnumProof.run()
     }
 
     @Test
@@ -133,6 +141,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         val ex = assertThrows<RuntimeException> { generate(null) }
         assertTrue(ex.message?.contains("Currency") == true,
             "error must name the provided enum Currency; was: ${ex.message}")
+        sharedEnumProof.run()
     }
 
     // =========================================================================
@@ -205,6 +214,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        sharedEnumProof.run()
     }
 
     // =========================================================================
@@ -236,6 +246,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        sharedEnumProof.run()
     }
 
     @Test
@@ -256,6 +267,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        sharedEnumProof.run()
     }
 
     @Test
@@ -280,6 +292,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        sharedEnumProof.run()
     }
 
     // =========================================================================
@@ -343,6 +356,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        providedVoProof.run()
     }
 
     @Test
@@ -433,6 +447,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        providedVoProof.run()
     }
 
     @Test
@@ -458,6 +473,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        providedVoProof.run()
     }
 
     @OptIn(org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class)
@@ -603,6 +619,7 @@ class KotlinFr019SharedProvidedConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        providedVoProof.run()
     }
 
     @OptIn(org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class)
@@ -646,6 +663,71 @@ class KotlinFr019SharedProvidedConformanceTest {
             val badReply = cases["valid"].deepCopy<com.fasterxml.jackson.databind.JsonNode>()
             (badReply["replies"][0] as com.fasterxml.jackson.databind.node.ObjectNode).put("weight", -1)
             assertEquals(listOf("ticket.replies[0].weight"), violations(badReply).map { it.propertyPath.toString() })
+        } finally {
+            out.toFile().deleteRecursively()
+        }
+        Proof.proveCase("codegen-conformance/provided-value-object-rules")
+    }
+
+    @OptIn(org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi::class)
+    @Test
+    fun `provided value object check reads the escaped property name`() {
+        // `class` cannot be a Kotlin property even in backticks, so generated data classes
+        // carry it as `class_` (KotlinNaming.propertyName). The generated check must read the
+        // SAFE name first; the reader keeps the declared raw name as its second name (no
+        // hand-written Kotlin member can carry the raw `class`, so the fallback is structural).
+        val loader = loadString(
+            "escapedNoticeFixture",
+            """
+            { "metadata.root": { "package": "acme::rules", "children": [
+              { "object.value": { "name": "Notice", "@provided": true, "children": [
+                { "field.string": { "name": "class", "@required": true, "@maxLength": 5 } }
+              ]}},
+              { "object.entity": { "name": "Alert", "children": [
+                { "field.long": { "name": "id", "@required": true } },
+                { "field.object": { "name": "notice", "@objectRef": "acme::rules::Notice", "@storage": "jsonb", "@required": true } },
+                { "source.rdb": { "@table": "alerts" } },
+                { "identity.primary": { "name": "pk", "@fields": ["id"], "@generation": "increment" } }
+              ]}}
+            ]}}
+            """.trimIndent(),
+        )
+        val out = Files.createTempDirectory("kgen-escaped-notice-")
+        try {
+            val args = mapOf("outputDir" to out.toString(), "providedEnumPackages" to "acme::rules=com.example.ext.rules")
+            KotlinEntityGenerator().apply { setArgs(args) }.execute(loader)
+            val generated = Files.walk(out).use { s -> s.filter { it.isRegularFile() }.sorted().toList() }
+            // Hand-written external class under the SAFE name — the one generated data classes use.
+            val extNotice = SourceFile.kotlin(
+                "ProvidedNotice.kt",
+                """
+                package com.example.ext.rules
+                data class Notice(val class_: String?)
+                """.trimIndent(),
+            )
+            val result = KotlinCompilation().apply {
+                sources = generated.mapIndexed { i, p -> SourceFile.kotlin("g${i}_${p.fileName}", p.readText()) } + extNotice
+                inheritClassPath = true
+                messageOutputStream = System.out
+            }.compile()
+            assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode, result.messages)
+
+            val mapper = ObjectMapper().registerKotlinModule()
+            val validator = Validation.buildDefaultValidatorFactory().validator
+            val alertCls = result.classLoader.loadClass("acme.rules.Alert")
+
+            fun violations(json: String): List<String> =
+                validator.validate(mapper.readValue(json, alertCls)).map { it.propertyPath.toString() }
+
+            // A hand-written class under the safe name validates: the check reads `class_`.
+            assertTrue(violations("""{"id":1,"notice":{"class_":"home"}}""").isEmpty(),
+                "a valid Alert must pass")
+            // Null and over-length under the safe name must FAIL — before the fix the check read
+            // getClass() and saw a non-null Class object, so nothing failed.
+            assertTrue("notice.class" in violations("""{"id":1,"notice":{"class_":null}}"""),
+                "a null class_ must fail at notice.class")
+            assertTrue("notice.class" in violations("""{"id":1,"notice":{"class_":"toolongvalue"}}"""),
+                "an over-length class_ must fail at notice.class")
         } finally {
             out.toFile().deleteRecursively()
         }

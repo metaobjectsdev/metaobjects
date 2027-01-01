@@ -314,12 +314,14 @@ public sealed class ProviderCompositionConformanceTests
             var probe = Resolve(manifest.SealThenRegister);
             var sealedEx = Assert.Throws<MetaModelException>(() => probe.RegisterTypes(registry));
             Assert.Equal(expectedError, sealedEx.Code.ToString());
+            Proof.File(Path.Combine(CorpusRootPath(), fileName));
             return;
         }
 
         // Ordinary scenario: the compose call itself throws.
         var ex = Assert.Throws<MetaModelException>(() => Provider.ComposeRegistry(resolved));
         Assert.Equal(expectedError, ex.Code.ToString());
+        Proof.File(Path.Combine(CorpusRootPath(), fileName));
     }
 
     // -----------------------------------------------------------------------
@@ -388,6 +390,7 @@ public sealed class ProviderCompositionConformanceTests
                 .ToList();
             Assert.Equal(expectedCodes, actualCodes);
         }
+        Proof.File(Path.Combine(ComposeLoadCorpusRootPath(), fileName));
     }
 
     // -----------------------------------------------------------------------
@@ -437,5 +440,6 @@ public sealed class ProviderCompositionConformanceTests
         {
             Assert.Equal(expected.Owner, registry.CommonAttrOrigin(expected.Attr));
         }
+        Proof.File(Path.Combine(OwnershipCorpusRootPath(), fileName));
     }
 }

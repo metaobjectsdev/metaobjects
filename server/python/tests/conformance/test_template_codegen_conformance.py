@@ -16,6 +16,7 @@ from metaobjects.codegen.template_codegen.template_spec import (
     template_spec_to_generators,
 )
 from metaobjects.render.filesystem_provider import FilesystemProvider
+from tests.proof import prove_case
 
 CORPUS = Path(__file__).resolve().parents[4] / "fixtures" / "template-codegen-conformance"
 
@@ -49,3 +50,4 @@ def test_corpus_matches_expected_byte_for_byte(tmp_path: Path) -> None:
         assert (out / rel).read_text(encoding="utf-8") == (expected / rel).read_text(
             encoding="utf-8"
         ), f"byte mismatch in {rel}"
+    prove_case("template-codegen-conformance/spec")

@@ -27,6 +27,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { fakeGhDir, fullRun, type Job } from "./lib/fake-gh.js";
 
 // Most tests here build a git repository and run the script against it: a few dozen processes,
 // which a busy CI runner can take longer than bun's default 5 s to start.
@@ -40,6 +41,10 @@ const SCRIPT = readFileSync(resolve(REPO, "scripts/finish-release.mjs"), "utf8")
 const MAVEN_COORD = readFileSync(resolve(REPO, "scripts/maven-coordinate.mjs"), "utf8");
 // Gate 0 asks the eject release gate, and the fixture ships the real one for the same reason.
 const EJECT_GATE = readFileSync(resolve(REPO, "scripts/eject-release-gate.mjs"), "utf8");
+// Gate 1b asks the answers release gate, which reads the test run through check-release-ci.
+const ANSWERS_GATE = Object.fromEntries(
+  ["answers-release-gate.mjs", "check-release-ci.mjs", "check-release-tag.mjs", "lib/release-ci.mjs"]
+    .map((s) => [`scripts/${s}`, readFileSync(resolve(REPO, "scripts", s), "utf8")]));
 // Gate 1's branch rule, shared with release.mjs — the real module, for the same reason.
 const RELEASE_BRANCH = readFileSync(resolve(REPO, "scripts/lib/release-branch.mjs"), "utf8");
 const EJECT_MANIFEST = "fixtures/generator-registry-conformance/registry.json";
@@ -47,6 +52,12 @@ const EJECT_MANIFEST = "fixtures/generator-registry-conformance/registry.json";
 const EJECT_CLEAR = `${JSON.stringify({ eject: { pending: [] } })}\n`;
 
 const created: string[] = [];
+/** A `gh` that reports one green run with these jobs. */
+const fakeGh = (jobs: readonly Job[]): string => {
+  const dir = fakeGhDir(jobs);
+  created.push(dir);
+  return dir;
+};
 afterAll(() => { for (const d of created) rmSync(d, { recursive: true, force: true }); });
 
 type Coords = { npm: string; pypi: string; nuget: string; maven: string };
@@ -103,6 +114,8 @@ type Spec = {
   files?: Record<string, string>;
   /** Delete the bare origin after pushing, so `git fetch` fails (gate 1). */
   breakOrigin?: boolean;
+  /** The jobs of the green test run `gh` reports; a full passing run unless a case says otherwise. */
+  jobs?: readonly Job[];
 };
 
 type Fixture = {
@@ -192,6 +205,7 @@ function makeRepo(spec: Spec = {}): Fixture {
     "scripts/finish-release.mjs": SCRIPT,
     "scripts/maven-coordinate.mjs": MAVEN_COORD,
     "scripts/eject-release-gate.mjs": EJECT_GATE,
+    ...ANSWERS_GATE,
     "scripts/lib/release-branch.mjs": RELEASE_BRANCH,
   })) {
     const full = join(work, rel);
@@ -234,7 +248,7 @@ function makeRepo(spec: Spec = {}): Fixture {
     work, origin, git,
     run: (...args) => {
       const r = spawnSync("node", [join(work, "scripts/finish-release.mjs"), ...args],
-        { encoding: "utf8", cwd: work });
+        { encoding: "utf8", cwd: work, env: { ...process.env, PATH: `${fakeGh(spec.jobs ?? fullRun())}:${process.env.PATH}` } });
       return { code: r.status ?? 1, out: `${r.stdout ?? ""}${r.stderr ?? ""}` };
     },
   };
@@ -281,6 +295,20 @@ describe("finish-release gate 0: the eject contract", () => {
   test("an empty list passes this gate", () => {
     const r = makeRepo().run(RELEASE, "--check");
     expect(r.out).toContain("eject contract: the pending list is empty");
+  });
+});
+
+describe("finish-release gate 1b: every language has an answer", () => {
+  test("a full run passes, and the gate says so", () => {
+    expect(makeRepo().run(RELEASE, "--check").out).toContain("answers: a full run compared all six languages");
+  });
+
+  test("a green run that skipped a language is refused, and nothing is tagged", () => {
+    const f = makeRepo({ jobs: fullRun({ rust: "skipped" }) });
+    const r = f.run(RELEASE);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("rust: skipped");
+    expect(f.git(f.work, "tag", "-l")).toBe("");
   });
 });
 

@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -113,6 +114,7 @@ public class OutputPromptConformanceTest {
                 assertFalse(dir + " roundTrip state[" + e.getKey() + "]=" + state, bad);
             }
         }
+        Proof.proveFile(dir);
     }
 
     private static String readUtf8(Path p) throws IOException {

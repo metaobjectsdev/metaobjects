@@ -15,4 +15,7 @@
     <!-- Built, but NOT referenced: the tests load it by path through `csharp.providers`. -->
     <ProjectReference Include="../MetaObjects.TestVocabulary/MetaObjects.TestVocabulary.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../TestSupport/Proof.cs" Link="TestSupport/Proof.cs" />
+  </ItemGroup>
 </Project>

@@ -206,7 +206,8 @@ uses the registered `attr.properties` bag rather than an invented attribute.
 free-ride ad-hoc attrs. When core later ships the concept your provider shrinks from
 `register` to `extend` (the `template.toolcall` precedent). A second independent
 consumer wanting the same concept is a consumer→core promotion candidate (ADR-0011) —
-open an upstream issue rather than adding core vocabulary yourself. In this repo new
+rather than adding core vocabulary yourself, offer to propose it upstream by the rule
+'When MetaObjects itself is at fault' (send nothing without your person's clear yes). In this repo new
 vocabulary lives in its own provider pack, never in `metaobjects-core-types` (GOVERNANCE.md,
 "Extension packs and the core metamodel"). Full guidance:
 `docs/features/downstream-metadata-decisions.md`.

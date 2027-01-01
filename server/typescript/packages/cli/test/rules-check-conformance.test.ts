@@ -5,6 +5,7 @@
 // Every case is LOADED strict first, then checked. `expected.json` is written from this
 // implementation by `scripts/write-requirement-corpus-expected.ts rules` and reviewed by hand.
 import { describe, test, expect } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { MetaDataLoader, rulesSettingsOf } from "@metaobjectsdev/metadata";
@@ -59,6 +60,7 @@ describe("rules-check conformance corpus", () => {
       const { diagnostics, summary } = checkRules(result.root, readSettings(caseDir));
       expect(multiset(diagnostics)).toEqual(multiset(expected.diagnostics));
       expect(summary ?? null).toStrictEqual(expected.summary);
+      proveCase(`rules-check-conformance/${name}`);
     });
   }
 });

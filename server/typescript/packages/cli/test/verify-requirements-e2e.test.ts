@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run } from "../src/index.js";
 import { log } from "../src/lib/log.js";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 /** Collects `log.info` lines emitted while `fn` runs. */
 async function captureInfo(fn: () => Promise<unknown>): Promise<string[]> {
@@ -247,6 +248,7 @@ describe("meta verify — requirements exit-code contract", () => {
     // what stops a few hundred prose findings burying every unclaimed-entity line.
     expect(warns.some((w) => w.includes("authoring warning"))).toBe(true);
     expect(warns.some((w) => w.includes("WARN_REQUIREMENT_TITLE_IS_AN_ID"))).toBe(true);
+    proveCase("own/requirement-authoring-lint");
   }, TIMEOUT_MS);
 
   test("a cleanly authored ledger prints no lint section at all", async () => {

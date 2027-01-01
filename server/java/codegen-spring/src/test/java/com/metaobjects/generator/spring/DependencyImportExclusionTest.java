@@ -14,6 +14,7 @@ import com.metaobjects.loader.LoaderOptions;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.loader.MetaDataSource;
 import com.metaobjects.registry.SharedRegistryTestBase;
+import com.metaobjects.testsupport.Proof;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -149,6 +150,7 @@ public class DependencyImportExclusionTest extends SharedRegistryTestBase {
                 }
             }
         }
+        Proof.proveCase("dependency-conformance/cases#" + name);
     }
 
     @Test
@@ -175,6 +177,7 @@ public class DependencyImportExclusionTest extends SharedRegistryTestBase {
             }
             throw new AssertionError(selection.get(0).getClass().getSimpleName() + ": generation should have stopped");
         }
+        Proof.proveCase("dependency-conformance/cases#a-reached-dependency-value-object-that-scope-excludes-stops-generation");
     }
 
     @Test

@@ -8,6 +8,7 @@ import {
 } from "@metaobjectsdev/metadata";
 import { renderFormFile } from "../src/templates/form-file.js";
 import { makeRenderContext, buildPkMap, buildRelationMap } from "@metaobjectsdev/codegen-ts";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 async function loadModel(): Promise<{ root: MetaRoot; report: MetaObject }> {
   const loader = new MetaDataLoader();
@@ -116,6 +117,7 @@ describe("form controls — view-kind dispatch", () => {
     expect(out).toContain('value="free"');
     expect(out).toContain('value="pro"');
     expect(out).toContain("aria-label={Report.tier.label}");
+    proveCase("own/web-form-widgets");
   });
 
   test("a required currency is natively required, but only on edit when a @default fills a create blank", async () => {

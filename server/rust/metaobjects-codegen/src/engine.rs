@@ -55,6 +55,7 @@ use crate::generator::{
 };
 use crate::generator_list;
 use crate::hashes::{HASHES_DIR, HashManifest, content_hash};
+use crate::port_gaps;
 use crate::project::{LoadedProject, load_project_with};
 use crate::sha256::sha256_hex;
 
@@ -947,25 +948,14 @@ fn refuse_data_access(p: &Prepared<'_>) -> Result<(), RunError> {
     if named.is_empty() {
         return Ok(());
     }
-    if !config.tenancy_set {
-        return Err(RunError::Generator(GenError::new(
-            ERR_ROW_CHECK_UNSUPPORTED,
-            format!(
-                "`api.rowCheck` is on in .metaobjects/config.json, and the Rust port does not ask the \
-                 policy about the loaded row yet, so it refuses to run: {}. Generate data access with \
-                 the TypeScript port, or take these generators out of the run.",
-                named.join(", ")
-            ),
-        )));
-    }
+    let (code, setting) = if config.tenancy_set {
+        (ERR_TENANCY_UNSUPPORTED, "tenancy")
+    } else {
+        (ERR_ROW_CHECK_UNSUPPORTED, "api.rowCheck")
+    };
     Err(RunError::Generator(GenError::new(
-        ERR_TENANCY_UNSUPPORTED,
-        format!(
-            "`tenancy` is set in .metaobjects/config.json, and the Rust port does not scope generated \
-             data access to a tenant yet, so it refuses to run: {}. Generate data access with the \
-             TypeScript port, or take these generators out of the run.",
-            named.join(", ")
-        ),
+        code,
+        port_gaps::stop(setting, &named),
     )))
 }
 
@@ -1112,6 +1102,7 @@ fn provenance(generated_by: &str, source_node: Option<&str>) -> Value {
 /// Run `generators` over the project: the whole pipeline.
 pub fn run(opts: &RunOptions, generators: &[Box<dyn Generator>]) -> Result<RunReport, RunError> {
     let mut p = prepare(opts, generators)?;
+    p.warnings.extend(port_gaps::word_warnings(&p.loaded));
     let load_timings = p.loaded.result.timings.clone();
 
     // skip

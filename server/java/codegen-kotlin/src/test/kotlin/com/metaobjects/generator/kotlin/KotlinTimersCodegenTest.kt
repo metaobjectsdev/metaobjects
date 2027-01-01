@@ -6,6 +6,7 @@ import com.metaobjects.generator.util.GeneratedFileWriter
 import com.metaobjects.loader.MetaDataLoader
 import com.metaobjects.loader.uri.URIHelper
 import com.metaobjects.metadata.ktx.loadUris
+import com.metaobjects.testsupport.Proof
 import com.metaobjects.timers.CallTimers
 import com.metaobjects.timers.TimerRegistry
 import com.tschuchort.compiletesting.KotlinCompilation
@@ -222,6 +223,7 @@ class KotlinTimersCodegenTest {
             guardedDir.toFile().deleteRecursively()
             fitnessDir.toFile().deleteRecursively()
         }
+        Proof.proveCase("own/timers-data-access")
     }
 
     @Test

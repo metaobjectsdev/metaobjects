@@ -58,6 +58,7 @@ public sealed class ResponseVerifyConformanceTests
                 .OrderBy(d => d.Template, StringComparer.Ordinal).ThenBy(d => d.Path, StringComparer.Ordinal).ToList();
             var want = c.Expect.OrderBy(d => d.Template, StringComparer.Ordinal).ThenBy(d => d.Path, StringComparer.Ordinal).ToList();
             Assert.Equal(want, got);
+            Proof.Case($"response-verify-conformance/cases#{name}");
         }
         finally
         {

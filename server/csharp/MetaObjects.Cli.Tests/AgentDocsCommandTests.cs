@@ -87,6 +87,7 @@ public sealed class AgentDocsCommandTests : IDisposable
             r.GetProperty("clients").EnumerateArray().Select(e => e.GetString()!),
             outDir, wireRoot: false, version: "1.3.0-rc.1");
         Assert.Equal(Tree(Path.Combine(caseDir, "expected")), WithoutManifest(Tree(outDir)));
+        Proof.File(caseDir);
     }
 
     [Fact]
@@ -305,6 +306,7 @@ public sealed class AgentDocsCommandTests : IDisposable
         var expected = File.ReadAllText(Path.Combine(PointerCases, name, "expected-section.md"));
         Assert.Equal(expected, AgentDocsCommand.RenderAgentPagesSection(
             PagesTemplate(), AgentDocsCommand.WiredAgentPages(Path.Combine(PointerCases, name))));
+        Proof.File(Path.Combine(PointerCases, name));
     }
 
     [Fact]

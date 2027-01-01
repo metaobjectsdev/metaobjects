@@ -25,6 +25,7 @@ import { makeRenderContext } from "../src/render-context.js";
 import { buildPkMap } from "../src/pk-resolver.js";
 import { buildRelationMap } from "../src/relation-resolver.js";
 import type { EmittedFile, GenContext } from "../src/generator.js";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 setDefaultTimeout(COMPILE_TEST_TIMEOUT_MS);
 
@@ -210,7 +211,7 @@ describe("trace-helper writes its call loop into the project", () => {
           provider: { resolve: (ref: string) => (ref === "p/ask" ? "Q: {{question}}" : undefined) },
           model: "m",
           ids: { next: () => `id${++n}` },
-          cost: () => 3,
+          costMicros: () => 1500,
         },
       );
       expect(prompts).toEqual(["Q: why"]);
@@ -221,9 +222,76 @@ describe("trace-helper writes its call loop into the project", () => {
       expect(row.callType).toBe("ApiCall");
       expect(row.spanId).toBe("id1");
       expect(row.traceId).toBe("id2");
-      expect(row.costMinor).toBe(3);
+      expect(row.costMicros).toBe(1500);
+      expect(row.costMinor).toBe(0);
       expect(row.voRequest).toEqual({ question: "why" });
       expect(row.voResponse).toEqual({ answer: "42" });
+    });
+    proveCase("own/trace-helper");
+  });
+
+  test("call<Entity>: when both costMicros and cost are supplied and disagree, costMicros wins and cost is not called", async () => {
+    await withTree(async (dir, root) => {
+      const trace = (await import(join(dir, "ApiCall.trace.ts"))) as {
+        callApiCall: (payload: { question: string }, deps: Record<string, unknown>) => Promise<{ status: string; errorDetail: string | null; voResponse: unknown }>;
+      };
+      const created: Array<{ entity: string; row: Record<string, unknown> }> = [];
+      const om = { create: async (entity: string, row: Record<string, unknown>) => { created.push({ entity, row }); return row; } };
+      const responseMo = root.findObject("app::ops::AnswerVO");
+      let legacyCalls = 0;
+      const result = await trace.callApiCall(
+        { question: "why" },
+        {
+          om,
+          responseMo,
+          client: { complete: async () => ({ body: `{"answer":"42"}` }) },
+          provider: { resolve: (ref: string) => (ref === "p/ask" ? "Q: {{question}}" : undefined) },
+          model: "m",
+          costMicros: () => 1500,
+          cost: () => {
+            legacyCalls++;
+            return 1;
+          },
+        },
+      );
+      expect(result.status).toBe("ok");
+      expect(legacyCalls).toBe(0);
+      expect(created.length).toBe(1);
+      expect(created[0]!.row.costMicros).toBe(1500);
+      expect(created[0]!.row.costMinor).toBe(0);
+    });
+  });
+
+  test("call<Entity>: fractional costMicros is rounded half away from zero and persists without throwing", async () => {
+    await withTree(async (dir, root) => {
+      const trace = (await import(join(dir, "ApiCall.trace.ts"))) as {
+        callApiCall: (payload: { question: string }, deps: Record<string, unknown>) => Promise<{ status: string; errorDetail: string | null; voResponse: unknown }>;
+      };
+      const responseMo = root.findObject("app::ops::AnswerVO");
+      for (const [raw, expectedMicros, expectedMinor] of [
+        [1500.5, 1501, 0],
+        [4999.5, 5000, 1],
+        [-1500.5, -1501, 0],
+        [1500.4, 1500, 0],
+      ] as const) {
+        const created: Array<{ entity: string; row: Record<string, unknown> }> = [];
+        const om = { create: async (entity: string, row: Record<string, unknown>) => { created.push({ entity, row }); return row; } };
+        const result = await trace.callApiCall(
+          { question: "why" },
+          {
+            om,
+            responseMo,
+            client: { complete: async () => ({ body: `{"answer":"42"}` }) },
+            provider: { resolve: (ref: string) => (ref === "p/ask" ? "Q: {{question}}" : undefined) },
+            model: "m",
+            costMicros: () => raw,
+          },
+        );
+        expect(result.status).toBe("ok");
+        expect(created.length).toBe(1);
+        expect(created[0]!.row.costMicros).toBe(expectedMicros);
+        expect(created[0]!.row.costMinor).toBe(expectedMinor);
+      }
     });
   });
 });

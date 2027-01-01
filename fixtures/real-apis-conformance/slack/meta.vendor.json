@@ -1,0 +1,1365 @@
+{
+ "metadata.root": {
+  "package": "vendor::slack",
+  "children": [
+   {
+    "object.value": {
+     "name": "ChatPostMessageRequest",
+     "children": [
+      {
+       "field.string": {
+        "name": "as_user"
+       }
+      },
+      {
+       "field.string": {
+        "name": "attachments"
+       }
+      },
+      {
+       "field.string": {
+        "name": "blocks"
+       }
+      },
+      {
+       "field.string": {
+        "name": "channel",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "icon_emoji"
+       }
+      },
+      {
+       "field.string": {
+        "name": "icon_url"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "link_names"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "mrkdwn"
+       }
+      },
+      {
+       "field.string": {
+        "name": "parse"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "reply_broadcast"
+       }
+      },
+      {
+       "field.string": {
+        "name": "text"
+       }
+      },
+      {
+       "field.string": {
+        "name": "thread_ts"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "unfurl_links"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "unfurl_media"
+       }
+      },
+      {
+       "field.string": {
+        "name": "username"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ChatPostMessageAnswer",
+     "children": [
+      {
+       "field.string": {
+        "name": "channel",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "message",
+        "@objectRef": "ObjsMessage",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "ok",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "ts",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ObjsMessage",
+     "children": [
+      {
+       "field.object": {
+        "name": "attachments",
+        "@objectRef": "ObjsMessageAttachmentsItem",
+        "isArray": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "blocks",
+        "@objectRef": "BlocksItem",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "bot_id",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "bot_profile",
+        "@objectRef": "ObjsBotProfile"
+       }
+      },
+      {
+       "field.string": {
+        "name": "client_msg_id"
+       }
+      },
+      {
+       "field.object": {
+        "name": "comment",
+        "@objectRef": "ObjsComment"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "display_as_bot"
+       }
+      },
+      {
+       "field.object": {
+        "name": "file",
+        "@objectRef": "ObjsFile"
+       }
+      },
+      {
+       "field.object": {
+        "name": "files",
+        "@objectRef": "ObjsFile",
+        "isArray": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "icons",
+        "@objectRef": "ObjsMessageIcons"
+       }
+      },
+      {
+       "field.string": {
+        "name": "inviter"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "is_delayed_message"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "is_intro"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "is_starred"
+       }
+      },
+      {
+       "field.string": {
+        "name": "last_read"
+       }
+      },
+      {
+       "field.string": {
+        "name": "latest_reply"
+       }
+      },
+      {
+       "field.string": {
+        "name": "name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "old_name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "parent_user_id"
+       }
+      },
+      {
+       "field.string": {
+        "name": "permalink"
+       }
+      },
+      {
+       "field.string": {
+        "name": "pinned_to",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "purpose"
+       }
+      },
+      {
+       "field.object": {
+        "name": "reactions",
+        "@objectRef": "ObjsReaction",
+        "isArray": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "reply_count"
+       }
+      },
+      {
+       "field.string": {
+        "name": "reply_users",
+        "isArray": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "reply_users_count"
+       }
+      },
+      {
+       "field.string": {
+        "name": "source_team"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "subscribed"
+       }
+      },
+      {
+       "field.string": {
+        "name": "subtype"
+       }
+      },
+      {
+       "field.string": {
+        "name": "team"
+       }
+      },
+      {
+       "field.string": {
+        "name": "text",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "thread_ts"
+       }
+      },
+      {
+       "field.string": {
+        "name": "topic"
+       }
+      },
+      {
+       "field.string": {
+        "name": "ts",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "unread_count"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "upload"
+       }
+      },
+      {
+       "field.string": {
+        "name": "user"
+       }
+      },
+      {
+       "field.object": {
+        "name": "user_profile",
+        "@objectRef": "ObjsUserProfileShort"
+       }
+      },
+      {
+       "field.string": {
+        "name": "user_team"
+       }
+      },
+      {
+       "field.string": {
+        "name": "username"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ObjsMessageAttachmentsItem",
+     "children": [
+      {
+       "field.string": {
+        "name": "fallback"
+       }
+      },
+      {
+       "field.long": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "image_bytes"
+       }
+      },
+      {
+       "field.long": {
+        "name": "image_height"
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_url"
+       }
+      },
+      {
+       "field.long": {
+        "name": "image_width"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "BlocksItem",
+     "children": [
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ObjsBotProfile",
+     "children": [
+      {
+       "field.string": {
+        "name": "app_id",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "deleted",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "icons",
+        "@objectRef": "ObjsBotProfileIcons",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "team_id",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "updated",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ObjsBotProfileIcons",
+     "children": [
+      {
+       "field.string": {
+        "name": "image_36",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_48",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_72",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ObjsComment",
+     "children": [
+      {
+       "field.string": {
+        "name": "comment",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "created",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "is_intro",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "is_starred"
+       }
+      },
+      {
+       "field.long": {
+        "name": "num_stars"
+       }
+      },
+      {
+       "field.string": {
+        "name": "pinned_info",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "pinned_to",
+        "isArray": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "reactions",
+        "@objectRef": "ObjsReaction",
+        "isArray": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "timestamp",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "user",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ObjsReaction",
+     "children": [
+      {
+       "field.long": {
+        "name": "count",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "users",
+        "isArray": true,
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ObjsFile",
+     "children": [
+      {
+       "field.string": {
+        "name": "channels",
+        "isArray": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "comments_count"
+       }
+      },
+      {
+       "field.long": {
+        "name": "created"
+       }
+      },
+      {
+       "field.long": {
+        "name": "date_delete"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "display_as_bot"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "editable"
+       }
+      },
+      {
+       "field.string": {
+        "name": "editor"
+       }
+      },
+      {
+       "field.string": {
+        "name": "external_id"
+       }
+      },
+      {
+       "field.string": {
+        "name": "external_type"
+       }
+      },
+      {
+       "field.string": {
+        "name": "external_url"
+       }
+      },
+      {
+       "field.string": {
+        "name": "filetype"
+       }
+      },
+      {
+       "field.string": {
+        "name": "groups",
+        "isArray": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "has_rich_preview"
+       }
+      },
+      {
+       "field.string": {
+        "name": "id"
+       }
+      },
+      {
+       "field.long": {
+        "name": "image_exif_rotation"
+       }
+      },
+      {
+       "field.string": {
+        "name": "ims",
+        "isArray": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "is_external"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "is_public"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "is_starred"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "is_tombstoned"
+       }
+      },
+      {
+       "field.string": {
+        "name": "last_editor"
+       }
+      },
+      {
+       "field.string": {
+        "name": "mimetype"
+       }
+      },
+      {
+       "field.string": {
+        "name": "mode"
+       }
+      },
+      {
+       "field.string": {
+        "name": "name"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "non_owner_editable"
+       }
+      },
+      {
+       "field.long": {
+        "name": "num_stars"
+       }
+      },
+      {
+       "field.long": {
+        "name": "original_h"
+       }
+      },
+      {
+       "field.long": {
+        "name": "original_w"
+       }
+      },
+      {
+       "field.string": {
+        "name": "permalink"
+       }
+      },
+      {
+       "field.string": {
+        "name": "permalink_public"
+       }
+      },
+      {
+       "field.string": {
+        "name": "pinned_info",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "pinned_to",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "pretty_type"
+       }
+      },
+      {
+       "field.string": {
+        "name": "preview"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "public_url_shared"
+       }
+      },
+      {
+       "field.object": {
+        "name": "reactions",
+        "@objectRef": "ObjsReaction",
+        "isArray": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "shares",
+        "@objectRef": "ObjsFileShares"
+       }
+      },
+      {
+       "field.long": {
+        "name": "size"
+       }
+      },
+      {
+       "field.string": {
+        "name": "source_team"
+       }
+      },
+      {
+       "field.string": {
+        "name": "state"
+       }
+      },
+      {
+       "field.string": {
+        "name": "thumb_1024"
+       }
+      },
+      {
+       "field.long": {
+        "name": "thumb_1024_h"
+       }
+      },
+      {
+       "field.long": {
+        "name": "thumb_1024_w"
+       }
+      },
+      {
+       "field.string": {
+        "name": "thumb_160"
+       }
+      },
+      {
+       "field.string": {
+        "name": "thumb_360"
+       }
+      },
+      {
+       "field.long": {
+        "name": "thumb_360_h"
+       }
+      },
+      {
+       "field.long": {
+        "name": "thumb_360_w"
+       }
+      },
+      {
+       "field.string": {
+        "name": "thumb_480"
+       }
+      },
+      {
+       "field.long": {
+        "name": "thumb_480_h"
+       }
+      },
+      {
+       "field.long": {
+        "name": "thumb_480_w"
+       }
+      },
+      {
+       "field.string": {
+        "name": "thumb_64"
+       }
+      },
+      {
+       "field.string": {
+        "name": "thumb_720"
+       }
+      },
+      {
+       "field.long": {
+        "name": "thumb_720_h"
+       }
+      },
+      {
+       "field.long": {
+        "name": "thumb_720_w"
+       }
+      },
+      {
+       "field.string": {
+        "name": "thumb_80"
+       }
+      },
+      {
+       "field.string": {
+        "name": "thumb_800"
+       }
+      },
+      {
+       "field.long": {
+        "name": "thumb_800_h"
+       }
+      },
+      {
+       "field.long": {
+        "name": "thumb_800_w"
+       }
+      },
+      {
+       "field.string": {
+        "name": "thumb_960"
+       }
+      },
+      {
+       "field.long": {
+        "name": "thumb_960_h"
+       }
+      },
+      {
+       "field.long": {
+        "name": "thumb_960_w"
+       }
+      },
+      {
+       "field.string": {
+        "name": "thumb_tiny"
+       }
+      },
+      {
+       "field.long": {
+        "name": "timestamp"
+       }
+      },
+      {
+       "field.string": {
+        "name": "title"
+       }
+      },
+      {
+       "field.long": {
+        "name": "updated"
+       }
+      },
+      {
+       "field.string": {
+        "name": "url_private"
+       }
+      },
+      {
+       "field.string": {
+        "name": "url_private_download"
+       }
+      },
+      {
+       "field.string": {
+        "name": "user"
+       }
+      },
+      {
+       "field.string": {
+        "name": "user_team"
+       }
+      },
+      {
+       "field.string": {
+        "name": "username"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ObjsFileShares",
+     "children": [
+      {
+       "field.string": {
+        "name": "private",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "public",
+        "@dbColumnType": "jsonb"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ObjsMessageIcons",
+     "children": [
+      {
+       "field.string": {
+        "name": "emoji"
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_64"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ObjsUserProfileShort",
+     "children": [
+      {
+       "field.string": {
+        "name": "avatar_hash",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "display_name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "display_name_normalized"
+       }
+      },
+      {
+       "field.string": {
+        "name": "first_name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "image_72",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "is_restricted",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "is_ultra_restricted",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "real_name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "real_name_normalized"
+       }
+      },
+      {
+       "field.string": {
+        "name": "team",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ChatUpdateRequest",
+     "children": [
+      {
+       "field.string": {
+        "name": "as_user"
+       }
+      },
+      {
+       "field.string": {
+        "name": "attachments"
+       }
+      },
+      {
+       "field.string": {
+        "name": "blocks"
+       }
+      },
+      {
+       "field.string": {
+        "name": "channel",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "link_names"
+       }
+      },
+      {
+       "field.string": {
+        "name": "parse"
+       }
+      },
+      {
+       "field.string": {
+        "name": "text"
+       }
+      },
+      {
+       "field.string": {
+        "name": "ts",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ChatUpdateAnswer",
+     "children": [
+      {
+       "field.string": {
+        "name": "channel",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "message",
+        "@objectRef": "ChatUpdateAnswerMessage",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "ok",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "text",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "ts",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ChatUpdateAnswerMessage",
+     "children": [
+      {
+       "field.string": {
+        "name": "attachments",
+        "@dbColumnType": "jsonb",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "blocks",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "text",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ConversationsListRequest",
+     "children": [
+      {
+       "field.string": {
+        "name": "token"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "exclude_archived"
+       }
+      },
+      {
+       "field.string": {
+        "name": "types"
+       }
+      },
+      {
+       "field.long": {
+        "name": "limit"
+       }
+      },
+      {
+       "field.string": {
+        "name": "cursor"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ConversationsListAnswer",
+     "children": [
+      {
+       "field.string": {
+        "name": "channels",
+        "@dbColumnType": "jsonb",
+        "isArray": true,
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "ok",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "response_metadata",
+        "@objectRef": "ConversationsListAnswerResponseMetadata"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ConversationsListAnswerResponseMetadata",
+     "children": [
+      {
+       "field.string": {
+        "name": "next_cursor",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "UsersListRequest",
+     "children": [
+      {
+       "field.string": {
+        "name": "token"
+       }
+      },
+      {
+       "field.long": {
+        "name": "limit"
+       }
+      },
+      {
+       "field.string": {
+        "name": "cursor"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "include_locale"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "UsersListAnswer",
+     "children": [
+      {
+       "field.long": {
+        "name": "cache_ts",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "members",
+        "@dbColumnType": "jsonb",
+        "isArray": true,
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "ok",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "response_metadata",
+        "@dbColumnType": "jsonb"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "api.operational": {
+     "name": "Slack",
+     "children": [
+      {
+       "operation.command": {
+        "name": "chatPostMessage",
+        "@public": true,
+        "@inputRef": "ChatPostMessageRequest",
+        "@outputRef": "ChatPostMessageAnswer",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "POST",
+           "@path": "/chat.postMessage"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operation.command": {
+        "name": "chatUpdate",
+        "@public": true,
+        "@inputRef": "ChatUpdateRequest",
+        "@outputRef": "ChatUpdateAnswer",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "POST",
+           "@path": "/chat.update"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operation.query": {
+        "name": "conversationsList",
+        "@public": true,
+        "@inputRef": "ConversationsListRequest",
+        "@outputRef": "ConversationsListAnswer",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "GET",
+           "@path": "/conversations.list"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operation.query": {
+        "name": "usersList",
+        "@public": true,
+        "@inputRef": "UsersListRequest",
+        "@outputRef": "UsersListAnswer",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "GET",
+           "@path": "/users.list"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

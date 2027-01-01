@@ -1,5 +1,6 @@
 // test/agent-context-conformance.test.ts
 import { describe, test, expect } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { assemble } from "../src/agent-context/assemble.js";
@@ -38,6 +39,7 @@ describe("agent-context-conformance corpus", () => {
       expect(Object.keys(actual).sort()).toEqual(Object.keys(expected).sort());
       for (const path of Object.keys(expected)) expect(actual[path]).toBe(expected[path]);
       expect(assemble({ contentRoot: CONTENT_ROOT, stack })).toEqual(files);
+      proveCase(`agent-context-conformance/${name}`);
     });
   }
 });

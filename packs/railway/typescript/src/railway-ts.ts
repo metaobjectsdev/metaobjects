@@ -8,7 +8,7 @@
  * branch per environment the model deploys to; Railway passes the environment being planned in
  * `ctx.environment`.
  */
-import { BUILD_SUBTYPE_COMMAND, BUILD_SUBTYPE_DOCKERFILE } from "@metaobjectsdev/pack-delivery";
+import { BUILD_SUBTYPE_COMMAND, BUILD_SUBTYPE_DOCKERFILE, checkedCommand, nodeAddress } from "@metaobjectsdev/pack-delivery";
 import { FILE_DEPLOY, FILE_PROVISION, FILE_RAILWAY_TS, FILE_SYNC_SECRETS, FILE_UNEXPRESSED, RAILWAY_IAC_MODULE, RAILWAY_SDK_VERSION, RESTART_POLICY } from "./constants.js";
 import { local, type Project, type RailwayEnvironment, type Service, type Variable } from "./plan.js";
 
@@ -77,7 +77,7 @@ function buildBlock(s: Service): Block | undefined {
 function deployBlock(s: Service): Block | undefined {
   const p = s.process;
   return nonEmpty({
-    startCommand: p?.command,
+    startCommand: s.checked !== undefined && p?.command !== undefined ? checkedCommand(nodeAddress(s.node), s.checked, p.command) : p?.command,
     healthcheckPath: p?.healthPath,
     healthcheckTimeout: p?.healthTimeoutSeconds,
     restartPolicyType: p?.restart === undefined ? undefined : RESTART_POLICY[p.restart],

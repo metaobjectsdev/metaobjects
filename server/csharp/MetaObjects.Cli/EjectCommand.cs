@@ -183,9 +183,9 @@ public static class EjectCommand
         var known = EjectableGenerators.Entries().ToDictionary(e => e.Name, e => e, StringComparer.Ordinal);
         var unknown = names.Where(n => !known.ContainsKey(n)).ToList();
         if (unknown.Count > 0)
-            return Outcome.Usage(
+            return Outcome.Usage(PortGaps.GeneratorOr(unknown,
                 $"unknown or non-ejectable generator(s): {string.Join(", ", unknown)}. " +
-                $"Nothing was ejected. Ejectable: {string.Join(", ", EjectableNames())}.");
+                $"Nothing was ejected. Ejectable: {string.Join(", ", EjectableNames())}."));
 
         var generatorsDir = Path.Combine(root, "codegen", "generators");
 
@@ -302,9 +302,9 @@ public static class EjectCommand
             var known = all.ToDictionary(e => e.Name, e => e, StringComparer.Ordinal);
             var unknown = names.Where(n => !known.ContainsKey(n)).ToList();
             if (unknown.Count > 0)
-                return Outcome.Usage(
+                return Outcome.Usage(PortGaps.GeneratorOr(unknown,
                     $"unknown or non-ejectable generator(s): {string.Join(", ", unknown)}. " +
-                    $"Nothing was removed. Ejectable: {string.Join(", ", EjectableNames())}.");
+                    $"Nothing was removed. Ejectable: {string.Join(", ", EjectableNames())}."));
             targets = names.Distinct(StringComparer.Ordinal).Select(n => known[n]).ToList();
             // A helper-runtime user goes back to the package with its owned partners (see Run).
             targets.AddRange(RuntimePartners(targets.Select(t => t.Name).ToList(), all)

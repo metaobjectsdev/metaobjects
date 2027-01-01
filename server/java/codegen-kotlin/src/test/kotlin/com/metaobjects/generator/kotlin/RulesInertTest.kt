@@ -17,6 +17,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
+
+private val rulesProof = Proof.proveTogether("codegen-noop/rules", 10)
 
 /**
  * ADR-0066 - the business-rules vocabulary is INERT in the Kotlin generators.
@@ -105,6 +108,7 @@ class RulesInertTest {
         val info = GENERATOR_REGISTRY.getValue(DocsSiteInert.GENERATOR)
         val problems = DocsSiteInert.check(emit("without", listOf(info)), emit("with", listOf(info)), setOf("api", "transition"))
         assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+        rulesProof.run()
     }
 
     @Test
@@ -118,6 +122,7 @@ class RulesInertTest {
             .count { it.type == "transition" }
         assertEquals(3, transitions)
         assertFalse(load("without").root.getChildren(MetaData::class.java, true).any { it.type == "api" })
+        rulesProof.run()
     }
 
     @Test
@@ -126,6 +131,7 @@ class RulesInertTest {
             sameOrLeak(info.name, emit("without", listOf(info)), emit("with", listOf(info)))
         }
         assertTrue(leaks.isEmpty(), leaks.joinToString("\n"))
+        rulesProof.run()
     }
 
     @Test
@@ -136,6 +142,7 @@ class RulesInertTest {
         assertTrue(expected.size > 10, "only ${expected.size} files - the suite barely ran")
         val leak = sameOrLeak("combined", expected, emit("with", runnable))
         assertTrue(leak == null, leak)
+        rulesProof.run()
     }
 
     /**
@@ -166,6 +173,7 @@ class RulesInertTest {
         assertTrue(expected.size > 3, "only ${expected.size} pages - the docs barely ran")
         val leak = sameOrLeak("api docs", expected, apiDocs("with"))
         assertTrue(leak == null, leak)
+        rulesProof.run()
     }
 
     // 1.4.0: an api.eventing and an api.batch are not commands or queries, and nothing is generated from them.
@@ -175,6 +183,7 @@ class RulesInertTest {
         val subTypes = load("with-delivery").root.getChildren(MetaData::class.java, true)
             .filter { it.type == "api" }.map { it.subType }
         assertEquals(listOf("operational", "eventing", "batch"), subTypes)
+        rulesProof.run()
     }
 
     @Test
@@ -183,6 +192,7 @@ class RulesInertTest {
             sameOrLeak(info.name, emit("with", listOf(info)), emit("with-delivery", listOf(info)))
         }
         assertTrue(leaks.isEmpty(), leaks.joinToString("\n"))
+        rulesProof.run()
     }
 
     @Test
@@ -192,6 +202,7 @@ class RulesInertTest {
         assertFalse(THREW in expected, "the combined suite threw: ${expected[THREW]}")
         val leak = sameOrLeak("combined", expected, emit("with-delivery", runnable))
         assertTrue(leak == null, leak)
+        rulesProof.run()
     }
 
     @Test
@@ -199,12 +210,14 @@ class RulesInertTest {
         val info = GENERATOR_REGISTRY.getValue(DocsSiteInert.GENERATOR)
         val problems = DocsSiteInert.check(emit("with", listOf(info)), emit("with-delivery", listOf(info)), setOf("api"))
         assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+        rulesProof.run()
     }
 
     @Test
     fun `the api reference is identical with the delivery apis`() {
         val leak = sameOrLeak("api docs", apiDocs("with"), apiDocs("with-delivery"))
         assertTrue(leak == null, leak)
+        rulesProof.run()
     }
 
     private companion object {

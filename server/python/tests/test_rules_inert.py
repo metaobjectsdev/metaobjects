@@ -33,6 +33,7 @@ from metaobjects.codegen.runtime.api_docs_paths import Layout, doc_page_output_p
 from metaobjects.codegen.runtime.api_docs_renderer import render_agent_api, render_index, render_unit_page
 from metaobjects.meta.core.transition.lifecycle import entity_transitions
 from metaobjects.shared.base_types import TYPE_API, TYPE_OBJECT
+from tests.proof import prove_together
 
 MODELS = Path(__file__).parents[3] / "fixtures" / "codegen-noop" / "rules"
 THREW = "<threw>"
@@ -87,6 +88,7 @@ def test_the_with_model_really_carries_the_vocabulary() -> None:
     assert not any(c.type == TYPE_API for c in without_root.children())
     request = next(c for c in without_root.children() if c.type == TYPE_OBJECT and c.name == "PurchaseRequest")
     assert entity_transitions(request) == []
+    _passed()
 
 
 #: The explorer documents every node, so a declared API and each transition are more nodes in it:
@@ -105,6 +107,9 @@ def _inert_generators() -> list[GeneratorEntry]:
     return [e for e in list_generators() if e.name != DOCS_SITE and e.name not in LAYER_GENERATORS]
 
 
+_passed = prove_together("codegen-noop/rules", 9 + 2 * len(_inert_generators()))
+
+
 def test_docs_site_differs_only_in_the_model_derived_files(tmp_path: Path) -> None:
     entry = next(e for e in list_generators() if e.name == DOCS_SITE)
     without = _emit("without", [entry], tmp_path / "a")
@@ -114,6 +119,7 @@ def test_docs_site_differs_only_in_the_model_derived_files(tmp_path: Path) -> No
     assert {k for k in without if without[k] != with_[k]} == MODEL_FILES
     nodes = lambda files: len(json.loads(files["site/explorer.json"])["nodes"])  # noqa: E731
     assert nodes(with_) > nodes(without)
+    _passed()
 
 
 @pytest.mark.parametrize("entry", _inert_generators(), ids=lambda e: e.name)
@@ -125,6 +131,7 @@ def test_generator_emits_the_same_files_with_and_without_rules_nodes(
     expected = _emit("without", [entry], tmp_path / "a")
     actual = _emit("with", [entry], tmp_path / "b")
     assert actual == expected
+    _passed()
 
 
 def test_every_runnable_generator_in_one_run_emits_the_same_files(tmp_path: Path) -> None:
@@ -137,6 +144,7 @@ def test_every_runnable_generator_in_one_run_emits_the_same_files(tmp_path: Path
     assert THREW not in expected, expected.get(THREW)
     assert len(expected) > 10, f"only {len(expected)} files — the suite barely ran"
     assert actual == expected
+    _passed()
 
 
 def _api_docs(variant: str) -> dict[str, str]:
@@ -155,6 +163,7 @@ def test_api_docs_are_byte_identical_with_and_without_rules_nodes() -> None:
     expected = _api_docs("without")
     assert len(expected) > 3, f"only {len(expected)} pages — the docs barely ran"
     assert _api_docs("with") == expected
+    _passed()
 
 
 def test_exactly_these_generators_cannot_run_from_a_bare_model(tmp_path: Path) -> None:
@@ -165,6 +174,7 @@ def test_exactly_these_generators_cannot_run_from_a_bare_model(tmp_path: Path) -
         if THREW in _emit("without", [e], tmp_path / f"probe-{i}")
     )
     assert threw == []
+    _passed()
 
 
 # 1.4.0 — ``api.eventing`` and ``api.batch`` (``operation.event`` / ``.export`` / ``.import``,
@@ -174,6 +184,7 @@ def test_exactly_these_generators_cannot_run_from_a_bare_model(tmp_path: Path) -
 def test_the_with_delivery_model_really_carries_an_eventing_and_a_batch_api() -> None:
     kinds = sorted(c.sub_type for c in _load("with-delivery").children() if c.type == TYPE_API)
     assert kinds == ["batch", "eventing", "operational"]
+    _passed()
 
 
 @pytest.mark.parametrize("entry", _inert_generators(), ids=lambda e: e.name)
@@ -183,6 +194,7 @@ def test_generator_emits_the_same_files_for_with_delivery_as_for_with(
     expected = _emit("with", [entry], tmp_path / "a")
     actual = _emit("with-delivery", [entry], tmp_path / "b")
     assert actual == expected
+    _passed()
 
 
 def test_every_runnable_generator_in_one_run_emits_the_same_files_for_with_delivery(tmp_path: Path) -> None:
@@ -194,10 +206,12 @@ def test_every_runnable_generator_in_one_run_emits_the_same_files_for_with_deliv
     actual = _emit("with-delivery", runnable, tmp_path / "b")
     assert THREW not in expected, expected.get(THREW)
     assert actual == expected
+    _passed()
 
 
 def test_api_docs_are_byte_identical_for_with_delivery() -> None:
     assert _api_docs("with-delivery") == _api_docs("with")
+    _passed()
 
 
 def test_the_rules_check_sees_the_same_operations_for_with_delivery_as_for_with() -> None:
@@ -212,3 +226,4 @@ def test_the_rules_check_sees_the_same_operations_for_with_delivery_as_for_with(
     assert expected.summary is not None and expected.summary.operations > 0
     assert actual.summary == expected.summary
     assert [d.message for d in actual.diagnostics] == [d.message for d in expected.diagnostics]
+    _passed()

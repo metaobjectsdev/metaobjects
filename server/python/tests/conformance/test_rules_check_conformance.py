@@ -21,6 +21,7 @@ from metaobjects.config.neutral_config import read_neutral_config
 from metaobjects.requirement_check import Diagnostic
 from metaobjects.rules_check import RulesSummary, check_rules
 from metaobjects.rules_settings import RulesSettings
+from tests.proof import prove_case
 
 
 def _corpus_root() -> Path:
@@ -95,6 +96,7 @@ def test_fixture(name: str, tmp_path: Path) -> None:
     )
     assert actual == wanted
     assert _summary_dict(check.summary) == expected["summary"]
+    prove_case(f"rules-check-conformance/{name}")
 
 
 def test_an_unknown_rules_key_is_refused(tmp_path: Path) -> None:

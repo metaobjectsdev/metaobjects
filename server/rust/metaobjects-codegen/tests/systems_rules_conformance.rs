@@ -11,6 +11,9 @@
 //! which this port does not have yet (F1-rs); they are not run here. Mirrors the TypeScript
 //! reference (`systems-conformance.test.ts`); the corpus README is the contract.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::path::{Path, PathBuf};
 
 use saphyr::{LoadableYamlNode, Scalar, Yaml};
@@ -324,6 +327,7 @@ fn rules_each_repository_raises_no_error_and_matches_expected_base_findings() {
         assert_eq!(got, base_findings(&repo), "{repo}: model rules");
         let got = rules_findings(&dir);
         assert!(got.is_empty(), "{repo}: rules gate: {got:?}");
+        proof::prove(&format!("systems-conformance/quillhaven/repos/{repo}"));
     }
 }
 
@@ -348,6 +352,7 @@ fn verify_cases() {
         for change in case["changes"].as_array().unwrap() {
             apply(&repo, change);
         }
+        let before = failures.len();
         let got = if stage == STAGE_RULES {
             rules_findings(&repo)
         } else {
@@ -377,6 +382,9 @@ fn verify_cases() {
             failures.push(format!(
                 "{name}:\n  expected {wanted:?}\n  got      {got:?}"
             ));
+        }
+        if failures.len() == before {
+            proof::prove(&format!("systems-conformance/quillhaven/cases#{name}"));
         }
         ran += 1;
     }

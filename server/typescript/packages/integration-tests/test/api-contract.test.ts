@@ -11,6 +11,7 @@
 // fastify.inject(), and asserts each response against the inline expect block.
 
 import { describe, test } from "bun:test";
+import { proveFile } from "@metaobjectsdev/conformance/proof";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { API_CONTRACT_DIR, API_CONTRACT_SCENARIOS_DIR } from "../src/paths.ts";
@@ -59,4 +60,5 @@ async function executeRequests(scenario: ApiScenario, server: ServerHandle): Pro
     }
     assertResponse(scenario.name, req, res.status, body);
   }
+  proveFile(scenario.sourcePath);
 }

@@ -56,4 +56,7 @@
   <ItemGroup>
     <ProjectReference Include="..\MetaObjects.AspNetCore\MetaObjects.AspNetCore.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../TestSupport/Proof.cs" Link="TestSupport/Proof.cs" />
+  </ItemGroup>
 </Project>

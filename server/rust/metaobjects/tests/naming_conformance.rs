@@ -5,6 +5,9 @@
 //! `naming-conformance-expected-failures.json` beside this file is the ledger of cases
 //! this port does not pass. It may only shrink, and it is empty.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -122,6 +125,7 @@ fn already_plural_pluralizer_pair() {
         ));
     }
     run_checks(checks);
+    proof::prove_together("naming-conformance/already-plural-pluralize", 4);
 }
 
 // ---- collection segments -----------------------------------------------------------
@@ -144,6 +148,7 @@ fn collection_segments() {
         checks.push((format!("segment:{i}:{name}"), result));
     }
     run_checks(checks);
+    proof::prove("naming-conformance/collection-segments");
 }
 
 // ---- collisions ---------------------------------------------------------------------
@@ -212,6 +217,7 @@ fn collision_cases_are_refused() {
         checks.push((format!("collision:{a}/{b}"), result));
     }
     run_checks(checks);
+    proof::prove_together("naming-conformance/already-plural-pluralize", 4);
 }
 
 #[test]
@@ -248,6 +254,7 @@ fn shape_only_cases_are_accepted() {
         checks.push((format!("shape-only:{i}:{}", s(&shape["name"])), result));
     }
     run_checks(checks);
+    proof::prove_together("naming-conformance/already-plural-pluralize", 4);
 }
 
 #[test]
@@ -286,6 +293,7 @@ fn cross_package_collision_is_scoped() {
         checks.push(("cross-package:package-modules".to_string(), pkg));
     }
     run_checks(checks);
+    proof::prove_together("naming-conformance/already-plural-pluralize", 4);
 }
 
 // ---- physical names -------------------------------------------------------------------
@@ -437,6 +445,10 @@ fn physical_names() {
         checks.push((format!("invalid:{case}"), result));
     }
     run_checks(checks);
+    for c in d["cases"].as_array().unwrap() {
+        let case = s(&c["name"]);
+        proof::prove(&format!("naming-conformance/physical-names/cases#{case}"));
+    }
 }
 
 // ---- resolvers beyond the corpus --------------------------------------------------------

@@ -1,6 +1,9 @@
 //! The metamodel-docs corpus (`fixtures/metamodel-docs/`): the builder's data and the
 //! rendered pages equal what TypeScript pinned.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 mod common;
 
 use std::collections::BTreeSet;
@@ -57,6 +60,7 @@ fn page_data_equals_every_pinned_data_file() {
         let expected: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(page.data, expected, "{}: page data", page.path);
     }
+    proof::prove_together("metamodel-docs/expected", 2);
 }
 
 #[test]
@@ -73,6 +77,7 @@ fn rendered_pages_equal_every_expected_file_byte_for_byte() {
         let expected = std::fs::read_to_string(dir.join(&page.path)).unwrap();
         assert_eq!(text, expected, "{}: rendered bytes", page.path);
     }
+    proof::prove_together("metamodel-docs/expected", 2);
 }
 
 /// Run the generator through the engine, as `cargo meta gen` does for a list that names it.

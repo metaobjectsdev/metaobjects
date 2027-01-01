@@ -7,6 +7,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.readText
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
+
+private val enumProof = Proof.proveTogether("codegen-conformance/enum", 2)
 
 /**
  * Cross-port enum conformance (Kotlin). Loads the shared fixture
@@ -45,6 +48,7 @@ class KotlinEnumConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        enumProof.run()
     }
 
     @Test
@@ -60,5 +64,6 @@ class KotlinEnumConformanceTest {
         } finally {
             out.toFile().deleteRecursively()
         }
+        enumProof.run()
     }
 }

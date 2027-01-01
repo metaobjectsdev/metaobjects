@@ -64,12 +64,17 @@ Other options:
 
 ## The workflow
 
+`meta gen` writes `prisma/schema.prisma` (plus `schema.checks.sql`); `npx prisma db push`
+applies it (or use `npx prisma migrate dev`); `npx prisma generate` builds the Prisma Client,
+as usual; and `meta verify --codegen --db "$DATABASE_URL"` — in CI — fails on an edited schema
+or a drifted database:
+
 ```bash
-meta gen                                            # writes prisma/schema.prisma (+ schema.checks.sql)
-npx prisma db push                                  # or: npx prisma migrate dev
+meta gen
+npx prisma db push
 npx prisma db execute --file prisma/schema.checks.sql
-npx prisma generate                                 # the Prisma Client, as usual
-meta verify --codegen --db "$DATABASE_URL"          # in CI: fails on an edited schema or a drifted database
+npx prisma generate
+meta verify --codegen --db "$DATABASE_URL"
 ```
 
 To change a field, edit the model and run `meta gen`. **Do not edit `schema.prisma` by hand.**

@@ -29,6 +29,7 @@ from metaobjects.runtime import LlmCallInput
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.meta.core.relationship.derive_m2m_fields import derive_m2m_fields
 from metaobjects.shared.base_types import TYPE_OBJECT
+from tests.proof import prove_case
 
 ADOPTER_YAML = textwrap.dedent(
     """\
@@ -112,7 +113,9 @@ class TestTheAiLibraryIsOptIn:
         assert entity is not None
         assert entity.super_data is not None
         assert entity.super_data.name == "LlmCallBase"
-        assert len(entity.fields()) == 18
+        field_names = {f.name for f in entity.fields()}
+        assert len(field_names) == 19
+        assert "costMicros" in field_names
 
     def test_an_unknown_package_contributes_nothing_rather_than_raising(self) -> None:
         """A consumer asking for a package this version does not ship should still be
@@ -403,6 +406,7 @@ class TestTheExplicitDirectoryCliPathReadsTheNeutralConfig:
             child.type == TYPE_OBJECT and isinstance(child, MetaObject) and child.name == "AdopterCall"
             for child in root.children()
         )
+        prove_case("own/libraries-from-config")
 
     def test_explicit_directory_without_the_neutral_config_still_fails(
         self, tmp_path: Path

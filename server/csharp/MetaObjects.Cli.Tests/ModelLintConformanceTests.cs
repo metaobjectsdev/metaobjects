@@ -57,5 +57,6 @@ public class ModelLintConformanceTests
             .Order().ToList();
 
         Assert.Equal(expected, actual);
+        Proof.File(Path.Combine(CorpusDir, name));
     }
 }

@@ -254,10 +254,13 @@ def test_an_unexpected_load_exception_does_not_turn_the_gate_off_with_exit_0(
         cli._load_verify_model(argparse.Namespace(metadata_dir=meta_dir, provider=None))
 
     capsys.readouterr()
-    with pytest.raises(RuntimeError, match="loader bug"):
-        main(as_config(["verify", "--codegen", "--generators", GEN_SUITE, meta_dir, "--out", str(out)]))
+    rc = main(as_config(["verify", "--codegen", "--generators", GEN_SUITE, meta_dir, "--out", str(out)]))
+    err = capsys.readouterr().err
+    assert rc == 1
+    assert "loader bug" in err
+    assert cli.UNEXPECTED_FAULT_NOTICE in err
     # The gate did not report success on its behalf.
-    assert "requirements:" not in capsys.readouterr().err
+    assert "requirements:" not in err
 
 
 def test_the_load_errors_the_loader_raises_still_mean_nothing_to_read(

@@ -30,6 +30,7 @@ from metaobjects.render.renderer import (
     RenderRequest,
     render,
 )
+from tests.proof import prove_case
 
 
 def _find_corpus() -> Path:
@@ -96,6 +97,7 @@ def test_render_matches_expected(fixture_dir: Path) -> None:
         with pytest.raises(RenderError) as err:
             render(req)
         assert message in str(err.value)
+        prove_case(f"render-conformance/{fixture_dir.name}")
         return
     expected = expected_path.read_text(encoding="utf-8")
     actual = render(req)
@@ -105,6 +107,7 @@ def test_render_matches_expected(fixture_dir: Path) -> None:
         f"--- expected ({len(expected)} chars) ---\n{expected!r}\n"
         f"--- actual ({len(actual)} chars) ---\n{actual!r}"
     )
+    prove_case(f"render-conformance/{fixture_dir.name}")
 
 
 def test_a_missing_variable_raises_and_a_null_renders_empty() -> None:

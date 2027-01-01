@@ -2,6 +2,7 @@
 // fresh Postgres testcontainer. Mirrors the C# MigrationScenarioRunner.
 
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { proveFile } from "@metaobjectsdev/conformance/proof";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -69,7 +70,10 @@ async function runScenario(scenario: MigrationScenario, connectionUri: string): 
   // owner rule gives it (round 2 design slice 6, part 2) — the address `meta migrate` connects to.
   const run = runAs(scenario, targetRoot, connectionUri);
   assertRefused(scenario, run.refused);
-  if (run.refused !== undefined) return;
+  if (run.refused !== undefined) {
+    proveFile(scenario.sourcePath);
+    return;
+  }
 
   const pool = new Pool({ connectionString: run.uri });
   const kysely = new Kysely<Record<string, unknown>>({
@@ -114,6 +118,7 @@ async function runScenario(scenario: MigrationScenario, connectionUri: string): 
   } finally {
     await closePool();
   }
+  proveFile(scenario.sourcePath);
 }
 
 // ---------------------------------------------------------------------------

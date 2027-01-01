@@ -57,6 +57,7 @@ public class RegistryManifestConformanceTests
             "committed cross-port canonical (fixtures/registry-conformance/expected-registry.json). " +
             "Fix the C# registration to match the cross-port contract, or escalate if TS is wrong.\n\n" +
             FirstDiff(expectedNorm, actualNorm));
+        Proof.Case("registry-conformance/expected-registry");
     }
 
     // Wave 3b — the in/out boundary is an EXPLICIT classification (a reason

@@ -11,6 +11,8 @@ import json
 import shutil
 from pathlib import Path
 
+import pytest
+
 from metaobjects.cli import main
 from tests.codegen.gen_suite import GEN_SUITE
 from tests.codegen.config_helpers import as_config
@@ -383,13 +385,16 @@ def test_malformed_discovered_spec_is_a_clean_error(tmp_path: Path, capsys) -> N
     assert "template-spec" in err
 
 
-def test_no_migrate_subcommand(tmp_path: Path) -> None:
+def test_no_migrate_subcommand(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     # Schema is owned by the Node `meta` CLI (ADR-0015); Python must not ship it.
-    import pytest
-
-    with pytest.raises(SystemExit) as exc:
-        main(["migrate", str(tmp_path), "--out", str(tmp_path / "out")])
-    assert exc.value.code != 0
+    out = tmp_path / "out"
+    assert main(["migrate", str(tmp_path), "--out", str(out)]) == 2
+    err = capsys.readouterr().err
+    assert 'the command "migrate" is not available in Python' in err
+    assert "npx meta migrate" in err
+    assert not out.exists()
 
 
 # --- F72: the manifest is anchored on the project, so its keys are too ----------------

@@ -13,10 +13,10 @@ A **library** is that design, declared as metadata and shipped with MetaObjects:
 { "schema_version": 1, "sources": [], "libraries": ["iam"] }
 ```
 
-The neutral `libraries` key is read by the TypeScript, Python, C# and Rust surfaces.
-Java and Kotlin name their libraries in the Maven plugin's `<loader><libraries>`
-element instead of this key ([metadata-sources.md](metadata-sources.md) owns the
-per-port read).
+The neutral `libraries` key is read by all six language surfaces — TypeScript,
+Python, C#, Rust, Java and Kotlin ([metadata-sources.md](metadata-sources.md) owns
+the per-port read). Java and Kotlin Maven builds also continue to honor
+`<loader><libraries>` in `pom.xml` and combine both lists without duplicates.
 
 An agent working in your repo can now see that the capability exists, resolve against
 it, and build on it. Nothing else happens — which is the part worth reading twice.
@@ -63,7 +63,7 @@ actually ships (`ERR_UNKNOWN_LIBRARY`). Skipping it silently would resurface lat
 
 There is one door, not two:
 
-```
+```bash
 meta gen --list --format json --probe
 ```
 
@@ -91,7 +91,7 @@ repo because you own your code. Metadata is no different.
 | add to a shipped node while tracking upstream (fields, indexes, views) | `overlay: true` on the same `(type, metaobjects::<lib>::Name)` |
 | change a shipped requirement's verdict while tracking upstream | `overlay: true` on the requirement node |
 
-```
+```bash
 meta eject iam
 ```
 
@@ -117,7 +117,7 @@ may ship a node of that name and merge into yours. Declare it in a package you o
 
 ### Staleness, after you own it
 
-```
+```bash
 meta eject --list
 ```
 
@@ -207,6 +207,15 @@ not wire: `cube-model` ships today, a dashboard generator does not exist yet.
 `preview` means the SHAPE may change within a MINOR; `stable` means additive-only. See
 [compatibility-policy.md](../compatibility-policy.md). Copy-and-own is the real answer
 to both: a later change to a library reaches only the adopters who chose to track it.
+
+## `ai`: LLM call trace and sub-cent costs
+
+`metaobjects::ai::LlmCallBase` carries two cost fields:
+
+- **`costMicros`** (`field.long`, integer USD millionths — `$0.0015` is `1500`): **sum `costMicros` for spend totals.** Sub-cent calls (such as small or cached model calls) are preserved without truncating to `0`.
+- **`costMinor`** (`field.currency`, integer USD cents): retained for backwards compatibility. When a caller passes `costMicros` to the LLM call recorder, the recorder derives `costMinor` automatically using integer half-away-from-zero rounding (`1 cent = 10,000 micros`) so the two columns never disagree; supplying both with conflicting values is refused with an error. Legacy callers that pass only `costMinor` keep `costMinor` with `costMicros = null`.
+
+The runtime LLM call recorder and `trace-helper` generator ship in TypeScript (`@metaobjectsdev/runtime-ts`), Python (`metaobjects.runtime`), and Java (`metaobjects-omdb`). C#, Kotlin, and Rust have no LLM call recorder yet (known gap — see [language-differences.md](language-differences.md#trace-helper)); applications in those languages write rows directly to their `LlmCallBase` table using `costMicros`.
 
 ## `iam`: organisations, memberships and permission keys
 

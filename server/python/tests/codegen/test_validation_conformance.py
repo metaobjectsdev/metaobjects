@@ -31,6 +31,7 @@ from metaobjects import MetaDataLoader
 from metaobjects.codegen.generators.entity_model import duration_wire_module, render_entity_model
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.shared.base_types import TYPE_OBJECT
+from tests.proof import prove_case
 
 
 def _corpus_dir() -> Path:
@@ -111,6 +112,7 @@ def test_validation_conformance(case: dict) -> None:
         f"case {case['name']!r}: generated model accepted={valid} "
         f"expectValid={case['expectValid']}"
     )
+    prove_case(f"validation-conformance/cases#{case['name']}")
 
 
 # --- cross-field corpus (comparison / requiredWhen / presentIff / atLeastOne) ---------
@@ -153,6 +155,7 @@ def test_cross_field_conformance(case: dict) -> None:
     except ValidationError:
         valid = False
     assert valid == case["expectValid"], f"case {case['name']!r}: accepted={valid}"
+    prove_case(f"validation-conformance/cross-field-cases#{case['name']}")
 
 
 def test_cross_field_rules_only_on_create_model() -> None:

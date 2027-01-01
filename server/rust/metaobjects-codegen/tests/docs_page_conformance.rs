@@ -4,6 +4,9 @@
 //! then the bytes the `requirements` and `agent-docs` generators write through the engine. The
 //! set of pages is pinned too: a page the case does not list must not be written.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 mod common;
 
 use std::collections::BTreeMap;
@@ -116,6 +119,7 @@ fn every_case_reproduces_its_rows_data_and_pages() {
     let mut failures = Vec::new();
     for case in &cases {
         let name = case.file_name().unwrap().to_string_lossy().to_string();
+        let before = failures.len();
         let input = case.join("input");
         let config = std::fs::read_to_string(input.join(".metaobjects/config.json")).ok();
         let has_migrate = config
@@ -175,6 +179,9 @@ fn every_case_reproduces_its_rows_data_and_pages() {
             if written.get(path) != Some(text) {
                 failures.push(format!("{name}: {path} bytes differ"));
             }
+        }
+        if failures.len() == before {
+            proof::prove(&format!("docs-page-conformance/cases/{name}"));
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");

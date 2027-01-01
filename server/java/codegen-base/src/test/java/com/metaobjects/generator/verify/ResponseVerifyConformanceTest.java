@@ -25,6 +25,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
@@ -92,6 +93,7 @@ public class ResponseVerifyConformanceTest extends SharedRegistryTestBase {
             }
             got.sort(String::compareTo);
             assertEquals(testCase.expect(), got);
+            Proof.proveCase("response-verify-conformance/cases#" + testCase.name());
         } finally {
             try (var walk = Files.walk(tmp)) {
                 walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());

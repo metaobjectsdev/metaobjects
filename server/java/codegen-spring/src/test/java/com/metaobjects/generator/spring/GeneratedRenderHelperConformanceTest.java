@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.*;
 
@@ -49,6 +50,8 @@ import static org.junit.Assert.*;
  * strategy used by {@link TemplateOutputFixtureConformanceTest}.
  */
 public class GeneratedRenderHelperConformanceTest extends SharedRegistryTestBase {
+    private static final Runnable META_PROOF = Proof.proveTogether("template-output-render-conformance/meta", 3);
+
 
     // -------------------------------------------------------------------------
     // Locate the shared corpus once at class-load time.
@@ -96,6 +99,7 @@ public class GeneratedRenderHelperConformanceTest extends SharedRegistryTestBase
             assertEquals(String.class, render.getReturnType());
             assertEquals("Hello Ada", render.invoke(null, payload, provider));
         }
+        META_PROOF.run();
     }
 
     // -------------------------------------------------------------------------
@@ -132,6 +136,7 @@ public class GeneratedRenderHelperConformanceTest extends SharedRegistryTestBase
             assertEquals("<p>Hi Ada</p>", emailDocClass.getMethod("htmlBody").invoke(email));
             assertEquals("Hi Ada", emailDocClass.getMethod("textBody").invoke(email));
         }
+        META_PROOF.run();
     }
 
     // -------------------------------------------------------------------------
@@ -178,6 +183,7 @@ public class GeneratedRenderHelperConformanceTest extends SharedRegistryTestBase
             assertEquals("Welcome <b>A & Co</b>", subject);
             assertEquals("Hi <b>A & Co</b>", textBody);
         }
+        META_PROOF.run();
     }
 
     // -------------------------------------------------------------------------
@@ -243,6 +249,34 @@ public class GeneratedRenderHelperConformanceTest extends SharedRegistryTestBase
                 ((String) emailDocClass.getMethod("htmlBody").invoke(email))
                     .contains("<hr/>Sent by Acme"));
         }
+        Proof.proveCase("template-output-render-conformance/nested");
+    }
+
+    @Test
+    public void promptFloatRendersItsOwnDigits() throws Exception {
+        assertNotNull("corpus must be reachable", CORPUS);
+
+        Path templates = CORPUS.resolve("templates");
+        MetaDataLoader loader = loadCorpus(CORPUS.resolve("float-digits").resolve("meta.json"), "float-digits");
+
+        Path gen = tmp.newFolder("float-digits-gen").toPath();
+        generate(loader, gen, templates);
+
+        Path classes = compile(collectSources(gen));
+        try (URLClassLoader cl = new URLClassLoader(
+                new URL[]{ classes.toUri().toURL() }, getClass().getClassLoader())) {
+
+            Class<?> payloadClass = cl.loadClass("acme.ai.Score");
+            Object payload = payloadClass.getConstructor(Float.class).newInstance(Float.valueOf(0.7f));
+
+            Class<?> helperClass = cl.loadClass("acme.ai.prompts.ScorePromptRenderHelper");
+            Class<?> providerClass = Class.forName("com.metaobjects.render.Provider");
+            Object provider = newFilesystemProvider(templates);
+
+            Method render = helperClass.getMethod("render", payloadClass, providerClass);
+            assertEquals("score=0.7", render.invoke(null, payload, provider));
+        }
+        Proof.proveCase("template-output-render-conformance/float-digits");
     }
 
     // -------------------------------------------------------------------------
@@ -270,6 +304,7 @@ public class GeneratedRenderHelperConformanceTest extends SharedRegistryTestBase
             msg.contains("WelcomePage"));
         assertTrue("drift message must name the ref 'pages/bad'; got: " + msg,
             msg.contains("pages/bad"));
+        Proof.proveCase("template-output-render-conformance/drift");
     }
 
     // -------------------------------------------------------------------------
@@ -328,6 +363,7 @@ public class GeneratedRenderHelperConformanceTest extends SharedRegistryTestBase
                 }
             }
         }
+        Proof.proveCase("template-output-render-conformance/runtime-drift");
     }
 
     private MetaDataLoader loadCorpus(Path metaJson, String baseName) throws Exception {
@@ -432,6 +468,7 @@ public class GeneratedRenderHelperConformanceTest extends SharedRegistryTestBase
             // FQN-exact resolution binds each ref to its own package's Note.
             assertEquals("Alpha=AA Beta=BB", render.invoke(null, payload, provider));
         }
+        Proof.proveCase("template-output-render-conformance/xpkg-collision");
     }
 
     /** Load several metadata files into one merged loader (multi-package fixtures). */

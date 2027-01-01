@@ -29,7 +29,7 @@ import {
   RELEASE_VARIABLES,
 } from "./constants.js";
 import { credentialKey } from "./credentials.js";
-import { NamesError, variableCredential, variableSetting, type NameVariable } from "./names.js";
+import { NamesError, sameSetting, variableCredential, variableSetting, type NameVariable } from "./names.js";
 import { nodeAddress } from "./placement.js";
 import { jurisdictionOf } from "./residency.js";
 import { envRef } from "./settings-rules.js";
@@ -161,7 +161,7 @@ export function appVariables(
         (typeof fromEnv === "object" ? fromEnv.key : undefined) ??
         v.key ??
         s.envName;
-      resolved.push({
+      resolved.push(sameSetting(v, {
         name: v.name,
         of: v.of,
         output: v.output,
@@ -169,7 +169,7 @@ export function appVariables(
         key,
         keySource: "adopted",
         ...(v.phase !== undefined ? { phase: v.phase } : {}),
-      });
+      }));
       continue;
     }
 
@@ -177,7 +177,7 @@ export function appVariables(
     const chosen = fromApp !== undefined ? fromApp : fromEnv;
     if (chosen !== undefined) {
       if (typeof chosen === "object") {
-        resolved.push({
+        resolved.push(sameSetting(v, {
           name: v.name,
           of: v.of,
           output: v.output,
@@ -185,15 +185,15 @@ export function appVariables(
           key: chosen.key,
           keySource: "adopted",
           ...(v.phase !== undefined ? { phase: v.phase } : {}),
-        });
+        }));
       } else {
-        resolved.push({
+        resolved.push(sameSetting(v, {
           name: v.name,
           of: v.of,
           output: v.output,
           value: settingEnvText(chosen),
           ...(v.phase !== undefined ? { phase: v.phase } : {}),
-        });
+        }));
       }
     } else if (v.value !== undefined) {
       resolved.push(v);

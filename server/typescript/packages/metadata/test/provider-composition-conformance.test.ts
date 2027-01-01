@@ -13,6 +13,7 @@
 // the sealed registry.
 
 import { test, expect } from "bun:test";
+import { proveFile } from "@metaobjectsdev/conformance/proof";
 import { join } from "node:path";
 import { readdirSync } from "node:fs";
 import type { MetaDataTypeProvider } from "../src/provider.js";
@@ -334,6 +335,7 @@ for (const file of manifestFiles) {
       }
       expect(caught).toBeDefined();
       expect(errorCode(caught)).toBe(expectedError);
+      proveFile(join(CORPUS, file));
       return;
     }
 
@@ -346,6 +348,7 @@ for (const file of manifestFiles) {
     }
     expect(caught).toBeDefined();
     expect(errorCode(caught)).toBe(expectedError);
+    proveFile(join(CORPUS, file));
   });
 }
 
@@ -388,6 +391,7 @@ for (const file of composeLoadManifestFiles) {
       const expectedCodes = [...(manifest.expectErrors ?? [])].sort();
       expect(actualCodes).toEqual(expectedCodes);
     }
+    proveFile(join(COMPOSE_LOAD_CORPUS, file));
   });
 }
 
@@ -416,5 +420,6 @@ for (const file of ownershipFiles) {
     for (const { attr, owner } of manifest.expectCommonOwners ?? []) {
       expect(registry.commonAttrOwner(attr)).toBe(owner);
     }
+    proveFile(join(OWNERSHIP_CORPUS, file));
   });
 }

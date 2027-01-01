@@ -25,7 +25,9 @@ on a live system is in the table under [What has been proven](#what-has-been-pro
 | `@metaobjectsdev/pack-cloudflare` | [Cloudflare](https://www.cloudflare.com) Workers and Pages: JavaScript Workers and static sites, not a Python or Java service |
 
 A seventh pack, `@metaobjectsdev/pack-files`, is about record files and has nothing to do with
-deployments ([its README](../../packs/files/README.md)). Each pack has its own version and works with
+deployments ([its README](../../packs/files/README.md)). Terraform for AWS has begun as an eighth,
+[`terraform-aws`](../../packs/terraform-aws/README.md): a preview that is not on npm yet and writes no apps.
+Each pack has its own version and works with
 `@metaobjectsdev/cli` 1.4.0 and later 1.x versions.
 
 **If your app uses MetaObjects 1.3.x, keep the deployment in its own `deployment/` folder.** The packs need 1.4.0 and
@@ -287,11 +289,21 @@ PostgreSQL server that already runs on the host.
 }
 ```
 
-Railway builds the app from the GitHub repository. `"apps": { "acme::shop::Shop.web": { "source": "upload" } }`
-sends it from your machine instead; then keep these files in the repository's root and not in
-`deployment/`, because the upload starts there. With `generated` on the store
-`railway-sealed-variables`, the scripts make each database password on Railway and nobody has to keep
-one.
+Railway builds the app from the GitHub repository. To upload from your machine instead, use
+`"source": "upload"` and keep these files in the repository's root (not in `deployment/`), because the
+upload starts there. Without `hosts`, `deploy.sh` gives the app Railway's free address and prints it:
+
+```json
+  "environments": {
+    "Production": {
+      "settings": { "acme::shop::ShopSettings.logLevel": "info" },
+      "apps": { "acme::shop::Shop.web": { "source": "upload" } }
+    }
+  }
+```
+
+With `generated` on the store `railway-sealed-variables`, the scripts make each database password on
+Railway and nobody has to keep one.
 
 ### Cloudflare
 
@@ -375,11 +387,17 @@ node_modules/
 
 **The scripts read each secret from the environment variable of its name.** They print no value, put
 none on a command line and write none to a file. So any secret store works, through its own command that
-runs a program with the store's keys in its environment:
+runs a program with the store's keys in its environment. (A store read from a private file, or an app that
+[gets its own keys](#an-app-that-gets-its-own-keys) when it starts, are the other two ways.)
 
 ```bash
-infisical run --env=prod -- bash deploy.sh          # Infisical
-op run --env-file=prod.env -- bash deploy.sh        # 1Password, a file of references
+infisical run --env=prod -- bash deploy.sh
+```
+
+With 1Password, a file of references:
+
+```bash
+op run --env-file=prod.env -- bash deploy.sh
 ```
 
 Without a store, `export` the variables in the shell that runs the script. The generated `README.md` (or
@@ -391,10 +409,67 @@ the skill file, for Railway and Cloudflare) names each one. Three things to know
   them. Give one another name. The names the scripts use themselves (`TOKEN`, `HOST`, `ENVIRONMENT` and a
   few more) cannot name a key either.
 - systemd is the exception: whoever runs the server writes the app's variables once, in the file the
-  generated `README.md` names, and `deploy.sh` never sees them.
+  generated `README.md` names, and `deploy.sh` never sees them. With
+  [`loadKeys`](#an-app-that-gets-its-own-keys) that file holds the login of the store instead of the keys.
 
 `"reader": "keys-axi"` on an Infisical store makes the scripts fetch each key themselves with a tool of
-that name. It is for teams that have it, and nothing needs it.
+that name. It is for teams that have it, and nothing needs it. `"reader": "file"` makes them read the keys
+from a private file ([below](#where-the-keys-are-kept)).
+
+### An app that gets its own keys
+
+Without more settings, whoever deploys has every key in the shell, or types them into a file on the server.
+With `"loadKeys": true` the app gets its own keys instead, each time it starts:
+
+```json
+"secrets": {
+  "stores": { "vault": { "product": "infisical", "project": "shop", "env": "prod" } },
+  "adopted": "vault"
+},
+"apps": { "acme::shop::Shop.web": { "loadKeys": true } }
+```
+
+`meta gen` then writes a start script for that app, `load-keys.sh`, and the app's own command runs through it. The
+app reads environment variables as before, so nothing in it changes, whatever language it is written in. The script
+
+- asks for the app's own keys, by name, and for no other;
+- stops the start when the store does not answer within 10 seconds or refuses, or when a required key is not
+  there. The app's log names the setting, never a value;
+- leaves out an optional setting the store does not have, or gives it its default;
+- writes no value to a file, a log or a command line, and then becomes the app's own command, so signals and the
+  exit code are the app's.
+
+A setting is optional when its field in the `object.settings` group is not `required`. Set `loadKeys` for one app,
+for one environment (`environments.<environment>.apps.<app>`), or for every app of a purpose. Leave it out and
+nothing changes.
+
+When you switch it on for an app that runs already, keep its old variables where they are until the new release is good:
+a release from before the switch still needs them, should you [go back](#7-go-back-a-version) to it.
+
+#### Where the keys are kept
+
+The list of keys is in the model. The store is a setting of each environment, so changing the store changes
+`settings.json` and nothing else.
+
+| Store | Setting | Compose and systemd | Railway and Cloudflare |
+|---|---|---|---|
+| Infisical, online or a relay near the app | `"product": "infisical"`, `project`, `env`, and `url` when it is not Infisical's own | the app asks when it starts | `sync-secrets.sh` copies the keys there, run through `infisical run` |
+| A private file, when you have no online store | `"product": "env-file"`, `path` | the app reads it when it starts | `sync-secrets.sh` reads it, with `"reader": "file"` |
+| The platform's own variables | none | not there | the app reads them as it always did, and they are checked first |
+
+**Infisical** needs a login: a [machine identity](https://infisical.com/docs/documentation/platform/identities/universal-auth)
+that may read these keys and no more. It is never in the model, the settings or a generated file. The app's `README.md` names
+the two variables that hold it, such as `KEYS_VAULT_CLIENT_ID` and `KEYS_VAULT_CLIENT_SECRET`, and where to put them.
+
+**A private file** has one `NAME=value` a line and stays out of the repository. Only its owner may read it (mode 600);
+a file others can read is refused. An app that reads it can read all of it, so give apps that must not
+see each other's keys a file, and a store, each.
+
+**Railway and Cloudflare** hold the keys themselves, so an app there asks no store. On Railway the start command
+checks that every required key is there, and stops with the name of one that is not. Cloudflare runs no command before a
+Worker, so `deploy.sh` checks, and deploys nothing when a key is missing.
+
+Two stores may be two parts of one environment, also of one Infisical project: each key is asked for in its own store.
 
 ### What each platform needs
 
@@ -402,7 +477,7 @@ that name. It is for teams that have it, and nothing needs it.
 |---|---|---|
 | Docker Compose | `docker` with Compose, `git`, `curl` | below |
 | systemd | `git`, `ssh`; a server with `sudo` without a password, or root | [below](#systemd-step-by-step) |
-| Railway | `railway` (logged in, with an SSH key registered), `git`, `jq`, `npm`, `curl` | `bash deploy/railway/shop/deploy.sh production --first` |
+| Railway | `railway` (logged in, with an SSH key registered), `git`, `jq`, `npm`, `curl`. Make the project first: `railway init --name shop` | `bash deploy/railway/shop/deploy.sh production --first` |
 | Cloudflare | `npx`, `git`, `jq`, `curl`; an API token that may deploy | `bash deploy/cloudflare/shop-web/deploy.sh production` |
 
 **Docker's `buildx` add-on** is needed by `build.sh` when your Dockerfile uses BuildKit features, such as
@@ -412,12 +487,14 @@ distributions package it apart (`docker-buildx`). `docker buildx version` says w
 
 ### Docker Compose, step by step
 
-From the root of the app's repository, with everything committed (production refuses uncommitted changes):
+From the root of the app's repository, with everything committed (production refuses uncommitted
+changes). `SHOP_WEB_IMAGE` is the image's name, also used by `deploy.sh`; `build.sh`'s last
+argument is the folder to build — the repository:
 
 ```bash
-export SHOP_WEB_IMAGE=registry.example/shop:1        # the image's name, also for deploy.sh
+export SHOP_WEB_IMAGE=registry.example/shop:1
 D=deployment/deploy/docker/production/shop/server-1
-bash $D/build.sh web .                               # the last argument is the folder to build: the repository
+bash $D/build.sh web .
 infisical run --env=prod -- bash $D/deploy.sh
 bash $D/control.sh status
 ```
@@ -434,12 +511,23 @@ bash $D/control.sh status
   `SIGNING_KEY`. You choose the two passwords; `provision.sh` gives them to the database.
 
 **With the migration job** of [Who makes the tables](#who-makes-the-tables), make the tables before the app
-starts. Also export `SHOP_MIGRATE_IMAGE`, the same image, and `SHOP_MIGRATOR_MAIN_PASSWORD`:
+starts. Also export `SHOP_MIGRATE_IMAGE`, the same image, and `SHOP_MIGRATOR_MAIN_PASSWORD`.
+The database and its roles:
 
 ```bash
-bash $D/provision.sh                                          # the database and its roles
-docker compose -f $D/compose.yaml run --rm migrate            # the tables
-bash $D/deploy.sh                                             # the app
+bash $D/provision.sh
+```
+
+The tables:
+
+```bash
+docker compose -f $D/compose.yaml run --rm migrate
+```
+
+The app:
+
+```bash
+bash $D/deploy.sh
 ```
 
 Run the same three at each later deployment, all with the same variables set.
@@ -447,24 +535,32 @@ Run the same three at each later deployment, all with the same variables set.
 **Give every version an image tag of its own.** When an update fails its health check, `deploy.sh` starts the last good
 release again, says which one runs, and exits 1. To go back by hand, see [Go back a version](#7-go-back-a-version).
 
-**To remove it**, with the same variables set, because Compose reads the whole file first:
+**To remove it**, with the same variables set, because Compose reads the whole file first.
+This keeps the database's data:
 
 ```bash
-docker compose -f $D/compose.yaml down                        # keeps the database's data
-docker compose -f $D/compose.yaml down --volumes              # DELETES the database's data too
+docker compose -f $D/compose.yaml down
+```
+
+This DELETES the database's data too:
+
+```bash
+docker compose -f $D/compose.yaml down --volumes
 ```
 
 ### systemd, step by step
 
 For the example, from the root of the app's repository, with everything committed. `deploy@server-1.example` is the
-`host` of the settings, and `$D/main` and `$D/web` are the database and the app:
+`host` of the settings, and `$D/main` and `$D/web` are the database and the app: `provision.sh`
+creates the database, its roles and their passwords; `deploy.sh` builds the commit, copies it,
+starts it, and waits for its health page:
 
 ```bash
 D=deployment/deploy/host/production/shop/server-1
 ssh deploy@server-1.example 'sudo install -d /opt/apps/shop-production-web'
 ssh -t deploy@server-1.example 'sudo install -m 600 /dev/null /opt/apps/shop-production-web/app.env && sudo nano /opt/apps/shop-production-web/app.env'
-bash $D/main/provision.sh                            # the database, its roles and their passwords
-bash $D/web/deploy.sh                                # builds the commit, copies it, starts it, waits for its health page
+bash $D/main/provision.sh
+bash $D/web/deploy.sh
 bash $D/web/control.sh status
 ```
 
@@ -473,9 +569,14 @@ bash $D/web/control.sh status
 - **Later deployments** need `deploy.sh` alone. `bash $D/web/deploy.sh <commit or tag>` deploys that one.
 - **Tables**: name the command that makes them as the app's `migrate` in the settings
   (`"apps": { "acme::shop::Shop.web": { "migrate": "sh migrate.sh" } }`). `deploy.sh` then dumps the database and runs it
-  before each new release starts.
+  before each new release starts. `beforeMigrate` and `afterMigrate` name [scripts of your own](../../packs/systemd/README.md#scripts-around-the-database-change)
+  to run around it.
 - **A failed health check goes back by itself** to the release that ran before, and `deploy.sh` exits 1. The database is
   not changed back.
+- **Protections and limits** are settings of the app: `"lockdown": true` keeps it out of everything it was not given,
+  `"memoryMax": "512M"` limits its memory, and `loadCredentials` hands it private files. Others start it after the database, repeat a job at an interval or make
+  up a missed run. All are in the [pack's README](../../packs/systemd/README.md#private-files-protections-limits-and-timers), which also
+  says how to generate [only the units](../../packs/systemd/README.md#only-the-units) for an app you put on the server yourself.
 
 ## 7. Go back a version
 
@@ -491,6 +592,11 @@ With no name, the script starts the newest release that passed its health check,
 earlier rollback. When there is none it says so and changes nothing. Cloudflare does not say which release was healthy,
 so there `rollback.sh production` changes nothing, lists the releases to name one of and exits 2.
 
+On Compose and systemd, a release first deployed while `control.sh pause` holds a process with a health check was not
+checked, so the script does not start it by itself. After `control.sh resume`, run `deploy.sh` once more to have it
+checked. When a try stops before it starts anything, as with a variable that is not set, nothing has changed: put that
+right and run the same command again.
+
 For systemd it is `$D/web/rollback.sh`, one for each app. On Railway add `--service <service>` when there are several.
 
 It starts a release the platform still has, builds nothing, waits until it is healthy, and exits 1 when it is not. On
@@ -503,7 +609,8 @@ version stays: run `rollback.sh` and name the release to go back to.
 
 ### When the update changed a table
 
-**Going back never changes the database.** The older release starts on the tables as the newer one left them. So:
+**Going back never changes the database.** The older release starts on the tables as the newer one left them. On systemd, two settings of the app make
+it [stop instead](../../packs/systemd/README.md#undo-looks-at-the-database) when the database has a change the older release does not know. So:
 
 1. **Add first, remove later.** Add a column or a table in one release. Rename or drop the old one only in a later
    release, once you will not go back past the one that stopped using it. The older release then still works.
@@ -524,10 +631,10 @@ release's migration fails on it the next time.
 | Cloudflare | yes, against stand-ins for Cloudflare | **yes**: apps of a downstream consumer run on it |
 | Docker Compose | yes, on a real Docker | **yes**: Miniflux (Go, PostgreSQL), updated and rolled back, on one machine |
 | systemd | yes, on a real systemd in a container | **yes**: Spring Petclinic (Java, PostgreSQL), updated and rolled back, on one Debian 13 server |
-| Railway | yes, against a stand-in for Railway | not yet |
+| Railway | yes, against a stand-in for Railway | **yes, in a trial**: Spring Petclinic (Java, PostgreSQL), updated and rolled back, in one project on Railway's free address |
 
 Try Railway on a test environment first, and read each plan before you confirm it. `rollback.sh` has been run
-against stand-ins only for Railway and Cloudflare. The labels are in [Stability labels](stability-labels.md).
+against stand-ins only for Cloudflare. The labels are in [Stability labels](stability-labels.md).
 
 ## Read on
 

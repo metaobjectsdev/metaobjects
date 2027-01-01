@@ -64,6 +64,11 @@ from metaobjects.codegen.writer import (
     group,
     str_lit,
 )
+from metaobjects.codegen.field_names import (
+    check_field_collisions,
+    is_aliased_field,
+    python_field_name,
+)
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator, per_entity
 from metaobjects.codegen.generators.tph_plan import tph_plan_for, tph_subtype_binding
 from metaobjects.codegen.import_path import (
@@ -379,11 +384,13 @@ def _extra_pattern_validator_step(
     imports.add("import re")
     imports.add("from pydantic_core import PydanticCustomError")
 
+    py_name = python_field_name(field_name)
+
     def write(w: PyWriter) -> None:
         w.blank()
-        w.line(f'@field_validator({str_lit(field_name)})')
+        w.line(f'@field_validator({str_lit(py_name)})')
         w.line("@classmethod")
-        w.open(f"def _check_{field_name}_patterns(cls, v: str | None) -> str | None:")
+        w.open(f"def _check_{py_name}_patterns(cls, v: str | None) -> str | None:")
         w.open("if v is not None:")
         for pat in extra_patterns:
             w.open(f"if not re.compile({str_lit(str(pat))}, re.ASCII).search(v):")
@@ -566,6 +573,9 @@ def _field_line(
     has_default = has_literal_default(field)
 
     parts, _extra_patterns = _field_parts(field, wire=False)
+    py_name = python_field_name(field.name)
+    if py_name != field.name:
+        parts = [f"alias={str_lit(field.name)}", *parts]
     uses_field = bool(parts)
 
     default_expr = _literal_default_expr(field, enum_type_name) if has_default else None
@@ -591,20 +601,7 @@ def _field_line(
     else:
         value = "None"
 
-    # Pydantic field name = field.name, ALWAYS. `@column` is the physical column name,
-    # a different axis: it is what the persistence layer binds to, never what the model
-    # calls the field. Every other surface in this port already keyed by field.name —
-    # the FR-036 create/patch models, the generated router, and the runtime, whose
-    # ObjectManager maps {_column_of(f): f.name} on every read and RETURNING clause
-    # "for cross-port row-shape parity" — so keying the read model by @column made one
-    # generated module disagree with itself, and its stated reason (that the model field
-    # binds straight to the row) was never true.
-    #
-    # Idiomatic snake_case for a Python consumer is a real goal and this is not the
-    # lever for it: `columnNamingStrategy` applied to field.name is, because @column is
-    # free-form — `callPurpose` + `@column: purpose_code` used to emit a field
-    # `purpose_code`, which is neither the wire name nor derived from the field name.
-    return _member(field.name, annotation, value), uses_field
+    return _member(py_name, annotation, value), uses_field
 
 
 def _primary_identity_field_names(entity: MetaObject) -> list[str]:
@@ -858,7 +855,7 @@ class _ConditionBuilder:
             return None
         name = node.get("field")
         if isinstance(name, str):
-            return f"self.{name}" if name in self.by_name else None
+            return f"self.{python_field_name(name)}" if name in self.by_name else None
         if "value" in node:
             return self._literal(node["value"], kind, ref)
         args = node.get("args")
@@ -924,10 +921,13 @@ def _raise_if(condition: str, label: str) -> WriteStep:
 def _ordered_check(left: str, right: str, op: str, label: str) -> WriteStep:
     """A comparison validator: both sides present, then ordered (a TypeError counts as not)."""
 
+    left_attr = python_field_name(left)
+    right_attr = python_field_name(right)
+
     def write(w: PyWriter) -> None:
-        w.open(f"if self.{left} is not None and self.{right} is not None:")
+        w.open(f"if self.{left_attr} is not None and self.{right_attr} is not None:")
         w.open("try:")
-        w.line(f"_ordered = self.{left} {op} self.{right}")
+        w.line(f"_ordered = self.{left_attr} {op} self.{right_attr}")
         w.dedent()
         w.open("except TypeError:")
         w.line("_ordered = False")
@@ -950,7 +950,11 @@ def _cross_field_rules_method(
     over the fields the model actually carries; ``None`` when none apply. A validator whose
     referenced field is missing from the model is skipped silently (as the DB CHECK is).
     With *function_name*, the same rules are a module function over a ``@provided`` value."""
-    by_name = {f.name: f for f in entity.fields() if f.name in model_fields}
+    by_name = {
+        f.name: f
+        for f in entity.fields()
+        if f.name in model_fields or python_field_name(f.name) in model_fields
+    }
     checks: list[WriteStep] = []
     builder = _ConditionBuilder(by_name, imports)
 
@@ -1001,21 +1005,23 @@ def _cross_field_rules_method(
                 continue
             lit = _equals_literal(attr(vc.VALIDATOR_ATTR_EQUALS), by_name[str(when)], imports)
             cmp_op = "is" if lit in ("True", "False") else "=="
-            gate = f"(self.{when} is not None and self.{when} {cmp_op} {lit})"
+            when_attr = python_field_name(str(when))
+            target_attr = python_field_name(str(target))
+            gate = f"(self.{when_attr} is not None and self.{when_attr} {cmp_op} {lit})"
             if v.sub_type == vc.VALIDATOR_SUBTYPE_REQUIRED_WHEN:
-                guarded(v, _raise_if(f"{gate} and self.{target} is None", label))
+                guarded(v, _raise_if(f"{gate} and self.{target_attr} is None", label))
             else:
-                guarded(v, _raise_if(f"(self.{target} is not None) != {gate}", label))
+                guarded(v, _raise_if(f"(self.{target_attr} is not None) != {gate}", label))
         else:
             raw = attr(vc.VALIDATOR_ATTR_FIELDS)
             names = list(raw) if isinstance(raw, (list, tuple)) else ([raw] if isinstance(raw, str) else [])
             if not names or any(n not in by_name for n in names):
                 continue
             if v.sub_type == vc.VALIDATOR_SUBTYPE_EXACTLY_ONE:
-                present = ", ".join(f"self.{n}" for n in names)
+                present = ", ".join(f"self.{python_field_name(n)}" for n in names)
                 guarded(v, _raise_if(f"sum(x is not None for x in ({present},)) != 1", label))
             else:
-                guarded(v, _raise_if(" and ".join(f"self.{n} is None" for n in names), label))
+                guarded(v, _raise_if(" and ".join(f"self.{python_field_name(n)} is None" for n in names), label))
     if not checks:
         return None
     # Declared in a fixed order, so the output does not depend on which rule needed one first.
@@ -1081,9 +1087,10 @@ def _create_field_line(
     parts, extra_patterns = _field_parts(field, wire=True, extra_validators=extra_validators)
     if extra_patterns and extra_steps is not None:
         extra_steps.append(_extra_pattern_validator_step(field.name, extra_patterns, imports))
+    py_name = python_field_name(field.name)
+    if py_name != field.name:
+        parts = [f"alias={str_lit(field.name)}", *parts]
     uses_field = bool(parts)
-
-    py_name = field.name  # FR-036 #3 — validation models key by the WIRE name (field.name)
 
     if literal_default:
         # Preserve the literal @default exactly as the read model does — the caller may
@@ -1118,15 +1125,20 @@ def _patch_field_line(
     parts, extra_patterns = _field_parts(field, wire=True, extra_validators=extra_validators)
     if extra_patterns and extra_steps is not None:
         extra_steps.append(_extra_pattern_validator_step(field.name, extra_patterns, imports))
-    py_name = field.name  # FR-036 #3 — validation models key by the WIRE name (field.name)
+    py_name = python_field_name(field.name)
+    if py_name != field.name:
+        parts = [f"alias={str_lit(field.name)}", *parts]
     if parts:
         return _member(py_name, _optional(type_expr), _field_call(parts, "None")), True
     return _member(py_name, _optional(type_expr), "None"), False
 
 
-def _discriminator_member(name: str, value: str) -> str:
-    """FR-017 TPH: a subtype's discriminator pinned to its own value."""
-    return f'{name}: Literal["{value}"] = "{value}"'
+def _discriminator_member(name: str, value: str) -> tuple[str, bool]:
+    """FR-017 TPH: a subtype's discriminator pinned to its own value. Returns (line, uses_field)."""
+    py_name = python_field_name(name)
+    if py_name != name:
+        return f'{py_name}: Literal["{value}"] = Field(default="{value}", alias={str_lit(name)})', True
+    return f'{name}: Literal["{value}"] = "{value}"', False
 
 
 def _effective_fqn(entity: MetaObject) -> str:
@@ -1360,7 +1372,9 @@ class EntityModelGenerator:
         # default so the URL-injected create body may omit it) — mirrors the read model.
         if binding is not None:
             disc_name, disc_value = binding
-            lines = [_discriminator_member(disc_name, disc_value), *lines]
+            disc_line, disc_uses_field = _discriminator_member(disc_name, disc_value)
+            lines = [disc_line, *lines]
+            uses_field = uses_field or disc_uses_field
             imports.add("from typing import Literal")
         return lines, uses_field
 
@@ -1437,6 +1451,7 @@ class EntityModelGenerator:
         forward-ref string (``following: list["Person"] = Field(default_factory=list)``).
         Without an index, only scalar/object fields are emitted (back-compat). *config* carries the FR-019 @provided-enum
         resolution; when omitted, only the non-provided shared-materialize path is reachable."""
+        check_field_collisions(entity.name, [f.name for f in entity.fields()])
         imports: set[str] = set()
         scope = module_scope(entity, config if config is not None else GenConfig(out_dir=""))
         base_class = "BaseModel"
@@ -1461,8 +1476,11 @@ class EntityModelGenerator:
         binding = tph_subtype_binding(entity)
         if binding is not None:
             disc_field, disc_value = binding
-            lines = [_discriminator_member(disc_field, disc_value), *lines]
+            disc_line, disc_uses_field = _discriminator_member(disc_field, disc_value)
+            lines = [disc_line, *lines]
+            uses_field = uses_field or disc_uses_field
             imports.add("from typing import Literal")
+        has_aliased = any(is_aliased_field(f.name) for f in entity.fields())
         body: list[Piece] = lines if lines else ["pass"]
 
         # FR-036 — an object.entity emits two flat WIRE-validation models the generated
@@ -1503,6 +1521,8 @@ class EntityModelGenerator:
         pyd_names: list[str] = []
         if entity.super_data is None or sup_is_provided or emit_create or emit_patch:
             pyd_names.append("BaseModel")
+        if has_aliased:
+            pyd_names.append("ConfigDict")
         if uses_field or create_uses_field or patch_uses_field:
             pyd_names.append("Field")
         if self._create_extra_steps or self._patch_extra_steps:
@@ -1519,8 +1539,12 @@ class EntityModelGenerator:
         patch_carried = {
             m.group(1) for line in patch_lines if (m := re.match(r"(\w+):", flat(line)))
         }
-        create_prov_fields = [f for f in entity.fields() if f.name in create_carried] if emit_create else []
-        patch_prov_fields = [f for f in entity.fields() if f.name in patch_carried] if emit_patch else []
+        create_prov_fields = [
+            f for f in entity.fields() if f.name in create_carried or python_field_name(f.name) in create_carried
+        ] if emit_create else []
+        patch_prov_fields = [
+            f for f in entity.fields() if f.name in patch_carried or python_field_name(f.name) in patch_carried
+        ] if emit_patch else []
         prov_roots = [
             vo for _f, vo in pvv.provided_fields_of([*create_prov_fields, *patch_prov_fields], wire=True)
         ]
@@ -1564,7 +1588,8 @@ class EntityModelGenerator:
         # declares on itself. An inherited member keeps the validator of its generated base.
         read_carried = {m.group(1) for line in lines if (m := re.match(r"(\w+):", flat(line)))}
         read_prov_fields = [f for f, _vo in pvv.provided_fields_of(
-            [f for f in entity.fields() if f.name in read_carried], wire=False
+            [f for f in entity.fields() if f.name in read_carried or python_field_name(f.name) in read_carried],
+            wire=False,
         )]
         read_prov_step: WriteStep | None = (
             (lambda writer: pvv.write_field_validators(writer, read_prov_fields, wire=False, suffix="_read"))
@@ -1641,24 +1666,28 @@ class EntityModelGenerator:
             read_roots = [vo for _f, vo in pvv.provided_fields_of(read_prov_fields, wire=False)]
             if pvv.write_provided_vo_validators(w, read_roots, wire=False, suffix="_read"):
                 w.gap()
-        self._write_model(w, self._emit_class_header(entity, base_class), None, body, read_prov_step)
+        _alias_cfg = "model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)"
+        read_body: list[Piece] = [_alias_cfg, *body] if (has_aliased and body != ["pass"]) else body
+        self._write_model(w, self._emit_class_header(entity, base_class), None, read_body, read_prov_step)
         if emit_create:
+            create_body: list[Piece] = [_alias_cfg, *create_lines] if (has_aliased and create_lines) else create_lines
             self._write_model(
                 w,
                 f"class {entity.name}Create(BaseModel):",
                 "GENERATED — CREATE input: auto-gen PK / @mutability readOnly omitted "
                 "(writeOnce is settable here, once); @default/@autoSet optional; present "
                 "values validated (FR-036).",
-                create_lines,
+                create_body,
                 create_extra,
             )
         if emit_patch:
+            patch_body: list[Piece] = [_alias_cfg, *patch_lines] if (has_aliased and patch_lines) else patch_lines
             self._write_model(
                 w,
                 f"class {entity.name}Patch(BaseModel):",
                 "GENERATED — PATCH input: all fields optional (PK, @mutability readOnly and "
                 "writeOnce excluded); present values validated (FR-036).",
-                patch_lines,
+                patch_body,
                 patch_extra,
             )
         return w.to_string()

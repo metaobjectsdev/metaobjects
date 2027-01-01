@@ -17,16 +17,10 @@ public final class TenancyRefusal {
 
     /** Refuse {@code generator} when the loaded project sets {@code tenancy} or {@code api.rowCheck: on}. */
     public static void refuseDataAccess(Generator generator, MetaDataLoader loader) {
-        if (loader.getRoot().getApiSettings().rowCheck() && !loader.getRoot().isTenancySet()) {
-            throw new GeneratorException("`api.rowCheck` is on in .metaobjects/config.json, and the Java and "
-                + "Kotlin ports do not ask the policy about the loaded row yet, so this generator refuses to run: "
-                + generator.getClass().getSimpleName() + ". Generate data access with the TypeScript port, or take "
-                + "this generator out of the run.");
-        }
-        if (!loader.getRoot().isTenancySet()) return;
-        throw new GeneratorException("`tenancy` is set in .metaobjects/config.json, and the Java and Kotlin "
-            + "ports do not scope generated data access to a tenant yet, so this generator refuses to run: "
-            + generator.getClass().getSimpleName() + ". Generate data access with the TypeScript port, or take "
-            + "this generator out of the run.");
+        String setting = loader.getRoot().isTenancySet() ? "tenancy"
+            : loader.getRoot().getApiSettings().rowCheck() ? "api.rowCheck" : null;
+        if (setting == null) return;
+        throw new GeneratorException(
+            PortGaps.of(generator.getClass()).stop(setting, generator.getClass().getSimpleName()));
     }
 }

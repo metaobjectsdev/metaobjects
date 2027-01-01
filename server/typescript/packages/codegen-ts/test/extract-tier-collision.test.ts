@@ -17,6 +17,7 @@
 //     resolves it via `resolveObjectRef` when (and only when) the payload's own name is shared.
 
 import { describe, test, expect, afterAll } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { mkdtempSync, writeFileSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
@@ -128,6 +129,7 @@ describe("extract/output-parser tier — ADR-0044 cross-package collision (#228)
     const strict = extractorMod.extractDigestPrompt(root, text);
     expect(strict.fromAlpha).toEqual({ alphaText: "AA" });
     expect(strict.fromBeta).toEqual({ betaText: "BB" });
+    proveCase("template-output-render-conformance/xpkg-collision-json");
   });
 
   test("no-churn — a non-colliding template.output payload keeps bare names (qualification never fires)", async () => {

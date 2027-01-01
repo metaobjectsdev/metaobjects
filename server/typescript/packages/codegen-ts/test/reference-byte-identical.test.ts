@@ -710,6 +710,7 @@ describe("ADR-0034 — the requirement-tests reference is the same GENERATOR, no
   const shape = (g: Generator) => ({
     name: g.name,
     target: g.target,
+    handFilled: g.handFilled,
     reconciles: g.orphanPolicy !== undefined,
     force: g.orphanPolicy?.force,
     keep: g.orphanPolicy?.keep,
@@ -725,6 +726,7 @@ describe("ADR-0034 — the requirement-tests reference is the same GENERATOR, no
       expected: {
         name: "requirement-tests",
         target: undefined,
+        handFilled: true,
         reconciles: true,
         force: undefined,
         keep: undefined,
@@ -737,6 +739,7 @@ describe("ADR-0034 — the requirement-tests reference is the same GENERATOR, no
       expected: {
         name: "requirement-tests",
         target: undefined,
+        handFilled: true,
         reconciles: true,
         force: undefined,
         keep: undefined,
@@ -749,6 +752,7 @@ describe("ADR-0034 — the requirement-tests reference is the same GENERATOR, no
       expected: {
         name: "req-api",
         target: "api-tests",
+        handFilled: true,
         reconciles: true,
         force: undefined,
         keep: undefined,
@@ -758,7 +762,7 @@ describe("ADR-0034 — the requirement-tests reference is the same GENERATOR, no
     {
       label: "a custom path without owns claims NOTHING",
       opts: { path: specPath },
-      expected: { name: "requirement-tests", target: undefined, reconciles: true, force: undefined, keep: undefined, owns: [] },
+      expected: { name: "requirement-tests", target: undefined, handFilled: true, reconciles: true, force: undefined, keep: undefined, owns: [] },
     },
     {
       label: "a custom path with owns claims exactly what owns says",
@@ -766,6 +770,7 @@ describe("ADR-0034 — the requirement-tests reference is the same GENERATOR, no
       expected: {
         name: "requirement-tests",
         target: undefined,
+        handFilled: true,
         reconciles: true,
         force: undefined,
         keep: undefined,
@@ -778,6 +783,7 @@ describe("ADR-0034 — the requirement-tests reference is the same GENERATOR, no
       expected: {
         name: "requirement-tests",
         target: undefined,
+        handFilled: true,
         reconciles: true,
         force: true,
         keep: undefined,
@@ -790,6 +796,7 @@ describe("ADR-0034 — the requirement-tests reference is the same GENERATOR, no
       expected: {
         name: "requirement-tests",
         target: undefined,
+        handFilled: true,
         reconciles: true,
         force: undefined,
         keep: true,

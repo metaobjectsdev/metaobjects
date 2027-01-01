@@ -1,0 +1,18 @@
+{
+  "metadata.root": {
+    "package": "acme::collision",
+    "children": [
+      {
+        "object.entity": {
+          "name": "KeyCollision",
+          "children": [
+            { "source.rdb": { "@table": "key_collisions" } },
+            { "field.string": { "name": "default", "@required": true } },
+            { "field.string": { "name": "defaultValue", "@required": true } },
+            { "identity.primary": { "name": "pk", "@fields": ["default", "defaultValue"], "@generation": "assigned" } }
+          ]
+        }
+      }
+    ]
+  }
+}

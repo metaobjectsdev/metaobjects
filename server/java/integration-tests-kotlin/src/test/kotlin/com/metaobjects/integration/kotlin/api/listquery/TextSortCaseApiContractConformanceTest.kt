@@ -23,6 +23,7 @@ import java.nio.file.Path
 import java.sql.DriverManager
 import kotlin.test.assertEquals
 import kotlin.test.fail
+import com.metaobjects.testsupport.Proof
 
 /**
  * `fixtures/api-contract-conformance/text-sort-case/` against the GENERATED Kotlin Spring
@@ -122,6 +123,7 @@ internal class TextSortCaseApiContractConformanceTest {
                         }
                     }
                 }
+                Proof.proveFile(Path.of(scenario.sourcePath))
             } catch (e: AssertionError) {
                 failures.add("$label / ${scenario.name}: ${e.message}")
             }

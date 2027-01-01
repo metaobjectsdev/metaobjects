@@ -5,6 +5,7 @@
 // and that the abstract bases emit no instance table.
 
 import { describe, test, expect } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { runGen, defineConfig } from "../../src/index.js";
@@ -56,6 +57,7 @@ async function gen(root: MetaRoot): Promise<Record<string, string>> {
 }
 
 describe("inheritance codegen-conformance (TS)", () => {
+  const proved = proveTogether("codegen-conformance/inheritance", 2);
   test("concrete entity flattens the full multi-level inherited field set", async () => {
     const files = await gen(await loadSharedFixture());
     const p = files["Product.ts"]!;
@@ -71,6 +73,7 @@ describe("inheritance codegen-conformance (TS)", () => {
     for (const f of ["id", "createdBy", "updatedBy", "sku", "qtyOnHand"]) {
       expect(p).toContain(`${f}:`);
     }
+    proved();
   });
 
   test("abstract bases emit no instance table", async () => {
@@ -81,5 +84,6 @@ describe("inheritance codegen-conformance (TS)", () => {
         expect(f).not.toContain("pgTable(");
       }
     }
+    proved();
   });
 });

@@ -27,7 +27,7 @@ pip install "metaobjects[pydantic]" fastapi uvicorn
 metaobjects init
 ```
 
-`metaobjects init` writes `metaobjects.config.yaml`, an empty `metaobjects/meta.app.yaml`, and `.metaobjects/config.json` with `api.guard: "required"` so generated routes stay protected by default.
+`metaobjects init` writes `metaobjects.config.yaml`, an empty `metaobjects/meta.app.yaml`, and `.metaobjects/config.json` with `api.guard: "required"` so generated routes stay protected by default. It also writes the agent-context files: `.metaobjects/AGENTS.md`, the `metaobjects-*` skills and the import line in the root `AGENTS.md` and `CLAUDE.md`; `--no-wire-root` leaves the root files alone.
 
 ### 2. Declare the model
 
@@ -439,7 +439,7 @@ wrote. It never overwrites a file it finds; it says it kept it. `metaobjects ini
 also adds a `docs` target running `api-docs`; without the flag no documentation generator is
 wired. Nothing writes docs until the config lists `api-docs`. It also writes `.metaobjects/config.json`
 with the `api` block (a page size, `api.unknownFields: reject`, and `api.guard: required`), `verify.handEdits: "fail"` and
-`migrate.foreignKeyIndexes: true`, unless that file exists ([the `api` block](#page-size-undeclared-body-keys-and-guarded-routes-the-api-block)). The "Model / metadata" link on
+`migrate.foreignKeyIndexes: true`, unless that file exists ([the `api` block](#page-size-undeclared-body-keys-and-guarded-routes-the-api-block)). It also writes the agent-context files: `.metaobjects/AGENTS.md`, the `metaobjects-*` skills and the import line in the root `AGENTS.md` and `CLAUDE.md` — an existing root file keeps its words and gains the import once; `--no-wire-root` leaves the root files alone. The "Model / metadata" link on
 each api page is emitted only when `apiDocs.modelBaseUrl` is set (the Python port writes no
 model page, so a relative link would be dead).
 
@@ -770,9 +770,13 @@ package.
 **What your Python class must provide.** Export either a standard-library `@dataclass` or a plain
 Pydantic `BaseModel` under the declared short name with typed attributes matching the model's
 field names (keyword construction and attribute access; no `Field(...)` constraints and no
-MetaObjects imports needed). Model validation still runs: generated models enforce every declared
-constraint on the `@provided` value object's fields via Pydantic `@field_validator` /
-`AfterValidator` helpers. See [Field types — Externally provided value objects](../features/field-types.md#externally-provided-value-objects-provided)
+MetaObjects imports needed). Generated model classes name a field Python cannot use as an attribute
+(a keyword such as `from`, or a leading underscore such as `_links`) with a trailing underscore
+(`from_`, `links_`) and keep the JSON name as the wire alias. The generated `@provided` validator
+reads each field under that safe attribute name first (`getattr(v, "from_")`) and falls back to
+the declared name (`getattr(v, "from", None)`), so a hand-written class satisfies it under either
+naming. Model validation still runs on the `@provided` value object's fields via
+Pydantic `@field_validator` / `AfterValidator` helpers. See [Field types — Externally provided value objects](../features/field-types.md#externally-provided-value-objects-provided)
 for the cross-language guide.
 
 ### REST collection segments and reverse finders
@@ -1488,7 +1492,7 @@ targets:
     generators: [entity, render-helper]
 ```
 
-```
+```bash
 metaobjects gen --templates prompts
 ```
 
@@ -1588,11 +1592,12 @@ itself, with one mirror per nested value object. Two parsers over the same respo
 carry their own copy; a Python module scopes it.
 
 **Consumer dependency.** Both generators emit code that imports `pydantic` (v2).
-Add it via `pip install "pydantic[email]>=2"` or `uv add "pydantic[email]"` if you don't
-already have it. The `[email]` extra is needed as soon as any field carries
-`@stringFormat: email` — the shipped `iam` library's `User.email` does — because the entity
-generator types that field `EmailStr`, which imports `email-validator` when the class is
-defined. Without it the generated module fails at import, not at `gen`.
+The `pydantic` extra of `metaobjects` is `pydantic[email]>=2.8`, so the documented
+`pip install "metaobjects[pydantic]"` already brings it. The `[email]` extra is needed
+as soon as any field carries `@stringFormat: email` — the shipped `iam` library's
+`User.email` does — because the entity generator types that field `EmailStr`, which
+imports `email-validator` when the class is defined. Without it the generated module
+fails at import, not at `gen`.
 
 **Note on emitted output.** Every Python generator lays its modules out with the
 Python code writer (ADR-0063); no formatter runs over them, so what is written does

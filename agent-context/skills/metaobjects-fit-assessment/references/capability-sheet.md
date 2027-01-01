@@ -261,7 +261,7 @@ run it, and the project writes it):
 | Prompt render, payload and the reply parser | yes | yes | yes | yes | yes | yes |
 | Document and email rendering | yes | yes | yes | yes | yes | yes |
 | Jinja template bodies | yes | — | — | — | yes | — |
-| Typed LLM call trace helpers | yes | — | yes | — | yes | — |
+| Typed LLM call trace helpers and cost recording | yes | — | yes | — | yes | — |
 | Business rules enforced in a generated service layer | yes | — | — | — | — | yes |
 | Declared commands and queries served by generated routes over a hand-written body | yes | yes | yes | yes | yes | yes |
 | A typed client of an API's declared operations | yes | — | — | — | — | — |
@@ -276,6 +276,8 @@ run it, and the project writes it):
 | A Railway project as Infrastructure as Code, with its databases, variables, deploy and check scripts, from the same model as Compose and systemd (railway pack) | yes | — | — | — | — | — |
 | Cloudflare Workers and Pages projects, with a Worker's D1, KV, R2 and queue bindings from the grants, and its deploy, secret sync and check scripts, from the same model as Railway, Compose and systemd (cloudflare pack) | yes | — | — | — | — | — |
 | Secret-store files written from the settings (config pack `keys.manifest.json`, `.keys-axi.toml`) | yes | — | — | — | — | — |
+| Terraform for AWS (one stack per environment, target and system - Aurora, S3 and SQS), from the same model as Railway, Compose and systemd (terraform-aws pack, preview) | yes | — | — | — | — | — |
+| Readers and writers for record files - JSON, JSONL, key=value and Markdown lists (files pack `recordCodecFile()`, preview) | yes | — | — | — | — | — |
 | Declared reports served as read-only list routes | yes | yes | yes | yes | yes | yes |
 | CSV, JSON and XML report export | yes | yes | yes | yes | yes | — |
 | Cube data model export | yes | — | — | — | — | — |
@@ -308,9 +310,36 @@ run it, and the project writes it):
 | A metadata-driven runtime data-access tier (ObjectManager) | yes | — | yes | yes | yes | — |
 | Hand-edit-preserving regeneration by three-way merge | yes | — | — | — | — | — |
 | Schema migrations and live-database drift (`meta migrate`, `verify --db`) | yes | — | — | — | — | — |
-| MySQL as a codegen dialect | yes | — | — | — | — | — |
+| MySQL as a codegen dialect | yes | yes | — | yes | — | — |
 | MySQL in the runtime data-access tier | yes | — | yes | yes | yes | — |
 | Cloudflare D1 as a migration target | yes | — | — | — | — | — |
+| Several kinds of one entity in one table (`@discriminator`) | yes | yes | yes | yes | yes | yes |
+| Append-only entities (`@appendOnly`) | yes | yes | yes | yes | yes | yes |
+| Which fields a create or update route accepts, from `group.views` | yes | yes | yes | yes | yes | yes |
+| List page sizes and the answer to an unknown field (`api.pagination`, `api.unknownFields`) | yes | yes | yes | yes | yes | yes |
+| A second check of the stored row before a guarded write (`rowCheck`) | yes | — | — | — | — | — |
+| Tenant scoping of generated reads and writes (the `tenancy` block) | yes | — | — | — | — | — |
+| Timings of every generated call (`timers.generate`) | yes | yes | yes | yes | yes | yes |
+| How decimals, nulls and durations are written to JSON (the `wire` block) | yes | yes | yes | yes | yes | yes |
+| Table, column and collection naming rules (the `naming` block) | yes | yes | yes | yes | yes | yes |
+| Database CHECK constraints from the model's validators | yes | yes | — | — | — | — |
+| The column length of an enum stored as text (`enums.maxLength`) | yes | yes | yes | yes | — | — |
+| A project template that reads the documentation view, with pages and assets | yes | — | — | — | — | — |
+| Reading and checking a model | yes | yes | yes | yes | yes | yes |
+| Which objects a run generates (`scope`), and models that only answer references | yes | yes | yes | yes | yes | yes |
+| Using a model another repository published (`dependencies`) | yes | yes | yes | yes | yes | yes |
+| Reading a published model from a package manager (`verify --deps`) | yes | — | — | — | — | — |
+| Ready-made models switched on by name (`libraries`) | yes | yes | yes | yes | yes | yes |
+| One layout for every model file (`fmt`) | yes | yes | yes | yes | yes | — |
+| Rewriting a model that an older release accepted (`meta upgrade`) | yes | — | — | — | — | — |
+| Generating nothing when nothing changed, and saying what differs (`gen`, `verify --codegen`) | yes | yes | yes | yes | yes | yes |
+| A feature a model or a setting turns on changes only the code that uses it | yes | yes | yes | yes | yes | yes |
+| Copying a shipped generator into the project, or starting a new one (`eject`, `generator`) | yes | yes | yes | yes | yes | yes |
+| The business-rules check in `verify` | yes | yes | yes | yes | yes | yes |
+| Advice in `verify` about fields and old names that load with no error | yes | yes | yes | yes | yes | yes |
+| Advice in `verify` about names and deprecations in the model | yes | yes | — | — | — | — |
+| Advice in `verify` about a hidden field the API still accepts | yes | — | — | — | — | — |
+| The pages a coding agent reads in a project (`agent-docs`, `agent-check`, `init`) | yes | yes | yes | yes | yes | yes |
 <!-- shared:end port-matrix -->
 
 **Not shipped, never promise.** Declared, loaded and checked in every port, generated in none:

@@ -1,5 +1,6 @@
 package com.metaobjects.integration.api;
 
+import com.metaobjects.testsupport.Proof;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.metaobjects.integration.api.ApiContractScenarios.ApiRequest;
 import com.metaobjects.integration.api.ApiContractScenarios.ApiScenario;
@@ -72,6 +73,7 @@ final class GuardedGeneratedApiContractConformanceTest {
                 TomcatHost.Response res = HARNESS.exchange(req.method(), req.path(), req.body(), req.headers());
                 ApiContractAssertions.assertResponse(scenario.name(), req, res.status(), HARNESS.parseBody(res.body()));
             }
+            Proof.proveFile(Path.of(scenario.sourcePath()));
         });
     }
 }

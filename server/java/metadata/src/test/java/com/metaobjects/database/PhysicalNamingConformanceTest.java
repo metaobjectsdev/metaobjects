@@ -43,6 +43,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
@@ -207,5 +208,6 @@ public class PhysicalNamingConformanceTest extends SharedRegistryTestBase {
             }
             assertEquals(caseName + ": column name for " + e.getKey(), e.getValue(), actual);
         }
+        Proof.proveCase("naming-conformance/physical-names/cases#" + caseName);
     }
 }

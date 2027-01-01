@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
 import java.nio.file.Path
 import java.util.stream.Stream
+import com.metaobjects.testsupport.Proof
 
 /**
  * The persistence corpus' report scenarios (`report-*.yaml`) on SQLite, through Exposed. The schema
@@ -23,6 +24,7 @@ internal class QueryScenarioSqliteTest {
         assertDoesNotThrow {
             QueryScenarioRunner.run(scenario, "jdbc:sqlite:${dir.resolve("scenario.db")}", "", "", ScenarioEngine.SQLITE)
         }
+        Proof.proveFile(Path.of(scenario.sourcePath))
     }
 
     companion object {

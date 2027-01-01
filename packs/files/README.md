@@ -5,7 +5,7 @@ how modeled objects serialize to and from local/record files (JSON, JSON Lines, 
 `key=value` settings files, and flat Markdown lists) and generating zero-dependency TypeScript codecs.
 
 - **Provider id:** `metaobjects-files` (`filesProvider` / `provider`)
-- **Stability:** `preview` (`0.1.0`)
+- **Stability:** `preview` (`0.1.1`)
 - **Core range:** `>=1.4.0 <2.0.0` (metamodel `>=1.3 <2`, zero core metamodel changes)
 
 ## Install
@@ -46,6 +46,8 @@ export default defineConfig({
     recordCodecFile({
       filter: (obj) => effectivePackage(obj) === "acme::fleet",
       keys: "literal", // "literal" (default) | "snake_case" | "kebab-case" | "upper_snake" | "pascal"
+      databaseKeys: "include", // "include" (default) | "omit" — exclude increment and uuid primary keys
+      optionalFields: "null", // "null" (default) | "omit" — leave optional fields out instead of writing null
     }),
     jsonSchemaFile({ filter: (obj) => effectivePackage(obj) === "acme::fleet" }),
   ],
@@ -76,6 +78,23 @@ export default defineConfig({
   - `parse<Name>KeyValue(text)` / `format<Name>KeyValue(value)` — emitted for objects whose fields
     are all scalars or scalar arrays.
 
+### Generator options
+
+- **`databaseKeys`** — controls how database-generated primary keys are handled. Default `"include"`.
+  - `"include"`: all primary identity fields appear in the codec (type, decode, encode).
+  - `"omit"`: primary key fields with `generation: increment` or `uuid` are excluded from the type,
+    not read on decode, and not written on encode. Useful when the file format does not include
+    database-made keys. Keys with `generation: assigned` or no generation always stay.
+
+- **`optionalFields`** — controls how optional fields without defaults are typed and serialized.
+  Default `"null"`.
+  - `"null"`: optional fields are typed `T | null`, decoded absent values become `null`, and encoded
+    optional fields are written as `null`.
+  - `"omit"`: optional fields are typed `name?: T`, decoded absent or null values are left out, and
+    encode omits them. Works recursively in nested objects and lists. Fields with `@default` are
+    unaffected (they keep their default behavior). In the `changes` argument of `rewrite<Name>`,
+    `null` takes an optional field's key out of the record and `undefined` keeps it as written.
+
 ## Recipes and naming guidance
 
 - [Read and write record files](../../docs/recipes/read-and-write-record-files.md) — Node built-ins
@@ -86,11 +105,20 @@ export default defineConfig({
 
 ## Development checks
 
+In order, these:
+
+1. regenerate `fixtures/expected-vocabulary.json`;
+2. check that it is current and that the pack leaves core alone;
+3. run the pack's load conformance fixtures;
+4. check that `pack.json` agrees with `package.json`;
+5. check that core never depends on packs;
+6. install and test against the lowest published core (1.4.0).
+
 ```bash
-bun scripts/pack-vocabulary.ts files --write   # regenerate fixtures/expected-vocabulary.json
-bun scripts/pack-vocabulary.ts files           # pin current + leaves core alone
-bun scripts/pack-conformance.ts files          # run pack load conformance fixtures
-bun scripts/check-pack-manifests.ts            # pack.json agrees with package.json
-bun scripts/check-pack-boundary.ts             # core never depends on packs
-bun scripts/pack-core-floor-test.mjs files     # install & test against lowest published core (1.3.0)
+bun scripts/pack-vocabulary.ts files --write
+bun scripts/pack-vocabulary.ts files
+bun scripts/pack-conformance.ts files
+bun scripts/check-pack-manifests.ts
+bun scripts/check-pack-boundary.ts
+bun scripts/pack-core-floor-test.mjs files
 ```

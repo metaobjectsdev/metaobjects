@@ -103,11 +103,11 @@ describe("validation from the metadata", () => {
   test("an enum value must be a declared member, and a date a real date", async () => {
     expect(await refused("customers", { name: "Acme", tier: "diamond" })).toEqual({
       error: "validation",
-      issues: [{ path: ["tier"], code: "enum", message: "'tier' must be one of standard, gold, platinum." }],
+      issues: [{ path: ["tier"], code: "type", message: "'tier' must be one of: standard, gold, platinum" }],
     });
-    expect(await refused("technicians", { name: "T", level: "master", hourlyRate: "50", hiredOn: "2026-02-31" })).toMatchObject({
+    expect(await refused("technicians", { name: "T", level: "master", hourlyRate: "50", hiredOn: "2026-02-31" })).toEqual({
       error: "validation",
-      issues: [{ path: ["hiredOn"], code: "date" }],
+      issues: [{ path: ["hiredOn"], code: "format", message: "'hiredOn' must be an ISO date (YYYY-MM-DD)" }],
     });
   });
 

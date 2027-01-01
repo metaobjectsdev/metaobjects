@@ -7,6 +7,7 @@ import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
 
 /**
  * SP-G Registry Conformance — the Kotlin runner.
@@ -62,6 +63,7 @@ class RegistryManifestConformanceTest {
                 "(fixtures/registry-conformance/expected-registry.json). Fix the Java " +
                 "registration to match the cross-port contract, or escalate if TS is wrong.",
         )
+        Proof.proveCase("registry-conformance/expected-registry")
     }
 
     private fun readCanonical(): String {

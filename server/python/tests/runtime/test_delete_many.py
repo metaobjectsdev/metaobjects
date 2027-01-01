@@ -13,6 +13,7 @@ import pytest
 
 from metaobjects import load_string
 from metaobjects.runtime import ObjectManagerDb, SqliteDriver
+from tests.proof import prove_case
 
 MODEL = {
     "metadata.root": {
@@ -164,3 +165,4 @@ def test_delete_many_scopes_tph_subtype_rows_only() -> None:
         assert remaining == [(2, "car", "active"), (3, "truck", "retired")]
     finally:
         conn.close()
+    prove_case("own/string-discriminator")

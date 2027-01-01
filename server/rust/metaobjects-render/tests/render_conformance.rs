@@ -12,6 +12,9 @@
 //! [`KNOWN_DRIFT`] lists the cases the engine renders differently from the shared baseline. A
 //! listed case must STILL differ, so the ledger cannot go stale, and it only shrinks.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -113,4 +116,10 @@ fn render_conformance_corpus() {
         })
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    for d in &dirs {
+        let name = d.file_name().unwrap().to_string_lossy();
+        if !KNOWN_DRIFT.iter().any(|(case, _)| *case == name) {
+            proof::prove(&format!("render-conformance/{name}"));
+        }
+    }
 }

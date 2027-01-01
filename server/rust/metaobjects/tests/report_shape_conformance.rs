@@ -7,6 +7,9 @@
 //! required, typeSource`; two-space indent; one trailing newline. `typeSource` is the
 //! resolution key of the entity that DECLARES the `@of` field, a dot, and the field name.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::path::PathBuf;
 
 use serde_json::{Map, Value, json};
@@ -122,6 +125,7 @@ fn derived_shapes_byte_match_the_committed_artifact() {
             a.get(at)
         );
     }
+    proof::prove("persistence-conformance/report-shapes");
 }
 
 fn load_one(children: Value) -> (Tree, NodeId) {

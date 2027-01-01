@@ -46,6 +46,7 @@ public sealed class ApiContractTphConformanceTest
         await using var server = await TphGeneratedServerFactory.StartAsync(pg);
         await server.ApplySeedAsync();
         await RunAsync(scenario, server.BaseUrl);
+        Proof.File(scenarioPath);
     }
 
     [Fact]
@@ -57,6 +58,7 @@ public sealed class ApiContractTphConformanceTest
         await using var server = await TphGeneratedServerFactory.StartAsync(pg);
         await server.ApplySeedAsync();
         await RunAsync(scenario, server.BaseUrl);
+        Proof.File(scenarioPath);
     }
 
     private static async Task RunAsync(ApiScenario scenario, string baseUrl)

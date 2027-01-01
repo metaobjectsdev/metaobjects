@@ -25,10 +25,14 @@ from metaobjects.codegen.runner import run_gen
 from metaobjects.codegen.runtime.m2m_codegen import build_object_index, resolve_m2m_descriptors
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.runtime import ObjectManagerDb, SqliteDriver
+from tests.proof import prove_together
 
 _FIXTURE_DIR = (
     Path(__file__).resolve().parents[4] / "fixtures" / "persistence-conformance" / "composite-m2m"
 )
+
+
+_passed = prove_together("persistence-conformance/composite-m2m", 3)
 
 
 def test_composite_m2m_relate_on_sqlite() -> None:
@@ -52,6 +56,7 @@ def test_composite_m2m_relate_on_sqlite() -> None:
             assert got == want, f"case {case['name']}: got {got}, want {want}"
     finally:
         conn.close()
+    _passed()
 
 
 def test_symmetric_relate_keeps_rows_when_references_order_key_columns_differently() -> None:
@@ -216,6 +221,7 @@ def test_object_manager_refuses_single_id_ops_on_composite_pk_sqlite() -> None:
         ]
     finally:
         conn.close()
+    _passed()
 
 
 def test_generated_routers_omit_composite_item_routes_and_match_full_keys_on_sqlite(
@@ -394,3 +400,4 @@ def test_generated_routers_omit_composite_item_routes_and_match_full_keys_on_sql
         for k in [k for k in sys.modules if k == pkg_name or k.startswith(f"{pkg_name}.")]:
             sys.modules.pop(k, None)
         conn.close()
+    _passed()

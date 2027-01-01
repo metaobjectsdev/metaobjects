@@ -510,11 +510,19 @@ An address, key or store the scripts cannot use throws `SnapshotServerError` at 
 ## Reading secrets
 
 Every generated script reads a secret one way, from `secretPlace` and its shell text: the environment variable
-of the key's name, or, where the store's settings say `"reader": "keys-axi"`, that tool. No value is printed, put
+of the key's name, or, where the store's settings say `"reader": "keys-axi"`, that tool. `"reader": "file"` on an
+`env-file` store fills those variables from its private file first (`fileKeys`). No value is printed, put
 on a command line or written to a file. One environment variable holds one value, so the scripts of one
 environment cannot read the same key name from two stores, nor a name they use themselves; both are refused at
 generation, or listed as a step by hand. [Generate a deployment](../../docs/features/deployments.md#secrets) shows
 the use.
+
+## Keys an app loads itself
+
+`"loadKeys": true` on an app means the same on every platform, because every pack reads it here. `loadPlan` says which
+keys the app loads when it starts, from which stores, and which login its host has to give; `heldKeys` lists the keys a platform that
+holds them itself (Railway, Cloudflare) has to have. Every problem is reported at generation. The words for users
+are in [Generate a deployment](../../docs/features/deployments.md#an-app-that-gets-its-own-keys).
 
 ## Ports
 

@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { render, InMemoryProvider, type RenderFormat } from "../src/index.js";
@@ -47,6 +48,7 @@ describe("render-conformance corpus", () => {
       if (existsSync(join(dir, "expected-error.txt"))) {
         const message = readFileSync(join(dir, "expected-error.txt"), "utf8").replace(/\n$/, "");
         expect(() => render({ template, payload, provider, format: meta.format })).toThrow(message);
+        proveCase(`render-conformance/${name}`);
         return;
       }
       const expected = readFileSync(join(dir, "expected.txt"), "utf8");
@@ -54,6 +56,7 @@ describe("render-conformance corpus", () => {
       expect(actual).toBe(expected);
       // determinism: identical across runs
       expect(render({ template, payload, provider, format: meta.format })).toBe(actual);
+      proveCase(`render-conformance/${name}`);
     });
   }
 });

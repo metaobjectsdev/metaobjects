@@ -74,6 +74,7 @@ public class ReportShapeTests
         Assert.True(expected == actual,
             "The C# report shapes differ from fixtures/persistence-conformance/report-shapes.json " +
             "(TypeScript produces that file; a difference is a defect in ReportShapes).\n--- C# ---\n" + actual);
+        Proof.Case("persistence-conformance/report-shapes");
     }
 
     [Fact]

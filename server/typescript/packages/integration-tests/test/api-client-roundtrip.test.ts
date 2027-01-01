@@ -27,6 +27,7 @@ import {
   type GeneratedOperationsServerHandle,
   type OperationsSeed,
 } from "../src/api-contract-operations-generated-server.ts";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 const SEED = JSON.parse(readFileSync(join(API_CONTRACT_OPERATIONS_DIR, "seed.json"), "utf8")) as OperationsSeed;
 const META_PATH = join(API_CONTRACT_OPERATIONS_DIR, "meta.json");
@@ -86,6 +87,7 @@ for (const lane of ["service", "service-hono"] as const) for (const layout of OU
       if (server) await server.close();
       await pg.stop();
     }
+    proveCase("own/api-client");
   }, { timeout: 90_000 });
 });
 

@@ -2,6 +2,7 @@ import { test, expect, describe, beforeEach, afterEach } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readdirSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 describe("migrate command with --dialect d1", () => {
   let dir: string;
@@ -73,6 +74,7 @@ describe("migrate command with --dialect d1", () => {
     expect(sql).not.toMatch(/BEGIN/);
     // .down sidecar exists too:
     expect(existsSync(join(migrationsDir, ".down", "0001_init.sql"))).toBe(true);
+    proveCase("own/d1");
   });
 
   test("entity + projection → emits CREATE TABLE and CREATE VIEW, no BEGIN/COMMIT", async () => {

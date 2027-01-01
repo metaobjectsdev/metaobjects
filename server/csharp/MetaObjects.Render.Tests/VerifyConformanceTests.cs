@@ -127,5 +127,6 @@ public class VerifyConformanceTests
         Assert.Equal(Sorted(expected), Sorted(actual));
         // Determinism: identical across runs.
         Assert.Equal(actual, Verify.Check(template, fields, options));
+        Proof.File(dir);
     }
 }

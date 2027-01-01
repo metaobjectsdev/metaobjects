@@ -87,6 +87,19 @@ When the project serves the generated routes (any port):
 - Never invent metadata vocabulary. Search it: `npx meta types <term>`, and `npx meta types <type>.<subType> --detail` for one construct's valid attributes. Vocabulary of your own says what a thing is and relates to, never a product, a version or a step.
 - Metadata nodes are fused-key maps, `{"field.string": {"name": "email"}}`. Attribute names are unique within a node, and package paths use `::`.
 
+**When MetaObjects itself is at fault.** You found a fault or a gap in MetaObjects, not in this project. First get this project's own work going again. Then:
+
+1. Check that it still happens in the newest version, and that no open issue has it already: https://github.com/metaobjectsdev/metaobjects/issues
+2. Make the smallest made-up example that shows it. Use no code, names, data, paths or addresses from this project.
+3. Show your person the exact text you would send. Say that it will be public and sent from their GitHub account. Ask: "May I send this to the MetaObjects project?"
+4. Send it only after a clear yes to that text: an issue, or a pull request if you also have a tested fix. Silence, a general "go on", or a yes to something else is not a yes. If the text changes, show it again.
+
+Ask once for each fault. After a no, send nothing and do not raise that fault again. If your person says never to ask, write that in this project's agent instructions and follow it.
+
+A security fault never goes in a public issue. Prepare it the same way, and after the yes send it privately: https://github.com/metaobjectsdev/metaobjects/security/advisories/new
+
+Without a yes, do not open, comment, fork or push anything, even when you are signed in and able to.
+
 ## Going deeper
 
 The loop above needs no skill. For less common work load a `metaobjects-*` skill by name, or open

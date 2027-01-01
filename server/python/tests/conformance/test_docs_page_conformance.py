@@ -33,6 +33,7 @@ from metaobjects.codegen.runtime.docs_schema import AGENT_SCHEMA_PAGE_REF, agent
 from metaobjects.config.neutral_config import chose_migrate_dialect
 from metaobjects.docs_view import build_docs_view
 from metaobjects.render.doc_pages import doc_provider, end_with_one_newline, render_doc_page
+from tests.proof import prove_case
 
 
 def _corpus() -> Path:
@@ -122,6 +123,7 @@ def test_view_rows_data_and_bytes(case: str) -> None:
     for path, content in pages.items():
         assert produced[path] == content, path
         assert written[path] == content, path
+    prove_case(f"docs-page-conformance/cases/{case}")
 
 
 @pytest.mark.parametrize(

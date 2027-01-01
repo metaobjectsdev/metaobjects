@@ -13,6 +13,7 @@ from pathlib import Path
 from metaobjects.cli import main
 from tests.codegen.gen_suite import GEN_SUITE
 from tests.codegen.config_helpers import as_config
+from tests.proof import prove_together
 
 # Shared cross-port fixture (also asserted by the TS CLI verify-strict test):
 # a registered field.string carrying one undeclared own @attr.
@@ -57,6 +58,9 @@ def _meta_dir(tmp_path: Path, body: str) -> str:
 # --- verify --codegen ------------------------------------------------------
 
 
+_passed = prove_together("verify-strict-conformance/unregistered-attr", 2)
+
+
 def test_verify_codegen_fails_on_undeclared_attr_by_default(
     tmp_path: Path, capsys
 ) -> None:
@@ -69,6 +73,7 @@ def test_verify_codegen_fails_on_undeclared_attr_by_default(
     # Actionable hint: register a provider / attr.properties bag / --lax.
     assert "--lax" in err
     assert "attr.properties" in err
+    _passed()
 
 
 def test_verify_codegen_passes_with_lax(tmp_path: Path) -> None:
@@ -79,6 +84,7 @@ def test_verify_codegen_passes_with_lax(tmp_path: Path) -> None:
     # then verify --lax against the committed output.
     assert main(as_config(["gen", "--generators", GEN_SUITE, meta_dir, "--out", str(out)])) == 0
     assert main(as_config(["verify", "--lax", "--codegen", "--generators", GEN_SUITE, meta_dir, "--out", str(out)])) == 0
+    _passed()
 
 
 # --- verify --templates ----------------------------------------------------

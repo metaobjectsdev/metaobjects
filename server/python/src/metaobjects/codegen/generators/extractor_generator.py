@@ -39,6 +39,7 @@ from collections.abc import Callable
 
 from metaobjects.apidocs.naming import snake_case as _snake_case
 from metaobjects.codegen.constants import generated_header_lines
+from metaobjects.codegen.field_names import python_field_name
 from metaobjects.codegen.import_path import ModuleScope, use_import
 from metaobjects.codegen.name_claims import claimed_module_path
 from metaobjects.codegen.generator import EmittedFile, GenContext, Generator
@@ -97,7 +98,7 @@ def _strict_kwarg(field: MetaData, root: MetaData) -> str:
                                value must be OMITTED; passing ``None`` fails validation
     * otherwise optional     → ``f=m.f``, or ``f=(<value> if m.f is not None else None)``
     """
-    name = field.name
+    name = python_field_name(field.name)
     mirror = f"m.{name}"
     if is_field_required(field):
         source = f"({mirror} or [])" if fm.is_array(field) else mirror

@@ -1,0 +1,52 @@
+{
+  "metadata.root": {
+    "package": "acme::api",
+    "children": [
+      {
+        "object.value": {
+          "name": "Item",
+          "children": [
+            { "field.string": { "name": "_links", "@required": true } },
+            { "field.string": { "name": "item", "@required": true } },
+            { "field.string": { "name": "from", "@required": true } },
+            { "field.boolean": { "name": "async", "@required": true } },
+            { "field.string": { "name": "in", "@required": true } },
+            { "field.boolean": { "name": "is", "@required": true } },
+            { "field.string": { "name": "class", "@required": true } },
+            { "field.string": { "name": "type", "@required": true } },
+            { "field.string": { "name": "match", "@required": true } },
+            { "field.string": { "name": "fn", "@required": true } },
+            { "field.string": { "name": "object", "@required": true } },
+            { "field.string": { "name": "val", "@required": true } },
+            { "field.string": { "name": "default", "@required": true } },
+            { "field.string": { "name": "package", "@required": true } }
+          ]
+        }
+      },
+      {
+        "object.entity": {
+          "name": "Record",
+          "children": [
+            { "source.rdb": { "@table": "records" } },
+            { "field.long": { "name": "id" } },
+            { "field.string": { "name": "_links" } },
+            { "field.string": { "name": "record", "@required": true } },
+            { "field.string": { "name": "from", "@required": true } },
+            { "field.boolean": { "name": "async" } },
+            { "field.string": { "name": "in" } },
+            { "field.boolean": { "name": "is" } },
+            { "field.string": { "name": "class" } },
+            { "field.string": { "name": "type" } },
+            { "field.string": { "name": "match" } },
+            { "field.string": { "name": "fn" } },
+            { "field.string": { "name": "object" } },
+            { "field.string": { "name": "val" } },
+            { "field.string": { "name": "default" } },
+            { "field.string": { "name": "package" } },
+            { "identity.primary": { "name": "id", "@fields": ["id"], "@generation": "increment" } }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -36,9 +36,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # lane a fresh verdict daily, so this window only has to outlive one day of pushes.
 RUN_WINDOW="${MO_PORTS_RUN_WINDOW:-20}"
 
-# Every local-ci job that TESTS a port, mapped to the port it tests. `detect`, `gates`
-# and `notify` are absent on purpose: they run on every push, so they can never be the
-# skipped-and-stale lane this file exists to catch.
+# Every local-ci job that TESTS a port, mapped to the port it tests. `detect`, `gates`,
+# `answers` and `notify` are absent on purpose: they test no port of their own, so they can
+# never be the skipped-and-stale lane this file exists to catch.
 #
 # A new lane missing from this map would be invisible to the known-green check and could
 # sit red forever under green runs — the same defect, one level down. Both directions are

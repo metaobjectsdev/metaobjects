@@ -43,7 +43,7 @@ command surface splits in two:
 | **Canonical format** (`fmt`) | every port | `meta fmt` / `dotnet meta fmt` / `mvn metaobjects:fmt` / `metaobjects fmt` | (#304) ships in **every** port — the canonical serializer already exists in all five, so formatting is local, not Node-only. `--check` lists non-canonical files and exits non-zero without changing anything. Formats each file STANDALONE — own-mode, declared-here layer only (ADR-0039); an `extends` onto another file's base is preserved as-is, never resolved or erred on; a file declaring `overlay: true` anywhere — whether or not a same-file base exists — is reported as skipped rather than merged (merging would drop the overlay marker, a structural change fmt never makes). A YAML file is always skipped — no canonical YAML emitter exists (ADR-0006). Before writing, every port reloads the whole project with the candidate swapped in and refuses the write unless the reloaded model's canonical form is byte-identical to the untouched baseline — fmt never changes meaning. See [Fixture corpus](#meta-fmt--canonical-formatting-304) below and `fixtures/fmt-conformance/README.md` |
 | **Own-generator scaffold** (`generator new`) | Node `meta` + Python | `meta generator new <name>` / `metaobjects generator new <name>` | Writes a working, commented generator of your OWN into `codegen/generators/` (ADR-0034 Amendment 4) — a NEW generator, not an ejected reference copy. `--scope entity\|package\|model` picks the helper the skeleton's `generate()` uses (`per_entity` / `per_package` / `per_model`); `--force` replaces an existing copy; a reference generator's name and a non-kebab-case name are both refused. TypeScript wires it into `metaobjects.config.ts`; Python prints the `module:symbol` entry to add to `metaobjects.config.yaml` (like `eject`, it never edits the config — a YAML round-trip would drop its comments, and a project may name several targets). See [Write your own generator](../recipes/write-your-own-generator.md) |
 | TS codegen | Node `meta` | `meta gen` | TS projects. **No `--template-spec` flag, deliberately** — `metaobjects.config.ts` already takes generator VALUES, so a declarative template generator is declared there (`templateGenerator()`, or `templateSpecToGenerators(parseTemplateSpec(spec))` to reuse a C#/Python spec file). Keeping it in the config is what lets `meta verify --codegen` regenerate WITH it, since that gate re-runs the config's generator list; see [declarative template scopes](codegen-concepts.md#declarative-template-scopes) |
-| C# codegen | `dotnet meta` | `dotnet meta init` / `gen` / `verify --templates` / `verify --codegen` | a .NET tool (`ToolCommandName=dotnet-meta`); invoked `dotnet meta` so it never shadows the Node `meta`; ships the ADR-0021 D2 subverbs (`--db` rejected, exit 2; bare `verify` = `--templates` plus `--codegen` when an output directory (`csharp.outDir` in `.metaobjects/config.json`, or `--out`) and `codegen/Generators.cs` are present). **The generator list is `codegen/Generators.cs`** (ADR-0034 Amendment 9): `dotnet meta init` writes it with `codegen/Program.cs` (two lines that run it) and `codegen/Codegen.csproj`, and `gen` / `verify --codegen` always run it through `dotnet run --project codegen`. With no `codegen/Generators.cs` they exit 2 and write nothing; `--generators` only narrows the list to declared entries. Every entry may set its own output directory (`ApiDocsGenerator { OutDir = ... }`), and `verify --codegen` compares each one. A declarative Mustache template-spec (the cross-port JSON contract shared with Python) is one more entry, `TemplateSpecGenerator { Spec = "<json>", TemplateRoot = "<dir>" }`; `gen` no longer reads `--template-spec` or a project-root `template-spec.json`, and a run that finds either with no such entry fails before writing anything; see [declarative template scopes](codegen-concepts.md#declarative-template-scopes). `dotnet meta docs` was removed in 1.1.0: it prints the line that points at [the migration section](migrations/docs-are-generators.md#c) and exits 2 |
+| C# codegen | `dotnet meta` | `dotnet meta init` / `gen` / `verify --templates` / `verify --codegen` | a .NET tool (`ToolCommandName=dotnet-meta`); invoked `dotnet meta` so it never shadows the Node `meta`; ships the ADR-0021 D2 subverbs (`--db` rejected, exit 2; bare `verify` = `--templates` plus `--codegen` when an output directory (`csharp.outDir` in `.metaobjects/config.json`, or `--out`) and `codegen/Generators.cs` are present). **The generator list is `codegen/Generators.cs`** (ADR-0034 Amendment 9): `dotnet meta init` writes it with `codegen/Program.cs` (two lines that run it) and `codegen/Codegen.csproj`, and creates the `metaobjects/` folder with an empty `meta.app.json` when it is missing (a project whose config declares its own `sources` gets no such folder); `gen` / `verify --codegen` always run it through `dotnet run --project codegen`. With no `codegen/Generators.cs` they exit 2 and write nothing; `--generators` only narrows the list to declared entries. Every entry may set its own output directory (`ApiDocsGenerator { OutDir = ... }`), and `verify --codegen` compares each one. A declarative Mustache template-spec (the cross-port JSON contract shared with Python) is one more entry, `TemplateSpecGenerator { Spec = "<json>", TemplateRoot = "<dir>" }`; `gen` no longer reads `--template-spec` or a project-root `template-spec.json`, and a run that finds either with no such entry fails before writing anything; see [declarative template scopes](codegen-concepts.md#declarative-template-scopes). `dotnet meta docs` was removed in 1.1.0: it prints the line that points at [the migration section](migrations/docs-are-generators.md#c) and exits 2 |
 | Java/Kotlin codegen | Maven plugin | `mvn metaobjects:generate` (`metaobjects:generate`) | Kotlin generators run through the same goal — see below. **No `--template-spec` flag, deliberately** — `<generator>` already loads a consumer class from the project classpath, so the declarative surface is `com.metaobjects.generator.template.TemplateScopeGenerator` wired as an ordinary `<generator>` with `<template>` / `<scope>` / `<outputPattern>` / `<templatesDir>` / `<format>` args (covers BOTH Java and Kotlin); see [declarative template scopes](codegen-concepts.md#declarative-template-scopes). The `generate` and `verify` goals are declared `threadSafe` and support parallel multi-module reactor builds (`mvn -T`) (#233) |
 | Java codegen without Maven | the `cli` jar of `metaobjects-codegen-spring` (8.3.6+) | `java -jar metaobjects-codegen-spring-<version>-cli.jar gen --model <file> --generators <a,b,...>` | an Ant, Gradle or plain-`java` build: the Java generators only, run by the plugin's own runner, so the same model and generators give byte-identical files and the same hash manifest. No `verify`, `init`, `eject` or `fmt`, and no Kotlin generators. Flags and an Ant target: [docs/ports/java.md](../ports/java.md#without-maven-ant-gradle-plain-java) |
 | Java/Kotlin scaffold | Maven plugin | `mvn metaobjects:init` | writes the port-neutral `.metaobjects/config.json` and an empty `metaobjects/meta.app.json`, each only when missing; it never edits `pom.xml` and wires no generator. Details and the `-Dmeta.init.withDocs=true` opt-in: [docs/ports/java.md](../ports/java.md) |
@@ -112,6 +112,11 @@ Rules of the contract:
   including a no-op re-run; `1` a runtime failure, including metadata that does not load,
   in every command; `2` a usage error. `--version`, `-v` and `-V` print the bare version
   in each.
+- **An unexpected error prints a fault notice on stderr.** When a CLI stops on an error it did
+  not expect, it adds one line saying the fault looks like MetaObjects, not the model. It never
+  prints it for a model error, a settings error, a usage error or a user-owned generator. The
+  notice sends nothing: reporting a fault follows the agent-context rule "When MetaObjects
+  itself is at fault".
 - **The overlay authoring lint runs on every `meta verify`, not gated on any
   subverb** (FR-023) — a top-level `(type, resolutionKey)` declared in two or more
   collection files (dependency artifacts included) where more than one declaration
@@ -538,10 +543,22 @@ Two stock generators write the REST contract as standard documents. They are ent
 | `contract-schema` | `jsonSchemaFile()` | JSON Schema 2020-12 for each object's read, create and update shapes, under `schemas/`. `profile: "strict"` writes one structured-output `<Name>.strict.schema.json` per object instead. |
 | `openapi` | `openApiFile()` | One OpenAPI 3.1 document for the generated REST surface, `openapi.json`. |
 
+Generate only these entries:
+
 ```bash
-meta gen --generators openapi,contract-schema   # only these entries
-meta verify --codegen                           # fails when a document is stale
-meta eject contract-schema openapi              # copy them to change what they write
+meta gen --generators openapi,contract-schema
+```
+
+`verify --codegen` fails when a document is stale:
+
+```bash
+meta verify --codegen
+```
+
+And to change what they write, copy them:
+
+```bash
+meta eject contract-schema openapi
 ```
 
 There is no verify flag for them and none is needed: `verify --codegen` re-runs every declared entry.
@@ -695,8 +712,8 @@ libraries: [ai]
   was registered *for* the command line while its input was unreachable *through* it
   ([#333](https://github.com/metaobjectsdev/metaobjects/issues/333)).
 
-On the JVM the same opt-in is a pom element, read by `metaobjects:generate` and
-`metaobjects:verify`:
+On the JVM the same opt-in also works as a pom element, read by `metaobjects:generate` and
+`metaobjects:verify` (both lists are combined):
 
 ```xml
 <loader>
@@ -1107,9 +1124,10 @@ and all three agree without a flag.
 ```bash
 meta migrate --db "$DB_URL" --dialect postgres \
   --migration-format flyway --slug add_program_view
-# -> src/main/resources/db/migration/V4__add_program_view.sql
-# -> src/main/resources/db/migration/U4__add_program_view.sql
 ```
+
+It writes `src/main/resources/db/migration/V4__add_program_view.sql`, and the undo at
+`src/main/resources/db/migration/U4__add_program_view.sql`.
 
 ## Agent-context scaffold
 
@@ -1120,8 +1138,10 @@ Node `meta agent-docs` command. Per [ADR-0033](../../spec/decisions/ADR-0033-sin
 the per-port assemblers do not re-derive the content: each port copies a pre-built tree (see below), so no port needs Node for `agent-docs`. Node is needed only for the schema commands (`meta schema`, the reference migration helper, `verify --db`; ADR-0015 Amendment 2) and for the [deployment packs](deployments.md).
 
 ```bash
-npx meta agent-docs --server <lang>    # csharp | java | kotlin | python | rust | node
+npx meta agent-docs --server <lang>
 ```
+
+`--server` takes one of `csharp`, `java`, `kotlin`, `python`, `rust`, `node`.
 
 **The same files, built once for every port (1.3.0, ADR-0033 Amendment 1).** The assembler is
 also run at build time, once per stack a port's own command serves: each server language alone
@@ -1129,14 +1149,31 @@ and Java with Kotlin, each with no client, React, React with TanStack or Angular
 committed at `agent-context-shipped/` (a manifest and each distinct file once), and a port's
 package embeds it so its command can copy one stack out with no Node on the path.
 `agent-context-shipped/README.md` is the contract that command follows, and the sdk's
-`shipped.test.ts` fails when the tree is stale. **Every port's command has landed**:
+`shipped.test.ts` fails when the tree is stale. **Every port's command has landed.**
+
+Python:
 
 ```bash
-metaobjects agent-docs  [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]   # Python
-dotnet meta agent-docs  [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]   # C#
-cargo meta agent-docs   [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]   # Rust
+metaobjects agent-docs  [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]
+```
+
+C#:
+
+```bash
+dotnet meta agent-docs  [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]
+```
+
+Rust:
+
+```bash
+cargo meta agent-docs   [--server <lang>]... [--client <fw>]... [--out <dir>] [--no-wire-root]
+```
+
+Java/Kotlin, through the Maven plugin:
+
+```bash
 mvn metaobjects:agent-docs [-Dmetaobjects.servers=java,kotlin] [-Dmetaobjects.clients=react] \
-    [-Dmetaobjects.outputDirectory=<dir>] [-Dmetaobjects.wireRoot=false]                      # Java/Kotlin
+    [-Dmetaobjects.outputDirectory=<dir>] [-Dmetaobjects.wireRoot=false]
 ```
 
 Each copies one stack out of the tree it carries (C# and the Maven plugin embed the repo-root

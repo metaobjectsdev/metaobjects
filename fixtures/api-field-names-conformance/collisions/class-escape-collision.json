@@ -1,0 +1,16 @@
+{
+  "metadata.root": {
+    "package": "acme::collision",
+    "children": [
+      {
+        "object.value": {
+          "name": "KeywordCollision",
+          "children": [
+            { "field.string": { "name": "class" } },
+            { "field.string": { "name": "class_" } }
+          ]
+        }
+      }
+    ]
+  }
+}

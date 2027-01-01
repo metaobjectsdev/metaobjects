@@ -58,6 +58,7 @@ public sealed class AgentCheckTests : IDisposable
             Assert.Null(edit.Write);
             Assert.Equal((string)expect! == "refused", edit.Refused);
         }
+        Proof.Case($"agent-check-conformance/settings#{name}");
     }
 
     [Theory]
@@ -78,6 +79,7 @@ public sealed class AgentCheckTests : IDisposable
         {
             Assert.False(AgentCheck.NeedsCheck(state, now));
             Assert.Null(c["expect"]);
+            Proof.Case($"agent-check-conformance/decisions#{name}");
             return;
         }
         Assert.True(AgentCheck.NeedsCheck(state, now));
@@ -95,6 +97,7 @@ public sealed class AgentCheckTests : IDisposable
         var actualState = JsonSerializer.SerializeToNode(result.State, json);
         Assert.True(JsonNode.DeepEquals(expect["state"], actualState), $"state: {actualState}");
         Assert.True(JsonNode.DeepEquals(expect["output"], result.Output), $"output: {result.Output}");
+        Proof.Case($"agent-check-conformance/decisions#{name}");
     }
 
     [Fact]

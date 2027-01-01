@@ -35,6 +35,7 @@ from metaobjects.runtime import ObjectManagerDb, PostgresDriver
 from .postgres_container import PostgresContainer
 from .query_runner import _apply_schema_artifact, SCHEMA_ARTIFACT_FILE
 from .scenarios import find_corpus_root
+from tests.proof import prove_case
 
 _MEASUREMENT_SEED = """
 INSERT INTO "measurements" ("id","tempC","massKg","preciseKg")
@@ -121,3 +122,4 @@ def test_runtime_returns_native_types_not_wire_strings() -> None:
                 "field.string @dbColumnType:jsonb Asset.payload must be a native dict "
                 f"(pg8000 decodes jsonb), NOT a raw JSON str. Got: {type(payload)!r}"
             )
+    prove_case("own/object-manager")

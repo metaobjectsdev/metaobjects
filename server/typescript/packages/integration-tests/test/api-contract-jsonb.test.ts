@@ -12,6 +12,7 @@
 // mirrors the single-entity + m2m lanes).
 
 import { describe, test } from "bun:test";
+import { proveFile } from "@metaobjectsdev/conformance/proof";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { API_CONTRACT_JSONB_DIR, API_CONTRACT_JSONB_SCENARIOS_DIR } from "../src/paths.ts";
@@ -84,4 +85,5 @@ async function runScenario(scenario: ApiScenario, server: Lane, check?: Contract
     assertResponse(scenario.name, req, res.status, body);
     check?.(req, res.status, bodyText);
   }
+  proveFile(scenario.sourcePath);
 }

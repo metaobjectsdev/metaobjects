@@ -15,6 +15,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -47,6 +48,8 @@ public class MetamodelDocsCorpusTest {
         return out;
     }
 
+    private static final Runnable PROOF = Proof.proveTogether("metamodel-docs/expected", 2);
+
     @Test
     public void builderDataEqualsEveryPinnedDataFile() throws IOException {
         Map<String, String> pinned = filesUnder(root().resolve("data"), ".json");
@@ -57,6 +60,7 @@ public class MetamodelDocsCorpusTest {
             JsonElement want = JsonParser.parseString(pinned.get(page.path()));
             assertEquals(page.path(), want, gson.toJsonTree(page.data()));
         }
+        PROOF.run();
     }
 
     @Test
@@ -68,5 +72,6 @@ public class MetamodelDocsCorpusTest {
             assertEquals(e.getKey(), e.getValue(), got.get(e.getKey()));
         }
         assertTrue(got.size() > 2);
+        PROOF.run();
     }
 }

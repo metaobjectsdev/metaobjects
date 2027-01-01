@@ -27,6 +27,7 @@ from metaobjects.codegen.generators.filter_allowlist_generator import filter_all
 from metaobjects.codegen.generators.names_generator import names_generator
 from metaobjects.codegen.generators.router_generator import router_generator
 from metaobjects.codegen.runner import run_gen
+from tests.proof import prove_together
 
 CORPUS = Path(__file__).parents[4] / "fixtures" / "codegen-conformance" / "xpkg-value-object-refs" / "input"
 
@@ -43,9 +44,13 @@ def _generate(out_dir: Path, layout: str) -> list[Path]:
     return sorted(out_dir.rglob("*.py"))
 
 
+_passed = prove_together("codegen-conformance/xpkg-value-object-refs", 2)
+
+
 def test_flat_layout_refuses_the_pairs(tmp_path: Path) -> None:
     with pytest.raises(Exception, match=r"ERR_NAME_COLLISION"):
         _generate(tmp_path / "generated", "flat")
+    _passed()
 
 
 def test_package_layout_imports_checks_and_binds_every_pair(tmp_path: Path) -> None:
@@ -103,3 +108,4 @@ def test_package_layout_imports_checks_and_binds_every_pair(tmp_path: Path) -> N
     assert "fromAlpha: AcmeAlphaNote | None" in host
     assert "fromBeta: list[AcmeBetaNote] | None" in host
     assert "byKey: dict[str, AcmeBetaNote] | None" in host
+    _passed()

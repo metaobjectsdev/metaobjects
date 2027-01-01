@@ -30,6 +30,7 @@ from metaobjects.meta.core.relationship.relationship_references import (
 )
 from metaobjects.naming_refs import ref_target
 from metaobjects.source_resolution import resolve_table_name
+from tests.proof import prove_together
 
 _FIXTURE = Path(__file__).resolve().parents[4] / "fixtures/codegen-conformance/cross-package-binding"
 _EXPECTED = json.loads((_FIXTURE / "expected-bindings.json").read_text(encoding="utf-8"))
@@ -54,9 +55,13 @@ def test_identity_reference_binds_the_expected_object(path: str) -> None:
     bound = ref_target(_member(entity, name), IDENTITY_REFERENCE_ATTR_REFERENCES)
     assert bound is not None
     assert bound.resolution_key() == _EXPECTED["references"][path]
+    _passed()
 
 
 _RELATIONS = sorted(_EXPECTED["relations"])
+
+
+_passed = prove_together("codegen-conformance/cross-package-binding", len(_EXPECTED["references"]) + len(_RELATIONS) + 2)
 
 
 @pytest.mark.parametrize("path", _RELATIONS)
@@ -88,6 +93,7 @@ def test_relationship_resolution_used_by_codegen(path: str) -> None:
             rfk.fk_field == want["fkField"] and rfk.target_entity == target.name
             for rfk in reverse_fks_for(entity)
         )
+    _passed()
 
 
 @pytest.mark.parametrize("key", ["a::Post", "acme::Order"])
@@ -107,3 +113,4 @@ def test_generated_router_traverses_the_expected_relations(key: str) -> None:
     for wrong in ("a_tags", "acme_labels", "acme_customers"):
         assert wrong not in {d.target_table for d in descriptors}
         assert wrong not in source
+    _passed()

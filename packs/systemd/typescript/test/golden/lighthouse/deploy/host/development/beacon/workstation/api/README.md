@@ -7,9 +7,11 @@
 
 ## Deploy
 
+With no name it deploys the current commit; `<commit>` is another commit, a tag or a branch.
+
 ```bash
-bash deploy.sh            # the current commit
-bash deploy.sh <commit>   # another commit, tag or branch
+bash deploy.sh
+bash deploy.sh <commit>
 ```
 
 The commit has to hold this directory's `release/`, so commit what `meta gen` writes first.
@@ -24,14 +26,17 @@ The commit has to hold this directory's `release/`, so commit what `meta gen` wr
 
 ## Go back a version
 
+With no name it starts the newest good release that does not run now; `<version>` is also a commit or a tag; `--list` shows the releases kept.
+
 ```bash
-bash rollback.sh                  # the newest good release that does not run now
-bash rollback.sh <version>        # or a commit or a tag
-bash rollback.sh --list           # the releases kept
+bash rollback.sh
+bash rollback.sh <version>
+bash rollback.sh --list
 ```
 
 `deploy.sh` goes back by itself when a new release is not healthy. `rollback.sh` starts a release that is still on the host: nothing is built, copied or migrated.
 With no name it starts the newest release that passed its health checks, does not run now and was not left by an earlier rollback. When there is none it says so and changes nothing.
+A release deployed while `control.sh pause` holds a process was not checked, so it is not kept as good. `control.sh resume` does not change that: run `bash deploy.sh` once more after it. A release that was good before the pause stays good.
 For one that is no longer kept, `bash deploy.sh <commit or tag>` builds it again; that runs its migration command too.
 
 ### When the newer release changed a table
@@ -76,10 +81,12 @@ The app does not start while a directory is missing.
 
 ## Start, stop and look
 
+`status` shows each process, its health and the release. `stop`, `start` and `restart` take a process name for one alone. `pause` holds what is marked `@pausable`, until `resume`.
+
 ```bash
-bash control.sh status             # each process, its health and the release
-bash control.sh stop               # start and restart too; add a process name for one
-bash control.sh pause              # hold what is marked @pausable, until resume
+bash control.sh status
+bash control.sh stop
+bash control.sh pause
 bash control.sh logs [--follow]
 ```
 

@@ -12,6 +12,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
 
 /**
  * ADR-0019 Amendment 1, the decimal wire rule, as the Kotlin generators write it. The rule lives in
@@ -482,6 +483,10 @@ class KotlinDecimalWireTest {
         }
         println("decimal-wire vectors: format=${vs.get("format").size()} parse=${vs.get("parse").size()} " +
             "filterOperand=${vs.get("filterOperand").size()} double15=${vs.get("double15").size()}")
+        Proof.proveCase("decimal-wire/vectors#format")
+        Proof.proveCase("decimal-wire/vectors#parse")
+        Proof.proveCase("decimal-wire/vectors#filterOperand")
+        Proof.proveCase("decimal-wire/vectors#double15")
     }
 
     private val nativeModel = """{

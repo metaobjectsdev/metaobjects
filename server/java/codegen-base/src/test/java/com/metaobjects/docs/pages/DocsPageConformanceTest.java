@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -139,6 +140,7 @@ public class DocsPageConformanceTest {
             for (Map.Entry<String, String> page : pages.entrySet()) {
                 assertEquals(name + ": " + page.getKey(), expected.get(page.getKey()), page.getValue());
             }
+            Proof.proveFile(caseDir);
         }
     }
 

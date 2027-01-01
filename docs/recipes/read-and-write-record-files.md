@@ -144,12 +144,31 @@ What `recordCodecFile()` writes into `outDir`:
 
 - `_codec.ts` — shared zero-dependency runtime (`decodeLines`, `readAppendOnly`,
   `parseMarkdownList`/`formatMarkdownList`, `parseKeyValueLines`, scalar/format/list checkers).
-- `<Name>.codec.ts` — TypeScript interface/union, `decode<Name>(raw: unknown)` (returns `{ ok: true, value } | { ok: false, issues }`), `encode<Name>(value)` (returns a plain JSON object with top-level optional fields written as `null`), plus `parse<Name>KeyValue` / `format<Name>KeyValue` when the object is flat.
+- `<Name>.codec.ts` — TypeScript interface/union, `decode<Name>(raw: unknown)` (returns `{ ok: true, value } | { ok: false, issues }`), `encode<Name>(value)` (returns a plain JSON object; by default top-level optional fields are written as `null`, see `optionalFields` below), plus `parse<Name>KeyValue` / `format<Name>KeyValue` when the object is flat.
+
+**Generator options for file formats without database keys or with omitted optional fields:**
+
+Some file formats do not include storage-generated primary keys, or represent absent optional fields
+by omission rather than `null`. Two options on `recordCodecFile()` handle these cases:
+
+- **`databaseKeys: "omit"`** — excludes primary key fields with `generation: increment` or `uuid`
+  from the codec (type, decode, and encode). Useful when the file format does not carry database-made
+  keys. Assigned keys and keys without a generation always stay. Example: a JSONL ledger where the database assigns
+  the `seq` column but the file format does not include it.
+
+- **`optionalFields: "omit"`** — types optional fields without defaults as `name?: T` instead of `T | null`,
+  leaves absent values out on decode (instead of setting to `null`), and omits them on encode (instead
+  of writing `null`). Works recursively in nested objects and lists. Example: a config file where
+  unset options are simply absent rather than written as `"key": null`. To clear one with
+  `rewrite<Name>`, pass `null` in `changes`.
+
+Both options default to the existing behavior (`"include"` and `"null"` respectively), so existing
+code is unaffected.
 
 **Contract rules to keep in mind:**
 
 - **Unknown fields are ignored on decode and omitted on encode.** `decode` tolerates extra keys written by newer tools without failing, and drops them from the typed value; `encode` emits only declared fields.
-- **Top-level optional fields are written as `null` on encode**, matching MetaObjects' contract serializer rule.
+- **Top-level optional fields are written as `null` on encode by default**, matching MetaObjects' contract serializer rule. `optionalFields: "omit"` leaves them out instead.
 - **`rewrite<Name>(raw, changes?)` is the lossless direction** for records you own: it keeps unknown members with their values and never adds a declared member the source record does not carry. See [atomic rewrite](#atomic-rewrite-single-owner-files-only) below.
 - **A repeated key inside one record is a stated decision.** By default the last occurrence wins — that is what `JSON.parse` does, and it is the documented rule. Pass `duplicateKeys: "first"` to `decodeLines` to keep the first occurrence, or `duplicateKeys: "refuse"` to reject the line with a `duplicate_key` issue naming the line and the key.
 - **Unknown discriminator variants** return an issue with `code: "unknown_variant"` on `path: "<discriminator>"`; pass `{ skipUnknownVariants: true }` to `decodeLines` to skip future event types cleanly during rolling upgrades.
@@ -248,7 +267,7 @@ To rewrite a record you own without losing anything, use the emitted `rewrite<Na
 it validates the record, applies `changes` (keyed by logical field name), keeps every unchanged
 member as written (unknown members and nested objects included), and adds no declared member the source record does not carry — an optional field the
 file never had stays out, and a `@default` value is not materialized. `encode<Name>` is the lossy
-direction: it writes only declared fields and fills absent optional fields with `null`. For a
+direction: it writes only declared fields and, by default, fills absent optional fields with `null` (with `optionalFields: "omit"`, it leaves them out). For a
 polymorphic (TPH) record, narrow with the emitted `is<Subtype>` guards and rewrite the concrete
 subtype.
 

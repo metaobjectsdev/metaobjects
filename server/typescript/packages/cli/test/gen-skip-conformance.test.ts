@@ -6,6 +6,7 @@
 // A case id this runner does not know fails, so a case added to the table reaches this
 // port at once.
 import { afterAll, describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import * as fs from "node:fs";
 import { join, resolve } from "node:path";
@@ -299,6 +300,7 @@ describe("codegen-skip-conformance (ADR-0064)", () => {
       expect(await genSkips(p, runner)).toBe(c.gen === "skip");
       expect(await verifyMayAnswer(p, runner)).toBe(c.verify === "may-answer-no-drift");
       await runner.after?.(p);
+      proveCase(`codegen-skip-conformance/cases#${c.id}`);
     }, 30_000);
   }
 });

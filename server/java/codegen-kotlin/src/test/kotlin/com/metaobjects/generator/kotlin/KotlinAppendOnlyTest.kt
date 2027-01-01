@@ -14,6 +14,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
 
 /** ADR-0074: `@appendOnly` in Kotlin codegen (noop fixture + TPH shared-table). */
 class KotlinAppendOnlyTest {
@@ -75,6 +76,7 @@ class KotlinAppendOnlyTest {
         assertTrue("METHOD_NOT_ALLOWED" in ctrl)
         assertFalse("fun update(" in ctrl)
         assertFalse("fun delete(" in ctrl)
+        Proof.proveCase("codegen-noop/append-only")
     }
 
     @Test

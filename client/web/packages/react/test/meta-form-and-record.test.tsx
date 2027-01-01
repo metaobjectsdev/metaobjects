@@ -281,4 +281,94 @@ describe("<MetaForm> and <MetaRecord> over /_meta", () => {
       expect(transitions).toEqual(["/api/orders/5/ship"]);
     });
   });
+
+  test("<MetaForm> starts untouched required booleans without a default at false on create while preserving defaults, optional booleans, and edit mode", async () => {
+    const model = loadMetaModel({
+      "metadata.root": {
+        package: "shop",
+        children: [
+          {
+            "object.entity": {
+              name: "Task",
+              children: [
+                { "source.rdb": { "@table": "tasks" } },
+                { "field.long": { name: "id" } },
+                { "field.string": { name: "title", "@required": true } },
+                { "field.boolean": { name: "done", "@required": true } },
+                { "field.boolean": { name: "active", "@required": true, "@default": true } },
+                { "field.boolean": { name: "synced", "@required": true, "@dbDefault": "true" } },
+                { "field.boolean": { name: "flagged" } },
+                { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "increment" } },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    const requests: { method: string; body: unknown }[] = [];
+    const fetcher: EntityFetcher = async <T,>(_path: string, init?: RequestInit): Promise<T> => {
+      const method = init?.method ?? "GET";
+      if (method === "GET") return { id: 1, title: "Existing", done: true, active: true, synced: true } as T;
+      const body = JSON.parse(String(init?.body));
+      requests.push({ method, body });
+      return { id: 1, ...body } as T;
+    };
+    const screens = defineScreens({ fetcher, baseUrl: "/api" });
+
+    // Create with no checkboxes touched: required `done` -> false, `@default: true` `active` -> true,
+    // `@dbDefault` `synced` and optional `flagged` stay omitted.
+    const createUi = render(
+      <ScreensProvider screens={screens}>
+        <MetaForm entity="Task" model={model} />
+      </ScreensProvider>,
+    );
+    expect((createUi.getByLabelText("Done") as HTMLInputElement).checked).toBe(false);
+    expect((createUi.getByLabelText("Active") as HTMLInputElement).checked).toBe(true);
+    fireEvent.change(createUi.getByLabelText("Title"), { target: { value: "First" } });
+    fireEvent.click(createUi.getByRole("button", { name: "Create" }));
+    await waitFor(() => {
+      expect(requests).toHaveLength(1);
+    });
+    expect(requests[0]).toEqual({ method: "POST", body: { title: "First", done: false, active: true } });
+
+    // Second create after reset still starts `done` at false.
+    fireEvent.change(createUi.getByLabelText("Title"), { target: { value: "Second" } });
+    fireEvent.click(createUi.getByRole("button", { name: "Create" }));
+    await waitFor(() => {
+      expect(requests).toHaveLength(2);
+    });
+    expect(requests[1]).toEqual({ method: "POST", body: { title: "Second", done: false, active: true } });
+    cleanup();
+
+    // Caller `initialValues` overrides the false starting value on create.
+    const initUi = render(
+      <ScreensProvider screens={screens}>
+        <MetaForm entity="Task" model={model} initialValues={{ title: "Preset", done: true }} />
+      </ScreensProvider>,
+    );
+    expect((initUi.getByLabelText("Done") as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(initUi.getByRole("button", { name: "Create" }));
+    await waitFor(() => {
+      expect(requests).toHaveLength(3);
+    });
+    expect(requests[2]).toEqual({ method: "POST", body: { title: "Preset", done: true, active: true } });
+    cleanup();
+
+    // Edit mode keeps the loaded record and does not PATCH untouched booleans.
+    const editUi = render(
+      <ScreensProvider screens={screens}>
+        <MetaForm entity="Task" model={model} mode="update" id={1} />
+      </ScreensProvider>,
+    );
+    await waitFor(() => {
+      expect((editUi.getByLabelText("Title") as HTMLInputElement).value).toBe("Existing");
+    });
+    expect((editUi.getByLabelText("Done") as HTMLInputElement).checked).toBe(true);
+    fireEvent.change(editUi.getByLabelText("Title"), { target: { value: "Renamed" } });
+    fireEvent.click(editUi.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(requests).toHaveLength(4);
+    });
+    expect(requests[3]).toEqual({ method: "PATCH", body: { title: "Renamed" } });
+  });
 });

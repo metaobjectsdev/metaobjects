@@ -7,6 +7,7 @@
 // Regenerate the expected files (after a deliberate change, reviewed): META_WRITE_CHECKS=1 bun test test/check-constraint-conformance.test.ts
 
 import { describe, test, expect } from "bun:test";
+import { proveFile } from "@metaobjectsdev/conformance/proof";
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
@@ -43,6 +44,7 @@ describe("check-constraint-conformance — meta migrate's CHECK names and text",
       const path = join(CORPUS, c.file);
       if (process.env["META_WRITE_CHECKS"] === "1") writeFileSync(path, JSON.stringify(actual, null, 2) + "\n");
       expect(actual).toEqual(JSON.parse(readFileSync(path, "utf8")));
+      proveFile(join(CORPUS, c.file));
     });
   }
 });

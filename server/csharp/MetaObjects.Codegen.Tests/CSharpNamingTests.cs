@@ -17,6 +17,9 @@ namespace MetaObjects.Codegen.Tests;
 
 public class CSharpNamingTests
 {
+    private static readonly Action PluralsProven = Proof.Together("naming-conformance/already-plural-pluralize",
+        new[] { "cases", "collisionCases", "shapeOnlyCases" }.Sum(s => NamingCorpus(s).GetArrayLength()) + 1);
+
     [Fact]
     public void Field_uuid_binds_to_native_Guid()
     {
@@ -224,6 +227,7 @@ public class CSharpNamingTests
         // word, so lowercasing is byte-equivalent to snake_casing it (no word boundary
         // to insert "_" at) — avoids depending on CSharpNaming's private ToSnakeCase.
         Assert.Equal(c.LegacyPlural.ToLowerInvariant(), source.PhysicalName);
+        PluralsProven();
     }
 
     // -- collection names collide only inside the scope that carries them -------------------
@@ -344,6 +348,7 @@ public class CSharpNamingTests
         var ex = Record.Exception(() => { Run(new DbContextGenerator(), root); Run(new RoutesGenerator(), root); });
         var refusal = Assert.IsType<ModelRefusedException>(ex);
         Assert.Contains($"\"{c.CollidesOn}\"", refusal.Message);
+        PluralsProven();
     }
 
     public static TheoryData<string> ShapeOnlyCaseNotes()
@@ -366,6 +371,7 @@ public class CSharpNamingTests
             Run(new DbContextGenerator(), root);
             Run(new RoutesGenerator(), root);
         }
+        PluralsProven();
     }
 
     [Fact]
@@ -379,6 +385,7 @@ public class CSharpNamingTests
             Assert.Contains($"both generate \"{c.GetProperty("collidesOn").GetString()}\" in the DbSet properties", ex.Message);
             Assert.Contains("@collectionName", ex.Message);
         }
+        PluralsProven();
     }
 
     [Fact]

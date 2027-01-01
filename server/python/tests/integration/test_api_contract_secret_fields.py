@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient
 
 from . import api_contract_assertions
 from .generated_secret_fields_app import build_secret_fields_app
+from tests.proof import prove_scenario
 
 
 def _find_corpus_root() -> Path:
@@ -68,6 +69,7 @@ def test_secret_fields_scenario(scenario_name: str, scenario: dict[str, Any]) ->
             status=response.status_code,
             body=_parse(response.text),
         )
+    prove_scenario(scenario_name, _CORPUS / "scenarios")
 
 
 def test_denied_columns_never_reach_the_stored_rows() -> None:

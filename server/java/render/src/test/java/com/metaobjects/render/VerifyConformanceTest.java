@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -143,6 +144,7 @@ public class VerifyConformanceTest {
         // Determinism: identical across runs.
         assertEquals(name + ": non-deterministic",
             actual, Verify.check(template, fields, options));
+        Proof.proveFile(fixtureDir);
     }
 
     // ----- helpers -----

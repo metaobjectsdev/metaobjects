@@ -12,12 +12,14 @@
 // Java half; both assert IDENTICAL strings).
 
 import { describe, test, expect, afterAll } from "bun:test";
+import { proveCase, proveTogether } from "@metaobjectsdev/conformance/proof";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
 import { type EmailDocument } from "@metaobjectsdev/render";
 import { FileSystemProvider } from "../src/render-engine/framework-provider.js";
 import { renderRenderHelper } from "../src/templates/render-helper.js";
+import { promptRender } from "../src/generators/prompt-render-file.js";
 import { entityFile } from "../src/generators/entity-file.js";
 import { makeRenderContext } from "../src/render-context.js";
 import { buildPkMap } from "../src/pk-resolver.js";
@@ -73,6 +75,7 @@ function genContext(root: Awaited<ReturnType<typeof loadRootFromFiles>>): GenCon
 }
 
 describe("render-helper conformance — shared cross-port corpus", () => {
+  const provedMeta = proveTogether("template-output-render-conformance/meta", 3);
   test("document WelcomePage renders \"Hello Ada\"", async () => {
     const root = await loadRootFromFile(join(CORPUS, "meta.json"));
     const provider = new FileSystemProvider(join(CORPUS, "templates"));
@@ -86,6 +89,7 @@ describe("render-helper conformance — shared cross-port corpus", () => {
     const mod = await import(join(dir, "WelcomePage.render.ts"));
     const out: string = mod.renderWelcomePage({ name: "Ada" }, provider);
     expect(out).toBe("Hello Ada");
+    provedMeta();
   });
 
   test("email WelcomeEmail renders the pinned EmailDocument parts", async () => {
@@ -103,6 +107,7 @@ describe("render-helper conformance — shared cross-port corpus", () => {
     expect(email.subject).toBe("Welcome Ada");
     expect(email.htmlBody).toBe("<p>Hi Ada</p>");
     expect(email.textBody).toBe("Hi Ada");
+    provedMeta();
   });
 
   // Gap 1 — email html SAFETY: the @format=html part escapes markup/XSS, while
@@ -128,6 +133,7 @@ describe("render-helper conformance — shared cross-port corpus", () => {
     // text parts (@format=text): raw, NOT escaped.
     expect(email.subject).toBe("Welcome <b>A & Co</b>");
     expect(email.textBody).toBe("Hi <b>A & Co</b>");
+    provedMeta();
   });
 
   // Gaps 2 + 3 — nested customer + array-of-items with a {{#items}} section loop,
@@ -167,6 +173,7 @@ describe("render-helper conformance — shared cross-port corpus", () => {
     expect(email.textBody).toBe("Order for Ada: A1 x2; B2 x1;");
     // Gap 3 — the partial resolved into the html body.
     expect(email.htmlBody).toContain("<hr/>Sent by Acme");
+    proveCase("template-output-render-conformance/nested");
   });
 
   // Cross-package short-name collision (ADR-0041 resolver + ADR-0044 naming):
@@ -229,6 +236,28 @@ describe("render-helper conformance — shared cross-port corpus", () => {
       provider,
     );
     expect(out).toBe("Alpha=AA Beta=BB");
+    proveCase("template-output-render-conformance/xpkg-collision");
+  });
+
+  test("prompt ScorePrompt renders a field.float of 0.7 with its own digits", async () => {
+    const root = await loadRootFromFile(join(CORPUS, "float-digits", "meta.json"));
+    const provider = new FileSystemProvider(join(CORPUS, "templates"));
+    const ctx = genContext(root);
+    const entities = await entityFile().generate(ctx);
+    const prompts = await promptRender().generate(ctx);
+    expect(prompts).toHaveLength(1);
+
+    const dir = mkdtempSync(join(import.meta.dir, "rh-conf-float-"));
+    TEMP_DIRS.push(dir);
+    for (const f of [...entities, ...prompts]) {
+      mkdirSync(dirname(join(dir, f.path)), { recursive: true });
+      writeFileSync(join(dir, f.path), f.content);
+    }
+
+    const mod = await import(join(dir, prompts[0]!.path));
+    const out: string = mod.renderScorePrompt({ value: 0.7 }, provider);
+    expect(out).toBe("score=0.7");
+    proveCase("template-output-render-conformance/float-digits");
   });
 
   test("drift case THROWS ERR_VAR_NOT_ON_PAYLOAD (fails codegen)", async () => {
@@ -237,5 +266,6 @@ describe("render-helper conformance — shared cross-port corpus", () => {
     expect(() => renderRenderHelper(root, "WelcomePage", provider)).toThrow(
       /render-helper drift.*WelcomePage.*pages\/bad.*ERR_VAR_NOT_ON_PAYLOAD.*missing/,
     );
+    proveCase("template-output-render-conformance/drift");
   });
 });

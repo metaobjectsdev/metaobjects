@@ -218,8 +218,12 @@ public static class PayloadAccessors
                 value = dict[key];
                 return true;
             case TypedView view:
-                if (ViewLookup(view, key, false) is { } found) { value = found; return true; }
-                return DeclaredMembers.Find(view.Target.GetType(), key) is not null;
+                if (ViewLookup(view, key, false) is { } found)
+                {
+                    value = found is Renderer.ResolvedNull ? null : found;
+                    return true;
+                }
+                return false;
             case Delegate or System.Dynamic.IDynamicMetaObjectProvider:
                 return true;
             default:
@@ -239,7 +243,7 @@ public static class PayloadAccessors
         var view = (TypedView)value;
         Type type = view.Target.GetType();
         if (DeclaredMembers.Find(type, key, ignoreCase) is { } own) // authored wins, even when null
-            return Derive(DeclaredMembers.Read(own, view.Target), view.Depth + 1, null);
+            return Derive(DeclaredMembers.Read(own, view.Target), view.Depth + 1, null) ?? Renderer.ResolvedNull.Instance;
         if (key == LastAccessor) return view.Last;
         if (!key.StartsWith(HasPrefix, StringComparison.Ordinal) || key.Length == HasPrefix.Length) return null;
         string rest = key.Substring(HasPrefix.Length);

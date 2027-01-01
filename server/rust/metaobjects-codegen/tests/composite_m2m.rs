@@ -2,6 +2,9 @@
 //! generated through the Rust `repository` generator and executed against a real SQLite DB,
 //! plus a mismatched-composite-arity test confirming no traversal is emitted.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 mod common;
 
 use common::{Scratch, generate_all, generated_workspace, run_probe};
@@ -150,6 +153,7 @@ fn composite_m2m_traversals_match_full_keys_on_sqlite() {
     std::fs::write(ws.path().join("expected.json"), read("expected.json")).unwrap();
     let out = run_probe(&ws);
     assert_eq!(out.trim(), "OK");
+    proof::prove("persistence-conformance/composite-m2m");
 }
 
 #[test]

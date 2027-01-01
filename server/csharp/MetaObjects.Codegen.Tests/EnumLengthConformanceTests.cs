@@ -78,6 +78,7 @@ public class EnumLengthConformanceTests
             long? expected = p.Value.ValueKind == JsonValueKind.Null ? null : p.Value.GetInt64();
             Assert.Equal(expected, EnumLength.ResolveMaxLength(TicketField(defaults, p.Name)));
         }
+        Proof.Case($"enum-length-conformance/cases#{name}");
     }
 
     [Theory]

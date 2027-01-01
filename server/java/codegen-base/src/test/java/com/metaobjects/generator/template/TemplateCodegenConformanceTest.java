@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.*;
 
@@ -78,5 +79,6 @@ public class TemplateCodegenConformanceTest extends MetaDataLoaderTestBase {
                 Files.readString(expected.resolve(rel)),
                 Files.readString(out.resolve(rel)));
         }
+        Proof.proveCase("template-codegen-conformance/spec");
     }
 }

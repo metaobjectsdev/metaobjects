@@ -18,7 +18,8 @@ The model is one `Ticket` whose `priority` is an enum of `LOW`, `NORMAL`, `HIGH`
   stores NULL, not the default. A null for the required `title` is `400 {"error":"validation"}`.
 
   Python does not do this yet: it refuses the null with a `400`. Its runner holds the case as a
-  known failure, and its `KNOWN_GAPS.md` records it.
+  known failure, and the [language differences page](../../../docs/features/language-differences.md#field-enum)
+  records it.
 
 ## What each port's lane provisions
 

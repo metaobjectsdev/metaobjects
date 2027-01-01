@@ -214,4 +214,27 @@ check "0 yes yes" "$rc $(grep -q 'ESTATE CHECK NOT RUN' <<<"$out" && echo yes) $
 out="$(down --strict-toolchains)"; rc=$?
 check "1 yes" "$rc $(grep -q '✖ estate check (docker down, strict)' <<<"$out" && echo yes)" "docker down under --strict-toolchains: the estate lane fails"
 
+# The terraform lane, held to the same: listed where it runs, and run by a hosted job on a push to
+# main and on a pull request.
+list_tf() { MO_CI_LIST_ONLY=1 scripts/ci-local.sh "$@" 2>&1 | grep -c '+ terraform check'; }
+check "1" "$(list_tf --only terraform)"                  "--only terraform lists the terraform check"
+check "1" "$(list_tf --only terraform --integration-only)" "the terraform check is part of the docker half"
+check "0" "$(list_tf --only terraform --no-integration)" "--no-integration drops the terraform check"
+check "0" "$(list_tf --only packs)"                      "--only packs does not include the terraform check"
+check "1" "$(list_tf)"                                   "the full run has a terraform lane"
+terraform_calls=0
+while read -r -a args; do
+  [ "${#args[@]}" -gt 0 ] && [ "$(list_tf "${args[@]}" </dev/null)" = "1" ] && terraform_calls=$((terraform_calls+1))
+done <<<"$strict_calls"
+check "yes" "$([ "$terraform_calls" -gt 0 ] && echo yes)" "a local-ci job runs the terraform lane on a push to main, and a missing docker fails it"
+check "true true" "$(bun -e '
+  const { jobs } = Bun.YAML.parse(await Bun.file(".github/workflows/pr-ci.yml").text());
+  console.log(jobs.terraform.steps.some((s) => s.run === "scripts/ci-local.sh --only terraform --strict-toolchains"), jobs["pr-ci"].needs.includes("terraform"));
+')" "pr-ci runs the terraform lane, and its required check waits for it"
+down_tf() { ( cd "$tmp/repo" && PATH="$tmp/nodocker:$PATH" scripts/ci-local.sh --only terraform "$@" 2>&1 ); }
+out="$(down_tf)"; rc=$?
+check "0 yes yes" "$rc $(grep -q 'TERRAFORM CHECK NOT RUN' <<<"$out" && echo yes) $(grep -q '⊘ terraform check (docker down)' <<<"$out" && echo yes)" "docker down: the terraform lane skips, with a banner and a summary line"
+out="$(down_tf --strict-toolchains)"; rc=$?
+check "1 yes" "$rc $(grep -q '✖ terraform check (docker down, strict)' <<<"$out" && echo yes)" "docker down under --strict-toolchains: the terraform lane fails"
+
 [ "$fails" -eq 0 ] && echo "ALL PASS" || { echo "$fails failure(s)" >&2; exit 1; }

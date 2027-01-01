@@ -123,6 +123,7 @@ public class Fr015CodegenTests
             c);
         Assert.Contains("db.Set<PhaseSummary>()", c);
         Assert.Contains("ToListAsync", c);
+        Proof.Case("own/callable-procedure");
     }
 
     [Fact]
@@ -134,6 +135,7 @@ public class Fr015CodegenTests
             "FromSqlInterpolated($\"SELECT * FROM fn_active_phases({args.CaseId}, {args.AsOfDate})\")",
             c);
         Assert.Contains("AppDbContext db, PhaseSummaryArgs args", c);
+        Proof.Case("own/callable-table-function");
     }
 
     [Fact]

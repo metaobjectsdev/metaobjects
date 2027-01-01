@@ -15,7 +15,7 @@ There are **7 drift sources**, and the toolchain has a guard for each.
 | **Code-vs-API-doc** | Cross-port codegen from the same metadata. | Build time |
 | **DB-vs-metadata** | `meta verify --db` (TS CLI) — introspects the live DB and fails if it has drifted from metadata. Includes modeled projection **view bodies** (a changed `CREATE VIEW` is drift, reported with what differs: the first differing excerpt of the text on SQLite/D1, the deparsed body on Postgres's scratch-database path, a fingerprint mismatch otherwise), and the fixed rows of any [rows files](fixed-rows.md). A view `meta migrate` drops and recreates only because the migration alters a table it reads, with its definition unchanged, is not drift and is not reported; a hand-authored *unmodeled* view is unmanaged and never flagged. Run by the Node CLI whichever tool built the schema (ADR-0015 Amendment 2); on the JVM ports the runtime auto-create/validator path was removed (ADR-0015) and the `metaobjects:verify` Maven goal is not available. Cloudflare D1 has no client wire protocol, so it can't go through `--db`'s Kysely-driver introspection — use `meta verify --dialect d1 [--d1 <binding>] [--remote]` instead (the same wrangler-shelled-out path `meta migrate --dialect d1` uses); `--remote` is required to check the *deployed* database, not the local `wrangler dev` shadow copy. Pointing `--db file:` at wrangler's local D1 state directory (`.wrangler/state/**/d1/**`) still runs, but only verifies that local copy — `verify` warns when it detects this. | CI on every PR |
 | **Migration-vs-metadata** | The Node `meta migrate` emits migrations FROM metadata diffs — they cannot drift from metadata by construction. The Node `meta migrate` is the reference migration helper for every port (`@metaobjectsdev/cli migrate`, ADR-0015); each language's own tool is equally first-class (ADR-0015 Amendment 2). The C# and Python migrate surfaces were removed. | Build time |
-| **Generated-edited** | A committed hash manifest refuses an edited generated file by name in every port; only TypeScript also three-way merges, on the machine that generated it. The rule is in [own-your-codegen.md](own-your-codegen.md#hand-edits-and-the-hash-manifest-every-port). `verify --codegen` names each edited file in every port. In TypeScript it fails on one when `.metaobjects/config.json` sets `"verify": { "handEdits": "fail" }` (what `meta init` writes) and reports it as a notice otherwise; the C#, Java, Kotlin and Python gates compare bytes, so an edit always fails there ([cli.md](cli.md)). | Build time (CI) |
+| **Generated-edited** | A committed hash manifest refuses an edited generated file by name in every port; only TypeScript also three-way merges, on the machine that generated it. The rule is in [own-your-codegen.md](own-your-codegen.md#hand-edits-and-the-hash-manifest-every-port). `verify --codegen` names each edited file in every port. In TypeScript it fails on one when `.metaobjects/config.json` sets `"verify": { "handEdits": "fail" }` (what `meta init` writes) and reports it as a notice otherwise — except a file its generator declares meant to be filled in by a person (a requirement-test stub), whose edit is the product's own instruction and is not judged; the C#, Java, Kotlin and Python gates compare bytes, so an edit always fails there ([cli.md](cli.md)). | Build time (CI) |
 | **Prompt-vs-payload** | FR-004 `Renderer.verify` parses `{{...}}` references in templates and checks each one exists on the payload VO. | Build time + runtime |
 | **Generated-vs-runtime** | Kotlin / Java `MetadataStartupValidator` (from Spring `ApplicationReadyEvent`) re-loads metadata at startup and asserts the generated table objects match. | App startup |
 
@@ -46,10 +46,22 @@ Add a new `email` field tomorrow — the next `meta migrate` emits the
 
 ### TypeScript
 
+Diff metadata vs DB and emit migration SQL:
+
 ```bash
-meta migrate                  # diff metadata vs DB → emit migration SQL
-meta migrate --dry-run        # preview without writing
-meta migrate --dialect d1     # Cloudflare D1 dialect (TS-only)
+meta migrate
+```
+
+Preview without writing:
+
+```bash
+meta migrate --dry-run
+```
+
+The Cloudflare D1 dialect (TS-only):
+
+```bash
+meta migrate --dialect d1
 ```
 
 Dialects: `postgres` (default), `sqlite`, `d1`. MySQL is a code generation and runtime
@@ -169,9 +181,11 @@ which role; it never holds a password. Every subcommand that connects (`--from-d
    run checks `session_user` on the server and refuses the same way if it is not the owner.
 
 ```bash
-# the address without a login; the owner's password from the environment, filled here by a key store's own command
 infisical run --env=prod -- npx meta migrate apply-pending --db postgres://db.internal:5432/fit
 ```
+
+The address carries no login; the owner's password comes from the environment, filled here by
+a key store's own command.
 
 Nothing changes for a model whose sources name no `resource.rdb`, for a resource that grants
 `owner` to nobody, or on SQLite and D1, which have no roles: the run connects with the address
@@ -293,9 +307,12 @@ loses nothing. The warning moves the discovery from deploy time to authoring tim
 
 ### `meta verify --replay` — the chain applies from empty
 
+The committed chain applies to an empty database, and `--replay-snapshot` also reproduces
+the committed schema snapshot:
+
 ```bash
-meta verify --replay              # the committed chain applies to an empty database
-meta verify --replay-snapshot     # ...and reproduces the committed schema snapshot
+meta verify --replay
+meta verify --replay-snapshot
 ```
 
 A committed chain can be broken without anything saying so. `meta migrate` writes a
@@ -506,11 +523,17 @@ A Java project migrates with its own tool (Flyway, Liquibase), handed the expect
 goal was removed, and per ADR-0015 the OMDB runtime auto-create path was removed too —
 OMDB is pure data-access (CRUD/query/codec/transactions).
 
-The reference helper runs against the same database the Java service connects to:
+The reference helper runs against the same database the Java service connects to. Emit the
+migration SQL:
 
 ```bash
-meta migrate --db postgresql://... --slug initial   # emit migration SQL
-meta migrate --db postgresql://... --apply          # apply pending migrations
+meta migrate --db postgresql://... --slug initial
+```
+
+Apply pending migrations:
+
+```bash
+meta migrate --db postgresql://... --apply
 ```
 
 ### Kotlin
@@ -532,11 +555,16 @@ A C# project's native path is EF Core Migrations, `dotnet ef migrations add` ove
 helper, `meta migrate`, is the other option. Per ADR-0015 the C# migrate engine and the
 `--from-db` introspection surface were removed — the C# CLI (`dotnet meta`) is
 `gen` / `verify` only. The reference helper runs against the same database the C# service
-connects to:
+connects to. Emit the migration SQL:
 
 ```bash
-meta migrate --db postgresql://... --slug initial   # emit migration SQL
-meta migrate --db postgresql://... --apply          # apply pending migrations
+meta migrate --db postgresql://... --slug initial
+```
+
+Apply pending migrations:
+
+```bash
+meta migrate --db postgresql://... --apply
 ```
 
 ### Python
@@ -544,12 +572,17 @@ meta migrate --db postgresql://... --apply          # apply pending migrations
 A Python project migrates with its own tool (Alembic, say), handed the expected schema
 `meta schema` prints, or with the reference migration helper, `meta migrate`. Per ADR-0015 the
 Python `migrate` module was removed — the `metaobjects` console script is `gen` / `verify` only
-(the runtime is pure data-access via ObjectManager). The reference helper runs against the same
-database the Python service connects to:
+(the runtime is pure data-access via ObjectManager). The reference helper runs against the
+same database the Python service connects to. Emit the migration SQL:
 
 ```bash
-meta migrate --db postgresql://... --slug initial   # emit migration SQL
-meta migrate --db postgresql://... --apply          # apply pending migrations
+meta migrate --db postgresql://... --slug initial
+```
+
+Apply pending migrations:
+
+```bash
+meta migrate --db postgresql://... --apply
 ```
 
 ## SQLite version floor
@@ -984,6 +1017,11 @@ ports reject `--db` (C#, Python, Rust and the Maven goal exit 2 or fail with a p
 TypeScript CLI); the live-DB-schema `metaobjects:verify` goal was removed along with the
 runtime auto-create validator.
 
+**The address from the environment.** `meta verify --db-from-env` runs the same check with the
+address in `DATABASE_URL`, so the password stays out of the process list. `meta migrate` reads
+`DATABASE_URL` by itself; `meta verify` reads it only with `--db-from-env`, so a verify that was
+not asked for a database does not check one just because the variable is set.
+
 ### `meta verify --db` — roles, grants, schema owners and `MAINTAIN`
 
 When the model describes its database (ADR-0070), `meta verify --db` on Postgres also compares the
@@ -1043,8 +1081,10 @@ choice. Extensions are not compared: nothing in the model or the settings declar
 
 ### `meta verify --uuid-values` — stored values the uuid write check refuses
 
+It reads a `--db` url (SQLite, libSQL or Postgres), or a D1 project:
+
 ```bash
-meta verify --uuid-values --db <url>                  # SQLite, libSQL or Postgres
+meta verify --uuid-values --db <url>
 meta verify --uuid-values --dialect d1 [--d1 DB] [--remote]
 ```
 
@@ -1232,10 +1272,11 @@ how migrate knows whether a view is current. (It cannot use the text: Postgres d
 store view SQL, it stores a parse tree and regenerates the SQL in its own style, so what
 you wrote never comes back.) A view with **no** fingerprint is either hand-written or was
 created before fingerprinting existed, and those are indistinguishable — so migrate fails
-closed rather than overwrite somebody's hand-written SQL:
+closed rather than overwrite somebody's hand-written SQL. Run this once per environment, after
+upgrading:
 
-```
-meta migrate --allow adopt-view      # once per environment, after upgrading
+```bash
+meta migrate --allow adopt-view
 ```
 
 That stamps the existing views. Afterwards they converge silently. An adopted view follows

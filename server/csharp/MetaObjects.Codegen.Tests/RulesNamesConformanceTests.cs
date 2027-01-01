@@ -107,6 +107,7 @@ public class RulesNamesConformanceTests
             foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.Static).Where(f => f.IsLiteral))
                 constants[$"{type.FullName!.Replace('+', '.')}.{field.Name}"] = (string)field.GetRawConstantValue()!;
         Assert.Equal(ExpectedConstants(), constants);
+        Proof.Case("rules-names-conformance/expected");
     }
 
     [Fact]

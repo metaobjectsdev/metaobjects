@@ -160,25 +160,27 @@ public static class ReverseFinderBuilder
             {
                 var valueType = FkValueType(entity, fk, ctx.Root);
                 var prop = entity.FindField(fk.FkField) is { } fkField ? propertyName(fkField) : CSharpNaming.Pascal(fk.FkField);
-                var arg = fk.FkField;
+                var rawArg = fk.FkField == "db" ? "dbValue" : fk.FkField;
+                var arg = CSharpNaming.EscapeIdentifier(rawArg);
+                var pluralArg = CSharpNaming.EscapeIdentifier(rawArg + "s");
                 var single = CSharpNaming.ReverseFinderName(entity, fk.FkField);
                 var batched = CSharpNaming.ReverseFinderInName(entity, fk.FkField);
 
                 w.Blank();
 
                 // Single: one indexed WHERE <fk> = value → List<E>.
-                w.Line($"/// <summary>The {cls} rows whose {prop} equals <paramref name=\"{arg}\"/> (one indexed query).</summary>");
+                w.Line($"/// <summary>The {cls} rows whose {prop} equals <paramref name=\"{rawArg}\"/> (one indexed query).</summary>");
                 w.Line($"public static async {sys}System.Threading.Tasks.Task<List<{rowType}>> {single}({contextType} db, {valueType} {arg}) =>");
                 using (w.Hanging())
                     w.Line($"await db.{dbSet}.AsNoTracking().Where(e => e.{prop} == {arg}).ToListAsync();");
                 w.Blank();
 
                 // Batched: one WHERE <fk> IN (values) → List<E> (anti-N+1 "selectin" shape).
-                w.Line($"/// <summary>The {cls} rows whose {prop} is in <paramref name=\"{arg}s\"/> (one batched IN query; anti-N+1).</summary>");
-                using (w.Braced($"public static async {sys}System.Threading.Tasks.Task<List<{rowType}>> {batched}({contextType} db, IReadOnlyCollection<{valueType}> {arg}s)"))
+                w.Line($"/// <summary>The {cls} rows whose {prop} is in <paramref name=\"{rawArg}s\"/> (one batched IN query; anti-N+1).</summary>");
+                using (w.Braced($"public static async {sys}System.Threading.Tasks.Task<List<{rowType}>> {batched}({contextType} db, IReadOnlyCollection<{valueType}> {pluralArg})"))
                 {
-                    w.Line($"if ({arg}s.Count == 0) return new List<{rowType}>();");
-                    w.Line($"return await db.{dbSet}.AsNoTracking().Where(e => {arg}s.Contains(e.{prop})).ToListAsync();");
+                    w.Line($"if ({pluralArg}.Count == 0) return new List<{rowType}>();");
+                    w.Line($"return await db.{dbSet}.AsNoTracking().Where(e => {pluralArg}.Contains(e.{prop})).ToListAsync();");
                 }
             }
         }

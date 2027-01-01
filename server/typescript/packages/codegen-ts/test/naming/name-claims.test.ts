@@ -4,6 +4,7 @@
 // refused (ERR_NAME_COLLISION) naming both claimants and the remedy; nothing is renamed; and a
 // generator that is not wired claims nothing, so a docs-only run refuses nothing.
 
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { describe, test, expect } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
@@ -161,11 +162,16 @@ describe("fixtures/naming-conformance/already-plural-pluralize.json", () => {
   const packaged = (...objects: NamedObject[]) =>
     load(...objects.map((o) => ({ pkg: o.package, children: [entity(o.name, o)] })));
   const all = (): Generator[] => [entityFile(), queriesFile(), routesFile()];
+  const proved = proveTogether(
+    "naming-conformance/already-plural-pluralize",
+    corpus.collisionCases.length + corpus.shapeOnlyCases.length + 2,
+  );
 
   for (const c of corpus.collisionCases) {
     test(`refused: ${c.entityA} / ${c.entityB} on "${c.collidesOn}"`, async () => {
       const root = await load({ pkg: "acme", children: [entity(c.entityA), entity(c.entityB)] });
       await expect(run(root, all())).rejects.toThrow(new RegExp(`${ERR_COLLECTION_NAME_COLLISION}.*"${c.collidesOn}"`));
+      proved();
     });
   }
 
@@ -175,6 +181,7 @@ describe("fixtures/naming-conformance/already-plural-pluralize.json", () => {
       // layout puts the abstract shape's own module in its own package directory.
       await run(await packaged(c.shapeOnly, c.emitting), all(), "package");
       await run(await packaged(c.emitting, c.shapeOnly), all(), "package");
+      proved();
     });
   }
 
@@ -184,6 +191,7 @@ describe("fixtures/naming-conformance/already-plural-pluralize.json", () => {
         new RegExp(`${ERR_COLLECTION_NAME_COLLISION}.*"${c.entityA.name}s" in one module scope`),
       );
     }
+    proved();
   });
 
   test("under the package layout their modules are two scopes, but one routes entry still serves one segment", async () => {
@@ -192,6 +200,7 @@ describe("fixtures/naming-conformance/already-plural-pluralize.json", () => {
       await run(root, [entityFile(), queriesFile()], "package");
       await expect(run(root, all(), "package")).rejects.toThrow(/ERR_COLLECTION_NAME_COLLISION.*REST collection segment/);
     }
+    proved();
   });
 });
 

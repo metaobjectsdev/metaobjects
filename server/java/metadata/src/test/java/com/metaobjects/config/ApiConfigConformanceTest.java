@@ -26,6 +26,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
@@ -74,6 +75,7 @@ public class ApiConfigConformanceTest {
             }
             assertEquals(name + ": unknownFields", c.get("unknownFields").getAsString(), api.unknownFields().wireName());
             n++;
+            Proof.proveCase("api-contract-conformance/api-settings/config-blocks#" + name);
         }
         assertEquals(7, n);
     }

@@ -1,5 +1,6 @@
 package com.metaobjects.integration.api;
 
+import com.metaobjects.testsupport.Proof;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.metaobjects.integration.api.ApiContractScenarios.ApiRequest;
 import com.metaobjects.integration.api.ApiContractScenarios.ApiScenario;
@@ -81,6 +82,7 @@ final class SecretFieldsGeneratedApiContractConformanceTest {
                 ApiContractAssertions.assertResponse(scenario.name(), req, res.status(), parsed);
             }
             assertDeniedColumnsNeverWritten(scenario.name());
+            Proof.proveFile(Path.of(scenario.sourcePath()));
         });
     }
 

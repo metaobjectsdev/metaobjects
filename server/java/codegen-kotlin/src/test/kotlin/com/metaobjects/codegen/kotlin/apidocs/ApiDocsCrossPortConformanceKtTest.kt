@@ -9,6 +9,7 @@ import com.metaobjects.generator.kotlin.apidocs.KotlinApiModel
 import com.metaobjects.generator.kotlin.apidocs.KotlinApiModelBuilder
 import com.metaobjects.loader.MetaDataLoader
 import com.metaobjects.metadata.ktx.loadString
+import com.metaobjects.testsupport.Proof
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
@@ -142,6 +143,7 @@ class ApiDocsCrossPortConformanceKtTest {
             manifestNodes, sortedSetOf<String>().apply { addAll(checked) },
             "must have asserted every manifest unit",
         )
+        Proof.proveCase("conformance/api-docs-cross-port")
     }
 
     private fun findUnit(model: KotlinApiModel, node: String): ApiUnit =

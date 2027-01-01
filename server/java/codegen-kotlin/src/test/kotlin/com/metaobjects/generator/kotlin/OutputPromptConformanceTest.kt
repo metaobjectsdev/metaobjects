@@ -21,6 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
 
 /**
  * Cross-port byte-identity gate for the FR-010 output-format prompt fragment — Kotlin runner.
@@ -105,6 +106,7 @@ class OutputPromptConformanceTest {
                     assertFalse(bad, "$dir roundTrip state[$field]=$state")
                 }
             }
+            Proof.proveFile(dir)
         }
     }
 

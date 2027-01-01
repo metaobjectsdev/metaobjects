@@ -22,10 +22,13 @@ This is an example on the TypeScript port. It is not a published package.
 
 ## Run it
 
+Run `bun install` once, at the repository root. The dev server listens on
+`http://127.0.0.1:4310`; set `PORT` to change it.
+
 ```bash
-bun install          # once, at the repository root
+bun install
 cd examples/dynamic-grid
-bun run dev          # http://127.0.0.1:4310  (PORT=... to change it)
+bun run dev
 ```
 
 No database server is needed. The dev server creates a SQLite file in the scratch
@@ -85,10 +88,13 @@ test/                            server contract tests and component tests
 
 ## Test and measure
 
+`bun test` covers the route contract, the grid, the form and live reload. `bun run measure` reports
+sizes against the reference generators, and lookup cost.
+
 ```bash
-bun test             # the route contract, the grid, the form, live reload
+bun test
 bun run typecheck
-bun run measure      # sizes against the reference generators, and lookup cost
+bun run measure
 ```
 
 The component tests render the real components against the real routes, `ObjectManager`

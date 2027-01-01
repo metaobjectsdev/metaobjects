@@ -5,7 +5,8 @@
 // output resolve stays packaged while the files' shape is the adopter's.
 //
 // Covered:
-//   - every concrete `object.entity` backed by a store: read, create and update shapes;
+//   - every concrete `object.entity` backed by a store, or with a primary identity and no
+//     relational source (`isSourcelessEntity`): read, create and update shapes;
 //   - every concrete `object.projection`: its read shape;
 //   - every `object.value` those shapes or an operation's `@inputRef` / `@outputRef` reach, as the
 //     value module the entity generator writes (byte for byte, so the two collapse in one run);
@@ -43,7 +44,7 @@ import { entityOutputPath, packageToPath, type OutputLayout } from "./import-pat
 import { withExtIfRelative, type ExtStyle } from "./render-context.js";
 import { effectivePackage } from "./docs-paths.js";
 import { isProvidedValueObject } from "./enum-import.js";
-import { hasAnyRdbSource } from "./source-detect.js";
+import { hasAnyRdbSource, isSourcelessEntity } from "./source-detect.js";
 import { isAbstract } from "./instance-artifacts.js";
 import { tphConcreteSubtypes } from "./templates/tph-discriminator.js";
 
@@ -102,8 +103,15 @@ function objectRef(node: MetaData, attr: string): MetaObject | undefined {
 /** Whether `obj` gets its own `<Name>.contract.ts`. */
 export function hasObjectContract(obj: MetaObject): boolean {
   if (isAbstract(obj)) return false;
-  if (obj.subType === OBJECT_SUBTYPE_ENTITY) return hasAnyRdbSource(obj);
+  if (obj.subType === OBJECT_SUBTYPE_ENTITY) return hasAnyRdbSource(obj) || isSourcelessEntity(obj);
   return obj.subType === OBJECT_SUBTYPE_PROJECTION;
+}
+
+/** Why `obj` has no contract module of its own (`!hasObjectContract(obj)`). */
+export function noObjectContractReason(obj: MetaObject): string {
+  if (isAbstract(obj)) return "it is abstract";
+  if (obj.subType === OBJECT_SUBTYPE_ENTITY) return "it has no primary identity and no relational source";
+  return `object.${obj.subType} has no contract module`;
 }
 
 /** The value objects `obj`'s fields reference (`field.object @objectRef`), resolving. */

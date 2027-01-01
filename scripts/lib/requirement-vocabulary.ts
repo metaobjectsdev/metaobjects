@@ -61,8 +61,7 @@ function errorCode(e: Error): string {
  * everywhere and returning `undefined` so the caller can exit non-zero.
  *
  * Repeated identically (down to the `errors.length > 0 || root === undefined` guard)
- * across `check-requirements-vocabulary.ts`, `scaffold-metamodel-entry.ts` and
- * `generate-requirement-harness.ts` before this was pulled out — the same duplication
+ * across `check-requirements-vocabulary.ts` and `scaffold-metamodel-entry.ts` before this was pulled out — the same duplication
  * this module already exists to close for `population()`. `gate` names the caller for
  * the printed message; `detail` is one caller's extra clause ("; fix it before
  * scaffolding from it") appended before the trailing period.

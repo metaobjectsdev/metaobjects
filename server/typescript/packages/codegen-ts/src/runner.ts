@@ -280,6 +280,12 @@ export interface RunGenResult {
    * edit `meta gen` keeps from one it replaces.
    */
   handEditsOverwrite?: { paths: ReadonlySet<string> };
+  /**
+   * The absolute paths emitted by a generator that declares its files are meant to be
+   * filled in by a person (`Generator.handFilled`). `verify --codegen` reads it so the
+   * hand-edit rule does not judge an edit to one: writing the body IS the instruction.
+   */
+  handFilledPaths?: ReadonlySet<string>;
   /** The jobs the orphan sweep ran (or, on a dry run, would run) with, so a caller can
    *  classify an orphan by `orphanVerdict` exactly as the sweep does. */
   orphanSweepJobs?: readonly OrphanJob[];
@@ -1040,6 +1046,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
     content: string;
     generatedBy: string;
     handEdits?: HandEdits;
+    handFilled?: boolean;
     sourceNode?: string;
   }[] = [];
   // FR-038 §8 — generators that opted into orphan reconciliation, paired with the
@@ -1059,6 +1066,11 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   const handEditsOverwrite = (): NonNullable<RunGenResult["handEditsOverwrite"]> => ({
     paths: new Set(emitted.filter((f) => f.handEdits === "overwrite").map((f) => f.fullPath)),
   });
+  // The files a generator declares meant to be filled in by a person (`Generator.handFilled`):
+  // a requirement-test stub's body is the person's to write, so `verify --codegen`'s
+  // hand-edit rule does not judge an edit to one.
+  const handFilledPaths = (): ReadonlySet<string> =>
+    new Set(emitted.filter((f) => f.handFilled === true).map((f) => f.fullPath));
   // Generators that ran and produced no file. See the note at the `files.length === 0`
   // check below. A Set because a generator may run once per target.
   const emptyGenerators = new Set<string>();
@@ -1287,6 +1299,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
         content: file.content,
         generatedBy: generator.name,
         ...(generator.handEdits !== undefined && { handEdits: generator.handEdits }),
+        ...(generator.handFilled === true && { handFilled: true }),
         ...(file.sourceNode !== undefined && { sourceNode: file.sourceNode }),
       });
     }
@@ -1638,6 +1651,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
       warnings,
       conflicts,
       handEditsOverwrite: handEditsOverwrite(),
+      handFilledPaths: handFilledPaths(),
       orphanSweepJobs: sweepJobs,
       rendered: new Map(emitted.map((f) => [f.fullPath, f.content])),
       renderedBy: new Map(emitted.map((f) => [f.fullPath, f.generatedBy])),
@@ -1703,7 +1717,7 @@ export async function runGen(opts: RunGenOpts): Promise<RunGenResult> {
   if (installedEngine !== undefined && config.generators.length > 0) saveEngineVersion(genStateDir, installedEngine);
 
   return {
-    files: writes, warnings, conflicts, handEditsOverwrite: handEditsOverwrite(), orphanSweepJobs: sweepJobs,
+    files: writes, warnings, conflicts, handEditsOverwrite: handEditsOverwrite(), handFilledPaths: handFilledPaths(), orphanSweepJobs: sweepJobs,
     outsidePaths, sweepRefused,
   };
 }

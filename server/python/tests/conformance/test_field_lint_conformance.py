@@ -14,6 +14,7 @@ import pytest
 
 from metaobjects import MetaDataLoader
 from metaobjects.field_lint import lint_duplicate_fields, lint_reference_fields
+from tests.proof import prove_case
 
 
 def _corpus_root() -> Path:
@@ -47,3 +48,4 @@ def test_fixture(name: str) -> None:
     ]
     actual = sorted((f.code, f.path, f.message) for f in findings)
     assert actual == sorted((f["code"], f["path"], f["message"]) for f in expected["findings"])
+    prove_case(f"field-lint-conformance/{name}")

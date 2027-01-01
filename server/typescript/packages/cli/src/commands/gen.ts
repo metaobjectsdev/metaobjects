@@ -29,6 +29,7 @@ import { warnWidenedExtenders } from "../lib/widened-extenders.js";
 import type { MetaRoot } from "@metaobjectsdev/metadata";
 import type { Collection } from "@metaobjectsdev/sdk";
 import { describeLoadError, FAILED_TO_LOAD_METADATA, reportLoadError } from "../lib/load-error.js";
+import { isUnexpectedRuntimeFault, UNEXPECTED_FAULT_NOTICE } from "../lib/unexpected-fault.js";
 import { STRICT_GEN_HINT, UNKNOWN_ATTR_GEN_ADVICE, unknownAttrWarnings } from "../lib/unknown-attr-warnings.js";
 import { stockCopyNotice } from "./eject.js";
 import { applyDeclines, parseAdvisoryIgnore } from "../lib/advisory-baseline.js";
@@ -419,6 +420,7 @@ export async function genCommand(args: string[], cwd: string, fmt: OutputFormat 
   } catch (err) {
     log.error(`gen failed: ${describeError(err)}`);
     for (const line of describeErrorCause(err, flags.verbose)) log.error(line);
+    if (isUnexpectedRuntimeFault(err, projectRoot)) log.error(UNEXPECTED_FAULT_NOTICE);
     return 1;
   }
 

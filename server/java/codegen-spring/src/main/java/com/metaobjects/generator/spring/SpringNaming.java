@@ -4,10 +4,12 @@ import com.metaobjects.generator.util.GeneratorUtil;
 import com.metaobjects.generator.util.RestSurfaceGate;
 import com.metaobjects.generator.util.RouteNaming;
 import com.metaobjects.MetaData;
+import com.metaobjects.field.MetaField;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.object.MetaObject;
 import com.metaobjects.generator.util.JavaIdentifiers;
 import com.metaobjects.source.RdbSource;
+import java.util.List;
 
 /**
  * Internal naming helpers for the Spring codegen package. Parallels the
@@ -364,6 +366,19 @@ public final class SpringNaming {
      */
     public static String recordComponentName(String fieldName) {
         return JavaIdentifiers.escapeMember(fieldName);
+    }
+
+    /**
+     * Refuse an object whose fields collide after {@link #recordComponentName(String)} escaping.
+     */
+    public static void checkRecordComponentCollisions(String ownerName, List<MetaField> fields) {
+        List<String> names = new java.util.ArrayList<>(fields.size());
+        for (MetaField f : fields) names.add(f.getName());
+        try {
+            JavaIdentifiers.checkMemberCollisions(ownerName, names);
+        } catch (IllegalArgumentException e) {
+            throw new com.metaobjects.generator.GeneratorException(e.getMessage(), e);
+        }
     }
 
     /**

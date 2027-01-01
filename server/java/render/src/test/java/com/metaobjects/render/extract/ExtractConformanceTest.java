@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.*;
 
@@ -96,6 +97,7 @@ public class ExtractConformanceTest {
         Set<String> expectedDataKeys = new LinkedHashSet<>();
         data.fieldNames().forEachRemaining(expectedDataKeys::add);
         assertEquals(dir + " data key set", expectedDataKeys, actualLeaves.keySet());
+        Proof.proveFile(dir);
     }
 
     /**

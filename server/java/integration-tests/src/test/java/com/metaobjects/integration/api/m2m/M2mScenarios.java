@@ -51,6 +51,7 @@ final class M2mScenarios {
     /** One scenario file (one {@code .yaml} under {@code m2m/scenarios/}). */
     record M2mScenario(
         String name,
+        String sourcePath,
         String description,
         ExtraPostTags extraPostTags,
         List<M2mRequest> requests
@@ -107,6 +108,7 @@ final class M2mScenarios {
         for (Map<String, Object> r : rawRequests) requests.add(parseRequest(r));
         return new M2mScenario(
             asString(root.get("name"), file.getFileName().toString()),
+            file.toString(),
             asString(root.get("description"), ""),
             extraPostTags,
             requests);

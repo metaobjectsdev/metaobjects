@@ -21,6 +21,7 @@ public sealed class QueryScenarioSqliteTests
         var scenario = ScenarioLoader.LoadQuery(scenarioPath);
         using var db = new SqliteTempDatabase("mo-report-");
         await QueryScenarioRunner.RunSqliteAsync(scenario, db.FilePath);
+        Proof.File(scenarioPath);
     }
 
     public static IEnumerable<object[]> Scenarios() => CorpusPaths.ScenariosFor(ScenarioEngine.Sqlite);

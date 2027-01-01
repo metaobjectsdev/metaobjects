@@ -31,7 +31,7 @@ import { decodeSampleEntry, encodeSampleEntry, rewriteSampleEntry } from "./gene
 const raw = JSON.parse(await readFile("record.json", "utf8"));
 const dec = decodeSampleEntry(raw);
 if (dec.ok) {
-  // encode writes every declared field; an absent optional field becomes null.
+  // encode writes every declared field; an absent optional field becomes null (the default; `optionalFields: "omit"` leaves it out).
   await writeFile("record.json", JSON.stringify(encodeSampleEntry(dec.value), null, 2));
   // rewrite keeps unchanged members as written and never null-fills an absent one.
   const rewritten = rewriteSampleEntry(raw, { count: 4 });
@@ -100,11 +100,12 @@ known-good and known-bad input. The pack's own test suite verifies every sample 
 | `settings-*.conf` | `key=value` | parses clean | a bad int + a line without `=` |
 | `list-*.md` | Markdown list | 3 items | a heading and a `*` bullet → `bad_line` |
 
-A shell script can check JSON and JSON Lines with `jq` alone:
+A shell script can check JSON and JSON Lines with `jq` alone. The first command below exits 0 and the second exits
+non-zero, as expected:
 
 ```bash
-jq -e . samples/ledger-valid.jsonl > /dev/null    # exits 0
-jq -e . samples/ledger-invalid.jsonl > /dev/null  # exits non-zero, as expected
+jq -e . samples/ledger-valid.jsonl > /dev/null
+jq -e . samples/ledger-invalid.jsonl > /dev/null
 ```
 
 For codec-level checks — wire keys, `@fileFormat`, `@fileListFormat` — generate the codecs and

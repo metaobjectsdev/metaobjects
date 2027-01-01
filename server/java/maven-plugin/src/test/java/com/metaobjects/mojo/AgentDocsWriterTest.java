@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -106,6 +107,7 @@ public class AgentDocsWriterTest {
                 run(strings(stack.get("servers")), strings(stack.get("clients")), out, false, "1.3.0-rc.1");
                 assertEquals(dir.getFileName().toString(), tree(dir.resolve("expected")), withoutManifest(tree(out)));
                 cases++;
+                Proof.proveFile(dir);
             }
         }
         assertTrue(cases >= 6);
@@ -299,6 +301,7 @@ public class AgentDocsWriterTest {
                 assertEquals(dir.getFileName().toString(), Files.readString(dir.resolve("expected-section.md")),
                         AgentDocsWriter.renderAgentPagesSection(template, AgentDocsWriter.wiredAgentPages(dir)));
                 cases++;
+                Proof.proveFile(dir);
             }
         }
         assertEquals(3, cases);

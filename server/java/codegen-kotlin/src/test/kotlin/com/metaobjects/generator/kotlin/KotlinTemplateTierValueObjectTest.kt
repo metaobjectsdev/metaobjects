@@ -12,6 +12,7 @@ import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
 
 /**
  * ADR-0056 — the template tier references a value object's OWN types and declares none.
@@ -177,6 +178,7 @@ class KotlinTemplateTierValueObjectTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        Proof.proveCase("template-output-render-conformance/xpkg-collision-json")
     }
 
     // ---------------------------------------------------------------------------------------

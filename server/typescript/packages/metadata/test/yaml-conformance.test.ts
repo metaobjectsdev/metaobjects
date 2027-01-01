@@ -15,6 +15,7 @@
 // tests automatically (a parse run + the appropriate comparison).
 
 import { test, expect } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { InMemoryStringSource } from "../src/loader/meta-data-source.js";
@@ -157,5 +158,6 @@ for (const fix of fixtures) {
         }
       }
     }
+    proveCase(`yaml-conformance/${fix.name}`);
   });
 }

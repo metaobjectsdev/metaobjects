@@ -236,9 +236,9 @@ meta migrate --dialect postgres --slug add-user-shipping --dry-run   # preview w
   required offline and on `baseline`; with `--db` it can be detected from the URL.
 - Do not run `meta migrate baseline` on a database that does not exist yet
   (`references/migration.md`).
-- Dialects: `postgres` (default), `sqlite` and `d1` (Cloudflare D1, TypeScript only). MySQL is
-  a codegen and runtime dialect only: `meta migrate --dialect mysql` is refused and you own
-  the DDL.
+- Dialects: `postgres` (default), `sqlite` and `d1` (Cloudflare D1, TypeScript only).
+- MySQL is a codegen and runtime dialect only: `meta migrate --dialect mysql` is refused and you
+  own the DDL.
 - The JVM, C# and Python ports have no migration command of their own and no runtime schema
   auto-create. Their dev, test and production databases are provisioned by the project's
   migration tool, which may be `meta migrate`. Each port's `gen` tooling stays native to its

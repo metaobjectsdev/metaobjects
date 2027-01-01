@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient
 
 from . import api_contract_assertions
 from .generated_enum_default_app import build_enum_default_app
+from tests.proof import prove_scenario
 
 
 def _find_corpus_root() -> Path:
@@ -32,7 +33,7 @@ def _find_corpus_root() -> Path:
 
 
 _CORPUS = _find_corpus_root()
-# Scenarios this port fails today, with the reason (codegen/KNOWN_GAPS.md). Strict: one that starts
+# Scenarios this port fails today, with the reason (agent-context/shared/capabilities.yaml). Strict: one that starts
 # to pass fails the run, so its entry is removed with the gap.
 _KNOWN_GAPS = {
     "create-null-stores-null": "a create refuses an explicit null for a field with a @default",
@@ -78,3 +79,4 @@ def test_enum_default_scenario(scenario_name: str, scenario: dict[str, Any]) -> 
             status=response.status_code,
             body=_parse(response.text),
         )
+    prove_scenario(scenario_name, _CORPUS / "scenarios")

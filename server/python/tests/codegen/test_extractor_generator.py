@@ -48,6 +48,7 @@ from metaobjects.shared.base_types import (
     TYPE_TEMPLATE,
 )
 from metaobjects.shared.structural import KEY_IS_ARRAY
+from tests.proof import prove_case
 
 
 # ---------------------------------------------------------------------------
@@ -350,6 +351,7 @@ def test_extract_extracts_dirty_into_strict_payload(tmp_path, monkeypatch) -> No
     assert order.ship_to is None
     # optional scalar-array absent → None (the `if m.f is not None else None` branch).
     assert order.aliases is None
+    prove_case("own/extractor")
 
 
 def test_extract_populates_optional_nested_when_present(tmp_path, monkeypatch) -> None:

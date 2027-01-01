@@ -3,6 +3,7 @@
 // values, and every invalid one is refused when the config is read.
 
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ConfigSchema, apiPaginationFromConfig, apiUnknownFieldsFromConfig } from "../src/config.js";
@@ -28,6 +29,7 @@ describe("api config conformance", () => {
       expect(apiPaginationFromConfig(cfg) ?? null).toEqual(c.pagination);
       // An absent unknownFields is the default, reject.
       expect(apiUnknownFieldsFromConfig(cfg) ?? "reject").toBe(c.unknownFields);
+      proveCase(`api-contract-conformance/api-settings/config-blocks#${c.name}`);
     });
   }
 

@@ -273,6 +273,29 @@ function renderControl(opts: {
   );
 }
 
+function collectRequiredBooleanDefaults(
+  nodes: readonly RuntimeFormLayoutNode[],
+  existing: Readonly<Record<string, unknown>> | undefined,
+  out: Record<string, unknown>,
+): void {
+  for (const node of nodes) {
+    if (node.kind === "section") {
+      collectRequiredBooleanDefaults(node.items, existing, out);
+    } else if (node.kind === "field") {
+      const { entry } = node;
+      if (
+        entry.mode === "input"
+        && entry.required
+        && !entry.field.isArray
+        && entry.field.subType === "boolean"
+        && (existing === undefined || !(entry.field.name in existing))
+      ) {
+        out[entry.field.name] = false;
+      }
+    }
+  }
+}
+
 /** Runtime form screen built from `/_meta`, backed by `useWholeEntityForm` and the UI catalog. */
 export function MetaForm<TRow extends Record<string, unknown> = Record<string, unknown>>(
   props: MetaFormProps<TRow>,
@@ -300,6 +323,12 @@ export function MetaForm<TRow extends Record<string, unknown> = Record<string, u
     () => buildFormDescriptor(model, entity, { maxLimit, lifecycleCreate, tenancy }),
     [model, entity, maxLimit, lifecycleCreate, tenancy],
   );
+  const formConfig = useMemo(() => {
+    const boolDefaults: Record<string, unknown> = {};
+    collectRequiredBooleanDefaults(descriptor.createLayout, descriptor.config.modelDefaults, boolDefaults);
+    if (Object.keys(boolDefaults).length === 0) return descriptor.config;
+    return { ...descriptor.config, modelDefaults: { ...boolDefaults, ...descriptor.config.modelDefaults } };
+  }, [descriptor]);
   const entityMeta = useMemo<EntityMeta>(() => {
     const out: Record<string, string | EntityFieldMeta | undefined> = {
       $entity: descriptor.entityMeta.name,
@@ -312,7 +341,7 @@ export function MetaForm<TRow extends Record<string, unknown> = Record<string, u
   }, [descriptor]);
   const wf = useWholeEntityForm<EntityMeta, TRow>(
     entityMeta, descriptor.createSchema, descriptor.updateSchema,
-    descriptor.config, effectiveFormOpts, screens as never,
+    formConfig, effectiveFormOpts, screens as never,
   );
 
   const objectMeta = useMemo(

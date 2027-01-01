@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from metaobjects import MetaDataLoader, takes_input
+from tests.proof import prove_case
 
 CORPUS = next(
     p / "fixtures" / "field-input-conformance"
@@ -29,3 +30,4 @@ def test_every_field_matches_expected() -> None:
         assert takes_input(field, "update") is row["update"], f"{label} update"
         assert takes_input(field, "create", obj) is row["create"], f"{label} create (owner)"
         assert takes_input(field, "update", obj) is row["update"], f"{label} update (owner)"
+    prove_case("field-input-conformance/expected")

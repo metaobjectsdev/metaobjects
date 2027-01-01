@@ -15,6 +15,7 @@
   <description>Kotlin codegen target — emits plain data classes, Exposed Tables, FR-004 payload classes, and a startup-validator stub, laid out by KotlinWriter.</description>
 
   <properties>
+    <mo.proof.language>kotlin</mo.proof.language>
     <kotlin.version>2.0.21</kotlin.version>
     <kotlin.parser.version>1.9.24</kotlin.parser.version>
     <maven.compiler.release>21</maven.compiler.release>

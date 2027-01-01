@@ -103,7 +103,7 @@ export const LIGHT = "buoy-production-light";
 export const SWEEP = "buoy-production-sweep";
 
 /** The estate on a container of its own, which `up` starts and `down` removes. */
-export function buoy(name: string, estate: string = ESTATE, settings: string = SETTINGS, files: Readonly<Record<string, string>> = {}) {
+export function buoy(name: string, estate: string = ESTATE, settings: string = SETTINGS, files: Readonly<Record<string, string>> = {}, hostArgs: readonly string[] = []) {
   const container = `${process.env["MO_SYSTEMD_LIVE_PREFIX"] ?? `mo-systemd-live-${process.pid}`}-${name}`;
   const scratch = mkdtempSync(join(process.env.DEV_SCRATCH ?? tmpdir(), `pack-systemd-${name}-`));
   const repo = join(scratch, "repo");
@@ -129,22 +129,24 @@ export function buoy(name: string, estate: string = ESTATE, settings: string = S
   }
   /** Waits until the schedule, which is every minute, would have started the job. */
   const pastTheMinute = (): Promise<void> => Bun.sleep(63_000 - (Date.now() % 60_000));
-  /** Commits a change of the app, as the next release. */
+  /** Commits a change of the app, or a new file of it, as the next release. */
   function release(file: string, change: (text: string) => string): string {
-    app[file] = change(app[file]!);
+    app[file] = change(app[file] ?? "");
     writeFileSync(join(repo, "app", file), app[file]);
-    git("commit", "--quiet", "--all", "-m", `a new ${file}`);
+    git("add", "-A");
+    git("commit", "--quiet", "-m", `a new ${file}`);
     return git("rev-parse", "HEAD");
   }
 
   async function up(): Promise<void> {
     // /opt is the container's own layer here, not a tmpfs: an app has to be there after the reboot.
-    await startHost(container, scratch, []);
+    await startHost(container, scratch, hostArgs);
     inHost("mkdir /srv/buoy && echo 200 > /srv/buoy/health && echo 2 > /srv/buoy/work && chmod 777 /srv/buoy");
     const written = [...(await systemdTree(await lighthouse(estate), await settingsFrom(settings), "ab".repeat(32))).map((f) => [f.path, f.content] as const), ...Object.entries(app).map(([n, c]) => [`app/${n}`, c] as const)];
     for (const [path, content] of written) {
       mkdirSync(dirname(join(repo, path)), { recursive: true });
-      writeFileSync(join(repo, path), content);
+      // A script of the app's own is committed as one that may be run.
+      writeFileSync(join(repo, path), content, { mode: path.startsWith("app/") && path.endsWith(".sh") ? 0o755 : 0o644 });
     }
     git("init", "--quiet");
     git("add", "-A");

@@ -39,6 +39,7 @@ from .generated_report_app import (
 from .mysql_container import MySqlInfo
 from .normalization import canonical_row_set_json
 from .report_lane import ENGINES, ReportLane, open_lane
+from tests.proof import prove_scenario
 
 
 def _find_corpus_root(start: Path | None = None) -> Path:
@@ -145,6 +146,7 @@ def test_report_scenario(lane: _Lane, scenario_name: str, scenario: dict[str, An
     lane.lane.reseed(empty=bool((scenario.get("setup") or {}).get("truncate")))
     for req in scenario.get("requests", []):
         _run_request(lane.client, scenario_name, req)
+    prove_scenario(scenario_name, _CORPUS / "scenarios")
 
 
 def _run_request(client: TestClient, scenario_name: str, req: dict[str, Any]) -> None:

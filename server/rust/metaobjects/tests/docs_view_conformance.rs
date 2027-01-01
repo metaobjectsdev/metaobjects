@@ -5,6 +5,9 @@
 //!
 //! Set `DOCS_VIEW_ACTUAL_DIR` to write each actual view there, for diffing.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -77,6 +80,8 @@ fn every_fixture_reproduces_its_expected_view() {
         let want = std::fs::read_to_string(dir.join("expected.json")).unwrap();
         if got != want {
             failed.push(name.clone());
+        } else {
+            proof::prove(&format!("explorer-conformance/{name}"));
         }
     }
     assert!(

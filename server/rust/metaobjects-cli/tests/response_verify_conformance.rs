@@ -3,6 +3,9 @@
 //! template gate reports for it, compared as an unordered set of
 //! `(template, code, path, severity)`.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -93,4 +96,8 @@ fn the_reply_corpus_holds() {
         })
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    for case in &cases {
+        let name = case["name"].as_str().unwrap();
+        proof::prove(&format!("response-verify-conformance/cases#{name}"));
+    }
 }

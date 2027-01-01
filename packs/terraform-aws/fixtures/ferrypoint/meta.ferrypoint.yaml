@@ -1,0 +1,165 @@
+# The terraform-aws pack's own small estate: a ferry line with two systems, in production and in a
+# preview environment. It has each thing Quillhaven's setup does not: a bucket, a cluster and a queue
+# that are already there, an ordered queue, a job with a timeout of its own, a public bucket no app
+# has a grant on, and a volume.
+metadata:
+  package: ferrypoint
+  children:
+
+    - organization.company:
+        name: Ferrypoint
+
+    - location.jurisdiction:
+        name: Strait
+        countries:
+          - IE
+        children:
+          - location.region:
+              name: Harbour
+
+    - environment.stage:
+        name: Production
+        owner: Ferrypoint
+        purpose: production
+
+    - environment.stage:
+        name: Preview
+        owner: Ferrypoint
+        purpose: test
+        lifespan: ephemeral
+
+    # meta gen runs no generator for a model without an object, so the estate holds one.
+    - object.value:
+        name: SailingRef
+        children:
+          - field.string:
+              name: sailing
+              required: true
+
+    - system.software:
+        name: Bookings
+        owner: Ferrypoint
+        children:
+
+          - resource.rdb:
+              name: db
+
+          # Production's was made years ago, by hand.
+          - resource.objectStore:
+              name: receipts
+
+          - resource.objectStore:
+              name: site
+              publicRead: true
+
+          - resource.queue:
+              name: confirmations
+              deadLetter: true
+
+          # Changes to one sailing are worked through in order.
+          - resource.queue:
+              name: sailingChanges
+              ordered: true
+              deadLetter: true
+
+          - role.service:
+              name: desk
+              children:
+                - grant.rdb:
+                    resource: db
+                    access: owner
+                - grant.objectStore:
+                    resource: receipts
+                    access: readWrite
+                - grant.queue:
+                    resource: confirmations
+                    access: publish
+                - grant.queue:
+                    resource: sailingChanges
+                    access: consume
+
+          - role.service:
+              name: mailer
+              children:
+                - grant.queue:
+                    resource: confirmations
+                    access: consume
+                - grant.objectStore:
+                    resource: receipts
+                    access: read
+
+          - app.service:
+              name: desk
+              runsAs: desk
+              public: true
+
+          - app.job:
+              name: sendConfirmations
+              runsAs: mailer
+              onMessages:
+                - confirmations
+
+    - system.software:
+        name: Crewing
+        owner: Ferrypoint
+        children:
+
+          # In production these two belong to another team, which made them itself.
+          - resource.rdb:
+              name: roster
+          - resource.queue:
+              name: payroll
+
+          - resource.search:
+              name: search
+          - resource.volume:
+              name: scans
+
+          - role.service:
+              name: crew
+              children:
+                - grant.rdb:
+                    resource: roster
+                    access: readWrite
+                - grant.queue:
+                    resource: payroll
+                    access: publish
+                - grant.search:
+                    resource: search
+                    access: write
+                - grant.volume:
+                    resource: scans
+                    access: readWrite
+
+          - app.service:
+              name: crew
+              runsAs: crew
+
+    - deployment.system:
+        name: bookings-production
+        system: Bookings
+        environment: Production
+        locations:
+          - Strait.Harbour
+
+    # No app has a grant on the site's bucket, so this says where it is.
+    - provision.resource:
+        name: bookings-site
+        resource: Bookings.site
+        environment: Production
+        locations:
+          - Strait.Harbour
+
+    - deployment.system:
+        name: bookings-preview
+        system: Bookings
+        environment: Preview
+        locations:
+          - Strait.Harbour
+
+    - deployment.system:
+        name: crewing-production
+        system: Crewing
+        environment: Production
+        locations:
+          - Strait.Harbour

@@ -2,6 +2,9 @@
 //! values, which are SQL expressions the database works out, and which old spellings draw the
 //! advisory.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -55,6 +58,7 @@ fn the_list_is_the_shared_one() {
         expected()["spellings"],
         serde_json::json!(DATABASE_DEFAULT_SPELLINGS)
     );
+    proof::prove_together("default-expression-conformance/expected", 3);
 }
 
 #[test]
@@ -74,6 +78,7 @@ fn every_field_reads_as_the_corpus_says() {
         });
         assert_eq!(&got, row);
     }
+    proof::prove_together("default-expression-conformance/expected", 3);
 }
 
 #[test]
@@ -109,4 +114,5 @@ fn the_advisory_names_each_old_spelling() {
             .iter()
             .all(|f| f.code == want["advisoryCode"].as_str().unwrap())
     );
+    proof::prove_together("default-expression-conformance/expected", 3);
 }

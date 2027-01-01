@@ -15,6 +15,7 @@ import java.nio.file.Paths;
 import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -137,5 +138,6 @@ public class TemplateGeneratorConformanceTest {
                 "byte-equivalence failure in " + name + ": " + w.outputPath(),
                 expected, actual);
         }
+        Proof.proveFile(fixtureDir);
     }
 }

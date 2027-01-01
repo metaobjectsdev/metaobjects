@@ -11,6 +11,9 @@
 //! The drift cases need no build: generation itself must fail, with the code and the names
 //! the README requires.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 mod common;
 
 use std::path::{Path, PathBuf};
@@ -120,6 +123,7 @@ fn welcome_page_and_email_render_what_the_corpus_pins() {
             r#""Welcome <b>A & Co</b>" "<p>Hi &lt;b&gt;A &amp; Co&lt;/b&gt;</p>" Some("Hi <b>A & Co</b>")"#,
         ]
     );
+    proof::prove("template-output-render-conformance/meta");
 }
 
 #[test]
@@ -148,6 +152,7 @@ fn a_nested_and_array_email_renders_with_its_partial() {
             "Order for Ada: A1 x2; B2 x1;",
         ]
     );
+    proof::prove("template-output-render-conformance/nested");
 }
 
 #[test]
@@ -180,6 +185,7 @@ fn a_cross_package_short_name_collision_resolves_each_reference_exactly() {
             &probe_main("", body, std::slice::from_ref(&templates)),
         );
         assert_eq!(printed.trim_end(), "Alpha=AA Beta=BB", "{dir}");
+        proof::prove(&format!("template-output-render-conformance/{dir}"));
     }
 }
 
@@ -251,6 +257,7 @@ fn a_template_edited_after_generation_fails_the_render() {
         let email = lines[6 + root * 3 + 2];
         assert!(email.contains(drift), "email root {root}: {printed}");
     }
+    proof::prove("template-output-render-conformance/runtime-drift");
 }
 
 #[test]
@@ -266,6 +273,7 @@ fn a_variable_not_on_the_payload_fails_generation() {
     ] {
         assert!(e.contains(needle), "{needle} not in: {e}");
     }
+    proof::prove("template-output-render-conformance/drift");
 }
 
 #[test]
@@ -282,6 +290,24 @@ fn a_section_drift_inside_an_array_fails_generation() {
         e.contains("ERR_VAR_NOT_ON_PAYLOAD") && e.contains("bogus"),
         "{e}"
     );
+}
+
+#[test]
+fn a_float_field_renders_its_own_digits() {
+    let templates = corpus().join("templates");
+    let p = project("rh-float-digits", &["float-digits/meta.json"], &templates);
+    let body = r#"
+    let provider = acme_ai_prompts::FilesystemProvider::new(root);
+    let payload = acme_ai::Score { value: 0.7_f32 };
+    vec![acme_ai_prompts::render_score_prompt(&payload, &provider).unwrap()]"#;
+    let printed = render(
+        "rh-float-digits",
+        &p,
+        &deps(&["acme_ai", "acme_ai_prompts"]),
+        &probe_main("", body, &[templates]),
+    );
+    assert_eq!(printed.trim_end(), "score=0.7");
+    proof::prove("template-output-render-conformance/float-digits");
 }
 
 #[test]

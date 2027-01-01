@@ -487,5 +487,6 @@ public class RequirementCheckConformanceTests
         Assert.Equal(wanted, actual);
 
         Assert.Equal(CanonicalJson(doc.RootElement.GetProperty("summary")), SummaryJson(RequirementCheck.Summarise(load.Root, scan)));
+        Proof.File(caseDir);
     }
 }

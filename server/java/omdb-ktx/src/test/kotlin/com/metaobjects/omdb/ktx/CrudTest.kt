@@ -3,6 +3,7 @@ package com.metaobjects.omdb.ktx
 import com.metaobjects.manager.exp.Expression
 import com.metaobjects.manager.QueryOptions
 import com.metaobjects.`object`.value.ValueObject
+import com.metaobjects.testsupport.Proof
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -85,5 +86,6 @@ class CrudTest {
             val afterDelete = session.findByRef<ValueObject>(refStr)
             assertNull(afterDelete, "findByRef must return null after delete")
         }
+        Proof.proveCase("own/object-manager")
     }
 }

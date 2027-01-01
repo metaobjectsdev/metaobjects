@@ -92,8 +92,10 @@ declared `@emitGrid`.
 
 ## How to migrate
 
+`meta upgrade --apply` removes all five attributes from your metadata:
+
 ```bash
-meta upgrade --apply     # removes all five attributes from your metadata
+meta upgrade --apply
 ```
 
 The rewrite is a plain removal and is safe: after this release nothing reads these

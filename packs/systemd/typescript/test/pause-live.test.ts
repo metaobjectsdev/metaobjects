@@ -96,19 +96,22 @@ live("a deploy, a rollback and a reboot keep the pause, and the schedule starts 
   for (const app of ["light", "sweep"]) {
     const r = script(app, "deploy.sh");
     expect(r.status).toBe(0);
+    // The worker has a check and the schedule has none, so only the first release was not checked whole.
+    expect(r.out.includes(`a pause holds ${LIGHT}-worker.service, so it was not checked`)).toBe(app === "light");
     expect(r.out).toMatch(new RegExp(`paused ${PAUSED_SINCE}: buoy-production-\\S+ left stopped`));
   }
   const current = (): string => inHost(`basename "$(readlink /opt/apps/${LIGHT}/current)"`);
   expect(current()).toBe(second);
   expect(units()).toEqual(["active", "inactive", "inactive"]);
 
-  // A web process that cannot start: the deploy rolls back to the release before.
+  // A web process that cannot start: the deploy rolls back to the last release that was checked, from before the pause.
   release("web.py", (s) => `raise SystemExit("broken")\n${s}`);
   const failed = script("light", "deploy.sh");
   expect(failed.status).toBe(1);
-  expect(failed.out).toContain(`rolled back: release ${second} is running again`);
+  expect(failed.out).toContain(`rolled back: release ${first} is running again`);
+  expect(current()).toBe(first);
   expect(units()).toEqual(["active", "inactive", "inactive"]);
-  // And back by hand, to a commit from before the pause.
+  // And by hand, to a commit from before the pause.
   ok(script("light", "deploy.sh", first));
   expect(current()).toBe(first);
   expect(units()).toEqual(["active", "inactive", "inactive"]);

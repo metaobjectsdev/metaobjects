@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -94,6 +95,7 @@ public class OutputParserExtractTierCollisionTest extends SharedRegistryTestBase
         voGen.setArgs(args);
         voGen.execute(loader);
         SpringTestFixtures.compileGenerated(outDir, tempFolder.newFolder("outputparser-xpkg-classes").toPath());
+        Proof.proveCase("template-output-render-conformance/xpkg-collision-json");
     }
 
     // -------------------------------------------------------------------------

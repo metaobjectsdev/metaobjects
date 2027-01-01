@@ -12,6 +12,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import com.metaobjects.testsupport.Proof
+
+private val metaProof = Proof.proveTogether("template-output-render-conformance/meta", 3)
 
 /**
  * Cross-port conformance for the `template.output` render-helper generator (Kotlin half),
@@ -86,6 +89,7 @@ class KotlinRenderHelperConformanceTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        metaProof.run()
     }
 
     // -------------------------------------------------------------------------
@@ -134,6 +138,7 @@ class KotlinRenderHelperConformanceTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        Proof.proveCase("template-output-render-conformance/runtime-drift")
     }
 
     // -------------------------------------------------------------------------
@@ -163,6 +168,7 @@ class KotlinRenderHelperConformanceTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        metaProof.run()
     }
 
     // -------------------------------------------------------------------------
@@ -196,6 +202,7 @@ class KotlinRenderHelperConformanceTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        metaProof.run()
     }
 
     // -------------------------------------------------------------------------
@@ -248,6 +255,7 @@ class KotlinRenderHelperConformanceTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        Proof.proveCase("template-output-render-conformance/nested")
     }
 
     // -------------------------------------------------------------------------
@@ -300,6 +308,29 @@ class KotlinRenderHelperConformanceTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        Proof.proveCase("template-output-render-conformance/xpkg-collision")
+    }
+
+    @Test fun `prompt ScorePrompt renders float digits`() {
+        val outDir = Files.createTempDirectory("krhc-float-")
+        val templates = corpus.resolve("templates")
+        try {
+            generate(corpus.resolve("float-digits").resolve("meta.json"), outDir, templates)
+            val result = compile(outDir)
+            assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode, result.messages)
+            val cl = result.classLoader
+
+            val payloadClass = cl.loadClass("acme.ai.Score")
+            val payload = payloadClass.getDeclaredConstructor(Float::class.javaPrimitiveType).newInstance(0.7f)
+            val providerClass = cl.loadClass("com.metaobjects.render.Provider")
+            val helperClass = cl.loadClass("acme.ai.prompts.ScorePromptRenderHelper")
+            val instance = helperClass.getDeclaredField("INSTANCE").get(null)
+            val render = helperClass.getDeclaredMethod("render", payloadClass, providerClass)
+            assertEquals("score=0.7", render.invoke(instance, payload, fsProvider(cl, templates)))
+        } finally {
+            outDir.toFile().deleteRecursively()
+        }
+        Proof.proveCase("template-output-render-conformance/float-digits")
     }
 
     // -------------------------------------------------------------------------
@@ -327,5 +358,6 @@ class KotlinRenderHelperConformanceTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        Proof.proveCase("template-output-render-conformance/drift")
     }
 }

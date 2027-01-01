@@ -33,6 +33,7 @@ from metaobjects.model_rules import (
 from metaobjects.provider import Provider
 from metaobjects.registry import TypeRegistry
 from metaobjects.shared.base_types import TYPE_FIELD, TYPE_OBJECT
+from tests.proof import prove_case
 
 
 def _corpus_root() -> Path:
@@ -169,6 +170,7 @@ def test_fixture(name: str) -> None:
     assert actual == wanted
     summary = None if check.summary is None else {"rules": check.summary.rules, "providers": check.summary.providers}
     assert summary == expected["summary"]
+    prove_case(f"model-rules-conformance/{name}")
 
 
 def test_the_bundled_providers_register_their_rules_in_order() -> None:

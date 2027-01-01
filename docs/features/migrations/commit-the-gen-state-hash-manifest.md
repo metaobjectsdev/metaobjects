@@ -40,13 +40,14 @@ into an excluded directory, so the negation below it can never take effect — t
 would stay ignored and you would get none of this. `.gen-state/*` excludes the directory's
 *contents*, which leaves the negation able to re-include one of them.
 
-Then produce the manifest and commit it:
+Then produce the manifest and commit it. `--baseline=adopt` records what you have and writes
+NOTHING else; the last `meta gen` is the regeneration, now on its own:
 
 ```bash
-meta gen --baseline=adopt                 # records what you have; writes NOTHING else
+meta gen --baseline=adopt
 git add .metaobjects/.gitignore .metaobjects/.gen-state/.hashes/
 git commit -m "chore: commit the codegen hash manifest"
-meta gen                                  # the regeneration, now on its own
+meta gen
 ```
 
 **Why `--baseline=adopt` and not a plain `meta gen`.** A plain run works only if your
@@ -125,8 +126,8 @@ branches will conflict on it. This is expected and harmless — both sides are j
 records of generated content — but resolve it the right way:
 
 ```bash
-git checkout --ours .metaobjects/.gen-state/.hashes/   # either side will do
-meta gen                                                    # rewrites every entry
+git checkout --ours .metaobjects/.gen-state/.hashes/
+meta gen
 git add .metaobjects/.gen-state/.hashes/
 ```
 

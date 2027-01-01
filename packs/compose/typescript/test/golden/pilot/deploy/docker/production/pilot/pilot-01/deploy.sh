@@ -144,6 +144,8 @@ export PILOT_GAUGE_IMAGE
 PILOT_LOG_IMAGE=$(sh ../../../../stamp.sh pin --check production "registry.pilotage.example/pilot/log:3.0.0")
 export PILOT_LOG_IMAGE
 
+# A variable that is not set stops here, before anything changes.
+docker compose config --quiet
 # From here the apps change. When this release does not start or is not healthy, the last good one is started again.
 go_back() {
   local code=$?
@@ -178,5 +180,9 @@ is_held board || healthy board 1 10 8080 /health
 is_held board-worker || healthy board-worker 1 60 -
 is_held gauge || healthy gauge 1 60 -
 trap - EXIT INT
-# This release is good: the next one that fails goes back to it.
-bash rollback.sh --keep
+# This release is good, unless a pause held something back from its check: the next one that fails goes back to it.
+unchecked=""
+! is_held board || unchecked="$unchecked "board
+! is_held board-worker || unchecked="$unchecked "board-worker
+! is_held gauge || unchecked="$unchecked "gauge
+bash rollback.sh --keep "${unchecked# }"

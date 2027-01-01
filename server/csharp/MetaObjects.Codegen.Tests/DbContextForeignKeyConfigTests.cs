@@ -186,6 +186,7 @@ public sealed class DbContextForeignKeyConfigTests
     public void A_composite_reference_compiles()
     {
         AssertCompiles(CompositeFkModel);
+        Proof.Case("own/composite-relationships");
     }
 
     // ---- 2. the override seam ----

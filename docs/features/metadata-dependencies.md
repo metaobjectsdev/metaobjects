@@ -690,14 +690,18 @@ scope, and keep it out of the repository:
 //git.example.com/api/packages/<owner>/npm/:_authToken=${GITEA_TOKEN}
 ```
 
+Publish with that `.npmrc` in place:
+
 ```bash
-npm publish                                   # with the .npmrc above
+npm publish
 python -m build
 twine upload --repository-url https://git.example.com/api/packages/<owner>/pypi \
   -u <user> -p "$GITEA_TOKEN" dist/*
 ```
 
-Consumers point their package manager at the registry with no credentials:
+Consumers point their package manager at the registry with no credentials, with `.npmrc` for npm
+and `pip install` for Python. In `pyproject.toml` / `uv`, instead declare an extra index with the
+registry's `/pypi/simple/` URL:
 
 ```ini
 # consumer's .npmrc
@@ -707,7 +711,6 @@ Consumers point their package manager at the registry with no credentials:
 ```bash
 pip install --index-url https://git.example.com/api/packages/<owner>/pypi/simple/ \
   --extra-index-url https://pypi.org/simple/ acme-scheduling
-# or in pyproject.toml / uv: an extra index with that URL
 ```
 
 Then `meta deps sync` as for any other installed package. Nothing about the registry

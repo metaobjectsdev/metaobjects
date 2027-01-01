@@ -1121,7 +1121,9 @@ for every generator in the plugin's `<globals>`:
 **What your Java value-object class must provide.** Export a `public` `record` or POJO in the
 configured Java package under the declared short name that is Jackson-serializable/deserializable
 for the declared field names and exposes each declared field via a public `name()` accessor,
-JavaBean `getName()`/`isName()` getter, or public field `name`. The stock generators name an
+JavaBean `getName()`/`isName()` getter, or public field `name`. The validator reads the safe member
+name first (`notify_` for `notify`, as generated records name it) and falls back to the declared
+name, so either works. The stock generators name an
 outside class by its configured package and declared short name, so a nested Java class
 (`Outer.Inner`) cannot be named; use a top-level class or your own generator. No Jakarta Validation annotations
 and no MetaObjects imports are required: model validation still runs through generated Jakarta
@@ -1261,8 +1263,8 @@ Pass the full model name (`package::Entity`) so the row matches generated rows.
 
 ### Reading timings: the `timers` library
 
-Declare `timers` under `<loader><libraries>` in `pom.xml` (the Maven plugin ignores `"libraries"`
-in `.metaobjects/config.json`) to add the `metaobjects::timers`
+Add `"libraries": ["timers"]` in `.metaobjects/config.json` (or declare `timers` under
+`<loader><libraries>` in `pom.xml`) to add the `metaobjects::timers`
 read surface (`TimerQuestion`, `TimerRow`, and `GET /timers` on `api.operational` `Timers` with
 permission `timers.read`). It declares no tables and no new metadata words, and is independent of
 `"timers": { "generate": true }` — it works with hand-written `CallTimers.timed(...)` calls alone.

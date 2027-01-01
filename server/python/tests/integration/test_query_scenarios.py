@@ -23,6 +23,7 @@ from . import query_runner
 from .mysql_container import MySqlInfo
 from .postgres_container import PostgresContainer
 from .scenarios import QueryScenario, find_corpus_root, load_queries
+from tests.proof import prove_file
 
 
 # Scenarios the Python runtime does not yet satisfy, keyed by scenario name with
@@ -66,6 +67,7 @@ def test_query_scenario(scenario: QueryScenario) -> None:
         pytest.skip(reason)
     with PostgresContainer() as pg:
         query_runner.run(scenario, pg, _CORPUS / "canonical")
+    prove_file(scenario.source_path)
 
 
 def test_the_report_corpus_is_present() -> None:
@@ -91,9 +93,11 @@ def test_an_unknown_engine_name_is_a_runner_error(tmp_path: Path) -> None:
 def test_report_scenario_on_sqlite(scenario: QueryScenario, tmp_path: Path) -> None:
     _skip_if_expected("sqlite", scenario)
     query_runner.run_sqlite(scenario, tmp_path / "scenario.db", _CORPUS / "canonical")
+    prove_file(scenario.source_path)
 
 
 @pytest.mark.parametrize("scenario", _for("mysql"), ids=lambda s: s.name)
 def test_report_scenario_on_mysql(scenario: QueryScenario, mysql_empty: MySqlInfo) -> None:
     _skip_if_expected("mysql", scenario)
     query_runner.run_mysql(scenario, mysql_empty, _CORPUS / "canonical")
+    prove_file(scenario.source_path)

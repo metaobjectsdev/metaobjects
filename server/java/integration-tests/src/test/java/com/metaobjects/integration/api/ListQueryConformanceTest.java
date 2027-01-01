@@ -1,5 +1,6 @@
 package com.metaobjects.integration.api;
 
+import com.metaobjects.testsupport.Proof;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.metaobjects.generator.spring.SpringFilterAllowlistGenerator;
@@ -60,6 +61,8 @@ final class ListQueryConformanceTest {
             JsonNode actual = MAPPER.readTree(MAPPER.writeValueAsString(got));
             if (!c.get("expect").equals(actual)) {
                 failures.add(c.get("name").asText() + ": expected " + c.get("expect") + " but was " + actual);
+            } else {
+                Proof.proveCase("list-query-conformance/cases#" + c.get("name").asText());
             }
         }
         if (!failures.isEmpty()) {

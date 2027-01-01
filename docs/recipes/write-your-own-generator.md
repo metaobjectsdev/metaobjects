@@ -57,11 +57,28 @@ npm i @metaobjectsdev/runtime-ts drizzle-orm zod fastify better-sqlite3
 
 Then:
 
+Create the generator (`--scope entity` is the default; `package` and `model` are the others):
+
 ```bash
-meta generator new field-list            # --scope entity (default) | package | model
-meta gen                                 # runs it
-meta verify --codegen                    # gates it
-npx tsc -p tsconfig.codegen.json         # typechecks it (meta gen does not)
+meta generator new field-list
+```
+
+Run it:
+
+```bash
+meta gen
+```
+
+Gate it:
+
+```bash
+meta verify --codegen
+```
+
+Typecheck it (`meta gen` does not):
+
+```bash
+npx tsc -p tsconfig.codegen.json
 ```
 
 `meta generator new` writes `codegen/generators/field-list.ts` — a commented generator that

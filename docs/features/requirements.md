@@ -536,6 +536,11 @@ A witness key is the id with punctuation folded to `_`, so two requirements can 
 A shared witness key proves none of them: only the full `id` counts, and the warning names
 the requirements that share the key.
 
+**Several result files are read as one run.** A test that passed in one file and was skipped in
+another counts as passed, so that a test run split into parts works. A failure in any file always
+counts as a failure. So do not pass the results of two languages to one `verify`: a pass in one
+language would hide a skip in the other. Run `verify` once per language.
+
 **Outcomes.**
 - A `live` L4/L5 functional requirement is **verified** when one of its two sets of test
   identities passed completely: the set `grain: concern` generates, or the set

@@ -22,6 +22,7 @@ import {
   type ListQuerySeed,
 } from "../src/api-contract-list-query-generated-server.ts";
 import { API_LANES, laneLabel } from "../src/api-lane.ts";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 const SEED = JSON.parse(readFileSync(join(API_CONTRACT_LIST_QUERY_DIR, "seed.json"), "utf8")) as ListQuerySeed;
 const META_PATH = join(API_CONTRACT_LIST_QUERY_DIR, "meta.json");
@@ -49,6 +50,7 @@ for (const lane of API_LANES) describe(`api contract list-query — ${laneLabel(
     test(scenario.name, async () => {
       await server!.applySeed(SEED);
       await runScenario(scenario, server!.baseUrl, contractCheck);
+      proveCase("own/list-query-generated");
     }, { timeout: 60_000 });
   }
 });

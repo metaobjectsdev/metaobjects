@@ -15,6 +15,8 @@ import org.junit.jupiter.params.provider.MethodSource
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.util.stream.Stream
+import com.metaobjects.testsupport.Proof
+import java.nio.file.Path
 
 /**
  * F22 — the Kotlin GENERATED-controller lane for the view-only-projection api-contract
@@ -50,6 +52,7 @@ internal class ProjectionGeneratedApiContractConformanceTest {
                     }
                 }
             }
+            Proof.proveFile(Path.of(scenario.sourcePath))
         }
     }
 

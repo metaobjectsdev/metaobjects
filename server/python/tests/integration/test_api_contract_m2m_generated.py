@@ -30,6 +30,7 @@ from fastapi.testclient import TestClient
 
 from . import api_contract_assertions
 from .generated_m2m_app import build_generated_m2m_app
+from tests.proof import prove_scenario
 
 
 def _find_m2m_dir(start: Path | None = None) -> Path:
@@ -89,6 +90,7 @@ def test_api_contract_m2m_generated_scenario(scenario_name: str, scenario: dict[
     _REPO.seed(_seed_with_extra(scenario))
     for req in scenario.get("requests", []):
         _run_request(scenario_name, req)
+    prove_scenario(scenario_name, _M2M_DIR / "scenarios")
 
 
 def _run_request(scenario_name: str, req: dict[str, Any]) -> None:

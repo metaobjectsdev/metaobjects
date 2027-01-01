@@ -19,10 +19,13 @@ The TypeScript definitions are the source: `SchemaSnapshot` and its descriptors 
 
 ## Producing it
 
+`--as json` prints the snapshot (or writes it with `--out`); without it, `meta schema`
+prints the same schema as CREATE statements:
+
 ```bash
-meta schema --dialect postgres --as json            # print it
+meta schema --dialect postgres --as json
 meta schema --dialect sqlite --as json --out schema.json
-meta schema --dialect postgres                      # the same schema as CREATE statements
+meta schema --dialect postgres
 ```
 
 `meta schema` builds the expected schema exactly as `meta migrate` does: the project's schema

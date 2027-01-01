@@ -3,6 +3,9 @@
 //! (`cargo-meta gen ...`). The whole loop is here: `init`, `gen`, `verify`, `eject` and
 //! `eject --undo`, with the exit statuses the other ports' tools share.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::path::PathBuf;
 use std::process::{Command, Output};
 use std::sync::{Mutex, MutexGuard};
@@ -829,6 +832,7 @@ fn an_ejected_generator_builds_and_writes_what_the_shipped_one_writes() {
         p.read("generated/shop/src/order.rs")
             .contains("pub const fn symbol(self)")
     );
+    proof::prove("own/eject");
 }
 
 /// Point the project's owned crate at this checkout's engine, offline.
@@ -1782,6 +1786,7 @@ fn verify_strict_rejects_the_unregistered_attribute_the_corpus_pins() {
         "{}",
         text(&lax.stderr)
     );
+    proof::prove("verify-strict-conformance/unregistered-attr");
 }
 
 #[test]

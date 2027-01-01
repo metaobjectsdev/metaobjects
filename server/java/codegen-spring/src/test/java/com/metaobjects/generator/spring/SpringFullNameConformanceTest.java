@@ -22,6 +22,7 @@ import java.util.TreeSet;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -121,6 +122,7 @@ public class SpringFullNameConformanceTest extends SharedRegistryTestBase {
                 }
             }
         }
+        Proof.proveCase("full-name-conformance/expected");
     }
 
     @Test

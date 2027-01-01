@@ -4,6 +4,7 @@
 // routes for the single-table hierarchy, which the Hono generator does not emit.
 
 import { describe, test, beforeAll, afterAll } from "bun:test";
+import { proveFile } from "@metaobjectsdev/conformance/proof";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -146,6 +147,7 @@ export const db = drizzle(sqlite);
         const parsed = text.length > 0 ? parseBodyExact(text) : null;
         assertResponse(scenario.name, req, status, parsed);
       }
+      proveFile(scenario.sourcePath);
     });
   }
 });

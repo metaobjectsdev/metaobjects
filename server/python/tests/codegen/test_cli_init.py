@@ -118,3 +118,42 @@ def test_init_leaves_an_existing_neutral_config_alone(tmp_path: Path, capsys) ->
     assert main(["init", "--root", str(tmp_path)]) == 0
     assert neutral.read_text() == '{"schema_version": 1}\n'
     assert "kept .metaobjects/config.json" in capsys.readouterr().out
+
+
+def test_init_writes_the_agent_files_the_typescript_init_writes(tmp_path: Path) -> None:
+    # Oracle: TypeScript `meta init` scaffolds the agent context alongside the project
+    # scaffold — the always-on `.metaobjects/AGENTS.md`, the `metaobjects-*` skills, and the
+    # root AGENTS.md / CLAUDE.md carrying the `@.metaobjects/AGENTS.md` import. Python init
+    # writes the same files through the same `run_agent_docs` `metaobjects agent-docs` uses.
+    assert main(["init", "--root", str(tmp_path)]) == 0
+    assert (tmp_path / ".metaobjects" / "AGENTS.md").is_file()
+    assert (tmp_path / ".metaobjects" / ".agent-context.json").is_file()
+    assert list((tmp_path / ".claude" / "skills").glob("metaobjects-*/SKILL.md")), "no skills written"
+    for name in ("AGENTS.md", "CLAUDE.md"):
+        body = (tmp_path / name).read_text(encoding="utf-8")
+        assert body.startswith("# Project memory")
+        assert body.count("@.metaobjects/AGENTS.md") == 1
+
+
+def test_init_keeps_an_existing_root_agents_md_and_wires_the_import(tmp_path: Path) -> None:
+    (tmp_path / "AGENTS.md").write_text("# My project\n\nMy own rules live here.\n", encoding="utf-8")
+    assert main(["init", "--root", str(tmp_path)]) == 0
+    body = (tmp_path / "AGENTS.md").read_text(encoding="utf-8")
+    assert "My own rules live here." in body
+    assert body.count("@.metaobjects/AGENTS.md") == 1
+    # A root AGENTS.md already exists: no further root file is created (as `meta init` does).
+    assert not (tmp_path / "CLAUDE.md").exists()
+    assert (tmp_path / ".metaobjects" / "AGENTS.md").is_file()
+
+
+def test_init_keeps_the_stack_an_earlier_agent_docs_run_recorded(tmp_path: Path) -> None:
+    # Oracle: init never destroys what a project already has, and `agent-docs` with no stack
+    # flags keeps the recorded stack.
+    assert main(["agent-docs", "--server", "java", "--client", "react", "--out", str(tmp_path)]) == 0
+    manifest = tmp_path / ".metaobjects" / ".agent-context.json"
+    skills = tmp_path / ".claude" / "skills"
+    recorded = json.loads(manifest.read_text(encoding="utf-8"))
+    files = sorted(p for p in skills.rglob("*") if p.is_file())
+    assert main(["init", "--root", str(tmp_path)]) == 0
+    assert json.loads(manifest.read_text(encoding="utf-8")) == recorded
+    assert sorted(p for p in skills.rglob("*") if p.is_file()) == files

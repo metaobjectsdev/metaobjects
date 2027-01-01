@@ -19,6 +19,7 @@ import pytest
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.shared.base_types import TYPE_OBJECT
 from metaobjects.apidocs.naming import pluralize, reverse_finder_fn, route_path, snake_case
+from tests.proof import prove_together
 
 _NAMING_CONFORMANCE_FIXTURE = (
     Path(__file__).parents[4] / "fixtures" / "naming-conformance" / "already-plural-pluralize.json"
@@ -144,8 +145,13 @@ def test_reverse_finder_fn_does_not_double_pluralize_an_already_plural_source_en
 _naming_conformance_cases = json.loads(_NAMING_CONFORMANCE_FIXTURE.read_text())["cases"]
 
 
+# the shared plural file, read by three modules: 8 + 8 + 1 + 4 + 1 tests
+_plurals_passed = prove_together("naming-conformance/already-plural-pluralize", 22)
+
+
 @pytest.mark.parametrize(
     "case", _naming_conformance_cases, ids=[c["name"] for c in _naming_conformance_cases]
 )
 def test_naming_conformance_api_plurals_match(case: dict) -> None:
     assert pluralize(case["name"]) == case["apiPlural"]
+    _plurals_passed()

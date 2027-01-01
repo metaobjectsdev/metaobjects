@@ -1,6 +1,7 @@
 // Runs the shared source-resolution corpus against the TypeScript reference
 // implementation. Every port ships an equivalent runner reading this same file.
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { mkdtemp, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -90,6 +91,7 @@ describe("source-resolution conformance", () => {
         if (typeof c.expectError === "string") {
           expect((thrown as { code?: string }).code).toBe(c.expectError);
         }
+        proveCase(`source-resolution-conformance/cases#${c.name}`);
         return;
       }
       // A case with neither `expectFiles` nor `expectError` is a malformed corpus
@@ -103,6 +105,7 @@ describe("source-resolution conformance", () => {
       const collection = await resolveCollection(resolveDir, { explicitDir: resolveDir });
       const got = collection.files.map((f) => relative(root, f).split(sep).join("/")).sort();
       expect(got).toEqual([...c.expectFiles].sort());
+      proveCase(`source-resolution-conformance/cases#${c.name}`);
     });
   }
 });

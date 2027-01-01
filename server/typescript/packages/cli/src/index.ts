@@ -5,6 +5,7 @@ import { resolveFormat, isValidFormat, VALID_FORMATS, type OutputFormat } from "
 import { resolveCollection } from "@metaobjectsdev/sdk";
 import { GENERATOR_HELP } from "./commands/generator-help.js";
 import { describeError } from "./lib/error-text.js";
+import { reportUnexpectedFault } from "./lib/unexpected-fault.js";
 import { PACKAGED_MODEL_DIR } from "./lib/dependency-transports.js";
 import { registerProjectNamingStrategies } from "./lib/naming-preload.js";
 export { defineConfig } from "@metaobjectsdev/codegen-ts";
@@ -51,7 +52,7 @@ COMMANDS:
   export                Flatten loaded metadata to one canonical JSON artifact
   metadata-snapshot     Write the model, its vocabulary and build facts to one file a server can read
   fmt [<file>...]       Rewrite metadata files into canonical form; --check lists drift, exits non-zero
-  verify                Drift gate — subverbs: --templates / --db / --codegen / --deps (bare = --codegen --templates)
+  verify                Drift gate — subverbs: --templates / --db / --db-from-env / --codegen / --deps (bare = --codegen --templates)
   validate <Object> [<file>]
                         Check a JSON document (a file, or stdin) against an object of the model (preview)
   upgrade               Rewrite retired metadata vocabulary (previews; --apply writes)
@@ -138,6 +139,11 @@ VERIFY FLAGS (ADR-0021 D2 — explicit subverbs; combine any; exit 1 on ANY drif
                         and compares the fixed rows in rows/ with the database.
                         Supports: file:, libsql:, postgres:, postgresql:. Omit to skip.
                         D1 has no URL — use --dialect d1 / --d1 <binding> instead.
+  --db-from-env         The same check with the address from DATABASE_URL instead of
+                        --db, so the password stays out of the process list. Refused
+                        beside --db and with --dialect d1; needs DATABASE_URL set.
+                        'meta migrate' reads DATABASE_URL by itself; verify reads it
+                        only with this flag.
   --shadow-db <url>     Postgres: a scratch database to apply the expected schema to, so CHECKs,
                         index expressions and defaults are compared in Postgres's own spelling.
                         Default: CREATE DATABASE on the --db server (dropped afterwards), else the
@@ -415,6 +421,11 @@ FLAGS:
   --db <url>            Schema drift — live DB URL enables the schema-drift gate.
                         Supports: file:, libsql:, postgres:, postgresql:
                         D1 has no URL — use --dialect d1 / --d1 <binding> instead.
+  --db-from-env         The same check with the address from DATABASE_URL instead of
+                        --db, so the password stays out of the process list. Refused
+                        beside --db and with --dialect d1; needs DATABASE_URL set.
+                        'meta migrate' reads DATABASE_URL by itself; verify reads it
+                        only with this flag.
   --shadow-db <url>     Postgres: a scratch database to apply the expected schema to, so CHECKs,
                         index expressions and defaults are compared in Postgres's own spelling.
                         Default: CREATE DATABASE on the --db server (dropped afterwards), else the
@@ -772,6 +783,15 @@ FLAGS:
 };
 
 export async function run(argv: string[]): Promise<number> {
+  try {
+    return await runDispatch(argv);
+  } catch (err) {
+    reportUnexpectedFault(err);
+    return 1;
+  }
+}
+
+async function runDispatch(argv: string[]): Promise<number> {
   // Extract the global --cwd / -C and --format flags (anywhere in argv).
   // A relative --cwd path resolves against the real process.cwd().
   // Absent --cwd → process.cwd(). Absent --format → TTY-aware default.

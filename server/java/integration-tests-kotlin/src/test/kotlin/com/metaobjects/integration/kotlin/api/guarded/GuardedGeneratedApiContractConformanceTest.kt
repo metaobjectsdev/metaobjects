@@ -16,6 +16,7 @@ import org.junit.jupiter.params.provider.MethodSource
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.stream.Stream
+import com.metaobjects.testsupport.Proof
 
 /**
  * The Kotlin GENERATED lane of the guarded-routes api-contract sub-corpus
@@ -41,6 +42,7 @@ internal class GuardedGeneratedApiContractConformanceTest {
                 val res = HARNESS.exchange(req.method, req.path, req.body, req.headers)
                 ApiContractAssertions.assertResponse(scenario.name, req, res.status, HARNESS.parseBody(res.body))
             }
+            Proof.proveFile(Path.of(scenario.sourcePath))
         }
     }
 

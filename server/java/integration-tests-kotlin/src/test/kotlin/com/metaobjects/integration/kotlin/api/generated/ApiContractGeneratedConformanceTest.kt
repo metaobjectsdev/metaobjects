@@ -19,6 +19,8 @@ import org.junit.jupiter.params.provider.MethodSource
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.util.stream.Stream
+import com.metaobjects.testsupport.Proof
+import java.nio.file.Path
 
 /**
  * Cross-port API contract conformance — Kotlin GENERATED-controller lane (SP-F Unit 2).
@@ -54,6 +56,7 @@ internal class ApiContractGeneratedConformanceTest {
                 val parsed = HARNESS.parseBody(res.body)
                 ApiContractAssertions.assertResponse(scenario.name, req, res.status, parsed)
             }
+            Proof.proveFile(Path.of(scenario.sourcePath))
         }
     }
 
@@ -67,6 +70,7 @@ internal class ApiContractGeneratedConformanceTest {
                 val parsed = DECLARED_SORT_HARNESS.parseBody(res.body)
                 ApiContractAssertions.assertResponse(scenario.name, req, res.status, parsed)
             }
+            Proof.proveFile(Path.of(scenario.sourcePath))
         }
     }
 

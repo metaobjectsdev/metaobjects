@@ -2,7 +2,7 @@
 // project's containers by the labels Compose gives them and never asks Compose to create one, so
 // it needs none of compose.yaml's variables and never touches a database or cache.
 import { CONTROL_ARGS_SH, CONTROL_LOG_LINES, CONTROL_ROWS_SH, NOTHING_PAUSABLE, STAYS_STOPPED } from "@metaobjectsdev/pack-delivery";
-import { DOCKER_HOST_SH, HEALTHY_SH } from "./health.js";
+import { DOCKER_HOST_SH, healthySh } from "./health.js";
 import { HELD_LABEL, PAUSED_LABEL, PAUSE_SH } from "./pause.js";
 
 /** One line of the table control.sh reads. */
@@ -24,8 +24,8 @@ export interface ControlledService {
 const rowOf = (s: ControlledService): string =>
   [s.kind, s.service, s.copies, s.restart, s.limit ?? "-", s.seconds, s.page?.port ?? (s.command !== undefined ? "cmd" : "-"), s.page?.path ?? "-"].join(" ");
 
-/** control.sh from its usage on; the caller sets `name` and `target` above it. */
-export function controlBody(services: readonly ControlledService[], usage: string): string[] {
+/** control.sh from its usage on; the caller sets `name` and `target` above it. `steady`: see {@link healthySh}. */
+export function controlBody(services: readonly ControlledService[], usage: string, steady: number): string[] {
   const pages = services.some((s) => s.page !== undefined);
   const marked = (kind: string): string => services.filter((s) => s.kind === kind && s.pausable).map((s) => s.service).join(" ");
   return [
@@ -39,7 +39,7 @@ export function controlBody(services: readonly ControlledService[], usage: strin
     // A host control.sh cannot work with is exit 2; to deploy.sh it is a failed deploy.
     ...(pages ? DOCKER_HOST_SH.map((l) => l.replace("exit 1", "exit 2")) : []),
     "",
-    ...HEALTHY_SH,
+    ...healthySh(steady),
     ...LOOK_AND_START.split("\n"),
   ];
 }

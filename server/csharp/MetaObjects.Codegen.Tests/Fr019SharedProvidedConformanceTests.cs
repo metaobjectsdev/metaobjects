@@ -21,6 +21,9 @@ namespace MetaObjects.Codegen.Tests;
 /// </summary>
 public class Fr019SharedProvidedConformanceTests
 {
+    private static readonly Action Proven =
+        Proof.Together("codegen-conformance/shared-provided-enum", 7);
+
     private static string LocateRepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -62,6 +65,7 @@ public class Fr019SharedProvidedConformanceTests
             Assert.DoesNotContain("public enum Priority", ef.Content);
             Assert.Contains("public Priority? Priority", ef.Content);
         }
+        Proven();
     }
 
     [Fact]
@@ -80,6 +84,7 @@ public class Fr019SharedProvidedConformanceTests
         // The negatives: own @values / own @intValueMap stop resolution, so these stay inline.
         Assert.Contains("public enum TaskPhase", task.Content);
         Assert.Contains("public enum TaskWeight", task.Content);
+        Proven();
     }
 
     [Fact]
@@ -92,6 +97,7 @@ public class Fr019SharedProvidedConformanceTests
 
         var ticket = Assert.Single(files, f => f.Path == "Ticket.g.cs");
         Assert.Contains("public Acme.External.Currency? Currency", ticket.Content);
+        Proven();
     }
 
     [Fact]
@@ -100,6 +106,7 @@ public class Fr019SharedProvidedConformanceTests
         var ex = Assert.ThrowsAny<System.Exception>(() =>
             new EntityGenerator().Generate(Ctx(LoadFixture(), providedNs: null)).ToList());
         Assert.Contains("Currency", ex.Message);
+        Proven();
     }
 
     // ── Decision table (#246/FR-019 chain rule) ──
@@ -163,6 +170,7 @@ public class Fr019SharedProvidedConformanceTests
         var actualMaterialized = Fr019SharedEnum.MaterializedSharedEnums(root)
             .Select(e => e.Name).OrderBy(n => n, System.StringComparer.Ordinal).ToList();
         Assert.Equal(expectedMaterialized, actualMaterialized);
+        Proven();
     }
 
     [Fact]
@@ -210,6 +218,7 @@ public class Fr019SharedProvidedConformanceTests
         Assert.Contains("public enum SubtaskPhase", subtask.Content);
         Assert.Contains("public enum SubtaskWeight", subtask.Content);
         Assert.Contains("public enum RefundOrderStatus", refund.Content);
+        Proven();
     }
 
     [Fact]
@@ -227,5 +236,6 @@ public class Fr019SharedProvidedConformanceTests
         var files = new EntityGenerator().Generate(ctx).ToList();
         var enums = Assert.Single(files, f => f.Path == "Enums.g.cs");
         Assert.Contains("public enum Priority { LOW, MEDIUM, HIGH }", enums.Content);
+        Proven();
     }
 }

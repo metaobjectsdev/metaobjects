@@ -20,6 +20,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -381,6 +382,7 @@ public class GenSkipConformanceTest {
             String id = c.get("id").getAsString();
             runCase(id, c.get("gen").getAsString(), c.get("verify").getAsString());
             ran++;
+            Proof.proveCase("codegen-skip-conformance/cases#" + id);
         }
         assertTrue(ran > 0);
     }

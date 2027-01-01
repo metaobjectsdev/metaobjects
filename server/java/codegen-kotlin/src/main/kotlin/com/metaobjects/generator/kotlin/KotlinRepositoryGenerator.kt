@@ -262,7 +262,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             val knownKey = when {
                 incrementPk -> null
                 uuidPk -> "newId"
-                else -> "dto.$pkFieldName"
+                else -> "dto.${KotlinNaming.propertyIdent(pkFieldName)}"
             }
             fun columns() {
                 if (knownKey != null) w.line("it[$writeObj.$pkCol] = $knownKey")
@@ -325,7 +325,7 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             w.doc("Map an Exposed ResultRow to the $shortName data class.")
             w.block("open fun rowTo$shortName(row: ResultRow): $shortName = $shortName(", ")") {
                 for (field in readScalarFields) {
-                    w.line("${field.name} = row[$readObj.${colProp(field.name)}],")
+                    w.line("${KotlinNaming.propertyIdent(field.name)} = row[$readObj.${colProp(field.name)}],")
                 }
             }
             w.blank()
@@ -373,10 +373,10 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
             for (finder in finders) {
                 val keys = finder.keys.joinToString(", ") { it.name }
                 w.doc(if (finder.unique) "The $shortName with this $keys, or null." else "Every $shortName with this $keys.")
-                val params = CodeWriter.list("(", finder.keys.map { "${it.name}: ${finderParamType(w, entity, it)}" }, ")")
+                val params = CodeWriter.list("(", finder.keys.map { "${KotlinNaming.propertyIdent(it.name)}: ${finderParamType(w, entity, it)}" }, ")")
                 val result = if (finder.unique) "$shortName?" else "List<$shortName>"
                 val where = finder.keys.joinToString(" and ") {
-                    val eq = "$readObj.${colProp(it.name)} eq ${it.name}"
+                    val eq = "$readObj.${colProp(it.name)} eq ${KotlinNaming.propertyIdent(it.name)}"
                     if (finder.keys.size > 1) "($eq)" else eq
                 }
                 w.block(listOf("open fun ${finder.name}", params, ": $result = ${txnCall(finder.name)} {")) {
@@ -459,15 +459,16 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
                                 // skipped) — never in the caller-value merge loop.
                                 if (field.name in autoSetNames) continue
                                 val col = "$writeObj.${colProp(field.name)}"
+                                val prop = KotlinNaming.propertyIdent(field.name)
                                 // Required fields are non-null in the DTO → write unconditionally (a null-guard would
                                 // be an always-true `-Werror` warning). Optional fields are nullable → guard, so an
                                 // absent value does not clobber the stored one. Matches the controller PATCH fix.
                                 if (KotlinGenUtil.isRequiredField(field) && KotlinGenUtil.declaresDbDefault(field)) {
-                                    w.line("dto.${field.name}?.let { value -> it[$col] = value }")
+                                    w.line("dto.$prop?.let { value -> it[$col] = value }")
                                 } else if (KotlinGenUtil.isRequiredField(field)) {
-                                    w.line("it[$col] = dto.${field.name}")
+                                    w.line("it[$col] = dto.$prop")
                                 } else {
-                                    w.line("if (dto.${field.name} != null) it[$col] = dto.${field.name}")
+                                    w.line("if (dto.$prop != null) it[$col] = dto.$prop")
                                 }
                             }
                             if (hasOnUpdate) w.line("applyAutoSetColumns(it, includeOnCreate = false)")
@@ -568,9 +569,11 @@ open class KotlinRepositoryGenerator : MultiFileDirectGeneratorBase<MetaObject>(
      * The verbatim read of an `@autoSet` column. The data class makes every such property nullable
      * (a caller need not supply it), so one whose column is NOT NULL is checked here.
      */
-    private fun autoSetFromDto(field: MetaField<*>): String =
-        if (KotlinGenUtil.isRequiredField(field)) "requireNotNull(dto!!.${field.name}) { \"${field.name} is required\" }"
-        else "dto!!.${field.name}"
+    private fun autoSetFromDto(field: MetaField<*>): String {
+        val prop = KotlinNaming.propertyIdent(field.name)
+        return if (KotlinGenUtil.isRequiredField(field)) "requireNotNull(dto!!.$prop) { \"${field.name} is required\" }"
+        else "dto!!.$prop"
+    }
 
     private class IndexFinder(val name: String, val keys: List<MetaField<*>>, val unique: Boolean)
 

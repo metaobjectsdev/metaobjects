@@ -7,6 +7,7 @@
 // on purpose, and one key's second column repeats under another tenant.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -860,5 +861,6 @@ describe("three-part primary key from shared composite-m2m fixture on SQLite", (
       sqlite.close();
       removeTree(dir);
     }
+    proveCase("persistence-conformance/composite-m2m");
   });
 });

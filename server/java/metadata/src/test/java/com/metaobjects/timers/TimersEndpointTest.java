@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -90,6 +91,7 @@ public class TimersEndpointTest {
             if (expect.has("error")) {
                 assertEquals(name + " error", expect.getAsJsonObject("error"), JsonParser.parseString(out.body()).getAsJsonObject());
             }
+            Proof.proveCase("timers-endpoint-conformance/cases#" + name);
         }
         // Reading never resets counters
         assertEquals(10L, reg.snapshot().stream()

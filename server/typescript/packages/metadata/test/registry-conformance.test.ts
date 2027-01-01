@@ -12,6 +12,7 @@
 // fix-at-source-on-divergence rule.
 
 import { test, expect } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { join } from "node:path";
 import { composeRegistry } from "../src/provider.js";
 import { coreProviders } from "../src/core-types.js";
@@ -42,6 +43,7 @@ test("TS registry manifest matches the committed canonical", async () => {
     );
   }
   expect(emitted).toBe(committed);
+  proveCase("registry-conformance/expected-registry");
 });
 
 // SP-G Phase1 Units2-3 — the emitter exclusions (structural keywords, the

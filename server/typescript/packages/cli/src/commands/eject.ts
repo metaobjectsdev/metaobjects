@@ -37,7 +37,7 @@ import {
   closureOf, ejectTemplates, OWNED_TEMPLATES_DIR, packagedTemplates, predatesTemplateHandOver,
   templateCopyStatus, templateDiffCommand, type TemplateEjectResult, type TemplateFileResult,
 } from "../lib/template-eject.js";
-import { HTTP_RUNTIME_PACKAGE, OWNED_RUNTIME_DIR } from "@metaobjectsdev/codegen-ts";
+import { HTTP_RUNTIME_PACKAGE, otherLanguagesGeneratorMessage, OWNED_RUNTIME_DIR } from "@metaobjectsdev/codegen-ts";
 import { emitStructured, type OutputFormat } from "../lib/format.js";
 import {
   addOnTokens, ejectLibrary, ejectableLibraryNames, isLibraryName, libraryStaleness,
@@ -273,6 +273,7 @@ export async function ejectGenerator(opts: EjectOptions): Promise<EjectResult> {
   const source = resolveSource(opts.name);
   if (source === undefined) {
     throw new Error(
+      otherLanguagesGeneratorMessage(opts.name) ??
       `unknown generator "${opts.name}". Ejectable generators: ${ejectableNames().join(", ")}. ` +
         "Run `meta eject --list` to see them grouped by package.",
     );
@@ -1136,7 +1137,7 @@ export async function ejectCommand(
   // A catalog entry with no reference template is PACKAGE-ONLY, not a typo — say so,
   // and say where it is imported from instead.
   const packageOnly = unmatched.filter((n) => packageOf(n) !== undefined);
-  const unknown = unmatched.filter((n) => packageOf(n) === undefined);
+  const unknown = unmatched.filter((n) => packageOf(n) === undefined && otherLanguagesGeneratorMessage(n) === undefined);
   if (packageOnly.length > 0) {
     log.error(
       `package-only generator(s): ${packageOnly.map((n) => `${n} (${factoryModuleOf(n) ?? ""})`).join(", ")}. ` +
@@ -1144,6 +1145,11 @@ export async function ejectCommand(
         "from the package named beside each one and wire it in `generators: [...]`. " +
         "Nothing was ejected.",
     );
+  }
+  // A generator only another language ships has its own answer (ADR-0078).
+  for (const name of unmatched) {
+    const elsewhere = otherLanguagesGeneratorMessage(name);
+    if (elsewhere !== undefined) log.error(`${elsewhere} Nothing was ejected.`);
   }
   if (unknown.length > 0) {
     log.error(

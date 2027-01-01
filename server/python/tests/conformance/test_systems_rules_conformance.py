@@ -27,6 +27,7 @@ from metaobjects.config.neutral_config import read_neutral_config
 from metaobjects.model_rules import check_model_rules
 from metaobjects.rules_check import check_rules
 from metaobjects.rules_settings import RulesSettings
+from tests.proof import prove_case
 
 STAGE_LOAD = "load"
 STAGE_VERIFY = "verify"
@@ -171,6 +172,7 @@ def test_rules_each_repository_raises_no_error_and_matches_expected_base_finding
     wanted = [(e["severity"], e["code"], e.get("path", "")) for e in BASE_FINDINGS[repo]]
     assert got == wanted
     assert _rules_findings(root, REPOS / repo) == []
+    prove_case(f"systems-conformance/quillhaven/repos/{repo}")
 
 
 @pytest.mark.parametrize(
@@ -189,3 +191,4 @@ def test_verify_or_rules_case(case: dict[str, Any], tmp_path: Path) -> None:
         assert case["expectError"] in [g[1] for g in got]
     wanted = [(e["severity"], e["code"], e.get("path", "")) for e in case["expectFindings"]]
     assert got == wanted
+    prove_case(f"systems-conformance/quillhaven/cases#{case['name']}")

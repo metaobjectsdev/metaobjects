@@ -7,6 +7,9 @@ import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
+
+private val abstractProof = Proof.proveTogether("codegen-conformance/abstract", 5)
 
 /**
  * Cross-port conformance for the "never emit instance/write artifacts for an abstract
@@ -50,6 +53,7 @@ class KotlinAbstractConformanceTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        abstractProof.run()
     }
 
     @Test fun `spring controller generator suppresses abstract entity with a source`() {
@@ -69,6 +73,7 @@ class KotlinAbstractConformanceTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        abstractProof.run()
     }
 
     @Test fun `entity generator omits abstract shapes by default`() {
@@ -91,6 +96,7 @@ class KotlinAbstractConformanceTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        abstractProof.run()
     }
 
     @Test fun `entity generator emits abstract interface shape when enabled`() {
@@ -118,6 +124,7 @@ class KotlinAbstractConformanceTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        abstractProof.run()
     }
 
     @Test fun `validator registry excludes abstract entities`() {
@@ -138,5 +145,6 @@ class KotlinAbstractConformanceTest {
         } finally {
             outDir.toFile().deleteRecursively()
         }
+        abstractProof.run()
     }
 }

@@ -106,10 +106,12 @@ What each component takes from the model:
 
 ## Run it
 
+Install once, at the repository root, then start the dev server (http://127.0.0.1:4310):
+
 ```bash
-bun install                     # once, at the repository root
+bun install
 cd examples/dynamic-grid
-bun run dev                     # http://127.0.0.1:4310
+bun run dev
 ```
 
 It needs no database server. The dev server creates a SQLite file in the scratch

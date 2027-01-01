@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -26,6 +27,8 @@ import static org.junit.Assert.fail;
  * ({@code com.metaobjects.field.DurationWire}); this runtime has no storage codec.
  */
 public class DurationWireTest {
+    private static final Runnable WIRE_PROOF = Proof.proveTogether("duration-wire/vectors#wire", 3);
+
 
     public record Holder(
         @JsonSerialize(using = CanonicalDurationSerializer.class)
@@ -51,6 +54,7 @@ public class DurationWireTest {
             Holder h = MAPPER.readValue("{\"v\":" + MAPPER.writeValueAsString(in) + "}", Holder.class);
             assertEquals("wire " + in, "{\"v\":\"" + out + "\"}", MAPPER.writeValueAsString(h));
         }
+        WIRE_PROOF.run();
     }
 
     @Test
@@ -62,6 +66,7 @@ public class DurationWireTest {
             Holder h = MAPPER.readValue("{\"v\":" + MAPPER.writeValueAsString(in) + "}", Holder.class);
             assertEquals("wire " + in, "{\"v\":\"" + out + "\"}", MAPPER.writeValueAsString(h));
         }
+        WIRE_PROOF.run();
     }
 
     @Test
@@ -76,6 +81,7 @@ public class DurationWireTest {
                 // refused at bind
             }
         }
+        WIRE_PROOF.run();
     }
 
     @Test

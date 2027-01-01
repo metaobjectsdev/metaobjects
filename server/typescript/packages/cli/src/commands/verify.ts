@@ -218,6 +218,7 @@ import {
   ERR_PARTIAL_UNRESOLVED,
 } from "@metaobjectsdev/render";
 import { describeLoadError, reportLoadError } from "../lib/load-error.js";
+import { isUnexpectedRuntimeFault, UNEXPECTED_FAULT_NOTICE } from "../lib/unexpected-fault.js";
 import { describeError } from "../lib/error-text.js";
 import { governedBy } from "../lib/migrate-owner.js";
 import { promptsDirOrigin, resolvePromptsDir } from "../lib/prompts-dir.js";
@@ -328,10 +329,10 @@ export async function verifyCommand(
   if (!flags.anyExplicit) {
     say(
       "meta verify — running --codegen --templates (default). Explicit subverbs: " +
-        "--templates (prompt drift), --db/--dialect d1 (schema drift), " +
+        "--templates (prompt drift), --db/--db-from-env/--dialect d1 (schema drift), " +
         "--codegen (drift of everything `generators` declares, documentation included), --deps (dependency drift), " +
         "--replay/--replay-snapshot (the committed migration chain replays from empty), " +
-        "--uuid-values with --db/--dialect d1 (stored field.uuid values the 1.3 write check refuses).",
+        "--uuid-values with --db/--db-from-env/--dialect d1 (stored field.uuid values the 1.3 write check refuses).",
     );
   }
 
@@ -450,6 +451,7 @@ export async function verifyCommand(
     // CI job keys on, and the FILE + json path the message itself can never name.
     const report = describeLoadError(err);
     log.error(`failed to load metadata: ${report.text}`);
+    if (isUnexpectedRuntimeFault(err)) log.error(UNEXPECTED_FAULT_NOTICE);
     // Strict-load rejection (ADR-0023). Two different failures reach here and they need
     // different advice:
     //
@@ -2481,6 +2483,7 @@ export async function verifyCommand(
       codegenRenderedBy = result.renderedBy;
     } catch (err) {
       log.error(`verify --codegen: regeneration failed: ${describeError(err)}`);
+      if (isUnexpectedRuntimeFault(err, genConfigDir)) log.error(UNEXPECTED_FAULT_NOTICE);
       // A model a generator refuses is wrong; any other failure means the check could not run.
       return isModelRefusal(err) ? wrongExit : 1;
     }

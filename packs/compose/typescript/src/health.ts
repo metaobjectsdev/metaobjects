@@ -1,6 +1,6 @@
 // deploy.sh's health checks. They run on the machine Docker runs on, against the published port,
 // because an image need not hold curl, wget or a shell command that could ask from inside.
-import { LOOPBACK, STEADY_SECONDS } from "./constants.js";
+import { LOOPBACK } from "./constants.js";
 
 /** Finds the machine whose loopback address holds the published ports, before anything is changed. */
 export const DOCKER_HOST_SH: readonly string[] = `# A health page is asked on the machine Docker runs on, where its port is open on ${LOOPBACK}: this one, or the one
@@ -25,8 +25,8 @@ on_docker_host sh -c 'command -v curl' >/dev/null || {
   exit 1
 }`.split("\n");
 
-/** Waits for one service, and names it when it does not come up in time. The script gives `name` and `compose`, which runs docker compose on its project. */
-export const HEALTHY_SH: readonly string[] = `# Each running copy of a service, one a line: its container and when that started.
+/** Waits for one service, and names it when it does not come up in time. The script gives `name` and `compose`, which runs docker compose on its project. `steady` is how long a process with no check has to stay up. */
+export const healthySh = (steady: number): readonly string[] => `# Each running copy of a service, one a line: its container and when that started.
 running() { # <service>
   compose ps --quiet "$1" | while read -r id; do
     docker inspect --format '{{if eq .State.Status "running"}}{{.Id}} {{.State.StartedAt}}{{end}}' "$id" 2>/dev/null || true
@@ -41,7 +41,7 @@ answer() { # <container> <port> <path>
   on_docker_host curl --silent --noproxy '*' --max-time 5 --output /dev/null --write-out '%{http_code}' "http://${LOOPBACK}:\${at##*:}$3" || true
 }
 
-# Waits until every copy of a service answers 2xx on its health page, passes its container healthcheck (cmd), or, with -, stays up ${STEADY_SECONDS} seconds.
+# Waits until every copy of a service answers 2xx on its health page, passes its container healthcheck (cmd), or, with -, stays up ${steady} seconds.
 healthy() { # <service> <copies> <seconds it may take> <port, cmd, or -> <path>
   local deadline=$((SECONDS + $3)) since=$SECONDS state last="" id code="" up
   while :; do
@@ -50,7 +50,7 @@ healthy() { # <service> <copies> <seconds it may take> <port, cmd, or -> <path>
     last="$state"
     if [ "$(grep -c . <<<"$state")" -ge "$2" ]; then
       if [ "$4" = - ]; then
-        [ $((SECONDS - since)) -lt ${STEADY_SECONDS} ] || return 0
+        [ $((SECONDS - since)) -lt ${steady} ] || return 0
       elif [ "$4" = cmd ]; then
         up=1
         while read -r id _; do
@@ -72,7 +72,7 @@ healthy() { # <service> <copies> <seconds it may take> <port, cmd, or -> <path>
     if [ "$SECONDS" -ge "$deadline" ]; then
       [ "$code" != 000 ] || code=""
       if [ "$4" = - ]; then
-        echo "$name: service $1 did not stay up for ${STEADY_SECONDS} seconds within $3 seconds" >&2
+        echo "$name: service $1 did not stay up for ${steady} seconds within $3 seconds" >&2
       elif [ "$4" = cmd ]; then
         echo "$name: service $1 was not healthy within $3 seconds (healthcheck: \${code:-none})" >&2
       else

@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -43,6 +44,8 @@ public class DurationWireVectorsTest {
         return file().getAsJsonObject("codecs");
     }
 
+    private static final Runnable WIRE_PROOF = Proof.proveTogether("duration-wire/vectors#wire", 3);
+
     @Test
     public void parseYieldsTheCanonicalForm() throws Exception {
         for (JsonElement e : wire().getAsJsonArray("parse")) {
@@ -53,6 +56,7 @@ public class DurationWireVectorsTest {
             // The canonical form is a fixed point.
             assertEquals("re-parse " + out, out, DurationWire.canonicalize(out));
         }
+        WIRE_PROOF.run();
     }
 
     @Test
@@ -64,6 +68,7 @@ public class DurationWireVectorsTest {
             assertEquals("precision " + in, out, DurationWire.canonicalize(in));
             assertEquals("re-parse " + out, out, DurationWire.canonicalize(out));
         }
+        WIRE_PROOF.run();
     }
 
     @Test
@@ -78,6 +83,7 @@ public class DurationWireVectorsTest {
                 // refused
             }
         }
+        WIRE_PROOF.run();
     }
 
     @Test

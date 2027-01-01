@@ -8,6 +8,7 @@
 // structure and message text and not merely in verdict.
 
 import { describe, test, expect, beforeAll } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { MetaRoot } from "@metaobjectsdev/metadata";
@@ -31,6 +32,7 @@ beforeAll(async () => {
 describe("validation conformance — TS run-time runner (runValidators)", () => {
   const cases = loadCases();
 
+  const proved = proveTogether("validation-conformance/runtime-errors", cases.length + 1);
   for (const c of cases) {
     test(c.name, () => {
       const entityName = c.entity ?? DEFAULT_VALIDATION_ENTITY;
@@ -39,11 +41,13 @@ describe("validation conformance — TS run-time runner (runValidators)", () => 
       const result = runValidators(entity, c.payload);
       expect(result.ok, `case "${c.name}": ${JSON.stringify(result)}`).toBe(c.expectValid);
       if (!result.ok) expect(result.errors).toEqual(expectedErrors[c.name] ?? []);
+      proved();
     });
   }
 
   test("runtime-errors.json pins exactly the rejected cases", () => {
     const rejected = cases.filter((c) => !c.expectValid).map((c) => c.name).sort();
     expect(Object.keys(expectedErrors).sort()).toEqual(rejected);
+    proved();
   });
 });

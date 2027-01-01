@@ -8,6 +8,7 @@
 // (loadScenarios/assertResponse).
 
 import { describe, test } from "bun:test";
+import { proveFile } from "@metaobjectsdev/conformance/proof";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { API_CONTRACT_DECLARED_SORT_SCENARIOS_DIR, API_CONTRACT_DIR, API_CONTRACT_SCENARIOS_DIR } from "./paths.ts";
@@ -71,4 +72,5 @@ async function executeRequests(scenario: ApiScenario, server: GeneratedServerHan
     assertResponse(scenario.name, req, res.status, body);
     contractCheck(req, res.status, bodyText);
   }
+  proveFile(scenario.sourcePath);
 }

@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
@@ -227,6 +228,7 @@ public class SourceResolutionConformanceTest {
                         }
                     }
                 }
+                Proof.proveCase("source-resolution-conformance/cases#" + testCase.name());
                 return;
             }
 
@@ -248,6 +250,7 @@ public class SourceResolutionConformanceTest {
             // resolveCollection's own de-duplication, so the RAW list length must be
             // asserted too, before it is thrown away by the Set conversion.
             assertEquals(want.size(), raw.size());
+            Proof.proveCase("source-resolution-conformance/cases#" + testCase.name());
         } finally {
             deleteRecursive(root);
         }

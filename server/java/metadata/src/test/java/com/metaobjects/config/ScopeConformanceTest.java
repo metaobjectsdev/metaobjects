@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -81,6 +82,7 @@ public class ScopeConformanceTest {
                 assertEquals(name + ": " + fqn, exp.get("matches").getAsBoolean(),
                         Scope.matchesScope(fqn, compiled));
             }
+            Proof.proveCase("scope-conformance/cases#" + name);
         }
     }
 

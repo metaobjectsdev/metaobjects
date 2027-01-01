@@ -65,6 +65,7 @@ public sealed class AppendOnlyTests
         Assert.Contains("statusCode: 405", entryRoutes, StringComparison.Ordinal);
         Assert.DoesNotContain("UpdateEntry", entryRoutes, StringComparison.Ordinal);
         Assert.DoesNotContain(".Remove(existing)", entryRoutes, StringComparison.Ordinal);
+        Proof.Case("codegen-noop/append-only");
     }
 
     [Fact]

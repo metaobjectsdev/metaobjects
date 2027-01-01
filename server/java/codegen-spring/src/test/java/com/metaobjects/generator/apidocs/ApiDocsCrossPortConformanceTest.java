@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.metaobjects.generator.spring.SpringTestFixtures;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.registry.SharedRegistryTestBase;
+import com.metaobjects.testsupport.Proof;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -151,6 +152,7 @@ public class ApiDocsCrossPortConformanceTest extends SharedRegistryTestBase {
         // Guard: every manifest unit was actually asserted (no silent zero-iteration pass).
         assertEquals("must have asserted every manifest unit",
             new TreeSet<>(manifestNodes), new TreeSet<>(checked));
+        Proof.proveCase("conformance/api-docs-cross-port");
     }
 
     private static ApiUnit findUnit(JavaApiModel model, String node) {

@@ -23,6 +23,8 @@ public sealed class QueryScenarioMySqlTests(MySqlServer server)
         var scenario = ScenarioLoader.LoadQuery(scenarioPath);
         await using var mysql = await server.CreateDatabaseAsync();
         await QueryScenarioRunner.RunMySqlAsync(scenario, mysql.ConnectionString);
+        Proof.File(scenarioPath);
+        Proof.Case("own/mysql-codegen");
     }
 
     public static IEnumerable<object[]> Scenarios() => CorpusPaths.ScenariosFor(ScenarioEngine.MySql);

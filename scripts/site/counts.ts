@@ -38,13 +38,7 @@ export interface Counts {
  * it the honest derivation ("every directory under fixtures/") would quietly become
  * "every directory someone remembered", and the count would drift the way the prose did.
  */
-export const NOT_A_CORPUS: Record<string, string> = {
-  "requirement-harness":
-    "This repository's own skipped requirement scaffold, not a shared corpus: " +
-    "scripts/generate-requirement-harness.ts writes it from the project ledger, only " +
-    "the TypeScript slot file is run, and it gates no cross-port claim. The shipped " +
-    "requirement-tests generators are held by requirement-test-identity-conformance.",
-};
+export const NOT_A_CORPUS: Record<string, string> = {};
 
 const dirsIn = (root: string, rel: string): string[] =>
   readdirSync(resolve(root, rel), { withFileTypes: true })

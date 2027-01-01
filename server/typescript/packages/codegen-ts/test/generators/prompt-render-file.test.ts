@@ -2,6 +2,7 @@ import { describe, test, expect } from "bun:test";
 import { MetaDataLoader, InMemoryStringSource } from "@metaobjectsdev/metadata";
 import { promptRender } from "../../src/generators/prompt-render-file.js";
 import type { GenContext } from "../../src/generator.js";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 async function loadRoot(children: unknown[]) {
   const res = await new MetaDataLoader().load([
@@ -66,6 +67,7 @@ describe("promptRender() factory", () => {
     expect(out[0]!.content).toContain(
       "export function renderNpcTurn(payload: NpcPromptPayload, provider: Provider): string",
     );
+    proveCase("own/prompt-render-module");
   });
 
   test("honors a custom outFile option", async () => {

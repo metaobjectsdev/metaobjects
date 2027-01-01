@@ -6,7 +6,7 @@ system that starts the system's relational databases (PostgreSQL) and key-value 
 declares its volumes, runs each process of its apps, and sets up each role, user and password from the grants.
 TypeScript only (ADR-0069). It registers no vocabulary of its own.
 
-**Install.** `npm install --save-dev @metaobjectsdev/cli @metaobjectsdev/pack-delivery @metaobjectsdev/pack-compose`. Generating needs
+**Install.** `npm install --save-dev @metaobjectsdev/cli @metaobjectsdev/pack-config @metaobjectsdev/pack-delivery @metaobjectsdev/pack-compose`. Generating needs
 Node.js, whatever language your app is written in; what it writes does not. Start with
 [Generate a deployment](../../docs/features/deployments.md), a complete example.
 
@@ -165,6 +165,23 @@ starts anything, since nothing could ask the page there. So `compose.yaml` has n
 `docker compose ps` shows no health for it, and nothing asks the page between deployments. A `HEALTHCHECK` the
 image has of its own still runs, and `deploy.sh` does not wait for it on a process the model declares.
 
+#### An app that loads its own keys
+
+With `"loadKeys": true` on an app, each of its containers starts through `load-keys.sh`, which is written into
+`compose.yaml`, and then becomes the app's own command
+([how it works](../../docs/features/deployments.md#an-app-that-gets-its-own-keys)). `deploy.sh` no longer
+needs the app's keys, only the login of the store, which Compose hands over in `/run/secrets`. What to know:
+
+- The image has to hold `sh` and `awk`, and for Infisical `curl` with the certificates it trusts. Docker Compose
+  has to be 2.23.1 or newer.
+- A store at `localhost` is refused, since that is the container itself. A relay on Docker's machine is
+  `http://host.docker.internal:<port>`.
+- A private file is mounted read-only. The user of the container has to own it.
+- `@healthCommand` runs beside the app, without its keys.
+- A process with no health check has to stay up for 15 seconds instead of 5, so a store that does not answer is not
+  mistaken for a good start.
+- After changing the login, run `docker compose up -d --force-recreate`. A changed key is read at the next start.
+
 #### Where a restart rule differs from the systemd pack's
 
 - **After `control.sh stop`**, both leave the process stopped, also after a reboot, until `start` or the next deploy.
@@ -248,11 +265,15 @@ themselves must stay private, use a separate `resource.keyValue`, which is a cac
 `control.sh` runs the apps of a project that `deploy.sh` deployed. It reaches Docker as `deploy.sh` does, needs
 only bash, `docker` and, for a health page, `curl` where you run it, and needs neither MetaObjects nor Node.
 
+- `status` shows each process, its health and the release.
+- `stop`, `start` and `restart` act on every process when none is named.
+- `pause` holds what the model marks `@pausable`; `resume` ends it.
+
 ```bash
-bash control.sh status                # each process, its health and the release
-bash control.sh stop [<process>]      # start and restart too; every process when none is named
+bash control.sh status
+bash control.sh stop [<process>]
 bash control.sh logs [<process>] [--follow]
-bash control.sh pause                 # hold what the model marks @pausable; resume ends it
+bash control.sh pause
 ```
 
 | Exit | Means |
@@ -282,29 +303,41 @@ has the name of its Compose service.
 
 ## Go back a version
 
-`deploy.sh` keeps each release that passed its health checks: the image of every app by its id, and the version. When
+`deploy.sh` keeps each release that passed its health checks: the image of every app by its digest (by its id only when it was built locally and never pushed), and the version. When
 an update fails its check, it starts the last good release again, waits until that is healthy, names both releases and
 exits 1. When there is no earlier good release it says so and leaves what it started. When the old release fails its
 check too, it says that.
 
 To go back by hand:
 
+- With no name, it starts the newest good release that does not run; again goes further back.
+- `--list` shows the releases kept here, and which one runs.
+- `<version>` is also a commit, or an image.
+
 ```bash
-bash rollback.sh                      # the newest good release that does not run; again goes further back
-bash rollback.sh --list               # the releases kept here, and which one runs
-bash rollback.sh <version>            # or a commit, or an image
+bash rollback.sh
+bash rollback.sh --list
+bash rollback.sh <version>
 ```
 
 With no name it starts the newest kept release that passed its health checks, does not run now (Docker's containers
 say which does, also after a deploy that was cut off) and was not left by an earlier rollback. A release that a later
 start failed with is not chosen either. When there is none, it says so and changes nothing. Any kept release can be named.
 
+**A try that stops before it starts anything changes nothing.** Every variable and image is asked for first, and an image is
+fetched only when the Docker host does not have it. Only then are the releases marked that it goes away from.
+
+**A release deployed during a pause is not kept as good** when the pause holds a process that `deploy.sh` checks: nothing
+checked it. No rollback starts it by itself. `control.sh resume` does not change that, so run `deploy.sh` once more after
+it. A release that was good before stays good through a rollback or a deploy during the pause.
+
 It needs the same variables as `deploy.sh`, starts the kept image, builds and migrates nothing, and waits for the same
 health check. Exit 0 means that the older release runs and is healthy, 1 that it does not or that there is none, 2 wrong use.
 
-- **Five releases are kept.** Each record is an empty volume, `<project>-release-<time>`, whose labels say what ran:
-  `docker volume prune --all` removes them. The image itself stays only as long as nobody deletes it from the Docker
-  host. For an older release, check out its commit, build it and run `deploy.sh`.
+- **Five releases are kept.** Each record is an empty volume, `<project>-release-<time>`, whose labels say what ran;
+  a rollback also creates an empty volume named `<project>-release-<time>-left`, and `docker volume prune --all`
+  removes them both. Only an image that was built locally and never pushed has to stay on the Docker host; others are
+  pulled again from their registry. For an older release, check out its commit, build it and run `deploy.sh`.
 - **A release is the exact images, the version and the Compose file it ran with.** The variables come from your
   environment, as for `deploy.sh`. A job is not part of it: `docker compose run` uses the image its tag or variable names.
 - **Change the checkout too** after going back: the next `deploy.sh` runs what that says.
@@ -361,6 +394,7 @@ proxy, ingress, or host in front of the published port (see
 |---|---|
 | `ERR_COMPOSE_SERVICE_CLASH` | Two services of one project would share a name (a resource and an app of one system spelled alike), two projects would share one directory, or one variable would hold two different values. Also a name that a project, service or script cannot carry, because it holds anything but letters, digits, `.`, `_` and `-`. Every case is listed |
 | `ERR_COMPOSE_VOLUME` | A volume cannot be mounted as the settings have it: they name a `product` for it (this pack makes plain Docker volumes only), or a `hostPath` that is not absolute or not marked `provision: "existing"`, or the volume is kept on another target than the app that uses it. Every case is listed |
+| `ERR_COMPOSE_KEYS` | An app with `loadKeys` cannot load its keys: a store with no `project` or no `path`, a store address that no container can reach, a process with no command to start, or no key in a store that can be asked. Every case is listed |
 
 The names contract's `ERR_NAMES_CLASH` and the provisioning script's refusals reach the generator
 unchanged. A model with no object is not generated at all by `meta gen` (plan row ES1).

@@ -204,6 +204,16 @@ impl Ty {
             _ => None,
         }
     }
+
+    /// Whether this type is `f32` or a map of `f32`, so a field of it serializes with
+    /// `meta_support::wire::float`.
+    pub fn has_float(&self) -> bool {
+        match self {
+            Ty::Prim("f32") => true,
+            Ty::Map(inner) => inner.has_float(),
+            _ => false,
+        }
+    }
 }
 
 /// What a field holds, by its metamodel subtype.
@@ -865,7 +875,7 @@ fn check_fields(owner: &str, fields: &[FieldPlan]) -> Result<(), GenError> {
             return Err(GenError::new(
                 ERR_NAME_COLLISION,
                 format!(
-                    "{owner}: the fields '{prev}' and '{}' both become the Rust field {bare}",
+                    "{owner}: the fields '{prev}' and '{}' both become the Rust field {bare}. Rename one if the names are yours. If they come from an outside API, this version cannot hold both; leave one out.",
                     f.wire
                 ),
             ));
@@ -3134,6 +3144,7 @@ fn plan_provided_vo(
             sortable: false,
         });
     }
+    check_fields(&owner_key, &fields)?;
     for f in &fields {
         for source in f.rules.pattern.iter().chain(f.rules.extra_patterns.iter()) {
             if let Err(e) = Pattern::parse(source) {

@@ -1285,3 +1285,378 @@ test("the database-expression spellings are the ones every port reads", () => {
   const { spellings } = JSON.parse(readFileSync(corpus, "utf8")) as { spellings: string[] };
   expect([...SQL_EXPR_DEFAULTS]).toEqual(spellings);
 });
+
+async function emitModules(
+  children: unknown[],
+  opts: RecordCodecFileOptions,
+  consumer: string,
+): Promise<{ dir: string; load: (name: string) => Promise<any>; cleanup: () => void }> {
+  const root = await loadMetaJson(JSON.stringify({ "metadata.root": { package: "acme::opts", children } }));
+  const emitted = await emitCodecs(root, opts);
+  writeFileSync(join(emitted.dir, "consumer.ts"), consumer, "utf8");
+  assertTypeScriptCompiles(emitted.dir, { ...emitted.files, "consumer.ts": consumer }, STRICT_TSC_INIT);
+  return {
+    dir: emitted.dir,
+    load: (name) => import(pathToFileURL(join(emitted.dir, `${name}.codec.ts`)).href),
+    cleanup: emitted.cleanup,
+  };
+}
+
+describe("databaseKeys: omit", () => {
+  test("leaves a uuid-generated key out, and keeps a key without a generation", async () => {
+    const entity = (name: string, identity: Record<string, unknown>) => ({
+      "object.entity": {
+        name,
+        children: [
+          { "field.uuid": { name: "id", "@required": true } },
+          { "field.string": { name: "title", "@required": true } },
+          { "identity.primary": { name: "pk", "@fields": ["id"], ...identity } },
+        ],
+      },
+    });
+    const emitted = await emitModules(
+      [entity("Made", { "@generation": "uuid" }), entity("Given", {})],
+      { databaseKeys: "omit" },
+      `import type { Made } from "./Made.codec.js";\nexport const m: Made = { title: "t" };\n`,
+    );
+    try {
+      const made = await emitted.load("Made");
+      expect(made.decodeMade({ title: "t" })).toStrictEqual({ ok: true, value: { title: "t" } });
+      expect(made.encodeMade({ title: "t" })).toStrictEqual({ title: "t" });
+      const given = await emitted.load("Given");
+      expect(given.decodeGiven({ title: "t" }).ok).toBe(false);
+    } finally {
+      emitted.cleanup();
+    }
+  });
+
+  test("leaves an increment-generated key out of the type, decode and encode", async () => {
+    const emitted = await emitModules(
+      [
+        {
+          "object.entity": {
+            name: "Event",
+            children: [
+              { "field.long": { name: "seq", "@required": true } },
+              { "field.string": { name: "type", "@required": true } },
+              { "identity.primary": { name: "pk", "@fields": ["seq"], "@generation": "increment" } },
+            ],
+          },
+        },
+      ],
+      { databaseKeys: "omit" },
+      `import type { Event } from "./Event.codec.js";\nexport const e: Event = { type: "a" };\n`,
+    );
+    try {
+      const mod = await emitted.load("Event");
+      expect(mod.decodeEvent({ type: "a" })).toStrictEqual({ ok: true, value: { type: "a" } });
+      expect(mod.decodeEvent({ seq: 7, type: "a" })).toStrictEqual({ ok: true, value: { type: "a" } });
+      expect(mod.encodeEvent({ seq: 7, type: "a" })).toStrictEqual({ type: "a" });
+      expect(mod.parseEventKeyValue("type=a").value).toStrictEqual({ type: "a" });
+      expect(mod.formatEventKeyValue({ type: "a" })).not.toContain("seq");
+    } finally {
+      emitted.cleanup();
+    }
+  });
+
+  test("keeps an assigned key", async () => {
+    const emitted = await emitModules(
+      [
+        {
+          "object.entity": {
+            name: "Item",
+            children: [
+              { "field.string": { name: "id", "@required": true } },
+              { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "assigned" } },
+            ],
+          },
+        },
+      ],
+      { databaseKeys: "omit" },
+      `import type { Item } from "./Item.codec.js";\nexport const i: Item = { id: "a" };\n`,
+    );
+    try {
+      const mod = await emitted.load("Item");
+      expect(mod.decodeItem({ id: "a" })).toStrictEqual({ ok: true, value: { id: "a" } });
+      expect(mod.decodeItem({}).ok).toBe(false);
+      expect(mod.encodeItem({ id: "a" })).toStrictEqual({ id: "a" });
+    } finally {
+      emitted.cleanup();
+    }
+  });
+
+  test("applies to TPH variants", async () => {
+    const emitted = await emitModules(
+      [
+        {
+          "object.entity": {
+            name: "BaseEvent",
+            abstract: true,
+            "@discriminator": "type",
+            children: [
+              { "field.string": { name: "type", "@required": true } },
+              { "field.long": { name: "seq", "@required": true } },
+              { "identity.primary": { name: "pk", "@fields": ["seq"], "@generation": "increment" } },
+            ],
+          },
+        },
+        {
+          "object.entity": {
+            name: "CreatedEvent",
+            extends: "acme::opts::BaseEvent",
+            "@discriminatorValue": "created",
+            children: [{ "field.string": { name: "name", "@required": true } }],
+          },
+        },
+      ],
+      { databaseKeys: "omit" },
+      `import type { BaseEvent } from "./BaseEvent.codec.js";\nexport const e: BaseEvent = { type: "created", name: "n" };\n`,
+    );
+    try {
+      const mod = await emitted.load("BaseEvent");
+      const decoded = mod.decodeBaseEvent({ seq: 1, type: "created", name: "n" });
+      expect(decoded).toStrictEqual({ ok: true, value: { type: "created", name: "n" } });
+      expect(mod.encodeBaseEvent(decoded.value)).toStrictEqual({ type: "created", name: "n" });
+    } finally {
+      emitted.cleanup();
+    }
+  });
+});
+
+describe("optionalFields: omit", () => {
+  test("leaves absent and null values out of decode, encode, rewrite and key=value text", async () => {
+    const emitted = await emitModules(
+      [
+        {
+          "object.value": {
+            name: "Config",
+            children: [
+              { "field.string": { name: "name", "@required": true } },
+              { "field.string": { name: "description" } },
+              { "field.int": { name: "count" } },
+              { "field.string": { name: "status", "@default": "active" } },
+            ],
+          },
+        },
+        {
+          "object.value": {
+            name: "Flags",
+            children: [{ "field.string": { name: "label" } }, { "field.int": { name: "level", "@default": 0 } }],
+          },
+        },
+      ],
+      { optionalFields: "omit" },
+      `import type { Config } from "./Config.codec.js";\nexport const c: Config = { name: "n", status: "s" };\n`,
+    );
+    try {
+      const config = await emitted.load("Config");
+      const bare = { name: "n", status: "active" };
+      expect(config.decodeConfig({ name: "n", description: null })).toStrictEqual({ ok: true, value: bare });
+      expect(config.encodeConfig(bare)).toStrictEqual(bare);
+      expect(config.rewriteConfig({ name: "n" }, {})).toStrictEqual({ ok: true, value: { name: "n" } });
+      expect(config.parseConfigKeyValue("name=n")).toStrictEqual({ ok: true, value: bare, issues: [] });
+      expect(config.parseConfigKeyValue("name=n\ncount=2").value).toStrictEqual({ ...bare, count: 2 });
+      expect(config.formatConfigKeyValue(bare)).not.toMatch(/description|count/);
+
+      const flags = await emitted.load("Flags");
+      expect(flags.parseFlagsKeyValue("")).toStrictEqual({ ok: true, value: { level: 0 }, issues: [] });
+      expect(flags.parseFlagsKeyValue("label=x").value).toStrictEqual({ label: "x", level: 0 });
+    } finally {
+      emitted.cleanup();
+    }
+  });
+
+  test("applies to nested objects, object arrays and jsonb fields", async () => {
+    const emitted = await emitModules(
+      [
+        {
+          "object.value": {
+            name: "Parent",
+            children: [
+              { "field.string": { name: "id", "@required": true } },
+              { "field.object": { name: "inner", "@objectRef": "Child" } },
+              { "field.object": { name: "children", "@objectRef": "Child", isArray: true } },
+              { "field.string": { name: "payload", "@dbColumnType": "jsonb" } },
+            ],
+          },
+        },
+        {
+          "object.value": {
+            name: "Child",
+            children: [
+              { "field.string": { name: "name", "@required": true } },
+              { "field.string": { name: "note" } },
+            ],
+          },
+        },
+      ],
+      { optionalFields: "omit" },
+      `import type { Parent } from "./Parent.codec.js";\nexport const p: Parent = { id: "a", inner: { name: "n" } };\n`,
+    );
+    try {
+      const mod = await emitted.load("Parent");
+      expect(mod.decodeParent({ id: "a", inner: null, payload: null })).toStrictEqual({ ok: true, value: { id: "a" } });
+      expect(mod.encodeParent({ id: "a" })).toStrictEqual({ id: "a" });
+
+      const full = { id: "a", inner: { name: "i" }, children: [{ name: "c" }], payload: { k: 1 } };
+      const sparse = { ...full, inner: { name: "i", note: null }, children: [{ name: "c", note: null }] };
+      expect(mod.decodeParent(sparse)).toStrictEqual({ ok: true, value: full });
+      expect(mod.encodeParent(full)).toStrictEqual(full);
+    } finally {
+      emitted.cleanup();
+    }
+  });
+});
+
+describe("both options omit: a file without database keys or absent optional fields", () => {
+  const children = [
+    {
+      "object.entity": {
+        name: "Entry",
+        abstract: true,
+        "@discriminator": "kind",
+        children: [
+          { "field.uuid": { name: "id", "@required": true } },
+          { "field.string": { name: "kind", "@required": true } },
+          { "field.string": { name: "title" } },
+          { "identity.primary": { name: "pk", "@fields": ["id"], "@generation": "uuid" } },
+        ],
+      },
+    },
+    {
+      "object.entity": {
+        name: "Noted",
+        extends: "acme::opts::Entry",
+        "@discriminatorValue": "noted",
+        children: [
+          { "field.string": { name: "note" } },
+          { "field.object": { name: "inner", "@objectRef": "Detail" } },
+          { "field.object": { name: "items", "@objectRef": "Detail", isArray: true } },
+          { "field.map": { name: "labels", "@valueType": "string" } },
+          { "field.string": { name: "payload", "@dbColumnType": "jsonb" } },
+        ],
+      },
+    },
+    {
+      "object.entity": {
+        name: "Closed",
+        extends: "acme::opts::Entry",
+        "@discriminatorValue": "closed",
+        children: [{ "field.string": { name: "reason" } }],
+      },
+    },
+    {
+      "object.value": {
+        name: "Detail",
+        children: [{ "field.string": { name: "name", "@required": true } }, { "field.string": { name: "hint" } }],
+      },
+    },
+  ];
+  const opts: RecordCodecFileOptions = { databaseKeys: "omit", optionalFields: "omit" };
+
+  test("decodeLines then encode gives back the same bytes", async () => {
+    const emitted = await emitModules(
+      children,
+      opts,
+      `import type { Entry } from "./Entry.codec.js";
+import { rewriteNoted } from "./Noted.codec.js";
+export const e: Entry = { kind: "closed" };
+// @ts-expect-error an optional member is absent, never undefined
+export const u: Entry = { kind: "closed", title: undefined };
+export const r = rewriteNoted({}, { title: null, note: null, inner: null, items: null, labels: null, payload: null });
+// @ts-expect-error a required member cannot be cleared
+export const k = rewriteNoted({}, { kind: null });
+`,
+    );
+    try {
+      const entry = await emitted.load("Entry");
+      const rt = await import(pathToFileURL(join(emitted.dir, "_codec.ts")).href);
+      const text = [
+        '{"kind":"noted","inner":{"name":"a"},"items":[{"name":"b","hint":"h"},{"name":"c"}],"payload":{"z":1,"a":[null]}}',
+        '{"kind":"noted","title":"t","note":"n","labels":{"k":"v"}}',
+        '{"kind":"closed"}',
+        "",
+      ].join("\n");
+      const read = rt.decodeLines(text, entry.decodeEntry);
+      expect(read.issues).toStrictEqual([]);
+      expect(read.records.map((r: unknown) => `${JSON.stringify(entry.encodeEntry(r))}\n`).join("")).toBe(text);
+      expect(JSON.stringify(entry.encodeEntry({ kind: "noted", payload: null }))).toBe('{"kind":"noted"}');
+    } finally {
+      emitted.cleanup();
+    }
+  });
+
+  test("rewrite takes out a field changed to null and keeps everything else", async () => {
+    const emitted = await emitModules(children, opts, "export {};\n");
+    try {
+      const noted = await emitted.load("Noted");
+      const source = {
+        id: "not-read",
+        kind: "noted",
+        extra: 1,
+        title: "t",
+        note: "n",
+        inner: { name: "a", unknown: true },
+        items: [{ name: "b" }],
+        labels: { k: "v" },
+        payload: { z: 1 },
+      };
+      const cleared = noted.rewriteNoted(source, {
+        title: null,
+        note: null,
+        inner: null,
+        items: null,
+        labels: null,
+        payload: null,
+      });
+      expect(JSON.stringify(cleared.value)).toBe('{"id":"not-read","kind":"noted","extra":1}');
+      expect(JSON.stringify(noted.rewriteNoted(source, {}).value)).toBe(JSON.stringify(source));
+      expect(JSON.stringify(noted.rewriteNoted(source, { note: undefined }).value)).toBe(JSON.stringify(source));
+      expect(JSON.stringify(noted.rewriteNoted(source, { note: "m" }).value)).toBe(
+        JSON.stringify({ ...source, note: "m" }),
+      );
+    } finally {
+      emitted.cleanup();
+    }
+  });
+
+  test("key=value text with a missing optional field formats back to the same bytes", async () => {
+    const emitted = await emitModules(
+      [
+        {
+          "object.value": {
+            name: "Config",
+            children: [
+              { "field.string": { name: "name", "@required": true } },
+              { "field.string": { name: "description" } },
+              { "field.int": { name: "count" } },
+            ],
+          },
+        },
+      ],
+      opts,
+      "export {};\n",
+    );
+    try {
+      const config = await emitted.load("Config");
+      const text = "name=n\ncount=2\n";
+      const parsed = config.parseConfigKeyValue(text);
+      expect(parsed.issues).toStrictEqual([]);
+      expect(config.formatConfigKeyValue(parsed.value)).toBe(text);
+    } finally {
+      emitted.cleanup();
+    }
+  });
+});
+
+test("both options at their default give the golden files unchanged", async () => {
+  for (const [name, opts] of [["fleet-ledger", {}], ["idle-exit", { keys: "snake_case" }]] as const) {
+    const root = await loadMetaJson(readFileSync(join(FIXTURES, name, "meta.json"), "utf8"));
+    const emitted = await emitCodecs(root, { ...opts, databaseKeys: "include", optionalFields: "null" });
+    try {
+      assertMatchesGolden(name, emitted.files);
+    } finally {
+      emitted.cleanup();
+    }
+  }
+});

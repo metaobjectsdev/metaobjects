@@ -7,6 +7,7 @@ import type { ExtStyle } from "./render-context.js";
 import { DEFAULT_OUTPUT_LAYOUT, type OutputLayout, type ResolvedTarget } from "./import-path.js";
 import { generatorRegistry } from "./generator-registry.js";
 import { normalizeTimestampMode } from "./dialect-module.js";
+import { OTHER_LANGUAGES_GENERATORS } from "./port-gaps.generated.js";
 
 /**
  * A config `generators` entry. Either a typed generator (the primary, fully
@@ -496,6 +497,14 @@ export function removedGeneratorMessage(name: string): string | undefined {
 }
 
 /**
+ * What a user is told who asks for a generator only another language ships (ADR-0078);
+ * undefined for any other name. The texts are written from the capability list.
+ */
+export function otherLanguagesGeneratorMessage(name: string): string | undefined {
+  return Object.hasOwn(OTHER_LANGUAGES_GENERATORS, name) ? OTHER_LANGUAGES_GENERATORS[name] : undefined;
+}
+
+/**
  * Materialize the config `generators` array: pass typed generators through
  * untouched and resolve each stable-name string via the {@link generatorRegistry}
  * to its factory result (default options). ADR-0021 #1. Every registered name resolves,
@@ -512,6 +521,8 @@ export function resolveGenerators(specs: readonly GeneratorSpec[]): Generator[] 
     if (removed !== undefined) throw new Error(removed);
     const entry = generatorRegistry[spec];
     if (entry === undefined) {
+      const elsewhere = otherLanguagesGeneratorMessage(spec);
+      if (elsewhere !== undefined) throw new Error(elsewhere);
       const names = Object.values(generatorRegistry).map((e) => e.name).sort();
       throw new Error(`unknown generator "${spec}". Available generators: ${names.join(", ")}.`);
     }

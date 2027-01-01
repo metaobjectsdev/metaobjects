@@ -12,6 +12,13 @@ export const APP_ATTR_SETTINGS = "settings";
 export const STORE_PRODUCT_INFISICAL = "infisical";
 export const STORE_KEY_PROJECT = "project";
 export const STORE_KEY_ENV = "env";
+/** An Infisical store's address, when it is not Infisical's own: your own server, or a relay on the same machine. */
+export const STORE_KEY_URL = "url";
+export const DEFAULT_INFISICAL_URL = "https://app.infisical.com";
+
+/** The store that is a private file of `NAME=value` lines, and the key that says where it is. */
+export const STORE_PRODUCT_ENV_FILE = "env-file";
+export const STORE_KEY_PATH = "path";
 
 export { FIELD_ATTR_SECRET } from "@metaobjectsdev/metadata";
 export const FIELD_ATTR_ENV_NAME = "envName";

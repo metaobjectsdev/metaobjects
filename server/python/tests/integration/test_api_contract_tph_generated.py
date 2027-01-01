@@ -30,6 +30,7 @@ from fastapi.testclient import TestClient
 
 from . import api_contract_assertions
 from .generated_tph_app import build_generated_tph_app
+from tests.proof import prove_scenario
 
 
 def _find_tph_dir(start: Path | None = None) -> Path:
@@ -81,6 +82,7 @@ def test_api_contract_tph_generated_scenario(scenario_name: str, scenario: dict[
     captured: dict[str, str] = {}
     for req in scenario.get("requests", []):
         _run_request(scenario_name, req, captured)
+    prove_scenario(scenario_name, _TPH_DIR / "scenarios", _TPH_DIR / "list-query")
 
 
 def _run_request(scenario_name: str, req: dict[str, Any], captured: dict[str, str]) -> None:

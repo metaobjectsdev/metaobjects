@@ -13,8 +13,8 @@ const KEYWORDS: &[&str] = &[
     "virtual", "where", "while", "yield",
 ];
 
-/// Keywords no `r#` prefix rescues.
-const NO_RAW: &[&str] = &["self", "Self", "super", "crate"];
+/// Keywords no `r#` prefix rescues (and bare `_`, which is a wildcard pattern, not an ident).
+const NO_RAW: &[&str] = &["self", "Self", "super", "crate", "_"];
 
 /// Std types a generated file names unqualified; an object with one of these names makes the
 /// crate spell the std type by its full path instead (see `entity::Types`).
@@ -99,7 +99,7 @@ pub fn field_ident(name: &str) -> String {
     s
 }
 
-/// The identifier of a generated type or enum variant: [`pascal`], with `Self` made
+/// The identifier of a generated type or enum variant: [`pascal`], with `Self` and `_` made
 /// distinct and a leading digit guarded.
 pub fn type_ident(name: &str) -> String {
     let mut s = pascal(name);
@@ -118,7 +118,7 @@ pub fn type_ident(name: &str) -> String {
     if s.chars().next().is_none_or(|c| c.is_ascii_digit()) {
         s.insert(0, '_');
     }
-    if s == "Self" {
+    if s == "Self" || s == "_" {
         s.push('_');
     }
     s

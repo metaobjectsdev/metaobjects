@@ -13,6 +13,7 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadMemory } from "../src/memory.js";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 
 async function project(files: Record<string, string>, fn: (dir: string) => Promise<void>): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), "load-memory-libraries-"));
@@ -61,6 +62,7 @@ describe("loadMemory(repoRoot) loads the libraries the project's config opts int
         expect(root.objects().map((o) => o.resolutionKey())).toContain("metaobjects::iam::User");
       },
     );
+    proveCase("own/libraries-from-config");
   });
 
   test("the library-package guard applies to the config's selection too", async () => {

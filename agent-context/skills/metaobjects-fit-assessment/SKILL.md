@@ -259,8 +259,7 @@ MetaObjects work item: <what is missing, in one line>
   Holds back: nothing | <the surface the app keeps writing by hand until then>
 ```
 
-The human files it at `https://github.com/metaobjectsdev/metaobjects/issues`; you file
-nothing. A generator the project writes is the primary codegen path, not a workaround, so
+Show it to your person. Send it only after their clear yes, by the rule 'When MetaObjects itself is at fault'. A generator the project writes is the primary codegen path, not a workaround, so
 "until it lands" is usually a real plan.
 
 ### P1 — Stack detection + calibration lock-in

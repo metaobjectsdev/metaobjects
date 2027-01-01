@@ -53,6 +53,7 @@ public class ForeignKeyIndexConformanceTests
         Assert.Equal(expected.Keys.OrderBy(k => k, StringComparer.Ordinal), actual.Keys.OrderBy(k => k, StringComparer.Ordinal));
         foreach (var (table, indexes) in expected)
             Assert.Equal(indexes, actual[table]);
+        Proof.Case($"foreign-key-index-conformance/{Path.GetFileNameWithoutExtension(file)}");
     }
 
     public static TheoryData<string, string> DeclaredCases => new()
@@ -88,6 +89,7 @@ public class ForeignKeyIndexConformanceTests
         Assert.Equal(expected.Keys.OrderBy(k => k, StringComparer.Ordinal), actual.Keys.OrderBy(k => k, StringComparer.Ordinal));
         foreach (var (table, indexes) in expected)
             Assert.Equal(indexes, actual[table]);
+        Proof.Case($"foreign-key-index-conformance/{Path.GetFileNameWithoutExtension(file)}");
     }
 
     [Theory]

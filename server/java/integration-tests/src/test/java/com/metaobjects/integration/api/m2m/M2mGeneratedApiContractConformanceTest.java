@@ -1,5 +1,6 @@
 package com.metaobjects.integration.api.m2m;
 
+import com.metaobjects.testsupport.Proof;
 import com.metaobjects.integration.api.m2m.M2mScenarios.M2mRequest;
 import com.metaobjects.integration.api.m2m.M2mScenarios.M2mScenario;
 import com.metaobjects.integration.api.m2m.generated.GeneratedM2mControllerHarness;
@@ -82,6 +83,7 @@ final class M2mGeneratedApiContractConformanceTest {
                 Object parsed = HARNESS.parseBody(res.body());
                 M2mScenarios.assertResponse(scenario.name(), req, res.status(), parsed);
             }
+            Proof.proveFile(Path.of(scenario.sourcePath()));
         });
     }
 }

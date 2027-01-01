@@ -321,7 +321,7 @@ def _render(value: Any, decimal: Callable[[Decimal], str], duration: DurationFor
         return [_render(v, decimal, duration) for v in value]
     dump = getattr(value, "model_dump", None)
     if callable(dump):
-        return _render(dump(), decimal, duration)
+        return _render(dump(by_alias=True), decimal, duration)
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         return _render(
             {f.name: getattr(value, f.name) for f in dataclasses.fields(value)},
@@ -382,7 +382,7 @@ def _drop_hidden(value: Any, hidden: tuple[str, ...]) -> Any:
         return [_drop_hidden(v, hidden) for v in value]
     dump = getattr(value, "model_dump", None)
     if callable(dump):
-        value = dump()
+        value = dump(by_alias=True)
     elif dataclasses.is_dataclass(value) and not isinstance(value, type):
         value = dataclasses.asdict(value)
     elif isinstance(value, Mapping):
@@ -399,7 +399,7 @@ def _shape_members(value: Any, wire: WireOutput) -> Any:
         return [_shape_members(v, wire) for v in value]
     dump = getattr(value, "model_dump", None)
     if callable(dump):
-        value = dump()
+        value = dump(by_alias=True)
     if not isinstance(value, dict):
         return value
     out: dict[str, Any] = {}

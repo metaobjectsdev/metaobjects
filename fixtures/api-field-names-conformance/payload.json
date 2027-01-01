@@ -1,0 +1,52 @@
+{
+  "Item": {
+    "_links": "https://api.example.com/items/1",
+    "item": "primary-item",
+    "from": "sender@example.com",
+    "async": true,
+    "in": "inbox",
+    "is": false,
+    "class": "standard",
+    "type": "message",
+    "match": "exact",
+    "fn": "send",
+    "object": "email",
+    "val": "v1",
+    "default": "fallback",
+    "package": "acme.api"
+  },
+  "Record": {
+    "id": 42,
+    "_links": "https://api.example.com/records/42",
+    "record": "rec-42",
+    "from": "noreply@example.com",
+    "async": false,
+    "in": "archive",
+    "is": true,
+    "class": "priority",
+    "type": "audit",
+    "match": "prefix",
+    "fn": "emit",
+    "object": "event",
+    "val": "v2",
+    "default": "none",
+    "package": "acme.records"
+  },
+  "expectedColumns": {
+    "id": "id",
+    "_links": "_links",
+    "record": "record",
+    "from": "from",
+    "async": "async",
+    "in": "in",
+    "is": "is",
+    "class": "class",
+    "type": "type",
+    "match": "match",
+    "fn": "fn",
+    "object": "object",
+    "val": "val",
+    "default": "default",
+    "package": "package"
+  }
+}

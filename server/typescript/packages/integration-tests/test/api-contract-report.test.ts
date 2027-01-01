@@ -7,6 +7,7 @@
 // reseeded before every test.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { proveFile } from "@metaobjectsdev/conformance/proof";
 import { API_LANES, laneLabel, type ApiLane } from "../src/api-lane.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -122,4 +123,5 @@ async function runScenario(
     assertResponseFull(scenario.name, req, res.status, bodyText, (name) => res.headers.get(name));
     contractCheck(req, res.status, bodyText);
   }
+  proveFile(scenario.sourcePath);
 }

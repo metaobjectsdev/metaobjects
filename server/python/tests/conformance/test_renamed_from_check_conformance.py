@@ -21,6 +21,7 @@ from metaobjects.renames_check import check_renames
 from metaobjects.rules_settings import rules_settings_of
 from metaobjects.wire import attach_wire
 from tests.conformance.conformance_adapter import _PROVIDER_MAP
+from tests.proof import prove_case
 
 #: The one named test provider the corpus may ask for.
 _TEST_PROVIDER = "example-marked-name"
@@ -88,3 +89,4 @@ def test_fixture(name: str, tmp_path: Path) -> None:
         (d["severity"], d["code"], d.get("path", ""), d["message"]) for d in expected["diagnostics"]
     )
     assert actual == wanted
+    prove_case(f"renamed-from-check-conformance/{name}")

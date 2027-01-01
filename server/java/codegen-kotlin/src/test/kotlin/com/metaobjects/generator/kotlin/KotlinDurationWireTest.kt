@@ -17,6 +17,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import com.metaobjects.testsupport.Proof
 
 /**
  * `field.duration` as the Kotlin generators write it. The rule lives in a generated, per-package
@@ -192,6 +193,7 @@ class KotlinDurationWireTest {
         } finally {
             java.util.Locale.setDefault(saved)
         }
+        Proof.proveCase("duration-wire/vectors#wire")
     }
 
     @Test

@@ -33,10 +33,23 @@ It is not a MetaObjects feature, and the scorecard says so.
 You need Docker (Postgres 16, Atlas and oasdiff run as containers), Node.js 20 or newer, `uv`, `git` and
 `python3`. The first run installs both setups' dependencies and pulls three images; later runs reuse them.
 
+Every scenario on both setups, rewriting `SCORECARD.md` (about two minutes):
+
 ```sh
-./run.sh            # every scenario, both setups, rewrites SCORECARD.md (about two minutes)
-./run.sh S1 S6      # chosen scenarios (S0, the control, always runs); prints the scorecard, does not write SCORECARD.md
-./run.sh --keep /tmp/h2h-work   # also keep each scenario's working copy and its .ci-logs/
+./run.sh
+```
+
+Chosen scenarios (S0, the control, always runs). This prints the scorecard and does not write
+`SCORECARD.md`:
+
+```sh
+./run.sh S1 S6
+```
+
+To also keep each scenario's working copy and its `.ci-logs/`:
+
+```sh
+./run.sh --keep /tmp/h2h-work
 ```
 
 Each (setup, scenario) pair gets a throwaway copy of the setup in a fresh git repository: a base commit

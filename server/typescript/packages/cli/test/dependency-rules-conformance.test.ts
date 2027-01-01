@@ -5,6 +5,7 @@
 // runner because the rules gate lives in this package.
 
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -67,6 +68,7 @@ describe("dependency conformance: the rules arm", () => {
       } finally {
         await rm(root, { recursive: true, force: true });
       }
+      proveCase(`dependency-conformance/cases#${c.name}`);
     });
   }
 });

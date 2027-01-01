@@ -9,6 +9,7 @@
 // with the generators it ejected already in the list.
 
 using MetaObjects.Codegen;
+using MetaObjects.Config;
 using MetaObjects.Meta;
 
 namespace MetaObjects.Cli;
@@ -163,6 +164,40 @@ public static class InitCommand
         return true;
     }
 
+    /// <summary>The placeholder model a new metadata folder starts with, and the project-relative
+    /// path it lives at: the canonical empty root — byte-for-byte what `dotnet meta fmt` leaves, so a
+    /// freshly scaffolded project passes `fmt --check` — named as the JVM and Python ports name
+    /// theirs. Written only into a folder `init` is creating; a folder that is already there is the
+    /// project's and is never touched, so a re-run of init changes nothing in it.</summary>
+    public const string MetadataFileRel = "metaobjects/meta.app.json";
+
+    private const string EmptyMetadataJson = "{\n  \"metadata.root\": {}\n}\n";
+
+    /// <summary>The metadata folder to scaffold, or null when the project has named its own:
+    /// `.metaobjects/config.json` declaring `sources` says where the metadata lives, and a project
+    /// pointing somewhere else gets no second `metaobjects/`. A config init cannot read is no reason
+    /// to skip the folder — the next command reports the config, and a project still needs somewhere
+    /// to author.</summary>
+    private static string? MetadataFolderToScaffold(string root)
+    {
+        IReadOnlyList<IReadOnlyDictionary<string, string>> sources;
+        try
+        {
+            sources = NeutralConfig.Read(root, validateNaming: false)?.Sources ?? [];
+        }
+        catch (MetaModelException)
+        {
+            sources = [];
+        }
+        if (sources.Count > 0)
+        {
+            var defaultFull = Path.GetFullPath(Path.Combine(root, NeutralConfig.DefaultMetadataDir));
+            if (!sources.Any(sp => sp.TryGetValue("path", out var p) && Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(root, p))) == defaultFull))
+                return null;
+        }
+        return Path.Combine(root, NeutralConfig.DefaultMetadataDir);
+    }
+
     public static IReadOnlyList<string> Run(string root, bool withDocs = false)
     {
         var csprojPath = Path.Combine(root, "codegen", "Codegen.csproj");
@@ -188,6 +223,13 @@ public static class InitCommand
                 $"{ApiSettings.InitDefaultLimit}/{ApiSettings.InitMaxLimit}, api.unknownFields \"reject\", api.guard \"required\")");
         }
         if (WriteStateIgnore(root)) lines.Add("  wrote .metaobjects/.gitignore");
+        var metadataDir = MetadataFolderToScaffold(root);
+        if (metadataDir is not null && !Directory.Exists(metadataDir))
+        {
+            Directory.CreateDirectory(metadataDir);
+            File.WriteAllText(Path.Combine(metadataDir, Path.GetFileName(MetadataFileRel)), EmptyMetadataJson);
+            lines.Add($"  wrote {MetadataFileRel} (an empty model to author into)");
+        }
         lines.Add("");
         lines.Add(
             "codegen/Generators.cs is the generator list `dotnet meta gen` runs. It declares nothing yet, " +

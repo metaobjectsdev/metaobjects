@@ -19,6 +19,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
+import com.metaobjects.testsupport.Proof;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -97,5 +98,6 @@ public class FmtConformanceTest {
             String reason = skip.get("reason").getAsString();
             assertEquals(name, "overlay".equals(reason), result.overlay);
         }
+        Proof.proveFile(dir);
     }
 }

@@ -21,11 +21,14 @@ it there, in the same change, and keep going:
 | **Java / Kotlin** | Your own generator class. Subclass the reference generator and override the `protected` method that emits the wrong piece; when that piece is `private`, copy the reference generator's source (Apache-2.0) into your own package and edit it. Put the class in a codegen module that the module running `metaobjects:generate` depends on — the plugin loads `<classname>` from that module's compile classpath, and `provided` scope keeps it out of your packaged app — then point `<classname>` at it. Full steps: the Java and Kotlin references. |
 | **C# / Python** | Your owned copy (`dotnet meta eject <name>` / `metaobjects eject <name>`, then edit it), or a generator of your own that replaces the artifact — an `IGenerator` in `codegen/Generators.cs` on C#, a `module:symbol` entry in a target's `generators` on Python — or a template spec. |
 
-Then do **not**:
+To unblock this project, do **not**:
 
-- file an issue against MetaObjects for it, or draft one "for upstream";
-- pin an older MetaObjects release, or wait for a newer one, to get past it;
+- wait on an upstream fix, pin an older MetaObjects release, or wait for a newer one, to get past it;
 - branch, patch, or rebuild a clone of the MetaObjects repository.
+
+Once this project is unblocked, if the defect is in a shipped reference generator or in
+MetaObjects core, you may offer to report it or send a fix by the rule 'When MetaObjects
+itself is at fault' — send nothing without your person's clear yes.
 
 The reference generators emit real code, and you may take a copy of one. They are
 conformance-gated so the copy starts out correct — not so that each project's output

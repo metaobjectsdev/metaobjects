@@ -201,13 +201,19 @@ The edge runtime has no TCP sockets.
 ## 6. Changing what is emitted
 
 Everything above is configuration. When you need different *output* — a different route
-shape, a different form library, an auth wrapper around every handler — take the generator:
+shape, a different form library, an auth wrapper around every handler — take the generator.
+`--list` shows every stock generator, grouped by package:
 
 ```bash
-meta eject --list           # every stock generator, grouped by package
-meta eject routes-hono      # → codegen/generators/routes-hono.ts
-meta eject form             # → codegen/generators/form.ts
-meta eject hooks            # → codegen/generators/hooks.ts
+meta eject --list
+```
+
+Then eject the ones you need — each lands in `codegen/generators/`:
+
+```bash
+meta eject routes-hono
+meta eject form
+meta eject hooks
 ```
 
 `eject` copies the reference template into `codegen/generators/`, prints the exact import

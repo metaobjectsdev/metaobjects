@@ -1,5 +1,6 @@
 // server/typescript/packages/sdk/test/scope-conformance.test.ts
 import { describe, test, expect } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { compileScope, matchesScope, type Scope } from "../src/scope.js";
@@ -24,6 +25,7 @@ describe("scope-conformance corpus", () => {
         expect({ fqn: e.fqn, matches: matchesScope(e.fqn, compiled) })
           .toEqual({ fqn: e.fqn, matches: e.matches });
       }
+      proveCase(`scope-conformance/cases#${c.name}`);
     });
   }
 });

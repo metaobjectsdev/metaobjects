@@ -6,6 +6,9 @@
 //! `@responseRef` resolves against them; the top-level nodes only reference files declare
 //! are the reference nodes. A `template.*` declared only in reference files is refused.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -111,8 +114,9 @@ fn every_case_loads_as_pinned() {
                 }
             }
         };
-        if let Err(why) = verdict {
-            failed.push(format!("{name}: {why}"));
+        match verdict {
+            Ok(()) => proof::prove(&format!("reference-source-conformance/cases#{name}")),
+            Err(why) => failed.push(format!("{name}: {why}")),
         }
     }
     assert!(failed.is_empty(), "cases failed:\n{}", failed.join("\n"));

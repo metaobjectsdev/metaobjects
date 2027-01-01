@@ -15,6 +15,7 @@ public sealed class QueryScenarioTests
         var scenario = ScenarioLoader.LoadQuery(scenarioPath);
         await using var pg = await PostgresContainer.StartAsync();
         await QueryScenarioRunner.RunAsync(scenario, pg);
+        Proof.File(scenarioPath);
     }
 
     public static IEnumerable<object[]> Scenarios() => CorpusPaths.ScenariosFor(ScenarioEngine.Postgres);

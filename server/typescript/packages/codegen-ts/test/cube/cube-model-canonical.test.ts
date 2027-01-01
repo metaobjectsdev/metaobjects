@@ -4,6 +4,7 @@
 // Regenerated in a temp directory here; the committed files change only through the script.
 
 import { describe, expect, test } from "bun:test";
+import { proveCase } from "@metaobjectsdev/conformance/proof";
 import {
   CANONICAL_EXPECTED_DIR,
   CANONICAL_SCRIPT,
@@ -57,5 +58,6 @@ describe("the cube-model canonical golden", () => {
       );
     }
     for (const [path, bytes] of want) expect(got.get(path)).toBe(bytes);
+    proveCase("cube-model/canonical");
   });
 });

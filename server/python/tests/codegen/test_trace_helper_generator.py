@@ -43,6 +43,7 @@ from metaobjects.shared.base_types import (
     TYPE_SOURCE,
     TYPE_TEMPLATE,
 )
+from tests.proof import prove_case
 
 
 # ---------------------------------------------------------------------------
@@ -172,6 +173,7 @@ def test_render_emits_record_fn_and_schema_and_persist() -> None:
     assert "outcome.report.has_lost_required()" in out
     assert "outcome.report.has_malformed_required()" in out
     assert "failed = bool(unusable)" in out
+    prove_case("own/trace-helper")
 
 
 # ---------------------------------------------------------------------------

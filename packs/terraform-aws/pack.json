@@ -1,0 +1,10 @@
+{
+  "id": "metaobjects-terraform-aws",
+  "version": "0.1.0",
+  "stability": "preview",
+  "description": "Terraform for AWS: for each target whose platform's emitter is terraform, one stack per system and environment that looks up the network, load balancer, state bucket and deploy role, and makes the databases, buckets and queues the system's apps share.",
+  "requires": { "metamodel": ">=1.4 <2", "packs": { "metaobjects-delivery": ">=0.2.0 <0.3.0" } },
+  "ports": {
+    "typescript": { "package": "@metaobjectsdev/pack-terraform-aws", "core": ">=1.4.0 <2.0.0", "publish": false }
+  }
+}

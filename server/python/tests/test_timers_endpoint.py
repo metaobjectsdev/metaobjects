@@ -31,6 +31,7 @@ from metaobjects.timers_endpoint import (
     query_timers,
     timers_router,
 )
+from tests.proof import prove_case
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FIXTURE_PATH = REPO_ROOT / "fixtures" / "timers-endpoint-conformance" / "cases.json"
@@ -166,6 +167,7 @@ def test_fastapi_route_matches_every_shared_case_and_404_parity() -> None:
                 f"{name} 404 content-type parity"
             )
             assert res.content == unknown.content, f"{name} 404 body parity"
+            prove_case(f"timers-endpoint-conformance/cases#{name}")
             continue
 
         assert res.headers.get("cache-control") == "no-store", f"{name} cache-control"
@@ -183,6 +185,7 @@ def test_fastapi_route_matches_every_shared_case_and_404_parity() -> None:
             _assert_json_rows(name, expect["envelope"]["rows"], actual_env["rows"])
         if "error" in expect:
             assert res.json() == expect["error"], f"{name} error"
+        prove_case(f"timers-endpoint-conformance/cases#{name}")
 
     # Reading over HTTP never resets counters
     shipment_row = next(r for r in reg.snapshot() if r.name == "acme::parcels::ShipmentView")

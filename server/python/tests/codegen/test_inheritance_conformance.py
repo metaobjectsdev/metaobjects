@@ -12,6 +12,7 @@ import metaobjects.core_types  # noqa: F401  — side-effect: registers attr cla
 from metaobjects import MetaDataLoader
 from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.codegen.generators.entity_model import render_entity_model
+from tests.proof import prove_together
 
 
 _FIXTURE_DIR = Path(__file__).resolve().parents[4] / "fixtures/codegen-conformance/inheritance/input"
@@ -24,6 +25,9 @@ def _by_name() -> dict[str, MetaObject]:
         for o in root.own_children()
         if isinstance(o, MetaObject)
     }
+
+
+_passed = prove_together("codegen-conformance/inheritance", 2)
 
 
 def test_multi_level_chain_subclasses_each_level_with_own_fields() -> None:
@@ -43,6 +47,7 @@ def test_multi_level_chain_subclasses_each_level_with_own_fields() -> None:
     assert "class Product(Auditable):" in product
     assert "sku" in product
     assert "qtyOnHand" in product
+    _passed()
 
 
 def test_concrete_only_declares_its_own_fields_not_inherited_ones() -> None:
@@ -54,3 +59,4 @@ def test_concrete_only_declares_its_own_fields_not_inherited_ones() -> None:
     main = product.split("class ProductCreate")[0]
     for inherited in ("id:", "createdBy:", "updatedBy:"):
         assert inherited not in main, f"Product must inherit, not redeclare, {inherited!r}"
+    _passed()

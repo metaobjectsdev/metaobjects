@@ -28,6 +28,7 @@ from metaobjects.meta.core.object.meta_object import MetaObject
 from metaobjects.shared.base_types import TYPE_OBJECT
 from . import api_contract_assertions
 from .corpus_config import attach_corpus_wire
+from tests.proof import prove_scenario
 
 
 def _find_corpus_root(start: Path | None = None) -> Path:
@@ -175,3 +176,4 @@ def test_append_only_scenario(scenario_name: str, scenario: dict[str, Any]) -> N
             status=response.status_code,
             body=parsed,
         )
+    prove_scenario(scenario_name, _CORPUS / "scenarios")

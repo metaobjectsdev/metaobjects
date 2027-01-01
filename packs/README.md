@@ -6,7 +6,7 @@ that is not part of core, built and versioned as if it were its own repository
 
 **To use one, install it from npm**, for example `npm install --save-dev @metaobjectsdev/pack-compose`. Generating
 needs Node.js on the machine that generates, whatever language your app is written in. For the deployment packs,
-follow [Generate a deployment](../docs/features/deployments.md). `railway` and `files` are `preview`, the others `stable`
+follow [Generate a deployment](../docs/features/deployments.md). `railway`, `files` and `terraform-aws` are `preview`, the others `stable`
 ([Stability labels](../docs/features/stability-labels.md)). The rest of this page is
 for people who work on a pack.
 
@@ -15,10 +15,11 @@ for people who work on a pack.
 | [`config`](config/README.md) | settings groups, `@secret` / `@envName` / `@phase`; `.env.example`, key manifest and `.keys-axi.toml` generators, the last two reading secret stores from `secrets.stores` in `.metaobjects/settings.json` | core | TypeScript |
 | [`delivery`](delivery/README.md) | locations (jurisdiction, region, zone), `environment.stage`, `deployment.system` and `.app`, `provision.resource`, builds, runtime processes, value bindings for platform deployments | core | TypeScript |
 | [`files`](files/README.md) | per-field file wire hints (`@fileKey`, `@fileFormat`, `@fileListFormat`); zero-dependency TypeScript `recordCodecFile()` generator for JSON, JSON Lines, and flat `key=value` files | core | TypeScript |
-| [`railway`](railway/README.md) | no vocabulary; for each Railway project a target names, on a platform whose emitter is `railway-ts`: `railway.ts` (Railway Infrastructure as Code) with its databases, caches and the names contract's variables, secret sync, deploy, doctor and database provisioning scripts, an unexpressed-facts list and a deploy skill; a control script (start, stop, restart, status, logs; pause and resume name what Railway cannot hold; not tried on Railway) | `delivery`, `config` | TypeScript |
+| [`railway`](railway/README.md) | no vocabulary; for each Railway project a target names, on a platform whose emitter is `railway-ts`: `railway.ts` (Railway Infrastructure as Code) with its databases, caches and the names contract's variables, secret sync, deploy, doctor and database provisioning scripts, an unexpressed-facts list and a deploy skill; a control script (start, stop, restart, status, logs; pause and resume name what Railway cannot hold) | `delivery`, `config` | TypeScript |
 | [`compose`](compose/README.md) | no vocabulary; a Docker Compose project per environment, system and target whose platform's emitter is `compose`: PostgreSQL, Valkey and volumes, the apps with the names contract's variables, each process of an app as a service with its command, port, health check, stop time and restart rule, and a provisioning script setting up roles, users and passwords from the grants; a `compose.test.yaml` for a throwaway test environment; a control script (start, stop, restart, pause, resume, status, logs) | `delivery` | TypeScript |
 | [`systemd`](systemd/README.md) | no vocabulary; for each target whose platform's emitter is `systemd`, unit files and timers for its services and jobs and a deploy script per app (release directories, migration, symlink swap, health check, rollback), on a server's system units or a workstation's user units; a `provision.sh` and backup timer per resource kept there (a PostgreSQL database in the host's cluster, a SQLite file, a volume); a control script (start, stop, restart, pause, resume, status, logs) | `delivery` | TypeScript |
 | [`cloudflare`](cloudflare/README.md) | no vocabulary; for each Cloudflare account a target names, on a platform whose emitter is `wrangler`: a `wrangler.jsonc` per Worker with its D1, KV, R2 and queue bindings from the grants and the names contract's variables, Pages projects for static clients, token-scoped deploy, secret sync and doctor scripts, an unexpressed-facts list and a deploy skill; a control script (status, logs, and pause and resume of queue delivery; not tried on Cloudflare) | `delivery`, `config` | TypeScript |
+| [`terraform-aws`](terraform-aws/README.md) | no vocabulary; for each target whose platform's emitter is `terraform`, a Terraform stack per environment and system on AWS: lookups of the network, load balancer, state bucket and deploy role, and the Aurora clusters, S3 buckets and SQS queues the system's apps share; an unexpressed-facts list. No services, jobs or roles yet; never run on a real AWS account; not on npm | `delivery` | TypeScript |
 
 An independent pack is not in the default bundle. A project opts in by naming its provider. It is
 never in `fixtures/registry-conformance/expected-registry.json` and never moves
@@ -83,11 +84,14 @@ native manifest agrees with it.
 
 ## Checks
 
+In order, these regenerate `fixtures/expected-vocabulary.json`, check that it is current and that the pack leaves core
+alone, run `fixtures/conformance/` through the TypeScript port, and do all of that plus typecheck and the pack's tests.
+
 ```
-bun scripts/pack-vocabulary.ts <name> --write   # regenerate fixtures/expected-vocabulary.json
-bun scripts/pack-vocabulary.ts <name>           # the pin is current and the pack leaves core alone
-bun scripts/pack-conformance.ts <name>          # run fixtures/conformance/ through the TypeScript port
-scripts/ci-local.sh --only packs                # all of the above, plus typecheck and the pack's tests
+bun scripts/pack-vocabulary.ts <name> --write
+bun scripts/pack-vocabulary.ts <name>
+bun scripts/pack-conformance.ts <name>
+scripts/ci-local.sh --only packs
 ```
 
 "Leaves core alone" means that composing the pack onto the default bundle changes no row of the

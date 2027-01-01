@@ -16,7 +16,9 @@ Run it once, before an app uses it, and again when its backup schedule changes: 
 1. Creates `~/apps/beacon-development-media/data`, and `~/apps/beacon-development-media/backups`, which only the account reads.
 2. Installs `~/apps/beacon-development-media/backup.sh` and starts `beacon-development-media-backup.timer`, which backs up the directory `~/apps/beacon-development-media/data` at `0 3 * * *` in UTC as a tar archive, and keeps backups for 7 days.
 
+The first command shows when the next backup is due, the second makes one now:
+
 ```bash
 systemctl --user list-timers beacon-development-media-backup.timer
-bash ~/apps/beacon-development-media/backup.sh        # one backup now
+bash ~/apps/beacon-development-media/backup.sh
 ```

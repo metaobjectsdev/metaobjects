@@ -2,6 +2,9 @@
 //! `spec.json` renders byte-exact in all three styles, and a `roundTrip` case's example
 //! reads back through the reply parser with no field malformed or lost.
 
+#[path = "../../test-support/proof.rs"]
+mod proof;
+
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -173,4 +176,8 @@ fn output_prompt_conformance_corpus() {
         })
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    for d in &dirs {
+        let name = d.file_name().unwrap().to_string_lossy();
+        proof::prove(&format!("output-prompt-conformance/{name}"));
+    }
 }

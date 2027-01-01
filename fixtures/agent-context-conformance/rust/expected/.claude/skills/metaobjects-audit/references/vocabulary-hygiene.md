@@ -99,7 +99,9 @@ subtype axis (keep the node protocol- and address-free; variants behind the disc
 type. **Recommendation:** propose a project-registered provider (explicit loader wiring,
 ADR-0023 — never a loosened `strict` free-ride), a `metadata_sketch` of the node, and the
 owned generator that retires the duplication; a second independent consumer needing the
-same concept is a consumer→core promotion candidate (ADR-0011 — file an upstream issue).
+same concept is a consumer→core promotion candidate (ADR-0011 — offer to propose it
+upstream by the rule 'When MetaObjects itself is at fault', sending nothing without your
+person's clear yes).
 **Verdict: VOCAB CANDIDATE (advisory)** — a modeling opportunity, never a failing finding,
 never a tier gate; bias to under-flagging (the >15% false-positive kill criterion applies
 with full force). Full guidance: `docs/features/downstream-metadata-decisions.md`.
