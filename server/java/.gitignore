@@ -6,5 +6,6 @@ derby.log
 .hgtags
 target
 out
+.m2/
 .DS_Store
 *.code-workspace
