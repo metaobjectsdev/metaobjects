@@ -492,6 +492,8 @@ pub fn entity_file(e: &StoredEntity) -> Result<String, GenError> {
             for t in &e.traversals {
                 let call = if t.is_composite() {
                     format!("related_composite(c, &{}, &TABLE", t.target_table)
+                } else if e.discriminator.is_some() {
+                    format!("related_from(c, &{}, &TABLE", t.target_table)
                 } else {
                     format!("related(c, &{}", t.target_table)
                 };

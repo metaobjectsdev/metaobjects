@@ -50,6 +50,7 @@ const STORE_OPS: &[(&str, &str, &str)] = &[
     ("get", "table.model_name", "get"),
     ("get_for_update", "table.model_name", "get"),
     ("related", "target.model_name", "related"),
+    ("related_from", "target.model_name", "related"),
     ("related_composite", "target.model_name", "related"),
     ("list", "table.model_name", "list"),
     ("count", "table.model_name", "count"),
