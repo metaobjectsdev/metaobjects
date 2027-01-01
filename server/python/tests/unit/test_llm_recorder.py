@@ -89,6 +89,19 @@ def test_build_row_carries_values_and_null_defaults() -> None:
     assert row["llmResponse"] == {"greeting": "hello", "score": 7}
 
 
+def test_positional_call_from_1_4_0_keeps_latency_and_finish_reason() -> None:
+    """The 18 fields of 1.4.0, in the order 1.4.0 declared them, all by position."""
+    row = build_llm_call_row(LlmCallInput(
+        "span", "trace", "greeting", "2023-11-14T17:13:20+00:00", {"prompt": "say hi"},
+        "hello", "ok", None, "parent", "session", "you are a greeter", "claude-x", "claude-y",
+        12, 8, 3, 345, "stop",
+    ))
+    assert row["costMinor"] == 3
+    assert row["costMicros"] is None
+    assert row["latencyMs"] == 345
+    assert row["finishReason"] == "stop"
+
+
 def test_null_recorder_is_a_noop() -> None:
     NullLlmCallRecorder().record({"spanId": "x"})  # must not raise
 

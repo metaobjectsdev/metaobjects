@@ -90,9 +90,10 @@ class LlmCallInput:
     input_tokens: int | None = None
     output_tokens: int | None = None
     cost_minor: int | None = None
-    cost_micros: int | None = None
     latency_ms: int | None = None
     finish_reason: str | None = None
+    # New fields go last, so a call that passes values by position keeps its meaning.
+    cost_micros: int | None = None
 
 
 class LlmCallRecorder(Protocol):

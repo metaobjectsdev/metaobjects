@@ -107,6 +107,34 @@ names both. If a new file would take the name of another file, `gen` leaves it o
 **Fix:** commit the new files. Rename one of the two names if `gen` stops. Eject an owned copy of
 either generator again to get the new names.
 
+### Public types with new fields
+
+**Message:** your own code stops compiling: in Rust `missing field` (`E0063`), or `E0061` for the
+function below; in TypeScript `Property '...' is missing in type`.
+
+**Who it concerns:** code that creates one of these values itself, such as a generator of your own or
+a test. Code that only reads them, and generated code, needs no change.
+
+**Fix:**
+
+- **Rust:** add the new field.
+  - `metaobjects::rules_names::RulesNamesOperation` has `api: String`, the full name of the API that
+    declares the operation: `api: "acme::shipping::Shipping".to_string()`.
+  - `metaobjects::rules_names::SystemJobSchedule` has `full_name: String`, the address of the job:
+    `full_name: "acme::shipping::Warehouse.nightlyExport".to_string()`.
+  - `metaobjects_codegen::layers::rules::RulesCrate` has `resources: Vec<SystemResourcesNames>`. Write
+    `resources: Vec::new()` if there are none. The function `crate_of` in the same module takes the
+    resource groups as a new last argument: pass `Vec::new()` if there are none.
+- **Java:** the 1.4.0 constructor of `LlmCallInput` still works; only a record pattern that lists every
+  component needs the new `costMicros`, after `costMinor`.
+- **C#:** nothing, unless your own subclass of `NamesGenerator` takes a `Member` apart by position. Add
+  the new last part, `Doc`.
+- **Kotlin and Python:** nothing. The new fields come last and have a default.
+- **TypeScript:** add the new member. In `@metaobjectsdev/codegen-ts`, `ObjectNames` has `fullName`,
+  `DialectModule` has `extraConfigValue` and `NormalizedMetaobjectsGenConfig` has `splitFormLibrary`.
+  In `@metaobjectsdev/codegen-ts/engine`, `RulesNamesOperation` has `api` and `SystemJobSchedule` has
+  `fullName`. In `@metaobjectsdev/runtime-web`, `MemoryAddressAdapter` has the method `forward()`.
+
 ### Warnings for features your language does not have
 
 **Message:** `... is not available in <language>` or `... is only partly available in <language>`,
