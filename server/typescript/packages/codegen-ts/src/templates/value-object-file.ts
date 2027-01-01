@@ -93,24 +93,22 @@ export function writeValueObjectFile(w: TsWriter, obj: MetaObject, ctx?: RenderC
   if (obj.subType === OBJECT_SUBTYPE_VALUE && !isAbstract(obj)) {
     writeValueObjectConstants(w, obj, ctx ? ctx.valueObjectEmittedName(obj) : undefined);
   }
-  if (tphSubtype) {
+  if (tphSubtype || sourceless) {
     // FR-017 Tier 3: per-subtype filter + sort allowlists, excluding the
     // discriminator (it's pinned by the per-subtype route path, so a client must
     // not filter on it). Included fields are the subtype's own + inherited base
     // filterable fields. Drives the per-subtype REST routes' filter layer. The
     // per-subtype CLIENT filter type is discriminator-excluded too, in lockstep with
     // the allowlist, so a typed `<Sub>Filter` can't express a filter the server would 400.
-    const discField = tphDiscriminatorPin(obj)?.fieldName;
-    writeFilterAllowlist(w, obj, discField, ctx);
-    writeSortAllowlist(w, obj, discField, ctx);
-    writeFilterType(w, obj, discField, ctx?.loadedRoot);
-  }
-  if (sourceless) {
+    // A sourceless entity gets the same allowlists and filter type with no excluded field.
+    // Both allowlists import runtime-ts types, so a contract-only target (runtime: false)
+    // skips them while keeping the pure client `<Name>Filter` type.
+    const discField = tphSubtype ? tphDiscriminatorPin(obj)?.fieldName : undefined;
     if (ctx?.selfTarget.runtime !== false) {
-      writeFilterAllowlist(w, obj, undefined, ctx);
-      writeSortAllowlist(w, obj, undefined, ctx);
+      writeFilterAllowlist(w, obj, discField, ctx);
+      writeSortAllowlist(w, obj, discField, ctx);
     }
-    writeFilterType(w, obj, undefined, ctx?.loadedRoot);
+    writeFilterType(w, obj, discField, ctx?.loadedRoot);
   }
   // A table-backed entity on a contract-only target (runtime: false) renders as its
   // plain shape here, yet the client-side `<Entity>Filter` is a pure type with no
