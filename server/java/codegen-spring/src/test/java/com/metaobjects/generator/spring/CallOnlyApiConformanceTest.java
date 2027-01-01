@@ -13,6 +13,7 @@ import com.metaobjects.loader.FileSource;
 import com.metaobjects.loader.MetaDataLoader;
 import com.metaobjects.loader.MetaDataSource;
 import com.metaobjects.registry.SharedRegistryTestBase;
+import com.metaobjects.testsupport.Proof;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -130,5 +131,6 @@ public class CallOnlyApiConformanceTest extends SharedRegistryTestBase {
                     routes.getWarnings().stream().anyMatch(w -> w.contains(apiKey)));
             }
         }
+        Proof.proveCase("call-only-api-conformance");
     }
 }

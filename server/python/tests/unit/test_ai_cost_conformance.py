@@ -8,9 +8,11 @@ from pathlib import Path
 import pytest
 
 from metaobjects.runtime import LlmCallInput, build_llm_call_row, cost_micros_to_minor
+from tests.proof import prove_together
 
 _CORPUS = Path(__file__).resolve().parents[4] / "fixtures" / "ai-cost-conformance"
 _CASES = json.loads((_CORPUS / "cases.json").read_text(encoding="utf-8"))["cases"]
+_PROVED = prove_together("ai-cost-conformance", len(_CASES))
 
 
 def _base_input(cost_micros: int | None, cost_minor: int | None) -> LlmCallInput:
@@ -35,6 +37,7 @@ def test_ai_cost_conformance(case: dict) -> None:
     if case.get("expectError"):
         with pytest.raises(ValueError):
             build_llm_call_row(inp)
+        _PROVED()
         return
     row = build_llm_call_row(inp)
     expected = case["expect"]
@@ -42,3 +45,4 @@ def test_ai_cost_conformance(case: dict) -> None:
     assert row["costMinor"] == expected["costMinor"]
     if inp_cfg["costMicros"] is not None:
         assert cost_micros_to_minor(inp_cfg["costMicros"]) == expected["costMinor"]
+    _PROVED()

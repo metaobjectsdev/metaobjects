@@ -1,6 +1,6 @@
 # Conformance coverage
 
-The MetaObjects standard ships **63 shared conformance corpora** under
+The MetaObjects standard ships **65 shared conformance corpora** under
 [`fixtures/`](../fixtures/). Every port runs every corpus that is *applicable to
 it* and asserts the same expected behaviour against the same fixtures. **This page
 is the inverse index**: fixture → feature doc, and which language passes what, and it is the
@@ -89,6 +89,8 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/contract-conformance/`](../fixtures/contract-conformance/) (FR-022 — the `contract-schema` and `openapi` generators' golden trees and refusals) | 26 cases (20 trees + 6 errors) |
 | [`fixtures/explorer-conformance/`](../fixtures/explorer-conformance/) (the docs view: a loaded project + the verify payload, manifest and routes in, one `explorer.json` out) | 5 cases (`shop`, `crm`, `groups`, `model-alone`, `quillhaven`) |
 | [`fixtures/timers-endpoint-conformance/`](../fixtures/timers-endpoint-conformance/) (the `GET /timers` read surface of `metaobjects::timers`: constant-time env-var key guard, five filters, compact text, bare JSON and whole JSON envelope, 400/404 refusals) | 35 cases |
+| [`fixtures/call-only-api-conformance/`](../fixtures/call-only-api-conformance/) (call-only imported or library `api.operational` skipped by `service` and `service-routes` with one warning line, while shared contract packages and own APIs keep their routes) | 3 cases |
+| [`fixtures/ai-cost-conformance/`](../fixtures/ai-cost-conformance/) (LLM call trace `costMicros` / `costMinor` reconciliation and integer half-away-from-zero rounding across TypeScript, Python, and Java) | 10 cases |
 
 ## Which language passes what
 
@@ -98,8 +100,10 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | `agent-check-conformance/` | all 43 | all 43 | all 43 | all 43 | all 43 | all 43 |
 | `agent-context-conformance/` | all 6 | all 6 | all 6 | all 6 | all 6 | all 6 |
 | `agent-pages-pointer/` | all 3 | all 3 | all 3 | all 3 | all 3 | all 3 |
+| `ai-cost-conformance/` | all 1 | none | all 1 | none | all 1 | none |
 | `api-contract-conformance/` | all 314 | 251 of 314 | 249 of 314 | 251 of 314 | 248 of 314 | 166 of 314 |
 | `api-field-names-conformance/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
+| `call-only-api-conformance/` | all 1 | all 1 | all 1 | all 1 | all 1 | all 1 |
 | `check-constraint-conformance/` | all 5 | all 5 | none | none | none | none |
 | `codegen-conformance/` | all 8 | all 8 | all 8 | all 8 | all 8 | 2 of 8 |
 | `codegen-noop/` | all 5 | 3 of 5 | 3 of 5 | 3 of 5 | 3 of 5 | 2 of 5 |

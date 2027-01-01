@@ -5,6 +5,7 @@
 // line names the API and why. Every other API (shared contract packages imported by a server, own
 // APIs in models with `system.software`) keeps its routes unchanged. `api-client` keeps all APIs.
 import { describe, expect, test } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -58,6 +59,7 @@ async function loadCase(c: CaseSpec) {
 }
 
 describe("call-only-api-conformance (shared corpus)", () => {
+  const proved = proveTogether("call-only-api-conformance", CORPUS.cases.length);
   for (const c of CORPUS.cases) {
     test(`${c.name}: ${c.description}`, async () => {
       const root = await loadCase(c);
@@ -136,6 +138,7 @@ describe("call-only-api-conformance (shared corpus)", () => {
         if (c.expectedSkippedApis.length === 0) {
           expect(walkWarnings).toEqual([]);
         }
+        proved();
       } finally {
         removeTree(dir);
       }

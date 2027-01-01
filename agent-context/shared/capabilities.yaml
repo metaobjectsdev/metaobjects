@@ -1076,15 +1076,16 @@ rows:
       The other ports render Mustache and refuse a Jinja-only body with
       `ERR_TEMPLATE_ENGINE_UNSUPPORTED`.
   - id: trace-helper
-    capability: Typed LLM call trace helpers
+    capability: Typed LLM call trace helpers and cost recording
     requirements: [promptConstruction]
-    proof: [own/trace-helper]
+    proof: [own/trace-helper, ai-cost-conformance]
     gaps:
       csharp, kotlin, rust:
         state: missing
-        why: 'No function that records a model call is written.'
-        instead: 'Write one small function that saves each call to your trace entity.'
+        why: 'No LLM call recorder or trace-helper function is written.'
+        instead: 'Write one small function that saves each call to your trace entity (summing costMicros for spend totals).'
     generators: [trace-helper]
+    evidence: [fixtures/ai-cost-conformance]
     whenMissing: >-
       A hand-written function that records each LLM call to the project's trace entity is expected
       in a port without the generator; it is not an adopter defect.
@@ -1198,7 +1199,7 @@ rows:
   - id: declared-operation-routes
     capability: Declared commands and queries served by generated routes over a hand-written body
     requirements: [operationCommand, operationQuery, apiOperational, bindingRest]
-    proof: [api-contract-conformance/operations/scenarios/*]
+    proof: [api-contract-conformance/operations/scenarios/*, call-only-api-conformance]
     quiet: 'The first request shows it, and the generated files cannot.'
     gaps:
       rust:
@@ -1211,7 +1212,7 @@ rows:
     section: rules
     types: [operation.command, operation.query, operation.base, api.operational, api.base, binding.rest, binding.base]
     generators: [service, service-routes, service-routes-hono]
-    evidence: [fixtures/api-contract-conformance/operations]
+    evidence: [fixtures/api-contract-conformance/operations, fixtures/call-only-api-conformance]
     aliases: [declared operation, operation shell, command endpoint]
     hunt: |-
       **Declared commands and queries** (`operation.command` / `operation.query` under an

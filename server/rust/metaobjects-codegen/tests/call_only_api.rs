@@ -2,6 +2,8 @@
 //! codegen (`fixtures/call-only-api-conformance/cases.json`).
 
 mod common;
+#[path = "../../test-support/proof.rs"]
+mod proof;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -85,6 +87,7 @@ fn shared_call_only_api_conformance_corpus() {
         actual_skipped.sort();
         assert_eq!(actual_skipped, expected_skipped, "{name}: skipped APIs");
     }
+    proof::prove("call-only-api-conformance");
 }
 
 #[test]

@@ -14,9 +14,11 @@ from metaobjects.codegen.generators.service_generator import service_generator
 from metaobjects.codegen.generators.service_routes_generator import service_routes_generator
 from metaobjects.codegen.operation_walk import call_only_apis_of, packages_of
 from metaobjects.codegen.runner import run_gen
+from tests.proof import prove_together
 
 _CORPUS = Path(__file__).resolve().parents[4] / "fixtures" / "call-only-api-conformance"
 _CASES = json.loads((_CORPUS / "cases.json").read_text(encoding="utf-8"))["cases"]
+_PROVED = prove_together("call-only-api-conformance", len(_CASES))
 
 
 def _load_case(case: dict) -> object:
@@ -65,6 +67,7 @@ def test_call_only_api_conformance(case: dict, tmp_path: Path) -> None:
         assert any(p.endswith("_service_routes.py") for p in service_files)
     for api_key in case["expectedSkippedApis"]:
         assert any(api_key in w for w in res.warnings), res.warnings
+    _PROVED()
 
 
 def test_library_package_api_is_skipped_when_call_only(tmp_path: Path) -> None:

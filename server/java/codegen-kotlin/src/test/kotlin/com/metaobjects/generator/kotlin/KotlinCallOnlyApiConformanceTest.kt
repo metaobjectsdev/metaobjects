@@ -6,6 +6,7 @@ import com.metaobjects.generator.util.GeneratedFileWriter
 import com.metaobjects.generator.util.OperationWalk
 import com.metaobjects.loader.uri.URIHelper
 import com.metaobjects.metadata.ktx.loadUris
+import com.metaobjects.testsupport.Proof
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -85,5 +86,6 @@ class KotlinCallOnlyApiConformanceTest {
                 out.toFile().deleteRecursively()
             }
         }
+        Proof.proveCase("call-only-api-conformance")
     }
 }

@@ -3,6 +3,7 @@
 // buildLlmCallRow() — deriving costMinor when only costMicros is given, preserving legacy
 // costMinor-only callers, and rejecting conflicting values.
 import { describe, expect, test } from "bun:test";
+import { proveTogether } from "@metaobjectsdev/conformance/proof";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,6 +48,7 @@ function baseInput(c: CostCase): LlmCallInput {
 }
 
 describe("ai-cost-conformance (shared corpus)", () => {
+  const proved = proveTogether("ai-cost-conformance", CORPUS.cases.length);
   for (const c of CORPUS.cases) {
     test(`${c.name}: ${c.description}`, () => {
       if (c.expectError) {
@@ -56,6 +58,7 @@ describe("ai-cost-conformance (shared corpus)", () => {
         expect(row.costMicros).toBe(c.expect!.costMicros);
         expect(row.costMinor).toBe(c.expect!.costMinor);
       }
+      proved();
     });
   }
 });

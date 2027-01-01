@@ -10,6 +10,7 @@ import com.metaobjects.object.MetaObject;
 import com.metaobjects.object.value.ValueObject;
 import com.metaobjects.registry.MetaDataLoaderRegistry;
 import com.metaobjects.registry.ServiceRegistryFactory;
+import com.metaobjects.testsupport.Proof;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -114,5 +115,6 @@ public class AiCostConformanceTest {
                 assertEquals(name + ": costMicrosToMinor", expMinor.longValue(), LlmTraceRowBuilder.costMicrosToMinor(costMicros));
             }
         }
+        Proof.proveCase("ai-cost-conformance");
     }
 }

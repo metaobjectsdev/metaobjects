@@ -92,5 +92,6 @@ public class CallOnlyApiConformanceTests
             foreach (var apiKey in expectedSkipped)
                 Assert.Contains(genWarnings, w => w.Contains(apiKey, StringComparison.Ordinal));
         }
+        Proof.Case("call-only-api-conformance");
     }
 }
