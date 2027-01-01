@@ -331,6 +331,24 @@ public final class RestSurfaceGate {
     }
 
     /**
+     * Whether a controller of {@code entity} sends a row with a renamed field: its own, one of its
+     * hierarchy, or one of an object a relationship of them leads to.
+     */
+    public static boolean sendsRenamedRows(MetaObject entity, MetaDataLoader loader) {
+        List<MetaObject> sources = new ArrayList<>(tphSubtypes(entity, loader));
+        sources.add(entity);
+        for (MetaObject source : sources) {
+            if (renames(source)) return true;
+            for (com.metaobjects.relationship.MetaRelationship rel : source.getRelationships()) {
+                MetaObject target = com.metaobjects.loader.References.refTarget(
+                    rel, com.metaobjects.relationship.MetaRelationship.ATTR_OBJECT_REF);
+                if (target != null && (renames(target) || hierarchyRenames(target, loader))) return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * The query words the whole-table route of {@code base} refuses, each with the discriminator
      * values of the subtypes that have it. A word is clear only when it names the same field in
      * every subtype that has it, and the repository, which is asked by model name, can tell that

@@ -209,6 +209,9 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
      * and a reply is written from that DTO ({@code toSubtypeDto} / {@code fromSubtypeDto}).
      */
     protected boolean subtypeRows;
+
+    /** Whether the controller being written sends rows with a renamed field, its own or a relationship target's. */
+    protected boolean renamedRows;
     protected String timerEntity;
     protected boolean timerHasRefusal;
 
@@ -265,6 +268,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
             MetaObject entity = RestSurfaceGate.restShapeOf(declared);
             if (entity == null) continue;
             if (com.metaobjects.generator.util.GeneratorUtil.isAbstract(entity)) continue;
+            renamedRows = RestSurfaceGate.sendsRenamedRows(entity, loader);
             // FR-017 TPH: a subtype is folded into its base's single table + base controller —
             // it emits no standalone controller (it carries no own source.rdb either, so the
             // table guard below also excludes it; this is the explicit, model-driven guard).
@@ -3024,7 +3028,7 @@ public class SpringControllerGenerator extends MultiFileDirectGeneratorBase<Meta
 
     /** #484 — the helpers a controller uses to leave credential fields out of response bodies. */
     protected void writeRedactHelpers(SpringJavaWriter w) {
-        SpringRedaction.writeHelpers(w);
+        SpringRedaction.writeHelpers(w, renamedRows);
     }
 
     /** The {@code SERVER_OWNED_ON_CREATE} constant; nothing, and the create handler keeps its old shape, when none. */

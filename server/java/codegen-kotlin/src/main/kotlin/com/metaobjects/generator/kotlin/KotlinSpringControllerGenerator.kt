@@ -195,6 +195,9 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
     private var timerEntity: String? = null
     private var timerSuffix: String = ""
     private var timerActive = false
+
+    /** Whether the controller being written sends rows with a renamed field, its own or a relationship target's. */
+    private var renamedRows = false
     private var timerHasConstraint = false
 
     private fun timersEnabled(loader: MetaDataLoader): Boolean = loader.root.timersSettings.generate()
@@ -614,6 +617,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
             if ((entity.metaFields + KotlinTphPlan.collectSubtypeFields(entity, loader)).any { it is DurationField }) {
                 durationWirePackages.add(PackageMapping.splitFqn(entity.name).first)
             }
+            renamedRows = RestSurfaceGate.sendsRenamedRows(entity, loader)
             if (RestSurfaceGate.isReadOnly(entity)) {
                 emitReadOnly(entity, outRoot, loader)
                 continue
@@ -652,11 +656,11 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
      * shared `stripCredentials` helper at all (its own [creds], or an M:N target's).
      */
     private fun appendRedactor(w: KotlinWriter, shortName: String, creds: Collection<String>, strips: Boolean) {
-        if (strips) KotlinRedaction.writeStripCredentials(w)
+        if (strips) KotlinRedaction.writeStripCredentials(w, renamedRows)
         if (creds.isEmpty()) return
         w.line("/** GENERATED — the ${shortName} response value with its credential field(s) removed. */")
         w.line("private fun redact${shortName}(mapper: ObjectMapper, row: ${shortName}): Any =")
-        w.indented { w.line("stripCredentials(mapper, row, ${creds.joinToString(", ") { KotlinWriter.str(KotlinNaming.propertyName(it)) }})") }.blank()
+        w.indented { w.line("stripCredentials(mapper, row, ${KotlinRedaction.hiddenArgs(creds, renamedRows)})") }.blank()
     }
 
     /**
@@ -2672,7 +2676,7 @@ open class KotlinSpringControllerGenerator : MultiFileDirectGeneratorBase<MetaOb
         }
         w.close("${if (wireObj == null) ")" else "))"}${if (creds.isNotEmpty()) "," else ""}")
         if (creds.isNotEmpty()) {
-            w.line("${creds.joinToString(", ") { KotlinWriter.str(KotlinNaming.propertyName(it)) }},").close(")")
+            w.line("${KotlinRedaction.hiddenArgs(creds, renamedRows)},").close(")")
         }
         w.close("}")
         w.line("if (requestedLimit == null && rows.size > ${maxLimit}L) return@transaction ResponseEntity.badRequest().body(${limitTooLargeBodyExpr(maxLimit)})")

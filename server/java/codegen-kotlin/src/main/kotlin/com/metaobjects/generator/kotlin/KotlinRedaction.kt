@@ -13,6 +13,10 @@ import com.metaobjects.generator.kotlin.writer.KotlinWriter
  */
 object KotlinRedaction {
 
+    /** The `stripCredentials` arguments that name [hidden]; by property name when the file's rows are [renamed]. */
+    fun hiddenArgs(hidden: Collection<String>, renamed: Boolean): String =
+        hidden.joinToString(", ") { KotlinWriter.str(if (renamed) KotlinNaming.propertyName(it) else it) }
+
     /**
      * #484: the file-private helper every redaction goes through. The data class carries no wire annotation
      * for a credential, so its JSON key is whatever the host's ObjectMapper makes of the property: a naming
@@ -22,7 +26,17 @@ object KotlinRedaction {
      * contract has no property for) refuses the response (throws, 500) instead of sending it unstripped.
      * As a second line of defence any key spelling a credential ignoring case, `_` and `-` is removed too.
      */
-    fun writeStripCredentials(w: KotlinWriter) {
+    fun writeStripCredentials(w: KotlinWriter) = writeStripCredentials(w, false)
+
+    /**
+     * [writeStripCredentials] for a file that sends rows with a renamed field when [renamed]: another property's
+     * JSON name can then spell a credential's model name, so the second line of defence compares with the
+     * credential's own JSON names.
+     */
+    fun writeStripCredentials(w: KotlinWriter, renamed: Boolean) {
+        val read = "credentialWireKeys.computeIfAbsent(Triple(mapper, row.javaClass, hidden.toList())) { credentialKeysOf(mapper, row.javaClass, hidden) }"
+        val remove = if (renamed) "val wireKeys = $read" else "node.remove($read)"
+        val spelled = if (renamed) "wireKeys" else "hidden"
         w.text(
             """
             /** GENERATED — #484: the wire keys of each row class's credentials, read once from the mapper's contract. */
@@ -35,9 +49,8 @@ object KotlinRedaction {
              */
             private fun stripCredentials(mapper: ObjectMapper, row: Any, vararg hidden: String): com.fasterxml.jackson.databind.node.ObjectNode {
                 val node = mapper.valueToTree<com.fasterxml.jackson.databind.node.ObjectNode>(row)
-                val wireKeys = credentialWireKeys.computeIfAbsent(Triple(mapper, row.javaClass, hidden.toList())) { credentialKeysOf(mapper, row.javaClass, hidden) }
-                node.remove(wireKeys)
-                val spelled = wireKeys.map { normalizedKey(it) }.toSet()
+                $remove
+                val spelled = $spelled.map { normalizedKey(it) }.toSet()
                 node.remove(node.fieldNames().asSequence().filter { normalizedKey(it) in spelled }.toList())
                 return node
             }

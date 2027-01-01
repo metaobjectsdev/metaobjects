@@ -24,6 +24,7 @@ import com.metaobjects.field.MetaField
 import com.metaobjects.generator.FileEmittingGenerator
 import com.metaobjects.generator.FileEmittingGenerator.EmittedFile
 import com.metaobjects.generator.util.OperationWalk
+import com.metaobjects.generator.util.RestSurfaceGate
 import com.metaobjects.generator.util.SentSecrets
 import com.metaobjects.generator.util.TenancyRefusal
 import com.metaobjects.generator.util.OperationWalk.Operation
@@ -55,6 +56,9 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
         get() = Fr019SharedEnum.ProvidedEnumConfig.fromArgs(args)
 
     private var currentLoader: MetaDataLoader? = null
+
+    /** Whether an operation of the package being written answers rows with a renamed field. */
+    private var renamedRows = false
 
     override fun generate(loader: MetaDataLoader): List<EmittedFile> {
         TenancyRefusal.refuseDataAccess(this, loader)
@@ -103,7 +107,8 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
         if (params) w.use("org.springframework.web.bind.annotation.RequestParam")
         if (bodies) w.use("org.springframework.web.bind.annotation.RequestBody")
 
-        if (pkg.operations().any { hiddenOf(it).isNotEmpty() }) KotlinRedaction.writeStripCredentials(w)
+        renamedRows = pkg.operations().any { hiddenOf(it).isNotEmpty() && RestSurfaceGate.sendsRenamedRows(it.output(), it.output().loader) }
+        if (pkg.operations().any { hiddenOf(it).isNotEmpty() }) KotlinRedaction.writeStripCredentials(w, renamedRows)
 
         val label = if (pkg.pkg().isEmpty()) "the model's root package" else "package ${pkg.pkg()}"
         w.doc(
@@ -140,6 +145,21 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
                 writeRoute(w, op, providedInputStems)
             }
             w.blank()
+            val renamedInput = pkg.operations().any { op -> op.input()?.let { RestSurfaceGate.renames(it) } == true }
+            val modelProperty = "if (name == \"class\") \"class_\" else if (name.all { it == '_' }) \"field_\" else name"
+            val propertyOf = if (renamedInput) "propertyOf(type, name)" else modelProperty
+            if (renamedInput) {
+                w.text(
+                    """
+                    /** The property of [type] that the JSON member [name] fills. */
+                    private fun propertyOf(type: Class<*>, name: String): String =
+                        objectMapper.deserializationConfig.introspect(objectMapper.constructType(type))
+                            .findProperties().firstOrNull { it.name == name }?.let { it.field?.name ?: it.internalName }
+                            ?: $modelProperty
+                    """
+                )
+                w.blank()
+            }
             w.text(
                 """
                 /** The JSON body as an object to fill; no body reads as `{}`. */
@@ -159,15 +179,13 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
                         objectMapper.treeToValue(given, type)
                     } catch (e: Exception) {
                         val issues = MetaValidationIssues.Collector()
-                        val propsByWire = objectMapper.deserializationConfig.introspect(objectMapper.constructType(type))
-                            .findProperties().associate { it.name to (it.field?.name ?: it.internalName) }
                         for (name in known) {
                             val node = given.get(name)
                             if (node == null || node.isNull) {
                                 if (name in required) issues.add("invalid_type", listOf(name), "field '" + name + "' is required")
                                 continue
                             }
-                            val property = propsByWire[name] ?: if (name == "class") "class_" else if (name.all { it == '_' }) "field_" else name
+                            val property = $propertyOf
                             val member = objectMapper.typeFactory.constructType(type.getDeclaredField(property).genericType)
                             val value: Any? = issues.bind(name) { objectMapper.readValue<Any?>(objectMapper.treeAsTokens(node), member) }
                             if (value != null) issues.addAt(validator.validateValue(type, property, value), name)
@@ -300,7 +318,7 @@ open class KotlinServiceRoutesGenerator : FileEmittingGenerator() {
             val hidden = hiddenOf(op)
             SentSecrets.refuse("operation \"${op.name()}\"", rowsOf(op), credentialsOf(op)) { true }
             val wireObj = wireObjectOf(op)
-            val names = hidden.joinToString(", ") { KotlinWriter.str(KotlinNaming.propertyName(it)) }
+            val names = KotlinRedaction.hiddenArgs(hidden, renamedRows)
             w.line(
                 when {
                     wireObj != null && op.many() -> "return ResponseEntity.ok($call.map { $wireObj.of(it) })"

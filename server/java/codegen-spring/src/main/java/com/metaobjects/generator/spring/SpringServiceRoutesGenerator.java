@@ -11,6 +11,7 @@ import com.metaobjects.generator.spring.SpringNaming;
 import com.metaobjects.generator.spring.SpringTypeMapper;
 import com.metaobjects.generator.util.OperationWalk;
 import com.metaobjects.generator.util.OperationWalk.Operation;
+import com.metaobjects.generator.util.RestSurfaceGate;
 import com.metaobjects.generator.util.TenancyRefusal;
 import com.metaobjects.generator.writer.CodeWriter;
 import com.metaobjects.loader.MetaDataLoader;
@@ -170,7 +171,10 @@ public class SpringServiceRoutesGenerator extends FileEmittingGenerator {
                 writeRoute(w, op, providedInputStems);
             }
             w.blank();
-            if (redacts) SpringRedaction.writeHelpers(w);
+            if (redacts) {
+                SpringRedaction.writeHelpers(w, pkg.operations().stream().anyMatch(op ->
+                    !hiddenOf(op).isEmpty() && RestSurfaceGate.sendsRenamedRows(op.output(), op.output().getLoader())));
+            }
             writeHelpers(w);
             SpringGeneratorSupport.writeProvidedVoDirectValidators(w, providedInputs, providedInputStems);
         }

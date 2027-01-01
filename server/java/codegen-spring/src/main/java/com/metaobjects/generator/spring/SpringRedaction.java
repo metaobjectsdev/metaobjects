@@ -73,23 +73,47 @@ public final class SpringRedaction {
      * {@code _} and {@code -} is removed too.
      */
     public static void writeHelpers(SpringJavaWriter w) {
+        writeHelpers(w, false);
+    }
+
+    /**
+     * {@link #writeHelpers(SpringJavaWriter)} for a class that sends rows with a renamed field when
+     * {@code renamed}: another member's JSON name can then spell a credential's model name, so the
+     * second line of defence compares with the credential's own JSON names.
+     */
+    public static void writeHelpers(SpringJavaWriter w, boolean renamed) {
         w.text("""
             /** #484: the wire keys of each row class's credentials, read once from objectMapper's contract. */
             private final java.util.Map<List<Object>, java.util.Set<String>> credentialWireKeys = new java.util.concurrent.ConcurrentHashMap<>();
 
-            private Object redact(Object row, String... hidden) {
-                com.fasterxml.jackson.databind.node.ObjectNode node = objectMapper.valueToTree(row);
-                java.util.Set<String> wireKeys = credentialWireKeys.computeIfAbsent(
-                        List.of(row.getClass(), List.of(hidden)), k -> credentialKeysOf(row.getClass(), hidden));
-                node.remove(wireKeys);
-                java.util.Set<String> spelled = new java.util.HashSet<>();
-                for (String k : wireKeys) spelled.add(normalizedKey(k));
+            """);
+        try (com.metaobjects.generator.writer.CodeWriter.Block b = w.block("private Object redact(Object row, String... hidden) {")) {
+            w.line("com.fasterxml.jackson.databind.node.ObjectNode node = objectMapper.valueToTree(row);");
+            if (renamed) {
+                w.text("""
+                    java.util.Set<String> wireKeys = credentialWireKeys.computeIfAbsent(
+                            List.of(row.getClass(), List.of(hidden)), k -> credentialKeysOf(row.getClass(), hidden));
+                    node.remove(wireKeys);
+                    java.util.Set<String> spelled = new java.util.HashSet<>();
+                    for (String k : wireKeys) spelled.add(normalizedKey(k));
+                    """);
+            } else {
+                w.text("""
+                    node.remove(credentialWireKeys.computeIfAbsent(
+                            List.of(row.getClass(), List.of(hidden)), k -> credentialKeysOf(row.getClass(), hidden)));
+                    java.util.Set<String> spelled = new java.util.HashSet<>();
+                    for (String h : hidden) spelled.add(normalizedKey(h));
+                    """);
+            }
+            w.text("""
                 List<String> stray = new java.util.ArrayList<>();
                 node.fieldNames().forEachRemaining(k -> { if (spelled.contains(normalizedKey(k))) stray.add(k); });
                 node.remove(stray);
                 return node;
-            }
-
+                """);
+        }
+        w.blank();
+        w.text("""
             private List<Object> redactAll(List<?> rows, String... hidden) {
                 List<Object> out = new java.util.ArrayList<>(rows.size());
                 for (Object row : rows) out.add(redact(row, hidden));
