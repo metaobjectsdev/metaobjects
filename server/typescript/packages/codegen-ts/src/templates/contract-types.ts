@@ -1,7 +1,7 @@
 // The contract types layer (ADR-0067 §1, layer 1): the shapes a caller and a service exchange,
 // with no persistence mapping in them. Three kinds of module:
 //
-//   - `<Object>.contract.ts` — an entity's read shape (interface), its create and update schemas
+//   - `<Object>.contract.ts` — an entity's read shape, its create and update schemas
 //     with their validation, and the typed create and patch inputs; a projection's read shape;
 //   - `errors.contract.ts` — the wire error bodies of the REST contract and the enforcing shell;
 //   - `<pkg>/operations.contract.ts` — each declared operation's input, output and errors.
@@ -15,7 +15,8 @@ import { GENERATED_EDIT_NOTE, GENERATED_HEADER } from "../constants.js";
 import type { RenderContext } from "../render-context.js";
 import { toPascalCase } from "../naming.js";
 import { isProjection } from "../projection/projection-detector.js";
-import { writeEnumTypeAliases } from "./inferred-types.js";
+import { isSourcelessEntity } from "../source-detect.js";
+import { writeEnumTypeAliases, writeValueObjectInterface } from "./inferred-types.js";
 import {
   primaryIdentityFieldNames,
   writeOperationProvidedInputSchema,
@@ -37,6 +38,7 @@ const union = (values: readonly string[]): string => values.map(str).join(" | ")
  * The text of `<Object>.contract.ts`. An entity gets its three shapes: the read schema and type (a
  * row as the store returns it: the key and every NOT NULL column present, a nullable one `null`),
  * the create and update schemas with their validation, and the typed create and patch inputs. A
+ * keyed sourceless entity's read shape is the value-object interface, with no read schema. A
  * projection gets its read schema and type. Every section is one the entity file already renders,
  * printed the way the entity file is printed, so a field reads and validates the same in both.
  */
@@ -47,12 +49,12 @@ export function renderObjectContract(obj: MetaObject, ctx: RenderContext): strin
     `// ${GENERATED_HEADER} — ${GENERATED_EDIT_NOTE}`,
     `// Source metadata: ${name} (${obj.fqn()}) — contract types, no persistence mapping`,
   );
-  const z = w.use("z", "zod");
   const pkg = effectivePackage(obj);
   const subtypes = tphConcreteSubtypes(obj, ctx.loadedRoot);
   if (subtypes.length > 0) {
     // A TPH base: a row is one of its subtypes, told apart by the discriminator.
     // A subtype shares its base's table, so it shares its base's package and directory.
+    const z = w.use("z", "zod");
     const from = (s: MetaObject) => withExtIfRelative(`./${s.name}${CONTRACT_FILE_SUFFIX.replace(/\.ts$/, "")}`, ctx.extStyle);
     const schemas = subtypes.map((s) => w.use(`${s.name}Schema`, from(s)));
     const types = subtypes.map((s) => w.useType(s.name, from(s)));
@@ -60,9 +62,16 @@ export function renderObjectContract(obj: MetaObject, ctx: RenderContext): strin
     w.line(`export type ${name} = ${types.join(" | ")};`);
   } else if (isTphSubtype(obj)) {
     // A TPH subtype: the discriminator pinned, and a column only some subtypes have nullable.
+    const z = w.use("z", "zod");
     writeTphSubtypeReadSchema(w, obj, ctx);
     w.line(`export type ${name} = ${z}.infer<typeof ${name}Schema>;`);
+  } else if (isSourcelessEntity(obj)) {
+    // A sourceless entity (primary identity, no source.rdb): no SQL row shape, so emit the
+    // value-object interface (matching value-object-file.ts) plus its create and update
+    // schemas below.
+    writeValueObjectInterface(w, obj, ctx);
   } else {
+    const z = w.use("z", "zod");
     writeViewReadZodObject(
       w,
       obj.fields(),

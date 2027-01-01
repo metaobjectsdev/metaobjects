@@ -337,7 +337,9 @@ models](../features/adopting-existing-models.md) generates beside them and prove
 before you switch a call site.
 
 A model of only value objects and sourceless projections needs no `dialect`. A sourceless
-object generates its type and nothing else: no table, no migration, no routes. See
+object generates its type and nothing else: no table, no migration, no routes. A sourceless entity
+with a primary identity also gets its contract module, and the API client calls it when an operation
+targets it. See
 [Own your codegen](../features/own-your-codegen.md) for ejecting a generator, and the
 [fit assessment](https://metaobjects.dev/assess.md) for deciding which pieces to adopt.
 [A small app with no database](../recipes/small-app-file-store.md) shows the whole of it
@@ -1278,7 +1280,8 @@ checks. See [Business rules](../features/business-rules.md#the-names-layer-types
 ### `*.contract.ts` — the contract types, with no persistence mapping
 
 `contractTypes()` (stable name `contract-types`) is the second rules layer of ADR-0067. It writes
-`<Entity>.contract.ts` (read, create and update shapes, as Zod schemas and their types),
+`<Entity>.contract.ts` (read, create and update shapes, as Zod schemas and their types; a keyed
+sourceless entity's read shape is an interface with no schema),
 `<Projection>.contract.ts` (the read shape), the value modules they reach (the entity generator's,
 byte for byte), `<pkg path>/operations.contract.ts` per package that declares operations (each
 operation's input, output and errors) and `errors.contract.ts` (the wire error bodies). Every module

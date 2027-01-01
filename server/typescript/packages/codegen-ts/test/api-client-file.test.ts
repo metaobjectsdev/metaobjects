@@ -37,8 +37,13 @@ async function load(pkg: string, children: unknown[]): Promise<MetaRoot> {
   return result.root;
 }
 
-/** The files `generators` write for `root`, by path under the target. */
-async function gen(root: MetaRoot, generators: Generator[], layout: OutputLayout = "package", apiPrefix = "/api"): Promise<Record<string, string>> {
+/** The files `generators` write for `root`, by path under the target, plus any run warnings. */
+async function genWithWarnings(
+  root: MetaRoot,
+  generators: Generator[],
+  layout: OutputLayout = "package",
+  apiPrefix = "/api",
+): Promise<{ files: Record<string, string>; warnings: readonly string[] }> {
   const dir = makeScratchDir("api-client-");
   try {
     const r = await runGen({
@@ -48,10 +53,16 @@ async function gen(root: MetaRoot, generators: Generator[], layout: OutputLayout
       dryRun: true,
     });
     const out = join(dir, "gen");
-    return Object.fromEntries([...(r.rendered ?? new Map<string, string>())].map(([path, content]) => [path.slice(out.length + 1), content]));
+    const files = Object.fromEntries([...(r.rendered ?? new Map<string, string>())].map(([path, content]) => [path.slice(out.length + 1), content]));
+    return { files, warnings: r.warnings };
   } finally {
     removeTree(dir);
   }
+}
+
+/** The files `generators` write for `root`, by path under the target. */
+async function gen(root: MetaRoot, generators: Generator[], layout: OutputLayout = "package", apiPrefix = "/api"): Promise<Record<string, string>> {
+  return (await genWithWarnings(root, generators, layout, apiPrefix)).files;
 }
 
 const clients = (files: Record<string, string>) => Object.keys(files).filter((p) => p.includes("client/")).sort();
@@ -368,4 +379,309 @@ test("the client runs beside the service tier and changes none of its files", as
   const withClient = await gen(root, [...tier, apiClientFile()]);
   for (const [path, content] of Object.entries(without)) expect(withClient[path]).toBe(content);
   expect(clients(withClient)).toEqual(["acme/notes/client/NotesClient.ts"]);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Sourceless entity targets (entity with a key and no table) and non-silent skips.
+// ---------------------------------------------------------------------------------------------
+
+const SOURCELESS_MAIL_MODEL = [
+  {
+    "object.value": {
+      name: "EmailMeta",
+      children: [{ "field.string": { name: "providerId" } }],
+    },
+  },
+  {
+    "object.entity": {
+      name: "Email",
+      children: [
+        { "field.string": { name: "email_id" } },
+        { "field.string": { name: "to", "@required": true } },
+        { "field.string": { name: "subject" } },
+        { "field.object": { name: "meta", "@objectRef": "EmailMeta" } },
+        { "identity.primary": { name: "pk", "@fields": ["email_id"] } },
+      ],
+    },
+  },
+  {
+    "object.value": {
+      name: "SendEmailInput",
+      children: [
+        { "field.string": { name: "to", "@required": true } },
+        { "field.string": { name: "subject", "@required": true } },
+      ],
+    },
+  },
+  {
+    "object.value": {
+      name: "CancelEmailInput",
+      children: [
+        { "field.string": { name: "emailId", extends: "Email.email_id" } },
+        { "field.string": { name: "reason" } },
+      ],
+    },
+  },
+  {
+    "api.operational": {
+      name: "MailApi",
+      children: [
+        {
+          "operation.query": {
+            name: "getEmail",
+            "@outputRef": "Email",
+            "@public": true,
+            children: [{ "binding.rest": { name: "http", "@method": "GET", "@path": "/emails/{email_id}" } }],
+          },
+        },
+        {
+          "operation.query": {
+            name: "listEmails",
+            "@outputRef": "Email",
+            "@many": true,
+            "@public": true,
+            children: [{ "binding.rest": { name: "http", "@method": "GET", "@path": "/emails" } }],
+          },
+        },
+        {
+          "operation.command": {
+            name: "sendEmail",
+            "@inputRef": "SendEmailInput",
+            "@outputRef": "Email",
+            "@errors": ["invalid_recipient"],
+            "@public": true,
+            children: [{ "binding.rest": { name: "http", "@method": "POST", "@path": "/emails" } }],
+          },
+        },
+        {
+          "operation.command": {
+            name: "cancelEmail",
+            "@inputRef": "CancelEmailInput",
+            "@outputRef": "Email",
+            "@errors": ["already_sent"],
+            "@public": true,
+            children: [{ "binding.rest": { name: "http", "@method": "POST", "@path": "/emails/{email_id}/cancel" } }],
+          },
+        },
+      ],
+    },
+  },
+];
+
+describe("api-client — entity with a key and no table", () => {
+  test("writes the client and its contracts, with zero warnings, and the reference twin matches", async () => {
+    const root = await load("acme::mail", SOURCELESS_MAIL_MODEL);
+    expect(apiClientsOf(root).map((c) => [c.name, c.operations.map((o) => o.name)])).toEqual([
+      ["MailApi", ["getEmail", "listEmails", "sendEmail", "cancelEmail"]],
+    ]);
+
+    for (const layout of ["flat", "package"] as const) {
+      const { files, warnings } = await genWithWarnings(root, [contractTypes(), apiClientFile()], layout);
+      expect(warnings).toEqual([]);
+      expect(clients(files)).toEqual(["acme/mail/client/MailApiClient.ts"]);
+      const clientText = files["acme/mail/client/MailApiClient.ts"]!;
+      expect(clientText).toContain("getEmail(id: number | string, opts?: MailApiClientCallOptions): Promise<MailApiClientResult<GetEmailOutput, GetEmailError>>;");
+      expect(clientText).toContain("call(\"GET\", `/api/emails/${encodeURIComponent(String(id))}`, undefined, undefined, opts)");
+      expect(clientText).toContain("listEmails(query?: MailApiClientListQuery, opts?: MailApiClientCallOptions): Promise<MailApiClientResult<ListEmailsOutput, ListEmailsError>>;");
+      expect(clientText).toContain("sendEmail(input: SendEmailInput, opts?: MailApiClientCallOptions): Promise<MailApiClientResult<Email, SendEmailError>>;");
+      expect(clientText).toContain('cancelEmail(id: number | string, input: Omit<CancelEmailInput, "emailId">, opts?: MailApiClientCallOptions): Promise<MailApiClientResult<Email, CancelEmailError>>;');
+      const owned = await gen(root, [contractTypes(), refApiClientFile()], layout);
+      expect(owned).toEqual(files);
+    }
+  });
+
+  for (const layout of ["flat", "package"] as const) {
+    for (const [profile, options] of PROFILES) {
+      test(`${layout} [${profile}]: client and contract types for a sourceless entity compile with zero diagnostics`, async () => {
+        const root = await load("acme::mail", SOURCELESS_MAIL_MODEL);
+        const dir = mkdtempSync(join(import.meta.dir, `tmp-api-client-sourceless-${layout}-`));
+        try {
+          await runGen({
+            config: defineConfig({ outDir: dir, extStyle: "js", dialect: "postgres", outputLayout: layout, apiPrefix: "/api", generators: [contractTypes(), apiClientFile()] }),
+            metadata: root,
+            projectRoot: dir,
+          });
+          const files = emittedTs(dir);
+          const rel = files.map((f) => f.slice(dir.length + 1).split("\\").join("/"));
+          expect(rel).toContain("acme/mail/client/MailApiClient.ts");
+          writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module" }));
+          const program = ts.createProgram(files, { ...options, noEmit: true });
+          const diagnostics = ts.getPreEmitDiagnostics(program).map((d) => {
+            const where = d.file && d.start !== undefined ? `${d.file.fileName.slice(dir.length + 1)}:${d.file.getLineAndCharacterOfPosition(d.start).line + 1} ` : "";
+            return `${where}${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`;
+          });
+          expect(diagnostics).toEqual([]);
+        } finally {
+          removeTree(dir);
+        }
+      });
+    }
+  }
+
+  test("running beside service and service-routes does not emit broken service files for the sourceless entity", async () => {
+    const root = await load("acme::mail", SOURCELESS_MAIL_MODEL);
+    const { files, warnings } = await genWithWarnings(root, [entityFile(), contractTypes(), serviceFile(), serviceRoutesFile(), apiClientFile()]);
+    expect(warnings.filter((w) => w.startsWith("api-client:") || w.startsWith("contract-types:"))).toEqual([]);
+    expect(clients(files)).toEqual(["acme/mail/client/MailApiClient.ts"]);
+    expect(Object.keys(files).filter((p) => p.includes("/service/") || p.includes("/transport/"))).toEqual([]);
+  });
+
+  test("the generated client for a sourceless entity calls the routes at runtime", async () => {
+    const dir = mkdtempSync(join(import.meta.dir, "tmp-api-client-sourceless-run-"));
+    try {
+      const root = await load("acme::mail", SOURCELESS_MAIL_MODEL);
+      const files = await gen(root, [contractTypes(), apiClientFile()]);
+      const target = join(dir, "client.ts");
+      writeFileSync(target, files["acme/mail/client/MailApiClient.ts"]!);
+      const mod = (await import(pathToFileURL(target).href)) as Record<string, (...args: unknown[]) => unknown>;
+      const seen: Seen[] = [];
+      const client = mod.createMailApiClient!({
+        baseUrl: "https://mail.example",
+        fetch: stubFetch({ status: 200, body: '{"email_id":"em-1","to":"a@b.example","subject":"hi","meta":null}' }, seen),
+      }) as AnyClient;
+      const got = await client.getEmail!("em-1");
+      expect(got).toEqual({ ok: true, status: 200, value: { email_id: "em-1", to: "a@b.example", subject: "hi", meta: null } });
+      expect(seen[0]).toMatchObject({ url: "https://mail.example/api/emails/em-1", method: "GET" });
+    } finally {
+      removeTree(dir);
+    }
+  });
+});
+
+describe("api-client — never silent when an operation cannot get a client", () => {
+  test("warns with API, operation and reason when a target entity has a composite primary key", async () => {
+    const root = await load("acme::comp", [
+      {
+        "object.entity": {
+          name: "TenantItem",
+          children: [
+            { "field.string": { name: "tenantId" } },
+            { "field.string": { name: "code" } },
+            { "identity.primary": { name: "pk", "@fields": ["tenantId", "code"] } },
+          ],
+        },
+      },
+      {
+        "api.operational": {
+          name: "ItemApi",
+          children: [
+            {
+              "operation.query": {
+                name: "getItem",
+                "@outputRef": "TenantItem",
+                "@public": true,
+                children: [{ "binding.rest": { name: "http", "@method": "GET", "@path": "/items/{tenantId}/{code}" } }],
+              },
+            },
+          ],
+        },
+      },
+    ]);
+    const { files, warnings } = await genWithWarnings(root, [contractTypes(), apiClientFile()]);
+    expect(clients(files)).toEqual([]);
+    expect(warnings.some((w) => w.includes("api-client") && w.includes("ItemApi") && w.includes("getItem") && /composite primary key/i.test(w))).toBe(true);
+  });
+
+  test("warns with API, operation and reason when a target entity has no primary identity and no relational source", async () => {
+    const root = await load("acme::nokey", [
+      {
+        "object.entity": {
+          name: "Loose",
+          children: [{ "field.string": { name: "label" } }],
+        },
+      },
+      {
+        "api.operational": {
+          name: "LooseApi",
+          children: [
+            {
+              "operation.query": {
+                name: "getLoose",
+                "@outputRef": "Loose",
+                "@public": true,
+              },
+            },
+          ],
+        },
+      },
+    ]);
+    const { files, warnings } = await genWithWarnings(root, [contractTypes(), apiClientFile()]);
+    expect(clients(files)).toEqual([]);
+    expect(warnings.some((w) => w.includes("api-client") && w.includes("LooseApi") && w.includes("getLoose") && /primary/i.test(w))).toBe(true);
+    expect(warnings.some((w) => w.includes("contract-types") && w.includes("getLoose") && w.includes("Loose"))).toBe(true);
+  });
+
+  test("warns with API, operation and reason when a target entity is abstract", async () => {
+    const root = await load("acme::abs", [
+      {
+        "object.entity": {
+          name: "AbstractThing",
+          abstract: true,
+          children: [
+            { "field.string": { name: "id" } },
+            { "identity.primary": { name: "pk", "@fields": ["id"] } },
+          ],
+        },
+      },
+      {
+        "api.operational": {
+          name: "ThingApi",
+          children: [
+            {
+              "operation.query": {
+                name: "getThing",
+                "@outputRef": "AbstractThing",
+                "@public": true,
+              },
+            },
+          ],
+        },
+      },
+    ]);
+    const { files, warnings } = await genWithWarnings(root, [contractTypes(), apiClientFile()]);
+    expect(clients(files)).toEqual([]);
+    expect(warnings.some((w) => w.includes("api-client") && w.includes("ThingApi") && w.includes("getThing") && /abstract/i.test(w))).toBe(true);
+  });
+
+  test("emits valid operations and still warns on skipped ones in the same API", async () => {
+    const root = await load("acme::mixed", [
+      {
+        "object.value": {
+          name: "Pong",
+          children: [{ "field.string": { name: "ok" } }],
+        },
+      },
+      {
+        "object.entity": {
+          name: "Pair",
+          children: [
+            { "field.string": { name: "a" } },
+            { "field.string": { name: "b" } },
+            { "identity.primary": { name: "pk", "@fields": ["a", "b"] } },
+          ],
+        },
+      },
+      {
+        "api.operational": {
+          name: "MixedApi",
+          children: [
+            { "operation.query": { name: "ping", "@outputRef": "Pong", "@public": true } },
+            { "operation.query": { name: "listPairs", "@outputRef": "Pair", "@many": true, "@public": true } },
+          ],
+        },
+      },
+    ]);
+    const { files, warnings } = await genWithWarnings(root, [contractTypes(), apiClientFile()]);
+    expect(clients(files)).toEqual(["acme/mixed/client/MixedApiClient.ts"]);
+    expect(files["acme/mixed/client/MixedApiClient.ts"]).toContain("ping(");
+    expect(files["acme/mixed/client/MixedApiClient.ts"]).not.toContain("listPairs(");
+    expect(warnings.some((w) => w.includes("api-client") && w.includes("MixedApi") && w.includes("listPairs") && /composite primary key/i.test(w))).toBe(true);
+  });
+
+  test("does not warn when a caller's own filter excludes a target entity", async () => {
+    const root = await load("acme::mail", SOURCELESS_MAIL_MODEL);
+    const { files, warnings } = await genWithWarnings(root, [contractTypes(), apiClientFile({ filter: () => false })]);
+    expect(clients(files)).toEqual([]);
+    expect(warnings.filter((w) => w.startsWith("api-client:"))).toEqual([]);
+  });
 });

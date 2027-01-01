@@ -458,11 +458,13 @@ service exchange, with no persistence mapping in them, so a transport, a client 
 them without the ORM. Each module imports `zod` and nothing else. Beside where the entity generator
 writes `<Name>.ts`, it writes:
 
-- `<Entity>.contract.ts` for each store-backed entity: the read schema and type (`<Entity>Schema`,
+- `<Entity>.contract.ts` for each entity with a `source.rdb`, or with a primary identity and no
+  relational source (a keyed sourceless entity, such as a remote API resource): the read schema and type (`<Entity>Schema`,
   `<Entity>`, a row as the store returns it), the create and update schemas with their validation
   (`<Entity>InsertSchema`, `<Entity>UpdateSchema`) and the typed `<Entity>Create` and
-  `<Entity>Patch`. A TPH subtype's read schema pins its discriminator, and a TPH base's read type
-  is the union of its subtypes';
+  `<Entity>Patch`. A keyed sourceless entity has no store row, so in place of the read schema and
+  type it gets the interface `<Entity>` (no `<Entity>Schema`). A TPH subtype's read schema pins its
+  discriminator, and a TPH base's read type is the union of its subtypes';
 - `<Projection>.contract.ts` for each projection: its read schema and type, and nothing a caller
   sends;
 - the value module of each value object those shapes or an operation reach, byte for byte the
@@ -734,8 +736,13 @@ a single path segment cannot name every key column. See [api-contract.md](api-co
 `apiClientFile()` (stable name `api-client`, layer `client`) writes a typed `fetch` client for each
 `api.operational`, `<pkg path>/client/<Api>Client.ts`, from the operation model the service's
 routes are mounted from. So it calls every declared operation of the API that the routes serve, at
-the same method and path, `binding.rest` or derived, with `apiPrefix` in front. It needs
-`contract-types` in the same target and imports nothing else: no MetaObjects package, no framework.
+the same method and path, `binding.rest` or derived, with `apiPrefix` in front. An operation whose
+target or output is a keyed entity with no `source.rdb` (a remote API resource) gets its method too,
+when the entity has a single-field primary key and a contract module. Any operation still left out
+(a composite key, no primary identity, an abstract target) is reported as a codegen warning naming
+the API, the operation and the reason; `contract-types` warns the same way for an output it cannot
+type. It needs `contract-types` in the same target and imports nothing else: no MetaObjects package,
+no framework.
 
 `create<Api>Client(options)` answers a `<Api>Client` with one method per operation:
 
