@@ -31,6 +31,7 @@ export interface RunLlmCallInput {
 export interface RunLlmCallDeps {
   client: LlmClient;
   cost?: CostFn;
+  costMicros?: CostFn;
   clock?: Clock;
   ids?: IdGen;
 }
@@ -91,6 +92,10 @@ export async function runLlmCall(
   if (completion?.usage?.inputTokens !== undefined) recInput.inputTokens = completion.usage.inputTokens;
   if (completion?.usage?.outputTokens !== undefined) recInput.outputTokens = completion.usage.outputTokens;
   if (completion?.finishReason !== undefined) recInput.finishReason = completion.finishReason;
+  if (completion !== undefined && deps.costMicros !== undefined) {
+    const cm = deps.costMicros(completion.model ?? input.request.model, completion.usage);
+    if (cm !== null) recInput.costMicros = cm;
+  }
   if (completion !== undefined && deps.cost !== undefined) {
     const c = deps.cost(completion.model ?? input.request.model, completion.usage);
     if (c !== null) recInput.costMinor = c;

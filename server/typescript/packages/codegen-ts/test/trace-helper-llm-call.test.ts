@@ -211,7 +211,7 @@ describe("trace-helper writes its call loop into the project", () => {
           provider: { resolve: (ref: string) => (ref === "p/ask" ? "Q: {{question}}" : undefined) },
           model: "m",
           ids: { next: () => `id${++n}` },
-          cost: () => 3,
+          costMicros: () => 1500,
         },
       );
       expect(prompts).toEqual(["Q: why"]);
@@ -222,7 +222,8 @@ describe("trace-helper writes its call loop into the project", () => {
       expect(row.callType).toBe("ApiCall");
       expect(row.spanId).toBe("id1");
       expect(row.traceId).toBe("id2");
-      expect(row.costMinor).toBe(3);
+      expect(row.costMicros).toBe(1500);
+      expect(row.costMinor).toBe(0);
       expect(row.voRequest).toEqual({ question: "why" });
       expect(row.voResponse).toEqual({ answer: "42" });
     });

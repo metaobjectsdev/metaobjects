@@ -476,6 +476,7 @@ export function renderTraceHelper(entity: MetaObject, ctx: GenContext, outPath: 
           system?: string;
           params?: Record<string, unknown>;
           cost?: CostFn;
+          costMicros?: CostFn;
           clock?: Clock;
           ids?: IdGen;
           traceId?: string;
@@ -503,6 +504,7 @@ export function renderTraceHelper(entity: MetaObject, ctx: GenContext, outPath: 
           if (deps.sessionId !== undefined) runInput.sessionId = deps.sessionId;
           const runDeps: RunLlmCallDeps = { client: deps.client };
           if (deps.cost !== undefined) runDeps.cost = deps.cost;
+          if (deps.costMicros !== undefined) runDeps.costMicros = deps.costMicros;
           if (deps.clock !== undefined) runDeps.clock = deps.clock;
           if (deps.ids !== undefined) runDeps.ids = deps.ids;
           const { input: recInput, completion } = await runLlmCall(runInput, runDeps);
