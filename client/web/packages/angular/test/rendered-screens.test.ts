@@ -328,6 +328,93 @@ describe("Rendered Angular Form (<mo-whole-form>) — controls, sections, joined
     expect(doneCount).toBe(1);
     ctrl.destroy();
   });
+
+  test("create form saves an untouched required boolean without a default as false while preserving defaults, optional booleans, and edit mode", async () => {
+    const desc: WholeFormDescriptor = {
+      entityName: "Task",
+      entityPath: "/tasks",
+      pkField: "id",
+      editable: true,
+      fieldTypes: { done: "boolean", active: "boolean", flagged: "boolean" },
+      modelDefaults: { active: true },
+      createEditableFields: ["title", "done", "active", "flagged"],
+      updateEditableFields: ["title", "done", "active", "flagged"],
+      createBlankFields: [],
+      updateBlankFields: [],
+      createChecks: [
+        { kind: "required", fieldName: "title", nonEmptyString: true, message: "Title is required" },
+        { kind: "required", fieldName: "done", nonEmptyString: false, message: "Done is required" },
+        { kind: "required", fieldName: "active", nonEmptyString: false, message: "Active is required" },
+      ],
+      updateChecks: [
+        { kind: "required", fieldName: "title", nonEmptyString: true, message: "Title is required" },
+        { kind: "required", fieldName: "done", nonEmptyString: false, message: "Done is required" },
+        { kind: "required", fieldName: "active", nonEmptyString: false, message: "Active is required" },
+      ],
+    };
+    const layout: WholeFormLayout = {
+      create: [
+        { kind: "field", key: "title", field: "title", mode: "input", view: "text", label: "Title", fieldType: "string", required: true },
+        { kind: "field", key: "done", field: "done", mode: "input", view: "checkbox", label: "Done", fieldType: "boolean", required: true },
+        { kind: "field", key: "active", field: "active", mode: "input", view: "checkbox", label: "Active", fieldType: "boolean", required: true },
+        { kind: "field", key: "flagged", field: "flagged", mode: "input", view: "checkbox", label: "Flagged", fieldType: "boolean" },
+      ],
+      update: [
+        { kind: "field", key: "title", field: "title", mode: "input", view: "text", label: "Title", fieldType: "string", required: true },
+        { kind: "field", key: "done", field: "done", mode: "input", view: "checkbox", label: "Done", fieldType: "boolean", required: true },
+        { kind: "field", key: "active", field: "active", mode: "input", view: "checkbox", label: "Active", fieldType: "boolean", required: true },
+        { kind: "field", key: "flagged", field: "flagged", mode: "input", view: "checkbox", label: "Flagged", fieldType: "boolean" },
+      ],
+    };
+    const sent: { method: string; body: unknown }[] = [];
+    const fetcher: EntityFetcher = async <T,>(_path: string, init?: RequestInit): Promise<T> => {
+      const body = JSON.parse(String(init?.body));
+      sent.push({ method: init?.method ?? "POST", body });
+      return { id: sent.length, ...body } as T;
+    };
+
+    const ctrl = new WholeFormController(desc, { mode: "create", fetcher });
+    TestBed.configureTestingModule({ imports: [WholeFormViewComponent] });
+    const fixture = TestBed.createComponent(WholeFormViewComponent);
+    fixture.componentInstance.entityName = "Task";
+    fixture.componentInstance.controller = ctrl;
+    fixture.componentInstance.layout = layout;
+    fixture.componentInstance.fetcher = fetcher;
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector<HTMLInputElement>('input[name="done"]')!.checked).toBe(false);
+    expect(root.querySelector<HTMLInputElement>('input[name="active"]')!.checked).toBe(true);
+    setInputValue(root.querySelector<HTMLInputElement>('input[name="title"]')!, "Write tests");
+    root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    await settle(fixture);
+    expect(sent).toEqual([{ method: "POST", body: { title: "Write tests", done: false, active: true } }]);
+
+    // Subsequent create after reset still starts `done` at false.
+    setInputValue(root.querySelector<HTMLInputElement>('input[name="title"]')!, "Second");
+    await ctrl.submit();
+    expect(sent[1]).toEqual({ method: "POST", body: { title: "Second", done: false, active: true } });
+
+    // Caller `initialValues` overrides the false starting value on create.
+    ctrl.open({ mode: "create", initialValues: { title: "Preset", done: true }, fetcher });
+    fixture.detectChanges();
+    expect(root.querySelector<HTMLInputElement>('input[name="done"]')!.checked).toBe(true);
+    await ctrl.submit();
+    expect(sent[2]).toEqual({ method: "POST", body: { title: "Preset", done: true, active: true } });
+
+    // Edit mode keeps loaded values and only PATCHes changed fields.
+    ctrl.open({
+      mode: "update",
+      id: 1,
+      defaultValues: { id: 1, title: "Existing", done: true, active: true } as never,
+      fetcher,
+    });
+    fixture.detectChanges();
+    setInputValue(root.querySelector<HTMLInputElement>('input[name="title"]')!, "Renamed");
+    await ctrl.submit();
+    expect(sent[3]).toEqual({ method: "PATCH", body: { title: "Renamed" } });
+    ctrl.destroy();
+  });
 });
 
 describe("Rendered Angular Record (<mo-entity-record>) — sections, to-one, related lists, R8 VOs, actions & dialogs", () => {
