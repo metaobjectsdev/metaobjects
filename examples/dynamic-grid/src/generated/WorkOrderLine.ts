@@ -16,3 +16,21 @@ export const WorkOrderLineInsertSchema = z.object({
   partId: z.number().int(),
   quantity: z.number().int().min(1).optional(),
 });
+
+export type WorkOrderLineFilter = {
+  limit?: number;
+  offset?: number;
+  sort?: (`${"workOrderId" | "partId" | "quantity"}:${"asc" | "desc"}` | "workOrderId" | "partId" | "quantity") | readonly (`${"workOrderId" | "partId" | "quantity"}:${"asc" | "desc"}` | "workOrderId" | "partId" | "quantity")[];
+  search?: string;
+  withCount?: boolean | 1;
+  withMore?: boolean | 1;
+  withNext?: boolean | 1;
+  after?: string;
+  format?: "csv" | "json" | "xml";
+  id?: number | { eq?: number; in?: number[] };
+  workOrderId?: number | { eq?: number; ne?: number; gt?: number; gte?: number; lt?: number; lte?: number; in?: number[]; isNull?: boolean };
+  partId?: number | { eq?: number; ne?: number; gt?: number; gte?: number; lt?: number; lte?: number; in?: number[]; isNull?: boolean };
+  quantity?: number | { eq?: number; ne?: number; gt?: number; gte?: number; lt?: number; lte?: number; in?: number[]; isNull?: boolean };
+  or?: WorkOrderLineFilter[];
+  and?: WorkOrderLineFilter[];
+};

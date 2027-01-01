@@ -77,3 +77,25 @@ export const WorkOrderInsertWithNullsSchema = WorkOrderInsertSchema.extend({
   dueOn: WorkOrderInsertSchema.shape.dueOn.nullable(),
   notes: WorkOrderInsertSchema.shape.notes.nullable(),
 });
+
+export type WorkOrderFilter = {
+  limit?: number;
+  offset?: number;
+  sort?: (`${"title" | "status" | "priority" | "customerId" | "technicianId" | "estimatedHours" | "dueOn"}:${"asc" | "desc"}` | "title" | "status" | "priority" | "customerId" | "technicianId" | "estimatedHours" | "dueOn") | readonly (`${"title" | "status" | "priority" | "customerId" | "technicianId" | "estimatedHours" | "dueOn"}:${"asc" | "desc"}` | "title" | "status" | "priority" | "customerId" | "technicianId" | "estimatedHours" | "dueOn")[];
+  search?: string;
+  withCount?: boolean | 1;
+  withMore?: boolean | 1;
+  withNext?: boolean | 1;
+  after?: string;
+  format?: "csv" | "json" | "xml";
+  id?: number | { eq?: number; in?: number[] };
+  title?: string | { eq?: string; ne?: string; in?: string[]; like?: string; isNull?: boolean };
+  status?: "open" | "in_progress" | "blocked" | "done" | { eq?: "open" | "in_progress" | "blocked" | "done"; ne?: "open" | "in_progress" | "blocked" | "done"; in?: ("open" | "in_progress" | "blocked" | "done")[]; like?: string; isNull?: boolean };
+  priority?: "low" | "normal" | "urgent" | { eq?: "low" | "normal" | "urgent"; ne?: "low" | "normal" | "urgent"; in?: ("low" | "normal" | "urgent")[]; like?: string; isNull?: boolean };
+  customerId?: number | { eq?: number; ne?: number; gt?: number; gte?: number; lt?: number; lte?: number; in?: number[]; isNull?: boolean };
+  technicianId?: number | { eq?: number; ne?: number; gt?: number; gte?: number; lt?: number; lte?: number; in?: number[]; isNull?: boolean };
+  estimatedHours?: string | { eq?: string; ne?: string; gt?: string; gte?: string; lt?: string; lte?: string; in?: string[]; isNull?: boolean };
+  dueOn?: string | { eq?: string; ne?: string; gt?: string; gte?: string; lt?: string; lte?: string; in?: string[]; isNull?: boolean };
+  or?: WorkOrderFilter[];
+  and?: WorkOrderFilter[];
+};

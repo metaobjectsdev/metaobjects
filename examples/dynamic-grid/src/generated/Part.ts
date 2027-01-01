@@ -20,3 +20,23 @@ export const PartInsertSchema = z.object({
   stockQty: z.number().int().min(0).optional(),
   discontinued: z.boolean().optional(),
 });
+
+export type PartFilter = {
+  limit?: number;
+  offset?: number;
+  sort?: (`${"sku" | "name" | "unitPriceCents" | "stockQty" | "discontinued"}:${"asc" | "desc"}` | "sku" | "name" | "unitPriceCents" | "stockQty" | "discontinued") | readonly (`${"sku" | "name" | "unitPriceCents" | "stockQty" | "discontinued"}:${"asc" | "desc"}` | "sku" | "name" | "unitPriceCents" | "stockQty" | "discontinued")[];
+  search?: string;
+  withCount?: boolean | 1;
+  withMore?: boolean | 1;
+  withNext?: boolean | 1;
+  after?: string;
+  format?: "csv" | "json" | "xml";
+  id?: number | { eq?: number; in?: number[] };
+  sku?: string | { eq?: string; ne?: string; in?: string[]; like?: string; isNull?: boolean };
+  name?: string | { eq?: string; ne?: string; in?: string[]; like?: string; isNull?: boolean };
+  unitPriceCents?: number | { eq?: number; ne?: number; gt?: number; gte?: number; lt?: number; lte?: number; in?: number[]; isNull?: boolean };
+  stockQty?: number | { eq?: number; ne?: number; gt?: number; gte?: number; lt?: number; lte?: number; in?: number[]; isNull?: boolean };
+  discontinued?: boolean | { eq?: boolean; isNull?: boolean };
+  or?: PartFilter[];
+  and?: PartFilter[];
+};
