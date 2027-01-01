@@ -30,3 +30,22 @@ export const CustomerInsertWithNullsSchema = CustomerInsertSchema.extend({
   email: CustomerInsertSchema.shape.email.nullable(),
   billingAddress: CustomerInsertSchema.shape.billingAddress.nullable(),
 });
+
+export type CustomerFilter = {
+  limit?: number;
+  offset?: number;
+  sort?: (`${"name" | "email" | "tier" | "active"}:${"asc" | "desc"}` | "name" | "email" | "tier" | "active") | readonly (`${"name" | "email" | "tier" | "active"}:${"asc" | "desc"}` | "name" | "email" | "tier" | "active")[];
+  search?: string;
+  withCount?: boolean | 1;
+  withMore?: boolean | 1;
+  withNext?: boolean | 1;
+  after?: string;
+  format?: "csv" | "json" | "xml";
+  id?: number | { eq?: number; in?: number[] };
+  name?: string | { eq?: string; ne?: string; in?: string[]; like?: string; isNull?: boolean };
+  email?: string | { eq?: string; ne?: string; in?: string[]; like?: string; isNull?: boolean };
+  tier?: "standard" | "gold" | "platinum" | { eq?: "standard" | "gold" | "platinum"; ne?: "standard" | "gold" | "platinum"; in?: ("standard" | "gold" | "platinum")[]; like?: string; isNull?: boolean };
+  active?: boolean | { eq?: boolean; isNull?: boolean };
+  or?: CustomerFilter[];
+  and?: CustomerFilter[];
+};
