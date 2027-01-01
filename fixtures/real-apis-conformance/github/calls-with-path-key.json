@@ -1,0 +1,78 @@
+{
+ "metadata.root": {
+  "package": "vendor::github",
+  "children": [
+   {
+    "api.operational": {
+     "name": "GitHub",
+     "children": [
+      {
+       "operation.query": {
+        "name": "pullsGet",
+        "@public": true,
+        "@inputRef": "PullsGetRequest",
+        "@outputRef": "PullRequest",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "GET",
+           "@path": "/repos/{owner}/{repo}/pulls/{pull_number}"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operation.query": {
+        "name": "reposGetCommit",
+        "@public": true,
+        "@inputRef": "ReposGetCommitRequest",
+        "@outputRef": "Commit",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "GET",
+           "@path": "/repos/{owner}/{repo}/commits/{ref}"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operation.query": {
+        "name": "gistsGet",
+        "@public": true,
+        "@inputRef": "GistsGetRequest",
+        "@outputRef": "GistSimple",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "GET",
+           "@path": "/gists/{gist_id}"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operation.query": {
+        "name": "issuesGetEvent",
+        "@public": true,
+        "@inputRef": "IssuesGetEventRequest",
+        "@outputRef": "IssueEvent",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "GET",
+           "@path": "/repos/{owner}/{repo}/issues/events/{event_id}"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

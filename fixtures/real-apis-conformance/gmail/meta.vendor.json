@@ -1,0 +1,536 @@
+{
+ "metadata.root": {
+  "package": "vendor::gmail",
+  "children": [
+   {
+    "object.value": {
+     "name": "Message",
+     "children": [
+      {
+       "field.object": {
+        "name": "classificationLabelValues",
+        "@objectRef": "ClassificationLabelValue",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "historyId"
+       }
+      },
+      {
+       "field.string": {
+        "name": "id"
+       }
+      },
+      {
+       "field.string": {
+        "name": "internalDate"
+       }
+      },
+      {
+       "field.string": {
+        "name": "labelIds",
+        "isArray": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "payload",
+        "@objectRef": "MessagePart"
+       }
+      },
+      {
+       "field.string": {
+        "name": "raw"
+       }
+      },
+      {
+       "field.int": {
+        "name": "sizeEstimate"
+       }
+      },
+      {
+       "field.string": {
+        "name": "snippet"
+       }
+      },
+      {
+       "field.string": {
+        "name": "threadId"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ClassificationLabelValue",
+     "children": [
+      {
+       "field.object": {
+        "name": "fields",
+        "@objectRef": "ClassificationLabelFieldValue",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "labelId"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ClassificationLabelFieldValue",
+     "children": [
+      {
+       "field.string": {
+        "name": "fieldId"
+       }
+      },
+      {
+       "field.string": {
+        "name": "selection"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "MessagePart",
+     "children": [
+      {
+       "field.object": {
+        "name": "body",
+        "@objectRef": "MessagePartBody"
+       }
+      },
+      {
+       "field.string": {
+        "name": "filename"
+       }
+      },
+      {
+       "field.object": {
+        "name": "headers",
+        "@objectRef": "MessagePartHeader",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "mimeType"
+       }
+      },
+      {
+       "field.string": {
+        "name": "partId"
+       }
+      },
+      {
+       "field.object": {
+        "name": "parts",
+        "@objectRef": "MessagePart",
+        "isArray": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "MessagePartBody",
+     "children": [
+      {
+       "field.string": {
+        "name": "attachmentId"
+       }
+      },
+      {
+       "field.string": {
+        "name": "data"
+       }
+      },
+      {
+       "field.int": {
+        "name": "size"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "MessagePartHeader",
+     "children": [
+      {
+       "field.string": {
+        "name": "name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "value"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "UsersMessagesGetRequest",
+     "children": [
+      {
+       "field.string": {
+        "name": "format"
+       }
+      },
+      {
+       "field.string": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "metadataHeaders",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "userId",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "UsersMessagesListRequest",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "includeSpamTrash"
+       }
+      },
+      {
+       "field.string": {
+        "name": "labelIds",
+        "isArray": true
+       }
+      },
+      {
+       "field.int": {
+        "name": "maxResults"
+       }
+      },
+      {
+       "field.string": {
+        "name": "pageToken"
+       }
+      },
+      {
+       "field.string": {
+        "name": "q"
+       }
+      },
+      {
+       "field.string": {
+        "name": "userId",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ListMessagesResponse",
+     "children": [
+      {
+       "field.object": {
+        "name": "messages",
+        "@objectRef": "Message",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "nextPageToken"
+       }
+      },
+      {
+       "field.int": {
+        "name": "resultSizeEstimate"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "UsersMessagesSendRequest",
+     "extends": "Message",
+     "children": [
+      {
+       "field.string": {
+        "name": "userId",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CseKeyPair",
+     "children": [
+      {
+       "field.string": {
+        "name": "disableTime"
+       }
+      },
+      {
+       "field.string": {
+        "name": "enablementState"
+       }
+      },
+      {
+       "field.string": {
+        "name": "keyPairId"
+       }
+      },
+      {
+       "field.string": {
+        "name": "pem"
+       }
+      },
+      {
+       "field.string": {
+        "name": "pkcs7"
+       }
+      },
+      {
+       "field.object": {
+        "name": "privateKeyMetadata",
+        "@objectRef": "CsePrivateKeyMetadata",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "subjectEmailAddresses",
+        "isArray": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CsePrivateKeyMetadata",
+     "children": [
+      {
+       "field.object": {
+        "name": "hardwareKeyMetadata",
+        "@objectRef": "HardwareKeyMetadata"
+       }
+      },
+      {
+       "field.object": {
+        "name": "kaclsKeyMetadata",
+        "@objectRef": "KaclsKeyMetadata"
+       }
+      },
+      {
+       "field.string": {
+        "name": "privateKeyMetadataId"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "HardwareKeyMetadata",
+     "children": [
+      {
+       "field.string": {
+        "name": "description"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "KaclsKeyMetadata",
+     "children": [
+      {
+       "field.string": {
+        "name": "kaclsData"
+       }
+      },
+      {
+       "field.string": {
+        "name": "kaclsUri"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "UsersSettingsCseKeypairsEnableRequest",
+     "children": [
+      {
+       "field.string": {
+        "name": "keyPairId",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "userId",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "Filter",
+     "children": [
+      {
+       "field.object": {
+        "name": "action",
+        "@objectRef": "FilterAction"
+       }
+      },
+      {
+       "field.object": {
+        "name": "criteria",
+        "@objectRef": "FilterCriteria"
+       }
+      },
+      {
+       "field.string": {
+        "name": "id"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "FilterAction",
+     "children": [
+      {
+       "field.string": {
+        "name": "addLabelIds",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "forward"
+       }
+      },
+      {
+       "field.string": {
+        "name": "removeLabelIds",
+        "isArray": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "FilterCriteria",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "excludeChats"
+       }
+      },
+      {
+       "field.string": {
+        "name": "from"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "hasAttachment"
+       }
+      },
+      {
+       "field.string": {
+        "name": "negatedQuery"
+       }
+      },
+      {
+       "field.string": {
+        "name": "query"
+       }
+      },
+      {
+       "field.int": {
+        "name": "size"
+       }
+      },
+      {
+       "field.string": {
+        "name": "sizeComparison"
+       }
+      },
+      {
+       "field.string": {
+        "name": "subject"
+       }
+      },
+      {
+       "field.string": {
+        "name": "to"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "UsersSettingsFiltersListRequest",
+     "children": [
+      {
+       "field.string": {
+        "name": "userId",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ListFiltersResponse",
+     "children": [
+      {
+       "field.object": {
+        "name": "filter",
+        "@objectRef": "Filter",
+        "isArray": true
+       }
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

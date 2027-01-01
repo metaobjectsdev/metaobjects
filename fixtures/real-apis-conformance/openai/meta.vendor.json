@@ -1,0 +1,1779 @@
+{
+ "metadata.root": {
+  "package": "vendor::openai",
+  "children": [
+   {
+    "object.value": {
+     "name": "CreateChatCompletionResponse",
+     "children": [
+      {
+       "field.string": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "choices",
+        "@objectRef": "CreateChatCompletionResponseChoicesItem",
+        "isArray": true,
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "created",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "model",
+        "@required": true
+       }
+      },
+      {
+       "field.map": {
+        "name": "metadata",
+        "@valueType": "string"
+       }
+      },
+      {
+       "field.string": {
+        "name": "service_tier"
+       }
+      },
+      {
+       "field.string": {
+        "name": "system_fingerprint"
+       }
+      },
+      {
+       "field.string": {
+        "name": "object",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "usage",
+        "@objectRef": "CompletionUsage"
+       }
+      },
+      {
+       "field.object": {
+        "name": "moderation",
+        "@objectRef": "ChatCompletionModeration"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CreateChatCompletionResponseChoicesItem",
+     "children": [
+      {
+       "field.string": {
+        "name": "finish_reason",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "index",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "message",
+        "@objectRef": "ChatCompletionResponseMessage",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "logprobs",
+        "@objectRef": "CreateChatCompletionResponseChoicesItemLogprobs",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ChatCompletionResponseMessage",
+     "children": [
+      {
+       "field.string": {
+        "name": "content",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "refusal"
+       }
+      },
+      {
+       "field.string": {
+        "name": "tool_calls",
+        "@dbColumnType": "jsonb",
+        "isArray": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "annotations",
+        "@objectRef": "ChatCompletionResponseMessageAnnotationsItem",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "role",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "function_call",
+        "@objectRef": "ChatCompletionResponseMessageFunctionCall"
+       }
+      },
+      {
+       "field.object": {
+        "name": "audio",
+        "@objectRef": "ChatCompletionResponseMessageAudio"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ChatCompletionResponseMessageAnnotationsItem",
+     "children": [
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "url_citation",
+        "@objectRef": "ChatCompletionResponseMessageAnnotationsItemUrlCitation",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ChatCompletionResponseMessageAnnotationsItemUrlCitation",
+     "children": [
+      {
+       "field.long": {
+        "name": "end_index",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "start_index",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "url",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "title",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ChatCompletionResponseMessageFunctionCall",
+     "children": [
+      {
+       "field.string": {
+        "name": "arguments",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ChatCompletionResponseMessageAudio",
+     "children": [
+      {
+       "field.string": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "expires_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "data",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "transcript",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CreateChatCompletionResponseChoicesItemLogprobs",
+     "children": [
+      {
+       "field.object": {
+        "name": "content",
+        "@objectRef": "ChatCompletionTokenLogprob",
+        "isArray": true,
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "refusal",
+        "@objectRef": "ChatCompletionTokenLogprob",
+        "isArray": true,
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ChatCompletionTokenLogprob",
+     "children": [
+      {
+       "field.string": {
+        "name": "token",
+        "@required": true
+       }
+      },
+      {
+       "field.double": {
+        "name": "logprob",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "bytes",
+        "isArray": true,
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "top_logprobs",
+        "@objectRef": "ChatCompletionTokenLogprobTopLogprobsItem",
+        "isArray": true,
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ChatCompletionTokenLogprobTopLogprobsItem",
+     "children": [
+      {
+       "field.string": {
+        "name": "token",
+        "@required": true
+       }
+      },
+      {
+       "field.double": {
+        "name": "logprob",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "bytes",
+        "isArray": true,
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CompletionUsage",
+     "children": [
+      {
+       "field.long": {
+        "name": "completion_tokens",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "prompt_tokens",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "total_tokens",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "completion_tokens_details",
+        "@objectRef": "CompletionUsageCompletionTokensDetails"
+       }
+      },
+      {
+       "field.object": {
+        "name": "prompt_tokens_details",
+        "@objectRef": "CompletionUsagePromptTokensDetails"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CompletionUsageCompletionTokensDetails",
+     "children": [
+      {
+       "field.long": {
+        "name": "accepted_prediction_tokens"
+       }
+      },
+      {
+       "field.long": {
+        "name": "audio_tokens"
+       }
+      },
+      {
+       "field.long": {
+        "name": "reasoning_tokens"
+       }
+      },
+      {
+       "field.long": {
+        "name": "text_tokens"
+       }
+      },
+      {
+       "field.long": {
+        "name": "rejected_prediction_tokens"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CompletionUsagePromptTokensDetails",
+     "children": [
+      {
+       "field.long": {
+        "name": "audio_tokens"
+       }
+      },
+      {
+       "field.long": {
+        "name": "cached_tokens"
+       }
+      },
+      {
+       "field.long": {
+        "name": "text_tokens"
+       }
+      },
+      {
+       "field.long": {
+        "name": "image_tokens"
+       }
+      },
+      {
+       "field.long": {
+        "name": "cache_write_tokens"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ChatCompletionModeration",
+     "children": [
+      {
+       "field.string": {
+        "name": "input",
+        "@dbColumnType": "jsonb",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "output",
+        "@dbColumnType": "jsonb",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CreateChatCompletionRequest",
+     "children": [
+      {
+       "field.object": {
+        "name": "prompt_cache_options",
+        "@objectRef": "PromptCacheOptionsParam"
+       }
+      },
+      {
+       "field.string": {
+        "name": "messages",
+        "@dbColumnType": "jsonb",
+        "isArray": true,
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "model",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "service_tier"
+       }
+      },
+      {
+       "field.string": {
+        "name": "modalities",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "verbosity"
+       }
+      },
+      {
+       "field.string": {
+        "name": "reasoning_effort"
+       }
+      },
+      {
+       "field.long": {
+        "name": "max_completion_tokens"
+       }
+      },
+      {
+       "field.double": {
+        "name": "frequency_penalty"
+       }
+      },
+      {
+       "field.double": {
+        "name": "presence_penalty"
+       }
+      },
+      {
+       "field.object": {
+        "name": "web_search_options",
+        "@objectRef": "CreateChatCompletionRequestWebSearchOptions"
+       }
+      },
+      {
+       "field.long": {
+        "name": "top_logprobs"
+       }
+      },
+      {
+       "field.string": {
+        "name": "response_format",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "audio",
+        "@objectRef": "CreateChatCompletionRequestAudio"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "store"
+       }
+      },
+      {
+       "field.object": {
+        "name": "moderation",
+        "@objectRef": "ModerationParam"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "stream"
+       }
+      },
+      {
+       "field.string": {
+        "name": "stop",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.map": {
+        "name": "logit_bias",
+        "@valueType": "long"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "logprobs"
+       }
+      },
+      {
+       "field.long": {
+        "name": "max_tokens"
+       }
+      },
+      {
+       "field.long": {
+        "name": "n"
+       }
+      },
+      {
+       "field.object": {
+        "name": "prediction",
+        "@objectRef": "PredictionContent"
+       }
+      },
+      {
+       "field.long": {
+        "name": "seed"
+       }
+      },
+      {
+       "field.object": {
+        "name": "stream_options",
+        "@objectRef": "ChatCompletionStreamOptionsX"
+       }
+      },
+      {
+       "field.string": {
+        "name": "tools",
+        "@dbColumnType": "jsonb",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "tool_choice",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "parallel_tool_calls"
+       }
+      },
+      {
+       "field.string": {
+        "name": "function_call",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "functions",
+        "@objectRef": "ChatCompletionFunctions",
+        "isArray": true
+       }
+      },
+      {
+       "field.map": {
+        "name": "metadata",
+        "@valueType": "string"
+       }
+      },
+      {
+       "field.double": {
+        "name": "temperature"
+       }
+      },
+      {
+       "field.double": {
+        "name": "top_p"
+       }
+      },
+      {
+       "field.string": {
+        "name": "user"
+       }
+      },
+      {
+       "field.string": {
+        "name": "safety_identifier"
+       }
+      },
+      {
+       "field.string": {
+        "name": "prompt_cache_key"
+       }
+      },
+      {
+       "field.string": {
+        "name": "prompt_cache_retention"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PromptCacheOptionsParam",
+     "children": [
+      {
+       "field.string": {
+        "name": "ttl"
+       }
+      },
+      {
+       "field.string": {
+        "name": "mode"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CreateChatCompletionRequestWebSearchOptions",
+     "children": [
+      {
+       "field.object": {
+        "name": "user_location",
+        "@objectRef": "CreateChatCompletionRequestWebSearchOptionsUserLocation"
+       }
+      },
+      {
+       "field.string": {
+        "name": "search_context_size"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CreateChatCompletionRequestWebSearchOptionsUserLocation",
+     "children": [
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "approximate",
+        "@objectRef": "WebSearchLocation",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "WebSearchLocation",
+     "children": [
+      {
+       "field.string": {
+        "name": "country"
+       }
+      },
+      {
+       "field.string": {
+        "name": "region"
+       }
+      },
+      {
+       "field.string": {
+        "name": "city"
+       }
+      },
+      {
+       "field.string": {
+        "name": "timezone"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CreateChatCompletionRequestAudio",
+     "children": [
+      {
+       "field.string": {
+        "name": "voice",
+        "@dbColumnType": "jsonb",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "format",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ModerationParam",
+     "children": [
+      {
+       "field.string": {
+        "name": "model",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "policy",
+        "@objectRef": "ModerationPolicyParam"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ModerationPolicyParam",
+     "children": [
+      {
+       "field.object": {
+        "name": "input",
+        "@objectRef": "ModerationConfigParam"
+       }
+      },
+      {
+       "field.object": {
+        "name": "output",
+        "@objectRef": "ModerationConfigParam"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ModerationConfigParam",
+     "children": [
+      {
+       "field.string": {
+        "name": "mode",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "PredictionContent",
+     "children": [
+      {
+       "field.string": {
+        "name": "type",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "content",
+        "@dbColumnType": "jsonb",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ChatCompletionStreamOptionsX",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "include_usage"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "include_obfuscation"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ChatCompletionFunctions",
+     "children": [
+      {
+       "field.string": {
+        "name": "description"
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "parameters",
+        "@dbColumnType": "jsonb"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CreateEmbeddingRequest",
+     "children": [
+      {
+       "field.string": {
+        "name": "input",
+        "@dbColumnType": "jsonb",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "model",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "encoding_format"
+       }
+      },
+      {
+       "field.long": {
+        "name": "dimensions"
+       }
+      },
+      {
+       "field.string": {
+        "name": "user"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CreateEmbeddingResponse",
+     "children": [
+      {
+       "field.object": {
+        "name": "data",
+        "@objectRef": "Embedding",
+        "isArray": true,
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "model",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "object",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "usage",
+        "@objectRef": "CreateEmbeddingResponseUsage",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "Embedding",
+     "children": [
+      {
+       "field.long": {
+        "name": "index",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "embedding",
+        "@dbColumnType": "jsonb",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "object",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CreateEmbeddingResponseUsage",
+     "children": [
+      {
+       "field.long": {
+        "name": "prompt_tokens",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "total_tokens",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ListModelsRequest",
+     "children": [
+      {
+       "field.long": {
+        "name": "limit"
+       }
+      },
+      {
+       "field.string": {
+        "name": "order"
+       }
+      },
+      {
+       "field.string": {
+        "name": "after"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ListModelsResponse",
+     "children": [
+      {
+       "field.string": {
+        "name": "object",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "data",
+        "@objectRef": "Model",
+        "isArray": true,
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "first_id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "last_id",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "has_more",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "Model",
+     "children": [
+      {
+       "field.string": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "created",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "object",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "owned_by",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "shutdown_date"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ListUsersRequest",
+     "children": [
+      {
+       "field.long": {
+        "name": "limit"
+       }
+      },
+      {
+       "field.string": {
+        "name": "after"
+       }
+      },
+      {
+       "field.string": {
+        "name": "emails",
+        "isArray": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "UserListResponse",
+     "children": [
+      {
+       "field.string": {
+        "name": "object",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "data",
+        "@objectRef": "User",
+        "isArray": true,
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "first_id"
+       }
+      },
+      {
+       "field.string": {
+        "name": "last_id"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "has_more",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "User",
+     "children": [
+      {
+       "field.string": {
+        "name": "object",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "email"
+       }
+      },
+      {
+       "field.string": {
+        "name": "role"
+       }
+      },
+      {
+       "field.long": {
+        "name": "added_at",
+        "@required": true
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "is_default"
+       }
+      },
+      {
+       "field.long": {
+        "name": "created"
+       }
+      },
+      {
+       "field.object": {
+        "name": "user",
+        "@objectRef": "UserUser"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "is_service_account"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "is_scale_tier_authorized_purchaser"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "is_scim_managed"
+       }
+      },
+      {
+       "field.long": {
+        "name": "api_key_last_used_at"
+       }
+      },
+      {
+       "field.string": {
+        "name": "technical_level"
+       }
+      },
+      {
+       "field.string": {
+        "name": "developer_persona"
+       }
+      },
+      {
+       "field.object": {
+        "name": "projects",
+        "@objectRef": "UserProjects"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "UserUser",
+     "children": [
+      {
+       "field.string": {
+        "name": "object",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "email"
+       }
+      },
+      {
+       "field.string": {
+        "name": "name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "picture"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "enabled"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "banned"
+       }
+      },
+      {
+       "field.long": {
+        "name": "banned_at"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "UserProjects",
+     "children": [
+      {
+       "field.string": {
+        "name": "object",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "data",
+        "@objectRef": "UserProjectsDataItem",
+        "isArray": true,
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "UserProjectsDataItem",
+     "children": [
+      {
+       "field.string": {
+        "name": "id"
+       }
+      },
+      {
+       "field.string": {
+        "name": "name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "role"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ReasoningResource",
+     "children": [
+      {
+       "field.string": {
+        "name": "effort",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "summary",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TextResource",
+     "children": [
+      {
+       "field.string": {
+        "name": "format",
+        "@dbColumnType": "jsonb",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "verbosity",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "MultiAgentConfigResource",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "enabled",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "max_concurrent_subagents",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CompactionResource",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "async",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ExperimentalConfigResource",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "time_awareness",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "AgentResource",
+     "children": [
+      {
+       "field.string": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "object",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "created_at",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "updated_at",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "name",
+        "@required": true
+       }
+      },
+      {
+       "field.map": {
+        "name": "metadata",
+        "@valueType": "string",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "default_environment",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "model",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "reasoning",
+        "@objectRef": "ReasoningResource",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "text",
+        "@objectRef": "TextResource",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "service_tier",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "instructions",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "tools",
+        "@dbColumnType": "jsonb",
+        "isArray": true,
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "multi_agent",
+        "@objectRef": "MultiAgentConfigResource",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "compaction",
+        "@objectRef": "CompactionResource"
+       }
+      },
+      {
+       "field.object": {
+        "name": "experimental",
+        "@objectRef": "ExperimentalConfigResource"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CreateAgentParams",
+     "children": [
+      {
+       "field.string": {
+        "name": "default_environment",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.object": {
+        "name": "experimental",
+        "@objectRef": "ExperimentalConfigParam"
+       }
+      },
+      {
+       "field.map": {
+        "name": "metadata",
+        "@valueType": "string"
+       }
+      },
+      {
+       "field.string": {
+        "name": "name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "model",
+        "@required": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "reasoning",
+        "@objectRef": "ReasoningParam"
+       }
+      },
+      {
+       "field.object": {
+        "name": "text",
+        "@objectRef": "TextParam"
+       }
+      },
+      {
+       "field.string": {
+        "name": "service_tier"
+       }
+      },
+      {
+       "field.string": {
+        "name": "instructions"
+       }
+      },
+      {
+       "field.string": {
+        "name": "tools",
+        "@dbColumnType": "jsonb",
+        "isArray": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "multi_agent",
+        "@objectRef": "MultiAgentConfigCurrentParam"
+       }
+      },
+      {
+       "field.object": {
+        "name": "compaction",
+        "@objectRef": "CompactionParam"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ExperimentalConfigParam",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "time_awareness"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ReasoningParam",
+     "children": [
+      {
+       "field.string": {
+        "name": "effort"
+       }
+      },
+      {
+       "field.string": {
+        "name": "summary"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "TextParam",
+     "children": [
+      {
+       "field.string": {
+        "name": "format",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "verbosity"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "MultiAgentConfigCurrentParam",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "enabled",
+        "@required": true
+       }
+      },
+      {
+       "field.long": {
+        "name": "max_concurrent_subagents"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "CompactionParam",
+     "children": [
+      {
+       "field.boolean": {
+        "name": "async"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "api.operational": {
+     "name": "OpenAI",
+     "children": [
+      {
+       "operation.command": {
+        "name": "createEmbedding",
+        "@public": true,
+        "@inputRef": "CreateEmbeddingRequest",
+        "@outputRef": "CreateEmbeddingResponse",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "POST",
+           "@path": "/embeddings"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operation.query": {
+        "name": "listUsers",
+        "@public": true,
+        "@inputRef": "ListUsersRequest",
+        "@outputRef": "UserListResponse",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "GET",
+           "@path": "/organization/users"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operation.command": {
+        "name": "createAgent",
+        "@public": true,
+        "@inputRef": "CreateAgentParams",
+        "@outputRef": "AgentResource",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "POST",
+           "@path": "/agents"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operation.command": {
+        "name": "createChatCompletion",
+        "@public": true,
+        "@inputRef": "CreateChatCompletionRequest",
+        "@outputRef": "CreateChatCompletionResponse",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "POST",
+           "@path": "/chat/completions"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operation.query": {
+        "name": "listModels",
+        "@public": true,
+        "@inputRef": "ListModelsRequest",
+        "@outputRef": "ListModelsResponse",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "GET",
+           "@path": "/models"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  ]
+ }
+}
