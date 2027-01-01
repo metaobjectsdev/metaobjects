@@ -88,6 +88,10 @@ function namedOperation(message: string): string | undefined {
   return /; "([^"]+)" addresses no row by key/.exec(message)?.[1];
 }
 
+function errorCode(err: Error): string | undefined {
+  return (err as { code?: string }).code;
+}
+
 describe("real-apis-conformance (TypeScript)", () => {
   for (const api of APIS) {
     test(`${api}: the vendor model loads, generates and compiles`, async () => {
@@ -95,7 +99,7 @@ describe("real-apis-conformance (TypeScript)", () => {
       const loaded = await new MetaDataLoader({ strict: true }).load([
         new InMemoryStringSource(JSON.stringify(doc), { id: "meta.vendor.json" }),
       ]);
-      expect(loaded.errors.map((e) => `${e.code} ${e.message}`)).toEqual([]);
+      expect(loaded.errors.map((e) => `${errorCode(e) ?? "ERROR"} ${e.message}`)).toEqual([]);
 
       const dir = mkdtempSync(join(import.meta.dir, `real-apis-${api}-`));
       try {
@@ -141,7 +145,7 @@ describe("real-apis-conformance (TypeScript)", () => {
       // "exactly those calls" — for the two APIs whose kept calls carry no key in their
       // path that set is empty, and adding the file must change nothing.
       const want = keyedOperations(api);
-      expect(res.errors.map((e) => e.code)).toEqual(want.map(() => "ERR_BINDING_PATH_MISMATCH"));
+      expect(res.errors.map(errorCode)).toEqual(want.map(() => "ERR_BINDING_PATH_MISMATCH"));
       expect(res.errors.map((e) => namedOperation(e.message)).sort()).toEqual(want);
     });
   }
