@@ -1,0 +1,610 @@
+{
+ "metadata.root": {
+  "package": "vendor::resend",
+  "children": [
+   {
+    "object.value": {
+     "name": "SendEmailRequest",
+     "children": [
+      {
+       "field.string": {
+        "name": "from",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "to",
+        "@dbColumnType": "jsonb",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "subject",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "bcc",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "cc",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "reply_to",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "html"
+       }
+      },
+      {
+       "field.string": {
+        "name": "text"
+       }
+      },
+      {
+       "field.object": {
+        "name": "template",
+        "@objectRef": "SendEmailRequestTemplate"
+       }
+      },
+      {
+       "field.string": {
+        "name": "headers",
+        "@dbColumnType": "jsonb"
+       }
+      },
+      {
+       "field.string": {
+        "name": "scheduled_at"
+       }
+      },
+      {
+       "field.object": {
+        "name": "attachments",
+        "@objectRef": "Attachment",
+        "isArray": true
+       }
+      },
+      {
+       "field.object": {
+        "name": "tags",
+        "@objectRef": "Tag",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "topic_id"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "SendEmailRequestTemplate",
+     "children": [
+      {
+       "field.string": {
+        "name": "id",
+        "@required": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "variables",
+        "@dbColumnType": "jsonb"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "Attachment",
+     "children": [
+      {
+       "field.string": {
+        "name": "content"
+       }
+      },
+      {
+       "field.string": {
+        "name": "filename"
+       }
+      },
+      {
+       "field.string": {
+        "name": "path"
+       }
+      },
+      {
+       "field.string": {
+        "name": "content_type"
+       }
+      },
+      {
+       "field.string": {
+        "name": "content_id"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "Tag",
+     "children": [
+      {
+       "field.string": {
+        "name": "name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "value"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "SendEmailResponse",
+     "children": [
+      {
+       "field.string": {
+        "name": "id"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EmailsListRequest",
+     "children": [
+      {
+       "field.long": {
+        "name": "limit"
+       }
+      },
+      {
+       "field.string": {
+        "name": "after"
+       }
+      },
+      {
+       "field.string": {
+        "name": "before"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ListEmailsResponse",
+     "children": [
+      {
+       "field.string": {
+        "name": "object"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "has_more"
+       }
+      },
+      {
+       "field.object": {
+        "name": "data",
+        "@objectRef": "ListEmailsItem",
+        "isArray": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "ListEmailsItem",
+     "children": [
+      {
+       "field.string": {
+        "name": "id"
+       }
+      },
+      {
+       "field.string": {
+        "name": "message_id"
+       }
+      },
+      {
+       "field.string": {
+        "name": "to",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "from"
+       }
+      },
+      {
+       "field.string": {
+        "name": "created_at"
+       }
+      },
+      {
+       "field.string": {
+        "name": "subject"
+       }
+      },
+      {
+       "field.string": {
+        "name": "bcc",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "cc",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "reply_to",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "last_event"
+       }
+      },
+      {
+       "field.string": {
+        "name": "scheduled_at"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EmailsGetRequest",
+     "children": [
+      {
+       "field.string": {
+        "name": "email_id",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "Email",
+     "children": [
+      {
+       "field.string": {
+        "name": "object"
+       }
+      },
+      {
+       "field.string": {
+        "name": "id"
+       }
+      },
+      {
+       "field.string": {
+        "name": "message_id"
+       }
+      },
+      {
+       "field.string": {
+        "name": "to",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "from"
+       }
+      },
+      {
+       "field.string": {
+        "name": "created_at"
+       }
+      },
+      {
+       "field.string": {
+        "name": "subject"
+       }
+      },
+      {
+       "field.string": {
+        "name": "html"
+       }
+      },
+      {
+       "field.string": {
+        "name": "text"
+       }
+      },
+      {
+       "field.string": {
+        "name": "bcc",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "cc",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "reply_to",
+        "isArray": true
+       }
+      },
+      {
+       "field.string": {
+        "name": "last_event"
+       }
+      },
+      {
+       "field.string": {
+        "name": "scheduled_at"
+       }
+      },
+      {
+       "field.object": {
+        "name": "tags",
+        "@objectRef": "Tag",
+        "isArray": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "UpdateEmailOptions",
+     "children": [
+      {
+       "field.string": {
+        "name": "scheduled_at",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "EmailsUpdateRequest",
+     "extends": "UpdateEmailOptions",
+     "children": [
+      {
+       "field.string": {
+        "name": "email_id",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "UpdateEmailResponse",
+     "children": [
+      {
+       "field.string": {
+        "name": "object"
+       }
+      },
+      {
+       "field.string": {
+        "name": "id"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "DomainCapabilities",
+     "children": [
+      {
+       "field.string": {
+        "name": "sending"
+       }
+      },
+      {
+       "field.string": {
+        "name": "receiving"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "DomainRecord",
+     "children": [
+      {
+       "field.string": {
+        "name": "record"
+       }
+      },
+      {
+       "field.string": {
+        "name": "name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "type"
+       }
+      },
+      {
+       "field.string": {
+        "name": "ttl"
+       }
+      },
+      {
+       "field.string": {
+        "name": "status"
+       }
+      },
+      {
+       "field.string": {
+        "name": "value"
+       }
+      },
+      {
+       "field.long": {
+        "name": "priority"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "DomainsGetRequest",
+     "children": [
+      {
+       "field.string": {
+        "name": "domain_id",
+        "@required": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "object.value": {
+     "name": "Domain",
+     "children": [
+      {
+       "field.string": {
+        "name": "object"
+       }
+      },
+      {
+       "field.string": {
+        "name": "id"
+       }
+      },
+      {
+       "field.string": {
+        "name": "name"
+       }
+      },
+      {
+       "field.string": {
+        "name": "status"
+       }
+      },
+      {
+       "field.string": {
+        "name": "created_at"
+       }
+      },
+      {
+       "field.string": {
+        "name": "region"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "open_tracking"
+       }
+      },
+      {
+       "field.boolean": {
+        "name": "click_tracking"
+       }
+      },
+      {
+       "field.string": {
+        "name": "tracking_subdomain"
+       }
+      },
+      {
+       "field.object": {
+        "name": "capabilities",
+        "@objectRef": "DomainCapabilities"
+       }
+      },
+      {
+       "field.object": {
+        "name": "records",
+        "@objectRef": "DomainRecord",
+        "isArray": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "api.operational": {
+     "name": "Resend",
+     "children": [
+      {
+       "operation.command": {
+        "name": "emailsSend",
+        "@public": true,
+        "@inputRef": "SendEmailRequest",
+        "@outputRef": "SendEmailResponse",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "POST",
+           "@path": "/emails"
+          }
+         }
+        ]
+       }
+      },
+      {
+       "operation.query": {
+        "name": "emailsList",
+        "@public": true,
+        "@inputRef": "EmailsListRequest",
+        "@outputRef": "ListEmailsResponse",
+        "children": [
+         {
+          "binding.rest": {
+           "@method": "GET",
+           "@path": "/emails"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

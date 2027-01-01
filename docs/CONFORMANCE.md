@@ -1,6 +1,6 @@
 # Conformance coverage
 
-The MetaObjects standard ships **65 shared conformance corpora** under
+The MetaObjects standard ships **66 shared conformance corpora** under
 [`fixtures/`](../fixtures/). Every port runs every corpus that is *applicable to
 it* and asserts the same expected behaviour against the same fixtures. **This page
 is the inverse index**: fixture → feature doc, and which language passes what, and it is the
@@ -49,6 +49,7 @@ regenerate with `ls -d fixtures/<corpus>/*/ | wc -l` for directory-shaped corpor
 | [`fixtures/full-name-conformance/`](../fixtures/full-name-conformance/) (the names each port's `names` generator writes for every object: short name, full name, fields, and a table or view only where one exists; and a renamed object breaks code that used the old name) | 1 model, 9 objects + 1 with no file |
 | [`fixtures/rules-names-conformance/`](../fixtures/rules-names-conformance/) (the names each port generates for declared operations, permissions, errors, lifecycles, scheduled jobs and system resources; and a renamed operation breaks code that used the old name) | 1 model, 2 packages |
 | [`fixtures/api-field-names-conformance/`](../fixtures/api-field-names-conformance/) (outside API field names — leading underscore `_links`, field named like its class, reserved words across all six languages, and post-escape collision refusal: load, generate, compile, DB columns, and JSON round-trip keeping original wire names) | 1 model + 6 collision cases |
+| [`fixtures/real-apis-conformance/`](../fixtures/real-apis-conformance/) (real published vendor API descriptions — Gmail, Calendar, Resend, OpenAI, Slack, GitHub, Stripe — held as metadata at pinned revisions: the shapes and the calls with no key in the path must load, generate and compile, and the calls that do carry a key in the path must be refused by name with `ERR_BINDING_PATH_MISMATCH`; faults that are still present are listed in `known-faults.json` and each language's test checks its own lines still fail) | 7 APIs × 2 files |
 | [`fixtures/provider-composition-conformance/`](../fixtures/provider-composition-conformance/) | 18 (11 error-shape + 4 compose-load + 3 attr-ownership) |
 | [`fixtures/source-resolution-conformance/`](../fixtures/source-resolution-conformance/) | 30 cases |
 | [`fixtures/reference-source-conformance/`](../fixtures/reference-source-conformance/) | 6 cases |
