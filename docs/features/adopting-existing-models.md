@@ -247,7 +247,7 @@ export function parseSignup(body: unknown): CreateCustomer {
 
 ### Pydantic
 
-Install with `pip install metaobjects "pydantic>=2.8"`.
+Install with `pip install "metaobjects[pydantic]"`, which brings `pydantic[email]>=2.8` (see [`docs/ports/python.md`](../ports/python.md#install)).
 
 The model's field name is the Pydantic attribute, so keep `snake_case` names in the model. A shared
 `str` Enum is an abstract `field.enum` that each field `extends`. An enum declared inline on the
