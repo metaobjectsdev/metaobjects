@@ -680,8 +680,7 @@ public static class CodegenCli
     }
 
     /// <summary>The project's declared <c>csharp.outDir</c> into <paramref name="outDir"/>, null when
-    /// it declares none or has no metadata collection yet (the caller then reports usage, which
-    /// names the setting). Returns false, after printing the error, when the location or config is
+    /// it declares none (the caller then reports usage, which names the setting). Returns false, after printing the error, when the location or config is
     /// malformed, so the real cause is shown instead of a usage line.</summary>
     private static bool TryConfiguredOutDir(string? metadataDir, out string? outDir)
     {
@@ -693,6 +692,7 @@ public static class CodegenCli
         }
         catch (MetaModelException e) when (e.Code == ErrorCode.ERR_COLLECTION_NOT_FOUND)
         {
+            outDir = MetaObjects.Config.NeutralConfig.Read(Directory.GetCurrentDirectory(), validateNaming: false)?.OutDir;
             return true;
         }
         catch (Exception e) when (e is MetaModelException or MetadataLocationException)
@@ -702,12 +702,20 @@ public static class CodegenCli
     }
 
     /// <summary>Resolve the metadata location through the same ladder as <c>dotnet meta</c>,
-    /// or print why not. <c>null</c> means the caller exits 2.</summary>
+    /// or print why not, naming a metadata folder that is not there. <c>null</c> means the caller
+    /// exits 2.</summary>
     private static ResolvedMetadata? ResolveOrReport(string? metadataDir)
     {
+        var cwd = Directory.GetCurrentDirectory();
         try
         {
-            return MetadataLocation.Resolve(metadataDir, Directory.GetCurrentDirectory());
+            var resolved = MetadataLocation.Resolve(metadataDir, cwd);
+            if (Directory.Exists(resolved.Directory) || File.Exists(resolved.Directory)) return resolved;
+            ReportMissingMetadataFolder(ErrorCode.ERR_UNKNOWN, resolved.Directory);
+        }
+        catch (MetaModelException e) when (e.Code == ErrorCode.ERR_COLLECTION_NOT_FOUND)
+        {
+            ReportMissingMetadataFolder(e.Code, Path.Combine(cwd, MetaObjects.Config.NeutralConfig.DefaultMetadataDir));
         }
         catch (MetaModelException e)
         {
@@ -719,6 +727,12 @@ public static class CodegenCli
         }
         return null;
     }
+
+    private static void ReportMissingMetadataFolder(ErrorCode code, string directory) =>
+        Console.Error.WriteLine(
+            $"error: {code}: the metadata directory {Path.GetFullPath(directory)} does not exist. " +
+            "Run `dotnet meta init` to create it, or declare \"sources\" in .metaobjects/config.json " +
+            "to point at the directory that holds the metadata.");
 
     private const string GenCommandName = "dotnet meta gen";
     private const string VerifyCommandName = "dotnet meta verify --codegen";
