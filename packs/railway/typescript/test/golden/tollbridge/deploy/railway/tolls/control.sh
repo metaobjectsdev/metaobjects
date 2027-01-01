@@ -260,7 +260,7 @@ case "$verb" in
               # the service's current variables. deploymentRollback restores this release's own
               # variables; never fall back silently to deploymentRedeploy.
               if ! can_go_back "$place_id"; then
-                row "$name" stopped "Railway will not roll back $started; redeploying it would give it the failed version's variables \u2014 check out $started and run bash deploy.sh $ENVIRONMENT"
+                row "$name" stopped "Railway will not roll back $started; redeploying it would give it the failed version's variables — check out $started and run bash deploy.sh $ENVIRONMENT"
                 code=1
                 continue
               fi
@@ -271,7 +271,7 @@ case "$verb" in
                 if [ -z "$reason" ] && ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$reply"; then
                   reason="$(printf '%s' "$reply" | tr '\n' ' ' | sed 's/  */ /g; s/^ //; s/ $//')"
                 fi
-                row "$name" stopped "Railway refused to roll back $started${reason:+ ($reason)}; redeploying it would give it the failed version's variables \u2014 check out $started and run bash deploy.sh $ENVIRONMENT"
+                row "$name" stopped "Railway refused to roll back $started${reason:+ ($reason)}; redeploying it would give it the failed version's variables — check out $started and run bash deploy.sh $ENVIRONMENT"
                 code=1
                 continue
               fi
