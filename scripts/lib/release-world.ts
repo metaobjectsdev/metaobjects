@@ -6,7 +6,7 @@
 // node loads first, an address it does not know is an error, and `gh`, `npm` and `cargo` are
 // stand-ins put first on PATH.
 import { spawn } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -21,6 +21,7 @@ export const DEPLOYMENT = "0a1b2c3d-0000-4000-8000-000000000001";
 export const LOGIN = { user: "fixture-user", password: "fixture&secret" };
 export const CRATES = ["fixture-core", "fixture-cli"];
 const MODULES = ["metadata", "om"];
+const WORKFLOWS = ["publish-npm.yml", "publish-packs.yml", "publish-python.yml", "publish-csharp.yml", "publish-java.yml", "deploy.yml"];
 
 export type World = {
   /** Every request or command that would have changed something outside this computer. */
@@ -34,11 +35,20 @@ export type World = {
   sha?: string;
   work: string;
   tags: () => string[];
+  /** Make `origin` refuse a push of this tag, until the returned function is called. */
+  refuseTag: (tag: string) => () => void;
   run: (script: string, ...args: string[]) => Promise<{ code: number; out: string }>;
   stop: () => void;
 };
 
-type Run = { databaseId: number; workflow: string; status: string; conclusion: string; headSha: string; url: string; inputs: Record<string, string> };
+type Run = { databaseId: number; workflow: string; event: string; status: string; conclusion: string; headSha: string; url: string; inputs: Record<string, string> };
+
+/** Runs from before this release: a few started by hand, then enough tag pushes to fill a page. */
+const pastRuns = (): Run[] => WORKFLOWS.flatMap((workflow, w) => Array.from({ length: 24 }, (_, i): Run => {
+  const id = 1 + w * 24 + i;
+  const event = i < 3 ? "workflow_dispatch" : "push";
+  return { databaseId: id, workflow, event, status: "completed", conclusion: "success", headSha: "old", url: `https://example.test/${id}`, inputs: {} };
+}));
 
 /** The files of a repository at the fixture's release version that the whole path reads. */
 function releaseSpec(version: string, maven: string): Spec {
@@ -62,13 +72,22 @@ export async function makeWorld(version: string, maven: string, spec: Spec = {})
   const base = releaseSpec(version, maven);
   const repo = makeRepo({ ...base, ...spec, files: { ...base.files, ...spec.files } });
   const head = () => repo.git(repo.work, "rev-parse", "HEAD");
-  const runs: Run[] = [];
+  const runs = pastRuns();
+  let nextId = 1000;
   const purls = ["metaobjects", ...MODULES.map((m) => `metaobjects-${m}`)].map((a) => `pkg:maven/com.metaobjects/${a}@${maven}`);
   const world: World = {
     changes: [], live: new Set(), failing: new Set(), work: repo.work,
     deployment: { state: "VALIDATED", purls },
     tags: () => repo.git(repo.origin, "tag", "-l").split("\n").filter(Boolean),
     run: async () => ({ code: 1, out: "" }), stop: () => {},
+    refuseTag: (tag) => {
+      const hooks = join(repo.origin, "hooks");
+      const hook = join(hooks, "pre-receive");
+      mkdirSync(hooks, { recursive: true });
+      writeFileSync(hook, `#!/bin/sh\n! grep -q ' refs/tags/${tag}$'\n`, { mode: 0o755 });
+      repo.git(repo.origin, "config", "core.hooksPath", hooks);
+      return () => rmSync(hook);
+    },
   };
 
   /** What a finished run put into the world. */
@@ -85,11 +104,13 @@ export async function makeWorld(version: string, maven: string, spec: Spec = {})
   const gh = (args: string[], input: string): string => {
     const after = (flag: string) => { const i = args.indexOf(flag); return i === -1 ? undefined : args[i + 1]; };
     const command = args.slice(0, 2).join(" ");
-    const shown = (r: Run) => ({ ...r, headSha: r.workflow === "deploy.yml" ? "site" : world.sha ?? r.headSha });
+    const shown = (r: Run) => ({ ...r, headSha: r.workflow === "deploy.yml" ? r.headSha : world.sha ?? r.headSha });
     if (command === "run list") {
       const workflow = after("--workflow");
       if (workflow === "local-ci.yml") return JSON.stringify([{ databaseId: 7, status: "completed", conclusion: "success", url: "https://example.test/7" }]);
-      return JSON.stringify(runs.filter((r) => r.workflow === workflow && (after("--commit") ?? r.headSha) === r.headSha).map(shown).reverse());
+      const listed = runs.filter((r) => r.workflow === workflow && (after("--event") ?? r.event) === r.event &&
+        (after("--commit") ?? r.headSha) === r.headSha);
+      return JSON.stringify(listed.map(shown).reverse().slice(0, Number(after("--limit") ?? 20)));
     }
     if (command === "run view") {
       if (args[2] === "7") return JSON.stringify({ jobs: fullRun() });
@@ -104,12 +125,14 @@ export async function makeWorld(version: string, maven: string, spec: Spec = {})
       const inputs = Object.fromEntries(args.flatMap((a, i) => (args[i - 1] === "-f" ? [a.split("=") as [string, string]] : [])));
       const workflow = args[2] ?? "";
       world.changes.push(`start ${workflow} ${JSON.stringify(inputs)}`);
-      const id = 100 + runs.length;
-      runs.push({ databaseId: id, workflow, status: "queued", conclusion: "", headSha: head(), url: `https://example.test/${id}`, inputs });
+      const id = nextId++;
+      const headSha = workflow === "deploy.yml" ? "site" : head();
+      runs.push({ databaseId: id, workflow, event: "workflow_dispatch", status: "queued", conclusion: "", headSha, url: `https://example.test/${id}`, inputs });
       return "";
     }
     if (args[0] === "api") {
       const path = args.find((a) => a.startsWith("repos/")) ?? "";
+      if (path.endsWith(".github.io/commits/main")) return JSON.stringify({ sha: "site" });
       const run = runs.find((r) => path.endsWith(`/actions/runs/${r.databaseId}/pending_deployments`));
       if (run === undefined) throw new Error(`unknown path ${path}`);
       if (!args.includes("POST")) {

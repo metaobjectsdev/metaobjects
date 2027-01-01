@@ -15,7 +15,7 @@ export const YES_FLAG = "--owner-yes";
 /** The value after `--owner-yes`, or undefined. @param {readonly string[]} argv @returns {string | undefined} */
 export function ownerYes(argv) {
   const at = argv.indexOf(YES_FLAG);
-  const value = at === -1 ? argv.find((a) => a.startsWith(`${YES_FLAG}=`))?.slice(YES_FLAG.length + 1) : argv[at + 1];
+  const value = at === -1 ? undefined : argv[at + 1];
   return value === undefined || value === "" || value.startsWith("--") ? undefined : value;
 }
 

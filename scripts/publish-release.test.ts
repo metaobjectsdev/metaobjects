@@ -137,13 +137,25 @@ describe("with the owner's yes", () => {
     expect(w.tags()).toContain(`v${RELEASE}`);
   });
 
+  test.concurrent("a tag that could not be pushed does not stop the same command the next time", async () => {
+    await Promise.all([[PACKS, "pack-files-v0.2.0"], [RELEASE, `v${RELEASE}`]].map(async ([target = "", tag = ""]) => {
+      const w = await open();
+      const allow = w.refuseTag(tag);
+      expect((await w.run("publish-release.mjs", target, "--owner-yes", target)).code).toBe(1);
+      expect(w.tags()).not.toContain(tag);
+      allow();
+      expect((await w.run("publish-release.mjs", target, "--owner-yes", target)).code).toBe(0);
+      expect(w.tags()).toContain(tag);
+    }));
+  });
+
   test.concurrent("a run on another commit is cancelled, and nothing follows it", async () => {
     const w = await open();
     w.sha = "f".repeat(40);
     const r = await w.run("publish-release.mjs", RELEASE, ...YES);
     expect(r.code).toBe(1);
     expect(r.out).toContain("main moved");
-    expect(w.changes).toEqual(['start publish-npm.yml {"dry_run":"true"}', "cancel 100"]);
+    expect(w.changes).toEqual(['start publish-npm.yml {"dry_run":"true"}', "cancel 1000"]);
   });
 
   test.concurrent("a registry that sat the release out is left alone", async () => {
@@ -176,8 +188,7 @@ describe("with the owner's yes", () => {
 describe("the pieces", () => {
   test("a yes is one exact version", () => {
     expect(ownerYes(["1.5.0", "--owner-yes", "1.5.0"])).toBe("1.5.0");
-    expect(ownerYes(["1.5.0", "--owner-yes=1.5.0"])).toBe("1.5.0");
-    for (const argv of [["1.5.0"], ["--owner-yes"], ["--owner-yes="], ["--owner-yes", "--check"]]) expect(ownerYes(argv)).toBeUndefined();
+    for (const argv of [["1.5.0"], ["--owner-yes"], ["--owner-yes=1.5.0"], ["--owner-yes", "--check"]]) expect(ownerYes(argv)).toBeUndefined();
     expect(ownerYesRefusal("1.5.0", "1.5.0")).toBeNull();
     for (const yes of [undefined, "1.5", "1.5.1", "v1.5.0", "1.5.0-rc.1"]) expect(ownerYesRefusal(yes, "1.5.0")).not.toBeNull();
     expect([portVersion("java", "1.5.0"), portVersion("python", "1.5.0-rc.2"), portVersion("csharp", "1.5.0-rc.2")]).toEqual(["8.5.0", "1.5.0rc2", "1.5.0-rc.2"]);

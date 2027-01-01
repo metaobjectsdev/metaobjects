@@ -99,7 +99,7 @@ if (refusal !== null) die(refusal);
 for (let i = 1; i < argv.length; i++) {
   const a = argv[i] ?? "";
   if ([YES_FLAG, "--sat-out", "--only"].includes(a)) i++;
-  else if (!a.startsWith(`${YES_FLAG}=`)) die(`unknown option ${a}\n${USAGE}`);
+  else die(`unknown option ${a}\n${USAGE}`);
 }
 const SAT_OUT = registriesAfter("--sat-out");
 const ONLY = registriesAfter("--only");
@@ -122,18 +122,19 @@ async function start(workflow, ref, inputs, repo = []) {
   if (repo.length === 0 && git("ls-remote", "origin", `refs/heads/${ref}`).split("\t")[0] !== HEAD) {
     throw new Error(`origin/${ref} is no longer ${HEAD}. Merge nothing to it during a release.`);
   }
-  const before = new Set(runsOf(workflow, ...repo).map((r) => r.databaseId));
+  const dispatched = () => runsOf(workflow, "--event", "workflow_dispatch", ...repo);
+  const newest = Math.max(0, ...dispatched().map((r) => r.databaseId));
   run("gh", ["workflow", "run", workflow, "--ref", ref, ...Object.entries(inputs).flatMap(([k, v]) => ["-f", `${k}=${v}`]), ...repo]);
   for (let i = 0; i < 15; i++) {
-    const found = runsOf(workflow, "--event", "workflow_dispatch", ...repo).filter((r) => !before.has(r.databaseId)).at(-1);
+    const found = dispatched().filter((r) => r.databaseId > newest).at(-1);
     if (found !== undefined) return found.databaseId;
     await pause();
   }
   throw new Error(`${workflow} was started, but GitHub shows no new run of it. Look at its runs before you start this command again.`);
 }
 
-/** @param {number} id @param {string} workflow @param {{ repo?: string[], sha?: string, approve?: string }} [options] */
-async function follow(id, workflow, { repo = [], sha, approve } = {}) {
+/** @param {number} id @param {string} workflow @param {{ repo?: string[], ref?: string, sha?: string, approve?: string }} [options] */
+async function follow(id, workflow, { repo = [], ref = BRANCH, sha, approve } = {}) {
   let unreadable = 0;
   for (let i = 0; i < POLLS; i++) {
     const r = tryRun("gh", ["run", "view", String(id), "--json", "databaseId,status,conclusion,headSha,url", ...repo]);
@@ -147,7 +148,7 @@ async function follow(id, workflow, { repo = [], sha, approve } = {}) {
     if (i === 0) note(`${workflow}: ${seen.url}`);
     if (sha !== undefined && seen.headSha !== sha) {
       tryRun("gh", ["run", "cancel", String(id), ...repo]);
-      throw new Error(`${workflow} started on commit ${seen.headSha}, not on ${sha}, and was cancelled: ${BRANCH} moved. Merge nothing to it during a release.`);
+      throw new Error(`${workflow} started on commit ${seen.headSha}, not on ${sha}, and was cancelled: ${ref} moved. Merge nothing to it during a release.`);
     }
     if (seen.status === "completed") {
       if (seen.conclusion === "success") return;
@@ -196,9 +197,15 @@ function remoteTag(tag) {
 /** Mark what was published. Nothing publishes on a tag; the next release compares with it. @param {string} tag @param {string} message */
 function markTag(tag, message) {
   if (remoteTag(tag) !== "") return ok(`${tag} is already on origin`);
-  if (git("tag", "-l", tag) === "") git("tag", "-a", tag, "-m", message, HEAD);
+  const created = git("tag", "-l", tag) === "";
+  if (created) git("tag", "-a", tag, "-m", message, HEAD);
   else if (git("rev-parse", `${tag}^{commit}`) !== HEAD) throw new Error(`${tag} exists here, not on origin, and names another commit than ${HEAD}`);
-  git("push", "origin", `refs/tags/${tag}`);
+  try {
+    git("push", "origin", `refs/tags/${tag}`);
+  } catch (e) {
+    if (created) git("tag", "-d", tag);
+    throw e;
+  }
   ok(`pushed ${tag}`);
 }
 
@@ -301,7 +308,8 @@ async function coreRelease() {
     ok(`created the GitHub release ${tag}`);
   }
   // The website reads the newest `v` tag when it deploys, and a tag here does not start that.
-  await follow(await start("deploy.yml", "main", {}, ["-R", SITE]), "deploy.yml", { repo: ["-R", SITE] });
+  const site = /** @type {{ sha: string }} */ (JSON.parse(run("gh", ["api", `repos/${SITE}/commits/main`]))).sha;
+  await follow(await start("deploy.yml", "main", {}, ["-R", SITE]), "deploy.yml", { repo: ["-R", SITE], ref: `${SITE} main`, sha: site });
   ok("the website is deployed");
 
   script("release-verify.mjs", TARGET, `--registries=${["npm", ...registries].join(",")}`);

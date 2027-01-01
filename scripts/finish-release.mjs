@@ -254,7 +254,7 @@ if (wrong.length > 0) {
       `\n\n  Fix: bump them, run \`bun run site:payload\`, commit, push, and re-run.` +
       (offerable.length > 0
         ? `\n  Or, if these genuinely sat this release out (publish-what-changed):\n` +
-          `    bun scripts/finish-release.mjs ${VERSION} --sat-out ${offerable.join(",")}`
+          `    bun scripts/finish-release.mjs ${VERSION} --check --sat-out ${offerable.join(",")}`
         : ``));
   }
   for (const k of skipped) {
@@ -478,6 +478,11 @@ if (CHECK_ONLY) { ok("--check: gates passed; no tag cut"); process.exit(0); }
 
 // ── 7. cut it ────────────────────────────────────────────────────────────────
 execSync(`git tag -a ${tag} -m "metaobjects ${VERSION} / ${MAVEN_SHIPPED}"`, { cwd: REPO, stdio: "inherit" });
-execSync(`git push origin ${tag}`, { cwd: REPO, stdio: "inherit" });
+try {
+  execSync(`git push origin ${tag}`, { cwd: REPO, stdio: "inherit" });
+} catch (e) {
+  execSync(`git tag -d ${tag}`, { cwd: REPO, stdio: "inherit" });
+  throw e;
+}
 ok(`cut and pushed ${tag}`);
 console.log(`  The site's next deploy will pin to ${tag} and inject its payload.`);

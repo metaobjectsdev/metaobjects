@@ -368,7 +368,7 @@ if (taken.length)
       `npm versions are permanent — pick the next free version.\n` +
       "(If this release is only HALF-PUBLISHED, that is not this case: finish it with \"Re-run failed\n" +
       "  jobs\" on the publish-npm.yml run, or, for a --stage cut, the owner's remaining approvals, then\n" +
-      "  `bun run release " + VERSION + " --finalize`. This refusal is for a version that SHIPPED.)");
+      "  `bun run release " + VERSION + " --finalize " + YES_FLAG + " " + VERSION + "`. This refusal is for a version that SHIPPED.)");
 ok(`preflight: on ${branch}, synced, ${VERSION} free on all ${set.length} packages`);
 ok(`lockstep set @ ${current}: ${set.length} packages → ${VERSION}`);
 
