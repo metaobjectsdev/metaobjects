@@ -219,6 +219,12 @@ export function renderLlmCallSupport(): string {
         completion?: LlmCompletion;
       }
 
+      /** Round a finite number to the nearest integer, half away from zero (no \`-0\`). */
+      function roundHalfAwayFromZero(n: number): number {
+        const r = n >= 0 ? Math.floor(n + 0.5) : -Math.floor(-n + 0.5);
+        return r === 0 ? 0 : r;
+      }
+
       /**
        * Make the call: generate ids, time it, call the client (a throw becomes an error status,
        * never a rethrow) and compute the cost. Persists nothing and extracts nothing; the
@@ -264,13 +270,15 @@ export function renderLlmCallSupport(): string {
         if (completion?.usage?.inputTokens !== undefined) recInput.inputTokens = completion.usage.inputTokens;
         if (completion?.usage?.outputTokens !== undefined) recInput.outputTokens = completion.usage.outputTokens;
         if (completion?.finishReason !== undefined) recInput.finishReason = completion.finishReason;
-        if (completion !== undefined && deps.costMicros !== undefined) {
-          const cm = deps.costMicros(completion.model ?? input.request.model, completion.usage);
-          if (cm !== null) recInput.costMicros = cm;
-        }
-        if (completion !== undefined && deps.cost !== undefined) {
-          const c = deps.cost(completion.model ?? input.request.model, completion.usage);
-          if (c !== null) recInput.costMinor = c;
+        if (completion !== undefined) {
+          const model = completion.model ?? input.request.model;
+          const cm = deps.costMicros !== undefined ? deps.costMicros(model, completion.usage) : null;
+          if (cm !== null && Number.isFinite(cm)) {
+            recInput.costMicros = roundHalfAwayFromZero(cm);
+          } else if (deps.cost !== undefined) {
+            const c = deps.cost(model, completion.usage);
+            if (c !== null && Number.isFinite(c)) recInput.costMinor = roundHalfAwayFromZero(c);
+          }
         }
 
         return completion !== undefined ? { input: recInput, completion } : { input: recInput };
