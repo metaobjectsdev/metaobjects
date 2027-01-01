@@ -1,6 +1,6 @@
 {
- "release": "1.4.0",
- "source": "the com.metaobjects jars published to Maven Central as 8.4.0, listed by scripts/export-surface/record-published.mjs",
+ "release": "1.4.1",
+ "source": "the com.metaobjects jars published to Maven Central as 8.4.1, listed by scripts/export-surface/record-published.mjs",
  "entries": {
   "com.metaobjects.DataTypeAware": [
    "getDataType"
@@ -159,6 +159,7 @@
    "ERR_REQUIREMENT_RETIRED_HAS_IMPLEMENTORS",
    "ERR_REQUIREMENT_SUPERSEDED_BY_NOT_RETIRED",
    "ERR_RESERVED_ATTR",
+   "ERR_ROOT_NOT_METADATA",
    "ERR_RUNSAS_OTHER_SYSTEM",
    "ERR_SCOPE_PATTERN_INVALID",
    "ERR_SEQUENCE_START_OUT_OF_RANGE",
@@ -519,6 +520,7 @@
    "PERMISSION_NAME_PATTERN",
    "RESERVED_ERROR_CODES",
    "RESERVED_OPERATION_NAMES",
+   "SHELL_ERROR_CODES",
    "TYPE_API",
    "TYPE_BINDING",
    "TYPE_OPERATION"
@@ -1020,6 +1022,7 @@
    "inScope",
    "isEmpty",
    "of",
+   "ofImportedPackages",
    "ofSnapshot",
    "refuseUnownedPackages",
    "resolve",
@@ -1047,6 +1050,7 @@
    "getApiSettings",
    "getDependencies",
    "getEnumDefaults",
+   "getLibraries",
    "getMigrateScope",
    "getMigrateSettings",
    "getPhysicalNaming",
@@ -2034,8 +2038,11 @@
   ],
   "com.metaobjects.generator.FileEmittingGenerator": [
    "FileEmittingGenerator",
+   "clearWarnings",
    "execute",
-   "generate"
+   "generate",
+   "getWarnings",
+   "warn"
   ],
   "com.metaobjects.generator.FileEmittingGenerator.EmittedFile": [
    "content",
@@ -3328,6 +3335,7 @@
    "component10",
    "component11",
    "component12",
+   "component13",
    "component2",
    "component3",
    "component4",
@@ -3339,6 +3347,7 @@
    "copy",
    "equals",
    "getFields",
+   "getFullName",
    "getIdentities",
    "getIndexes",
    "getName",
@@ -3477,10 +3486,13 @@
   ],
   "com.metaobjects.generator.kotlin.KotlinMetamodelDocsGenerator.Companion": [],
   "com.metaobjects.generator.kotlin.KotlinNamesGenerator": [
+   "FULL_NAME_DOC",
    "KotlinNamesGenerator",
+   "SHORT_NAME_DOC",
    "UTC_TIME_ZONE",
    "collidingFlattenedMembers",
    "emit",
+   "emitNamesOnly",
    "execute",
    "getFilterClass",
    "getFinalWriter",
@@ -3497,8 +3509,10 @@
    "component3",
    "component4",
    "component5",
+   "component6",
    "copy",
    "equals",
+   "getDoc",
    "getFlattened",
    "getMember",
    "getPath",
@@ -3510,6 +3524,8 @@
   "com.metaobjects.generator.kotlin.KotlinNaming": [
    "INSTANCE",
    "capitalizeFirst",
+   "checkColumnPropertyCollisions",
+   "checkPropertyCollisions",
    "collectionSegment",
    "controllerName",
    "controllerPath",
@@ -3519,6 +3535,7 @@
    "flattenedColumnMember",
    "getRESERVED_TABLE_MEMBERS",
    "getRESERVED_TABLE_MEMBERS_EXPOSED_1X",
+   "isRenamedProperty",
    "mirrorRef",
    "namesMember",
    "namesObjectName",
@@ -3526,6 +3543,8 @@
    "parserName",
    "procObjectName",
    "promptsPackage",
+   "propertyIdent",
+   "propertyName",
    "readOnlyNoun",
    "renderActors",
    "renderHelperName",
@@ -3723,6 +3742,18 @@
    "generate"
   ],
   "com.metaobjects.generator.kotlin.KotlinRequirementsGenerator.Companion": [],
+  "com.metaobjects.generator.kotlin.KotlinRulesNamesGenerator": [
+   "KotlinRulesNamesGenerator",
+   "SERVICE_SUPPORT",
+   "generate",
+   "member",
+   "writeApi",
+   "writeEntity",
+   "writeErrorCodes",
+   "writeLifecycle",
+   "writeOperation",
+   "writePermissions"
+  ],
   "com.metaobjects.generator.kotlin.KotlinSecurityTestsGenerator": [
    "ARG_API_PREFIX",
    "ARG_EXPOSE",
@@ -4664,6 +4695,7 @@
   "com.metaobjects.generator.spring.SpringNamesGenerator": [
    "SpringNamesGenerator",
    "emit",
+   "emitNamesOnly",
    "execute",
    "getFilterClass",
    "getFinalWriter",
@@ -4676,6 +4708,7 @@
    "writeSingleFile"
   ],
   "com.metaobjects.generator.spring.SpringNamesGenerator.Member": [
+   "doc",
    "equals",
    "flattened",
    "hashCode",
@@ -4687,6 +4720,7 @@
   ],
   "com.metaobjects.generator.spring.SpringNaming": [
    "capitalize",
+   "checkRecordComponentCollisions",
    "collectionSegment",
    "controllerName",
    "controllerPath",
@@ -4855,6 +4889,17 @@
    "targetShortName",
    "toString",
    "valueType"
+  ],
+  "com.metaobjects.generator.spring.SpringRulesNamesGenerator": [
+   "SpringRulesNamesGenerator",
+   "generate",
+   "member",
+   "writeApi",
+   "writeEntity",
+   "writeErrorCodes",
+   "writeLifecycle",
+   "writeOperation",
+   "writePermissions"
   ],
   "com.metaobjects.generator.spring.SpringServiceGenerator": [
    "ARG_RUNTIME_PACKAGE",
@@ -5498,12 +5543,14 @@
    "toString"
   ],
   "com.metaobjects.generator.util.JavaIdentifiers": [
+   "checkMemberCollisions",
    "escapeIdentifier",
    "escapeMember",
    "escapeStringLiteral",
    "isIllegalMemberName"
   ],
   "com.metaobjects.generator.util.OperationWalk": [
+   "callOnlyApisOf",
    "packagesOf",
    "pathVariables",
    "serviceStem"
@@ -5573,6 +5620,16 @@
    "CODE",
    "assertDistinct"
   ],
+  "com.metaobjects.generator.util.PortGaps": [
+   "JAVA",
+   "KOTLIN",
+   "PAGE",
+   "command",
+   "generator",
+   "of",
+   "settingWarnings",
+   "wordWarnings"
+  ],
   "com.metaobjects.generator.util.RestSurfaceGate": [
    "declaredEntityTextSortCases",
    "emitsRestSurface",
@@ -5597,6 +5654,72 @@
    "collectionSegment",
    "pluralize",
    "snakeCollectionName"
+  ],
+  "com.metaobjects.generator.util.RuleNamesWalk": [
+   "of",
+   "ownerOf",
+   "systems",
+   "typeIdent"
+  ],
+  "com.metaobjects.generator.util.RuleNamesWalk.Api": [
+   "equals",
+   "fullName",
+   "hashCode",
+   "node",
+   "operations",
+   "toString"
+  ],
+  "com.metaobjects.generator.util.RuleNamesWalk.EntityRules": [
+   "entity",
+   "equals",
+   "hashCode",
+   "lifecycles",
+   "toString"
+  ],
+  "com.metaobjects.generator.util.RuleNamesWalk.LifecycleNames": [
+   "equals",
+   "field",
+   "hashCode",
+   "initial",
+   "states",
+   "terminal",
+   "toString",
+   "transitions"
+  ],
+  "com.metaobjects.generator.util.RuleNamesWalk.Members": [
+   "add"
+  ],
+  "com.metaobjects.generator.util.RuleNamesWalk.Model": [
+   "apis",
+   "entities",
+   "equals",
+   "hashCode",
+   "packages",
+   "toString"
+  ],
+  "com.metaobjects.generator.util.RuleNamesWalk.Operation": [
+   "equals",
+   "errors",
+   "hashCode",
+   "kind",
+   "name",
+   "permission",
+   "toString"
+  ],
+  "com.metaobjects.generator.util.RuleNamesWalk.PackageNames": [
+   "businessErrors",
+   "equals",
+   "hashCode",
+   "permissions",
+   "pkg",
+   "toString"
+  ],
+  "com.metaobjects.generator.util.RuleNamesWalk.Transition": [
+   "equals",
+   "hashCode",
+   "name",
+   "permission",
+   "toString"
   ],
   "com.metaobjects.generator.util.SecurityTestsWalk": [
    "CRUD_VERBS",
@@ -6098,7 +6221,8 @@
    "libraryPackages",
    "librarySources",
    "onDiskContent",
-   "splitToken"
+   "splitToken",
+   "validateTokens"
   ],
   "com.metaobjects.loader.DirectorySource": [
    "DirectorySource",
@@ -6948,6 +7072,7 @@
    "STATUS_ERROR",
    "STATUS_OK",
    "callType",
+   "costMicros",
    "costMinor",
    "equals",
    "errorDetail",
@@ -6976,7 +7101,8 @@
    "recordLlmCall"
   ],
   "com.metaobjects.manager.db.ai.LlmTraceRowBuilder": [
-   "buildLlmCallRow"
+   "buildLlmCallRow",
+   "costMicrosToMinor"
   ],
   "com.metaobjects.manager.db.ai.NullLlmCallRecorder": [
    "INSTANCE",
@@ -7578,6 +7704,7 @@
    "refuseRemovedDocsConfiguration",
    "refuseSharedGeneratorDirs",
    "repositorySystem",
+   "resolveLibraries",
    "resolveNeutralReferenceSourcesIfPomIsSilent",
    "resolveNeutralSourcesIfPomIsSilent",
    "resolvePhysicalNaming",
@@ -10605,14 +10732,17 @@
   ],
   "com.metaobjects.timers.TimersEndpoint": [
    "DEFAULT_TOP",
+   "ENVELOPE_CONTENT_TYPE",
    "JSON_CONTENT_TYPE",
    "READ_PERMISSION",
    "ROUTE_PATH",
    "TEXT_CONTENT_TYPE",
    "createGuard",
    "evaluate",
+   "formatEnvelope",
    "formatJson",
    "formatText",
+   "negotiateFormat",
    "parseQuery",
    "query",
    "wantsJson"
@@ -10689,6 +10819,13 @@
    "totalMatching",
    "totalRows",
    "totalWithCalls"
+  ],
+  "com.metaobjects.timers.TimersEndpoint.ResponseFormat": [
+   "ENVELOPE",
+   "JSON",
+   "TEXT",
+   "valueOf",
+   "values"
   ],
   "com.metaobjects.timers.TimersEndpoint.TimerRow": [
    "calls",
