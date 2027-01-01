@@ -240,7 +240,7 @@ case "$verb" in
                 # health page and claim it restarted.
                 # shellcheck disable=SC2016 # $id is GraphQL's own
                 if railway api 'mutation deploymentRestart($id: String!) { deploymentRestart(id: $id) }' --raw-var "id=$place_id" | jq -e '.data.deploymentRestart == true' >/dev/null; then
-                  row "$name" restarting "restart asked for $started; Railway runs it in the background and it may still be running (check: bash control.sh $ENVIRONMENT status $name)"
+                  row "$name" restarting "restart asked for $started; Railway runs it in the background and it may still be running (check: bash control.sh $ENVIRONMENT logs $name)"
                 else
                   row "$name" running "Railway did not restart $started"
                   code=1
@@ -249,14 +249,14 @@ case "$verb" in
               fi
             fi
             ;;
-          CRASHED)
+          CRASHED | SLEEPING)
             started="$(title)"
             if [ "$place_first" = 1 ]; then
               how=redeploy
               railway redeploy --service "$name" --yes >/dev/null || { row "$name" stopped "Railway did not start $started again: bash rollback.sh $ENVIRONMENT --list --service $name names what to go back to"; code=1; continue; }
             else
               how=rollback
-              # A newer failed upload sits above this crashed deployment and may have changed
+              # A newer failed upload sits above this crashed or sleeping deployment and may have changed
               # the service's current variables. deploymentRollback restores this release's own
               # variables; never fall back silently to deploymentRedeploy.
               if ! can_go_back "$place_id"; then
@@ -275,15 +275,6 @@ case "$verb" in
                 code=1
                 continue
               fi
-            fi
-            ;;
-          SLEEPING)
-            how=redeploy started="$(title)"
-            if [ "$place_first" = 1 ]; then
-              railway redeploy --service "$name" --yes >/dev/null || { row "$name" stopped "Railway did not start $started again: bash rollback.sh $ENVIRONMENT --list --service $name names what to go back to"; code=1; continue; }
-            else
-              # shellcheck disable=SC2016 # $id is GraphQL's own
-              railway api 'mutation deploymentRedeploy($id: String!) { deploymentRedeploy(id: $id) { id status } }' --raw-var "id=$place_id" | jq -e '.data.deploymentRedeploy.id' >/dev/null || { row "$name" stopped "Railway did not start $started again: bash rollback.sh $ENVIRONMENT --list --service $name names what to go back to"; code=1; continue; }
             fi
             ;;
           REMOVED | REMOVING)
@@ -314,7 +305,7 @@ case "$verb" in
         sleep 5
       done
       printf '%s%s%s\n' "$line" "${started:+, started $started}" "$note"
-      if [ "$up" = 0 ] && { [ "$how" = redeploy ] || [ "$place_status" = CRASHED ]; }; then echo "control: $name: $started did not come up: bash rollback.sh $ENVIRONMENT --list --service $name names what to go back to" >&2; fi
+      if [ "$up" = 0 ] && { [ "$how" = redeploy ] || [ "$place_status" = CRASHED ] || [ "$place_status" = SLEEPING ]; }; then echo "control: $name: $started did not come up: bash rollback.sh $ENVIRONMENT --list --service $name names what to go back to" >&2; fi
     done
     ;;
 esac

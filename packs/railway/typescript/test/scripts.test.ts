@@ -980,13 +980,13 @@ describe("rollback.sh", () => {
     setKiosk([row(3, 3, "FAILED", true), row(2, 2, "CRASHED"), row(1, 1, "REMOVED")]);
     expect(back(["1.2.0", ...KIOSK]).output).toContain("1.2.0 (commit bbbbbbbbbbbb) is the release in place");
 
-    // 6. v2 FAILED, v1 SLEEPING: start/restart redeploys v1 by id; rollback says no earlier one.
+    // 6. v2 FAILED, v1 SLEEPING: start/restart rolls back to v1 by id so it keeps its own variables; rollback says no earlier one.
     for (const verb of ["start", "restart"] as const) {
       setKiosk([row(2, 2, "FAILED", true), row(1, 1, "SLEEPING")]);
       const c6 = ctl(verb);
       expect({ status: c6.status, act: actions(c6) }).toEqual({
         status: 0,
-        act: ["railway api mutation deploymentRedeploy($id: String!) { deploymentRedeploy(id: $id) { id status } } --raw-var id=id-1"],
+        act: ["railway api mutation deploymentRollback($id: String!) { deploymentRollback(id: $id) } --raw-var id=id-1"],
       });
       expect(c6.output).toContain("started 1.1.0 (commit aaaaaaaaaaaa)");
     }
@@ -1049,7 +1049,7 @@ describe("rollback.sh", () => {
     expect(ok.output).toContain("restarting");
     expect(ok.output).toContain("restart asked for 1.2.0 (commit bbbbbbbbbbbb)");
     expect(ok.output).toContain("may still be running");
-    expect(ok.output).toContain("bash control.sh production status tolls-kiosk");
+    expect(ok.output).toContain("bash control.sh production logs tolls-kiosk");
     expect(ok.output).not.toContain("started 1.2.0");
     expect(ok.output).not.toMatch(/tolls-kiosk +running/);
 
@@ -1060,15 +1060,15 @@ describe("rollback.sh", () => {
     expect(refused.output).toContain("Railway did not restart 1.2.0 (commit bbbbbbbbbbbb)");
   });
 
-  test("start after a crash under a failed upload uses deploymentRollback to keep its own variables, and never hides a refusal", () => {
+  test.each(["CRASHED", "SLEEPING"])("start of a %s release under a failed upload uses deploymentRollback to keep its own variables, and never hides a refusal", (status) => {
     const varsFile = join(dir, "state", "service_vars");
     const setup = (): void => {
       // Failed 1.3.0 upload wrote its variables onto the service before failing healthcheck;
-      // 1.2.0 then crashed underneath it.
+      // 1.2.0 then crashed or slept underneath it.
       writeFileSync(varsFile, JSON.stringify({ RELEASE_VERSION: "1.3.0" }));
       writeFileSync(join(dir, "state", "tolls-kiosk.json"), JSON.stringify([
         { id: "id-3", status: "FAILED", createdAt: "2026-01-03T00:00:00Z", meta: { reason: "deploy", cliMessage: `1.3.0, commit ${COMMITS[2]!}`, failedReason: "The deploy failed to start. Check the deploy logs." }, vars: JSON.stringify({ RELEASE_VERSION: "1.3.0" }) },
-        { id: "id-2", status: "CRASHED", createdAt: "2026-01-02T00:00:00Z", meta: { reason: "redeploy", cliMessage: `1.2.0, commit ${COMMITS[1]!}` }, vars: JSON.stringify({ RELEASE_VERSION: "1.2.0" }) },
+        { id: "id-2", status, createdAt: "2026-01-02T00:00:00Z", meta: { reason: "redeploy", cliMessage: `1.2.0, commit ${COMMITS[1]!}` }, vars: JSON.stringify({ RELEASE_VERSION: "1.2.0" }) },
         { id: "id-1", status: "REMOVED", createdAt: "2026-01-01T00:00:00Z", meta: { reason: "deploy", cliMessage: `1.1.0, commit ${COMMITS[0]!}` }, vars: JSON.stringify({ RELEASE_VERSION: "1.1.0" }) },
       ]));
       rmSync(join(dir, "state", "gone"), { force: true });

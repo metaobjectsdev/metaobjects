@@ -167,14 +167,14 @@ Tried on Railway: `stop`, `status`, `logs`, `start` after `stop` (`deploymentRol
 under a newer failed deployment), `start` after a crash (`railway redeploy` when newest), and
 `restart` (`railway restart` with a time limit when newest, and `deploymentRestart` by id when a
 newer failed deployment sits above the serving one). Not yet run on Railway: a `SLEEPING` release,
-`deploymentRollback` on a crashed release under a newer failed deployment (and its refusal path),
+`deploymentRollback` on a crashed or sleeping release under a newer failed deployment (and its refusal path),
 and the asynchronous `deploymentRestart` reporting; those have been tested against stand-ins only.
 
 | Word | Runs | Notes |
 |---|---|---|
 | `stop` | [`railway down`](https://docs.railway.com/cli/down), which removes the latest successful deployment | No older deployment takes its place; the address answers 404 |
-| `start` | Brings back the release that last came up, never an older one: [`deploymentRollback`](https://docs.railway.com/deployments/deployment-actions#rollback) after `stop` or after a crash under a newer failed deployment; `railway redeploy` when a crashed or sleeping release is newest; `deploymentRedeploy` by id when sleeping under a newer failed deployment. It names the release it started | If Railway no longer keeps the image, run `deploy.sh <environment> --redeploy`. If Railway refuses `deploymentRollback` on a crashed release under a newer failed deployment, `control.sh` fails rather than running with the failed version's variables and names `deploy.sh`. `SLEEPING` and `deploymentRollback` on a crashed release have not yet been run on Railway |
-| `restart` | [`railway restart`](https://docs.railway.com/cli/restart) with a time limit (default 30 s, `RESTART_TIMEOUT`) when newest, then checks the health page; `deploymentRestart` by id when a newer failed deployment sits above the serving one; as `start` when nothing serves | CLI 5.91.2 hits the 30 s time limit before `control.sh` checks health and exits 0; when a newer failed deployment sits above the serving one, `deploymentRestart` runs asynchronously with no documented field that tells old from new, so `control.sh` reports that the restart was asked for and may still be running (this reporting has not yet been run on Railway) |
+| `start` | Brings back the release that last came up, never an older one: [`deploymentRollback`](https://docs.railway.com/deployments/deployment-actions#rollback) after `stop` or after a crash or sleep under a newer failed deployment; `railway redeploy` when a crashed or sleeping release is newest. It names the release it started | If Railway no longer keeps the image, run `deploy.sh <environment> --redeploy`. If Railway refuses `deploymentRollback` on a crashed or sleeping release under a newer failed deployment, `control.sh` fails rather than running with the failed version's variables and names `deploy.sh`. `SLEEPING` releases and `deploymentRollback` on a crashed release have not yet been run on Railway |
+| `restart` | [`railway restart`](https://docs.railway.com/cli/restart) with a time limit (default 30 s, `RESTART_TIMEOUT`) when newest, then checks the health page; `deploymentRestart` by id when a newer failed deployment sits above the serving one; as `start` when nothing serves | CLI 5.91.2 hits the 30 s time limit before `control.sh` checks health and exits 0. When a newer failed deployment sits above the serving one, `restart` does not wait: Railway's `deploymentRestart` runs asynchronously in place without changing the deployment record and exposes no documented field that tells the old process from the new one, so `control.sh` does not poll the old process's health page and instead reports that the restart was asked for and may still be running (this reporting has not yet been run on Railway) |
 | `status` | [`railway deployment list`](https://docs.railway.com/cli/deployment), then the health page of each public service | |
 | `logs` | [`railway logs`](https://docs.railway.com/cli/logs); `--follow` takes one service at a time | |
 
@@ -233,8 +233,8 @@ restart` with its time limit and `deploymentRestart` by id under a newer failed 
 `status`, `logs`, keys, and proof that neither `railway redeploy` nor `deploymentRedeploy` copies
 `meta.failedReason` from the deployment before.
 
-**Not yet run on Railway:** `control.sh start` using `deploymentRollback` on a crashed release under
-a newer failed deployment (and its refusal path if Railway will not roll back a crashed deployment),
+**Not yet run on Railway:** `control.sh start` using `deploymentRollback` on a crashed or sleeping
+release under a newer failed deployment (and its refusal path if Railway will not roll it back),
 the asynchronous `deploymentRestart` reporting in `control.sh restart`, a `SLEEPING` release,
 `provision.sh` printing the last SSH error on a real SSH failure, a service from GitHub or from an
 image, a domain name of your own, a volume on an app, scheduled jobs, Redis, several apps in one
@@ -272,9 +272,9 @@ image was built, and `unexpressed.md` says so: pin its `digest`.
 
 The upload record was tried on Railway after deployments and rollbacks (running `railway redeploy`
 by hand after a rollback, or calling `deploymentRedeploy` under a failed upload, leaves the other
-release's variables; the generated scripts use `deploymentRollback` instead and refuse rather than
-falling back silently, though `deploymentRollback` on a crashed deployment under a failed upload has
-not yet been run on Railway). The tests also read the generated files as text and run `deploy.sh`
+release's variables; for a crashed or sleeping release under a failed upload the generated scripts
+use `deploymentRollback` instead and refuse rather than falling back silently, though that has not
+yet been run on Railway). The tests also read the generated files as text and run `deploy.sh`
 with a stand-in `railway`.
 
 When a service was deployed is in Railway's deployment history; `RELEASE_CREATED` is the commit's time.
