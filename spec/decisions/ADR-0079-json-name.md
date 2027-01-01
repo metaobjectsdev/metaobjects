@@ -54,34 +54,94 @@ every concrete `field.*` subtype and resolved through `extends` (ADR-0039).
 | `@jsonName` must be a non-empty, non-blank string when present. | `ERR_BAD_ATTR_VALUE` |
 | Two effective fields of one object (declared or inherited via `extends`) resolve to the same effective JSON name — whether both declare `@jsonName` or one declares `@jsonName` matching another field's logical name. The error names both fields and the colliding JSON name. | `ERR_JSON_NAME_COLLISION` |
 
-### 3. Generator, validator, client, and OpenAPI behaviour
+### 3. Names are converted in one place, at the border
 
-- Every port emits wire JSON serialization and deserialization using the field's effective JSON
-  name (`[JsonPropertyName]` in C#, `@JsonProperty` in Java, `@get:JsonProperty` /
-  `@param:JsonProperty` in Kotlin, `Field(alias=...)` + `ConfigDict(populate_by_name=True,
-  serialize_by_alias=True)` in Python, `#[serde(rename = "...")]` in Rust, and wire-keyed schemas /
-  `columnMap` wire mapping in TypeScript).
-- One key means one field. Where a field's Python attribute name is another field's JSON name, that
-  model does not turn `populate_by_name` on: each other aliased member lists its two accepted keys in
-  `validation_alias=AliasChoices(...)`, so keyword construction by attribute name still works for
-  them, and the shadowed member is built under its own JSON name.
-- Models without `@jsonName` produce byte-identical generated output in every port.
-- Post-escape member collision errors across all six ports direct the author to rename one field in
-  the model and set `@jsonName` on it to keep its JSON wire name.
-- OpenAPI 3.1, JSON Schema 2020-12, validators, REST filter/sort allowlists, and error issue paths
-  use the effective JSON name so every HTTP surface speaks one wire vocabulary.
-- CSV export headers and row cells use the effective JSON name (a file leaves the system through the
-  same door as JSON); XML export tags, template/prompt payload slots, database names, and code
-  identifiers keep the model name.
-- When `@jsonName` is declared on a member of a `@storage: flattened` value object, ports that emit
-  flat entity keys (TypeScript) keep `<field><Member>` and emit one clear warning naming the field
-  (no mapping and no refusal, since the same value object may also be used nested elsewhere); ports
-  that keep flattened value objects nested on the JSON wire apply `@jsonName` on the nested member.
+Inside generated code and its runtime there are only model names. In JSON there are only JSON names.
+Each language has one names table and one converter, and every value that crosses the border goes
+through it. No other place chooses between the two names.
+
+**The names table** is written per concrete type, never per table: the model name and the JSON name of
+each field, and for a nested value the table of its type. A type with subtypes has its discriminator
+field and one table per subtype. Two subtypes are never joined by name, because one JSON name may mean
+different fields in them. A model without `@jsonName` writes no table.
+
+**A value crosses at one of five doors:**
+
+| Door | Direction | What happens |
+|---|---|---|
+| Body | in | JSON names become model names, in nested values and maps too. A key that is no field's JSON name is unknown, also when it is a model name. |
+| Reply | out | Model names become JSON names, each row by its own subtype. Secrets are taken out here, by model name, for that subtype only. |
+| Query word | in | `filter`, `sort`, nested `or` and `and`, and paging markers. A repository receives the model name. |
+| Error path | out | Every `issues[].path`, one step at a time. A JSON name that contains a dot is one step. |
+| File or text | both | A CSV header goes out in JSON names, and the JSON reply of a language model comes in. XML tags and the words of a template are model names and are not converted. |
+
+Contract types, OpenAPI, JSON Schema and the generated API client describe the outside, so they hold
+JSON names. The generated API pages show both names.
+
+**Subtypes.** A subtype's route drops a key that only a sibling subtype has, and refuses a key that no
+type of the hierarchy has. On the route of the whole table a query word is allowed only if it means the
+same field in every subtype that has it. Otherwise the answer is 400 and names the subtype's route.
+
+**Stored documents keep JSON names.** A JSON column and a row of an audit table hold the JSON names, and
+the step to the database uses the same converter. Setting, changing or removing `@jsonName` on a field of
+a value that is stored as a document therefore needs a change of the stored data. Database columns never
+move with it.
+
+**Flattened storage.** When `@jsonName` is declared on a member of a `@storage: flattened` value object,
+a port that emits flat entity keys (TypeScript) keeps `<field><Member>` and prints one warning that names
+the field. It does not refuse, since the same value object may be nested elsewhere. Ports that keep
+the value nested in JSON use the member's `@jsonName`.
+
+**Models without `@jsonName`** generate the output they generated before, byte for byte, except for the
+three Rust corrections below.
+
+**Escaped names.** An error about two members that collide after escaping advises the author to rename
+one field in the model and to keep its JSON name with `@jsonName`.
+
+### 4. The one place in each language
+
+| Language | Converter |
+|---|---|
+| TypeScript, server | `fromJson` and `toJson` in `@metaobjectsdev/metadata/json-names`, over the `<Type>JsonNames` table of the generated module. A reply function takes a `WireBody`, which only the converter makes, so a reply that was not converted does not compile. Schemas, tables, query functions, services and rows use model names. |
+| TypeScript, browser | `jsonFetcher` in `@metaobjectsdev/runtime-web` wraps the application's fetcher and converts body, reply and error paths. The one query builder converts the words. A generated UI file declares the tables it needs itself. |
+| Python | `metaobjects.codegen.runtime.wire_names`. Pydantic aliases stay on the models, and the door chooses the direction: aliases on the way in, attribute names from the repository. This needs Pydantic 2.11. |
+| C# | `[JsonPropertyName]` on the class of each subtype. The conversion happens when ASP.NET writes the result, so there is no type that marks a converted value. ASP.NET reads names without regard to capitals, so the C# generator refuses two JSON names of one object that differ only in capitals. The loader accepts them, because this is a limit of one language. |
+| Java, Kotlin | The serializer attributes on the type of one subtype. The type of the whole table has no JSON attributes and never meets the serializer: a create goes from the subtype's type to it by model name, and a reply goes back the same way. In Kotlin this step is a small generated object beside the type. The shared parser changes the query words, so `FilterPredicate.field` is a model name. |
+| Rust | `#[serde(rename = "…")]` and one plan per type. The store and the query specs of this port work with JSON names inside, taken from that one plan; no second place chooses. |
+
+Rust already converted in one place, but the shared cases corrected four answers. The first needs a
+`@jsonName`; the other three change for every model. A JSON name with a dot is one step of an error path.
+A required member that is missing in a nested value is named by its whole path. The rules of a value inside
+a `field.map` are checked. A subtype's route drops a key that only a sibling subtype has, where it
+answered 400 before. What Rust still does not serve is in
+[What differs by language](../../docs/features/language-differences.md#field-json-name).
+
+**Copied generators.** The converter lives in a package that generated code already imports, or in a file
+written next to it (Kotlin), so a copied generator gets later fixes of it. A TypeScript generator
+copied before this decision must be copied again before its model uses `@jsonName`.
+
+### 5. One case file, and a door without a case fails
+
+[`fixtures/json-name-conformance/doors/`](../../fixtures/json-name-conformance/doors/README.md) holds one
+model in which every JSON name is the model name of another field, so a name that is not converted gives a
+wrong value. Every language sends the same values through every door and compares what the repository received
+with what the client got.
+
+`fixtures/generator-registry-conformance/registry.json` names the case of every generator in
+`jsonDoor`, or says why it needs none. A generator without an entry fails the check, and the test run of each
+language also fails on a generated route that no case called.
+
+### Rejected: repair each place that chooses a name
+
+The first version let every generator choose the name where it needed one. Faults were found and repaired
+three times, and a reading of every such place still found 24. Swapped names pass silently wherever one
+place is missed, so the choice was taken away from the generators.
 
 ## Consequences
 
 - Models can represent outside APIs with hyphenated, `@`-prefixed, snake-cased, or colliding JSON
   keys without sacrificing idiomatic logical field names or changing database columns.
-- Because `@jsonName` is optional on `field.base`, all existing models remain valid and generate
-  byte-identical output.
+- Because `@jsonName` is optional on `field.base`, all existing models remain valid.
+- Hand-written code behind a generated route (a repository, a service body, a hook) sees model names only.
+- A new generator, or a new route of an old one, needs a case before the checks pass.
 - XML naming (`@xmlName`) and any other per-target names remain out of scope of this decision.

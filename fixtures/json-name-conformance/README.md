@@ -11,6 +11,12 @@ Cross-language conformance corpus for the optional `@jsonName` attribute on `fie
 
 Every port's conformance test loads `model/meta.json-name.json`, generates, compiles/lints, **reads and writes** `payload.json` verifying exact wire keys and values, verifies database column names match `expectedColumns`, verifies filter/sort allowlists use the JSON names, and verifies `collisions/duplicate-json-name.json` fails load with `ERR_JSON_NAME_COLLISION`.
 
+## The doors (`doors/`)
+
+[`doors/`](doors/README.md) sends swapped names through every place where a value enters or leaves:
+bodies, replies, query words, error paths, and files and texts. Every language runs the same cases, and
+every generator names its case.
+
 ## Full-surface suite (`full-surface/`)
 
 `full-surface/` adds a cross-language full-surface model (`model/meta.json-name-full.json`), flattened-storage model (`model/meta.json-name-flattened.json`), prompt templates (`prompts/`), and shared test cases (`cases.json`) exercising read, write, nested VOs, list/filter/sort/keyset pagination, CSV export, TPH discriminator & sibling columns, view groups, keyed operations, lifecycles, template/prompt payload & reply separation, and validation error paths.

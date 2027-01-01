@@ -247,7 +247,7 @@ export function parseSignup(body: unknown): CreateCustomer {
 
 ### Pydantic
 
-Install with `pip install metaobjects "pydantic>=2.8"`.
+Install with `pip install metaobjects "pydantic>=2.11"`.
 
 The model's field name is the Pydantic attribute, so keep `snake_case` names in the model. A shared
 `str` Enum is an abstract `field.enum` that each field `extends`. An enum declared inline on the
@@ -371,6 +371,7 @@ Fix each one in the model or the config, and leave the existing code alone until
 
 | What you see | Why | Fix |
 |---|---|---|
+| The existing type has a JSON key the model's field name cannot or should not spell (`content-type`, a Pydantic `alias`) | The field name is the JSON name by default | `jsonName: content-type` on the field |
 | A timestamp is `Date` on one side and `string` on the other | Generated timestamps read as strings by default | `timestampMode: "date"` in the config (Postgres) |
 | A field the database fills is required on insert | The model has no default | Add `default:` (a plain value) or `dbDefault:` (a SQL expression) to the field |
 | A database-set timestamp is accepted on create | The field is writable | `dbDefault: now(), mutability: readOnly` |

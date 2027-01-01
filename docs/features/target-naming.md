@@ -54,7 +54,7 @@ conflict:
 - **TypeScript / Java / C# / Python code** always reads `event.occurredAt` and `event.resolved`.
 - **SQL / Drizzle / `meta migrate`** uses columns `event_key`, `occurred_at`, `is_resolved`.
 - **File codec (`events.jsonl`)** reads and writes JSON keys `key`, `ts` (Unix millis), `done` (`1`/`0`).
-- **REST API** serves `key`, `occurredAt`, `resolved` using the REST wire contract — or, if a field sets `@jsonName`, uses that JSON name for reading and writing REST JSON, OpenAPI schemas, filters, sorts, and validation paths without changing database columns (`@column`) or record files (`@fileKey`).
+- **REST API** serves `key`, `occurredAt`, `resolved` using the REST wire contract — or, if a field sets `@jsonName`, uses that JSON name for reading and writing REST JSON, OpenAPI schemas, filters, sorts, and validation paths without changing database columns (`@column`) or record files (`@fileKey`). Hand-written code behind a route (a repository, a service body, a filter predicate) always sees the field name: the two are exchanged in one place, at the border ([ADR-0079](../../spec/decisions/ADR-0079-json-name.md)).
 
 ### When both `@jsonName` and `@fileKey` are set
 
@@ -63,6 +63,8 @@ Each target owns its own override independently:
 - **REST API / HTTP JSON / CSV export / JSON prompt replies / OpenAPI** reads `@jsonName` (falling back to `field.name`) and ignores `@fileKey`.
 - **Record files (`json`, `jsonLines`, `keyValue` from `packs/files`)** read `@fileKey` first — **`@fileKey` always wins for files** — and keep their per-file `keys` rule and `field.name` default unchanged. Setting `@jsonName` on a field never changes the key written to or read from a JSON or JSONL record file.
 - **Templates/prompt payload slots, XML tags, database columns, and code identifiers** keep the model name (or `@column`) and are unaffected by `@jsonName`.
+- **Stored documents** (a `field.object` in a JSON column, a row of the audit table) hold the JSON names. Setting or changing `@jsonName` on a field of such a value therefore needs a change of the data already stored.
+- **Subtypes** may give one JSON name to different fields. On the route of the whole table a filter or sort on that name answers 400 and names the subtype's route.
 - **Flattened value objects (`@storage: flattened`)**: when a member of a flattened value object carries `@jsonName`, flat wire surfaces (TypeScript) keep `<field><Member>` and emit one clear warning naming the field (no mapping, no refusal, because the same value object may also be used nested elsewhere); nested JSON surfaces apply `@jsonName` on the nested member as usual.
 
 ## Precedence (always metadata-first)
