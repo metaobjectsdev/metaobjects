@@ -91,19 +91,24 @@ case "$1 $2" in
         for f in "$STATE"/*.json; do
           [ -e "$f" ] || continue
           if jq -e --arg id "$id" 'any(.[]; .id == $id)' "$f" >/dev/null; then
+            # Like Railway in step 7b, deploymentRedeploy keeps the service's current variables ($STATE/service_vars).
             jq --arg id "$id" --arg status "\${ROLLED:-SUCCESS}" '
-              [first(.[] | select(.id == $id)) + {id: ($id + "-again"), status: $status, createdAt: "2026-02-\\(length + 10)T00:00:00Z"}] + map(if .status == "SUCCESS" then .status = "REMOVED" else . end)' "$f" > "$f.new" && mv "$f.new" "$f"
+              [first(.[] | select(.id == $id)) + {id: ($id + "-again"), status: $status, createdAt: "2026-02-\\(length + 10)T00:00:00Z"}] + map(if .status == "SUCCESS" or .status == "FAILED" or .status == "CRASHED" then .status = "REMOVED" else . end)' "$f" > "$f.new" && mv "$f.new" "$f"
           fi
         done
         printf '{"data":{"deploymentRedeploy":{"id":"%s-again","status":"%s"}}}' "$id" "\${ROLLED:-SUCCESS}" ;;
       *)
+        if [ -n "\${ROLLBACK_ERROR:-}" ]; then jq -n --arg err "$ROLLBACK_ERROR" '{errors:[{message:$err}],data:{deploymentRollback:null}}'; exit 0; fi
         if [ -n "\${REFUSED:-}" ]; then printf '{"data":{"deploymentRollback":false}}'; exit 0; fi
         matched=0
         for f in "$STATE"/*.json; do
           [ -e "$f" ] || continue
           if jq -e --arg id "$id" 'any(.[]; .id == $id)' "$f" >/dev/null; then
+            if jq -e --arg id "$id" 'first(.[] | select(.id == $id)) | has("vars")' "$f" >/dev/null; then
+              jq -r --arg id "$id" 'first(.[] | select(.id == $id)).vars' "$f" > "$STATE/service_vars"
+            fi
             jq --arg id "$id" --arg status "\${ROLLED:-SUCCESS}" '
-              [first(.[] | select(.id == $id)) + {id: ($id + "-again"), status: $status, createdAt: "2026-02-\\(length + 10)T00:00:00Z"}] + map(if .status == "SUCCESS" then .status = "REMOVED" else . end)' "$f" > "$f.new" && mv "$f.new" "$f"
+              [first(.[] | select(.id == $id)) + {id: ($id + "-again"), status: $status, createdAt: "2026-02-\\(length + 10)T00:00:00Z"}] + map(if .status == "SUCCESS" or .status == "FAILED" or .status == "CRASHED" then .status = "REMOVED" else . end)' "$f" > "$f.new" && mv "$f.new" "$f"
             matched=1
           fi
         done
@@ -923,14 +928,17 @@ describe("rollback.sh", () => {
     setKiosk([row(1, 1, "SUCCESS")]);
     expect({ status: back(KIOSK).status, to: wentTo(back(KIOSK)) }).toEqual({ status: 1, to: [] });
 
-    // 2. v2 FAILED, v1 SUCCESS: restart restarts v1 by id (not plain railway restart); rollback says no earlier one.
+    // 2. v2 FAILED, v1 SUCCESS: restart asks Railway to restart v1 by id (not plain railway restart) without counting the still-running old process as restarted; rollback says no earlier one.
     setKiosk([row(2, 2, "FAILED", true), row(1, 1, "SUCCESS")]);
     const c2 = ctl("restart");
     expect({ status: c2.status, act: actions(c2) }).toEqual({
       status: 0,
       act: ["railway api mutation deploymentRestart($id: String!) { deploymentRestart(id: $id) } --raw-var id=id-1"],
     });
-    expect(c2.output).toContain("started 1.1.0 (commit aaaaaaaaaaaa)");
+    expect(c2.calls.some((c) => c.startsWith("curl "))).toBe(false);
+    expect(c2.output).toContain("restart asked for 1.1.0 (commit aaaaaaaaaaaa)");
+    expect(c2.output).toContain("may still be running");
+    expect(c2.output).not.toContain("started 1.1.0");
     setKiosk([row(2, 2, "FAILED", true), row(1, 1, "SUCCESS")]);
     expect({ status: back(KIOSK).status, to: wentTo(back(KIOSK)) }).toEqual({ status: 1, to: [] });
 
@@ -957,13 +965,13 @@ describe("rollback.sh", () => {
     setKiosk([row(2, 2, "CRASHED"), row(1, 1, "REMOVED")]);
     expect(wentTo(back(KIOSK))).toEqual(["id-1"]);
 
-    // 5. v3 FAILED, v2 CRASHED, v1 REMOVED clean: start/restart redeploys v2 by id (never plain railway redeploy); rollback goes back to v1, and naming v2 says it is in place.
+    // 5. v3 FAILED, v2 CRASHED, v1 REMOVED clean: start/restart rolls back to v2 by id so it keeps its own variables (never deploymentRedeploy); rollback goes back to v1, and naming v2 says it is in place.
     for (const verb of ["start", "restart"] as const) {
       setKiosk([row(3, 3, "FAILED", true), row(2, 2, "CRASHED"), row(1, 1, "REMOVED")]);
       const c5 = ctl(verb);
       expect({ status: c5.status, act: actions(c5) }).toEqual({
         status: 0,
-        act: ["railway api mutation deploymentRedeploy($id: String!) { deploymentRedeploy(id: $id) { id status } } --raw-var id=id-2"],
+        act: ["railway api mutation deploymentRollback($id: String!) { deploymentRollback(id: $id) } --raw-var id=id-2"],
       });
       expect(c5.output).toContain("started 1.2.0 (commit bbbbbbbbbbbb)");
     }
@@ -972,13 +980,13 @@ describe("rollback.sh", () => {
     setKiosk([row(3, 3, "FAILED", true), row(2, 2, "CRASHED"), row(1, 1, "REMOVED")]);
     expect(back(["1.2.0", ...KIOSK]).output).toContain("1.2.0 (commit bbbbbbbbbbbb) is the release in place");
 
-    // 6. v2 FAILED, v1 SLEEPING: start/restart redeploys v1 by id; rollback says no earlier one.
+    // 6. v2 FAILED, v1 SLEEPING: start/restart rolls back to v1 by id so it keeps its own variables; rollback says no earlier one.
     for (const verb of ["start", "restart"] as const) {
       setKiosk([row(2, 2, "FAILED", true), row(1, 1, "SLEEPING")]);
       const c6 = ctl(verb);
       expect({ status: c6.status, act: actions(c6) }).toEqual({
         status: 0,
-        act: ["railway api mutation deploymentRedeploy($id: String!) { deploymentRedeploy(id: $id) { id status } } --raw-var id=id-1"],
+        act: ["railway api mutation deploymentRollback($id: String!) { deploymentRollback(id: $id) } --raw-var id=id-1"],
       });
       expect(c6.output).toContain("started 1.1.0 (commit aaaaaaaaaaaa)");
     }
@@ -1024,5 +1032,90 @@ describe("rollback.sh", () => {
     }
     setKiosk([row(1, 1, "FAILED", true)]);
     expect({ status: back(KIOSK).status, to: wentTo(back(KIOSK)) }).toEqual({ status: 1, to: [] });
+  });
+
+  test("restart by id under a newer failed deployment does not count the still-answering old process as restarted", () => {
+    // Matches saved Railway trial outputs: deploymentRestart returns true immediately while
+    // deployment list is unchanged and the old process still answers 200.
+    const rows = [
+      { id: "id-3", status: "FAILED", createdAt: "2026-01-03T00:00:00Z", meta: { reason: "deploy", cliMessage: `1.3.0, commit ${COMMITS[2]!}`, failedReason: "The deploy failed to start. Check the deploy logs." } },
+      { id: "id-2", status: "SUCCESS", createdAt: "2026-01-02T00:00:00Z", meta: { reason: "redeploy", cliMessage: `1.2.0, commit ${COMMITS[1]!}` } },
+    ];
+    lists("tolls-kiosk", rows);
+    const ok = run(TOLLS, "control.sh", ["production", "restart", "tolls-kiosk"], { CURL_EXIT: "0" });
+    expect(ok.status).toBe(0);
+    expect(ok.calls).toContain("railway api mutation deploymentRestart($id: String!) { deploymentRestart(id: $id) } --raw-var id=id-2");
+    expect(ok.calls.some((c) => c.startsWith("curl "))).toBe(false);
+    expect(ok.output).toContain("restarting");
+    expect(ok.output).toContain("restart asked for 1.2.0 (commit bbbbbbbbbbbb)");
+    expect(ok.output).toContain("may still be running");
+    expect(ok.output).toContain("bash control.sh production logs tolls-kiosk");
+    expect(ok.output).not.toContain("started 1.2.0");
+    expect(ok.output).not.toMatch(/tolls-kiosk +running/);
+
+    // Refusal by Railway is reported and exits 1.
+    lists("tolls-kiosk", rows);
+    const refused = run(TOLLS, "control.sh", ["production", "restart", "tolls-kiosk"], { RESTART_FAIL: "1" });
+    expect(refused.status).toBe(1);
+    expect(refused.output).toContain("Railway did not restart 1.2.0 (commit bbbbbbbbbbbb)");
+  });
+
+  test.each(["CRASHED", "SLEEPING"])("start of a %s release under a failed upload uses deploymentRollback to keep its own variables, and never hides a refusal", (status) => {
+    const varsFile = join(dir, "state", "service_vars");
+    const setup = (): void => {
+      // Failed 1.3.0 upload wrote its variables onto the service before failing healthcheck;
+      // 1.2.0 then crashed or slept underneath it.
+      writeFileSync(varsFile, JSON.stringify({ RELEASE_VERSION: "1.3.0" }));
+      writeFileSync(join(dir, "state", "tolls-kiosk.json"), JSON.stringify([
+        { id: "id-3", status: "FAILED", createdAt: "2026-01-03T00:00:00Z", meta: { reason: "deploy", cliMessage: `1.3.0, commit ${COMMITS[2]!}`, failedReason: "The deploy failed to start. Check the deploy logs." }, vars: JSON.stringify({ RELEASE_VERSION: "1.3.0" }) },
+        { id: "id-2", status, createdAt: "2026-01-02T00:00:00Z", meta: { reason: "redeploy", cliMessage: `1.2.0, commit ${COMMITS[1]!}` }, vars: JSON.stringify({ RELEASE_VERSION: "1.2.0" }) },
+        { id: "id-1", status: "REMOVED", createdAt: "2026-01-01T00:00:00Z", meta: { reason: "deploy", cliMessage: `1.1.0, commit ${COMMITS[0]!}` }, vars: JSON.stringify({ RELEASE_VERSION: "1.1.0" }) },
+      ]));
+      rmSync(join(dir, "state", "gone"), { force: true });
+    };
+    const mutations = (r: Run): string[] => r.calls.filter((c) => c.startsWith("railway redeploy") || c.includes("mutation"));
+
+    // 1. Railway accepts deploymentRollback -> restores 1.2.0's own variables (not 1.3.0's).
+    for (const verb of ["start", "restart"] as const) {
+      setup();
+      const ok = run(TOLLS, "control.sh", ["production", verb, "tolls-kiosk"]);
+      expect({ status: ok.status, muts: mutations(ok) }).toEqual({
+        status: 0,
+        muts: ["railway api mutation deploymentRollback($id: String!) { deploymentRollback(id: $id) } --raw-var id=id-2"],
+      });
+      expect(JSON.parse(readFileSync(varsFile, "utf8"))).toEqual({ RELEASE_VERSION: "1.2.0" });
+      expect(ok.output).toMatch(/tolls-kiosk +running +health ok, started 1\.2\.0 \(commit bbbbbbbbbbbb\)/);
+    }
+
+    // 2. Railway reports canRollback=false -> refuses loudly, never falls back to deploymentRedeploy, names deploy.sh with the good version.
+    setup();
+    writeFileSync(join(dir, "state", "gone"), "id-2\n");
+    const cannot = run(TOLLS, "control.sh", ["production", "start", "tolls-kiosk"]);
+    expect({ status: cannot.status, muts: mutations(cannot) }).toEqual({ status: 1, muts: [] });
+    expect(cannot.output).toContain("1.2.0 (commit bbbbbbbbbbbb)");
+    expect(cannot.output).toContain("failed version's variables");
+    expect(cannot.output).toContain("bash deploy.sh production");
+
+    // 3. Railway refuses deploymentRollback (false) -> never hides the refusal or falls back to deploymentRedeploy.
+    setup();
+    const refused = run(TOLLS, "control.sh", ["production", "start", "tolls-kiosk"], { REFUSED: "1" });
+    expect({ status: refused.status, muts: mutations(refused) }).toEqual({
+      status: 1,
+      muts: ["railway api mutation deploymentRollback($id: String!) { deploymentRollback(id: $id) } --raw-var id=id-2"],
+    });
+    expect(refused.output).toContain("Railway refused to roll back 1.2.0 (commit bbbbbbbbbbbb)");
+    expect(refused.output).toContain("failed version's variables");
+    expect(refused.output).toContain("bash deploy.sh production");
+
+    // 4. Railway refuses deploymentRollback with a GraphQL error -> surfaces Railway's error and never falls back to deploymentRedeploy.
+    setup();
+    const err = run(TOLLS, "control.sh", ["production", "start", "tolls-kiosk"], { ROLLBACK_ERROR: "Cannot rollback to a crashed deployment" });
+    expect({ status: err.status, muts: mutations(err) }).toEqual({
+      status: 1,
+      muts: ["railway api mutation deploymentRollback($id: String!) { deploymentRollback(id: $id) } --raw-var id=id-2"],
+    });
+    expect(err.output).toContain("Cannot rollback to a crashed deployment");
+    expect(err.output).toContain("failed version's variables");
+    expect(err.output).toContain("bash deploy.sh production");
   });
 });
